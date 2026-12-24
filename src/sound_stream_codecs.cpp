@@ -231,7 +231,7 @@ PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWO
 // @retail 0x2ae500
 void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 {
-	stream->unknown03_3 = 0;
+	stream->is_last_chunk = 0;
 	switch (stream->state)
 	{
 	case 0:
@@ -296,7 +296,7 @@ bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DS
 	stream->channel_count = channel_count == 2 ? 1 : channel_count;
 	stream->chunk_count = 0;
 	stream->started_count = 0;
-	stream->unknown28 = NONE;
+	stream->controller_index = NONE;
 	memset(stream->chunks, 0, sizeof(stream->chunks));
 
 	return success;
@@ -481,31 +481,31 @@ bool c_pcm_codec::can_submit(s_sound_stream *stream, bool submitted)
 struct s_sound_effect_buffers
 {
 	long mixbin00;
-	long mixbin04;
-	long mixbin08;
-	IDirectSoundBuffer *buffer0c;
-	IDirectSoundBuffer *buffer10;
-	IDirectSoundBuffer *buffer14;
-	IDirectSoundBuffer *buffer18;
-	IDirectSoundBuffer *buffer1c;
-	IDirectSoundBuffer *buffer20;
+	long right_mixbin;
+	long reverb_mixbin;
+	IDirectSoundBuffer *left_buffer;
+	IDirectSoundBuffer *right_buffer;
+	IDirectSoundBuffer *reverb_buffer;
+	IDirectSoundBuffer *left_spatial_buffer;
+	IDirectSoundBuffer *right_spatial_buffer;
+	IDirectSoundBuffer *reverb_spatial_buffer;
 };
 
 /* send levels in decibels */
 struct s_sound_effect_settings
 {
 	s_decibels level00;
-	s_decibels level04;
-	s_decibels level08;
-	s_decibels level0c;
-	s_decibels level10;
+	s_decibels direct_rear_level;
+	s_decibels split_front_level;
+	s_decibels split_rear_level;
+	s_decibels mono_send_level;
 	s_decibels gain;
 	real unknown18;
-	s_decibels level1c;
-	s_decibels level20;
-	s_decibels level24;
-	s_decibels level28;
-	s_decibels level2c;
+	s_decibels surround_front_level;
+	s_decibels surround_center_level;
+	s_decibels stereo_front_level;
+	s_decibels stereo_center_level;
+	s_decibels stereo_send_level;
 	byte unknown30[0x10];
 };
 
@@ -523,19 +523,19 @@ struct s_sound_send_parameters
 		dword flags;
 		struct
 		{
-			dword flag0 : 1;
+			dword effect_sends : 1;
 			dword : 2;
-			dword flag3 : 1;
-			dword flag4 : 1;
+			dword use_alternate_mixbins : 1;
+			dword use_split_sends : 1;
 			dword : 1;
-			dword flag6 : 1;
+			dword use_unity_send_gain : 1;
 			dword : 25;
 		};
 	};
 	s_decibels level;
 	s_decibels level_offset;
-	s_decibels gain0c;
-	s_decibels gain10;
+	s_decibels left_send_gain;
+	s_decibels right_send_gain;
 	byte unknown14[4];
 	s_decibels left_gain;
 	s_decibels right_gain;
@@ -589,7 +589,7 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 	m_buffers = buffers;
 	m_settings = *settings;
 	s_decibels front_level = m_settings.level00;
-	s_decibels rear_level = m_settings.level04;
+	s_decibels rear_level = m_settings.direct_rear_level;
 
 	sound_mixbins_initialize(&mixbins);
 	sound_stream_append_mixbin(&mixbins, 6, front_level);
@@ -599,9 +599,9 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 		sound_stream_append_mixbin(&mixbins, 8, s_decibels(k_decibels_muted_bits));
 	sound_stream_append_mixbin(&mixbins, 7, s_decibels(k_decibels_muted_bits));
 	sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
-	mixbins.set_on_buffer(NULL, m_buffers->buffer0c);
-	IDirectSoundBuffer_SetVolume(m_buffers->buffer0c, 0);
-	IDirectSoundBuffer_SetVolume(m_buffers->buffer18, -6400);
+	mixbins.set_on_buffer(NULL, m_buffers->left_buffer);
+	IDirectSoundBuffer_SetVolume(m_buffers->left_buffer, 0);
+	IDirectSoundBuffer_SetVolume(m_buffers->left_spatial_buffer, -6400);
 
 	sound_mixbins_initialize(&mixbins);
 	sound_stream_append_mixbin(&mixbins, 6, s_decibels(k_decibels_muted_bits));
@@ -611,9 +611,9 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 		sound_stream_append_mixbin(&mixbins, 9, rear_level);
 	else
 		sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
-	mixbins.set_on_buffer(NULL, m_buffers->buffer10);
-	IDirectSoundBuffer_SetVolume(m_buffers->buffer10, 0);
-	IDirectSoundBuffer_SetVolume(m_buffers->buffer1c, -6400);
+	mixbins.set_on_buffer(NULL, m_buffers->right_buffer);
+	IDirectSoundBuffer_SetVolume(m_buffers->right_buffer, 0);
+	IDirectSoundBuffer_SetVolume(m_buffers->right_spatial_buffer, -6400);
 
 	sound_mixbins_initialize(&mixbins);
 	sound_stream_append_mixbin(&mixbins, 6, s_decibels(k_decibels_muted_bits));
@@ -621,15 +621,15 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 	sound_stream_append_mixbin(&mixbins, 7, s_decibels(k_decibels_muted_bits));
 	sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
 	sound_stream_append_mixbin(&mixbins, 10, s_decibels(0ul));
-	mixbins.set_on_buffer(NULL, m_buffers->buffer20);
-	IDirectSoundBuffer_SetVolume(m_buffers->buffer20, 0);
-	IDirectSoundBuffer_SetVolume(m_buffers->buffer14, -6400);
+	mixbins.set_on_buffer(NULL, m_buffers->reverb_spatial_buffer);
+	IDirectSoundBuffer_SetVolume(m_buffers->reverb_spatial_buffer, 0);
+	IDirectSoundBuffer_SetVolume(m_buffers->reverb_buffer, -6400);
 }
 
 /* the level of the effect sends: none in mode 0 */
 inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_send_parameters *parameters, long mode)
 {
-	return mode == 1 ? (TEST_FIELD_BIT(parameters->flag6) ? g_sound_effect_send_unity_gain : effects->m_settings.level2c) : effects->m_settings.level10;
+	return mode == 1 ? (TEST_FIELD_BIT(parameters->use_unity_send_gain) ? g_sound_effect_send_unity_gain : effects->m_settings.stereo_send_level) : effects->m_settings.mono_send_level;
 }
 
 // @retail 0x2aefe0
@@ -640,8 +640,8 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 		bool alternate = (bool)((parameters->flags >> 3) & 1);
 		long left = alternate ? 0 : 6;
 		long right = alternate ? 1 : 7;
-		s_decibels level = rear ? m_settings.level1c : m_settings.level24;
-		s_decibels level2 = rear ? m_settings.level20 : m_settings.level28;
+		s_decibels level = rear ? m_settings.surround_front_level : m_settings.stereo_front_level;
+		s_decibels level2 = rear ? m_settings.surround_center_level : m_settings.stereo_center_level;
 		sound_stream_append_mixbin(mixbins, left, level + parameters->level);
 		sound_stream_append_mixbin(mixbins, right, level + parameters->level);
 		add_send(2, mode, level2 + parameters->level, mixbins);
@@ -650,16 +650,16 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 	else
 	{
 		s_decibels send_level = sound_effects_send_level(this, parameters, mode);
-		if (!TEST_FIELD_BIT(parameters->flag3))
+		if (!TEST_FIELD_BIT(parameters->use_alternate_mixbins))
 		{
 			s_decibels level = parameters->level;
 			s_decibels offset = level;
 			offset += parameters->level_offset;
 			long mixbin00 = m_buffers->mixbin00;
-			long mixbin04 = m_buffers->mixbin04;
-			long mixbin08 = m_buffers->mixbin08;
-			sound_stream_append_mixbin(mixbins, mixbin00, parameters->gain0c + (send_level + level));
-			sound_stream_append_mixbin(mixbins, mixbin04, parameters->gain10 + (send_level + level));
+			long mixbin04 = m_buffers->right_mixbin;
+			long mixbin08 = m_buffers->reverb_mixbin;
+			sound_stream_append_mixbin(mixbins, mixbin00, parameters->left_send_gain + (send_level + level));
+			sound_stream_append_mixbin(mixbins, mixbin04, parameters->right_send_gain + (send_level + level));
 			switch (mode)
 			{
 			case 0:
@@ -678,13 +678,13 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 			if (m_settings.level00 > -64.0f)
 			{
 				s_decibels const &front_level = m_settings.level00;
-				sound_mixbins_add(mixbins, 0, parameters->gain0c + (front_level + (send_level + level)));
-				sound_mixbins_add(mixbins, 1, parameters->gain10 + (front_level + (send_level + level)));
+				sound_mixbins_add(mixbins, 0, parameters->left_send_gain + (front_level + (send_level + level)));
+				sound_mixbins_add(mixbins, 1, parameters->right_send_gain + (front_level + (send_level + level)));
 			}
-			if (rear && m_settings.level04 > -64.0f)
+			if (rear && m_settings.direct_rear_level > -64.0f)
 			{
-				sound_mixbins_add(mixbins, 4, parameters->gain0c + (m_settings.level04 + (send_level + level)));
-				sound_mixbins_add(mixbins, 5, parameters->gain10 + (m_settings.level04 + (send_level + level)));
+				sound_mixbins_add(mixbins, 4, parameters->left_send_gain + (m_settings.direct_rear_level + (send_level + level)));
+				sound_mixbins_add(mixbins, 5, parameters->right_send_gain + (m_settings.direct_rear_level + (send_level + level)));
 			}
 			switch (mode)
 			{
@@ -692,8 +692,8 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 				sound_mixbins_add(mixbins, 10, offset);
 				break;
 			case 1:
-				sound_mixbins_add(mixbins, 10, parameters->gain0c + offset);
-				sound_mixbins_add(mixbins, 10, parameters->gain10 + offset);
+				sound_mixbins_add(mixbins, 10, parameters->left_send_gain + offset);
+				sound_mixbins_add(mixbins, 10, parameters->right_send_gain + offset);
 				break;
 			}
 		}
@@ -705,23 +705,23 @@ void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters
 {
 	s_decibels send_level = sound_effects_send_level(this, parameters, mode);
 	s_decibels offset = parameters->level_offset;
-	bool alternate = TEST_FIELD_BIT(parameters->flag3);
+	bool alternate = TEST_FIELD_BIT(parameters->use_alternate_mixbins);
 	long left = alternate ? 0 : 6;
 	long right = alternate ? 1 : 7;
 	long rear_left = alternate ? 4 : 8;
 	long rear_right = alternate ? 5 : 9;
 	s_decibels level = parameters->level;
 
-	if (m_settings.level08 > -64.0f)
+	if (m_settings.split_front_level > -64.0f)
 	{
-		sound_stream_append_mixbin(mixbins, left, parameters->gain0c + (m_settings.level08 + (send_level + level)));
-		sound_stream_append_mixbin(mixbins, right, parameters->gain10 + (m_settings.level08 + (send_level + level)));
+		sound_stream_append_mixbin(mixbins, left, parameters->left_send_gain + (m_settings.split_front_level + (send_level + level)));
+		sound_stream_append_mixbin(mixbins, right, parameters->right_send_gain + (m_settings.split_front_level + (send_level + level)));
 	}
-	if (rear && m_settings.level0c > -64.0f)
+	if (rear && m_settings.split_rear_level > -64.0f)
 	{
-		s_decibels const &rear_level = m_settings.level0c;
-		sound_stream_append_mixbin(mixbins, rear_left, parameters->gain0c + (rear_level + (send_level + level)));
-		sound_stream_append_mixbin(mixbins, rear_right, parameters->gain10 + (rear_level + (send_level + level)));
+		s_decibels const &rear_level = m_settings.split_rear_level;
+		sound_stream_append_mixbin(mixbins, rear_left, parameters->left_send_gain + (rear_level + (send_level + level)));
+		sound_stream_append_mixbin(mixbins, rear_right, parameters->right_send_gain + (rear_level + (send_level + level)));
 	}
 	switch (mode)
 	{
@@ -729,8 +729,8 @@ void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters
 		sound_stream_append_mixbin(mixbins, 10, offset);
 		break;
 	case 1:
-		sound_stream_append_mixbin(mixbins, 10, parameters->gain0c + offset);
-		sound_stream_append_mixbin(mixbins, 10, parameters->gain10 + offset);
+		sound_stream_append_mixbin(mixbins, 10, parameters->left_send_gain + offset);
+		sound_stream_append_mixbin(mixbins, 10, parameters->right_send_gain + offset);
 		break;
 	}
 }
@@ -738,9 +738,9 @@ void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters
 // @retail 0x2af7b0
 void c_sound_effects::add_effect_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins)
 {
-	if (TEST_FIELD_BIT(parameters->flag0))
+	if (TEST_FIELD_BIT(parameters->effect_sends))
 	{
-		if (!TEST_FIELD_BIT(parameters->flag4))
+		if (!TEST_FIELD_BIT(parameters->use_split_sends))
 			add_effect_sends_direct(parameters, rear, mode, mixbins);
 		else
 			add_effect_sends_split(parameters, rear, mode, mixbins);
@@ -752,15 +752,15 @@ void c_sound_effects::set_i3dl2(s_sound_i3dl2_parameters *parameters, long unuse
 {
 	DSFILTERDESC filter;
 
-	IDirectSoundBuffer_SetI3DL2Source(m_buffers->buffer20, &parameters->i3dl2, DS3D_DEFERRED);
+	IDirectSoundBuffer_SetI3DL2Source(m_buffers->reverb_spatial_buffer, &parameters->i3dl2, DS3D_DEFERRED);
 	filter.dwMode = DSFILTER_MODE_DLS2;
 	filter.dwQCoefficient = 0;
 	filter.adwCoefficients[0] = sound_filter_frequency_coefficient((real)parameters->cutoff);
 	filter.adwCoefficients[1] = sound_filter_gain_coefficient(parameters->gain);
 	filter.adwCoefficients[2] = 0;
 	filter.adwCoefficients[3] = 0;
-	IDirectSoundBuffer_SetFilter(m_buffers->buffer0c, &filter);
-	IDirectSoundBuffer_SetFilter(m_buffers->buffer10, &filter);
+	IDirectSoundBuffer_SetFilter(m_buffers->left_buffer, &filter);
+	IDirectSoundBuffer_SetFilter(m_buffers->right_buffer, &filter);
 }
 
 // @retail 0x2af800

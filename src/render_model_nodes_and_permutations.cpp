@@ -163,7 +163,7 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 {
 	transform4x3f local_matrix;
 	transform4x3f root_matrix;
-	long local_03e996[MACRO_D9C4AE];
+	long node_queue[MACRO_D9C4AE];
 
 	matrix4x3_from_position_and_axes(&root_matrix, position, forward, up);
 	if (definition->node_count > 0)
@@ -171,11 +171,11 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 		long read_index = 0;
 		long write_index;
 
-		local_03e996[0] = 0;
+		node_queue[0] = 0;
 		write_index = 1;
 		do
 		{
-			long node_index = local_03e996[read_index++];
+			long node_index = node_queue[read_index++];
 			s_render_model_node const *node = &definition->nodes[node_index];
 			transform4x3f const *parent_matrix = node_index == 0 ? &root_matrix : &field_50[node->parent_node_index];
 
@@ -183,11 +183,11 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 			matrix4x3_concatenate(parent_matrix, &local_matrix, &field_50[node_index]);
 			if (node->next_sibling_node_index != NONE)
 			{
-				local_03e996[write_index++] = node->next_sibling_node_index;
+				node_queue[write_index++] = node->next_sibling_node_index;
 			}
 			if (node->first_child_node_index != NONE)
 			{
-				local_03e996[write_index++] = node->first_child_node_index;
+				node_queue[write_index++] = node->first_child_node_index;
 			}
 		}
 		while (read_index != write_index);
@@ -200,9 +200,9 @@ struct s_permutation_choice
 	long permutation_index;
 	long index;
 	long name;
-	long unknown0c;
-	long unknown10;
-	long unknown14;
+	long state_flags;
+	long effect_tag_index;
+	long effect_marker_name;
 	real weight;
 };
 
@@ -231,7 +231,7 @@ long permutation_choice_pick_weighted(long count, s_permutation_choice const *ch
 		{
 			total = choices[i].weight + total;
 		}
-		random = random_next_real(&g_random_seeds->unknown0, NULL, 0);
+		random = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
 		random *= total;
 		sum = 0.0f;
 		for (i = 0; i < count; i++)
@@ -253,11 +253,11 @@ struct s_model_variant_alternative
 {
 	byte unknown00[4];
 	char permutation_index;
-	byte unknown05;
+	byte state_flags;
 	word name;
 	byte unknown08[4];
-	long unknown0c;
-	long unknown10;
+	long effect_tag_index;
+	long effect_marker_name;
 	real weight;
 };
 
@@ -306,7 +306,7 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 
 				if (random && permutation->alternative_count > 0)
 				{
-					real random_value = random_next_real(&g_random_seeds->unknown0, NULL, 0);
+					real random_value = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
 					real sum = 0.0f;
 					long j;
 
@@ -318,10 +318,10 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 						if (next_sum > random_value)
 						{
 							choice_permutation_index = alternative->permutation_index;
-							unknown0c = alternative->unknown0c;
-							unknown10 = alternative->unknown10;
+							unknown0c = alternative->effect_tag_index;
+							unknown10 = alternative->effect_marker_name;
 							choice_name = alternative->name;
-							choice_value = alternative->unknown05;
+							choice_value = alternative->state_flags;
 							goto found;
 						}
 						sum = next_sum;
@@ -340,11 +340,11 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 					{
 						s_model_variant_alternative const *alternative = &permutation->alternatives[j];
 
-						if (alternative->name == name && alternative->unknown05 == value)
+						if (alternative->name == name && alternative->state_flags == value)
 						{
 							choice_permutation_index = alternative->permutation_index;
-							unknown0c = alternative->unknown0c;
-							unknown10 = alternative->unknown10;
+							unknown0c = alternative->effect_tag_index;
+							unknown10 = alternative->effect_marker_name;
 							goto found;
 						}
 					}
@@ -356,9 +356,9 @@ found:
 					choices[*count].permutation_index = choice_permutation_index;
 					choices[*count].index = i;
 					choices[*count].name = choice_name;
-					choices[*count].unknown0c = choice_value;
-					choices[*count].unknown10 = unknown0c;
-					choices[*count].unknown14 = unknown10;
+					choices[*count].state_flags = choice_value;
+					choices[*count].effect_tag_index = unknown0c;
+					choices[*count].effect_marker_name = unknown10;
 					choices[*count].weight = permutation->weight;
 					(*count)++;
 				}
@@ -413,9 +413,9 @@ struct s_region_permutation_choice
 {
 	char permutation_index;
 	byte name;
-	byte unknown02;
+	byte state_flags;
 	byte unknown03;
-	long unknown04;
+	long effect_index;
 };
 
 static inline void permutation_choice_add_default(s_permutation_choice *choice, long permutation_index)
@@ -423,9 +423,9 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 	choice->permutation_index = permutation_index;
 	choice->index = NONE;
 	choice->name = 0;
-	choice->unknown0c = 0;
-	choice->unknown10 = NONE;
-	choice->unknown14 = 0;
+	choice->state_flags = 0;
+	choice->effect_tag_index = NONE;
+	choice->effect_marker_name = 0;
 	choice->weight = 1.0f;
 }
 
@@ -441,8 +441,8 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 		permutation_indices[region_index] = NONE;
 		region_choices[region_index].permutation_index = NONE;
 		region_choices[region_index].name = 0;
-		region_choices[region_index].unknown02 = 0;
-		region_choices[region_index].unknown04 = NONE;
+		region_choices[region_index].state_flags = 0;
+		region_choices[region_index].effect_index = NONE;
 	}
 	for (region_index = 0; region_index < definition->region_count; region_index++)
 	{
@@ -477,9 +477,9 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 					choices[count].permutation_index = permutation_index;
 					choices[count].index = NONE;
 					choices[count].name = 0;
-					choices[count].unknown0c = 0;
-					choices[count].unknown10 = NONE;
-					choices[count].unknown14 = 0;
+					choices[count].state_flags = 0;
+					choices[count].effect_tag_index = NONE;
+					choices[count].effect_marker_name = 0;
 					choices[count].weight = 1.0f;
 					count++;
 				}
@@ -500,7 +500,7 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 
 				permutation_indices[region_index] = (char)choice->permutation_index;
 				region_choices[region_index].permutation_index = (char)choice->index;
-				region_choices[region_index].unknown02 = (byte)choice->unknown0c;
+				region_choices[region_index].state_flags = (byte)choice->state_flags;
 				region_choices[region_index].name = (byte)choice->name;
 			}
 		}
@@ -536,7 +536,7 @@ bool object_change_region_permutations(long object_index, long render_model_inde
 		{
 			wanted_name = name;
 		}
-		value = region_choice->unknown02;
+		value = region_choice->state_flags;
 		if (bit_index != NONE)
 		{
 			if (bit_mask & (1 << region_index))
@@ -575,26 +575,26 @@ bool object_change_region_permutations(long object_index, long render_model_inde
 				region_choice->permutation_index = (char)choice->index;
 				if ((char)region_choice->name != choice->name)
 				{
-					if (region_choice->unknown04 != NONE)
+					if (region_choice->effect_index != NONE)
 					{
-						effect_pause_or_finish(region_choice->unknown04, true);
+						effect_pause_or_finish(region_choice->effect_index, true);
 					}
-					if (choice->unknown10 != NONE)
+					if (choice->effect_tag_index != NONE)
 					{
 						s_effect_parameters parameters;
 
 						effect_parameters_initialize(&parameters);
-						parameters.tag_index = choice->unknown10;
+						parameters.tag_index = choice->effect_tag_index;
 						parameters.object_index = object_index;
-						parameters.unknown30 = choice->unknown14;
-						parameters.unknown34 = 0x30005a6;
-						parameters.unknown38 = 0x30005a6;
+						parameters.marker_name = choice->effect_marker_name;
+						parameters.scale_a_function = 0x30005a6;
+						parameters.scale_b_function = 0x30005a6;
 						parameters.flags = 3;
-						region_choice->unknown04 = effect_new_from_parameters(&parameters);
+						region_choice->effect_index = effect_new_from_parameters(&parameters);
 					}
 				}
 				region_choice->name = (byte)choice->name;
-				region_choice->unknown02 = (byte)choice->unknown0c;
+				region_choice->state_flags = (byte)choice->state_flags;
 				result = true;
 			}
 		}

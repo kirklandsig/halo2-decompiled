@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /GL- /GX
 // A binary file stream: writing, closing on failure, flushing and seeking.
-#include "stdio_writer_2d7aa0.h"
+#include "havok_stdio_writer.h"
 // Writes and flushes a standard I/O file and tracks whether the stream owns it.
 // @retail 0x2d7aa0
 c_havok_stdio_writer::c_havok_stdio_writer(const char *name)

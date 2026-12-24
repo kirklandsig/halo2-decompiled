@@ -1049,7 +1049,7 @@ void random_initialize(void)
 	s_random_globals *globals = (s_random_globals *)game_state_reserve_block("random", "random", sizeof(s_random_globals));
 
 	g_random_seeds = globals;
-	globals->unknown0 = 0x78a8;
+	globals->deterministic_seed = 0x78a8;
 	dword time_seed = (dword)time(0);
 	dword seed = (dword)rand();
 	seed ^= GetTickCount();
@@ -1074,7 +1074,7 @@ vector3f *random_unit_vector(dword *seed, vector3f *result)
 	return result;
 }
 
-PRIVATE inline void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine)
+PRIVATE inline void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
 	/* i, j, k: 0x146320 matches with any spelling of this sum, 0x296e60 only when j is read ahead of k */
 	real dot = v->i * axis->i + v->j * axis->j + v->k * axis->k;
@@ -1104,7 +1104,7 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 		real s = (real)sin(angle);
 		real c = (real)cos(angle);
 
-		rotate_vector_146320(result, unit, s, c);
+		vector3d_apply_axis_rotation(result, unit, s, c);
 	}
 }
 
@@ -1123,8 +1123,8 @@ void game_time_globals_initialize(void)
 	s_game_time_globals *globals = g_game_time_globals;
 
 	memset(globals, 0, sizeof(s_game_time_globals));
-	short ticks = g_current_game_options->field_2_3;
-	globals->field_2_3 = ticks;
+	short ticks = g_current_game_options->ticks_per_second;
+	globals->ticks_per_second = ticks;
 	globals->rate = 1.0f / (real)ticks;
 	globals->scale = 1.0f;
 	globals->active = true;
@@ -1162,7 +1162,7 @@ long game_time_clock_tick_count(void)
 
 static inline long game_time_speed_to_ticks(s_game_options_view *options, real speed)
 {
-	real ticks = (real)options->field_2_3 / speed;
+	real ticks = (real)options->ticks_per_second / speed;
 	volatile long result;
 
 	__asm
@@ -1182,8 +1182,8 @@ static __forceinline void game_time_apply_speed(real speed)
 	s_game_time_globals *globals = g_game_time_globals;
 
 	globals->rate = 1.0f / (real)ticks;
-	globals->field_2_3 = (short)ticks;
-	globals->scale = (real)options->field_2_3 / (real)ticks;
+	globals->ticks_per_second = (short)ticks;
+	globals->scale = (real)options->ticks_per_second / (real)ticks;
 }
 
 /* the fields of the game options and the 0x510c50 state read here */
@@ -1192,7 +1192,7 @@ struct s_game_time_options_view
 	byte unknown00[0xc];
 	char mode;
 	byte unknown0d[0x1120 - 0xd];
-	bool field_1120;
+	bool is_running;
 };
 
 struct s_game_tick_limit_view
@@ -1224,7 +1224,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 	real elapsed_seconds = 0.0f;
 	real leftover = 0.0f;
 
-	if (options && options->field_1120)
+	if (options && options->is_running)
 	{
 		if (globals->speed_duration > 0.0f)
 		{
@@ -1241,7 +1241,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 				globals->speed_duration = 0.0f;
 			}
 		}
-		if (options->field_1120 && !globals->unknown01 && globals->scale > 0.0f)
+		if (options->is_running && !globals->is_paused && globals->scale > 0.0f)
 		{
 			bool synchronous = false;
 			bool unlimited = false;
@@ -1261,7 +1261,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			}
 			if (!networked)
 			{
-				maximum_ticks = globals->field_2_3 * 5;
+				maximum_ticks = globals->ticks_per_second * 5;
 			}
 			else
 			{
@@ -1279,7 +1279,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 				}
 			}
 			elapsed_seconds = globals->scale * seconds;
-			ticks_elapsed = (real)globals->field_2_3 * elapsed_seconds + globals->leftover_ticks;
+			ticks_elapsed = (real)globals->ticks_per_second * elapsed_seconds + globals->leftover_ticks;
 			long candidate_ticks = real_truncate(ticks_elapsed);
 			/* a synchronous game runs the candidate only when it is one tick short of the network's count */
 			bool limited = true;
@@ -1325,7 +1325,7 @@ long game_time_is_paused(void)
 {
 	s_game_time_globals *globals = g_game_time_globals;
 
-	if (globals->active && globals->unknown01)
+	if (globals->active && globals->is_paused)
 	{
 		return true;
 	}

@@ -105,8 +105,8 @@ static inline s_juggernaut_player *juggernaut_player_get(long player_index)
 
 static inline void juggernaut_globals_changed()
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
-		simulation_entity_mark_changed(g_multiplayer_match_state->value24, 0x20);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, 0x20);
 }
 
 void juggernaut_choose_random(long excluded_player_index);
@@ -193,7 +193,7 @@ void juggernaut_choose_random(long excluded_player_index)
 	}
 
 	if (count > 0)
-		juggernaut_set(candidates[(long)_random(&g_random_seeds->unknown0, __FILE__, __LINE__) % count], true);
+		juggernaut_set(candidates[(long)_random(&g_random_seeds->deterministic_seed, __FILE__, __LINE__) % count], true);
 }
 
 // @retail 0x1921d0
@@ -269,9 +269,9 @@ void c_juggernaut_engine::v28(long a)
 // @retail 0x192420
 void c_juggernaut_engine::v37(long player_index)
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->w6c == 1 &&
-		(g_current_game_options->mode == 4 || g_multiplayer_match_state->lc04 == 1) &&
-		g_game_time_globals->game_time % g_game_time_globals->field_2_3 == 0)
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
+		(g_current_game_options->mode == 4 || g_multiplayer_match_state->requested_round_state == 1) &&
+		g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0)
 	{
 		long absolute_index = player_index & 0xffff;
 
@@ -338,7 +338,7 @@ real c_juggernaut_engine::v41(long player_index_)
 
 	if (g_juggernaut_globals->players & (1 << player_index))
 	{
-		switch (g_current_game_options->s230)
+		switch (g_current_game_options->mode_setting)
 		{
 		case 0:
 			result = 0.75f;
@@ -425,11 +425,11 @@ bool c_juggernaut_engine::v5(long player_index, long type)
 	if (juggernaut_is((short)player_index))
 	{
 		if (type == 1)
-			result = g_current_game_options->flags22c_bits.bit2;
+			result = g_current_game_options->flags22c_bits.grants_combat_trait;
 		else if (type == 2)
 			result = g_current_game_options->flags22c_bits.bit4;
 		else if (type == 3)
-			result = g_current_game_options->flags22c_bits.bit6;
+			result = g_current_game_options->flags22c_bits.juggernaut_resists_damage;
 	}
 	else
 	{

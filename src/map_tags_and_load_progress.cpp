@@ -80,7 +80,7 @@ bool cache_header_verify(s_cache_header const *header)
 struct s_cache_file
 {
 	HANDLE handle;
-	byte unknown04[0x800];
+	byte header[0x800];
 };
 
 #include "cache_file_table.h"
@@ -105,13 +105,13 @@ extern long g_loaded_scenario_datum;
 static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 {
 	void *result = NULL;
-	long stage = g_physical_memory_stages.field_0;
-	long *bottom = &g_physical_memory_stages.field_c_6[stage];
+	long stage = g_physical_memory_stages.heap_depth;
+	long *bottom = &g_physical_memory_stages.stage_bottoms[stage];
 	long aligned_size = (size + 0xfff) & 0xfffff000;
-	long address = g_physical_memory_stages.field_c_6[stage];
+	long address = g_physical_memory_stages.stage_bottoms[stage];
 	long top = address + aligned_size;
 
-	if (top <= g_physical_memory_stages.field_20[stage])
+	if (top <= g_physical_memory_stages.stage_tops[stage])
 	{
 		*bottom = top;
 		result = (void *)address;
@@ -143,15 +143,15 @@ bool cache_files_load_map(char const *map_name)
 
 	g_cache_file_table.current = cache_file_find(map_name);
 	s_cache_file *file = &g_cache_file_table.files[g_cache_file_table.current];
-	cache_file_globals.header = *(s_cache_header *)file->unknown04;
+	cache_file_globals.header = *(s_cache_header *)file->header;
 	if (cache_header_verify(&cache_file_globals.header) && version_is_compatible(cache_file_globals.header.build_version))
 	{
-		cache_file_globals.field_4_7 = physical_memory_malloc_low(cache_file_globals.header.unknown1c, PAGE_READWRITE);
-		result = cache_file_globals.field_4_7 != NULL;
+		cache_file_globals.tag_memory = physical_memory_malloc_low(cache_file_globals.header.tag_memory_size, PAGE_READWRITE);
+		result = cache_file_globals.tag_memory != NULL;
 		if (result)
 		{
 			result = cache_file_read_and_wait(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset),
-				cache_file_sector_align(cache_file_globals.header.tag_data_size), cache_file_globals.field_4_7);
+				cache_file_sector_align(cache_file_globals.header.tag_data_size), cache_file_globals.tag_memory);
 			if (!result)
 			{
 				g_global_preferences_map_cache_version = 0;
@@ -160,8 +160,8 @@ bool cache_files_load_map(char const *map_name)
 			else
 			{
 				result = cache_file_read_and_wait(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset + cache_file_globals.header.tag_data_size),
-					cache_file_sector_align(cache_file_globals.header.unknown18),
-					(byte *)cache_file_globals.field_4_7 - cache_file_globals.header.unknown18 + cache_file_globals.header.unknown1c);
+					cache_file_sector_align(cache_file_globals.header.trailing_tag_size),
+					(byte *)cache_file_globals.tag_memory - cache_file_globals.header.trailing_tag_size + cache_file_globals.header.tag_memory_size);
 				if (!result)
 				{
 					g_global_preferences_map_cache_version = 0;
@@ -169,7 +169,7 @@ bool cache_files_load_map(char const *map_name)
 				}
 				else
 				{
-					s_cache_tags_header *tags = (s_cache_tags_header *)cache_file_globals.field_4_7;
+					s_cache_tags_header *tags = (s_cache_tags_header *)cache_file_globals.tag_memory;
 
 					if (!tags->instances || tags->instance_count <= 0 || tags->signature != 'tags')
 						result = false;
@@ -192,8 +192,8 @@ bool cache_files_load_map(char const *map_name)
 	}
 	if (!result)
 	{
-		if (cache_file_globals.field_4_7)
-			cache_file_globals.field_4_7 = NULL;
+		if (cache_file_globals.tag_memory)
+			cache_file_globals.tag_memory = NULL;
 		if (g_cache_file_table.current != NONE)
 		{
 			cache_files_wait_for_reads();
@@ -222,7 +222,7 @@ void cache_files_dispose_map(void)
 		g_cache_file_table.current = NONE;
 	}
 	cache_file_globals.loaded = false;
-	cache_file_globals.field_4_7 = NULL;
+	cache_file_globals.tag_memory = NULL;
 	memset(&cache_file_globals.header, 0, sizeof(cache_file_globals.header));
 	g_tag_instances = NULL;
 	cache_file_globals.tags = NULL;

@@ -2,8 +2,8 @@
 // not decompiled yet, and the library (Havok) functions the region calls
 #include "base_definitions.h"
 #include "havok_components.h"
-#include "constraint_helpers_314090.h"
-#include "joint_descriptions_312920.h"
+#include "havok_joint_types.h"
+#include "havok_joint_descriptions.h"
 
 
 class c_havok_component_removal_view
@@ -181,7 +181,7 @@ class c_contact_query_bounds_volume
 public:
     c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
 };
-#include "contact_volume_30bb50.h"
+#include "havok_transform_query_volume.h"
 class c_contact_query_world
 {
 public:
@@ -228,7 +228,7 @@ struct c_shape_library_base_a
  c_shape_library_base_a(c_havok_reference_counted *arg_0, long arg_1);
 };
 
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 
 
 

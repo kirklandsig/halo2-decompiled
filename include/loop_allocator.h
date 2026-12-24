@@ -63,8 +63,8 @@ struct s_loop_allocator
 	long free;
 	s_loop_block *first;
 	s_loop_block *last;
-	byte field3c;
-	byte field3d;
+	byte disables_compaction;
+	byte reuses_gaps;
 	byte field3e;
 	bool debug_headers;
 };
@@ -97,12 +97,12 @@ public:
 	virtual word const *profile_list_get_display_name(long index, bool append);
 	bool profile_list_prompt_new_name(long controller);
 	void profile_list_on_selection(s_controller_reference **arg_0, long *arg_1);
-	union { byte field_88; byte field88; };
-	union { bool field_89; byte field89; };
-	union { bool field_8a; bool field8a; };
+	union { byte requires_online_sign_in; byte is_online_sign_in; };
+	union { bool is_edit_mode; byte field89; };
+	union { bool is_delete_pending; bool needs_delete_refresh; };
 	byte unknown8b;
-	union { long field_8c; long field8c; };
-	c_list_item_handler field_90;
+	union { long cached_edit_index; long previous_edit_index; };
+	c_list_item_handler selection_callback;
 };
 
 typedef c_profile_selection_list_base c_unknown_249fa3_base;
@@ -172,7 +172,7 @@ public:
     bool profile_select_is_new_entry();
     c_profile_select_list profile_choices;
     s_profile_list_entry_inline selected;
-    bool value19b4;
+    bool is_new_entry_focused;
 };
 
 class c_profile_mode_screen : public c_screen_with_menu

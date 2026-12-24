@@ -96,7 +96,7 @@ void *states_take(long size, long fast_size)
 
 static void states_seeds(void)
 {
-	g_random_seeds->unknown0 = 0x12345678;
+	g_random_seeds->deterministic_seed = 0x12345678;
 	g_random_seeds->seed = 0x9abcdef0;
 }
 
@@ -186,7 +186,7 @@ void states_tick_end(void)
 	static long last = -1, beginnings = -1;
 	states_real_tick_end();
 	/* a level's own ticks only: 1 is the campaign and 2 a game of several players, 3 the menus */
-	if (!states_wanted() || !states_memory || !g_current_game_options || !g_current_game_options->flag1120 ||
+	if (!states_wanted() || !states_memory || !g_current_game_options || !g_current_game_options->is_running ||
 		(g_current_game_options->state != 1 && g_current_game_options->state != 2))
 		return;
 	long tick = g_game_time_globals->game_time;
@@ -214,7 +214,7 @@ void states_tick_end(void)
 		objects = states_sum(objects, object, STATES_OBJECT);
 	}
 	long key = beginnings * STATES_BEGINNING + tick;
-	states_format(text, sizeof(text), "%ld\t%lx\t%ld:%lx\t%lx", key, (unsigned long)g_random_seeds->unknown0, count,
+	states_format(text, sizeof(text), "%ld\t%lx\t%ld:%lx\t%lx", key, (unsigned long)g_random_seeds->deterministic_seed, count,
 		(unsigned long)objects, (unsigned long)places);
 	states_put(text);
 	for (long k = 0; k < states_pool_count; k++)

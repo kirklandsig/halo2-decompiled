@@ -6,7 +6,7 @@
 
 static const signed char g_havok_triangle_corner_cycle[5] = {2, 0, 1, 2, 0};
 
-inline float dot3_303110(__m128 const &a, __m128 const &b)
+inline float havok_tetrahedron_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 product = _mm_mul_ps(a, b);
 	__m128 sum = _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
@@ -34,10 +34,10 @@ static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m
 			__m128 const query = _mm_sub_ps(*point, base);
 			__m128 const apex = _mm_sub_ps(vertices[3], base);
 			float projection[2][2];
-			projection[0][0] = dot3_303110(query, edgeNext);
-			projection[1][0] = dot3_303110(query, edgePrevious);
-			projection[0][1] = dot3_303110(apex, edgeNext);
-			projection[1][1] = dot3_303110(apex, edgePrevious);
+			projection[0][0] = havok_tetrahedron_dot3(query, edgeNext);
+			projection[1][0] = havok_tetrahedron_dot3(query, edgePrevious);
+			projection[0][1] = havok_tetrahedron_dot3(apex, edgeNext);
+			projection[1][1] = havok_tetrahedron_dot3(apex, edgePrevious);
 			if (projection[0][0] * projection[1][1] < projection[1][0] * projection[0][1])
 				scores[previous] = -1.0f;
 			else
@@ -50,7 +50,7 @@ static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m
 	return -1;
 }
 
-inline __m128 cross_303540(__m128 const &a, __m128 const &b)
+inline __m128 havok_tetrahedron_cross3(__m128 const &a, __m128 const &b)
 {
 	__m128 const b_yzx = _mm_shuffle_ps(b, b, 0xc9);
 	__m128 const b_zxy = _mm_shuffle_ps(b, b, 0xd2);
@@ -75,9 +75,9 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 	__m128 const db = _mm_sub_ps(d, b);
 	__m128 const dc = _mm_sub_ps(d, c);
 	__m128 normals[3];
-	normals[0] = cross_303540(cb, db);
-	normals[1] = cross_303540(ac, dc);
-	normals[2] = cross_303540(ba, da);
+	normals[0] = havok_tetrahedron_cross3(cb, db);
+	normals[1] = havok_tetrahedron_cross3(ac, dc);
+	normals[2] = havok_tetrahedron_cross3(ba, da);
 	__m128 const delta = _mm_sub_ps(*point, vertices[3]);
 	__m128 const sign = _mm_set_ss(orientation);
 	__m128 const query = _mm_mul_ps(_mm_shuffle_ps(sign, sign, 0), delta);
@@ -98,7 +98,7 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 	float distances[3];
 	for (int i = 0; i < 3; i++)
 	{
-		float const length = dot3_303110(normals[i], normals[i]);
+		float const length = havok_tetrahedron_dot3(normals[i], normals[i]);
 		if (length != 0.0f) distances[i] = scores.m128_f32[i] / length;
 		else distances[i] = FLT_MAX;
 	}
@@ -129,7 +129,7 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 // Havok: seed a penetration query from the current features, reduce its
 // returned features, and retain its penetration direction.
 // Separate copy of the magnitude mask for the second shape's pair test.
-static __declspec(align(16)) const unsigned long pair_magnitude_303dd0[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
+static __declspec(align(16)) const unsigned long vertex_difference_mask[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
 // True when two points differ by no more than the tolerance on every axis.
 inline bool search_points_close(__m128 const &first, __m128 const &second, __m128 const &mask)
 {
@@ -153,20 +153,20 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	s_havok_convex_penetration_result penetration;
 	simplex.count = 4;
 	differences[0] = _mm_sub_ps(s.a[0],s.b[0]); simplex.a[0] = s.a[0]; simplex.b[0] = s.source_b[0];
-	if (s.count_b >= 3)
+	if (s.second_vertex_count >= 3)
 	{
 		differences[1] = _mm_sub_ps(s.a[0],s.b[1]); simplex.a[1] = s.a[0]; simplex.b[1] = s.source_b[1];
 		differences[2] = _mm_sub_ps(s.a[0],s.b[2]); simplex.a[2] = s.a[0]; simplex.b[2] = s.source_b[2];
-		if (s.count_b > 3) { differences[3] = _mm_sub_ps(s.a[0],s.b[3]); simplex.a[3] = s.a[0]; simplex.b[3] = s.source_b[3]; }
-		else if (s.count_a > 1) { differences[3] = _mm_sub_ps(s.a[1],s.b[0]); simplex.a[3] = s.a[1]; simplex.b[3] = s.source_b[0]; }
+		if (s.second_vertex_count > 3) { differences[3] = _mm_sub_ps(s.a[0],s.b[3]); simplex.a[3] = s.a[0]; simplex.b[3] = s.source_b[3]; }
+		else if (s.first_vertex_count > 1) { differences[3] = _mm_sub_ps(s.a[1],s.b[0]); simplex.a[3] = s.a[1]; simplex.b[3] = s.source_b[0]; }
 		else simplex.count = 3;
 	}
-	else if (s.count_a >= 3)
+	else if (s.first_vertex_count >= 3)
 	{
 		differences[1] = _mm_sub_ps(s.a[1],s.b[0]); simplex.a[1] = s.a[1]; simplex.b[1] = s.source_b[0];
 		differences[2] = _mm_sub_ps(s.a[2],s.b[0]); simplex.a[2] = s.a[2]; simplex.b[2] = s.source_b[0];
-		if (s.count_a > 3) { differences[3] = _mm_sub_ps(s.a[3],s.b[0]); simplex.a[3] = s.a[3]; simplex.b[3] = s.source_b[0]; }
-		else if (s.count_b > 1) { differences[3] = _mm_sub_ps(s.a[0],s.b[1]); simplex.a[3] = s.a[0]; simplex.b[3] = s.source_b[1]; }
+		if (s.first_vertex_count > 3) { differences[3] = _mm_sub_ps(s.a[3],s.b[0]); simplex.a[3] = s.a[3]; simplex.b[3] = s.source_b[0]; }
+		else if (s.second_vertex_count > 1) { differences[3] = _mm_sub_ps(s.a[0],s.b[1]); simplex.a[3] = s.a[0]; simplex.b[3] = s.source_b[1]; }
 		else simplex.count = 3;
 	}
 	else simplex.count = 1;
@@ -176,17 +176,17 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	for (i=0; i<3; ++i) { __m128 &point = s.source_b[i]; point = simplex.b[i]; }
 	if (simplex.count == 1) {
 		{ float &normal_x = s.normal.m128_f32[0]; normal_x = 1.0f; } s.normal.m128_f32[1] = 0.0f; s.normal.m128_f32[2] = 0.0f; s.normal.m128_f32[3] = 0.0f;
-		s.count_a = s.count_b = 1;
+		s.first_vertex_count = s.second_vertex_count = 1;
 		return result;
 	}
-	s.count_a = s.count_b = 3;
-	if (search_points_close(s.a[1],s.a[2],search_magnitude_mask()) || search_points_close(s.a[0],s.a[2],search_magnitude_mask())) s.count_a = 2;
-	if (search_points_close(s.a[0],s.a[1],search_magnitude_mask())) { __m128 const &last = s.a[--s.count_a]; _mm_store_ps(s.a[0].m128_f32, last); }
-	if (search_points_close(s.source_b[1],s.source_b[2],*(__m128 const *)pair_magnitude_303dd0)) --s.count_b;
-	else if (search_points_close(s.source_b[0],s.source_b[2],*(__m128 const *)pair_magnitude_303dd0)) --s.count_b;
-	if (s.count_b >= 2 && search_points_close(s.source_b[0],s.source_b[1],search_magnitude_mask())) { __m128 const &last = s.source_b[--s.count_b]; s.source_b[0] = last; }
-	{ __m128 const *source = s.source_b; __m128 *target = s.b; for (i = s.count_b - 1; i >= 0; --i) { *target = search_transform_ordered(transform,source); ++source; ++target; } }
-	if (s.count_b+s.count_a > 4) ((c_havok_convex_feature_reducer *)this)->havok_convex_reduce_feature_pair();
+	s.first_vertex_count = s.second_vertex_count = 3;
+	if (search_points_close(s.a[1],s.a[2],search_magnitude_mask()) || search_points_close(s.a[0],s.a[2],search_magnitude_mask())) s.first_vertex_count = 2;
+	if (search_points_close(s.a[0],s.a[1],search_magnitude_mask())) { __m128 const &last = s.a[--s.first_vertex_count]; _mm_store_ps(s.a[0].m128_f32, last); }
+	if (search_points_close(s.source_b[1],s.source_b[2],*(__m128 const *)vertex_difference_mask)) --s.second_vertex_count;
+	else if (search_points_close(s.source_b[0],s.source_b[2],*(__m128 const *)vertex_difference_mask)) --s.second_vertex_count;
+	if (s.second_vertex_count >= 2 && search_points_close(s.source_b[0],s.source_b[1],search_magnitude_mask())) { __m128 const &last = s.source_b[--s.second_vertex_count]; s.source_b[0] = last; }
+	{ __m128 const *source = s.source_b; __m128 *target = s.b; for (i = s.second_vertex_count - 1; i >= 0; --i) { *target = search_transform_ordered(transform,source); ++source; ++target; } }
+	if (s.second_vertex_count+s.first_vertex_count > 4) ((c_havok_convex_feature_reducer *)this)->havok_convex_reduce_feature_pair();
 	s.restricted_side = 0;
 	search_reduce_features(s);
 	s.normal = search_negate(penetration.direction);
@@ -247,11 +247,11 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	unsigned short *ids = (unsigned short *)state;
 	int iteration = 0;
 	float tolerance = 1.0e-10f;
-	s.count_a = counts[8]; s.count_b = counts[9];
-	((c_havok_convex_vertex_provider const *)first)->vertices(ids,s.count_a,s.a);
+	s.first_vertex_count = counts[8]; s.second_vertex_count = counts[9];
+	((c_havok_convex_vertex_provider const *)first)->vertices(ids,s.first_vertex_count,s.a);
 	__m128 *source = s.source_b;
-	((c_havok_convex_vertex_provider const *)second)->vertices(ids+s.count_a,s.count_b,source);
-	{ __m128 *target = s.b; source = s.source_b; for (int i = s.count_b - 1; i >= 0; --i) { *target = search_transform_ordered(transform,source); ++source; ++target; } }
+	((c_havok_convex_vertex_provider const *)second)->vertices(ids+s.first_vertex_count,s.second_vertex_count,source);
+	{ __m128 *target = s.b; source = s.source_b; for (int i = s.second_vertex_count - 1; i >= 0; --i) { *target = search_transform_ordered(transform,source); ++source; ++target; } }
 	int result = 0;
 	for (;;)
 	{
@@ -267,35 +267,35 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 		{
 			if (!s.skip_penetration) result = havok_convex_find_penetration_features(first,second,transform,state);
 			else {
-				if (s.count_a+s.count_b > 4) {
-					if (s.count_a > s.count_b) { s.count_a=3; s.count_b=1; }
-					else { s.count_a=1; s.count_b=3; }
+				if (s.first_vertex_count+s.second_vertex_count > 4) {
+					if (s.first_vertex_count > s.second_vertex_count) { s.first_vertex_count=3; s.second_vertex_count=1; }
+					else { s.first_vertex_count=1; s.second_vertex_count=3; }
 				}
 				result = 3;
 			}
 			break;
 		}
 		float threshold = length_squared*tolerance;
-		if ((iteration & 1) && s.count_a != counts[10] && s.restricted_side != 1)
+		if ((iteration & 1) && s.first_vertex_count != counts[10] && s.restricted_side != 1)
 		{
-			search_support(first,&s.normal,&s.a[s.count_a]);
-			if (search_new_point(s.a[0],s.a[1],s.a[2],s.a[s.count_a],s.count_a,s.normal,threshold)) { ++s.count_a; continue; }
+			search_support(first,&s.normal,&s.a[s.first_vertex_count]);
+			if (search_new_point(s.a[0],s.a[1],s.a[2],s.a[s.first_vertex_count],s.first_vertex_count,s.normal,threshold)) { ++s.first_vertex_count; continue; }
 		}
-		if (s.count_b != counts[11] && s.restricted_side != -1)
+		if (s.second_vertex_count != counts[11] && s.restricted_side != -1)
 		{
 			direction = search_inverse_direction(transform,s.normal);
-			search_support(second,&direction,&s.source_b[s.count_b]);
-			if (search_new_point(s.source_b[0],s.source_b[1],s.source_b[2],s.source_b[s.count_b],s.count_b,direction,threshold)) {
-				s.b[s.count_b] = search_transform(transform,s.source_b[s.count_b]);
-				int &count = s.count_b;
+			search_support(second,&direction,&s.source_b[s.second_vertex_count]);
+			if (search_new_point(s.source_b[0],s.source_b[1],s.source_b[2],s.source_b[s.second_vertex_count],s.second_vertex_count,direction,threshold)) {
+				s.b[s.second_vertex_count] = search_transform(transform,s.source_b[s.second_vertex_count]);
+				int &count = s.second_vertex_count;
 				++count;
 				continue;
 			}
 		}
-		if (!(iteration & 1) && s.count_a != counts[10] && s.restricted_side != 1)
+		if (!(iteration & 1) && s.first_vertex_count != counts[10] && s.restricted_side != 1)
 		{
-			search_support(first,&s.normal,&s.a[s.count_a]);
-			if (search_new_point(s.a[0],s.a[1],s.a[2],s.a[s.count_a],s.count_a,s.normal,threshold)) { ++s.count_a; continue; }
+			search_support(first,&s.normal,&s.a[s.first_vertex_count]);
+			if (search_new_point(s.a[0],s.a[1],s.a[2],s.a[s.first_vertex_count],s.first_vertex_count,s.normal,threshold)) { ++s.first_vertex_count; continue; }
 		}
 		break;
 	}
@@ -309,11 +309,11 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	float distance;
 	_mm_store_ss(&distance,_mm_mul_ss(search_sum(projected),inverse));
 	closest->point.m128_f32[3] = distance;
-	counts[8] = (signed char)s.count_a; counts[9] = (signed char)s.count_b;
+	counts[8] = (signed char)s.first_vertex_count; counts[9] = (signed char)s.second_vertex_count;
 	int j=0;
-	do { ids[j] = *(unsigned short const *)&s.a[j].m128_f32[3]; ++j; } while (j<s.count_a);
+	do { ids[j] = *(unsigned short const *)&s.a[j].m128_f32[3]; ++j; } while (j<s.first_vertex_count);
 	int k=0;
-	do { ids[j++] = *(unsigned short const *)&s.source_b[k].m128_f32[3]; ++k; } while (k<s.count_b);
+	do { ids[j++] = *(unsigned short const *)&s.source_b[k].m128_f32[3]; ++k; } while (k<s.second_vertex_count);
 	return result;
 }
 

@@ -107,11 +107,11 @@ struct s_shape_block_table
 	byte field_0[0x48];
 	s_impact_tag_block shapes[6];
 	byte field_78[0x90 - 0x78];
-	s_impact_tag_block block90;
+	s_impact_tag_block shape_lists;
 	byte field_98[8];
-	s_impact_tag_block blocka0;
+	s_impact_tag_block shape_trees;
 	byte field_a8[0x108 - 0xa8];
-	s_impact_tag_block block108;
+	s_impact_tag_block phantom_shapes;
 };
 
 // Returns the shape for a model block type and index, or null for an unknown type.
@@ -127,9 +127,9 @@ void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, sh
 	case 2: result = (byte *)table->shapes[3].address + index * 0x90 + 0x40; break;
 	case 3: result = (byte *)table->shapes[4].address + index * 0x60 + 0x20; break;
 	case 4: result = (byte *)table->shapes[5].address + index * 0x100 + 0x20; break;
-	case 14: result = (byte *)table->block90.address + index * 0x38; break;
-	case 15: result = (byte *)table->blocka0.address + index * 0x14; break;
-	case 6: result = (byte *)table->block108.address + index * 0x20; break;
+	case 14: result = (byte *)table->shape_lists.address + index * 0x38; break;
+	case 15: result = (byte *)table->shape_trees.address + index * 0x14; break;
+	case 6: result = (byte *)table->phantom_shapes.address + index * 0x20; break;
 	}
 	return result;
 }

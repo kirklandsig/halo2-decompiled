@@ -61,9 +61,9 @@ struct s_scenario_object_placement
 	char source;
 	char bsp_policy;
 	byte unknown31[3];
-	long unknown34;
-	long unknown38;
-	dword field_3c[4];
+	long model_choice_id;
+	long tint_mask;
+	dword tint_colors[4];
 	byte unknown4c[0x5a - 0x4c];
 	word multiplayer_flags;
 };
@@ -81,9 +81,9 @@ struct s_object_placement_data
 {
 	byte unknown00[4];
 	long unique_id;
-	long unknown08;
-	long unknown0c;
-	long unknown10;
+	long origin_bsp_type_source;
+	long model_choice_id;
+	long scenario_index;
 	char bsp_policy;
 	byte unknown15[3];
 	dword flags;
@@ -93,8 +93,8 @@ struct s_object_placement_data
 	byte unknown40[0x58 - 0x40];
 	real scale;
 	byte unknown5c[0x74 - 0x5c];
-	long unknown74;
-	color3f field_3c[4];
+	long tint_mask;
+	color3f tint_colors[4];
 };
 
 /* the object fields the placement code reads */
@@ -107,7 +107,7 @@ struct s_placement_object
 		{
 			dword unknown0 : 7;
 			dword hidden : 1;
-			dword unknown8 : 1;
+			dword is_in_clusters : 1;
 			dword unknown9 : 18;
 			dword hidden_by_bsp : 1;
 			dword : 4;
@@ -119,16 +119,16 @@ struct s_placement_object
 	byte unknown18[2];
 	short placement_index;
 	byte unknown1c[0x30 - 0x1c];
-	point3f field_x221477;
+	point3f bounds_center;
 	byte unknown3c[0xaa - 0x3c];
 	char type;
 	char placement_source;
-	short unknownac;
+	short name_index;
 	char bsp_index;
 	byte unknownaf;
 	char bsp_policy;
 	byte unknownb1[0xd4 - 0xb1];
-	long unknownd4;
+	long simulation_index;
 };
 
 struct s_placement_object_header
@@ -141,7 +141,7 @@ struct s_placement_object_header
 
 struct s_object_placement_globals
 {
-	short unknown0;
+	short last_bsp_index;
 	short unknown2;
 };
 
@@ -463,7 +463,7 @@ bool object_can_use_bsp_transition(long object_index, long key)
 
 				if (object_index != NONE &&
 					trigger_volume_contains_point(cluster_index,
-						&((s_placement_object_header *)objects->data)[object_index & 0xffff].object->field_x221477))
+						&((s_placement_object_header *)objects->data)[object_index & 0xffff].object->bounds_center))
 				{
 					result = true;
 				}
@@ -529,7 +529,7 @@ __forceinline void object_placement_unhide(long object_index)
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
 
 	object->flags.hidden = false;
-	if (!TEST_FIELD_BIT(object->flags.unknown8) && g_object_globals && *(byte *)g_object_globals)
+	if (!TEST_FIELD_BIT(object->flags.is_in_clusters) && g_object_globals && *(byte *)g_object_globals)
 		object_add_to_clusters(object_index, 0);
 }
 
@@ -539,14 +539,14 @@ void object_placement_hide_or_delete(long object_index)
 {
 	s_record_pool *objects = g_object_headers;
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
-	bool persistent = object->unknownac != NONE || object_placement_can_persist(object->type, object->tag_index);
+	bool persistent = object->name_index != NONE || object_placement_can_persist(object->type, object->tag_index);
 
 	if (persistent)
 	{
 		s_placement_object *current = ((s_placement_object_header *)objects->data)[object_index & 0xffff].object;
 
 		object_make_inactive(object_index);
-		if (TEST_FIELD_BIT(current->flags.unknown8))
+		if (TEST_FIELD_BIT(current->flags.is_in_clusters))
 			object_remove_from_clusters(object_index);
 		dword *flags = &current->flag_bits;
 		*flags |= 0x80;
@@ -557,7 +557,7 @@ void object_placement_hide_or_delete(long object_index)
 		bool attached = false;
 
 		if (g_current_game_options->mode == 4)
-			attached = object->unknownd4 != NONE;
+			attached = object->simulation_index != NONE;
 		if (!attached)
 		{
 			object_prepare_for_freeing(object_index, true);
@@ -591,7 +591,7 @@ struct s_placement_object_iterator
 // @retail 0xd4e60
 void __stdcall object_placement_on_bsp_change(short bsp_index)
 {
-	short previous_bsp_index = g_object_placement_globals->unknown0;
+	short previous_bsp_index = g_object_placement_globals->last_bsp_index;
 
 	if (previous_bsp_index != bsp_index)
 	{
@@ -631,7 +631,7 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 				iteration.object->bsp_index = (char)bsp_index;
 		}
 	}
-	g_object_placement_globals->unknown0 = bsp_index;
+	g_object_placement_globals->last_bsp_index = bsp_index;
 }
 
 /* fills in the data a scenario object is made from */
@@ -695,21 +695,21 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 			result = true;
 			if (((1 << type) & 0x847) && (word)definition->scenario_datum_size >= 0x4c)
 			{
-				data->unknown0c = datum->unknown34;
-				data->unknown74 = datum->unknown38;
+				data->model_choice_id = datum->model_choice_id;
+				data->tint_mask = datum->tint_mask;
 				for (long i = 0; i < 4; i++)
-					unpack_color3f(datum->field_3c[i], &data->field_3c[i]);
+					unpack_color3f(datum->tint_colors[i], &data->tint_colors[i]);
 			}
 		}
 		data->unique_id = datum->unique_id;
-		data->unknown08 = *(long *)&datum->origin_bsp_index;
+		data->origin_bsp_type_source = *(long *)&datum->origin_bsp_index;
 		if (unknown && ((1 << datum->type) & 0x1883))
 			data->flags |= 8;
 		else if (((byte)(datum->flags >> 8) & 1))
 			data->flags |= 8;
 		else
 			data->flags &= ~8;
-		data->unknown10 = unknown10;
+		data->scenario_index = unknown10;
 	}
 	return result;
 }
@@ -759,7 +759,7 @@ struct s_scenario_object_bits
 	}
 };
 
-PRIVATE __forceinline bool placement_creatable_d5640(s_scenario_object_placement const *datum, bool force)
+PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_placement const *datum, bool force)
 {
 	bool creatable = !(datum->flags & 1);
 	bool result = false;
@@ -852,7 +852,7 @@ void object_placement_spawn_missing_bsp_objects()
 
 			if (entry && entry->tag_index != NONE && object_placement_can_persist(datum->type, entry->tag_index))
 				continue;
-			if (placement_creatable_d5640(datum, false))
+			if (object_placement_is_bsp_eligible(datum, false))
 			{
 				object_create_from_scenario(datum, type, i, palette, true, true);
 				objects_collect_garbage();

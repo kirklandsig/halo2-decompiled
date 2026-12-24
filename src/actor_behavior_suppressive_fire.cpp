@@ -22,12 +22,12 @@ struct s_slot_1e
 struct s_character_search_settings
 {
 	byte unknown00[8];
-	real unknown08;
+	real maximum_grace_time;
 	byte unknown0c[0x14 - 0xc];
 	real distance;
 	byte unknown18[4];
-	real unknown1c;
-	real unknown20;
+	real minimum_suppression_grace_time;
+	real maximum_suppression_grace_time;
 };
 
 void *actor_get_character_search_settings(long actor_index);
@@ -44,7 +44,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *arg_0, s_prop_view_fields *arg_1)
 {
     s_prop_state_view *local_0 = prop_node_state(arg_0);
-    return path_point_distance(&local_0->unknown48, &arg_1->unknown18);
+    return path_point_distance(&local_0->location, &arg_1->last_seen_position);
 }
 
 // Returns priority one when the hidden target is within three units of the remembered firing point.
@@ -59,7 +59,7 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->unknown06 == 3 &&
+		if (view && view->visibility_rating == 3 &&
 			actor_suppression_target_distance(node, view) < 3.0f)
 		{
 			result = 1;
@@ -81,22 +81,22 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 	s_prop_state_view *s_actor_object_observation = prop_node_state(node);
 	s_prop_view_fields *view = prop_node_view(node);
 
-	if (view && view->unknown10 != NONE && character)
+	if (view && view->last_seen_time != NONE && character)
 	{
 		s_slot_1e *state = (s_slot_1e *)slot;
-		real sample = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
-		real ticks = character->unknown08 + sample * 2.0f;
-		real upper = character->unknown20;
-		real lower = character->unknown1c;
-		real sample2 = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
+		real sample = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
+		real ticks = character->maximum_grace_time + sample * 2.0f;
+		real upper = character->maximum_suppression_grace_time;
+		real lower = character->minimum_suppression_grace_time;
+		real sample2 = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
 		real delay = (real)(lower + (upper - lower) * sample2);
 
-		state->point = view->unknown18;
-		state->point.point.z += s_actor_object_observation->unknown38 - s_actor_object_observation->position.z;
+		state->point = view->last_seen_position;
+		state->point.point.z += s_actor_object_observation->sight_point_z - s_actor_object_observation->position.z;
 		actor_reset_movement_goal(actor_index);
-		state->ticks = (short)real_to_long(g_game_time_globals->field_2_3 * ticks);
+		state->ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * ticks);
 		state->start_time = g_game_time_globals->game_time;
-		state->delay = (short)real_to_long(g_game_time_globals->field_2_3 * delay);
+		state->delay = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
 		result = true;
 	}
 	return result;
@@ -131,7 +131,7 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 				point3f position;
 
 				object_get_world_position(node->object_index, &position);
-				if (path_point_world_distance(&view->unknown18, &position) > character->distance)
+				if (path_point_world_distance(&view->last_seen_position, &position) > character->distance)
 					result = g_actor_behavior_result_none;
 			}
 			else
@@ -152,7 +152,7 @@ void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 
 	if (state->ticks > 0 && --state->ticks == 0)
 	{
-		long unit_index = actor_get(actor_index)->unknown018;
+		long unit_index = actor_get(actor_index)->unit_index;
 
 		if (unit_index != NONE)
 			vocalization_request(0x20, unit_index, NONE, NONE, NONE, NULL);
@@ -171,13 +171,13 @@ s_slot_handler_2 g_actor_behavior_suppressive_fire =
 	},
 	0, actor_behavior_suppress_tick, actor_behavior_suppress_covering_fire_aim
 };
-static c_slot_mask_initializer initialize_mask_47e848(g_actor_behavior_suppressive_fire.head.mask, g_actor_behavior_suppress_mask);
+static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask, g_actor_behavior_suppress_mask);
 
 /* how the actor's character uses its weapon, by difficulty */
 struct s_weapon_difficulty_entry
 {
 	long unknown0;
-	long unknown4;
+	long final_blend;
 	long unknown8;
 };
 
@@ -212,16 +212,16 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 	point3f point;
 
 	actor_suppression_get_world_point(&state->point, &point);
-	actor->unknown41c = 3;
-	actor->unknown420 = 3;
-	actor->unknown424.point = point;
-	actor->unknown430 = 2;
-	actor->unknown434 = 3;
-	actor->unknown438.point = point;
+	actor->aiming_mode = 3;
+	actor->aiming_direction_type = 3;
+	actor->aiming_target.point = point;
+	actor->looking_mode = 2;
+	actor->looking_direction_type = 3;
+	actor->looking_target.point = point;
 	actor->unknown444 = NONE;
-	actor->unknown488 = true;
-	actor->unknown4a0 = true;
-	actor->unknown48c = true;
+	actor->wants_to_fire = true;
+	actor->ignores_visibility = true;
+	actor->has_point_target = true;
 	actor->unknown490_point = state->point;
 	if (weapon_index != NONE)
 	{
@@ -244,7 +244,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 				entry = &weapon->difficulty[0];
 				break;
 			}
-			actor->unknown710 = entry->unknown4;
+			actor->firing_pattern_blend = entry->final_blend;
 		}
 	}
 }

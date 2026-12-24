@@ -29,7 +29,7 @@ c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *para
 // @retail 0x18f4f6
 void c_profile_mode_screen::v17()
 {
-	menu.field88 = sign_in_online;
+	menu.is_online_sign_in = sign_in_online;
 }
 
 /* the load proc that rebuilds this screen in its mode */
@@ -72,7 +72,7 @@ c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)
 	    screen = ::new (memory) c_profile_mode_screen(parameters->a, parameters->b, parameters->user_flags);
 	else
 	    screen = 0;
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->sign_in_online = false;
 	((c_ui_screen *)screen)->screen_queue_in_window(parameters);
 	return (c_ui_screen *)screen;
@@ -88,7 +88,7 @@ c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *para
 	    screen = ::new (memory) c_profile_mode_screen(parameters->a, parameters->b, parameters->user_flags);
 	else
 	    screen = 0;
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->sign_in_online = true;
 	((c_ui_screen *)screen)->screen_queue_in_window(parameters);
 	return (c_ui_screen *)screen;

@@ -27,7 +27,7 @@ struct s_character_79_view
 struct s_actor_79_view
 {
 	byte unknown000[0x318];
-	real unknown318;
+	real damage_since_taunt;
 };
 
 short g_actor_behavior_taunt_done = -1;
@@ -66,32 +66,32 @@ short __stdcall actor_behavior_choose_weapon_trigger(long arg_0, s_slot *arg_1)
 	s_actor_view *local_0 = actor_get(arg_0);
 	if (local_0->prop_index != NONE && *(short *)((byte *)local_0 + 0x6fe) != 2)
 	{
-		byte *local_1 = (byte *)object_get(local_0->unknown018);
+		byte *local_1 = (byte *)object_get(local_0->unit_index);
 		s_prop_datum *local_2 = prop_ref_get(local_0->prop_index);
 		s_actor_object_observation *local_3 = prop_state_get_from_ref(local_2);
 		byte *local_4 = NULL;
 		byte *local_5 = NULL;
 		byte *local_6 = NULL;
 		short local_7 = *(char *)(local_1 + 0x212);
-		bool local_8 = local_3->unknown3c != NONE || prop_has_strong_actor(local_0->prop_index);
+		bool local_8 = local_3->vehicle_index != NONE || prop_has_strong_actor(local_0->prop_index);
 		point3f const *local_12 = &local_3->position;
 		real local_9 = local_12->x - local_0->position.x;
 		real local_10 = local_12->y - local_0->position.y;
 		real local_11 = (real)sqrt(local_10 * local_10 + local_9 * local_9);
 		s_object_marker local_13;
-		long local_14 = *(long *)((byte *)object_get(local_0->unknown018) + 0x218);
-		if (local_14 != NONE && object_find_markers(local_0->unknown018, 0xb000683, &local_13, 1, false) > 0)
+		long local_14 = *(long *)((byte *)object_get(local_0->unit_index) + 0x218);
+		if (local_14 != NONE && object_find_markers(local_0->unit_index, 0xb000683, &local_13, 1, false) > 0)
 			local_4 = (byte *)actor_get_character_weapon_settings(arg_0, object_get(local_14)->tag_index);
-		long local_17 = *(long *)((byte *)object_get(local_0->unknown018) + 0x21c);
-		if (local_17 != NONE && object_find_markers(local_0->unknown018, 0xf000684, &local_13, 1, false) > 0)
+		long local_17 = *(long *)((byte *)object_get(local_0->unit_index) + 0x21c);
+		if (local_17 != NONE && object_find_markers(local_0->unit_index, 0xf000684, &local_13, 1, false) > 0)
 			local_5 = (byte *)actor_get_character_weapon_settings(arg_0, object_get(local_17)->tag_index);
-		local_14 = *(long *)((byte *)object_get(local_0->unknown018) + 0x21c);
-		if (local_14 != NONE && object_find_markers(local_0->unknown018, 0xe000685, &local_13, 1, false) > 0)
+		local_14 = *(long *)((byte *)object_get(local_0->unit_index) + 0x21c);
+		if (local_14 != NONE && object_find_markers(local_0->unit_index, 0xe000685, &local_13, 1, false) > 0)
 			local_6 = (byte *)actor_get_character_weapon_settings(arg_0, object_get(local_14)->tag_index);
 		long local_15;
 		if (local_4 && ((local_8 && (!local_6 || *(real *)(local_6 + 0x10) > local_11 ||
 			(local_7 == 0 && *(real *)(local_6 + 0x10) * 1.5f > local_11))) ||
-			(!local_5 && (!local_6 || *(real *)(local_6 + 0x10) > local_2->unknown28))))
+			(!local_5 && (!local_6 || *(real *)(local_6 + 0x10) > local_2->distance))))
 		{
 			local_15 = 0;
 		}
@@ -127,11 +127,11 @@ short __stdcall actor_behavior_taunt_priority(long actor_index)
 {
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
-	long unit_index = actor->unknown018;
+	long unit_index = actor->unit_index;
 
-	if (!unit_animation_blocks_new_action(unit_index) && !actor->unknown264)
+	if (!unit_animation_blocks_new_action(unit_index) && !actor->is_airborne)
 	{
-		s_character_79_view *character = (s_character_79_view *)character_taunt_settings_get(actor->unknown054);
+		s_character_79_view *character = (s_character_79_view *)character_taunt_settings_get(actor->character_index);
 
 		if (character)
 		{
@@ -141,7 +141,7 @@ short __stdcall actor_behavior_taunt_priority(long actor_index)
 				threshold = character->threshold;
 			}
 
-			if (((s_actor_79_view *)actor)->unknown318 > threshold)
+			if (((s_actor_79_view *)actor)->damage_since_taunt > threshold)
 			{
 				result = 3;
 			}
@@ -156,18 +156,18 @@ bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_79_state *state = (s_slot_79_state *)slot;
-	s_character_79_view *character = (s_character_79_view *)character_taunt_settings_get(actor->unknown054);
+	s_character_79_view *character = (s_character_79_view *)character_taunt_settings_get(actor->character_index);
 
 	if (character)
 	{
-		((s_actor_79_view *)actor)->unknown318 = 0.f;
+		((s_actor_79_view *)actor)->damage_since_taunt = 0.f;
 		if (character->duration > 0.f)
 		{
-			state->timer = (short)real_to_long(g_game_time_globals->field_2_3 * character->duration);
+			state->timer = (short)real_to_long(g_game_time_globals->ticks_per_second * character->duration);
 			return true;
 		}
 
-		state->timer = (short)real_to_long(g_game_time_globals->field_2_3 * 5.f);
+		state->timer = (short)real_to_long(g_game_time_globals->ticks_per_second * 5.f);
 	}
 	return true;
 }
@@ -182,7 +182,7 @@ short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bo
 	long first;
 	long second;
 
-	if (unit_animation_get_current_names(actor->unknown018, &first, &second))
+	if (unit_animation_get_current_names(actor->unit_index, &first, &second))
 	{
 		if (state->timer > 0)
 		{
@@ -195,7 +195,7 @@ short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bo
 			{
 				return g_actor_behavior_taunt_done;
 			}
-			unit_request_by_type(actor->unknown018, 0x34);
+			unit_request_by_type(actor->unit_index, 0x34);
 		}
 	}
 	return result;

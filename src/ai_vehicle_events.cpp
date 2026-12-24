@@ -32,7 +32,7 @@ struct s_ai_event_seat
 	dword flag8 : 1;
 	dword flag9 : 1;
 	dword flag10 : 1;
-	dword flag11 : 1;
+	dword is_boarding_seat : 1;
 	dword unknown : 20;
 	byte unknown04[0xb0 - 0x4];
 };
@@ -51,8 +51,8 @@ void ai_actor_vehicle_exit_started(long actor_index)
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
-		if (actor->unknown018 != NONE)
-			vocalization_request(0x69, actor->unknown018, actor_get(actor_index)->unknown26c, NONE, NONE, NULL);
+		if (actor->unit_index != NONE)
+			vocalization_request(0x69, actor->unit_index, actor_get(actor_index)->vehicle_index, NONE, NONE, NULL);
 	}
 }
 
@@ -70,17 +70,17 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index)
 		if (ai_player)
 		{
 			ai_player->unit_index = NONE;
-			ai_player->unknown08 = NONE;
-			ai_player->unknown0a = 0;
+			ai_player->reserved_seat_index = NONE;
+			ai_player->seat_reservation_ticks = 0;
 		}
 		unit_index = player->unit_index;
 		s_slot_object_view *unit = object_get(unit_index);
-		seat_index = *(volatile short *)&unit->unknown1fc;
+		seat_index = *(volatile short *)&unit->seat_index;
 		if (seat_index != NONE)
 		{
 			s_ai_event_unit_definition *definition = (s_ai_event_unit_definition *)g_tag_instances[object_get(vehicle_index)->tag_index & 0xffff].bytes;
 
-			if (!TEST_FIELD_BIT(definition->seats[seat_index].flag11))
+			if (!TEST_FIELD_BIT(definition->seats[seat_index].is_boarding_seat))
 				vocalization_request(0x66, unit_index, vehicle_index, NONE, NONE, NULL);
 		}
 	}
@@ -112,10 +112,10 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 			s_object_child_iterator iterator;
 
 			player->unit_index = vehicle_index;
-			player->unknown08 = (short)seat_index;
-			time = (real)g_game_time_globals->field_2_3 * 10.0f;
+			player->reserved_seat_index = (short)seat_index;
+			time = (real)g_game_time_globals->ticks_per_second * 10.0f;
 			ticks = real_to_long(time);
-			player->unknown0a = (short)ticks;
+			player->seat_reservation_ticks = (short)ticks;
 
 			unit_rider_iterator_begin(&iterator, vehicle_index);
 			while (unit_rider_iterator_next(&iterator))
@@ -126,11 +126,11 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 				{
 					s_actor_view *actor = actor_get(child->actor_index);
 
-					actor->unknown31c = (short)player_slot;
-					time = (real)g_game_time_globals->field_2_3 * 2.0f;
+					actor->attention_player_index = (short)player_slot;
+					time = (real)g_game_time_globals->ticks_per_second * 2.0f;
 					ticks = real_to_long(time);
-					actor->unknown31e = (short)ticks;
-					*(short *)actor->unknown320 = 0;
+					actor->player_attention_ticks = (short)ticks;
+					*(short *)actor->player_attention_loss_ticks = 0;
 				}
 			}
 		}
@@ -171,7 +171,7 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
                     if (squad_index == NONE || !(3.0f > squad_get_nearest_area_distance(squad_index, actor_index, 0)))
                     {
                         *((byte *)actor + 0x3c) = true;
-                        *(short *)((byte *)actor + 0x2c) = g_game_time_globals->field_2_3 * 10;
+                        *(short *)((byte *)actor + 0x2c) = g_game_time_globals->ticks_per_second * 10;
                         dynamic_firing_points_set_owner(actor_index, vehicle_index);
                     }
                 }
@@ -179,10 +179,10 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
         }
         if (!*((byte *)actor + 0x3c))
             *(long *)((byte *)actor + 0x28) = NONE;
-        actor->unknown2ec = (short)seat_index;
-        actor->unknown2e8 = vehicle_index;
-        *(short *)actor->unknown2ee = g_game_time_globals->field_2_3 * 15;
-        actor->unknown2f0 = vehicle_is_overturned(vehicle_index);
+        actor->last_seat_index = (short)seat_index;
+        actor->last_vehicle_index = vehicle_index;
+        *(short *)actor->vehicle_memory_ticks = g_game_time_globals->ticks_per_second * 15;
+        actor->was_vehicle_overturned = vehicle_is_overturned(vehicle_index);
         actor = actor_get(actor_index);
         *((byte *)actor + 0x5d4) = false;
         *(dword *)((byte *)actor + 0x810) &= ~1;
@@ -205,7 +205,7 @@ void ai_vehicle_driver_changed(long object_index)
         while (child_index != NONE)
         {
             s_slot_object_view *child = object_get(child_index);
-            if (((1 << *((char *)child + 0xaa)) & 3) && child->unknown1fc == NONE)
+            if (((1 << *((char *)child + 0xaa)) & 3) && child->seat_index == NONE)
             {
                 byte *definition = g_tag_instances[child->tag_index & 0xffff].bytes;
                 if (*(long *)(definition + 0x138) != NONE)
@@ -215,7 +215,7 @@ void ai_vehicle_driver_changed(long object_index)
                     {
                         s_slot_object_view *owner = object_get(owner_index);
                         long actor_index = child->actor_index;
-                        if (actor_index != NONE && actor_get(actor_index)->unknown024 != *(short *)((byte *)owner + 0x138))
+                        if (actor_index != NONE && actor_get(actor_index)->team != *(short *)((byte *)owner + 0x138))
                             actor_release_and_unlink(actor_index, 0);
                         if (child->actor_index == NONE)
                         {

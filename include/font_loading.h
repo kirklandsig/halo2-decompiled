@@ -19,7 +19,7 @@ struct s_font_header
 	short ascending_height;
 	short descending_height;
 	short leading_height;
-	byte unknown0a[0x16];
+	byte horizontal_inset[0x16];
 	long kerning_pair_count;
 	s_kerning_pair kerning_pairs[96];
 	dword kerning_characters[8];

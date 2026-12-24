@@ -17,15 +17,15 @@ extern bool g_havok_cleanup_in_progress;
 
 struct s_havok_collidable_pair
 {
- byte *field_0;
- byte *field_4;
+ byte *first_collidable;
+ byte *second_collidable;
  byte field_8[8];
 };
 struct s_havok_island_pairs
 {
  byte field_0[0x68];
- s_havok_collidable_pair *field_68;
- long field_6c;
+ s_havok_collidable_pair *collidable_pairs;
+ long pair_count;
 };
 
 #include <stdio.h>
@@ -188,7 +188,7 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 					}
 				}
 			}
-			if (force && TEST_FIELD_BIT(component->flag5))
+			if (force && TEST_FIELD_BIT(component->is_in_world))
 				havok_component_rigid_bodies_activate(component);
 		}
 	}
@@ -506,9 +506,9 @@ struct s_physics_object
 		struct
 		{
 			word unknownc0_0 : 6;
-			word bit6 : 1;
+			word is_physics_active : 1;
 			word unknownc0_7 : 1;
-			word bit8 : 1;
+			word is_at_rest : 1;
 			word unknownc0_9 : 3;
 			word bit12 : 1;
 			word unknownc0_13 : 3;
@@ -529,15 +529,15 @@ struct s_havok_component_flags
 		struct
 		{
 			dword unknown0 : 5;
-			dword bit5 : 1;
+			dword is_in_world : 1;
 			dword unknown6 : 5;
-			dword bit11 : 1;
+			dword uses_physics_model : 1;
 			dword unknown12 : 2;
-			dword bit14 : 1;
+			dword has_phantom_shapes : 1;
 			dword unknown15 : 2;
-			dword bit17 : 1;
+			dword was_active_at_build : 1;
 			dword unknown18 : 2;
-			dword bit20 : 1;
+			dword uses_replacement_bodies : 1;
 			dword unknown21 : 11;
 		};
 	};
@@ -621,13 +621,13 @@ void __stdcall havok_object_attach(long object_index)
 				object->havok_component_index = havok_component_new(object_index);
 				havok_component_build_for_object(object->havok_component_index);
 				component = havok_component_flags_get(object->havok_component_index);
-				if (TEST_FIELD_BIT(object->bit6))
+				if (TEST_FIELD_BIT(object->is_physics_active))
 				{
 					havok_component_add_to_world((s_havok_component *)component);
 				}
 #pragma inline_depth(0)
 				word_flag_set(&header->object->flags, 0xc,
-					TEST_FIELD_BIT(component->bit14) || TEST_FIELD_BIT(component->bit20));
+					TEST_FIELD_BIT(component->has_phantom_shapes) || TEST_FIELD_BIT(component->uses_replacement_bodies));
 #pragma inline_depth()
 			}
 			havok_object_count(object_index);
@@ -675,7 +675,7 @@ void __stdcall havok_object_rebuild_component(long object_index, dword flags)
 	if (object->havok_component_index != NONE)
 	{
 		s_havok_component_flags *component = havok_component_flags_get(object->havok_component_index);
-		bool active = TEST_FIELD_BIT(component->bit5);
+		bool active = TEST_FIELD_BIT(component->is_in_world);
 
 		if (active)
 		{
@@ -698,7 +698,7 @@ void havok_object_on_activation(long object_index)
 	s_physics_object *object = physics_object_get(object_index);
 
 	if (object->havok_component_index != NONE &&
-		!TEST_FIELD_BIT(havok_component_flags_get(object->havok_component_index)->bit17))
+		!TEST_FIELD_BIT(havok_component_flags_get(object->havok_component_index)->was_active_at_build))
 	{
 		havok_object_rebuild_component(object_index, 0);
 	}
@@ -716,7 +716,7 @@ void havok_object_on_permutation_change(char const *variants, long object_index)
 	s_physics_object *object = physics_object_get(object_index);
 
 	if (object->havok_component_index != NONE &&
-		TEST_FIELD_BIT(havok_component_flags_get(object->havok_component_index)->bit11))
+		TEST_FIELD_BIT(havok_component_flags_get(object->havok_component_index)->uses_physics_model))
 	{
 		s_object_definition_view *definition = (s_object_definition_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 		s_model_view *model = (s_model_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
@@ -762,7 +762,7 @@ void havok_discard_sleeping_islands(void)
 			long component_index = havok_entity_property_get(island->m_entities[i], HAVOK_PROPERTY_COMPONENT_INDEX);
 
 			if (component_index != NONE &&
-				physics_object_get(havok_component_flags_get(component_index)->object_index)->bit8)
+				physics_object_get(havok_component_flags_get(component_index)->object_index)->is_at_rest)
 			{
 				count++;
 			}
@@ -839,10 +839,10 @@ struct s_physics_object_flags_view
 {
 	byte unknown000[4];
 	dword unknown004_0 : 14;
-	dword bit14 : 1;
+	dword is_on_garbage_list : 1;
 	dword unknown004_15 : 17;
 	byte unknown008[0x13c - 0x8];
-	long unknown13c;
+	long controlling_player_index;
 };
 
 /* what havok_evict_object reads at +0xb4 of g_globals_tag */
@@ -914,7 +914,7 @@ long havok_entity_get_eviction_candidate(hkEntity *entity, long attempt, bool an
 			if (!simulation_object_is_client_copy(object_index) || even_if_unknown)
 			{
 				s_physics_object_header *header = physics_object_header_get(object_index);
-				bool unknown = TEST_FIELD_BIT(((s_physics_object_flags_view *)header->object)->bit14);
+				bool unknown = TEST_FIELD_BIT(((s_physics_object_flags_view *)header->object)->is_on_garbage_list);
 
 				if (any_object || (header->flags & 1))
 				{
@@ -924,7 +924,7 @@ long havok_entity_get_eviction_candidate(hkEntity *entity, long attempt, bool an
 					}
 					else if ((1 << header->type) & 3)
 					{
-						if (attempt >= 2 && ((s_physics_object_flags_view *)physics_object_get(object_index))->unknown13c == NONE)
+						if (attempt >= 2 && ((s_physics_object_flags_view *)physics_object_get(object_index))->controlling_player_index == NONE)
 						{
 							result = object_index;
 							goto done;
@@ -945,11 +945,11 @@ done:
 struct s_havok_eviction_search
 {
 	byte field_0[3];
-	bool field_3;
-	long field_4;
-	long field_8;
-	s_simulation_island_array *field_c;
-	long field_10;
+	bool did_evict;
+	long best_priority;
+	long candidate_object_index;
+	s_simulation_island_array *islands;
+	long island_index;
 };
 
 // Retail takes the attempt in ECX and the active flag in AL: a link-time convention, which this function gets only
@@ -964,10 +964,10 @@ bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if
 {
 	s_havok_eviction_search local_0;
 	s_physics_world_view *world = (s_physics_world_view *)g_physics_simulation_world;
-	local_0.field_c = active ? &world->active_islands : &world->inactive_islands;
-	local_0.field_4 = 0x80000000;
-	local_0.field_8 = NONE;
-	local_0.field_3 = false;
+	local_0.islands = active ? &world->active_islands : &world->inactive_islands;
+	local_0.best_priority = 0x80000000;
+	local_0.candidate_object_index = NONE;
+	local_0.did_evict = false;
 	long i;
 
 	if (!active)
@@ -979,80 +979,80 @@ bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if
 			hkEntity *entity = island->m_entities[i];
 			long priority = ((s_physics_entity_view *)entity)->priority;
 
-			if (priority > local_0.field_4)
+			if (priority > local_0.best_priority)
 			{
 				long object_index = havok_entity_get_eviction_candidate(entity, attempt, any_object, even_if_unknown, excluded_component_index);
 
 				if (object_index != NONE)
 				{
-					local_0.field_4 = priority;
-					local_0.field_8 = object_index;
+					local_0.best_priority = priority;
+					local_0.candidate_object_index = object_index;
 				}
 			}
 		}
 	}
-	for (local_0.field_10 = 0; local_0.field_10 < local_0.field_c->count; local_0.field_10++)
+	for (local_0.island_index = 0; local_0.island_index < local_0.islands->count; local_0.island_index++)
 	{
-		c_havok_body_group *island = local_0.field_c->data[local_0.field_10];
+		c_havok_body_group *island = local_0.islands->data[local_0.island_index];
 
 		for (i = 0; i < island->m_entity_count; i++)
 		{
 			hkEntity *entity = island->m_entities[i];
 			long priority = ((s_physics_entity_view *)entity)->priority;
 
-			if (priority > local_0.field_4)
+			if (priority > local_0.best_priority)
 			{
 				long object_index = havok_entity_get_eviction_candidate(entity, attempt, any_object, even_if_unknown, excluded_component_index);
 
 				if (object_index != NONE)
 				{
-					local_0.field_4 = priority;
-					local_0.field_8 = object_index;
+					local_0.best_priority = priority;
+					local_0.candidate_object_index = object_index;
 				}
 			}
 		}
 	}
-	if (local_0.field_8 != NONE)
+	if (local_0.candidate_object_index != NONE)
 	{
 		s_physics_effect_globals *effect = ((s_tag_header_globals_physics_view *)g_globals_tag)->effect;
 		s_physics_object *object;
 		bool unknown;
 
-		if (simulation_object_is_client_copy(local_0.field_8))
+		if (simulation_object_is_client_copy(local_0.candidate_object_index))
 		{
-			physics_object_get(local_0.field_8)->flags |= 0x20;
-			havok_object_rebuild_component(local_0.field_8, 0);
+			physics_object_get(local_0.candidate_object_index)->flags |= 0x20;
+			havok_object_rebuild_component(local_0.candidate_object_index, 0);
 		}
 		else
 		{
-			object = physics_object_get(local_0.field_8);
+			object = physics_object_get(local_0.candidate_object_index);
 			if (effect->effect_index != NONE)
 			{
 				effect_new_from_impact(&((s_physics_object_detach_view *)object)->position, &((s_physics_object_detach_view *)object)->velocity,
 					g_real_math_up3d, effect->effect_index, 0, true);
 			}
-			object = physics_object_get(local_0.field_8);
+			object = physics_object_get(local_0.candidate_object_index);
 			if (object->havok_component_index != NONE)
 			{
 				havok_component_remove_from_world((s_havok_component *)havok_component_flags_get(object->havok_component_index));
 			}
-			object->bit6 = false;
-			unknown = TEST_FIELD_BIT(physics_object_get(local_0.field_8)->bit6);
+			object->is_physics_active = false;
+			unknown = TEST_FIELD_BIT(physics_object_get(local_0.candidate_object_index)->is_physics_active);
 			if (unknown)
 			{
 				havok_memory_relieve_pressure();
 			}
-			havok_object_detach(local_0.field_8);
+			havok_object_detach(local_0.candidate_object_index);
 			if (unknown)
 			{
 				havok_recover_pending_islands();
 				havok_memory_relieve_pressure();
 			}
-			object_request_deletion(local_0.field_8);
+			object_request_deletion(local_0.candidate_object_index);
 		}
-		local_0.field_3 = true;
+		local_0.did_evict = true;
 	}
-	return local_0.field_3;
+	return local_0.did_evict;
 }
 
 
@@ -1105,14 +1105,14 @@ void havok_trim_crowded_islands()
   for (long local_0 = 0; local_0 < g_physics_simulation_world->m_island_count; ++local_0)
   {
    c_havok_body_group *local_1 = g_physics_simulation_world->m_islands[local_0];
-   long local_2 = ((s_havok_island_pairs *)local_1)->field_6c;
+   long local_2 = ((s_havok_island_pairs *)local_1)->pair_count;
    if (local_2 > 24)
    {
-    for (long local_3 = 0; local_3 < ((s_havok_island_pairs *)local_1)->field_6c; ++local_3)
+    for (long local_3 = 0; local_3 < ((s_havok_island_pairs *)local_1)->pair_count; ++local_3)
     {
-     s_havok_collidable_pair *local_4 = &((s_havok_island_pairs *)local_1)->field_68[local_3];
-     hkRigidBody *local_5 = havok_collidable_get_body(local_4->field_0);
-     hkRigidBody *local_6 = havok_collidable_get_body(local_4->field_4);
+     s_havok_collidable_pair *local_4 = &((s_havok_island_pairs *)local_1)->collidable_pairs[local_3];
+     hkRigidBody *local_5 = havok_collidable_get_body(local_4->first_collidable);
+     hkRigidBody *local_6 = havok_collidable_get_body(local_4->second_collidable);
      if (local_5->m_motion->kind_code() == 7 || local_5->m_motion->kind_code() == 6 ||
          local_6->m_motion->kind_code() == 7 || local_6->m_motion->kind_code() == 6)
       --local_2;
@@ -1151,8 +1151,8 @@ void havok_trim_crowded_islands()
       local_15 = physics_object_get(local_7);
       if (local_15->havok_component_index != NONE)
        havok_component_remove_from_world((s_havok_component *)havok_component_flags_get(local_15->havok_component_index));
-      local_15->bit6 = false;
-      bool local_16 = TEST_FIELD_BIT(physics_object_get(local_7)->bit6);
+      local_15->is_physics_active = false;
+      bool local_16 = TEST_FIELD_BIT(physics_object_get(local_7)->is_physics_active);
       if (local_16)
        havok_memory_relieve_pressure();
       havok_object_release_component(local_7);
@@ -1176,7 +1176,7 @@ void havok_entity_request_late_update(hkEntity const *entity)
 {
 	long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
 	s_havok_component *component = havok_component_get(component_index);
-	if (TEST_FIELD_BIT(component->flag5))
+	if (TEST_FIELD_BIT(component->is_in_world))
 		object_request_late_update(component->object_index);
 }
 
@@ -1309,11 +1309,11 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
  s_contact_body_view const *root_b = b;
  while (root_b->parent)
   root_b = root_b->parent;
- long key_b = root_b->unknown1c;
+ long key_b = root_b->filter_key;
  root = a;
  while (root->parent)
   root = root->parent;
- return ((c_contact_rule_fallback *)((byte *)this - 0xc))->accepts(root->unknown1c, key_b);
+ return ((c_contact_rule_fallback *)((byte *)this - 0xc))->accepts(root->filter_key, key_b);
 }
 
 hkBool c_havok_bsp_collision_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *query, s_havok_filtered_shape_chain const *a,
@@ -1416,13 +1416,13 @@ selected:
     hkRigidBody *body = havok_component_rigid_body_get(index, component);
     if (!body->m_fixed && body->m_motion->kind_code() != 6)
     {
-     if (point && change_a && !TEST_FIELD_BIT(component->flag1))
+     if (point && change_a && !TEST_FIELD_BIT(component->is_rotation_locked))
      {
       havok_component_rigid_body_point_impulse_apply(index, component, point, &changes.a);
      }
      else if (change_a)
       component->rigid_body_linear_velocity_change(index, &changes.a);
-     if (change_b && !TEST_FIELD_BIT(component->flag1))
+     if (change_b && !TEST_FIELD_BIT(component->is_rotation_locked))
       component->rigid_body_linear_velocity_add(index, &changes.b);
      if (havok_component_main_rigid_body_index_get(component) == index)
      {
@@ -1659,7 +1659,7 @@ struct s_fixed_memory_statistics
 };
 struct s_fixed_memory_statistics_16
 {
-    long header_size, allocated_size, allocation_count, unknown0c;
+    long header_size, allocated_size, allocation_count, debug_size;
 };
 struct s_physics_pool_statistics
 {
@@ -1703,7 +1703,7 @@ long havok_component_memory_usage_get(s_havok_component const *component, long *
 /* the debug bytes of a fixed-size pool (the startup and overflow pools both report them) */
 static inline long fixed_memory_debug_size(s_fixed_memory_statistics_16 const *statistics)
 {
-    return statistics->unknown0c;
+    return statistics->debug_size;
 }
 
 #define BYTES_TO_KB(bytes) ((real)(bytes) / 1024.0f)

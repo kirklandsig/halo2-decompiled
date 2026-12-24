@@ -4,7 +4,7 @@
 // the accumulated value by the reciprocal scales, and returns the response
 // reversed.
 #include <xmmintrin.h>
-#include "axis_sweep_2e1090.h"
+#include "havok_axis_sweep.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 

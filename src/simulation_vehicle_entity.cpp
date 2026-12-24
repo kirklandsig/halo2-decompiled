@@ -23,7 +23,7 @@ c_vehicle_type g_simulation_entity_vehicle;
 struct s_object_data_view
 {
 	byte unknown00[0xc];
-	long field_0c;
+	long model_variant_id;
 	byte unknown10[0xb4];
 };
 
@@ -56,7 +56,7 @@ void c_object_type_definition::v21(s_entity *link)
 	if (link->object_index != NONE)
 	{
 		byte *object = OBJECT_FROM_INDEX(link->object_index);
-		*(long *)(object + 0xd4) = link->field0;
+		*(long *)(object + 0xd4) = link->entity_index;
 	}
 }
 
@@ -70,20 +70,20 @@ void c_object_type_definition::v26(long object_index, long unused, s_entity_stat
 	object_state_clear(state);
 
 	object = OBJECT_FROM_INDEX(object_index);
-	state->field4 = *(long *)object;
-	state->field0 = *(short *)(object + 0x1a);
-	state->field8 = object[0xaf];
-	state->fieldc = *(long *)(object + 0x24);
+	state->definition_index = *(long *)object;
+	state->placement_index = *(short *)(object + 0x1a);
+	state->map_item_index = object[0xaf];
+	state->emblem_settings = *(long *)(object + 0x24);
 
 	definition = TAG_DATA_FROM_INDEX(*(long *)first);
 	if (first[0xb1] != 0xff && *(long *)(definition + 0x38) != NONE)
 	{
 		byte *tag = TAG_DATA_FROM_INDEX(*(long *)(definition + 0x38));
-		state->field10 = *(long *)(*(byte **)(tag + 0x54) + (char)first[0xb1] * 0x38);
+		state->variant_or_parent_index = *(long *)(*(byte **)(tag + 0x54) + (char)first[0xb1] * 0x38);
 	}
 	else
 	{
-		state->field10 = 0;
+		state->variant_or_parent_index = 0;
 	}
 }
 // @retail 0xa07f0
@@ -93,15 +93,15 @@ long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d,
 	long index;
 
 	simulation_object_fill_placement(&creation, info, c, e, this);
-	creation.field_0c = info->identifier;
-	if (info->field0 != NONE)
+	creation.model_variant_id = info->identifier;
+	if (info->placement_index != NONE)
 		index = simulation_object_create_from_scenario(info);
 	else
 		index = object_new_from_placement(&creation);
 	if (index != NONE)
 	{
 		byte *object = OBJECT_FROM_INDEX(index);
-		object[0xaf] = info->byte8;
+		object[0xaf] = info->map_item_index;
 		object_set_physics_at_rest(index, true);
 	}
 	return index;

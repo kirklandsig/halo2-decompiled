@@ -1,13 +1,13 @@
 #ifndef ALLOCATED_SHAPE_QUERIES_H
 #define ALLOCATED_SHAPE_QUERIES_H
 
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 #include "shape_query_base.h"
 
 inline c_shape_query_base::c_shape_query_base(s_havok_shape_description_header const &info)
 	: c_a(1)
 {
-	field_8 = info.user_value;
+	user_value = info.user_value;
 }
 
 #endif

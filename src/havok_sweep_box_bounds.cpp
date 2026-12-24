@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a size from a count of 24-byte
 // entries after a 0x24-byte header.
-#include "axis_sweep_2e1090.h"
+#include "havok_axis_sweep.h"
 
 // @retail 0x2e0000
 long c_havok_sweep_size_view::entry_total() const
 {
-	return (field_44 - field_70) * 24 + 0x24;
+	return (element_count - cells_used) * 24 + 0x24;
 }
 
 // Computes the world bounds of a box from the values of its six endpoints.
@@ -15,13 +15,13 @@ void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *ele
 {
 	__m128 corner;
 #if GAME_BUILD
-	typedef double inverse_2e0020; /* retail keeps the first two inverses on the float unit */
+	typedef double s_havok_sweep_inverse_scale; /* retail keeps the first two inverses on the float unit */
 #else
-	typedef float inverse_2e0020;
+	typedef float s_havok_sweep_inverse_scale;
 #endif
-	inverse_2e0020 inverse_x = (inverse_2e0020)1.0f / scale.m128_f32[0];
+	s_havok_sweep_inverse_scale inverse_x = (s_havok_sweep_inverse_scale)1.0f / scale.m128_f32[0];
 	corner.m128_f32[0] = axes[0].data[element->slots[4]].value * inverse_x;
-	inverse_2e0020 inverse_y = (inverse_2e0020)1.0f / scale.m128_f32[1];
+	s_havok_sweep_inverse_scale inverse_y = (s_havok_sweep_inverse_scale)1.0f / scale.m128_f32[1];
 	corner.m128_f32[1] = axes[1].data[element->slots[0]].value * inverse_y;
 	float inverse_z = 1.0f / scale.m128_f32[2];
 	corner.m128_f32[2] = axes[2].data[element->slots[1]].value * inverse_z;

@@ -3,14 +3,14 @@
 // storage comes from the allocator's stack area: its constructor and
 // destructor (the same shape as the arrays in havok_axis_sweep.cpp).
 #include "stack_array_storage.h"
-#include "reference_counted_2d88a0.h"
-#include "pair_agents_2eab70.h"
-#include "side_swap_collectors_2eb1d0.h"
-#include "child_query_2f9950.h"
+#include "havok_referenced_objects.h"
+#include "havok_agent_queries.h"
+#include "havok_reversed_collectors.h"
+#include "havok_wrapped_shape_queries.h"
 
 // a block from the top of the allocator's stack area, or from its slot 9 when
 // the area is too small
-inline void *stack_allocate_2f9c10(long size)
+inline void *havok_welder_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long free = memory->stack_free;
@@ -29,7 +29,7 @@ inline void *stack_allocate_2f9c10(long size)
 // @retail 0x2f9c10
 s_havok_part_buffer_stack::s_havok_part_buffer_stack(long capacity)
 {
-	void *block = stack_allocate_2f9c10((capacity * sizeof(s_havok_part_buffer) + 15) & ~15);
+	void *block = havok_welder_stack_allocate((capacity * sizeof(s_havok_part_buffer) + 15) & ~15);
 	data = (s_havok_part_buffer *)block;
 	capacity_and_flags = capacity | 0x80000000;
 	stack_block = (s_havok_part_buffer *)block;
@@ -48,7 +48,7 @@ s_havok_part_buffer_stack::~s_havok_part_buffer_stack()
 // @retail 0x2f9d40
 void c_havok_tree_penetration_query::havok_reversed_convex_welder_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	swapped_collector_2eb1d0 swapped(collector);
+	c_havok_reversed_pair_collector swapped(collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
 	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
@@ -66,7 +66,7 @@ void c_havok_tree_penetration_query::havok_reversed_convex_welder_penetrations(v
 // @retail 0x2f9dc0
 void c_havok_tree_closest_points::havok_reversed_convex_welder_proximity(void const *a, void const *b, void const *input, void *collector)
 {
-	flipped_collector_2ed110 swapped(collector);
+	c_havok_reversed_point_collector swapped(collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
 	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;

@@ -5,7 +5,7 @@
 // the shape /GX gives here. The factory's code is the same either way.
 // Havok (third-party physics library): creates an object holding an empty
 // array that does not own its storage.
-#include "array_owner_2dc150.h"
+#include "havok_array_service.h"
 
 // Creates the service that holds a list of eight-byte elements, empty at first.
 // @retail 0x2dc150

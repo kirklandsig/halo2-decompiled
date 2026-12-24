@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "contact_volume_30bb50.h"
+#include "havok_transform_query_volume.h"
 // Havok (third-party physics library): taking an entry out of an object's
 // list (its last entry fills the gap), telling every listener whether it was
 // there; entries whose first word is zero are ignored.
@@ -36,7 +36,7 @@ public:
 
 struct s_havok_departing_volume_body
 {
-	long field_0;
+	long geometry;
 };
 
 class c_havok_volume_overlap_list
@@ -74,7 +74,7 @@ public:
 // @retail 0x30ba20
 void c_havok_volume_overlap_list::havok_transform_volume_remove_body(s_havok_departing_volume_body *entry)
 {
-	if (entry->field_0 == 0)
+	if (entry->geometry == 0)
 	{
 		return;
 	}

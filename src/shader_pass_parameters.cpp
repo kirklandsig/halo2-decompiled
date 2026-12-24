@@ -22,11 +22,11 @@ struct input_mapping_entry
 	byte type;
 	signed char key;
 	byte unknown2[5];
-	byte flag0 : 1;
-	byte flag1 : 1;
-	byte flag2 : 1;
-	byte flag3 : 1;
-	byte flag4 : 1;
+	byte depends_on_shader : 1;
+	byte depends_on_object : 1;
+	byte depends_on_light : 1;
+	byte uses_object_lighting : 1;
+	byte depends_on_view : 1;
 	byte flags_pad : 3;
 	byte extra;
 	byte unknown9[3];
@@ -132,9 +132,9 @@ input_mapping_entry g_shader_input_dependency_table[0x5e] =
 
 struct input_bit_vectors
 {
-	dword v58, v5c, v60, v64, v68;
-	dword v6c[2], v74[2], v7c[2], v84[2], v8c[2], v94[2];
-	dword v9c[2], va4[2], vac[2], vb4[2], vbc[2];
+	dword view_switch_mask, shader_switch_mask, object_lighting_switch_mask, light_switch_mask, object_switch_mask;
+	dword shader_scalar_mask[2], view_scalar_mask[2], object_lighting_scalar_mask[2], light_scalar_mask[2], object_scalar_mask[2], v94[2];
+	dword shader_vector_mask[2], view_vector_mask[2], vac[2], light_vector_mask[2], vbc[2];
 };
 
 input_bit_vectors g_shader_input_change_masks;
@@ -216,10 +216,10 @@ void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
         byte *&range = *(byte **)(state + 0x1c);
         range = *(byte **)(*(byte **)(state + 0x10) + 0x1c) + ((*(word *)(pass + 8) & 0x1ff) + fourth) * 6;
         for (long word_index = 0; word_index < 2; ++word_index)
-            ((dword *)(state + 0x30))[word_index] |= g_shader_input_change_masks.v6c[word_index];
+            ((dword *)(state + 0x30))[word_index] |= g_shader_input_change_masks.shader_scalar_mask[word_index];
         for (long mask_index = 0; mask_index < 2; ++mask_index)
-            ((dword *)(state + 0x38))[mask_index] |= g_shader_input_change_masks.v9c[mask_index];
-        *(dword *)(state + 0x40) |= g_shader_input_change_masks.v5c;
+            ((dword *)(state + 0x38))[mask_index] |= g_shader_input_change_masks.shader_vector_mask[mask_index];
+        *(dword *)(state + 0x40) |= g_shader_input_change_masks.shader_switch_mask;
         shader_state_load_bitmaps(state, (word const *)range);
         shader_load_fixed_vertex_values(state, (word const *)(range + 4));
         if (changed)
@@ -270,40 +270,40 @@ void shader_inputs_build_change_masks()
 {
 	dword *tables[4][5] = {
 		{ 0, 0, 0, 0, 0 },
-		{ g_shader_input_change_masks.v6c, g_shader_input_change_masks.v8c, g_shader_input_change_masks.v84, g_shader_input_change_masks.v7c, g_shader_input_change_masks.v74 },
-		{ g_shader_input_change_masks.v9c, g_shader_input_change_masks.vbc, g_shader_input_change_masks.vb4, g_shader_input_change_masks.vac, g_shader_input_change_masks.va4 },
-		{ &g_shader_input_change_masks.v5c, &g_shader_input_change_masks.v68, &g_shader_input_change_masks.v64, &g_shader_input_change_masks.v60, &g_shader_input_change_masks.v58 },
+		{ g_shader_input_change_masks.shader_scalar_mask, g_shader_input_change_masks.object_scalar_mask, g_shader_input_change_masks.light_scalar_mask, g_shader_input_change_masks.object_lighting_scalar_mask, g_shader_input_change_masks.view_scalar_mask },
+		{ g_shader_input_change_masks.shader_vector_mask, g_shader_input_change_masks.vbc, g_shader_input_change_masks.light_vector_mask, g_shader_input_change_masks.vac, g_shader_input_change_masks.view_vector_mask },
+		{ &g_shader_input_change_masks.shader_switch_mask, &g_shader_input_change_masks.object_switch_mask, &g_shader_input_change_masks.light_switch_mask, &g_shader_input_change_masks.object_lighting_switch_mask, &g_shader_input_change_masks.view_switch_mask },
 	};
 
 	memset(g_shader_input_change_masks.vbc, 0, sizeof(g_shader_input_change_masks.vbc));
-	memset(g_shader_input_change_masks.vb4, 0, sizeof(g_shader_input_change_masks.vb4));
+	memset(g_shader_input_change_masks.light_vector_mask, 0, sizeof(g_shader_input_change_masks.light_vector_mask));
 	memset(g_shader_input_change_masks.vac, 0, sizeof(g_shader_input_change_masks.vac));
-	memset(g_shader_input_change_masks.va4, 0, sizeof(g_shader_input_change_masks.va4));
-	memset(g_shader_input_change_masks.v9c, 0, sizeof(g_shader_input_change_masks.v9c));
+	memset(g_shader_input_change_masks.view_vector_mask, 0, sizeof(g_shader_input_change_masks.view_vector_mask));
+	memset(g_shader_input_change_masks.shader_vector_mask, 0, sizeof(g_shader_input_change_masks.shader_vector_mask));
 	memset(g_shader_input_change_masks.v94, 0, sizeof(g_shader_input_change_masks.v94));
-	memset(g_shader_input_change_masks.v8c, 0, sizeof(g_shader_input_change_masks.v8c));
-	memset(g_shader_input_change_masks.v84, 0, sizeof(g_shader_input_change_masks.v84));
-	memset(g_shader_input_change_masks.v7c, 0, sizeof(g_shader_input_change_masks.v7c));
-	memset(g_shader_input_change_masks.v74, 0, sizeof(g_shader_input_change_masks.v74));
-	memset(g_shader_input_change_masks.v6c, 0, sizeof(g_shader_input_change_masks.v6c));
-	g_shader_input_change_masks.v68 = 0;
-	g_shader_input_change_masks.v64 = 0;
-	g_shader_input_change_masks.v60 = 0;
-	g_shader_input_change_masks.v58 = 0;
-	g_shader_input_change_masks.v5c = 0;
+	memset(g_shader_input_change_masks.object_scalar_mask, 0, sizeof(g_shader_input_change_masks.object_scalar_mask));
+	memset(g_shader_input_change_masks.light_scalar_mask, 0, sizeof(g_shader_input_change_masks.light_scalar_mask));
+	memset(g_shader_input_change_masks.object_lighting_scalar_mask, 0, sizeof(g_shader_input_change_masks.object_lighting_scalar_mask));
+	memset(g_shader_input_change_masks.view_scalar_mask, 0, sizeof(g_shader_input_change_masks.view_scalar_mask));
+	memset(g_shader_input_change_masks.shader_scalar_mask, 0, sizeof(g_shader_input_change_masks.shader_scalar_mask));
+	g_shader_input_change_masks.object_switch_mask = 0;
+	g_shader_input_change_masks.light_switch_mask = 0;
+	g_shader_input_change_masks.object_lighting_switch_mask = 0;
+	g_shader_input_change_masks.view_switch_mask = 0;
+	g_shader_input_change_masks.shader_switch_mask = 0;
 
 	input_mapping_entry *e = g_shader_input_dependency_table;
 	for (long i = 0x5e; i > 0; i--, e++)
 	{
-		if (e->flag0)
+		if (e->depends_on_shader)
 			tables[e->type][0][e->key >> 5] |= 1 << (e->key & 0x1f);
-		if (e->flag1)
+		if (e->depends_on_object)
 			tables[e->type][1][e->key >> 5] |= 1 << (e->key & 0x1f);
-		if (e->flag2)
+		if (e->depends_on_light)
 			tables[e->type][2][e->key >> 5] |= 1 << (e->key & 0x1f);
-		if (e->flag3)
+		if (e->uses_object_lighting)
 			tables[e->type][3][e->key >> 5] |= 1 << (e->key & 0x1f);
-		if (e->flag4)
+		if (e->depends_on_view)
 			tables[e->type][4][e->key >> 5] |= 1 << (e->key & 0x1f);
 		if (e->extra && e->type == 2)
 			g_shader_input_change_masks.v94[e->key >> 5] |= 1 << (e->key & 0x1f);
@@ -487,22 +487,22 @@ long real_floored_to_long(real value)
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
 {
-    g_reset_storage.input_masks[0] |= g_shader_input_change_masks.v74[0];
-    g_reset_storage.input_masks[1] |= g_shader_input_change_masks.v74[1];
-    g_reset_storage.input_masks[2] |= g_shader_input_change_masks.va4[0];
-    g_reset_storage.input_masks[3] |= g_shader_input_change_masks.va4[1];
-    g_reset_storage.input_masks[4] |= g_shader_input_change_masks.v58;
+    g_reset_storage.input_masks[0] |= g_shader_input_change_masks.view_scalar_mask[0];
+    g_reset_storage.input_masks[1] |= g_shader_input_change_masks.view_scalar_mask[1];
+    g_reset_storage.input_masks[2] |= g_shader_input_change_masks.view_vector_mask[0];
+    g_reset_storage.input_masks[3] |= g_shader_input_change_masks.view_vector_mask[1];
+    g_reset_storage.input_masks[4] |= g_shader_input_change_masks.view_switch_mask;
 }
 
 // Marks the shader inputs that depend on the current light as stale.
 // @retail 0x1be50
 void shader_inputs_mark_light_changed(void)
 {
-    g_reset_storage.input_masks[0] |= g_shader_input_change_masks.v84[0];
-    g_reset_storage.input_masks[1] |= g_shader_input_change_masks.v84[1];
-    g_reset_storage.input_masks[2] |= g_shader_input_change_masks.vb4[0];
-    g_reset_storage.input_masks[3] |= g_shader_input_change_masks.vb4[1];
-    g_reset_storage.input_masks[4] |= g_shader_input_change_masks.v64;
+    g_reset_storage.input_masks[0] |= g_shader_input_change_masks.light_scalar_mask[0];
+    g_reset_storage.input_masks[1] |= g_shader_input_change_masks.light_scalar_mask[1];
+    g_reset_storage.input_masks[2] |= g_shader_input_change_masks.light_vector_mask[0];
+    g_reset_storage.input_masks[3] |= g_shader_input_change_masks.light_vector_mask[1];
+    g_reset_storage.input_masks[4] |= g_shader_input_change_masks.light_switch_mask;
 }
 
 struct s_shader_external_vectors;
@@ -515,16 +515,16 @@ void shader_inputs_set_context(void *state)
     if (g_shader_input_context != state || !state)
     {
         g_shader_input_context = (s_shader_external_vectors *)state;
-        g_reset_storage.input_masks[0] |= g_shader_input_change_masks.v8c[0];
-        g_reset_storage.input_masks[1] |= g_shader_input_change_masks.v8c[1];
+        g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_scalar_mask[0];
+        g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_scalar_mask[1];
         g_reset_storage.input_masks[2] |= g_shader_input_change_masks.vbc[0];
         g_reset_storage.input_masks[3] |= g_shader_input_change_masks.vbc[1];
-        g_reset_storage.input_masks[4] |= g_shader_input_change_masks.v68;
-        g_reset_storage.input_masks[0] |= g_shader_input_change_masks.v7c[0];
-        g_reset_storage.input_masks[1] |= g_shader_input_change_masks.v7c[1];
+        g_reset_storage.input_masks[4] |= g_shader_input_change_masks.object_switch_mask;
+        g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_lighting_scalar_mask[0];
+        g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_lighting_scalar_mask[1];
         g_reset_storage.input_masks[2] |= g_shader_input_change_masks.vac[0];
         g_reset_storage.input_masks[3] |= g_shader_input_change_masks.vac[1];
-        g_reset_storage.input_masks[4] |= g_shader_input_change_masks.v60;
+        g_reset_storage.input_masks[4] |= g_shader_input_change_masks.object_lighting_switch_mask;
     }
 }
 
@@ -954,7 +954,7 @@ void shader_load_fixed_pixel_colors(byte *state, word const *range)
 
 dword __cdecl pack_color4f(color4f const *color);
 
-static inline void unit_clamp_176a0(real &value)
+static inline void shader_clamp_color_channel(real &value)
 {
     if (0.0f > value)
         value = 0.0f;
@@ -977,10 +977,10 @@ void shader_load_animated_pixel_colors(byte *state, s_packed_shader_range const 
             byte const *parameter = *(byte **)(definition + 0x40) + index * 20;
             real values[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
             shader_animated_parameter_evaluate((long)state, parameter, entry[2] & 7, (entry[2] >> 3) & 7, values);
-            unit_clamp_176a0(values[0]);
-            unit_clamp_176a0(values[1]);
-            unit_clamp_176a0(values[2]);
-            unit_clamp_176a0(values[3]);
+            shader_clamp_color_channel(values[0]);
+            shader_clamp_color_channel(values[1]);
+            shader_clamp_color_channel(values[2]);
+            shader_clamp_color_channel(values[3]);
             color4f color;
             color.red = values[0];
             color.green = values[1];

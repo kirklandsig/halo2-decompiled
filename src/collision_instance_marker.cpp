@@ -1,12 +1,12 @@
 #include "collision_instance_markers.h"
-#include "word_holder_2df1f0.h"
+#include "shape_user_value.h"
 
 // @flags /O2 /arch:SSE /Gr
 
 struct __declspec(align(16)) s_collision_marker_hit
 {
 	byte field_00[0x14];
-	real field_14;
+	real fraction;
 	byte field_18[8];
 };
 
@@ -26,6 +26,6 @@ void *c_marker_collection::c_marker_object::v3()
 void c_marker_collection::c_marker_object::collision_marker_report_hit(void const *query, void const *context, c_collision_marker_callback *callback)
 {
 	s_collision_marker_hit result;
-	result.field_14 = 1.0f;
+	result.fraction = 1.0f;
 	callback->v0(context, &result);
 }

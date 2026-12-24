@@ -2,7 +2,7 @@
 // Havok (third-party physics library): starting a walk of a segment through
 // a grid, the segment taken into the grid's units; and handing back the ids
 // of a list's entries from the last, emptying the list.
-#include "contact_points_302a10.h"
+#include "havok_contact_manifold.h"
 #include "single_contact_pair.h"
 
 // a grid: its origin, with its cell size in the fourth lane
@@ -37,7 +37,7 @@ struct s_havok_grid_sweep_input
 	__m128 end;
 	__m128 direction;
 	char unknown30[0x34 - 0x30];
-	c_havok_swept_shape_type **counted;
+	c_havok_swept_shape_type **swept_body;
 	s_havok_sweep_grid_holder **holder;
 };
 
@@ -50,24 +50,24 @@ struct s_havok_grid_sweep_segment
 // the walk's state
 struct s_havok_grid_sweep_state
 {
-	__m128 field_0;
+	__m128 offset;
 	__m128 direction;
 	float length;
-	long field_24;
+	long depth;
 	float scale;
-	long field_2c;
-	long field_30;
+	long key_base;
+	long command_value;
 };
 
 // a vector of four copies of a float
-inline __m128 splat_3028c0(float value)
+inline __m128 havok_grid_setup_broadcast_scale(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
 // the sum of a vector's first three terms
-inline float sum_3028c0(__m128 const &v)
+inline float havok_grid_sum_half_extents(__m128 const &v)
 {
 	float sum;
 	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v)));
@@ -87,10 +87,10 @@ public:
 	s_havok_sweep_grid const *grid;
 	float inverse_cell_size;
 	long count;
-	float field_1c;
-	float field_20;
-	long field_24;
-	long field_28;
+	float fraction;
+	float last_fraction;
+	long collector;
+	long start_collector;
 	s_havok_grid_sweep_input const *input;
 
 	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long arg_1, long arg_2);
@@ -102,28 +102,28 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 {
 	input = input_;
 	grid = (*input_->holder)->grid;
-	field_24 = arg_1;
-	field_28 = arg_2;
-	count = (*input_->counted)->count();
-	field_1c = 1.0f;
-	field_20 = 1.0f;
+	collector = arg_1;
+	start_collector = arg_2;
+	count = (*input_->swept_body)->count();
+	fraction = 1.0f;
+	last_fraction = 1.0f;
 	s_havok_grid_sweep_state walk;
-	walk.field_0 = _mm_setzero_ps();
+	walk.offset = _mm_setzero_ps();
 	inverse_cell_size = 1.0f / grid->origin.m128_f32[3];
 	float const scale = grid->origin.m128_f32[3] * 1.52587890625e-05f;
 	walk.scale = scale;
-	walk.direction = _mm_mul_ps(splat_3028c0(scale), input_->direction);
+	walk.direction = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), input_->direction);
 	char const *const &cells = grid->cells;
-	walk.length = sum_3028c0(input_->direction) * 3.0f;
+	walk.length = havok_grid_sum_half_extents(input_->direction) * 3.0f;
 	s_havok_grid_sweep_segment segment;
 	__m128 const origin = grid->origin;
 	segment.start = _mm_sub_ps(input_->start, origin);
 	segment.end = _mm_sub_ps(input_->end, origin);
-	segment.start = _mm_mul_ps(splat_3028c0(scale), segment.start);
-	segment.end = _mm_mul_ps(splat_3028c0(scale), segment.end);
-	walk.field_2c = 0;
-	walk.field_24 = 0;
-	walk.field_30 = 0;
+	segment.start = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), segment.start);
+	segment.end = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), segment.end);
+	walk.key_base = 0;
+	walk.depth = 0;
+	walk.command_value = 0;
 	((c_havok_grid_sweep_traversal *)this)->havok_grid_walk_sweep_cells(&walk, cells, &segment);
 }
 

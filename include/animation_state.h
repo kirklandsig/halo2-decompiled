@@ -13,12 +13,12 @@ struct s_blend_orientation;
 /* a 4 byte state at +0x60 and +0x64 of the animation state */
 struct s_animation_bits
 {
-	byte unknown0;
-	byte unknown1;
-	byte unknown2;
-	byte unknown3;
+	byte current_tick;
+	byte count;
+	byte curve_type;
+	byte state_bits;
 
-	s_animation_bits() : unknown0(0), unknown1(0), unknown2(0), unknown3(0) {}
+	s_animation_bits() : current_tick(0), count(0), curve_type(0), state_bits(0) {}
 };
 
 /* the names an animation is looked up by */
@@ -42,23 +42,23 @@ struct s_animation_state
 {
 	c_animation_channel channels[3];
 	s_animation_bits unknown60;
-	s_animation_bits unknown64;
+	s_animation_bits pose_blend;
 	long graph_tag_index;
 	word flags;
-	word unknown6e;
+	word transition_flags;
 	union
 	{
 		s_animation_names stored_names;
 		struct
 		{
-			long unknown70;
-			long unknown74;
-			long unknown78;
-			long unknown7c;
+			long active_stance;
+			long current_weapon_class;
+			long current_weapon_type;
+			long current_set;
 		};
 	};
-	real unknown80;
-	vector3f unknown84;
+	real movement_blend;
+	vector3f transition_offset;
 
 	s_animation_state();
 	void reset();

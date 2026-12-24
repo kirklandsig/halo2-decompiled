@@ -1,13 +1,13 @@
 // @flags /O2 /GL-
-#include "constraint_builders_314220.h"
+#include "havok_constraint_builders.h"
 
 // @retail 0x314220
 void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	havok_solver_constrain_local_pivots(
-		(s_havok_joint_body_transform const *)constraint_transform_314220(body_a),
-		(s_havok_joint_body_transform const *)constraint_transform_314220(body_b),
+		(s_havok_joint_body_transform const *)havok_constraint_get_body_transform(body_a),
+		(s_havok_joint_body_transform const *)havok_constraint_get_body_transform(body_b),
 		&pivot_a, &pivot_b, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 }
 
@@ -17,8 +17,8 @@ void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_out
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	void *second = body_b;
 	s_havok_linear_axis_input row;
-	((c_transformed_point *)&row.point_a)->transform(constraint_transform_314220(body_a), &pivot_a);
-	((c_transformed_point *)&row.point_b)->transform(constraint_transform_314220(second), &pivot_b);
+	((c_transformed_point *)&row.point_a)->transform(havok_constraint_get_body_transform(body_a), &pivot_a);
+	((c_transformed_point *)&row.point_b)->transform(havok_constraint_get_body_transform(second), &pivot_b);
 	__m128 delta = _mm_sub_ps(row.point_a, row.point_b);
 	__m128 squared = _mm_mul_ps(delta, delta);
 	__m128 y = _mm_shuffle_ps(squared, squared, 0x55);

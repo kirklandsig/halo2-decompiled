@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): the destructor of a pair handler that
 // notes the groups its pairs reach.
-#include "holder_30dc80.h"
+#include "pair_island_recorder.h"
 
 // Keeps the tracked collidable and space for four island pointers inside the pair recorder.
 // @retail 0x30dc80

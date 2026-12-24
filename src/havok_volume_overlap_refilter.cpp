@@ -4,8 +4,8 @@
 // object the filter accepts is added to the object (and to the object's
 // listener when it has one of kind 2), each one it rejects is removed the
 // same way.
-#include "stack_array_30d740.h"
-#include "growable_array_2d91d0.h"
+#include "havok_stack_arrays.h"
+#include "havok_growable_array.h"
 
 // a flag passed by value
 struct s_havok_overlap_notify_flag

@@ -179,14 +179,14 @@ extern void *g_ai_assault_state;
 
 struct s_ai_assault_state
 {
-	short field00;
-	short field02;
-	short field04;
-	short field06;
-	short field08;
+	short phase;
+	short phase_ticks;
+	short unseen_ticks;
+	short eligible_actor_count;
+	short casualty_count;
 	short field0a;
-	long field0c;
-	bool field10;
+	long last_casualty_time;
+	bool was_target_seen;
 	byte field11;
 	short counts[3];
 	long indices[3];
@@ -197,11 +197,11 @@ struct s_ai_assault_state
 void ai_assault_reset(void)
 {
 	s_ai_assault_state *state = (s_ai_assault_state *)g_ai_assault_state;
-	state->field00 = 0;
-	state->field02 = 0;
-	state->field08 = 0;
-	state->field06 = 0;
-	state->field0c = NONE;
+	state->phase = 0;
+	state->phase_ticks = 0;
+	state->casualty_count = 0;
+	state->eligible_actor_count = 0;
+	state->last_casualty_time = NONE;
 	long i = 0;
 	do
 	{
@@ -235,9 +235,9 @@ struct s_path_object_view
 	byte unknown00[0xaa];
 	byte type;
 	byte unknownab[0x130 - 0xab];
-	short field130;
+	short scenery_owner_index;
 	byte unknown132[0x1d4 - 0x132];
-	short field1d4;
+	short machine_owner_index;
 };
 
 // Returns the pathfinding owner index stored on scenery or a machine, or -1 for other object types.
@@ -247,9 +247,9 @@ short path_get_object_owner_index(long object_index)
 	short result = NONE;
 	s_path_object_view *object = (s_path_object_view *)object_get(object_index);
 	if (object->type == 6)
-		result = object->field130;
+		result = object->scenery_owner_index;
 	else if (object->type == 7)
-		result = object->field1d4;
+		result = object->machine_owner_index;
 	return result;
 }
 
@@ -280,15 +280,15 @@ void reference_list_update_payload(s_record_pool *pool, long *head, long key, lo
 struct s_ai_assault_settings
 {
 	byte field_0[0x120];
-	long field_120;
-	real *field_124;
+	long timing_block_count;
+	real *time_limits;
 };
 
 struct s_ai_assault_globals_view
 {
 	byte field_0[0xc8];
-	long field_c8;
-	s_ai_assault_settings *field_cc;
+	long ai_globals_count;
+	s_ai_assault_settings *assault_settings;
 };
 
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
@@ -301,21 +301,21 @@ void ai_assault_update()
 	s_ai_assault_globals_view *settings = (s_ai_assault_globals_view *)g_globals_tag;
 	long game_time = g_game_time_globals->game_time;
 
-	if (settings->field_c8 > 0 && settings->field_cc->field_120 > 0)
+	if (settings->ai_globals_count > 0 && settings->assault_settings->timing_block_count > 0)
 	{
-		real *limits = settings->field_cc->field_124;
+		real *limits = settings->assault_settings->time_limits;
 
-		((s_ai_assault_state *)g_ai_assault_state)->field02++;
-		if (((s_ai_assault_state *)g_ai_assault_state)->field02 > 5000)
-			((s_ai_assault_state *)g_ai_assault_state)->field02 = 5000;
-		if (((s_ai_assault_state *)g_ai_assault_state)->field0c != NONE)
+		((s_ai_assault_state *)g_ai_assault_state)->phase_ticks++;
+		if (((s_ai_assault_state *)g_ai_assault_state)->phase_ticks > 5000)
+			((s_ai_assault_state *)g_ai_assault_state)->phase_ticks = 5000;
+		if (((s_ai_assault_state *)g_ai_assault_state)->last_casualty_time != NONE)
 		{
-			long timeout = real_to_long(g_game_time_globals->field_2_3 * 10.0f);
+			long timeout = real_to_long(g_game_time_globals->ticks_per_second * 10.0f);
 
-			if (game_time - ((s_ai_assault_state *)g_ai_assault_state)->field0c > timeout)
+			if (game_time - ((s_ai_assault_state *)g_ai_assault_state)->last_casualty_time > timeout)
 			{
-				((s_ai_assault_state *)g_ai_assault_state)->field0c = NONE;
-				((s_ai_assault_state *)g_ai_assault_state)->field08 = 0;
+				((s_ai_assault_state *)g_ai_assault_state)->last_casualty_time = NONE;
+				((s_ai_assault_state *)g_ai_assault_state)->casualty_count = 0;
 			}
 		}
 		for (short i = 0; i < 3; i++)
@@ -324,48 +324,48 @@ void ai_assault_update()
 			{
 				s_actor_view *actor = actor_get(((s_ai_assault_state *)g_ai_assault_state)->indices[i]);
 
-				if (actor->unknown018 != NONE)
+				if (actor->unit_index != NONE)
 				{
-					if (((s_ai_assault_state *)g_ai_assault_state)->field00 == 0)
-						unit_submit_entry_request(0x10, NONE, actor->unknown018, 0xe, NULL);
+					if (((s_ai_assault_state *)g_ai_assault_state)->phase == 0)
+						unit_submit_entry_request(0x10, NONE, actor->unit_index, 0xe, NULL);
 					else
-						unit_submit_entry_request(0x11, NONE, actor->unknown018, 0xe, NULL);
+						unit_submit_entry_request(0x11, NONE, actor->unit_index, 0xe, NULL);
 				}
 			}
 		}
 		short mode;
-		switch (((s_ai_assault_state *)g_ai_assault_state)->field00)
+		switch (((s_ai_assault_state *)g_ai_assault_state)->phase)
 		{
 		case 0:
-			if (((s_ai_assault_state *)g_ai_assault_state)->field08 < 3)
+			if (((s_ai_assault_state *)g_ai_assault_state)->casualty_count < 3)
 				break;
 			mode = 1;
 			ai_assault_schedule_dialogue(false);
 			goto reset;
 		case 1:
-			if (((s_ai_assault_state *)g_ai_assault_state)->field02 > real_to_long(g_game_time_globals->field_2_3 * limits[2]) ||
-				((s_ai_assault_state *)g_ai_assault_state)->field04 > real_to_long(g_game_time_globals->field_2_3 * limits[1]) ||
-				(((s_ai_assault_state *)g_ai_assault_state)->field10 && ((s_ai_assault_state *)g_ai_assault_state)->field04 > real_to_long(g_game_time_globals->field_2_3 * limits[0])))
+			if (((s_ai_assault_state *)g_ai_assault_state)->phase_ticks > real_to_long(g_game_time_globals->ticks_per_second * limits[2]) ||
+				((s_ai_assault_state *)g_ai_assault_state)->unseen_ticks > real_to_long(g_game_time_globals->ticks_per_second * limits[1]) ||
+				(((s_ai_assault_state *)g_ai_assault_state)->was_target_seen && ((s_ai_assault_state *)g_ai_assault_state)->unseen_ticks > real_to_long(g_game_time_globals->ticks_per_second * limits[0])))
 			{
 				mode = 0;
 				ai_assault_schedule_dialogue(true);
 reset:
-				((s_ai_assault_state *)g_ai_assault_state)->field00 = mode;
-				((s_ai_assault_state *)g_ai_assault_state)->field02 = 0;
-				((s_ai_assault_state *)g_ai_assault_state)->field08 = 0;
-				((s_ai_assault_state *)g_ai_assault_state)->field04 = 0;
+				((s_ai_assault_state *)g_ai_assault_state)->phase = mode;
+				((s_ai_assault_state *)g_ai_assault_state)->phase_ticks = 0;
+				((s_ai_assault_state *)g_ai_assault_state)->casualty_count = 0;
+				((s_ai_assault_state *)g_ai_assault_state)->unseen_ticks = 0;
 			}
 			break;
 		}
-		if (((s_ai_assault_state *)g_ai_assault_state)->field10)
-			((s_ai_assault_state *)g_ai_assault_state)->field04 = 0;
+		if (((s_ai_assault_state *)g_ai_assault_state)->was_target_seen)
+			((s_ai_assault_state *)g_ai_assault_state)->unseen_ticks = 0;
 		else
 		{
-			((s_ai_assault_state *)g_ai_assault_state)->field04++;
-			if (((s_ai_assault_state *)g_ai_assault_state)->field04 > 5000)
-				((s_ai_assault_state *)g_ai_assault_state)->field04 = 5000;
+			((s_ai_assault_state *)g_ai_assault_state)->unseen_ticks++;
+			if (((s_ai_assault_state *)g_ai_assault_state)->unseen_ticks > 5000)
+				((s_ai_assault_state *)g_ai_assault_state)->unseen_ticks = 5000;
 		}
-		((s_ai_assault_state *)g_ai_assault_state)->field10 = false;
+		((s_ai_assault_state *)g_ai_assault_state)->was_target_seen = false;
 	}
 }
 
@@ -465,7 +465,7 @@ struct s_ai_assault_character
 
 __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_index)
 {
-	long index = actor_get(actor_index)->unknown054;
+	long index = actor_get(actor_index)->character_index;
 	while (index != NONE)
 	{
 		s_ai_assault_character *definition = (s_ai_assault_character *)g_tag_instances[index & 0xffff].bytes;
@@ -507,18 +507,18 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 		bool enabled = (bool)flags->enabled;
 		// Preserve the retail temporary store without reloading it for the test.
 		volatile bool flag_copy = enabled;
-		if (enabled && actor->unknown018 != NONE)
+		if (enabled && actor->unit_index != NONE)
 		{
 			real score = 0.0f;
 			long prop_index = *(long *)((byte *)actor + 0x338);
 			if (prop_index != NONE)
 			{
 				s_prop_node_view *prop = prop_node_get(prop_index);
-				if (prop->unknown28 < 25.0f)
+				if (prop->distance < 25.0f)
 				{
-					if (prefer_selected && (prop->unknown24 < 1 || prop->unknown24 > 2))
+					if (prefer_selected && (prop->state < 1 || prop->state > 2))
 						score = 24.0f;
-					score += 25.0f - prop->unknown28;
+					score += 25.0f - prop->distance;
 				}
 			}
 			if (score > minimum)
@@ -564,14 +564,14 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 	if (count > 0)
 	{
 		s_game_time_globals *clock = g_game_time_globals;
-		dword *seed = &g_random_seeds->unknown0;
+		dword *seed = &g_random_seeds->deterministic_seed;
 		for (short i = 0; i < count; i++)
 		{
 			*seed = 1664525 * *seed + 1013904223;
 			real time = (real)(*seed >> 16) * (1.f / 65535.f);
 			time *= 1.3f;
 			time += 0.2f;
-			state->counts[i] = (short)real_to_long(time * clock->field_2_3);
+			state->counts[i] = (short)real_to_long(time * clock->ticks_per_second);
 			state->indices[i] = indices[i];
 		}
 	}
@@ -582,9 +582,9 @@ struct s_path_object_binding
 	long definition_index;
 	dword flags;
 	byte unknown008[0x130 - 8];
-	short field_130;
+	short scenery_owner_index;
 	byte unknown132[0x1d4 - 0x132];
-	short field_1d4;
+	short machine_owner_index;
 };
 
 struct s_path_owner_reference
@@ -596,11 +596,11 @@ struct s_path_owner_reference
 struct s_path_object_placement
 {
 	byte unknown00[0x40];
-	long count_40;
-	s_path_owner_reference *entries_44;
+	long machine_owner_count;
+	s_path_owner_reference *machine_owners;
 	byte unknown48[8];
-	long count_50;
-	s_path_owner_reference *entries_54;
+	long scenery_owner_count;
+	s_path_owner_reference *scenery_owners;
 };
 
 struct s_scenery_placement;
@@ -622,7 +622,7 @@ void path_bind_objects_to_bsp(short arg_0)
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~0x400000;
-		state.object->field_130 = NONE;
+		state.object->scenery_owner_index = NONE;
 		if (placement)
 		{
 			switch (scenery_get_pathfinding_policy(state.object->definition_index, (s_scenery_placement *)placement))
@@ -632,10 +632,10 @@ void path_bind_objects_to_bsp(short arg_0)
 				*flags |= 0x800000;
 				break;
 			case 1:
-				if (arg_0 < placement->count_50)
+				if (arg_0 < placement->scenery_owner_count)
 				{
-					s_path_owner_reference *entry = &placement->entries_54[arg_0];
-					state.object->field_130 = entry->value;
+					s_path_owner_reference *entry = &placement->scenery_owners[arg_0];
+					state.object->scenery_owner_index = entry->value;
 					if (entry->value != NONE)
 						*flags |= 0x400000;
 				}
@@ -651,7 +651,7 @@ void path_bind_objects_to_bsp(short arg_0)
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~0x400000;
-		state.object->field_1d4 = NONE;
+		state.object->machine_owner_index = NONE;
 		if (placement)
 		{
 			short mode = 3;
@@ -673,10 +673,10 @@ void path_bind_objects_to_bsp(short arg_0)
 				*flags |= 0x800000;
 				break;
 			case 1:
-				if (arg_0 < placement->count_40)
+				if (arg_0 < placement->machine_owner_count)
 				{
-					s_path_owner_reference *entry = &placement->entries_44[arg_0];
-					state.object->field_1d4 = entry->value;
+					s_path_owner_reference *entry = &placement->machine_owners[arg_0];
+					state.object->machine_owner_index = entry->value;
 					if (entry->value != NONE)
 						*flags |= 0x400000;
 				}

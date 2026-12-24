@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): an object that holds a reference to
 // another lets go of it when it is destroyed.
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

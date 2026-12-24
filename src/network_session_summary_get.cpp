@@ -12,9 +12,9 @@ byte *c_network_game_session::get_data_4a00()
 
 	if (state > 2 && state <= 8)
 	{
-		if (flag49fd)
+		if (has_roster_summary)
 		{
-			result = data4a00;
+			result = roster_summary;
 		}
 	}
 

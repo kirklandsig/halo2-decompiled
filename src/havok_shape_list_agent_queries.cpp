@@ -21,14 +21,14 @@ struct s_havok_shape_list_side
 {
 	s_havok_shape_list_view *shape;
 	long field_4;
-	long field_8;
+	long placement;
 };
 
 struct s_havok_shape_list_child_side
 {
 	long key;
 	long index;
-	long field_8;
+	long placement;
 	s_havok_shape_list_side const *parent;
 };
 
@@ -103,7 +103,7 @@ class c_havok_shape_list_agent
 {
 public:
 	char unknown0[8];
-	long field_8;
+	long contact_manager;
 	c_havok_shape_list_child_agent **children;
 	long count;
 
@@ -121,7 +121,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts(s_havok_s
 	s_havok_shape_list_child_side child;
 	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
-	child.field_8 = description->field_8;
+	child.placement = description->placement;
 	long n = count;
 	c_havok_shape_list_child_agent **list = children;
 	for (long i = 0; i < n; i++)
@@ -140,7 +140,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_sha
 	s_havok_shape_list_child_side child;
 	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
-	child.field_8 = description->field_8;
+	child.placement = description->placement;
 	long n = count;
 	c_havok_shape_list_child_agent **list = children;
 	for (long i = 0; i < n; i++)
@@ -159,7 +159,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast(s_havok_shape_
 	s_havok_shape_list_child_side child;
 	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
-	child.field_8 = description->field_8;
+	child.placement = description->placement;
 	long n = count;
 	c_havok_shape_list_child_agent **list = children;
 	for (long i = 0; i < n; i++)
@@ -178,7 +178,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape
 	s_havok_shape_list_child_side child;
 	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
-	child.field_8 = description->field_8;
+	child.placement = description->placement;
 	for (long i = 0; i < count; i++)
 	{
 		child.key = shape->entries[i].key;
@@ -199,7 +199,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shap
 	s_havok_shape_list_child_side child;
 	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
-	child.field_8 = description->field_8;
+	child.placement = description->placement;
 	for (long i = 0; i < count; i++)
 	{
 		child.key = shape->entries[i].key;
@@ -209,7 +209,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shap
 			c_havok_shape_list_child_agent *agent = children[i];
 			if ((s_havok_empty_agent_storage *)agent == havok_get_empty_pair_agent())
 			{
-				long arg_3 = field_8;
+				long arg_3 = contact_manager;
 				s_havok_shape_list_create_table *table = context->dispatcher;
 				long first = ((s_havok_shape_list_other_shape *)child.key)->type();
 				long second = (*other)->type();

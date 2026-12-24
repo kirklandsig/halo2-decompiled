@@ -77,10 +77,10 @@ public:
 
 	c_menu_push_button button0;
 	c_menu_push_button button1;
-	bool value810;
-	bool value811;
-	byte value812;
-	bool value813;
+	bool leader_buttons_enabled;
+	bool was_start_button_focused;
+	byte was_team_game;
+	bool closed_settings_screens;
 	c_session_lobby_local_team teams[4];
 	s_lobby_text_buffer text[6];
 	long countdown_stage;

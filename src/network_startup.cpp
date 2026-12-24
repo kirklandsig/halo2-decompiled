@@ -48,7 +48,7 @@ struct s_network_gateway_setup
 	s_network_link_consumer_view *link;
 	c_network_message_type_table *messages;
 	c_session_message_dispatcher *handler;
-	bool unknown14;
+	bool outgoing_packet_pending;
 
 	bool initialize(s_network_link_consumer_view *link_ptr, c_network_message_type_table *messages_ptr)
 	{
@@ -56,7 +56,7 @@ struct s_network_gateway_setup
 		link->consumer = this;
 		messages = messages_ptr;
 		handler = NULL;
-		unknown14 = false;
+		outgoing_packet_pending = false;
 		initialized = true;
 		return true;
 	}
@@ -187,7 +187,7 @@ void network_create_subsystems(void)
 				memset(&g_matchmaking_statistics, 0, 0x70f8);
 				*(bool *)&g_matchmaking_statistics = true;
 				g_online_round_state.task = NONE;
-				if (bandwidth_estimate_initialize(g_network_channel_monitor, &g_network_configuration.real10))
+				if (bandwidth_estimate_initialize(g_network_channel_monitor, &g_network_configuration.sample_trim_fraction))
 				{
 					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup, (transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
 					online_tasks_initialize();

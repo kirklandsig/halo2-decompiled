@@ -66,7 +66,7 @@ inline void c_motion_transform::copy_from(c_query_transform const &other)
 // @retail 0x3199c0
 void c_motion_dispatch::store_transform(c_query_transform const *given_transform)
 {
-	elapsed_6c += 1000000.0f;
+	angular_sweep_distance += 1000000.0f;
 	transform.copy_from(*given_transform);
 	rotation.set(*(hkRotation const *)given_transform);
 	point_in_world.transform(&transform, &local_point);

@@ -20,7 +20,7 @@
 struct s_entity_slot
 {
 	long id;
-	byte unknown04[4];
+	byte definition_index[4];
 	long slot;
 };
 
@@ -41,7 +41,7 @@ struct s_unit_entity_data
 
 struct s_unit_entity
 {
-	long field0;
+	long entity_index;
 	byte unknown04[4];
 	long object_index;
 	byte unknown0c[0x10];
@@ -59,13 +59,13 @@ struct s_long4
 /* the state of a unit (0x24 bytes) */
 struct s_unit_entity_state
 {
-	long field0;
-	long field4;
-	byte field8;
+	long scenario_index;
+	long definition_index;
+	byte map_item_index;
 	byte unknown09[3];
-	long fieldc;
-	s_long4 field10;
-	short field20;
+	long emblem_settings;
+	s_long4 colors_and_emblem;
+	short team_index;
 };
 
 /* the unit object type (vtable 0x451ae0 + 14*4) */

@@ -66,9 +66,9 @@ struct s_havok_overlap_island_state
 	char unknown0[0x24];
 	long index;
 	char unknown28;
-	bool field_29;
+	bool is_awake;
 	char unknown2a[0x30 - 0x2a];
-	bool field_30;
+	bool can_add_pairs_directly;
 };
 
 struct s_havok_overlap_pair_entity
@@ -122,7 +122,7 @@ public:
 struct s_havok_overlap_agent
 {
 	char unknown0[8];
-	long field_8;
+	long contact_manager;
 };
 
 typedef s_havok_overlap_agent *(__cdecl *t_havok_agent_constructor)(s_havok_overlap_collidable *a, s_havok_overlap_collidable *b, void *dispatcher, c_havok_pair_contact_manager *info);
@@ -244,11 +244,11 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 		s_havok_overlap_island_state *const fixed_island = (s_havok_overlap_island_state *)((char *)this - 0x1c);
 		// the island that is not the fixed one, which holds this object
 		s_havok_overlap_island_state *island = first->island == fixed_island ? second->island : first->island;
-		if (island->index != -1 && !island->field_29)
+		if (island->index != -1 && !island->is_awake)
 		{
 			((hkWorld *)world)->havok_world_activate_island((c_havok_body_group *)island);
 		}
-		if (!island->field_30)
+		if (!island->can_add_pairs_directly)
 		{
 			((c_havok_island_membership *)island)->havok_island_queue_pair((s_havok_pending_island_pair const *)pair);
 			return;
@@ -265,7 +265,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	long const second_shape = b->shape->type();
 	s_havok_overlap_agent *agent = havok_dispatcher_get_agent_constructor(tables, first_shape, second_shape)(a, b, dispatch, info);
 	record->agent = agent;
-	if (agent != 0 && agent->field_8 != 0)
+	if (agent != 0 && agent->contact_manager != 0)
 	{
 		s_havok_overlap_pair_entity *first_entity = a->entity;
 		s_havok_overlap_pair_entity *second_entity = b->entity;

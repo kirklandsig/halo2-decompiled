@@ -70,7 +70,7 @@ Its two callers:
   `+0x30` (`0x9cd3c`), the eight bytes at `+0x1c` from the payload (`0x9ccf0`,
   `0x9ccf9`), origin from position (`0x9ccf4`–`0x9cd2b`), direction from
   direction (`0x9cd0b`–`0x9cd24`), and `+0x7c` set to -1 (`0x9cd32`). It passes
-  index0, index4, that damage data and index8 (`0x9cd47`–`0x9cd56`), and
+  index0, index4, that damage data and collision_surface_index (`0x9cd47`–`0x9cd56`), and
   returns false (`0x9cd5e`).
 - `breakable_surface_try_shatter` (call at `0x1841e0`; a stub in `src/stubs/projectiles.cpp`)
   takes the instance in `eax` and the slot, the damage data and the surface on
@@ -297,7 +297,7 @@ For each definition i of the tag (`0x184db3`–`0x184dc5`,
 
 1. The definition is skipped when its tag_index is -1 (`0x184de0`), when that
    tag's group is neither `PRTM` nor `prt3` (`0x184de6`–`0x184e03`), or when
-   its unknown30 is not positive (`0x184e1b`–`0x184e20`). Between the last two,
+   its emitter_count is not positive (`0x184e1b`–`0x184e20`). Between the last two,
    `particle_get_tag_interface` (`src/biped_airborne.cpp:87`) runs inline: `g_particle_model_tag_interface` for
    `PRTM` or `g_particle_tag_interface` for `prt3` gets initialize(tag_index) through vtable
    `+0x50` (`0x184e09`–`0x184e18`), which is `c_interface_a::v20` (`0x2243a0`,

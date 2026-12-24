@@ -257,7 +257,7 @@ struct s_obstacle_object_view
     byte unknown0ab[0xb4 - 0xab];
     long component_index;
     byte unknown0b8[0xec - 0xb8];
-    real unknown0ec;
+    real body_vitality;
     byte unknown0f0[0x10a - 0xf0];
     s_obstacle_unit_flags unit_flags;
     byte unknown10c[0x12c - 0x10c];
@@ -265,23 +265,23 @@ struct s_obstacle_object_view
     byte unknown130[0x138 - 0x130];
     short team;
     byte unknown13a[2];
-    long unknown13c;
-    real unknown140;
+    long player_index;
+    real power;
     byte unknown144[0x1cc - 0x144];
-    byte unknown1cc;
+    byte machine_flags;
     byte unknown1cd[0x248 - 0x1cd];
-    long unknown248;
+    long driver_index;
     byte unknown24c[0x3dc - 0x24c];
-    char unknown3dc;
+    char physics_mode;
     byte unknown3dd[0x448 - 0x3dd];
-    long unknown448;
+    long support_object_index;
 };
 
 /* what it reads of a device's definition */
 struct s_obstacle_device_definition
 {
     byte unknown000[0x11e];
-    word flags11e;
+    word machine_flags;
 };
 
 static inline s_obstacle_object_view *obstacle_object_get(long object_index)
@@ -306,28 +306,28 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     s_actor_view *actor = NULL;
     bool straight = true;
     bool aligned = true;
-    bool local_4d3867 = false;
+    bool has_vehicle = false;
     if (actor_index != NONE)
     {
         actor = actor_get(actor_index);
-        s_obstacle_object_view *unit = obstacle_object_get(actor->unknown018);
+        s_obstacle_object_view *unit = obstacle_object_get(actor->unit_index);
         if (previous_direction)
         {
             real dot = dot3f(direction, previous_direction);
             straight = dot > 0.95f;
             aligned = dot > 0.8660253882408142f;
         }
-        local_4d3867 = actor->unknown26c != NONE;
+        has_vehicle = actor->vehicle_index != NONE;
         if (unit->type == 0)
             self_unit = unit;
         if (settings)
         {
-            if (TEST_FIELD_BIT(flags & (1 << 0))) ignore_priority = settings->unknown0e;
-            if (TEST_FIELD_BIT(flags & (1 << 2))) block_priority = settings->unknown10;
+            if (TEST_FIELD_BIT(flags & (1 << 0))) ignore_priority = settings->max_ignore_priority;
+            if (TEST_FIELD_BIT(flags & (1 << 2))) block_priority = settings->max_smash_priority;
             if (TEST_FIELD_BIT(flags & (1 << 1)))
             {
-                range_min = settings->unknown12;
-                range_max = settings->unknown14;
+                range_min = settings->min_jump_priority;
+                range_max = settings->max_jump_priority;
             }
         }
     }
@@ -365,7 +365,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             continue;
         if (object_or_parent_hidden(object_index))
             continue;
-        if (self_unit && self_unit->unknown3dc == 1 && object_index == self_unit->unknown448)
+        if (self_unit && self_unit->physics_mode == 1 && object_index == self_unit->support_object_index)
             continue;
         long type = obstacle_object_get(object_index)->type;
         if (type == 0)
@@ -382,8 +382,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             if (other_actor_index != NONE)
             {
                 s_actor_view *other = actor_get(other_actor_index);
-                bool enemy = actor && game_is_team_hostile(other->unknown024, actor->unknown024);
-                if (other->unknown5d0 && (!actor || actor->unknown26c == NONE))
+                bool enemy = actor && game_is_team_hostile(other->team, actor->team);
+                if (other->is_moving && (!actor || actor->vehicle_index == NONE))
                 {
                     point3f center;
                     object_get_world_position(object_index, &center);
@@ -391,50 +391,50 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     vector3d_from_points3d(position, &center, &offset);
                     if (vector3f_normalize_get_length(&offset) > 0.0f)
                     {
-                        real dot = dot3f(&offset, &other->unknown5ec);
-                        if (dot > magnitude3d(&other->unknown5ec) * 0.7071067690849304f)
+                        real dot = dot3f(&offset, &other->path_direction);
+                        if (dot > magnitude3d(&other->path_direction) * 0.7071067690849304f)
                             continue;
                     }
                 }
                 if (actor)
                 {
-                    if (actor->unknown26c != NONE && !enemy)
+                    if (actor->vehicle_index != NONE && !enemy)
                         inflation = 1.0f;
-                    else if (enemy && actor->unknown223)
+                    else if (enemy && actor->is_close_approach_enabled)
                         inflation = 0.5f;
                 }
                 skip_classification = !enemy;
             }
-            else if (actor && object->unknown13c != NONE)
+            else if (actor && object->player_index != NONE)
             {
-                bool enemy = team_is_enemy(actor->unknown024, 1);
-                if (actor->unknown26c != NONE && !enemy)
+                bool enemy = team_is_enemy(actor->team, 1);
+                if (actor->vehicle_index != NONE && !enemy)
                     inflation = 1.0f;
-                else if (enemy && actor->unknown223)
+                else if (enemy && actor->is_close_approach_enabled)
                     inflation = 0.5f;
                 skip_classification = !enemy;
             }
         }
         else if (type == 1)
         {
-            if (actor && actor->unknown26c == NONE)
+            if (actor && actor->vehicle_index == NONE)
             {
                 short team = obstacle_object_get(object_index)->team;
-                if (team == actor->unknown024 || !game_is_team_hostile(team, actor->unknown024))
+                if (team == actor->team || !game_is_team_hostile(team, actor->team))
                     skip_classification = true;
             }
         }
         else if (type == 7)
         {
             s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)g_tag_instances[obstacle_object_get(object_index)->definition_index & 0xffff].bytes;
-            if (!(device->flags11e & 1) ||
-                ((device->flags11e & 2) && (obstacle_object_get(object_index)->unknown140 == 1.0f || !(obstacle_object_get(object_index)->unknown1cc & 1))))
+            if (!(device->machine_flags & 1) ||
+                ((device->machine_flags & 2) && (obstacle_object_get(object_index)->power == 1.0f || !(obstacle_object_get(object_index)->machine_flags & 1))))
                 device_spheres = true;
         }
         else if (type == 11)
         {
             long component_index = obstacle_object_get(object_index)->component_index;
-            if (component_index != NONE && havok_component_get(component_index)->unknown1c <= 1)
+            if (component_index != NONE && havok_component_get(component_index)->maximum_body_level <= 1)
                 continue;
         }
         real object_radius = object->radius + radius;
@@ -451,13 +451,13 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         dword obstacle_flags = 0;
         dword sphere_flags = 0;
         bool enabled = true;
-        if (settings->unknown18 != object_index && !skip_classification)
+        if (settings->transition_object_index != object_index && !skip_classification)
         {
             short priority = 0;
             if (definition->ai_properties.count > 0)
             {
                 motion = (s_obstacle_ai_properties *)definition->ai_properties.address;
-                if ((motion->flags & 2) && object->unknown0ec <= 0.0f)
+                if ((motion->flags & 2) && object->body_vitality <= 0.0f)
                     enabled = false;
                 else
                     priority = motion->priority;
@@ -466,7 +466,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             {
                 long component_index = object->component_index;
                 if (component_index != NONE)
-                    priority = havok_component_get(component_index)->unknown1c;
+                    priority = havok_component_get(component_index)->maximum_body_level;
                 if (!enabled)
                     continue;
             }
@@ -487,7 +487,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             }
             if (TEST_FIELD_BIT(flags & (1 << 3)) && straight)
             {
-                short count = path_collect_vault_markers(object_index, first_markers, 32, (word)settings->unknown04);
+                short count = path_collect_vault_markers(object_index, first_markers, 32, (word)settings->marker_flags);
                 for (short m = 0; m < count; ++m)
                 {
                     s_object_marker const *marker = &first_markers[m];
@@ -496,7 +496,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                         vector3f offset;
                         vector3d_from_points3d(&marker->matrix.position, position, &offset);
                         real dot = dot3f(&marker->matrix.up, &offset);
-                        if (dot >= -0.2f && dot < marker->unknown6c + 0.2f &&
+                        if (dot >= -0.2f && dot < marker->scale + 0.2f &&
                             fabs(dot3f(&marker->matrix.left, direction)) >= 0.9f)
                         {
                             obstacle_flags |= 0x40;
@@ -508,7 +508,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             }
             if (TEST_FIELD_BIT(flags & (1 << 4)) && aligned)
             {
-                short count = path_collect_leap_markers(object_index, second_markers, 32, (word)settings->unknown04);
+                short count = path_collect_leap_markers(object_index, second_markers, 32, (word)settings->marker_flags);
                 for (short m = 0; m < count; ++m)
                 {
                     s_object_marker const *marker = &second_markers[m];
@@ -517,7 +517,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                         vector3f offset;
                         vector3d_from_points3d(&marker->matrix.position, position, &offset);
                         real dot = dot3f(&marker->matrix.up, &offset);
-                        if (dot >= 0.1f && dot < marker->unknown6c - 0.1f &&
+                        if (dot >= 0.1f && dot < marker->scale - 0.1f &&
                             fabs(dot3f(&marker->matrix.left, direction)) >= 0.9f)
                         {
                             obstacle_flags |= 0x100;
@@ -529,7 +529,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             }
             if (TEST_FIELD_BIT(flags & (1 << 5)) && aligned)
             {
-                short count = path_collect_climb_markers(object_index, third_markers, 32, (word)settings->unknown04);
+                short count = path_collect_climb_markers(object_index, third_markers, 32, (word)settings->marker_flags);
                 for (short m = 0; m < count; ++m)
                 {
                     if (path_marker_is_upright(&third_markers[m]))
@@ -540,24 +540,24 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     }
                 }
             }
-            if (actor && actor->unknown26c != NONE && ((1 << object->type) & 3))
+            if (actor && actor->vehicle_index != NONE && ((1 << object->type) & 3))
             {
                 point3f center;
                 object_get_world_position(object_index, &center);
                 vector3f offset;
                 vector3d_from_points3d(position, &center, &offset);
                 real dot = dot3f_kij(&offset, direction);
-                if (dot > 0.0f && object->unknown248 != NONE)
+                if (dot > 0.0f && object->driver_index != NONE)
                 {
                     short team = object->team;
-                    if (team == actor->unknown024 || !game_is_team_hostile(team, actor->unknown024))
+                    if (team == actor->team || !game_is_team_hostile(team, actor->team))
                     {
-                        long vehicle_actor_index = obstacle_object_get(object->unknown248)->actor_index;
+                        long vehicle_actor_index = obstacle_object_get(object->driver_index)->actor_index;
                         s_actor_view *vehicle_actor = NULL;
                         if (vehicle_actor_index != NONE)
                             vehicle_actor = actor_get(vehicle_actor_index);
-                        if ((vehicle_actor_index != NONE && vehicle_actor->unknown5d0 &&
-                                vector3d_dot_product_zyx(&vehicle_actor->unknown5ec, direction) > 0.0f) ||
+                        if ((vehicle_actor_index != NONE && vehicle_actor->is_moving &&
+                                vector3d_dot_product_zyx(&vehicle_actor->path_direction, direction) > 0.0f) ||
                             vector3d_dot_product_zyx(&object->velocity, direction) > 0.0f)
                         {
                             obstacle_flags |= 0x200;
@@ -585,7 +585,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             s_obstacle_sphere const *sphere = &physics->spheres[s];
             if ((device_spheres && !(physics->spheres[s].flags & 1)) ||
                 (restricted_spheres && !(physics->spheres[s].flags & 4)) ||
-                (!local_4d3867 && (physics->spheres[s].flags & 2)))
+                (!has_vehicle && (physics->spheres[s].flags & 2)))
                 continue;
             point3f center;
             real bounding_reach;
@@ -956,7 +956,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unrea
         s_pathfinding_node const *node = &data->nodes[node_index];
         if (previous_vertex != NONE)
         {
-            short surface_index = *(short const *)(edge->unknown04 + 2);
+            short surface_index = *(short const *)(edge->flags_and_surface_index + 2);
             if (surface_index != NONE && data->surface_count > 0)
             {
                 s_pathfinding_edge const *portal = &data->edges[data->surfaces[surface_index].index];
@@ -1019,7 +1019,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unrea
             return false;
         if (first_vertex == NONE)
         {
-            if (edge->unknown04[0] & 0x40)
+            if (edge->flags_and_surface_index[0] & 0x40)
             {
                 *result = *(point2f const *)&data->vertices[vertex];
                 return true;
@@ -1036,7 +1036,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unrea
                 if (portal->type == 0)
                 {
                     s_pathfinding_edge const *source = &data->edges[portal->index];
-                    if (((long const *)portal->unknown0c)[!side] != current_edge)
+                    if (((long const *)portal->portal_edge_indices)[!side] != current_edge)
                         continue;
                     s_pathfinding_edge const *target = &data->edges[portal->object_index];
                     if (edge_node_open_2c(data, target, 0) || edge_node_open_2c(data, target, 1))
@@ -1278,9 +1278,9 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
                         if (next_step->type == NONE)
                         {
                             point2f left_corner, right_corner;
-                            bool left = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding, &query->source.unknown04,
+                            bool left = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding, &query->source.can_cross_broken_surfaces,
                                 &origin, source_radius, edge, true, &left_corner);
-                            bool right = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding, &query->source.unknown04,
+                            bool right = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding, &query->source.can_cross_broken_surfaces,
                                 &origin, source_radius, edge, false, &right_corner);
                             if (right && left)
                             {

@@ -24,10 +24,10 @@ struct s_effect_beam_material_record
 	long index;
 	byte kind;
 	byte mode;
-	word value6;
+	word subkey;
 	short count;
 	short unknowna;
-	long valuec;
+	long geometry_key;
 	byte *definition;
 	void *state;
 };
@@ -92,8 +92,8 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	long element, long unused5, s_effect_beam_material_record *material)
 {
 	long model = *effect_beam_get_material_reference(tag);
-	byte *local_0f244f = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
-	byte *tables = *(byte **)(local_0f244f + 0x5c);
+	byte *model_tag_bytes = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
+	byte *tables = *(byte **)(model_tag_bytes + 0x5c);
 	word *rows = *(word **)(tables + 4);
 	word *columns = *(word **)(tables + 0xc);
 	byte *elements = *(byte **)(tables + 0x14);
@@ -107,8 +107,8 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	material->kind = 0;
 	material->count = 8;
 	material->state = &g_function_context_storage.entry;
-	material->value6 = NONE;
-	material->valuec = NONE;
+	material->subkey = NONE;
+	material->geometry_key = NONE;
 	long dependency = *(long *)(material->definition + 0x100);
 	if (dependency != NONE)
 	{
@@ -169,8 +169,8 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	real value, long row, long column, long element, long entry)
 {
 	long model = *effect_beam_get_material_reference(*(long *)(definition + 4));
-	byte *local_0f244f = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
-	byte *tables = *(byte **)(local_0f244f + 0x5c);
+	byte *model_tag_bytes = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
+	byte *tables = *(byte **)(model_tag_bytes + 0x5c);
 	word *rows = *(word **)(tables + 4);
 	word *columns = *(word **)(tables + 0xc);
 	byte *elements = *(byte **)(tables + 0x14);
@@ -226,8 +226,8 @@ void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f co
 	if (*(long *)(definition + 4) == NONE || g_effect_beam_queue_count >= 64)
 		return;
 	long model = *effect_beam_get_material_reference(*(long *)(definition + 4));
-	byte *local_0f244f = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
-	byte *tables = *(byte **)(local_0f244f + 0x5c);
+	byte *model_tag_bytes = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
+	byte *tables = *(byte **)(model_tag_bytes + 0x5c);
 	dword flags = *(dword *)(*(byte **)(tables + 4) + 2);
 	s_effect_beam_render_entry *entry = &g_effect_beam_queue[g_effect_beam_queue_count];
 	real yaw = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x2c), progress) * 0.01745329238474369f;

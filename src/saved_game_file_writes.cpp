@@ -14,8 +14,8 @@ bool saved_game_file_copy_begin(void *arg_0, dword arg_1, bool arg_2, s_saved_ga
 
 struct s_saved_game_write_location
 {
-    char field_0[0x14];
-    word field_14[0x12];
+    char directory_path[0x14];
+    word display_name[0x12];
     long field_38;
     byte field_3c[4];
 };
@@ -31,8 +31,8 @@ bool saved_game_file_write_async(long arg_0, wchar_t const *arg_1, void *arg_2, 
     bool local_0 = false;
     s_saved_game_file_task *local_2 = arg_4;
     s_saved_game_write_location local_1;
-    local_1.field_0[0] = 0;
-    local_1.field_14[0] = 0;
+    local_1.directory_path[0] = 0;
+    local_1.display_name[0] = 0;
     if (saved_game_file_get_location(arg_0, &local_1))
     {
         s_saved_game_file *local_5;

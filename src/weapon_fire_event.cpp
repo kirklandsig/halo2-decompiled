@@ -30,7 +30,7 @@ point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *p
 struct s_object_relevance_source
 {
     long object_index, identifier;
-    long unknown08;
+    long controlling_player_index;
     point3f point;
     word flags;                           /* 2: point is valid */
     word unknown1a;
@@ -51,12 +51,12 @@ struct s_weapon_fire_event_data
     long slot;
     long definition_index;
     long barrel;
-    bool field_c;
+    bool has_relative_aim_point;
     short node;
     point3f point;
     vector3f direction;
     s_object_relevance_result relevance;
-    bool field_38;
+    bool has_lock_target;
     long attachment_object;
     long attachment;
 };
@@ -70,11 +70,11 @@ struct s_fire_event_unit
     word suppressed : 1;
     word unknown_bits3 : 13;
     byte unknown10c[0x1c8 - 0x10c];
-    s_object_relevance_source unknown1c8;
+    s_object_relevance_source aim_target;
     byte unknown1ec[0x218 - 0x1ec];
     long weapon_object_indices[4];
     byte unknown228[0x24c - 0x228];
-    long unknown24c;
+    long gunner_index;
 };
 
 /* the weapon fields written here */
@@ -82,16 +82,16 @@ struct s_fire_event_weapon
 {
     long definition_index;
     byte unknown004[0x177 - 4];
-    char unknown177;
+    char target_marker_index;
     byte unknown178[0x194 - 0x178];
-    long unknown194;
+    long target_object_index;
 };
 
 /* a barrel of a weapon definition (0xec bytes) */
 struct s_fire_event_barrel
 {
     dword unknown_bits0 : 13;
-    dword flag13 : 1;
+    dword uses_lock_on_target : 1;
     dword unknown_bits14 : 18;
     byte unknown04[0xec - 4];
 };
@@ -123,7 +123,7 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
             s_fire_event_unit *unit = (s_fire_event_unit *)header->object;
 
             weapon_index = unit->weapon_object_indices[event->slot];
-            unit_index = unit->unknown24c != NONE ? unit->unknown24c : entity;
+            unit_index = unit->gunner_index != NONE ? unit->gunner_index : entity;
         }
         if (weapon_index != NONE)
         {
@@ -139,24 +139,24 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
 
                     source.object_index = NONE;
                     source.identifier = NONE;
-                    source.unknown08 = NONE;
+                    source.controlling_player_index = NONE;
                     source.first = 0.0f;
                     source.second = 0.0f;
                     source.flags = 0;
                     simulation_aim_target_to_object(&event->relevance, &source);
                     if ((source.first > 0.0f || source.second > 0.0f) && source.object_index != NONE)
-                        unit->unknown1c8 = source;
-                    if ((bool)(*(s_fire_event_barrel **)(definition + 0x2d4))[event->barrel].flag13 && event->field_38)
+                        unit->aim_target = source;
+                    if ((bool)(*(s_fire_event_barrel **)(definition + 0x2d4))[event->barrel].uses_lock_on_target && event->has_lock_target)
                     {
                         long attachment_object = simulation_entity_get_object(event->attachment_object);
 
                         if (attachment_object != NONE && event->attachment != NONE)
                         {
-                            weapon->unknown177 = (char)event->attachment;
-                            weapon->unknown194 = attachment_object;
+                            weapon->target_marker_index = (char)event->attachment;
+                            weapon->target_object_index = attachment_object;
                         }
                     }
-                    if (event->field_c && entities[1] != NONE)
+                    if (event->has_relative_aim_point && entities[1] != NONE)
                     {
                         long target = simulation_entity_get_object(entities[1]);
 
@@ -167,8 +167,8 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
 
                             if (event->node >= 0 && event->node < count)
                             {
-                                transform4x3f_apply_point(&matrices[event->node], &event->point, &unit->unknown1c8.point);
-                                unit->unknown1c8.flags |= 2;
+                                transform4x3f_apply_point(&matrices[event->node], &event->point, &unit->aim_target.point);
+                                unit->aim_target.flags |= 2;
                             }
                         }
                     }
@@ -177,10 +177,10 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
                 weapon_barrel_take_shot(weapon_index, (short)event->barrel);
                 weapon_barrel_begin_recovery(weapon_index, (short)event->barrel);
                 weapon_fire_pending_barrels(weapon_index);
-                if (unit_index != NONE && event->field_c)
+                if (unit_index != NONE && event->has_relative_aim_point)
                 {
                     s_fire_event_unit *unit = (s_fire_event_unit *)((s_z_event_header *)g_object_headers->data)[unit_index & 0xffff].object;
-                    s_object_relevance_source *relevance = &unit->unknown1c8;
+                    s_object_relevance_source *relevance = &unit->aim_target;
 
                     relevance->flags &= ~2;
                 }

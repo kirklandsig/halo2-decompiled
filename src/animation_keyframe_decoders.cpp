@@ -24,15 +24,15 @@ char __stdcall function_28d170(
 	return 0;
 }
 
-typedef char (__stdcall *t_function_28d170)(long, long, long, long);
-t_function_28d170 g_function_28d170 = function_28d170;
+typedef char (__stdcall *t_animation_codec_callback)(long, long, long, long);
+t_animation_codec_callback g_codec_noop = function_28d170;
 
 /* byte keyframe codecs: the rotation of the node at the whole frame,
    blended between the keys around it */
 // @retail 0x28cdb0
 void animation_codec_byte_keyframe_rotation_sample()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = data->rotation_runs[g_animation_rotation_channel_index];
 	dword start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
@@ -78,7 +78,7 @@ void animation_codec_byte_keyframe_rotation_sample()
 void animation_codec_byte_keyframe_translation_sample()
 {
 	long node_index = g_animation_translation_channel_index;
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = *(dword *)((byte *)data + data->translation_runs_offset + node_index * 4);
 	long start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
@@ -127,7 +127,7 @@ void animation_codec_byte_keyframe_translation_sample()
 // @retail 0x28d090
 void animation_codec_byte_keyframe_scale_sample()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = *(dword *)((byte *)data + data->scale_runs_offset + g_animation_scale_channel_index * 4);
 	long start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
@@ -174,7 +174,7 @@ void animation_codec_byte_keyframe_scale_sample()
 // @retail 0x28d180
 void animation_codec_word_keyframe_rotation_interpolate()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = data->rotation_runs[g_animation_rotation_channel_index];
 	long start = run >> k_animation_key_run_count_bits;
 	word *frames = (word *)((byte *)data + data->rotation_frames_offset) + start;
@@ -217,7 +217,7 @@ void animation_codec_word_keyframe_rotation_interpolate()
 // @retail 0x28d320
 void animation_codec_word_keyframe_translation_interpolate()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = *(dword *)((byte *)data + data->translation_runs_offset + g_animation_translation_channel_index * 4);
 	dword start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
@@ -263,7 +263,7 @@ void animation_codec_word_keyframe_translation_interpolate()
 // @retail 0x28d470
 void animation_codec_word_keyframe_scale_interpolate()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = *(dword *)((byte *)data + data->scale_runs_offset + g_animation_scale_channel_index * 4);
 	dword start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
@@ -306,7 +306,7 @@ void animation_codec_word_keyframe_scale_interpolate()
 // @retail 0x28d560
 void animation_codec_word_keyframe_rotation_sample()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = data->rotation_runs[g_animation_rotation_channel_index];
 	dword start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
@@ -350,7 +350,7 @@ void animation_codec_word_keyframe_rotation_sample()
 // @retail 0x28d6f0
 void animation_codec_word_keyframe_translation_sample()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = *(dword *)((byte *)data + data->translation_runs_offset + g_animation_translation_channel_index * 4);
 	dword start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
@@ -398,7 +398,7 @@ void animation_codec_word_keyframe_translation_sample()
 // @retail 0x28d840
 void animation_codec_word_keyframe_scale_sample()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.field_30;
+	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
 	dword run = *(dword *)((byte *)data + data->scale_runs_offset + g_animation_scale_channel_index * 4);
 	dword start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;

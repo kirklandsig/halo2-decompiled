@@ -14,7 +14,7 @@ struct s_collision_damage_entry
 	point3f origin;
 	vector3f direction;
 	byte unknown48[0x7c - 0x48];
-	short unknown7c;
+	short material;
 	byte unknown7e[0x84 - 0x7e];
 	byte kind;
 	byte unknown85[3];

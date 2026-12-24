@@ -13,7 +13,7 @@ struct c_b
 {
 	virtual ~c_b() {}
 	word flags;
-	word unknown06;
+	word reference_count;
 
 	static __forceinline void __cdecl operator delete(void *block)
 	{
@@ -25,7 +25,7 @@ struct c_b
 struct c_a : c_b
 {
 	c_a() {}
-	c_a(unsigned short references) { unknown06 = references; }
+	c_a(unsigned short references) { reference_count = references; }
 
 	virtual ~c_a()
 	{

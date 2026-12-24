@@ -6,12 +6,12 @@
 struct s_collision_test_result
 {
  long field_0;
- real field_4;
+ real hit_fraction;
  point3f field_8;
  byte field_14[0x24 - 0x14];
- short field_24;
+ short hit_material_index;
  byte field_26[0x40 - 0x26];
- long field_40;
+ long blocking_object_index;
  byte field_44[0x5c - 0x44];
 };
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
@@ -46,7 +46,7 @@ short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f
  else
  {
   s_collision_test_result local_6;
-  local_6.field_24 = NONE;
+  local_6.hit_material_index = NONE;
   long local_4 = arg_8 ? 0x15808c2f : 0x5808c2f;
   if (arg_6)
    local_4 |= 0x8000000;
@@ -61,8 +61,8 @@ short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f
    else
    {
     local_7 = false;
-    local_1 = local_6.field_4;
-    local_2 = local_6.field_40;
+    local_1 = local_6.hit_fraction;
+    local_2 = local_6.blocking_object_index;
    }
   }
   if ((short)arg_5 != 0)
@@ -93,8 +93,8 @@ short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f
       hit = collision_trace_between_points(local_4, &local_10, arg_4, arg_0, NONE, &local_6);
      if (hit)
      {
-      local_2 = local_6.field_40;
-      local_1 = local_6.field_4;
+      local_2 = local_6.blocking_object_index;
+      local_1 = local_6.hit_fraction;
      }
     }
     else
@@ -125,8 +125,8 @@ short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f
      hit = collision_trace_between_points(local_4, &local_11, arg_1, arg_0, NONE, &local_6);
     if (hit)
     {
-     local_2 = local_6.field_40;
-     local_1 = local_6.field_4;
+     local_2 = local_6.blocking_object_index;
+     local_1 = local_6.hit_fraction;
     }
    }
    else

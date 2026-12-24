@@ -33,7 +33,7 @@ struct s_saved_game_file
 	s_saved_game_file_location location;
 	wchar_t display_name[0x11];
 	s_saved_game_file_id id;
-	bool unknown7a;
+	bool is_rename;
 	byte unknown7b;
 	bool temporary;
 	byte unknown7d[3];
@@ -163,7 +163,7 @@ bool saved_game_file_read_begin(void *buffer, dword size, bool non_roamable, s_s
 
 	parameters.buffer = buffer;
 	char *task_path = task->path;
-	task->unknown1 = false;
+	task->is_cancellation_requested = false;
 	parameters.size = size;
 	parameters.non_roamable = non_roamable;
 	parameters.task = task;
@@ -224,7 +224,7 @@ bool saved_game_file_copy_begin(void *buffer, dword size, bool non_roamable, s_s
 	parameters.size = size;
 	parameters.non_roamable = non_roamable;
 	parameters.task = task;
-	task->unknown1 = false;
+	task->is_cancellation_requested = false;
 	task->succeeded = false;
 	task->progress = -1.0f;
 	return async_task_add_work(saved_game_file_copy_work, sizeof(parameters), &parameters, 2, &task->done) != NONE;
@@ -239,7 +239,7 @@ s_saved_game_file *saved_game_file_new(s_saved_game_file *file, long flags, cons
 	wchar_t *display_name = file->display_name;
 	*display_name = 0;
 	file->id.data[0] = 0;
-	file->unknown7a = false;
+	file->is_rename = false;
 	file->temporary = false;
 	file->done = NULL;
 	file->buffer = NULL;
@@ -272,7 +272,7 @@ s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long fla
 	file->read_offset = 0;
 	file->write_offset = 0;
 	file->copy_state = _saved_game_file_copy_create;
-	file->unknown7a = true;
+	file->is_rename = true;
 	file->buffer = buffer;
 	*file_location = **location_reference;
 	return file;
@@ -613,7 +613,7 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 	real total_size = (real)(parameters->header_size + parameters->body_size + sizeof(XCALCSIG_SIGNATURE));
 
 	parameters->task->state = 4;
-	if (!parameters->task->unknown1)
+	if (!parameters->task->is_cancellation_requested)
 	{
 		switch (parameters->state)
 		{
@@ -710,7 +710,7 @@ bool signed_file_read_begin(const char *path, void *header, dword header_size, v
 {
 	s_signed_file_read_parameters parameters;
 
-	task->unknown1 = false;
+	task->is_cancellation_requested = false;
 	task->succeeded = false;
 	task->progress = 0.0f;
 	task->state = 4;
@@ -907,7 +907,7 @@ bool signed_file_write_begin(const char *path, void *header, dword header_size, 
 {
 	s_signed_file_write_parameters parameters;
 
-	task->unknown1 = false;
+	task->is_cancellation_requested = false;
 	task->succeeded = false;
 	task->progress = -1.0f;
 	task->state = 4;

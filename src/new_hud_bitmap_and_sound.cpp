@@ -14,7 +14,7 @@ struct s_new_hud_bitmap_widget
 	byte unknown1e[6];
 	long bitmap_tag;
 	byte unknown28[4];
-	long unknown2c;
+	long shader_index;
 	char sequences[3];
 };
 
@@ -25,7 +25,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 {
 	long mode = new_hud_get_layout_size(widget->mode);
 	*bitmap_index = NONE;
-	if (widget->unknown2c != NONE && widget->bitmap_tag != NONE)
+	if (widget->shader_index != NONE && widget->bitmap_tag != NONE)
 	{
 		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
 		long sequence_index = 0;

@@ -23,7 +23,7 @@ struct plane2f
 	real d;
 };
 
-PRIVATE __forceinline bool polygon_clip_intersection_23a430(plane2f const *plane,
+PRIVATE __forceinline bool polygon2d_write_clip_intersection(plane2f const *plane,
 	point2f const *first, point2f const *second, long count, short capacity, point2f *output)
 {
 	real fraction = 0.0f;
@@ -89,7 +89,7 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 			if (sides[previous] == 1)
 			{
 				point2f const *previous_point = &points[previous];
-				if (polygon_clip_intersection_23a430(plane, &points[current], previous_point, result, capacity, &output[result]))
+				if (polygon2d_write_clip_intersection(plane, &points[current], previous_point, result, capacity, &output[result]))
 					result++;
 			}
 		}
@@ -99,7 +99,7 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 			if (side == 1 && sides[previous] == 0)
 			{
 				point2f const *previous_point = &points[previous];
-				if (polygon_clip_intersection_23a430(plane, previous_point, current_point, result, capacity, &output[result]))
+				if (polygon2d_write_clip_intersection(plane, previous_point, current_point, result, capacity, &output[result]))
 					result++;
 			}
 			if (result < capacity)
@@ -129,7 +129,7 @@ static inline bool points2d_differ(point2f const *from, point2f const *to)
 
 /* whether the two points lie within the epsilon of each other on both axes,
    measured as the displacement from the first to the second */
-PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *from, point2f const *to, real epsilon)
+PRIVATE __forceinline bool polygon2d_is_same_point(point2f const *from, point2f const *to, real epsilon)
 {
 	return fabs(to->x - from->x) < epsilon && fabs(to->y - from->y) < epsilon;
 }
@@ -328,14 +328,14 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 				break;
 			}
 		}
-		while (!(left_start && clip_points_equal_23a6f0(&points[indices[0]], &points[current], k_real_epsilon)));
+		while (!(left_start && polygon2d_is_same_point(&points[indices[0]], &points[current], k_real_epsilon)));
 done_loop:;
 	}
 
 	return hull_count;
 }
 
-PRIVATE __forceinline void polygon_difference_23a220(point2f const *a, point2f const *b, vector2f *result)
+PRIVATE __forceinline void polygon2d_subtract_points(point2f const *a, point2f const *b, vector2f *result)
 {
 	result->i = a->x - b->x;
 	result->j = a->y - b->y;
@@ -356,9 +356,9 @@ bool polygon2d_is_point_within_margin(point2f const *point, real radius, short c
 		long next = (i + 1 >= total) ? 0 : i + 1;
 		point2f const *current = &points[i];
 		vector2f edge;
-		polygon_difference_23a220(&points[next], current, &edge);
+		polygon2d_subtract_points(&points[next], current, &edge);
 		vector2f offset;
-		polygon_difference_23a220(point, current, &offset);
+		polygon2d_subtract_points(point, current, &offset);
 		real edge_j_value = edge.j;
 		real edge_i_value = edge.i;
 		real length_squared = edge_i_value * edge_i_value + edge_j_value * edge_j_value;
@@ -386,9 +386,9 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 		point2f const *current = &points[i];
 		long next = (i + 1 >= count) ? 0 : i + 1;
 		vector2f offset;
-		polygon_difference_23a220(point, current, &offset);
+		polygon2d_subtract_points(point, current, &offset);
 		vector2f edge;
-		polygon_difference_23a220(&points[next], current, &edge);
+		polygon2d_subtract_points(&points[next], current, &edge);
 		if (edge.i * offset.j - edge.j * offset.i < -epsilon)
 		{
 			result = false;
@@ -458,8 +458,8 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 			output[result].y = dy * fraction + current->y;
 			mask |= FLAG(result);
 			result++;
-			if (result != 1 && (clip_points_equal_23a6f0(output, &output[result - 1], epsilon) ||
-				clip_points_equal_23a6f0(&output[result - 2], &output[result - 1], epsilon)))
+			if (result != 1 && (polygon2d_is_same_point(output, &output[result - 1], epsilon) ||
+				polygon2d_is_same_point(&output[result - 2], &output[result - 1], epsilon)))
 				result--;
 		}
 		if (inside)
@@ -472,8 +472,8 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 			output[result] = *current;
 			SET_FLAG(mask, result, point_mask ? TEST_FLAG(*point_mask, i) : false);
 			result++;
-			if (result != 1 && (clip_points_equal_23a6f0(output, &output[result - 1], epsilon) ||
-				clip_points_equal_23a6f0(&output[result - 2], &output[result - 1], epsilon)))
+			if (result != 1 && (polygon2d_is_same_point(output, &output[result - 1], epsilon) ||
+				polygon2d_is_same_point(&output[result - 2], &output[result - 1], epsilon)))
 				result--;
 		}
 		previous = current;

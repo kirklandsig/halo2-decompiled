@@ -25,7 +25,7 @@ public:
 	virtual void *v3();
 	virtual long shape_kind() const { return 9; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
-	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *out) const;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	virtual long *get_vertex_storage(long index);
@@ -44,7 +44,7 @@ public:
 	virtual void *v3();
 	virtual long shape_kind() const { return 6; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
-	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *out) const;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
 	virtual s_havok_hull_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;

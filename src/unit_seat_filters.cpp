@@ -186,16 +186,16 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 		switch (seat_type)
 		{
 		case 0:
-			valid = !TEST_FIELD_BIT(seat->definition->flags.bit2);
+			valid = !TEST_FIELD_BIT(seat->definition->flags.can_steer);
 			break;
 		case 1:
-			valid = TEST_FIELD_BIT(seat->definition->flags.bit3);
+			valid = TEST_FIELD_BIT(seat->definition->flags.controls_weapon);
 			break;
 		case 2:
-			valid = !TEST_FIELD_BIT(seat->definition->flags.bit2) && !TEST_FIELD_BIT(seat->definition->flags.bit3);
+			valid = !TEST_FIELD_BIT(seat->definition->flags.can_steer) && !TEST_FIELD_BIT(seat->definition->flags.controls_weapon);
 			break;
 		case 3:
-			valid = TEST_FIELD_BIT(seat->definition->flags.bit2);
+			valid = TEST_FIELD_BIT(seat->definition->flags.can_steer);
 			break;
 		default:
 			valid = true;

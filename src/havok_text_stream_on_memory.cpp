@@ -1,9 +1,9 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): a stream holder's deleting destructor,
 // and its constructor over a new memory stream on a caller's block.
-#include "stream_holder_2d8e70.h"
+#include "havok_text_stream.h"
 
-#include "buffered_writer_2d9e40.h"
+#include "havok_buffered_writer.h"
 
 // Retains a destination stream and writes characters, strings, integers and formatted text to it.
 // @retail 0x2d90b0 deleting c_havok_text_stream

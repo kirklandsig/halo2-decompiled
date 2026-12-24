@@ -14,7 +14,7 @@ struct s_visible_object_list
 	short *flags;
 	long *object_indices;
 	long *unknown10;
-	short *unknown14;
+	short *cluster_mask_indices;
 };
 
 struct s_visibility_object_lists
@@ -118,7 +118,7 @@ static inline void visible_object_list_add(s_visible_object_list *list, long obj
 		list->object_indices[list->count] = object_index;
 		list->flags[list->count] = 0;
 		list->unknown10[list->count] = 0;
-		list->unknown14[list->count] = NONE;
+		list->cluster_mask_indices[list->count] = NONE;
 		list->count++;
 	}
 }

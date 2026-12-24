@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-#include "constraint_helpers_314090.h"
+#include "havok_joint_types.h"
 #include <stddef.h>
 #include <float.h>
 #include <math.h>
@@ -141,20 +141,20 @@ void c_havok_prismatic::info(s_havok_constraint_info *output) const
 // @retail 0x314450
 void c_havok_motion_deactivator::export_description(s_havok_deactivation_settings *description) const
 {
-	description->field_4 = distance_a;
-	description->field_8 = angle_a;
-	description->field_c = distance_b;
-	description->field_10 = angle_b;
-	description->field_0 = *(long const *)&radius_squared;
+	description->strict_distance_limit = distance_a;
+	description->strict_angle_limit = angle_a;
+	description->relaxed_distance_limit = distance_b;
+	description->relaxed_angle_limit = angle_b;
+	description->radius_squared = *(long const *)&radius_squared;
 }
 // @retail 0x314480
 void c_havok_motion_deactivator::import_description(s_havok_deactivation_settings const *description)
 {
-	distance_a = description->field_4;
-	angle_a = description->field_8;
-	distance_b = description->field_c;
-	angle_b = description->field_10;
-	radius_squared = *(float const *)&description->field_0;
+	distance_a = description->strict_distance_limit;
+	angle_a = description->strict_angle_limit;
+	distance_b = description->relaxed_distance_limit;
+	angle_b = description->relaxed_angle_limit;
+	radius_squared = *(float const *)&description->radius_squared;
 }
 
 // Serialization callbacks use the standard cdecl convention.

@@ -90,7 +90,7 @@ void __stdcall object_list_erase(long object_index)
                     long carried_index = iterator.datum_index;
                     s_object_common_datum *carried = OBJECT_DATUM_GET(carried_index);
                     if ((header->flags & 1) && !(header->flags & 0x10) &&
-                        (TEST_FIELD_BIT(carried->flag1) || TEST_FIELD_BIT(carried->carried_by_platform)) &&
+                        (TEST_FIELD_BIT(carried->was_carried_by_platform) || TEST_FIELD_BIT(carried->carried_by_platform)) &&
                         carried->platform_index == object_index)
                     {
                         long type_mask = 1 << header->type;

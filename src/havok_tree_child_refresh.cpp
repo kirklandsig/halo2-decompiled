@@ -5,8 +5,8 @@
 // about each child still accepted, and the object of each child no longer
 // accepted let go and replaced by the empty one. Then sorting keys, and the
 // array of 12-byte elements whose storage comes from the stack area.
-#include "bounded_2e9530.h"
-#include "child_refresh_2e9210.h"
+#include "havok_bounded_pair_agent.h"
+#include "havok_tree_agent_filter.h"
 
 // Creates, updates or releases each child agent according to the current collision filter.
 // @retail 0x2e9210
@@ -17,23 +17,23 @@ void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_typ
 	s_havok_tree_child_collection const *shape = (s_havok_tree_child_collection const *)description->shape->inner;
 	for (long i = 0; i < elements.size; i++)
 	{
-		s_havok_tree_type_view const *element_part = shape->child(elements.data[i].value_0, &buffer);
+		s_havok_tree_type_view const *element_part = shape->child(elements.data[i].key, &buffer);
 		child.parent = description;
-		child.field_8 = description->field_8;
-		child.index = elements.data[i].value_0;
+		child.placement = description->placement;
+		child.index = elements.data[i].key;
 		child.key = (long)element_part;
-		if (context->filter->accept(context, other, description, shape, elements.data[i].value_0).value)
+		if (context->filter->accept(context, other, description, shape, elements.data[i].key).value)
 		{
-			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].value_8;
+			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].agent;
 			if ((s_havok_empty_agent_storage *)agent == havok_get_empty_pair_agent())
 			{
 				long arg_3 = value;
 				s_havok_tree_agent_dispatcher *table = context->dispatcher;
 				long first = (*other)->type();
 				long second = ((s_havok_tree_type_view *)child.key)->type();
-				handler_2e9210 handler = table->handlers[first][second];
+				s_havok_tree_child_factory handler = table->handlers[first][second];
 				s_havok_child_agent_entry *destination = &elements.data[i];
-				destination->value_8 = handler(other, &child, context, arg_3);
+				destination->agent = handler(other, &child, context, arg_3);
 			}
 			else
 			{
@@ -42,12 +42,12 @@ void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_typ
 		}
 		else
 		{
-			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].value_8;
+			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].agent;
 			if ((s_havok_empty_agent_storage *)agent != havok_get_empty_pair_agent())
 			{
 				agent->release();
 				s_havok_child_agent_entry *destination = &elements.data[i];
-				destination->value_8 = (long)havok_get_empty_pair_agent();
+				destination->agent = (long)havok_get_empty_pair_agent();
 			}
 		}
 	}

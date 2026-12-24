@@ -52,8 +52,8 @@ struct s_sound_play_state
 		byte source_data[0x30];
 	};
 	short source_data_size;
-	short value8e;
-	char value90;
+	short voice_effect_index;
+	char mixbin;
 	byte unknown91[3];
 	real gain;
 	long platform_playback;
@@ -64,7 +64,7 @@ struct s_sound_play_state
 /* the flags of a playing sound */
 struct s_sound_playback_flags
 {
-	word flag0 : 1;
+	word has_distance_delay : 1;
 	word holds_reference : 1;
 	word flag2 : 1;
 	word flag3 : 1;
@@ -78,7 +78,7 @@ struct s_sound_playback
 {
 	word identifier;
 	char state;
-	char unknown03;
+	char synch_count;
 	union
 	{
 		word flags;
@@ -86,11 +86,11 @@ struct s_sound_playback
 		{
 			word flag0 : 1;
 			word holds_reference : 1;
-			word flag2 : 1;
-			word flag3 : 1;
-			word flag4 : 1;
+			word has_no_listener : 1;
+			word transition_pending : 1;
+			word waits_for_chunk : 1;
 			word source_updated : 1;
-			word flag6 : 1;
+			word stop_requested : 1;
 			word fading : 1;
 			word unknown04 : 8;
 		};
@@ -113,13 +113,13 @@ struct s_sound_playback
 	char pitch_range_index;
 	char permutation_index;
 	short chunk_index;
-	char value_a0;
+	char rate_limit_stage_index;
 	char listener_index;
-	short value_a2;
-	char value_a4;
+	short voice_effect_index;
+	char mixbin;
 	byte unknown_a5[3];
 	long effect_index;
-	short value_ac;
+	short voice_index;
 	short fade_curve;
 	long fade_gain;		/* decibels, as real bits */
 	long fade_start_time;
@@ -127,12 +127,12 @@ struct s_sound_playback
 };
 
 /* clamps value to [lower, upper], testing the lower bound first */
-#define PIN_126660(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
+#define CLAMP_TO_RANGE(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
 /* adds delta to value, kept within [-maximum, maximum] */
-static inline void approach_126660(real *value, real delta, real maximum)
+static inline void sound_apply_limited_delta(real *value, real delta, real maximum)
 {
-	*value += PIN_126660(delta, 0.0f - maximum, maximum);
+	*value += CLAMP_TO_RANGE(delta, 0.0f - maximum, maximum);
 }
 
 // The low half of the index selects the playback record.

@@ -63,7 +63,7 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     long mode;
     if ((bool)((~(g_render_source_storage.groups[2].flags >> 10)) & 1))
         mode = 2;
-    else if (g_reset_storage.unknown_485a40 > 0.0f && *(short const *)(tag + 0x14) == 0)
+    else if (g_reset_storage.shadow_filter_fade > 0.0f && *(short const *)(tag + 0x14) == 0)
         mode = 1;
     else
         mode = 0;

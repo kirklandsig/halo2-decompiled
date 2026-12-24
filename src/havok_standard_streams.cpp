@@ -1,11 +1,11 @@
 // @flags /O2 /GL- /GX
-#include "sized_reference_a9ef0.h"
-#include "stream_holder_2d8e70.h"
+#include "havok_sized_reference.h"
+#include "havok_text_stream.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 extern c_sized_reference_base *g_havok_stream_factory;
 
-#include "service_streams_2d8780.h"
+#include "havok_stream_services.h"
 
 static void release_stream_reference(c_havok_referenced_object *stream)
 {

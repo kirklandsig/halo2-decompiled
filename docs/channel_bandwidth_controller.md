@@ -61,49 +61,49 @@ mapped.
 
 | Offset | Default | Use in this range | Configuration field |
 | --- | --- | --- | --- |
-| `+0xe0` | 200 | Minimum burst | `value1580` |
-| `+0x144` | 1 | When the round's probe limit is reached, `0x79de0` still calls both rate functions (results unused) | `flag15e4` |
-| `+0x148` | 2000 | Probe round period (ms), `0x78ac0` | `value15e8` |
-| `+0x14c` | 4096 | Minimum budget | `value15ec` |
-| `+0x150` | 71680 | Maximum budget a probe may reach | `value15f0` |
-| `+0x154` | 1000 | Startup window after `0x75af0` reset (ms) | `value15f4` |
-| `+0x158` | 30720 | Budget of a new channel | `value15f8` |
-| `+0x15c` | 122880 | Cap on half of `+0x4e04` | `value15fc` |
-| `+0x160` | 512000 | Cap on three quarters of `+0x4e04` (when `+0x4e01`) | `value1600` |
-| `+0x164` | 8192 | Per-channel startup floor | `value1604` |
-| `+0x16c` | 320 | Minimum baseline delay | `value160c` |
-| `+0x170` | 3 | Smoothing shift for delay and interval | `value1610` |
-| `+0x174` | 32 | Outcome window length (bits) | `value1614` |
+| `+0xe0` | 200 | Minimum burst | `minimum_burst_bytes` |
+| `+0x144` | 1 | When the round's probe limit is reached, `0x79de0` still calls both rate functions (results unused) | `reads_rates_at_limit` |
+| `+0x148` | 2000 | Probe round period (ms), `0x78ac0` | `probe_round_time` |
+| `+0x14c` | 4096 | Minimum budget | `minimum_channel_budget` |
+| `+0x150` | 71680 | Maximum budget a probe may reach | `maximum_probe_budget` |
+| `+0x154` | 1000 | Startup window after `0x75af0` reset (ms) | `startup_window_time` |
+| `+0x158` | 30720 | Budget of a new channel | `initial_channel_budget` |
+| `+0x15c` | 122880 | Cap on half of `+0x4e04` | `unmeasured_budget_cap` |
+| `+0x160` | 512000 | Cap on three quarters of `+0x4e04` (when `+0x4e01`) | `measured_budget_cap` |
+| `+0x164` | 8192 | Per-channel startup floor | `startup_channel_floor` |
+| `+0x16c` | 320 | Minimum baseline delay | `initial_delay_floor_time` |
+| `+0x170` | 3 | Smoothing shift for delay and interval | `delay_smoothing_shift` |
+| `+0x174` | 32 | Outcome window length (bits) | `loss_window_count` |
 | `+0x178` | 0.1 | Loss fraction that triggers backoff | `real1618` |
-| `+0x17c` | 4 | Backoff hold, in multiples of the delay | `value161c` |
+| `+0x17c` | 4 | Backoff hold, in multiples of the delay | `backoff_delay_multiplier` |
 | `+0x180` | 0.8 | Backoff scale for budget and burst | `real1620` |
-| `+0x184` | 10 | Loss penalty added per backoff | `value1624` |
-| `+0x188` | 21 | Loss penalty that forces a reduction | `value1628` |
-| `+0x18c` | 3072 | Largest budget step for a probe | `value162c` |
+| `+0x184` | 10 | Loss penalty added per backoff | `loss_penalty_increment` |
+| `+0x188` | 21 | Loss penalty that forces a reduction | `loss_penalty_threshold` |
+| `+0x18c` | 3072 | Largest budget step for a probe | `maximum_probe_increment` |
 | `+0x190` | 0.2 | Budget step for a probe, as a fraction | `real1630` |
-| `+0x194` | 5120 | Largest budget step for a reduction | `value1634` |
+| `+0x194` | 5120 | Largest budget step for a reduction | `maximum_channel_reduction` |
 | `+0x198` | 0.3 | Budget step for a reduction, as a fraction | `real1638` |
-| `+0x19c` | 5000 | Measurement cycle length (ms) | `value163c` |
-| `+0x1a0` | 1500 | Cycle age before a probe can start or be judged | `value1640` |
-| `+0x1a4` | 1500 | Cycle age before measurements are taken | `value1644` |
-| `+0x1a8` | 30720 | Received rate that qualifies a budget-limited channel | `value1648` |
-| `+0x1b4` | 3 | Smoothing shift for the total sent rate | `value1654` |
-| `+0x1b8` | 6144 | Margin for picking the busiest channel | `value1658` |
-| `+0x1bc` | 20000 | Holdoff between cross-channel reductions (ms) | `value165c` |
-| `+0x1c0` | 6 | Most probes per round | `value1660` |
+| `+0x19c` | 5000 | Measurement cycle length (ms) | `bandwidth_cycle_time` |
+| `+0x1a0` | 1500 | Cycle age before a probe can start or be judged | `probe_readiness_time` |
+| `+0x1a4` | 1500 | Cycle age before measurements are taken | `rate_measurement_time` |
+| `+0x1a8` | 30720 | Received rate that qualifies a budget-limited channel | `qualifying_receive_rate` |
+| `+0x1b4` | 3 | Smoothing shift for the total sent rate | `bandwidth_smoothing_shift` |
+| `+0x1b8` | 6144 | Margin for picking the busiest channel | `busiest_channel_margin` |
+| `+0x1bc` | 20000 | Holdoff between cross-channel reductions (ms) | `shared_reduction_wait_time` |
+| `+0x1c0` | 6 | Most probes per round | `maximum_probe_count` |
 | `+0x1c4` | 0.5 | Probes per round, per active channel | `real1664` |
 | `+0x1c8` | 20.0 | Largest probe priority | `real1668` |
-| `+0x1cc` | 0 | Priority gained per ms since the last probe | `value166c` |
+| `+0x1cc` | 0 | Priority gained per ms since the last probe | `probe_priority_gain` |
 | `+0x1d0` | 1/2560 | Priority lost per unit of budget | `real1670` |
-| `+0x1d4` | 160 | Delay tolerance | `value1674` |
-| `+0x1d8` | 40 | Delay tolerance with a connection callback (probe checks) | `value1678` |
-| `+0x1dc` | 120 | Delay tolerance with a connection callback (`0x78ac0`) | `value167c` |
-| `+0x1e0` | 3 | Reduce on every Nth probe failure | `value1680` |
-| `+0x1e4` | 10 | Failures before the baseline is raised | `value1684` |
-| `+0x1e8` | 10 | Baseline raise (ms) | `value1688` |
-| `+0x1ec` | 3 | Constrained cycles needed before probing | `value168c` |
-| `+0x1f0` | 8000 | Wait after a probe reset (ms) | `value1690` |
-| `+0x25c` | 0 | Mode flag read by `0x7a4a0` | `flag16fc` |
+| `+0x1d4` | 160 | Delay tolerance | `default_probe_tolerance_time` |
+| `+0x1d8` | 40 | Delay tolerance with a connection callback (probe checks) | `callback_probe_tolerance_time` |
+| `+0x1dc` | 120 | Delay tolerance with a connection callback (`0x78ac0`) | `callback_reduction_tolerance_time` |
+| `+0x1e0` | 3 | Reduce on every Nth probe failure | `reduction_failure_count` |
+| `+0x1e4` | 10 | Failures before the baseline is raised | `baseline_failure_count` |
+| `+0x1e8` | 10 | Baseline raise (ms) | `baseline_delay_step_time` |
+| `+0x1ec` | 3 | Constrained cycles needed before probing | `constrained_cycle_count` |
+| `+0x1f0` | 8000 | Wait after a probe reset (ms) | `probe_reset_wait_time` |
+| `+0x25c` | 0 | Mode flag read by `0x7a4a0` | `can_restrict_voice_routing` |
 
 `0x78ac0` uses `+0x1dc` and the probe checks use `+0x1d8` for the same
 channel condition. That difference is in retail.
@@ -119,7 +119,7 @@ callback's `active` byte (`+0x30`).
 
 | Offset | Type | Meaning |
 | --- | --- | --- |
-| `+0x48c` | byte | Block in use (`flag48c`) |
+| `+0x48c` | byte | Block in use (`active`) |
 | `+0x48d` | byte | Channel wanted: an owner or the game session wants it. Passed to `0x78190` |
 | `+0x48e` | byte | Connection had a callback when the block started |
 | `+0x48f` | byte | That callback was active |
@@ -128,9 +128,9 @@ callback's `active` byte (`+0x30`).
 | `+0x498` | long | Burst (bytes) |
 | `+0x49c` | real | Rate |
 | `+0x4a0` | byte | Rate-limited: `0x78190`'s result, stored by `0x79600` |
-| `+0x4a1` | byte | Budget-limited this cycle: set by `packet_sent`'s flag (`flag4a1`) |
+| `+0x4a1` | byte | Budget-limited this cycle: set by `packet_sent`'s flag (`budget_limited`) |
 | `+0x4a2` | byte | Burst-limited this cycle: set by the send check at `0x763c8` |
-| `+0x4a4` | long | Bytes sent this cycle (`value4a4`) |
+| `+0x4a4` | long | Bytes sent this cycle (`sent_bytes`) |
 | `+0x4a8` | long | Bytes received this cycle (`0x79660`) |
 | `+0x4ac` | long | Last delay from the reliable stream (stream `+0x96c`) |
 | `+0x4b0` | long | Smoothed delay sample |
@@ -186,22 +186,22 @@ initial values.
 
 | Offset | Meaning |
 | --- | --- |
-| `+0x4e00` | Bandwidth control enabled (`flag4e00`) |
-| `+0x4e01` | Use three quarters of the estimate rather than half (`unknown4e01`) |
-| `+0x4e04` | Total bandwidth estimate (`value4e04`) |
-| `+0x4e0c` | Smoothed total sent rate, -1 while unset (`value4e0c`) |
-| `+0x4f2c` | Time of the last `0x75af0` reset (`time4f2c`) |
-| `+0x4f30` | Time of the last probe round (`time4f30`) |
-| `+0x4f34` | Time of the last cross-channel reduction, -1 initially (`time4f34`) |
-| `+0x4f38` | Start of the current measurement cycle (`value4f38`) |
-| `+0x4f3c` | Rates changed: commit this frame (`flag4f3c`) |
-| `+0x4f3d` | A reduction happened: cancel running probes (`flag4f3d`) |
-| `+0x4f3e` | A reduction was passed to other channels: recompute `+0x4e0c` (`flag4f3e`) |
+| `+0x4e00` | Bandwidth control enabled (`bandwidth_control_enabled`) |
+| `+0x4e01` | Use three quarters of the estimate rather than half (`estimate_is_reliable`) |
+| `+0x4e04` | Total bandwidth estimate (`estimated_bandwidth`) |
+| `+0x4e0c` | Smoothed total sent rate, -1 while unset (`smoothed_bandwidth`) |
+| `+0x4f2c` | Time of the last `0x75af0` reset (`bandwidth_reset_time`) |
+| `+0x4f30` | Time of the last probe round (`probe_update_time`) |
+| `+0x4f34` | Time of the last cross-channel reduction, -1 initially (`busiest_reduction_time`) |
+| `+0x4f38` | Start of the current measurement cycle (`cycle_start_time`) |
+| `+0x4f3c` | Rates changed: commit this frame (`cycle_reset_pending`) |
+| `+0x4f3d` | A reduction happened: cancel running probes (`undo_probes_pending`) |
+| `+0x4f3e` | A reduction was passed to other channels: recompute `+0x4e0c` (`should_sample_ceiling`) |
 | `+0x4f40` | Probes started this round |
 | `+0x4f44` | Probe limit this round |
 
 The names in parentheses are the fields of `s_network_observer` in
-`include/session_channel_observer.h`. The declaration ends at `flag4f3e`, so
+`include/session_channel_observer.h`. The declaration ends at `should_sample_ceiling`, so
 `+0x4f40` and `+0x4f44` are not declared yet.
 
 ## Functions
@@ -248,10 +248,10 @@ measurement helpers just before this range. They are outside it.
   sample. The declaration names them `a` and `size`, so the names appear to
   be the wrong way round.
 - `s_network_observer_configuration` (`0x4cf4e0`) is part of
-  `g_network_configuration`. Its offset `+0x0` is `value14a0` (`0x67a40`
+  `g_network_configuration`. Its offset `+0x0` is `address_attempt_count` (`0x67a40`
   sets it to 1), and the fields above add `+0x144`..`+0x1f0` and `+0x25c`.
-- The bandwidth block fills `unknown48d` up to `message_mask`; `flag4a1`
-  and `value4a4` keep their positions.
+- The bandwidth block fills `unknown48d` up to `message_mask`; `budget_limited`
+  and `sent_bytes` keep their positions.
 
 ## Evidence and verification
 

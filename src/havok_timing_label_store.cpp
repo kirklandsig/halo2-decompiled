@@ -3,8 +3,8 @@
 // string already kept is left alone; otherwise it is recorded, and copied,
 // with its length rounded up to whole words, after a three-word header in a
 // growable block of bytes.
-#include "growable_array_2d91d0.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_growable_array.h"
+#include "havok_string_operations.h"
 
 struct s_havok_kept_label
 {
@@ -12,8 +12,8 @@ struct s_havok_kept_label
 	char const *key;
 };
 
-ELEMENTS_2D91D0(names_2d89d0, s_havok_kept_label);
-ELEMENTS_2D91D0(bytes_2d89d0, char);
+ELEMENTS_2D91D0(s_havok_labels, s_havok_kept_label);
+ELEMENTS_2D91D0(s_havok_bytes, char);
 
 // the header before each copy
 struct s_havok_label_record
@@ -24,7 +24,7 @@ struct s_havok_label_record
 };
 
 // room for `count` more bytes at the end of the block, and where they start
-inline char *havok_byte_array_append_space(bytes_2d89d0 &bytes, long count)
+inline char *havok_byte_array_append_space(s_havok_bytes &bytes, long count)
 {
 	long offset = bytes.size;
 	bytes.ensure_capacity(offset + count);
@@ -36,8 +36,8 @@ inline char *havok_byte_array_append_space(bytes_2d89d0 &bytes, long count)
 class c_havok_timing_label_store
 {
 public:
-	names_2d89d0 names;
-	bytes_2d89d0 bytes;
+	s_havok_labels names;
+	s_havok_bytes bytes;
 
 	void havok_timing_keep_label(char const *text, unsigned int length);
 };

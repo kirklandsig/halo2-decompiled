@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Contact storage insertion and its material/notification path.
-#include "contact_manager_318c10.h"
+#include "havok_constraint_manager.h"
 
 static __forceinline s_havok_solver_contact_point *havok_constraint_append_contact_point(
 	s_havok_contact_constraint_prefix::point_array &points)
@@ -18,7 +18,7 @@ static __forceinline s_havok_solver_contact_point *havok_constraint_append_conta
 }
 
 // room for at least `request` properties, at least twice the old room
-static __forceinline void havok_contact_properties_reserve(contact_properties_315510 *elements, long request)
+static __forceinline void havok_contact_properties_reserve(contact_property_array *elements, long request)
 {
 	long const capacity = elements->capacity_and_flags & 0x7fffffff;
 	if (capacity < request)
@@ -39,7 +39,7 @@ static __forceinline void havok_contact_properties_copy_backward(s_havok_contact
 }
 
 // the property `offset` bytes into the storage
-static __forceinline s_havok_contact_property *havok_contact_property_at_offset(contact_properties_315510 *elements, long offset)
+static __forceinline s_havok_contact_property *havok_contact_property_at_offset(contact_property_array *elements, long offset)
 {
 	return (s_havok_contact_property *)((char *)elements->data + offset);
 }
@@ -47,7 +47,7 @@ static __forceinline s_havok_contact_property *havok_contact_property_at_offset(
 // makes room for `count` properties at `index`, the later ones moving up;
 // gives the first of them (the same insertion as 0x2e96a0's: the outer test
 // against the capacity and the reserve's own test are both kept)
-static __forceinline s_havok_contact_property *havok_contact_properties_insert_space(contact_properties_315510 *elements,
+static __forceinline s_havok_contact_property *havok_contact_properties_insert_space(contact_property_array *elements,
 	long index, long count)
 {
 	long const new_size = count + elements->size;
@@ -90,7 +90,7 @@ long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point
 	long index = points.size;
 	s_havok_solver_contact_point *added_point = havok_constraint_append_contact_point(points);
 	s_havok_contact_property *added_property = havok_contact_properties_insert_space(
-		(contact_properties_315510 *)&properties, index, 1);
+		(contact_property_array *)&properties, index, 1);
 	added_property->impulse = 0;
 	added_property->bias = 0;
 	added_property->flags = 0;

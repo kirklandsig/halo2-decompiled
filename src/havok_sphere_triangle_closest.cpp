@@ -3,10 +3,10 @@
 // triangle in the world: the triangle's corners taken out of its frame, and
 // the point of the triangle's surface nearest the sphere passed on when it
 // lies within their radii and the tolerance.
-#include "pair_agents_2eab70.h"
-#include "point_triangle_308d90.h"
-#include "timer_mark_2ebc80.h"
-#include "triangle_terms_2f0e70.h"
+#include "havok_agent_queries.h"
+#include "havok_triangle_distance.h"
+#include "havok_timer_marks.h"
+#include "havok_sphere_triangle.h"
 
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
@@ -116,7 +116,7 @@ __forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_tria
 // @retail 0x2f1270
 void c_havok_sphere_triangle_agent::get_closest_points(void const *a_, void const *b_, void const *input_, void *collector)
 {
-	timer_add_2ebc80("TtSphereTriangle");
+	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_closest_body const *a = (s_havok_sphere_triangle_closest_body const *)a_;
 	s_havok_sphere_triangle_closest_body const *b = (s_havok_sphere_triangle_closest_body const *)b_;
 	s_havok_sphere_triangle_closest_contact contact;
@@ -126,14 +126,14 @@ void c_havok_sphere_triangle_agent::get_closest_points(void const *a_, void cons
 	{
 		((c_havok_sphere_triangle_collector *)collector)->slot_1(&contact);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // Works out the terms of the triangle and passes its contact with the sphere to the collector.
 // @retail 0x2f13e0
 void __cdecl havok_sphere_triangle_closest_points(void const *a_, void const *b_, void const *input_, void *collector)
 {
-	timer_add_2ebc80("TtSphereTriangle");
+	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_closest_body const *a = (s_havok_sphere_triangle_closest_body const *)a_;
 	s_havok_sphere_triangle_closest_body const *b = (s_havok_sphere_triangle_closest_body const *)b_;
 	float terms[4];
@@ -145,5 +145,5 @@ void __cdecl havok_sphere_triangle_closest_points(void const *a_, void const *b_
 	{
 		((c_havok_sphere_triangle_collector *)collector)->slot_1(&contact);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

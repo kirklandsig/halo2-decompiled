@@ -9,23 +9,23 @@ struct s_loop_allocator;
 /* the voice globals */
 struct s_voice_globals
 {
-	long unknown00;
-	long unknown04;
-	long unknown08;
-	long unknown0c;
+	long relay_member_index;
+	long routing_restriction;
+	long active_recipient_limit;
+	long passive_recipient_limit;
 	long mode;
 	long session_kind;
 	long type;
 	long pool_mode;
-	long unknown20;
-	long unknown24[0x30];
+	long previous_player_mask;
+	long previous_player_ids[0x30];
 	s_loop_allocator *pool;
 	s_loop_allocator *pool2;
 	bool use_pool2;
 	byte unknownED;
 	word unknownEE;
 	word unknownF0[16];
-	word unknown110[16];
+	word player_port_flags[16];
 	long port_states[4];
 	bool initialized;
 	byte unknown141[3];

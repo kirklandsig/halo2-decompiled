@@ -54,7 +54,7 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
         if (settings->clear_flags)
         {
             if (!g_transparent_objects_rendering && !g_first_person_rendering)
-                render_target_clear(settings->clear_flags, settings->field_8_7, settings->clear_depth, settings->clear_stencil);
+                render_target_clear(settings->clear_flags, settings->background_color, settings->clear_depth, settings->clear_stencil);
         }
         else if (mode == 10)
         {

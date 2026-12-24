@@ -18,9 +18,9 @@
    start at x40 (two dwords per entry) */
 struct s_replication_receive_block
 {
-	long unknown00;
+	long definition_index;
 	long index;
-	byte unknown08[0x34];
+	byte event_references[0x34];
 	long count;
 	void *data[16];
 };
@@ -60,10 +60,10 @@ public:
 /* the entries v1 of the 0x450c94 class writes (20 bytes) */
 struct s_replication_update_candidate
 {
-	long unknown00;
-	real unknown04;
+	long channel_index;
+	real priority;
 	long size;
-	long unknown0c;
+	long entity_operation;
 	long index;
 };
 
@@ -101,17 +101,17 @@ public:
 	bool take_data18(long index, s_dword34 *data);
 	void set_data720(long index, s_dword40 const *data);
 
-	long unknown04;
+	long child_index;
 	bool initialized;
 	byte unknown09[3];
 	c_control_relevance_source *source;
 	dword active_mask;
-	dword mask14;
-	s_dword34 data18[32];
+	dword received_control_mask;
+	s_dword34 controls[32];
 	dword times[32];
-	dword unknown718;
-	dword mask71c;
-	s_dword40 data720[32];
+	dword pending_motion_mask;
+	dword received_motion_mask;
+	s_dword40 motion_states[32];
 };
 
 /* ---- the 0x450cb8 class: dispatches to a handler per message type ---- */
@@ -215,7 +215,7 @@ struct s_simulation_event_entity_table
 	s_simulation_event_entity data[0x400];
 };
 
-inline s_simulation_event_entity *datum_try_get_450cb8(s_simulation_event_entity_table *datums, long handle)
+inline s_simulation_event_entity *simulation_event_entity_try_get(s_simulation_event_entity_table *datums, long handle)
 {
 	return datums->data[handle & 0x3ff].handle == handle ? &datums->data[handle & 0x3ff] : 0;
 }
@@ -230,18 +230,18 @@ public:
 	virtual void v4(s_simulation_event_header *a1, s_simulation_event_context *a2, real *a3, long *a4);
 	virtual void v5(s_simulation_event_header *a1, long a2, long a3, long a4);
 
-	byte unknown04[0xc];
+	byte world_binding[0xc];
 	s_simulation_event_definitions *handlers;
 	s_simulation_event_entity_table *datums;
 };
 
-#define g_simulation_control_timeout (g_network_configuration.reald04)
+#define g_simulation_control_timeout (g_network_configuration.control_expiry_time)
 
 /* g_simulation_event_configuration_table: a table of 20-byte definitions indexed by the handler's v0 */
 #define g_simulation_event_configuration_table (g_network_configuration.event_definitions)
 
 /* a global tunable of 0x450c94 and the time source */
-#define g_replication_event_irrelevant_timeout (g_network_configuration.value1434)
+#define g_replication_event_irrelevant_timeout (g_network_configuration.irrelevant_event_expiry_time)
 
 
 inline long time_now()
@@ -262,12 +262,12 @@ struct s_replication_event_candidate;
 
 struct s_replication_event_node
 {
-	long unknown00;
-	long unknown04;
+	long has_started;
+	long definition_index;
 	long time;
 	long timeout;
-	long unknown10;
-	long unknown14;
+	long first_entity_index;
+	long second_entity_index;
 	void *data;
 	long size;
 	dword active_mask;
@@ -277,10 +277,10 @@ struct s_replication_event_node
 
 struct s_replication_event_candidate
 {
-	long unknown00;
-	real unknown04;
+	long channel_index;
+	real priority;
 	long size;
-	long unknown0c;
+	long entity_operation;
 	s_replication_event_node *node;
 };
 
@@ -324,7 +324,7 @@ struct s_replication_packet_events
 class c_replication_event_channel : public c_view_replicator
 {
 public:
-	c_replication_event_channel() : unknown08(0) {}
+	c_replication_event_channel() : is_initialized(0) {}
 	~c_replication_event_channel();
 	virtual bool v0();
 	virtual long v1(long a1, long max_count, void *entries);
@@ -336,17 +336,17 @@ public:
 
 	void settle_packet_events(long key, bool flag);
 
-	long unknown04;
-	byte unknown08;
-	byte unknown09;
+	long child_index;
+	byte is_initialized;
+	byte has_allocation_error;
 	byte unknown0a[2];
 	long player;
 	s_replication_packet_events *requests;
 	long request_count;
 	s_replication_event_queue *owner;
-	long unknown1c;
+	long delivered_event_count;
 	long pending;
-	long unknown24;
+	long in_flight_event_count;
 };
 
 /* ---- the 0x450d40 base and the 0x450cf4 class (an aggregate of three children) ---- */
@@ -385,7 +385,7 @@ class c_replication_relevance_source;
 class c_replication_packet_client : public c_link_connection_own_client
 {
 public:
-	c_replication_packet_client() { unknown04[0] = 0; }
+	c_replication_packet_client() { view_state[0] = 0; }
 	~c_replication_packet_client();
 	virtual bool v2(bool *a1);
 	virtual long v3(long a1, long a2);
@@ -394,10 +394,10 @@ public:
 	virtual void v6(void *a);
 	virtual void v7(long a, long b);
 
-	byte unknown04[8];
+	byte view_state[8];
 	c_view_replicator *children[3];
-	byte unknown18[0xc];
-	long unknown24;
+	byte channel_reserved_bits[0xc];
+	long total_reserved_bits;
 	c_replication_relevance_source *source;
 };
 
@@ -410,11 +410,11 @@ struct s_relevance_vector
 
 struct s_replication_observer
 {
-	long unknown00;
-	long unknown04;
-	s_relevance_vector unknown08;
-	s_relevance_vector unknown14;
-	byte unknown20;
+	long player_index;
+	long replicated_object_index;
+	s_relevance_vector position;
+	s_relevance_vector aim_goal;
+	byte desired_zoom_level;
 	byte unknown21[3];
 };
 
@@ -426,13 +426,13 @@ struct s_replication_machine_address
 struct s_relevance_object_view
 {
 	byte unknown00[0x64];
-	s_relevance_vector unknown64;
+	s_relevance_vector position;
 	byte unknown70[0xd4 - 0x70];
-	long unknownd4;
+	long replicated_object_index;
 	byte unknownd8[0x15c - 0xd8];
-	s_relevance_vector unknown15c;
+	s_relevance_vector aim_goal;
 	byte unknown168[0x241 - 0x168];
-	byte unknown241;
+	byte desired_zoom_level;
 };
 
 struct s_relevance_player_view
@@ -441,8 +441,8 @@ struct s_relevance_player_view
 	short unknown1a;
 	short unknown1c;
 	byte unknown1e[0x2c - 0x1e];
-	long unknown2c;
-	long unknown30;
+	long unit_index;
+	long fallback_object_index;
 	byte unknown34[0x21c - 0x34];
 };
 
@@ -457,13 +457,13 @@ struct s_replication_relevance_view
 	byte unknown00[2];
 	byte kind;
 	byte unknown03[9];
-	void *unknown0c;
+	void *world;
 	byte unknown10[4];
 	s_replication_machine_address key;
 	byte unknown1a[0x78 - 0x1a];
-	byte unknown78;
+	byte is_synchronized;
 	byte unknown79[3];
-	long unknown7c;
+	long player_mask;
 };
 
 class c_replication_relevance_source;
@@ -491,7 +491,7 @@ public:
 struct s_replication_world_player
 {
 	long unknown00;
-	long unknown04;
+	long player_record_index;
 };
 
 s_replication_world_player *__stdcall simulation_world_find_player_by_controller(void *table, s_replication_machine_address *key, long index);

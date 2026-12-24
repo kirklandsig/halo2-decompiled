@@ -20,14 +20,14 @@ struct s_havok_post_collision_listeners
 struct s_havok_post_collision_world
 {
 	char unknown0[0x90];
-	s_havok_post_collision_listeners listeners_90;
+	s_havok_post_collision_listeners post_collision_listeners;
 };
 
 // Passes the world and step to listeners after collision detection and removes cleared entries.
 // @retail 0x3187a0
 void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *value)
 {
-	s_havok_post_collision_listeners &array = world->listeners_90;
+	s_havok_post_collision_listeners &array = world->post_collision_listeners;
 	for (int i = array.size - 1; i >= 0; i--)
 	{
 		c_havok_post_collision_listener *listener = array.data[i];

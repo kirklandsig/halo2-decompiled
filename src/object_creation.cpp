@@ -22,7 +22,7 @@ struct s_object_create_header
 	short identifier;
 	byte flags;
 	byte type;
-	short unknown04;
+	short cluster_index;
 	byte unknown06[2];
 	byte *object;
 };
@@ -127,7 +127,7 @@ long __stdcall object_new_from_placement(void *creation)
             flags_set_bit((dword *)(object + 4), 9, model && *(long *)(model + 0xc) != NONE);
             long render_index, animation_index;
             flags_set_bit((dword *)(object + 4), 31, object_get_lightmap_models(result, &render_index, &animation_index));
-            header->unknown04 = NONE;
+            header->cluster_index = NONE;
             *(long *)(object + 0x28) = NONE;
             *(short *)(object + 0x2c) = NONE;
             *(short *)(object + 0x2e) = g_scenario_loaded_structure;

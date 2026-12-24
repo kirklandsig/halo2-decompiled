@@ -3,7 +3,7 @@
 // Havok (third-party physics library): the collectors a query reports to,
 // and the "flip" collectors that pass on what a query of two bodies taken the
 // other way round finds, seen from the original side.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <float.h>
 #include <xmmintrin.h>
 
@@ -36,7 +36,7 @@ public:
 		add((s_havok_child_query_body const *)a, (s_havok_child_query_body const *)b);
 	}
 
-	union { bool early_out; bool field_4; };
+	union { bool early_out; bool can_stop_early; };
 };
 
 // collects points found between two bodies (retail table 0x453b70)

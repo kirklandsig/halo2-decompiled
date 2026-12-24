@@ -51,11 +51,11 @@ struct s_view_camera_fields
 	byte unknown25[3];
 	real angle;
 	real scale;
-	byte unknown30[0x10];
+	byte viewport_rectangles[0x10];
 	real near_distance;
 	real far_distance;
-	byte unknown48[0x10];
-	bool flag58;
+	byte near_clip_plane[0x10];
+	bool is_cropped;
 };
 
 struct s_view_grid_size
@@ -99,9 +99,9 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *o
     out[1] = (view->right - center_x) * horizontal_scale;
     out[2] = (center_y - view->bottom) * vertical_scale;
     out[3] = (center_y - view->top) * vertical_scale;
-    g_render_view_storage.field_279 = view->crop || view->offset;
+    g_render_view_storage.uses_detail_override = view->crop || view->offset;
     if (g_scenario)
-        g_render_view_storage.field_279 |= *(short *)((byte *)g_scenario + 0x10) == 2;
+        g_render_view_storage.uses_detail_override |= *(short *)((byte *)g_scenario + 0x10) == 2;
     if (view->crop)
     {
         real width = out[1] - out[0];
@@ -162,7 +162,7 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 	view->flag24 = false;
 	view->near_distance = g_render_clip_distances.lo;
 	view->far_distance = g_render_clip_distances.hi;
-	view->flag58 = false;
+	view->is_cropped = false;
 }
 
 extern byte g_video_widescreen_enabled;
@@ -185,7 +185,7 @@ byte render_is_widescreen();
 // @retail 0x2fb70
 void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f const *clip, s_projection_scalars *out)
 {
-    short const *viewport = (short const *)view->unknown30;
+    short const *viewport = (short const *)view->viewport_rectangles;
     out->width = (real)(viewport[3] - viewport[1]);
     out->height = (real)(viewport[2] - viewport[0]);
     if (!clip)
@@ -472,7 +472,7 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
     plane3f plane;
     if (view->near_distance == 0.0f)
     {
-        matrix_transform_plane(&projection->inverse, (plane3f const *)view->unknown48, &plane);
+        matrix_transform_plane(&projection->inverse, (plane3f const *)view->near_clip_plane, &plane);
     }
     else
     {
@@ -613,15 +613,15 @@ struct s_layered_fog_wind
     real turn;
 };
 
-static __forceinline dword random_next_28580(dword *seed)
+static __forceinline dword weather_random_next_word(dword *seed)
 {
     *seed = *seed * 1664525 + 1013904223;
     return *seed >> 16;
 }
 
-static __forceinline real random_real_28580(void)
+static __forceinline real weather_random_unit_real(void)
 {
-    return (real)random_next_28580(&g_random_seeds->seed) * (1.0f / 65535.0f);
+    return (real)weather_random_next_word(&g_random_seeds->seed) * (1.0f / 65535.0f);
 }
 
 
@@ -629,20 +629,20 @@ static __forceinline real random_real_28580(void)
    result, so both coordinates are the second draw; a compiler that reads
    each result as it is drawn gives each coordinate its own. */
 #if GAME_BUILD // the console's one number for both, in every compiler
-static __forceinline void point2f_set_random_28580(point2f *point)
+static __forceinline void layered_fog_randomize_point(point2f *point)
 {
-    random_next_28580(&g_random_seeds->seed);
-    real both = random_real_28580();
+    weather_random_next_word(&g_random_seeds->seed);
+    real both = weather_random_unit_real();
     point->x = both;
     point->y = both;
 }
 #else
-#define point2f_set_random_28580(point) point2f_set(point, random_real_28580(), random_real_28580())
+#define layered_fog_randomize_point(point) point2f_set(point, weather_random_unit_real(), weather_random_unit_real())
 #endif
 
-static __forceinline real random_real_range_28580(real lower, real upper)
+static __forceinline real weather_sample_between_bounds(real lower, real upper)
 {
-    real random = random_real_28580();
+    real random = weather_random_unit_real();
     return lower + (upper - lower) * random;
 }
 
@@ -691,7 +691,7 @@ void layered_fog_update_wind(long tag, real time, vector3f *out)
         g_layered_fog_view_states[view_index].speed = (1.0f - speed_blend) * g_layered_fog_view_states[view_index].speed + speed_blend * g_layered_fog_view_states[view_index].target_speed;
         if (time - g_layered_fog_view_states[view_index].changed_time >= g_layered_fog_view_states[view_index].duration)
         {
-            real turn = (real)pow(random_real_28580(), 1.0f - definition->turn);
+            real turn = (real)pow(weather_random_unit_real(), 1.0f - definition->turn);
             g_random_seeds->seed = g_random_seeds->seed * 1664525 + 1013904223;
             real sign = (g_random_seeds->seed & 0x80000000) > 0 ? -1.0f : 1.0f;
             point2f perpendicular;
@@ -709,9 +709,9 @@ void layered_fog_update_wind(long tag, real time, vector3f *out)
                 target->x = 1.0f;
                 target->y = 0.0f;
             }
-            g_layered_fog_view_states[view_index].target_speed = random_real_range_28580(definition->speed_low, definition->speed_high);
+            g_layered_fog_view_states[view_index].target_speed = weather_sample_between_bounds(definition->speed_low, definition->speed_high);
             g_layered_fog_view_states[view_index].changed_time = time;
-            g_layered_fog_view_states[view_index].duration = random_real_range_28580(definition->duration_low, definition->duration_high);
+            g_layered_fog_view_states[view_index].duration = weather_sample_between_bounds(definition->duration_low, definition->duration_high);
         }
     }
     out->i = direction->x * g_layered_fog_view_states[view_index].speed * delta;
@@ -777,20 +777,20 @@ void layered_fog_update(void)
     if (g_frame_storage.scaled) g_layered_fog_view_index = 4;
     /* retail takes the cosine of the unrounded product */
     real blend = (cosf(g_frame_storage.camera.forward.k * 3.1415927f) + 1.0f) * 0.5f;
-    g_filter_kernel_storage.field_118 = 19;
+    g_filter_kernel_storage.render_target_index = 19;
     g_filter_kernel_storage.scale = 0.5f;
     g_filter_kernel_storage.aspect = *(real *)(definition + 0x20) * (1.0f - blend) + *(real *)(definition + 0x1c) * blend;
     g_filter_kernel_storage.multiplier = *(real *)(definition + 0x24) * (1.0f - blend) + blend;
-    g_filter_kernel_storage.field_128 = (definition[0] & 1) != 0;
+    g_filter_kernel_storage.cuts_sheets_separately = (definition[0] & 1) != 0;
     transform4x3f identity = *g_real_math_identity_matrix4x3;
     transform4x3f *previous = &state->previous;
     if (!state->initialized)
     {
         memset(state, 0, sizeof(*state));
-        point2f_set_random_28580(&state->points[0]);
-        point2f_set_random_28580(&state->points[1]);
-        point2f_set_random_28580(&state->points[2]);
-        point2f_set_random_28580(&state->points[3]);
+        layered_fog_randomize_point(&state->points[0]);
+        layered_fog_randomize_point(&state->points[1]);
+        layered_fog_randomize_point(&state->points[2]);
+        layered_fog_randomize_point(&state->points[3]);
         *previous = *(transform4x3f *)g_frame_storage.projection;
         state->initialized = true;
     }
@@ -833,9 +833,9 @@ void layered_fog_update(void)
     if (crossing < 0.0f)
     {
         long wrapped = (*ring + 3) % 4;
-        point2f_set_random_28580(&state->points[wrapped]);
+        layered_fog_randomize_point(&state->points[wrapped]);
     }
-    else if (crossing > 0.0f) point2f_set_random_28580(&state->points[*ring]);
+    else if (crossing > 0.0f) layered_fog_randomize_point(&state->points[*ring]);
     if (state->phase < 0.0f || state->phase >= 1.0f) return;
     long i = 0;
     real offsets[4] = { 0.0f, 0.7135000228881836f, 0.34220001101493835f, 0.579800009727478f };
@@ -1011,19 +1011,19 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                 {
                     real *jitter = &particle->jitter_z;
                     real varied = particle->jitter_z;
-                    varied += random_real_range_28580(-1.0f, 1.0f) * drift;
+                    varied += weather_sample_between_bounds(-1.0f, 1.0f) * drift;
                     *jitter = PIN(varied, -1.0f, 1.0f);
                 }
                 {
                     real *jitter = &particle->jitter_x;
                     real varied = particle->jitter_x;
-                    varied += random_real_range_28580(-1.0f, 1.0f) * drift;
+                    varied += weather_sample_between_bounds(-1.0f, 1.0f) * drift;
                     *jitter = PIN(varied, -1.0f, 1.0f);
                 }
                 {
                     real *jitter = &particle->jitter_y;
                     real varied = particle->jitter_y;
-                    varied += random_real_range_28580(-1.0f, 1.0f) * drift;
+                    varied += weather_sample_between_bounds(-1.0f, 1.0f) * drift;
                     *jitter = PIN(varied, -1.0f, 1.0f);
                 }
                 vector3f force;
@@ -1041,7 +1041,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                 }
                 else
                 {
-                    real life = random_real_range_28580(0.1f, 0.8f);
+                    real life = weather_sample_between_bounds(0.1f, 0.8f);
                     scale = 1.0f / life;
                     particle->lifetime = life;
                     accel.i = scale * force.i;
@@ -1126,23 +1126,23 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
             else if (active < limit)
             {
                 vertex->color = 0xffffffff;
-                real r = random_real_28580();
+                real r = weather_random_unit_real();
                 particle->lifetime = r * (*(real *)(state + 0x20) - *(real *)(state + 0x1c)) + *(real *)(state + 0x1c);
-                r = random_real_28580();
+                r = weather_random_unit_real();
                 particle->velocity.i = r * ((vector3f const *)(state + 0x30))->i;
-                r = random_real_28580();
+                r = weather_random_unit_real();
                 particle->velocity.j = r * ((vector3f const *)(state + 0x30))->j;
-                r = random_real_28580();
+                r = weather_random_unit_real();
                 particle->velocity.k = r * ((vector3f const *)(state + 0x30))->k;
-                r = random_real_28580();
+                r = weather_random_unit_real();
                 vertex->size = r * (*(real *)(state + 0x28) - *(real *)(state + 0x24)) + *(real *)(state + 0x24);
                 particle->age = 0.0f;
-                vertex->position.x = random_real_range_28580(-1.0f, 1.0f) * extent.depth + camera.x;
-                vertex->position.y = random_real_range_28580(-1.0f, 1.0f) * extent.width + camera.y;
-                vertex->position.z = random_real_range_28580(-1.0f, 1.0f) * extent.height + camera.z;
-                particle->jitter_x = random_real_range_28580(-1.0f, 1.0f);
-                particle->jitter_y = random_real_range_28580(-1.0f, 1.0f);
-                particle->jitter_z = random_real_range_28580(-1.0f, 1.0f);
+                vertex->position.x = weather_sample_between_bounds(-1.0f, 1.0f) * extent.depth + camera.x;
+                vertex->position.y = weather_sample_between_bounds(-1.0f, 1.0f) * extent.width + camera.y;
+                vertex->position.z = weather_sample_between_bounds(-1.0f, 1.0f) * extent.height + camera.z;
+                particle->jitter_x = weather_sample_between_bounds(-1.0f, 1.0f);
+                particle->jitter_y = weather_sample_between_bounds(-1.0f, 1.0f);
+                particle->jitter_z = weather_sample_between_bounds(-1.0f, 1.0f);
             }
         }
     }
@@ -1171,7 +1171,7 @@ dword vertex_shader_select_global_variant(long mode, dword index, long slot_inde
 
 /* a real's bits passed by value: the point-scale zeroes go to the device
    straight from the SSE register, as retail stores them */
-static __forceinline dword real_bits_391f0(real value)
+static __forceinline dword weather_render_float_bits(real value)
 {
     return *(dword *)&value;
 }
@@ -1197,8 +1197,8 @@ bool __stdcall weather_particles_render(void *state_address)
         {
             D3DDevice_SetRenderState(D3DRS_POINTSPRITEENABLE, TRUE);
             D3DDevice_SetRenderState(D3DRS_POINTSCALEENABLE, TRUE);
-            D3DDevice_SetRenderState(D3DRS_POINTSCALE_A, real_bits_391f0(0.0f));
-            D3DDevice_SetRenderState(D3DRS_POINTSCALE_B, real_bits_391f0(0.0f));
+            D3DDevice_SetRenderState(D3DRS_POINTSCALE_A, weather_render_float_bits(0.0f));
+            D3DDevice_SetRenderState(D3DRS_POINTSCALE_B, weather_render_float_bits(0.0f));
             real scale = 1.0f;
             D3DDevice_SetRenderState(D3DRS_POINTSCALE_C, *(dword *)&scale);
         }

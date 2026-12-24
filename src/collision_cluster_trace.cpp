@@ -14,29 +14,29 @@ class c_collision_instance_query : public c_query_callback
 public:
 	virtual void query(s_node *arg_0, s_query_hit const *arg_1);
 	virtual ~c_collision_instance_query() {}
-	dword field_08;
-	dword field_0c;
-	point3f const *field_10;
-	vector3f const *field_14;
-	bool field_18;
-	s_collision_test_result *field_1c;
+	dword flags;
+	dword test_flags;
+	point3f const *origin;
+	vector3f const *direction;
+	bool has_hit;
+	s_collision_test_result *hit_output;
 };
 
 // @retail 0x244c10
 void c_collision_instance_query::query(s_node *arg_0, s_query_hit const *arg_1)
 {
-	long local_0 = arg_0->field_04;
-	if (g_cluster_marks_storage.field_810[(short)local_0] != g_cluster_marks_storage.field_80c)
+	long local_0 = arg_0->instance_index;
+	if (g_cluster_marks_storage.instance_visit_stamps[(short)local_0] != g_cluster_marks_storage.current_instance_stamp)
 	{
-		s_collision_test_result *local_1 = field_1c;
-		g_cluster_marks_storage.field_810[(short)local_0] = g_cluster_marks_storage.field_80c;
-		if (collision_trace_instance(local_0, field_08, field_0c, field_10, field_14, local_1))
+		s_collision_test_result *local_1 = hit_output;
+		g_cluster_marks_storage.instance_visit_stamps[(short)local_0] = g_cluster_marks_storage.current_instance_stamp;
+		if (collision_trace_instance(local_0, flags, test_flags, origin, direction, local_1))
 		{
-			if (field_08 & 0x10000000)
+			if (flags & 0x10000000)
 				fraction = 0.f;
 			else
-				fraction = fraction > ((real *)field_1c)[1] ? ((real *)field_1c)[1] : fraction;
-			field_18 = true;
+				fraction = fraction > ((real *)hit_output)[1] ? ((real *)hit_output)[1] : fraction;
+			has_hit = true;
 		}
 	}
 }
@@ -54,7 +54,7 @@ struct s_havok_shape_ray
     hkVector4 first;
     hkVector4 second;
     dword field_20;
-    dword field_24;
+    dword filter;
 };
 struct s_havok_ray_workspace
 {
@@ -67,12 +67,12 @@ struct s_havok_ray_context
     c_shape_library_base_a *shape;
     long index;
     s_havok_ray_workspace *workspace;
-    long field_0c;
+    long parent;
     long field_10;
-    long field_14;
-    long field_18;
-    long field_1c;
-    long field_20;
+    long broadphase_key;
+    long broadphase_type;
+    long collision_filter;
+    long owner;
 };
 
 // Tests a line against geometry instances in a cluster and updates the collision result on a hit.
@@ -90,14 +90,14 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
         s_havok_ray_workspace workspace;
         s_havok_shape_ray ray;
         s_havok_ray_context output;
-        ray.field_24 = 0;
-        output.field_0c = 0;
+        ray.filter = 0;
+        output.parent = 0;
         output.index = NONE;
         output.field_10 = 0;
-        output.field_18 = 0;
-        output.field_14 = 0;
-        output.field_1c = 0;
-        output.field_20 = 0;
+        output.broadphase_type = 0;
+        output.broadphase_key = 0;
+        output.collision_filter = 0;
+        output.owner = 0;
         output.shape = &query;
         output.workspace = &workspace;
         c_collision_instance_query callback;
@@ -108,12 +108,12 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
         workspace.transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
         workspace.transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
         workspace.transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
-        callback.field_08 = flags;
-        callback.field_0c = test_flags;
-        callback.field_10 = point;
-        callback.field_14 = vector;
-        callback.field_18 = false;
-        callback.field_1c = result;
+        callback.flags = flags;
+        callback.test_flags = test_flags;
+        callback.origin = point;
+        callback.direction = vector;
+        callback.has_hit = false;
+        callback.hit_output = result;
         callback.fraction = ((real *)result)[1];
         end.x = point->x + vector->i;
         end.y = point->y + vector->j;
@@ -133,7 +133,7 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
         workspace.transform.m_rotation.m_col2.m_quad.m128_f32[2] = 1.0f;
         workspace.transform.m_translation.m_quad = _mm_setzero_ps();
         query.havok_tree_shape_collect_hits(&ray, &output, &callback);
-        if (callback.field_18)
+        if (callback.has_hit)
             found = true;
     }
     return found;

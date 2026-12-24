@@ -22,18 +22,18 @@
 struct s_player_profile
 {
 	dword flags;
-	dword flag0 : 1;
-	dword flag1 : 1;
+	dword is_default : 1;
+	dword has_saved_campaign : 1;
 	word name[32];
 	char short_name[16];
 	byte unknown058[0x5c - 0x58];
-	long value5c;
+	long last_campaign_level;
 	byte unknown060[0xe4 - 0x60];
-	long valuee4;
+	long last_playlist_index;
 	byte unknown0e8[0xec - 0xe8];
 	long keys[4];
 	byte unknown0fc[0x118 - 0xfc];
-	dword value118[4];
+	dword appearance[4];
 	byte unknown128[0x150 - 0x128];
 	bool appear_offline;
 	byte unknown151[0x1e0 - 0x151];
@@ -42,9 +42,9 @@ struct s_player_profile
 /* the controller settings at +0x114 */
 struct s_controller_settings
 {
-	dword flag0 : 1;
+	dword invert_look : 1;
 	dword flag1 : 1;
-	dword flag2 : 1;
+	dword invert_flight_controls : 1;
 	byte invert;
 	byte look_mode;
 	byte sensitivity;
@@ -71,22 +71,22 @@ struct s_controller
 	dword active : 1;
 	dword flag6 : 1;
 	long session_user;
-	dword unknown008[3];
+	dword xuid[3];
 	long unknown014;
 	s_player_profile profile;
 	long profile_index;
-	long unknown1fc;
-	long unknown200;
-	long unknown204;
+	long team;
+	long handicap;
+	long bungienet_user_level;
 	byte unknown208[0x46c - 0x208];
-	bool unknown46c;
-	bool unknown46d;
+	bool betrayal_limit_reached;
+	bool has_new_messages;
 	byte unknown46e[2];
 	XONLINE_USER user;
 	s_controller_identity identity;
-	byte unknownb82[0xc14 - 0xb82];
-	long task_c14;
-	long task_c18;
+	byte team_roster_entry[0xc14 - 0xb82];
+	long team_task;
+	long member_task;
 	word name[32];
 	dword presence;
 	dword notification_flags;
@@ -187,15 +187,15 @@ void unicode_string_snprintf(word *buffer, long maximum_count, const word *forma
 struct s_profile_record
 {
 	word name[0x20];
-	dword value40[4];
+	dword appearance[4];
 	byte identity_data[0x20];
 	XUID identity_xuid;
 	char team;
-	char value7d;
+	char handicap;
 	char value7e;
 	char value7f;
-	char value80;
-	char value81;
+	char has_reached_betrayal_limit;
+	char voice_setting;
 	byte unknown82[2];
 	long value84;
 	short value88;
@@ -220,7 +220,7 @@ void player_slot_get_session_record(long index, dword *xuid, s_profile_record *r
 
 	if (xuid)
 	{
-		memcpy(xuid, controller->unknown008, sizeof(controller->unknown008));
+		memcpy(xuid, controller->xuid, sizeof(controller->xuid));
 	}
 	if (record)
 	{
@@ -234,7 +234,7 @@ void player_slot_get_session_record(long index, dword *xuid, s_profile_record *r
 			player_configuration_reset(record);
 		}
 		unicode_string_copy(record->name, controller->name, 0x20);
-		memcpy(record->value40, controller->profile.value118, sizeof(record->value40));
+		memcpy(record->appearance, controller->profile.appearance, sizeof(record->appearance));
 		if (controller->identity.xuid.qwUserID != 0)
 		{
 			record->identity_xuid = controller->identity.xuid;
@@ -245,10 +245,10 @@ void player_slot_get_session_record(long index, dword *xuid, s_profile_record *r
 			memset(&record->identity_xuid, 0, sizeof(record->identity_xuid));
 			memset(record->identity_data, 0, sizeof(record->identity_data));
 		}
-		record->value7d = (char)controller->unknown200;
-		record->value80 = controller->unknown46c;
-		record->value81 = (char)controller->unknown204;
-		team = controller->unknown1fc;
+		record->handicap = (char)controller->handicap;
+		record->has_reached_betrayal_limit = controller->betrayal_limit_reached;
+		record->voice_setting = (char)controller->bungienet_user_level;
+		team = controller->team;
 		if (team == NONE)
 		{
 			record->team = (char)team;
@@ -375,17 +375,17 @@ void player_slot_set_online_user(XONLINE_USER const *user, long index)
 	player_slot_update_name(index);
 	if (controller->session_user == NONE)
 	{
-		controller->session_user = network_session_interface_allocate_user(controller->unknown008);
+		controller->session_user = network_session_interface_allocate_user(controller->xuid);
 	}
-	memcpy(controller->unknown008, online_user_get_xuid(&controller->user), sizeof(controller->unknown008));
-	network_session_interface_set_user_xuid(controller->session_user, (XUID const *)controller->unknown008);
+	memcpy(controller->xuid, online_user_get_xuid(&controller->user), sizeof(controller->xuid));
+	network_session_interface_set_user_xuid(controller->session_user, (XUID const *)controller->xuid);
 }
 
 // Writes the gamertag into the slot's profile, if the profile is saved in a file.
 // @retail 0x190001
 void player_slot_remember_gamertag(long index, char const *name)
 {
-	if (TEST_FIELD_BIT(controller_get(index)->signed_in) && !TEST_FIELD_BIT(controller_get(index)->profile.flag0))
+	if (TEST_FIELD_BIT(controller_get(index)->signed_in) && !TEST_FIELD_BIT(controller_get(index)->profile.is_default))
 	{
 		s_player_profile profile;
 		long profile_index;
@@ -563,7 +563,7 @@ long player_slot_get_last_playlist(long index)
 
 	if (TEST_FIELD_BIT(controller_get(index)->signed_in))
 	{
-		result = controller_get(index)->profile.valuee4;
+		result = controller_get(index)->profile.last_playlist_index;
 	}
 	return result;
 }
@@ -578,7 +578,7 @@ void player_slot_set_last_playlist(long index, long value)
 		long profile_index;
 
 		player_slot_get_profile(index, &profile, &profile_index);
-		profile.valuee4 = value;
+		profile.last_playlist_index = value;
 		player_slot_change_profile(index, &profile, profile_index);
 	}
 }
@@ -599,8 +599,8 @@ void player_slot_set_presence(long index, long state, long unknown08, long unkno
 		source.state = state;
 		source.minutes_a = minutes_a;
 		source.minutes_b = minutes_b;
-		source.unknown08 = unknown08;
-		source.unknown04 = unknown04;
+		source.multiplayer_mode = unknown08;
+		source.lobby_privacy = unknown04;
 		online_presence_build(built, &source);
 		if (memcmp(&controller->presence, built, sizeof(controller->presence)) != 0)
 		{
@@ -620,9 +620,9 @@ void player_slot_set_campaign_level(long index, long value)
 		long profile_index;
 
 		player_slot_get_profile(index, &profile, &profile_index);
-		if (profile_index != NONE && profile.value5c != value)
+		if (profile_index != NONE && profile.last_campaign_level != value)
 		{
-			profile.value5c = value;
+			profile.last_campaign_level = value;
 			player_slot_change_profile(index, &profile, profile_index);
 		}
 	}
@@ -638,7 +638,7 @@ void player_slots_set_campaign_level(long value)
 	{
 		player_slot_set_campaign_level(index, value);
 	}
-	global_preferences_globals.current.unknown20 = value;
+	global_preferences_globals.current.last_campaign_level = value;
 	global_preferences_globals.dirty = true;
 }
 
@@ -670,7 +670,7 @@ void player_slot_mark_campaign_saved(long index)
 	player_slot_get_profile(index, &profile, &profile_index);
 	if (profile_index != NONE)
 	{
-		profile.flag1 = true;
+		profile.has_saved_campaign = true;
 		player_slot_change_profile(index, &profile, profile_index);
 	}
 }
@@ -686,7 +686,7 @@ bool player_slot_has_saved_campaign(long index)
 	player_slot_get_profile(index, &profile, &profile_index);
 	if (profile_index != NONE)
 	{
-		result = TEST_FIELD_BIT(profile.flag1);
+		result = TEST_FIELD_BIT(profile.has_saved_campaign);
 	}
 	return result;
 }
@@ -702,7 +702,7 @@ long player_slot_get_campaign_level(long index)
 	player_slot_get_profile(index, &profile, &profile_index);
 	if (profile_index != NONE)
 	{
-		result = profile.value5c;
+		result = profile.last_campaign_level;
 	}
 	return result;
 }
@@ -869,21 +869,21 @@ void player_slot_refresh_clan(long index)
 {
 	s_controller *controller = controller_get(index);
 
-	if (controller->task_c14 != NONE)
+	if (controller->team_task != NONE)
 	{
-		online_task_close(controller->task_c14);
-		controller->task_c14 = NONE;
+		online_task_close(controller->team_task);
+		controller->team_task = NONE;
 	}
-	if (controller->task_c18 != NONE)
+	if (controller->member_task != NONE)
 	{
-		online_task_close(controller->task_c18);
-		controller->task_c18 = NONE;
+		online_task_close(controller->member_task);
+		controller->member_task = NONE;
 	}
 	memset(&controller->identity, 0, sizeof(controller->identity));
-	memset(controller->unknownb82, 0, sizeof(controller->unknownb82));
+	memset(controller->team_roster_entry, 0, sizeof(controller->team_roster_entry));
 	if (TEST_FIELD_BIT(controller_get(index)->active) && !player_slot_is_guest(index))
 	{
-		controller->task_c14 = online_teams_enumerate(index, online_user_get_xuid(&controller->user));
+		controller->team_task = online_teams_enumerate(index, online_user_get_xuid(&controller->user));
 	}
 }
 
@@ -1159,15 +1159,15 @@ void player_slot_dispose_online_tasks(long index)
 
 	if (controller)
 	{
-		if (controller->task_c14 != NONE)
+		if (controller->team_task != NONE)
 		{
-			online_task_close(controller->task_c14);
-			controller->task_c14 = NONE;
+			online_task_close(controller->team_task);
+			controller->team_task = NONE;
 		}
-		if (controller->task_c18 != NONE)
+		if (controller->member_task != NONE)
 		{
-			online_task_close(controller->task_c18);
-			controller->task_c18 = NONE;
+			online_task_close(controller->member_task);
+			controller->member_task = NONE;
 		}
 	}
 }
@@ -1179,12 +1179,12 @@ void player_slot_clear_online_user(long index)
 	s_controller *controller = controller_get(index);
 
 	controller->active = false;
-	controller->unknown204 = 0;
-	controller->unknown46c = false;
-	controller->unknown46d = false;
+	controller->bungienet_user_level = 0;
+	controller->betrayal_limit_reached = false;
+	controller->has_new_messages = false;
 	memset(&controller->user, 0, sizeof(controller->user));
 	memset(&controller->identity, 0, sizeof(controller->identity));
-	memset(controller->unknownb82, 0, sizeof(controller->unknownb82));
+	memset(controller->team_roster_entry, 0, sizeof(controller->team_roster_entry));
 	player_slot_dispose_online_tasks(index);
 	controller->notification_dirty = false;
 	memset(&controller->presence, 0, sizeof(controller->presence));
@@ -1208,10 +1208,10 @@ void player_slot_sign_out(long index)
 	player_slot_clear_profile(index);
 	controller->session_user = NONE;
 	*(dword *)controller = 0;
-	memset(controller->unknown008, 0, sizeof(controller->unknown008));
+	memset(controller->xuid, 0, sizeof(controller->xuid));
 	controller->unknown014 = NONE;
-	controller->unknown1fc = 0;
-	controller->unknown200 = 0;
+	controller->team = 0;
+	controller->handicap = 0;
 	controller->name[0] = 0;
 }
 
@@ -1255,9 +1255,9 @@ struct s_gamepad_preferences
 	real look_sensitivity_horizontal;
 	real look_sensitivity_vertical;
 	char button_map[16];
-	short unknown18;
-	bool unknown1a;
-	bool unknown1b;
+	short stick_layout;
+	bool is_look_inverted;
+	bool is_flight_look_inverted;
 };
 
 void input_preferences_set_defaults(s_gamepad_preferences *preferences);
@@ -1286,7 +1286,7 @@ void player_slot_apply_gamepad_settings(long index)
 	horizontal_index = PIN(settings->sensitivity, 1, 10) - 1;
 	preferences.look_sensitivity_vertical = g_player_slot_vertical_sensitivity_table[vertical_index];
 	preferences.look_sensitivity_horizontal = g_player_slot_horizontal_sensitivity_table[horizontal_index];
-	preferences.unknown18 = settings->look_mode > 3 ? 3 : settings->look_mode;
+	preferences.stick_layout = settings->look_mode > 3 ? 3 : settings->look_mode;
 	switch (settings->invert)
 	{
 	case 1:
@@ -1302,8 +1302,8 @@ void player_slot_apply_gamepad_settings(long index)
 		preferences.button_map[11] = 1;
 		break;
 	}
-	preferences.unknown1a = settings->flag0;
-	preferences.unknown1b = settings->flag2;
+	preferences.is_look_inverted = settings->invert_look;
+	preferences.is_flight_look_inverted = settings->invert_flight_controls;
 	((s_gamepad_preferences *)g_input_gamepad_globals)[index] = preferences;
 }
 
@@ -1343,11 +1343,11 @@ long player_slots_get_campaign_level(void)
 			break;
 		}
 	}
-	if (global_preferences_globals.current.unknown20 == NONE)
+	if (global_preferences_globals.current.last_campaign_level == NONE)
 	{
 		return 1;
 	}
-	return global_preferences_globals.current.unknown20;
+	return global_preferences_globals.current.last_campaign_level;
 }
 
 // Notes that an unplugged controller must reconnect, if it is signed in or a window needs it.
@@ -1384,7 +1384,7 @@ bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 	}
 	if (g_current_game_options->state == 1)
 	{
-		g_game_time_globals->unknown01 = false;
+		g_game_time_globals->is_paused = false;
 	}
 done:
 	return result;
@@ -1408,7 +1408,7 @@ bool __stdcall controller_reconnect_dialog_closed(c_ui_screen *screen, long dial
 	}
 	if (g_current_game_options->state == 1)
 	{
-		g_game_time_globals->unknown01 = true;
+		g_game_time_globals->is_paused = true;
 	}
 	return false;
 }
@@ -1461,7 +1461,7 @@ void controller_reconnect_dialog_update(void)
 				type = g_scenario ? ((s_scenario_type_view *)g_scenario)->type : NONE;
 				if (type == 0 && !(byte)game_time_is_paused())
 				{
-					g_game_time_globals->unknown01 = true;
+					g_game_time_globals->is_paused = true;
 					sound_system_pause_or_resume(0);
 				}
 			}

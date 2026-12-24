@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): three objects that each add a word to
 // one of their lists.
-#include "growable_array_2d91d0.h"
-#include "description_312430.h"
+#include "havok_growable_array.h"
+#include "havok_world_object_descriptions.h"
 
 #include "havok_constraint_entities.h"
 
@@ -33,7 +33,7 @@ void s_havok_body_contact_listeners::havok_body_add_activation_listener(void *ar
 struct s_havok_body_observer_list
 {
 	char unknown0[0x60];
-	words_30bdc0 words;
+	entity_listener_array words;
 
 	void havok_body_add_contact_listener(long value);
 };
@@ -50,6 +50,6 @@ void s_havok_body_observer_list::havok_body_add_contact_listener(long value)
 void c_havok_entity_configuration::havok_entity_apply_description(s_havok_entity_description const *description)
 {
 	havok_world_object_apply_properties(description);
-	field_48 = description->field_18;
-	field_5c = description->field_1a;
+	material_kind = description->material_kind;
+	contact_delay_ticks = description->contact_delay_ticks;
 }

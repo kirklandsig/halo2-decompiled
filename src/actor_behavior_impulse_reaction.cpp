@@ -29,7 +29,7 @@ short __stdcall actor_behavior_impulse_priority(long actor_index)
 {
 	short result = 0;
 
-	if (actor_get(actor_index)->unknown3b8)
+	if (actor_get(actor_index)->has_pending_impulse)
 		result = 3;
 	return result;
 }
@@ -43,17 +43,17 @@ bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown3b8)
+	if (actor->has_pending_impulse)
 	{
-		s_bounds_view *bounds = (s_bounds_view *)character_vitality_settings_get(actor->unknown054);
+		s_bounds_view *bounds = (s_bounds_view *)character_vitality_settings_get(actor->character_index);
 
 		if (bounds->upper > 0.0f)
 		{
 			s_slot_80 *state = (s_slot_80 *)slot;
-			real offset = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 0.0f, bounds->upper - bounds->lower);
-			real seconds = bounds->lower + offset * actor->unknown3bc;
-			state->ticks = (short)real_to_long(seconds * g_game_time_globals->field_2_3);
-			state->vector = actor->unknown3c0;
+			real offset = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, bounds->upper - bounds->lower);
+			real seconds = bounds->lower + offset * actor->impulse_magnitude;
+			state->ticks = (short)real_to_long(seconds * g_game_time_globals->ticks_per_second);
+			state->vector = actor->impulse_direction;
 			result = true;
 		}
 	}
@@ -76,15 +76,15 @@ void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *s
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_80 *state = (s_slot_80 *)slot;
 
-	actor->unknown450 = 0x70000c9;
-	if (dot3f(&state->vector, &actor->unknown290) > 0.1)
+	actor->requested_animation_mode = 0x70000c9;
+	if (dot3f(&state->vector, &actor->forward) > 0.1)
 	{
-		actor->unknown456 = true;
-		actor->unknown458 = state->vector;
+		actor->has_direct_movement = true;
+		actor->direct_movement_vector = state->vector;
 	}
-	actor->unknown488 = false;
-	actor->unknown41c = 2;
-	actor->unknown420 = 0;
+	actor->wants_to_fire = false;
+	actor->aiming_mode = 2;
+	actor->aiming_direction_type = 0;
 }
 
 // Ends the impulse reaction when the timer reaches zero.
@@ -111,4 +111,4 @@ s_slot_handler_2 g_actor_behavior_impulse_reaction =
 	},
 	0, actor_behavior_impulse_tick, actor_behavior_impulse_shake_set_pose
 };
-static c_slot_mask_initializer initialize_mask_47e7f8(g_actor_behavior_impulse_reaction.head.mask, g_actor_behavior_impulse_mask);
+static c_slot_mask_initializer actor_impulse_reaction_initialize_mask(g_actor_behavior_impulse_reaction.head.mask, g_actor_behavior_impulse_mask);

@@ -21,7 +21,7 @@ struct s_equipment_object_view
 		dword object_flag_bits;
 	};
 	byte unknown08[0x6c - 0x08];
-	real field_x86bef3;
+	real height;
 	byte unknown70[0x12c - 0x70];
 	struct
 	{
@@ -77,7 +77,7 @@ void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenar
 		equipment->item_flags.does_not_accelerate = false;
 
 	if (!TEST_FIELD_BIT(placement->flags.created_at_rest))
-		equipment->field_x86bef3 += 0.05f;
+		equipment->height += 0.05f;
 }
 
 // Looks up the pickup sound through a live equipment object and plays it if present.

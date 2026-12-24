@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creating the box volume of 0x30b480.
-#include "contact_query_bounds_30b480.h"
+#include "havok_bounds_volume.h"
 
 // Allocates and constructs a box query volume from the supplied bounds and properties.
 // @retail 0x3122b0

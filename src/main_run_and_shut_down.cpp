@@ -44,7 +44,7 @@ PRIVATE void function_12b691(void)
 
 struct s_subsystem_dispose_view
 {
-    void (*field_0)(void);
+    void (*dispose)(void);
     dword field_4[8];
 };
 
@@ -54,17 +54,17 @@ struct s_subsystem_dispose_view
 // @retail 0x12b690
 void main_loop_run_until_exit(void)
 {
-    main_globals.unknown28 = 1;
+    main_globals.intro_movie_pending = 1;
     main_frame_timing_reset();
     game_start_subsystems();
-    while (!main_globals.unknown2a[1])
+    while (!main_globals.exit_requests[1])
         main_loop_run_frame();
     main_unload_current_map();
     g_current_game_options = NULL;
     s_subsystem_dispose_view const *local_0 = &(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4))[67];
     do
     {
-        local_0->field_0();
+        local_0->dispose();
         local_0--;
     }
     while ((long)local_0 >= (long)(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4)));

@@ -55,14 +55,14 @@ void effect_remove_particle_system(long effect_index, long particle_system_index
 struct s_particle_sort_record
 {
 	long field_0;
-	byte field_4;
-	byte field_5;
-	short field_6;
-	short field_8;
+	byte material_variant;
+	byte group;
+	short subkey;
+	short vertex_shader_variant;
 	short field_a;
-	long field_c;
-	long field_10;
-	long field_14;
+	long geometry_key;
+	long shader_block;
+	long shader_context;
 };
 
 // Looks up the requested shader pass and fills its particle sort record.
@@ -100,13 +100,13 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first
 	long item_tag = *(long *)(items + index * 10 + 4);
 	byte *item = g_tag_instances[item_tag & 0xffff].bytes;
 	s_particle_sort_record *out = output;
-	out->field_10 = (*(long **)(item + 0x20))[1];
-	out->field_5 = 3;
-	out->field_4 = 0;
-	out->field_8 = 7;
-	out->field_14 = 0;
-	out->field_6 = value;
-	out->field_c = NONE;
+	out->shader_block = (*(long **)(item + 0x20))[1];
+	out->group = 3;
+	out->material_variant = 0;
+	out->vertex_shader_variant = 7;
+	out->shader_context = 0;
+	out->subkey = value;
+	out->geometry_key = NONE;
 	return true;
 }
 
@@ -119,20 +119,20 @@ void fog_set_vertex_constants(bool enabled);
 void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, void *a, void *b, void *c)
 {
 	c_particle_tag_interface *definition = particle_get_tag_interface(system->particle_system_lookup_source_block()->tag_index);
-	bool enabled = cluster_contains_fog(system->location.cluster_index, g_render_view_storage.view_context.field_b8);
+	bool enabled = cluster_contains_fog(system->location.cluster_index, g_render_view_storage.view_context.planar_fog_index);
 	if (!enabled)
 		fog_set_vertex_constants(false);
 	definition->render(system, a, b, c);
 	if (!enabled)
 	{
-		real divisor = 0.0001f > g_render_view_storage.view_context.field_d0 ? 0.0001f : g_render_view_storage.view_context.field_d0;
+		real divisor = 0.0001f > g_render_view_storage.view_context.planar_fog_depth ? 0.0001f : g_render_view_storage.view_context.planar_fog_depth;
 		real reciprocal = 1.0f / divisor;
-		real value = 0.0f - g_render_view_storage.view_context.field_124 * reciprocal;
+		real value = 0.0f - g_render_view_storage.view_context.fog_plane_distance * reciprocal;
 		real constants[4];
 		constants[0] = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 		constants[1] = 0.0f;
-		constants[2] = g_render_view_storage.view_context.field_44;
-		constants[3] = g_render_view_storage.view_context.field_c8;
+		constants[2] = g_render_view_storage.view_context.primary_fog_intensity;
+		constants[3] = g_render_view_storage.view_context.planar_fog_intensity;
 		D3DDevice_SetVertexShaderConstant(-81, constants, 1);
 	}
 }
@@ -185,7 +185,7 @@ void __stdcall particle_system_on_material_draw(long a, long b, long c, void *fi
 // @retail 0x173b90
 long particle_system_is_in_sky(s_particle_system_datum *particle_system)
 {
-	return particle_system->flag10;
+	return particle_system->is_in_sky;
 }
 
 // Allocates the pools for particle systems, particles, emitters and locations.
@@ -266,7 +266,7 @@ void __stdcall particle_system_destroy_tree(long particle_system_index)
 	record_pool_release(g_particle_system_pool, particle_system_index);
 }
 
-PRIVATE __forceinline long data_scan_174990(s_record_pool *data, long index)
+PRIVATE __forceinline long particle_system_find_used_slot(s_record_pool *data, long index)
 {
 	if (index >= 0)
 	{
@@ -299,7 +299,7 @@ void __stdcall particle_systems_advance_roots(real dt)
 
 	for (;;)
 	{
-		long index = data_scan_174990(iterator.cursor.data, iterator.cursor.index + 1);
+		long index = particle_system_find_used_slot(iterator.cursor.data, iterator.cursor.index + 1);
 		if (index == NONE)
 			break;
 
@@ -308,7 +308,7 @@ void __stdcall particle_systems_advance_roots(real dt)
 		iterator.cursor.datum_index = (particle_system->salt << 16) | index;
 		iterator.cursor.index = index;
 
-		if (particle_system->unknown4c == NONE && !particle_system_advance_tree(particle_system, dt))
+		if (particle_system->parent_particle_index == NONE && !particle_system_advance_tree(particle_system, dt))
 		{
 			if (particle_system->effect_index != NONE)
 			{
@@ -414,7 +414,7 @@ void particle_system_clear_locations(s_particle_system_datum *particle_system)
 		index = next_index;
 	}
 	particle_system->location_index = NONE;
-	particle_system->unknown34 = NONE;
+	particle_system->last_location_index = NONE;
 }
 
 // Computes the particle property inputs selected by a mask and stores them in the corresponding slots.
@@ -438,9 +438,9 @@ struct s_particle_value_cache
 {
 	real values[17];
 	dword mask;
-	void *field_48;
-	void *field_4c;
-	void const *field_50;
+	void *system;
+	void *location;
+	void const *particle;
 
 	void particle_inputs_ensure(dword mask);
 };
@@ -480,24 +480,24 @@ struct s_particle_frame;
 void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *frame, point3f *position, matrix3x3 const **rotation_result, point3f const **position_result, bool field_b4);
 void particle_evaluate_color_property(s_particle_property const *property, real const *values, color3f *color);
 real sky_get_scale(void);
-typedef void (__stdcall *particle_callback_175610)(s_particle_motion_view *, s_particle_value_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
+typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_value_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
 
 
 // walks the location's emitters by index into the definition's emitter array; each emitter frame call takes the
 // location flag as a named bool and the emitter cast to its frame, and the motion vector is rotated in place through
 // a pointer to it passed as both the input and the output of 0x2477b1
 // @retail 0x175610
-void particle_location_visit_particles(s_particle_value_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, particle_callback_175610 callback, void *context)
+void particle_location_visit_particles(s_particle_value_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
 {
 	s_effect_particle_system_definition *definition = system->particle_system_lookup_source_block();
-	if (system != cache->field_48)
+	if (system != cache->system)
 	{
-		cache->field_48 = system;
+		cache->system = system;
 		cache->mask &= 0xfffff98f;
 	}
-	if (location != cache->field_4c)
+	if (location != cache->location)
 	{
-		cache->field_4c = location;
+		cache->location = location;
 		cache->mask &= 0xfffecf7f;
 	}
 	long emitter_index = *(long *)((byte *)location + 4);
@@ -512,7 +512,7 @@ void particle_location_visit_particles(s_particle_value_cache *cache, s_particle
 		{
 			real scale = 1.0f;
 			real multiplier = 1.0f;
-			if (TEST_FIELD_BIT(system->flag10))
+			if (TEST_FIELD_BIT(system->is_in_sky))
 				multiplier = sky_get_scale();
 			matrix3x3 rotation;
 			point3f origin;
@@ -522,7 +522,7 @@ void particle_location_visit_particles(s_particle_value_cache *cache, s_particle
 			s_particle_frame const *frame = (s_particle_frame const *)emitter;
 			dword emitter_mask = emitter_definition->mask;
 			bool location_flag = *((byte *)location + 2) != 0;
-			if (definition->unknown0c)
+			if (definition->coordinate_system)
 				particle_get_draw_transform(&rotation, frame, &origin, &rotation_result, &origin_result, location_flag);
 			cache->particle_inputs_ensure(emitter_mask & 0x107f0);
 			if (emitter_definition->flags & 1)
@@ -537,9 +537,9 @@ void particle_location_visit_particles(s_particle_value_cache *cache, s_particle
 				s_particle_motion_view *particle = DATUM(g_particle_pool, s_particle_motion_view, particle_index);
 				point3f translated_position = particle->position;
 				vector3f motion = particle->velocity;
-				if (particle != cache->field_50)
+				if (particle != cache->particle)
 				{
-					cache->field_50 = particle;
+					cache->particle = particle;
 					cache->mask &= 0xffff07f0;
 				}
 				cache->particle_inputs_ensure(particle_mask);
@@ -550,7 +550,7 @@ void particle_location_visit_particles(s_particle_value_cache *cache, s_particle
 					particle_evaluate_color_property(&emitter_definition->color, cache->values, (color3f *)&color.red);
 				if (!(bool)((emitter_definition->flags >> 2) & 1))
 					scale = particle_evaluate_scalar_property(&emitter_definition->scale, cache->values) * multiplier;
-				if (definition->unknown0c)
+				if (definition->coordinate_system)
 				{
 					matrix3x3_rotate_vector(rotation_result, (vector3f *)&translated_position, (vector3f *)&translated_position);
 					translated_position.x = origin_result->x + translated_position.x;
@@ -571,7 +571,7 @@ void particle_location_visit_particles(s_particle_value_cache *cache, s_particle
 // @retail 0x173c10
 void s_particle_value_cache::particle_inputs_ensure(dword mask)
 {
-	particle_evaluate_inputs(~this->mask & mask, field_48, field_4c, field_50, values);
+	particle_evaluate_inputs(~this->mask & mask, system, location, particle, values);
 	this->mask |= mask;
 }
 
@@ -580,7 +580,7 @@ struct s_particle_spawn_inputs;
 void particle_location_emit_particle(s_particle_location_emitters *location, s_particle_spawn_inputs *values, s_particle_system_datum *system,
 	point3f const *position, vector3f const *velocity);
 
-PRIVATE inline real particle_clamp_175430(real const &value, real minimum, real maximum)
+PRIVATE inline real particle_spawn_clamp_component(real const &value, real minimum, real maximum)
 {
 	return value < minimum ? minimum : value > maximum ? maximum : value;
 }
@@ -589,12 +589,12 @@ PRIVATE inline real particle_clamp_175430(real const &value, real minimum, real 
 // @retail 0x175430
 void __stdcall particle_system_emit_particle(s_particle_system_datum *system, point3f const *position, vector3f const *velocity)
 {
-	if (particle_clamp_175430(position->x, -100000.0f, 100000.0f) != position->x ||
-		particle_clamp_175430(position->y, -100000.0f, 100000.0f) != position->y ||
-		particle_clamp_175430(position->z, -100000.0f, 100000.0f) != position->z ||
-		particle_clamp_175430(velocity->i, -100.0f, 100.0f) != velocity->i ||
-		particle_clamp_175430(velocity->j, -100.0f, 100.0f) != velocity->j ||
-		particle_clamp_175430(velocity->k, -100.0f, 100.0f) != velocity->k)
+	if (particle_spawn_clamp_component(position->x, -100000.0f, 100000.0f) != position->x ||
+		particle_spawn_clamp_component(position->y, -100000.0f, 100000.0f) != position->y ||
+		particle_spawn_clamp_component(position->z, -100000.0f, 100000.0f) != position->z ||
+		particle_spawn_clamp_component(velocity->i, -100.0f, 100.0f) != velocity->i ||
+		particle_spawn_clamp_component(velocity->j, -100.0f, 100.0f) != velocity->j ||
+		particle_spawn_clamp_component(velocity->k, -100.0f, 100.0f) != velocity->k)
 		return;
 	s_record_pool *locations = g_particle_location_pool;
 	if (system->location_index == NONE)
@@ -603,20 +603,20 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 		if (index == NONE)
 			return;
 		s_particle_location_datum *location = DATUM(locations, s_particle_location_datum, index);
-		particle_system_link_location(location, &system->location_index, &system->unknown34);
+		particle_system_link_location(location, &system->location_index, &system->last_location_index);
 		location->position = *position;
 	}
 	if (system->location_index != NONE)
 	{
 		s_particle_value_cache cache;
-		cache.field_4c = 0;
-		cache.field_50 = 0;
+		cache.location = 0;
+		cache.particle = 0;
 		s_particle_location_datum *location = DATUM(locations, s_particle_location_datum, system->location_index);
-		cache.field_48 = system;
+		cache.system = system;
 		cache.mask = 0;
-		if (location != cache.field_4c)
+		if (location != cache.location)
 		{
-			cache.field_4c = location;
+			cache.location = location;
 			cache.mask = 0;
 		}
 		cache.particle_inputs_ensure(0x1ffff);
@@ -630,7 +630,7 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 {
 	long particle_system_index = NONE;
 
-	if ((bool)((~(((byte *)definition)[0x16] >> 3)) & 1) && definition->tag_index != NONE && particle_get_tag_interface(definition->tag_index) && definition->unknown30 > 0)
+	if ((bool)((~(((byte *)definition)[0x16] >> 3)) & 1) && definition->tag_index != NONE && particle_get_tag_interface(definition->tag_index) && definition->emitter_count > 0)
 	{
 		if (effect_index == NONE || effect_has_free_event_slot(effect_index))
 		{
@@ -640,18 +640,18 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 				s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, particle_system_index);
 
 				*((word *)particle_system + 6) = 9;
-				if (TEST_FIELD_BIT(definition->flag0))
+				if (TEST_FIELD_BIT(definition->stops_on_first_expiry))
 					particle_system->flag4 = true;
 				else
 					particle_system->flag4 = false;
-				if (TEST_FIELD_BIT(definition->flag1))
-					particle_system->flag5 = true;
+				if (TEST_FIELD_BIT(definition->persists_offscreen))
+					particle_system->persists_offscreen = true;
 				else
-					particle_system->flag5 = false;
-				if (TEST_FIELD_BIT(definition->flag2))
-					particle_system->flag6 = true;
+					particle_system->persists_offscreen = false;
+				if (TEST_FIELD_BIT(definition->recycles_particles))
+					particle_system->recycles_particles = true;
 				else
-					particle_system->flag6 = false;
+					particle_system->recycles_particles = false;
 				for (long i = 0; i < 2; i++)
 				{
 					g_random_seeds->seed = g_random_seeds->seed * 1664525 + 1013904223;
@@ -662,20 +662,20 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 				particle_system->next_index = NONE;
 				particle_system->previous_index = NONE;
 				particle_system->location_index = NONE;
-				particle_system->unknown34 = NONE;
+				particle_system->last_location_index = NONE;
 				particle_system->definition_index = definition_index;
 				particle_system->event_index = event_index;
 				particle_system->first_child_index = NONE;
 				particle_system->last_child_index = NONE;
 				particle_system->parent = 0;
-				particle_system->unknown4c = NONE;
+				particle_system->parent_particle_index = NONE;
 				particle_system->color = 0xff808080;
 			}
 			else
 			{
 				long game_time = g_game_time_globals->game_time;
 
-				if (game_time - g_particle_pool_exhausted_time > g_game_time_globals->field_2_3 * 60)
+				if (game_time - g_particle_pool_exhausted_time > g_game_time_globals->ticks_per_second * 60)
 					g_particle_pool_exhausted_time = game_time;
 			}
 			if (particle_system_index != NONE && effect_index != NONE && TAG_GROUP(tag_index) == 'effe')
@@ -716,28 +716,28 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 
 	*((word *)particle_system + 6) |= 0x101;
 	cache.mask = 0;
-	cache.field_48 = 0;
-	cache.field_4c = 0;
-	cache.field_50 = 0;
+	cache.system = 0;
+	cache.location = 0;
+	cache.particle = 0;
 	if (spawn->location_index == NONE)
 	{
 		spawn->location_index = particle_location_create();
 		if (spawn->location_index == NONE)
 			return;
 		particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, spawn->location_index);
-		particle_system_link_location(particle_location, &particle_system->location_index, &particle_system->unknown34);
+		particle_system_link_location(particle_location, &particle_system->location_index, &particle_system->last_location_index);
 		particle_location->position = matrix->position;
 	}
-	particle_system->unknown04 = (spawn->unknown + spawn->scale) * particle_system->unknown08;
+	particle_system->normalized_age = (spawn->unknown + spawn->scale) * particle_system->inverse_lifetime;
 	particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, spawn->location_index);
-	if (particle_system != cache.field_48)
+	if (particle_system != cache.system)
 	{
-		cache.field_48 = particle_system;
+		cache.system = particle_system;
 		cache.mask &= 0xfffff98f;
 	}
-	if (particle_location != cache.field_4c)
+	if (particle_location != cache.location)
 	{
-		cache.field_4c = particle_location;
+		cache.location = particle_location;
 		cache.mask &= 0xfffecf7f;
 	}
 	cache.particle_inputs_ensure(0x1ffff);
@@ -810,12 +810,12 @@ public:
 // @retail 0x174a30
 bool particle_system_advance_tree(s_particle_system_datum *particle_system, real dt)
 {
-	if (particle_system->flag8)
-		particle_system->flag9 = true;
+	if (particle_system->has_current_emission)
+		particle_system->has_previous_emission = true;
 	else
-		particle_system->flag9 = false;
-	particle_system->flag8 = false;
-	if (!particle_system->flag5 && !bit_vector_test((*(dword (*)[64])g_cluster_mask_storage.bits), particle_system->location.cluster_index))
+		particle_system->has_previous_emission = false;
+	particle_system->has_current_emission = false;
+	if (!particle_system->persists_offscreen && !bit_vector_test((*(dword (*)[64])g_cluster_mask_storage.bits), particle_system->location.cluster_index))
 		particle_system_clear_locations(particle_system);
 	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
 	long location_index = particle_system->location_index;
@@ -833,12 +833,12 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		transform4x3f matrix;
 		s_particle_system_datum *child = DATUM(g_particle_system_pool, s_particle_system_datum, child_index);
 		long next_index = child->next_index;
-		byte *particle = record_pool_lookup_checked(g_particle_pool, child->unknown4c);
+		byte *particle = record_pool_lookup_checked(g_particle_pool, child->parent_particle_index);
 		if (particle)
 		{
-			if (child->unknown24 != NONE && child->unknown24 < tag->count())
+			if (child->source_location_index != NONE && child->source_location_index < tag->count())
 			{
-				long name = names[child->unknown24];
+				long name = names[child->source_location_index];
 				switch (name)
 				{
 				case 0x20000ca:
@@ -888,9 +888,9 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		}
 		child_index = next_index;
 	}
-	particle_system->flag0 = false;
-	return particle_system_count_particles(particle_system) > 0 && TEST_FIELD_BIT(particle_system->flag3) ||
-		TEST_FIELD_BIT(particle_system->flag0) || particle_system->first_child_index != NONE || particle_system->flag9;
+	particle_system->is_emitting = false;
+	return particle_system_count_particles(particle_system) > 0 && TEST_FIELD_BIT(particle_system->simulates_particles) ||
+		TEST_FIELD_BIT(particle_system->is_emitting) || particle_system->first_child_index != NONE || particle_system->has_previous_emission;
 }
 
 
@@ -930,12 +930,12 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
         byte *table = *(byte **)(TAG_GET(byte, *reference) + 0x5c);
         dword render_flags = *(dword *)(*(byte **)(table + 4) + 2);
         s_effect_particle_system_definition *definition = system->particle_system_lookup_source_block();
-        if (!TEST_FIELD_BIT(definition->flag5))
+        if (!TEST_FIELD_BIT(definition->is_hidden))
         {
             s_particle_render_request request;
             request.system = system;
             long index = system->location_index;
-            real bias = *(short *)definition->unknown14 * 0.05f;
+            real bias = *(short *)definition->sort_depth_bias * 0.05f;
             matrix3x3 camera;
             /* volatile: retail's load order for the rotation's products (0x17462c, 0x174675, 0x174692) needs this load */
             if (*(volatile bool *)&camera_relative)
@@ -965,11 +965,11 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                         long cluster = system->location.cluster_index;
                         bool visible = cluster_is_in_current_sky(cluster) || (bool)(((dword)*(word const *)((byte const *)system + 0xc) >> 10) & 1);
                         bool in_pool = (g_visibility_camera_query.flags[cluster >> 5] & (1 << (cluster & 31))) != 0;
-                        if (force_visible || TEST_FIELD_BIT(definition->flag9) || in_pool || visible)
+                        if (force_visible || TEST_FIELD_BIT(definition->ignores_cluster_visibility) || in_pool || visible)
                         {
                             if (!visible && !force_visible)
                             {
-                                if (!TEST_FIELD_BIT(definition->flag9))
+                                if (!TEST_FIELD_BIT(definition->ignores_cluster_visibility))
                                 {
                                     bool contained = false;
                                     long frustum = ((signed char *)g_visibility_camera_query.indices)[cluster];
@@ -984,9 +984,9 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                             if (draw)
                             {
                                 if (visible)
-                                    system->flag10 = true;
+                                    system->is_in_sky = true;
                                 else
-                                    system->flag10 = false;
+                                    system->is_in_sky = false;
                                 vector3f delta = {request.location->position.x - g_render_view_storage.camera.position.x,
                                     request.location->position.y - g_render_view_storage.camera.position.y, request.location->position.z - g_render_view_storage.camera.position.z};
                                 if (!visible)
@@ -1023,10 +1023,10 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
     for (long child_index = system->first_child_index; child_index != NONE; )
     {
         s_particle_system_datum *child = DATUM(g_particle_system_pool, s_particle_system_datum, child_index);
-        if (system->flag10)
-            child->flag10 = true;
+        if (system->is_in_sky)
+            child->is_in_sky = true;
         else
-            child->flag10 = false;
+            child->is_in_sky = false;
         particle_system_queue_tree(child_index, view_pass, camera_relative, force_visible);
         child_index = child->next_index;
     }
@@ -1053,14 +1053,14 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
         s_effect_particle_system_definition *definition = system->particle_system_lookup_source_block();
         short cluster = system->location.cluster_index;
         if (cluster != NONE &&
-            (TEST_FIELD_BIT(definition->flag9) ||
+            (TEST_FIELD_BIT(definition->ignores_cluster_visibility) ||
              bit_vector_test(g_visibility_camera_query.flags, cluster) || cluster_is_in_current_sky(cluster)) &&
-            system->unknown4c == NONE && system->location_index != NONE)
+            system->parent_particle_index == NONE && system->location_index != NONE)
         {
             long effect_index = system->effect_index;
             definition = system->particle_system_lookup_source_block();
             if (effect_index != NONE)
-                owner = DATUM(g_effects, s_effect_datum, effect_index)->unknown58;
+                owner = DATUM(g_effects, s_effect_datum, effect_index)->weapon_view_index;
             bool available = false;
             if (g_render_view_storage.view_context.local_user != NONE && camera_get_view_type(g_render_view_storage.view_context.local_user) == 0)
                 available = true;
@@ -1071,8 +1071,8 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
             if (same_view)
             {
                 if (g_render_view_storage.view_context.local_user != NONE && *(short *)((byte *)g_player_control_globals + g_render_view_storage.view_context.local_user * 0x94 + 0x42) != NONE)
-                    draw = definition->flag6;
-                if (definition->unknown0c != 0) camera_relative = true;
+                    draw = definition->draws_when_zoomed;
+                if (definition->coordinate_system != 0) camera_relative = true;
             }
             else if (attached && definition->location_mode == 2) draw = false;
             if (draw) particle_system_queue_tree(index, same_view, camera_relative, false);

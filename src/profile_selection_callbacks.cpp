@@ -45,12 +45,12 @@ void c_profile_selection_list_base::v3()
 
 	if (g_saved_game_request_count <= 0)
 	{
-		if ((field8c != NONE && g_profile_edit_state.profile_index == NONE) || (field8a && g_profile_pending_delete_index == NONE))
+		if ((previous_edit_index != NONE && g_profile_edit_state.profile_index == NONE) || (needs_delete_refresh && g_profile_pending_delete_index == NONE))
 		{
 			profile_list_refresh_keep_focus(this);
-			field8a = false;
+			needs_delete_refresh = false;
 		}
-		field8c = g_profile_edit_state.profile_index;
+		previous_edit_index = g_profile_edit_state.profile_index;
 		v24();
 	}
 	((c_widget *)this)->c_widget::v11();

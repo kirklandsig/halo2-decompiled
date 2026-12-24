@@ -41,7 +41,7 @@ void c_havok_allocated_sphere_set::get_bounds(void const *transform, float toler
 		(s_havok_multisphere_transform const *)transform, tolerance, (s_havok_multisphere_bounds *)out);
 }
 
-c_havok_ray_test_result c_havok_allocated_sphere_set::cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *out) const
+c_havok_ray_test_result c_havok_allocated_sphere_set::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const
 {
 	c_havok_ray_test_result result;
 	result.value = ((c_sphere_set_shape const *)this)->c_sphere_set_shape::find_point(ray, (__m128 *)out).value;

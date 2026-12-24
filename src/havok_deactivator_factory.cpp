@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-#include "constraint_helpers_314090.h"
+#include "havok_joint_types.h"
 
 // Allocate a motion-limit object with the serialized limits and radius.
 // @retail 0x314380

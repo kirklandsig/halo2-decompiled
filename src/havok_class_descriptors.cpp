@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Runtime class-descriptor getters. The three newly defined objects have
 // 40-byte extents, as used by the startup calls at 0x3793f0..0x37950e.
-#include "tagged_objects_2e4ff0.h"
+#include "havok_tagged_objects.h"
 #include "descriptor_callbacks.h"
 #include <new>
 
@@ -28,7 +28,7 @@ struct s_havok_object_class_descriptor
 {
 	c_havok_type_descriptor fields;
 };
-typedef char assert_descriptor_315b40[sizeof(s_havok_object_class_descriptor) == 40 ? 1 : -1];
+typedef char assert_descriptor_size[sizeof(s_havok_object_class_descriptor) == 40 ? 1 : -1];
 
 static s_havok_type_member const transform_members[] = {
 	{ "transform", 0, 16, 0, 0, 0x20 }
@@ -90,7 +90,7 @@ struct c_contact_query_transform_info;
 class c_contact_query_transform_volume;
 struct c_shape_library_base_a;
 class c_havok_child_shape_wrapper;
-typedef c_havok_child_shape_wrapper child_holder_2fc040;
+typedef c_havok_child_shape_wrapper c_havok_single_child_shape;
 struct s_havok_tree_shape_description;
 class c_havok_type_descriptor_values;
 class c_havok_swept_shape_values_view;
@@ -121,7 +121,7 @@ class c_havok_world_settings_reader;
 struct s_havok_multisphere_description;
 struct s_havok_world_reference_source;
 struct c_pair_shape;
-typedef c_pair_shape pair_2fe200;
+typedef c_pair_shape s_havok_paired_shape;
 struct s_havok_mask_filter_description;
 class c_havok_placed_query_shape;
 struct s_havok_object_pointer_array;
@@ -156,7 +156,7 @@ void __cdecl havok_multisphere_type_init_description(void *);
 void __cdecl havok_multisphere_type_release_description(c_havok_multisphere_array_owner *);
 void __cdecl havok_multisphere_type_get_description(c_havok_multisphere_source const *, s_havok_multisphere_description *);
 void __cdecl havok_shape_apply_user_value(c_havok_shape_user_value *, long const *);
-class_2fdcf0 *__cdecl havok_hull_type_create(void const *);
+s_havok_convex_hull_shape *__cdecl havok_hull_type_create(void const *);
 void __cdecl havok_hull_type_init_description(void *);
 void __cdecl havok_hull_type_release_description(c_havok_hull_description_storage *);
 void __cdecl havok_hull_type_get_description(c_havok_hull_description_source const *, s_havok_convex_hull_description *);
@@ -195,7 +195,7 @@ c_havok_collision_group_filter *__cdecl havok_mask_filter_create(s_havok_mask_fi
 void __cdecl havok_mask_filter_init_settings(void *);
 void __cdecl havok_mask_filter_export_settings(c_havok_mask_filter_view const *, s_havok_mask_filter_settings *);
 void __cdecl havok_mask_filter_apply_settings(c_havok_mask_filter_view *, const s_havok_mask_filter_settings *);
-child_holder_2fc040 *__cdecl havok_child_wrapper_create(s_havok_child_wrapper_info const &);
+c_havok_single_child_shape *__cdecl havok_child_wrapper_create(s_havok_child_wrapper_info const &);
 void __cdecl havok_child_wrapper_initialize_info(void *);
 void __cdecl havok_child_wrapper_export(c_havok_rounded_shape_view const *, s_havok_rounded_shape_values *);
 c_havok_allocated_triangle *__cdecl havok_triangle_type_create(s_havok_triangle_creation_info const &);
@@ -204,7 +204,7 @@ void __cdecl havok_triangle_type_get_description(c_havok_triangle_description_so
 c_shape_library_base_a *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &);
 void __cdecl havok_tree_type_init_description(void *);
 void __cdecl havok_tree_type_get_description(c_havok_tree_shape_source_view const *, s_havok_tree_shape_values *);
-pair_2fe200 *__cdecl havok_paired_shape_create(s_havok_paired_shape_info const &);
+s_havok_paired_shape *__cdecl havok_paired_shape_create(s_havok_paired_shape_info const &);
 void __cdecl havok_paired_shape_init_description(void *);
 void __cdecl havok_paired_shape_get_description(c_havok_paired_shape_source const *, s_havok_paired_shape_description *);
 c_havok_allocated_box *__cdecl havok_box_type_create(s_havok_rounded_primitive_settings const &);

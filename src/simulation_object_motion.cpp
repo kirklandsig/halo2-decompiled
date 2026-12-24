@@ -69,9 +69,9 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 			{
 				transform4x3f current;
 				object_compute_world_transform(object_index, &current);
-				point3f local_010335 = position ? *position : current.position;
-				vector3f local_de61cc = forward ? *forward : current.forward;
-				vector3f local_523673 = up ? *up : current.up;
+				point3f steering_target = position ? *position : current.position;
+				vector3f target_heading = forward ? *forward : current.forward;
+				vector3f target_vertical_axis = up ? *up : current.up;
 				vector3f desired_linear, desired_angular;
 				object_root_read_velocities(object_index, &desired_linear, &desired_angular);
 				if (change_linear)
@@ -97,7 +97,7 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 					else desired_angular = *angular;
 				}
 				vector3f adjusted_linear, adjusted_angular;
-				object_steer_towards_placement(object_index, &local_010335, &local_de61cc, &local_523673,
+				object_steer_towards_placement(object_index, &steering_target, &target_heading, &target_vertical_axis,
 					&desired_linear, &desired_angular, &adjusted_linear, &adjusted_angular);
 				if (!change_linear && !change_angular)
 					return;

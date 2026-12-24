@@ -48,7 +48,7 @@ void c_ui_item_list::v1()
 // @retail 0x24bbd0
 void c_ui_item_list::v2()
 {
-	if (value7f)
+	if (owns_record_pool)
 	{
 		s_record_pool *p = data;
 		if (p)
@@ -65,18 +65,18 @@ void c_ui_item_list::v3()
 {
 	if (list_has_items_above((c_widget *)(void *)this))
 	{
-		word value = value74;
+		word value = up_arrow_flash_ticks;
 		if (value)
 		{
-			value74 = value - 1;
+			up_arrow_flash_ticks = value - 1;
 		}
 	}
 	if (list_has_items_below((c_widget *)(void *)this))
 	{
-		word value = value76;
+		word value = down_arrow_flash_ticks;
 		if (value)
 		{
-			value76 = value - 1;
+			down_arrow_flash_ticks = value - 1;
 		}
 	}
 	c_ui_widget::v3();
@@ -95,7 +95,7 @@ void c_ui_widget::v5(s_widget_event *event)
 // @retail 0x230130
 long c_ui_item_list::v6()
 {
-	return value78;
+	return animation_delay_time;
 }
 
 // @retail 0x22eb8c
@@ -254,7 +254,7 @@ void c_ui_item_list::v13()
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-static __forceinline void draw_element_24bda2(s_sprite_element *element, long left, long top,
+static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *element, long left, long top,
 	short x, short y, real scale, real opacity, short_rectangle2d const *screen)
 {
 	real offset_x, offset_y;
@@ -306,28 +306,28 @@ void c_ui_item_list::v4(long a)
 	if (list_has_items_above((c_widget *)(void *)this))
 	{
 		real opacity = 1.0f;
-		if (value74 == 0)
+		if (up_arrow_flash_ticks == 0)
 		{
 			opacity = 0.5f;
 		}
 		s_sprite_element *element = &tag->sprite->main;
 		if (tag->sprite)
 		{
-			draw_element_24bda2(element, placement->main_x + bounds.b, placement->main_y + bounds.c, x, y, scale, opacity,
+			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.b, placement->main_y + bounds.c, x, y, scale, opacity,
 				(short_rectangle2d const *)a);
 		}
 	}
 	if (list_has_items_below((c_widget *)(void *)this))
 	{
 		real opacity = 1.0f;
-		if (value76 == 0)
+		if (down_arrow_flash_ticks == 0)
 		{
 			opacity = 0.5f;
 		}
 		s_sprite_element *element = &tag->sprite->second;
 		if (element)
 		{
-			draw_element_24bda2(element, placement->second_x + bounds.b, placement->second_y + bounds.c, x, y, scale, opacity,
+			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.b, placement->second_y + bounds.c, x, y, scale, opacity,
 				(short_rectangle2d const *)a);
 		}
 	}

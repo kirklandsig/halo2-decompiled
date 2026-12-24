@@ -27,7 +27,7 @@ struct s_event_sound_permutation
 {
 	struct
 	{
-		byte bit0 : 1;
+		byte uses_sound_queue : 1;
 	} flags;
 	byte unknown01[3];
 	s_event_sound sounds[9];
@@ -49,13 +49,13 @@ struct s_event_response
 	short required;
 	short excluded;
 	long timer_string_id;
-	long field_18_3;
+	long text_display_time;
 	long plural_string_id;
 	byte unknown20[0x3c - 0x20];
 	real sound_delay;
 	struct
 	{
-		byte bit0 : 1;
+		byte uses_sound_queue : 1;
 	} sound_flags;
 	byte unknown41[3];
 	s_event_sound sounds[9];
@@ -135,7 +135,7 @@ void hud_set_timed_event_text(long player_index, word const *text, long value);
 
 inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks_real = (real)g_game_time_globals->field_2_3 * seconds;
+	real ticks_real = (real)g_game_time_globals->ticks_per_second * seconds;
 	long ticks;
 	__asm
 	{
@@ -305,12 +305,12 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 }
 
 /* whether the current game engine plays with teams */
-static inline bool teams_enabled_19e1c0()
+static inline bool game_engine_event_is_teamplay()
 {
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
+		result = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
 	return result;
 }
 
@@ -370,7 +370,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (count < 0)
 			count = remaining;
 	}
-	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && teams_enabled_19e1c0())
+	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && game_engine_event_is_teamplay())
 	{
 		long best_score;
 		long team;
@@ -384,7 +384,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 				best_score = statborg_get_team_score(team);
 		}
 
-		mode = g_current_game_options->mode_180;
+		mode = g_current_game_options->engine_index;
 		if (mode >= 3 && (mode <= 4 || mode == 8))
 			game_engine_format_time(best_score, buffer.text);
 		else
@@ -459,7 +459,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#switch_side_time", token, token_length))
 	{
-		long seconds = (short)g_multiplayer_match_state->we0;
+		long seconds = (short)g_multiplayer_match_state->round_time;
 		count = unicode_string_vsnprintf(destination, remaining, L"%d", seconds);
 		if (count < 0)
 			count = remaining;
@@ -485,7 +485,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 {
 	long delay;
 	long sound_index;
-	bool flag = TEST_FIELD_BIT(response->sound_flags.bit0);
+	bool flag = TEST_FIELD_BIT(response->sound_flags.uses_sound_queue);
 	long language = flag ? get_current_language() : 0;
 
 	sound_index = response->sounds[language].index;
@@ -507,7 +507,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 			sum += permutation->weight;
 			if (random > sum)
 			{
-				flag = TEST_FIELD_BIT(permutation->flags.bit0);
+				flag = TEST_FIELD_BIT(permutation->flags.uses_sound_queue);
 				sound_index = permutation->sounds[language].index;
 				break;
 			}
@@ -526,7 +526,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event *const *event_reference = &event;
 
-	if (player->local_index != NONE && (!g_current_game_options->flag1128 || (*event_reference)->type == 0 && event->subtype == 0x13))
+	if (player->local_index != NONE && (!g_current_game_options->finish_countdown_started || (*event_reference)->type == 0 && event->subtype == 0x13))
 	{
 		if (response->string_handle != NONE && response->string_handle != 0)
 		{
@@ -553,7 +553,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 
 		if (response->timer_string_id != NONE && response->timer_string_id != 0)
 		{
-			long seconds = response->field_18_3;
+			long seconds = response->text_display_time;
 			word string[0x100];
 			word text[0x100];
 

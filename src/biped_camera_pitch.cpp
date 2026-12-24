@@ -16,9 +16,9 @@ struct s_unit_camera_object
 	byte unknown004[0x116 - 0x4];
 	short node_matrices_offset;
 	byte unknown118[0x3c8 - 0x118];
-	bool unknown3c8;
+	bool has_head_offset;
 	byte unknown3c9[3];
-	point3f unknown3cc;
+	point3f head_offset;
 };
 
 struct s_unit_camera_object_header
@@ -33,10 +33,10 @@ struct s_unit_camera_definition
 	byte unknown000[0x224];
 	real pitch_minimum;
 	real pitch_maximum;
-	real unknown22c;
-	real unknown230;
-	real unknown234;
-	real unknown238;
+	real forward_movement_scale;
+	real side_movement_scale;
+	real vertical_movement_scale;
+	real exclusion_distance;
 };
 
 #define CAMERA_OBJECT(index) (((s_unit_camera_object_header *)g_object_headers->data)[(index) & 0xffff].object)
@@ -113,7 +113,7 @@ void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3
 			t = 1.0f;
 		t = curve_evaluate_transition(t, 5);
 
-		if (t > 0.0f && unit->unknown3c8)
+		if (t > 0.0f && unit->has_head_offset)
 		{
 			vector2f forward2d;
 			vector2f left2d;
@@ -132,14 +132,14 @@ void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3
 			local.y = dot_product2d(&left2d, (vector2f const *)&offset);
 			local.z = offset.k;
 
-			target = unit->unknown3cc;
-			target.x = target.x > definition->unknown238 ? target.x : definition->unknown238;
+			target = unit->head_offset;
+			target.x = target.x > definition->exclusion_distance ? target.x : definition->exclusion_distance;
 			delta.i = target.x - local.x;
 			delta.j = target.y - local.y;
 			delta.k = target.z - local.z;
-			delta.i = definition->unknown22c * delta.i * t;
-			delta.j = definition->unknown230 * delta.j * t;
-			delta.k = definition->unknown234 * delta.k * t;
+			delta.i = definition->forward_movement_scale * delta.i * t;
+			delta.j = definition->side_movement_scale * delta.j * t;
+			delta.k = definition->vertical_movement_scale * delta.k * t;
 
 			position->x += forward2d.i * delta.i + left2d.i * delta.j;
 			position->y += forward2d.j * delta.i + left2d.j * delta.j;

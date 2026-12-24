@@ -333,7 +333,7 @@ long object_get_controlling_parent(long object_index)
 		do
 		{
 			s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-			if (!TEST_FIELD_BIT(object->flag26))
+			if (!TEST_FIELD_BIT(object->is_variant_child))
 				break;
 			object_index = object->parent_index;
 		}

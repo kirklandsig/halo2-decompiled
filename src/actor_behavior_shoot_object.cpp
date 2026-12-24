@@ -8,13 +8,13 @@
 struct s_slot_09
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool has_clear_shot;
 	byte unknown0d[0x40 - 0xd];
 };
 
 struct s_slot_09_data
 {
-	bool unknown00;
+	bool has_clear_shot;
 	byte unknown01[0x34 - 1];
 };
 
@@ -38,7 +38,7 @@ short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown5ac != NONE && actor->unknown5b0 == 6 && object_get(actor->unknown5ac)->unknownec > 0.0f)
+	if (actor->blocking_object_index != NONE && actor->obstacle_action == 6 && object_get(actor->blocking_object_index)->body_vitality > 0.0f)
 		result = 3;
 	return result;
 }
@@ -47,7 +47,7 @@ short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 // @retail 0x1be0b0
 bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slot)
 {
-	if (*(long *)&actor_get(actor_index)->unknown418 != *(long *)&g_firing_position_none)
+	if (*(long *)&actor_get(actor_index)->claimed_firing_position != *(long *)&g_firing_position_none)
 		actor_claim_firing_position(actor_index, g_firing_position_none);
 	return true;
 }
@@ -73,23 +73,23 @@ bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_09_data *state = (s_slot_09_data *)slot->unknownc;
+	s_slot_09_data *state = (s_slot_09_data *)slot->local_variables;
 
-	if (actor->unknown040)
+	if (actor->can_update_path)
 	{
 		result = false;
-		if (actor->unknown5ac != NONE && actor->unknown5b0 == 6)
+		if (actor->blocking_object_index != NONE && actor->obstacle_action == 6)
 		{
-			long object_index = actor->unknown5ac;
-			s_slot_object_view *object = object_get(actor->unknown5ac);
+			long object_index = actor->blocking_object_index;
+			s_slot_object_view *object = object_get(actor->blocking_object_index);
 			point3f position;
 			s_actor_perception_origin origin;
 			object_get_world_position(object_index, &position);
-			state->unknown00 = false;
+			state->has_clear_shot = false;
 			if (actor_get_perception_origin(actor_index, &origin, &position) &&
 				ai_rate_line_of_sight(*(short *)((byte *)&origin + 0x28), (point3f const *)&origin, &position,
-					*(short *)((byte *)object + 0x2c), actor->unknown5ac, 1, false, false, true, NULL) == 0)
-				state->unknown00 = true;
+					*(short *)((byte *)object + 0x2c), actor->blocking_object_index, 1, false, false, true, NULL) == 0)
+				state->has_clear_shot = true;
 			result = true;
 		}
 	}
@@ -103,28 +103,28 @@ void __stdcall actor_behavior_shoot_obstacle_control(long actor_index, s_slot *s
 	s_slot_09 *state = (s_slot_09 *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (state->unknown0c)
+	if (state->has_clear_shot)
 	{
-		actor->unknown480 = true;
-		if (actor->unknown5ac != NONE)
+		actor->should_stop_moving = true;
+		if (actor->blocking_object_index != NONE)
 		{
-			s_slot_object_view *object = object_get(actor->unknown5ac);
+			s_slot_object_view *object = object_get(actor->blocking_object_index);
 
-			actor->unknown488 = true;
-			actor->unknown48c = true;
-			actor->unknown4a0 = true;
-			actor->unknown490 = object->unknown030;
-			actor->unknown49c = NONE;
-			actor->unknown41c = 4;
-			actor->unknown420 = 6;
-			actor->unknown424.object_index = actor->unknown5ac;
+			actor->wants_to_fire = true;
+			actor->has_point_target = true;
+			actor->ignores_visibility = true;
+			actor->requested_target_point = object->bounds_center;
+			actor->target_output_index = NONE;
+			actor->aiming_mode = 4;
+			actor->aiming_direction_type = 6;
+			actor->aiming_target.object_index = actor->blocking_object_index;
 		}
 	}
-	else if (actor->unknown5ac != NONE)
+	else if (actor->blocking_object_index != NONE)
 	{
-		actor->unknown41c = 2;
-		actor->unknown420 = 6;
-		actor->unknown424.object_index = actor->unknown5ac;
+		actor->aiming_mode = 2;
+		actor->aiming_direction_type = 6;
+		actor->aiming_target.object_index = actor->blocking_object_index;
 	}
 }
 
@@ -134,17 +134,17 @@ void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown5d0)
+	if (actor->is_moving)
 		actor_hold_position(actor_index);
-	if (actor->prop_index != NONE && actor->unknown348 != NONE)
+	if (actor->prop_index != NONE && actor->sight_blocker_index != NONE)
 	{
-		s_slot_object_view *object = object_get(actor->unknown348);
+		s_slot_object_view *object = object_get(actor->sight_blocker_index);
 
-		actor->unknown488 = true;
-		actor->unknown48c = true;
-		actor->unknown4a0 = true;
-		actor->unknown490 = object->unknown030;
-		actor->unknown49c = NONE;
+		actor->wants_to_fire = true;
+		actor->has_point_target = true;
+		actor->ignores_visibility = true;
+		actor->requested_target_point = object->bounds_center;
+		actor->target_output_index = NONE;
 	}
 }
 
@@ -155,12 +155,12 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE && actor->unknown348 != NONE)
+	if (actor->prop_index != NONE && actor->sight_blocker_index != NONE)
 	{
-		s_slot_object_view *object = object_get(actor->unknown348);
+		s_slot_object_view *object = object_get(actor->sight_blocker_index);
 		s_object_tag_view *tag = (s_object_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 
-		if (tag->count > 0 && (tag->elements[0] & 1) && object->unknownec > 0.0f)
+		if (tag->count > 0 && (tag->elements[0] & 1) && object->body_vitality > 0.0f)
 			result = 3;
 	}
 	return result;
@@ -189,7 +189,7 @@ s_slot_handler_2 g_actor_behavior_shoot_obstacle =
 	},
 	(t_slot_proc)actor_behavior_shoot_obstacle_move, slot_proc_nothing, actor_behavior_shoot_obstacle_control
 };
-static c_slot_mask_initializer initialize_mask_47ecb8(g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
+static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
 
 long g_actor_behavior_shoot_blocker_mask = 0x1ff8;
 
@@ -203,4 +203,4 @@ s_slot_handler_2 g_actor_behavior_shoot_blocker =
 	},
 	(t_slot_proc)slot_start_true, slot_proc_nothing, actor_behavior_shoot_blocker_control
 };
-static c_slot_mask_initializer initialize_mask_47ed08(g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);
+static c_slot_mask_initializer actor_shoot_blocker_initialize_mask(g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);

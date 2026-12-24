@@ -20,8 +20,8 @@ struct s_havok_linear_cast_query
 {
 	s_havok_collision_input collision;
 	__m128 path;
-	long unknown20;
-	long unknown24;
+	long minimum_approach;
+	long path_length;
 };
 
 // a contact added by a collision step: a point, its normal and the rest

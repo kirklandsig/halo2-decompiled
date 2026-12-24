@@ -422,81 +422,81 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
     wchar_t *name = variant->name;
     wcsncpy(name, source, 31);
     name[31] = 0;
-    variant->unknown78 = 16;
+    variant->living_player_limit = 16;
     variant->unknown74 = 16;
     switch (preset)
     {
-    case 0: variant->unknown50 = 10; break;
-    case 2: dword_flag_set(&variant->flags48, 0, true); break;
+    case 0: variant->score_limit = 10; break;
+    case 2: dword_flag_set(&variant->rule_flags, 0, true); break;
     case 7:
-        variant->unknown50 = 10; variant->unknownd4 = 11; variant->unknownd6 = 13; variant->unknownd7 = 4;
-        variant->unknowncf = 4; variant->unknownd0 = 4; variant->unknownd1 = 4;
+        variant->score_limit = 10; variant->map_pickup_palette = 11; variant->primary_starting_weapon = 13; variant->secondary_starting_weapon = 4;
+        variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
         break;
     case 3:
     case 4:
-        dword_flag_set(&variant->flags48, 0, preset == 4);
-        variant->unknown54 = 360;
-        variant->unknownd4 = 2;
-        dword_flag_set(&variant->flags48, 1, false);
-        variant->unknown84 = 0;
-        variant->unknownd6 = 8;
-        variant->unknownd7 = 1;
+        dword_flag_set(&variant->rule_flags, 0, preset == 4);
+        variant->round_time_limit = 360;
+        variant->map_pickup_palette = 2;
+        dword_flag_set(&variant->rule_flags, 1, false);
+        variant->suicide_penalty_time = 0;
+        variant->primary_starting_weapon = 8;
+        variant->secondary_starting_weapon = 1;
         break;
     case 5:
-        variant->unknowncf = 4; variant->unknownd0 = 4; variant->unknownd1 = 4;
-        variant->unknown54 = 360; variant->unknownd4 = 3; variant->unknownd6 = 9; variant->unknownd7 = 1;
-        variant->unknownd2 = 6; variant->unknownd3 = 6;
+        variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
+        variant->round_time_limit = 360; variant->map_pickup_palette = 3; variant->primary_starting_weapon = 9; variant->secondary_starting_weapon = 1;
+        variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
         break;
     case 9:
-        variant->unknownd4 = 4; variant->unknown50 = 10; variant->unknownd6 = 17; variant->unknownd7 = 1;
-        variant->unknown88 = 2; variant->unknowncd = 7; variant->unknownce = 7; variant->unknowncf = 4;
-        variant->unknownd0 = 4; variant->unknownd1 = 4; variant->unknownd2 = 6; variant->unknownd3 = 6;
+        variant->map_pickup_palette = 4; variant->score_limit = 10; variant->primary_starting_weapon = 17; variant->secondary_starting_weapon = 1;
+        variant->shield_mode = 2; variant->first_vehicle_choice = 7; variant->second_vehicle_choice = 7; variant->third_vehicle_choice = 4;
+        variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4; variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
         break;
-    case 6: variant->unknownd4 = 14; variant->unknownd6 = 4; variant->unknownd7 = 1; break;
-    case 8: variant->unknownd4 = 5; variant->unknownd6 = 11; variant->unknownd7 = 1; break;
+    case 6: variant->map_pickup_palette = 14; variant->primary_starting_weapon = 4; variant->secondary_starting_weapon = 1; break;
+    case 8: variant->map_pickup_palette = 5; variant->primary_starting_weapon = 11; variant->secondary_starting_weapon = 1; break;
     case 10:
-        variant->unknownd4 = 12; dword_flag_set(&variant->flags48, 1, false); variant->unknownd7 = 4; variant->unknownd6 = 10;
-        variant->unknowncd = 7; variant->unknownce = 7; variant->unknowncf = 4; variant->unknownd0 = 4;
-        variant->unknownd1 = 4; variant->unknownd2 = 6; variant->unknownd3 = 6;
+        variant->map_pickup_palette = 12; dword_flag_set(&variant->rule_flags, 1, false); variant->secondary_starting_weapon = 4; variant->primary_starting_weapon = 10;
+        variant->first_vehicle_choice = 7; variant->second_vehicle_choice = 7; variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4;
+        variant->fifth_vehicle_choice = 4; variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
         break;
-    case 11: variant->unknown50 = 0; variant->unknown4c = 5; variant->unknown7c = 1; break;
-    case 1: variant->unknown54 = 360; break;
-    case 24: variant->unknown54 = 360; break;
-    case 25: dword_flag_set(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown80 = 10; break;
-    case 22: variant->unknowna8 = 0; variant->unknown54 = 360; break;
+    case 11: variant->score_limit = 0; variant->round_limit = 5; variant->starting_lives = 1; break;
+    case 1: variant->round_time_limit = 360; break;
+    case 24: variant->round_time_limit = 360; break;
+    case 25: dword_flag_set(&variant->rule_flags, 0, true); variant->team_respawn_mode = 0; variant->respawn_time = 10; break;
+    case 22: variant->team_respawn_mode = 0; variant->round_time_limit = 360; break;
     case 23:
-        dword_flag_set(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown80 = 10;
-        variant->engine_flags |= 1; variant->unknown50 = 60;
+        dword_flag_set(&variant->rule_flags, 0, true); variant->team_respawn_mode = 0; variant->respawn_time = 10;
+        variant->engine_flags |= 1; variant->score_limit = 60;
         break;
     case 13: variant->engine_flags |= 12; break;
     case 14:
-        variant->engine_flags |= 12; variant->unknownd4 = 3; variant->unknownd6 = 9; variant->unknownd7 = 1;
-        variant->unknowncf = 4; variant->unknownd1 = 4;
+        variant->engine_flags |= 12; variant->map_pickup_palette = 3; variant->primary_starting_weapon = 9; variant->secondary_starting_weapon = 1;
+        variant->third_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
         break;
     case 15:
-        variant->unknown4c = 2; variant->unknown54 = 180; variant->unknown50 = 1; variant->flag.unknown104 = 1;
+        variant->round_limit = 2; variant->round_time_limit = 180; variant->score_limit = 1; variant->flag.objective_mode = 1;
         break;
     case 16:
-        variant->unknown4c = 2; variant->unknown54 = 120; variant->unknown80 = 5; variant->unknown50 = 1;
-        variant->unknown84 = 5; variant->flag.unknown104 = 1; variant->flag.unknownf4 = 15;
+        variant->round_limit = 2; variant->round_time_limit = 120; variant->respawn_time = 5; variant->score_limit = 1;
+        variant->suicide_penalty_time = 5; variant->flag.objective_mode = 1; variant->flag.reset_time = 15;
         break;
     case 18:
-        variant->unknown4c = 2; variant->unknown50 = 1; variant->unknown54 = 180; variant->flag.unknown104 = 1;
+        variant->round_limit = 2; variant->score_limit = 1; variant->round_time_limit = 180; variant->flag.objective_mode = 1;
         break;
     case 19:
-        variant->unknown4c = 2; variant->unknown80 = 5; variant->unknown54 = 120; variant->unknown50 = 1;
-        variant->unknown84 = 5; variant->flag.unknown104 = 1; variant->flag.unknownf4 = 20;
+        variant->round_limit = 2; variant->respawn_time = 5; variant->round_time_limit = 120; variant->score_limit = 1;
+        variant->suicide_penalty_time = 5; variant->flag.objective_mode = 1; variant->flag.reset_time = 20;
         break;
-    case 21: variant->flag.unknown104 = 2; variant->flag.unknown108 = 10; break;
-    case 12: variant->unknown54 = 720; break;
-    case 17: variant->unknown54 = 720; break;
-    case 20: variant->flag.unknown104 = 2; variant->flag.unknown108 = 10; variant->unknown54 = 720; break;
+    case 21: variant->flag.objective_mode = 2; variant->flag.bomb_arming_time = 10; break;
+    case 12: variant->round_time_limit = 720; break;
+    case 17: variant->round_time_limit = 720; break;
+    case 20: variant->flag.objective_mode = 2; variant->flag.bomb_arming_time = 10; variant->round_time_limit = 720; break;
     case 26:
-        dword_flag_set(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown84 = 5;
-        variant->territories.unknownf2 = 3; variant->unknown50 = 180;
+        dword_flag_set(&variant->rule_flags, 0, true); variant->team_respawn_mode = 0; variant->suicide_penalty_time = 5;
+        variant->territories.neutralization_time = 3; variant->score_limit = 180;
         break;
     case 27:
-        dword_flag_set(&variant->flags48, 0, true); variant->unknown54 = 720; variant->territories.unknownf0 = 5; variant->unknowna8 = 0;
+        dword_flag_set(&variant->rule_flags, 0, true); variant->round_time_limit = 720; variant->territories.territory_count = 5; variant->team_respawn_mode = 0;
         break;
     }
 }
@@ -709,11 +709,11 @@ bool game_variant_store(s_game_variant *arg_0, long arg_1)
         game_variant_validate_or_reset(arg_0);
         union
         {
-            s_game_variant field_0;
+            s_game_variant motion_sample;
             unsigned __int64 field_8[0x130 / 8];
         } local_2;
-        local_2.field_0 = *arg_0;
-        local_1 = saved_game_file_read_synchronous(*local_0, &local_2.field_0, sizeof(local_2), arg_0->name);
+        local_2.motion_sample = *arg_0;
+        local_1 = saved_game_file_read_synchronous(*local_0, &local_2.motion_sample, sizeof(local_2), arg_0->name);
     }
     return local_1;
 }

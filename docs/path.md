@@ -153,7 +153,7 @@ Two more routines are implemented, both currently checker `todo`:
   Uses retail's `(start-attractor)` projection and endpoint policy. Returns
   zero weight and `FLT_MAX` distance unless squared distance is strictly
   below squared radius. Inside the radius, writes sqrt(distance squared)
-  and returns `(1 - distance/radius) * field_40` using x87 arithmetic.
+  and returns `(1 - distance/radius) * attractor_weight` using x87 arithmetic.
   SSE sums, register/stack scheduling, and x87 division/constant loading
   differ. Rounding equivalence is not established.
 

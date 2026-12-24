@@ -4,12 +4,12 @@
 
 #include "box_shape.h"
 
-typedef s_havok_shape_vertex_layout descriptor_2fe330;
+typedef s_havok_shape_vertex_layout s_havok_box_vertex_layout;
 
 // @retail 0x2fe330
 s_havok_shape_vertex_layout c_box_shape::get_descriptor() const
 {
-	return descriptor_2fe330(8, 0x10, true);
+	return s_havok_box_vertex_layout(8, 0x10, true);
 }
 
 struct s_havok_box_cast_result

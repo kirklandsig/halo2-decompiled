@@ -3,7 +3,7 @@
 // destructor, and blocks given back to the allocator.
 #include "physics_allocator.h"
 
-#include "holder_30dc80.h"
+#include "pair_island_recorder.h"
 
 // Returns a simulation island block to the allocator using the size recorded in its header.
 // @retail 0x30c0e0 deleting c_havok_broadphase_pair_listener

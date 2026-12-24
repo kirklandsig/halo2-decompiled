@@ -34,60 +34,60 @@ struct s_actor_combat_view
 	byte unknown080[0x86 - 0x80];
 	short alert_state;
 	byte unknown088[0x223 - 0x88];
-	bool unknown223;
+	bool is_close_approach_enabled;
 	byte unknown224[0x229 - 0x224];
-	bool unknown229;
+	bool is_flying;
 	byte unknown22a[0x22c - 0x22a];
 	point3f look_position;
 	byte unknown238[0x264 - 0x238];
-	bool unknown264;
-	bool unknown265;
+	bool is_airborne;
+	bool is_submerged;
 	byte unknown266;
-	bool unknown267;
+	bool is_passenger;
 	byte unknown268[0x26c - 0x268];
-	long unknown26c;
+	long vehicle_index;
 	byte unknown270[0x338 - 0x270];
 	long prop_index;
 	byte unknown33c[0x488 - 0x33c];
-	bool unknown488;
-	bool unknown489;
+	bool wants_to_fire;
+	bool allows_scatter_fire;
 	byte unknown48a;
-	bool unknown48b;
-	bool unknown48c;
+	bool is_fire_forced;
+	bool has_point_target;
 	byte unknown48d[0x490 - 0x48d];
-	s_path_node_position unknown490;
-	bool unknown4a0;
-	bool unknown4a1;
-	bool unknown4a2;
+	s_path_node_position requested_target_point;
+	bool ignores_visibility;
+	bool wants_weapon_lowered;
+	bool wants_weapon_raised;
 	byte unknown4a3[0x5d0 - 0x4a3];
-	bool unknown5d0;
+	bool is_moving;
 	byte unknown5d1[3];
-	bool unknown5d4;
+	bool is_crouching;
 	byte unknown5d5[0x620 - 0x5d5];
-	short value620;
+	short fire_inhibit_ticks;
 	byte unknown622[0x6d0 - 0x622];
-	bool unknown6d0;
+	bool is_weapon_lowered;
 	byte unknown6d1[0x6f8 - 0x6d1];
 	bool aiming;
 	byte unknown6f9[0x6fc - 0x6f9];
-	word unknown6fc;
+	word weapon_status_flags;
 	short state;
 	short timer;
-	short unknown702;
+	short fire_delay_ticks;
 	short shot_delay;
 	short blocked_ticks;
 	short special_cooldown;
-	short unknown70a;
+	short remaining_charge_count;
 	bool special_pending;
 	bool second_barrel;
 	bool special_second_barrel;
 	byte unknown70f;
 	real blend;
-	bool unknown714;
+	bool has_moved_during_burst;
 	byte unknown715[3];
-	long unknown718;
+	long burst_start_time;
 	byte unknown71c[4];
-	word unknown720;
+	word short_impact_count;
 	short target_type;
 	union
 	{
@@ -95,14 +95,14 @@ struct s_actor_combat_view
 		s_path_node_position point;
 	} target;
 	long target_ticks;
-	bool unknown738;
-	bool unknown739;
-	bool unknown73a;
-	bool unknown73b;
-	bool unknown73c;
+	bool is_target_visible;
+	bool is_target_submerged;
+	bool uses_high_arc;
+	bool uses_scatter_fire;
+	bool is_target_cluster_inactive;
 	byte unknown73d;
 	short visibility;
-	bool unknown740;
+	bool has_valid_fire_target;
 	byte unknown741[3];
 	s_path_node_position aim_position;
 	real target_distance;
@@ -113,14 +113,14 @@ struct s_actor_combat_view
 	vector3f aim_offset;
 	vector3f aim_offset_step;
 	point3f aim_point;
-	bool unknown7a8;
+	bool uses_ballistic_arc;
 	byte unknown7a9[3];
-	real unknown7ac;
-	vector3f unknown7b0;
+	real projectile_speed;
+	vector3f launch_direction;
 	byte unknown7bc[0x7c4 - 0x7bc];
-	short unknown7c4;
+	short grenade_attempt_ticks;
 	byte unknown7c6[0x810 - 0x7c6];
-	dword flags810;
+	dword unit_commands;
 	byte unknown814[0x820 - 0x814];
 	real first_scale;
 	real second_scale;
@@ -142,11 +142,11 @@ struct s_combat_unit_view
 	byte unknown018[0xaa - 0x18];
 	byte type;
 	byte unknown0ab[0x134 - 0xab];
-	dword flags_134;
+	dword flags;
 	byte unknown138[0x1fc - 0x138];
 	short parent_seat_index;
 	byte unknown1fe[0x2c4 - 0x1fe];
-	real unknown2c4;
+	real crouch;
 };
 
 struct s_combat_weapon_object_view
@@ -177,7 +177,7 @@ struct s_combat_weapon_entry
 	real range;
 	real minimum_range;
 	byte unknown14[0x1c - 0x14];
-	real unknown1c;
+	real scatter_distance;
 	byte unknown20[0x78 - 0x20];
 	short special_mode;
 	short type;
@@ -213,14 +213,14 @@ struct s_combat_weapon_data
 struct s_combat_projectile_definition
 {
 	byte unknown00[0xd0];
-	real unknownd0;
+	real hazard_radius;
 };
 
 struct s_combat_blend_values
 {
-	real field_0;
-	real field_4;
-	real field_8;
+	real firing_rate;
+	real tracking_fraction;
+	real lead_fraction;
 	real field_c;
 	real field_10;
 	real field_14;
@@ -238,13 +238,13 @@ struct s_combat_blend_values
 
 /* doubles the firing rate of enemies of team 1 in a campaign game */
 
-struct s_type_67e06b;
+struct s_equipped_weapon_tag;
 struct s_combat_delay;
 struct s_combat_wait_range;
 
 long actor_unit_offhand_weapon(long actor_index);
 void *actor_get_current_grenade_settings(long actor_index);
-s_type_67e06b *actor_lookup_equipped_weapon_tag(long actor_index);
+s_equipped_weapon_tag *actor_lookup_equipped_weapon_tag(long actor_index);
 void actor_set_weapon_lowered(long actor_index, bool enabled);
 bool actor_can_fire(long actor_index);
 void actor_get_aim_origin(long actor_index, point3f *position);
@@ -254,7 +254,7 @@ short unit_give_grenades(long unit_index, short grenade_type, short delta);
 bool actor_request_grenade_throw(long actor_index);
 void clump_record_grenade_throw(long clump_index);
 long unit_animation_is_weapon_raised(long unit_index);
-bool biped_is_stunned(long arg_159e6d);
+bool biped_is_stunned(long biped_object_index);
 real game_get_allegiance_modifier(short kind, short team);
 bool actor_can_attempt_special_fire(long actor_index, short type);
 bool actor_can_commit_special_fire(long arg_0, short arg_1);
@@ -311,11 +311,11 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	if (actor->unit_index != NONE)
 		unit = combat_unit_get(actor->unit_index);
-	actor->unknown6fc = 0;
-	if (actor->unknown5d0)
+	actor->weapon_status_flags = 0;
+	if (actor->is_moving)
 	{
-		actor->unknown714 = true;
-		actor->unknown720 = 0;
+		actor->has_moved_during_burst = true;
+		actor->short_impact_count = 0;
 	}
 	if (weapon_index != NONE)
 	{
@@ -324,14 +324,14 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		weapon_values = (s_combat_weapon_data *)actor_lookup_equipped_weapon_tag(actor_index);
 		settings = (s_combat_weapon_entry *)actor_get_character_weapon_settings(actor_index, weapon->tag_index);
 		if (field_bit_test(weapon->flags, 1))
-			SET_FLAG(actor->unknown6fc, 0, true);
+			SET_FLAG(actor->weapon_status_flags, 0, true);
 	}
 
-	if (actor->unknown488)
+	if (actor->wants_to_fire)
 		actor_set_weapon_lowered(actor_index, false);
-	else if (actor->unknown4a1)
+	else if (actor->wants_weapon_lowered)
 		actor_set_weapon_lowered(actor_index, true);
-	else if (actor->unknown4a2)
+	else if (actor->wants_weapon_raised)
 		actor_set_weapon_lowered(actor_index, false);
 	else
 		actor_set_weapon_lowered(actor_index, actor->alert_state < 6);
@@ -340,21 +340,21 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	if (actor->timer > 0)
 		actor->timer--;
-	if (actor->unknown702 > 0)
-		actor->unknown702--;
+	if (actor->fire_delay_ticks > 0)
+		actor->fire_delay_ticks--;
 	if (actor->shot_delay > 0)
 		actor->shot_delay--;
 	if (actor->special_cooldown > 0)
 		actor->special_cooldown--;
 	if (actor->target_type > 0)
 		actor->target_ticks++;
-	if (actor->value620 > 0)
-		actor->value620--;
+	if (actor->fire_inhibit_ticks > 0)
+		actor->fire_inhibit_ticks--;
 
 	if (unit && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
 		field_bit_test(*(dword const *)&((s_unit_seat_definition *)((s_unit_definition *)g_tag_instances[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
 			[unit->parent_seat_index].flags, 12) &&
-		field_bit_test(combat_unit_get(actor->unit_index)->flags_134, 25))
+		field_bit_test(combat_unit_get(actor->unit_index)->flags, 25))
 	{
 		actor->target_type = 0;
 		ai_dialogue_request_actor_line(0x38, actor_index, NULL, NONE, NONE);
@@ -363,9 +363,9 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	{
 		short target_type = 0;
 
-		if (actor->unknown488)
+		if (actor->wants_to_fire)
 		{
-			if (actor->unknown48c)
+			if (actor->has_point_target)
 				target_type = 2;
 			else if (actor->prop_index != NONE)
 				target_type = 1;
@@ -375,20 +375,20 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		else if (target_type == 1)
 			target_changed = actor->prop_index != actor->target.prop_reference;
 		else if (target_type == 2)
-			target_changed = path_point_distance_squared(&actor->target.point, &actor->unknown490) > 0.25f;
+			target_changed = path_point_distance_squared(&actor->target.point, &actor->requested_target_point) > 0.25f;
 		if (target_changed)
 			actor->target_ticks = 0;
 		actor->target_type = target_type;
 		if (target_type == 1)
 			actor->target.prop_reference = actor->prop_index;
 		else if (target_type == 2)
-			actor->target.point = actor->unknown490;
+			actor->target.point = actor->requested_target_point;
 	}
 
-	actor->unknown740 = false;
+	actor->has_valid_fire_target = false;
 	actor_get_aim_origin(actor_index, &origin);
 
-	if (actor->unknown7c4 > 0)
+	if (actor->grenade_attempt_ticks > 0)
 	{
 		if (actor_refresh_grenade_throw(actor_index))
 		{
@@ -398,31 +398,31 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			{
 				ai_dialogue_request_actor_line(0x1c, actor_index, NULL, NONE, NONE);
 				clump_record_grenade_throw(actor->clump_object_index);
-				actor->unknown7c4 = 0;
+				actor->grenade_attempt_ticks = 0;
 				fire = false;
 			}
 			else
 			{
-				actor->unknown7c4--;
+				actor->grenade_attempt_ticks--;
 			}
 		}
 		else
 		{
-			actor->unknown7c4--;
+			actor->grenade_attempt_ticks--;
 		}
 	}
-	else if (actor->value620 <= 0 && actor_can_fire(actor_index) && !actor->unknown6d0 &&
-		(byte)unit_animation_is_weapon_raised(actor->unit_index) && (actor->unknown26c == NONE || !actor->unknown5d4) &&
+	else if (actor->fire_inhibit_ticks <= 0 && actor_can_fire(actor_index) && !actor->is_weapon_lowered &&
+		(byte)unit_animation_is_weapon_raised(actor->unit_index) && (actor->vehicle_index == NONE || !actor->is_crouching) &&
 		(!unit || unit->type != 0 || !biped_is_stunned(actor->unit_index)))
 	{
 		if (actor->state == 4)
 		{
 			fire = true;
 		}
-		else if (!actor->unknown223 && settings &&
-			(!unit || actor->unknown267 || !(settings->flags & 2) || !(1.0f > unit->unknown2c4)))
+		else if (!actor->is_close_approach_enabled && settings &&
+			(!unit || actor->is_passenger || !(settings->flags & 2) || !(1.0f > unit->crouch)))
 		{
-			if (settings->special_mode > 0 && actor->state != 2 && actor->special_cooldown <= 0 && actor->unknown70a <= 0)
+			if (settings->special_mode > 0 && actor->state != 2 && actor->special_cooldown <= 0 && actor->remaining_charge_count <= 0)
 			{
 				bool allowed = true;
 
@@ -440,14 +440,14 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				}
 				if (allowed && actor_can_attempt_special_fire(actor_index, settings->type))
 				{
-					real delay = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 0.0f, 1.5f) + settings->special_delay;
-					real roll = random_draw_fraction(&g_random_seeds->unknown0);
+					real delay = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, 1.5f) + settings->special_delay;
+					real roll = random_draw_fraction(&g_random_seeds->deterministic_seed);
 
 					actor->special_cooldown = (short)game_time_seconds_to_ticks(delay);
 					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->type))
 					{
 						if (settings->type == 3)
-							actor->unknown70a = 3;
+							actor->remaining_charge_count = 3;
 						switch (settings->special_mode)
 						{
 						case 1:
@@ -463,7 +463,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (actor->target_type > 0)
 			{
-				long interval = real_to_long((real)g_game_time_globals->field_2_3 * 0.33f);
+				long interval = real_to_long((real)g_game_time_globals->ticks_per_second * 0.33f);
 
 				if (actor->target_type == 1)
 				{
@@ -472,43 +472,43 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					s_actor_object_observation *target_state = prop_state_get_from_ref(prop);
 					s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_node *)prop);
 
-					actor->target_distance = prop->unknown28;
+					actor->target_distance = prop->distance;
 					actor_get_prop_aim_point(actor_index, prop_index, &aim_position, &actor->aim_position);
 					tracked = true;
 					if (target_view)
-						actor->visibility = target_view->unknown06;
+						actor->visibility = target_view->visibility;
 					else if (actor->target_ticks % interval == 0)
 						actor->visibility = ai_rate_line_of_sight(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
-							actor->unknown26c != NONE, true, NULL);
-					actor->unknown739 = target_state->unknown69;
-					actor->unknown73c = true;
+							actor->vehicle_index != NONE, true, NULL);
+					actor->is_target_submerged = target_state->is_submerged;
+					actor->is_target_cluster_inactive = true;
 					if (target_state->location.cluster_index != NONE)
-						actor->unknown73c = !TEST_FIELD_BIT(g_current_game_options->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
+						actor->is_target_cluster_inactive = !TEST_FIELD_BIT(g_current_game_options->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
 				}
 				else
 				{
 					actor->aim_position = actor->target.point;
 					actor->target_distance = path_point_world_distance(&actor->target.point, &actor->look_position);
-					actor->unknown739 = false;
-					actor->unknown73c = false;
+					actor->is_target_submerged = false;
+					actor->is_target_cluster_inactive = false;
 					path_point_get_world_position(&actor->aim_position, &aim_position);
 					tracked = true;
 					if (actor->target_ticks % interval == 0)
 						actor->visibility = ai_rate_line_of_sight(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
-							actor->unknown26c != NONE, true, NULL);
+							actor->vehicle_index != NONE, true, NULL);
 				}
-				actor->unknown73a = false;
-				actor->unknown73b = actor->unknown489 && settings->unknown1c > 0.0f;
+				actor->uses_high_arc = false;
+				actor->uses_scatter_fire = actor->allows_scatter_fire && settings->scatter_distance > 0.0f;
 				if (!actor_aim_weapon_barrel(actor_index, weapon_index, 0, &origin, &aim_position, false, &actor->aim_direction, NULL,
 					&actor->aim_distance, NULL, NULL))
 				{
 					actor->target_type = 0;
 				}
 			}
-			if (actor->target_type != 0 && !actor->unknown73c && (actor->unknown48b || actor->unknown702 <= 0) &&
-				!actor_has_uninterruptible_animation(actor_index) && (actor->unknown48b || !actor->unknown264 || actor->unknown229) &&
-				!actor->unknown739 && !actor->unknown265 && actor->aiming &&
-				(actor->unknown48c || (actor_is_aiming_at_target(actor_index) && actor_is_looking_at_target(actor_index))))
+			if (actor->target_type != 0 && !actor->is_target_cluster_inactive && (actor->is_fire_forced || actor->fire_delay_ticks <= 0) &&
+				!actor_has_uninterruptible_animation(actor_index) && (actor->is_fire_forced || !actor->is_airborne || actor->is_flying) &&
+				!actor->is_target_submerged && !actor->is_submerged && actor->aiming &&
+				(actor->has_point_target || (actor_is_aiming_at_target(actor_index) && actor_is_looking_at_target(actor_index))))
 			{
 				if (actor->state == 2)
 				{
@@ -518,16 +518,16 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				{
 					short visibility = actor->visibility;
 
-					actor->unknown738 = visibility == 0 || visibility == 1;
-					if ((actor->unknown4a0 || actor->unknown738 || actor->unknown73b) &&
-						(actor->unknown48b || !can_fire || !(actor->target_distance >= settings->range)) &&
-						(actor->unknown48b || !can_fire || !(settings->minimum_range >= actor->target_distance)))
+					actor->is_target_visible = visibility == 0 || visibility == 1;
+					if ((actor->ignores_visibility || actor->is_target_visible || actor->uses_scatter_fire) &&
+						(actor->is_fire_forced || !can_fire || !(actor->target_distance >= settings->range)) &&
+						(actor->is_fire_forced || !can_fire || !(settings->minimum_range >= actor->target_distance)))
 					{
 						real tolerance;
 						vector3f forward;
 
 						fire = true;
-						actor->unknown740 = true;
+						actor->has_valid_fire_target = true;
 						if (1.5f > actor->target_distance)
 							tolerance = actor->target_distance * 0.17526217f + 0.70710677f;
 						else
@@ -557,7 +557,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (barrel->projectile_definition_index != NONE)
 			{
-				real radius = ((s_combat_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->unknownd0;
+				real radius = ((s_combat_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->hazard_radius;
 
 				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position, 0.0f, radius + 1.0f, NULL))
 					fire = false;
@@ -610,7 +610,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			break;
 		}
 		if (!target_changed && actor->state != 1 && actor->state != 4 && actor->state != 0)
-			actor->blend += (ramp->end - ramp->start) / ((real)g_game_time_globals->field_2_3 * ramp->seconds);
+			actor->blend += (ramp->end - ramp->start) / ((real)g_game_time_globals->ticks_per_second * ramp->seconds);
 		else
 			actor->blend = ramp->start;
 		actor->blend = PIN(actor->blend, 0.0f, ramp->end);
@@ -649,11 +649,11 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		bool fire_primary = false;
 		bool fire_secondary = false;
 
-		actor->unknown7a8 = false;
+		actor->uses_ballistic_arc = false;
 		if (actor->state == 4)
 		{
 			fire_primary = true;
-			actor->unknown718 = NONE;
+			actor->burst_start_time = NONE;
 		}
 		else if (actor->state == 2)
 		{
@@ -669,10 +669,10 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			{
 				s_actor_object_observation *target_state = prop_state_get_from_ref(prop_ref_get(actor->target.prop_reference));
 
-				excluded_object = target_state->unknown40;
-				real tracking = game_get_campaign_modifier(0xf) + values.field_4;
+				excluded_object = target_state->excluded_object_index;
+				real tracking = game_get_campaign_modifier(0xf) + values.tracking_fraction;
 
-				if (MIN(1.0f, tracking) > 0.0f && !actor->unknown73b)
+				if (MIN(1.0f, tracking) > 0.0f && !actor->uses_scatter_fire)
 				{
 					point3f base;
 					point3f position;
@@ -681,15 +681,15 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					path_point_get_world_position(&actor->aim_base, &base);
 					actor_get_prop_aim_point(actor_index, actor->target.prop_reference, &position, NULL);
 					vector3d_from_points3d(&base, &position, &change);
-					point_offset_along_vector(&actor->aim_point_base, &change, values.field_4, &actor->aim_point_base);
+					point_offset_along_vector(&actor->aim_point_base, &change, values.tracking_fraction, &actor->aim_point_base);
 				}
-				if (MIN(1.0f, values.field_8) > 0.0f)
+				if (MIN(1.0f, values.lead_fraction) > 0.0f)
 				{
 					vector3f lead;
 
 					vector3f_scale(&target_state->velocity,
 						weapon_barrel_estimate_time_to_target(weapon_index, actor->second_barrel ? 1 : 0, actor->aim_distance), &lead);
-					point_offset_along_vector(&actor->aim_point_base, &lead, values.field_8, &actor->aim_point_base);
+					point_offset_along_vector(&actor->aim_point_base, &lead, values.lead_fraction, &actor->aim_point_base);
 				}
 			}
 			vector3f_add(&actor->aim_offset_step, &actor->aim_offset, &actor->aim_offset);
@@ -713,11 +713,11 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					aim_point->z += push.k * amount;
 				}
 			}
-			actor_aim_weapon_barrel(actor_index, weapon_index, actor->second_barrel ? 1 : 0, &origin, &actor->aim_point, actor->unknown73a,
-				&actor->unknown7b0, NULL, NULL, &distance, &aim_blocked);
-			actor->unknown7a8 = !aim_blocked;
-			if (actor->unknown7a8)
-				actor->unknown7ac = distance;
+			actor_aim_weapon_barrel(actor_index, weapon_index, actor->second_barrel ? 1 : 0, &origin, &actor->aim_point, actor->uses_high_arc,
+				&actor->launch_direction, NULL, NULL, &distance, &aim_blocked);
+			actor->uses_ballistic_arc = !aim_blocked;
+			if (actor->uses_ballistic_arc)
+				actor->projectile_speed = distance;
 			vector3d_from_points3d(&origin, &actor->aim_point, &direction);
 			if (ai_firing_line_is_clear(actor_index, excluded_object, &origin, &direction, &blocking_index))
 			{
@@ -729,7 +729,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			}
 			else
 			{
-				if (actor->blocked_ticks < g_game_time_globals->field_2_3 * 60)
+				if (actor->blocked_ticks < g_game_time_globals->ticks_per_second * 60)
 					actor->blocked_ticks++;
 				actor->timer++;
 			}
@@ -741,10 +741,10 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 		if (fire_primary)
 		{
-			real rate = values.field_0;
+			real rate = values.firing_rate;
 
 			if (g_current_game_options->state == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
-				rate = values.field_0 * 2.0f;
+				rate = values.firing_rate * 2.0f;
 			if (actor->special_pending)
 			{
 				actor->special_pending = false;
@@ -776,14 +776,14 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			triggered = true;
 			primary = 1.0f;
 		}
-		SET_FLAG(actor->flags810, 16, triggered);
+		SET_FLAG(actor->unit_commands, 16, triggered);
 		actor->first_scale = primary;
-		SET_FLAG(actor->flags810, 17, secondary);
+		SET_FLAG(actor->unit_commands, 17, secondary);
 		if (secondary_weapon_index != NONE)
 		{
-			SET_FLAG(actor->flags810, 21, triggered);
+			SET_FLAG(actor->unit_commands, 21, triggered);
 			actor->second_scale = primary;
-			SET_FLAG(actor->flags810, 22, secondary);
+			SET_FLAG(actor->unit_commands, 22, secondary);
 		}
 	}
 }

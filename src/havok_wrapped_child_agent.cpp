@@ -207,8 +207,8 @@ void __cdecl havok_wrapped_child_query_linear_cast_swapped(s_havok_child_query_b
 {
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = input->collision;
-	flipped_input.unknown20 = input->unknown20;
-	flipped_input.unknown24 = input->unknown24;
+	flipped_input.minimum_approach = input->minimum_approach;
+	flipped_input.path_length = input->path_length;
 	flipped_input.path = _mm_xor_ps(input->path, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_flip_cast_collector flipped(input->path, collector);
 	if (start_collector)
@@ -228,8 +228,8 @@ void c_havok_symmetric_wrapper_agent::linear_cast(s_havok_child_query_body const
 	s_havok_linear_cast_query const *cast_input = (s_havok_linear_cast_query const *)input;
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = cast_input->collision;
-	flipped_input.unknown20 = cast_input->unknown20;
-	flipped_input.unknown24 = cast_input->unknown24;
+	flipped_input.minimum_approach = cast_input->minimum_approach;
+	flipped_input.path_length = cast_input->path_length;
 	flipped_input.path = _mm_xor_ps(cast_input->path, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_flip_cast_collector flipped(cast_input->path, (c_havok_collision_point_collector *)collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
@@ -258,14 +258,14 @@ c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(s_havok_
 void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_wrapped_child_agent_create_swapped;
-	handlers.handler[1] = (handler_2e5d50)havok_wrapped_child_query_penetrations_swapped;
-	handlers.handler[2] = (handler_2e5d50)havok_wrapped_child_query_closest_points_swapped;
-	handlers.handler[3] = (handler_2e5d50)havok_wrapped_child_query_linear_cast_swapped;
+	handlers.handler[0] = (s_havok_agent_callback)havok_wrapped_child_agent_create_swapped;
+	handlers.handler[1] = (s_havok_agent_callback)havok_wrapped_child_query_penetrations_swapped;
+	handlers.handler[2] = (s_havok_agent_callback)havok_wrapped_child_query_closest_points_swapped;
+	handlers.handler[3] = (s_havok_agent_callback)havok_wrapped_child_query_linear_cast_swapped;
 	table->havok_agent_table_register_pair(&handlers, -1, 0x14);
-	handlers.handler[0] = (handler_2e5d50)havok_wrapped_child_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_wrapped_child_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_wrapped_child_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_wrapped_child_query_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_wrapped_child_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_wrapped_child_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_wrapped_child_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_wrapped_child_query_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 0x14, -1);
 }

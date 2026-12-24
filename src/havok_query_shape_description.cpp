@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an object placed by a transform set
 // from a description: the settings of its base, then the transform when it
 // moved by more than a small tolerance.
-#include "placed_shape_312800.h"
+#include "placed_query_shape.h"
 #include "havok_components.h"
 
 // Applies the filter and properties and updates the pose and overlaps if the transform differs beyond tolerance.
@@ -16,7 +16,7 @@ void c_havok_placed_query_shape::havok_query_shape_apply_description(s_havok_pla
 	}
 }
 
-#include "listened_object_315950.h"
+#include "observed_query_volume.h"
 
 class c_havok_transform_volume_base : public c_havok_observed_query_volume
 {

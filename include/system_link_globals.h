@@ -10,7 +10,7 @@ struct s_network_link_globals
 	void *link;
 	void *gateway;
 	s_system_link_globals system_link;
-	long unknown1c;
-	void *unknown20;
+	long search_slot_count;
+	void *search_results;
 };
 extern s_network_link_globals g_network_link_globals;

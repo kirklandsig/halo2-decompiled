@@ -99,7 +99,7 @@ void transport_reset(void)
 // @retail 0x8d770
 void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown, transport_transition_function reset, void *context)
 {
-	g_transport_globals.field_8_6[g_transport_globals.transition_function_count] = startup;
+	g_transport_globals.initialization_callbacks[g_transport_globals.transition_function_count] = startup;
 	g_transport_globals.shutdown_functions[g_transport_globals.transition_function_count] = shutdown;
 	g_transport_globals.reset_functions[g_transport_globals.transition_function_count] = reset;
 	g_transport_globals.contexts[g_transport_globals.transition_function_count] = context;
@@ -166,8 +166,8 @@ void transport_start_network_libraries(void)
 					}
 					for (long i = 0; i < g_transport_globals.transition_function_count; i++)
 					{
-						if (g_transport_globals.field_8_6[i])
-							g_transport_globals.field_8_6[i](g_transport_globals.contexts[i]);
+						if (g_transport_globals.initialization_callbacks[i])
+							g_transport_globals.initialization_callbacks[i](g_transport_globals.contexts[i]);
 					}
 				}
 				else

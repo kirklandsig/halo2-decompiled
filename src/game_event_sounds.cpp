@@ -12,8 +12,8 @@
 struct s_recent_entry
 {
 	long id;
-	dword unknown04;
-	byte flag08;
+	dword playback_index;
+	byte is_playing;
 	byte unknown09;
 	short value;
 };
@@ -38,9 +38,9 @@ struct s_hash_key
 	dword v1;
 	dword unknown08;
 	dword v3;
-	dword v4;
-	dword v5;
-	dword v6;
+	dword cause_team;
+	dword effect_player_index;
+	dword effect_team;
 };
 
 void __stdcall game_event_sound_on_stop(long a, long b, long c);
@@ -95,11 +95,11 @@ void game_event_sound_request(long sound_index, long delay, s_event *event, bool
 void game_event_sounds_initialize(void)
 {
 	memset(&g_game_event_sounds, 0, sizeof(g_game_event_sounds));
-	g_game_event_sounds.recent[0].flag08 = 0;
+	g_game_event_sounds.recent[0].is_playing = 0;
 	g_game_event_sounds.count = 1;
 	g_game_event_sounds.recent[0].id = NONE;
 
-	g_game_event_sounds.recent[0].value = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
+	g_game_event_sounds.recent[0].value = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
 
 	for (long i = 0; i < 4; i++)
 		g_game_event_sounds.hashes[i].time = -1000;
@@ -109,8 +109,8 @@ void game_event_sounds_initialize(void)
 // @retail 0x23f120
 void __stdcall game_event_sound_on_stop(long a, long b, long c)
 {
-	if (g_game_event_sounds.recent[0].unknown04 == b)
-		g_game_event_sounds.recent[0].flag08 = 0;
+	if (g_game_event_sounds.recent[0].playback_index == b)
+		g_game_event_sounds.recent[0].is_playing = 0;
 }
 
 // Appends a sound and its delay in ticks if the five-entry queue has room.
@@ -130,9 +130,9 @@ void game_event_sound_enqueue(long id, short recent_entry_value)
 s_hash_entry *game_event_sound_get_history(s_hash_key *key)
 {
 	s_game_time_globals *game_time = g_game_time_globals;
-	long threshold = real_to_long(game_time->field_2_3 * 0.9f);
+	long threshold = real_to_long(game_time->ticks_per_second * 0.9f);
 
-	dword hash = ((((key->v1 << 12) ^ key->v4) << 4) ^ ~(key->v6 << 8)) ^ ~key->v5 ^ key->v3 ^ key->v0;
+	dword hash = ((((key->v1 << 12) ^ key->cause_team) << 4) ^ ~(key->effect_team << 8)) ^ ~key->effect_player_index ^ key->v3 ^ key->v0;
 	long now = game_time->game_time;
 	long best = NONE;
 	long best_age = NONE;
@@ -184,14 +184,14 @@ void game_event_sound_queue_update(void)
 				{
 					handle = sound_play_queued_event(1.0f, id);
 				}
-				g_game_event_sounds.recent[0].unknown04 = handle;
+				g_game_event_sounds.recent[0].playback_index = handle;
 				if (handle != NONE)
 				{
-					g_game_event_sounds.recent[0].flag08 = true;
+					g_game_event_sounds.recent[0].is_playing = true;
 				}
 			}
 		}
-		else if (!g_game_event_sounds.recent[0].flag08)
+		else if (!g_game_event_sounds.recent[0].is_playing)
 		{
 			for (long i = 1; i < g_game_event_sounds.count; i++)
 			{

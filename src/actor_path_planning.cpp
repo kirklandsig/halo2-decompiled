@@ -16,7 +16,7 @@
 // @retail 0x1f8640
 byte actor_has_valid_route(long index)
 {
-	return OWNER_STATE(index)->unknown50c;
+	return OWNER_STATE(index)->has_valid_path;
 }
 
 // Checks whether the actor has a valid path and is still moving along it.
@@ -25,8 +25,8 @@ bool actor_is_following_path(long index)
 {
 	bool result = false;
 	s_slot_owner_entry *s = OWNER_STATE(index);
-	byte flag = s->unknown50c;
-	if (flag && s->unknown504 == 1)
+	byte flag = s->has_valid_path;
+	if (flag && s->path_status == 1)
 		result = true;
 	return result;
 }
@@ -36,13 +36,13 @@ bool actor_is_following_path(long index)
 void actor_reset_movement_goal(long index)
 {
 	s_slot_owner_entry *s = OWNER_STATE(index);
-	s->unknown50c = 0;
-	s->unknown5ac = NONE;
-	s->unknown5b0 = NONE;
-	s->unknown5b4 = 0;
-	s->unknown5b6 = 0;
-	s->unknown4ac = 0;
-	s->unknown504 = 0;
+	s->has_valid_path = 0;
+	s->blocking_object_index = NONE;
+	s->obstacle_action = NONE;
+	s->path_exclusion_mask = 0;
+	s->saved_link_count = 0;
+	s->movement_goal_type = 0;
+	s->path_status = 0;
 }
 
 /* inline: link-time code generation expands it at 0x1bf0f0's state test and keeps the
@@ -50,14 +50,14 @@ void actor_reset_movement_goal(long index)
 // @retail 0x1f86f0
 inline bool actor_has_arrived(long index)
 {
-	return OWNER_STATE(index)->unknown504 == 2;
+	return OWNER_STATE(index)->path_status == 2;
 }
 
 // Checks whether the last attempt to reach the movement goal failed.
 // @retail 0x1f8720
 bool actor_has_failed_to_arrive(long index)
 {
-	return OWNER_STATE(index)->unknown504 == 3;
+	return OWNER_STATE(index)->path_status == 3;
 }
 
 // Counts a failed route attempt, discards the path and marks the move as failed.
@@ -65,9 +65,9 @@ bool actor_has_failed_to_arrive(long index)
 void actor_record_path_failure(long index)
 {
 	s_slot_owner_entry *s = OWNER_STATE(index);
-	s->unknown508++;
-	s->unknown50c = 0;
-	s->unknown504 = 3;
+	s->path_failure_count++;
+	s->has_valid_path = 0;
+	s->path_status = 3;
 }
 
 /* a request the movement code passes to the actor's unit (unit_request_dispatch) */
@@ -83,7 +83,7 @@ struct s_moving_unit_request
 		} face;
 		struct
 		{
-			short unknown4;
+			short perch_pose;
 			byte unknown6[2];
 			point3f point;
 			vector3f vector;
@@ -101,11 +101,11 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	long type = 0;
 
-	actor->unknown50c = true;
-	actor->unknown504 = 2;
-	if (!actor->unknown227)
+	actor->has_valid_path = true;
+	actor->route_status = 2;
+	if (!actor->has_reached_firing_position)
 	{
-		short goal = actor->unknown4ac;
+		short goal = actor->goal_type;
 
 		if ((goal == 4 || goal == 6 || goal == 5) &&
 			squad_has_firing_position(actor_index, actor->unknown4b8_reference, false))
@@ -114,11 +114,11 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 
 			s_path_node_position *local_1 = (s_path_node_position *)firing_position_resolve_reference(actor->unknown4b8_reference);
 			if (path_point_world_distance(local_1, &actor->position) <= radius + 0.2)
-				actor->unknown227 = true;
+				actor->has_reached_firing_position = true;
 		}
-		else if (actor->unknown4e8)
+		else if (actor->is_cover_goal)
 		{
-			actor->unknown227 = true;
+			actor->has_reached_firing_position = true;
 		}
 	}
 
@@ -134,14 +134,14 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 		{
 			s_moving_unit_request request;
 
-			if (actor->unknown4ac == 6)
+			if (actor->goal_type == 6)
 			{
 				request.type = 0x2d;
-				request.turn.unknown4 = 0;
+				request.turn.perch_pose = 0;
 				if (!firing_position_get_perch_target(actor->unknown4b8_reference, &request.turn.point, &request.turn.vector))
 					goto local_0;
 			}
-			else if (actor->unknown4ac == 4)
+			else if (actor->goal_type == 4)
 			{
 				long character = character_general_settings_get(actor->tag_index);
 
@@ -153,7 +153,7 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 				request.type = 0x2f;
 				if (!firing_position_get_landing_target(actor->unknown4b8_reference, &request.face.point, &request.face.facing))
 					goto local_0;
-				request.face.facing = actor->unknown290;
+				request.face.facing = actor->forward;
 			}
 			else
 			{
@@ -162,13 +162,13 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 
 			if (unit_request_dispatch(actor->unit_index, (s_unit_request *)&request))
 			{
-				actor->unknown227 = true;
+				actor->has_reached_firing_position = true;
 				break;
 			}
 local_0:
 			{
-				actor->unknown50c = false;
-				actor->unknown504 = 3;
+				actor->has_valid_path = false;
+				actor->route_status = 3;
 			}
 			break;
 		}
@@ -185,7 +185,7 @@ real actor_get_remaining_path_length(long actor_index)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	real length = 0.0f;
 
-	if (actor->unknown50c && actor->unknown504 == 1)
+	if (actor->has_valid_path && actor->route_status == 1)
 	{
 		real total = 0.0f;
 		point3f previous = actor_moving_get(actor_index)->position;
@@ -234,7 +234,7 @@ static inline void path_source_set_point(s_path_source *source, s_path_point con
 {
 	source->has_point = true;
 	source->point = *point;
-	source->unknown24 = unknown24;
+	source->start_node_index = unknown24;
 }
 
 /* where the actor's paths start: its position, or its vehicle's */
@@ -246,23 +246,23 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 	long object_index = actor->unit_index;
 	real unknown4c;
 
-	if (actor->unknown266)
+	if (actor->is_driver)
 	{
 		s_path_radius_element *element;
 
-		element = (s_path_radius_element *)actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->unknown26c)->tag_index);
-		object_index = actor->unknown26c;
+		element = (s_path_radius_element *)actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->vehicle_index)->tag_index);
+		object_index = actor->vehicle_index;
 		if (element && element->radius > 0.0f)
 			radius = element->radius;
 	}
 
-	if (actor->unknown086 >= 3 && actor->unknown328 >= 3)
+	if (actor->alert_state >= 3 && actor->threat_level >= 3)
 		unknown4c = 1.0f;
 	else
 		unknown4c = 5.0f;
 
-	path_source_initialize(source, radius, actor->unknown3e4, object_index, unknown4c);
-	if (actor->unknown229)
+	path_source_initialize(source, radius, actor->can_cross_broken_surfaces, object_index, unknown4c);
+	if (actor->is_flying)
 	{
 		s_path_point point;
 
@@ -273,7 +273,7 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 	else
 	{
 		actor_update_path_location(actor_index);
-		path_source_set_point(source, &actor->location, actor->unknown28c);
+		path_source_set_point(source, &actor->location, actor->sector_index);
 	}
 }
 
@@ -407,7 +407,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 		s_firing_position_definition_view *target = firing_position_resolve_reference(((s_actor_path_plan_view *)actor)->frame.target.reference);
 		if (!target)
 			return false;
-		byte *movement = (byte *)character_movement_settings_get(actor->unknown054);
+		byte *movement = (byte *)character_movement_settings_get(actor->character_index);
 		if (!movement)
 			return false;
 		if (*movement & 0x10)
@@ -434,7 +434,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 			((s_actor_path_plan_view *)actor)->frame.destination.output_index = NONE;
 		}
 		else
-			((s_actor_path_plan_view *)actor)->frame.destination = state->unknown48;
+			((s_actor_path_plan_view *)actor)->frame.destination = state->location;
 		((s_actor_path_plan_view *)actor)->frame.destination_node = *(long *)((byte *)state + 0x44);
 		((s_actor_path_plan_view *)actor)->frame.destination_radius = ((s_actor_path_plan_view *)actor)->frame.radius;
 		break;
@@ -451,7 +451,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 bool __stdcall actor_plan_path(long actor_index, long unknown)
 {
 	bool result;
-	if (actor_get(actor_index)->unknown267)
+	if (actor_get(actor_index)->is_passenger)
 	{
 		result = false;
 		actor_reset_movement_goal(actor_index);
@@ -461,12 +461,12 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 		s_actor_view *actor = actor_get(actor_index);
 		if (*((byte *)actor + 0x480))
 			result = true;
-		else if (actor->unknown504 == 2 && actor_has_reached_destination(actor_index, actor_get_arrival_radius(actor_index) * 3.0f))
+		else if (actor->route_status == 2 && actor_has_reached_destination(actor_index, actor_get_arrival_radius(actor_index) * 3.0f))
 		{
 			actor_on_path_arrival(actor_index, false);
 			result = true;
 		}
-		else if (actor->unknown4ac == 0 || actor->unknown4ac == 1)
+		else if (actor->goal_type == 0 || actor->goal_type == 1)
 		{
 			actor_reset_movement_goal(actor_index);
 			result = true;
@@ -474,23 +474,23 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 		else
 		{
 			bool route_found;
-			short route_mode = actor->unknown229 != 0;
+			short route_mode = actor->is_flying != 0;
 			{
-				if (unit_action_get_pose_mode(actor->unknown018).value == 5)
+				if (unit_action_get_pose_mode(actor->unit_index).value == 5)
 				{
-					byte *properties = (byte *)character_general_settings_get(actor->unknown054);
-					byte *movement = (byte *)character_movement_settings_get(actor->unknown054);
+					byte *properties = (byte *)character_general_settings_get(actor->character_index);
+					byte *movement = (byte *)character_movement_settings_get(actor->character_index);
 					if (properties && !(*properties & 2) && movement && (*movement & 0x20))
 						route_mode = 1;
 				}
 			}
 			{
 				s_actor_view *reset = actor_get(actor_index);
-				reset->unknown50c = false;
-				reset->unknown5ac = NONE;
-				reset->unknown5b0 = NONE;
+				reset->has_valid_path = false;
+				reset->blocking_object_index = NONE;
+				reset->obstacle_action = NONE;
 			}
-			actor->unknown504 = 0;
+			actor->route_status = 0;
 			*((bool *)actor + 0x5d2) = false;
 			s_path_search_state *path = (s_path_search_state *)unknown;
 			bool direct = false;
@@ -532,10 +532,10 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 						if (((s_actor_path_plan_view *)actor)->frame.root_index != NONE)
 							root_index = ((s_actor_path_plan_view *)actor)->frame.root_index;
 						point3f position;
-						if (actor->unknown26c != NONE)
-						ai_object_get_position(actor->unknown26c, &position);
+						if (actor->vehicle_index != NONE)
+						ai_object_get_position(actor->vehicle_index, &position);
 					else
-						ai_object_get_position(actor->unknown018, &position);
+						ai_object_get_position(actor->unit_index, &position);
 						s_flight_reachability_cache *context = path ? (s_flight_reachability_cache *)((byte *)path + 0x140d4) : NULL;
 						route_found = path_build_flight_route((s_actor_flight_request *)&((s_actor_path_plan_view *)actor)->frame, actor_index, &position, &((s_actor_path_plan_view *)actor)->frame.destination,
 							reference, context, root_index, (s_flight_path_result *)((byte *)actor + 0x50c));
@@ -554,9 +554,9 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 							route_found = false;
 							actor_initialize_path_source(actor_index, &source);
 							if (((s_actor_path_plan_view *)actor)->frame.root_index != NONE)
-								source.unknown0c = ((s_actor_path_plan_view *)actor)->frame.root_index;
-							if (actor->unknown358 > 0 && !actor->unknown35e)
-								path_source_configure_influence(&source, &actor->unknown370, actor->unknown36c, actor->unknown360, 10.0f, true);
+								source.ignored_object_index = ((s_actor_path_plan_view *)actor)->frame.root_index;
+							if (actor->hazard_type > 0 && !actor->is_hazard_attached)
+								path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius, actor->hazard_object_index, 10.0f, true);
 							actor_build_path_settings(actor_index, &settings);
 							byte *buffer = ai_scratch_buffer_get();
 							s_path_search_state *state = (s_path_search_state *)buffer;
@@ -565,7 +565,7 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 							if (path_search_run(buffer))
 							{
 								route_found = path_finalize_actor_route(actor_index, state, (s_path_result_view *)((byte *)actor + 0x50c));
-								if (!route_found && actor->unknown5b2[0] && ((s_actor_path_plan_view *)actor)->frame.mode == 4)
+								if (!route_found && actor->is_goal_obstructed[0] && ((s_actor_path_plan_view *)actor)->frame.mode == 4)
 									actor_remember_firing_position(actor_index, ((s_actor_path_plan_view *)actor)->frame.target.reference, false);
 							}
 							else
@@ -577,13 +577,13 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 						route_found = false;
 						break;
 					}
-					actor->unknown506 = true;
+					actor->has_attempted_path_search = true;
 				}
 			}
 			if (route_found)
 			{
-				actor->unknown504 = 1;
-				actor->unknown5e8 = 0;
+				actor->route_status = 1;
+				actor->isolated_search_count = 0;
 			}
 			else
 				actor_record_path_failure(actor_index);

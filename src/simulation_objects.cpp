@@ -16,10 +16,10 @@ void scenario_object_name_encode(long object_name, s_bitstream *stream);
 void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
 	scenario_object_name_encode(info->definition_index, stream);
-	stream_write_bit(stream, info->field0 != NONE);
-	if (info->field0 != NONE)
-		stream_write_checked(stream, info->field0, 13);
-	stream_write_checked(stream, (signed char)info->byte8 + 1, 7);
+	stream_write_bit(stream, info->placement_index != NONE);
+	if (info->placement_index != NONE)
+		stream_write_checked(stream, info->placement_index, 13);
+	stream_write_checked(stream, (signed char)info->map_item_index + 1, 7);
 	byte const *fields = (byte const *)info;
 	if (!fields[0xc] && !fields[0xd] && !fields[0xe])
     {
@@ -64,15 +64,15 @@ struct s_z_initial_state
 	vector3f up;
 	real scale;
 	byte unknown28[0x40 - 0x28];
-	real value40;
-	byte flag44;
+	real body_vitality;
+	byte can_recharge_body;
 	byte unknown45[3];
-	real value48;
-	byte flag4c;
+	real shield_vitality;
+	byte can_recharge_shield;
 	byte unknown4d[3];
-	byte value50;
+	byte region_count;
 	byte unknown51[0x61 - 0x51];
-	byte value61;
+	byte joint_count;
 };
 
 // Fills the state an object starts with, from its definition and its placement in the scenario.
@@ -87,27 +87,27 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initia
 		state->forward = *g_real_math_forward3d;
 		state->up = *g_real_math_up3d;
 		state->scale = 1.0f;
-		if (info->field0 != NONE)
+		if (info->placement_index != NONE)
 		{
 			s_z_initial_placement_type *type = (s_z_initial_placement_type *)g_object_type_definition_table[*(short *)definition];
 			if (type->placements_offset != NONE && type->palette_offset != NONE)
 			{
 				long placement_size = ((s_z_initial_placement_type *)g_object_type_definition_table[*(short *)definition])->placement_size;
 				s_z_initial_placement_block *block = (s_z_initial_placement_block *)((byte *)g_scenario + ((s_z_initial_placement_type *)g_object_type_definition_table[*(short *)definition])->placements_offset);
-				long clamped = info->field0 < 0 ? 0 : (block->count - 1 < info->field0 ? block->count - 1 : info->field0);
-				if (clamped == info->field0)
+				long clamped = info->placement_index < 0 ? 0 : (block->count - 1 < info->placement_index ? block->count - 1 : info->placement_index);
+				if (clamped == info->placement_index)
 				{
-					s_z_initial_placement *placement = (s_z_initial_placement *)(block->data + info->field0 * placement_size);
+					s_z_initial_placement *placement = (s_z_initial_placement *)(block->data + info->placement_index * placement_size);
 					state->position = placement->position;
 					angles_get_forward_and_up(&placement->rotation, &state->forward, &state->up);
 					state->scale = placement->scale > 0.0f ? placement->scale : 1.0f;
 				}
 			}
 		}
-		state->value50 = 1;
-		state->value61 = 0;
-		state->flag44 = true;
-		state->flag4c = true;
+		state->region_count = 1;
+		state->joint_count = 0;
+		state->can_recharge_body = true;
+		state->can_recharge_shield = true;
 		long model_index = *(long *)(definition + 0x38);
 		if (model_index != NONE)
 		{
@@ -116,13 +116,13 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initia
 			{
 				byte *settings = *(byte **)(model + 0x64);
 				if (*(real *)(settings + 0x28) > 0.0f)
-					state->value40 = 1.0f;
+					state->body_vitality = 1.0f;
 				if (*(real *)(settings + 0x8c) > 0.0f)
-					state->value48 = 1.0f;
-				state->value61 = settings[0xe0];
+					state->shield_vitality = 1.0f;
+				state->joint_count = settings[0xe0];
 			}
 			if (*(long *)(model + 0x70) > 0)
-				state->value50 = (byte)*(long *)(model + 0x70);
+				state->region_count = (byte)*(long *)(model + 0x70);
 		}
 		result = true;
 	}
@@ -179,7 +179,7 @@ long simulation_object_get_owned_entity(long index)
 	long result = NONE;
 	if (index != NONE)
 	{
-		long identifier = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->field_d4;
+		long identifier = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->network_entity_index;
 		if (identifier != NONE)
 		{
 			s_z_entity_flags_world *world = (s_z_entity_flags_world *)g_simulation_shared_game;
@@ -200,7 +200,7 @@ long simulation_object_get_received_entity(long index)
 	long result = NONE;
 	if (index != NONE)
 	{
-		long identifier = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->field_d4;
+		long identifier = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->network_entity_index;
 		if (identifier != NONE)
 		{
 			s_z_entity_flags_world *world = (s_z_entity_flags_world *)g_simulation_shared_game;
@@ -217,7 +217,7 @@ bool simulation_object_is_client_copy(long index)
 {
 	bool result = false;
 	if (g_current_game_options->mode == 4)
-		result = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->field_d4 != NONE;
+		result = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->network_entity_index != NONE;
 	return result;
 }
 
@@ -228,8 +228,8 @@ void simulation_entity_mark_changed(long index, dword mask);
 void simulation_object_mark_changed(long index, dword mask)
 {
 	s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
-	if (object->field_d4 != NONE)
-		simulation_entity_mark_changed(object->field_d4, mask);
+	if (object->network_entity_index != NONE)
+		simulation_entity_mark_changed(object->network_entity_index, mask);
 }
 
 
@@ -266,9 +266,9 @@ bool simulation_object_get_smoothing(long *block, long index)
 	if (((s_z_state_world *)g_simulation_shared_game)->state == 4 || ((s_z_state_world *)g_simulation_shared_game)->state == 5)
 	{
 		s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
-		if (object->field_d4 != NONE)
+		if (object->network_entity_index != NONE)
 		{
-			s_z_entity_record *entity = &((s_z_state_world *)g_simulation_shared_game)->database->entities[object->field_d4 & 0x3ff];
+			s_z_entity_record *entity = &((s_z_state_world *)g_simulation_shared_game)->database->entities[object->network_entity_index & 0x3ff];
 			if (entity->active)
 			{
 				long type = entity->type;
@@ -288,9 +288,9 @@ void simulation_object_set_smoothing(long index, long *block)
 	if (((s_z_state_world *)g_simulation_shared_game)->state == 4 || ((s_z_state_world *)g_simulation_shared_game)->state == 5)
 	{
 		s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
-		if (object->field_d4 != NONE)
+		if (object->network_entity_index != NONE)
 		{
-			s_z_entity_record *entity = &((s_z_state_world *)g_simulation_shared_game)->database->entities[object->field_d4 & 0x3ff];
+			s_z_entity_record *entity = &((s_z_state_world *)g_simulation_shared_game)->database->entities[object->network_entity_index & 0x3ff];
 			if (entity->active)
 			{
 				long type = entity->type;
@@ -323,12 +323,12 @@ PRIVATE inline void z_copy_state_clear(s_z_copy_state *state)
 void simulation_object_clear_smoothing(long index)
 {
 	s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
-	if (object->field_d8 & 1)
+	if (object->smoothing_flags & 1)
 	{
 		s_z_copy_state state;
 		z_copy_state_clear(&state);
 		simulation_object_get_smoothing((long *)&state, index);
-		object->field_d8 &= ~1;
+		object->smoothing_flags &= ~1;
 		state.flags = 0;
 		simulation_object_set_smoothing(index, (long *)&state);
 	}
@@ -342,7 +342,7 @@ void simulation_object_smooth_from_position(long index, vector3f const *position
 	z_copy_state_clear(&state);
 	if (simulation_object_get_smoothing((long *)&state, index))
 	{
-		byte *flags = &((s_object_header *)g_object_headers->data)[index & 0xffff].object->field_d8;
+		byte *flags = &((s_object_header *)g_object_headers->data)[index & 0xffff].object->smoothing_flags;
 		*flags |= 1;
 		state.flags |= 1;
 		state.position = *position;
@@ -358,7 +358,7 @@ void simulation_object_smooth_from_orientation(long index, vector3f const *up, v
 	z_copy_state_clear(&state);
 	if (simulation_object_get_smoothing((long *)&state, index))
 	{
-		byte *flags = &((s_object_header *)g_object_headers->data)[index & 0xffff].object->field_d8;
+		byte *flags = &((s_object_header *)g_object_headers->data)[index & 0xffff].object->smoothing_flags;
 		*flags |= 1;
 		state.flags |= 2;
 		state.up = *up;
@@ -373,7 +373,7 @@ bool simulation_object_get_smoothed_position(long index, vector3f *position)
 {
 	s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
 	bool result = false;
-	if (object->field14 == NONE && (object->field_d8 & 1))
+	if (object->parent_index == NONE && (object->smoothing_flags & 1))
 	{
 		s_z_copy_state state;
 		z_copy_state_clear(&state);
@@ -392,7 +392,7 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector
 {
 	s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
 	bool result = false;
-	if (object->field14 == NONE && (object->field_d8 & 1))
+	if (object->parent_index == NONE && (object->smoothing_flags & 1))
 	{
 		s_z_copy_state state;
 		z_copy_state_clear(&state);
@@ -587,10 +587,10 @@ bool biped_is_moving_freely(long index)
 {
  s_object_header *header = &((s_object_header *)g_object_headers->data)[index & 0xffff];
  bool result = false;
- if (!header->unknown03[0])
+ if (!header->type_and_cluster[0])
  {
   s_object_view *object = header->object;
-  if ((TEST_FIELD_BIT(object->flag2) && !biped_is_airborne(index)) || unit_is_playing_death_animation(index) ||
+  if ((TEST_FIELD_BIT(object->is_body_depleted) && !biped_is_airborne(index)) || unit_is_playing_death_animation(index) ||
    (bool)((*(dword *)((byte *)object + 0x134) >> 27) & 1))
    result = true;
  }
@@ -606,7 +606,7 @@ bool biped_is_moving_freely(long index)
 void vehicle_discount_correction(long index, point3f const *previous_position, vector3f const *velocity)
 {
  s_object_header *header = &((s_object_header *)g_object_headers->data)[index & 0xffff];
- if (header->unknown03[0] == 1)
+ if (header->type_and_cluster[0] == 1)
  {
   s_record_pool *objects = g_object_headers;
   byte *object = (byte *)header->object;
@@ -675,14 +675,14 @@ bool simulation_object_can_create_here(s_effect_object_placement *data)
 void simulation_object_release_entity(long index)
 {
  s_object_header *header = &((s_object_header *)g_object_headers->data)[index & 0xffff];
- long identifier = header->object->field_d4;
+ long identifier = header->object->network_entity_index;
  if (identifier != NONE)
  {
   simulation_entity_delete(identifier, index);
   s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
   object_dispatch_detach_simulation_entity(index);
-  object->field_d4 = NONE;
-  object->field_d8 = 0;
+  object->network_entity_index = NONE;
+  object->smoothing_flags = 0;
  }
 }
 
@@ -692,7 +692,7 @@ void __stdcall simulation_object_gather_entity_types(long index, bool flag, long
 {
  s_object_header *header = &((s_object_header *)g_object_headers->data)[index & 0xffff];
  s_object_view *object = header->object;
- if (!(header->flags & 0x10) && object->field_d4 == NONE)
+ if (!(header->flags & 0x10) && object->network_entity_index == NONE)
  {
   long type = simulation_entity_type_from_definition(object->definition_index, flag);
   if (type != NONE && *count < maximum)
@@ -733,7 +733,7 @@ void game_engine_globals_create_entity()
    {
     s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
     c_entry_table *table = (c_entry_table *)&world->database->table;
-    g_multiplayer_match_state->value24 = identifier;
+    g_multiplayer_match_state->globals_entity_index = identifier;
     table->capture_from_game(identifier);
    }
   }
@@ -766,7 +766,7 @@ bool simulation_object_fill_placement(void *data, s_entity_info *info, long *fla
 {
  bool result = false;
  byte *creation = (byte *)data;
- if (info->field0 == NONE)
+ if (info->placement_index == NONE)
  {
   object_placement_set_defaults(data, info->definition_index, NONE, 0);
   *(dword *)(creation + 0x18) |= 0x12;
@@ -1103,7 +1103,7 @@ void simulation_object_blend_orientation(long index, s_z_copy_state *state)
 void simulation_object_update_smoothing(long index)
 {
  s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
- if (object->field_d8 & 1)
+ if (object->smoothing_flags & 1)
  {
   if (*(long *)((byte *)object + 0x14) != NONE)
    simulation_object_clear_smoothing(index);
@@ -1128,7 +1128,7 @@ void simulation_object_update_smoothing(long index)
     simulation_object_set_smoothing(index, (long *)&state);
     if (state.flags) return;
    }
-   object->field_d8 &= ~1;
+   object->smoothing_flags &= ~1;
   }
  }
 }
@@ -1190,12 +1190,12 @@ void simulation_unit_begin_actor(long index)
 void simulation_object_delete_keep_entity(long index)
 {
  s_object_view *object = ((s_object_header *)g_object_headers->data)[index & 0xffff].object;
- long identifier = object->field_d4;
+ long identifier = object->network_entity_index;
  if (identifier != NONE)
  {
   object_dispatch_detach_simulation_entity(index);
-  object->field_d4 = NONE;
-  object->field_d8 = 0;
+  object->network_entity_index = NONE;
+  object->smoothing_flags = 0;
   long state = ((s_z_state_world *)g_simulation_shared_game)->state;
   s_z_state_world *world = (s_z_state_world *)g_simulation_shared_game;
   if (state == 4 || state == 5)
@@ -1232,10 +1232,10 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
         definition_index = creation_definition_lookup(globals, index);
     info->definition_index = definition_index;
     if (bitstream_read_flag(stream))
-        info->field0 = bitstream_read_number(stream, 13);
+        info->placement_index = bitstream_read_number(stream, 13);
     else
-        info->field0 = NONE;
-    info->byte8 = (byte)(bitstream_read_number(stream, 7) - 1);
+        info->placement_index = NONE;
+    info->map_item_index = (byte)(bitstream_read_number(stream, 7) - 1);
     if (bitstream_read_flag(stream))
     {
         ((byte *)info)[0xc] = (byte)bitstream_read_number(stream, 6);
@@ -1249,8 +1249,8 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
         ((byte *)info)[0xe] = 0;
     }
     bool valid = stream->bit_position <= stream->size_in_bytes * 8 && info->definition_index != NONE;
-    if (info->byte8 != 0xff)
-        valid = valid && (char)info->byte8 >= 0 && (char)info->byte8 < *(long *)(globals + 0x120);
+    if (info->map_item_index != 0xff)
+        valid = valid && (char)info->map_item_index >= 0 && (char)info->map_item_index < *(long *)(globals + 0x120);
     return valid;
 }
 

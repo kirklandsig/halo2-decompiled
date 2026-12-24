@@ -28,16 +28,16 @@ struct s_stream_message
 {
 	byte flags;
 	byte size;
-	word unknown02;
+	word bit_count;
 	void *data;
-	long unknown08;
+	long packet_sequence;
 };
 
 struct s_stream_fragment
 {
 	byte flags;
 	byte size;
-	word unknown02;
+	word bit_count;
 	void *data;
 };
 
@@ -45,7 +45,7 @@ struct s_reliable_message
 {
 	long time;
 	long size;
-	long unknown08;
+	long elapsed_time;
 	word distance;
 	word flags;
 };
@@ -74,9 +74,9 @@ public:
 	virtual bool v4(long identifier, s_bitstream *stream, long unused, long reserved_bits);
 
 	bool m_active;
-	bool m_unknown05;
+	bool has_error;
 	long m_owner;
-	void *m_unknown0c;
+	void *codec_table;
 	s_sequence_window m_message_window;
 	s_stream_message m_messages[512];
 	s_sequence_window m_fragment_window;
@@ -104,7 +104,7 @@ public:
 	long apply_acknowledgements(long sequence, long bit_count, dword const *bits, bool complete);
 
 	bool m_active;
-	bool m_unknown05;
+	bool has_error;
 	long m_owner;
 	s_sequence_window m_acknowledgement_window;
 	s_sequence_window m_message_window;
@@ -113,10 +113,10 @@ public:
 	word m_acknowledgements[0x80];
 	s_reliable_message m_messages[0x80];
 	long m_last_sequence;
-	long m_unknown950;
-	long m_unknown954;
-	bool m_unknown958;
-	bool m_unknown959;
+	long last_ack_sent;
+	long peer_window_base;
+	bool is_peer_window_empty;
+	bool is_send_window_clear;
 	long m_unknown95c;
 	long m_unknown960;
 	long m_unknown964;

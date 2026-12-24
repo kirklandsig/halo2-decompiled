@@ -5,18 +5,18 @@
 
 struct s_actor_firing_position_state
 {
-    short field_0;
+    short position_change_ticks;
     short field_2;
-    short field_4;
-    bool field_6;
-    bool field_7;
-    bool field_8;
-    bool field_9;
-    bool field_a;
-    bool field_b;
-    s_path_node_position field_c;
-    vector3f field_1c;
-    signed char field_28;
+    short movement_delay_ticks;
+    bool has_failed_search;
+    bool needs_new_position;
+    bool is_inside_minimum_range;
+    bool is_fire_line_blocked;
+    bool has_cover_goal;
+    bool was_pose_requested;
+    s_path_node_position point;
+    vector3f cover_facing;
+    signed char cover_pose_type;
 };
 
 bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg_1);

@@ -26,8 +26,8 @@ bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination,
     if (pool)
     {
         loop_allocator_initialize(pool, 0xffb0, "zlib pool", NULL);
-        pool->field3c = true;
-        pool->field3d = true;
+        pool->disables_compaction = true;
+        pool->reuses_gaps = true;
         s_loop_allocator *allocator = pool;
         *decompressed_size = zlib_block_get_unpacked_size(buffer, size);
         if (zlib_unpack_buffer(destination, decompressed_size, buffer + 4, size, loop_allocator_zalloc, loop_allocator_zfree, &allocator) == 0)

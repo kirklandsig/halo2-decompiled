@@ -2,7 +2,7 @@
 // Havok (third-party physics library): passing queries on to a collector
 // with the child's transform composed into the description's transform.
 #include "havok_shape_extents.h"
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 #include <stddef.h>
 
 typedef char assert_2ecc80_widths[(sizeof(void *) == 4 && sizeof(long) == 4) ? 1 : -1];
@@ -23,15 +23,15 @@ struct s_havok_placement_vector
 
 struct s_havok_transform_side_placement
 {
-	s_havok_placement_vector field_0;
-	s_havok_placement_vector field_10;
+	s_havok_placement_vector previous_center;
+	s_havok_placement_vector current_center;
 	s_extent_transform transform;
 };
 
 struct s_havok_transform_query_side
 {
 	s_havok_transform_shape const *shape;
-	long field_4;
+	long shape_key;
 	s_havok_transform_side_placement const *placement;
 	s_havok_transform_query_side const *parent;
 
@@ -41,7 +41,7 @@ struct s_havok_transform_query_side
 		parent = parent_;
 		placement = placement_;
 		s_havok_transform_shape const *inner = (s_havok_transform_shape const *)outer->child;
-		field_4 = parent->field_4;
+		shape_key = parent->shape_key;
 		shape = inner;
 	}
 };
@@ -81,8 +81,8 @@ void c_havok_transform_agent_view::havok_transform_agent_collect_contacts(s_havo
 {
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	// Retail reloads the placement pointer for composition after the bounds copy.
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = collector;
@@ -96,8 +96,8 @@ void c_havok_transform_agent_view::havok_transform_agent_linear_cast(s_havok_tra
 {
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	// Retail reloads the placement pointer for composition after the bounds copy.
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = collector;
@@ -135,8 +135,8 @@ void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side cons
 {
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	// Retail reads the placement pointer again for composition after copying
 	// the two vectors; keep this read separate from those bounds reads.
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
@@ -153,8 +153,8 @@ void c_havok_transform_distance_view::havok_transform_agent_closest_points(void 
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	// Retail reloads the placement pointer for composition after the bounds copy.
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = collector;
@@ -184,8 +184,8 @@ void __cdecl havok_transform_query_closest_points(void const *a, void const *b, 
 	s_havok_transform_closest_table **dispatcher = (s_havok_transform_closest_table **)input;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	// Retail reloads the placement pointer for composition after the bounds copy.
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	s_havok_transform_query_side child(description, &placement, shape);
@@ -201,8 +201,8 @@ void c_havok_transform_overlap_view::havok_transform_agent_penetrations(void con
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	// Retail reloads the placement pointer for composition after the bounds copy.
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = collector;
@@ -232,8 +232,8 @@ void __cdecl havok_transform_query_penetrations(void const *a, void const *b, vo
 	s_havok_transform_penetration_table **dispatcher = (s_havok_transform_penetration_table **)input;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	// Retail reloads the placement pointer for composition after the bounds copy.
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	s_havok_transform_query_side child(description, &placement, shape);
@@ -249,8 +249,8 @@ void c_havok_transform_filter_view::havok_transform_agent_update_filter(void con
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	// Retail reloads the placement pointer for composition after the bounds copy.
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = collector;

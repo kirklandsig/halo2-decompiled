@@ -17,5 +17,5 @@ struct c_havok_tree_child_bounds
 // @retail 0x2df5d0
 void c_shape_library_base_a::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const
 {
-    (*(c_havok_tree_child_bounds * const *)(field_8 + 4))->get_bounds(transform, tolerance, bounds);
+    (*(c_havok_tree_child_bounds * const *)(user_data + 4))->get_bounds(transform, tolerance, bounds);
 }

@@ -12,14 +12,14 @@ struct s_render_object_header
 struct s_object_detail_flags
 {
     dword : 19;
-    dword flag19 : 1;
+    dword uses_fixed_detail : 1;
     dword : 12;
 };
 
 struct s_object_distance_flags
 {
     word : 2;
-    word flag2 : 1;
+    word is_body_depleted : 1;
     word : 13;
 };
 
@@ -80,13 +80,13 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                 *level = *cached ? 4 : -1;
                 if (!*cached)
                 {
-                    bool fixed_level = TEST_FIELD_BIT(((s_object_detail_flags const *)(object + 4))->flag19);
+                    bool fixed_level = TEST_FIELD_BIT(((s_object_detail_flags const *)(object + 4))->uses_fixed_detail);
                     byte *object_definition = g_tag_instances[*(long *)object & 0xffff].bytes;
                     byte *level_definition = g_tag_instances[*(long *)(object_definition + 0x38) & 0xffff].bytes;
-                    if (g_render_view_storage.field_279) distance *= 0.3f;
+                    if (g_render_view_storage.uses_detail_override) distance *= 0.3f;
                     if (!fixed_level)
                     {
-                        if (TEST_FIELD_BIT(((s_object_distance_flags const *)(object + 0x10a))->flag2)) distance *= 1.7f;
+                        if (TEST_FIELD_BIT(((s_object_distance_flags const *)(object + 0x10a))->is_body_depleted)) distance *= 1.7f;
                         real fraction;
                         *level = (signed char)object_choose_detail_level(object_index, distance, (real const *)(level_definition + 0x28), &fraction);
                         long maximum = (*(dword *)(output + 0x16c) & 0x40) ? 4 : g_render_object_detail_level_limit;

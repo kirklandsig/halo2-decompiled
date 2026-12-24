@@ -54,7 +54,7 @@ struct s_player_slot_sign_in_view
 struct s_player_slot_view_04
 {
 	byte unknown00[4];
-	long value04;
+	long session_user_index;
 	byte unknown08[0xc70 - 8];
 };
 

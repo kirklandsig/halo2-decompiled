@@ -80,7 +80,7 @@ struct s_cache_record;
 struct s_cache_record_state
 {
     long count;
-    dword unknown04;
+    dword first_draw_index;
     s_cache_record *records;
     void *buffer;
     byte unknown10;
@@ -189,8 +189,8 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
                 n < g_first_person_light_cache.records.blocks[cache_index + 1].count; ++n, ++entry)
             {
                 long index = first + n;
-                if (entry->unknown00 & selection & 0x1fffff &&
-                    entry->unknown00 & 1 && entry->unknown10[0xa] > 0 && (entry->flags & 0x1f0) == 0x1f0)
+                if (entry->render_flags & selection & 0x1fffff &&
+                    entry->render_flags & 1 && entry->draw_context[0xa] > 0 && (entry->flags & 0x1f0) == 0x1f0)
                 {
                     byte weight = g_visible_geometry_globals.weights[index];
                     long shape = entry->flags & 0xf;
@@ -198,14 +198,14 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
                     long material = NONE;
                     if (material_index != 0xff)
                         material = g_visible_geometry_globals.materials[material_index];
-                    byte *geometry = (byte *)visible_geometry_get_section_data((short)index, (bool)((entry->unknown00 >> 12) & 1), false);
+                    byte *geometry = (byte *)visible_geometry_get_section_data((short)index, (bool)((entry->render_flags >> 12) & 1), false);
                     if (geometry)
                     {
                         for (long part = 0; part < *(long *)geometry; ++part)
                         {
                             s_render_part_context context;
                             if (visible_part_get_sort_info((short)index, (byte *)&context, (short)part, (short)shape) &&
-                                visible_geometry_part_is_visible(*(dword const **)(entry->unknown10 + 4), (short)index, part))
+                                visible_geometry_part_is_visible(*(dword const **)(entry->draw_context + 4), (short)index, part))
                             {
                                 long chosen = context.material;
                                 if (material != NONE)
@@ -243,7 +243,7 @@ bool first_person_geometry_draw_lights(long mode)
         /* the frame first, the shape second, the light index last (retail: eax, ecx, then edx) */
         light_begin_rendering(light_index, (s_view_source *)(light + 0x84), (s_view_camera *)&shape,
             (s_view_flags *)definition, 1024.0f, false, 1.0f);
-        g_render_view_storage.field_278 = true;
+        g_render_view_storage.is_rendering_light = true;
         dword flags = (short)shape.kind == 0 ? 1 : 0;
         bit_vector_set(&flags, 1, g_reset_storage.directions.second.i > 0.0f || g_reset_storage.directions.second.j > 0.0f || g_reset_storage.directions.second.k > 0.0f);
         g_render_view_storage.flags = flags & ~0x3cUL;
@@ -257,7 +257,7 @@ bool first_person_geometry_draw_lights(long mode)
         D3DDevice_SetScissors(0, FALSE, 0);
         D3DDevice_SetDepthClipPlanes(g_render_near_depth, g_render_far_depth, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
         surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-        g_render_view_storage.field_278 = false; g_render_view_storage.flags = 0;
+        g_render_view_storage.is_rendering_light = false; g_render_view_storage.flags = 0;
     }
     return true;
 }
@@ -266,9 +266,9 @@ bool first_person_geometry_draw_lights(long mode)
 // @retail 0x3fdf0
 bool first_person_geometry_draw(long mode, bool single_pass)
 {
-    g_transparent_queue.unknown04 = g_transparent_queue.count;
+    g_transparent_queue.first_draw_index = g_transparent_queue.count;
     dword selection = !mode ? ~0UL : mode == 2 ? 0x10 : 0x20;
-    g_render_source_storage.groups[0].unknown10 = g_render_source_storage.groups[0].flags;
+    g_render_source_storage.groups[0].saved_flags = g_render_source_storage.groups[0].flags;
     g_render_source_storage.groups[0].flags = 0;
     g_render_source_storage.groups[0].first = g_render_source_storage.groups[0].count;
     particle_systems_queue_for_view(true);
@@ -278,21 +278,21 @@ bool first_person_geometry_draw(long mode, bool single_pass)
         if (index_bits == NONE) continue;
         long index = (short)index_bits;
         s_visible_geometry_entry const *entry = &g_visible_geometry_entries[index];
-        if (!((entry->unknown00 & selection) & 0x1fffff) || !(entry->unknown00 & 1) ||
-            entry->unknown10[0xa] <= 0 || (entry->flags & 0x1f0) != 0x1f0) continue;
+        if (!((entry->render_flags & selection) & 0x1fffff) || !(entry->render_flags & 1) ||
+            entry->draw_context[0xa] <= 0 || (entry->flags & 0x1f0) != 0x1f0) continue;
         byte weight = g_visible_geometry_globals.weights[index];
         long transform_index = entry->flags & 0xf;
         byte material_index = g_visible_geometry_globals.material_indices[index];
         long material = NONE;
         if (material_index != 0xff)
             material = g_visible_geometry_globals.materials[material_index];
-        byte *geometry = (byte *)visible_geometry_get_section_data((short)index_bits, (bool)((entry->unknown00 >> 12) & 1), false);
+        byte *geometry = (byte *)visible_geometry_get_section_data((short)index_bits, (bool)((entry->render_flags >> 12) & 1), false);
         if (!geometry) continue;
         for (long part = 0; part < *(long *)geometry; ++part)
         {
             s_render_part_context context;
             if (visible_part_get_sort_info((short)index_bits, (byte *)&context, (short)part, (short)transform_index) &&
-                visible_geometry_part_is_visible(*(dword const **)(entry->unknown10 + 4), index, part))
+                visible_geometry_part_is_visible(*(dword const **)(entry->draw_context + 4), index, part))
             {
                 long chosen = context.material;
                 if (material != NONE) chosen = material;
@@ -311,7 +311,7 @@ bool first_person_geometry_draw(long mode, bool single_pass)
         draw_render_mode(7);
         if (render_mode_begin_pass(2)) { render_mode_draw_queue(); render_mode_end(); }
     }
-    g_render_source_storage.groups[0].flags = g_render_source_storage.groups[0].unknown10;
+    g_render_source_storage.groups[0].flags = g_render_source_storage.groups[0].saved_flags;
     g_render_source_storage.groups[0].first = 0;
     return true;
 }

@@ -27,8 +27,8 @@ struct s_first_person_user_head
 
 #define first_person_users ((s_first_person_user_head *)g_first_person_users)
 
-void first_person_weapon_set_active(long user_index, long field_x11c898, bool active);
-void __stdcall first_person_weapon_rebuild(long user_index, long field_x11c898);
+void first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
+void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
 /* inline: retail expands it in 0x152f80 (through player_set_local_user's NONE arm)
    and calls it out of line elsewhere */
@@ -39,18 +39,18 @@ inline void first_person_user_set_unit(long unit_index, long user_index, long ch
 
 	if (user->unit_index != unit_index)
 	{
-		long field_x11c898;
+		long equipped_slot_index;
 
-		for (field_x11c898 = 0; field_x11c898 < MAXIMUM_FIRST_PERSON_WEAPONS; field_x11c898++)
+		for (equipped_slot_index = 0; equipped_slot_index < MAXIMUM_FIRST_PERSON_WEAPONS; equipped_slot_index++)
 		{
-			first_person_weapon_set_active(user_index, field_x11c898, false);
+			first_person_weapon_set_active(user_index, equipped_slot_index, false);
 		}
 		SET_FLAG(user->flags, _first_person_user_active_bit, false);
 		user->unit_index = unit_index;
 		user->character_index = character_index;
-		for (field_x11c898 = 0; field_x11c898 < MAXIMUM_FIRST_PERSON_WEAPONS; field_x11c898++)
+		for (equipped_slot_index = 0; equipped_slot_index < MAXIMUM_FIRST_PERSON_WEAPONS; equipped_slot_index++)
 		{
-			first_person_weapon_rebuild(user_index, field_x11c898);
+			first_person_weapon_rebuild(user_index, equipped_slot_index);
 		}
 	}
 }

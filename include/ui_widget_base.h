@@ -28,7 +28,7 @@ void screen_parameters_initialize(s_message *message, word type, dword *id, shor
 struct s_event
 {
 	long type;
-	long unknown04;
+	long controller_index;
 	long param;
 	byte unknown0c[0x64];
 	long index;
@@ -107,7 +107,7 @@ public:
 	/* the list's slots 18 and 19 (get_item_data and get_item_count): retail's
 	   0x19b516 and 0x232d3f are defined on the lists that share them
 	   (user_interface_list_methods.cpp); placeholders here */
-	virtual void *v2() { return sub88; }
+	virtual void *v2() { return items; }
 	virtual long v3() { return 0x10; }
 	/* the postgame statistics lists' slots 20 to 22 (postgame_statistics.cpp) */
 	virtual void v4(s_event *event, long unused) {}
@@ -180,10 +180,10 @@ public:
 	word m76;
 	long m78;
 	byte unknown7c[3];
-	byte m7f;
+	byte owns_record_pool;
 	byte unknown80[4];
 	byte sub84[4];
-	byte sub88[0x818];
+	byte items[0x818];
 	byte m8a0;
 	byte unknown8a1[3];
 	long m8a4;

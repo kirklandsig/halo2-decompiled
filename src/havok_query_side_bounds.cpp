@@ -2,7 +2,7 @@
 // The bounds of one side of a pair query in the other side's frame, widened
 // by the query's tolerance, and, for a query along a path, stretched by that
 // path taken into the same frame.
-#include "side_bounds_2e9140.h"
+#include "havok_relative_bounds.h"
 
 // three axes and a position (0x2da4d0)
 struct c_query_transform

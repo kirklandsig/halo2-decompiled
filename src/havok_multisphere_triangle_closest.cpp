@@ -3,9 +3,9 @@
 // spheres with a triangle: the triangle's corners and the spheres' centres
 // taken into the world, and each sphere close enough to the triangle passed
 // to the collector as a contact. The query is marked in the timing stream.
-#include "triangle_terms_2f7b20.h"
-#include "timer_mark_2ebc80.h"
-#include "point_triangle_308d90.h"
+#include "havok_multisphere_triangle.h"
+#include "havok_timer_marks.h"
+#include "havok_triangle_distance.h"
 
 // three axes and a position (0x2da4d0)
 struct c_query_transform
@@ -98,7 +98,7 @@ public:
 // @retail 0x2f7f10
 void c_havok_multisphere_triangle_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtMultiSphereTriangle");
+	havok_timer_try_append("TtMultiSphereTriangle");
 	s_havok_multisphere_closest_body const *side_a = (s_havok_multisphere_closest_body const *)a;
 	s_havok_multisphere_closest_body const *side_b = (s_havok_multisphere_closest_body const *)b;
 	s_havok_multisphere_closest_shape const *spheres = (s_havok_multisphere_closest_shape const *)side_a->shape;
@@ -134,5 +134,5 @@ void c_havok_multisphere_triangle_agent::get_closest_points(void const *a, void 
 			sphere++;
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

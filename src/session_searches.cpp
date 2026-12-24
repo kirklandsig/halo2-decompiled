@@ -16,15 +16,15 @@ static inline void session_search_initialize(c_helper_a *search, s_session_owner
 	search->source = (s_helper_source *)owner;
 	search->ba = false;
 	search->lc = NONE;
-	search->l10 = 0;
-	search->l14 = NONE;
-	search->l18 = 0;
-	search->l1c = NONE;
-	search->l20 = 0;
-	search->l2c = type;
-	search->b30 = false;
-	search->b9 = false;
-	search->b8 = true;
+	search->last_create_time = 0;
+	search->update_task_index = NONE;
+	search->properties_sent_ticks = 0;
+	search->delete_task_index = NONE;
+	search->last_delete_time = 0;
+	search->security_key_index = type;
+	search->has_remote_listing = false;
+	search->is_online = false;
+	search->is_initialized = true;
 }
 
 static inline void session_search_dispose(c_helper_a *search)
@@ -34,12 +34,12 @@ static inline void session_search_dispose(c_helper_a *search)
 		online_task_close(search->lc);
 		search->lc = NONE;
 	}
-	if (search->l14 != NONE)
+	if (search->update_task_index != NONE)
 	{
-		online_task_close(search->l14);
-		search->l14 = NONE;
+		online_task_close(search->update_task_index);
+		search->update_task_index = NONE;
 	}
-	search->b8 = false;
+	search->is_initialized = false;
 }
 
 // @retail 0x72c80

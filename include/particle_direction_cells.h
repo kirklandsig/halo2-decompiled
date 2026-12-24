@@ -9,9 +9,9 @@ struct s_cell
 {
 	byte active;
 	byte unknown01[3];
-	real value4;
-	real value8;
-	real valuec;
+	real strength_fraction;
+	real yaw_variation;
+	real pitch_variation;
 	real interpolation;
 	vector3f direction;
 };

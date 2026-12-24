@@ -115,9 +115,9 @@ PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *ar
 
 struct s_render_model_marker_cursor
 {
-	long field_0;
-	s_render_model_marker_group *field_4;
-	long field_8;
+	long marker_offset;
+	s_render_model_marker_group *marker_group;
+	long marker_index;
 };
 
 #pragma optimize("g", off)
@@ -137,16 +137,16 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 
 	if (marker_group_index != NONE)
 	{
-		local_3.field_4 = &render_model_view_get(render_model_index)->marker_groups[marker_group_index];
+		local_3.marker_group = &render_model_view_get(render_model_index)->marker_groups[marker_group_index];
 
-		local_3.field_8 = 0;
-		if (local_3.field_4->marker_count > 0)
+		local_3.marker_index = 0;
+		if (local_3.marker_group->marker_count > 0)
 		{
 			local_2 = *local_1;
-			local_3.field_0 = 0;
+			local_3.marker_offset = 0;
 			while (true)
 			{
-				s_render_model_marker *marker = (s_render_model_marker *)((byte *)local_3.field_4->markers + local_3.field_0);
+				s_render_model_marker *marker = (s_render_model_marker *)((byte *)local_3.marker_group->markers + local_3.marker_offset);
 
 				if (marker_permutation_visible(region_permutations, marker))
 				{
@@ -168,7 +168,7 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 					out->node_index = (short)node_index;
 					render_model_build_marker_transform(&out->node_matrix, &marker->translation, &marker->rotation);
 					matrix4x3_concatenate(&field_50[out->node_index], &out->node_matrix, &out->matrix);
-					out->unknown6c = marker->scale;
+					out->scale = marker->scale;
 					if (mirrored)
 					{
 						out->matrix.left.i = 0.0f - out->matrix.left.i;
@@ -176,9 +176,9 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 						real_negate_in_place(&out->matrix.left.k);
 					}
 				}
-				local_3.field_8++;
-				local_3.field_0 += sizeof(s_render_model_marker);
-				if (local_3.field_8 >= local_3.field_4->marker_count)
+				local_3.marker_index++;
+				local_3.marker_offset += sizeof(s_render_model_marker);
+				if (local_3.marker_index >= local_3.marker_group->marker_count)
 					break;
 			}
 		}

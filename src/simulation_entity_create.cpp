@@ -11,7 +11,7 @@ struct s_world_entry
 {
 	byte flag0 : 1;
 	byte flag1 : 1;
-	byte flag2 : 1;
+	byte is_locally_owned : 1;
 	byte : 5;
 	byte unknown01[7];
 };
@@ -149,7 +149,7 @@ struct s_object_header
 		struct
 		{
 			byte flag0 : 1;
-			byte flag1 : 1;
+			byte is_awake : 1;
 			byte : 6;
 		};
 	};
@@ -172,7 +172,7 @@ void simulation_entity_mark_changed(long index, dword mask)
 		{
 			s_world_pool *pool = &world->data->pool;
 
-			if (pool->state->entries[*index_reference & 0x3ff].flag2)
+			if (pool->state->entries[*index_reference & 0x3ff].is_locally_owned)
 			{
 				s_world_slot *entry = &pool->slots[*index_reference & 0x3ff];
 				entry->flags = entry->flags | mask;
@@ -194,7 +194,7 @@ void object_wake_with_parents(long object_index)
 		while (object_index != NONE)
 		{
 			header = &headers[object_index & 0xffff];
-			header->flag1 = 1;
+			header->is_awake = 1;
 			headers = (s_object_header *)data->data;
 			object_index = headers[object_index & 0xffff].object->parent_index;
 		}

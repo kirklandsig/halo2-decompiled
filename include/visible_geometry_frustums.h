@@ -6,7 +6,7 @@
 
 struct s_render_object_header
 {
-	byte unknown00[8];
+	byte identity_and_flags[8];
 	long *object;
 };
 
@@ -71,7 +71,7 @@ PRIVATE __forceinline byte *visible_entry_geometry(long index)
 	else
 	{
 		byte *structure = (byte *)g_loaded_level_section;
-		if (!((byte)(entry->unknown00 >> 12) & 1))
+		if (!((byte)(entry->render_flags >> 12) & 1))
 		{
 			byte *section = *(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0;
 			data = *(byte **)(section + 0x50);

@@ -69,8 +69,8 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 						bounds.x1 = 1.0f;
 						bounds.y0 = 0.0f;
 						bounds.y1 = 1.0f;
-						pivot.x = (real)bitmap->field_10 / bitmap->width;
-						pivot.y = (real)bitmap->field_12 / bitmap->height;
+						pivot.x = (real)bitmap->pivot_x / bitmap->width;
+						pivot.y = (real)bitmap->pivot_y / bitmap->height;
 					}
 				}
 				else if (sequence_index == 0 && group->sequence_count == 0 && group->bitmap_count > 0)
@@ -81,8 +81,8 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 					bounds.x1 = 1.0f;
 					bounds.y0 = 0.0f;
 					bounds.y1 = 1.0f;
-					pivot.x = (real)bitmap->field_10 / bitmap->width;
-					pivot.y = (real)bitmap->field_12 / bitmap->height;
+					pivot.x = (real)bitmap->pivot_x / bitmap->width;
+					pivot.y = (real)bitmap->pivot_y / bitmap->height;
 				}
 				else
 					continue;
@@ -122,12 +122,12 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 					points[vertex].x += width * dx;
 					points[vertex].y += height * dy;
 				}
-				g_interface_draw_inputs.field_0 = *(color3f const *)&list->items[index].a;
-				g_interface_draw_inputs.field_c = *(point3f const *)&list->items[index].b;
+				g_interface_draw_inputs.marker_color = *(color3f const *)&list->items[index].a;
+				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->items[index].b;
 				g_interface_draw_inputs.value18 = 0.0f;
-				g_interface_draw_inputs.value1c = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->r3c * alpha;
-				g_interface_draw_inputs.value20 = list->items[index].r;
-				g_interface_draw_inputs.value3c = 1.0f;
+				g_interface_draw_inputs.marker_opacity = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha * alpha;
+				g_interface_draw_inputs.icon_timer_fraction = list->items[index].r;
+				g_interface_draw_inputs.widget_blue = 1.0f;
 				new_hud_set_colored_player(list->items[index].index);
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					kind->bitmap_index, bitmap_index, kind->shader_index);

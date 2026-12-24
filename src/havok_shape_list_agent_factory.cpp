@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): makes a new list of child objects for
 // a shape holding children (0x2edd00).
-#include "child_list_2edd00.h"
+#include "havok_shape_list_agent.h"
 
 // Creates the agent for a shape list against another shape.
 // @retail 0x2ee010

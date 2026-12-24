@@ -20,7 +20,7 @@ struct s_obj
 {
 	byte unknown00[0x30];
 	point3f position;
-	long unknown3c;
+	long bounds_radius;
 };
 
 struct s_obj_element

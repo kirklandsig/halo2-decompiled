@@ -74,11 +74,11 @@ public:
 	// (the table takes 16 bytes in a class holding vectors)
 	char unknown10[0x20 - 0x10];
 	// the centre of mass, in the body's own space
-	s_havok_quaternion_rotated_vector field_20;
+	s_havok_quaternion_rotated_vector local_center_of_mass;
 	s_havok_quaternion rotation;
 	char unknown40[0x70 - 0x40];
 	// the centre of mass, in the world
-	__m128 field_70;
+	__m128 world_center_of_mass;
 };
 
 // the angle whose cosine is given, clamped to 0 or pi outside -1 to 1
@@ -105,11 +105,11 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	c_havok_motion_velocity_control *motion = (c_havok_motion_velocity_control *)body->m_motion;
 	{
 		s_havok_quaternion_rotated_vector center;
-		center.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)rotation, motion->field_20);
+		center.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)rotation, motion->local_center_of_mass);
 		// the centre of mass in the world, then the offset from where the
 		// body was, scaled by the frequency
 		center.v = _mm_add_ps(center.v, position->m_quad);
-		linear = _mm_sub_ps(center.v, motion->field_70);
+		linear = _mm_sub_ps(center.v, motion->world_center_of_mass);
 		linear = _mm_mul_ps(havok_vector_from_one_number(frequency), linear);
 	}
 	if (!body->body_is_simulating().m_bool && body->m_simulation_island)

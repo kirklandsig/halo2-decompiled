@@ -21,11 +21,11 @@ void collision_bsp_add_edge(s_collision_bsp_geometry const *arg_1, long arg_0,
 
 struct s_collision_bsp_surface_view
 {
-	short field_00;
+	short plane_index;
 	short field_02;
-	byte field_04;
-	byte field_05;
-	short field_06;
+	byte flags;
+	byte breakable_index;
+	short material_index;
 };
 
 #pragma inline_depth(0)
@@ -39,7 +39,7 @@ void collision_bsp_build_face_prism(long arg_0, s_collision_bsp_geometry const *
 	point3f local_1[8];
 	short local_2 = collision_bsp_get_surface_vertices((s_bsp3d const *)arg_1, arg_0, local_1);
 	plane3f local_3;
-	bsp3d_get_plane((s_bsp3d const *)arg_1, local_0->field_00, &local_3);
+	bsp3d_get_plane((s_bsp3d const *)arg_1, local_0->plane_index, &local_3);
 	if (arg_2)
 	{
 		for (short local_4 = 0; local_4 < local_2; ++local_4)
@@ -74,18 +74,18 @@ void collision_bsp_build_face_prism(long arg_0, s_collision_bsp_geometry const *
 		local_3.d = arg_2->position.z * local_3.k + arg_2->position.y * local_3.j + arg_2->position.x * local_3.i + arg_2->scale * local_3.d;
 	}
 	collision_add_polygon_prism(arg_4, local_2, local_1, &local_3, arg_3, arg_5, arg_6, arg_0,
-		local_0->field_04, local_0->field_05, local_0->field_06, arg_7);
+		local_0->flags, local_0->breakable_index, local_0->material_index, arg_7);
 }
 #pragma inline_depth(255)
 
 struct s_collision_bsp_feature_hits
 {
-	long field_00;
-	long field_04[256];
-	long field_404;
-	long field_408[256];
-	long field_808;
-	long field_80c[256];
+	long surface_count;
+	long faces[256];
+	long edge_count;
+	long edge_indices[256];
+	long vertex_count;
+	long corners[256];
 };
 
 // Adds shapes for every vertex, edge and surface in the BSP sphere test results.
@@ -94,10 +94,10 @@ void collision_bsp_expand_sphere_hits(s_collision_bsp_feature_hits const *arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
 	long arg_5, long arg_6, s_collision_shape_buffer *arg_7)
 {
-	for (long local_0 = 0; local_0 < arg_0->field_808; ++local_0)
-		collision_bsp_build_vertex_capsule(arg_1, arg_0->field_80c[local_0], arg_2, arg_3, arg_4, arg_5, arg_6, (s_line_list *)arg_7);
-	for (long local_1 = 0; local_1 < arg_0->field_404; ++local_1)
-		collision_bsp_add_edge(arg_1, arg_0->field_408[local_1], arg_2, arg_3, arg_4, arg_5, arg_6, arg_7);
-	for (long local_2 = 0; local_2 < arg_0->field_00; ++local_2)
-		collision_bsp_build_face_prism(arg_0->field_04[local_2], arg_1, arg_2, arg_3, arg_4, arg_5, arg_6, arg_7);
+	for (long local_0 = 0; local_0 < arg_0->vertex_count; ++local_0)
+		collision_bsp_build_vertex_capsule(arg_1, arg_0->corners[local_0], arg_2, arg_3, arg_4, arg_5, arg_6, (s_line_list *)arg_7);
+	for (long local_1 = 0; local_1 < arg_0->edge_count; ++local_1)
+		collision_bsp_add_edge(arg_1, arg_0->edge_indices[local_1], arg_2, arg_3, arg_4, arg_5, arg_6, arg_7);
+	for (long local_2 = 0; local_2 < arg_0->surface_count; ++local_2)
+		collision_bsp_build_face_prism(arg_0->faces[local_2], arg_1, arg_2, arg_3, arg_4, arg_5, arg_6, arg_7);
 }

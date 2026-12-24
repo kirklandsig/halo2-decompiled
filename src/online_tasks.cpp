@@ -878,7 +878,7 @@ bool online_notification_receive(long controller, s_channel_message *result)
 			online_messages_enumerate(controller, entries, &count);
 			for (long i = 0; i < count; i++)
 			{
-				if (entries[i].unknown20 == result->id)
+				if (entries[i].message_id == result->id)
 				{
 					result->entry = entries[i];
 					break;
@@ -923,7 +923,7 @@ bool online_logon_task_update(s_online_operation_record *task, long task_index)
 		case 1:
 			if (!task->flag_bits.running)
 			{
-				g_bandwidth_estimate_observer->flag4e00 = true;
+				g_bandwidth_estimate_observer->bandwidth_control_enabled = true;
 				g_bandwidth_estimate_enabled = true;
 				bandwidth_estimate_recalculate();
 				transport_reset();

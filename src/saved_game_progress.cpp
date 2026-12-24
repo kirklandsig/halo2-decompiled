@@ -9,7 +9,7 @@ public:
 	__stdcall ~c_saved_game_request_group();
 	void saved_game_batch_add_request(void *entry);
 	long saved_game_batch_is_done(void);
-	long unknown00;
+	long start_time;
 	void *entries[8];
 };
 
@@ -192,7 +192,7 @@ long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long 
 	c_saved_game_request_group *const *slots_reference = &slots;
 	long result = 0;
 	bool done = (*slots_reference)->saved_game_batch_is_done() == 1;
-	dword elapsed = g_window_manager_time_ms - (*slots_reference)->unknown00;
+	dword elapsed = g_window_manager_time_ms - (*slots_reference)->start_time;
 	if (done && (byte)saved_game_progress_can_finish(elapsed))
 		result = 1;
 	*description = elapsed > 1000 ? 0x14000718 : 0x15000717;

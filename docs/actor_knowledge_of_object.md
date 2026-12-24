@@ -32,7 +32,7 @@ number them from 0, so their `arg_4` is `arg5`.
 4. **With a reference** (`arg6`, another prop_ref; the callers with source
    pass one for the same object): when the reference's state is newer, it
    copies that state and the view's direction, and measures the distance
-   again. **Without one:** only when the state's `unknown00` is older than
+   again. **Without one:** only when the state's `sample_ticks` is older than
    `game_time` (in effect once per tick, when `prop_ref_update_tracking` refreshes it;
    inferred), it samples the object and runs the perception update `prop_ref_update_tracking` with `force` set.
 5. With a tracking view, it restarts the view's countdown at 30 seconds' worth of ticks. Unless
@@ -67,11 +67,11 @@ So this function gives an actor knowledge of an object without perception:
 It uses the names of:
 
 - `include/props.h`:
-  - `s_prop_datum` (`tracking_index`, `unknown1a`, `object_index`, `state`,
-    `unknown27`, `unknown28`) and `s_prop_node`;
-  - `s_actor_object_observation` (`unknown00`, `position`);
-  - `s_prop_tracking_view` (`unknown3a`, `unknown8e`, `unknown94`, `unknowna2`,
-    `unknowna4`);
+  - `s_prop_datum` (`tracking_index`, `tracking_priority`, `object_index`, `state`,
+    `unknown27`, `distance`) and `s_prop_node`;
+  - `s_actor_object_observation` (`sample_ticks`, `position`);
+  - `s_prop_tracking_view` (`unknown3a`, `memory_remaining_ticks`, `search_direction`, `has_remembered_position`,
+    `remembered_position`);
   - `s_prop_tracking` (`state`, `view`);
   - `g_ai_prop_types_table` (`kind`, `unknown8`), `prop_ref_get` and `tracking_get`.
 - `include/props.h`, for the prop: `s_ai_prop` (`unknown23`, `unknown25`,
@@ -80,8 +80,8 @@ It uses the names of:
   `s_prop_view_fields` (`unknown3c`) and `s_actor_view` (`unknown004`,
   `unknown07c`, `unknown267`, `unknown268`, `prop_index`).
 - `include/ai_clumps.h`: `s_clump_node` (`state`).
-- `include/prop_tracking_samples.h`: `s_prop_motion_sample` and `s_actor_perception_origin` (`field_c`).
-- `include/globals.h`: `g_game_time_globals` (`s_game_time_globals`: `field_2_3`,
+- `include/prop_tracking_samples.h`: `s_prop_motion_sample` and `s_actor_perception_origin` (`position`).
+- `include/globals.h`: `g_game_time_globals` (`s_game_time_globals`: `ticks_per_second`,
   `game_time`), `g_real_math_zero_vector3d`, `g_prop_trackings` and `g_prop_references`
   (`g_prop_pool_storage`).
 - `include/data_array.h`: `s_record_pool` (`data`).
@@ -171,14 +171,14 @@ with the pushes, but its L-offset does not. For example, `arg4` is
 | L+0x0 | `s_actor_object_observation *` | The prop's state (`0x25d0bd`, `0x25d13a`). `esi` holds it too and is reloaded from here (`0x25d1c2`, `0x25d1ec`). The countdown's `fistp` reuses the slot (`0x25d218`) |
 | L+0x4 | bool | Set when this call noticed the prop (`0x25d13e`). It is cleared from `bl` (`0x25d03e`), and loaded as a dword and pushed for `actor_announce_heard_prop` (`0x25d3c8`, `0x25d3da`) |
 | L+0x8 | `s_prop_datum *` | The reference's datum, or NULL (`0x25d031`, `0x25d05c`). Reused as a float temporary (`0x25d20e`, `0x25d2b3`) |
-| L+0xc | 0x38 bytes | On the reference path, `actor_get_perception_origin`'s sample (`0x25d1d1`), whose `field_c` is L+0x18 (`0x25d1e0`). On the other path, `prop_sample_object_motion`'s result (`0x25d251`) |
+| L+0xc | 0x38 bytes | On the reference path, `actor_get_perception_origin`'s sample (`0x25d1d1`), whose `position` is L+0x18 (`0x25d1e0`). On the other path, `prop_sample_object_motion`'s result (`0x25d251`) |
 | L+0x44 | `s_actor_perception_origin` | The sample for `prop_ref_update_tracking` (`0x25d26c`, `0x25d28d`) |
 
 **Registers.**
 - `ebx`: first `bl` = 0 (`0x25d02b`), the early exit's result. From
   `0x25d0b8` on, the view (`s_prop_tracking_view *`) or NULL.
 - `edi`: the priority for `actor_notice_prop`. It is 2 (`0x25d039`), or the
-  reference's `unknown1a` in the low word (`0x25d055`). Later it is the
+  reference's `tracking_priority` in the low word (`0x25d055`). Later it is the
   `rep movsd` destination (`0x25d18b`), `prop_sample_object_motion`'s result
   (`0x25d251`) and the actor index (`0x25d261`).
 - `ebp`: the prop_ref's datum (`0x25d099`–`0x25d0a9`).
@@ -228,12 +228,12 @@ the same 0x3c bytes: `s_prop_node_view` (`include/slot_handler.h:322`) and
 | Offset | `s_prop_datum` | `s_prop_node_view` | Use here |
 | --- | --- | --- | --- |
 | `+0x14` | `tracking_index` | `view_index` | The tracking element, or NONE (`0x25d0b5`, `0x25d10e`) |
-| `+0x1a` | `unknown1a` | inside `unknown1a[6]` | Read from the reference only: the priority for `actor_notice_prop` (`0x25d055`) |
+| `+0x1a` | `tracking_priority` | inside `tracking_priority[6]` | Read from the reference only: the priority for `actor_notice_prop` (`0x25d055`) |
 | `+0x20` | `object_index` | `object_index` | `prop_sample_object_motion`'s object (`0x25d24d`) |
 | `+0x24` | `state` | `unknown24` | The branch (`0x25d0de`). `s_clump_node` also calls it `state` |
-| `+0x28` | `unknown28` | `unknown28` | The distance. It is written at `0x25d1e9`, and read for the radius at `0x25d230` and `0x25d29e` |
+| `+0x28` | `distance` | `distance` | The distance. It is written at `0x25d1e9`, and read for the radius at `0x25d230` and `0x25d29e` |
 
-**`unknown1a` is a priority** (inferred).
+**`tracking_priority` is a priority** (inferred).
 - The matched `actor_notice_prop` raises it to the largest of itself, the
   prop's word `+0xc` and its own third argument
   (`src/actor_props.cpp:1399`–`1401`).
@@ -242,8 +242,8 @@ the same 0x3c bytes: `s_prop_node_view` (`include/slot_handler.h:322`) and
 - `actor_refresh_sight_and_memory` sets it to 3 for the actor's current prop
   (`src/prop_tracking_and_hazards.cpp:426`).
 
-**`unknown28` is a distance.** `prop_ref_update_tracking` sets it to the distance from
-the sample's `field_c` to the state's position
+**`distance` is a distance.** `prop_ref_update_tracking` sets it to the distance from
+the sample's `position` to the state's position
 (`src/prop_tracking_and_hazards.cpp:301`, `:307`). This function does the same with
 `distance3d` (`0x25d1e4`).
 
@@ -258,7 +258,7 @@ update an actor runs over its prop_refs. It switches on `state` (`:444`;
 - **2** becomes 1 again through `actor_notice_prop` when `unknown27` is above 0,
   or 3 through `actor_remember_prop` (`:476`–`493`).
 - **3** becomes 4 when `unknown27` is above 0 (`0x263042`). Otherwise the
-  view's `unknown8e` counts down (`sub word ptr [edi + 0x8e], ax` at
+  view's `memory_remaining_ticks` counts down (`sub word ptr [edi + 0x8e], ax` at
   `0x263080`). Below 0 the prop is forgotten: `actor_forget_prop` sets the state
   to 0 (`0x26309f`; `src/actor_props.cpp:482`–`492`).
 - **4** becomes 3 through `actor_remember_prop` when `unknown27` is 0, or 1
@@ -284,7 +284,7 @@ The state is 0x6c bytes.
 
 | Offset | Name | Use here |
 | --- | --- | --- |
-| `+0` | `unknown00` | The game time of the last update: `prop_state_update_from_object` stores `game_time` there (`src/actor_props.cpp:1386`). It is compared with the reference's (`0x25d183`–`0x25d187`) and with the current time (`0x25d246`–`0x25d24b`) |
+| `+0` | `sample_ticks` | The game time of the last update: `prop_state_update_from_object` stores `game_time` there (`src/actor_props.cpp:1386`). It is compared with the reference's (`0x25d183`–`0x25d187`) and with the current time (`0x25d246`–`0x25d24b`) |
 | `+4` | `position` | The point for `actor_get_perception_origin` and `distance3d`, the radius test and the remembered point |
 | all | | Overwritten with the reference's state: `rep movsd` of 0x1b dwords (`0x25d18f`–`0x25d196`) |
 
@@ -302,10 +302,10 @@ function calls `prop_view_get_from_node` instead (`0x25d19e`).
 | Offset | `s_prop_tracking_view` | Use here |
 | --- | --- | --- |
 | `+0x3c` | inside `unknown3a[]`; `s_prop_view_fields` calls it `unknown3c` (`include/slot_handler.h:352`) | The score from `actor_score_target` (`0x25d3fb`) |
-| `+0x8e` | `unknown8e` (short) | The countdown: (short) round(`field_2_3` × 30.0) (`0x25d1f8`–`0x25d229`). That is 30 seconds in ticks, the shape of `ai_seconds_to_ticks(30.0f)` ("game ticks in the given number of seconds, rounded", `src/ai.cpp:896`); `game_time_seconds_to_ticks` does the same out of line (`src/game_time_conversion.cpp:9`) |
-| `+0x94` | `unknown94` (`vector3f`) | The direction of the last move: the reference view's (`0x25d1a7`–`0x25d1bf`), the move normalised (`0x25d33d`–`0x25d378`), or the vector at `g_real_math_zero_vector3d` (`0x25d37f`–`0x25d398`) |
-| `+0xa2` | `unknowna2` (bool) | Set when `unknowna4` holds a point (`0x25d3b4`) |
-| `+0xa4` | `unknowna4` (`point3f`) | The remembered point (`0x25d39b`–`0x25d3b1`) |
+| `+0x8e` | `memory_remaining_ticks` (short) | The countdown: (short) round(`ticks_per_second` × 30.0) (`0x25d1f8`–`0x25d229`). That is 30 seconds in ticks, the shape of `ai_seconds_to_ticks(30.0f)` ("game ticks in the given number of seconds, rounded", `src/ai.cpp:896`); `game_time_seconds_to_ticks` does the same out of line (`src/game_time_conversion.cpp:9`) |
+| `+0x94` | `search_direction` (`vector3f`) | The direction of the last move: the reference view's (`0x25d1a7`–`0x25d1bf`), the move normalised (`0x25d33d`–`0x25d378`), or the vector at `g_real_math_zero_vector3d` (`0x25d37f`–`0x25d398`) |
+| `+0xa2` | `has_remembered_position` (bool) | Set when `remembered_position` holds a point (`0x25d3b4`) |
+| `+0xa4` | `remembered_position` (`point3f`) | The remembered point (`0x25d39b`–`0x25d3b1`) |
 
 `actor_remember_prop` gives these fields their first values when it makes a prop
 remembered (`src/actor_props.cpp:937`–`966`).
@@ -316,16 +316,16 @@ remembered (`src/actor_props.cpp:937`–`966`).
 | --- | --- | --- |
 | `0x502418` | `g_prop_references`, defined as `g_prop_pool_storage.field_2418` (`include/globals.h:1288`); the "prop_ref" array (`include/props.h:6`) | The prop_refs (`0x25d044`, `0x25d090`) |
 | `0x502414` | `g_prop_trackings` (`s_record_pool *`, `include/globals.h:754`); the "tracking" array (`include/props.h:8`) | The tracking elements (`0x25d0c3`, `0x25d118`) |
-| `0x510c54` | `g_game_time_globals` (`s_game_time_globals *`, `include/globals.h:27`) | `field_2_3` (`+2`, a short) for the countdown (`0x25d1fe`); `game_time` (`+8`) against the state's `unknown00` (`0x25d248`) |
-| `0x4687a4` | `g_real_math_zero_vector3d` (`vector3f *`, `include/globals.h:423`, "a default vector") | It points to (0, 0, 0) at `0x440af4`, which is copied to `unknown94` (`0x25d37f`) |
+| `0x510c54` | `g_game_time_globals` (`s_game_time_globals *`, `include/globals.h:27`) | `ticks_per_second` (`+2`, a short) for the countdown (`0x25d1fe`); `game_time` (`+8`) against the state's `sample_ticks` (`0x25d248`) |
+| `0x4687a4` | `g_real_math_zero_vector3d` (`vector3f *`, `include/globals.h:423`, "a default vector") | It points to (0, 0, 0) at `0x440af4`, which is copied to `search_direction` (`0x25d37f`) |
 | `0x45dcfc` | none | 30.0, the countdown's seconds (`0x25d206`) |
 | `0x45dc00` | none | 10.0, where the radius starts to grow (`0x25d221`, `0x25d2a1`) |
 | `0x43ff08` | none | 1.5, the radius below 10 (`0x25d236`) |
 | `0x45dd90` | none | The double 0.5 (`0x25d2a7`) |
 | `0x45e1d8` | none | The double 1.5 (`0x25d2ad`) |
 
-So the radius is 1.5 when 10.0 > `unknown28` (`comiss` at `0x25d230`).
-Otherwise it is (`unknown28` − 10.0) × 0.5 + 1.5, computed on the x87 and
+So the radius is 1.5 when 10.0 > `distance` (`comiss` at `0x25d230`).
+Otherwise it is (`distance` − 10.0) × 0.5 + 1.5, computed on the x87 and
 stored as a float (`0x25d29e`–`0x25d2b7`).
 
 ## The function
@@ -348,7 +348,7 @@ stored as a float (`0x25d29e`–`0x25d2b7`).
 1. It reads `arg6` before the pushes (`0x25d023`). On both paths it sets
    `bl` = 0 (`0x25d02b`), L+8 = 0 (`0x25d031`), `edi` = 2 (`0x25d039`) and
    L+4 = 0 (`0x25d03e`).
-2. When `arg6` is not NONE, L+8 = its datum and `di` = its `unknown1a`
+2. When `arg6` is not NONE, L+8 = its datum and `di` = its `tracking_priority`
    (`0x25d044`–`0x25d05c`). Only the low word changes, so `edi`'s high word
    stays 0.
 
@@ -383,7 +383,7 @@ stored as a float (`0x25d29e`–`0x25d2b7`).
 8. It calls `actor_notice_prop(arg1, arg4, edi)`, with all three pushed
    (`0x25d106`–`0x25d109`; `ret 0xc`). The source (`matched`,
    `src/actor_props.cpp:1394`–`1423`):
-   - copies the prop's type (its word `+2`) to the datum, raises `unknown1a`
+   - copies the prop's type (its word `+2`) to the datum, raises `tracking_priority`
      to the priority, and sets the state to 1;
    - when the type's `unknown8` in `g_ai_prop_types_table` is 2 and there is no tracking,
      starts one with `prop_tracking_allocate`;
@@ -411,20 +411,20 @@ stored as a float (`0x25d29e`–`0x25d2b7`).
 12. **With a reference** (`arg6` not NONE, `0x25d168`):
     1. It takes the reference's state, `prop_state_get_from_ref(L+8)` (`ecx`,
        `0x25d17a`). It goes on only when that is not `esi` and its
-       `unknown00` is greater (`0x25d17f`–`0x25d187`).
+       `sample_ticks` is greater (`0x25d17f`–`0x25d187`).
     2. It copies the reference's state over the prop's
        (`0x25d189`–`0x25d196`).
     3. With a view (`test ebx, ebx` at `0x25d189`, `je` at `0x25d198`), it
        calls `prop_view_get_from_node(L+8)` (`ecx`, `0x25d19e`). When that returns a
-       view, it copies the view's `unknown94` (`0x25d1a7`–`0x25d1bf`).
+       view, it copies the view's `search_direction` (`0x25d1a7`–`0x25d1bf`).
     4. It calls `actor_get_perception_origin(arg1, &L+0xc, &position)`
        (`0x25d1c2`–`0x25d1d5`; `ret 4`). The actor index goes in `eax`, the
        sample in `ecx`, and the point is pushed.
-    5. When that is true, `unknown28` = `distance3d(&position, &L+0x18)`,
+    5. When that is true, `distance` = `distance3d(&position, &L+0x18)`,
        with `a` in `eax` and `b` in `ecx` (`0x25d1de`–`0x25d1e4`). The result
        is stored by `fstp` (`0x25d1e9`).
 13. **Without a reference** (`0x25d240`), it goes on only when the state's
-    `unknown00` is below `game_time` (`0x25d246`–`0x25d24b`):
+    `sample_ticks` is below `game_time` (`0x25d246`–`0x25d24b`):
     1. It calls `prop_sample_object_motion(object_index, &L+0xc)`, with the object
        pushed and the result in `edi` (`0x25d24d`–`0x25d255`; `ret 4`).
     2. It calls `actor_get_perception_origin(arg1, &L+0x44,
@@ -436,19 +436,19 @@ stored as a float (`0x25d29e`–`0x25d2b7`).
     In the source of `prop_ref_update_tracking`, `force` sets its `update` flag
     (`src/prop_tracking_and_hazards.cpp:267`–`270`). With that flag it refreshes the
     state from the object through `prop_state_update_from_object`, when it has a state to
-    refresh (`:286`–`294`). It then sets `unknown28`, and, with a view, the
+    refresh (`:286`–`294`). It then sets `distance`, and, with a view, the
     direction to the prop. It also stores the score in the view (`:365`).
     Both paths go on at `0x25d1f0`.
 14. **The view** (`0x25d1f0`–`0x25d3b4`). When there is none, it goes to
     `0x25d3bb`.
-    1. `unknown8e` = the countdown (`0x25d1f8`–`0x25d229`): `cvtsi2ss` of
-       `field_2_3`, `mulss` by 30.0, then `fld` and `fistp` through L+8 and
+    1. `memory_remaining_ticks` = the countdown (`0x25d1f8`–`0x25d229`): `cvtsi2ss` of
+       `ticks_per_second`, `mulss` by 30.0, then `fld` and `fistp` through L+8 and
        L+0.
     2. It puts the radius in `xmm3` (`0x25d221`–`0x25d2b7`; see
        [Globals and constants](#globals-and-constants)).
     3. When L+4 is set, it goes to `0x25d3bb` (`0x25d2bd`–`0x25d2c3`).
-    4. When `unknowna2` is set and the squared distance from the position to
-       `unknowna4` is at most the radius squared, it goes to `0x25d3bb`
+    4. When `has_remembered_position` is set and the squared distance from the position to
+       `remembered_position` is at most the radius squared, it goes to `0x25d3bb`
        (`0x25d2c9`–`0x25d321`). The sum is (k² + j²) + i²
        (`0x25d2fa`–`0x25d316`).
     5. It calls `prop_search_reset(arg4)` (`eax`, `0x25d327`–`0x25d32e`). The
@@ -456,11 +456,11 @@ stored as a float (`0x25d29e`–`0x25d2b7`).
        things. It clears what the view remembers of its last update
        (`prop_view_reset`, `:92`). It also clears the prop's `unknown32` to
        `unknown34`.
-    6. With `unknowna2` set, `unknown94` = the position − `unknowna4`
+    6. With `has_remembered_position` set, `search_direction` = the position − `remembered_position`
        (`0x25d33d`–`0x25d373`). `vector3f_normalize_get_length` normalises it (`eax` =
-       `&unknown94`, `0x25d378`), and its result is not read. Otherwise
-       `unknown94` = the vector at `g_real_math_zero_vector3d` (`0x25d37f`–`0x25d398`).
-    7. `unknowna4` = the position and `unknowna2` = 1
+       `&search_direction`, `0x25d378`), and its result is not read. Otherwise
+       `search_direction` = the vector at `g_real_math_zero_vector3d` (`0x25d37f`–`0x25d398`).
+    7. `remembered_position` = the position and `has_remembered_position` = 1
        (`0x25d39b`–`0x25d3b4`).
 
 ### The type (`0x25d3bb`–`0x25d3db`)
@@ -508,8 +508,8 @@ stored as a float (`0x25d29e`–`0x25d2b7`).
 
 **The body.** Each statement of the draft has its counterpart in retail, with
 retail's control flow, and its constants are retail's. One placement differs:
-the draft computes the vector from the position to `unknowna4` (line 111)
-before it tests `unknowna2`, while retail subtracts only after that test
+the draft computes the vector from the position to `remembered_position` (line 111)
+before it tests `has_remembered_position`, while retail subtracts only after that test
 (`0x25d2c9`, then `0x25d2d3`). An optimiser can sink the computation there
 (inferred). Several of the draft's forms fit retail's code (inferred,
 untested):
@@ -521,7 +521,7 @@ untested):
 - `props_ticks_round` (lines 29–39) fits the `fld` and `fistp` through two
   stack slots (`0x25d214`–`0x25d21c`). The matched `actor_remember_prop` uses the
   same form (`src/actor_props.cpp:944`–`950`).
-- `(local_4->unknown28 - 10.f) * 0.5 + 1.5` (line 107) has the double
+- `(local_4->distance - 10.f) * 0.5 + 1.5` (line 107) has the double
   constants of `fmul qword` and `fadd qword` (`0x25d2a7`, `0x25d2ad`).
 - The draft uses the inline `prop_ref_view` for the datum (lines 61 and 67)
   and a call to `prop_view_get_from_node` for the reference (line 83). Retail does the
@@ -631,9 +631,9 @@ The draft declares seven of them again itself
     (`src/actor_props.cpp:1668`–`1701`).
   - So the fifth names an actor, likely the one whose prop_ref
     `reference_index` is (inferred). This function never reads it.
-- **`unknown1a` is a priority.** See [The prop_ref](#the-prop_ref).
-  `s_prop_datum` calls it `unknown1a` (`include/props.h:132`), and
-  `s_prop_node_view` leaves it inside `unknown1a[6]`
+- **`tracking_priority` is a priority.** See [The prop_ref](#the-prop_ref).
+  `s_prop_datum` calls it `tracking_priority` (`include/props.h:132`), and
+  `s_prop_node_view` leaves it inside `tracking_priority[6]`
   (`include/slot_handler.h:330`).
 - **The view's `+0x3c` has a name in one view only.**
   - `s_prop_tracking_view` leaves it inside `unknown3a[]` (`include/props.h:60`).
@@ -676,7 +676,7 @@ The draft declares seven of them again itself
   the repository; its corrections are applied.
 - **Prior coverage.** No document covered this range before.
   [actor_firing_update](actor_firing_update.md) reads the same prop_ref data
-  (`prop_state_get_from_ref`, `prop_view_get_from_node`, `unknown28`). Source line numbers are
+  (`prop_state_get_from_ref`, `prop_view_get_from_node`, `distance`). Source line numbers are
   at `2bd2fc7d`.
 - **Outside sources.** No emulator, runtime testing, SDK or outside dataset was
   used. Names are the repository's own, or describe behaviour.

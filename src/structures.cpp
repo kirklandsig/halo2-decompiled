@@ -78,7 +78,7 @@ struct s_structure_section
 struct s_structure_cluster_view
 {
 	byte unknown00[0x28];
-	s_geometry_block_info field_28;
+	s_geometry_block_info section_cache_info;
 	byte unknown4c[4];
 	s_structure_section *sections;
 	byte unknown54[0xb0 - 0x54];
@@ -87,7 +87,7 @@ struct s_structure_cluster_view
 struct s_structure_instanced_geometry_definition
 {
 	byte unknown00[0x28];
-	s_geometry_block_info field_28;
+	s_geometry_block_info section_cache_info;
 	byte unknown4c[4];
 	s_structure_section *sections;
 	byte unknown54[0x74 - 0x54];
@@ -260,7 +260,7 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 		range = &bsp->surface_ranges[surface_range_index];
 		s_structure_cluster_view *cluster = &bsp->clusters[range->cluster_index];
 
-		if (geometry_cache_block_acquire(&cluster->field_28, 3))
+		if (geometry_cache_block_acquire(&cluster->section_cache_info, 3))
 		{
 			section = &cluster->sections[0];
 		}
@@ -276,7 +276,7 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 		}
 		range = &definition->surface_ranges[surface_range_index];
 		matrix4x3_unapply_point(&instance->matrix, &point, &point);
-		if (geometry_cache_block_acquire(&definition->field_28, 3))
+		if (geometry_cache_block_acquire(&definition->section_cache_info, 3))
 		{
 			section = &definition->sections[0];
 		}

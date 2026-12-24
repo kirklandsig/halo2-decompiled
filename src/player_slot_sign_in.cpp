@@ -323,7 +323,7 @@ dword g_player_slot_logon_finish_time;
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 {
     c_online_task_screen *screen = (c_online_task_screen *)screen_base;
-    s_player_slot_profile *profile = *(s_player_slot_profile **)screen->unknown618;
+    s_player_slot_profile *profile = *(s_player_slot_profile **)screen->callback_argument;
     long task = screen->task_index;
     profile->show_task_text(screen);
     if (task != NONE && online_task_from_index(task))

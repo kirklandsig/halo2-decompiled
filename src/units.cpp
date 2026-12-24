@@ -16,7 +16,7 @@ struct s_unit_object
 {
 	long definition_index;
 	dword unknown04 : 26;
-	dword flag26 : 1;
+	dword is_variant_child : 1;
 	dword unknown04b : 5;
 	byte unknown08[4];
 	long next_sibling;
@@ -26,15 +26,15 @@ struct s_unit_object
 	byte type;
 	byte unknownab[0x10a - 0xab];
 	word unknown10a_0 : 2;
-	word flag10a_2 : 1;
+	word is_body_depleted : 1;
 	word unknown10a_3 : 13;
 	byte unknown10c[0x128 - 0x10c];
-	s_object_header_block_reference field_x69a903;
-	long unknown12c;
-	long unknown130;
+	s_object_header_block_reference animation_state;
+	long actor_index;
+	long actor_slot_index;
 	dword flags;
 	byte unknown138[4];
-	long unknown13c;
+	long player_index;
 	byte unknown140[0x1fc - 0x140];
 	short parent_seat_index;
 	byte unknown1fe[0x218 - 0x1fe];
@@ -85,7 +85,7 @@ bool unit_is_seat_compatible(long unit_index, long object_index, short seat_inde
 		else
 		{
 			long label = definition->seats[seat_index].label;
-			byte *data = (byte *)unit + unit->field_x69a903.offset;
+			byte *data = (byte *)unit + unit->animation_state.offset;
 
 			if (animation_can_request_mode(data, label))
 				result = true;
@@ -104,7 +104,7 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
 
 	if (*count < maximum_count)
 	{
-		if (((1 << header->type) & 3) && !TEST_FIELD_BIT(object->flag10a_2))
+		if (((1 << header->type) & 3) && !TEST_FIELD_BIT(object->is_body_depleted))
 		{
 			s_unit_definition *definition = UNIT_DEFINITION(object);
 			long seat_index;
@@ -129,7 +129,7 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
 			{
 				s_unit_object *child = UNIT_OBJECT(child_index);
 
-				if (((1 << child->type) & 3) && TEST_FIELD_BIT(child->flag26))
+				if (((1 << child->type) & 3) && TEST_FIELD_BIT(child->is_variant_child))
 					unit_collect_seats(child_index, seats, count, maximum_count);
 
 				child_index = child->next_sibling;
@@ -192,9 +192,9 @@ void __stdcall unit_set_active(long unit_index, bool active)
 	s_unit_object *unit = UNIT_OBJECT(unit_index);
 	long weapon_index;
 
-	if (unit->unknown12c != NONE || unit->unknown130 != NONE || unit->unknown13c != NONE)
+	if (unit->actor_index != NONE || unit->actor_slot_index != NONE || unit->player_index != NONE)
 		active = true;
-	if (TEST_FIELD_BIT(unit->flag10a_2))
+	if (TEST_FIELD_BIT(unit->is_body_depleted))
 		active = false;
 
 	unit_flags_set(&unit->flags, 1, active);

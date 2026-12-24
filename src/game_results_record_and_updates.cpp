@@ -161,14 +161,14 @@ long game_results_peek_statistic(long a, long b, long c)
 void game_results_take_snapshot(s_input_record *record)
 {
 	memset(record, 0, sizeof(*record));
-	record->flag1 = g_game_results_began_at.flag;
-	if (record->flag1)
-		record->value4 = g_game_results_began_at.value;
+	record->has_start_time = g_game_results_began_at.flag;
+	if (record->has_start_time)
+		record->start_time = g_game_results_began_at.value;
 	byte flag8 = g_game_results_ended_at.flag;
-	record->flag8 = flag8;
+	record->has_end_time = flag8;
 	if (flag8)
-		record->valuec = g_game_results_ended_at.value;
-	record->flag0 = g_game_results_final;
+		record->end_time = g_game_results_ended_at.value;
+	record->is_final = g_game_results_final;
 	memcpy(record->devices, input_device(0), sizeof(record->devices));
 	memcpy(record->groups, &g_game_results_counters, sizeof(g_game_results_counters));
 	memcpy(record->entries, g_game_results_teams, sizeof(record->entries));
@@ -218,12 +218,12 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 	long i;
 	long j;
 
-	stream_write_bit(stream, update->flag0);
-	if (update->flag0)
-		bitstream_write_buffer(stream, &update->value4, 32);
-	stream_write_bit(stream, update->flag8);
-	if (update->flag8)
-		bitstream_write_buffer(stream, &update->valuec, 32);
+	stream_write_bit(stream, update->has_start_time);
+	if (update->has_start_time)
+		bitstream_write_buffer(stream, &update->start_time, 32);
+	stream_write_bit(stream, update->is_final);
+	if (update->is_final)
+		bitstream_write_buffer(stream, &update->end_time, 32);
 
 	for (i = 0; i < 16; i++)
 	{
@@ -260,7 +260,7 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 			else
 			{
 				stream_write_bit(stream, entry->entry.active);
-				stream_write_checked(stream, (char)entry->entry.unknown01 + 1, 5);
+				stream_write_checked(stream, (char)entry->entry.standing + 1, 5);
 				bitstream_write_number(stream, entry->entry.value & 0xffff, 16);
 			}
 		}
@@ -270,11 +270,11 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 	{
 		s_counter_group_update *group = &update->groups[i];
 
-		stream_write_bit(stream, group->flag0);
-		if (group->flag0)
+		stream_write_bit(stream, group->has_statistic_changes);
+		if (group->has_statistic_changes)
 			game_results_counters_encode(stream, group->first, 45, g_game_results_statistic_table);
-		stream_write_bit(stream, group->flag1);
-		if (group->flag1)
+		stream_write_bit(stream, group->has_medal_changes);
+		if (group->has_medal_changes)
 			game_results_counters_encode(stream, group->second, 32, &g_game_results_statistic_table[54]);
 		for (j = 0; j < 45; j++)
 		{
@@ -343,12 +343,12 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 	long j;
 
 	memset(update, 0, sizeof(*update));
-	update->flag0 = bitstream_read_flag(stream);
-	if (update->flag0)
-		bitstream_read_buffer(stream, &update->value4, 32);
-	update->flag8 = bitstream_read_flag(stream);
-	if (update->flag8)
-		bitstream_read_buffer(stream, &update->valuec, 32);
+	update->has_start_time = bitstream_read_flag(stream);
+	if (update->has_start_time)
+		bitstream_read_buffer(stream, &update->start_time, 32);
+	update->is_final = bitstream_read_flag(stream);
+	if (update->is_final)
+		bitstream_read_buffer(stream, &update->end_time, 32);
 
 	for (i = 0; i < 16; i++)
 	{
@@ -385,7 +385,7 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 			else
 			{
 				entry->entry.active = stream_read_bit(stream);
-				entry->entry.unknown01 = (char)bitstream_read_number(stream, 5) - 1;
+				entry->entry.standing = (char)bitstream_read_number(stream, 5) - 1;
 				entry->entry.value = stream_read_short(stream);
 			}
 		}
@@ -395,11 +395,11 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 	{
 		s_counter_group_update *group = &update->groups[i];
 
-		group->flag0 = stream_read_bit(stream);
-		if (group->flag0)
+		group->has_statistic_changes = stream_read_bit(stream);
+		if (group->has_statistic_changes)
 			success = success && game_results_counters_decode(stream, group->first, 45, g_game_results_statistic_table);
-		group->flag1 = stream_read_bit(stream);
-		if (group->flag1)
+		group->has_medal_changes = stream_read_bit(stream);
+		if (group->has_medal_changes)
 			success = success && game_results_counters_decode(stream, group->second, 32, &g_game_results_statistic_table[54]);
 		for (j = 0; j < 45; j++)
 		{
@@ -481,16 +481,16 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 	long j;
 
 	memset(update, 0, sizeof(*update));
-	update->flag0 = current->flag1;
-	if (update->flag0)
-		update->value4 = current->value4;
-	update->flag8 = current->flag0;
-	if (update->flag8)
-		update->valuec = current->valuec;
+	update->has_start_time = current->has_start_time;
+	if (update->has_start_time)
+		update->start_time = current->start_time;
+	update->is_final = current->is_final;
+	if (update->is_final)
+		update->end_time = current->end_time;
 
 	for (i = 0; i < 16; i++)
 	{
-		s_device_update *local_354463 = &update->devices[0][i];
+		s_device_update *device_delta = &update->devices[0][i];
 		s_input_device_view const *device = &current->devices[0][i];
 		s_input_device_view const *previous_device = &previous->devices[0][i];
 
@@ -498,41 +498,41 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 		{
 			s_input_device_view view;
 
-			local_354463->changed = true;
-			local_354463->view.active = device->active;
-			local_354463->view.button = device->button;
+			device_delta->changed = true;
+			device_delta->view.active = device->active;
+			device_delta->view.button = device->button;
 			view = *previous_device;
 			view.active = device->active;
 			view.button = device->button;
 			if (memcmp(&view, device, sizeof(view)) != 0)
 			{
-				local_354463->view = *device;
-				local_354463->full = true;
+				device_delta->view = *device;
+				device_delta->full = true;
 			}
 		}
 		else
 		{
-			local_354463->changed = false;
+			device_delta->changed = false;
 		}
 	}
 
 	for (i = 0; i < 16; i++)
 	{
 		s_input_entry const *entry = &current->entries[0][i];
-		s_input_entry const *local_d96427 = &previous->entries[0][i];
+		s_input_entry const *baseline_entry = &previous->entries[0][i];
 		s_entry_update *entry_update = &update->entries[0][i];
 
-		if (memcmp(entry, local_d96427, sizeof(*entry)) != 0)
+		if (memcmp(entry, baseline_entry, sizeof(*entry)) != 0)
 		{
 			s_input_entry value;
 
 			entry_update->changed = true;
 			entry_update->entry.active = entry->active;
-			entry_update->entry.unknown01 = entry->unknown01;
+			entry_update->entry.standing = entry->standing;
 			entry_update->entry.value = entry->value;
-			value = *local_d96427;
+			value = *baseline_entry;
 			value.active = entry->active;
-			value.unknown01 = entry->unknown01;
+			value.standing = entry->standing;
 			value.value = entry->value;
 			if (memcmp(&value, entry, sizeof(value)) != 0)
 			{
@@ -548,8 +548,8 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 
 	for (i = 0; i < 16; i++)
 	{
-		update->groups[i].flag0 = game_results_counters_find_changes((s_input_counter *)current->groups[i], 45, (s_input_counter *)previous->groups[i], update->groups[i].first);
-		update->groups[i].flag1 = game_results_counters_find_changes((s_input_counter *)&current->groups[i][45], 32, (s_input_counter *)&previous->groups[i][45], update->groups[i].second);
+		update->groups[i].has_statistic_changes = game_results_counters_find_changes((s_input_counter *)current->groups[i], 45, (s_input_counter *)previous->groups[i], update->groups[i].first);
+		update->groups[i].has_medal_changes = game_results_counters_find_changes((s_input_counter *)&current->groups[i][45], 32, (s_input_counter *)&previous->groups[i][45], update->groups[i].second);
 		for (j = 0; j < 45; j++)
 		{
 			update->groups[i].entries[j].flag = game_results_counters_find_changes((s_input_counter *)&current->groups[i][78 + j * 8], 7, (s_input_counter *)&previous->groups[i][78 + j * 8], update->groups[i].entries[j].counters);
@@ -606,12 +606,12 @@ static inline void game_results_counters_apply_changes(s_input_counter *counters
 // @retail 0x001988e0
 void game_results_apply_update(s_input_record *record, s_input_update *update)
 {
-	record->flag1 = update->flag0;
-	if (record->flag1)
-		record->value4 = update->value4;
-	record->flag0 = update->flag8;
-	if (record->flag0)
-		record->valuec = update->valuec;
+	record->has_start_time = update->has_start_time;
+	if (record->has_start_time)
+		record->start_time = update->start_time;
+	record->is_final = update->is_final;
+	if (record->is_final)
+		record->end_time = update->end_time;
 
 	for (long i = 0; i < 16; i++)
 	{
@@ -633,7 +633,7 @@ void game_results_apply_update(s_input_record *record, s_input_update *update)
 		{
 			s_input_entry *e = &record->entries[0][i];
 			e->active = entry->entry.active;
-			e->unknown01 = entry->entry.unknown01;
+			e->standing = entry->entry.standing;
 			e->value = entry->entry.value;
 			if (entry->full)
 				*e = entry->entry;
@@ -644,9 +644,9 @@ void game_results_apply_update(s_input_record *record, s_input_update *update)
 	{
 		s_counter_group_update *group = &update->groups[i];
 
-		if (group->flag0)
+		if (group->has_statistic_changes)
 			game_results_counters_apply_changes(record->groups[i], 45, group->first);
-		if (group->flag1)
+		if (group->has_medal_changes)
 			game_results_counters_apply_changes(&record->groups[i][45], 32, group->second);
 		for (long j = 0; j < 45; j++)
 		{
@@ -700,7 +700,7 @@ bool __stdcall game_results_player_is_ranked_below(long a, long b, const void *c
 // @retail 0x00199060
 bool __stdcall game_results_team_is_ranked_below(long a, long b, const void *context)
 {
-	long result = (char)g_game_results_teams[a].unknown01 - (char)g_game_results_teams[b].unknown01;
+	long result = (char)g_game_results_teams[a].standing - (char)g_game_results_teams[b].standing;
 	if (result == 0)
 		result = (short)g_game_results_teams[b].value - (short)g_game_results_teams[a].value;
 	return result > 0;
@@ -960,15 +960,15 @@ struct s_game_results_player
 {
 	bool active;
 	byte address_index;
-	byte unknown02[0xe];
+	byte identity[0xe];
 	struct
 	{
 		byte unknown00[0x70];
 		byte team_identity[12];
 		char team_index;
 		byte unknown7d[0xd];
-		short unknown8a;
-		long unknown8c;
+		short matchmaking_level;
+		long matchmaking_rating;
 	} configuration;
 	char rank;
 	byte unknowna1[3];
@@ -1052,7 +1052,7 @@ void game_results_update(void)
 						{
 							entry->active = true;
 							entry->value = 0;
-							entry->unknown01 = 0xff;
+							entry->standing = 0xff;
 						}
 					}
 				}
@@ -1070,7 +1070,7 @@ void game_results_update(void)
 				short team = ranking.teams[rank];
 				s_input_entry *entry = &g_game_results_teams[team];
 
-				entry->unknown01 = ranking.team_ranks[rank] / 2;
+				entry->standing = ranking.team_ranks[rank] / 2;
 				entry->value = (short)(game_results_read_running_team_score(team) < 0 ? 0 : (game_results_read_running_team_score(team) > 0x7fff ? 0x7fff : statborg_get_team_score(team)));
 			}
 			for (rank = 0; rank < ranking.player_count; rank++)
@@ -1139,8 +1139,8 @@ void game_results_finish(void)
 		}
 		else if (g_online_round_state.state)
 		{
-			g_online_round_state.unknown_51051c = true;
-			g_online_round_state.unknown_51051d = false;
+			g_online_round_state.should_end_early = true;
+			g_online_round_state.should_skip_statistics = false;
 		}
 		if (local)
 		{
@@ -1177,15 +1177,15 @@ void game_results_load_snapshot(s_input_record *record)
 {
 	if (!g_game_results_final)
 	{
-		g_game_results_began_at.flag = record->flag1;
-		g_game_results_began_at.value = record->value4;
-		g_game_results_ended_at.flag = record->flag8;
-		g_game_results_ended_at.value = record->valuec;
+		g_game_results_began_at.flag = record->has_start_time;
+		g_game_results_began_at.value = record->start_time;
+		g_game_results_ended_at.flag = record->has_end_time;
+		g_game_results_ended_at.value = record->end_time;
 		memcpy(input_device(0), record->devices, sizeof(record->devices));
 		memcpy(&g_game_results_counters, record->groups, sizeof(g_game_results_counters));
 		memcpy(g_game_results_teams, record->entries, sizeof(record->entries));
 		memcpy(g_game_results_machines, record->addresses, sizeof(record->addresses));
-		if (record->flag0)
+		if (record->is_final)
 		{
 			game_results_finish();
 		}
@@ -1251,11 +1251,11 @@ struct s_record_player
 struct s_record_device
 {
 	bool active;
-	char unknown01;
+	char address_index;
 	byte identifier[12];
 	byte unknown0e[2];
 	byte settings[0x90];
-	char unknowna0;
+	char rank;
 	byte unknowna1[3];
 };
 
@@ -1342,7 +1342,7 @@ void game_results_rearrange_players(void)
 			{
 				for (slot = 0; slot < 16; slot++)
 				{
-					if (input_device(slot)->active && record_identifier_equal(player->identifier, input_device(slot)->unknown02))
+					if (input_device(slot)->active && record_identifier_equal(player->identifier, input_device(slot)->participant_identity))
 					{
 						if (slot_players[slot] == NONE)
 						{
@@ -1370,8 +1370,8 @@ void game_results_rearrange_players(void)
 					device->active = true;
 					memcpy(device->identifier, player->identifier, sizeof(device->identifier));
 					memcpy(device->settings, player->settings, sizeof(device->settings));
-					device->unknowna0 = NONE;
-					device->unknown01 = NONE;
+					device->rank = NONE;
+					device->address_index = NONE;
 				}
 				else
 				{
@@ -1555,11 +1555,11 @@ void game_results_start(void)
 
 			if (variant)
 			{
-				g_game_results.flag13a = variant->type == _matchmaking_hopper_type_teams_party_of_team;
+				g_game_results.uses_team_parties = variant->type == _matchmaking_hopper_type_teams_party_of_team;
 				long flag138 = matchmaking_hopper_is_party_limited(variant);
-				*(byte *)&g_game_results.flag138 = (byte)flag138;
+				*(byte *)&g_game_results.is_party_limited = (byte)flag138;
 				long flag139 = matchmaking_hopper_has_teams(variant);
-				*(byte *)&g_game_results.flag139 = (byte)flag139;
+				*(byte *)&g_game_results.hopper_has_teams = (byte)flag139;
 				char const (*names)[0x10] = variant->names;
 				for (long i = 0; i < k_matchmaking_hopper_language_count; i++)
 					utf8_string_to_utf16_string(names[i], g_game_results.names[i], 0x10);
@@ -1567,7 +1567,7 @@ void game_results_start(void)
 		}
 		g_game_results.id_a = options->id_a;
 		g_game_results.id_b = options->id_b;
-		memcpy(g_game_results.options, options->unknown13c, sizeof(g_game_results.options));
+		memcpy(g_game_results.options, options->variant_header, sizeof(g_game_results.options));
 		g_game_results.position_b = options->position_b;
 		memcpy(g_game_results.name, options->name, sizeof(g_game_results.name));
 		for (dword i = 0; i < 16; i++)
@@ -1578,7 +1578,7 @@ void game_results_start(void)
 			record->active = player->active;
 			if (record->active)
 			{
-				memcpy(record->unknown02, player->identity, sizeof(player->identity));
+				memcpy(record->identity, player->identity, sizeof(player->identity));
 				memcpy(&record->configuration, player->configuration, sizeof(record->configuration));
 				record->address_index = (byte)game_results_find_machine((s_address_table *)&g_game_results_valid, player->address);
 				if (record->address_index == 0xff)
@@ -1601,18 +1601,18 @@ void game_results_start(void)
 						s_input_entry *entry = &g_game_results_teams[team];
 
 						entry->active = true;
-						entry->unknown01 = 0xff;
+						entry->standing = 0xff;
 						entry->value = 0;
 						memset(entry->identity, 0, sizeof(entry->identity));
 						/* an entry is three rows of four shorts; unknown04 is the third short of its first row */
 						long row = team * 3;
-						entry->unknown08 = NONE;
+						entry->matchmaking_rating = NONE;
 						((short (*)[4])g_game_results_teams)[row][2] = NONE;
-						if (g_game_results.flag13a && memcmp(record->configuration.team_identity, g_network_empty_identifier, sizeof(g_network_empty_identifier)) != 0)
+						if (g_game_results.uses_team_parties && memcmp(record->configuration.team_identity, g_network_empty_identifier, sizeof(g_network_empty_identifier)) != 0)
 						{
 							memcpy(entry->identity, record->configuration.team_identity, sizeof(entry->identity));
-							entry->unknown08 = record->configuration.unknown8c;
-							((short (*)[4])g_game_results_teams)[row][2] = record->configuration.unknown8a;
+							entry->matchmaking_rating = record->configuration.matchmaking_rating;
+							((short (*)[4])g_game_results_teams)[row][2] = record->configuration.matchmaking_level;
 						}
 					}
 				}

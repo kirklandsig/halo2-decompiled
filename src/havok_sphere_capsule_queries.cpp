@@ -5,9 +5,9 @@
 // and the pair reported when the centre is closer to the segment than the sum
 // of their radii. Each is bracketed by two marks in the timing stream.
 #include "sphere_capsule_pair.h"
-#include "pair_collector_2f09b0.h"
-#include "timer_mark_2ebc80.h"
-#include "growable_array_2d91d0.h"
+#include "havok_pair_collector.h"
+#include "havok_timer_marks.h"
+#include "havok_growable_array.h"
 #include <xmmintrin.h>
 #include <math.h>
 
@@ -147,7 +147,7 @@ struct s_havok_sphere_capsule_results
 // @retail 0x2f0100
 void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_swapped_contact_collector *collector)
 {
-	timer_add_2ebc80("TtSphereCapsule");
+	havok_timer_try_append("TtSphereCapsule");
 	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)a_;
 	s_havok_sphere_capsule_body const *b = (s_havok_sphere_capsule_body const *)b_;
 	s_havok_sphere_capsule_input const *input = (s_havok_sphere_capsule_input const *)input_;
@@ -237,7 +237,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *
 			id = 0xffff;
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 // the contact of a sphere with a capsule, passed on when they are within the
 // tolerance; when the centre lies on the segment, the normal is one at right
@@ -247,7 +247,7 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)a_;
 	s_havok_sphere_capsule_body const *b = (s_havok_sphere_capsule_body const *)b_;
 	s_havok_sphere_capsule_input const *input = (s_havok_sphere_capsule_input const *)input_;
-	timer_add_2ebc80("TtSphereCapsule");
+	havok_timer_try_append("TtSphereCapsule");
 	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
 	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
@@ -316,7 +316,7 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 		contact.point.m128_f32[3] = distance - radius;
 		((c_havok_sphere_capsule_collector *)collector_)->add_contact(&contact);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 
@@ -335,9 +335,9 @@ void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, v
 }
 // Reports a sphere whose center is closer to the segment of a capsule than the sum of their radii.
 // @retail 0x2f09b0
-void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, collector_2f09b0 *collector)
+void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector)
 {
-	timer_add_2ebc80("TtSphereCapsule");
+	havok_timer_try_append("TtSphereCapsule");
 	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
 	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
@@ -362,5 +362,5 @@ void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const
 	{
 		collector->add_pair(a, b);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

@@ -4,10 +4,10 @@
 // sorted into the groups their joins connect, and every group after the
 // first moves to a new island with its bodies, the actions and joins that
 // reach it and the linked pairs that touch it.
-#include "growable_array_2d91d0.h"
-#include "stack_array_30d740.h"
-#include "joined_groups_3720a0.h"
-#include "owner_317280.h"
+#include "havok_growable_array.h"
+#include "havok_stack_arrays.h"
+#include "havok_island_groups.h"
+#include "havok_simulation_island.h"
 
 // an array of 4-byte values whose storage comes from the allocator's stack
 // area (its constructor and destructor are in havok_axis_sweep.cpp)
@@ -188,7 +188,7 @@ public:
 	long index;
 	bool needs_split;
 	char unknown29[0x30 - 0x29];
-	char field_30;
+	char can_add_pairs_directly;
 	char unknown31[0x3c - 0x31];
 	s_havok_island_bodies bodies;
 	char unknown48[4];
@@ -197,7 +197,7 @@ public:
 	char unknown64[4];
 	s_havok_island_links links;
 	char unknown74[0xae - 0x74];
-	char flag_ae;
+	char needs_recovery;
 
 	// whether the island was taken out of its world
 	bool taken_out_of_world() const
@@ -216,7 +216,7 @@ public:
 	s_havok_island_pointer_array islands;
 
 	void havok_world_split_disconnected_islands();
-	void split_island_30e720(c_havok_split_island *island);
+	void havok_world_split_island(c_havok_split_island *island);
 };
 
 
@@ -336,16 +336,16 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 					c_havok_split_island *created = (c_havok_split_island *)new c_havok_simulation_island((long)this);
 					havok_world_append_island(islands, created);
 					havok_island_set_index(created, islands.size - 1);
-					created->field_30 = island->field_30;
+					created->can_add_pairs_directly = island->can_add_pairs_directly;
 					s_havok_island_bodies &moved = created->bodies;
 					if ((moved.capacity_and_flags & 0x7fffffff) < groups.data[g].size)
 					{
 						havok_array_set_capacity(&moved, groups.data[g].size, sizeof(s_havok_island_member *));
 					}
 					moved.resize(groups.data[g].size);
-					if (island->flag_ae)
+					if (island->needs_recovery)
 					{
-						created->flag_ae = 1;
+						created->needs_recovery = 1;
 					}
 					for (int j = 0; j < groups.data[g].size; j++)
 					{

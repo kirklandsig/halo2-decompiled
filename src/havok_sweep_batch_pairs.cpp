@@ -1,17 +1,17 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the three-axis sweep (axis_sweep_2e1090.h)
+// Havok (third-party physics library): the three-axis sweep (havok_axis_sweep.h)
 // reporting the pairs a batch of boxes starts or stops, from each box's lower x
 // endpoint: the endpoints are sorted, then a sweep along x keeps the boxes whose
 // x intervals are open, and each box meets the open ones and those that start
 // inside its own interval (src/havok_sweep_batches.cpp calls it).
-#include "sweep_batches_2e50d0.h"
-#include "sweep_search_2e1090.h"
+#include "havok_sweep_batches.h"
+#include "havok_sweep_search.h"
 
 // sorts the entries from low to high (both included) by key (src/havok_sweep_queries.cpp)
 void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order);
 
 // the long after the last one, the array grown first when full
-__forceinline void append_2e2f70(s_havok_long_array &array, long value)
+__forceinline void havok_sweep_append_open_interval(s_havok_long_array &array, long value)
 {
 	if (array.size == (long)(array.capacity_and_flags & 0x7fffffff))
 	{
@@ -22,7 +22,7 @@ __forceinline void append_2e2f70(s_havok_long_array &array, long value)
 }
 
 // where the cell's list holds the box, or -1
-__forceinline long find_box_2e2f70(s_havok_sweep_grid_cell const *cell, unsigned short id)
+__forceinline long havok_sweep_batch_find_box(s_havok_sweep_grid_cell const *cell, unsigned short id)
 {
 	for (long index = 0; index < cell->boxes.size; index++)
 	{
@@ -36,8 +36,8 @@ __forceinline long find_box_2e2f70(s_havok_sweep_grid_cell const *cell, unsigned
 
 // one pair the boxes make: two boxes go to `pairs`; a box and a grid cell put
 // the box into the cell's list, or take it out when the pairs stop
-__forceinline void report_pair_2e2f70(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other, unsigned short id,
-	pairs_2e1090 *pairs, s_havok_sweep_pair_change change)
+__forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other, unsigned short id,
+	s_havok_pairs *pairs, s_havok_sweep_pair_change change)
 {
 	if ((other & 1) == 0)
 	{
@@ -53,14 +53,14 @@ __forceinline void report_pair_2e2f70(c_havok_axis_sweep *sweep, s_havok_sweep_o
 		}
 		else
 		{
-			cell->boxes.remove_at(find_box_2e2f70(cell, id));
+			cell->boxes.remove_at(havok_sweep_batch_find_box(cell, id));
 		}
 	}
 }
 
 // Passes along x once and reports the pairs that a batch of boxes starts or stops.
 // @retail 0x2e2f70
-void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, pairs_2e1090 *pairs,
+void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_pairs *pairs,
 	s_havok_sweep_pair_change change)
 {
 	c_havok_sweep_endpoint_search order = {};
@@ -85,7 +85,7 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 				if ((entry.value & 1) == 0)
 				{
 					entry.value |= 2;
-					append_2e2f70(open, *(long *)&entry);
+					havok_sweep_append_open_interval(open, *(long *)&entry);
 				}
 				else
 				{
@@ -112,10 +112,10 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 			{
 				s_havok_sweep_box const &other = elements.data[entry.id];
 				unsigned long apart;
-				apart_yz_2e1090(box, other, apart);
+				havok_sweep_has_yz_gap(box, other, apart);
 				if (!apart)
 				{
-					report_pair_2e2f70(this, pair, elements.data[entry.id].owner, id, pairs, change);
+					havok_sweep_batch_record_overlap(this, pair, elements.data[entry.id].owner, id, pairs, change);
 				}
 			}
 		}
@@ -127,15 +127,15 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 			{
 				s_havok_sweep_box const &other = elements.data[entry.id];
 				unsigned long apart;
-				apart_yz_2e1090(box, other, apart);
+				havok_sweep_has_yz_gap(box, other, apart);
 				if (!apart)
 				{
-					report_pair_2e2f70(this, pair, elements.data[entry.id].owner, id, pairs, change);
+					havok_sweep_batch_record_overlap(this, pair, elements.data[entry.id].owner, id, pairs, change);
 				}
 			}
 		}
 		own.value &= ~2;
-		append_2e2f70(open, *(long *)&own);
+		havok_sweep_append_open_interval(open, *(long *)&own);
 		endpoints++;
 	}
 }

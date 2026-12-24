@@ -13,7 +13,7 @@ color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
 
 struct s_team_colors
 {
-	byte unknown00[0x10];
+	byte name_string_references[0x10];
 	long team_color_count;
 	color3f *team_colors;
 };
@@ -88,12 +88,12 @@ bool player_name_choose_random(word *name, long capacity)
 		if (settings->universal_count > 0)
 		{
 			s_team_colors *universal = settings->universal;
-			if (*(long *)(universal->unknown00 + 4) != NONE)
+			if (*(long *)(universal->name_string_references + 4) != NONE)
 			{
 				g_random_seeds->seed = 1664525 * g_random_seeds->seed + 1013904223;
 				short index = (short)(((g_random_seeds->seed >> 16) * 100) >> 16);
 				text[0] = 0;
-				localized_text_copy(*(long *)(universal->unknown00 + 4), string_get_text_handle(index), text);
+				localized_text_copy(*(long *)(universal->name_string_references + 4), string_get_text_handle(index), text);
 				wcsncpy((wchar_t *)name, (const wchar_t *)text, capacity - 1);
 				name[capacity - 1] = 0;
 				result = true;

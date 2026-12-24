@@ -14,7 +14,7 @@
 struct s_slot_0e
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool should_crouch;
 	byte unknown0d[0x40 - 0xd];
 };
 
@@ -22,28 +22,28 @@ struct s_slot_0e
 struct s_slot_0f
 {
 	s_slot_header header;
-	bool unknown0c;
-	bool unknown0d;
+	bool needs_position_search;
+	bool has_position_filter;
 	short ticks;
 	short timer;
-	bool unknown12;
-	bool unknown13;
-	bool unknown14;
-	bool unknown15;
-	bool unknown16;
-	bool unknown17;
+	bool position_search_failed;
+	bool is_shot_obstructed;
+	bool is_inside_minimum_range;
+	bool suppresses_crouch;
+	bool has_cover_goal;
+	bool was_pose_requested;
 	s_path_node_position point;
 	vector3f facing;
-	char unknown34;
+	char cover_pose_type;
 	byte unknown35[0x40 - 0x35];
 };
 
 struct s_prop_datum_0f
 {
 	byte unknown00[0x24];
-	short unknown24;
+	short state;
 	byte unknown26;
-	char unknown27;
+	char visibility_level;
 	byte unknown28[0x3c - 0x28];
 };
 
@@ -83,16 +83,16 @@ bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 	s_slot_0e *state = (s_slot_0e *)slot;
 	long i = 0;
 
-	actor_get(actor_index)->unknown084 = 4;
+	actor_get(actor_index)->activity_mode = 4;
 	s_actor_view *actor = actor_get(actor_index);
-	actor->unknown3fe = 3;
+	actor->position_history_index = 3;
 	do
 	{
-		actor->unknown400[i].reference = g_firing_position_none;
+		actor->firing_position_history[i].reference = g_firing_position_none;
 		i++;
 	}
 	while (i < 4);
-	state->unknown0c = false;
+	state->should_crouch = false;
 	return true;
 }
 
@@ -112,7 +112,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	if (prop_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(prop_index);
-		if (result != g_actor_behavior_result_none && node->unknown24 >= 1 && node->unknown24 <= 2)
+		if (result != g_actor_behavior_result_none && node->state >= 1 && node->state <= 2)
 			*(short *)((byte *)actor + 0x306) = 0;
 	}
 	long weapon_index = actor_find_active_weapon(actor_index);
@@ -120,12 +120,12 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	{
 		byte *entry = (byte *)actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
 		if (entry && (*entry & 2))
-			actor->unknown449 = true;
+			actor->should_crouch_at_rest = true;
 	}
-	bool *state = &((s_slot_0e *)((byte *)actor + 0x90 + level * sizeof(s_slot)))->unknown0c;
-	if (!actor->unknown5d0 && actor->unknown07c != NONE && !actor->unknown229 && actor->unknown26c == NONE && prop_index != NONE)
+	bool *state = &((s_slot_0e *)((byte *)actor + 0x90 + level * sizeof(s_slot)))->should_crouch;
+	if (!actor->is_moving && actor->clump_object_index != NONE && !actor->is_flying && actor->vehicle_index == NONE && prop_index != NONE)
 	{
-		if (actor->unknown040)
+		if (actor->can_update_path)
 		{
 			s_prop_state_view *prop = prop_node_state(prop_node_get(prop_index));
 			real minimum = *state ? 2.0f : 2.5f;
@@ -136,11 +136,11 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 				real furthest = -50.0f;
 				bool found = false;
 				s_iterator iterator;
-				clump_actor_iterator_begin(actor->unknown07c, &iterator);
+				clump_actor_iterator_begin(actor->clump_object_index, &iterator);
 				s_actor_view *other = (s_actor_view *)clump_advance_member_walk(&iterator);
 				while (other)
 				{
-					if (other != actor && other->unknown26c == NONE && actor_behavior_find_level(iterator.index, 0xe) != NONE)
+					if (other != actor && other->vehicle_index == NONE && actor_behavior_find_level(iterator.index, 0xe) != NONE)
 					{
 						vector3f offset;
 						vector3d_from_points3d(&actor->position, &other->position, &offset);
@@ -173,7 +173,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	}
 	else
 		*state = false;
-	actor->unknown449 = actor->unknown449 | (*(bool *)actor->unknown3dc | *state);
+	actor->should_crouch_at_rest = actor->should_crouch_at_rest | (*(bool *)actor->firing_line_flags | *state);
 	return result;
 }
 
@@ -189,7 +189,7 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 	if (actor_can_fire(actor_index) && actor->prop_index != NONE)
 	{
 		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_index);
-		if (prop->unknown24 >= 1 && prop->unknown24 <= 2 && prop->unknown27 >= 1)
+		if (prop->state >= 1 && prop->state <= 2 && prop->visibility_level >= 1)
 			result = 3;
 	}
 	return result;
@@ -212,22 +212,22 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_0f *state = (s_slot_0f *)slot;
-	dword *seed = &g_random_seeds->unknown0;
+	dword *seed = &g_random_seeds->deterministic_seed;
 
 	*seed = 1664525 * *seed + 1013904223;
 	real local_0 = (real)(*seed >> 16) * (1.f / 65535.f);
 	real seconds = 3.0f + 7.0f * local_0;
-	real timer = (real)g_game_time_globals->field_2_3 * 0.2f;
+	real timer = (real)g_game_time_globals->ticks_per_second * 0.2f;
 	actor_round_timer_ticks(timer, &state->timer);
-	real ticks = g_game_time_globals->field_2_3 * seconds;
+	real ticks = g_game_time_globals->ticks_per_second * seconds;
 	actor_round_timer_ticks(ticks, &state->ticks);
-	state->unknown12 = false;
-	state->unknown13 = false;
-	state->unknown34 = false;
-	state->unknown16 = false;
-	state->unknown17 = false;
-	state->unknown14 = false;
-	state->unknown15 = !actor->unknown5d4;
+	state->position_search_failed = false;
+	state->is_shot_obstructed = false;
+	state->cover_pose_type = false;
+	state->has_cover_goal = false;
+	state->was_pose_requested = false;
+	state->is_inside_minimum_range = false;
+	state->suppresses_crouch = !actor->is_crouching;
 	return true;
 }
 
@@ -245,17 +245,17 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	{
 		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_index);
 		result = g_actor_behavior_result_continue;
-		if (state->unknown12)
+		if (state->position_search_failed)
 		{
 			local_0->timer = 3;
 			local_0->ticks = 2;
-			local_0->unknown0d = true;
-			local_0->unknown12 = true;
-			local_0->unknown0c = true;
+			local_0->has_position_filter = true;
+			local_0->position_search_failed = true;
+			local_0->needs_position_search = true;
 			result = 5;
 		}
-		else if (prop->unknown27 < 2 &&
-			(REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) || !actor_is_following_path(actor_index) || state->unknown13))
+		else if (prop->visibility_level < 2 &&
+			(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) || !actor_is_following_path(actor_index) || state->is_shot_obstructed))
 		{
 			result = finished;
 		}
@@ -269,22 +269,22 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 struct s_weapon_entry_0f
 {
 	byte unknown00[0x14];
-	long unknown14;
-	long unknown18;
+	long minimum_range;
+	long maximum_range;
 	byte unknown1c[0x24 - 0x1c];
-	long unknown24;
-	long unknown28;
-	long unknown2c;
-	long unknown30;
+	long first_variant_minimum_range;
+	long first_variant_maximum_range;
+	long second_variant_minimum_range;
+	long second_variant_maximum_range;
 };
 
 /* the squad's variant (actor_get_character_variant) */
 struct s_squad_variant_0f
 {
 	byte unknown00[0x24];
-	short unknown24;
+	short default_index;
 	byte unknown26[0x31 - 0x26];
-	char unknown31;
+	char weapon_range_override;
 };
 
 real actor_get_remaining_path_length(long actor_index);
@@ -301,21 +301,21 @@ bool actor_lookup_engagement_limits(long actor_index, long *b, long *a)
 	{
 		s_squad_variant_0f *variant = (s_squad_variant_0f *)actor_get_character_variant(actor_index);
 
-		*a = entry->unknown18;
-		*b = entry->unknown14;
+		*a = entry->maximum_range;
+		*b = entry->minimum_range;
 		if (variant)
 		{
-			short index = variant->unknown31 <= 0 ? variant->unknown24 : variant->unknown31 - 1;
+			short index = variant->weapon_range_override <= 0 ? variant->default_index : variant->weapon_range_override - 1;
 
 			switch (index)
 			{
 			case 1:
-				*a = entry->unknown28;
-				*b = entry->unknown24;
+				*a = entry->first_variant_maximum_range;
+				*b = entry->first_variant_minimum_range;
 				break;
 			case 2:
-				*a = entry->unknown30;
-				*b = entry->unknown2c;
+				*a = entry->second_variant_maximum_range;
+				*b = entry->second_variant_minimum_range;
 				break;
 			}
 		}
@@ -343,7 +343,7 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	if (state->timer > 0)
 	{
 		state->timer--;
-		if (!state->timer && actor->unknown227 && !actor->unknown229)
+		if (!state->timer && actor->has_reached_firing_position && !actor->is_flying)
 			actor_reset_movement_goal(actor_index);
 	}
 	state->ticks--;
@@ -352,22 +352,22 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 		if (actor->prop_index != NONE)
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_index);
-			s_ai_prop *prop = prop_get(node->unknown08);
+			s_ai_prop *prop = prop_get(node->prop_index);
 			long now = g_game_time_globals->game_time;
-			if ((real)(now - prop->unknown38) * g_game_time_globals->rate > 10.0f)
+			if ((real)(now - prop->last_attack_callout_time) * g_game_time_globals->rate > 10.0f)
 			{
 				ai_dialogue_request_actor_line(0x96, actor_index, NULL, node->object_index, NONE);
-				prop->unknown38 = now;
+				prop->last_attack_callout_time = now;
 			}
 		}
-		state->ticks = (short)real_to_long(g_game_time_globals->field_2_3 * random_real_between(&g_random_seeds->unknown0, NULL, 0, 3.0f, 10.0f));
+		state->ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, 3.0f, 10.0f));
 	}
-	if (state->unknown16 && !state->unknown17 && state->unknown34 && actor_get(actor_index)->unknown504 == 2)
+	if (state->has_cover_goal && !state->was_pose_requested && state->cover_pose_type && actor_get(actor_index)->route_status == 2)
 	{
-		if (unit_action_get_pose_mode(actor->unknown018).value != 7)
+		if (unit_action_get_pose_mode(actor->unit_index).value != 7)
 		{
-			actor_request_cover_pose(actor_index, state->unknown34, &state->point, true, &state->facing);
-			state->unknown17 = true;
+			actor_request_cover_pose(actor_index, state->cover_pose_type, &state->point, true, &state->facing);
+			state->was_pose_requested = true;
 		}
 	}
 }
@@ -383,29 +383,29 @@ void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *sl
 	{
 		s_prop_datum_0f *prop = (s_prop_datum_0f *)prop_node_get(actor->prop_index);
 
-		actor->unknown41c = 2;
-		actor->unknown420 = 2;
-		actor->unknown4a2 = true;
-		if (prop->unknown27 >= 1)
+		actor->aiming_mode = 2;
+		actor->aiming_direction_type = 2;
+		actor->wants_weapon_raised = true;
+		if (prop->visibility_level >= 1)
 		{
-			actor->unknown488 = true;
-			actor->unknown41c = 4;
-			actor->unknown420 = 2;
+			actor->wants_to_fire = true;
+			actor->aiming_mode = 4;
+			actor->aiming_direction_type = 2;
 		}
 		else
 		{
 			if (!actor_is_following_path(actor_index) || 2.0f > actor_get_remaining_path_length(actor_index))
 			{
-				actor->unknown41c = 4;
-				actor->unknown420 = 2;
+				actor->aiming_mode = 4;
+				actor->aiming_direction_type = 2;
 			}
-			if (actor->unknown229)
-				actor->unknown482 = true;
+			if (actor->is_flying)
+				actor->can_flight_boost = true;
 		}
-		if (actor->unknown5d0)
-			state->unknown15 = false;
-		if (state->unknown15)
-			actor->unknown449 = false;
+		if (actor->is_moving)
+			state->suppresses_crouch = false;
+		if (state->suppresses_crouch)
+			actor->should_crouch_at_rest = false;
 	}
 }
 
@@ -454,7 +454,7 @@ s_slot_handler_1 g_actor_behavior_combat =
 	},
 	actor_behavior_combat_choose, 27, g_actor_behavior_combat_child_table
 };
-static c_slot_mask_initializer initialize_mask_47de20(g_actor_behavior_combat.head.mask, g_actor_behavior_combat_mask);
+static c_slot_mask_initializer actor_combat_initialize_mask(g_actor_behavior_combat.head.mask, g_actor_behavior_combat_mask);
 
 long g_actor_behavior_ranged_attack_mask = 0x17f8;
 
@@ -468,7 +468,7 @@ s_slot_handler_2 g_actor_behavior_ranged_attack =
 	},
 	(t_slot_proc)actor_behavior_ranged_attack_move, actor_behavior_ranged_attack_tick, actor_behavior_ranged_attack_control
 };
-static c_slot_mask_initializer initialize_mask_47de70(g_actor_behavior_ranged_attack.head.mask, g_actor_behavior_ranged_attack_mask);
+static c_slot_mask_initializer actor_ranged_attack_initialize_mask(g_actor_behavior_ranged_attack.head.mask, g_actor_behavior_ranged_attack_mask);
 
 struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;
@@ -492,29 +492,29 @@ struct s_firing_target_motion
 struct s_firing_target_location
 {
 	byte field_0[0x2c];
-	short field_2c;
+	short cluster_index;
 	byte field_2e[2];
-	point3f field_30;
+	point3f sight_point;
 };
 
 struct s_firing_target_header
 {
 	byte field_0[3];
-	byte field_3;
+	byte object_kind;
 	byte field_4[4];
-	s_ai_object *field_8;
+	s_ai_object *target_datum;
 };
 
 struct s_firing_target_parent
 {
 	byte field_0[0x14];
-	long field_14;
+	long parent_index;
 };
 
 struct s_firing_structure_leaves
 {
 	byte field_0[0x30];
-	byte *field_30;
+	byte *bsp_leaf_table;
 };
 
 short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f const *arg_4, short arg_3,
@@ -530,7 +530,7 @@ short actor_rate_line_of_fire(long arg_0, long arg_1, point3f const *arg_2, long
 	s_firing_target_location *local_2 = (s_firing_target_location *)prop_state_get_from_ref((s_prop_datum *)local_1);
 	long local_19 = local_1->object_index;
 	s_firing_target_header *local_3 = &((s_firing_target_header *)g_object_headers->data)[local_19 & 0xffff];
-	s_ai_object *local_4 = local_3->field_8;
+	s_ai_object *local_4 = local_3->target_datum;
 	s_firing_target_motion local_7;
 	long local_8;
 	point3f position;
@@ -541,8 +541,8 @@ short actor_rate_line_of_fire(long arg_0, long arg_1, point3f const *arg_2, long
 	prop_sample_object_motion(local_19, (s_object_motion_view *)&local_7);
 	local_19 = local_1->object_index;
 	local_3 = &((s_firing_target_header *)g_object_headers->data)[local_19 & 0xffff];
-	if (local_3->field_3 == 0 && ((s_firing_target_parent *)local_4)->field_14 != NONE)
-		local_8 = object_get_controlling_parent(((s_firing_target_parent *)local_4)->field_14);
+	if (local_3->object_kind == 0 && ((s_firing_target_parent *)local_4)->parent_index != NONE)
+		local_8 = object_get_controlling_parent(((s_firing_target_parent *)local_4)->parent_index);
 	else
 		local_8 = object_get_controlling_parent(local_19);
 	if ((short)arg_3 == 0)
@@ -551,11 +551,11 @@ short actor_rate_line_of_fire(long arg_0, long arg_1, point3f const *arg_2, long
 		position.z += 0.05f;
 	}
 	else
-		actor_predict_aim_origin(local_0->unknown018, arg_3, &local_5, NULL, NULL, &position);
+		actor_predict_aim_origin(local_0->unit_index, arg_3, &local_5, NULL, NULL, &position);
 	}
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, &position);
 	if (leaf_index != NONE)
-		cluster_index = *(short *)(((s_firing_structure_leaves *)g_loaded_level_section)->field_30 + leaf_index * 8);
-	return ai_rate_line_of_sight((short)cluster_index, &position, &local_2->field_30, local_2->field_2c, local_8, 0, false,
-		local_0->unknown26c != NONE, true, NULL);
+		cluster_index = *(short *)(((s_firing_structure_leaves *)g_loaded_level_section)->bsp_leaf_table + leaf_index * 8);
+	return ai_rate_line_of_sight((short)cluster_index, &position, &local_2->sight_point, local_2->cluster_index, local_8, 0, false,
+		local_0->vehicle_index != NONE, true, NULL);
 }

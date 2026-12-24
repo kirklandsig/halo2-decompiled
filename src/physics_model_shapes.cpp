@@ -26,7 +26,7 @@ c_physics_model_sphere_set::~c_physics_model_sphere_set()
 struct c_physics_model_box : c_box_shape
 {
 	c_physics_model_box() : c_box_shape(1) {}
-	c_physics_model_box(void *owner) : c_box_shape(owner) { unknown06 = 0x80; }
+	c_physics_model_box(void *owner) : c_box_shape(owner) { reference_count = 0x80; }
 	virtual ~c_physics_model_box();
 };
 
@@ -40,8 +40,8 @@ c_physics_model_box::~c_physics_model_box()
 
 struct c_physics_model_triangle : c_triangle_shape
 {
-	c_physics_model_triangle() { unknown06 = 0x80; }
-	c_physics_model_triangle(void *owner) : c_triangle_shape(owner) { unknown06 = 0x80; }
+	c_physics_model_triangle() { reference_count = 0x80; }
+	c_physics_model_triangle(void *owner) : c_triangle_shape(owner) { reference_count = 0x80; }
 	virtual ~c_physics_model_triangle();
 };
 
@@ -55,8 +55,8 @@ c_physics_model_triangle::~c_physics_model_triangle()
 
 struct c_physics_model_convex_hull : c_shape_array_members
 {
-	c_physics_model_convex_hull() { unknown06 = 0x80; }
-	c_physics_model_convex_hull(void *owner, void *first, void *second) : c_shape_array_members(owner, first, second) { unknown06 = 0x80; }
+	c_physics_model_convex_hull() { reference_count = 0x80; }
+	c_physics_model_convex_hull(void *owner, void *first, void *second) : c_shape_array_members(owner, first, second) { reference_count = 0x80; }
 	virtual ~c_physics_model_convex_hull();
 };
 
@@ -133,9 +133,9 @@ void c_shape_library_base_a::query_bounds(const s_query_bounds *bounds, s_surfac
 
 struct c_shape_pair : c_pair_shape
 {
-	c_shape_pair() { unknown06 = 0x80; }
+	c_shape_pair() { reference_count = 0x80; }
 	c_shape_pair(c_havok_reference_counted *a, c_havok_reference_counted *b)
-		: c_pair_shape(a, b) { unknown06 = 0x80; }
+		: c_pair_shape(a, b) { reference_count = 0x80; }
 };
 
 // @retail 0x1ea930 deleting c_pair_shape

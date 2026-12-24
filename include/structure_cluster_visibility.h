@@ -6,7 +6,7 @@ bool structure_cluster_can_see_cluster(short row, short column);
 
 /* the same test where NONE on either side counts as visible; retail compares
    both indices as shorts before the call */
-inline bool clusters_visible_11c010(short row, short column)
+inline bool structure_cluster_is_potentially_visible(short row, short column)
 {
 	return row == NONE || column == NONE || structure_cluster_can_see_cluster(row, column);
 }

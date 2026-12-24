@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a description with a transform, built
 // as the identity.
-#include "description_312430.h"
+#include "havok_world_object_descriptions.h"
 
 // the unit matrix
 inline void __cdecl havok_query_rotation_set_identity(__m128 &first, __m128 &second, __m128 &third)

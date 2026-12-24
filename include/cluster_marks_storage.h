@@ -14,25 +14,25 @@
 struct s_cluster_marks_storage
 {
 	byte unknown_0;
-	bool field_1;
+	bool is_cluster_walk_active;
 	byte unknown_2[0x2];
-	long field_4;
-	long field_8[0x200];
+	long current_cluster_stamp;
+	long cluster_visit_stamps[0x200];
 
 	/* the instance marks */
-	bool field_808;
+	bool is_instance_walk_active;
 	byte unknown_809[0x3];
-	long field_80c;
-	long field_810[0x400];
+	long current_instance_stamp;
+	long instance_visit_stamps[0x400];
 };
 
 extern s_cluster_marks_storage g_cluster_marks_storage;
-typedef char assert_cluster_marks_offset_1[(offsetof(s_cluster_marks_storage, field_1) == 0x1) ? 1 : -1];
-typedef char assert_cluster_marks_offset_4[(offsetof(s_cluster_marks_storage, field_4) == 0x4) ? 1 : -1];
-typedef char assert_cluster_marks_offset_8[(offsetof(s_cluster_marks_storage, field_8) == 0x8) ? 1 : -1];
-typedef char assert_cluster_marks_offset_808[(offsetof(s_cluster_marks_storage, field_808) == 0x808) ? 1 : -1];
-typedef char assert_cluster_marks_offset_80c[(offsetof(s_cluster_marks_storage, field_80c) == 0x80c) ? 1 : -1];
-typedef char assert_cluster_marks_offset_810[(offsetof(s_cluster_marks_storage, field_810) == 0x810) ? 1 : -1];
+typedef char assert_cluster_marks_offset_1[(offsetof(s_cluster_marks_storage, is_cluster_walk_active) == 0x1) ? 1 : -1];
+typedef char assert_cluster_marks_offset_4[(offsetof(s_cluster_marks_storage, current_cluster_stamp) == 0x4) ? 1 : -1];
+typedef char assert_cluster_marks_offset_8[(offsetof(s_cluster_marks_storage, cluster_visit_stamps) == 0x8) ? 1 : -1];
+typedef char assert_cluster_marks_offset_808[(offsetof(s_cluster_marks_storage, is_instance_walk_active) == 0x808) ? 1 : -1];
+typedef char assert_cluster_marks_offset_80c[(offsetof(s_cluster_marks_storage, current_instance_stamp) == 0x80c) ? 1 : -1];
+typedef char assert_cluster_marks_offset_810[(offsetof(s_cluster_marks_storage, instance_visit_stamps) == 0x810) ? 1 : -1];
 
 typedef char assert_cluster_marks_size[(sizeof(s_cluster_marks_storage) == 0x1810) ? 1 : -1];
 

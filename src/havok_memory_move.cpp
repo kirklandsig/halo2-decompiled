@@ -2,7 +2,7 @@
 // Havok (third-party physics library): copies a block of bytes that may
 // overlap its destination, through the C library.
 #include <string.h>
-#include "string_helpers_2d8c90.h"
+#include "havok_string_operations.h"
 
 // Copies a block of bytes that may overlap its destination.
 // @retail 0x2d8dd0

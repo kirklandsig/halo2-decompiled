@@ -1,12 +1,12 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): an object holding a reference to
 // another and an array of 8-byte elements lets go of both when destroyed.
-#include "reference_holder_30b3a0.h"
-#include "world_object_30b340.h"
+#include "havok_shape_owner.h"
+#include "havok_world_object.h"
 #include "havok_reference.h"
 #include <stddef.h>
 #include "havok_bsp_surface_keys.h"
-#include "listened_object_315950.h"
+#include "observed_query_volume.h"
 
 c_havok_type_descriptor *__cdecl havok_get_base_type_descriptor();
 

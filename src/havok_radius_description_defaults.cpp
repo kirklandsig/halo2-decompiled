@@ -19,7 +19,7 @@ float g_havok_default_convex_radius = 0.05f;
 
 struct s_havok_radius_description : s_havok_convex_description
 {
-	float field_4;
+	float radius;
 
 	s_havok_radius_description();
 };
@@ -28,5 +28,5 @@ struct s_havok_radius_description : s_havok_convex_description
 // @retail 0x2df1a0
 s_havok_radius_description::s_havok_radius_description()
 {
-	field_4 = g_havok_default_convex_radius;
+	radius = g_havok_default_convex_radius;
 }

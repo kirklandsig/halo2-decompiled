@@ -15,7 +15,7 @@ struct s_havok_convex_ray_input
 };
 
 // the dot product of two vectors' first three terms
-__forceinline float dot3_2fcc80(__m128 const &a, __m128 const &b)
+__forceinline float havok_triangle_raycast_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
@@ -23,7 +23,7 @@ __forceinline float dot3_2fcc80(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-__forceinline __m128 cross_2fcc80(__m128 const &a, __m128 const &b)
+__forceinline __m128 havok_triangle_raycast_cross3(__m128 const &a, __m128 const &b)
 {
 	__m128 const b_yzx = _mm_shuffle_ps(b, b, 0xc9);
 	__m128 const b_zxy = _mm_shuffle_ps(b, b, 0xd2);
@@ -35,7 +35,7 @@ __forceinline __m128 cross_2fcc80(__m128 const &a, __m128 const &b)
 
 // one over the square root of the first term, refined by a Newton step, in
 // all four terms
-__forceinline __m128 inverse_sqrt_2fcc80(__m128 const &value)
+__forceinline __m128 havok_triangle_raycast_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
@@ -52,7 +52,7 @@ struct s_havok_triangle_hit_normal
 	{
 		__m128 const squares = _mm_mul_ps(value, value);
 		__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
-		value = _mm_mul_ps(inverse_sqrt_2fcc80(sum), value);
+		value = _mm_mul_ps(havok_triangle_raycast_inverse_sqrt(sum), value);
 	}
 };
 
@@ -68,10 +68,10 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 {
 	s_havok_convex_ray_result hit;
 	__m128 normal = _mm_sub_ps(corners[1], corners[0]);
-	normal = cross_2fcc80(normal, _mm_sub_ps(corners[2], corners[0]));
-	float const offset = dot3_2fcc80(corners[0], normal);
-	float const from_side = dot3_2fcc80(normal, input->from) - offset;
-	float const to_side = dot3_2fcc80(normal, input->to) - offset;
+	normal = havok_triangle_raycast_cross3(normal, _mm_sub_ps(corners[2], corners[0]));
+	float const offset = havok_triangle_raycast_dot3(corners[0], normal);
+	float const from_side = havok_triangle_raycast_dot3(normal, input->from) - offset;
+	float const to_side = havok_triangle_raycast_dot3(normal, input->to) - offset;
 	if (from_side * to_side >= 0.0f && (from_side != 0.0f || to_side == 0.0f))
 	{
 		hit.value = false;
@@ -81,17 +81,17 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 		float const fraction = from_side / (from_side - to_side);
 		if (fraction < output->fraction)
 		{
-			float const length_squared = dot3_2fcc80(normal, normal);
+			float const length_squared = havok_triangle_raycast_dot3(normal, normal);
 			float const tolerance = length_squared * -0.0001f;
 			__m128 const f = _mm_set1_ps(fraction);
 			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, f), input->from), _mm_mul_ps(f, input->to));
 			__m128 const a = _mm_sub_ps(corners[0], point);
 			__m128 const b = _mm_sub_ps(corners[1], point);
-			if (dot3_2fcc80(cross_2fcc80(a, b), normal) >= tolerance)
+			if (havok_triangle_raycast_dot3(havok_triangle_raycast_cross3(a, b), normal) >= tolerance)
 			{
 				__m128 const c = _mm_sub_ps(corners[2], point);
-				if (dot3_2fcc80(cross_2fcc80(b, c), normal) >= tolerance
-					&& dot3_2fcc80(cross_2fcc80(c, a), normal) >= tolerance)
+				if (havok_triangle_raycast_dot3(havok_triangle_raycast_cross3(b, c), normal) >= tolerance
+					&& havok_triangle_raycast_dot3(havok_triangle_raycast_cross3(c, a), normal) >= tolerance)
 				{
 					output->fraction = fraction;
 					if (!(from_side > 0.0f))

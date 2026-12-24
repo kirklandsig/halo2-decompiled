@@ -44,7 +44,7 @@ It uses the names of:
   `unit_request_dispatch`, `unit_request_by_type` and the `unit_action_*` names.
 - `src/unit_actions.cpp`: `s_unit_request_melee_attack` and
   `s_unit_request_throw_grenade`.
-- `src/weapons.cpp`: `s_weapon_definition`'s flag names and `value_294`.
+- `src/weapons.cpp`: `s_weapon_definition`'s flag names and `tracking_mode`.
 - `src/vehicle_overturn_test.cpp`: `s_vehicle_flip_settings`.
 - `include/globals.h`: the globals and their structures.
 
@@ -96,9 +96,9 @@ before it is written.
   can be:
   - a counter;
   - NONE;
-  - the action's `unknown34`, when `flags4c` bit 0 is set and `+0x184` is
+  - the action's `target_object_index`, when `aim_target_flags` bit 0 is set and `+0x184` is
     NONE;
-  - the high word of `unknown34` with the low word of `unknown38`.
+  - the high word of `target_object_index` with the low word of `target_marker_index`.
 
   The caller overwrites it at once (`0x14d7dc`).
 - **Clobbered:** the body writes `eax`, `ecx`, `edx` and `xmm0`–`xmm3`, and
@@ -124,7 +124,7 @@ unit index at `L+0x8c` and the action at `L+0x90`.
 | `L+0x14` | `s_unit *` | The unit (`0x14f875`) |
 | `L+0x18` | `s_player *` | The player (`0x14f850`) |
 | `L+0x1c` | long | The unit's header offset, unit index × 12 (`0x14f871`) |
-| `L+0x20`, `L+0x24`, `L+0x28` | | Rounding temporaries and the angle. The melee cooldown rounds through `L+0x20` into `L+0x24` (`0x14fdb8`, `0x14fdc2`). The counters round the delay through `L+0x24` into `L+0x20`, and the duration into `L+0x28` (`0x14ff82`–`0x14ffa7`); both are kept and read at `0x150069`, `0x150084` and `0x150166`. The angle is stored to `L+0x24` (`0x14fff7`). The rounding of `field_17e` × rate goes through `L+0x28` into `L+0x24` (`0x15012e`, `0x150138`) |
+| `L+0x20`, `L+0x24`, `L+0x28` | | Rounding temporaries and the angle. The melee cooldown rounds through `L+0x20` into `L+0x24` (`0x14fdb8`, `0x14fdc2`). The counters round the delay through `L+0x24` into `L+0x20`, and the duration into `L+0x28` (`0x14ff82`–`0x14ffa7`); both are kept and read at `0x150069`, `0x150084` and `0x150166`. The angle is stored to `L+0x24` (`0x14fff7`). The rounding of `sprint_rest_ticks` × rate goes through `L+0x28` into `L+0x24` (`0x15012e`, `0x150138`) |
 | `L+0x2c`, `L+0x38` | `point3f` | The positions of the unit and of its `+0x1c8` object (`0x14fc76`, `0x14fc64`) |
 | `L+0x44` | `s_unit_request` | Request `0x1b` (`0x14fd4d`–`0x14fd89`) |
 | `L+0x64` | `s_unit_request` | Request `0x16` (`0x14fe6a`–`0x14fe91`) |
@@ -201,8 +201,8 @@ The player is `g_player_records`'s element: data at `+0x44`, 0x21c bytes each.
 | `+0x28` | `user_index` (short); `local_index` in `s_tail_player` (`src/player_interaction.cpp:26`) | Read at `0x14f929` and `0x14f998`; it selects an entry of `g_player_control_globals` |
 | `+0x3f` | byte, inside `unknown3e` | Signed. A positive value stops the melee (`0x14fcd3`, `0x14fd2c`). Set to the ticks of 1.1 seconds after a far melee (`0x14fdce`) |
 | `+0x40` | byte, inside `unknown3e` | Signed. A positive value stops the bit-5 melee (`0x14fd12`) |
-| `+0x17c` | `field_17c` (short) | The forward counter |
-| `+0x17e` | `field_17e` (short) | The other counter |
+| `+0x17c` | `sprint_ticks` (short) | The forward counter |
+| `+0x17e` | `sprint_rest_ticks` (short) | The other counter |
 | `+0x184` | long, inside `unknown180` | The remembered value, from action `+0x34` |
 | `+0x188` | short, inside `unknown180` | The remembered value's word, from action `+0x38` |
 | `+0x18c` | long, inside `unknown180` | Ticks since the remembered value was last set |
@@ -224,13 +224,13 @@ opaque; the fields here are `src/player_lifecycle.cpp`'s.
 | `+0x0c` | `throttle_i` | The angle and the magnitude (`0x14fff2`, `0x14fffe`) |
 | `+0x10` | `throttle_j` | The same (`0x14ffef`, `0x14fffb`) |
 | `+0x1c` | `flags` (word) | Read: bit 2 (`0x14f86d`, `0x14f9d0`), bit 1 (`0x14f89d`, `0x14f8d0`), bit 5 (`0x14f8ff`), bit 7 (`0x14f961`–`0x14f966`), bits 1 or 2 (`0x14fae1`). Cleared: bit 2 (`0x14f899`, `0x14fa38`), bit 1 (`0x14f8cc`, `0x14f8fb`, `0x14f95d`), bit 7 (`0x14f9cc`), bits 1 and 2 (`0x14fb6e`) |
-| `+0x1e` | `unknown1e`, `weapon_index`, `grenade_index` | Written as one dword from the unit's `+0x214` (`0x14fec7`, `0x14ff2f`) |
-| `+0x24` | `unknown24` (short) | Compared with the unit's `unknown240` (`0x1500c5`) |
+| `+0x1e` | `weapon_set_identifier`, `weapon_index`, `grenade_index` | Written as one dword from the unit's `+0x214` (`0x14fec7`, `0x14ff2f`) |
+| `+0x24` | `desired_zoom_level` (short) | Compared with the unit's `unknown240` (`0x1500c5`) |
 | `+0x28` | `target` | Its address is passed to `player_interaction_flip_vehicle`, `player_interaction_use_target` and `player_interaction_pick_up_weapon` (`0x14f87b`, `0x14f8a8`, `0x14f8dd`, `0x14f90c`) |
-| `+0x30` | `target.unknown08` | An object index: the melee's target (`0x14fd37`) |
-| `+0x34` | `unknown34` | Copied to the player's `+0x184` (`0x150246`, `0x150256`) |
-| `+0x38` | `unknown38` | Its low word is copied to the player's `+0x188` (`0x15025c`, `0x1502b9`) |
-| `+0x4c` | `flags4c` | Bit 0 stops that copy (`0x150250`) |
+| `+0x30` | `target.melee_target_index` | An object index: the melee's target (`0x14fd37`) |
+| `+0x34` | `target_object_index` | Copied to the player's `+0x184` (`0x150246`, `0x150256`) |
+| `+0x38` | `target_marker_index` | Its low word is copied to the player's `+0x188` (`0x15025c`, `0x1502b9`) |
+| `+0x4c` | `aim_target_flags` | Bit 0 stops that copy (`0x150250`) |
 
 `s_player_action` types `target` as `s_player_action_target`
 (`src/player_lifecycle.cpp:379`: the longs `type`, `index` and `unknown08`).
@@ -262,14 +262,14 @@ each. The same layout gives the parent object and the weapons their
 | `+0xaa` | `type` (byte) | 0 makes `biped_is_airborne` decide the counter step (`0x15018e`) |
 | `+0x12a` | `animation_offset` (short) | The offset of the animation block from the unit (`0x14fb03`, `0x14fb0d`) |
 | `+0x1c8` | `unknown1c8` (`s_unit_state_tail`), first dword | An object index, the far test's other end (`0x14fc51`) |
-| `+0x1e4` | `unknown1c8.unknown1c` (real, `src/unit_object_type.cpp:39`) | Must be at least 1.0 for the far test (`0x14fc3a`) |
+| `+0x1e4` | `unknown1c8.controller_player_indices` (real, `src/unit_object_type.cpp:39`) | Must be at least 1.0 for the far test (`0x14fc3a`) |
 | `+0x1fc` | `parent_seat_index` (short) | `0x14fa55` |
 | `+0x212` | `current_weapon_index` (char); `held_slots[0]` in `s_player_pickup_unit` (`src/player_interaction.cpp:951`) | Hand 0's held slot: `0x14f9e3`, `0x14fbf4`, `0x14fce2`, `0x14fde2`, `0x14fe04`, `0x14feab`, `0x14fed3`, `0x14ffbc`, `0x1501e9` |
 | `+0x213` | `next_weapon_index` (char); `held_slots[1]` | Hand 1's held slot: `0x14fa06`, `0x14feb4`, `0x15020b` |
-| `+0x214` | `unknown214`, then `unknown216` and `unknown217`, which `s_player_pickup_unit` calls `pending_slots[2]` (line 953) | One dword copied to the action's `+0x1e` (`0x14fec1`, `0x14ff22`). `unknown216`, hand 0's pending slot, is also compared with its held slot `current_weapon_index` (`0x14fce8`) |
+| `+0x214` | `unknown214`, then `desired_primary_slot` and `desired_secondary_slot`, which `s_player_pickup_unit` calls `pending_slots[2]` (line 953) | One dword copied to the action's `+0x1e` (`0x14fec1`, `0x14ff22`). `desired_primary_slot`, hand 0's pending slot, is also compared with its held slot `current_weapon_index` (`0x14fce8`) |
 | `+0x218` | `weapon_object_indices[4]` | The weapon in a slot |
 | `+0x238` | `unknown238` | An object index: passed to `0x151ea0`, and deleted by `unit_remove_carried_item` (`0x14fbb1`) |
-| `+0x240` | `unknown240` (char) | Sign-extended and compared with the action's `unknown24` (`0x1500bd`) |
+| `+0x240` | `unknown240` (char) | Sign-extended and compared with the action's `desired_zoom_level` (`0x1500bd`) |
 
 **The two hands.** `s_unit` calls `+0x212` and `+0x213` the current and
 next weapon, but retail uses them as the held slots of hands 0 and 1:
@@ -297,12 +297,12 @@ and the source has to give both:
 | Where | Use here |
 | --- | --- |
 | `g_tag_instances` | The tag instances, 16 bytes each, data pointer at `+8`. The array pointer is used directly, with no `+0x44` (`0x14fa7c`–`0x14fa93`) |
-| Parent's tag data `+0x1cc` | The seat elements (`UNIT_SEATS`, `src/unit_object_type.cpp:272`): `s_unit_seat_definition` (`include/units.h:16`, 0xb0 bytes), indexed by `parent_seat_index`. Its first dword is `flags`, and the bit tested is `bit11` (`include/units.h:11`) (`0x14fa97`–`0x14faa3`). The count at `+0x1c8` (`UNIT_SEAT_COUNT`) is not read: the seat index is only tested against NONE (`0x14fa5c`), with no bounds check, so a bounds check in the source would not match |
-| Weapon's tag data `+0x12c` | The flags of `s_weapon_definition` (`src/weapons.cpp:100`). `flag12` (line 117) suppresses the grenade (`0x14fe43`–`0x14fe4f`). This is not the bit the repository names `prevents_grenade_throwing`, which is bit 6 (line 111). `flag3` (line 108) allows the index copy when hand 1 holds no slot (`0x14ff10`–`0x14ff1c`). `flag18`, `flag24` and `flag28` are read through `src/weapons.cpp`'s functions |
+| Parent's tag data `+0x1cc` | The seat elements (`UNIT_SEATS`, `src/unit_object_type.cpp:272`): `s_unit_seat_definition` (`include/units.h:16`, 0xb0 bytes), indexed by `parent_seat_index`. Its first dword is `flags`, and the bit tested is `is_boarding_seat` (`include/units.h:11`) (`0x14fa97`–`0x14faa3`). The count at `+0x1c8` (`UNIT_SEAT_COUNT`) is not read: the seat index is only tested against NONE (`0x14fa5c`), with no bounds check, so a bounds check in the source would not match |
+| Weapon's tag data `+0x12c` | The flags of `s_weapon_definition` (`src/weapons.cpp:100`). `blocks_grenade_input` (line 117) suppresses the grenade (`0x14fe43`–`0x14fe4f`). This is not the bit the repository names `prevents_grenade_throwing`, which is bit 6 (line 111). `flag3` (line 108) allows the index copy when hand 1 holds no slot (`0x14ff10`–`0x14ff1c`). `flag18`, `flag24` and `flag28` are read through `src/weapons.cpp`'s functions |
 | `[g_globals_tag + 0xf4]` | A settings block (`s_vehicle_flip_settings`, `src/vehicle_overturn_test.cpp:21`, names only `+0x70`). The counters read the reals at `+0x20` (delay, seconds), `+0x24` (duration, seconds), `+0x28` (rate), `+0x30` (dead zone) and `+0x34` (half-angle, degrees) (`0x14ff6e`–`0x14ffc4`, `0x150011`, `0x15001c`, `0x150034`). `biped_get_speed_scale` reads `+0x20`, `+0x24`, `+0x28` and `+0x2c` |
 | `g_current_game_options` (`s_game_options_view`) | `state` at `+8`: 2 skips the counters and enables `player_marker_set_activity` (`0x14fb77`, `0x14ff55`). `mode` at `+0xc`: 4 skips the board request (`0x14fab8`), and replaces the exit request with `simulation_event_request_vehicle_exit`'s network event (`0x14fb3b`) |
-| `g_game_time_globals` (`s_game_time_globals`) | `field_2_3` at `+2`, the ticks per second (short), for every seconds-to-ticks rounding; `rate` at `+4`, times the tick count, for the five seconds (`0x150281`) |
-| `g_player_control_globals` (`s_player_control_globals_view`; `s_view_globals` in `src/player_interaction.cpp`) | The entries (0x94 bytes, from `+0x14`), indexed by the player's `user_index`. `s_player_control_view` (`include/globals.h:1113`) leaves these offsets unnamed; `s_view_entry` (`src/player_interaction.cpp:70`) names them `index28`, `flag8e` and `flag8f`. Its inline `clear_flags()` (line 79) is exactly the update here: if `flag8e`, set `flag8f`; then `index28` = NONE (`0x14f933`–`0x14f957`, `0x14f9a2`–`0x14f9c6`) |
+| `g_game_time_globals` (`s_game_time_globals`) | `ticks_per_second` at `+2`, the ticks per second (short), for every seconds-to-ticks rounding; `rate` at `+4`, times the tick count, for the five seconds (`0x150281`) |
+| `g_player_control_globals` (`s_player_control_globals_view`; `s_view_globals` in `src/player_interaction.cpp`) | The entries (0x94 bytes, from `+0x14`), indexed by the player's `user_index`. `s_player_control_view` (`include/globals.h:1113`) leaves these offsets unnamed; `s_view_entry` (`src/player_interaction.cpp:70`) names them `index28`, `is_weapon_switch_held` and `suppress_weapon_switch`. Its inline `clear_flags()` (line 79) is exactly the update here: if `is_weapon_switch_held`, set `suppress_weapon_switch`; then `index28` = NONE (`0x14f933`–`0x14f957`, `0x14f9a2`–`0x14f9c6`) |
 
 ### Constants
 
@@ -407,8 +407,8 @@ suggests a small inline that sets the bit and returns the player (inferred).
    `primary` = 0 (`0x14f90f`). If that returns true:
    - It sets `flags_word` bit 5 (`0x14f922`).
    - If the player's `user_index` (`0x14f929`) is not NONE, it updates that
-     user's `g_player_control_globals` entry (`0x14f942`). If the entry's `flag8e` is set
-     (`0x14f946`–`0x14f94e`), it sets `flag8f` (`0x14f950`). In either case it
+     user's `g_player_control_globals` entry (`0x14f942`). If the entry's `is_weapon_switch_held` is set
+     (`0x14f946`–`0x14f94e`), it sets `suppress_weapon_switch` (`0x14f950`). In either case it
      sets `index28` to NONE (`0x14f957`).
    - That update is the body of the matched `player_reset_weapon_selection`
      (`src/player_interaction.cpp:261`): `local_player_view_clear` and
@@ -470,7 +470,7 @@ index × 0xb0 (`0x14fa8a`, `0x14fa9d`): `UNIT_SEATS(definition)[seat]`.
    - If `unit_animation_is_seat_entry` (`0x14faed`) returns true, the unit's animation
      must have run long enough (`0x14faf6`–`0x14fb33`):
      - The block is `UNIT_ANIMATION(unit)`, an `s_unit_animation`
-       (`src/unit_object_type.cpp:252`). If its `unknown00` (`+0`) and
+       (`src/unit_object_type.cpp:252`). If its `player_count` (`+0`) and
        `unknown06` (`+6`) are both not NONE, the time is the real at `+0x1c`
        × 1/30; otherwise the time is 0.
      - The step stops if 1.0 is greater than that time. So with no valid
@@ -531,7 +531,7 @@ It loads the buttons into `edx` and `edi` = buttons & `0x20` (bit 5)
        then `bl` and `L+0x12` = 1 (`0x14fcc9`, `0x14fccb`).
      - If the player's `+0x3f` is positive (`0x14fccf`–`0x14fcd8`), nothing
        happens. Otherwise the melee goes ahead only when hand 0's held slot
-       equals its pending slot: `current_weapon_index` equals `unknown216`
+       equals its pending slot: `current_weapon_index` equals `desired_primary_slot`
        (`0x14fcde`–`0x14fcee`).
    - **If false:** it calls `weapon_has_alternate_melee_input` (weapon in `eax`, `0x14fcf7`),
      true when `flag28` is set. If that returns true the melee goes ahead;
@@ -545,7 +545,7 @@ It loads the buttons into `edx` and `edi` = buttons & `0x20` (bit 5)
      False lets the melee go ahead. True lets it go ahead unless the player's
      `+0x3f` is positive (`0x14fd28`–`0x14fd31`).
 4. **Going ahead** (`0x14fd37`):
-   - **The target.** The target is the action's `target.unknown08` if
+   - **The target.** The target is the action's `target.melee_target_index` if
      `object_try_get_bounded` (`0x14fd41`) finds it with type mask 3; otherwise it is
      NONE (`0x14fd3e`, `cmovne` at `0x14fd48`).
    - **The request at `L+0x44`.** Its eight dwords are zeroed
@@ -557,7 +557,7 @@ It loads the buttons into `edx` and `edi` = buttons & `0x20` (bit 5)
      `eax` (`0x14fd7e`) and the request in `edi` (`0x14fd74`).
    - **The cooldown.** If that returns true and `L+0x12` is set
      (`0x14fd96`–`0x14fda0`), the player's `+0x3f` gets the ticks of 1.1
-     seconds. That is `field_2_3` × 1.1, rounded by `fld`/`fistp` through
+     seconds. That is `ticks_per_second` × 1.1, rounded by `fld`/`fistp` through
      `L+0x20` and `L+0x24` (`0x14fda2`–`0x14fdce`).
    - **The request's names.** `unit_action_melee_attack` reads this request as
      `s_unit_request_melee_attack` (`src/unit_actions.cpp:2115`): `mode` at
@@ -569,7 +569,7 @@ It loads the buttons into `edx` and `edi` = buttons & `0x20` (bit 5)
 
 ### The grenade (`0x14fdd1`–`0x14fe9e`)
 
-1. If hand 0 holds a weapon whose definition has `flag12` set
+1. If hand 0 holds a weapon whose definition has `blocks_grenade_input` set
    (`0x14fdd1`–`0x14fe4f`), it clears buttons bit 26 (`0x14fe51`).
 2. Only if buttons bit 26 is still set (`0x14fe58`; otherwise `je 0x14fea4`
    at `0x14fe5f`):
@@ -603,9 +603,9 @@ step calls it. Here the request is written out instead (inferred: inlined).
 
 | The unit's | Goes to the action's |
 | --- | --- |
-| `unknown214` | `unknown1e` |
-| `unknown216` (`pending_slots[0]`) | `weapon_index` |
-| `unknown217` (`pending_slots[1]`) | `grenade_index` |
+| `unknown214` | `weapon_set_identifier` |
+| `desired_primary_slot` (`pending_slots[0]`) | `weapon_index` |
+| `desired_secondary_slot` (`pending_slots[1]`) | `grenade_index` |
 
 The action's two names do not fit what retail puts there: both are pending
 weapon slots, one per hand, as `player_action_input_has_valid_values`'s checks also show. The
@@ -618,9 +618,9 @@ If the unit has a parent (`0x14ff46`) or the state is 2 (`0x14ff55`), both
 counters are set to 0 (`0x1501c2`–`0x1501cf`). Otherwise:
 
 1. **The delay and the duration.**
-   - delay = round(`field_2_3` × settings `+0x20`), through `L+0x24` into
+   - delay = round(`ticks_per_second` × settings `+0x20`), through `L+0x24` into
      `L+0x20` (`0x14ff5f`–`0x14ff8c`).
-   - duration = round(`field_2_3` × settings `+0x24`), into `L+0x28`
+   - duration = round(`ticks_per_second` × settings `+0x24`), into `L+0x28`
      (`0x14ff90`–`0x14ffa7`).
    - `xmm2` = settings `+0x28`, the rate (`0x14ffc4`).
    - `L+0x13` = 0 (`0x14ff7d`).
@@ -636,41 +636,41 @@ counters are set to 0 (`0x1501c2`–`0x1501cf`). Otherwise:
    - If magnitude > `+0x30`, and −θ < angle < θ, with θ = settings `+0x34` ×
      π/180 (`0x15001c`–`0x150044`), then `L+0x13` = 1 (`0x150046`). That is,
      the throttle is pushed forward within `+0x34` degrees.
-4. **Clamping.** remaining = `field_17c` − `field_17e` × rate, as a real
+4. **Clamping.** remaining = `sprint_ticks` − `sprint_rest_ticks` × rate, as a real
    (`0x15004b`–`0x15006d`).
    - If remaining is negative, both counters become 0
      (`0x150071`–`0x15009f`).
    - Else, if it is at least delay + duration (`0x150084`–`0x150092`),
-     `field_17e` = 0 and `field_17c` = delay + duration
+     `sprint_rest_ticks` = 0 and `sprint_ticks` = delay + duration
      (`0x150094`–`0x15009f`).
 5. **Two resets** (`0x1500a6`–`0x150111`):
-   - `bl` = `function_10f890` (unit in `eax`, `0x1500b2`), or `unknown24` ≠
+   - `bl` = `function_10f890` (unit in `eax`, `0x1500b2`), or `desired_zoom_level` ≠
      the unit's `unknown240`, or buttons bit 28, or buttons bit 0.
    - `al` = `unit_is_playing_hard_flinch` (unit in `ecx`, `0x1500df`), or buttons bit 26,
      17, 16, 5, 4 or 0, or `L+0x12`.
    - If either is set (`0x150113`–`0x150119`):
-     - `field_17c` = max(`field_17c` − round(`field_17e` × rate), 0), and
-       `field_17e` = 0 (`0x15011b`–`0x15015d`).
-     - Then, if `bl` is set, `field_17c` = min(`field_17c`, delay)
+     - `sprint_ticks` = max(`sprint_ticks` − round(`sprint_rest_ticks` × rate), 0), and
+       `sprint_rest_ticks` = 0 (`0x15011b`–`0x15015d`).
+     - Then, if `bl` is set, `sprint_ticks` = min(`sprint_ticks`, delay)
        (`0x150164`–`0x150172`).
-     - If `al` is set, `field_17c` = 0 (`0x150179`–`0x15017d`).
+     - If `al` is set, `sprint_ticks` = 0 (`0x150179`–`0x15017d`).
 6. **The step.** The counters step unless the unit's `type` is 0 and
    `biped_is_airborne` (unit in `eax`, `0x15019f`) returns true
-   (`0x15018a`–`0x1501a6`). The step adds 1 to `field_17c` if `L+0x13` is
-   set, and to `field_17e` otherwise (`0x1501a8`–`0x1501b9`).
+   (`0x15018a`–`0x1501a6`). The step adds 1 to `sprint_ticks` if `L+0x13` is
+   set, and to `sprint_rest_ticks` otherwise (`0x1501a8`–`0x1501b9`).
 
 `biped_get_speed_scale` (`src/bipeds.cpp:1464`) turns these into what its comment
 calls "the sprint boost while its sprint meter lasts" (lines 1461–1462). In
 lines 1473–1490:
 
-- remaining = `field_17c` − round(`field_17e` × settings `+0x28`).
+- remaining = `sprint_ticks` − round(`sprint_rest_ticks` × settings `+0x28`).
 - The speed starts from the player's `+0x19c`.
 - While remaining > delay, the fraction (remaining − delay) / (duration − 1)
   is clamped to [0, 1] and passed through `curve_evaluate_transition(…, 1)`.
 - The result, times (settings `+0x2c` − 1.0), is added to the speed.
 
-So `field_17c` counts the ticks of pushing forward, which fill the meter, and
-`field_17e` the ticks that wear it off.
+So `sprint_ticks` counts the ticks of pushing forward, which fill the meter, and
+`sprint_rest_ticks` the ticks that wear it off.
 
 ### The remembered value (`0x1501d8`–`0x1502d1`)
 
@@ -678,9 +678,9 @@ So `field_17c` counts the ticks of pushing forward, which fill the meter, and
    hand 1's weapon or NONE (`0x150204`–`0x15021f`).
 2. If `weapon_is_tracking_target` (weapon in `eax`) is true for either (`0x15022d`,
    `0x15023d`):
-   - If the action's `unknown34` is not NONE and `flags4c` bit 0 is clear
-     (`0x150246`–`0x150254`), the player's `+0x184` = `unknown34`
-     (`0x150256`), `+0x188` = the low word of `unknown38` (`0x15025c`,
+   - If the action's `target_object_index` is not NONE and `aim_target_flags` bit 0 is clear
+     (`0x150246`–`0x150254`), the player's `+0x184` = `target_object_index`
+     (`0x150256`), `+0x188` = the low word of `target_marker_index` (`0x15025c`,
      `0x1502b9`) and `+0x18c` = 0 (`0x1502c0`).
    - Otherwise, if the player's `+0x184` is not NONE (`0x150262`), `+0x18c`
      grows by 1 (`0x15026a`–`0x150277`). When it × `g_game_time_globals`'s `rate`
@@ -691,7 +691,7 @@ So `field_17c` counts the ticks of pushing forward, which fill the meter, and
    (`0x1502b0`–`0x1502c0`).
 
 `weapon_is_tracking_target` (`src/weapons.cpp:431`) is true when any trigger of the
-weapon is in state 2 (with the definition's `value_294`), 3, 5, 6 or 7.
+weapon is in state 2 (with the definition's `tracking_mode`), 3, 5, 6 or 7.
 
 ## The draft compared with retail
 
@@ -724,22 +724,22 @@ it, which is inferred and untested, since nothing here was compiled.
    single `test` with a mask. Two matched functions read these same bits that
    way:
    - `actor_behavior_vehicle_board_stop` tests the same seat flag:
-     `TEST_FIELD_BIT(tag->seats[unit->unknown1fc].flags.bit11)`
+     `TEST_FIELD_BIT(tag->seats[unit->unknown1fc].flags.is_boarding_seat)`
      (`src/actor_behavior_vehicle_board.cpp:125`). Its retail code is the same sequence as
      `0x14fa49`–`0x14faa5`, up to scheduling, ending
      `mov eax, [ecx+edx]; shr eax, 0xb; test al, 1` (`0x1bfcb1`–`0x1bfcb7`).
-   - `weapon_cannot_be_put_away` reads `flag3` with `TEST_FIELD_BIT(definition->flag3)`
+   - `weapon_cannot_be_put_away` reads `flag3` with `TEST_FIELD_BIT(definition->cannot_be_stowed)`
      (`src/weapons.cpp:467`), which compiles to
      `mov eax, [eax+0x12c]; shr eax, 3; and al, 1` (`0x10126a`–`0x101273`).
 
-   Reading `bit11`, `flag12` and `flag3` through `TEST_FIELD_BIT` would fit
+   Reading `is_boarding_seat`, `blocks_grenade_input` and `flag3` through `TEST_FIELD_BIT` would fit
    (inferred, with these two matches as precedent).
 2. **The two reset conditions have no branch** (lines 1940–1941). From the
    call at `0x1500b2` to `0x150113` retail has no jump:
    Below, `esi` is the buttons dword, loaded at `0x1500ad` before the first
    call.
    - `bl` = `function_10f890`'s result, then `or bl, cl` (the `setne` of the
-     `unknown24` comparison), then `or bl, dl`. Here `dl` =
+     `desired_zoom_level` comparison), then `or bl, dl`. Here `dl` =
      ((`esi` >> 28) | the action's low byte) & 1, the low byte being read
      again from memory after the call (`mov al, byte ptr [ebp]`, `0x1500c9`).
    - `al` = `unit_is_playing_hard_flinch`'s result, then `or al, cl`, then `or al, dl`

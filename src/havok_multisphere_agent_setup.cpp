@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 #include "havok_multisphere_dispatch.h"
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 // @retail 0x2e8a40
 c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)

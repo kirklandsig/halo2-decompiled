@@ -2,10 +2,10 @@
 // Havok (third-party physics library): creates a kind of bounded object
 // (which takes the value as its fourth argument), and a query against a
 // container's triangles that keeps one contact for each plane they share.
-#include "bounded_2e9530.h"
-#include "growable_array_2d91d0.h"
-#include "pair_agents_2eab70.h"
-#include "pair_agent_2ed170.h"
+#include "havok_bounded_pair_agent.h"
+#include "havok_growable_array.h"
+#include "havok_agent_queries.h"
+#include "havok_transform_agent.h"
 #include <xmmintrin.h>
 
 class c_havok_sphere_welder : public c_havok_bounded_pair_agent
@@ -242,7 +242,7 @@ public:
 	char value;
 };
 
-inline void swap_2fb150(s_havok_triangle_contact_candidate &first, s_havok_triangle_contact_candidate &second)
+inline void havok_sphere_welder_swap_candidates(s_havok_triangle_contact_candidate &first, s_havok_triangle_contact_candidate &second)
 {
 	s_havok_triangle_contact_candidate const held = first;
 	first = second;
@@ -250,7 +250,7 @@ inline void swap_2fb150(s_havok_triangle_contact_candidate &first, s_havok_trian
 }
 
 // how far a contact lies in front of a closer one's plane
-__forceinline float along_normal_2fb150(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer)
+__forceinline float havok_sphere_welder_plane_distance(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer)
 {
 	__m128 const product = _mm_mul_ps(_mm_sub_ps(other->point.value, closer->point.value), closer->normal.value);
 	float along;
@@ -260,13 +260,13 @@ __forceinline float along_normal_2fb150(s_havok_triangle_contact_candidate const
 }
 
 // whether a contact lies deep or in front of a closer one's plane
-__forceinline bool apart_2fb150(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
+__forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
 {
 	if (other->point.value.m128_f32[3] < -0.1f)
 	{
 		return true;
 	}
-	if (along_normal_2fb150(other, closer) <= tolerance)
+	if (havok_sphere_welder_plane_distance(other, closer) <= tolerance)
 	{
 		return false;
 	}
@@ -275,13 +275,13 @@ __forceinline bool apart_2fb150(s_havok_triangle_contact_candidate const *other,
 
 // whether a contact only repeats a closer one's plane: it does not lie deep,
 // and lies no further in front of the closer one's plane than the tolerance
-__forceinline c_havok_repeated_plane_result repeats_plane_2fb150(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
+__forceinline c_havok_repeated_plane_result havok_weld_contact_is_redundant(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
 {
-	return c_havok_repeated_plane_result(!apart_2fb150(other, closer, tolerance));
+	return c_havok_repeated_plane_result(!havok_weld_contact_is_distinct(other, closer, tolerance));
 }
 
 // the handler a dispatcher holds for a pair of shape kinds
-static __forceinline handler_2ed170 handler_for_2fb150(s_havok_transform_factory_table const *dispatcher, long kind_a, long kind_b)
+static __forceinline s_havok_transform_child_factory havok_sphere_welder_get_factory(s_havok_transform_factory_table const *dispatcher, long kind_a, long kind_b)
 {
 	return dispatcher->handlers[kind_a][kind_b];
 }
@@ -315,7 +315,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(void con
 		c_havok_sphere_weld_shape const *shape = container->child->part(entry->key, buffer);
 		part.set_shape(shape, entry->key);
 		c_havok_sphere_weld_shape const *a_shape = a->shape;
-		if (handler_for_2fb150(input->dispatcher, a_shape->kind(), shape->kind()) == (handler_2ed170)havok_sphere_triangle_agent_create)
+		if (havok_sphere_welder_get_factory(input->dispatcher, a_shape->kind(), shape->kind()) == (s_havok_transform_child_factory)havok_sphere_triangle_agent_create)
 		{
 			if (contacts.size == (long)(contacts.capacity_and_flags & 0x7fffffff))
 			{
@@ -354,14 +354,14 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(void con
 				closest = j;
 			}
 		}
-		swap_2fb150(contacts.data[closest], *first);
+		havok_sphere_welder_swap_candidates(contacts.data[closest], *first);
 		s_havok_triangle_contact_candidate const *closer = &contacts.data[i];
 		for (long j = i + 1; j < count; )
 		{
-			if (contacts.data[j].found == 2 && repeats_plane_2fb150(&contacts.data[j], closer, input->settings->plane_tolerance).value)
+			if (contacts.data[j].found == 2 && havok_weld_contact_is_redundant(&contacts.data[j], closer, input->settings->plane_tolerance).value)
 			{
 				contacts.data[j].found = 0;
-				swap_2fb150(contacts.data[j], contacts.data[count - 1]);
+				havok_sphere_welder_swap_candidates(contacts.data[j], contacts.data[count - 1]);
 				count--;
 				continue;
 			}

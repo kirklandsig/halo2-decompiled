@@ -2,7 +2,7 @@
 // Havok (third-party physics library): creation functions for small objects
 // holding a value (their fourth argument) and a 16-bit index that starts at
 // -1.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 #include "sphere_capsule_pair.h"
 

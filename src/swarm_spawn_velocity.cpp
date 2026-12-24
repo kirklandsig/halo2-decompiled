@@ -9,26 +9,26 @@ extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 struct s_swarm_spawn_speed_range
 {
 	byte field_0[0x40];
-	real field_40;
-	real field_44;
+	real minimum_launch_speed;
+	real maximum_launch_speed;
 	byte field_48[8];
 };
 
 struct s_swarm_launch_object
 {
 	byte field_0[0x14];
-	long field_14;
-	char field_18;
+	long parent_index;
+	char parent_node_index;
 	byte field_19[0x70 - 0x19];
-	vector3f field_70;
+	vector3f forward;
 	byte field_7c[0x116 - 0x7c];
-	short field_116;
+	short nodes_offset;
 };
 
 struct s_swarm_launch_object_header
 {
 	byte field_0[8];
-	s_swarm_launch_object *field_8;
+	s_swarm_launch_object *instance;
 };
 
 void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity, bool skip_update);
@@ -53,17 +53,17 @@ void swarm_launch_spawned_creature(short arg_0, long arg_1)
 {
 	s_swarm_spawn_speed_range *local_0 = &((s_swarm_spawn_speed_range *)g_swarm_spawn_slots)[arg_0];
 	s_swarm_launch_object_header *local_1 = (s_swarm_launch_object_header *)g_object_headers->data;
-	s_swarm_launch_object *local_2 = local_1[arg_1 & 0xffff].field_8;
+	s_swarm_launch_object *local_2 = local_1[arg_1 & 0xffff].instance;
 	vector3f local_3;
-	if (local_2->field_14 == NONE)
-		local_3 = local_2->field_70;
+	if (local_2->parent_index == NONE)
+		local_3 = local_2->forward;
 	else
 	{
-		s_swarm_launch_object *local_4 = local_1[local_2->field_14 & 0xffff].field_8;
-		transform4x3f *local_5 = (transform4x3f *)((byte *)local_4 + local_4->field_116) + local_2->field_18;
-		swarm_rotate_launch_direction(local_5, &local_2->field_70, &local_3);
+		s_swarm_launch_object *local_4 = local_1[local_2->parent_index & 0xffff].instance;
+		transform4x3f *local_5 = (transform4x3f *)((byte *)local_4 + local_4->nodes_offset) + local_2->parent_node_index;
+		swarm_rotate_launch_direction(local_5, &local_2->forward, &local_3);
 	}
-	real local_6 = random_real_between(&g_random_seeds->unknown0, NULL, 0, local_0->field_40, local_0->field_44);
+	real local_6 = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, local_0->minimum_launch_speed, local_0->maximum_launch_speed);
 	local_3.i *= local_6;
 	local_3.j *= local_6;
 	local_3.k *= local_6;

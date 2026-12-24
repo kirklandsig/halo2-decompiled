@@ -191,7 +191,7 @@ long __stdcall zlib_pack_buffer(unsigned char *destination, long *destination_si
 #ifdef __cplusplus
 #define c_havok_processor_clock() c_havok_processor_clock
 #define c_havok_array_service() c_havok_array_service
-#define last_object_3101c0() last_object_3101c0
+#define c_havok_immovable_body_filter() c_havok_immovable_body_filter
 #define c_simulation_event_dispatcher() c_simulation_event_dispatcher
 #define c_entry_table() c_entry_table
 #endif

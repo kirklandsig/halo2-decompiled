@@ -17,13 +17,13 @@ void replication_table_release_chain(s_handle_peers *peers, long count, long con
 long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 {
 	long count = 0;
-	if (unknown09)
+	if (can_send)
 	{
-		long index = unknown5024;
+		long index = first_active_index;
 		if (index != NONE)
 		{
 			s_replication_update_candidate *cursor = (s_replication_update_candidate *)output;
-			for (; index != NONE && count < max_count; index = entries[index].unknown0a)
+			for (; index != NONE && count < max_count; index = entries[index].next_active_index)
 			{
 				if (entries[index].state)
 				{
@@ -50,7 +50,7 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 								long item_size;
 								s_handle_peers *chain_peers = table;
 
-								chain_peers->owner->v3(handles[i], entries[handles[i] & 0x3ff].unknown04, a1, &item_priority, &item_size);
+								chain_peers->owner->v3(handles[i], entries[handles[i] & 0x3ff].dirty_fields, a1, &item_priority, &item_size);
 								if (item_priority > 0.0f)
 									priority = priority > item_priority ? priority : item_priority;
 								else
@@ -66,7 +66,7 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 								continue;
 							type = 1;
 							handles_count = 1;
-							peers->owner->v3(handle, entries[index].unknown04, a1, &priority, &size);
+							peers->owner->v3(handle, entries[index].dirty_fields, a1, &priority, &size);
 						}
 					}
 					else if (entries[index].state == 3)
@@ -107,11 +107,11 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 						}
 						else
 						{
-							if (!entries[index].unknown04)
+							if (!entries[index].dirty_fields)
 								continue;
 							type = 5;
 							handles_count = 1;
-							peers->owner->v8(handle, entries[index].unknown04, entries[index].unknown0c, a1, &priority,
+							peers->owner->v8(handle, entries[index].dirty_fields, entries[index].last_send_time, a1, &priority,
 								&size);
 						}
 					}
@@ -122,10 +122,10 @@ long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 						s_replication_update_candidate *out = cursor;
 						count++;
 						cursor++;
-						out->unknown00 = *(long *)unknown04;
+						out->channel_index = *(long *)child_index;
 						out->index = index;
-						out->unknown04 = priority;
-						out->unknown0c = type;
+						out->priority = priority;
+						out->entity_operation = type;
 						out->size = size + 14 * handles_count + 3 + (handles_count > 1 ? 2 : 0);
 					}
 				}
@@ -221,7 +221,7 @@ bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, lon
 	if (index >= 0 && (dword)index < 0x400)
 	{
 		if (self->entries[index].handle == handle)
-			result = !self->table->peers[index].flag2 || (self->entries[index].state == 3 && !self->table->peers[index].flag1);
+			result = !self->table->peers[index].is_locally_owned || (self->entries[index].state == 3 && !self->table->peers[index].is_marked_for_deletion);
 	}
 	return result;
 }
@@ -233,10 +233,10 @@ void replication_entity_queue_deletion(c_replication_entity_channel *self, long 
 	long index = handle & 0x3ff;
 	s_handle_peer *peer = &self->table->peers[index];
 	s_handle_entry *entry = &self->entries[index];
-	if (self->entries[index].state == 1 && !(self->entries[index].unknown10 & self->entries[index].state))
+	if (self->entries[index].state == 1 && !(self->entries[index].was_creation_sent & self->entries[index].state))
 	{
 		replication_entity_set_state(self, handle, 0);
-		self->unknown5038++;
+		self->completed_deletion_count++;
 		return;
 	}
 	if (self->entries[index].state == 1)
@@ -244,9 +244,9 @@ void replication_entity_queue_deletion(c_replication_entity_channel *self, long 
 	peer->mask |= (word)(1 << self->shift);
 	if (entry->state == 3)
 	{
-		if (entry->unknown04 != 0)
-			self->unknown5034--;
-		self->unknown503c++;
+		if (entry->dirty_fields != 0)
+			self->pending_update_count--;
+		self->pending_deletion_count++;
 	}
 }
 // Records in the packet being written that it creates an entity, which now waits to be confirmed.
@@ -263,8 +263,8 @@ void replication_entity_record_creation_sent(c_replication_entity_channel *self,
 		item->kind = 1;
 	}
 	else
-		self->unknown0a = 1;
-	self->entries[index].unknown10 |= 1;
+		self->has_allocation_error = 1;
+	self->entries[index].was_creation_sent |= 1;
 	replication_entity_set_state(self, handle, 2);
 }
 
@@ -281,7 +281,7 @@ void replication_entity_record_deletion_sent(c_replication_entity_channel *self,
 		item->kind = 2;
 	}
 	else
-		self->unknown0a = 1;
+		self->has_allocation_error = 1;
 	replication_entity_set_state(self, handle, 4);
 }
 
@@ -314,11 +314,11 @@ void replication_entity_record_update_sent(long handle, c_replication_entity_cha
 		record->link = 0;
 	}
 	else
-		self->unknown0a = 1;
-	self->entries[index].unknown04 &= ~mask;
-	self->entries[index].unknown0c = time_now();
-	if (self->entries[index].state == 3 && self->entries[index].unknown04 == 0)
-		self->unknown5034--;
+		self->has_allocation_error = 1;
+	self->entries[index].dirty_fields &= ~mask;
+	self->entries[index].last_send_time = time_now();
+	if (self->entries[index].state == 3 && self->entries[index].dirty_fields == 0)
+		self->pending_update_count--;
 }
 /* ---- the sender state of 0x450d1c (see c_replication_event_channel in simulation_event_dispatch_and_controls.h) ---- */
 struct s_sender_node;
@@ -371,9 +371,9 @@ struct s_sender
 	s_sender_request *requests;
 	long request_count;
 	s_sender_owner *owner;
-	long unknown1c;
+	long delivered_event_count;
 	long pending;
-	long unknown24;
+	long in_flight_event_count;
 };
 
 static __forceinline void replication_node_data_free(void *arg_0)
@@ -460,8 +460,8 @@ void replication_event_channel_clear(s_sender *self)
 		while (node != 0);
 	}
 	self->pending = 0;
-	self->unknown1c = 0;
-	self->unknown24 = 0;
+	self->delivered_event_count = 0;
+	self->in_flight_event_count = 0;
 }
 /* ---- the sorting of 0x97ab0 ---- */
 struct s_priority_entry_raw { long v[5]; };
@@ -492,15 +492,15 @@ static inline void stream_initialize(s_bitstream *stream, void *buffer, long siz
 	stream->mode = mode;
 	stream->data = (byte *)buffer;
 	stream->size_in_bytes = size;
-	stream->unknown08 = 1;
+	stream->byte_alignment = 1;
 	memset(stream->data, 0, stream->size_in_bytes);
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
 	if (stream->mode == 1)
 	{
-		stream->unknown2c = 0;
-		stream->unknown30 = 0;
+		stream->discarded_bit_count = 0;
+		stream->rollback_count = 0;
 	}
 	else if (stream->mode == 3 || stream->mode == 4)
 	{
@@ -528,8 +528,8 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *arg_0, s_bits
 		local_0[0] = local_3 - local_4 + local_2;
 	local_0[2] = 2;
 	bitstream_write_buffer(arg_1, (void *)local_0[-1], local_1);
-	arg_1->unknown2c += local_0[10];
-	arg_1->unknown30 += local_0[11];
+	arg_1->discarded_bit_count += local_0[10];
+	arg_1->rollback_count += local_0[11];
 }
 
 // @retail 0x97ab0
@@ -563,7 +563,7 @@ bool c_replication_packet_client::v4(long a1, s_bitstream *out, long a3, long re
 		k++;
 	}
 	while (k < 3);
-	budget -= unknown24;
+	budget -= total_reserved_bits;
 	for (long i = 0; i < 3; i++)
 		stream_initialize(&streams[i], buffers[i], 0x600, 1);
 
@@ -654,15 +654,15 @@ void c_replication_entity_channel::v8(long handle, bool flag)
 									mask &= ~candidate->mask;
 							}
 						}
-						if (mask != 0 && entries[index].unknown04 == 0 && entries[index].state == 3)
+						if (mask != 0 && entries[index].dirty_fields == 0 && entries[index].state == 3)
 						{
 							if (!(peer->mask & (1 << shift)))
-								unknown5034++;
+								pending_update_count++;
 						}
-						entries[index].unknown04 |= mask;
+						entries[index].dirty_fields |= mask;
 					}
 					else
-						unknown5030++;
+						acknowledged_update_count++;
 					records_relink(*head_link, node, record_handle, record);
 					free_block(record);
 					record = next_record;
@@ -691,7 +691,7 @@ void c_replication_entity_channel::v8(long handle, bool flag)
 						else
 						{
 							replication_entity_set_state(this, item_handle, 3);
-							unknown5028++;
+							acknowledged_creation_count++;
 						}
 					}
 					else if (!flag)
@@ -707,7 +707,7 @@ void c_replication_entity_channel::v8(long handle, bool flag)
 							byte *flags = (byte *)peers->peers + offset;
 							*flags &= 0xfe;
 						}
-						unknown5038++;
+						completed_deletion_count++;
 					}
 					free_block(item);
 					item = next_item;
@@ -728,7 +728,7 @@ long c_replication_entity_channel::v5(dword a1, s_bitstream *stream, long max_bl
 {
 	long error = 0;
 	long count = 0;
-	if (unknown0a)
+	if (has_allocation_error)
 		error = 2;
 	else
 	{

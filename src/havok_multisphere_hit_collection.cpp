@@ -8,7 +8,7 @@ struct s_havok_multisphere_collected_hit
 {
 	__m128 point;
 	long field_10;
-	long field_14;
+	long fraction;
 };
 
 struct s_havok_multisphere_rotation
@@ -29,14 +29,14 @@ class c_havok_multisphere_hit_collector
 public:
 	virtual void add(s_havok_multisphere_ray_body const *body, s_havok_multisphere_collected_hit const *hit) {}
 
-	long field_4;
+	long early_out;
 };
 
 // @retail 0x2fc980
 void c_sphere_set_shape::collect_hit(void const *query, s_havok_multisphere_ray_body const *body, c_havok_multisphere_hit_collector *collector) const
 {
 	s_havok_multisphere_collected_hit hit;
-	hit.field_14 = collector->field_4;
+	hit.fraction = collector->early_out;
 	if (find_point(query, &hit.point).value)
 	{
 		__m128 const point = hit.point;

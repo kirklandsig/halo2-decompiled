@@ -10,8 +10,8 @@
 struct s_cluster_decal_range
 {
 	byte unknown00[0x7c];
-	short value7c;
-	word count7e;
+	short start_entry_index;
+	word decal_count;
 	byte unknown80[0xb0 - 0x80];
 };
 
@@ -23,7 +23,7 @@ struct s_structure_decal_tables
 	long cluster_count;
 	s_cluster_decal_range *clusters;
 	byte unknowna4[0xf4 - 0xa4];
-	long valuef4;
+	long entry_count;
 	s_cluster_decal_placement *entries;
 };
 
@@ -35,13 +35,13 @@ void decals_clear_structure_clusters(void)
 {
 	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_loaded_level_section;
 
-	if (structure->valuef4)
+	if (structure->entry_count)
 	{
 		for (short i = 0; i < structure->cluster_count; i++)
 		{
 			s_cluster_decal_range *cluster = &structure->clusters[i];
 
-			if (cluster->value7c != NONE && cluster->count7e > 0)
+			if (cluster->start_entry_index != NONE && cluster->decal_count > 0)
 			{
 				decals_delete_permanent_in_cluster(i);
 			}
@@ -82,12 +82,12 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 void __stdcall decals_update_active_clusters(long previous_address, long current_address, long count)
 {
 	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_loaded_level_section;
-	if (structure->valuef4)
+	if (structure->entry_count)
 	{
 		for (short i = 0; i < count; i++)
 		{
 			s_cluster_decal_range *cluster = &structure->clusters[i];
-			if (cluster->value7c != NONE && cluster->count7e > 0)
+			if (cluster->start_entry_index != NONE && cluster->decal_count > 0)
 			{
 				dword const *previous_mask = (dword const *)previous_address;
 				dword const *current_mask = (dword const *)current_address;
@@ -97,9 +97,9 @@ void __stdcall decals_update_active_clusters(long previous_address, long current
 				}
 				else if (!CLUSTER_MASK_TEST(previous_mask, i) && CLUSTER_MASK_TEST(current_mask, i))
 				{
-					for (long j = 0; j < cluster->count7e; j++)
+					for (long j = 0; j < cluster->decal_count; j++)
 					{
-						s_cluster_decal_placement *entry = &structure->entries[cluster->value7c + j];
+						s_cluster_decal_placement *entry = &structure->entries[cluster->start_entry_index + j];
 						long tag_index = ((s_decal_types_view *)g_scenario)->types[entry->palette_index].tag_index;
 						real yaw = entry->yaw * 0.02473695f;
 						real pitch = entry->pitch * 0.012368475f;
@@ -151,7 +151,7 @@ struct s_packed_vertex_position_node
 	byte unknown07;
 };
 
-PRIVATE __forceinline void vertex_decode_ranges_23ac30(short x, short y, short z,
+PRIVATE __forceinline void render_model_expand_vertex_coordinates(short x, short y, short z,
 	s_vertex_position_bounds const *bounds, vector3f const *range, point3f *point)
 {
 	point3f result;
@@ -161,11 +161,11 @@ PRIVATE __forceinline void vertex_decode_ranges_23ac30(short x, short y, short z
 	*point = result;
 }
 
-PRIVATE __forceinline void vertex_decode_23ac30(short x, short y, short z,
+PRIVATE __forceinline void render_model_decode_vertex_position(short x, short y, short z,
 	s_vertex_position_bounds const *bounds, point3f *point)
 {
 	vector3f range = { bounds->x1 - bounds->x0, bounds->y1 - bounds->y0, bounds->z1 - bounds->z0 };
-	vertex_decode_ranges_23ac30(x, y, z, bounds, &range, point);
+	render_model_expand_vertex_coordinates(x, y, z, bounds, &range, point);
 }
 
 /* reads one vertex position (and its node, for the formats that store one) from a
@@ -187,7 +187,7 @@ void render_model_read_vertex_position(s_mesh_vertex_source const *source, long 
 	case 2:
 		{
 			s_packed_vertex_position const *vertices = (s_packed_vertex_position const *)(buffer->data + buffer->offset);
-			vertex_decode_23ac30(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
+			render_model_decode_vertex_position(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
 			if (node) *node = 0;
 		}
 		break;
@@ -201,7 +201,7 @@ void render_model_read_vertex_position(s_mesh_vertex_source const *source, long 
 	case 4:
 		{
 			s_packed_vertex_position_node const *vertices = (s_packed_vertex_position_node const *)(buffer->data + buffer->offset);
-			vertex_decode_23ac30(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
+			render_model_decode_vertex_position(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
 			if (node) *node = vertices[index].node;
 		}
 		break;

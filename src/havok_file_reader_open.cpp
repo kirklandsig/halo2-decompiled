@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
-#include "stdio_reader_2d7880.h"
-#include "buffered_reader_2d9c00.h"
-#include "service_streams_2d8780.h"
+#include "havok_stdio_reader.h"
+#include "havok_buffered_reader.h"
+#include "havok_stream_services.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

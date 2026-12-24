@@ -3,7 +3,7 @@
 // object in .data.
 #include "descriptor_callbacks.h"
 #include <stddef.h>
-#include "contact_query_bounds_30b480.h"
+#include "havok_bounds_volume.h"
 
 extern descriptor_callback const g_havok_box_volume_callback_table[6];
 struct s_havok_volume_class;

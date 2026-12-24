@@ -12,9 +12,9 @@
 /* where a sector trace stops (0x24 bytes) */
 struct s_path_trace_result
 {
-	long unknown00;
+	long blocked;
 	point3f point;
-	byte unknown10[8];
+	byte sector_and_edge_indices[8];
 	real distance;
 	byte unknown1c[8];
 };
@@ -28,9 +28,9 @@ struct s_sector_trace_result
 	long sector_index;
 	long edge_index;
 	real distance;
-	bool unknown1c;
+	bool has_jump_transition;
 	byte unknown1d[3];
-	real unknown20;
+	real jump_transition_distance;
 };
 
 /* traces along direction from origin, from sector_index across the sectors'

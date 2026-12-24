@@ -25,7 +25,7 @@ PRIVATE inline bool event_mode_sends(long mode)
 
 struct s_event_object_header
 {
-    byte unknown00[8];
+    byte object_metadata[8];
     byte *object;
 };
 #define EVENT_OBJECT(index) (((s_event_object_header *)g_object_headers->data)[(index) & 0xffff].object)
@@ -90,7 +90,7 @@ struct s_action_event_data
     long slot;
     long definition;
     long group;
-    bool field_c_9;
+    bool has_relative_position;
     byte unknown0d;
     short node;
     point3f point;
@@ -134,7 +134,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                 objects[0] = index;
             long subject = objects[0];
             s_event_object_header *header = &headers[subject & 0xffff];
-            if (header->unknown00[3] == 1)
+            if (header->object_metadata[3] == 1)
             {
                 long linked = *(long *)(header->object + 0x24c);
                 if (linked == NONE || *(long *)(headers[linked & 0xffff].object + 0x13c) == NONE)
@@ -168,7 +168,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                         objects[1] = target;
                         data.node = (short)node;
                         data.point = *point;
-                        data.field_c_9 = true;
+                        data.has_relative_position = true;
                     }
                     if (source != NONE)
                     {

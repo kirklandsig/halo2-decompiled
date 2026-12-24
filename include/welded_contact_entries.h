@@ -1,18 +1,18 @@
 #ifndef WELDED_CONTACT_ENTRIES_H
 #define WELDED_CONTACT_ENTRIES_H
 
-#include "block_2f9b40.h"
-#include "growable_array_2d91d0.h"
+#include "havok_weld_entry.h"
+#include "havok_growable_array.h"
 
 struct s_havok_weld_candidate;
-ELEMENTS_2D91D0_ALIGNED(blocks_2f9e80, s_havok_weld_entry_block);
+ELEMENTS_2D91D0_ALIGNED(s_havok_welds, s_havok_weld_entry_block);
 class c_havok_weld_entry_array
 {
 public:
 	// The array appends a raw 0x80-byte block and the solver reads its contact fields.
 	union
 	{
-		blocks_2f9e80 blocks;
+		s_havok_welds blocks;
 		struct
 		{
 			s_havok_weld_candidate *data;

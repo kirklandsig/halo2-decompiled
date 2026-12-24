@@ -10,7 +10,7 @@
 #include <new>
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 #include "tag_shape_tree.h"
 #include "physics_part_tables.h"
 
@@ -345,11 +345,11 @@ short *havok_surface_get_material_index(const s_lookup_source *source, short *re
 	if (tag_index != NONE)
 	{
 		s_tag_instance_ref *tags = (s_tag_instance_ref *)g_tag_instances;
-		local.value = tags[tag_index & 0xffff].data->entries[source->index].value10;
+		local.value = tags[tag_index & 0xffff].data->entries[source->index].tag_material_index;
 	}
 	else if (source->index != NONE)
 	{
-		local.value = g_loaded_level_section->entries[source->index].value08;
+		local.value = g_loaded_level_section->entries[source->index].bsp_material_index;
 	}
     *result = local.value;
     return result;
@@ -367,8 +367,8 @@ inline void havok_box_compute_bounds(__m128 const *matrix, __m128 const *extent,
 // @retail 0x1ef040
 void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, s_havok_shape_collection_bounds *output) const
 {
-	havok_box_compute_bounds(matrix, (const __m128 *)(field_10 + 0x10),
-		(const __m128 *)field_10, expansion, output);
+	havok_box_compute_bounds(matrix, (const __m128 *)(local_bounds + 0x10),
+		(const __m128 *)local_bounds, expansion, output);
 }
 
 // @retail 0x1ee470
@@ -494,7 +494,7 @@ PRIVATE __forceinline void bounds_half_extent_set(real maximum, real minimum, re
 // @retail 0x1eed40
 c_shape_global_owner::c_shape_global_owner()
 {
-	field_8 = 0;
+	user_value = 0;
 	g_havok_bsp_shape_collection = this;
 	box3f bounds = *(box3f *)g_real_math_empty_bounds3d;
 	s_bounds_source *source = (s_bounds_source *)g_structure_collision_bsp;
@@ -725,7 +725,7 @@ struct s_physics_node_matrices
  byte unknown3c[0x48 - 0x3c];
  short *node_indices;
  byte unknown4c[4];
- transform4x3f *field_50;
+ transform4x3f *bone_transforms;
 };
 
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
@@ -734,7 +734,7 @@ extern long *g_havok_scenery_map;
 struct c_child_transform : c_havok_reference_counted
 {
  dword user;
- long field_c;
+ long wrapped_shape;
  c_query_transform transform;
  c_child_transform(c_havok_reference_counted *child);
  float havok_transform_shape_get_reach(__m128 const &direction) const;
@@ -784,7 +784,7 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
   c_child_transform *result = new (storage) c_child_transform(*(c_havok_reference_counted **)(body + 0x38));
   havok_reference_remove(*(c_havok_reference_counted **)(body + 0x38));
   long node = *(short *)body;
-  const transform4x3f *matrix = node == NONE ? &info.root_matrix : &info.field_50[node];
+  const transform4x3f *matrix = node == NONE ? &info.root_matrix : &info.bone_transforms[node];
   c_query_transform transform;
   query_transform(matrix, &transform);
   c_query_transform *destination = &result->transform;
@@ -853,7 +853,7 @@ void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_su
 }
 
 typedef char assert_part_child_storage[
-	(offsetof(c_child_transform, field_c) == offsetof(c_part_b, owner)) ? 1 : -1];
+	(offsetof(c_child_transform, wrapped_shape) == offsetof(c_part_b, owner)) ? 1 : -1];
 typedef char assert_part_matrix_storage[
 	(offsetof(c_child_transform, transform) == offsetof(c_part_b, transform)) ? 1 : -1];
 

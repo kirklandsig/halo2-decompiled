@@ -13,21 +13,21 @@
 struct s_session_description
 {
 	short unknown00;
-	short unknown02;
-	long unknown04;
-	long unknown08;
-	long unknown0c;
-	short unknown10;
+	short unlisted;
+	long protocol;
+	long build;
+	long compatible_build;
+	short network_kind;
 	byte unknown12[2];
-	short unknown14;
+	short mode;
 	byte unknown16[0x58 - 0x16];
 	XNKID kid;
 	XNKEY key;
 	XNADDR address;
-	short unknown94;
-	short unknown96;
+	short public_open_count;
+	short private_open_count;
 	byte unknown98[6];
-	short unknown9e;
+	short state;
 };
 
 /* the session owner (0x527334) as these functions see it */
@@ -35,15 +35,15 @@ struct s_session_owner_view
 {
 	long mode;
 	c_session_state *states[10];
-	void *unknown2c;
+	void *session_list;
 	c_network_game_session *session_a;
 	c_network_game_session *session_c;
 	c_network_game_session *session_b;
-	void *unknown3c;
+	void *client;
 	long unknown40;
-	long unknown44;
-	bool unknown48;
-	bool unknown49;
+	long channel_monitor;
+	bool is_changing_state;
+	bool is_updating_state;
 	bool failed;
 	byte unknown4b;
 	long error_code;
@@ -58,29 +58,29 @@ struct s_session_state_joining_view
 	long index;
 	s_session_owner_view *owner;
 	bool skip_cleanup;
-	bool unknown0d;
+	bool exits_on_party_loss;
 	byte unknown0e[2];
-	bool unknown10;
-	bool unknown11;
+	bool needs_target_lookup;
+	bool can_join_private;
 	byte target[0x56];
-	bool unknown68;
+	bool has_target_parameters;
 	byte unknown69[3];
 	s_parameters_part part;
 	long entry_count;
 	byte entries[0x30];
-	long unknowne4;
-	bool unknowne8;
-	bool unknowne9;
+	long last_target_send_time;
+	bool has_started_party_join;
+	bool is_cancel_requested;
 	byte unknownea[2];
-	long unknownec;
-	long unknownf0;
-	long unknownf4;
-	bool unknownf8;
-	bool unknownf9;
+	long last_cancel_request_time;
+	long lookup_task_index;
+	long qos_lookup_index;
+	bool is_target_ready;
+	bool has_started_connection;
 	byte unknownfa[2];
-	long unknownfc;
-	long unknown100;
-	long unknown104;
+	long party_transfer_start_time;
+	long party_ready_time;
+	long join_result;
 };
 
 /* the fields every state has */
@@ -90,9 +90,9 @@ struct s_session_state_view
 	long index;
 	s_session_owner_view *owner;
 	bool skip_cleanup;
-	bool unknown0d;
+	bool exits_on_party_loss;
 	byte unknown0e[2];
-	void *unknown10;
+	void *match_search_controller;
 	long unknown14;
 };
 
@@ -106,31 +106,31 @@ struct s_session_state_matchmaking_view
 	bool unknown0d;
 	byte unknown0e[2];
 	byte unknown10[0x96c - 0x10];
-	long unknown96c;
+	long extra_search_time;
 	long unknown970;
-	long unknown974;
+	long extra_gather_time;
 	long mode;
-	bool unknown97c;
+	bool is_search_active;
 	byte unknown97d[0x9ec - 0x97d];
-	long unknown9ec;
-	long unknown9f0;
-	long unknown9f4;
+	long online_query_index;
+	long quality_probe_index;
+	long initial_probe_index;
 	byte unknown9f8[0xa08 - 0x9f8];
-	long unknowna08;
-	long unknowna0c;
+	long search_results;
+	long previous_results;
 	byte unknowna10[0xa1c - 0xa10];
-	long unknowna1c;
+	long seen_session_ids;
 	byte unknowna20[0xa64 - 0xa20];
-	bool unknowna64;
+	bool is_timing_hosting;
 	byte unknowna65[0xa78 - 0xa65];
-	bool unknowna78;
+	bool is_timing_search;
 	byte unknowna79[0xa80 - 0xa79];
-	long unknowna80;
-	long unknowna84;
-	long unknowna88;
-	long unknowna8c;
-	long unknowna90;
-	long unknowna94;
+	long hosting_attempt_count;
+	long hosting_success_count;
+	long successful_hosting_time;
+	long search_attempt_count;
+	long search_success_count;
+	long successful_search_time;
 };
 
 struct s_network_session_state_view;
@@ -143,15 +143,15 @@ struct s_session_states
 	byte unknown01[3];
 	long state;
 	c_session_state *states[10];
-	void *unknown30;
+	void *session_list;
 	s_network_session_state_view *session_a;
 	s_network_session_state_view *session_c;
 	s_network_session_state_view *session_b;
 	void *unknown40;
 	long unknown44;
-	long unknown48;
-	bool unknown4c;
-	bool unknown4d;
+	long channel_monitor;
+	bool is_changing_state;
+	bool is_updating_state;
 	bool failed;
 	byte unknown4f;
 	long error_code;
@@ -181,7 +181,7 @@ inline void session_state_initialize(s_session_state_view *state, s_session_owne
 {
 	state->owner = owner;
 	state->index = index;
-	state->unknown0d = unknown0d;
+	state->exits_on_party_loss = unknown0d;
 	state->skip_cleanup = skip_cleanup;
 	state->owner->states[index] = (c_session_state *)state;
 }

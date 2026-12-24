@@ -8,49 +8,49 @@
 #include <string.h>
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_flight_point_reachability { short field_0; short field_2; short field_4; };
-struct s_flight_reachability_cache { s_flight_point_reachability field_0[30]; short field_b4; };
+struct s_flight_point_reachability { short group_index; short field_2; short access_state; };
+struct s_flight_reachability_cache { s_flight_point_reachability points[30]; short point_count; };
 short path_get_flight_point_access(short arg_1, point3f const *arg_2, s_flight_reachability_cache *arg_0, long arg_3);
 
-struct s_flight_path_group { long field_0; point3f *field_4; };
-struct s_flight_path_group_table { byte field_0[0x40]; long field_40; s_flight_path_group *field_44; };
-struct s_pathfinding_flight_block { byte field_0[0x6c]; long field_6c; s_flight_path_group_table *field_70; };
-struct s_structure_flight_paths_view { byte field_0[0xc4]; long field_c4; s_pathfinding_flight_block *field_c8; };
-struct s_area_flight_point_link { short field_0; short field_2; };
-struct s_firing_area_flight_links { byte field_0[0x80]; long field_80; s_area_flight_point_link *field_84; };
+struct s_flight_path_group { long point_count; point3f *points; };
+struct s_flight_path_group_table { byte field_0[0x40]; long group_count; s_flight_path_group *groups; };
+struct s_pathfinding_flight_block { byte field_0[0x6c]; long flight_table_count; s_flight_path_group_table *flight_tables; };
+struct s_structure_flight_paths_view { byte field_0[0xc4]; long pathfinding_count; s_pathfinding_flight_block *pathfinding; };
+struct s_area_flight_point_link { short group_index; short point_index; };
+struct s_firing_area_flight_links { byte field_0[0x80]; long link_count; s_area_flight_point_link *links; };
 struct s_flight_path_zone
 {
     byte field_0[0x24];
-    short field_24;
+    short structure_index;
     byte field_26[0xa];
-    long field_30;
-    s_firing_area_flight_links *field_34;
+    long area_count;
+    s_firing_area_flight_links *areas;
 };
-struct s_scenario_flight_zones { byte field_0[0x168]; long field_168; s_flight_path_zone *field_16c; };
+struct s_scenario_flight_zones { byte field_0[0x168]; long zone_count; s_flight_path_zone *zones; };
 struct s_flight_path_step
 {
-    short field_0;
+    short transition_type;
     short field_2;
-    long field_4;
-    short field_8;
+    long node_index;
+    short link_index;
     byte field_a[2];
-    s_path_node_position field_c;
+    s_path_node_position point;
 };
 struct s_flight_path_result
 {
-    bool field_0;
+    bool is_valid;
     byte field_1[3];
-    s_path_node_position field_4;
-    long field_14;
-    real field_18;
-    point3f field_1c;
-    short field_28;
+    s_path_node_position destination;
+    long destination_node_index;
+    real destination_distance;
+    point3f start;
+    short start_output_index;
     byte field_2a[2];
-    bool field_2c;
-    char field_2d;
-    bool field_2e;
+    bool is_complete;
+    char waypoint_count;
+    bool current_waypoint_index;
     byte field_2f;
-    s_flight_path_step field_30[5];
+    s_flight_path_step steps[5];
     byte field_bc[8];
 };
 
@@ -64,11 +64,11 @@ PRIVATE __forceinline real path_waypoint_distance_squared(point3f const *arg_0, 
 }
 PRIVATE __forceinline void path_initialize_world_step(s_flight_path_step *arg_0, point3f const *arg_1)
 {
-    arg_0->field_0 = NONE;
-    arg_0->field_8 = NONE;
-    arg_0->field_c.point = *arg_1;
-    arg_0->field_c.output_index = NONE;
-    arg_0->field_4 = NONE;
+    arg_0->transition_type = NONE;
+    arg_0->link_index = NONE;
+    arg_0->point.point = *arg_1;
+    arg_0->point.output_index = NONE;
+    arg_0->node_index = NONE;
     arg_0->field_2 = 0;
 }
 
@@ -113,74 +113,74 @@ bool __stdcall path_find_firing_position_detour(point3f const *arg_0, long arg_1
     bool local_4 = false;
     s_structure_flight_paths_view *local_5 = (s_structure_flight_paths_view *)g_loaded_level_section;
     s_pathfinding_flight_block *local_6 = NULL;
-    if (local_5->field_c4 > 0) local_6 = local_5->field_c8;
-    if (local_6 && local_6->field_6c > 0 && !(arg_2.unknown2 & 0x8000) && arg_2.unknown2 >= 0)
+    if (local_5->pathfinding_count > 0) local_6 = local_5->pathfinding;
+    if (local_6 && local_6->flight_table_count > 0 && !(arg_2.block_or_type & 0x8000) && arg_2.block_or_type >= 0)
     {
-        if (arg_2.unknown2 < ((s_scenario_flight_zones *)g_scenario)->field_168)
+        if (arg_2.block_or_type < ((s_scenario_flight_zones *)g_scenario)->zone_count)
         {
             s_firing_position_definition_view *local_8 = firing_position_resolve_reference(arg_2);
             if (local_8)
             {
-                s_flight_path_zone *local_9 = &((s_scenario_flight_zones *)g_scenario)->field_16c[(word)arg_2.unknown2];
-                if (local_8->unknown10 >= 0 && local_8->unknown10 < local_9->field_30 && local_9->field_24 == g_scenario_loaded_structure)
+                s_flight_path_zone *local_9 = &((s_scenario_flight_zones *)g_scenario)->zones[(word)arg_2.block_or_type];
+                if (local_8->area_index >= 0 && local_8->area_index < local_9->area_count && local_9->structure_index == g_scenario_loaded_structure)
                 {
-                    s_firing_area_flight_links *local_10 = &local_9->field_34[local_8->unknown10];
-                    s_flight_path_group_table *local_11 = local_6->field_70;
+                    s_firing_area_flight_links *local_10 = &local_9->areas[local_8->area_index];
+                    s_flight_path_group_table *local_11 = local_6->flight_tables;
                     point3f marker_position;
                     path_point_get_world_position((s_path_node_position const *)local_8, &marker_position);
                     dword visited_groups[2];
                     memset(visited_groups, 0, sizeof(visited_groups));
-                    for (short local_14 = 0; local_14 < local_10->field_80; ++local_14)
+                    for (short local_14 = 0; local_14 < local_10->link_count; ++local_14)
                     {
                         long local_15;
-                        if (bit_vector_test(visited_groups, local_10->field_84[local_14].field_0)) continue;
-                        local_15 = local_10->field_84[local_14].field_0;
-                        if (local_15 < 0 || local_15 >= local_11->field_40) continue;
+                        if (bit_vector_test(visited_groups, local_10->links[local_14].group_index)) continue;
+                        local_15 = local_10->links[local_14].group_index;
+                        if (local_15 < 0 || local_15 >= local_11->group_count) continue;
                         bit_vector_set(visited_groups, local_15, true);
                         dword visited_points[1] = {0};
-                        short local_17 = local_10->field_84[local_14].field_2;
+                        short local_17 = local_10->links[local_14].point_index;
                         short local_18 = local_17;
                         short local_19 = NONE;
                         short local_20 = NONE;
                         real local_21 = 3.402823466e38f;
-                        s_flight_path_group *local_22 = &local_11->field_44[local_15];
-                        for (short local_23 = local_14; local_23 < local_10->field_80 && local_10->field_84[local_23].field_0 == local_15; ++local_23)
+                        s_flight_path_group *local_22 = &local_11->groups[local_15];
+                        for (short local_23 = local_14; local_23 < local_10->link_count && local_10->links[local_23].group_index == local_15; ++local_23)
                         {
-                            local_18 = local_10->field_84[local_23].field_2;
+                            local_18 = local_10->links[local_23].point_index;
                             visited_points[local_18 >> 5] |= 1 << (local_18 & 31);
-                            if (local_18 >= 0 && local_18 < local_22->field_0)
+                            if (local_18 >= 0 && local_18 < local_22->point_count)
                             {
-                                real local_24 = path_waypoint_distance_squared(&marker_position, &local_22->field_4[local_18]);
+                                real local_24 = path_waypoint_distance_squared(&marker_position, &local_22->points[local_18]);
                                 if (local_21 > local_24) { local_21 = local_24; local_19 = local_18; }
                             }
                         }
                         if (local_19 == NONE) continue;
-                        for (short local_25 = 0; local_25 < arg_3->field_b4; ++local_25)
-                            if (arg_3->field_0[local_25].field_0 == local_15) { local_20 = local_25; break; }
+                        for (short local_25 = 0; local_25 < arg_3->point_count; ++local_25)
+                            if (arg_3->points[local_25].group_index == local_15) { local_20 = local_25; break; }
                         short local_26 = 1;
                         short local_28 = local_19;
                         for (short local_27 = 0; local_27 < 2; ++local_27)
                         {
                             bool local_32 = false;
                             short local_29 = local_19;
-                            point3f *local_30 = &local_22->field_4[local_19];
+                            point3f *local_30 = &local_22->points[local_19];
                             real local_31 = path_waypoint_distance(&marker_position, local_30);
                             short local_33 = local_20 + local_28;
-                            while (local_28 >= 0 && local_28 < local_22->field_0)
+                            while (local_28 >= 0 && local_28 < local_22->point_count)
                             {
                                 if (local_32 && ((local_27 == 0 && local_28 > local_18) || (local_27 == 1 && local_28 < local_17))) break;
                                 if (visited_points[local_28 >> 5] & (1 << (local_28 & 31)))
                                 {
-                                    local_30 = &local_22->field_4[local_28];
+                                    local_30 = &local_22->points[local_28];
                                     local_29 = local_28;
                                     /* retail sums the squares here as (y, x, z) */
                                     vector3f to_marker;
                                     vector3d_from_points3d(local_30, &marker_position, &to_marker);
                                     local_31 = (real)sqrt(to_marker.k * to_marker.k + to_marker.i * to_marker.i + to_marker.j * to_marker.j);
                                 }
-                                if (local_33 >= 0 && local_33 < arg_3->field_b4 && arg_3->field_0[local_33].field_4 != 2)
+                                if (local_33 >= 0 && local_33 < arg_3->point_count && arg_3->points[local_33].access_state != 2)
                                 {
-                                    point3f *local_34 = &local_22->field_4[local_28];
+                                    point3f *local_34 = &local_22->points[local_28];
                                     /* retail sums both pairs' squares as (x, z, y) */
                                     vector3f to_point;
                                     vector3f to_previous;
@@ -207,25 +207,25 @@ bool __stdcall path_find_firing_position_detour(point3f const *arg_0, long arg_1
                     }
                     if (local_0 != NONE && local_1 != NONE && local_2 != NONE)
                     {
-                        s_flight_path_group *record = &local_11->field_44[local_0];
+                        s_flight_path_group *record = &local_11->groups[local_0];
                         short point = local_1;
                         short local_37 = 0;
                         do
                         {
-                            s_flight_path_step *entry = &arg_4->field_30[local_37];
-                            path_initialize_world_step(entry, &record->field_4[point]);
+                            s_flight_path_step *entry = &arg_4->steps[local_37];
+                            path_initialize_world_step(entry, &record->points[point]);
                             ++local_37;
                             if (point == local_2) break;
                             point += local_2 > local_1 ? 1 : -1;
                         } while (local_37 < 4);
                         if (local_37 < 4)
                         {
-                            path_initialize_world_step(&arg_4->field_30[local_37], &marker_position);
+                            path_initialize_world_step(&arg_4->steps[local_37], &marker_position);
                             ++local_37;
-                            arg_4->field_2c = true;
+                            arg_4->is_complete = true;
                         }
-                        else arg_4->field_2c = false;
-                        arg_4->field_2d = (byte)local_37;
+                        else arg_4->is_complete = false;
+                        arg_4->waypoint_count = (byte)local_37;
                         local_4 = true;
                     }
                     else
@@ -250,16 +250,16 @@ bool path_is_flight_segment_clear(point3f const *arg_0, point3f const *arg_1, lo
 
 struct s_actor_flight_request
 {
-    short field_0;
+    short goal_type;
     byte field_2[0xa];
-    s_reference field_c;
-    bool field_10;
+    s_reference firing_position_reference;
+    bool is_final_perch_approach;
     byte field_11[0x18];
-    bool field_29;
+    bool has_facing_override;
     byte field_2a[2];
-    vector3f field_2c;
+    vector3f arrival_facing;
 };
-struct s_flight_path_actor_view { byte field_0[0x18]; long field_18; byte field_1c[0x38]; long field_54; };
+struct s_flight_path_actor_view { byte field_0[0x18]; long unit_index; byte field_1c[0x38]; long character_index; };
 
 // Plans a direct flight or waypoint detour and adjusts the approach for perching or landing.
 // @retail 0x29e730
@@ -270,25 +270,25 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *arg_0, long arg_1
     bool local_0 = false;
     s_flight_path_actor_view *local_1 = (s_flight_path_actor_view *)(g_actors->data + (arg_1 & 0xffff) * 0x888);
     long local_2;
-    if (local_1->field_18 != NONE)
-        local_2 = object_get_root(local_1->field_18);
+    if (local_1->unit_index != NONE)
+        local_2 = object_get_root(local_1->unit_index);
     else
         local_2 = NONE;
     memset(arg_7, 0, sizeof(*arg_7));
     s_path_node_position local_3;
     s_path_node_position local_6;
-    if (arg_0->field_0 == 6)
+    if (arg_0->goal_type == 6)
     {
         vector3f local_4;
         vector3f local_8;
         point3f local_9;
         {
             point3f local_5;
-            if (!firing_position_get_perch_target(arg_0->field_c, &local_5, &local_4)) goto local_20;
+            if (!firing_position_get_perch_target(arg_0->firing_position_reference, &local_5, &local_4)) goto local_20;
             if (!path_align_animation_starts(arg_1, 0xf000545, 0x5000049, 0x6000542, 0x400000c,
                 &local_5, &local_4, &local_9, NULL, &local_8, NULL)) goto local_20;
         }
-        s_firing_position_definition_view *local_10 = firing_position_resolve_reference(arg_0->field_c);
+        s_firing_position_definition_view *local_10 = firing_position_resolve_reference(arg_0->firing_position_reference);
         vector3f local_11;
         if (!path_node_vector_from_world(((s_path_node_position *)local_10)->output_index, &local_8, &local_11)) goto local_20;
         if (!path_node_point_from_world(((s_path_node_position *)local_10)->output_index, &local_9, &local_3.point)) goto local_20;
@@ -297,10 +297,10 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *arg_0, long arg_1
         local_24.x = local_9.x + local_4.i * 1.5f;
         local_24.y = local_9.y + local_4.j * 1.5f;
         local_24.z = local_9.z + local_4.k * 1.5f;
-        if (arg_0->field_10)
+        if (arg_0->is_final_perch_approach)
         {
-            arg_0->field_29 = true;
-            arg_0->field_2c = local_8;
+            arg_0->has_facing_override = true;
+            arg_0->arrival_facing = local_8;
         }
         else if (path_node_point_from_world(((s_path_node_position *)local_10)->output_index, &local_24, &local_6.point))
         {
@@ -310,17 +310,17 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *arg_0, long arg_1
         goto local_21;
     }
 
-    if (arg_0->field_0 == 4)
+    if (arg_0->goal_type == 4)
     {
-        long local_12 = character_general_settings_get(local_1->field_54);
+        long local_12 = character_general_settings_get(local_1->character_index);
         if (!local_12 || (*(byte *)local_12 & 2)) goto local_20;
-        s_firing_position_definition_view *local_10 = firing_position_resolve_reference(arg_0->field_c);
+        s_firing_position_definition_view *local_10 = firing_position_resolve_reference(arg_0->firing_position_reference);
         if (!local_10 || !((byte)local_10->flags & 0x40)) goto local_20;
         vector3f local_4;
         point3f local_5;
         vector3f local_8;
         point3f local_9;
-        if (!firing_position_get_landing_target(arg_0->field_c, &local_5, &local_8)) goto local_20;
+        if (!firing_position_get_landing_target(arg_0->firing_position_reference, &local_5, &local_8)) goto local_20;
         if (!path_align_animation_starts(arg_1, 0x6000542, 0x400069d, 0x6000542, 0x400000c,
             &local_5, &local_8, &local_9, NULL, &local_4, NULL)) goto local_20;
         if (!path_node_point_from_world(((s_path_node_position *)local_10)->output_index, &local_9, &local_3.point)) goto local_20;
@@ -339,26 +339,26 @@ local_21:
     }
     else
         local_7 = local_3.point;
-    arg_7->field_1c = *arg_2;
-    arg_7->field_4 = local_3;
-    arg_7->field_28 = NONE;
-    arg_7->field_14 = NONE;
-    arg_7->field_2e = false;
-    arg_7->field_18 = 0.0f;
+    arg_7->start = *arg_2;
+    arg_7->destination = local_3;
+    arg_7->start_output_index = NONE;
+    arg_7->destination_node_index = NONE;
+    arg_7->current_waypoint_index = false;
+    arg_7->destination_distance = 0.0f;
     bool local_13;
     if (path_is_flight_segment_clear(arg_2, &local_7, local_2, arg_6))
     {
-        arg_7->field_30[0].field_0 = NONE;
-        arg_7->field_30[0].field_c = local_3;
-        arg_7->field_30[0].field_4 = NONE;
-        arg_7->field_30[0].field_8 = NONE;
-        arg_7->field_2d = 1;
-        arg_7->field_2c = true;
+        arg_7->steps[0].transition_type = NONE;
+        arg_7->steps[0].point = local_3;
+        arg_7->steps[0].node_index = NONE;
+        arg_7->steps[0].link_index = NONE;
+        arg_7->waypoint_count = 1;
+        arg_7->is_complete = true;
         local_13 = true;
     }
     else
     {
-        if (REFERENCE_EQUAL(arg_4, g_firing_position_none) || (arg_4.unknown2 & 0x8000))
+        if (REFERENCE_EQUAL(arg_4, g_firing_position_none) || (arg_4.block_or_type & 0x8000))
         {
             local_13 = false;
         }
@@ -369,40 +369,40 @@ local_21:
             {
                 s_firing_position_definition_view *range_data = firing_position_resolve_reference(arg_4);
                 arg_5 = &local_15;
-                local_15.field_b4 = 0;
-                path_collect_area_flight_points((s_flight_point_list *)&local_15, arg_4.unknown2, range_data->unknown10);
+                local_15.point_count = 0;
+                path_collect_area_flight_points((s_flight_point_list *)&local_15, arg_4.block_or_type, range_data->area_index);
             }
             local_13 = path_find_firing_position_detour(arg_2, local_2, arg_4, arg_5, arg_7);
-            if (local_13 && arg_7->field_2c && arg_7->field_2d > 0)
+            if (local_13 && arg_7->is_complete && arg_7->waypoint_count > 0)
             {
-                arg_7->field_30[arg_7->field_2d - 1].field_0 = NONE;
-                arg_7->field_30[arg_7->field_2d - 1].field_c = local_3;
-                arg_7->field_30[arg_7->field_2d - 1].field_4 = NONE;
-                arg_7->field_30[arg_7->field_2d - 1].field_8 = NONE;
+                arg_7->steps[arg_7->waypoint_count - 1].transition_type = NONE;
+                arg_7->steps[arg_7->waypoint_count - 1].point = local_3;
+                arg_7->steps[arg_7->waypoint_count - 1].node_index = NONE;
+                arg_7->steps[arg_7->waypoint_count - 1].link_index = NONE;
             }
         }
     }
-    if (local_13 && arg_7->field_2c && local_0)
+    if (local_13 && arg_7->is_complete && local_0)
     {
-        short local_18 = arg_7->field_2d - 1;
-        if (arg_7->field_2d < 4)
+        short local_18 = arg_7->waypoint_count - 1;
+        if (arg_7->waypoint_count < 4)
         {
-            arg_7->field_30[arg_7->field_2d] = arg_7->field_30[arg_7->field_2d - 1];
-            ++arg_7->field_2d;
+            arg_7->steps[arg_7->waypoint_count] = arg_7->steps[arg_7->waypoint_count - 1];
+            ++arg_7->waypoint_count;
         }
-        else arg_7->field_2c = false;
-        s_flight_path_step *local_19 = &arg_7->field_30[local_18];
-        local_19->field_0 = NONE;
-        local_19->field_8 = NONE;
-        local_19->field_c = local_6;
-        local_19->field_4 = NONE;
+        else arg_7->is_complete = false;
+        s_flight_path_step *local_19 = &arg_7->steps[local_18];
+        local_19->transition_type = NONE;
+        local_19->link_index = NONE;
+        local_19->point = local_6;
+        local_19->node_index = NONE;
         local_19->field_2 = 0;
     }
-    arg_7->field_0 = local_13;
+    arg_7->is_valid = local_13;
     if (!local_13)
     {
         short *local_23 = (short *)(g_actors->data + (arg_1 & 0xffff) * 0x888 + 0x5b4);
         if (++*local_23 > 32) *local_23 = 0;
     }
-    return arg_7->field_0;
+    return arg_7->is_valid;
 }

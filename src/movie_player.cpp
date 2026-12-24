@@ -62,17 +62,17 @@ struct s_bink_bitmap
 	short height;
 	byte depth;
 	byte unknown09;
-	short unknown0a;
+	short texture_type;
 	short format;
 	short flags;
 	byte unknown10[0x28 - 0x10];
-	long unknown28;
+	long base_level_block_index;
 	byte unknown2c[0x34 - 0x2c];
 	long size;
 	byte unknown38[0x4c - 0x38];
 	long unknown4c;
 	void *texture;
-	long unknown54;
+	long base_address;
 };
 
 s_bink_bitmap g_bink_bitmap;
@@ -138,9 +138,9 @@ void bink_close_movie(void)
 			g_movie_player_state.movie = NULL;
 		}
 		bink_release_memory();
-		if (g_movie_player_state.flag1)
+		if (g_movie_player_state.has_vblank_override)
 		{
-			g_movie_player_state.flag1 = false;
+			g_movie_player_state.has_vblank_override = false;
 			g_main_time_vblank_sync_overridden = 0;
 		}
 	}
@@ -158,9 +158,9 @@ void __stdcall bink_on_memory_release(dword a, dword b)
 			g_movie_player_state.movie = NULL;
 		}
 		bink_release_memory();
-		if (g_movie_player_state.flag1)
+		if (g_movie_player_state.has_vblank_override)
 		{
-			g_movie_player_state.flag1 = false;
+			g_movie_player_state.has_vblank_override = false;
 			g_main_time_vblank_sync_overridden = 0;
 		}
 	}
@@ -313,16 +313,16 @@ void bink_playback_poll_frame_and_skip(bool synchronous)
 		if (main_time_is_synced_to_vblank())
 		{
 			if (!synchronous)
-				g_movie_player_state.unknown02 = !function_3e2330(g_movie_player_state.movie);
+				g_movie_player_state.needs_frame_decode = !function_3e2330(g_movie_player_state.movie);
 		}
 		else if (synchronous)
 		{
 			while (function_3e2330(g_movie_player_state.movie))
 				;
-			g_movie_player_state.unknown02 = true;
+			g_movie_player_state.needs_frame_decode = true;
 		}
 
-		if ((g_movie_player_state.flags & 2) && (!(g_movie_player_state.flags & 0x100) || g_movie_player_state.unknown03) && bink_skip_button_is_down() ||
+		if ((g_movie_player_state.flags & 2) && (!(g_movie_player_state.flags & 0x100) || g_movie_player_state.can_skip) && bink_skip_button_is_down() ||
 			g_movie_player_state.finished)
 			bink_playback_end();
 
@@ -339,11 +339,11 @@ void bink_playback_present_frame(void)
 	if (g_movie_player_state.initialized && g_movie_player_state.movie)
 	{
 		if (main_time_is_synced_to_vblank())
-			g_movie_player_state.unknown02 = true;
-		if (g_movie_player_state.unknown02)
+			g_movie_player_state.needs_frame_decode = true;
+		if (g_movie_player_state.needs_frame_decode)
 		{
 			bink_decode_frame();
-			g_movie_player_state.unknown02 = false;
+			g_movie_player_state.needs_frame_decode = false;
 		}
 		bink_render_movie_quad();
 		bink_playback_poll_frame_and_skip(true);
@@ -403,7 +403,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 	g_movie_player_state.finished = false;
 	if (flags & 0x200)
 	{
-		g_movie_player_state.unknown03 = false;
+		g_movie_player_state.can_skip = false;
 	}
 	else
 	{
@@ -411,7 +411,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 		loading = cache_copy_is_pending(NULL);
 		if (loading)
 			allowed = false;
-		g_movie_player_state.unknown03 = allowed;
+		g_movie_player_state.can_skip = allowed;
 	}
 	g_movie_player_state.permanent_memory_size = (flags & 0x100) ? 0x1400000 : 0x400000;
 	g_movie_player_state.permanent_memory_used = 0;
@@ -493,7 +493,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 					g_bink_bitmap.width = g_movie_player_state.width;
 					g_bink_bitmap.height = g_movie_player_state.height;
 					g_bink_bitmap.depth = 1;
-					g_bink_bitmap.unknown0a = 0;
+					g_bink_bitmap.texture_type = 0;
 					g_bink_bitmap.format = (short)surface.pixel_format;
 					g_bink_bitmap.flags = 0x10;
 					image.pixels.size = bitmap_format_bit_count((short)request.surface.pixel_format) * g_movie_player_state.height * g_movie_player_state.width / 8;
@@ -501,9 +501,9 @@ void bink_playback_open_movie(char const *name, dword flags)
 					s_bink_pixels pixels = image.pixels;
 					g_bink_bitmap.size = pixels.size;
 					g_bink_bitmap.unknown4c = NONE;
-					g_bink_bitmap.unknown28 = NONE;
+					g_bink_bitmap.base_level_block_index = NONE;
 					g_bink_bitmap.texture = pixels.texture;
-					g_bink_bitmap.unknown54 = NONE;
+					g_bink_bitmap.base_address = NONE;
 					*(s_bink_bitmap **)&g_movie_player_state.material[0xc] = &g_bink_bitmap;
 					g_movie_player_state.flags = flags;
 					if (flags & 4)
@@ -513,7 +513,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 					}
 					bink_decode_frame();
 					g_main_time_vblank_sync_override = 0;
-					g_movie_player_state.flag1 = true;
+					g_movie_player_state.has_vblank_override = true;
 					g_main_time_vblank_sync_overridden = 1;
 					return;
 				}

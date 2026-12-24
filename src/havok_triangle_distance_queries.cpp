@@ -4,12 +4,12 @@
 // it is; the terms that solve for a point's weights in a triangle's plane; a
 // triangle's edge and area measures; its weighted edge planes as a matrix;
 // and the closest point of a triangle to a point.
-#include "point_triangle_308d90.h"
+#include "havok_triangle_distance.h"
 #include <math.h>
 #include <xmmintrin.h>
 
 // three-term dot product of two vectors
-inline void dot3_308830(float *result, __m128 const &a, __m128 const &b)
+inline void havok_triangle_projection_store_dot3(float *result, __m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	_mm_store_ss(result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
@@ -23,9 +23,9 @@ long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const 
 	__m128 const b = start;
 	__m128 const direction = _mm_sub_ps(end, b);
 	float along;
-	dot3_308830(&along, direction, _mm_sub_ps(b, point));
+	havok_triangle_projection_store_dot3(&along, direction, _mm_sub_ps(b, point));
 	float length_squared;
-	dot3_308830(&length_squared, direction, direction);
+	havok_triangle_projection_store_dot3(&length_squared, direction, direction);
 	if ((along = -along) <= 0.0f)
 	{
 		out = b;
@@ -42,7 +42,7 @@ long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const 
 }
 
 // the cross product of two vectors' first three terms
-inline __m128 cross_308910(__m128 const &a, __m128 const &b)
+inline __m128 havok_triangle_distance_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
@@ -50,7 +50,7 @@ inline __m128 cross_308910(__m128 const &a, __m128 const &b)
 }
 
 // a vector's first term
-inline float first_term_308910(__m128 v)
+inline float havok_triangle_distance_first_lane(__m128 v)
 {
 	float result;
 	_mm_store_ss(&result, v);
@@ -72,16 +72,16 @@ void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, flo
 	float length_a_squared;
 	__m128 const edge_a = _mm_sub_ps(corners[0], corners[1]);
 	__m128 const edge_b = _mm_sub_ps(corners[2], corners[1]);
-	dot3_308830(&length_a_squared, edge_a, edge_a);
-	dot3_308830(&length_b_squared, edge_b, edge_b);
-	dot3_308830(&edges_dot, edge_b, edge_a);
+	havok_triangle_projection_store_dot3(&length_a_squared, edge_a, edge_a);
+	havok_triangle_projection_store_dot3(&length_b_squared, edge_b, edge_b);
+	havok_triangle_projection_store_dot3(&edges_dot, edge_b, edge_a);
 	double const inverse = 1.0f / ((length_b_squared * length_a_squared) - (edges_dot * edges_dot));
-	__m128 const normal = cross_308910(edge_a, edge_b);
+	__m128 const normal = havok_triangle_distance_cross3(edge_a, edge_b);
 	out[0] = inverse * length_a_squared;
 	__m128 const squares = _mm_mul_ps(normal, normal);
 	out[1] = (inverse * length_b_squared);
 	out[2] = inverse * edges_dot;
-	out[3] = 1.0f / first_term_308910(_mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
+	out[3] = 1.0f / havok_triangle_distance_first_lane(_mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
 }
 
 struct s_havok_triangle_measures
@@ -135,7 +135,7 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 }
 
 // the cross product of two vectors' first three terms
-inline __m128 cross_308c20(__m128 const &a, __m128 const &b)
+inline __m128 havok_triangle_plane_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
@@ -143,14 +143,14 @@ inline __m128 cross_308c20(__m128 const &a, __m128 const &b)
 }
 
 // a vector of four copies of a float
-inline __m128 splat_308c20(float value)
+inline __m128 havok_triangle_plane_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
 // two floats exchanged
-inline void swap_308c20(float &a, float &b)
+inline void havok_triangle_plane_swap_terms(float &a, float &b)
 {
 	float const old_a = a;
 	float const old_b = b;
@@ -171,7 +171,7 @@ struct s_havok_triangle_plane_row
 {
 	__m128 value;
 
-	void set_cross(__m128 const &a, __m128 const &b) { value = cross_308c20(a, b); }
+	void set_cross(__m128 const &a, __m128 const &b) { value = havok_triangle_plane_cross3(a, b); }
 };
 
 struct s_havok_triangle_planes
@@ -188,18 +188,18 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 	__m128 const edge_0 = _mm_sub_ps(corners[2], corners[1]);
 	__m128 const edge_1 = _mm_sub_ps(corners[0], corners[2]);
 	__m128 const edge_2 = _mm_sub_ps(corners[1], corners[0]);
-	__m128 const scaled_normal = _mm_mul_ps(splat_308c20(weights->normal), cross_308c20(edge_0, edge_1));
+	__m128 const scaled_normal = _mm_mul_ps(havok_triangle_plane_splat(weights->normal), havok_triangle_plane_cross3(edge_0, edge_1));
 	*normal = scaled_normal;
-	__m128 const weighted_0 = _mm_mul_ps(splat_308c20(weights->edges[0]), edge_0);
-	__m128 const weighted_1 = _mm_mul_ps(splat_308c20(weights->edges[1]), edge_1);
-	__m128 const weighted_2 = _mm_mul_ps(splat_308c20(weights->edges[2]), edge_2);
+	__m128 const weighted_0 = _mm_mul_ps(havok_triangle_plane_splat(weights->edges[0]), edge_0);
+	__m128 const weighted_1 = _mm_mul_ps(havok_triangle_plane_splat(weights->edges[1]), edge_1);
+	__m128 const weighted_2 = _mm_mul_ps(havok_triangle_plane_splat(weights->edges[2]), edge_2);
 	out->column(0).set_cross(weighted_0, scaled_normal);
 	out->column(1).set_cross(weighted_1, scaled_normal);
 	out->column(2).set_cross(weighted_2, scaled_normal);
 	float *terms = (float *)out->rows;
-	swap_308c20(terms[4], terms[1]);
-	swap_308c20(terms[8], terms[2]);
-	swap_308c20(terms[9], terms[6]);
+	havok_triangle_plane_swap_terms(terms[4], terms[1]);
+	havok_triangle_plane_swap_terms(terms[8], terms[2]);
+	havok_triangle_plane_swap_terms(terms[9], terms[6]);
 	float const *normal_terms = (float const *)normal;
 	terms[3] = normal_terms[0];
 	terms[7] = normal_terms[1];
@@ -216,7 +216,7 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a vector of four copies of a float
-inline __m128 splat_308d90(float value)
+inline __m128 havok_triangle_distance_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -236,7 +236,7 @@ const s_triangle_corner_tables g_triangle_corner_tables =
 };
 
 // the dot product of two vectors' first three terms
-__forceinline float dot3_308d90(__m128 const &a, __m128 const &b)
+__forceinline float havok_triangle_distance_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
@@ -246,7 +246,7 @@ __forceinline float dot3_308d90(__m128 const &a, __m128 const &b)
 
 // one over the square root of the first term, refined by a Newton step, in
 // all four terms
-__forceinline __m128 inverse_sqrt_308d90(__m128 const &value)
+__forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
@@ -261,9 +261,9 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 {
 	__m128 const edge_0 = _mm_sub_ps(corners[0], corners[1]);
 	__m128 const to_corner = _mm_sub_ps(corners[1], *point);
-	float const along_0 = dot3_308d90(to_corner, edge_0);
+	float const along_0 = havok_triangle_distance_dot3(to_corner, edge_0);
 	__m128 const edge_2 = _mm_sub_ps(corners[2], corners[1]);
-	float const along_2 = dot3_308d90(to_corner, edge_2);
+	float const along_2 = havok_triangle_distance_dot3(to_corner, edge_2);
 	float const u = along_2 * terms[2] - along_0 * terms[1];
 	float const v = along_0 * terms[2] - along_2 * terms[0];
 	union
@@ -278,10 +278,10 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 	int const inside = _mm_movemask_ps(_mm_cmplt_ps(g_havok_zero_vector, weights.vector)) & 7;
 	if (inside == 7)
 	{
-		__m128 const normal = cross_308910(edge_0, edge_2);
+		__m128 const normal = havok_triangle_distance_cross3(edge_0, edge_2);
 		out->normal = normal;
-		__m128 const scaled = _mm_mul_ps(splat_308d90(terms[3]), normal);
-		float const distance = dot3_308d90(scaled, to_corner);
+		__m128 const scaled = _mm_mul_ps(havok_triangle_distance_splat(terms[3]), normal);
+		float const distance = havok_triangle_distance_dot3(scaled, to_corner);
 		out->normal = scaled;
 		out->distance = distance;
 		if (distance > 0.0f)
@@ -303,9 +303,9 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		__m128 const offset = _mm_sub_ps(*point, nearest);
 		__m128 const squares = _mm_mul_ps(offset, offset);
 		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
-		__m128 const inverse = inverse_sqrt_308d90(length_squared);
+		__m128 const inverse = havok_triangle_distance_inverse_sqrt(length_squared);
 		out->normal = _mm_mul_ps(inverse, offset);
-		out->distance = first_term_308910(_mm_mul_ss(length_squared, inverse));
+		out->distance = havok_triangle_distance_first_lane(_mm_mul_ss(length_squared, inverse));
 		return 1;
 	}
 	__m128 first;
@@ -314,19 +314,19 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 	havok_segment_find_closest_point(*point, corners[g_triangle_corner_tables.indices[index]], corners[index], second);
 	__m128 const first_offset = _mm_sub_ps(*point, first);
 	__m128 const second_offset = _mm_sub_ps(*point, second);
-	float const first_squared = dot3_308d90(first_offset, first_offset);
-	float const second_squared = dot3_308d90(second_offset, second_offset);
+	float const first_squared = havok_triangle_distance_dot3(first_offset, first_offset);
+	float const second_squared = havok_triangle_distance_dot3(second_offset, second_offset);
 	if (first_squared < second_squared)
 	{
 		float const inverse = 1.0f / (float)sqrt(first_squared);
 		out->distance = first_squared * inverse;
-		out->normal = _mm_mul_ps(splat_308d90(inverse), first_offset);
+		out->normal = _mm_mul_ps(havok_triangle_distance_splat(inverse), first_offset);
 	}
 	else
 	{
 		float const inverse = 1.0f / (float)sqrt(second_squared);
 		out->distance = second_squared * inverse;
-		out->normal = _mm_mul_ps(splat_308d90(inverse), second_offset);
+		out->normal = _mm_mul_ps(havok_triangle_distance_splat(inverse), second_offset);
 	}
 	return 1;
 }

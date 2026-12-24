@@ -20,7 +20,7 @@ struct s_flock_member
 struct s_flock_object
 {
 	byte unknown000[0x134];
-	long type134;
+	long controller_type;
 	byte unknown138[2];
 	short flock_member_offset;
 };
@@ -34,7 +34,7 @@ struct s_flock_object_header
 inline s_flock_member *flock_object_get_member(s_flock_object *object)
 {
 	s_flock_member *member;
-	if (object->type134 == 1)
+	if (object->controller_type == 1)
 		member = (s_flock_member *)((byte *)object + object->flock_member_offset);
 	else
 		member = NULL;

@@ -35,9 +35,9 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *arg_1, lo
         real local_8;
         if (actor_solve_grenade_trajectory(*(short *)(local_1 + 4), &local_3, *(real *)(local_1 + 0x14),
             &local_2, NULL, false, &local_4, &local_5, &local_6, &local_7, &local_8) &&
-            ai_projectile_path_is_clear(arg_0, &local_3, &local_7, local_6, local_8, arg_3, local_0->unknown26c != NONE))
+            ai_projectile_path_is_clear(arg_0, &local_3, &local_7, local_6, local_8, arg_3, local_0->vehicle_index != NONE))
         {
-            *(short *)((byte *)local_0 + 0x7c4) = g_game_time_globals->field_2_3;
+            *(short *)((byte *)local_0 + 0x7c4) = g_game_time_globals->ticks_per_second;
             *(s_path_node_position *)((byte *)local_0 + 0x7d0) = *arg_1;
             *(long *)((byte *)local_0 + 0x7e0) = arg_2;
             *(long *)((byte *)local_0 + 0x7e4) = arg_3;

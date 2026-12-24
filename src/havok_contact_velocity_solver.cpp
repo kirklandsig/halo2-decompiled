@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /Op
-#include "contact_modifiers_315340.h"
+#include "havok_contact_modifiers.h"
 
 long __cdecl havok_entity_property_2003_get(hkEntity const *);
 

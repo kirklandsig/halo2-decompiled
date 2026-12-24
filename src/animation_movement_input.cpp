@@ -23,7 +23,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *arg_0, long arg_1, ve
 {
  (void)&arg_1; (void)&arg_2;
  bool local_0 = false;
- if ((arg_1 == NONE || !(((byte *)havok_object_get(arg_1))[0xb3] > 0)) && !(arg_0->unknown6e & 1))
+ if ((arg_1 == NONE || !(((byte *)havok_object_get(arg_1))[0xb3] > 0)) && !(arg_0->transition_flags & 1))
  {
   c_animation_channel *local_1 = &arg_0->channels[0];
   c_animation_channel *local_2;
@@ -46,7 +46,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *arg_0, long arg_1, ve
     real local_8 = local_11;
     if (local_8 < 0.0f) local_8 = 0.0f;
     else if (local_8 > 1.0f) local_8 = 1.0f;
-    real local_9 = (real)g_game_time_globals->field_2_3 * local_8;
+    real local_9 = (real)g_game_time_globals->ticks_per_second * local_8;
     vector3f local_10;
     local_10.i = local_5.i * local_9;
     local_10.j = local_5.j * local_9;
@@ -54,7 +54,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *arg_0, long arg_1, ve
     local_0 = animation_blend_by_speed(arg_0, arg_1, &local_10);
    }
   }
-  if (!local_0) arg_0->unknown80 = 0.0f;
+  if (!local_0) arg_0->movement_blend = 0.0f;
  }
  return local_0;
 }

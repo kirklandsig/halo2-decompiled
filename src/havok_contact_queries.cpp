@@ -207,7 +207,7 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		results[i].other_index = NONE;
 		// read through a pointer: retail reloads the default material on every pass
 		results[i].material.m_index = *(short const *)&g_havok_default_material_index;
-		results[i].flag2c = false;
+		results[i].has_surface_velocity = false;
 	}
 	if (shape)
 	{
@@ -320,7 +320,7 @@ struct s_distance_query_entry
 struct s_distance_query_component
 {
 	long field_0;
-	struct { dword field_4_0 : 5; dword field_4_5 : 1; } flags;
+	struct { dword field_4_0 : 5; dword is_in_world : 1; } flags;
 	byte field_8[0x70 - 8];
 	s_distance_query_entry *bodies;
 	long count;
@@ -388,7 +388,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 	{
 		s_distance_query_component *first = &((s_distance_query_component *)g_havok_components->data)[component_a & 0xffff];
 		s_distance_query_component *second = &((s_distance_query_component *)g_havok_components->data)[component_b & 0xffff];
-		if (TEST_FIELD_BIT(first->flags.field_4_5) && TEST_FIELD_BIT(second->flags.field_4_5))
+		if (TEST_FIELD_BIT(first->flags.is_in_world) && TEST_FIELD_BIT(second->flags.is_in_world))
 		{
 			s_distance_query_context context = *((s_distance_query_world *)g_physics_simulation_world)->context;
 			voice_fpu_enter();
@@ -569,7 +569,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 				byte *record = *(byte **)((byte *)g_structure_collision_bsp + 0x2c) + entry * 8;
 				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, *(short *)record, &plane);
 				if (record[4] & 0x20)
-					results[key].flag2c = structure_get_surface_velocity(*(short *)(record + 6), &results[key].surface_vector);
+					results[key].has_surface_velocity = structure_get_surface_velocity(*(short *)(record + 6), &results[key].surface_vector);
 				if (dot3f_jki(&plane.n, (vector3f const *)&origin) - plane.d > 0.0f)
 					results[key].normal = plane.n;
 				else

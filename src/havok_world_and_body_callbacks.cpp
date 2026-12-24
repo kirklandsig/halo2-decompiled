@@ -2,7 +2,7 @@
 // Havok (third-party physics library): constructing a world description in
 // a block, when there is one.
 #include <new>
-#include "motion_description_3115a0.h"
+#include "havok_motion_description.h"
 
 struct s_havok_world_settings
 {

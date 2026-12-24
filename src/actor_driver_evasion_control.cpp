@@ -19,17 +19,17 @@ void __stdcall actor_behavior_driver_evasion_control(long arg_0, s_slot *arg_1)
     {
         short *local_1 = (short *)prop_view_get_by_index(local_0->prop_index);
         if (local_1 && *local_1 >= 6)
-            local_0->unknown488 = true;
+            local_0->wants_to_fire = true;
     }
-    vector3f local_2 = local_0->unknown37c;
+    vector3f local_2 = local_0->hazard_velocity;
     vector3f local_3;
     vector3f unit;
-    vector3f const *facing = &local_0->unknown290;
+    vector3f const *facing = &local_0->forward;
     double squares = local_2.i * local_2.i + local_2.k * local_2.k;
     double &sum = squares;
-    local_0->unknown456 = true;
+    local_0->has_direct_movement = true;
     for (long component = 0; component < 3; ++component)
-        local_3.n[component] = (local_0->position.n[component] + local_0->unknown258.n[component] * 0.5f) - local_0->unknown370.n[component];
+        local_3.n[component] = (local_0->position.n[component] + local_0->velocity.n[component] * 0.5f) - local_0->hazard_position.n[component];
     sum += local_2.j * local_2.j;
     real local_4 = (real)sqrt(sum);
     if (!((real)fabs((double)local_4) < 0.0001f))
@@ -56,16 +56,16 @@ void __stdcall actor_behavior_driver_evasion_control(long arg_0, s_slot *arg_1)
             local_2.j = perpendicular.j * -1.0f;
         }
         vector3f delta;
-        delta.i = local_0->position.x - local_0->unknown370.x;
-        delta.j = local_0->position.y - local_0->unknown370.y;
-        delta.k = local_0->position.z - local_0->unknown370.z;
+        delta.i = local_0->position.x - local_0->hazard_position.x;
+        delta.j = local_0->position.y - local_0->hazard_position.y;
+        delta.k = local_0->position.z - local_0->hazard_position.z;
         real local_6 = (delta.k * perpendicular.k + delta.j * perpendicular.j) + delta.i * perpendicular.i;
         if (local_6 * local_5 < 0.0f)
             local_6 *= -1.0f;
         local_2.k = 0.0f;
         if (vector3f_normalize_get_length(&local_2) == 0.0f)
             local_2 = *g_real_math_forward3d;
-        local_6 += local_0->unknown36c;
+        local_6 += local_0->hazard_radius;
         if (local_6 > 0.0f)
         {
             if (!(local_6 > 1.5f))
@@ -87,13 +87,13 @@ void __stdcall actor_behavior_driver_evasion_control(long arg_0, s_slot *arg_1)
         if (vector3f_normalize_get_length(&local_2) == 0.0f)
             local_2 = *g_real_math_forward3d;
     }
-    vector3f *scaled_direction = &local_0->unknown458;
+    vector3f *scaled_direction = &local_0->direct_movement_vector;
     scaled_direction->i = local_2.i * 10.0f;
     scaled_direction->j = local_2.j * 10.0f;
     scaled_direction->k = local_2.k * 10.0f;
-    local_0->unknown41c = 4;
-    local_0->unknown420 = 4;
-    local_0->unknown424.vector = local_2;
+    local_0->aiming_mode = 4;
+    local_0->aiming_direction_type = 4;
+    local_0->aiming_target.vector = local_2;
     real alignment = facing->j * local_2.j;
     alignment += facing->k * local_2.k;
     alignment += facing->i * local_2.i;

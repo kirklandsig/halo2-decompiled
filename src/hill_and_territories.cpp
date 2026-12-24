@@ -24,7 +24,7 @@ struct s_hill_player_unit_view
 	byte unknown00[0x2c];
 	long object_index;
 	byte unknown30[0x1b8 - 0x30];
-	short s1b8;
+	short inside_ticks;
 	byte unknown1ba[0x21c - 0x1ba];
 };
 
@@ -32,9 +32,9 @@ struct s_hill_player_unit_view
 struct s_hill_state
 {
 	byte unknown00[0x1a0];
-	long l1a0;
+	long hill_index;
 	long l1a4;
-	short s1a8;
+	short occupant_mask;
 	byte unknown1aa[2];
 	point3f p1ac;
 	point3f p1b8;
@@ -46,15 +46,15 @@ struct s_hill_state
    g_multiplayer_match_state + 0xfc) */
 struct s_territories_state
 {
-	real f0[8];
-	real f20[8];
-	real f40[8];
+	real radii[8];
+	real depths_below_center[8];
+	real heights_above_center[8];
 	union
 	{
-		word w60[8];
+		word marker_indices[8];
 		long l60[4];
 	};
-	long l70[8];
+	long holder_indices[8];
 	/* each player's progress taking a territory: the time spent inside it
 	   or outside, the territory left and the one inside (a), and the
 	   progress shown (b) */
@@ -66,10 +66,10 @@ struct s_territories_state
 		byte a;
 		byte b;
 		byte unknown7;
-	} entries90[16];
-	word w110;
-	word w112;
-	word w114;
+	} player_progress[16];
+	word neutralization_ticks;
+	word capture_ticks;
+	word territory_count;
 	byte unknown116[2];
 };
 
@@ -83,8 +83,8 @@ struct s_hill_spline
 struct s_hill_state_update
 {
 	byte unknown00[0x24];
-	short s24;
-	short s26;
+	short hill_index;
+	short occupant_mask;
 };
 
 /* the settings an engine update copies, as the territories' peer sees them */
@@ -170,10 +170,10 @@ bool c_hill_game_engine::v5(long a, long b)
 	s_hill_player_unit_view *player = (s_hill_player_unit_view *)(g_player_records->data + (a & 0xffff) * 0x21c);
 	bool result = false;
 
-	if (player->s1b8 > 0)
+	if (player->inside_ticks > 0)
 	{
 		if (b == 2)
-			result = g_current_game_options->flags22c_bits.bit2;
+			result = g_current_game_options->flags22c_bits.grants_combat_trait;
 		else if (b == 3)
 			result = g_current_game_options->flags22c_bits.bit3;
 		else if (b == 1)
@@ -187,13 +187,13 @@ bool c_hill_game_engine::v5(long a, long b)
 // @retail 0x2bda60
 void c_hill_game_engine::v0(long player_index, long other_player_index, bool flag, long)
 {
-	if (((s_hill_player_unit_view *)(g_player_records->data + (other_player_index & 0xffff) * 0x21c))->s1b8 > 0 &&
+	if (((s_hill_player_unit_view *)(g_player_records->data + (other_player_index & 0xffff) * 0x21c))->inside_ticks > 0 &&
 		!flag && player_index != NONE && player_index != other_player_index)
 	{
 		game_results_add_player_counter(player_index, game_engine_is_team_game(), 0x1c, 1);
 	}
 	if (player_index != NONE && !flag && player_index != other_player_index &&
-		((s_hill_player_unit_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c))->s1b8 > 0)
+		((s_hill_player_unit_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c))->inside_ticks > 0)
 	{
 		game_results_add_player_counter(player_index, game_engine_is_team_game(), 0x1b, 1);
 	}
@@ -219,17 +219,17 @@ void c_hill_game_engine::v15(dword *value, long, long settings_)
 	s_hill_state *state = g_hill_game_state;
 	if (*value & 0x20)
 	{
-		if (settings->s24 != state->l1a0)
+		if (settings->hill_index != state->hill_index)
 		{
-			settings->s24 = (short)state->l1a0;
+			settings->hill_index = (short)state->hill_index;
 			result |= 0x20;
 		}
 	}
 	if (*value & 0x40)
 	{
-		if (settings->s26 != state->s1a8)
+		if (settings->occupant_mask != state->occupant_mask)
 		{
-			settings->s26 = state->s1a8;
+			settings->occupant_mask = state->occupant_mask;
 			result |= 0x40;
 		}
 	}
@@ -249,19 +249,19 @@ bool c_hill_game_engine::v16(dword a, long, long settings_)
 	s_hill_state *state = g_hill_game_state;
 	if (a & 0x20)
 	{
-		long index = settings->s24;
+		long index = settings->hill_index;
 
-		if (state->l1a0 != index)
+		if (state->hill_index != index)
 		{
-			state->l1a0 = index;
+			state->hill_index = index;
 			((s_hill_polygon *)state)->hill_set(index);
 		}
 	}
 	if (a & 0x40)
 	{
-		if (state->s1a8 != settings->s26)
+		if (state->occupant_mask != settings->occupant_mask)
 		{
-			state->s1a8 = settings->s26;
+			state->occupant_mask = settings->occupant_mask;
 		}
 	}
 	return result;
@@ -531,7 +531,7 @@ static inline bool game_is_team_game_2be()
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		result = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
+		result = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
 	}
 	return result;
 }
@@ -576,7 +576,7 @@ void hill_color(long player_index, s_color_bits *color)
 		iterator.index = NONE;
 		while (player_iterator_next_with_unit((long *)&iterator))
 		{
-			if ((1 << (byte)iterator.index) & (word)g_hill_game_state->s1a8)
+			if ((1 << (byte)iterator.index) & (word)g_hill_game_state->occupant_mask)
 			{
 				if (iterator.player->team == player->team)
 				{
@@ -685,16 +685,16 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 		hill_color(player_index, &color);
 		list.b0 = 1;
 		list.b1 = 0;
-		list.l4 = 1;
+		list.label_index = 1;
 		list.position = *(point3f *)&hill->center_x;
-		list.r14 = 0.0f;
-		list.r18 = 0.1f;
-		list.r1c = 0.0f;
-		list.l20 = NONE;
-		list.color24 = color;
-		list.color30 = color;
-		list.r3c = fade;
-		list.r40 = 1.0f;
+		list.base_height = 0.0f;
+		list.maximum_lift = 0.1f;
+		list.screen_height_offset = 0.0f;
+		list.ignored_object_index = NONE;
+		list.primary_color = color;
+		list.secondary_color = color;
+		list.alpha = fade;
+		list.fill_fraction = 1.0f;
 		list.count = 1;
 		list.items[0].kind = 6;
 		list.items[0].a = color;
@@ -764,19 +764,19 @@ bool c_territories_game_engine::v23()
 
 	memset(state, 0, 0x118);
 	for (long i = 0; i < 8; ++i)
-		state->w60[i] = (word)NONE;
+		state->marker_indices[i] = (word)NONE;
 	for (long j = 0; j < 8; j++)
-		state->l70[j] = NONE;
+		state->holder_indices[j] = NONE;
 	g_territories_game_state = state;
 
-	short raw_n = g_current_game_options->s22e;
+	short raw_n = g_current_game_options->territory_neutralization_time;
     long n = raw_n < 1 ? 1 : raw_n;
-	state->w110 = g_game_time_globals->field_2_3 * n;
+	state->neutralization_ticks = g_game_time_globals->ticks_per_second * n;
 
-	short raw_m = g_current_game_options->s230;
+	short raw_m = g_current_game_options->mode_setting;
     long m = raw_m < 1 ? 1 : raw_m;
-	state->w112 = m * g_game_time_globals->field_2_3;
-	state->w114 = g_current_game_options->w22c;
+	state->capture_ticks = m * g_game_time_globals->ticks_per_second;
+	state->territory_count = g_current_game_options->territory_count;
 	return true;
 }
 
@@ -813,18 +813,18 @@ bool player_iterator_next(long *iterator);
 /* marks the parts of the engine's globals in the mask changed */
 static inline void game_engine_globals_changed_mask_2bf(dword mask)
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
 	{
-		simulation_entity_mark_changed(g_multiplayer_match_state->value24, mask);
+		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, mask);
 	}
 }
 
 /* marks the engine's globals changed */
 static inline void game_engine_globals_changed_2bf()
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
 	{
-		simulation_entity_mark_changed(g_multiplayer_match_state->value24, 0x20);
+		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, 0x20);
 	}
 }
 
@@ -849,13 +849,13 @@ static inline void territory_drop_team_item_2bf(long team)
 // @retail 0x2bf3d0
 bool c_territories_game_engine::v25()
 {
-	for (long i = 0; i < (short)g_territories_game_state->w114; i++)
+	for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 	{
 		s_territories_state *state = g_territories_game_state;
 
-		if ((short)state->w60[i] != NONE && state->l70[i] != NONE)
+		if ((short)state->marker_indices[i] != NONE && state->holder_indices[i] != NONE)
 		{
-			state->l70[i] = NONE;
+			state->holder_indices[i] = NONE;
 			game_engine_globals_changed_2bf();
 			territory_drop_team_item_2bf(i);
 		}
@@ -869,13 +869,13 @@ void c_territories_game_engine::v32(long team)
 {
 	if (g_current_game_options->mode != 4)
 	{
-		for (long i = 0; i < (short)g_territories_game_state->w114; i++)
+		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
 			s_territories_state *state = g_territories_game_state;
 
-			if ((short)state->w60[i] != NONE && state->l70[i] == team && state->l70[i] != NONE)
+			if ((short)state->marker_indices[i] != NONE && state->holder_indices[i] == team && state->holder_indices[i] != NONE)
 			{
-				state->l70[i] = NONE;
+				state->holder_indices[i] = NONE;
 				game_engine_globals_changed_2bf();
 				territory_drop_team_item_2bf(i);
 			}
@@ -924,15 +924,15 @@ void c_territories_game_engine::v2(long player_index, long list_pointer)
 	s_territory_spawn_influence_list *list = (s_territory_spawn_influence_list *)list_pointer;
 	s_territories_state *state = g_territories_game_state;
 
-	for (long i = 0; i < (short)g_territories_game_state->w114; i++)
+	for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 	{
-		if ((short)state->w60[i] != NONE)
+		if ((short)state->marker_indices[i] != NONE)
 		{
-			if (state->l70[i] == player_index ||
-				(state->l70[i] != NONE && datum_get_inlined(g_player_records, state->l70[i]) &&
-				 player_get_2be(state->l70[i])->team == player_get_2be(player_index)->team))
+			if (state->holder_indices[i] == player_index ||
+				(state->holder_indices[i] != NONE && datum_get_inlined(g_player_records, state->holder_indices[i]) &&
+				 player_get_2be(state->holder_indices[i])->team == player_get_2be(player_index)->team))
 			{
-				point3f const *source = &g_scenario->marker_entries[(short)state->w60[i]].position;
+				point3f const *source = &g_scenario->marker_entries[(short)state->marker_indices[i]].position;
 				point_list_add_2bf(list, *source,
 					*(real *)&g_spawn_influence_definitions[37], *(real *)&g_spawn_influence_definitions[38], *(real *)&g_spawn_influence_definitions[2], *(real *)&g_spawn_influence_definitions[3], *(real *)&g_spawn_influence_definitions[39]);
 			}
@@ -948,9 +948,9 @@ PRIVATE __forceinline void territory_marker_extents_include(s_territories_state 
     real distance = (real)sqrt(square);
     real below = origin->z - point->z;
     real above = point->z - origin->z + 0.8f;
-    state->f0[index] = MAX(state->f0[index], distance);
-    state->f20[index] = MAX(state->f20[index], below);
-    state->f40[index] = MAX(state->f40[index], above);
+    state->radii[index] = MAX(state->radii[index], distance);
+    state->depths_below_center[index] = MAX(state->depths_below_center[index], below);
+    state->heights_above_center[index] = MAX(state->heights_above_center[index], above);
 }
 
 PRIVATE __forceinline void territory_marker_position_copy(point3f *destination, point3f const *source)
@@ -966,7 +966,7 @@ void c_territories_game_engine::v34()
 
 	for (long i = 0; i < 8; i++)
 	{
-		short n = g_current_game_options->w22c;
+		short n = g_current_game_options->territory_count;
 
 		if (n == 0 || n > i)
 		{
@@ -975,12 +975,12 @@ void c_territories_game_engine::v34()
 
 			if (count >= 1)
 			{
-				state->w60[i] = (word)ids[0];
+				state->marker_indices[i] = (word)ids[0];
 				point3f p0;
 				territory_marker_position_copy(&p0, &globals->marker_entries[ids[0]].position);
-				state->f0[i] = 1.0f;
-				state->f20[i] = 0.1f;
-				state->f40[i] = 0.9f;
+				state->radii[i] = 1.0f;
+				state->depths_below_center[i] = 0.1f;
+				state->heights_above_center[i] = 0.9f;
 				for (long j = 1; j < count; j++)
 				{
 					point3f p;
@@ -1024,7 +1024,7 @@ struct s_territory_object_header
 struct s_territory_weapon_definition
 {
 	byte unknown000[0x290];
-	short value290;
+	short objective_type;
 };
 
 /* whether the object can be picked up: not a weapon whose definition says
@@ -1050,9 +1050,9 @@ void territories_update_players()
 			bool inside = false;
 
 			object_get_world_position(iterator.player->unit_index, &position);
-			for (long i = 0; i < (short)state->w114; i++)
+			for (long i = 0; i < (short)state->territory_count; i++)
 			{
-				short marker = (short)state->w60[i];
+				short marker = (short)state->marker_indices[i];
 
 				if (marker != NONE)
 				{
@@ -1062,21 +1062,21 @@ void territories_update_players()
 					real dy = position.y - center.y;
 					real distance_squared = dy * dy + dx * dx;
 
-					if (distance_squared < state->f0[i] * state->f0[i] &&
-						state->f40[i] > position.z - center.z &&
-						state->f20[i] > center.z - position.z)
+					if (distance_squared < state->radii[i] * state->radii[i] &&
+						state->heights_above_center[i] > position.z - center.z &&
+						state->depths_below_center[i] > center.z - position.z)
 					{
 						inside = true;
-						if ((char)state->entries90[player].a != i)
+						if ((char)state->player_progress[player].a != i)
 						{
-							state->entries90[player].a = (byte)i;
-							if ((char)state->entries90[player].previous != i)
+							state->player_progress[player].a = (byte)i;
+							if ((char)state->player_progress[player].previous != i)
 							{
-								state->entries90[player].time_inside = 0;
-								state->entries90[player].time_outside = 0;
-								state->entries90[player].b = 0;
+								state->player_progress[player].time_inside = 0;
+								state->player_progress[player].time_outside = 0;
+								state->player_progress[player].b = 0;
 							}
-							state->entries90[player].previous = 0xff;
+							state->player_progress[player].previous = 0xff;
 							game_engine_globals_changed_mask_2bf(1 << (player + 6));
 						}
 					}
@@ -1086,39 +1086,39 @@ void territories_update_players()
 			{
 				long time;
 
-				if (state->entries90[player].a != 0xff)
+				if (state->player_progress[player].a != 0xff)
 				{
-					state->entries90[player].previous = state->entries90[player].a;
-					state->entries90[player].a = 0xff;
+					state->player_progress[player].previous = state->player_progress[player].a;
+					state->player_progress[player].a = 0xff;
 					game_engine_globals_changed_mask_2bf(1 << (player + 6));
 				}
-				if (state->entries90[player].time_inside > 0)
+				if (state->player_progress[player].time_inside > 0)
 				{
-					time = MAX(state->entries90[player].time_inside - 3, 0);
-					state->entries90[player].time_outside = 0;
-					state->entries90[player].time_inside = (short)time;
-					state->entries90[player].b = (byte)((short)time * 63 / (short)state->w110);
+					time = MAX(state->player_progress[player].time_inside - 3, 0);
+					state->player_progress[player].time_outside = 0;
+					state->player_progress[player].time_inside = (short)time;
+					state->player_progress[player].b = (byte)((short)time * 63 / (short)state->neutralization_ticks);
 					game_engine_globals_changed_mask_2bf(1 << (player + 6));
 				}
-				else if (state->entries90[player].time_outside > 0)
+				else if (state->player_progress[player].time_outside > 0)
 				{
-					time = MAX(state->entries90[player].time_outside - 3, 0);
-					state->entries90[player].time_inside = 0;
-					state->entries90[player].time_outside = (short)time;
-					state->entries90[player].b = (byte)((short)time * 63 / (short)state->w112);
+					time = MAX(state->player_progress[player].time_outside - 3, 0);
+					state->player_progress[player].time_inside = 0;
+					state->player_progress[player].time_outside = (short)time;
+					state->player_progress[player].b = (byte)((short)time * 63 / (short)state->capture_ticks);
 					game_engine_globals_changed_mask_2bf(1 << (player + 6));
 				}
 			}
 		}
 		else
 		{
-			state->entries90[player].previous = 0xff;
-			if (state->entries90[player].a != 0xff)
+			state->player_progress[player].previous = 0xff;
+			if (state->player_progress[player].a != 0xff)
 			{
-				state->entries90[player].a = 0xff;
-				state->entries90[player].time_inside = 0;
-				state->entries90[player].time_outside = 0;
-				state->entries90[player].b = 0;
+				state->player_progress[player].a = 0xff;
+				state->player_progress[player].time_inside = 0;
+				state->player_progress[player].time_outside = 0;
+				state->player_progress[player].b = 0;
 				game_engine_globals_changed_mask_2bf(1 << (player + 6));
 			}
 		}
@@ -1132,7 +1132,7 @@ bool c_territories_game_engine::v38(long player_index, long object_index)
 
 	if ((1 << header->type) & 4)
 	{
-		if (((s_territory_weapon_definition *)g_tag_instances[*header->object & 0xffff].bytes)->value290 == 1)
+		if (((s_territory_weapon_definition *)g_tag_instances[*header->object & 0xffff].bytes)->objective_type == 1)
 		{
 			result = false;
 		}
@@ -1239,11 +1239,11 @@ void c_territories_game_engine::v15(dword *value, long unused, long settings_)
 	{
 		bool changed = false;
 
-		for (long i = 0; i < (short)state->w114; i++)
+		for (long i = 0; i < (short)state->territory_count; i++)
 		{
-			if ((short)state->w60[i] != NONE)
+			if ((short)state->marker_indices[i] != NONE)
 			{
-				long holder = state->l70[i] == NONE ? NONE : state->l70[i] & 0xffff;
+				long holder = state->holder_indices[i] == NONE ? NONE : state->holder_indices[i] & 0xffff;
 
 				if (settings->holders[i] != holder)
 				{
@@ -1263,10 +1263,10 @@ void c_territories_game_engine::v15(dword *value, long unused, long settings_)
 
 		if (*value & bit)
 		{
-			if (settings->a[j] != state->entries90[j].a || settings->b[j] != state->entries90[j].b)
+			if (settings->a[j] != state->player_progress[j].a || settings->b[j] != state->player_progress[j].b)
 			{
-				settings->a[j] = state->entries90[j].a;
-				settings->b[j] = state->entries90[j].b;
+				settings->a[j] = state->player_progress[j].a;
+				settings->b[j] = state->player_progress[j].b;
 				result |= bit;
 			}
 		}
@@ -1294,7 +1294,7 @@ struct s_territory_placement
 	byte unknown28[0x74 - 0x28];
 	dword color_mask;
 	color3f colors[4];
-	long value_a8;
+	long emblem;
 	byte unknownac[0xc4 - 0xac];
 };
 
@@ -1309,16 +1309,16 @@ long territory_create_item(long player_index, long territory)
 {
 	long result = NONE;
 
-	if ((short)g_territories_game_state->w60[territory] != NONE)
+	if ((short)g_territories_game_state->marker_indices[territory] != NONE)
 	{
 		s_territory_placement placement;
 
 		object_placement_set_defaults(&placement, engine_object_definition(_engine_object_flag), NONE, 0);
-		territory_marker_position_copy(&placement.position, &g_scenario->marker_entries[(short)g_territories_game_state->w60[territory]].position);
+		territory_marker_position_copy(&placement.position, &g_scenario->marker_entries[(short)g_territories_game_state->marker_indices[territory]].position);
 		s_hill_scoring_player *player = player_get_2be(player_index);
 		placement.color_mask |= 15;
 		game_engine_get_player_colors((s_player_appearance const *)((byte *)player + 0x84), player->team, placement.colors);
-		placement.value_a8 = *(long *)((byte *)player + 0x89);
+		placement.emblem = *(long *)((byte *)player + 0x89);
 		result = object_new_from_placement(&placement);
 		if (result != NONE)
 		{
@@ -1336,9 +1336,9 @@ void territory_update_item_colors(long object_index)
 	long territory = item->territory;
 	color3f colors[4];
 
-	if (territory >= 0 && territory < (short)g_territories_game_state->w114)
+	if (territory >= 0 && territory < (short)g_territories_game_state->territory_count)
 	{
-		long holder = g_territories_game_state->l70[territory];
+		long holder = g_territories_game_state->holder_indices[territory];
 
 		if (holder != NONE)
 		{
@@ -1356,11 +1356,11 @@ void territory_update_item_colors(long object_index)
 // @retail 0x2c0740
 void territory_set_holder(long holder, long territory, bool silent)
 {
-	long previous = g_territories_game_state->l70[territory];
+	long previous = g_territories_game_state->holder_indices[territory];
 
 	if (previous != holder)
 	{
-		g_territories_game_state->l70[territory] = holder;
+		g_territories_game_state->holder_indices[territory] = holder;
 		game_engine_globals_changed_2bf();
 		territory_drop_team_item_2bf(territory);
 		if (!silent)
@@ -1416,18 +1416,18 @@ void territory_set_holder(long holder, long territory, bool silent)
 // @retail 0x2c0a90
 void territories_update_scores()
 {
-	bool tick = g_game_time_globals->game_time % g_game_time_globals->field_2_3 == 0;
+	bool tick = g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0;
 
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->w6c == 1 &&
-		(g_current_game_options->mode == 4 || g_multiplayer_match_state->lc04 == 1) && tick)
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
+		(g_current_game_options->mode == 4 || g_multiplayer_match_state->requested_round_state == 1) && tick)
 	{
-		for (long i = 0; i < (short)g_territories_game_state->w114; i++)
+		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
 			s_territories_state *state = g_territories_game_state;
 
-			if ((short)state->w60[i] != NONE && state->l70[i] != NONE)
+			if ((short)state->marker_indices[i] != NONE && state->holder_indices[i] != NONE)
 			{
-				long holder = state->l70[i];
+				long holder = state->holder_indices[i];
 				long old_score = game_engine_get_player_score(holder);
 
 				game_engine_add_player_score(1, holder);
@@ -1460,11 +1460,11 @@ void territories_update_holders()
 	while (active)
 	{
 		long player = iterator.index & 0xffff;
-		long territory = (char)g_territories_game_state->entries90[player].a;
+		long territory = (char)g_territories_game_state->player_progress[player].a;
 
 		if (territory != NONE && iterator.player->unit_index != NONE)
 		{
-			long holder = g_territories_game_state->l70[territory];
+			long holder = g_territories_game_state->holder_indices[territory];
 
 			if (holder != NONE)
 			{
@@ -1479,19 +1479,19 @@ void territories_update_holders()
 						bool opposing = engine->p27(holder_team, team);
 						if (opposing)
 						{
-							if ((char)g_territories_game_state->entries90[holder].a == territory)
+							if ((char)g_territories_game_state->player_progress[holder].a == territory)
 							{
-								g_territories_game_state->entries90[player].time_inside = 0;
-								g_territories_game_state->entries90[player].time_outside = 0;
-								g_territories_game_state->entries90[player].b = 0;
+								g_territories_game_state->player_progress[player].time_inside = 0;
+								g_territories_game_state->player_progress[player].time_outside = 0;
+								g_territories_game_state->player_progress[player].b = 0;
 								game_engine_globals_mark_changed(1 << (player + 6));
 							}
 							else
 							{
-								advance_territory_counter(&g_territories_game_state->entries90[player].time_outside, &g_territories_game_state->entries90[player].time_inside);
-								if (g_territories_game_state->entries90[player].time_inside < (short)g_territories_game_state->w110)
+								advance_territory_counter(&g_territories_game_state->player_progress[player].time_outside, &g_territories_game_state->player_progress[player].time_inside);
+								if (g_territories_game_state->player_progress[player].time_inside < (short)g_territories_game_state->neutralization_ticks)
 								{
-									g_territories_game_state->entries90[player].b = (byte)(g_territories_game_state->entries90[player].time_inside * 63 / (short)g_territories_game_state->w110);
+									g_territories_game_state->player_progress[player].b = (byte)(g_territories_game_state->player_progress[player].time_inside * 63 / (short)g_territories_game_state->neutralization_ticks);
 									game_engine_globals_mark_changed(1 << (player + 6));
 								}
 								else
@@ -1506,10 +1506,10 @@ void territories_update_holders()
 			}
 			else
 			{
-				advance_territory_counter(&g_territories_game_state->entries90[player].time_inside, &g_territories_game_state->entries90[player].time_outside);
-				if (g_territories_game_state->entries90[player].time_outside < (short)g_territories_game_state->w112)
+				advance_territory_counter(&g_territories_game_state->player_progress[player].time_inside, &g_territories_game_state->player_progress[player].time_outside);
+				if (g_territories_game_state->player_progress[player].time_outside < (short)g_territories_game_state->capture_ticks)
 				{
-					g_territories_game_state->entries90[player].b = (byte)(g_territories_game_state->entries90[player].time_outside * 63 / (short)g_territories_game_state->w112);
+					g_territories_game_state->player_progress[player].b = (byte)(g_territories_game_state->player_progress[player].time_outside * 63 / (short)g_territories_game_state->capture_ticks);
 					game_engine_globals_changed_mask_2bf(1 << (player + 6));
 				}
 				else
@@ -1527,13 +1527,13 @@ void territories_update_holders()
 	while (player_iterator_next((long *)&iterator))
 	{
 		long player = iterator.index & 0xffff;
-		long territory = (char)g_territories_game_state->entries90[player].a;
+		long territory = (char)g_territories_game_state->player_progress[player].a;
 
 		if (territory != NONE && iterator.player->unit_index != NONE && (changed & (1 << territory)))
 		{
-			g_territories_game_state->entries90[player].time_outside = 0;
-			g_territories_game_state->entries90[player].time_inside = 0;
-			g_territories_game_state->entries90[player].b = 0;
+			g_territories_game_state->player_progress[player].time_outside = 0;
+			g_territories_game_state->player_progress[player].time_inside = 0;
+			g_territories_game_state->player_progress[player].b = 0;
 			game_engine_globals_changed_mask_2bf(1 << (player + 6));
 		}
 	}
@@ -1542,16 +1542,16 @@ void territories_update_holders()
 // @retail 0x2c0230
 void c_territories_game_engine::v40()
 {
-	if (g_current_game_options->mode != 4 && !g_current_game_options->flag1128)
+	if (g_current_game_options->mode != 4 && !g_current_game_options->finish_countdown_started)
 	{
 		territories_update_players();
-		for (long i = 0; i < (short)g_territories_game_state->w114; i++)
+		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
 			s_territories_state *state = g_territories_game_state;
 
-			if ((short)state->w60[i] != NONE && state->l70[i] != NONE)
+			if ((short)state->marker_indices[i] != NONE && state->holder_indices[i] != NONE)
 			{
-				byte *player = record_pool_lookup(g_player_records, state->l70[i]);
+				byte *player = record_pool_lookup(g_player_records, state->holder_indices[i]);
 
 				if (!player)
 				{
@@ -1596,10 +1596,10 @@ void game_engine_get_team_color(long team_index, color3f *color);
 // @retail 0x2bf8d0
 void territory_marker_color(long player_index, long territory, s_color_bits *color)
 {
-	if (player_index != NONE && g_territories_game_state->l70[territory] != NONE &&
-		record_pool_lookup(g_player_records, g_territories_game_state->l70[territory]))
+	if (player_index != NONE && g_territories_game_state->holder_indices[territory] != NONE &&
+		record_pool_lookup(g_player_records, g_territories_game_state->holder_indices[territory]))
 	{
-		long holder = g_territories_game_state->l70[territory];
+		long holder = g_territories_game_state->holder_indices[territory];
 
 		if (game_engine_is_team_game())
 		{
@@ -1623,35 +1623,35 @@ void c_territories_game_engine::v36(long local_player)
 	if (local_player != NONE)
 		player_index = g_local_player_assignments->entries[local_player];
 	s_territories_state *state = g_territories_game_state;
-	for (long i = 0; i < (short)state->w114; ++i)
+	for (long i = 0; i < (short)state->territory_count; ++i)
 	{
-		if ((short)state->w60[i] != NONE)
+		if ((short)state->marker_indices[i] != NONE)
 		{
 			s_color_bits color;
 			territory_marker_color(player_index, i, &color);
 			s_marker_list list;
-			s_marker_entry const &marker = g_scenario->marker_entries[(short)state->w60[i]];
+			s_marker_entry const &marker = g_scenario->marker_entries[(short)state->marker_indices[i]];
 			list.b0 = 0;
 			list.b1 = 0;
-			list.l4 = 1;
+			list.label_index = 1;
 			list.position = marker.position;
-			long holder = state->l70[i];
-			list.r14 = 0.4f;
-			list.r18 = 0.1f;
-			list.r1c = 0.0f;
-			list.l20 = NONE;
+			long holder = state->holder_indices[i];
+			list.base_height = 0.4f;
+			list.maximum_lift = 0.1f;
+			list.screen_height_offset = 0.0f;
+			list.ignored_object_index = NONE;
 			if (!datum_get_inlined(g_player_records, holder))
-				list.r14 = 0.0f;
-			list.r3c = 1.0f;
-			list.r40 = 1.0f;
+				list.base_height = 0.0f;
+			list.alpha = 1.0f;
+			list.fill_fraction = 1.0f;
 			list.count = 1;
 			list.items[0].kind = 7;
 			list.items[0].a = color;
 			list.items[0].b = color;
 			list.items[0].r = 1.0f;
 			list.items[0].index = NONE;
-			list.color24 = color;
-			list.color30 = color;
+			list.primary_color = color;
+			list.secondary_color = color;
 			hud_marker_draw_list(&list);
 			state = g_territories_game_state;
 		}
@@ -1718,9 +1718,9 @@ bool c_territories_game_engine::v16(dword mask, long unused, long settings_)
 	s_territories_state *state = g_territories_game_state;
 	if (mask & 0x20)
 	{
-		for (long i = 0; i < (short)g_territories_game_state->w114; i++)
+		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
-			if ((short)state->w60[i] != NONE)
+			if ((short)state->marker_indices[i] != NONE)
 			{
 				long slot = settings->holders[i];
 				byte *player = territory_player_from_slot(g_player_records, slot);
@@ -1730,7 +1730,7 @@ bool c_territories_game_engine::v16(dword mask, long unused, long settings_)
 				{
 					holder = data_datum_index(g_player_records, slot);
 				}
-				state->l70[i] = holder;
+				state->holder_indices[i] = holder;
 				s_territory_objective_entry *entry = (s_territory_objective_entry *)game_engine_find_team_entry((short)i);
 				if (entry && entry->item_index != NONE)
 				{
@@ -1743,8 +1743,8 @@ bool c_territories_game_engine::v16(dword mask, long unused, long settings_)
 	{
 		if (mask & (1 << (j + 6)))
 		{
-			state->entries90[j].a = settings->a[j];
-			state->entries90[j].b = settings->b[j];
+			state->player_progress[j].a = settings->a[j];
+			state->player_progress[j].b = settings->b[j];
 		}
 	}
 	return result;
@@ -1801,7 +1801,7 @@ void hill_update_scores()
                 teams |= 1 << (byte)iterator.player->team;
         }
     }
-    if ((g_current_game_options->flags22c & 1))
+    if ((g_current_game_options->engine_flags & 1))
     {
         if (game_is_team_game_2be())
         {
@@ -1826,7 +1826,7 @@ void hill_update_scores()
         {
             long last = NONE;
             if ((teams & (1 << team)) &&
-                ((long *)((byte *)g_hill_game_state + 0x180))[team] % g_game_time_globals->field_2_3 == 0)
+                ((long *)((byte *)g_hill_game_state + 0x180))[team] % g_game_time_globals->ticks_per_second == 0)
             {
                 s_hill_scoring_iterator members;
                 members.data = g_player_records;
@@ -1837,7 +1837,7 @@ void hill_update_scores()
                     if (members.player->team == team && members.player->time_inside)
                     {
                         bool award = true;
-                        if (!(g_current_game_options->flags22c & 2))
+                        if (!(g_current_game_options->engine_flags & 2))
                         {
                             iterator.data = g_player_records;
                             iterator.absolute_index = NONE;
@@ -1876,7 +1876,7 @@ void hill_update_scores()
         members.index = NONE;
         while (player_iterator_next_with_unit((long *)&members))
         {
-            if (members.player->time_inside && members.player->time_inside % g_game_time_globals->field_2_3 == 0)
+            if (members.player->time_inside && members.player->time_inside % g_game_time_globals->ticks_per_second == 0)
             {
                 long score = game_engine_get_player_score(members.index);
                 game_results_record_objective_holder(members.index, 4, NONE);

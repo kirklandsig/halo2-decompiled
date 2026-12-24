@@ -44,14 +44,14 @@ struct s_local_player_state_view
 	s_time_entry requests[4];
 	dword request_flags[8];
 	long version;
-	byte field_194;
-	byte field_195;
-	byte field_196;
-	byte field_197;
-	byte timer198;
-	byte timer199;
-	byte timer19a;
-	byte field_19b;
+	byte pending_hint_flags;
+	byte device_use_ticks;
+	byte weapon_switch_reset_ticks;
+	byte weapon_switch_count;
+	byte grenade_kill_ticks;
+	byte melee_kill_ticks;
+	byte weapon_kill_ticks;
+	byte grenade_pickup_ticks;
 	byte unknown19c[0x1b0 - 0x19c];
 };
 
@@ -69,7 +69,7 @@ void player_hint_on_device_use(long player_index)
 	s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 	long index = player->local_player_index;
 	if (index != NONE)
-		((s_local_player_state_view *)g_player_request_globals)[index].field_195 = (byte)g_game_time_globals->field_2_3;
+		((s_local_player_state_view *)g_player_request_globals)[index].device_use_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
 // Marks a grenade pickup for one second so the local player can receive the grenade hint.
@@ -79,7 +79,7 @@ void player_hint_on_grenade_pickup(long player_index)
 	s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 	long index = player->local_player_index;
 	if (index != NONE)
-		((s_local_player_state_view *)g_player_request_globals)[index].field_19b = (byte)g_game_time_globals->field_2_3;
+		((s_local_player_state_view *)g_player_request_globals)[index].grenade_pickup_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
 struct s_request_screen_bounds
@@ -118,8 +118,8 @@ PRIVATE inline void set_request_flag(long local_index, byte flag)
 		if (index != NONE)
 		{
 			s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[index];
-			byte flags = state->field_194;
-			state->field_194 = flags | flag;
+			byte flags = state->pending_hint_flags;
+			state->pending_hint_flags = flags | flag;
 		}
 	}
 }
@@ -153,9 +153,9 @@ struct s_player_hint_definition
 	long value;
 	word field_04;
 	word limit;
-	word field_08;
+	word grace_period_time;
 	short duration;
-	byte field_0c[8];
+	byte display_delay_time[8];
 };
 
 struct s_player_hint_table
@@ -288,7 +288,7 @@ struct s_request_source
 {
 	byte field_00[0x1c];
 	dword flags;
-	byte field_20;
+	byte main_hand_slot;
 	byte field_21[7];
 	short type;
 	byte value;
@@ -336,9 +336,9 @@ struct s_request_object
 	byte field_0ab[0x138 - 0xab];
 	short team;
 	byte field_13a[0x1fc - 0x13a];
-	short field_1fc;
+	short seat_index;
 	byte field_1fe[0x216 - 0x1fe];
-	byte field_216;
+	byte main_hand_slot;
 };
 
 struct s_request_object_header
@@ -363,10 +363,10 @@ void player_hint_record_action(long player_index, s_request_source *source)
 		if (player->unit_index != NONE)
 		{
 			s_request_object *unit = ((s_request_object_header *)g_object_headers->data)[player->unit_index & 0xffff].object;
-			if (unit->field_1fc == NONE && source->field_20 != 0xff && source->field_20 != unit->field_216)
+			if (unit->seat_index == NONE && source->main_hand_slot != 0xff && source->main_hand_slot != unit->main_hand_slot)
 			{
-				((s_local_player_state_view *)g_player_request_globals)[index].field_197++;
-				((s_local_player_state_view *)g_player_request_globals)[index].field_196 = (byte)(g_game_time_globals->field_2_3 * 2);
+				((s_local_player_state_view *)g_player_request_globals)[index].weapon_switch_count++;
+				((s_local_player_state_view *)g_player_request_globals)[index].weapon_switch_reset_ticks = (byte)(g_game_time_globals->ticks_per_second * 2);
 			}
 		}
 		player_hint_track_interaction((s_request_state *)((byte *)&((s_local_player_state_view *)g_player_request_globals)[index] + 0x140), source);
@@ -385,7 +385,7 @@ bool __stdcall player_hint_advance_progress(long index, s_local_player_state_vie
 	if (!entry)
 	{
 		output->state = 4;
-		output->ticks = g_game_time_globals->field_2_3 * 5;
+		output->ticks = g_game_time_globals->ticks_per_second * 5;
 	}
 	else if (entry->limit != 0 && entry->limit <= 3)
 	{
@@ -399,14 +399,14 @@ bool __stdcall player_hint_advance_progress(long index, s_local_player_state_vie
 		else
 		{
 			output->state = 4;
-			output->ticks = g_game_time_globals->field_2_3 * entry->duration;
+			output->ticks = g_game_time_globals->ticks_per_second * entry->duration;
 			player_hint_set_progress(value + 1, flags, index);
 		}
 	}
 	else
 	{
 		output->state = 4;
-		output->ticks = g_game_time_globals->field_2_3 * entry->duration;
+		output->ticks = g_game_time_globals->ticks_per_second * entry->duration;
 	}
 	return completed;
 }
@@ -423,11 +423,11 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 		s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[local_index];
 		byte type = kind & 0x3f;
 		if (type == 0x15 || type == 0x16)
-			state->timer198 = (byte)g_game_time_globals->field_2_3;
+			state->grenade_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
 		else if (type == 3)
-			state->timer199 = (byte)g_game_time_globals->field_2_3;
+			state->melee_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
 		else if ((type >= 5 && type <= 0x13) || (type >= 0x27 && type <= 0x28))
-			state->timer19a = (byte)g_game_time_globals->field_2_3;
+			state->weapon_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
 	}
 }
 
@@ -647,12 +647,12 @@ void player_hint_update(long player_index)
  {
   s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[local_index];
   long selected = state->current_request;
-  if (state->field_195 > 0) --state->field_195;
-  if (state->field_196 > 0 && --state->field_196 == 0) state->field_197 = 0;
-  if (state->timer198 > 0) --state->timer198;
-  if (state->timer199 > 0) --state->timer199;
-  if (state->timer19a > 0) --state->timer19a;
-  if (state->field_19b > 0) --state->field_19b;
+  if (state->device_use_ticks > 0) --state->device_use_ticks;
+  if (state->weapon_switch_reset_ticks > 0 && --state->weapon_switch_reset_ticks == 0) state->weapon_switch_count = 0;
+  if (state->grenade_kill_ticks > 0) --state->grenade_kill_ticks;
+  if (state->melee_kill_ticks > 0) --state->melee_kill_ticks;
+  if (state->weapon_kill_ticks > 0) --state->weapon_kill_ticks;
+  if (state->grenade_pickup_ticks > 0) --state->grenade_pickup_ticks;
   for (long i = 0; i < 32; ++i)
   {
    s_request_transition *transition = &state->transitions[i];
@@ -690,7 +690,7 @@ void player_hint_update(long player_index)
    {
    case 0:
     transition->state = 1;
-    transition->ticks = entry ? game_time_seconds_to_ticks(*(real *)entry->field_0c) : 0;
+    transition->ticks = entry ? game_time_seconds_to_ticks(*(real *)entry->display_delay_time) : 0;
     break;
    case 1:
     if (player_hint_has_met_goal(local_index, selected))
@@ -720,7 +720,7 @@ void player_hint_update(long player_index)
     else if (!player_hint_can_start(local_index, selected))
     {
      transition->state = 3;
-     transition->ticks = entry ? g_game_time_globals->field_2_3 * entry->field_08 : 0;
+     transition->ticks = entry ? g_game_time_globals->ticks_per_second * entry->grace_period_time : 0;
     }
     break;
    case 3:

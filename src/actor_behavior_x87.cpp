@@ -57,7 +57,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		s_slot *child = level + 1 < 4 ? &actor->slots[level + 1] : NULL;
 		short type = child->type;
 		if (type >= 0 && type < k_slot_type_count &&
-			g_actor_behavior_handler_table[type]->unknown8 != g_actor_behavior_decision_stamp &&
+			g_actor_behavior_handler_table[type]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 			(g_actor_behavior_allowed_types[type >> 5] & (1 << (type & 31))) && child->state == 0 &&
 #if GAME_BUILD
@@ -84,11 +84,11 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		else if (*(short const volatile *)&result != 2)
 			state->child_active = true;
 	}
-	if (result != 0 && *(long *)actor->unknown01c != NONE)
+	if (result != 0 && *(long *)actor->perception_index != NONE)
 	{
-		actor->unknown4a4 = 7;
-		actor->unknown4a8 = NONE;
-		actor->unknown4a5 = 0;
+		actor->swarm_order_type = 7;
+		actor->swarm_target_index = NONE;
+		actor->swarm_target_type = 0;
 	}
 	return result;
 }
@@ -170,11 +170,11 @@ void __stdcall actor_behavior_81_update48(long actor_index, long unused)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_index);
 
-		if (prop->unknown24 >= 1 && prop->unknown24 <= 2)
+		if (prop->state >= 1 && prop->state <= 2)
 		{
-			actor->unknown41c = 4;
-			actor->unknown420 = 2;
-			actor->unknown488 = 1;
+			actor->aiming_mode = 4;
+			actor->aiming_direction_type = 2;
+			actor->wants_to_fire = 1;
 		}
 	}
 }

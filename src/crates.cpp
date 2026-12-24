@@ -13,13 +13,13 @@ struct s_crate_object_view
 	byte unknown000[0xb4];
 	long havok_component_index;
 	byte unknown0b8[4];
-	long time_bc;
+	long last_active_time;
 	struct
 	{
 		word : 8;
-		word flag8 : 1;
+		word is_at_rest : 1;
 		word : 3;
-		word flag12 : 1;
+		word has_phantom_forces : 1;
 		word : 3;
 	} state;
 	byte unknown0c2[0x12c - 0xc2];
@@ -42,7 +42,7 @@ struct s_crate_definition_view
 	byte unknown00[0x38];
 	long model_index;
 	byte unknown3c[0xbc - 0x3c];
-	dword flags_bc;
+	dword creation_flags;
 };
 
 struct s_crate_model_view
@@ -93,7 +93,7 @@ bool __stdcall crate_create(long object_index, s_crate_placement_view const *pla
 	{
 		s_crate_definition_view const *definition =
 			CRATE_TAG_GET(s_crate_definition_view, placement->definition_index);
-		if (definition->flags_bc & 1)
+		if (definition->creation_flags & 1)
 			crate->crate_flags |= 2;
 		if (definition->model_index != NONE)
 		{
@@ -126,14 +126,14 @@ bool __stdcall crate_update(long object_index)
 {
 	s_crate_object_view *crate = CRATE_GET(object_index);
 	bool result = false;
-	if (TEST_FIELD_BIT(crate->state.flag12) && crate->havok_component_index != NONE)
+	if (TEST_FIELD_BIT(crate->state.has_phantom_forces) && crate->havok_component_index != NONE)
 	{
 		havok_component_apply_phantom_forces(havok_component_get(crate->havok_component_index), 1.0f);
 		result = true;
 	}
-	if (!crate->state.flag8)
+	if (!crate->state.is_at_rest)
 	{
-		crate->time_bc = g_game_time_globals->game_time;
+		crate->last_active_time = g_game_time_globals->game_time;
 		result = true;
 	}
 	return result;

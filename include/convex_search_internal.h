@@ -2,13 +2,13 @@
 #define CONVEX_SEARCH_INTERNAL_H
 // Private views of existing feature helpers; their implementations stay
 // in havok_convex_triangle_tests.cpp and havok_convex_feature_reduction.cpp.
-#include "convex_pair_2ee2e0.h"
+#include "havok_convex_pair.h"
 #include <math.h>
 #include <string.h>
 struct s_havok_oriented_triangle;
 struct s_havok_search_segment;
 struct s_havok_triangle_with_sources;
-#include "search_flag_3037a0.h"
+#include "havok_plane_priority.h"
 class c_havok_convex_feature_reducer
 {
 public:
@@ -32,7 +32,7 @@ static const signed char search_corner[8] = {-1,0,1,-6,2,-7,-8,-1};
 static const signed char search_previous[5] = {2,0,1,2,0};
 struct s_havok_convex_search_features
 {
-	int count_a, count_b, previous_b;
+	int first_vertex_count, second_vertex_count, previous_b;
 	bool skip_penetration;
 	char unknown_d[3];
 	long restricted_side;
@@ -110,13 +110,13 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 	c_havok_convex_feature_reducer *helper = (c_havok_convex_feature_reducer *)&s;
 	for (;;)
 	{
-		switch ((s.count_a << 3) | s.count_b)
+		switch ((s.first_vertex_count << 3) | s.second_vertex_count)
 		{
 		{
 		// Each query switches on its own result; a separated result joins
 		// the reduction's shared exit.
 		case 19:
-			switch (helper->havok_convex_reduce_segment_triangle((s_havok_search_segment *)s.a,(s_havok_triangle_with_sources *)s.b,&s.count_a,&s.count_b,s_havok_triangle_plane_priority(s.previous_b == 2),1))
+			switch (helper->havok_convex_reduce_segment_triangle((s_havok_search_segment *)s.a,(s_havok_triangle_with_sources *)s.b,&s.first_vertex_count,&s.second_vertex_count,s_havok_triangle_plane_priority(s.previous_b == 2),1))
 			{
 			case 1: return 1;
 			case 2: break;
@@ -125,7 +125,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 			if (0)
 			{
 		case 26:
-				switch (helper->havok_convex_reduce_segment_triangle((s_havok_search_segment *)s.b,(s_havok_triangle_with_sources *)s.a,&s.count_b,&s.count_a,s_havok_triangle_plane_priority(s.previous_b == 2),-1))
+				switch (helper->havok_convex_reduce_segment_triangle((s_havok_search_segment *)s.b,(s_havok_triangle_with_sources *)s.a,&s.second_vertex_count,&s.first_vertex_count,s_havok_triangle_plane_priority(s.previous_b == 2),-1))
 				{
 				case 1: return 1;
 				case 2: break;
@@ -140,10 +140,10 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 			int flags = havok_segments_find_closest_points(&s.a[0],&da,&s.b[0],&db,&s.closest);
 			if (flags)
 			{
-				if (flags & 1) { s.a[0] = s.a[1]; s.count_a = 1; }
-				else if (flags & 2) s.count_a = 1;
-				if (flags & 4) { s.b[0] = s.b[1]; s.source_b[0] = s.source_b[1]; s.count_b = 1; }
-				else if (flags & 8) s.count_b = 1;
+				if (flags & 1) { s.a[0] = s.a[1]; s.first_vertex_count = 1; }
+				else if (flags & 2) s.first_vertex_count = 1;
+				if (flags & 4) { s.b[0] = s.b[1]; s.source_b[0] = s.source_b[1]; s.second_vertex_count = 1; }
+				else if (flags & 8) s.second_vertex_count = 1;
 				continue;
 			}
 			s.normal = search_cross(da,db);
@@ -154,7 +154,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 		{
 			int index = havok_tetrahedron_select_separating_face(s.a,s.b,-1.0f);
 			if (index < 0) return 1;
-			--s.count_b;
+			--s.second_vertex_count;
 			s.b[index] = s.b[3];
 			s.source_b[index] = s.source_b[3];
 		}
@@ -170,17 +170,17 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 				__m128 before = _mm_sub_ps(s.b[previous],s.b[index]);
 				__m128 after = _mm_sub_ps(s.b[next],s.b[index]);
 				int const behind = search_negative_dot(delta,before);
-				s.count_b = 2;
+				s.second_vertex_count = 2;
 				if (behind)
 				{
 					s.b[previous] = s.b[2];
 					s.source_b[previous] = s.source_b[2];
 					if (search_negative_dot(delta,after))
 					{
-						if (next == s.count_b) next = previous;
-						--s.count_b;
-						s.b[next] = s.b[s.count_b];
-						s.source_b[next] = s.source_b[s.count_b];
+						if (next == s.second_vertex_count) next = previous;
+						--s.second_vertex_count;
+						s.b[next] = s.b[s.second_vertex_count];
+						s.source_b[next] = s.source_b[s.second_vertex_count];
 					}
 				}
 				else { s.b[next] = s.b[2]; s.source_b[next] = s.source_b[2]; }
@@ -188,7 +188,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 			}
 			index += 8;
 			if (index > 3) index = 1;
-			--s.count_b;
+			--s.second_vertex_count;
 			s.b[index] = s.b[2];
 			s.source_b[index] = s.source_b[2];
 		}
@@ -210,7 +210,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 				s.b[0] = s.b[1];
 				s.source_b[0] = s.source_b[1];
 			}
-			--s.count_b;
+			--s.second_vertex_count;
 			{ __m128 const &to = s.b[0]; __m128 const &from = s.a[0]; s.normal = _mm_sub_ps(to,from); }
 			break;
 		}
@@ -218,7 +218,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 		{
 			int index = havok_tetrahedron_select_separating_face(s.b,s.a,1.0f);
 			if (index < 0) return 1;
-			--s.count_a;
+			--s.first_vertex_count;
 			s.a[index] = s.a[3];
 		}
 		case 25:
@@ -233,15 +233,15 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 				__m128 before = _mm_sub_ps(s.a[previous],s.a[index]);
 				__m128 after = _mm_sub_ps(s.a[next],s.a[index]);
 				int const behind = search_negative_dot(delta,before);
-				s.count_a = 2;
+				s.first_vertex_count = 2;
 				if (behind)
 				{
 					s.a[previous] = s.a[2];
 					if (search_negative_dot(delta,after))
 					{
-						if (next == s.count_a) next = previous;
-						--s.count_a;
-						s.a[next] = s.a[s.count_a];
+						if (next == s.first_vertex_count) next = previous;
+						--s.first_vertex_count;
+						s.a[next] = s.a[s.first_vertex_count];
 					}
 				}
 				else s.a[next] = s.a[2];
@@ -249,7 +249,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 			}
 			index += 8;
 			if (index > 3) index = 1;
-			--s.count_a;
+			--s.first_vertex_count;
 			s.a[index] = s.a[2];
 		}
 		case 17:
@@ -270,7 +270,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 				s.a[0] = s.a[1];
 				s.source_a[0] = s.source_a[1];
 			}
-			--s.count_a;
+			--s.first_vertex_count;
 		}
 		case 9:
 			{ __m128 const &to = s.b[0]; s.normal = _mm_sub_ps(to,s.a[0]); }
@@ -278,7 +278,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 		default: return 1;
 		}
 	separated:
-		{ int const &count = s.count_b; s.previous_b = count; }
+		{ int const &count = s.second_vertex_count; s.previous_b = count; }
 		return 0;
 	}
 }

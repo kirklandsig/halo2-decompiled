@@ -5,8 +5,8 @@
 // for a point's weights in the triangle's plane worked out, and each sphere
 // close enough to the triangle passed to the collector as a contact. The
 // query is marked in the timing stream.
-#include "timer_mark_2ebc80.h"
-#include "point_triangle_308d90.h"
+#include "havok_timer_marks.h"
+#include "havok_triangle_distance.h"
 
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
@@ -100,7 +100,7 @@ public:
 // @retail 0x2f8110
 void __cdecl havok_multisphere_triangle_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtMultiSphereTriangle");
+	havok_timer_try_append("TtMultiSphereTriangle");
 	s_havok_multisphere_query_body const *side_a = (s_havok_multisphere_query_body const *)a;
 	s_havok_multisphere_query_body const *side_b = (s_havok_multisphere_query_body const *)b;
 	s_havok_multisphere_query_shape const *spheres = (s_havok_multisphere_query_shape const *)side_a->shape;
@@ -138,5 +138,5 @@ void __cdecl havok_multisphere_triangle_closest_points(void const *a, void const
 			sphere++;
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

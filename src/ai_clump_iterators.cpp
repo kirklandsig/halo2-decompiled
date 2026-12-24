@@ -13,7 +13,7 @@ struct s_clump_view
 struct s_clump_object_view
 {
 	byte unknown0[0x58];
-	long value58;
+	long first_prop_index;
 	byte unknown5c[0x24];
 	long next;
 	byte unknown84[0x804];
@@ -28,14 +28,14 @@ struct s_node_view
 
 struct s_flag_byte
 {
-	byte flag0 : 1;
+	byte is_biped_airborne : 1;
 	byte flag1 : 1;
 	byte flag2 : 1;
 	byte flag3 : 1;
 	byte flag4 : 1;
 	byte flag5 : 1;
 	byte flag6 : 1;
-	byte flag7 : 1;
+	byte is_creature_airborne : 1;
 };
 
 struct s_game_object
@@ -45,16 +45,16 @@ struct s_game_object
 	byte unknown18[0x92];
 	char type;
 	byte unknownab[0x81];
-	s_flag_byte flags12c;
+	s_flag_byte creature_flags;
 	byte unknown12d[0x4f];
-	byte state17c;
+	byte creature_physics_mode;
 	byte unknown17d[0x1cb];
-	s_flag_byte flags348;
+	s_flag_byte biped_flags;
 	byte unknown349[7];
-	long time350;
-	long value354;
+	long last_ground_probe_time;
+	long ground_surface_index;
 	byte unknown358[0x84];
-	byte state3dc;
+	byte biped_physics_mode;
 };
 
 struct s_game_object_header
@@ -96,7 +96,7 @@ s_clump_object_view *clump_advance_member_walk(s_iterator *iterator)
 void actor_prop_iterator_begin(long clump_index, s_iterator *iterator)
 {
 	s_clump_object_view *object = (s_clump_object_view *)(g_actors->data + (clump_index & 0xffff) * sizeof(s_clump_object_view));
-	iterator->next = object->value58;
+	iterator->next = object->first_prop_index;
 }
 
 // Returns the next actor prop reference and saves its index, or returns null at the end.
@@ -122,9 +122,9 @@ bool biped_can_update_ground_location(long object_index)
 {
 	s_game_object *object = OBJECT(object_index);
 
-	if (object->state3dc == 1)
+	if (object->biped_physics_mode == 1)
 	{
-		return (bool)!object->flags348.flag0;
+		return (bool)!object->biped_flags.is_biped_airborne;
 	}
 	return true;
 }
@@ -147,15 +147,15 @@ bool path_can_update_root_location(long object_index)
 	switch (type)
 	{
 	case 0:
-		if (object->state3dc == 1)
+		if (object->biped_physics_mode == 1)
 		{
-			return (bool)!object->flags348.flag0;
+			return (bool)!object->biped_flags.is_biped_airborne;
 		}
 		return true;
 	case 12:
-		if (object->state17c == 1)
+		if (object->creature_physics_mode == 1)
 		{
-			return (bool)!object->flags12c.flag7;
+			return (bool)!object->creature_flags.is_creature_airborne;
 		}
 		return true;
 	default:
@@ -182,12 +182,12 @@ bool path_can_use_ground_contact(long object_index)
     switch (type)
     {
     case 0:
-        if (object->value354 != NONE || object->time350 == g_game_time_globals->game_time)
+        if (object->ground_surface_index != NONE || object->last_ground_probe_time == g_game_time_globals->game_time)
             root_check_outcome = true;
         break;
     case 12:
-        if (object->state17c == 1)
-            root_check_outcome = (bool)!object->flags12c.flag7;
+        if (object->creature_physics_mode == 1)
+            root_check_outcome = (bool)!object->creature_flags.is_creature_airborne;
         else
             root_check_outcome = true;
         break;

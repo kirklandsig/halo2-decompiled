@@ -50,17 +50,17 @@ unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body c
 	s_havok_contact_removed_payload payload;
 	payload.id = 0;
 	payload.manager = this;
-	memcpy(event.unknown0, &payload.id, sizeof(payload.id));
-	memcpy(event.unknown0 + 4, &payload.manager, 4);
-	memcpy(event.unknown0 + 8, &first, 4);
-	memcpy(event.unknown0 + 12, &second, 4);
+	memcpy(event.contact_payload, &payload.id, sizeof(payload.id));
+	memcpy(event.contact_payload + 4, &payload.manager, 4);
+	memcpy(event.contact_payload + 8, &first, 4);
+	memcpy(event.contact_payload + 12, &second, 4);
 	event.point = &copy;
 	event.properties = 0;
 	event.speed = speed;
 	havok_world_notify_contact_created(world, &event);
-	if (entity_a->listeners_60.size)
+	if (entity_a->constraint_or_contact_listeners.size)
 		havok_entity_body_report_new_contact(entity_a, &event);
-	if (entity_b->listeners_60.size)
+	if (entity_b->constraint_or_contact_listeners.size)
 		havok_entity_body_report_new_contact(entity_b, &event);
 	return 0;
 }

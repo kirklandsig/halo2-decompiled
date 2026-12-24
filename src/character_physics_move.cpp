@@ -90,7 +90,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	case 3: biped_ragdoll_update_motion(input, (s_biped_ragdoll_state *)(state + 0x10), out); break;
 	case 6:
 	{
-		real ticks = (real)g_game_time_globals->field_2_3 * 0.3f;
+		real ticks = (real)g_game_time_globals->ticks_per_second * 0.3f;
 		long rounded;
 		rounded = real_to_long(ticks);
 		state[1] = (byte)rounded;

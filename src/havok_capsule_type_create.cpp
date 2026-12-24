@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creates a radius-carrying object with
 // two points from its description.
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): counting the items of an iteration
 // that ends at -1.
 
-#include "shape_collection_2fbcc0.h"
+#include "havok_shape_collection.h"
 
 // @retail 0x2fbb40
 long c_havok_shape_collection::child_count()

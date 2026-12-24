@@ -38,7 +38,7 @@ struct s_hud_marker_pointer_view
 	color3f color;
 	point3f point;
 	real alpha;
-	real value40;
+	real fill_fraction;
 };
 
 struct s_hud_marker_pointer_placement
@@ -126,10 +126,10 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				offset_y = -((real)half_width * across.y);
 				points[3].x += offset_x;
 				points[3].y += offset_y;
-				g_interface_draw_inputs.field_0 = marker->color;
-				g_interface_draw_inputs.field_c = marker->point;
+				g_interface_draw_inputs.marker_color = marker->color;
+				g_interface_draw_inputs.secondary_marker_color = marker->point;
 				g_interface_draw_inputs.value18 = 0.0f;
-				g_interface_draw_inputs.value24 = marker->value40;
+				g_interface_draw_inputs.marker_fill_fraction = marker->fill_fraction;
 				real alpha;
 				if (marker->use_full_alpha)
 					alpha = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
@@ -137,7 +137,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 					alpha = (1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else
 					alpha = 0.0f;
-				g_interface_draw_inputs.value1c = alpha;
+				g_interface_draw_inputs.marker_opacity = alpha;
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					bitmap_index, first_bitmap, kind->shader_index);
 			}

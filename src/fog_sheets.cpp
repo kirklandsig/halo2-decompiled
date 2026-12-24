@@ -29,7 +29,7 @@ extern dword g_render_state_depth_clip_control;
 // @retail 0x25dc0
 void fog_sheets_draw(bool first, bool second)
 {
-    if (g_frame_storage.tag_index != NONE && g_frame_storage.tag_index != 0 && g_frame_storage.field_1d8 > 0.0f)
+    if (g_frame_storage.tag_index != NONE && g_frame_storage.tag_index != 0 && g_frame_storage.maximum_sheet_amount > 0.0f)
     {
         g_fog_sheets_blend_requested = first;
         g_fog_sheets_draw_to_screen = second;

@@ -52,16 +52,16 @@ struct s_sensor_object
 	byte unknown7c[0xaa - 0x7c];
 	byte type;
 	byte unknownab[0xc1 - 0xab];
-	byte flagsc1;
+	byte is_at_rest;
 	byte unknownc2[0x10a - 0xc2];
 	word flags10a_0 : 1;
 	word flags10a_1 : 1;
-	word flags10a_2 : 1;
+	word is_body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x12c - 0x10c];
 	union
 	{
-		long unknown12c;
+		long actor_index;
 		struct
 		{
 			short unknown12c_low;
@@ -70,17 +70,17 @@ struct s_sensor_object
 	};
 	byte unknown130[4];
 	dword flags134_0 : 3;
-	dword flags134_3 : 1;
+	dword has_active_camouflage : 1;
 	dword flags134_4 : 26;
-	dword flags134_30 : 1;
-	short team138;
+	dword has_reported_motion : 1;
+	short team;
 	byte unknown13a[2];
-	long unknown13c;
+	long player_index;
 	byte unknown140[0x14a - 0x140];
-	byte flags14a;
+	byte weapon_control_flags;
 	byte unknown14b[0x248 - 0x14b];
-	long unknown248;
-	long unknown24c;
+	long driver_index;
+	long gunner_index;
 	byte unknown250[0x346 - 0x250];
 	short zoom_index;
 };
@@ -94,7 +94,7 @@ struct s_sensor_object_header
 struct s_sensor_block_element
 {
 	dword : 11;
-	dword flag11 : 1;
+	dword is_boarding_seat : 1;
 	dword : 20;
 	dword type;
 	byte unknown08[0xb0 - 0x8];
@@ -104,12 +104,12 @@ struct s_sensor_definition
 {
 	byte unknown00[0xbc];
 	dword : 6;
-	dword flagbc_6 : 1;
+	dword is_hidden_from_sensor : 1;
 	dword : 25;
 	byte unknownc0[2];
-	short heightc2;
+	short creature_blip_size;
 	byte unknownc4[0x194 - 0xc4];
-	short height194;
+	short unit_blip_size;
 	byte unknown196[0x1c8 - 0x196];
 	long block_count;
 	s_sensor_block_element *block;
@@ -245,14 +245,14 @@ bool motion_sensor_object_moving(long object_index)
 	real speed = 0.0f;
 	bool result = false;
 
-	if (!(object->flagsc1 & 1))
+	if (!(object->is_at_rest & 1))
 	{
 		vector3f velocity;
 		object_root_read_velocities(object_index, &velocity, NULL);
 		velocity.k *= 0.33f;
 		speed = magnitude3d(&velocity);
 	}
-	if (((1 << object->type) & 3) && object->unknown13c != NONE)
+	if (((1 << object->type) & 3) && object->player_index != NONE)
 	{
 		if (speed >= ((s_sensor_tag_globals *)g_globals_tag)->vehicle->speed * 1.05f)
 			result = true;
@@ -302,18 +302,18 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 			{
 				if (mask & 2)
 				{
-					if (object->unknown12c == NONE || !game_is_team_hostile(object->team138, team))
+					if (object->actor_index == NONE || !game_is_team_hostile(object->team, team))
 					{
-						if (object->unknown24c != NONE)
+						if (object->gunner_index != NONE)
 						{
-							if (game_is_team_hostile(SENSOR_OBJECT(object->unknown24c)->team138, team))
+							if (game_is_team_hostile(SENSOR_OBJECT(object->gunner_index)->team, team))
 								result = 5;
 							else
 								result = 4;
 						}
-						else if (object->unknown248 != NONE)
+						else if (object->driver_index != NONE)
 						{
-							if (game_is_team_hostile(SENSOR_OBJECT(object->unknown248)->team138, team))
+							if (game_is_team_hostile(SENSOR_OBJECT(object->driver_index)->team, team))
 								result = 5;
 							else
 								result = 4;
@@ -336,8 +336,8 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 				}
 				else
 				{
-					result = game_is_team_hostile(object->team138, team) ? 3 : 2;
-					if (g_current_game_options->state == 2 && object->unknown13c != NONE && voice_player_is_speaking(object->unknown13c & 0xffff))
+					result = game_is_team_hostile(object->team, team) ? 3 : 2;
+					if (g_current_game_options->state == 2 && object->player_index != NONE && voice_player_is_speaking(object->player_index & 0xffff))
 					{
 						if (result == 3)
 							result += 5;
@@ -388,7 +388,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 		s_sensor_object *object = SENSOR_OBJECT(object_index);
 		if ((1 << object->type) & 3)
 		{
-			short height = SENSOR_DEFINITION(object->definition_index)->height194;
+			short height = SENSOR_DEFINITION(object->definition_index)->unit_blip_size;
 			height = motion_sensor_clamp_height(height);
 			blip->height = (char)height;
 			if (g_current_game_options->state == 2 && (type == 7 || type == 8))
@@ -396,7 +396,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 		}
 		else if ((1 << object->type) & 0x1000)
 		{
-			short height = SENSOR_DEFINITION(object->definition_index)->heightc2;
+			short height = SENSOR_DEFINITION(object->definition_index)->creature_blip_size;
 			height = motion_sensor_clamp_height(height);
 			blip->height = (char)height;
 		}
@@ -414,17 +414,17 @@ bool motion_sensor_object_valid(long object_index)
 	mask = 1 << object->type;
 	if (mask & 3)
 	{
-		if (object->unknown13c != NONE)
+		if (object->player_index != NONE)
 			goto local_0;
 	}
 	else
 	{
 		if (!(mask & 0x1000))
 			goto local_0;
-		if (TEST_FIELD_BIT(SENSOR_DEFINITION(object->definition_index)->flagbc_6))
+		if (TEST_FIELD_BIT(SENSOR_DEFINITION(object->definition_index)->is_hidden_from_sensor))
 			goto local_0;
 	}
-	if (!TEST_FIELD_BIT(object->flags10a_2))
+	if (!TEST_FIELD_BIT(object->is_body_depleted))
 		result = true;
 local_0:
 	return result;
@@ -442,10 +442,10 @@ long __stdcall motion_sensor_object_visible(long object_index)
 	if ((1 << object->type) & 3)
 	{
 		long zoom = unit_action_get_grenade_state(*local_0);
-		if ((object->flags14a & 0x21) || (zoom != 0 && zoom != 3))
+		if ((object->weapon_control_flags & 0x21) || (zoom != 0 && zoom != 3))
 			always = true;
-		flag30 = TEST_FIELD_BIT(object->flags134_30);
-		unhidden = g_current_game_options->state == 2 || !TEST_FIELD_BIT(object->flags134_3);
+		flag30 = TEST_FIELD_BIT(object->has_reported_motion);
+		unhidden = g_current_game_options->state == 2 || !TEST_FIELD_BIT(object->has_active_camouflage);
 		if (always)
 			goto local_0;
 	}
@@ -741,7 +741,7 @@ bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
 									s_sensor_definition *definition = SENSOR_DEFINITION(object->definition_index);
 									for (long j = 0; j < definition->block_count; j++)
 									{
-										if (TEST_FIELD_BIT(definition->block[j].flag11))
+										if (TEST_FIELD_BIT(definition->block[j].is_boarding_seat))
 										{
 											result = true;
 											break;

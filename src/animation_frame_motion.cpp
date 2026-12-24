@@ -9,12 +9,12 @@
 
 struct s_physics_node_matrices
 {
-	byte unknown00[8];
+	byte owner_indices[8];
 	transform4x3f root_matrix;
-	byte unknown3c[0x48 - 0x3c];
+	byte model_references[0x48 - 0x3c];
 	short *node_indices;
-	byte unknown4c[4];
-	transform4x3f *field_50;
+	byte region_permutations[4];
+	transform4x3f *bone_transforms;
 };
 
 transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
@@ -37,15 +37,15 @@ bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object
 			byte *nodes = g_tag_instances[nodes_index & 0xffff].bytes;
 			byte *indices = object + *(short *)(object + 0x11a);
 			byte *transforms = object + *(short *)(object + 0x116);
-			*(long *)&matrices->unknown00[0] = object_index;
-			*(long *)&matrices->unknown00[4] = *(long *)(object + 0xb4);
+			*(long *)&matrices->owner_indices[0] = object_index;
+			*(long *)&matrices->owner_indices[4] = *(long *)(object + 0xb4);
 			object_compute_world_transform(object_index, &matrices->root_matrix);
-			*(long *)&matrices->unknown3c[0] = *(long *)(definition + 0x38);
-			*(long *)&matrices->unknown3c[4] = *(long *)(model + 0x24);
-			*(byte **)&matrices->unknown3c[8] = model;
+			*(long *)&matrices->model_references[0] = *(long *)(definition + 0x38);
+			*(long *)&matrices->model_references[4] = *(long *)(model + 0x24);
+			*(byte **)&matrices->model_references[8] = model;
 			matrices->node_indices = (short *)nodes;
-			*(byte **)&matrices->unknown4c[0] = indices;
-			matrices->field_50 = (transform4x3f *)transforms;
+			*(byte **)&matrices->region_permutations[0] = indices;
+			matrices->bone_transforms = (transform4x3f *)transforms;
 			result = true;
 		}
 	}
@@ -58,13 +58,13 @@ void *g_sound_permutation_history_allocation;
 
 struct s_anim_header
 {
-	signed char unknown0;
-	signed char unknown1;
-	short unknown2;
-	short unknown4;
-	short unknown6;
+	signed char static_node_flags_size;
+	signed char animated_node_flags_size;
+	short movement_data_size;
+	short position_data_size;
+	short static_data_size;
 	byte unknown8[4];
-	long unknownc;
+	long animated_data_size;
 };
 
 struct s_anim_data
@@ -105,20 +105,20 @@ void s_anim_data::movement_get(vector3f *out, long index_, real *w)
 	{
 	case 1:
 		h = header;
-		p = base + h->unknown6 + h->unknown1 + index * 8 + h->unknownc + h->unknown0;
+		p = base + h->static_data_size + h->animated_node_flags_size + index * 8 + h->animated_data_size + h->static_node_flags_size;
 		((dword *)out)[0] = ((dword *)p)[0];
 		((dword *)out)[1] = ((dword *)p)[1];
 		break;
 	case 2:
 		h = header;
-		p = base + h->unknown6 + h->unknown1 + index * 12 + h->unknownc + h->unknown0;
+		p = base + h->static_data_size + h->animated_node_flags_size + index * 12 + h->animated_data_size + h->static_node_flags_size;
 		((dword *)out)[0] = ((dword *)p)[0];
 		((dword *)out)[1] = ((dword *)p)[1];
 		*w = ((real *)p)[2];
 		break;
 	case 3:
 		h = header;
-		p = base + h->unknown6 + h->unknown1 + index * 16 + h->unknownc + h->unknown0;
+		p = base + h->static_data_size + h->animated_node_flags_size + index * 16 + h->animated_data_size + h->static_node_flags_size;
 		animation_copy_movement_vector(out, p);
 		*w = ((real *)p)[3];
 		break;
@@ -140,10 +140,10 @@ void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *
 		for (i = 0; i < data->count; i++)
 		{
 			s_anim_header *const &h = data->header;
-			signed char prefix = h->unknown1;
-			short header_offset = h->unknown6;
+			signed char prefix = h->animated_node_flags_size;
+			short header_offset = h->static_data_size;
 			j = (short)i;
-			p = data->base + header_offset + prefix + j * 8 + h->unknownc + h->unknown0;
+			p = data->base + header_offset + prefix + j * 8 + h->animated_data_size + h->static_node_flags_size;
 			sum->i = ((real *)p)[0] + sum->i;
 			sum->j = ((real *)p)[1] + sum->j;
 		}
@@ -152,10 +152,10 @@ void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *
 		for (i = 0; i < data->count; i++)
 		{
 			s_anim_header *const &h = data->header;
-			signed char prefix = h->unknown1;
-			short header_offset = h->unknown6;
+			signed char prefix = h->animated_node_flags_size;
+			short header_offset = h->static_data_size;
 			j = (short)i;
-			p = data->base + header_offset + prefix + j * 12 + h->unknownc + h->unknown0;
+			p = data->base + header_offset + prefix + j * 12 + h->animated_data_size + h->static_node_flags_size;
 			sum->i = ((real *)p)[0] + sum->i;
 			sum->j = ((real *)p)[1] + sum->j;
 			*w = ((real *)p)[2] + *w;
@@ -165,10 +165,10 @@ void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *
 		for (i = 0; i < data->count; i++)
 		{
 			s_anim_header *const &h = data->header;
-			signed char prefix = h->unknown1;
-			short header_offset = h->unknown6;
+			signed char prefix = h->animated_node_flags_size;
+			short header_offset = h->static_data_size;
 			j = (short)i;
-			p = data->base + header_offset + prefix + j * 16 + h->unknownc + h->unknown0;
+			p = data->base + header_offset + prefix + j * 16 + h->animated_data_size + h->static_node_flags_size;
 			sum->i += ((real *)p)[0];
 			sum->j += ((real *)p)[1];
 			sum->k += ((real *)p)[2];
@@ -194,9 +194,9 @@ void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, 
 	*a = *(vector3f *)g_real_math_origin3d;
 	*b = *g_real_math_zero_vector3d;
 	h = data->header;
-	if (h->unknown4 != 0)
+	if (h->position_data_size != 0)
 	{
-		vector3f *keys = (vector3f *)(data->base + (h->unknown2 + h->unknown6 + h->unknown1 + h->unknownc + h->unknown0));
+		vector3f *keys = (vector3f *)(data->base + (h->movement_data_size + h->static_data_size + h->animated_node_flags_size + h->animated_data_size + h->static_node_flags_size));
 		*a = keys[index];
 		if (index + 1 < data->count)
 		{
@@ -211,10 +211,10 @@ void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, 
 // @retail 0x20adf0
 void animation_merge_node_flags(s_anim_data *data, byte *dest)
 {
-	if (data->header->unknown1)
+	if (data->header->animated_node_flags_size)
 	{
-		byte *src = data->base + data->header->unknown6 + data->header->unknownc + data->header->unknown0;
-		long n = data->header->unknown1 / 3;
+		byte *src = data->base + data->header->static_data_size + data->header->animated_data_size + data->header->static_node_flags_size;
+		long n = data->header->animated_node_flags_size / 3;
 
 		for (long i = 0; i < n; i++)
 		{
@@ -223,12 +223,12 @@ void animation_merge_node_flags(s_anim_data *data, byte *dest)
 			dest[i] |= src[2 * n + i];
 		}
 	}
-	if (data->header->unknown0)
+	if (data->header->static_node_flags_size)
 	{
-		if (data->header->unknown6)
+		if (data->header->static_data_size)
 		{
-			byte *src = data->base + data->header->unknown6 + data->header->unknownc;
-			long n = data->header->unknown0 / 3;
+			byte *src = data->base + data->header->static_data_size + data->header->animated_data_size;
+			long n = data->header->static_node_flags_size / 3;
 
 			for (long i = 0; i < n; i++)
 			{

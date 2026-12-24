@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a body's description as it is built:
 // at the origin, not turning or moving, a mass of one with the unit matrix
 // and no offset, and its default values.
-#include "motion_description_3115a0.h"
+#include "havok_motion_description.h"
 
 // the rotation that turns nothing
 inline void havok_body_set_identity_rotation(__m128 &rotation)
@@ -31,18 +31,18 @@ struct s_havok_body_description : s_havok_body_motion_description
 // @retail 0x311340
 s_havok_body_description::s_havok_body_description()
 {
-	field_20 = _mm_setzero_ps();
-	havok_body_set_identity_rotation(field_30);
-	field_40 = _mm_setzero_ps();
-	field_50 = _mm_setzero_ps();
-	havok_body_set_identity_inertia(field_60);
-	field_a0 = 1.0f;
-	field_90 = _mm_setzero_ps();
-	field_a4 = 0;
+	transform_translation = _mm_setzero_ps();
+	havok_body_set_identity_rotation(orientation);
+	linear_velocity = _mm_setzero_ps();
+	angular_velocity = _mm_setzero_ps();
+	havok_body_set_identity_inertia(local_inertia_matrix);
+	inertial_mass = 1.0f;
+	local_center_of_mass = _mm_setzero_ps();
+	linear_damping = 0;
 	// floats, though the description copies them as words
-	*(float *)&field_a8 = 0.05f;
-	*(float *)&field_ac = 0.5f;
-	*(float *)&field_b0 = 0.4f;
-	field_b4 = 1;
-	field_b5 = 2;
+	*(float *)&angular_damping = 0.05f;
+	*(float *)&friction = 0.5f;
+	*(float *)&restitution = 0.4f;
+	dynamics_kind = 1;
+	deactivator_type = 2;
 }

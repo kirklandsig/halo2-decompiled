@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a query between the two sides of a
 // pair run with the sides the other way round.
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 

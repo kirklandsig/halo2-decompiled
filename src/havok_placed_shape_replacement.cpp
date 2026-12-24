@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an object placed by a transform given
 // another shape: it takes a reference to the new one and drops the old one,
 // and in a world its bounds are brought up to date.
-#include "placed_shape_312800.h"
+#include "placed_query_shape.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
@@ -17,7 +17,7 @@ public:
 void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume_shape *shape)
 {
 	shape->reference_count++;
-	field_54 = shape->slot_5();
+	shape_kind = shape->slot_5();
 	c_havok_referenced_object *old = body.shape;
 	if (--old->reference_count == 0)
 	{
@@ -33,10 +33,10 @@ void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume
 		}
 	}
 	body.shape = shape;
-	if (field_8)
+	if (owning_simulation)
 	{
 		s_havok_query_volume_bounds bounds;
-		shape->get_bounds(transform, ((s_havok_volume_overlap_world *)field_8)->tolerance->value, &bounds);
+		shape->get_bounds(transform, ((s_havok_volume_overlap_world *)owning_simulation)->tolerance->value, &bounds);
 		havok_volume_update_overlaps(&bounds);
 	}
 }

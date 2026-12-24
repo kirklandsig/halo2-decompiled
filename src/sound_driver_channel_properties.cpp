@@ -172,7 +172,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 	s_looping_effect_playback const *effects, bool keep_pitch)
 {
 	s_sound_channel *channel = (s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
-	bool force = !channel->initialized || !SOUND_DRIVER_GLOBALS->unknown0000;
+	bool force = !channel->initialized || !SOUND_DRIVER_GLOBALS->is_initialized;
 	s_decibels gain = properties->gain.value > g_sound_silence_db.value ? properties->gain : (s_decibels const &)g_sound_driver_channel_silence;
 	s_decibels new_gain = gain;
 	bool source_mixed = properties->source_mixed;
@@ -185,7 +185,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 
 	if (force || !(decibels_change(new_gain.value, channel->gain.value) < 0.1f))
 	{
-		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->unknown0008)
+		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->standard_voice_count)
 		{
 			DSVOICEPROPS voice_properties;
 			s_mixbin_settings mixbins;
@@ -197,11 +197,11 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			switch (mode)
 			{
 			case 0:
-				sound_mixbins_add(&mixbins, voice->unknown00, gain);
+				sound_mixbins_add(&mixbins, voice->input_mixbin, gain);
 				break;
 			case 1:
-				sound_mixbins_add(&mixbins, voice->unknown00, gain);
-				sound_mixbins_add(&mixbins, voice->unknown00, gain);
+				sound_mixbins_add(&mixbins, voice->input_mixbin, gain);
+				sound_mixbins_add(&mixbins, voice->input_mixbin, gain);
 				break;
 			}
 			mixbins.set_on_stream((s_mixbin_list *)&voice_properties, channel->stream);
@@ -273,7 +273,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			}
 		}
 
-		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->unknown0008 && !field_bit_test(parameters.flags, 5))
+		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->standard_voice_count && !field_bit_test(parameters.flags, 5))
 		{
 			DWORD status;
 

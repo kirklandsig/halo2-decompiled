@@ -25,7 +25,7 @@ struct s_zoom_object_header
 struct s_zoom_weapon_definition
 {
 	byte unknown00[0x12e];
-	byte flags12e;
+	byte zoom_flags;
 };
 
 /* the zoom levels of the globals tag (0xb8 of the block at +0x134) */
@@ -49,11 +49,11 @@ real unit_zoom_level_scale(long unit_index, short field_240)
 	s_zoom_unit *unit = ZOOM_UNIT(unit_index);
 	real fraction = 1.0f;
 	real result = fraction;
-	short field_x11c898 = unit->current_weapon_index;
+	short equipped_slot_index = unit->current_weapon_index;
 
-	if (field_x11c898 != NONE)
+	if (equipped_slot_index != NONE)
 	{
-		long weapon_index = unit->weapon_indices[field_x11c898];
+		long weapon_index = unit->weapon_indices[equipped_slot_index];
 
 		if (weapon_index != NONE)
 		{
@@ -63,7 +63,7 @@ real unit_zoom_level_scale(long unit_index, short field_240)
 				goto done;
 			}
 
-			bool unzoomed = (((s_zoom_weapon_definition *)g_tag_instances[ZOOM_UNIT(weapon_index)->definition_index & 0xffff].data)->flags12e & 1) != 0;
+			bool unzoomed = (((s_zoom_weapon_definition *)g_tag_instances[ZOOM_UNIT(weapon_index)->definition_index & 0xffff].data)->zoom_flags & 1) != 0;
 			/* retail stores the flag in its stack slot (and never reads it
 			   back there): its address is taken */
 			bool const *unzoomed_reference = &unzoomed;

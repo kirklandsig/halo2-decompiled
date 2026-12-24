@@ -76,10 +76,10 @@ void character_physics_set_mode(void *state, long mode)
 		}
 	}
 
-	byte local_27f376 = (byte)mode;
-	physics_state[0] = local_27f376;
+	byte new_mode_byte = (byte)mode;
+	physics_state[0] = new_mode_byte;
 
-	switch (local_27f376)
+	switch (new_mode_byte)
 	{
 	case 1:
 		character_physics_reset_walker((s_shape_state *)(physics_state + 0x10));
@@ -103,7 +103,7 @@ void character_physics_set_mode(void *state, long mode)
 	{
 		point3f point;
 		object_get_world_position(*(long *)(physics_state + 4), &point);
-		character_physics_begin_animation_tracking((s_tracked_point *)(physics_state + 0x10), &point, local_27f376 == 5);
+		character_physics_begin_animation_tracking((s_tracked_point *)(physics_state + 0x10), &point, new_mode_byte == 5);
 		break;
 	}
 
@@ -178,7 +178,7 @@ struct s_physics_movement_output
 	vector3f vector;
 	real rate;
 	vector3f direction;
-	bool field_a8;
+	bool has_external_force;
 	byte field_a9[0xdc - 0xa9];
 	vector3f control;
 	byte field_e8[0xc];
@@ -188,7 +188,7 @@ struct s_physics_movement_output
 	byte field_118[0x138 - 0x118];
 	vector3f velocity;
 	real speed;
-	long field_148;
+	long airborne_acceleration;
 };
 
 struct s_physics_movement_settings
@@ -204,7 +204,7 @@ struct s_physics_movement_settings
 	real crouched_backward;
 	real crouched_sideways;
 	real crouched_speed;
-	long field_4c;
+	long airborne_acceleration;
 };
 
 struct s_physics_movement_globals
@@ -225,7 +225,7 @@ void character_physics_set_walking_input(s_biped_physics_output *output, void *p
 	state->matrix = input->matrix;
 	state->vector = input->vector;
 	state->rate = rate;
-	state->field_a8 = mode;
+	state->has_external_force = mode;
 	state->direction = state->default_direction;
 	state->enabled = true;
 	real blend = (state->flags & 4) ? 0.0f : crouch;
@@ -250,7 +250,7 @@ void character_physics_set_walking_input(s_biped_physics_output *output, void *p
 		state->velocity.j = settings->sideways * remaining + settings->crouched_sideways * blend;
 		state->velocity.k = 0.0f;
 		state->speed = settings->speed * remaining + settings->crouched_speed * blend;
-		state->field_148 = settings->field_4c;
+		state->airborne_acceleration = settings->airborne_acceleration;
 		if (is_limited)
 		{
 			state->velocity.i = control.i > 0.0f ? settings->limited_speed : 0.0f;
@@ -314,46 +314,46 @@ struct s_character_physics_component
 struct s_character_physics_motion_input
 {
 	long unknown00;
-	byte unknown04;
+	byte enabled;
 	byte unknown05[0x27];
-	point3f point2c;
-	point3f point38;
-	point3f point44;
-	c_animation_in_graph unknown50;
+	point3f physics_origin;
+	point3f target_position;
+	point3f target_velocity;
+	c_animation_in_graph animation_id;
 	byte unknown54[0x58];
 	point3f pointac;
-	byte byteb8;
-	byte byteb9;
+	byte can_expand_shape;
+	byte keeps_small_shape;
 	byte unknownba[2];
-	byte bytebc;
+	byte has_lunge_target;
 	byte unknownbd[3];
-	point3f pointc0;
+	point3f lunge_target;
 	point3f pointcc;
-	real valued8;
+	real lunge_distance;
 };
 
 struct s_character_physics_update_input_datum_a
 {
-	long unknown00;
-	long unknown04;
-	long unknown08;
-	long unknown0c;
-	long unknown10;
-	byte unknown14;
+	long movement_settings;
+	long support_object_index;
+	long carrier_object_index;
+	long platform_object_index;
+	long physics_mode;
+	byte is_valid;
 	byte unknown15[3];
 	unsigned long flags;
-	point3f point1c;
-	point3f point28;
-	point3f point34;
-	long unknown40;
+	point3f position;
+	point3f facing;
+	point3f control;
+	long havok_component_index;
 };
 
 struct s_source_a
 {
-	byte unknown00;
+	byte mode;
 	byte unknown01[7];
-	long unknown08;
-	long unknown0c;
+	long support_object_index;
+	long carrier_object_index;
 };
 
 struct s_time_entry
@@ -373,54 +373,54 @@ void character_physics_set_ragdoll_input(s_character_physics_component *componen
 	if (!has_position)
 		component = (s_character_physics_component *)g_real_math_up3d;
 	datum->pointac = *(point3f *)component;
-	datum->byteb8 = a;
-	datum->byteb9 = b;
-	datum->unknown04 = 1;
+	datum->can_expand_shape = a;
+	datum->keeps_small_shape = b;
+	datum->enabled = 1;
 }
 
 // Supplies the animation ID, body position, target point and velocity for animation tracking.
 // @retail 0x1e67f0
 void character_physics_set_tracking_input(s_character_physics_motion_input *datum, s_character_physics_component *component, c_animation_in_graph animation_id, point3f *p1, point3f *p2, point3f *p3)
 {
-	datum->unknown50 = animation_id;
-	datum->point2c = *p1;
-	datum->point38 = *p2;
-	datum->point44 = *p3;
-	datum->unknown04 = 1;
+	datum->animation_id = animation_id;
+	datum->physics_origin = *p1;
+	datum->target_position = *p2;
+	datum->target_velocity = *p3;
+	datum->enabled = 1;
 }
 
 // Stores whether a lunge target is available along with its position, velocity and distance.
 // @retail 0x1e6850
 void character_physics_set_lunge_target(s_character_physics_motion_input *datum, byte a, point3f *p1, point3f *p2, real v)
 {
-	datum->bytebc = a;
-	datum->pointc0 = *p1;
+	datum->has_lunge_target = a;
+	datum->lunge_target = *p1;
 	datum->pointcc = *p2;
-	datum->valued8 = v;
-	datum->unknown04 = 1;
+	datum->lunge_distance = v;
+	datum->enabled = 1;
 }
 
 // Collects the physics mode, component, flags, position, facing and controls for a contact test.
 // @retail 0x1e68a0
 void character_physics_initialize_contact_input(s_character_physics_update_input_datum_a *datum, s_source_a *source, long a1, long a2, long a3, bool b0, bool b1, bool b2, bool b3, bool b4, point3f *p1, point3f *p2, point3f *p3)
 {
-	datum->unknown04 = source->unknown08;
-	datum->unknown08 = source->unknown0c;
-	datum->unknown0c = a3;
-	long source_mode = source->unknown00;
-	datum->unknown00 = a1;
-	datum->unknown40 = a2;
-	datum->unknown10 = source_mode;
+	datum->support_object_index = source->support_object_index;
+	datum->carrier_object_index = source->carrier_object_index;
+	datum->platform_object_index = a3;
+	long source_mode = source->mode;
+	datum->movement_settings = a1;
+	datum->havok_component_index = a2;
+	datum->physics_mode = source_mode;
 	datum->flags = 0;
-	datum->unknown14 = 0;
+	datum->is_valid = 0;
 	if (b0) datum->flags |= 1; else datum->flags &= ~1;
 	if (b1) datum->flags |= 2; else datum->flags &= ~2;
 	if (b2) datum->flags |= 4; else datum->flags &= ~4;
 	if (b3) datum->flags |= 8; else datum->flags &= ~8;
 	if (b4) datum->flags |= 16; else datum->flags &= ~16;
-	datum->point1c = *p1;
-	datum->point28 = *p2;
-	datum->point34 = *p3;
+	datum->position = *p1;
+	datum->facing = *p2;
+	datum->control = *p3;
 }
 
 // Replaces the oldest of four player request records with the current tick, request type and result.
@@ -483,7 +483,7 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  limits.k = (*(real *)(definition + 0x7c) * *(real *)((byte *)state + 0x20)) * factor;
  state->speed = ((1.0f - input_fraction) * *(real *)(definition + 0x80) +
   *(real *)(definition + 0x84) * input_fraction) * *(real *)((byte *)state + 0x20) * factor;
- *(real *)&state->field_148 = state->speed;
+ *(real *)&state->airborne_acceleration = state->speed;
  state->velocity.i = state->control.i * limits.i;
  state->velocity.j = state->control.j * limits.j;
  state->velocity.k = state->control.k * limits.k;
@@ -561,7 +561,7 @@ struct s_biped_physics_output
  real boost;
  vector3f velocity;
  real speed;
- real field_148;
+ real direct_acceleration;
  long material;
 };
 
@@ -605,7 +605,7 @@ void character_physics_initialize_movement_input(s_biped_physics_output *state, 
  state->material = material;
  memcpy(&state->velocity, g_real_math_zero_vector3d, sizeof(vector3f));
  state->speed = 4.8f;
- state->field_148 = 0.0f;
+ state->direct_acceleration = 0.0f;
  state->enabled = false;
  if (animation->graph_tag_index != NONE && *(long *)animation != NONE &&
   *(short *)((byte *)animation + 6) != NONE && !landing)

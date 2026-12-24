@@ -19,7 +19,7 @@ struct s_tail_player
 {
 	short salt;
 	word flags;
-	byte unknown04[0x10 - 4];
+	byte identifier[0x10 - 4];
 	long leave_time;
 	byte machine_address[6];
 	short machine_index;
@@ -28,11 +28,11 @@ struct s_tail_player
 	long machine_controller;
 	long controller_index;
 	short local_index;
-	byte unknown2a[2];
+	byte cluster_index[2];
 	long unit_index;
 	long previous_unit_index;
 	byte unknown34[0x174 - 0x34];
-	long object_index174;
+	long last_shot_target_index;
 	byte unknown178[0x21c - 0x178];
 };
 
@@ -74,17 +74,17 @@ struct s_player_census
 struct s_view_entry
 {
 	byte unknown00[0x28];
-	short index28;
+	short weapon_set_identifier;
 	byte unknown2a[0x8e - 0x2a];
-	bool flag8e;
-	bool flag8f;
+	bool is_switch_held;
+	bool is_switch_blocked;
 	byte unknown90[0x94 - 0x90];
 
 	__forceinline void clear_flags()
 	{
-		if (flag8e)
-			flag8f = true;
-		index28 = NONE;
+		if (is_switch_held)
+			is_switch_blocked = true;
+		weapon_set_identifier = NONE;
 	}
 };
 
@@ -123,7 +123,7 @@ struct s_interaction_biped_view
 	byte unknown00[0x10a];
 	word unknown10a_0 : 1;
 	word unknown10a_1 : 1;
-	word unknown10a_2 : 1;
+	word is_body_depleted : 1;
 	word unknown10a_3 : 1;
 	word unknown10a_4 : 1;
 	word unknown10a_5 : 1;
@@ -143,7 +143,7 @@ void player_interaction_consider_biped(long object_index, long player_index, s_t
 	s_tail_player *player = tail_player_get(*player_reference);
 	s_interaction_biped_view *object = (s_interaction_biped_view *)tail_object_get(g_object_headers, object_index);
 	byte type = ((s_tail_object_header *)g_object_headers->data)[player->unit_index & 0xffff].type;
-	if (((1 << type) & 1) && !TEST_FIELD_BIT(object->unknown10a_2))
+	if (((1 << type) & 1) && !TEST_FIELD_BIT(object->is_body_depleted))
 	{
 		if (game_is_team_hostile((short)*((char *)player + 0xc0), object->team))
 			*(long *)((byte *)*best_reference + 8) = biped_choose_melee_target(player->unit_index, object_index, *(long *)((byte *)*best_reference + 8));
@@ -172,7 +172,7 @@ void __stdcall object_request_deletion(long object_index);
 /* game ticks in the given number of seconds, rounded */
 static inline long game_seconds_to_ticks_round(real seconds)
 {
-	return real_to_long(g_game_time_globals->field_2_3 * seconds);
+	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
 // Applies equipment that acts at once: shield, health or a timed effect; then reports and deletes it.
@@ -354,7 +354,7 @@ struct s_tail_options
 struct s_tail_scenario_entry
 {
 	byte unknown00[0x2c];
-	short value2c;
+	short representation_index;
 };
 
 struct s_tail_scenario
@@ -377,7 +377,7 @@ s_tail_traits *player_get_saved_loadout(long player_index)
 	s_tail_player_identifier *player = (s_tail_player_identifier *)tail_player_get(player_index);
 	bool alternate = false;
 
-	if (((s_tail_scenario *)g_scenario)->entry_count > 0 && ((s_tail_scenario *)g_scenario)->entries[0].value2c == 1)
+	if (((s_tail_scenario *)g_scenario)->entry_count > 0 && ((s_tail_scenario *)g_scenario)->entries[0].representation_index == 1)
 		alternate = true;
 	long i = 0;
 	byte const *identifier = player->identifier;
@@ -403,28 +403,28 @@ struct s_tail_unit
 {
 	long definition_index;
 	byte unknown04[0x184 - 4];
-	real value184;
+	real heat;
 	byte unknown188[0x22a - 0x188];
-	short value22a;
-	short value22c;
+	short rounds_unloaded;
+	short rounds_loaded;
 };
 
 struct s_tail_seat
 {
 	byte unknown00[0x88];
-	byte value88;
+	byte damage_kind;
 	byte unknown89[0x90 - 0x89];
-	long tag90;
+	long munition_tag_index;
 	byte unknown94[4];
-	long tag98;
+	long damage_effect_index;
 };
 
 struct s_tail_unit_definition
 {
 	byte unknown00[0x1fc];
-	byte value1fc;
+	byte melee_damage_kind;
 	byte unknown1fd[0x2c0 - 0x1fd];
-	long count2c0;
+	long magazine_count;
 	byte unknown2c4[0x2d0 - 0x2c4];
 	long seat_count;
 	s_tail_seat *seats;
@@ -433,15 +433,15 @@ struct s_tail_unit_definition
 struct s_tail_seat_definition
 {
 	byte unknown00[0x128];
-	byte value128;
+	byte damage_kind;
 };
 
 struct s_tail_unit_state
 {
-	short value0;
-	short value2;
-	short value4;
-	short value6;
+	short weapon_kind;
+	short rounds_unloaded;
+	short rounds_loaded;
+	short charge_percent;
 };
 
 // Records the kind of a weapon, its rounds and its remaining charge so that it can be made again later.
@@ -456,25 +456,25 @@ void weapon_save_loadout_state(long unit_index, s_tail_unit_state *state)
 	{
 		s_tail_seat *seat = definition->seats;
 
-		if (seat->tag90 != NONE)
+		if (seat->munition_tag_index != NONE)
 		{
-			value = ((s_tail_seat_definition *)g_tag_instances[seat->tag90 & 0xffff].bytes)->value128;
+			value = ((s_tail_seat_definition *)g_tag_instances[seat->munition_tag_index & 0xffff].bytes)->damage_kind;
 		}
-		else if (seat->tag98 != NONE)
+		else if (seat->damage_effect_index != NONE)
 		{
-			value = seat->value88;
+			value = seat->damage_kind;
 		}
 	}
 	if (!value)
 	{
-		value = definition->value1fc;
+		value = definition->melee_damage_kind;
 	}
-	state->value0 = (short)value;
-	state->value6 = (short)real_to_long((1.0f - unit->value184) * 100.0f);
-	if (definition->count2c0 > 0)
+	state->weapon_kind = (short)value;
+	state->charge_percent = (short)real_to_long((1.0f - unit->heat) * 100.0f);
+	if (definition->magazine_count > 0)
 	{
-		state->value2 = unit->value22a;
-		state->value4 = unit->value22c;
+		state->rounds_unloaded = unit->rounds_unloaded;
+		state->rounds_loaded = unit->rounds_loaded;
 	}
 }
 
@@ -534,9 +534,9 @@ void __stdcall players_on_object_deleted(long object_index)
 				player_set_unit(iterator.datum_index, NONE);
 				players_update_dead_flags();
 			}
-			if (player->object_index174 == object_index)
+			if (player->last_shot_target_index == object_index)
 			{
-				player->object_index174 = NONE;
+				player->last_shot_target_index = NONE;
 			}
 			if (player->previous_unit_index == object_index)
 			{
@@ -574,18 +574,18 @@ bool player_can_auto_pick_up_weapon(long player_index)
 struct s_player_motion_unit
 {
 	byte unknown00[0x150];
-	vector3f vector150;
-	vector3f vector15c;
+	vector3f facing_goal;
+	vector3f aim_goal;
 	byte unknown168[0x180 - 0x168];
-	vector3f vector180;
+	vector3f look_goal;
 };
 
 struct s_player_motion_control
 {
 	byte unknown00[0x28];
-	vector3f vector28;
-	vector3f vector34;
-	vector3f vector40;
+	vector3f facing_goal;
+	vector3f aim_goal;
+	vector3f look_goal;
 	byte unknown4c[0x7c - 0x4c];
 };
 
@@ -600,9 +600,9 @@ void unit_apply_idle_control(long unit_index)
 	s_player_motion_control control;
 	s_player_motion_unit *unit = (s_player_motion_unit *)tail_object_get(g_object_headers, unit_index);
 	unit_control_state_set_defaults((s_unit_control_input *)&control);
-	control.vector28 = unit->vector150;
-	control.vector34 = unit->vector15c;
-	control.vector40 = unit->vector180;
+	control.facing_goal = unit->facing_goal;
+	control.aim_goal = unit->aim_goal;
+	control.look_goal = unit->look_goal;
 	unit_apply_control_state(unit_index, &control);
 }
 
@@ -649,7 +649,7 @@ struct s_player_pickup_object
 	byte unknown3c[0x12c - 0x3c];
 	dword flags;
 	byte unknown130[0x14c - 0x130];
-	long field_14c;
+	long ignore_object_index;
 };
 
 struct s_player_pickup_definition
@@ -679,7 +679,7 @@ void player_interaction_consider_weapon(long object_index, long player_index, s_
 	s_player_pickup_definition *definition = (s_player_pickup_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	bool special = definition->type != 0;
 	real radius = unit->radius + (special ? 0.1f : 0.0f) + 0.3f;
-	if (!(object->flags & 1) && object->field_14c != player->unit_index)
+	if (!(object->flags & 1) && object->ignore_object_index != player->unit_index)
 	{
 		vector3f delta;
 		vector3d_from_points3d(&unit->position, &object->position, &delta);
@@ -815,7 +815,7 @@ struct s_player_target_unit
 	byte unknown40[0x10a - 0x40];
 	word flag0 : 1;
 	word flag1 : 1;
-	word flag2 : 1;
+	word is_body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x248 - 0x10c];
 	long parent_index;
@@ -826,7 +826,7 @@ struct s_player_target_unit
 	word flag348_3 : 1;
 	word flag348_4 : 1;
 	word flag348_5 : 1;
-	word flag348_6 : 1;
+	word is_flipping : 1;
 	word : 9;
 };
 
@@ -842,7 +842,7 @@ static __forceinline void player_object_target_candidate_evaluate(long object_in
 	s_target_candidate *const *best_reference = &best;
 	s_tail_player *player = tail_player_get(*player_reference);
 	s_player_target_unit *object = (s_player_target_unit *)tail_object_get(g_object_headers, object_index);
-	if (!TEST_FIELD_BIT(object->flag2))
+	if (!TEST_FIELD_BIT(object->is_body_depleted))
 	{
 		if (!vehicle_is_overturned(object_index))
 		{
@@ -871,7 +871,7 @@ static __forceinline void player_object_target_candidate_evaluate(long object_in
 		else if (player->unit_index != NONE)
 		{
 			s_player_target_unit *unit = (s_player_target_unit *)tail_object_get(g_object_headers, player->unit_index);
-			if (!TEST_FIELD_BIT(object->flag348_6) && object->parent_index == NONE)
+			if (!TEST_FIELD_BIT(object->is_flipping) && object->parent_index == NONE)
 			{
 				vector3f delta;
 				vector3d_from_points3d(&unit->position, &object->position, &delta);
@@ -933,7 +933,7 @@ void players_save_loadouts(s_tail_transfer_options *options)
 	for (long i = 0; i < 16; i++)
 		memcpy(options->players[i].traits, ((s_tail_options *)g_current_game_options)->players[i].traits, sizeof(options->players[i].traits));
 	s_tail_scenario *scenario = (s_tail_scenario *)g_scenario;
-	if (scenario->entry_count > 0 && scenario->entries[0].value2c == 1)
+	if (scenario->entry_count > 0 && scenario->entries[0].representation_index == 1)
 		alternate = true;
 	s_player_iterator iterator;
 	iterator.data = g_player_records;
@@ -989,15 +989,15 @@ void players_save_loadouts(s_tail_transfer_options *options)
 				if (primary != NONE)
 					weapon_save_loadout_state(primary, &traits->weapons[0]);
 				else
-					traits->weapons[0].value0 = 0;
+					traits->weapons[0].weapon_kind = 0;
 				if (secondary != NONE)
 					weapon_save_loadout_state(secondary, &traits->weapons[2]);
 				else
-					traits->weapons[2].value0 = 0;
+					traits->weapons[2].weapon_kind = 0;
 				if (other != NONE)
 					weapon_save_loadout_state(other, &traits->weapons[1]);
 				else
-					traits->weapons[1].value0 = 0;
+					traits->weapons[1].weapon_kind = 0;
 				traits->grenades[0] = unit->grenades[0];
 				traits->grenades[1] = unit->grenades[1];
 				traits->valid = true;
@@ -1166,7 +1166,7 @@ void players_add_visible_clusters(dword *bits, bool local_only)
     while ((player = (s_tail_player *)data_iterator_next_inlined(&iterator)) != 0)
     {
         if (local_only && player->local_index == NONE) continue;
-        short cluster = *(short *)player->unknown2a;
+        short cluster = *(short *)player->cluster_index;
         if (cluster != NONE)
         {
             dword cluster_bits[16];
@@ -1295,10 +1295,10 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 						{
 							s_unit_request request;
 							request.type = 0x1c;
-							request.type1c.object_index = candidate->object_index;
-							request.type1c.seat_index = seat;
-							request.type1c.unknowna = false;
-							request.type1c.unknownb = false;
+							request.vehicle_entry.object_index = candidate->object_index;
+							request.vehicle_entry.seat_index = seat;
+							request.vehicle_entry.skips_entry_animation = false;
+							request.vehicle_entry.forces_seat_entry = false;
 							unit_request_dispatch(player->unit_index, &request);
 						}
 						result = true;
@@ -1382,7 +1382,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
                 switch (pass)
                 {
                 case 0:
-                    match = state.player->local_index != NONE && !memcmp(entry->identifier, state.player->unknown04, 12);
+                    match = state.player->local_index != NONE && !memcmp(entry->identifier, state.player->identifier, 12);
                     break;
                 case 1:
                     match = state.player->local_index != NONE && entry->controller_index == state.player->controller_index;
@@ -1490,7 +1490,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
             player_set_local_user(state.iterator.datum_index, user);
             player_update_controller_binding(state.iterator.datum_index, player->machine_controller);
         }
-        if (TEST_FIELD_BIT(g_player_slots[player->controller_index].flag4)) *(long *)g_player_slots[player->controller_index].unknown004 = player->local_index;
+        if (TEST_FIELD_BIT(g_player_slots[player->controller_index].signed_in)) *(long *)g_player_slots[player->controller_index].session_user_index = player->local_index;
     }
 }
 

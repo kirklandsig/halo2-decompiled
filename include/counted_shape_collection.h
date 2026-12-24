@@ -1,7 +1,7 @@
 #ifndef COUNTED_SHAPE_COLLECTION_H
 #define COUNTED_SHAPE_COLLECTION_H
 
-#include "shape_collection_2fbcc0.h"
+#include "havok_shape_collection.h"
 
 struct c_vertex_shape;
 struct transform4x3f;
@@ -28,16 +28,16 @@ struct s_shape_four_values
 // Both collections store two four-component bounds vectors at +0x10.
 struct bounded_shape_collection : c_havok_shape_collection
 {
-	long field_8;
+	long user_value;
 	union { long field_c; s_count_owner *owner; };
 	union
 	{
-		byte field_10[0x20];
+		byte local_bounds[0x20];
 		struct { s_shape_four_values center; s_shape_four_values extent; };
 	};
 
 	bounded_shape_collection() {}
-	bounded_shape_collection(s_count_owner *block) : field_8(0), owner(block) {}
+	bounded_shape_collection(s_count_owner *block) : user_value(0), owner(block) {}
 	virtual void get_bounds(__m128 const *matrix, real expansion, s_havok_shape_collection_bounds *output) const;
 	virtual long first_key() const = 0;
 };
@@ -50,7 +50,7 @@ struct c_count_interface : bounded_shape_collection
 	long shape_value;
 	c_count_interface(s_count_owner *block) : bounded_shape_collection(block)
 	{
-		unknown06 = 0x80;
+		reference_count = 0x80;
 	}
 
 	virtual long child_count();

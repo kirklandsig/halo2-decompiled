@@ -8,7 +8,7 @@
 struct s_match_size_flags
 {
 	byte unknown00[0xc10];
-	byte flag0 : 1;
+	byte is_large_match : 1;
 	byte : 7;
 };
 
@@ -21,6 +21,6 @@ bool game_engine_is_large_match(void)
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = ((s_match_size_flags *)g_multiplayer_match_state)->flag0;
+		result = ((s_match_size_flags *)g_multiplayer_match_state)->is_large_match;
 	return result;
 }

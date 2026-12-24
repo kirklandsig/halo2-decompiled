@@ -16,13 +16,13 @@
 struct s_avoidance_node
 {
 	point2f position;
-	long value08;
+	long sector_index;
 	/* the direction from the point to the search's goal */
 	point2f direction;
 	/* the distance from the point to the search's goal */
 	real distance;
 	short obstacle;
-	short value1a;
+	short blocker_entry;
 	bool side;
 	byte unknown1d;
 	/* the next nodes around the obstacle, on either side */
@@ -45,17 +45,17 @@ struct s_avoidance_search
 	byte value04;
 	byte unknown05[3];
 	s_obstacle_list *obstacles;
-	s_match_globals const *value0c;
+	s_match_globals const *level_section;
 	point2f goal;
-	long value18;
+	long goal_sector_index;
 	/* the obstacle that holds the goal */
 	short goal_obstacle;
-	short value1e;
+	short goal_node_index;
 	short best_index;
 	byte unknown22[2];
 	real best_distance;
-	bool value28;
-	bool value29;
+	bool reached_goal;
+	bool ignores_flagged_obstacles;
 	short node_count;
 	s_avoidance_node nodes[64];
 	short heap_count;
@@ -240,9 +240,9 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 		node = &search->nodes[index];
 		node->position.x = point->x;
 		node->position.y = point->y;
-		node->value08 = value08;
+		node->sector_index = value08;
 		node->direction = direction;
-		node->value1a = value1a;
+		node->blocker_entry = value1a;
 		node->required_count = 0;
 		node->reached_count = 0;
 		node->value = NONE;
@@ -281,15 +281,15 @@ void avoidance_search_begin(s_avoidance_search *search, byte value04, s_obstacle
 
 	search->radius = radius;
 	search->obstacles = obstacles;
-	search->value0c = value0c;
+	search->level_section = value0c;
 	search->value04 = value04;
-	search->value28 = false;
+	search->reached_goal = false;
 	search->goal = *goal;
-	search->value18 = value18;
+	search->goal_sector_index = value18;
 	containing = obstacle_list_find_containing(obstacles, NONE, goal, radius);
 	search->goal_obstacle = containing != NONE ? obstacles->obstacles[containing].group : NONE;
-	search->value29 = value29;
-	search->value1e = NONE;
+	search->ignores_flagged_obstacles = value29;
+	search->goal_node_index = NONE;
 	search->best_index = NONE;
 	search->result = NONE;
 	search->best_distance = 3.4028235e38f;
@@ -395,8 +395,8 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 		{
 			s_avoidance_trace trace;
 
-			avoidance_trace_clearance(pathfinding, search->obstacles, current, &node->position, node->value08, NONE,
-				&directions[side], search->radius, distance, false, false, search->value29, false, &trace);
+			avoidance_trace_clearance(pathfinding, search->obstacles, current, &node->position, node->sector_index, NONE,
+				&directions[side], search->radius, distance, false, false, search->ignores_flagged_obstacles, false, &trace);
 			if (trace.obstacle != NONE && !avoidance_bit_test(visited, trace.obstacle))
 			{
 				avoidance_bit_set(visited, trace.obstacle);
@@ -415,7 +415,7 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 				direction.i = directions[side].x;
 				direction.j = directions[side].y;
 				direction.k = 0.0f;
-				path_trace_sectors(pathfinding, &origin, node->value08, NONE, &direction, distance, NULL, &sector_trace);
+				path_trace_sectors(pathfinding, &origin, node->sector_index, NONE, &direction, distance, NULL, &sector_trace);
 				if (avoidance_add_node(search, (point2f const *)&sector_trace.point, side > 0,
 					((s_sector_trace_result *)&sector_trace)->sector_index, group, obstacle_index,
 					node->cost - node->distance + distance, node_index) != NONE)
@@ -445,19 +445,19 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 			short added = 0;
 			s_avoidance_trace trace;
 
-			avoidance_trace_clearance(pathfinding, search->obstacles, NONE, &node->position, node->value08,
-				search->value18, &node->direction, search->radius, node->distance, node->parent == NONE,
-				true, search->value29, false, &trace);
+			avoidance_trace_clearance(pathfinding, search->obstacles, NONE, &node->position, node->sector_index,
+				search->goal_sector_index, &node->direction, search->radius, node->distance, node->parent == NONE,
+				true, search->ignores_flagged_obstacles, false, &trace);
 			if (trace.edge == 0xffff)
 			{
 				if (trace.obstacle == NONE)
 				{
-					if (trace.sector == search->value18 || node->distance < 0.2f)
+					if (trace.sector == search->goal_sector_index || node->distance < 0.2f)
 					{
 						point2f point;
 
 						avoidance_point_along2d(&node->position, &node->direction, trace.distance, &point);
-						search->value1e = avoidance_add_node(search, &point, false, search->value18, NONE, NONE,
+						search->goal_node_index = avoidance_add_node(search, &point, false, search->goal_sector_index, NONE, NONE,
 							node->cost - node->distance + trace.distance, (short)index);
 						added = 1;
 					}
@@ -484,7 +484,7 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 						if (dy * dy + dx * dx < obstacle->radius * obstacle->radius &&
 							obstacle->radius - sqrt(offset.y * offset.y + offset.x * offset.x) < obstacle->radius * 0.5f)
 						{
-							search->value1e = avoidance_add_node(search, &point, false, search->value18, NONE, NONE,
+							search->goal_node_index = avoidance_add_node(search, &point, false, search->goal_sector_index, NONE, NONE,
 								node->cost, (short)index);
 							added = 1;
 						}
@@ -501,10 +501,10 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 					}
 				}
 			}
-			else if (node->value1a != NONE)
+			else if (node->blocker_entry != NONE)
 			{
-				added = avoidance_expand_obstacle(pathfinding, search, (short)index, node->value1a);
-				trace.obstacle = node->value1a;
+				added = avoidance_expand_obstacle(pathfinding, search, (short)index, node->blocker_entry);
+				trace.obstacle = node->blocker_entry;
 			}
 			node->required_count = added;
 			if (!added)
@@ -520,7 +520,7 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 			}
 		}
 	}
-	return search->value1e == NONE && search->heap_count > 0;
+	return search->goal_node_index == NONE && search->heap_count > 0;
 }
 
 struct s_avoidance_limits
@@ -538,9 +538,9 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 	while (avoidance_search_step(search, pathfinding, allow_partial))
 	{
 	}
-	if (search->value1e != NONE)
+	if (search->goal_node_index != NONE)
 	{
-		search->value28 = true;
+		search->reached_goal = true;
 	}
 	else if (search->best_index != NONE)
 	{
@@ -551,7 +551,7 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 
 			if (!accept)
 			{
-				s_obstacle *obstacle = &obstacles->obstacles[node->value1a];
+				s_obstacle *obstacle = &obstacles->obstacles[node->blocker_entry];
 				point2f offset;
 
 				offset.x = goal->x - obstacle->center.x;
@@ -566,16 +566,16 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 				real distance = node->distance;
                 point.x = distance * node->direction.x + node->position.x;
                 point.y = node->direction.y * distance + node->position.y;
-				search->value1e = avoidance_add_node(search, &point, false, search->value18, NONE, NONE,
+				search->goal_node_index = avoidance_add_node(search, &point, false, search->goal_sector_index, NONE, NONE,
 					node->distance, search->best_index);
 			}
 		}
 		else
 		{
-			search->value1e = search->best_index;
+			search->goal_node_index = search->best_index;
 		}
 	}
-	return search->value1e != NONE;
+	return search->goal_node_index != NONE;
 }
 
 
@@ -605,7 +605,7 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 struct s_avoidance_cache
 {
 	byte unknown00[0x147b0];
-	bool unknown147b0;
+	bool is_locked;
 	byte unknown147b1;
 	short search_count;
 	s_obstacle_list obstacles[4];
@@ -637,7 +637,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 	if (actor_index != NONE)
 	{
 		actor = actor_get(actor_index);
-		if (actor->unknown26c != NONE)
+		if (actor->vehicle_index != NONE)
 		{
 			maximum_height = 20.0f;
 		}
@@ -646,7 +646,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 	{
 		*object_index = NONE;
 	}
-	if (state->cache && !state->cache->unknown147b0)
+	if (state->cache && !state->cache->is_locked)
 	{
 		state->cache->search_count = 0;
 	}
@@ -657,25 +657,25 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 	if (actor)
 	{
 		flags = 1;
-		if (actor->unknown26c == NONE)
+		if (actor->vehicle_index == NONE)
 		{
 			flags = 3;
-			if (actor->unknown086 >= 3 || avoid)
+			if (actor->alert_state >= 3 || avoid)
 			{
 				flags = 7;
-				if ((state->settings.flags & 8) && (state->settings.unknown04 & 3))
+				if ((state->settings.flags & 8) && (state->settings.marker_flags & 3))
 				{
 					flags |= 8;
 				}
-				if ((state->settings.flags & 0x10) && (state->settings.unknown04 & 0xe0))
+				if ((state->settings.flags & 0x10) && (state->settings.marker_flags & 0xe0))
 				{
 					flags |= 0x10;
 				}
-				if ((state->settings.flags & 0x20) && (state->settings.unknown04 & 0x1800))
+				if ((state->settings.flags & 0x20) && (state->settings.marker_flags & 0x1800))
 				{
 					flags |= 0x20;
 				}
-				if (avoid && g_actor_behavior_handler_table[9]->unknown8 != g_actor_behavior_decision_stamp &&
+				if (avoid && g_actor_behavior_handler_table[9]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 					(g_actor_behavior_handler_table[9]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 					(bool)((g_actor_behavior_allowed_types[9 >> 5] >> (9 & 31)) & 1))
 				{
@@ -710,7 +710,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 		else
 		{
 			start = &state->source.point.point;
-			start_node = state->source.unknown24;
+			start_node = state->source.start_node_index;
 		}
 		point3f const *goal = &steps[i].point.point;
 		long goal_node = steps[i].node_index;
@@ -730,7 +730,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			vector3f_normalize_get_length(&direction);
 			if (actor)
 			{
-				previous_direction = actor->unknown290;
+				previous_direction = actor->forward;
 			}
 			if (!path_node_point_to_world(frame, start, &position))
 			{
@@ -747,7 +747,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			blocking.flag3_count = 0;
 			*(short *)blocking.unknown08 = 0;
 			obstacle_list_collect_nearby(actor_index, (byte)flags, &state->settings, obstacles, &blocking, &position, maximum_height, &direction,
-				actor ? &previous_direction : NULL, state->source.object_index, state->source.unknown0c);
+				actor ? &previous_direction : NULL, state->source.object_index, state->source.ignored_object_index);
 			for (short j = 0; j < obstacles->count; j++)
 			{
 				s_obstacle *obstacle = &obstacles->obstacles[j];
@@ -772,7 +772,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				obstacle->center.x = point.x;
 				obstacle->center.y = point.y;
 			}
-			if (state->source.attractor_valid && state->source.unknown44)
+			if (state->source.attractor_valid && state->source.avoids_attractor)
 			{
 				point3f point;
 
@@ -780,14 +780,14 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				obstacle_list_add(obstacles, 1, (point2f const *)&point, state->source.attractor_object_index, state->source.attractor_radius);
 			}
 			obstacle_list_group(obstacles, radius);
-			if (state->cache && !state->cache->unknown147b0)
+			if (state->cache && !state->cache->is_locked)
 			{
 				state->cache->search_count++;
 			}
 		}
 		if (steps[i].type == NONE && obstacles->count > 0)
 		{
-			bool found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.unknown04, obstacles,
+			bool found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.can_cross_broken_surfaces, obstacles,
 				radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, last, false);
 
 			if (!found)
@@ -796,7 +796,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				{
 					if (obstacles->flag0_count > 0)
 					{
-						found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.unknown04, obstacles,
+						found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.can_cross_broken_surfaces, obstacles,
 							radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, last, true);
 					}
 				}
@@ -821,7 +821,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						start = &steps[i - 1].point.point;
 						start_node = steps[i - 1].node_index;
 					}
-					found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.unknown04, obstacles,
+					found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.can_cross_broken_surfaces, obstacles,
 						radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, last, true);
 				}
 			}
@@ -831,26 +831,26 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				bool truncated = false;
 				short path_count = 0;
 
-				if (search->value28)
+				if (search->reached_goal)
 				{
 					previous_point = *goal;
 					previous_node = goal_node;
 				}
 				else
 				{
-					s_avoidance_node *node = &search->nodes[search->value1e];
+					s_avoidance_node *node = &search->nodes[search->goal_node_index];
 
 					previous_point.x = node->position.x;
 					previous_point.y = node->position.y;
 					previous_point.z = goal->z;
-					previous_node = node->value08;
+					previous_node = node->sector_index;
 				}
-				for (short node_index = search->value1e; node_index != 0;)
+				for (short node_index = search->goal_node_index; node_index != 0;)
 				{
 					s_path_step_view *step = &path_steps[path_count++];
 					s_avoidance_node *node = &search->nodes[node_index];
 
-					step->node_index = node->value08;
+					step->node_index = node->sector_index;
 					step->point.point.x = node->position.x;
 					step->point.point.y = node->position.y;
 					step->point.point.z = goal->z;
@@ -939,7 +939,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					if (j == 0)
 					{
 						from = &state->source.point.point;
-						sector = state->source.unknown24;
+						sector = state->source.start_node_index;
 					}
 					else
 					{

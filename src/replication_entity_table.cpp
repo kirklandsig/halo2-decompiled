@@ -17,7 +17,7 @@ long replication_table_get_chain(s_handle_peers *peers, long handle, long *handl
 	for (count = 0; handle != NONE; count++)
 	{
 		handles[count] = handle;
-		handle = peers->peers[HANDLE_INDEX(handle)].unknown04;
+		handle = peers->peers[HANDLE_INDEX(handle)].next_entity_index;
 	}
 	return count;
 }
@@ -32,7 +32,7 @@ long replication_table_find_in_chains(s_handle_peers *peers, long *handles, long
 		byte flags = peer->flags;
 		if ((flags & 1) && (flags & 8))
 		{
-			long count = replication_table_get_chain(peers, (peer->unknown01 << 28) | i, handles);
+			long count = replication_table_get_chain(peers, (peer->sequence << 28) | i, handles);
 			for (long j = 0; j < count; j++)
 			{
 				if (handles[j] == handle)
@@ -80,9 +80,9 @@ long replication_table_allocate(s_handle_peers *peers)
 long replication_table_create(s_handle_peers *peers, long index)
 {
 	peers->peers[index].flags |= 4;
-	peers->peers[index].unknown04 = NONE;
-	byte sequence = (peers->peers[index].unknown01 + 1) % 16;
-	peers->peers[index].unknown01 = sequence;
+	peers->peers[index].next_entity_index = NONE;
+	byte sequence = (peers->peers[index].sequence + 1) % 16;
+	peers->peers[index].sequence = sequence;
 	long handle = (sequence << 28) | index;
 	for (short i = 0; i < 15; i++)
 	{
@@ -118,7 +118,7 @@ bool replication_table_create_chain(s_handle_peers *peers, long count, long *han
 			peer->flags |= 8;
 		else
 			peer->flags |= 0x10;
-		peer->unknown04 = i + 1 < count ? handles[i + 1] : NONE;
+		peer->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
 	}
 local_0:
 	return result;
@@ -128,7 +128,7 @@ local_0:
 void replication_table_release(s_handle_peers *peers, long handle)
 {
 	s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handle)];
-	peer->flag1 = true;
+	peer->is_marked_for_deletion = true;
 	peer->mask = 0;
 	peers->owner->v10(handle);
 	peers->owner->v12(handle);
@@ -144,7 +144,7 @@ void replication_table_release_chain(s_handle_peers *peers, long count, const lo
 	{
 		s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handles[i])];
 		peer->flags &= 0xe7;
-		peer->unknown04 = NONE;
+		peer->next_entity_index = NONE;
 	}
 	for (i = count - 1; i >= 0; i--)
 		replication_table_release(peers, handles[i]);
@@ -187,7 +187,7 @@ void replication_entity_queue_deletion(c_replication_entity_channel *self, long 
 void replication_table_update(s_handle_peers *peers, long handle)
 {
 	s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handle)];
-	peer->flag1 = true;
+	peer->is_marked_for_deletion = true;
 	peers->owner->v10(handle);
 	if (peers->table_mask)
 	{
@@ -214,7 +214,7 @@ void replication_table_update_chain(s_handle_peers *peers, long handle)
 	long i;
 	for (i = count - 1; i >= 0; i--)
 	{
-		peers->peers[HANDLE_INDEX(handles[i])].flag1 = true;
+		peers->peers[HANDLE_INDEX(handles[i])].is_marked_for_deletion = true;
 		peers->owner->v10(handles[i]);
 	}
 	if (peers->table_mask)
@@ -251,9 +251,9 @@ void replication_table_mark(s_handle_peers *peers, long handle, dword mask)
 		{
 			long index = HANDLE_INDEX(handle);
 			s_handle_entry *entry = &table->entries[index];
-			if (entry->state == 3 && !((1 << table->shift) & table->table->peers[index].mask) && entry->unknown04 == 0)
-				table->unknown5034++;
-			entry->unknown04 |= mask;
+			if (entry->state == 3 && !((1 << table->shift) & table->table->peers[index].mask) && entry->dirty_fields == 0)
+				table->pending_update_count++;
+			entry->dirty_fields |= mask;
 		}
 	}
 }
@@ -277,11 +277,11 @@ void replication_table_take_ownership(s_handle_peers *peers)
 		{
 			if (peer->flags & 8)
 			{
-				long handle = (peer->unknown01 << 28) | i;
+				long handle = (peer->sequence << 28) | i;
 				long handles[4];
 				long count = 0;
 				for (long current = handle; current != NONE;
-					current = peers->peers[HANDLE_INDEX(current)].unknown04)
+					current = peers->peers[HANDLE_INDEX(current)].next_entity_index)
 					handles[count++] = current;
 				for (long j = 0; j < count; j++)
 				{
@@ -295,7 +295,7 @@ void replication_table_take_ownership(s_handle_peers *peers)
 			}
 			else if (!(peer->flags & 16))
 			{
-				long handle = (peer->unknown01 << 28) | i;
+				long handle = (peer->sequence << 28) | i;
 				peer->flags |= 4;
 				if (!((c_handle_owner_with_mask *)peers->owner)->slot13(handle))
 					replication_table_update(peers, handle);
@@ -307,12 +307,12 @@ void replication_table_take_ownership(s_handle_peers *peers)
 		s_handle_peer *peer = &peers->peers[i];
 		if (peer->flags & 1)
 		{
-			peer->unknown01 = (peer->unknown01 + 1) % 16;
-			long next = peer->unknown04;
+			peer->sequence = (peer->sequence + 1) % 16;
+			long next = peer->next_entity_index;
 			if (next != NONE)
 			{
 				byte sequence = ((long)((dword)next >> 28) + 1) % 16;
-				peer->unknown04 = (sequence << 28) | HANDLE_INDEX(next);
+				peer->next_entity_index = (sequence << 28) | HANDLE_INDEX(next);
 			}
 		}
 	}
@@ -329,7 +329,7 @@ void replication_table_attach_sender(s_handle_peers *peers, long index, c_replic
 		s_handle_peer *peer = &peers->peers[i];
 		if ((peer->flags & 1) && (peer->flags & 4) && !(peer->flags & 2))
 		{
-			long handle = (peer->unknown01 << 28) | i;
+			long handle = (peer->sequence << 28) | i;
 			replication_entity_set_state(peers->tables[index], handle, 1);
 			dword mask = ((c_handle_owner_with_mask *)peers->owner)->get_pending_mask(handle);
 			if (mask)
@@ -355,14 +355,14 @@ void replication_table_add_chain(s_handle_peers *peers, long count, const long *
 		long handle = handles[i];
 		s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handle)];
 		peer->flags = 1;
-		peer->unknown01 = (byte)((dword)handle >> 28);
+		peer->sequence = (byte)((dword)handle >> 28);
 		peer->mask = 0;
 		peer = &peers->peers[HANDLE_INDEX(handles[i])];
 		if (i == 0)
 			peer->flags |= 8;
 		else
 			peer->flags |= 0x10;
-		peer->unknown04 = i + 1 < count ? handles[i + 1] : NONE;
+		peer->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
 	}
 	for (i = 0; i < count; i++)
 		peers->owner->v2(handles[i], values[i], others[i], 2, &blocks[i]);

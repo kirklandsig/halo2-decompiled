@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): builds a radius-carrying object with
 // two points, each with the radius in its fourth lane.
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
@@ -60,7 +60,7 @@ c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_s
    the same layout from the user value on, to the segment's function. */
 #include <stddef.h>
 #include "physics_part_tables.h"
-#include "sphere_2deda0.h"
+#include "havok_sphere_cast.h"
 
 /* as havok_capsule_vertex_layout.cpp has it */
 struct s_havok_capsule_vertex_layout
@@ -78,8 +78,8 @@ struct s_havok_capsule_vertex_layout
 };
 
 typedef char assert_heap_capsule_radius[(offsetof(c_havok_allocated_capsule, radius) == offsetof(c_part_c, radius)) ? 1 : -1];
-typedef char assert_heap_capsule_first[(offsetof(c_havok_allocated_capsule, first) == offsetof(c_part_c, field_10)) ? 1 : -1];
-typedef char assert_heap_capsule_second[(offsetof(c_havok_allocated_capsule, second) == offsetof(c_part_c, field_20)) ? 1 : -1];
+typedef char assert_heap_capsule_first[(offsetof(c_havok_allocated_capsule, first) == offsetof(c_part_c, endpoint_a)) ? 1 : -1];
+typedef char assert_heap_capsule_second[(offsetof(c_havok_allocated_capsule, second) == offsetof(c_part_c, endpoint_b)) ? 1 : -1];
 typedef char assert_heap_capsule_size[(sizeof(c_havok_allocated_capsule) == sizeof(c_part_c)) ? 1 : -1];
 
 static inline c_part_c *heap_capsule_segment(c_havok_allocated_capsule const *capsule)

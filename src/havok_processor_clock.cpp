@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): reading the processor time stamp
 // counter, and measuring how fast it counts: the clock's slots 1 and 2.
-#include "havok_services_2da2a0.h"
+#include "havok_processor_clock.h"
 
 // Returns the time stamp counter of the processor.
 // @retail 0x2da0d0

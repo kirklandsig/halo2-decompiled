@@ -29,8 +29,8 @@ struct s_havok_cast_query
 {
 	s_havok_cast_query_header head;
 	__m128 direction;
-	long field_20;
-	long field_24;
+	long minimum_approach;
+	long extra_tolerance;
 };
 
 // a collector that keeps the nearest result, starting from the largest float
@@ -68,8 +68,8 @@ void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query
 {
 	s_havok_cast_query flipped;
 	flipped.head = query->head;
-	flipped.field_20 = query->field_20;
-	flipped.field_24 = query->field_24;
+	flipped.minimum_approach = query->minimum_approach;
+	flipped.extra_tolerance = query->extra_tolerance;
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_cast_flip_collector first(query->direction, collector);
 	if (second_collector)

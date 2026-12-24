@@ -15,10 +15,10 @@ struct s_havok_refcount_header
 {
 	s_havok_refcount_header()
 	{
-		m_unknown04 = 1;
+		reference_count = 1;
 	}
 
-	long m_unknown04;
+	long reference_count;
 };
 
 /* Havok's memory interface (vtable 0x453760; its functions are pure) */
@@ -31,7 +31,7 @@ public:
 	{
 		for (long i = 0; i < 4; i++)
 		{
-			m_unknown08[i] = i == 3 ? NONE : 0;
+			scratch_stack_state[i] = i == 3 ? NONE : 0;
 		}
 	}
 
@@ -51,14 +51,14 @@ public:
 	/* drops one reference; the last one deletes the allocator (0x2d6fe0) */
 	void drop_reference()
 	{
-		if (--m_unknown04 == 0)
+		if (--reference_count == 0)
 			delete this;
 	}
 
 	/* sets the first two of m_unknown08 (library code, 0x2d6fc0) */
 	void havok_allocator_set_stack_buffer(void *buffer, long size);
 
-	long m_unknown08[4];
+	long scratch_stack_state[4];
 };
 
 /* one of the pool's lists, empty when built */
@@ -90,10 +90,10 @@ public:
 	/* the fraction of the pool's blocks in use (0x22cb90) */
 	real get_used_fraction(void);
 
-	long unknown18;
-	long unknown1c;
-	long unknown20;
-	long unknown24[17];
+	long current_page;
+	long current_page_end;
+	long current_page_cursor;
+	long free_lists[17];
 	/* the largest size each size class serves */
 	long class_sizes[17];
 	/* the size class of each size up to 0x200 */
@@ -101,15 +101,15 @@ public:
 	byte unknown2ad[3];
 	/* the size class of each multiple of 0x400 up to 0x2000 */
 	long large_classes[8];
-	long unknown2d0[4];
+	long pool_statistics[4];
 	long page_size;
-	long unknown2e4;
-	s_havok_pool_list unknown2e8[17];
+	long page_overhead;
+	s_havok_pool_list in_use_counts[17];
 	long unknown32c;
 	byte pages[0xf0340 - 0x330];
 	long page_count;
-	long unknownf0344[17];
-	long unknownf0388[17];
+	long total_block_counts[17];
+	long free_block_counts[17];
 	byte unknownf03cc[4];
 };
 

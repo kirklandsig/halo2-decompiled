@@ -81,11 +81,11 @@ bool c_ball_possession_engine::v5(long player_index, long type)
 	if (player_find_unit_item_of_type(player_index, 2) != NONE)
 	{
 		if (type == 2)
-			result = g_current_game_options->s232 == 0;
+			result = g_current_game_options->ball_carrier_damage == 0;
 		else if (type == 1)
 			result = g_current_game_options->flags22c_bits.bit1;
 		else if (type == 3)
-			result = g_current_game_options->flags22c_bits.bit2;
+			result = g_current_game_options->flags22c_bits.grants_combat_trait;
 	}
 	else
 		result = c_game_engine::v5(player_index, type);
@@ -178,7 +178,7 @@ struct s_oddball_position_view
 // @retail 0x2bcd50
 void c_ball_possession_engine::v2(long unused, long list_pointer)
 {
-	for (long i = 0; i < g_current_game_options->s230; i++)
+	for (long i = 0; i < g_current_game_options->mode_setting; i++)
 	{
 		long *entry = (long *)game_engine_find_team_entry((short)i);
 
@@ -206,7 +206,7 @@ void oddball_award_carrier_point(long player_index);
 struct s_oddball_team_entry
 {
 	long object_index;
-	short value04;
+	short team;
 	byte unknown06[0xc - 6];
 	long player_index;
 };
@@ -219,7 +219,7 @@ struct s_oddball_return_view
 	byte unknown08[0x14 - 8];
 	long parent_index;
 	byte unknown18[0x12c - 0x18];
-	byte flags12c;
+	byte item_flags;
 };
 
 /* updates a team's item each tick: how long it has been away from home, its
@@ -239,7 +239,7 @@ void __stdcall oddball_update_ball(long team)
 	if (entry && entry->object_index != NONE)
 	{
 		s_oddball_return_view *object = (s_oddball_return_view *)((s_oddball_object_header *)g_object_headers->data)[entry->object_index & 0xffff].object;
-		dword maximum = g_game_time_globals->field_2_3 * 40;
+		dword maximum = g_game_time_globals->ticks_per_second * 40;
 		point3f position;
 
 		item_get_carried_position(entry->object_index, &position);
@@ -260,7 +260,7 @@ void __stdcall oddball_update_ball(long team)
 		s_oddball_return_view *current = (s_oddball_return_view *)((s_oddball_object_header *)g_object_headers->data)[entry->object_index & 0xffff].object;
 		byte *definition = g_tag_instances[current->definition_index & 0xffff].bytes;
 
-		if (*(short *)(definition + 0x290) == 2 && !(object->flags12c & 1) &&
+		if (*(short *)(definition + 0x290) == 2 && !(object->item_flags & 1) &&
 			((dword)((s_oddball_state *)g_oddball_game_state)->ticks_away[team] >= maximum || item_is_below_kill_plane(entry->object_index)) &&
 			object->parent_index == NONE && (bool)((object->flags >> 8) & 1))
 		{
@@ -279,10 +279,10 @@ void __stdcall oddball_update_ball(long team)
 				(*timer)--;
 				if (*timer <= 0)
 				{
-					game_results_record_objective_holder(entry->player_index, 3, entry->value04);
+					game_results_record_objective_holder(entry->player_index, 3, entry->team);
 					oddball_award_carrier_point(entry->player_index);
 					char *timer_slot = &((s_oddball_state *)g_oddball_game_state)->point_timers[team];
-					*timer_slot = (char)g_game_time_globals->field_2_3;
+					*timer_slot = (char)g_game_time_globals->ticks_per_second;
 					((s_oddball_state *)g_oddball_game_state)->point_tallies[team]++;
 					game_results_add_player_counter(entry->player_index, game_engine_is_team_game(), 0x17, 1);
 					if (((s_oddball_state *)g_oddball_game_state)->point_tallies[team] % 5 == 0)
@@ -307,8 +307,8 @@ void __stdcall oddball_update_ball(long team)
 // @retail 0x2bce70
 void oddball_award_carrier_point(long player_index)
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->w6c == 1 &&
-		(g_current_game_options->mode == 4 || g_multiplayer_match_state->lc04 == 1))
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
+		(g_current_game_options->mode == 4 || g_multiplayer_match_state->requested_round_state == 1))
 	{
 		long old_score = game_engine_get_player_score(player_index);
 
@@ -318,7 +318,7 @@ void oddball_award_carrier_point(long player_index)
 
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 			{
-				by_team = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
+				by_team = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
 			}
 			game_results_add_player_counter(player_index, by_team, 0x17, 1);
 		}

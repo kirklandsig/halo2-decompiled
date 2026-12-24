@@ -37,7 +37,7 @@ struct s_hill_player_view
 struct s_hill_game_options_view
 {
 	byte unknown00[0x1128];
-	bool flag1128;
+	bool is_game_ending;
 };
 
 short g_hill_available_count;
@@ -60,7 +60,7 @@ static inline s_hill_player_view *player_get_2bd0(long player_index)
 // @retail 0x2bd0b0
 long hill_choose_next(long excluded)
 {
-	dword *seed = &g_random_seeds->unknown0;
+	dword *seed = &g_random_seeds->deterministic_seed;
 	long result = NONE;
 
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
@@ -128,7 +128,7 @@ bool c_hill_game_engine::v25()
 	s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
 
 	state->hill_index = 0;
-	state->time_to_move = g_current_game_options->s230 * g_game_time_globals->field_2_3;
+	state->time_to_move = g_current_game_options->mode_setting * g_game_time_globals->ticks_per_second;
 	((s_hill_polygon *)state)->hill_set(0);
 	return true;
 }
@@ -215,7 +215,7 @@ void c_hill_game_engine::v37(long player_index)
 	s_hill_player_view *player = player_get_2bd0(player_index);
 
 	if (player->object_index != NONE &&
-		!((s_hill_game_options_view *)g_current_game_options)->flag1128 &&
+		!((s_hill_game_options_view *)g_current_game_options)->is_game_ending &&
 		g_current_game_options->mode != 4 &&
 		hill_has_player_in_bounds(player_index, (s_hill_polygon *)g_hill_game_state))
 	{
@@ -338,7 +338,7 @@ void hill_update_scores();
 // @retail 0x2bd680
 void c_hill_game_engine::v40()
 {
-    if (!((s_hill_game_options_view *)g_current_game_options)->flag1128 && g_current_game_options->mode != 4)
+    if (!((s_hill_game_options_view *)g_current_game_options)->is_game_ending && g_current_game_options->mode != 4)
     {
         s_hill_player_iterator iterator;
         word occupants = 0;
@@ -358,13 +358,13 @@ void c_hill_game_engine::v40()
             game_engine_globals_mark_changed(0x40);
         }
         hill_update_scores();
-        if (g_current_game_options->s230)
+        if (g_current_game_options->mode_setting)
         {
             s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
             if (--state->time_to_move <= 0)
             {
                 /* Keep the timer store before the following state read. */
-                *(volatile long *)&state->time_to_move = g_current_game_options->s230 * g_game_time_globals->field_2_3;
+                *(volatile long *)&state->time_to_move = g_current_game_options->mode_setting * g_game_time_globals->ticks_per_second;
                 long next = hill_choose_next(*(volatile long *)&state->hill_index);
                 if (next == NONE)
                     goto changed;

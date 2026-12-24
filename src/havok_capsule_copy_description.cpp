@@ -21,15 +21,15 @@ public:
 struct s_havok_capsule_values : s_havok_rounded_shape_values
 {
 	char field_8[8];
-	__m128 field_10;
-	__m128 field_20;
+	__m128 endpoint_a;
+	__m128 endpoint_b;
 };
 
 class c_havok_capsule_source_view : public c_havok_rounded_shape_view
 {
 public:
-	__m128 field_10;
-	__m128 field_20;
+	__m128 endpoint_a;
+	__m128 endpoint_b;
 
 	void havok_capsule_get_description(s_havok_capsule_values *out) const;
 };
@@ -39,6 +39,6 @@ public:
 void c_havok_capsule_source_view::havok_capsule_get_description(s_havok_capsule_values *out) const
 {
 	havok_shape_export_common_fields(out);
-	out->field_10 = field_10;
-	out->field_20 = field_20;
+	out->endpoint_a = endpoint_a;
+	out->endpoint_b = endpoint_b;
 }

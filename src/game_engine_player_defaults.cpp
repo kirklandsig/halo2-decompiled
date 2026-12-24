@@ -13,13 +13,13 @@ real c_game_engine::v41(long)
 struct s_game_engine_string_block
 {
 	byte field_00[0x1c];
-	long field_1c;
+	long string_list_index;
 };
 
 struct s_game_engine_strings_view
 {
 	long field_00;
-	s_game_engine_string_block *field_04;
+	s_game_engine_string_block *multiplayer_globals;
 };
 
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
@@ -31,7 +31,7 @@ void c_game_engine::v50(long buffer)
 	if (view && view->index != NONE)
 	{
 		s_game_engine_strings_view *tag = (s_game_engine_strings_view *)g_tag_instances[view->index & 0xffff].data;
-		long value = tag->field_04->field_1c;
+		long value = tag->multiplayer_globals->string_list_index;
 		if (value != NONE)
 			localized_text_copy(value, 0x8000102, (word *)buffer);
 	}

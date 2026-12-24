@@ -3,7 +3,7 @@
 // (three zero corners) in place, and creating a triangle from its
 // description.
 #include <new>
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 #if GAME_BUILD // for the table's slots below
 #include "triangle_shape.h"
 #endif

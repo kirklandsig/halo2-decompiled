@@ -3,8 +3,8 @@
 // groups: a fixed member to the owner's own group, any other to a new group
 // when the owner makes one per member, else to the first group, made when
 // there is none.
-#include "growable_array_2d91d0.h"
-#include "owner_317280.h"
+#include "havok_growable_array.h"
+#include "havok_simulation_island.h"
 
 struct s_havok_indexed_island_body;
 
@@ -52,7 +52,7 @@ void c_havok_entity_inserter::havok_world_assign_entity_island(s_havok_world_ent
 	if (group_per_member)
 	{
 		c_havok_simulation_island *group = new c_havok_simulation_island((long)this);
-		group->field_24 = groups.size;
+		group->list_index = groups.size;
 		((c_havok_island_membership *)group)->havok_island_add_entity((s_havok_indexed_island_body *)member);
 		groups.append(group);
 		return;
@@ -60,7 +60,7 @@ void c_havok_entity_inserter::havok_world_assign_entity_island(s_havok_world_ent
 	if (groups.size == 0)
 	{
 		c_havok_simulation_island *group = new c_havok_simulation_island((long)this);
-		group->field_24 = groups.size;
+		group->list_index = groups.size;
 		groups.append(group);
 	}
 	((c_havok_island_membership *)groups.data[0])->havok_island_add_entity((s_havok_indexed_island_body *)member);

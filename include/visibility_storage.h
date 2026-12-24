@@ -35,7 +35,7 @@ struct s_bit_vector_pool
 	word pool_used;
 	word entry_count;
 	dword entries[0x200][4];
-	dword flags2a60;
+	dword query_flags;
 	short frustum_count;
 	byte unknown2a66[2];
 	point3f center;

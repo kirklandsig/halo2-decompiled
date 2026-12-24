@@ -13,7 +13,7 @@ void havok_component_contact_properties_get(
 	long *property_a,
 	long *property_b)
 {
-	s_havok_component_element0c const *element = &component->unknown7c.data[contact_index];
+	s_havok_component_element0c const *element = &component->constraints.data[contact_index];
 	hkEntity *entity_a = element->contact->entity_a;
 	hkEntity *entity_b = element->contact->entity_b;
 

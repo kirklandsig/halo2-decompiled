@@ -50,7 +50,7 @@ PRIVATE __forceinline real vector2f_normalize_get_length(point2f *arg_0)
 bool __stdcall actor_choose_dive_side(long arg_0, short *arg_1, real *arg_2, point2f *arg_3, bool *arg_4)
 {
     s_actor_view *local_0 = actor_get(arg_0);
-    byte *local_1 = g_tag_instances[ai_object_get(local_0->unknown018)->definition_index & 0xffff].bytes;
+    byte *local_1 = g_tag_instances[ai_object_get(local_0->unit_index)->definition_index & 0xffff].bytes;
     bool local_3 = false;
     bool local_4 = false;
     short local_5 = NONE;
@@ -58,21 +58,21 @@ bool __stdcall actor_choose_dive_side(long arg_0, short *arg_1, real *arg_2, poi
     point2f local_6;
     if (local_2 > 0.0f)
     {
-        local_6.x = -local_0->unknown37c.i;
-        local_6.y = -local_0->unknown37c.j;
+        local_6.x = -local_0->hazard_velocity.i;
+        local_6.y = -local_0->hazard_velocity.j;
         if (vector2f_normalize_get_length(&local_6) < 1.0f)
         {
-            local_6.x = local_0->unknown370.x - local_0->position.x;
-            local_6.y = local_0->unknown370.y - local_0->position.y;
+            local_6.x = local_0->hazard_position.x - local_0->position.x;
+            local_6.y = local_0->hazard_position.y - local_0->position.y;
             if (normalize2d(&local_6) == 0.0f)
             {
-                local_6 = *(point2f const *)&local_0->unknown290;
+                local_6 = *(point2f const *)&local_0->forward;
                 if (normalize2d(&local_6) == 0.0f)
                     local_6 = *(point2f const *)g_real_math_unit_i2d;
             }
         }
         vector3f local_7;
-        vector3d_from_points3d(&local_0->unknown370, (point3f const *)((byte *)local_0 + 0x388), &local_7);
+        vector3d_from_points3d(&local_0->hazard_position, (point3f const *)((byte *)local_0 + 0x388), &local_7);
         point3f local_8;
         point3f local_9;
         vector3f local_10;
@@ -89,11 +89,11 @@ bool __stdcall actor_choose_dive_side(long arg_0, short *arg_1, real *arg_2, poi
         bool local_13;
         s_path_trace_result local_14;
         bool local_15 = actor_can_evade_along_direction(arg_0, (point2f const *)&local_10, local_2, 0.0f, &local_12, &local_14);
-        real local_16 = (real)sqrt(point_segment_squared_distance(&local_8, &local_0->unknown370, &local_7));
-        bool local_17 = local_15 && local_16 > local_0->unknown36c;
+        real local_16 = (real)sqrt(point_segment_squared_distance(&local_8, &local_0->hazard_position, &local_7));
+        bool local_17 = local_15 && local_16 > local_0->hazard_radius;
         bool local_18 = actor_can_evade_along_direction(arg_0, (point2f const *)&local_11, local_2, 0.0f, &local_13, &local_14);
-        real local_19 = (real)sqrt(point_segment_squared_distance(&local_9, &local_0->unknown370, &local_7));
-        bool local_20 = local_18 && local_19 > local_0->unknown36c;
+        real local_19 = (real)sqrt(point_segment_squared_distance(&local_9, &local_0->hazard_position, &local_7));
+        bool local_20 = local_18 && local_19 > local_0->hazard_radius;
         if (local_15)
         {
             if (local_18)

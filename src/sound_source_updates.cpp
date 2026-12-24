@@ -20,7 +20,7 @@ struct s_sound_object_view
 	byte unknown00[0x10a];
 	word flag0 : 1;
 	word flag1 : 1;
-	word flag2 : 1;
+	word body_depleted : 1;
 	word unknown10a : 13;
 	byte unknown10c[0x1da - 0x10c];
 	short machine_index;
@@ -48,7 +48,7 @@ struct s_sound_class_flags
 	word flag8 : 1;
 	word flag9 : 1;
 	word flag10 : 1;
-	word flag11 : 1;
+	word stops_on_source_death : 1;
 	word unknown0a : 4;
 };
 
@@ -141,7 +141,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 	if (object && !object_or_parent_hidden(object_index))
 	{
 		s_sound_tag_class *sound = (s_sound_tag_class *)g_tag_instances[tag_index & 0xffff].bytes;
-		if (!TEST_FIELD_BIT(object->flag2) || !TEST_FIELD_BIT(((s_sound_class_flags *)sound_class_by_index(sound->class_index))->flag11))
+		if (!TEST_FIELD_BIT(object->body_depleted) || !TEST_FIELD_BIT(((s_sound_class_flags *)sound_class_by_index(sound->class_index))->stops_on_source_death))
 		{
 			s_location object_location;
 			object_get_root_location(object_index, &object_location);
@@ -277,7 +277,7 @@ struct s_sound_class_play_bits
 {
 	byte unknown00[8];
 	word flag0 : 1;
-	word flag1 : 1;
+	word shares_object_voice : 1;
 	word unknown08 : 14;
 };
 
@@ -302,7 +302,7 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 {
 	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 
-	if (object_try_get(object_index, 3) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->class_index))->flag1))
+	if (object_try_get(object_index, 3) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->class_index))->shares_object_voice))
 	{
 		short local_0 = sound->promotion_index;
 		s_sound_promotion *promotion = NULL;
@@ -341,7 +341,7 @@ void sound_animation_follow_time(long tag_index, long object_index, long set_ind
 {
 	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 
-	if (!(sound->flags & 2) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->class_index))->flag1))
+	if (!(sound->flags & 2) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->class_index))->shares_object_voice))
 	{
 		short local_0 = sound->promotion_index;
 		s_sound_promotion *promotion = NULL;
@@ -470,7 +470,7 @@ struct s_loop_location_datum
 	union
 	{
 		word flags;
-		struct { word flag0 : 1; word flag1 : 1; word field_4_2 : 3; word flag5 : 1; };
+		struct { word flag0 : 1; word stop_requested : 1; word field_4_2 : 3; word is_active_for_tag : 1; };
 	};
 	short marker;
 	real scale;
@@ -482,14 +482,14 @@ struct s_loop_location_datum
 struct s_loop_location_object
 {
 	byte field_0[0x12c];
-	byte field_12c;
+	byte distance_mode;
 	byte field_12d[3];
-	long field_130;
-	real field_134;
-	real field_138;
-	real field_13c;
-	real field_140;
-	real field_144;
+	long height;
+	real minimum_distance;
+	real maximum_distance;
+	real inner_cone_angle;
+	real outer_cone_angle;
+	real outer_cone_gain;
 };
 
 PRIVATE inline long loop_location_object_index(s_loop_location_datum const *sound)
@@ -515,8 +515,8 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	location->flags = 0;
 	long top = *(sound->type == 0 ? &sound->owner : &g_sound_source_default_gain);
 	long const &kept_top = top;
-	location->unknown08 = kept_top;
-	byte *unknown02 = &location->unknown02;
+	location->gain = kept_top;
+	byte *unknown02 = &location->distance_mode;
 	*unknown02 = 0;
 	switch (sound->type)
 	{
@@ -535,7 +535,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	}
 	case 2:
 		location->audible = 1;
-		if (!TEST_FIELD_BIT(sound->flag1))
+		if (!TEST_FIELD_BIT(sound->stop_requested))
 			impact_sound_location_get((s_impact *)((byte *)g_impacts->data + (sound->owner & 0xffff) * 0xa0),
 				(s_impact_sound_location *)&location->spatial, &location->scale);
 		else loop_location_clear(location);
@@ -545,7 +545,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 			location->audible = 1;
 			vector3f forward;
 			bool failed = true;
-			if (!TEST_FIELD_BIT(sound->flag1))
+			if (!TEST_FIELD_BIT(sound->stop_requested))
 				failed = !effect_get_looping_sound_position(sound->owner, &location->spatial.position, &forward, &location->scale);
 			if (!failed)
 			{
@@ -563,13 +563,13 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		if ((1 << sound_object_header(object_index)->type) & 0x400)
 		{
 			s_loop_location_object *object = (s_loop_location_object *)sound_object_header(sound->owner)->object;
-			location->unknown02 = object->field_12c;
-			*(long *)(location->unknown30) = object->field_130;
-			if (object->field_134 > 0.0f) { location->flags |= 4; *(real *)(location->unknown30 + 4) = object->field_134; }
-			if (object->field_138 > 0.0f) { location->flags |= 8; *(real *)(location->unknown30 + 8) = object->field_138; }
-			if (object->field_13c > 0.0f) { location->flags |= 0x10; *(short *)(location->unknown30 + 0xc) = sound_pack_source_angle(object->field_13c); }
-			if (object->field_140 > 0.0f) { location->flags |= 0x20; *(short *)(location->unknown30 + 0xe) = sound_pack_source_angle(object->field_140); }
-			if (object->field_144 < 0.0f) { location->flags |= 0x40; *(real *)(location->unknown30 + 0x10) = object->field_144; }
+			location->distance_mode = object->distance_mode;
+			*(long *)(location->spatial_overrides) = object->height;
+			if (object->minimum_distance > 0.0f) { location->flags |= 4; *(real *)(location->spatial_overrides + 4) = object->minimum_distance; }
+			if (object->maximum_distance > 0.0f) { location->flags |= 8; *(real *)(location->spatial_overrides + 8) = object->maximum_distance; }
+			if (object->inner_cone_angle > 0.0f) { location->flags |= 0x10; *(short *)(location->spatial_overrides + 0xc) = sound_pack_source_angle(object->inner_cone_angle); }
+			if (object->outer_cone_angle > 0.0f) { location->flags |= 0x20; *(short *)(location->spatial_overrides + 0xe) = sound_pack_source_angle(object->outer_cone_angle); }
+			if (object->outer_cone_gain < 0.0f) { location->flags |= 0x40; *(real *)(location->spatial_overrides + 0x10) = object->outer_cone_gain; }
 		}
 		object_find_named_value(loop_location_object_index(sound), sound->name, &location->scale);
 	}
@@ -597,5 +597,5 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		}
 	}
 	else location->audible = 0;
-	if (TEST_FIELD_BIT(sound->flag5)) location->flags |= 0x400;
+	if (TEST_FIELD_BIT(sound->is_active_for_tag)) location->flags |= 0x400;
 }

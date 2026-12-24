@@ -2,7 +2,7 @@
 // Havok (third-party physics library): recording a pair of entities with the
 // group of the entity on the other side, and noting that group once in the
 // recorder's list.
-#include "holder_30dc80.h"
+#include "pair_island_recorder.h"
 
 // @retail 0x30dad0
 void c_havok_pair_island_recorder::slot_1(void const *input)

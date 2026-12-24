@@ -42,10 +42,10 @@ struct s_particle_location_datum
 		long link_indices[3];
 	};
 	point3f position;
-	real unknown1c;
+	real distance_fade;
 	vector3f vector;
-	real unknown2c;
-	dword unknown30;
+	real bounds_radius;
+	dword last_visible_frame;
 };
 
 dword g_render_frame_number;
@@ -187,9 +187,9 @@ long particle_location_create()
 			particle_location->link_indices[link_index] = NONE;
 		particle_location->position = *g_real_math_origin3d;
 		*(point3f *)&particle_location->vector = *g_real_math_origin3d;
-		particle_location->unknown2c = 0.5f;
-		particle_location->unknown1c = 1.0f;
-		particle_location->unknown30 = g_render_frame_number;
+		particle_location->bounds_radius = 0.5f;
+		particle_location->distance_fade = 1.0f;
+		particle_location->last_visible_frame = g_render_frame_number;
 		particle_location->random = (byte)random_index(&g_random_seeds->seed, 0xff);
 	}
 

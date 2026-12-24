@@ -15,7 +15,7 @@ struct s_saved_game_file_task
 {
 	/* written by the job thread that runs the operation, while its caller waits */
 	volatile bool done;
-	volatile bool unknown1;
+	volatile bool is_cancellation_requested;
 	volatile bool succeeded;
 	byte unknown3;
 	long state;

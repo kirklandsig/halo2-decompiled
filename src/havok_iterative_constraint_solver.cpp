@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Iterative constraint solving, residual updates, and result writeback.
-#include "solver_dispatch_31c940.h"
+#include "havok_solver_dispatch.h"
 #include <math.h>
 
 // Keep the SSE reduction in a scalar result object before x87 arithmetic.

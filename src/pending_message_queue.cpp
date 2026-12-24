@@ -258,8 +258,8 @@ void pending_messages_start_transfers(void)
     if (message->task_index == NONE)
     {
      s_pending_message_header *header = message->header;
-     s_pending_transfer_definition *definition = (s_pending_transfer_definition *)header->unknown00;
-     long controller = header->unknown10;
+     s_pending_transfer_definition *definition = (s_pending_transfer_definition *)header->transfer_definition;
+     long controller = header->controller_index;
      XUID owner = *(const XUID *)&header->values;
      long kind = definition->kind;
      const wchar_t *filename = definition->filename;
@@ -270,7 +270,7 @@ void pending_messages_start_transfers(void)
      case 0:
       {
       s_pending_transfer_definition *current_definition =
-       (s_pending_transfer_definition *)message->header->unknown00;
+       (s_pending_transfer_definition *)message->header->transfer_definition;
       if (header->kind == 3)
        status = online_storage_upload_from_file(controller, kind, owner, filename, current_definition->directory, &task);
       else
@@ -280,7 +280,7 @@ void pending_messages_start_transfers(void)
      case 1:
       {
       s_pending_transfer_definition *current_definition =
-       (s_pending_transfer_definition *)message->header->unknown00;
+       (s_pending_transfer_definition *)message->header->transfer_definition;
       if (header->kind == 3)
        status = online_storage_download_to_file(kind, controller, owner, filename, current_definition->directory, &task);
       else

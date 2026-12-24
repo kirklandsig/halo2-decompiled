@@ -39,12 +39,12 @@ long g_actor_behavior_share_sightings_mask = 0x7fc;  // verified at 0x46fabc
 long g_actor_behavior_wait_mask = 0x17fc; // verified at 0x46fbbc
 long g_actor_behavior_prop_spacing_mask = 0x780;  // verified at 0x46fbe0
 long g_actor_behavior_smash_obstacle_mask = 0x7f8;  // verified at 0x470b48
-static c_slot_mask_initializer initialize_mask_47d930(g_actor_behavior_default.head.mask, g_actor_behavior_default_mask);      // retail 0x377990
-static c_slot_mask_initializer initialize_mask_47df60(g_actor_behavior_formation.base.head.mask, g_actor_behavior_formation_mask); // retail 0x377b10
-static c_slot_mask_initializer initialize_mask_47e648(g_actor_behavior_share_sightings.base.head.mask, g_actor_behavior_share_sightings_mask); // retail 0x377c40
-static c_slot_mask_initializer initialize_mask_47ebf8(g_actor_behavior_wait.head.mask, g_actor_behavior_wait_mask);      // retail 0x377d70
-static c_slot_mask_initializer initialize_mask_47efa8(g_actor_behavior_keep_distance.head.mask, g_actor_behavior_prop_spacing_mask);      // retail 0x377df0
-static c_slot_mask_initializer initialize_mask_47f7dc(g_actor_behavior_smash_obstacle.mask, g_actor_behavior_smash_obstacle_mask);           // retail 0x378560
+static c_slot_mask_initializer actor_default_initialize_mask(g_actor_behavior_default.head.mask, g_actor_behavior_default_mask);      // retail 0x377990
+static c_slot_mask_initializer actor_formation_initialize_mask(g_actor_behavior_formation.base.head.mask, g_actor_behavior_formation_mask); // retail 0x377b10
+static c_slot_mask_initializer actor_share_sightings_initialize_mask(g_actor_behavior_share_sightings.base.head.mask, g_actor_behavior_share_sightings_mask); // retail 0x377c40
+static c_slot_mask_initializer actor_wait_initialize_mask(g_actor_behavior_wait.head.mask, g_actor_behavior_wait_mask);      // retail 0x377d70
+static c_slot_mask_initializer actor_keep_distance_initialize_mask(g_actor_behavior_keep_distance.head.mask, g_actor_behavior_prop_spacing_mask);      // retail 0x377df0
+static c_slot_mask_initializer actor_smash_obstacle_initialize_mask(g_actor_behavior_smash_obstacle.mask, g_actor_behavior_smash_obstacle_mask);           // retail 0x378560
 
 /* The detail objects are drawn up to 8, 16 and 24 units by class (0x376810) and fade from 5 1/3, 10 2/3 and 16 units
    on: 1 / (far - near) (0x376850) and far / (far - near) (0x3768c0), as retail's code rounds them. */

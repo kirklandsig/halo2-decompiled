@@ -3,7 +3,7 @@
 // up to date with its shape: a new object for each newly accepted child, the
 // kept object told about each child still accepted, and the object of each
 // child no longer accepted let go and taken out.
-#include "keyed_list_2ec680.h"
+#include "havok_collection_agent.h"
 
 // a child object: let go through its sixth slot, brought up to date through
 // its eighth
@@ -36,7 +36,7 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 {
 	s_havok_list_child_body child;
 	s_havok_collection_child_buffer buffer;
-	child.field_8 = description->field_8;
+	child.placement = description->placement;
 	child.parent = description;
 	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)description->shape;
 	long count = shape->child_count();
@@ -52,11 +52,11 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 			{
 				havok_collection_agent_append_child(children);
 				children.last_slot().key = key;
-				long arg_3 = field_8;
+				long arg_3 = contact_manager;
 				s_havok_list_agent_dispatcher *table = context->dispatcher;
 				long first = ((c_havok_child_dispatch_shape *)child.key)->type();
 				long second = (*other)->type();
-				handler_2edd00 handler = table->handlers[first][second];
+				s_havok_list_agent_factory handler = table->handlers[first][second];
 				children.last_slot().child = handler(&child, other, context, arg_3);
 			}
 			else

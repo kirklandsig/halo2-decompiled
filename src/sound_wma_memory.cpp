@@ -4,7 +4,7 @@
 struct s_sound_wma_codec_view
 {
 	byte unknown0[0x14];
-	void *field14;
+	void *decoded_samples;
 };
 
 class c_wma_codec;
@@ -26,8 +26,8 @@ void __stdcall sound_wma_memory_initialize(long stage)
 // @retail 0x21ebe0
 void sound_wma_memory_dispose(void)
 {
-	if (((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->field14)
+	if (((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->decoded_samples)
 	{
-		((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->field14 = 0;
+		((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->decoded_samples = 0;
 	}
 }

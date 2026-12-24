@@ -2,8 +2,8 @@
 // Havok (third-party physics library): adding an object to the world by its
 // class: an entity, a phantom, an action, a constraint, or the last kind,
 // passed on with a yes.
-#include "world_3101c0.h"
-#include "eight_values_2d96c0.h"
+#include "havok_world.h"
+#include "havok_type_descriptor.h"
 
 // whether a class (one of the static class objects) is in an object's chain
 // of classes (src/havok_type_ancestry.cpp)
@@ -93,10 +93,10 @@ class c_havok_collision_group_filter;
 
 struct s_havok_world_option
 {
-	byte field_0;
+	byte is_enabled;
 
-	s_havok_world_option(byte value) : field_0(value) {}
-	s_havok_world_option(s_havok_world_option const &other) : field_0(other.field_0) {}
+	s_havok_world_option(byte value) : is_enabled(value) {}
+	s_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}
 };
 
 // @retail 0x3109b0

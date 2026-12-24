@@ -62,10 +62,10 @@ struct s_interface_globals_view
 
 // Returns the tag that the globals list for the given kind of interface asset.
 // @retail 0x13e615
-long interface_globals_tag_at(short arg_e332ed)
+long interface_globals_tag_at(short asset_kind)
 {
 	s_interface_globals_view *globals = (s_interface_globals_view *)g_globals_tag;
 	s_interface_tag_reference *references = globals->interface_tag_count ? globals->interface_tags : NULL;
 
-	return references[arg_e332ed].index;
+	return references[asset_kind].index;
 }

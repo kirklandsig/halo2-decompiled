@@ -9,11 +9,11 @@ struct s_hud_marker_icon_placement
 	point2f position;
 	real size;
 	bool hidden;
-	byte unknown15;
+	byte is_offscreen;
 	bool alternate;
 	bool fading;
 	real fade;
-	real unknown1c;
+	real camera_distance;
 	real scale;
 };
 
@@ -69,7 +69,7 @@ struct s_hud_marker_bitmap
 	byte unknown00[4];
 	short width, height;
 	byte unknown08[8];
-	short field_10, field_12;
+	short pivot_x, pivot_y;
 	byte unknown14[0x74 - 0x14];
 };
 

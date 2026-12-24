@@ -30,13 +30,13 @@ struct s_path_character_tag
 struct s_path_movement_properties
 {
 	byte unknown00[0x10];
-	short unknown10;
-	short unknown12;
-	short unknown14;
-	short unknown16;
+	short min_jump_priority;
+	short max_jump_priority;
+	short max_ignore_priority;
+	short max_smash_priority;
 	byte unknown18[2];
-	short unknown1a;
-	long unknown1c;
+	short jump_height_class;
+	long marker_flags;
 };
 
 /* a squad (g_squads) and its scenario definition (0x7c bytes, its masks at
@@ -83,7 +83,7 @@ inline s_path_squad_definition *path_squad_definition_get(short index)
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_path_character_tag *character = (s_path_character_tag *)g_tag_instances[actor->unknown054 & 0xffff].bytes;
+	s_path_character_tag *character = (s_path_character_tag *)g_tag_instances[actor->character_index & 0xffff].bytes;
 	s_path_mask_tag *style = NULL;
 	s_path_movement_properties *properties;
 	s_command_script *script;
@@ -109,14 +109,14 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 		settings->flags = 0xff;
 	}
 
-	if (actor->unknown858 != NONE && (script = command_script_get(actor->unknown858))->flag86 &&
-		(script_style = (s_path_mask_tag *)g_tag_instances[script->style88 & 0xffff].bytes)->mask_count > 0)
+	if (actor->first_command_script_index != NONE && (script = command_script_get(actor->first_command_script_index))->has_style_override &&
+		(script_style = (s_path_mask_tag *)g_tag_instances[script->style_index & 0xffff].bytes)->mask_count > 0)
 	{
 		settings->flags &= script_style->masks[0] << 1;
 	}
-	else if (actor->unknown030 != NONE)
+	else if (actor->squad_index != NONE)
 	{
-		s_path_squad_view *squad = &((s_path_squad_view *)g_squads->data)[actor->unknown030 & 0xffff];
+		s_path_squad_view *squad = &((s_path_squad_view *)g_squads->data)[actor->squad_index & 0xffff];
 		s_path_squad_definition *definition = path_squad_definition_get(*(short const volatile *)&squad->definition_index);
 
 		if (definition)
@@ -146,40 +146,40 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 done:
 	settings->flags |= 1;
 
-	properties = (s_path_movement_properties *)character_movement_settings_get(actor->unknown054);
-	settings->unknown0c = false;
-	settings->unknown08 = 0;
-	settings->unknown04 = 0;
-	settings->unknown0e = 0;
-	settings->unknown10 = 0;
-	settings->unknown12 = 0;
-	settings->unknown14 = 0;
-	if (actor->unknown266)
+	properties = (s_path_movement_properties *)character_movement_settings_get(actor->character_index);
+	settings->ignores_jump_mask = false;
+	settings->jump_type_mask = 0;
+	settings->marker_flags = 0;
+	settings->max_ignore_priority = 0;
+	settings->max_smash_priority = 0;
+	settings->min_jump_priority = 0;
+	settings->max_jump_priority = 0;
+	if (actor->is_driver)
 	{
-		s_tag_element *element = actor_get_character_vehicle_entry(actor_index, object_get(actor->unknown26c)->tag_index);
+		s_tag_element *element = actor_get_character_vehicle_entry(actor_index, object_get(actor->vehicle_index)->tag_index);
 
 		if (element)
 		{
-			settings->unknown0e = element->unknownb0;
+			settings->max_ignore_priority = element->obstacle_ignore_priority;
 		}
-		settings->unknown08 = 1;
+		settings->jump_type_mask = 1;
 	}
 	else if (properties)
 	{
-		if (properties->unknown1a > 0)
+		if (properties->jump_height_class > 0)
 		{
-			settings->unknown08 = (1 << (properties->unknown1a > 6 ? 6 : properties->unknown1a)) - 1;
-			if (properties->unknown1a >= 7)
+			settings->jump_type_mask = (1 << (properties->jump_height_class > 6 ? 6 : properties->jump_height_class)) - 1;
+			if (properties->jump_height_class >= 7)
 			{
-				settings->unknown0c = true;
+				settings->ignores_jump_mask = true;
 			}
 		}
-		settings->unknown04 = properties->unknown1c;
-		settings->unknown0e = properties->unknown14;
-		settings->unknown10 = properties->unknown16;
-		settings->unknown12 = properties->unknown10;
-		settings->unknown14 = properties->unknown12;
+		settings->marker_flags = properties->marker_flags;
+		settings->max_ignore_priority = properties->max_ignore_priority;
+		settings->max_smash_priority = properties->max_smash_priority;
+		settings->min_jump_priority = properties->min_jump_priority;
+		settings->max_jump_priority = properties->max_jump_priority;
 	}
-	settings->unknown18 = actor->unknown300;
+	settings->transition_object_index = actor->transition_object_index;
 	return true;
 }

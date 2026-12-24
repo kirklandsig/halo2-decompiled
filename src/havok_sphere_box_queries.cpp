@@ -4,8 +4,8 @@
 // the face nearest the centre when the centre is inside; and the pair
 // reported when the centre is closer to the box than the sum of their radii.
 // Each is bracketed by two marks in the timing stream.
-#include "timer_mark_2ebc80.h"
-#include "sphere_box_2f1ea0.h"
+#include "havok_timer_marks.h"
+#include "sphere_box_contact.h"
 
 // a point placed by a transform
 struct s_havok_sphere_box_world_point
@@ -48,15 +48,15 @@ public:
 // tolerance or the centre is inside the box
 __forceinline void havok_sphere_box_report_contact(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtSphereBox");
+	havok_timer_try_append("TtSphereBox");
 	s_havok_sphere_box_hit contact;
 	contact.a = (s_havok_sphere_box_body const *)a;
 	contact.b = (s_havok_sphere_box_body const *)b;
-	if (sphere_box_contact_2f1ea0(a, b, input, contact.where))
+	if (havok_sphere_box_compute_contact(a, b, input, contact.where))
 	{
 		((c_havok_sphere_box_collector *)collector)->add_contact(&contact);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 class c_havok_sphere_box_closest_view
@@ -83,7 +83,7 @@ void __cdecl havok_sphere_box_closest_points(void const *a, void const *b, void 
 // @retail 0x2f23c0
 void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector)
 {
-	timer_add_2ebc80("TtSphereBox");
+	havok_timer_try_append("TtSphereBox");
 	s_havok_sphere_radius_view const *sphere = (s_havok_sphere_radius_view const *)a->shape;
 	s_havok_rounded_box_geometry const *box = (s_havok_rounded_box_geometry const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
@@ -104,5 +104,5 @@ void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_h
 	{
 		collector->add_pair(a, b);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

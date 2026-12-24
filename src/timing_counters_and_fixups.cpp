@@ -133,13 +133,13 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 		{
 			s_fixup_element *element = fixup_entry_target(entry, base8);
 			short quotient = (short)((entry->value - element->base) / element->divisor);
-			element->relative = (long)address - element->unknown4;
+			element->relative = (long)address - element->first_vertex_offset;
 			element->quotient = quotient;
 			s_fixup_trailer *trailer = &element->inline_trailer;
 			element->trailer = trailer;
 			trailer->count = 1;
-			trailer->packed = (dword)address - element->unknown4;
-			trailer->unknown8 = 0;
+			trailer->packed = (dword)address - element->first_vertex_offset;
+			trailer->resource_lock = 0;
 			trailer->packed &= 0xFFFFFFF;
 			break;
 		}

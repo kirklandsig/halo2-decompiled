@@ -1,9 +1,9 @@
 #ifndef HAVOK_MULTISPHERE_QUERY_H
 #define HAVOK_MULTISPHERE_QUERY_H
 #include "havok_bsp_surface_keys.h"
-#include "child_query_2f9950.h"
-#include "pair_agent_2ed170.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_wrapped_shape_queries.h"
+#include "havok_transform_agent.h"
+#include "havok_sized_reference.h"
 #include "physics_allocator.h"
 
 // Same external constructor and prefix used by havok_component_closest_point.cpp.

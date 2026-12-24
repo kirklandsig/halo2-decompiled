@@ -72,7 +72,7 @@ animation driven (4 and 5) and grabbing (6). The mode starts a small state:
 `+0x3ec` is a block whose type depends on the mode. It is `s_biped_ragdoll_state`
 (`src/biped_lunge_and_ragdoll.cpp`) in mode 3 and `s_tracked_point`
 (`src/character_animation_tracking.cpp`) in modes 4 and 5. So `s_biped`'s `unknown3f8` and
-`unknown3f9` are `s_biped_ragdoll_state`'s `field_0c` and `field_0d` in mode 3, and
+`is_lunge_active` are `s_biped_ragdoll_state`'s `field_0c` and `field_0d` in mode 3, and
 `+0x3f8` is `s_tracked_point`'s `offset` in modes 4 and 5.
 
 The mode setters here, like the other callers in the source, change the mode
@@ -111,7 +111,7 @@ than 0.
 - `0xe5670` returns the mode, zero-extended. Its one caller, `0xd1850`,
   compares it with 2 ([surface colour queries](surface_colour_queries.md)).
 - `0xe5980` gives the mode a biped returns to: 3 when `flags_10a` (`+0x10a`)
-  has bit 2, else 2 when its definition's `+0x264` has bit 4 (`s_dc_tag::flag4`
+  has bit 2, else 2 when its definition's `+0x264` has bit 4 (`s_dc_tag::is_flying`
   in `src/biped_object_callbacks.cpp`, which the matched `0xdc4c0` also tests), else 1.
 - `0xe5930` sets that mode. For 1 it calls `0x1e54d0` itself; for 2 it jumps to
   `0xe5750` (`0xe5948`), and for 3 it calls `0xe5790`. It is the only caller of
@@ -128,10 +128,10 @@ than 0.
   sets byte `+0x415` (its `unknown29`) to 1.
 - `0xe5240` returns false unless the mode is 1, and otherwise jumps to
   `biped_is_airborne` (`0xe5269`), returning its result.
-- `0xe57e0` sets bit 0 of `flags_348` and sets `unknown399` to
-  `g_game_time_globals->field_2_3` × 0.18, rounded by `fistp` (0.18 is `0x45df20`). Then
+- `0xe57e0` sets bit 0 of `state_flags` and sets `airborne_ticks` to
+  `g_game_time_globals->ticks_per_second` × 0.18, rounded by `fistp` (0.18 is `0x45df20`). Then
   it calls `object_set_physics_at_rest(biped, false)`. `biped_is_airborne` requires the same
-  bit and `unknown399` at least that product, and `0xdd360` counts `unknown399`
+  bit and `airborne_ticks` at least that product, and `0xdd360` counts `airborne_ticks`
   up each tick while the bit is set. So this meets both conditions at once,
   without the 0.18-second wait (inferred).
 
@@ -217,9 +217,9 @@ has no animation state (`+0x12a` NONE).
    (`src/animation_state.cpp`), and a scale below 0.5 also makes the biped slow
    (`0x45dbbc`).
 3. It writes scale × 127 (`0x45ddcc`), truncated and pinned to [0, 127], to
-   `unknown39f` (`+0x39f`) for every event that gets this far. `biped_play_pivot_effect`
+   `footstep_scale` (`+0x39f`) for every event that gets this far. `biped_play_pivot_effect`
    reads it back.
-4. The kind is 0 when slow, else 6 when `flags_348` has bit 4, else 1.
+4. The kind is 0 when slow, else 6 when `state_flags` has bit 4, else 1.
 5. A jump table (`0xe5214`) on the event's type (`+0x8`) calls `biped_play_footstep_effect`
    with marker 0 for type 2 and marker 1 for type 3, each with the kind, and
    with marker 2 and kind 3 for type 9 or kind 7 for type 10. The marker goes
@@ -240,7 +240,7 @@ it. The stack argument is 1 for entering and boarding and 0 for leaving.
    `parent_node` (`+0x18`) in the vehicle's Havok component (`+0xb4`).
 4. The velocity change is `*g_real_math_down3d` (0, 0, −1) × (definition `+0x274` of the
    biped / the body's mass, at least 1) × `g_game_time_globals->rate` ×
-   `g_physics_globals->unknown0` (gravity, as `src/bipeds.cpp:3087` uses it) × the
+   `g_physics_globals->gravity` (gravity, as `src/bipeds.cpp:3087` uses it) × the
    factor. `havok_component_rigid_body_point_impulse_apply` applies it at the
    biped's position: multiplied by the mass, or, when the component's `flag1`
    is set, as a plain change of linear velocity.

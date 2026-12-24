@@ -463,7 +463,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 {
 	bool teams = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		teams = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
+		teams = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
 	long previous_count = teams ? previous->team_count : previous->player_count;
 	for (long i = 0; i < previous_count; i++)
 	{
@@ -516,7 +516,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 		{
 			if (current_rank == 1)
 			{
-				long mode = g_current_game_options->mode_180;
+				long mode = g_current_game_options->engine_index;
 				if (mode != 3 && mode != 4 && mode != 8)
 					event_code = 29 + (teams != false);
 			}
@@ -542,8 +542,8 @@ void game_engine_refresh_round_leaders()
 {
 	s_score_display display;
 	s_mp_globals *globals = g_multiplayer_match_state;
-	if (g_game_engine_table[globals->engine_index] && globals->w6c == 1 &&
-		(g_current_game_options->mode == 4 || globals->lc04 == 1) && (*(dword *)globals & 0x20))
+	if (g_game_engine_table[globals->engine_index] && globals->round_state == 1 &&
+		(g_current_game_options->mode == 4 || globals->requested_round_state == 1) && (*(dword *)globals & 0x20))
 	{
 		game_engine_build_standings(&display, 0, false);
 		game_engine_send_lead_events((s_score_display *)((byte *)g_multiplayer_match_state + 0x74), &display);

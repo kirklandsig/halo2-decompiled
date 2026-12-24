@@ -25,21 +25,21 @@ struct s_network_configuration_levels
 
 struct s_network_configuration_entry_d20
 {
-	real real0;
-	long value4;
-	real real8;
+	real fixed_priority;
+	long send_timeout;
+	real maximum_distance;
 	real realc;
-	real real10;
+	real maximum_priority;
 };
 
 /* The handler passes the 32 bits at +8 as an integer argument. */
 struct s_simulation_event_configuration
 {
-	real unknown00;
+	real fixed_priority;
 	long unknown04;
-	long unknown08;
-	real unknown0c;
-	real unknown10;
+	long maximum_distance;
+	real minimum_priority;
+	real maximum_priority;
 };
 
 typedef char assert_network_event_record_size[(sizeof(s_network_configuration_entry_d20) == 0x14 &&
@@ -47,25 +47,25 @@ typedef char assert_network_event_record_size[(sizeof(s_network_configuration_en
 
 struct s_network_configuration_entry_f28
 {
-	real real0;
-	real real4;
-	real real8;
+	real fixed_creation_priority;
+	real creation_maximum_distance;
+	real minimum_creation_priority;
 	real realc;
 	byte unknown10[0x4];
-	real real14;
-	real real18;
-	real real1c;
-	long value20;
-	long value24;
-	real real28;
-	real real2c;
-	long value30;
-	real real34;
-	real real38;
-	real real3c;
-	real real40;
-	real real44;
-	real real48;
+	real update_maximum_distance;
+	real low_relevance_threshold;
+	real high_relevance_threshold;
+	long minimum_update_time;
+	long maximum_update_time;
+	real minimum_early_priority;
+	real maximum_early_priority;
+	long stale_update_time;
+	real minimum_due_priority;
+	real maximum_due_priority;
+	real stale_update_priority;
+	real observer_unit_priority;
+	real death_update_priority;
+	real driven_vehicle_bonus;
 };
 
 /* Entity readers use the weight, the maximum distance and the update block at +0x10. */
@@ -83,315 +83,315 @@ typedef char assert_creation_weight_size[(sizeof(s_network_configuration_entry_f
 struct s_network_configuration
 {
 	byte unknown0[0x10];
-	real real10;
-	long value14;
-	long value18;
-	long value1c;
-	long value20;
-	real real24;
-	long value28;
-	long value2c;
-	long value30;
-	real real34;
-	real real38;
-	real real3c;
-	long value40[17];
-	long value84[17];
-	long valuec8;
-	long valuecc;
-	long valued0;
-	long valued4;
-	long valued8;
-	long valuedc;
-	long valuee0;
-	long valuee4;
+	real sample_trim_fraction;
+	long minimum_sample_count;
+	long bandwidth_reserve;
+	long minimum_bandwidth_estimate;
+	long minimum_measurement_time;
+	real maximum_over_threshold_fraction;
+	long probe_grace_count;
+	long probe_growth_margin;
+	long estimate_growth_step;
+	real host_bandwidth_weight;
+	real host_latency_scale;
+	real host_latency_exponent;
+	long player_bandwidth_thresholds[17];
+	long host_bandwidth_caps[17];
+	long minimum_host_player_count;
+	long minimum_host_upload;
+	long minimum_host_download;
+	long host_bandwidth_margin;
+	long search_upload_threshold;
+	long search_download_threshold;
+	long minimum_relay_upload;
+	long minimum_relay_download;
 	s_network_configuration_levels levels[2];
-	long value178;
-	long value17c;
-	long value180;
-	long value184;
-	long value188;
-	long value18c;
-	long value190;
-	long value194;
-	long value198;
-	long value19c;
-	long value1a0;
-	long value1a4;
-	long value1a8;
-	bool flag1ac;
+	long party_transfer_time;
+	long party_departure_time;
+	long join_reservation_time;
+	long join_target_retry_time;
+	long join_cancel_retry_time;
+	long join_probe_bandwidth;
+	long match_transfer_time;
+	long extra_gather_time;
+	long base_search_time;
+	long extra_search_time;
+	long pending_request_count;
+	long admission_wait_time;
+	long match_departure_time;
+	bool is_strict_nat_restricted;
 	byte unknown1ad[0x3];
-	long value1b0;
+	long strict_nat_search_count;
 	byte unknown1b4[0x4];
-	long value1b8;
+	long maximum_search_result_count;
 	long value1bc;
-	long value1c0[10];
-	long value1e8;
-	long value1ec;
-	long value1f0;
-	long value1f4;
-	long value1f8;
-	long value1fc[9][9];
-	long value340;
-	long value344;
-	double value348;
-	long value350;
-	long value354;
-	long value358;
-	long value35c;
-	long value360;
-	long value364;
-	long value368;
-	long value36c;
-	long value370;
-	long value374;
-	short value378[255];
-	short value576[255];
-	long value774[128];
-	char value974[128];
-	char value9f4[128];
-	long valuea74[64];
-	long valueb74[64];
-	long valuec74;
-	long valuec78;
-	long valuec7c;
-	long valuec80;
-	long valuec84;
-	long valuec88;
-	long valuec8c;
-	long valuec90;
-	long valuec94;
-	long valuec98;
-	long valuec9c;
-	long valueca0;
-	long valueca4;
-	real realca8;
+	long latency_scores[10];
+	long initial_search_score;
+	long final_search_score;
+	long rewarded_level_gap;
+	long equal_level_bonus;
+	long level_bonus_baseline;
+	long language_scores[9][9];
+	long exact_fit_bonus;
+	long maximum_scored_session_time;
+	double session_age_weight;
+	long host_upgrade_bonus;
+	long partial_results_wait_time;
+	long search_probe_bandwidth;
+	long search_probe_expiry_time;
+	long missing_player_wait_time;
+	long maximum_wait_bonus;
+	long request_wait_weight;
+	long party_team_bonus;
+	long rating_gap_penalty;
+	long round_registration_time;
+	short win_points[255];
+	short loss_points[255];
+	long level_thresholds[128];
+	char loss_percentages[128];
+	char win_percentages[128];
+	long loss_adjustments[64];
+	long win_adjustments[64];
+	long statistics_reread_time;
+	long maximum_rating_change;
+	long minimum_rating_change;
+	long member_properties_update_time;
+	long player_add_retry_time;
+	long player_remove_retry_time;
+	long player_properties_update_time;
+	long listing_creation_retry_time;
+	long match_listing_update_time;
+	long probe_reply_update_time;
+	long match_reply_bandwidth;
+	long party_reply_bandwidth;
+	long gameplay_reply_bandwidth;
+	real first_zoom_facing_cosine;
 	real realcac;
-	real realcb0;
-	real realcb4;
-	real realcb8;
+	real first_zoom_relevance;
+	real second_zoom_relevance;
+	real control_relevance_distance;
 	real realcbc;
-	real realcc0;
-	long valuecc4;
-	long valuecc8;
+	real slow_update_relevance;
+	long minimum_control_update_time;
+	long maximum_control_update_time;
 	real realccc;
-	real realcd0;
-	real realcd4;
-	real realcd8;
-	long valuecdc;
+	real full_relevance_cosine;
+	real minimum_facing_cosine;
+	real nearby_relevance_radius;
+	long quality_level_count;
 	union
 	{
 		struct
 		{
-			long valuece0;
-			long valuece4;
-			long valuece8;
-			long valuecec;
-			long valuecf0;
-			long valuecf4;
-			long valuecf8;
-			long valuecfc;
+			long best_delay_time;
+			long worst_delay_time;
+			long best_packet_rate;
+			long worst_packet_rate;
+			long best_receive_rate;
+			long worst_receive_rate;
+			long best_loss_percent;
+			long worst_loss_percent;
 		};
 		long quality_ranges[4][2];
 	};
-	long valued00;
-	real reald04;
-	long valued08;
-	long valued0c;
-	long valued10;
-	long valued14;
-	long valued18;
-	long valued1c;
+	long results_update_time;
+	real control_expiry_time;
+	long maximum_join_buffer_count;
+	long simulation_join_time;
+	long state_send_attempt_count;
+	long state_send_retry_time;
+	long maximum_failed_join_count;
+	long client_recovery_time;
 	union
 	{
-		s_network_configuration_entry_d20 entries_d20[26];
+		s_network_configuration_entry_d20 simulation_event_settings[26];
 		s_simulation_event_configuration event_definitions[26];
 	};
 	union
 	{
-		s_network_configuration_entry_f28 entries_f28[17];
+		s_network_configuration_entry_f28 simulation_entity_settings[17];
 		s_creation_weight creation_weights[17];
 	};
-	long value1434;
-	real real1438;
-	long value143c;
-	real real1440;
-	real real1444;
-	real real1448;
-	real real144c;
-	real real1450;
-	long value1454;
-	long value1458;
-	long value145c;
-	long value1460;
-	long value1464;
-	long value1468;
-	long value146c;
-	long value1470;
-	long value1474;
-	long value1478;
-	long value147c;
-	long value1480;
-	long value1484;
-	long value1488;
-	long value148c;
-	long value1490;
-	long value1494;
-	long value1498;
-	long value149c;
-	long value14a0;
-	long value14a4;
+	long irrelevant_event_expiry_time;
+	real motion_only_priority;
+	long control_staleness_time;
+	real stale_control_priority;
+	real due_control_base;
+	real due_control_scale;
+	real early_control_base;
+	real early_control_scale;
+	long join_request_retry_time;
+	long join_channel_wait_time;
+	long join_state_wait_time;
+	long join_abort_retry_time;
+	long join_abort_wait_time;
+	long member_properties_grace_time;
+	long leave_request_wait_time;
+	long leave_request_retry_time;
+	long host_proposal_wait_time;
+	long successor_search_time;
+	long host_commit_wait_time;
+	long host_transition_time;
+	long former_host_notification_time;
+	long host_election_time;
+	long election_peer_wait_time;
+	long election_stability_time;
+	long election_resend_time;
+	long clock_sync_refresh_time;
+	long clock_sync_retry_time;
+	long address_attempt_count;
+	long address_lookup_time;
 	byte unknown14a8[0x1c];
-	long value14c4;
-	long value14c8;
-	long value14cc;
-	long value14d0;
+	long connect_attempt_count;
+	long initial_connect_time;
+	long first_connect_retry_time;
+	long second_connect_retry_time;
 	byte unknown14d4[0x14];
-	long value14e8;
-	long value14ec;
-	long value14f0;
-	long value14f4;
-	long value14f8;
+	long reconnect_attempt_count;
+	long initial_reconnect_time;
+	long first_reconnect_retry_time;
+	long second_reconnect_retry_time;
+	long third_reconnect_retry_time;
 	byte unknown14fc[0x10];
-	long value150c;
-	long value1510;
-	long value1514;
-	long value1518;
-	long value151c;
-	long value1520;
-	long value1524;
-	long value1528;
-	long value152c;
-	real real1530;
-	real real1534;
-	real real1538;
-	long value153c;
-	real real1540;
-	real real1544;
-	real real1548;
-	real real154c;
-	real real1550;
-	real real1554;
-	real real1558;
+	long closed_channel_retry_time;
+	long host_send_idle_time;
+	long recent_send_time;
+	long reliable_send_recency_time;
+	long acknowledgement_wait_time;
+	long sustained_send_time;
+	long receive_silence_time;
+	long blocked_channel_wait_time;
+	long unused_channel_wait_time;
+	real reliable_window_threshold;
+	real minimum_pacing_time;
+	real maximum_pacing_time;
+	long packet_rate_count;
+	real full_frame_rate_scale;
+	real two_thirds_rate_scale;
+	real half_frame_rate_scale;
+	real third_frame_rate_scale;
+	real quarter_frame_rate_scale;
+	real fifth_frame_rate_scale;
+	real tenth_frame_rate_scale;
 	byte unknown155c[0x24];
-	long value1580;
-	real real1584;
-	real real1588;
-	real real158c;
-	real real1590;
+	long minimum_burst_bytes;
+	real active_callback_voice_share;
+	real inactive_callback_voice_share;
+	real standalone_voice_share;
+	real voice_packet_rate;
 	long value1594;
-	long value1598;
-	long value159c;
-	long value15a0;
-	real real15a4;
-	long value15a8;
-	long value15ac;
-	real real15b0;
-	long value15b4;
-	long value15b8;
-	real real15bc;
-	long value15c0;
-	long value15c4;
-	long value15c8;
-	long value15cc;
-	long value15d0;
-	long value15d4;
-	long value15d8;
-	long value15dc;
-	long value15e0;
-	bool flag15e4;
+	long traffic_window_time;
+	long outcome_sample_count;
+	long maximum_sample_span_time;
+	real late_message_fraction;
+	long standard_payload_bytes;
+	long callback_payload_bytes;
+	real target_frame_fraction;
+	long minimum_observer_bandwidth;
+	long budget_update_time;
+	real congested_channel_fraction;
+	long congested_check_count;
+	long congestion_reduction_step;
+	long budget_reduction_wait_time;
+	long uncongested_check_count;
+	long maximum_check_count;
+	long initial_budget_reserve;
+	long minimum_shared_budget;
+	long budget_growth_margin;
+	long budget_growth_step;
+	bool reads_rates_at_limit;
 	byte unknown15e5[0x3];
-	long value15e8;
-	long value15ec;
-	long value15f0;
-	long value15f4;
-	long value15f8;
-	long value15fc;
-	long value1600;
-	long value1604;
+	long probe_round_time;
+	long minimum_channel_budget;
+	long maximum_probe_budget;
+	long startup_window_time;
+	long initial_channel_budget;
+	long unmeasured_budget_cap;
+	long measured_budget_cap;
+	long startup_channel_floor;
 	long value1608;
-	long value160c;
-	long value1610;
-	long value1614;
-	real real1618;
-	long value161c;
-	real real1620;
-	long value1624;
-	long value1628;
-	long value162c;
-	real real1630;
-	long value1634;
-	real real1638;
-	long value163c;
-	long value1640;
-	long value1644;
-	long value1648;
-	real real164c;
-	long value1650;
-	long value1654;
-	long value1658;
-	long value165c;
-	long value1660;
-	real real1664;
-	real real1668;
-	long value166c;
-	real real1670;
-	long value1674;
-	long value1678;
-	long value167c;
-	long value1680;
-	long value1684;
-	long value1688;
-	long value168c;
-	long value1690;
+	long initial_delay_floor_time;
+	long delay_smoothing_shift;
+	long loss_window_count;
+	real backoff_loss_fraction;
+	long backoff_delay_multiplier;
+	real backoff_budget_scale;
+	long loss_penalty_increment;
+	long loss_penalty_threshold;
+	long maximum_probe_increment;
+	real probe_growth_fraction;
+	long maximum_channel_reduction;
+	real channel_reduction_fraction;
+	long bandwidth_cycle_time;
+	long probe_readiness_time;
+	long rate_measurement_time;
+	long qualifying_receive_rate;
+	real qualifying_channel_fraction;
+	long measurement_hold_time;
+	long bandwidth_smoothing_shift;
+	long busiest_channel_margin;
+	long shared_reduction_wait_time;
+	long maximum_probe_count;
+	real probe_channel_fraction;
+	real maximum_probe_priority;
+	long probe_priority_gain;
+	real probe_budget_penalty;
+	long default_probe_tolerance_time;
+	long callback_probe_tolerance_time;
+	long callback_reduction_tolerance_time;
+	long reduction_failure_count;
+	long baseline_failure_count;
+	long baseline_delay_step_time;
+	long constrained_cycle_count;
+	long probe_reset_wait_time;
 	union
 	{
 		struct
 		{
-			long value1694;
-			long value1698;
-			long value169c;
-			long value16a0;
+			long connection_retry_time;
+			long connection_retry_count;
+			long handshake_wait_time;
+			long establishment_wait_time;
 		};
 		s_connection_config connection;
 	};
 	long value16a4;
-	long value16a8;
-	long value16ac;
-	long value16b0;
-	long value16b4;
-	long value16b8;
-	long value16bc;
-	long value16c0;
-	long value16c4;
-	long value16c8;
-	long value16cc;
-	long value16d0;
-	long value16d4;
-	long value16d8;
-	long value16dc;
-	long value16e0;
-	long value16e4;
-	real real16e8;
-	long value16ec;
+	long sequence_clock_rate;
+	long stale_ack_tolerance;
+	long loss_sequence_gap;
+	long extra_message_retention_time;
+	long rtt_average_shift;
+	long rtt_deviation_shift;
+	long rtt_deviation_multiplier;
+	long minimum_timeout_margin_time;
+	long minimum_retransmission_time;
+	long initial_minimum_reply_time;
+	long initial_average_reply_time;
+	long initial_reply_deviation_time;
+	long initial_retransmission_time;
+	long backoff_increase_time;
+	long maximum_backoff_time;
+	long backoff_decrease_time;
+	real late_message_rtt_multiplier;
+	long late_message_padding_time;
 	long value16f0;
-	real real16f4;
-	real real16f8;
-	bool flag16fc;
+	real radio_silence_time;
+	real maximum_radio_talk_time;
+	bool can_restrict_voice_routing;
 	byte unknown16fd[0x3];
 	long value1700;
 	long value1704;
 	bool flag1708;
 	byte unknown1709[0x3];
-	dword value170c;
-	dword value1710;
-	real real1714;
-	long value1718;
-	real real171c;
-	long value1720;
-	long value1724;
-	long value1728;
-	long value172c;
+	dword betrayal_decay_time;
+	dword boot_count_decay_time;
+	real betrayal_score_threshold;
+	long maximum_prior_boot_count;
+	real betrayal_assist_weight;
+	long distributed_heap_size;
+	long single_connection_heap_size;
+	long team_cache_expiry_time;
+	long clan_member_refresh_time;
 };
 
 typedef char assert_network_configuration_size[(sizeof(s_network_configuration) == 0x1730) ? 1 : -1];
@@ -422,7 +422,7 @@ struct s_online_file
 		};
 		struct
 		{
-			word field_4;
+			word request_flags;
 			word field_6;
 		};
 	};
@@ -443,31 +443,31 @@ extern s_network_configuration g_network_tuning_configuration;
 extern s_online_file g_network_configuration_online_file;
 
 /* The event senders read the timeout at +4 in each 0x14-byte entry. */
-#define g_simulation_event_damage_aftermath_timeout (g_network_configuration.entries_d20[0].value4)
-#define g_simulation_event_section_damage_timeout (g_network_configuration.entries_d20[1].value4)
-#define g_simulation_event_surface_damage_timeout (g_network_configuration.entries_d20[2].value4)
-#define g_simulation_event_projectile_attached_timeout (g_network_configuration.entries_d20[3].value4)
-#define g_simulation_event_projectile_effect_timeout (g_network_configuration.entries_d20[4].value4)
-#define g_simulation_event_projectile_impact_timeout (g_network_configuration.entries_d20[5].value4)
-#define g_simulation_event_projectile_object_impact_timeout (g_network_configuration.entries_d20[6].value4)
-#define g_simulation_event_game_engine_timeout (g_network_configuration.entries_d20[7].value4)
-#define g_simulation_event_vehicle_board_timeout (g_network_configuration.entries_d20[8].value4)
-#define g_simulation_event_pickup_timeout (g_network_configuration.entries_d20[9].value4)
-#define g_simulation_event_weapon_effect_timeout (g_network_configuration.entries_d20[10].value4)
-#define g_simulation_event_vehicle_exit_timeout (g_network_configuration.entries_d20[11].value4)
-#define g_simulation_event_weapon_fire_timeout (g_network_configuration.entries_d20[12].value4)
-#define g_simulation_event_weapon_reload_timeout (g_network_configuration.entries_d20[13].value4)
-#define g_simulation_event_grenade_start_timeout (g_network_configuration.entries_d20[14].value4)
-#define g_simulation_event_melee_start_timeout (g_network_configuration.entries_d20[15].value4)
-#define g_simulation_event_weapon_pickup_timeout (g_network_configuration.entries_d20[16].value4)
-#define g_simulation_event_weapon_put_away_timeout (g_network_configuration.entries_d20[17].value4)
-#define g_simulation_event_weapon_drop_timeout (g_network_configuration.entries_d20[18].value4)
-#define g_simulation_event_vehicle_flip_timeout (g_network_configuration.entries_d20[19].value4)
-#define g_simulation_event_vehicle_trick_timeout (g_network_configuration.entries_d20[20].value4)
-#define g_simulation_event_device_touch_timeout (g_network_configuration.entries_d20[21].value4)
-#define g_simulation_event_grenade_release_timeout (g_network_configuration.entries_d20[22].value4)
-#define g_simulation_event_vehicle_entry_timeout (g_network_configuration.entries_d20[24].value4)
-#define g_simulation_event_player_boot_timeout (g_network_configuration.entries_d20[25].value4)
+#define g_simulation_event_damage_aftermath_timeout (g_network_configuration.simulation_event_settings[0].send_timeout)
+#define g_simulation_event_section_damage_timeout (g_network_configuration.simulation_event_settings[1].send_timeout)
+#define g_simulation_event_surface_damage_timeout (g_network_configuration.simulation_event_settings[2].send_timeout)
+#define g_simulation_event_projectile_attached_timeout (g_network_configuration.simulation_event_settings[3].send_timeout)
+#define g_simulation_event_projectile_effect_timeout (g_network_configuration.simulation_event_settings[4].send_timeout)
+#define g_simulation_event_projectile_impact_timeout (g_network_configuration.simulation_event_settings[5].send_timeout)
+#define g_simulation_event_projectile_object_impact_timeout (g_network_configuration.simulation_event_settings[6].send_timeout)
+#define g_simulation_event_game_engine_timeout (g_network_configuration.simulation_event_settings[7].send_timeout)
+#define g_simulation_event_vehicle_board_timeout (g_network_configuration.simulation_event_settings[8].send_timeout)
+#define g_simulation_event_pickup_timeout (g_network_configuration.simulation_event_settings[9].send_timeout)
+#define g_simulation_event_weapon_effect_timeout (g_network_configuration.simulation_event_settings[10].send_timeout)
+#define g_simulation_event_vehicle_exit_timeout (g_network_configuration.simulation_event_settings[11].send_timeout)
+#define g_simulation_event_weapon_fire_timeout (g_network_configuration.simulation_event_settings[12].send_timeout)
+#define g_simulation_event_weapon_reload_timeout (g_network_configuration.simulation_event_settings[13].send_timeout)
+#define g_simulation_event_grenade_start_timeout (g_network_configuration.simulation_event_settings[14].send_timeout)
+#define g_simulation_event_melee_start_timeout (g_network_configuration.simulation_event_settings[15].send_timeout)
+#define g_simulation_event_weapon_pickup_timeout (g_network_configuration.simulation_event_settings[16].send_timeout)
+#define g_simulation_event_weapon_put_away_timeout (g_network_configuration.simulation_event_settings[17].send_timeout)
+#define g_simulation_event_weapon_drop_timeout (g_network_configuration.simulation_event_settings[18].send_timeout)
+#define g_simulation_event_vehicle_flip_timeout (g_network_configuration.simulation_event_settings[19].send_timeout)
+#define g_simulation_event_vehicle_trick_timeout (g_network_configuration.simulation_event_settings[20].send_timeout)
+#define g_simulation_event_device_touch_timeout (g_network_configuration.simulation_event_settings[21].send_timeout)
+#define g_simulation_event_grenade_release_timeout (g_network_configuration.simulation_event_settings[22].send_timeout)
+#define g_simulation_event_vehicle_entry_timeout (g_network_configuration.simulation_event_settings[24].send_timeout)
+#define g_simulation_event_player_boot_timeout (g_network_configuration.simulation_event_settings[25].send_timeout)
 
 void network_configuration_initialize();
 void network_configuration_set_defaults();

@@ -2,8 +2,8 @@
 // Havok (third-party physics library): builds a radius-only object, from a
 // radius alone.
 #include "physics_part_tables.h"
-#include "child_shape_2dbfc0.h"
-#include "sphere_2deda0.h"
+#include "havok_swept_shape.h"
+#include "havok_sphere_cast.h"
 #include "base_definitions.h"
 
 struct s_havok_sphere_vertex_layout

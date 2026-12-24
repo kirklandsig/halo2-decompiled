@@ -4,7 +4,7 @@
 // carried into the convex shape's frame and cast against it; each result is
 // reported as a contact: the result point and normal in world space, and the
 // distance back along the ray.
-#include "timer_mark_2ebc80.h"
+#include "havok_timer_marks.h"
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -54,7 +54,7 @@ struct s_havok_multiray_agent_cast_input
 	__m128 from;
 	__m128 to;
 	long field_20;
-	long field_24;
+	long filter;
 };
 
 struct s_havok_multiray_agent_cast_output
@@ -125,7 +125,7 @@ public:
 // @retail 0x2f89b0
 void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector)
 {
-	timer_add_2ebc80("TtmultiRay-cvx");
+	havok_timer_try_append("TtmultiRay-cvx");
 	s_havok_multiray_agent_shape const *rays = (s_havok_multiray_agent_shape const *)a->shape;
 	c_havok_multiray_agent_convex const *convex = (c_havok_multiray_agent_convex const *)b->shape;
 	c_query_transform b_in_a;
@@ -136,7 +136,7 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_
 	touch.first = a;
 	touch.second = b;
 	s_havok_multiray_agent_cast_input ray;
-	ray.field_24 = 0;
+	ray.filter = 0;
 	for (int i = count; i > 0; i--)
 	{
 		ray.from = b_in_a.apply(each->start);
@@ -156,5 +156,5 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_
 		}
 		each++;
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

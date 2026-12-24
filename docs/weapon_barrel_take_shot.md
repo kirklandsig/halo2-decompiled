@@ -65,10 +65,10 @@ Fields this function uses that `src/weapons.cpp` leaves unnamed:
 | firing effect `+0x8`, `+0x10`, `+0x18` and `+0x20`, `+0x28`, `+0x30` | for a shot, a misfire and a refused shot: the tag played on the weapon, and the damage given to the holder |
 
 The flags that matter are barrel definition flag1 (start at a random firing
-effect), flag2 (fire with fewer rounds than a shot needs), flag4 (leave value14
+effect), flag2 (fire with fewer rounds than a shot needs), flag4 (leave shot_pulse
 alone) and flag12 (play the effect at a marker), and weapon definition flag11
-(heat at 1.0 stops the weapon), flag19 (a vehicle's `0xd1210` can stop it) and
-flag26 (no heat from shots).
+(heat at 1.0 stops the weapon), blocks_fire_while_boosting (a vehicle's `0xd1210` can stop it) and
+heats_on_hit (no heat from shots).
 
 Two names read differently from how the fields behave here. Barrel definition
 `+0x2a` is rounds_minimum and `+0x2c` rounds_per_shot, but a shot uses `+0x2a`
@@ -100,7 +100,7 @@ misfire, the shot itself, then three steps that run on every call.
    short, unless the barrel definition has flag2; the definition has flag11 and
    heat is at least 1.0, unless `0x106030` exempts the weapon (a juggernaut's,
    through `game_engine_player_has_infinite_ammunition`); fewer than barrel definition `+0x2c` rounds are
-   loaded; the definition has flag19, the holder is a vehicle and `0xd1210`
+   loaded; the definition has blocks_fire_while_boosting, the holder is a vehicle and `0xd1210`
    gives it a positive value; or barrel `+0x4` bit 2 is set.
 4. A taken magazine shot uses its rounds only when item_flag3 is set, which
    `item_update_held_by_player` sets for a weapon held by a unit with a player
@@ -143,7 +143,7 @@ destruction below) steps the first seed of `g_random_seeds`.
 Only a taken shot gets here; a misfire still does everything except step 6.
 
 1. Counters: barrel `+0x24` loses the extra shots and `+0x2c` holds them for
-   `0x104150`, which multiplies its projectile count by them plus one. value06
+   `0x104150`, which multiplies its projectile count by them plus one. burst_shot_count
    (`+0x6`; s_object_link.time, which `0x102100` compares with barrel
    definition `+0x1c` and `+0x1e`) rises by the extra shots plus one, the
    marker turn `+0x2e` by one, and weapon `+0x248` becomes the game time.
@@ -152,7 +152,7 @@ Only a taken shot gets here; a misfire still does everything except step 6.
    `+0x1fa` or `+0x1fb` to 0.3 s of ticks; otherwise `0x105c20` gives the
    weapon its own animation. Later `0x1058b0` puts the weapon in state 1 or 2,
    when its state allows and its animation is found.
-3. value14 becomes 1.0 when barrel definition value_9c is positive and flag4 is
+3. shot_pulse becomes 1.0 when barrel definition value_9c is positive and flag4 is
    clear, and barrel `+0x18` becomes 1.0 when `+0xa0` is positive; the update
    lowers both.
 4. The holder: when the game options state (`g_current_game_options +0x8`) is 2, `0x1628f0`
@@ -162,7 +162,7 @@ Only a taken shot gets here; a misfire still does everything except step 6.
    0).
 5. Heat: weapon `+0x180` rises by barrel definition `+0xa4`, to at most 1.0,
    and to at most definition `+0x154` when item_flag3 is clear. Unless the
-   definition has flag26, `0x101db0` adds barrel definition value_a8 to heat,
+   definition has heats_on_hit, `0x101db0` adds barrel definition heat_per_shot to heat,
    for a weapon with item_flag3 whose heat is below 1.0 and that
    `game_engine_player_has_infinite_ammunition` does not exempt; at 1.0 it plays overheated_effect and
    switches the weapon to overheated_definition_index when that is set.

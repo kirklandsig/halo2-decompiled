@@ -1,11 +1,11 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): its default error handler, which
 // counts silenced source locations and switches report ids off.
-#include "error_handler_2d8030.h"
+#include "havok_default_error_handler.h"
 
 // Shows a report of level two, unless its id or its place in the source is silenced.
 // @retail 0x2d8030
-void c_havok_default_error_handler::report_2d8030(char const *title, long id, char const *message, char const *file, long line)
+void c_havok_default_error_handler::havok_error_handler_report_level2(char const *title, long id, char const *message, char const *file, long line)
 {
 	if (!is_silenced(file, line, id).value)
 	{
@@ -38,7 +38,7 @@ void c_havok_default_error_handler::havok_error_handler_report_error(char const 
 
 // Shows a report of level three, unless its id or its place in the source is silenced.
 // @retail 0x2d8330
-void c_havok_default_error_handler::report_2d8330(char const *title, long id, char const *message, char const *file, long line)
+void c_havok_default_error_handler::havok_error_handler_report_level3(char const *title, long id, char const *message, char const *file, long line)
 {
 	if (!is_silenced(file, line, id).value)
 	{

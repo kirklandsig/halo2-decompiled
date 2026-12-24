@@ -110,7 +110,7 @@ long network_stream_allocate(long owner)
 				unreliable_stream_reset(stream);
 				stream->owner = owner;
 				stream->active = true;
-				stream->unknown0c = &g_network_runtime_objects.collection;
+				stream->codec_table = &g_network_runtime_objects.collection;
 				result = i;
 				break;
 			}
@@ -534,8 +534,8 @@ void link_connection_update_reliable_stream(s_link_connection *connection)
 					bool late = false;
 					if (resent)
 					{
-						long scaled = real_to_long((real)stream->m_round_trip_minimum * g_network_configuration.real16e8);
-						long padded = stream->m_round_trip_minimum + g_network_configuration.value16ec;
+						long scaled = real_to_long((real)stream->m_round_trip_minimum * g_network_configuration.late_message_rtt_multiplier);
+						long padded = stream->m_round_trip_minimum + g_network_configuration.late_message_padding_time;
 						if (scaled > padded)
 							padded = scaled;
 						if (time >= padded)
@@ -802,15 +802,15 @@ void reliable_stream_set_message_size(c_network_reliable_stream *stream, long se
 static __forceinline void packet_stream_begin_writing(s_bitstream *stream)
 {
 	stream->mode = 1;
-	stream->unknown08 = 8;
+	stream->byte_alignment = 8;
 	memset(stream->data, 0, stream->size_in_bytes);
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
 	if (stream->mode == 1)
 	{
-		stream->unknown2c = 0;
-		stream->unknown30 = 0;
+		stream->discarded_bit_count = 0;
+		stream->rollback_count = 0;
 	}
 	else if (stream->mode == 3 || stream->mode == 4)
 	{
@@ -915,7 +915,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			packet_stream_write_bit(stream, false);
 		}
 		long size = (stream->bit_position + 7) / 8;
-		long alignment = stream->unknown08;
+		long alignment = stream->byte_alignment;
 		stream->size_in_bytes = size;
 		if (size % alignment)
 			stream->size_in_bytes = size + alignment - size % alignment;
@@ -1008,7 +1008,7 @@ void __stdcall link_connection_update(s_link_connection *connection)
    s_bitstream stream;
    stream.data = payload;
    stream.size_in_bytes = capacity;
-   stream.unknown08 = 1;
+   stream.byte_alignment = 1;
    stream.mode = 0;
    stream.bit_position = 0;
    stream.checkpoint_count = 0;

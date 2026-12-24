@@ -2,8 +2,8 @@
 #include "havok_components.h"
 #include "globals.h"
 #include "havok_reference.h"
-#include "constraint_helpers_314090.h"
-#include "joint_descriptions_312920.h"
+#include "havok_joint_types.h"
+#include "havok_joint_descriptions.h"
 #include <math.h>
 // @flags /O2 /arch:SSE /Gr
 
@@ -94,15 +94,15 @@ struct s_component_joint_angles
 struct s_component_joint_kind3
 {
 	byte unknown00[0x78];
-	real unknown78;
+	real rest_length;
 };
 
 struct s_component_joint_kind5
 {
 	byte unknown00[0x78];
-	real unknown78;
-	real unknown7c;
-	real unknown80;
+	real minimum_travel;
+	real maximum_travel;
+	real friction;
 };
 
 struct s_component_joint_physics
@@ -191,10 +191,10 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 {
 	s_component_joint_override_group *group = &owner->physics->overrides[joint->override_index];
 	hkTransform frame_a, frame_b;
-	hkRigidBody *local_560343, *rigid_body_b;
+	hkRigidBody *first_joint_body, *rigid_body_b;
 	real strength = 0.0f;
 	havok_constraint_resolve_body_frames(&frame_a, component, (s_component_frame_owner *)owner,
-		(s_component_frame_map const *)bodies, &frame_b, &local_560343, &rigid_body_b, &joint->frames);
+		(s_component_frame_map const *)bodies, &frame_b, &first_joint_body, &rigid_body_b, &joint->frames);
 	for (long i = 0; i < group->count; i++)
 	{
 		s_component_joint_override *entry = &group->entries[i];
@@ -210,7 +210,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 	case 0:
 		{
 			c_component_joint_snapshot_0 info;
-			((s_havok_hinge_frames *)&info)->havok_hinge_frames_initialize(local_560343, rigid_body_b,
+			((s_havok_hinge_frames *)&info)->havok_hinge_frames_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad);
 			constraint = (s_havok_contact_entities *)new c_havok_hinge(&info);
@@ -220,7 +220,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 		{
 			s_component_joint_hinge *hinge = &owner->physics->hinges[index];
 			c_component_joint_snapshot_1 info;
-			((s_havok_limited_hinge_frames *)&info)->havok_limited_hinge_frames_initialize(local_560343, rigid_body_b,
+			((s_havok_limited_hinge_frames *)&info)->havok_limited_hinge_frames_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
@@ -238,7 +238,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 		{
 			s_component_joint_angles *angles = &owner->physics->angles[index];
 			c_component_joint_snapshot_2 info;
-			((s_havok_ragdoll_frames *)&info)->havok_ragdoll_frames_initialize(local_560343, rigid_body_b,
+			((s_havok_ragdoll_frames *)&info)->havok_ragdoll_frames_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
@@ -255,16 +255,16 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 		{
 			s_component_joint_kind3 *joint3 = &owner->physics->kind3[index];
 			c_component_joint_snapshot_3 info;
-			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(local_560343, rigid_body_b,
+			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad);
-			info.length = joint3->unknown78;
+			info.length = joint3->rest_length;
 			constraint = (s_havok_contact_entities *)new c_component_joint_3(&info);
 		}
 		break;
 	case 4:
 		{
 			c_component_joint_snapshot_4 info;
-			info.body_a = local_560343;
+			info.body_a = first_joint_body;
 			info.body_b = rigid_body_b;
 			info.pivot_a = frame_a.m_translation.m_quad;
 			info.pivot_b = frame_b.m_translation.m_quad;
@@ -275,13 +275,13 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 		{
 			s_component_joint_kind5 *joint5 = &owner->physics->kind5[index];
 			c_component_joint_snapshot_5 info;
-			((s_havok_prismatic_frames *)&info)->havok_prismatic_frames_initialize(local_560343, rigid_body_b,
+			((s_havok_prismatic_frames *)&info)->havok_prismatic_frames_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
-			info.maximum = joint5->unknown7c;
-			info.minimum = joint5->unknown78;
-			info.friction = joint5->unknown80;
+			info.maximum = joint5->maximum_travel;
+			info.minimum = joint5->minimum_travel;
+			info.friction = joint5->friction;
 			constraint = (s_havok_contact_entities *)new c_component_joint_5(&info);
 		}
 		break;
@@ -322,19 +322,19 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 			}
 		}
 	}
-	component->unknown04 &= ~0x400;
-	for (long i = 0; i < component->unknown7c.size; i++)
+	component->flags &= ~0x400;
+	for (long i = 0; i < component->constraints.size; i++)
 	{
-		hkEntity *entity = component->unknown7c.data[i].contact->entity_b;
+		hkEntity *entity = component->constraints.data[i].contact->entity_b;
 		if (entity == (hkEntity *)havok_world_get_fixed_body(g_physics_simulation_world))
 		{
-			if (component->unknown18 != NONE &&
-				(hkEntity *)component->rigid_bodies.data[component->unknown18].rigid_body == component->unknown7c.data[i].contact->entity_a)
+			if (component->main_rigid_body_index != NONE &&
+				(hkEntity *)component->rigid_bodies.data[component->main_rigid_body_index].rigid_body == component->constraints.data[i].contact->entity_a)
 			{
-				component->unknown18 = NONE;
-				component->unknown19 = NONE;
+				component->main_rigid_body_index = NONE;
+				component->main_body_node_index = NONE;
 			}
-			component->unknown04 |= 0x400;
+			component->flags |= 0x400;
 			return;
 		}
 	}

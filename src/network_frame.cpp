@@ -47,7 +47,7 @@ void __stdcall network_link_on_transport_shutdown(long unused)
 			network_link_close(g_network_packet_transport);
 		}
 		if (g_network_channel_monitor)
-			g_network_channel_monitor->flag4e00 = false;
+			g_network_channel_monitor->bandwidth_control_enabled = false;
 	}
 }
 
@@ -81,8 +81,8 @@ void network_send_frame_updates(void)
   {
    c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
    long state = world->state;
-   if (state && g_current_game_options && g_current_game_options->flag1120 && (state == 4 || state == 5) && state != 3 && state != 5)
-    entry_table_flush_updates((c_entry_table *)&world->distribution->field_2098);
+   if (state && g_current_game_options && g_current_game_options->is_running && (state == 4 || state == 5) && state != 3 && state != 5)
+    entry_table_flush_updates((c_entry_table *)&world->distribution->replicated_entries);
   }
   network_link_update_connections(g_network_packet_transport);
   network_message_gateway_send_pending_messages(g_network_out_of_band_sender);

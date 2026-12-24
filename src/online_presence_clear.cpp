@@ -24,8 +24,8 @@ void online_presence_clear(XONLINE_USER *users)
 				source.state = 1;
 				source.minutes_a = 0;
 				source.minutes_b = 0x7fff;
-				source.unknown04 = 0;
-				source.unknown08 = 0;
+				source.lobby_privacy = 0;
+				source.multiplayer_mode = 0;
 				online_presence_build(&presence, &source);
 				if (online_logon_connected())
 					XOnlineNotificationSetState(i, 0, session_id, sizeof(presence), (BYTE *)&presence);

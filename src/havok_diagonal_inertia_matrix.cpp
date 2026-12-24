@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "motion_31ad80.h"
+#include "havok_diagonal_motion.h"
 // Havok (third-party physics library): returns a constant; builds a diagonal
 // matrix of reciprocals.
 #include <xmmintrin.h>

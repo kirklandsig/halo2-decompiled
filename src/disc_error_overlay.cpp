@@ -12,7 +12,7 @@
 struct s_cache_file
 {
 	HANDLE handle;
-	byte unknown04[0x800];
+	byte header[0x800];
 };
 
 #include <stddef.h>
@@ -1258,7 +1258,7 @@ void cache_files_open_slots(void)
         }
         if (!valid)
         {
-            memset(file->unknown04, 0, sizeof(file->unknown04));
+            memset(file->header, 0, sizeof(file->header));
             switch (index)
             {
             case 0: valid_types[1] = false; break;

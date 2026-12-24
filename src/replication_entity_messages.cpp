@@ -34,7 +34,7 @@ bool replication_entity_write_creation(c_replication_entity_channel *self, s_bit
 	stream_push_position(stream);
 	bitstream_write_number(stream, 1, 3);
 	simulation_write_entity_identifier(handle, stream);
-	dword local_1 = self->entries[index].unknown04;
+	dword local_1 = self->entries[index].dirty_fields;
 	if (self->table->owner->v0(handle, local_1, a3, stream, reserved_bits, &released) &&
 		(stream->size_in_bytes << 3) - stream->bit_position >= reserved_bits)
 	{
@@ -81,7 +81,7 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 	while (handle != NONE)
 	{
 		handles[count] = handle;
-		handle = peers->peers[handle & 0x3ff].unknown04;
+		handle = peers->peers[handle & 0x3ff].next_entity_index;
 		count++;
 	}
 	long released[4];
@@ -96,7 +96,7 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 		simulation_write_entity_identifier(handle, stream);
 		if (result)
 		{
-			dword value = self->entries[handle & 0x3ff].unknown04;
+			dword value = self->entries[handle & 0x3ff].dirty_fields;
 			s_handle_peers *table = self->table;
 			if (table->owner->v0(handle, value, a3, stream, reserved_bits, &released[i]))
 			{
@@ -133,7 +133,7 @@ bool replication_entity_write_chain_deletion(c_replication_entity_channel *self,
 	while (handle != NONE)
 	{
 		handles[count] = handle;
-		handle = peers->peers[handle & 0x3ff].unknown04;
+		handle = peers->peers[handle & 0x3ff].next_entity_index;
 		count++;
 	}
 	stream->checkpoints[stream->checkpoint_count] = stream->bit_position;
@@ -166,7 +166,7 @@ bool replication_entity_write_update(c_replication_entity_channel *self, long in
 	stream->checkpoint_count++;
 	bitstream_write_number(stream, 5, 3);
 	simulation_write_entity_identifier(handle, stream);
-	dword local_1 = *(volatile dword *)&self->entries[index].unknown04;
+	dword local_1 = *(volatile dword *)&self->entries[index].dirty_fields;
 	if (self->table->owner->v5(handle, local_1, a3, stream, reserved_bits, &released) &&
 		(stream->size_in_bytes << 3) - stream->bit_position >= reserved_bits)
 	{
@@ -221,10 +221,10 @@ void c_replication_entity_channel::v3(long a1, long a2, long a3, long a4, long a
 			*link = node;
 		}
 		else
-			unknown0a = 1;
+			has_allocation_error = 1;
 	}
 
-	if (!unknown0a)
+	if (!has_allocation_error)
 	{
 		switch (a2)
 		{
@@ -301,7 +301,7 @@ void c_replication_entity_channel::v6(s_replication_entity_request *a1)
 			long local_18 = local_0->info.b[0];
 			s_handle_peers *local_14 = table;
 			local_14->peers[local_2].flags = 1;
-			local_14->peers[local_2].unknown01 = (byte)((dword)local_1 >> 28);
+			local_14->peers[local_2].sequence = (byte)((dword)local_1 >> 28);
 			local_14->peers[local_2].mask = 0;
 			local_14->owner->v2(local_1, local_18, local_17, local_19, &local_0->data);
 		}

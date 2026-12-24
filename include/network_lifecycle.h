@@ -71,9 +71,9 @@ class c_session_message_dispatcher;
 struct s_network_message_gateway
 {
 	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
-	byte unknown04[4];
+	byte is_initialized[4];
 	c_packet_link *link;
-	c_network_message_type_table *field_c_7;
+	c_network_message_type_table *codec_table;
 	c_session_message_dispatcher *handler;
 	bool outgoing_packet_pending;
 	byte outgoing_packet_storage[0x603];
@@ -83,7 +83,7 @@ struct s_network_message_gateway
 
 static __forceinline void network_gateway_initialize_bitstream(s_bitstream *arg_0, byte *arg_1)
 {
-	arg_0->unknown08 = 1;
+	arg_0->byte_alignment = 1;
 	arg_0->size_in_bytes = 0x600;
 	arg_0->mode = 0;
 	arg_0->bit_position = 0;
@@ -99,13 +99,13 @@ public:
 	{
 		network_gateway_initialize_bitstream(&outgoing_packet, outgoing_packet_storage);
 		link = 0;
-		field_c_7 = 0;
+		codec_table = 0;
 		handler = 0;
-		unknown04[0] = false;
+		is_initialized[0] = false;
 	}
 	~c_lifecycle_gateway()
 	{
-		if (unknown04[0])
+		if (is_initialized[0])
 		{
 			if (link)
 			{
@@ -113,8 +113,8 @@ public:
 				link = 0;
 			}
 			handler = 0;
-			field_c_7 = 0;
-			unknown04[0] = false;
+			codec_table = 0;
+			is_initialized[0] = false;
 		}
 	}
 };
@@ -144,12 +144,12 @@ class c_lifecycle_session : public c_network_game_session
 public:
 	c_lifecycle_session()
 	{
-		value14 = 0;
-		unknown04 = 0;
-		value18 = NONE;
+		session_kind = 0;
+		out_of_band_sender = 0;
+		network_type = NONE;
 		state = NONE;
-		memset(&unknown1c, 0, 8);
-		flag24 = false;
+		memset(&session_id_low, 0, 8);
+		has_session_key = false;
 	}
 	~c_lifecycle_session() {}
 };

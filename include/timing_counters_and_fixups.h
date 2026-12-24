@@ -37,7 +37,7 @@ struct s_fixup_trailer
 {
 	long count;
 	dword packed;
-	long unknown8;
+	long resource_lock;
 };
 
 struct s_fixup_element
@@ -45,7 +45,7 @@ struct s_fixup_element
 	byte unknown0;
 	byte divisor;
 	short quotient;
-	long unknown4;
+	long first_vertex_offset;
 	long base;
 	long relative;
 	s_fixup_trailer *trailer;

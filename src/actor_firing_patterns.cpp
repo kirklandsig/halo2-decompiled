@@ -22,9 +22,9 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *arg_0)
 {
     bool local_0 = false;
     s_combat_prop_view *local_1;
-    local_0 = arg_0->unknown722 == 0 && arg_0->prop_index != NONE &&
+    local_0 = arg_0->target_type == 0 && arg_0->prop_index != NONE &&
         (local_1 = (s_combat_prop_view *)prop_view_get_by_index(arg_0->prop_index)) != 0 && local_1->state >= 4 &&
-        (real)arg_0->unknown350 * g_game_time_globals->rate >= 2.5f;
+        (real)arg_0->low_threat_ticks * g_game_time_globals->rate >= 2.5f;
     return local_0;
 }
 
@@ -39,16 +39,16 @@ bool actor_can_attempt_special_fire(long actor_index, short type)
 	switch (type)
 	{
 	case 1:
-		result = actor->unknown722 == 1 && actor->prop_index != NONE &&
+		result = actor->target_type == 1 && actor->prop_index != NONE &&
 			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_index)) != 0 && view->state >= 6;
 		break;
 	case 2:
 		result = actor_can_use_delayed_special(actor);
 		break;
 	case 3:
-		result = actor->unknown722 == 1 && actor->prop_index != NONE &&
+		result = actor->target_type == 1 && actor->prop_index != NONE &&
 			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_index)) != 0 && view->state >= 6 &&
-			actor->unknown268;
+			actor->is_gunner;
 		break;
 	}
 	return result;
@@ -60,28 +60,28 @@ bool actor_is_firing_at_target(long actor_index)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
 
-	if (actor->unknown722 > 0)
-		result = actor->unknown6fe == 2;
+	if (actor->target_type > 0)
+		result = actor->firing_state == 2;
 	return result;
 }
 
 /* the weapon object the actor holds (actor_unit_management.cpp) */
 long actor_find_active_weapon(long actor_index);
 
-struct s_type_67e06b;
+struct s_equipped_weapon_tag;
 
 // Returns the definition of the current weapon or null if the actor has no weapon.
 // @retail 0x1fe0e0
-s_type_67e06b *actor_lookup_equipped_weapon_tag(long actor_index)
+s_equipped_weapon_tag *actor_lookup_equipped_weapon_tag(long actor_index)
 {
-	s_type_67e06b *result = 0;
+	s_equipped_weapon_tag *result = 0;
 	long weapon_index = actor_find_active_weapon(actor_index);
 
 	if (weapon_index != NONE)
 	{
 		s_moving_object *weapon = moving_object_get(weapon_index);
 
-		result = (s_type_67e06b *)g_tag_instances[weapon->tag_index & 0xffff].bytes;
+		result = (s_equipped_weapon_tag *)g_tag_instances[weapon->tag_index & 0xffff].bytes;
 	}
 	return result;
 }
@@ -101,20 +101,20 @@ real game_lookup_difficulty_modifier(short column, short row);
 bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	bool engaged = actor->unknown48b;
+	bool engaged = actor->is_fire_forced;
 
-	if (actor->unknown722 == 1 && prop_node_get(actor->unknown724)->unknown24 >= 3)
+	if (actor->target_type == 1 && prop_node_get(actor->target_prop_ref_index)->state >= 3)
 		engaged = true;
 	if (!engaged && delay)
 	{
-		real seconds = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
+		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
 
 		seconds *= game_lookup_difficulty_modifier(g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1, 13);
-		actor->unknown700 = (short)real_to_long(seconds * (real)g_game_time_globals->field_2_3);
+		actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 	}
 	else
 	{
-		actor->unknown700 = 0;
+		actor->firing_state_ticks = 0;
 	}
 
 	return !engaged;
@@ -138,7 +138,7 @@ void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
 	double lower = range->lower;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
 	seconds *= game_get_allegiance_modifier(14, *(short *)((byte *)actor + 0x24));
-	actor->unknown700 = (short)real_to_long((real)g_game_time_globals->field_2_3 * seconds);
+	actor->firing_state_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
 void object_get_facing_vector(long object_index, vector3f *forward);
@@ -156,19 +156,19 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	long object_index = actor->unit_index;
-	if (actor->unknown268)
+	if (actor->is_gunner)
 	{
-		if (actor->unknown274 != NONE)
+		if (actor->weapon_holder_index != NONE)
 		{
-			object_index = actor->unknown274;
-			s_object_header_view *header = object_header_get(actor->unknown274);
+			object_index = actor->weapon_holder_index;
+			s_object_header_view *header = object_header_get(actor->weapon_holder_index);
 			if (header->type == 1)
 			{
 				s_moving_object *object = (s_moving_object *)header->object;
 				s_aim_definition *definition = (s_aim_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
 				if ((bool)((definition->flags >> 8) & 1))
 				{
-					object_get_facing_vector(actor->unknown274, direction);
+					object_get_facing_vector(actor->weapon_holder_index, direction);
 					return;
 				}
 			}
@@ -180,22 +180,22 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 
 struct s_combat_blend_values
 {
-	real field_0;
-	real field_4;
-	real field_8;
-	real field_c;
-	real field_10;
-	real field_14;
-	real field_18;
-	real field_1c;
-	real field_20;
-	real field_24;
-	real field_28;
-	real field_2c;
-	real field_30;
-	real field_34;
-	real field_38;
-	real field_3c;
+	real firing_rate;
+	real tracking_fraction;
+	real lead_fraction;
+	real origin_radius;
+	real origin_angle;
+	real minimum_return_length;
+	real maximum_return_length;
+	real return_angle;
+	real minimum_burst_time;
+	real maximum_burst_time;
+	real minimum_separation_time;
+	real maximum_separation_time;
+	real damage_scale;
+	real projectile_error;
+	real angular_velocity;
+	real maximum_error_angle;
 };
 
 struct s_combat_blend_block
@@ -225,25 +225,25 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 			else
 			{
 				s_combat_blend_values const *upper = &block->values[1];
-				real local_0 = *(real const volatile *)&upper->field_0;
+				real local_0 = *(real const volatile *)&upper->firing_rate;
 				local_0 *= blend;
-				local_0 += lower->field_0 * (1.0f - blend);
-				out->field_0 = local_0;
-				out->field_4 = lower->field_4 * (1.0f - blend) + upper->field_4 * blend;
-				out->field_8 = lower->field_8 * (1.0f - blend) + upper->field_8 * blend;
-				out->field_c = lower->field_c * (1.0f - blend) + upper->field_c * blend;
-				out->field_10 = lower->field_10 * (1.0f - blend) + upper->field_10 * blend;
-				out->field_14 = lower->field_14 * (1.0f - blend) + upper->field_14 * blend;
-				out->field_18 = lower->field_18 * (1.0f - blend) + upper->field_18 * blend;
-				out->field_1c = lower->field_1c * (1.0f - blend) + upper->field_1c * blend;
-				out->field_20 = lower->field_20 * (1.0f - blend) + upper->field_20 * blend;
-				out->field_24 = lower->field_24 * (1.0f - blend) + upper->field_24 * blend;
-				out->field_28 = lower->field_28 * (1.0f - blend) + upper->field_28 * blend;
-				out->field_2c = lower->field_2c * (1.0f - blend) + upper->field_2c * blend;
-				out->field_30 = lower->field_30 * (1.0f - blend) + upper->field_30 * blend;
-				out->field_34 = lower->field_34 * (1.0f - blend) + upper->field_34 * blend;
-				out->field_38 = lower->field_38 * (1.0f - blend) + upper->field_38 * blend;
-				out->field_3c = lower->field_3c * (1.0f - blend) + upper->field_3c * blend;
+				local_0 += lower->firing_rate * (1.0f - blend);
+				out->firing_rate = local_0;
+				out->tracking_fraction = lower->tracking_fraction * (1.0f - blend) + upper->tracking_fraction * blend;
+				out->lead_fraction = lower->lead_fraction * (1.0f - blend) + upper->lead_fraction * blend;
+				out->origin_radius = lower->origin_radius * (1.0f - blend) + upper->origin_radius * blend;
+				out->origin_angle = lower->origin_angle * (1.0f - blend) + upper->origin_angle * blend;
+				out->minimum_return_length = lower->minimum_return_length * (1.0f - blend) + upper->minimum_return_length * blend;
+				out->maximum_return_length = lower->maximum_return_length * (1.0f - blend) + upper->maximum_return_length * blend;
+				out->return_angle = lower->return_angle * (1.0f - blend) + upper->return_angle * blend;
+				out->minimum_burst_time = lower->minimum_burst_time * (1.0f - blend) + upper->minimum_burst_time * blend;
+				out->maximum_burst_time = lower->maximum_burst_time * (1.0f - blend) + upper->maximum_burst_time * blend;
+				out->minimum_separation_time = lower->minimum_separation_time * (1.0f - blend) + upper->minimum_separation_time * blend;
+				out->maximum_separation_time = lower->maximum_separation_time * (1.0f - blend) + upper->maximum_separation_time * blend;
+				out->damage_scale = lower->damage_scale * (1.0f - blend) + upper->damage_scale * blend;
+				out->projectile_error = lower->projectile_error * (1.0f - blend) + upper->projectile_error * blend;
+				out->angular_velocity = lower->angular_velocity * (1.0f - blend) + upper->angular_velocity * blend;
+				out->maximum_error_angle = lower->maximum_error_angle * (1.0f - blend) + upper->maximum_error_angle * blend;
 			}
 		}
 	}
@@ -259,9 +259,9 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long arg_0)
 	s_actor_view *actor = actor_get(arg_0);
 	s_prop_node_view *node = prop_node_get(*(long *)((byte *)actor + 0x724));
 	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
-	if (state->unknown3c != NONE)
+	if (state->vehicle_index != NONE)
 		return true;
-	byte *prop = g_props->data + (node->unknown08 & 0xffff) * 0xc4;
+	byte *prop = g_props->data + (node->prop_index & 0xffff) * 0xc4;
 	if (prop[0x25])
 		return false;
 	short count = 0;
@@ -313,7 +313,7 @@ vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 // Supplies burst aim within 30 degrees of forward, along with spread, target object and optional speed.
 // @retail 0x1fddd0
 bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
-    real *out_speed, real *arg_c9241c, long *out_object)
+    real *out_speed, real *out_spread, long *out_object)
 {
     byte *actor = (byte *)actor_moving_get(actor_index);
     long object_index = NONE;
@@ -327,7 +327,7 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
         if (*(short *)(actor + 0x722) == 1 && *(long *)(actor + 0x724) != NONE)
         {
             s_prop_node_view *node = prop_node_get(*(long *)(actor + 0x724));
-            if (node->unknown24 >= 1)
+            if (node->state >= 1)
                 object_index = *(long *)((byte *)node + 0x20);
         }
         if (actor[0x7a8])
@@ -373,7 +373,7 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
                 direction->k = direction->k * 0.8660253882408142f + local_0 * axis.k - local_3 * 0.5f;
             }
         }
-        *arg_c9241c = *(real *)(actor + 0x7bc);
+        *out_spread = *(real *)(actor + 0x7bc);
     }
     if (out_object)
         *out_object = object_index;
@@ -403,7 +403,7 @@ void actor_scatter_aim_point(point3f *point, real distance)
     start.x = g_real_math_up3d->i * 1.5f + point->x;
     start.y = g_real_math_up3d->j * 1.5f + point->y;
     start.z = g_real_math_up3d->k * 1.5f + point->z;
-    real angle = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -3.1415927410125732f, 3.1415927410125732f);
+    real angle = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -3.1415927410125732f, 3.1415927410125732f);
     vector3f radial;
     radial.i = (real)cos(angle);
     radial.j = (real)sin(angle);

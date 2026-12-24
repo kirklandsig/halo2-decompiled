@@ -71,12 +71,12 @@ PRIVATE __forceinline void store_current_view(byte const *view)
     g_render_view_storage.camera.outer = *(short_rectangle2d const *)(view + 0x38);
     g_render_view_storage.camera.near_distance = *(real const *)(view + 0x40);
     g_render_view_storage.camera.far_distance = *(real const *)(view + 0x44);
-    memcpy(g_render_view_storage.camera.field_48, view + 0x48, 0x10);
-    g_render_view_storage.camera.field_58 = *(dword const *)(view + 0x58);
+    memcpy(g_render_view_storage.camera.near_clip_plane, view + 0x48, 0x10);
+    g_render_view_storage.camera.has_crop = *(dword const *)(view + 0x58);
     g_render_view_storage.camera.center_x = *(real const *)(view + 0x5c);
     g_render_view_storage.camera.center_y = *(real const *)(view + 0x60);
     g_render_view_storage.camera.crop_scale = *(real const *)(view + 0x64);
-    g_render_view_storage.camera.field_68 = *(real const *)(view + 0x68);
+    g_render_view_storage.camera.has_offset = *(real const *)(view + 0x68);
     g_render_view_storage.camera.offset_x = *(real const *)(view + 0x6c);
     g_render_view_storage.camera.offset_y = *(real const *)(view + 0x70);
 }
@@ -178,7 +178,7 @@ void __stdcall render_interface_frame(byte const *source)
     g_view_stack_frames[saved_index] = frame;
     view_stack_activate_frame(&g_view_stack_frames[saved_index]);
     if (g_bink_movie) bink_playback_present_frame();
-    *(long *)g_window_manager.unknown00 = NONE;
+    *(long *)g_window_manager.render_window_index = NONE;
     window_manager_render(4, NONE, (c_render_window *)(source + 0xb0));
     if (g_loading_awaited_map_name)
     {
@@ -213,22 +213,22 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     *(short *)(frame.view + 0x34) = bottom;
     memcpy(frame.view + 0x38, frame.view + 0x30, sizeof(short_rectangle2d));
     frame.view[0x58] = false; frame.view[0x68] = false;
-    *(long *)(frame.unknown26c + 0x24) = 0;
+    *(long *)(frame.view_effects + 0x24) = 0;
     frame.index = NONE; frame.mode = 0; frame.flag06 = false; frame.location = 0;
     memset(frame.records, 0, sizeof(frame.records));
-    *(long *)(frame.unknown26c + 4) = 0;
-    *(long *)(frame.unknown26c + 0x1c) = 0;
-    frame.unknown26c[0x28] = false;
+    *(long *)(frame.view_effects + 4) = 0;
+    *(long *)(frame.view_effects + 0x1c) = 0;
+    frame.view_effects[0x28] = false;
     real clip[4];
     render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip, frame.projection);
-    g_render_view_storage.field_279 = true;
+    g_render_view_storage.uses_detail_override = true;
     ++g_render_world_view_count;
     g_render_view_storage.view_context.player_index = frame.index;
     g_render_view_storage.view_context.cluster = 0; g_render_view_storage.view_context.leaf = 0; g_render_view_storage.view_context.invalid = false;
     g_render_view_storage.view_context.local_user = NONE; g_render_view_storage.view_context.object_index = NONE; g_render_view_storage.view_context.sky_index = NONE; g_render_view_storage.view_context.kind = false;
     memcpy(g_render_view_storage.view_context.frame_records, frame.records, sizeof(frame.records));
-    g_render_view_storage.field_270 = true;
+    g_render_view_storage.is_interface_scene = true;
     memcpy(&g_render_view_storage.camera, frame.view, sizeof(g_render_view_storage.camera));
     view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, (box2f const *)clip, (byte *)&g_render_view_storage.projection);
     first_person_render_models_update(); sky_model_build_nodes(); lights_update_distance_fades();
@@ -237,7 +237,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
     render_view_passes(2, 1, false, 0, 0, 0, 0.0f);
     view_stack_pop();
-    g_render_view_storage.field_270 = false;
+    g_render_view_storage.is_interface_scene = false;
 }
 
 s_render_view_storage g_render_view_storage;

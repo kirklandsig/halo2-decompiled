@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): a stream over another stream lets go
 // of the stream beneath it when it is destroyed.
-#include "stream_holder_2d8e70.h"
+#include "havok_text_stream.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

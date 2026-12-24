@@ -20,7 +20,7 @@ struct s_slot_7f_state
 struct s_actor_7f_view
 {
 	byte unknown000[0x22c];
-	point3f unknown22c;
+	point3f head_position;
 };
 
 /* the clumps of g_clumps (0x50 bytes), with the time at +0x4c */
@@ -44,7 +44,7 @@ struct s_slot_3a_request
 	short timer;
 	byte unknown0e[0x1c - 0xe];
 	long target_index;
-	bool unknown20;
+	bool has_retreat_target;
 };
 
 short g_actor_behavior_provoke_ally_done = -1;
@@ -80,7 +80,7 @@ s_slot_handler_2x g_actor_behavior_provoke_ally =
 	(t_slot_proc)actor_behavior_provoke_ally_create_joint, actor_behavior_provoke_ally_leave_joint, (t_slot_release)actor_behavior_provoke_ally_update_joint, 0, actor_behavior_provoke_ally_face_partner, (t_slot_proc4)actor_behavior_provoke_ally_invite_partner,
 	2, 2, 1.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47faa8(g_actor_behavior_provoke_ally.base.head.mask, g_actor_behavior_provoke_ally_mask);
+static c_slot_mask_initializer actor_provoke_ally_initialize_mask(g_actor_behavior_provoke_ally.base.head.mask, g_actor_behavior_provoke_ally_mask);
 
 PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long arg_0)
 {
@@ -99,11 +99,11 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_record_get_inlined(actor_index);
 
-	if (actor->unknown07c != NONE)
+	if (actor->clump_object_index != NONE)
 	{
-		s_clump_7f_view *clump = clump_get_joint_view(actor->unknown07c);
+		s_clump_7f_view *clump = clump_get_joint_view(actor->clump_object_index);
 
-		if (actor->unknown004 == 2)
+		if (actor->behavior_class == 2)
 		{
 			if (clump->time == NONE || (g_game_time_globals->game_time - clump->time) * g_game_time_globals->rate > 30.f)
 			{
@@ -128,14 +128,14 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_7f_state *state = (s_slot_7f_state *)slot;
 	s_actor_joint_state *joint = element_502424_get(state->joint_index);
-	long leader_index = joint->target.unknown0;
+	long leader_index = joint->target.object_or_leader_index;
 
 	if (leader_index == NONE)
 	{
 		result = g_actor_behavior_provoke_ally_done;
 		goto local_9;
 	}
-	long target_index = joint->target.unknown4;
+	long target_index = joint->target.partner_or_object_index;
 	if (target_index == NONE)
 	{
 		result = g_actor_behavior_provoke_ally_done;
@@ -147,9 +147,9 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		if (((s_joint_7f_view *)joint)->started)
 		{
 			s_slot_3a_request *request = (s_slot_3a_request *)next;
-			long timer = g_game_time_globals->field_2_3 * 3;
+			long timer = g_game_time_globals->ticks_per_second * 3;
 
-			request->unknown20 = true;
+			request->has_retreat_target = true;
 			request->target_index = target_index;
 			request->timer = (short)timer;
 			result = 0x3a;
@@ -164,7 +164,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		direction.x = leader_position->x - actor->position.x;
 		direction.y = leader_position->y - actor->position.y;
 		normalize2d(&direction);
-		if (direction.y * actor->unknown290.j + direction.x * actor->unknown290.i > 0.8 &&
+		if (direction.y * actor->forward.j + direction.x * actor->forward.i > 0.8 &&
 			actor_request_animation(actor_index, 0x700002c, (long const *)&direction))
 		{
 			((s_joint_7f_view *)joint)->started = true;
@@ -182,7 +182,7 @@ struct s_joint_partner_iterator
 	long next;
 };
 
-static __forceinline s_actor_view *actor_iterator_next_257870(s_joint_partner_iterator *iterator)
+static __forceinline s_actor_view *actor_provoke_next_member(s_joint_partner_iterator *iterator)
 {
 	s_actor_view *result = NULL;
 	long index = iterator->next;
@@ -203,20 +203,20 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 	s_actor_view *actor = actor_get(actor_index);
 	long result = NONE;
 
-	if (actor->unknown004 == 2)
+	if (actor->behavior_class == 2)
 	{
-		if (actor->unknown07c != NONE)
+		if (actor->clump_object_index != NONE)
 		{
-			s_actor_clump *clump = element_502420_get(actor->unknown07c);
+			s_actor_clump *clump = element_502420_get(actor->clump_object_index);
 			real best_distance = 3.4028235e38f;
 			long best_index = NONE;
 			s_joint_partner_iterator iterator;
 			s_actor_view *other;
 
 			iterator.next = clump->first_actor_index;
-			while ((other = actor_iterator_next_257870(&iterator)) != NULL)
+			while ((other = actor_provoke_next_member(&iterator)) != NULL)
 			{
-				if (other != actor && other->unknown004 == 0)
+				if (other != actor && other->behavior_class == 0)
 				{
 					vector3f delta;
 					real distance;
@@ -243,26 +243,26 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 					state->following = true;
 					state->joint_index = joint_index;
 					joint = element_502424_get(joint_index);
-					joint->target.unknown4 = best_index;
-					joint->target.unknown0 = actor_index;
+					joint->target.partner_or_object_index = best_index;
+					joint->target.object_or_leader_index = actor_index;
 					((s_clump_7f_view *)clump)->time = g_game_time_globals->game_time;
 				}
 				result = joint_index;
 			}
 		}
 	}
-	else if (actor->unknown004 == 0)
+	else if (actor->behavior_class == 0)
 	{
 		s_slot_entry_iterator iterator;
 
 		iterator.actor_index = actor_index;
-		iterator.reference.unknown2 = 0x7f;
-		iterator.reference.unknown0 = NONE;
+		iterator.reference.block_or_type = 0x7f;
+		iterator.reference.entry_index = NONE;
 		for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 		{
-			if (joint_accept_invitation(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+			if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
 			{
-				result = entry->unknown4;
+				result = entry->joint_index;
 				break;
 			}
 		}
@@ -276,9 +276,9 @@ void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot 
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown07c != NONE)
+	if (actor->clump_object_index != NONE)
 	{
-		((s_clump_7f_view *)element_502420_get(actor->unknown07c))->time = g_game_time_globals->game_time;
+		((s_clump_7f_view *)element_502420_get(actor->clump_object_index))->time = g_game_time_globals->game_time;
 	}
 }
 
@@ -288,20 +288,20 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 {
 	bool result = true;
 
-	if (joint->target.unknown0 == NONE || joint->target.unknown4 == NONE)
+	if (joint->target.object_or_leader_index == NONE || joint->target.partner_or_object_index == NONE)
 	{
 		result = false;
 	}
 	else if (((s_slot_7f_state *)slot)->following)
 	{
-		if (actor_get(actor_index)->unknown040)
+		if (actor_get(actor_index)->can_update_path)
 		{
-			s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_actors, joint->target.unknown4);
+			s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_actors, joint->target.partner_or_object_index);
 
 			if (leader)
 			{
-				actor_update_path_location(joint->target.unknown4);
-				result = actor_set_point_goal(actor_index, &leader->unknown27c.point, leader->unknown27c.unknown10, NONE, false);
+				actor_update_path_location(joint->target.partner_or_object_index);
+				result = actor_set_point_goal(actor_index, &leader->location.point, leader->location.sector_index, NONE, false);
 			}
 			else
 			{
@@ -311,7 +311,7 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 	}
 	else
 	{
-		s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_actors, joint->target.unknown0);
+		s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_actors, joint->target.object_or_leader_index);
 
 		actor_hold_position(actor_index);
 		if (!leader)
@@ -329,20 +329,20 @@ void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot
 	s_slot_7f_state *state = (s_slot_7f_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_joint_state *joint = (s_actor_joint_state *)list;
-	long target_index = state->following ? joint->target.unknown4 : joint->target.unknown0;
+	long target_index = state->following ? joint->target.partner_or_object_index : joint->target.object_or_leader_index;
 	s_actor_7f_view *target = (s_actor_7f_view *)datum_get_inlined(g_actors, target_index);
 
 	if (target)
 	{
 		vector3f direction;
 
-		direction.i = target->unknown22c.x - ((s_actor_7f_view *)actor)->unknown22c.x;
-		direction.j = target->unknown22c.y - ((s_actor_7f_view *)actor)->unknown22c.y;
-		direction.k = target->unknown22c.z - ((s_actor_7f_view *)actor)->unknown22c.z;
+		direction.i = target->head_position.x - ((s_actor_7f_view *)actor)->head_position.x;
+		direction.j = target->head_position.y - ((s_actor_7f_view *)actor)->head_position.y;
+		direction.k = target->head_position.z - ((s_actor_7f_view *)actor)->head_position.z;
 		vector3f_normalize_get_length(&direction);
-		actor->unknown41c = 3;
-		actor->unknown420 = 4;
-		actor->unknown424.vector = direction;
+		actor->aiming_mode = 3;
+		actor->aiming_direction_type = 4;
+		actor->aiming_target.vector = direction;
 	}
 }
 
@@ -353,7 +353,7 @@ short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, lon
 	s_actor_joint_state *joint = element_502424_get(joint_index);
 	short result = 0;
 
-	if (joint_add_candidate(joint_index, joint->target.unknown4, 3, 1.0f))
+	if (joint_add_candidate(joint_index, joint->target.partner_or_object_index, 3, 1.0f))
 	{
 		result = 1;
 	}
@@ -367,9 +367,9 @@ void __stdcall actor_behavior_provoke_ally_forget_actor(long actor_index, s_slot
 	s_slot_7f_state *state = (s_slot_7f_state *)slot;
 	s_actor_joint_state *joint = element_502424_get(state->joint_index);
 
-	if (joint->target.unknown0 == index || joint->target.unknown4 == index)
+	if (joint->target.object_or_leader_index == index || joint->target.partner_or_object_index == index)
 	{
-		joint->target.unknown0 = NONE;
-		joint->target.unknown4 = NONE;
+		joint->target.object_or_leader_index = NONE;
+		joint->target.partner_or_object_index = NONE;
 	}
 }

@@ -116,7 +116,7 @@ public:
 
 	/* what the string is: a gamertag, a variant's name, ... */
 	long type;
-	long value614;
+	long save_type;
 	/* the string as it was */
 	word original[0x100];
 	/* the string being edited, the cursor and its maximum length */
@@ -294,7 +294,7 @@ void virtual_keyboard_open_for_variant(long controller, long mode, long type, wo
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = mode;
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
-	keyboard->value614 = type;
+	keyboard->save_type = type;
 }
 
 bool session_lobby_set_names(const word *machine_name, const word *session_name);
@@ -324,7 +324,7 @@ bool c_keyboard_key_widget::v10(s_widget_event *event)
 
 		if (event->param == 0)
 		{
-			keyboard->press_key(valuef8);
+			keyboard->press_key(button_index);
 			return true;
 		}
 		if (event->param == 1 && (keyboard->type == 7 || keyboard->type == 5) && g_game_variant_edit_file_index != NONE)
@@ -340,7 +340,7 @@ long c_keyboard_key_widget::v17()
 {
 	c_virtual_keyboard_screen *keyboard = (c_virtual_keyboard_screen *)get_screen();
 
-	switch (valuef8)
+	switch (button_index)
 	{
 	case 0x29:
 		if ((bool)(keyboard->key_flags & 1))
@@ -378,7 +378,7 @@ c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *paramet
 {
 	c_virtual_keyboard_screen *screen = new c_virtual_keyboard_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -387,7 +387,7 @@ c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *paramet
 c_virtual_keyboard_screen::c_virtual_keyboard_screen(long a, long b, word user_flags) :
 	c_ui_screen(0xa7, a, b, user_flags),
 	type(NONE),
-	value614(NONE),
+	save_type(NONE),
 	string(0),
 	end(0),
 	maximum_length(0),
@@ -400,7 +400,7 @@ c_virtual_keyboard_screen::c_virtual_keyboard_screen(long a, long b, word user_f
 	memset(&team, 0, sizeof(team));
 	for (word key = 0; key < k_keyboard_key_count; key++)
 	{
-		keys[key].valuef8 = key;
+		keys[key].button_index = key;
 		keys[key].user_flags = user_flags;
 	}
 	memset(&team, 0, sizeof(team));
@@ -446,13 +446,13 @@ void c_virtual_keyboard_screen::v18(void *parameters)
 	update_title();
 	if (!(g_virtual_keyboard_type_rules_table[type].flags & 0xa))
 	{
-		keys[0x2e].value6e = false;
-		keys[0x2d].value6e = false;
+		keys[0x2e].is_visible = false;
+		keys[0x2d].is_visible = false;
 	}
 	else
 	{
-		keys[_keyboard_key_extra].value6e = false;
-		keys[_keyboard_key_symbols].value6e = false;
+		keys[_keyboard_key_extra].is_visible = false;
+		keys[_keyboard_key_symbols].is_visible = false;
 	}
 }
 
@@ -1236,7 +1236,7 @@ void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, l
 // @retail 0x2380a6
 bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboard)
 {
-	return saved_game_name_is_available(keyboard->string, keyboard->value614);
+	return saved_game_name_is_available(keyboard->string, keyboard->save_type);
 }
 
 // Checks that the entered name is available for a saved player profile.
@@ -1254,7 +1254,7 @@ bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyb
 	wchar_t *value = (wchar_t *)keyboard->string;
 	wchar_t **value_reference = &value;
 
-	if (wcscmp(*value_reference, (wchar_t *)keyboard->original) == 0 || saved_game_name_is_available(keyboard->string, keyboard->value614))
+	if (wcscmp(*value_reference, (wchar_t *)keyboard->original) == 0 || saved_game_name_is_available(keyboard->string, keyboard->save_type))
 	{
 		result = true;
 	}

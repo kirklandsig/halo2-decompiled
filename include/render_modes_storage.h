@@ -7,7 +7,7 @@
 struct s_render_mode_pass
 {
     long target;
-    dword clear_flags, field_8_7;
+    dword clear_flags, background_color;
     real clear_depth;
     byte clear_stencil;
     long field_14;

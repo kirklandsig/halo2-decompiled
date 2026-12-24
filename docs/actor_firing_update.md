@@ -77,22 +77,22 @@ the fields this function uses outside its own block; the names are
 | `+0x24` | `unknown024` | a short that `game_get_allegiance_modifier` takes as its team |
 | `+0x7c` | `clump_object_index` (`s_actor_datum`) | passed to `clump_record_grenade_throw` |
 | `+0x86` | `unknown086` (`alert_state` in `s_actor_looking_view`) | `actor_set_weapon_lowered`'s bool: whether it is below 6 |
-| `+0x223` | `unknown223` (`flag223` in `s_actor_datum`) | set: reset |
-| `+0x229`, `+0x264` | `unknown229`, `unknown264` (`direction_locked` in `s_actor_looking_view`) | a gate |
+| `+0x223` | `is_close_approach_enabled` (`use_close_approach` in `s_actor_datum`) | set: reset |
+| `+0x229`, `+0x264` | `is_flying`, `is_airborne` (`direction_locked` in `s_actor_looking_view`) | a gate |
 | `+0x22c` | `position` in `s_actor_looking_view` | the visibility ray's start; the other views name `+0x238` `position` |
-| `+0x265`, `+0x267` | `unknown265`, `unknown267` (`seated` in `s_actor_looking_view`) | gates |
-| `+0x26c` | `unknown26c` (`object_index` in `s_actor_looking_view`) | a gate; chooses the ray's flags |
+| `+0x265`, `+0x267` | `is_submerged`, `is_passenger` (`seated` in `s_actor_looking_view`) | gates |
+| `+0x26c` | `vehicle_index` (`object_index` in `s_actor_looking_view`) | a gate; chooses the ray's flags |
 | `+0x338` | `prop_index` | the prop target |
-| `+0x488`, `+0x48c` | `unknown488`, `unknown48c` | choose the target type; `unknown488` set is also the first case of the `+0x6d0` step, and `unknown48c` clear brings in the `actor_is_aiming_at_target` and `actor_is_looking_at_target` fire gates |
+| `+0x488`, `+0x48c` | `wants_to_fire`, `has_point_target` | choose the target type; `wants_to_fire` set is also the first case of the `+0x6d0` step, and `has_point_target` clear brings in the `actor_is_aiming_at_target` and `actor_is_looking_at_target` fire gates |
 | `+0x489` | unnamed | with entry `+0x1c`, sets `+0x73b` |
-| `+0x48b` | `unknown48b` (`s_actor_moving`), which `actor_start_initial_fire_delay` reads as engaged | skips three gates |
+| `+0x48b` | `is_fire_forced` (`s_actor_moving`), which `actor_start_initial_fire_delay` reads as engaged | skips three gates |
 | `+0x490` | `unknown490_point`, an `s_path_node_position` | the point target |
-| `+0x4a0`, `+0x4a1`, `+0x4a2` | `unknown4a0`, `unknown4a1`, `unknown4a2` | a gate; the `+0x6d0` choice |
-| `+0x5d0`, `+0x5d4` | `unknown5d0` (`movement_aiming` in `s_actor_looking_view`), `unknown5d4` | `+0x5d0` set: `+0x714` = 1 and `+0x720` = 0; `+0x5d4`: a gate |
-| `+0x620` | `value620` (`s_actor_datum`) | counts down; positive: reset |
-| `+0x6d0` | `unknown6d0` (`s_actor_looking_view`) | written as `actor_set_weapon_lowered` writes it; set: reset |
+| `+0x4a0`, `+0x4a1`, `+0x4a2` | `ignores_visibility`, `wants_weapon_lowered`, `wants_weapon_raised` | a gate; the `+0x6d0` choice |
+| `+0x5d0`, `+0x5d4` | `is_moving` (`movement_aiming` in `s_actor_looking_view`), `is_crouching` | `+0x5d0` set: `+0x714` = 1 and `+0x720` = 0; `+0x5d4`: a gate |
+| `+0x620` | `fire_inhibit_ticks` (`s_actor_datum`) | counts down; positive: reset |
+| `+0x6d0` | `is_weapon_lowered` (`s_actor_looking_view`) | written as `actor_set_weapon_lowered` writes it; set: reset |
 | `+0x6f8` | `aiming` (`s_actor_looking_view`) | clear: reset |
-| `+0x810` | `flags810` (`flags` in `s_actor_control_view`, `output_flags` in `s_actor_looking_view`) | bits 16, 17, 21 and 22, and bit 27 as `actor_set_weapon_lowered` sets it |
+| `+0x810` | `unit_commands` (`flags` in `s_actor_control_view`, `output_flags` in `s_actor_looking_view`) | bits 16, 17, 21 and 22, and bit 27 as `actor_set_weapon_lowered` sets it |
 | `+0x820`, `+0x824` | `first_scale`, `second_scale` (`s_actor_control_view`) | 1.0 or 0.0 |
 
 **The combat block.** The fields from `+0x6fc` to `+0x7c4` belong to the combat
@@ -103,29 +103,29 @@ them (`src/ai.cpp:1302`).
 
 | Offset | Type | Role |
 | --- | --- | --- |
-| `+0x6fc` | word (`unknown6fc`, declared `dword`) | cleared each tick; bit 0 set when the weapon's byte `+0x16c` has bit 1, which also stops `weapon_barrel_can_fire` (`src/weapons.cpp:2212`) |
+| `+0x6fc` | word (`weapon_status_flags`, declared `dword`) | cleared each tick; bit 0 set when the weapon's byte `+0x16c` has bit 1, which also stops `weapon_barrel_can_fire` (`src/weapons.cpp:2212`) |
 | `+0x6fe` | short (`unknown6fe`) | the state, 0 to 4 |
 | `+0x700` | short (`unknown700`) | the state's timer: counts down, and up while the line of fire is blocked; `actor_start_initial_fire_delay`, `actor_set_recovery_time` and `0x1fe620` set it |
 | `+0x702` | short | counts down; positive resets, unless `+0x48b` is set |
 | `+0x704` | short | counts down; ticks to the next shot, at least 2 |
 | `+0x706` | short | ticks the line of fire has been blocked, up to 60 seconds' worth |
 | `+0x708` | short | counts down; the special mode's cooldown |
-| `+0x70a` | short (`unknown70a`) | 3 after a special mode of type 3; positive stops the special mode; `actor_behavior_vehicle_charge_start` counts it down (`src/actor_driver_pursuit_and_ramming.cpp:246`) |
+| `+0x70a` | short (`remaining_charge_count`) | 3 after a special mode of type 3; positive stops the special mode; `actor_behavior_vehicle_charge_start` counts it down (`src/actor_driver_pursuit_and_ramming.cpp:246`) |
 | `+0x70c` | byte | special mode 1 is pending |
 | `+0x70d` | byte | aim with barrel 1; `0x1fe620` copies it from `+0x70e` |
 | `+0x70e` | byte | special mode 2 was chosen |
-| `+0x710` | real (`unknown710`, declared `long`) | the blend factor for `actor_blend_firing_patterns`, ramped in states 2 and 3 |
+| `+0x710` | real (`firing_pattern_blend`, declared `long`) | the blend factor for `actor_blend_firing_patterns`, ramped in states 2 and 3 |
 | `+0x714`, `+0x720` | byte, word | set to 1 and 0 while `+0x5d0` is set |
 | `+0x718` | long | NONE in state 4; `0x1fe620` stores the game time |
 | `+0x722` | short (`unknown722`) | the target type: 0 none, 1 a prop, 2 a point |
-| `+0x724` | 16 bytes (`unknown724`, declared long) | the target: a `prop_ref` index, or an `s_path_node_position` |
+| `+0x724` | 16 bytes (`target_prop_ref_index`, declared long) | the target: a `prop_ref` index, or an `s_path_node_position` |
 | `+0x734` | long | ticks since the target changed |
 | `+0x738` | byte | the visibility was 0 or 1 |
-| `+0x739` | byte | the prop state's `unknown69` |
+| `+0x739` | byte | the prop state's `is_submerged` |
 | `+0x73a` | byte | cleared with each evaluation; the flag of the second aim |
 | `+0x73b` | byte | `+0x489` set and entry `+0x1c` above 0.0 |
 | `+0x73c` | byte | for a prop, 1 unless its cluster is active (inferred); 0 for a point |
-| `+0x73e` | short | visibility: 0 when the ray hit nothing, 2 or 4 when it hit, or the tracking view's `unknown06` |
+| `+0x73e` | short | visibility: 0 when the ray hit nothing, 2 or 4 when it hit, or the tracking view's `visibility` |
 | `+0x740` | byte | every gate passed this tick |
 | `+0x744` | `s_path_node_position` | the target point |
 | `+0x754` | real | the distance to the target |
@@ -153,7 +153,7 @@ entry"); several files give its fields names:
 
 | Offset | Name | Use here |
 | --- | --- | --- |
-| `+0` | `flags` (`s_ai_weapon_properties`, `src/ai.cpp:863`) | bit 1: the `unknown2c4` gate |
+| `+0` | `flags` (`s_ai_weapon_properties`, `src/ai.cpp:863`) | bit 1: the `crouch` gate |
 | `+0xc` | `range` (the same) | the largest target distance |
 | `+0x10` | unnamed | the smallest target distance; the aim point is moved out to it |
 | `+0x1c` | unnamed | above 0.0, with `+0x489`, sets `+0x73b` |
@@ -165,8 +165,8 @@ entry"); several files give its fields names:
 | `+0x98`, `+0xa4`, `+0xb0` | `difficulty[3]` (`s_character_weapon_1e`, `src/actor_behavior_suppressive_fire.cpp:165`) | per difficulty, three reals: the ramp's start, its end, and the seconds it takes |
 
 The repository declares the three values of each `difficulty` element as
-`long`s (`unknown0`, `unknown4`, `unknown8`), but this function reads them as
-reals, and `actor_behavior_suppress_covering_fire_aim` copies `unknown4` into `unknown710`
+`long`s (`deterministic_seed`, `unknown4`, `unknown8`), but this function reads them as
+reals, and `actor_behavior_suppress_covering_fire_aim` copies `unknown4` into `firing_pattern_blend`
 (`src/actor_behavior_suppressive_fire.cpp:211`).
 
 `actor_get_current_grenade_settings` gives another entry: the one of the block at `+0xdc`
@@ -185,7 +185,7 @@ only that key, and keeps the entry in frame `+0x20`.
 | `+0x17` | byte: the first `actor_can_fire` result; then a clear line with barrel 1 |
 | `+0x18` | the unit object; a random real; the visibility period in ticks; the ray's length; the facing threshold |
 | `+0x1c` | the entry, or NULL |
-| `+0x20` | the `+0xdc` entry; the special mode's seconds; the visibility period as a real (`field_2_3` × 0.33, before `fistp` writes the ticks to `+0x18`); the prop state; a squared distance; the second aim's speed; the blocker |
+| `+0x20` | the `+0xdc` entry; the special mode's seconds; the visibility period as a real (`ticks_per_second` × 0.33, before `fistp` writes the ticks to `+0x18`); the prop state; a squared distance; the second aim's speed; the blocker |
 | `+0x24` | the weapon definition (`actor_lookup_equipped_weapon_tag`); the object `ai_firing_line_is_clear` ignores; the output scale |
 | `+0x28` | the next state, −1 for none |
 | `+0x2c` | the target point; the aim base's point; a vector |
@@ -234,12 +234,12 @@ from `actor_get_shot_aim`).
 ### `+0x6d0` and bit 27 (`0x1fc8e3`–`0x1fc95d`)
 
 These steps do what `actor_set_weapon_lowered` does (`src/actor_state_and_controls.cpp:56`): set
-byte `+0x6d0` and `flags810` bit 27 together, or clear both. The first three
+byte `+0x6d0` and `unit_commands` bit 27 together, or clear both. The first three
 cases are two inlined copies of it; the fourth calls it.
 
-1. `unknown488` set: clear both (`0x1fc8ed`–`0x1fc909`).
-2. Else `unknown4a1` set: set both (`0x1fc915`–`0x1fc93a`).
-3. Else `unknown4a2` set: clear both, by jumping into the first copy
+1. `wants_to_fire` set: clear both (`0x1fc8ed`–`0x1fc909`).
+2. Else `wants_weapon_lowered` set: set both (`0x1fc915`–`0x1fc93a`).
+3. Else `wants_weapon_raised` set: clear both, by jumping into the first copy
    (`0x1fc946`–`0x1fc94e`).
 4. Else `actor_set_weapon_lowered(actor, unknown086 < 6)`, with the actor in `eax` and
    the bool in `cl` (`0x1fc950`–`0x1fc95d`).
@@ -258,7 +258,7 @@ cases are two inlined copies of it; the fourth calls it.
 1. The event happens when the unit object exists, its `parent_index` (`+0x14`)
    and `parent_seat_index` (`+0x1fc`) are not NONE, the seat's definition
    (`UNIT_SEATS` of the parent's definition, 0xb0 bytes each;
-   `include/units.h:16`) has `flags` bit 12, and the unit's `flags_134` has bit
+   `include/units.h:16`) has `flags` bit 12, and the unit's `flags` has bit
    25 (`0x1fc9ed`–`0x1fca74`).
 2. Then word `+0x722` = 0 (`0x1fca83`), and `ai_dialogue_request_actor_line` is called with
    the actor in `ecx`, type `0x38` in `eax`, NULL data in `edx`, and NONE and
@@ -269,8 +269,8 @@ cases are two inlined copies of it; the fourth calls it.
 
 Selection is skipped in state 2 (`0x1fca96`).
 
-1. The new type is 2 when `unknown488` and `unknown48c` are set, 1 when
-   `unknown488` is set and `prop_index` is not NONE, and otherwise 0
+1. The new type is 2 when `wants_to_fire` and `has_point_target` are set, 1 when
+   `wants_to_fire` is set and `prop_index` is not NONE, and otherwise 0
    (`0x1fcaa4`–`0x1fcaca`).
 2. Frame `+0x16` (changed) is set when the type differs from the old one
    (`0x1fcad4`). For the same type 1, it is whether `prop_index` differs from
@@ -312,10 +312,10 @@ the entry it uses is keyed by the unit's grenade type).
 
 ### First gates (`0x1fcc03`–`0x1fccda`)
 
-1. Each of these resets: `value620` is positive (`0x1fcc0b`);
+1. Each of these resets: `fire_inhibit_ticks` is positive (`0x1fcc0b`);
    `actor_can_fire(actor)` is false (`0x1fcc1a`); `+0x6d0` is set
-   (`0x1fcc28`); `unit_animation_is_weapon_raised(unit)` is false (`0x1fcc3a`); `unknown26c` is
-   not NONE and `unknown5d4` is set (`0x1fcc40`–`0x1fcc51`); the unit object
+   (`0x1fcc28`); `unit_animation_is_weapon_raised(unit)` is false (`0x1fcc3a`); `vehicle_index` is
+   not NONE and `is_crouching` is set (`0x1fcc40`–`0x1fcc51`); the unit object
    exists, its `type` (`+0xaa`) is 0, and `biped_is_stunned(unit)` is true
    (`0x1fcc57`–`0x1fcc72`), which `src/bipeds.cpp:2944` describes as whether
    the biped is landing.
@@ -323,9 +323,9 @@ the entry it uses is keyed by the unit's grenade type).
    the proximity check with `esi` = the actor index and `edi` = the entry
    (`0x1fcc78`–`0x1fcc95`). Frame `+0x15` is still 0 there, so the check does
    nothing.
-3. Otherwise each of these resets: `unknown223` is set (`0x1fcca2`); there is
-   no entry (`0x1fccae`); the unit object exists, `unknown267` is clear, entry
-   `flags` has bit 1, and the unit's `unknown2c4` is below 1.0
+3. Otherwise each of these resets: `is_close_approach_enabled` is set (`0x1fcca2`); there is
+   no entry (`0x1fccae`); the unit object exists, `is_passenger` is clear, entry
+   `flags` has bit 1, and the unit's `crouch` is below 1.0
    (`0x1fccb4`–`0x1fccda`).
 
 ### The special mode (`0x1fcce0`–`0x1fce01`)
@@ -361,20 +361,20 @@ It runs only while `+0x722` is positive. Otherwise `esi` and `edi` are set to
 the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
 `0x1fd199`).
 
-1. The visibility test's period in ticks is `g_game_time_globals->field_2_3` × 0.33,
+1. The visibility test's period in ticks is `g_game_time_globals->ticks_per_second` × 0.33,
    rounded by `fistp` into frame `+0x18` (`0x1fce16`–`0x1fce35`): the shape of
    `ai_seconds_to_ticks(0.33f)` (`src/ai.cpp:877`).
 2. A prop (type 1; `0x1fce47`–`0x1fcfe4`). The `prop_ref` element of `+0x724`
    (`g_prop_references`, 0x3c bytes each) gives the prop state (`prop_state_get_from_ref`, kept
    in frame `+0x20`) and the tracking view (`prop_view_get_from_node`, in `ebx`, or
-   NULL), each with the element in `ecx`. `+0x754` = the element's `unknown28`
+   NULL), each with the element in `ecx`. `+0x754` = the element's `distance`
    (`0x1fce77`, `0x1fce85`). `0x200110` writes the target point to frame
    `+0x2c`, and the target, as an `s_path_node_position`, to `+0x744` (see
    [Callees without source](#callees-without-source)); its result is not used
    (`0x1fce7a`–`0x1fce95`). Frame `+0x15` = 1 (`0x1fce9c`). With a view,
-   `+0x73e` = its `unknown06` (`0x1fcea3`); without one, the ray test (step 5)
+   `+0x73e` = its `visibility` (`0x1fcea3`); without one, the ray test (step 5)
    runs when `+0x734` is a multiple of the period (`0x1fceac`–`0x1fceb9`).
-3. Still for a prop: `+0x739` = the state's `unknown69` (`0x1fcf9d`,
+3. Still for a prop: `+0x739` = the state's `is_submerged` (`0x1fcf9d`,
    `0x1fcfa0`). `+0x73c` = 1, unless the state's short `+0x2c` is not NONE;
    then it is 1 when that bit of the cluster vector at `g_current_game_options` `+0x11b8` is
    clear, and 0 when it is set (`0x1fcfa6`–`0x1fcfde`). That vector is the set
@@ -390,7 +390,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    multiple of the period.
 5. The ray test is inlined twice (`0x1fcebf`–`0x1fcf92` and
    `0x1fd04f`–`0x1fd11c`). The flags are
-   `actor->unknown26c != NONE ? 0x15808c0f : 0x15808c2f`. The result's short
+   `actor->vehicle_index != NONE ? 0x15808c0f : 0x15808c2f`. The result's short
    `+0x24` is set to NONE (`0x1fced5`), and the vector is the target point
    minus `+0x22c`. `collision_trace_line` takes the flags, `+0x22c`, the vector,
    NONE, NONE and the result at frame `+0x58`, all on the stack (`ret 0x18`;
@@ -411,15 +411,15 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
 1. Each of these resets: `+0x722` is 0 (`0x1fd1ac`); `+0x73c` is set
    (`0x1fd1ba`); `+0x48b` is clear and `+0x702` is positive
    (`0x1fd1c0`–`0x1fd1d2`); `actor_has_uninterruptible_animation(actor)` is true (`0x1fd1e1`);
-   `+0x48b` is clear, `unknown264` is set and `unknown229` is clear
-   (`0x1fd1e7`–`0x1fd203`); `+0x739` is set (`0x1fd211`); `unknown265` is set
-   (`0x1fd21f`); `aiming` is clear (`0x1fd22d`); `unknown48c` is clear and
+   `+0x48b` is clear, `is_airborne` is set and `is_flying` is clear
+   (`0x1fd1e7`–`0x1fd203`); `+0x739` is set (`0x1fd211`); `is_submerged` is set
+   (`0x1fd21f`); `aiming` is clear (`0x1fd22d`); `has_point_target` is clear and
    `actor_is_aiming_at_target(actor)` or `actor_is_looking_at_target(actor)`, each with the actor in
    `ecx`, is false (`0x1fd233`–`0x1fd255`).
 2. In state 2 the other tests are skipped: frame `+0x13` = 1, and it jumps to
    the proximity check (`0x1fd25b`–`0x1fd26a`).
 3. `+0x738` = whether `+0x73e` is 0 or 1 (`0x1fd26f`–`0x1fd292`). It resets
-   when `unknown4a0`, `+0x738` and `+0x73b` are all clear
+   when `ignores_visibility`, `+0x738` and `+0x73b` are all clear
    (`0x1fd28a`–`0x1fd2a6`).
 4. When `+0x48b` is clear and frame `+0x17` is set, it resets when `+0x754` is
    at least entry `range` (`0x1fd2be`–`0x1fd2ca`), or at most entry `+0x10`
@@ -468,7 +468,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    for 3, and `+0x98` otherwise (`0x1fd478`–`0x1fd4ac`). Call its reals a, b
    and c.
 4. When frame `+0x16` is set or the state is 0, 1 or 4, `+0x710` = a
-   (`0x1fd4fd`). Otherwise `+0x710` grows by (b − a) / (`field_2_3` × c), so
+   (`0x1fd4fd`). Otherwise `+0x710` grows by (b − a) / (`ticks_per_second` × c), so
    that it climbs from a to b in c seconds (`0x1fd4cb`–`0x1fd4f3`). It is then
    pinned to [0, b] (`0x1fd505`–`0x1fd534`).
 5. `actor_blend_firing_patterns` blends the character's two `s_combat_blend_values` by
@@ -499,22 +499,22 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
 3. Frame `+0x24` = NONE, and `path_point_get_world_position` writes `+0x778` from `+0x768`
    (`0x1fd607`–`0x1fd61d`).
 4. For a prop (type 1): `ebx` = the prop state (`prop_state_get_from_ref`), whose
-   `unknown40` goes to frame `+0x24` (`0x1fd630`–`0x1fd655`), and s =
-   `game_get_campaign_modifier(15)` plus blend `field_4` (`0x1fd653`–`0x1fd65e`);
+   `excluded_object_index` goes to frame `+0x24` (`0x1fd630`–`0x1fd655`), and s =
+   `game_get_campaign_modifier(15)` plus blend `tracking_fraction` (`0x1fd653`–`0x1fd65e`);
    `game_get_campaign_modifier` takes the row on the stack and returns `xmm0`. The test of
    s has two steps, s ≥ 1.0 or s > 0.0 (`0x1fd664`–`0x1fd678`), which is how a
    test of s pinned to [0, 1] being above 0 compiles (inferred).
 5. When s passes and `+0x73b` is clear, the aim follows the prop:
    `path_point_get_world_position` writes `+0x768`'s point to frame `+0x2c`, `0x200110`
    writes the prop's point to frame `+0x3c`, with NULL for its second output,
-   and `+0x778` grows by (frame `+0x3c` − frame `+0x2c`) × `field_4`, not × s
+   and `+0x778` grows by (frame `+0x3c` − frame `+0x2c`) × `tracking_fraction`, not × s
    (`0x1fd67e`–`0x1fd6fa`).
-6. For a prop, when blend `field_8` passes the same two-step test
+6. For a prop, when blend `lead_fraction` passes the same two-step test
    (`0x1fd6ff`–`0x1fd719`), the aim leads it: t =
    `weapon_barrel_estimate_time_to_target`, with the weapon in `eax`, `+0x70d`
    ≠ 0 as the barrel in `edx`, and `+0x764` as the distance on the stack
    (`0x1fd71b`–`0x1fd733`), and `+0x778` grows by the prop state's reals at
-   `+0x1c`, `+0x20` and `+0x24` × t × `field_8` (`0x1fd738`–`0x1fd778`)
+   `+0x1c`, `+0x20` and `+0x24` × t × `lead_fraction` (`0x1fd738`–`0x1fd778`)
    (inferred: the prop's velocity).
 7. `+0x784` grows by `+0x790`, and `+0x79c` = `+0x778` plus `+0x784`
    (`0x1fd77d`–`0x1fd801`). With `+0x70d` set, `actor_get_aim_origin` writes the
@@ -538,14 +538,14 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
     `0x1fd946`–`0x1fd98d`). The blocker is never read.
 11. Clear (true): `+0x706` = 0, and frame `+0x17` = 1 when `+0x70d` is set,
     else frame `+0x15` = 1 (`0x1fd992`–`0x1fd9b5`). Blocked: `+0x706` is
-    incremented while it is below `field_2_3` × 60, and `+0x700` is incremented
+    incremented while it is below `ticks_per_second` × 60, and `+0x700` is incremented
     (`0x1fd9b7`–`0x1fd9dc`).
 
 ### The outputs (`0x1fd9e3`–`0x1fdbd1`)
 
 1. `bl` = 0, frame `+0x14` = 0 and the scale (frame `+0x24`) = 0.0
    (`0x1fd9e3`–`0x1fd9f2`).
-2. When frame `+0x15` is set, the rate is blend `field_0`, kept in frame
+2. When frame `+0x15` is set, the rate is blend `firing_rate`, kept in frame
    `+0x38` (`0x1fda07`, `0x1fda0d`). It is doubled (`0x1fda59`) when
    `g_current_game_options->state` is 1, the byte at `0x4f55e9` is set, and the team
    (`unknown024`) is NONE, lies outside 0 to 15, or lacks bit 16 plus the team
@@ -565,7 +565,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    (`0x1fdaef`–`0x1fdb06`). When both are clear, a set `+0x70c` sets bit 16,
    the scale to 1.0 and `bl` to 1, and `+0x70c` stays set
    (`0x1fdb08`–`0x1fdb27`); otherwise bit 16 is cleared.
-5. The stores: `flags810` (`0x1fdb41`), `first_scale` = the scale (`0x1fdb53`),
+5. The stores: `unit_commands` (`0x1fdb41`), `first_scale` = the scale (`0x1fdb53`),
    and bit 17 = frame `+0x14` (`0x1fdb47`–`0x1fdb6b`).
 6. When frame `+0x54` is not NONE, bit 21 = `bl`, bit 22 = frame `+0x14`, and
    `second_scale` = the scale (`0x1fdb78`–`0x1fdbc1`); otherwise they keep
@@ -622,7 +622,7 @@ differ from retail in other ways:
 
 | Retail | Declared as | Where | What retail shows |
 | --- | --- | --- | --- |
-| `0x1ffbd0` | `bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index, point3f const *origin, point3f const *target, bool flag, vector3f *direction, void *unknown0, void *unknown1, void *unknown2, void *unknown3)` | `src/actor_targeting.cpp` | Eleven parameters, as in retail: the actor in `eax` and ten on the stack (`ret 0x28`). Retail hands `unknown0`, `unknown1` and `unknown2` to `weapon_barrel_aim` as its `time`, `distance` and `speed_out` (`0x1ffd61`, `0x1ffd82`, `0x1ffd86`), while `src/actor_targeting.cpp:67` and `:70` pass them as `speed_out`, `time` and `distance`. The names hold further down: `weapon_barrel_aim` passes the three to `projectile_solve_launch_trajectory` in the same places (`0x100e3f`–`0x100e49`), and for a projectile without gravity `projectile_solve_launch_trajectory` passes them to `projectile_aim_straight` (`0xfa6c0`, `0xfa78f`–`0xfa799`), which stores the length over the speed, the length and the speed in them (`0xfa688`, `0xfa676`, `0xfa67e`). So `+0x764` is a distance, as its use with `weapon_barrel_estimate_time_to_target` expects, and `+0x7ac` a speed, as [A weapon barrel's shot](weapon_barrel_shot.md) reads it |
+| `0x1ffbd0` | `bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index, point3f const *origin, point3f const *target, bool flag, vector3f *direction, void *deterministic_seed, void *unknown1, void *unknown2, void *unknown3)` | `src/actor_targeting.cpp` | Eleven parameters, as in retail: the actor in `eax` and ten on the stack (`ret 0x28`). Retail hands `deterministic_seed`, `unknown1` and `unknown2` to `weapon_barrel_aim` as its `time`, `distance` and `speed_out` (`0x1ffd61`, `0x1ffd82`, `0x1ffd86`), while `src/actor_targeting.cpp:67` and `:70` pass them as `speed_out`, `time` and `distance`. The names hold further down: `weapon_barrel_aim` passes the three to `projectile_solve_launch_trajectory` in the same places (`0x100e3f`–`0x100e49`), and for a projectile without gravity `projectile_solve_launch_trajectory` passes them to `projectile_aim_straight` (`0xfa6c0`, `0xfa78f`–`0xfa799`), which stores the length over the speed, the length and the speed in them (`0xfa688`, `0xfa676`, `0xfa67e`). So `+0x764` is a distance, as its use with `weapon_barrel_estimate_time_to_target` expects, and `+0x7ac` a speed, as [A weapon barrel's shot](weapon_barrel_shot.md) reads it |
 | `0x1c8d20` | `bool ai_firing_line_is_clear(long actor_index, point3f const *origin, long excluded_object, vector3f const *direction, long *blocking_index)` | `src/ai.cpp` | Five parameters, as in retail: the actor in `ecx`, the direction in `eax`, and three on the stack (`ret 0xc`). Retail's first stack argument is the object to ignore, which it compares with each capsule's object (`0x1c8d60`–`0x1c8d70`), and its second is the origin (`0x1c8d2a`); the declaration lists `origin` first |
 | `0x259d0` | `real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound)` | `include/real_math_types.h` | The seed in `ecx` and the two bounds on the stack (`ret 8`); no file or line is passed. `random_real_between` is `matched`, and `actor_start_initial_fire_delay`, also `matched`, calls it with `__FILE__` and `__LINE__` (`src/actor_firing_patterns.cpp:98`) |
 

@@ -22,13 +22,13 @@ enum
    buffer it plays into */
 struct s_sound_driver_voice
 {
-	dword unknown00;
+	dword input_mixbin;
 	byte flags;
 	byte unknown05[3];
 	point3f position;
 	byte unknown14[0x2c - 0x14];
-	real unknown2c;
-	real unknown30;
+	real occlusion;
+	real obstruction;
 	LPDIRECTSOUNDBUFFER buffer;
 	LPDIRECTSOUNDBUFFER submix;
 };
@@ -73,16 +73,16 @@ public:
 
 struct s_sound_driver_globals
 {
-	bool unknown0000;
+	bool is_initialized;
 	bool surround;
 	byte unknown0002[2];
 	short channel_count;
 	short voice_count;
-	short unknown0008;
+	short standard_voice_count;
 	byte unknown000a[2];
 	s_sound_stream channels[k_sound_driver_channel_count];
-	short unknown1a0c[3];
-	short unknown1a12[3];
+	short first_channel[3];
+	short last_channel[3];
 	s_sound_driver_voice voices[k_sound_driver_voice_count];
 	point3f listener_position;
 	vector3f listener_forward;
@@ -110,9 +110,9 @@ struct s_sound_driver_globals
 	real volume_b;
 	real volume_c;
 	real volume_d;
-	long unknown2acc;
-	real unknown2ad0;
-	dword unknown2ad4;
+	long filter_cutoff;
+	real filter_gain;
+	dword last_reset_count;
 };
 
 /* the effect parameters the driver sends to the effects processor */
@@ -124,13 +124,13 @@ struct s_sound_effect_parameters
 	long room_hf;
 	long direct;
 	long direct_hf;
-	real unknown70;
+	real room_rolloff;
 	long unknown74;
-	real unknown78;
+	real obstruction_lf_ratio;
 	long unknown7c;
-	real unknown80;
-	long unknown84;
-	real unknown88;
+	real occlusion_lf_ratio;
+	long filter_cutoff;
+	real filter_gain;
 };
 
 extern s_sound_effect_parameters g_sound_driver_effect_parameters;

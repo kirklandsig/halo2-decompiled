@@ -31,15 +31,15 @@ struct s_search_session
 
 struct s_matchmaking_join_details
 {
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	long field_10;
-	long field_14;
-	long field_18;
-	long field_1c;
-	dword field_20[3];
+	long join_type;
+	long host_downstream_bandwidth;
+	long host_upstream_bandwidth;
+	long search_time;
+	long median_round_trip_time;
+	long average_level;
+	long maximum_level;
+	long minimum_level;
+	dword common_group_id[3];
 };
 
 void matchmaking_leave_match_session(c_session_state_matchmaking *arg_0);
@@ -69,8 +69,8 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 		if (session->type != 7)
 			goto done;
 		s_matchmaking_player_values const *players = (s_matchmaking_player_values const *)state;
-		s_session_search *search = (s_session_search *)&state->flag97c;
-		if (!state->flag97c)
+		s_session_search *search = (s_session_search *)&state->is_search_active;
+		if (!state->is_search_active)
 		{
 			const s_search_team_identity *common;
 			if (players->common_found)
@@ -83,35 +83,35 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 				players->first, players->second,
 				common, network_session_get_language(session));
 		}
-		if (state->flag97c && !other->state)
+		if (state->is_search_active && !other->state)
 		{
 			s_search_session *selected = (s_search_session *)((byte *)state + 0xa20);
 			if (session_search_select(search, selected))
 			{
 				s_session_snapshot snapshot;
-				snapshot.unknown00 = selected->kind;
-				memcpy(snapshot.unknown04, (byte *)state + 0xa24, sizeof(selected->id));
-				memcpy(snapshot.unknown0c, (byte *)state + 0xa2c, sizeof(selected->key));
+				snapshot.uses_lan_transport = selected->kind;
+				memcpy(snapshot.session_id, (byte *)state + 0xa24, sizeof(selected->id));
+				memcpy(snapshot.session_key, (byte *)state + 0xa2c, sizeof(selected->key));
 				memcpy(snapshot.words, (byte *)state + 0xa3c, sizeof(selected->address));
-				snapshot.unknown40 = 2;
+				snapshot.network_mode = 2;
 				if (network_session_host_set_data5ddc(session, (const s_parameters_part *)&snapshot))
 				{
 					s_matchmaking_join_details data;
 					memset(&data, 0, sizeof(data));
-					data.field_14 = players->average;
-					data.field_18 = players->maximum;
-					data.field_1c = players->minimum;
-					data.field_0 = 2;
-					data.field_4 = players->first;
-					data.field_8 = players->second;
-					data.field_10 = *(long *)((byte *)state + 0xa60);
-					data.field_c = (long)time(NULL) - state->unknown968;
-					memcpy(data.field_20, players->common, sizeof(data.field_20));
+					data.average_level = players->average;
+					data.maximum_level = players->maximum;
+					data.minimum_level = players->minimum;
+					data.join_type = 2;
+					data.host_downstream_bandwidth = players->first;
+					data.host_upstream_bandwidth = players->second;
+					data.median_round_trip_time = *(long *)((byte *)state + 0xa60);
+					data.search_time = (long)time(NULL) - state->search_epoch_time;
+					memcpy(data.common_group_id, players->common, sizeof(data.common_group_id));
 					s_session_id id = *network_session_get_id(session);
-					if (network_session_join(other, 2, snapshot.unknown00,
-						(const XNKID *)snapshot.unknown04, (const XNKEY *)snapshot.unknown0c,
+					if (network_session_join(other, 2, snapshot.uses_lan_transport,
+						(const XNKID *)snapshot.session_id, (const XNKEY *)snapshot.session_key,
 						(const s_session_member_identity *)snapshot.words,
-						players->player_count, (const dword *)players->unknown7b8,
+						players->player_count, (const dword *)players->player_identities,
 						players->ranks, players->values,
 						true, NONE, &id, &data))
 						network_session_set_mode(session, 8);
@@ -136,15 +136,15 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 	{
 		if (session->is_session_host())
 		{
-			long start = state->unknowna7c;
+			long start = state->search_start_time;
 			long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
-			if (now - start > ((s_session_state_matchmaking_view *)state)->unknown96c + g_network_configuration.value198)
+			if (now - start > ((s_session_state_matchmaking_view *)state)->extra_search_time + g_network_configuration.base_search_time)
 			{
 				network_session_set_mode(session, 6);
 				result = true;
 			}
 			long local_12, local_13, local_14, local_15;
-			session_search_get_progress((s_session_search *)&state->flag97c,
+			session_search_get_progress((s_session_search *)&state->is_search_active,
 				&local_12, &local_13, &local_14, &local_15);
 			s_session_property_value property;
 			session_property_value_set_kind1(&property, local_12, local_13, local_14, local_15);

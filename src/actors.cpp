@@ -15,18 +15,18 @@ void actor_set_aggressive_pursuit(long actor_index, bool value)
 {
 	s_actor_datum *actor = actor_datum_get(actor_index);
 
-	if (value != actor->flag225)
+	if (value != actor->is_aggressive_pursuit)
 	{
-		actor->flag225 = value;
+		actor->is_aggressive_pursuit = value;
 		if (!actor->swarm)
 		{
 			s_ai_object *unit = ai_object_get(actor->unit_index);
-			dword *flags = &unit->flags134;
+			dword *flags = &unit->unit_flags;
 			if (value)
 				*flags |= 0x20;
 			else
 				*flags &= ~0x20;
-			actor->flag226 = false;
+			actor->has_triggered_pursuit = false;
 		}
 	}
 }

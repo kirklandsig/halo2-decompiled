@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The out-of-line C++ string-length wrapper.
 #include <string.h>
-#include "string_helpers_2d8c90.h"
+#include "havok_string_operations.h"
 
 // Returns the length of a string.
 // @retail 0x2d8d80

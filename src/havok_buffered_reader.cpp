@@ -2,10 +2,10 @@
 // Havok (third-party physics library): refilling a buffered stream's buffer
 // (keeping the bytes after a mark, when there is one, at the same offset
 // within a 512-byte block), and reading and skipping bytes in it.
-#include "growable_array_2d91d0.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_growable_array.h"
+#include "havok_string_operations.h"
 
-#include "buffered_reader_2d9c00.h"
+#include "havok_buffered_reader.h"
 
 // a yes-or-no result returned through a hidden pointer
 struct s_havok_reader_state_flag

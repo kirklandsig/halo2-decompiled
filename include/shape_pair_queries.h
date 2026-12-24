@@ -1,6 +1,6 @@
 #ifndef SHAPE_PAIR_QUERIES_H
 #define SHAPE_PAIR_QUERIES_H
-#include "pair_query_2f4380.h"
+#include "pair_agent_base.h"
 
 struct s_havok_swapped_contact_collector;
 

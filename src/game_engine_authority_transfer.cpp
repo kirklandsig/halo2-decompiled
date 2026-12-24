@@ -105,8 +105,8 @@ static inline long simulation_entity_create(s_simulation_world_view *world, long
 
 static inline bool game_engine_round_in_progress(void)
 {
-	return game_engine_get() && game_engine_multiplayer_state()->value6c == 1 &&
-		(g_current_game_options->mode == 4 || game_engine_multiplayer_state()->value_c04 == 1);
+	return game_engine_get() && game_engine_multiplayer_state()->round_state == 1 &&
+		(g_current_game_options->mode == 4 || game_engine_multiplayer_state()->requested_round_state == 1);
 }
 
 static inline bool engine_has_teams(void)
@@ -117,7 +117,7 @@ static inline bool engine_has_teams(void)
 	{
 		bool teams;
 
-		result = (g_current_game_options->flags184.bit0 & 1) != 0;
+		result = (g_current_game_options->variant_flags.bit0 & 1) != 0;
 		teams = result;
 	}
 	return result;
@@ -144,7 +144,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 	game_engine_refresh_teams();
 	game_engine_update_player_speeds();
 	game_engine_get()->p40();
-	if (!game_engine_get() || game_engine_multiplayer_state()->index24 == NONE)
+	if (!game_engine_get() || game_engine_multiplayer_state()->globals_entity_index == NONE)
 	{
 		game_engine_globals_create_entity();
 	}
@@ -163,26 +163,26 @@ void __stdcall game_engine_on_authority_change(void *engine)
 			}
 		}
 	}
-	if (!game_engine_get() || game_engine_multiplayer_state()->index28 == NONE)
+	if (!game_engine_get() || game_engine_multiplayer_state()->statborg_entity_index == NONE)
 	{
 		long identifier = simulation_entity_create(simulation_world_view_get(), 7);
 
 		if (identifier != NONE)
 		{
 			simulation_entity_activate((c_entry_table *)&simulation_world_view_get()->database->table,
-				&game_engine_multiplayer_state()->index28, identifier);
+				&game_engine_multiplayer_state()->statborg_entity_index, identifier);
 		}
 	}
 
 	if (game_engine_round_in_progress() && ((s_round_time_limit_view *)g_current_game_options)->time_limit)
 	{
-		long minutes = ((s_round_time_limit_view *)g_current_game_options)->time_limit - game_engine_multiplayer_state()->value_e0;
+		long minutes = ((s_round_time_limit_view *)g_current_game_options)->time_limit - game_engine_multiplayer_state()->round_time;
 
 		if (minutes < 1)
 		{
 			minutes = 1;
 		}
-		((s_round_start_time_view *)game_engine_multiplayer_state())->round_start_time = g_game_time_globals->game_time - g_game_time_globals->field_2_3 * minutes;
+		((s_round_start_time_view *)game_engine_multiplayer_state())->round_start_time = g_game_time_globals->game_time - g_game_time_globals->ticks_per_second * minutes;
 	}
 	if (game_engine_round_in_progress())
 	{
@@ -197,8 +197,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 			if (player->unit_index == NONE)
 			{
-				player->respawn_ticks = g_game_time_globals->field_2_3 > g_game_time_globals->field_2_3 * player->respawn_seconds ?
-					g_game_time_globals->field_2_3 : g_game_time_globals->field_2_3 * player->respawn_seconds;
+				player->respawn_ticks = g_game_time_globals->ticks_per_second > g_game_time_globals->ticks_per_second * player->respawn_seconds ?
+					g_game_time_globals->ticks_per_second : g_game_time_globals->ticks_per_second * player->respawn_seconds;
 			}
 		}
 	}

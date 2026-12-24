@@ -36,9 +36,9 @@ struct s_havok_joint_operation_header
 	long body_b_offset;
 };
 struct s_havok_joint_solver_pair { long body_a, body_b; };
-typedef char assert_angular_term_31c520[sizeof(s_havok_solver_angular_term) == 32 ? 1 : -1];
-typedef char assert_linear_term_31c530[sizeof(s_havok_solver_linear_term) == 48 ? 1 : -1];
-typedef char assert_ops_header_31e770[sizeof(s_havok_joint_operation_header) == 24 ? 1 : -1];
+typedef char angular_term_size[sizeof(s_havok_solver_angular_term) == 32 ? 1 : -1];
+typedef char linear_term_size[sizeof(s_havok_solver_linear_term) == 48 ? 1 : -1];
+typedef char joint_header_size[sizeof(s_havok_joint_operation_header) == 24 ? 1 : -1];
 
 // @retail 0x31c520
 s_havok_angular_term_cursor *s_havok_angular_term_cursor::offset(long index)

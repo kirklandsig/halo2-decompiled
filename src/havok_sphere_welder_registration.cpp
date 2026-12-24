@@ -2,7 +2,7 @@
 // Havok (third-party physics library): creates a kind of bounded object
 // (which takes the value as its fourth argument).
 #include "bounded_pair_queries.h"
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 
 class c_havok_reversed_sphere_welder : public c_reversed_bounded_wrapper
 {
@@ -52,14 +52,14 @@ void __cdecl havok_sphere_welder_reverse_cast(void const *a, void const *b, void
 void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_sphere_welder_create;
-	handlers.handler[1] = (handler_2e5d50)havok_welder_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_welder_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_welder_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_sphere_welder_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_welder_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_welder_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_welder_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 4, 20);
-	handlers.handler[0] = (handler_2e5d50)havok_reversed_sphere_welder_create;
-	handlers.handler[1] = (handler_2e5d50)havok_sphere_welder_reverse_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_sphere_welder_reverse_proximity;
-	handlers.handler[3] = (handler_2e5d50)havok_sphere_welder_reverse_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_reversed_sphere_welder_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_sphere_welder_reverse_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_sphere_welder_reverse_proximity;
+	handlers.handler[3] = (s_havok_agent_callback)havok_sphere_welder_reverse_cast;
 	table->havok_agent_table_register_pair(&handlers, 20, 4);
 }

@@ -248,29 +248,29 @@ struct s_session_packet
 {
 	word flag0;
 	byte unknown2;
-	char field3;
+	char preset_text_index;
 	word name[32];
 	long type;
-	dword field48;
-	dword field4c;
-	dword field50;
-	dword field54;
+	dword variant_flags;
+	dword round_limit;
+	dword score_to_win;
+	dword maximum_round_time;
 	dword field58;
 	byte unknown5c[0x18];
 	dword field74;
-	dword field78;
-	dword field7c;
-	dword field80;
-	dword field84;
-	dword field88;
+	dword living_player_limit;
+	dword starting_life_count;
+	dword respawn_time;
+	dword suicide_penalty_time;
+	dword shield_mode;
 	byte unknown8c[0x18];
-	dword fielda4;
-	dword fielda8;
-	dword fieldac;
+	dword team_scoring;
+	dword team_respawn_mode;
+	dword betrayal_penalty_time;
 	byte unknownb0[4];
-	dword fieldb4;
+	dword team_limit;
 	byte unknownb8[0x14];
-	char fieldcc[12];
+	char vehicle_and_weapon_settings[12];
 	byte unknownd8[0x18];
 	union
 	{
@@ -313,34 +313,34 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 				break;
 			}
 		}
-		stream_write_checked(stream, packet->field3 + 1, 7);
-		stream_write_checked(stream, packet->field48, 15);
-		STREAM_WRITE_RANGE(stream, packet->field4c, 6);
-		stream_write_checked(stream, packet->field50, 16);
-		stream_write_checked(stream, packet->field54, 16);
+		stream_write_checked(stream, packet->preset_text_index + 1, 7);
+		stream_write_checked(stream, packet->variant_flags, 15);
+		STREAM_WRITE_RANGE(stream, packet->round_limit, 6);
+		stream_write_checked(stream, packet->score_to_win, 16);
+		stream_write_checked(stream, packet->maximum_round_time, 16);
 		STREAM_WRITE_RANGE(stream, packet->field58, 3);
 		STREAM_WRITE_RANGE(stream, packet->field74, 0x10);
-		STREAM_WRITE_RANGE(stream, packet->field78, 0x10);
-		stream_write_checked(stream, packet->field7c, 16);
-		stream_write_checked(stream, packet->field80, 16);
-		stream_write_checked(stream, packet->field84, 16);
-		STREAM_WRITE_RANGE(stream, packet->field88, 2);
-		STREAM_WRITE_RANGE(stream, packet->fielda4, 2);
-		STREAM_WRITE_RANGE(stream, packet->fielda8, 2);
-		stream_write_checked(stream, packet->fieldac, 16);
-		STREAM_WRITE_RANGE(stream, packet->fieldb4, 8);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[0], 3);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[1], 7);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[2], 7);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[3], 4);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[4], 4);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[5], 4);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[6], 6);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[7], 6);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[8], 0x13);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[9], 3);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[10], 0x14);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[11], 0x14);
+		STREAM_WRITE_RANGE(stream, packet->living_player_limit, 0x10);
+		stream_write_checked(stream, packet->starting_life_count, 16);
+		stream_write_checked(stream, packet->respawn_time, 16);
+		stream_write_checked(stream, packet->suicide_penalty_time, 16);
+		STREAM_WRITE_RANGE(stream, packet->shield_mode, 2);
+		STREAM_WRITE_RANGE(stream, packet->team_scoring, 2);
+		STREAM_WRITE_RANGE(stream, packet->team_respawn_mode, 2);
+		stream_write_checked(stream, packet->betrayal_penalty_time, 16);
+		STREAM_WRITE_RANGE(stream, packet->team_limit, 8);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[0], 3);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[1], 7);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[2], 7);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[3], 4);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[4], 4);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[5], 4);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[6], 6);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[7], 6);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[8], 0x13);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[9], 3);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[10], 0x14);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[11], 0x14);
 
 		switch (packet->type)
 		{
@@ -394,10 +394,10 @@ bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearan
 	appearance->colors[1] = (char)(bitstream_read_number(stream, 5) - 1);
 	appearance->colors[2] = (char)(bitstream_read_number(stream, 5) - 1);
 	appearance->colors[3] = (char)(bitstream_read_number(stream, 5) - 1);
-	appearance->unknown04[0] = (byte)(bitstream_read_number(stream, 3) - 1);
-	appearance->unknown04[1] = (byte)bitstream_read_number(stream, 6);
-	appearance->unknown04[2] = (byte)bitstream_read_number(stream, 6);
-	appearance->unknown04[3] = (byte)bitstream_read_number(stream, 4);
+	appearance->model_and_emblem[0] = (byte)(bitstream_read_number(stream, 3) - 1);
+	appearance->model_and_emblem[1] = (byte)bitstream_read_number(stream, 6);
+	appearance->model_and_emblem[2] = (byte)bitstream_read_number(stream, 6);
+	appearance->model_and_emblem[3] = (byte)bitstream_read_number(stream, 4);
 	return player_appearance_is_valid(appearance);
 }
 
@@ -409,15 +409,15 @@ struct s_player_message_properties
 	byte identity[12];
 	char index;
 	byte flags;
-	char value7e;
-	char value7f;
-	bool flag80;
-	char value81;
+	char active_hopper_level;
+	char highest_level;
+	bool has_reached_betrayal_limit;
+	char access_level;
 	byte unknown82[2];
-	long value84;
-	short value88;
-	short value8a;
-	long value8c;
+	long rated_playlist_index;
+	short adjusted_level;
+	short unadjusted_rank;
+	long rating;
 };
 
 // Reads a player's properties from a bit stream, and tells whether they are valid.
@@ -442,72 +442,72 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	else
 		properties->index = NONE;
 	if (bitstream_read_flag(stream))
-		properties->value7e = (char)bitstream_read_number(stream, 7);
+		properties->active_hopper_level = (char)bitstream_read_number(stream, 7);
 	else
-		properties->value7e = NONE;
+		properties->active_hopper_level = NONE;
 	if (bitstream_read_flag(stream))
-		properties->value7f = (char)bitstream_read_number(stream, 7);
+		properties->highest_level = (char)bitstream_read_number(stream, 7);
 	else
-		properties->value7f = NONE;
+		properties->highest_level = NONE;
 	if (bitstream_read_flag(stream))
 	{
-		properties->value84 = bitstream_read_number(stream, 4);
+		properties->rated_playlist_index = bitstream_read_number(stream, 4);
 		if (bitstream_read_flag(stream))
-			properties->value88 = (short)bitstream_read_number(stream, 7);
+			properties->adjusted_level = (short)bitstream_read_number(stream, 7);
 		else
-			properties->value88 = NONE;
+			properties->adjusted_level = NONE;
 		if (bitstream_read_flag(stream))
-			properties->value8a = (short)bitstream_read_number(stream, 7);
+			properties->unadjusted_rank = (short)bitstream_read_number(stream, 7);
 		else
-			properties->value8a = NONE;
+			properties->unadjusted_rank = NONE;
 		if (bitstream_read_flag(stream))
-			properties->value8c = bitstream_read_number(stream, 30);
+			properties->rating = bitstream_read_number(stream, 30);
 		else
-			properties->value8c = NONE;
+			properties->rating = NONE;
 	}
 	else
 	{
-		properties->value84 = NONE;
-		properties->value8a = NONE;
-		properties->value88 = NONE;
-		properties->value8c = NONE;
+		properties->rated_playlist_index = NONE;
+		properties->unadjusted_rank = NONE;
+		properties->adjusted_level = NONE;
+		properties->rating = NONE;
 	}
 	properties->flags = (byte)bitstream_read_number(stream, 2);
-	properties->flag80 = bitstream_read_flag(stream) != 0;
-	properties->value81 = (char)bitstream_read_number(stream, 3);
+	properties->has_reached_betrayal_limit = bitstream_read_flag(stream) != 0;
+	properties->access_level = (char)bitstream_read_number(stream, 3);
 	if (wcslen((const wchar_t *)properties->name) < 32 && appearance_valid &&
 		(properties->index == NONE || (properties->index >= 0 && properties->index < 16)) &&
-		properties->value81 >= 0 && properties->value81 < 8)
+		properties->access_level >= 0 && properties->access_level < 8)
 		return true;
 	return false;
 }
 
 struct s_session_message_values
 {
-	short unknown00;
+	short version;
 	short type;
 	long mode;
-	long value08;
-	long value0c;
-	long value10;
-	byte data14[8];
-	byte data1c[16];
-	byte data2c[36];
-	long value50;
-	long value54;
-	long count58;
-	long count5c;
-	long count60;
-	long count64;
-	dword value68;
-	dword value6c;
-	long index70;
-	long value74;
-	long value78;
-	long value7c;
-	long value80;
-	long value84;
-	long count88;
+	long build;
+	long compatible_build;
+	long language;
+	byte session_id[8];
+	byte session_key[16];
+	byte host_address[36];
+	long host_downstream_bandwidth;
+	long host_upstream_bandwidth;
+	long public_player_count;
+	long private_player_count;
+	long open_public_slot_count;
+	long available_slot_count;
+	dword party_size_mask;
+	dword team_size_mask;
+	long matchmaking_list_index;
+	long elapsed_time;
+	long average_level;
+	long maximum_level;
+	long minimum_level;
+	long adjusted_minimum_level;
+	long group_count;
 	dword identities[16][3];
 };
 
@@ -517,14 +517,14 @@ bool matchmaking_session_is_valid(const s_session_message_values *values)
 {
 	if (values && values->type >= 0 && values->type < 2 &&
 		values->mode >= 0 && values->mode < 5 &&
-		(values->value08 == NONE || (values->value08 > 0 && values->value08 <= 0xfffe)) &&
-		(values->value0c == NONE || (values->value0c > 0 && values->value0c <= 0xfffe)) &&
-		values->count58 >= 0 && values->count58 <= 16 &&
-		values->count5c >= 0 && values->count5c <= 16 &&
-		values->count60 >= 0 && values->count60 <= 16 &&
-		values->count64 >= 0 && values->count64 <= 16 &&
-		values->value68 < 0x10000 && values->value6c < 0x10000 &&
-		values->index70 >= 0 && values->index70 < 16)
+		(values->build == NONE || (values->build > 0 && values->build <= 0xfffe)) &&
+		(values->compatible_build == NONE || (values->compatible_build > 0 && values->compatible_build <= 0xfffe)) &&
+		values->public_player_count >= 0 && values->public_player_count <= 16 &&
+		values->private_player_count >= 0 && values->private_player_count <= 16 &&
+		values->open_public_slot_count >= 0 && values->open_public_slot_count <= 16 &&
+		values->available_slot_count >= 0 && values->available_slot_count <= 16 &&
+		values->party_size_mask < 0x10000 && values->team_size_mask < 0x10000 &&
+		values->matchmaking_list_index >= 0 && values->matchmaking_list_index < 16)
 		return true;
 	return false;
 }
@@ -533,33 +533,33 @@ bool matchmaking_session_is_valid(const s_session_message_values *values)
 // @retail 0x7df00
 bool matchmaking_session_decode(s_bitstream *stream, s_session_message_values *values)
 {
-	values->unknown00 = (short)bitstream_read_number(stream, 8);
+	values->version = (short)bitstream_read_number(stream, 8);
 	values->type = (short)bitstream_read_number(stream, 2);
 	values->mode = bitstream_read_number(stream, 3);
-	values->value08 = bitstream_read_number(stream, 16) - 1;
-	values->value0c = bitstream_read_number(stream, 16) - 1;
-	values->value10 = bitstream_read_number(stream, 4);
-	bitstream_read_buffer(stream, values->data14, 64);
-	bitstream_read_buffer(stream, values->data1c, 128);
-	bitstream_read_buffer(stream, values->data2c, 288);
-	bitstream_read_buffer(stream, &values->value50, 32);
-	bitstream_read_buffer(stream, &values->value54, 32);
-	values->count58 = bitstream_read_number(stream, 5);
-	values->count5c = bitstream_read_number(stream, 5);
-	values->count60 = bitstream_read_number(stream, 5);
-	values->count64 = bitstream_read_number(stream, 5);
-	values->value68 = bitstream_read_number(stream, 16);
-	values->value6c = bitstream_read_number(stream, 16);
-	values->index70 = bitstream_read_number(stream, 4);
-	bitstream_read_buffer(stream, &values->value74, 32);
-	values->value78 = bitstream_read_number(stream, 7);
-	values->value7c = bitstream_read_number(stream, 7);
-	values->value80 = bitstream_read_number(stream, 7);
-	values->value84 = bitstream_read_number(stream, 7);
-	values->count88 = bitstream_read_number(stream, 4);
+	values->build = bitstream_read_number(stream, 16) - 1;
+	values->compatible_build = bitstream_read_number(stream, 16) - 1;
+	values->language = bitstream_read_number(stream, 4);
+	bitstream_read_buffer(stream, values->session_id, 64);
+	bitstream_read_buffer(stream, values->session_key, 128);
+	bitstream_read_buffer(stream, values->host_address, 288);
+	bitstream_read_buffer(stream, &values->host_downstream_bandwidth, 32);
+	bitstream_read_buffer(stream, &values->host_upstream_bandwidth, 32);
+	values->public_player_count = bitstream_read_number(stream, 5);
+	values->private_player_count = bitstream_read_number(stream, 5);
+	values->open_public_slot_count = bitstream_read_number(stream, 5);
+	values->available_slot_count = bitstream_read_number(stream, 5);
+	values->party_size_mask = bitstream_read_number(stream, 16);
+	values->team_size_mask = bitstream_read_number(stream, 16);
+	values->matchmaking_list_index = bitstream_read_number(stream, 4);
+	bitstream_read_buffer(stream, &values->elapsed_time, 32);
+	values->average_level = bitstream_read_number(stream, 7);
+	values->maximum_level = bitstream_read_number(stream, 7);
+	values->minimum_level = bitstream_read_number(stream, 7);
+	values->adjusted_minimum_level = bitstream_read_number(stream, 7);
+	values->group_count = bitstream_read_number(stream, 4);
 	for (long i = 0; i < 16; i++)
 	{
-		if (i < values->count88)
+		if (i < values->group_count)
 			bitstream_read_buffer(stream, values->identities[i], 96);
 		else
 			memset(values->identities[i], 0, sizeof(values->identities[i]));
@@ -577,7 +577,7 @@ bool matchmaking_session_decode_buffer(const byte *data, long size, s_session_me
 	if (size > 0 && data)
 	{
 		s_bitstream stream;
-		stream.unknown08 = 1;
+		stream.byte_alignment = 1;
 		stream_set_buffer(&stream, data, size);
 		bitstream_begin_reading(&stream);
 		result = matchmaking_session_decode(&stream, values) && stream.bit_position <= (stream.size_in_bytes << 3) && !stream.error;
@@ -652,10 +652,10 @@ void player_appearance_encode(s_bitstream *stream, const s_player_appearance *ap
 	stream_write_checked(stream, appearance->colors[1] + 1, 5);
 	stream_write_checked(stream, appearance->colors[2] + 1, 5);
 	stream_write_checked(stream, appearance->colors[3] + 1, 5);
-	stream_write_checked(stream, (char)appearance->unknown04[0] + 1, 3);
-	stream_write_checked(stream, appearance->unknown04[1], 6);
-	stream_write_checked(stream, appearance->unknown04[2], 6);
-	stream_write_checked(stream, appearance->unknown04[3], 4);
+	stream_write_checked(stream, (char)appearance->model_and_emblem[0] + 1, 3);
+	stream_write_checked(stream, appearance->model_and_emblem[1], 6);
+	stream_write_checked(stream, appearance->model_and_emblem[2], 6);
+	stream_write_checked(stream, appearance->model_and_emblem[3], 4);
 }
 
 /* the title's address: the XNet address and the transport address, read
@@ -708,11 +708,11 @@ void network_session_choose_best_host(long current, const s_member_quality_colle
 	for (long i = 0; i < count; i++)
 	{
 		const s_member_quality_entry *entry = &collection->entries[i];
-		if ((!g_network_configuration.flag1ac || entry->kind != 3) &&
-			entry->first >= g_network_configuration.valued0 &&
-			entry->second >= g_network_configuration.valuecc &&
+		if ((!g_network_configuration.is_strict_nat_restricted || entry->kind != 3) &&
+			entry->first >= g_network_configuration.minimum_host_download &&
+			entry->second >= g_network_configuration.minimum_host_upload &&
 			entry->mask == (dword)((1 << count) - 1) &&
-			entry->second >= best_second + g_network_configuration.valued4)
+			entry->second >= best_second + g_network_configuration.host_bandwidth_margin)
 		{
 			best = i;
 			best_first = entry->first;
@@ -722,14 +722,14 @@ void network_session_choose_best_host(long current, const s_member_quality_colle
 	long quality = 0;
 	for (long j = 16; j > 0; j--)
 	{
-		if (best_second >= g_network_configuration.value40[j])
+		if (best_second >= g_network_configuration.player_bandwidth_thresholds[j])
 		{
 			quality = j;
 			break;
 		}
 	}
-	if (quality <= g_network_configuration.valuec8)
-		quality = g_network_configuration.valuec8;
+	if (quality <= g_network_configuration.minimum_host_player_count)
+		quality = g_network_configuration.minimum_host_player_count;
 	if (selected)
 		*selected = best;
 	if (first)
@@ -742,29 +742,29 @@ void network_session_choose_best_host(long current, const s_member_quality_colle
 
 struct s_session_description_payload
 {
-	short field0;
-	short field2;
-	long field4;
-	long field8;
-	long fieldc;
-	long field10;
-	byte field14[8];
-	byte field1c[16];
-	byte field2c[36];
-	long field50;
-	long field54;
-	long field58;
-	long field5c;
-	long field60;
-	long field64;
-	long field68;
-	long field6c;
-	long field70;
-	long field74;
-	long field78;
-	long field7c;
-	long field80;
-	long field84;
+	short version;
+	short uses_local_transport;
+	long protocol;
+	long build;
+	long compatible_build;
+	long language;
+	byte session_id[8];
+	byte session_key[16];
+	byte host_address[36];
+	long host_downstream_bandwidth;
+	long host_upstream_bandwidth;
+	long public_player_count;
+	long private_player_count;
+	long open_public_slot_count;
+	long available_slot_count;
+	long party_size_mask;
+	long team_size_mask;
+	long matchmaking_list_index;
+	long elapsed_time;
+	long average_level;
+	long maximum_level;
+	long minimum_level;
+	long adjusted_minimum_level;
 	long count;
 	byte identities[16][12];
 };
@@ -773,29 +773,29 @@ struct s_session_description_payload
 // @retail 0x7db10
 void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message)
 {
-	stream_write_checked(stream, message->field0, 8);
-	stream_write_checked(stream, message->field2, 2);
-	stream_write_checked(stream, message->field4, 3);
-	stream_write_checked(stream, message->field8 + 1, 16);
-	stream_write_checked(stream, message->fieldc + 1, 16);
-	stream_write_checked(stream, message->field10, 4);
-	bitstream_write_buffer(stream, message->field14, 64);
-	bitstream_write_buffer(stream, message->field1c, 128);
-	bitstream_write_buffer(stream, message->field2c, 288);
-	bitstream_write_buffer(stream, &message->field50, 32);
-	bitstream_write_buffer(stream, &message->field54, 32);
-	stream_write_checked(stream, message->field58, 5);
-	stream_write_checked(stream, message->field5c, 5);
-	stream_write_checked(stream, message->field60, 5);
-	stream_write_checked(stream, message->field64, 5);
-	stream_write_checked(stream, message->field68, 16);
-	stream_write_checked(stream, message->field6c, 16);
-	stream_write_checked(stream, message->field70, 4);
-	bitstream_write_buffer(stream, &message->field74, 32);
-	stream_write_checked(stream, message->field78, 7);
-	stream_write_checked(stream, message->field7c, 7);
-	stream_write_checked(stream, message->field80, 7);
-	stream_write_checked(stream, message->field84, 7);
+	stream_write_checked(stream, message->version, 8);
+	stream_write_checked(stream, message->uses_local_transport, 2);
+	stream_write_checked(stream, message->protocol, 3);
+	stream_write_checked(stream, message->build + 1, 16);
+	stream_write_checked(stream, message->compatible_build + 1, 16);
+	stream_write_checked(stream, message->language, 4);
+	bitstream_write_buffer(stream, message->session_id, 64);
+	bitstream_write_buffer(stream, message->session_key, 128);
+	bitstream_write_buffer(stream, message->host_address, 288);
+	bitstream_write_buffer(stream, &message->host_downstream_bandwidth, 32);
+	bitstream_write_buffer(stream, &message->host_upstream_bandwidth, 32);
+	stream_write_checked(stream, message->public_player_count, 5);
+	stream_write_checked(stream, message->private_player_count, 5);
+	stream_write_checked(stream, message->open_public_slot_count, 5);
+	stream_write_checked(stream, message->available_slot_count, 5);
+	stream_write_checked(stream, message->party_size_mask, 16);
+	stream_write_checked(stream, message->team_size_mask, 16);
+	stream_write_checked(stream, message->matchmaking_list_index, 4);
+	bitstream_write_buffer(stream, &message->elapsed_time, 32);
+	stream_write_checked(stream, message->average_level, 7);
+	stream_write_checked(stream, message->maximum_level, 7);
+	stream_write_checked(stream, message->minimum_level, 7);
+	stream_write_checked(stream, message->adjusted_minimum_level, 7);
 	stream_write_checked(stream, message->count, 4);
 	for (long i = 0; i < message->count; i++)
 		bitstream_write_buffer(stream, message->identities[i], 96);
@@ -822,34 +822,34 @@ bool game_variant_decode(s_bitstream *stream, void *part)
 	{
 		packet->flag0 = (word)bitstream_read_number(stream, 1);
 		bitstream_read_wide_string(stream, packet->name, 32);
-		packet->field3 = (char)(bitstream_read_number(stream, 7) - 1);
-		packet->field48 = (dword)bitstream_read_number(stream, 15);
-		SESSION_READ_RANGE(packet->field4c, dword, 6);
-		packet->field50 = (dword)bitstream_read_number(stream, 16);
-		packet->field54 = (dword)bitstream_read_number(stream, 16);
+		packet->preset_text_index = (char)(bitstream_read_number(stream, 7) - 1);
+		packet->variant_flags = (dword)bitstream_read_number(stream, 15);
+		SESSION_READ_RANGE(packet->round_limit, dword, 6);
+		packet->score_to_win = (dword)bitstream_read_number(stream, 16);
+		packet->maximum_round_time = (dword)bitstream_read_number(stream, 16);
 		SESSION_READ_RANGE(packet->field58, dword, 3);
 		SESSION_READ_RANGE(packet->field74, dword, 0x10);
-		SESSION_READ_RANGE(packet->field78, dword, 0x10);
-		packet->field7c = (dword)bitstream_read_number(stream, 16);
-		packet->field80 = (dword)bitstream_read_number(stream, 16);
-		packet->field84 = (dword)bitstream_read_number(stream, 16);
-		SESSION_READ_RANGE(packet->field88, dword, 2);
-		SESSION_READ_RANGE(packet->fielda4, dword, 2);
-		SESSION_READ_RANGE(packet->fielda8, dword, 2);
-		packet->fieldac = (dword)bitstream_read_number(stream, 16);
-		SESSION_READ_RANGE(packet->fieldb4, dword, 8);
-		SESSION_READ_RANGE(packet->fieldcc[0], char, 3);
-		SESSION_READ_RANGE(packet->fieldcc[1], char, 7);
-		SESSION_READ_RANGE(packet->fieldcc[2], char, 7);
-		SESSION_READ_RANGE(packet->fieldcc[3], char, 4);
-		SESSION_READ_RANGE(packet->fieldcc[4], char, 4);
-		SESSION_READ_RANGE(packet->fieldcc[5], char, 4);
-		SESSION_READ_RANGE(packet->fieldcc[6], char, 6);
-		SESSION_READ_RANGE(packet->fieldcc[7], char, 6);
-		SESSION_READ_RANGE(packet->fieldcc[8], char, 0x13);
-		SESSION_READ_RANGE(packet->fieldcc[9], char, 3);
-		SESSION_READ_RANGE(packet->fieldcc[10], char, 0x14);
-		SESSION_READ_RANGE(packet->fieldcc[11], char, 0x14);
+		SESSION_READ_RANGE(packet->living_player_limit, dword, 0x10);
+		packet->starting_life_count = (dword)bitstream_read_number(stream, 16);
+		packet->respawn_time = (dword)bitstream_read_number(stream, 16);
+		packet->suicide_penalty_time = (dword)bitstream_read_number(stream, 16);
+		SESSION_READ_RANGE(packet->shield_mode, dword, 2);
+		SESSION_READ_RANGE(packet->team_scoring, dword, 2);
+		SESSION_READ_RANGE(packet->team_respawn_mode, dword, 2);
+		packet->betrayal_penalty_time = (dword)bitstream_read_number(stream, 16);
+		SESSION_READ_RANGE(packet->team_limit, dword, 8);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[0], char, 3);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[1], char, 7);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[2], char, 7);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[3], char, 4);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[4], char, 4);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[5], char, 4);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[6], char, 6);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[7], char, 6);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[8], char, 0x13);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[9], char, 3);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[10], char, 0x14);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[11], char, 0x14);
 
 		switch (packet->type)
 		{
@@ -932,24 +932,24 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 	}
 	stream_write_bit(stream, properties->index != NONE);
 	if (properties->index != NONE) stream_write_checked(stream, properties->index, 4);
-	stream_write_bit(stream, properties->value7e != NONE);
-	if (properties->value7e != NONE) stream_write_checked(stream, properties->value7e, 7);
-	stream_write_bit(stream, properties->value7f != NONE);
-	if (properties->value7f != NONE) stream_write_checked(stream, properties->value7f, 7);
-	stream_write_bit(stream, properties->value84 != NONE);
-	if (properties->value84 != NONE)
+	stream_write_bit(stream, properties->active_hopper_level != NONE);
+	if (properties->active_hopper_level != NONE) stream_write_checked(stream, properties->active_hopper_level, 7);
+	stream_write_bit(stream, properties->highest_level != NONE);
+	if (properties->highest_level != NONE) stream_write_checked(stream, properties->highest_level, 7);
+	stream_write_bit(stream, properties->rated_playlist_index != NONE);
+	if (properties->rated_playlist_index != NONE)
 	{
-		stream_write_checked(stream, properties->value84, 4);
-		stream_write_bit(stream, properties->value88 != NONE);
-		if (properties->value88 != NONE) stream_write_checked(stream, properties->value88, 7);
-		stream_write_bit(stream, properties->value8a != NONE);
-		if (properties->value8a != NONE) stream_write_checked(stream, properties->value8a, 7);
-		stream_write_bit(stream, properties->value8c != NONE);
-		if (properties->value8c != NONE) stream_write_checked(stream, properties->value8c, 30);
+		stream_write_checked(stream, properties->rated_playlist_index, 4);
+		stream_write_bit(stream, properties->adjusted_level != NONE);
+		if (properties->adjusted_level != NONE) stream_write_checked(stream, properties->adjusted_level, 7);
+		stream_write_bit(stream, properties->unadjusted_rank != NONE);
+		if (properties->unadjusted_rank != NONE) stream_write_checked(stream, properties->unadjusted_rank, 7);
+		stream_write_bit(stream, properties->rating != NONE);
+		if (properties->rating != NONE) stream_write_checked(stream, properties->rating, 30);
 	}
 	stream_write_checked(stream, (char)properties->flags, 2);
-	stream_write_bit(stream, *(const char *)&properties->flag80 > 0);
-	stream_write_checked(stream, properties->value81, 3);
+	stream_write_bit(stream, *(const char *)&properties->has_reached_betrayal_limit > 0);
+	stream_write_checked(stream, properties->access_level, 3);
 }
 
 #include "network_session_records.h"

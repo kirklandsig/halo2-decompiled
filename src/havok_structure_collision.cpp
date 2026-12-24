@@ -1,6 +1,6 @@
 #include "base_definitions.h"
 #include "globals.h"
-#include "shape_collection_2fbcc0.h"
+#include "havok_shape_collection.h"
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
 #include <new>
@@ -8,8 +8,8 @@
 
 struct s_havok_bsp_collection_base : c_havok_shape_collection
 {
- long field_8;
- s_havok_bsp_collection_base() { unknown06 = 1; field_8 = 0; }
+ long user_value;
+ s_havok_bsp_collection_base() { reference_count = 1; user_value = 0; }
 };
 class c_havok_bsp_surface_collection : public s_havok_bsp_collection_base
 {

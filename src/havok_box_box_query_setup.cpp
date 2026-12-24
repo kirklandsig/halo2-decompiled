@@ -7,13 +7,13 @@
 class c_havok_box_box_query
 {
 public:
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	long field_10;
-	long field_14;
-	long field_18;
+	long first_body;
+	long second_body;
+	long collision_input;
+	long contact_manager;
+	long contact_output;
+	long first_transform;
+	long second_transform;
 	__m128 from;
 	__m128 to;
 	__m128 grown_from;
@@ -27,7 +27,7 @@ public:
 // Tests a box pair for the deepest contact or updates its saved manifold of face and edge contacts.
 // @retail 0x2ef260
 c_havok_box_box_query::c_havok_box_box_query(long a, long b, long c, long d, long e, long f, __m128 const &from_, long g, __m128 const &to_, float radius_)
-	: field_0(a), field_4(b), field_8(c), field_c(d), field_10(e), field_14(f), field_18(g)
+	: first_body(a), second_body(b), collision_input(c), contact_manager(d), contact_output(e), first_transform(f), second_transform(g)
 {
 	_mm_store_ps((float *)&from, from_);
 	_mm_store_ps((float *)&to, to_);

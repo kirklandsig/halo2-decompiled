@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "physics_pairs_3728c0.h"
+#include "havok_broadphase_pairs.h"
 
 inline bool havok_broadphase_can_add_pair(c_havok_broadphase_pair_filter *filter, s_havok_stack_pair_entry const *pair)
 {

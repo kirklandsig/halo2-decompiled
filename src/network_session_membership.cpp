@@ -42,9 +42,9 @@ void network_session_add_player(c_network_game_session *session, long member_ind
 	*(XUID *)player = *xuid;
 	player->slot = slot;
 	player->member_index = member_index;
-	player->unknown14 = NONE;
-	memset(player->properties18, 0, sizeof(player->properties18));
-	memset(player->propertiesa8, 0, sizeof(player->propertiesa8));
+	player->controller_index = NONE;
+	memset(player->requested_properties, 0, sizeof(player->requested_properties));
+	memset(player->assigned_properties, 0, sizeof(player->assigned_properties));
 	session->members[member_index].player_indices[slot] = player_index;
 	session->members[member_index].player_count++;
 	session->player_mask |= 1 << player_index;
@@ -93,24 +93,24 @@ void network_session_remove_player(c_network_game_session *session, long player_
 // @retail 0x60fa0
 void network_session_reset_membership(c_network_game_session *session, bool reset_limits)
 {
-	memset(&session->value24e0, 0, 0x2494);
-	session->value24e0 = NONE;
-	memset(&session->value5e28, 0, 0x14b0);
-	session->value5e28 = NONE;
+	memset(&session->baseline_membership_version, 0, 0x2494);
+	session->baseline_membership_version = NONE;
+	memset(&session->baseline_parameters_version, 0, 0x14b0);
+	session->baseline_parameters_version = NONE;
 	memset(session->reservations, 0, sizeof(session->reservations));
-	session->flag765c = false;
-	session->value44 = NONE;
+	session->is_awaiting_mode_acks = false;
+	session->pending_host_index = NONE;
 	for (long i = 0; i < session->member_count; i++)
 	{
-		session->member_states[i].flag2 = false;
-		session->member_states[i].unknown08 = NONE;
-		session->member_states[i].unknown0c = NONE;
-		session->member_states[i].flag3 = false;
+		session->member_states[i].owes_mode_ack = false;
+		session->member_states[i].last_membership_version = NONE;
+		session->member_states[i].last_parameters_version = NONE;
+		session->member_states[i].needs_reestablishment = false;
 	}
 	if (reset_limits)
 	{
-		session->value4990 = 16;
-		session->value4994 = 16;
+		session->max_member_count = 16;
+		session->max_player_count = 16;
 		session->update_count++;
 	}
 }
@@ -124,23 +124,23 @@ void network_session_disconnect(c_network_game_session *session, long reason)
 // @retail 0x61950
 void network_session_clear_peer(c_network_game_session *session, long peer_index)
 {
-	session->mask7424 &= ~(1 << peer_index);
-	if (session->index742c == peer_index)
+	session->host_candidate_mask &= ~(1 << peer_index);
+	if (session->selected_host_index == peer_index)
 	{
-		session->flag743c = false;
-		session->flag7430 = false;
-		session->index742c = NONE;
-		session->time7428 = network_clock_now();
+		session->is_handoff_committed = false;
+		session->is_handoff_proposed = false;
+		session->selected_host_index = NONE;
+		session->host_search_time = network_clock_now();
 	}
 }
 
 // @retail 0x62b40
 void network_session_reset_7620(c_network_game_session *session)
 {
-	session->update7650++;
-	memset(session->data761c, 0, sizeof(session->data761c));
-	session->value7654 = NONE;
-	session->value7658 = NONE;
+	session->user_reset_count++;
+	memset(session->refused_players, 0, sizeof(session->refused_players));
+	session->last_sync_reply_time = NONE;
+	session->last_sync_request_time = NONE;
 }
 
 /* the first 0x24 bytes of a member record: its machine's address at +0xa */
@@ -156,9 +156,9 @@ struct s_session_peer_map
 {
 	s_session_member_header local_member;
 	s_session_member_header host_member;
-	long unknown48;
+	long membership_version;
 	long host_member_index;
-	long unknown50;
+	long host_bandwidth_estimate;
 	long machine_count;
 	s_session_machine machines[16];
 	dword reachable_mask;
@@ -181,9 +181,9 @@ long network_session_build_peer_map(c_network_game_session *session, s_session_p
 	memset(map, 0, sizeof(s_session_peer_map));
 	map->local_member = *(s_session_member_header *)session->members[session->member_index].words;
 	map->host_member = *(s_session_member_header *)session->members[session->current_member].words;
-	map->unknown48 = session->value4c;
+	map->membership_version = session->membership_version;
 	map->host_member_index = session->current_member;
-	map->unknown50 = session->members[session->current_member].unknown94;
+	map->host_bandwidth_estimate = session->members[session->current_member].bandwidth_estimate;
 	session_machine_copy_from_member(&map->machines[0], session_get_member_header(session, session->current_member));
 	map->machine_count = 1;
 	map->reachable_mask = 1;
@@ -215,7 +215,7 @@ long network_session_get_open_slot_count(c_network_game_session *session)
 		if (reservation->active && !reservation->joined)
 			pending++;
 	}
-	return session->value4994 - session->player_count - pending;
+	return session->max_player_count - session->player_count - pending;
 }
 
 __declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
@@ -301,8 +301,8 @@ struct s_session_summary
 	long machine_times[16];
 	long player_count;
 	XUID player_users[16];
-	long player_values248[16];
-	long player_values288[16];
+	long player_levels[16];
+	long player_ratings[16];
 	long player_machines[16];
 
 	bool remove_machine(s_session_id *id);
@@ -329,8 +329,8 @@ long session_summary_get_machine_highest_value(s_session_summary *summary, long 
 	long result = NONE;
 	for (long i = 0; i < summary->player_count; i++)
 	{
-		if (summary->player_machines[i] == machine_index && result <= summary->player_values248[i])
-			result = summary->player_values248[i];
+		if (summary->player_machines[i] == machine_index && result <= summary->player_levels[i])
+			result = summary->player_levels[i];
 	}
 	return result;
 }
@@ -370,8 +370,8 @@ bool session_summary_valid(const s_session_summary *summary)
 	for (long i = 0; i < summary->player_count && valid; i++)
 	{
 		valid = summary->player_machines[i] >= 0 && summary->player_machines[i] < machine_count &&
-			(summary->player_values248[i] == NONE || summary->player_values248[i] >= 0 && summary->player_values248[i] <= 0x7f) &&
-			(summary->player_values288[i] == NONE || summary->player_values288[i] >= 0 && summary->player_values288[i] <= 0x3fffffff);
+			(summary->player_levels[i] == NONE || summary->player_levels[i] >= 0 && summary->player_levels[i] <= 0x7f) &&
+			(summary->player_ratings[i] == NONE || summary->player_ratings[i] >= 0 && summary->player_ratings[i] <= 0x3fffffff);
 	}
 	return valid;
 }
@@ -394,8 +394,8 @@ bool session_summary_has_any_player(void *p, void *a, long x)
 void network_session_remove_player_and_update(c_network_game_session *session, long player_index)
 {
 	network_session_remove_player(session, player_index);
-	session->value4c++;
-	session->update7618++;
+	session->membership_version++;
+	session->membership_change_count++;
 }
 
 // @retail 0x61390
@@ -409,20 +409,20 @@ void network_session_enter_state_5(c_network_game_session *session)
 		network_session_reset_membership(session, true);
 		for (long i = 0; i < session->member_count; i++)
 		{
-			bool flag = session->member_states[i].flag1;
-			session->member_states[i].flag2 = flag;
+			bool flag = session->member_states[i].has_channel;
+			session->member_states[i].owes_mode_ack = flag;
 			if (flag)
 				any = true;
 		}
 		if (any)
 		{
 			session->value7660 = session->type;
-			session->flag765c = true;
-			session->time7664 = network_clock_now();
+			session->is_awaiting_mode_acks = true;
+			session->mode_ack_start_time = network_clock_now();
 		}
 		session->member_index = session->current_member;
 	}
-	memset(&session->value7420, 0, 0x1f8);
+	memset(&session->state_payload, 0, 0x1f8);
 	session->state = 5;
 }
 
@@ -431,7 +431,7 @@ struct s_session_state_9_data
 {
 	long time;
 	long unknown04;
-	long time2;
+	long selection_time;
 	long host_member_index;
 	s_session_peer_map map;
 	dword host_mask;
@@ -447,12 +447,12 @@ void network_session_enter_state_9(c_network_game_session *session)
 	memset(&data, 0, sizeof(data));
 	data.time = network_clock_now();
 	data.host_member_index = network_session_build_peer_map(session, &data.map);
-	data.time2 = network_clock_now();
+	data.selection_time = network_clock_now();
 	data.host_mask = 1 << session->current_member;
 	data.local_mask = 1 << session->member_index;
 	network_session_reset_7620(session);
-	memset(&session->value7420, 0, 0x1f8);
-	memcpy(&session->value7420, &data, sizeof(data));
+	memset(&session->state_payload, 0, 0x1f8);
+	memcpy(&session->state_payload, &data, sizeof(data));
 	session->state = 9;
 }
 
@@ -482,8 +482,8 @@ bool s_session_summary::remove_machine(s_session_id *id)
 		{
 			long new_machine = machine > machine_index ? machine - 1 : machine;
 			player_users[player_count] = old.player_users[j];
-			player_values248[player_count] = old.player_values248[j];
-			player_values288[player_count] = old.player_values288[j];
+			player_levels[player_count] = old.player_levels[j];
+			player_ratings[player_count] = old.player_ratings[j];
 			player_machines[player_count] = new_machine;
 			player_count++;
 		}
@@ -505,8 +505,8 @@ bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, c
 	for (long i = 0; i < player_count; i++)
 	{
 		summary->player_users[summary->player_count] = players[i];
-		summary->player_values248[summary->player_count] = values248[i];
-		summary->player_values288[summary->player_count] = values288[i];
+		summary->player_levels[summary->player_count] = values248[i];
+		summary->player_ratings[summary->player_count] = values288[i];
 		summary->player_machines[summary->player_count] = summary->machine_count;
 		summary->player_count++;
 	}
@@ -604,29 +604,29 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 		wide_string_copy_bounded(update->name, parameters->name, 16);
 		wide_string_copy_bounded(update->description, parameters->description, 32);
 	}
-	if (!old_parameters || parameters->unknown60 != old_parameters->unknown60 || parameters->unknown64 != old_parameters->unknown64)
+	if (!old_parameters || parameters->map_load_status != old_parameters->map_load_status || parameters->map_load_percent != old_parameters->map_load_percent)
 	{
 		update->unknown60_changed = true;
-		update->unknown60 = parameters->unknown60;
-		update->unknown64 = parameters->unknown64;
+		update->map_load_status = parameters->map_load_status;
+		update->map_load_percent = parameters->map_load_percent;
 	}
-	if (!old_parameters || parameters->unknown68 != old_parameters->unknown68 || parameters->unknown6c != old_parameters->unknown6c || parameters->unknown70 != old_parameters->unknown70 || memcmp(parameters->unknown74, old_parameters->unknown74, sizeof(parameters->unknown74)))
+	if (!old_parameters || parameters->downstream_bandwidth != old_parameters->downstream_bandwidth || parameters->estimated_bandwidth != old_parameters->estimated_bandwidth || parameters->address_translation_mode != old_parameters->address_translation_mode || memcmp(parameters->member_latency, old_parameters->member_latency, sizeof(parameters->member_latency)))
 	{
 		update->unknown68_changed = true;
-		update->unknown68 = parameters->unknown68;
-		update->unknown6c = parameters->unknown6c;
-		update->unknown70 = parameters->unknown70;
-		memcpy(update->unknown74, parameters->unknown74, sizeof(update->unknown74));
+		update->downstream_bandwidth = parameters->downstream_bandwidth;
+		update->estimated_bandwidth = parameters->estimated_bandwidth;
+		update->address_translation_mode = parameters->address_translation_mode;
+		memcpy(update->member_latency, parameters->member_latency, sizeof(update->member_latency));
 	}
-	if (!old_parameters || memcmp(parameters->unknown84, old_parameters->unknown84, sizeof(parameters->unknown84)))
+	if (!old_parameters || memcmp(parameters->hopper_map_status, old_parameters->hopper_map_status, sizeof(parameters->hopper_map_status)))
 	{
 		update->unknown84_changed = true;
-		memcpy(update->unknown84, parameters->unknown84, sizeof(update->unknown84));
+		memcpy(update->hopper_map_status, parameters->hopper_map_status, sizeof(update->hopper_map_status));
 	}
-	if (!old_parameters || parameters->unknownc4 != old_parameters->unknownc4)
+	if (!old_parameters || parameters->online_round_status != old_parameters->online_round_status)
 	{
 		update->unknownc4_changed = true;
-		update->unknownc4 = parameters->unknownc4;
+		update->online_round_status = parameters->online_round_status;
 	}
 }
 
@@ -652,12 +652,12 @@ void __stdcall session_summary_encode(void *part, s_bitstream *stream)
 	{
 		bitstream_write_buffer(stream, &summary->player_users[j], 96);
 		stream_write_checked(stream, summary->player_machines[j], 5);
-		stream_write_bit(stream, summary->player_values248[j] != NONE);
-		if (summary->player_values248[j] != NONE)
-			stream_write_checked(stream, summary->player_values248[j], 7);
-		stream_write_bit(stream, summary->player_values288[j] != NONE);
-		if (summary->player_values288[j] != NONE)
-			stream_write_checked(stream, summary->player_values288[j], 30);
+		stream_write_bit(stream, summary->player_levels[j] != NONE);
+		if (summary->player_levels[j] != NONE)
+			stream_write_checked(stream, summary->player_levels[j], 7);
+		stream_write_bit(stream, summary->player_ratings[j] != NONE);
+		if (summary->player_ratings[j] != NONE)
+			stream_write_checked(stream, summary->player_ratings[j], 30);
 	}
 }
 
@@ -684,13 +684,13 @@ byte session_summary_decode(s_bitstream *stream, void *part)
 		bitstream_read_buffer(stream, &summary->player_users[j], 96);
 		summary->player_machines[j] = bitstream_read_number(stream, 5);
 		if (stream_read_bit(stream))
-			summary->player_values248[j] = bitstream_read_number(stream, 7);
+			summary->player_levels[j] = bitstream_read_number(stream, 7);
 		else
-			summary->player_values248[j] = NONE;
+			summary->player_levels[j] = NONE;
 		if (stream_read_bit(stream))
-			summary->player_values288[j] = bitstream_read_number(stream, 30);
+			summary->player_ratings[j] = bitstream_read_number(stream, 30);
 		else
-			summary->player_values288[j] = NONE;
+			summary->player_ratings[j] = NONE;
 	}
 	return session_summary_valid(summary) != 0;
 }
@@ -704,7 +704,7 @@ long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description 
 // @retail 0x63220
 long session_summary_get_player_value(s_session_summary *summary, long player_index, long variant_index)
 {
-	long value = summary->player_values248[player_index];
+	long value = summary->player_levels[player_index];
 	long result = value;
 	if (value != NONE)
 	{
@@ -724,7 +724,7 @@ long session_summary_get_player_value(s_session_summary *summary, long player_in
 void __stdcall network_session_build_membership_update(c_network_game_session *session, const byte *current, const byte *previous, byte *update)
 {
  memset(update, 0, 0x489c);
- memcpy(update, &session->unknown1c, 8);
+ memcpy(update, &session->session_id_low, 8);
  *(long *)(update + 8) = *(const long *)current;
  *(long *)(update + 0xc) = !previous ? NONE : *(const long *)previous;
  long old_to_new[16];

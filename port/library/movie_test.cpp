@@ -56,11 +56,11 @@ int main()
     CHECK("routing arrays intact", bins[0] == 0 && bins[3] == 5 && volumes[0] == 12 && volumes[3] == 15);
     function_3e2ff0(0);
     g_movie_player_state.permanent_memory = pixels;
-    g_movie_player_state.flag1 = true;
+    g_movie_player_state.has_vblank_override = true;
     g_main_time_vblank_sync_overridden = 1;
     bink_close_movie();
     CHECK("game releases its reservation", freed == (long)pixels && !g_movie_player_state.permanent_memory);
-    CHECK("game clears playback flags", !g_movie_player_state.flag1 && !g_main_time_vblank_sync_overridden);
+    CHECK("game clears playback flags", !g_movie_player_state.has_vblank_override && !g_main_time_vblank_sync_overridden);
     g_movie_player_state.movie = pixels;
     movie_stop_before_load(0);
     CHECK("lifecycle close clears handle", !g_movie_player_state.movie);

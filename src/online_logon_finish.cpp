@@ -13,7 +13,7 @@
 struct s_online_service
 {
 	DWORD service_id;
-	long unknown04;
+	long is_required;
 	bool connect;
 };
 
@@ -87,7 +87,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 				else
 				{
 					g_online_logon_service_table[i].connect = false;
-					if (g_online_logon_service_table[i].unknown04)
+					if (g_online_logon_service_table[i].is_required)
 					{
 						result = 10;
 						goto done;

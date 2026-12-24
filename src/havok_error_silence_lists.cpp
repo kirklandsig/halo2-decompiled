@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Report-id values and report counts keyed by file name and line number.
-#include "error_handler_2d8030.h"
+#include "havok_default_error_handler.h"
 
 // @retail 0x2d8410
 int s_havok_silenced_report_ids::remove(long const &id)

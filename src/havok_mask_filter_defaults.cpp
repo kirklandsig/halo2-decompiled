@@ -3,7 +3,7 @@
 // (0x31bc70), a cleared word, and 128 bytes copied from a default table whose
 // first word is -1.
 #include <new>
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 void *__fastcall havok_noop_constructor(void *arg_0);
 
@@ -13,13 +13,13 @@ class c_havok_default_pair_settings
 {
 public:
 	long field_0;
-	unsigned char field_4[0x80];
+	unsigned char masks[0x80];
 
 	c_havok_default_pair_settings()
 	{
 		havok_noop_constructor(this);
 		field_0 = 0;
-		havok_memory_copy_bytes(field_4, g_havok_default_collision_mask_table, sizeof(field_4));
+		havok_memory_copy_bytes(masks, g_havok_default_collision_mask_table, sizeof(masks));
 	}
 };
 

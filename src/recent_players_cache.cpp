@@ -13,15 +13,15 @@
 struct s_player_configuration_cache_entry
 {
 	s_recent_player player;
-	short unknown58;
+	short previous;
 	short next;
 	short previous_other;
 	short next_other;
 	dword flags;
 	union
 	{
-		byte unknown64[4];
-		dword field_64;
+		byte last_refresh_time[4];
+		dword refresh_baseline_time;
 	};
 };
 
@@ -55,7 +55,7 @@ static inline bool player_configuration_cache_iterate(long *iterator, s_player_c
 
 static inline bool player_configuration_is_excluded(s_recent_player const *player)
 {
-	return (player->unknown08[0] & 3) != 0;
+	return (player->cached_profile[0] & 3) != 0;
 }
 
 /* the next recent player after the iterator's: a valid, online, known player
@@ -72,7 +72,7 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 			*(unsigned __int64 *)entry->player.xuid != 0 &&
 			!xuid_is_offline(*(unsigned __int64 *)entry->player.xuid) &&
 			!player_configuration_is_excluded(&entry->player) &&
-			*(word *)&entry->player.unknown08[4] != 0)
+			*(word *)&entry->player.cached_profile[4] != 0)
 		{
 			if (player)
 				memcpy(player, &entry->player, sizeof(s_recent_player));
@@ -93,9 +93,9 @@ long __stdcall player_configuration_cache_find(const void *identity, long *posit
 
 struct s_cache_property
 {
-	long unknown00;
+	long id;
 	long type;
-	long unknown08;
+	long statistic_payload;
 	long unknown0c;
 };
 
@@ -130,18 +130,18 @@ void player_configuration_cache_build_read_requests(long record_capacity, s_cach
 			records[record_index].properties = first_property;
 			record_index++;
 			record_capacity--;
-			*(short *)&first_property->unknown00 = -3;
+			*(short *)&first_property->id = -3;
 			properties[property_index].type = 4;
-			properties[property_index].unknown08 = (long)&buffers[0x40 * buffer_index];
+			properties[property_index].statistic_payload = (long)&buffers[0x40 * buffer_index];
 			property_index++;
 			buffer_index++;
 			property_capacity--;
 			buffer_capacity--;
 			for (long j = 0; j < 3; j++)
 			{
-				*(short *)&properties[property_index].unknown00 = (short)(j + 2);
+				*(short *)&properties[property_index].id = (short)(j + 2);
 				properties[property_index].type = 1;
-				properties[property_index].unknown08 = 0;
+				properties[property_index].statistic_payload = 0;
 				property_index++;
 				property_capacity--;
 			}
@@ -177,14 +177,14 @@ void player_configuration_cache_unlink_from_use_order(long index)
 void player_configuration_cache_unlink_from_met_order(long index)
 {
 	s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
-	if (entry->unknown58 != NONE)
-		g_player_configuration_cache_entries[entry->unknown58].next = entry->next;
+	if (entry->previous != NONE)
+		g_player_configuration_cache_entries[entry->previous].next = entry->next;
 	if (entry->next != NONE)
-		g_player_configuration_cache_entries[entry->next].unknown58 = entry->unknown58;
+		g_player_configuration_cache_entries[entry->next].previous = entry->previous;
 	if (g_player_configuration_cache_newest_met == index)
 		g_player_configuration_cache_newest_met = entry->next;
 	if (g_player_configuration_cache_oldest_met == index)
-		g_player_configuration_cache_oldest_met = entry->unknown58;
+		g_player_configuration_cache_oldest_met = entry->previous;
 }
 
 // Finds the entry of a player, or -1, and the position where it belongs.
@@ -220,16 +220,16 @@ struct s_cached_player_identity
 struct s_cached_player_source
 {
 	word name[32];
-	dword field40;
+	dword colors;
 	union
 	{
 		dword field44_47;
 		struct
 		{
-			byte field44;
-			byte field45;
-			byte field46;
-			byte field47;
+			byte model;
+			byte emblem_foreground;
+			byte emblem_background;
+			byte emblem_flags;
 		};
 	};
 	unsigned __int64 field48;
@@ -238,20 +238,20 @@ struct s_cached_player_source
 	long field74;
 	long field78;
 	byte unknown7c[3];
-	byte field7f;
+	byte highest_level;
 	byte unknown80[0x10];
 };
 struct s_cached_player_view
 {
 	s_cached_player_identity identity;
 	word name[32];
-	dword field4c;
-	byte field50;
-	byte field51;
-	byte field52;
-	byte field53;
+	dword colors;
+	byte model;
+	byte emblem_foreground;
+	byte emblem_background;
+	byte emblem_flags;
 	byte unknown54[2];
-	byte field56;
+	byte highest_level;
 	byte unknown57;
 };
 struct s_cached_player_record
@@ -268,16 +268,16 @@ void player_configuration_build(s_cached_player_view *result, const s_cached_pla
 	memset(result, 0, sizeof(*result));
 	result->identity = *identity;
 	memcpy(result->name, source->name, sizeof(result->name));
-	result->field4c = source->field40;
-	result->field50 = source->field44;
-	result->field51 = source->field45;
-	result->field52 = source->field46;
-	result->field53 = source->field47;
-	byte index = source->field7f;
+	result->colors = source->colors;
+	result->model = source->model;
+	result->emblem_foreground = source->emblem_foreground;
+	result->emblem_background = source->emblem_background;
+	result->emblem_flags = source->emblem_flags;
+	byte index = source->highest_level;
 	if (index == 0xff && previous)
-		result->field56 = previous->field56;
+		result->highest_level = previous->highest_level;
 	else
-		result->field56 = index;
+		result->highest_level = index;
 }
 
 // Moves an entry to the front of the last used players.
@@ -304,9 +304,9 @@ void player_configuration_cache_mark_met(long index)
 	{
 		player_configuration_cache_unlink_from_met_order(index);
 		if (g_player_configuration_cache_newest_met != NONE)
-			g_player_configuration_cache_entries[g_player_configuration_cache_newest_met].unknown58 = (short)index;
+			g_player_configuration_cache_entries[g_player_configuration_cache_newest_met].previous = (short)index;
 		s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
-		entry->unknown58 = NONE;
+		entry->previous = NONE;
 		entry->next = (short)g_player_configuration_cache_newest_met;
 		g_player_configuration_cache_newest_met = index;
 	}
@@ -337,11 +337,11 @@ bool player_configuration_cache_is_valid(void)
 			byte appearance[16];
 			memset(appearance, 0, sizeof(appearance));
 			s_cached_player_view *view = (s_cached_player_view *)&entry->player;
-			*(dword *)appearance = view->field4c;
-			appearance[4] = view->field50;
-			appearance[5] = view->field51;
-			appearance[6] = view->field52;
-			appearance[7] = view->field53;
+			*(dword *)appearance = view->colors;
+			appearance[4] = view->model;
+			appearance[5] = view->emblem_foreground;
+			appearance[6] = view->emblem_background;
+			appearance[7] = view->emblem_flags;
 			valid = player_appearance_is_valid((s_player_appearance *)appearance);
 			if (valid)
 				valid = !(view->identity.values[2] & 3) && view->identity.values[2] != 0xbad00000;
@@ -411,10 +411,10 @@ bool player_configuration_cache_is_valid(void)
 				s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 				if (j == 0)
 				{
-					if (entry->unknown58 != NONE)
+					if (entry->previous != NONE)
 						valid = false;
 				}
-				else if (entry->unknown58 < 0 || entry->unknown58 >= g_player_configuration_cache_count)
+				else if (entry->previous < 0 || entry->previous >= g_player_configuration_cache_count)
 					valid = false;
 				if (j + 1 == g_player_configuration_cache_count)
 				{
@@ -426,7 +426,7 @@ bool player_configuration_cache_is_valid(void)
 				else
 				{
 					long next = entry->next;
-					if (g_player_configuration_cache_entries[next].unknown58 != index)
+					if (g_player_configuration_cache_entries[next].previous != index)
 						valid = false;
 					index = next;
 				}
@@ -464,10 +464,10 @@ void player_configuration_cache_reset(void)
 		player_configuration_reset((s_profile_record *)record.source_bytes);
 		player_configuration_build((s_cached_player_view *)&g_player_configuration_cache_entries[index].player, &record.identity,
 			(const s_cached_player_source *)record.source_bytes, NULL);
-		g_player_configuration_cache_entries[index].unknown58 = g_player_configuration_cache_entries[index].previous_other = NONE;
+		g_player_configuration_cache_entries[index].previous = g_player_configuration_cache_entries[index].previous_other = NONE;
 		g_player_configuration_cache_entries[index].next = g_player_configuration_cache_entries[index].next_other = NONE;
 		g_player_configuration_cache_entries[index].flags = 0;
-		g_player_configuration_cache_entries[index].field_64 = 0;
+		g_player_configuration_cache_entries[index].refresh_baseline_time = 0;
 	}
 }
 
@@ -573,17 +573,17 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 			record_index++;
 			record_capacity--;
 			memcpy(&buffers[0x40 * buffer_index], (byte *)&entry->player + 0xc, 0x40);
-			*(short *)&record_properties->unknown00 = -3;
+			*(short *)&record_properties->id = -3;
 			properties[property_index].type = 4;
-			properties[property_index].unknown08 = (long)&buffers[0x40 * buffer_index];
+			properties[property_index].statistic_payload = (long)&buffers[0x40 * buffer_index];
 			property_index++;
 			buffer_index++;
 			property_capacity--;
 			for (long j = 0; j < 3; j++)
 			{
-				*(short *)&properties[property_index].unknown00 = (short)(j + 2);
+				*(short *)&properties[property_index].id = (short)(j + 2);
 				properties[property_index].type = 1;
-				properties[property_index].unknown08 = values[j];
+				properties[property_index].statistic_payload = values[j];
 				property_index++;
 				property_capacity--;
 			}
@@ -622,7 +622,7 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 				long absent = 0;
 				if (properties[0].type == 0)
 					absent = 1;
-				else if (properties[0].type == 4 && properties[0].unknown08 != 0)
+				else if (properties[0].type == 4 && properties[0].statistic_payload != 0)
 					present = 1;
 				for (long j = 0; j < 3; j++)
 				{
@@ -630,7 +630,7 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 						absent++;
 					else if (properties[j + 1].type == 1)
 					{
-						values[j] = properties[j + 1].unknown08;
+						values[j] = properties[j + 1].statistic_payload;
 						present++;
 					}
 				}
@@ -640,14 +640,14 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 					if (present == 4)
 					{
 						wchar_t *name = (wchar_t *)((byte *)&entry->player + 0xc);
-						wcsncpy(name, (const wchar_t *)properties[0].unknown08, 31);
+						wcsncpy(name, (const wchar_t *)properties[0].statistic_payload, 31);
 						name[31] = 0;
 						memcpy((byte *)&entry->player + 0x4c, values, sizeof(values));
 						entry->flags &= ~8;
 					}
 					unsigned __int64 time = 0;
 					GetSystemTimeAsFileTime((FILETIME *)&time);
-					*(dword *)entry->unknown64 = (dword)(time / 3600000000ULL);
+					*(dword *)entry->last_refresh_time = (dword)(time / 3600000000ULL);
 					entry->flags &= ~2;
 				}
 			}
@@ -694,9 +694,9 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 		unsigned __int64 time = 0;
 		GetSystemTimeAsFileTime((FILETIME *)&time);
 		dword hours = (dword)(time / 3600000000ULL);
-		if (hours != *(dword *)entry->unknown64)
+		if (hours != *(dword *)entry->last_refresh_time)
 			time_changed = true;
-		*(dword *)entry->unknown64 = hours;
+		*(dword *)entry->last_refresh_time = hours;
 	}
 	s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 	if (local)
@@ -724,12 +724,12 @@ long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_i
 {
 	s_cached_player_source source;
 	player_configuration_reset((s_profile_record *)&source);
-	((byte *)&source.field40)[2] = 0;
-	((byte *)&source.field40)[3] = 0;
-	source.field45 = 0;
-	source.field46 = 0;
-	((byte *)&source.field40)[0] = 10;
-	((byte *)&source.field40)[1] = 10;
+	((byte *)&source.colors)[2] = 0;
+	((byte *)&source.colors)[3] = 0;
+	source.emblem_foreground = 0;
+	source.emblem_background = 0;
+	((byte *)&source.colors)[0] = 10;
+	((byte *)&source.colors)[1] = 10;
 	long index = player_configuration_cache_insert(identity, position, &source);
 	if (index != NONE)
  {
@@ -791,7 +791,7 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 			s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[i];
 			if (entry->previous_other >= lower && entry->previous_other <= upper) entry->previous_other += change;
 			if (entry->next_other >= lower && entry->next_other <= upper) entry->next_other += change;
-			if (entry->unknown58 >= lower && entry->unknown58 <= upper) entry->unknown58 += change;
+			if (entry->previous >= lower && entry->previous <= upper) entry->previous += change;
 			if (entry->next >= lower && entry->next <= upper) entry->next += change;
 		}
 		if (g_player_configuration_cache_newest_used >= lower && g_player_configuration_cache_newest_used <= upper) g_player_configuration_cache_newest_used += change;
@@ -803,21 +803,21 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	entry->next_other = (short)g_player_configuration_cache_newest_used;
 	entry->previous_other = NONE;
 	entry->next = NONE;
-	entry->unknown58 = (short)g_player_configuration_cache_oldest_met;
+	entry->previous = (short)g_player_configuration_cache_oldest_met;
 	entry->flags = 0;
 	unsigned __int64 now = 0;
 	GetSystemTimeAsFileTime((FILETIME *)&now);
-	*(dword *)entry->unknown64 = (dword)(now / 3600000000ui64);
+	*(dword *)entry->last_refresh_time = (dword)(now / 3600000000ui64);
 	memset(&entry->player, 0, sizeof(entry->player));
 	s_cached_player_view *player = (s_cached_player_view *)&entry->player;
 	player->identity = *identity;
 	memcpy(player->name, source->name, sizeof(player->name));
-	player->field4c = source->field40;
-	player->field50 = source->field44;
-	player->field51 = source->field45;
-	player->field52 = source->field46;
-	player->field53 = source->field47;
-	player->field56 = source->field7f;
+	player->colors = source->colors;
+	player->model = source->model;
+	player->emblem_foreground = source->emblem_foreground;
+	player->emblem_background = source->emblem_background;
+	player->emblem_flags = source->emblem_flags;
+	player->highest_level = source->highest_level;
 	if (g_player_configuration_cache_newest_used != NONE && g_player_configuration_cache_newest_used != position)
 		g_player_configuration_cache_entries[g_player_configuration_cache_newest_used].previous_other = (short)position;
 	g_player_configuration_cache_newest_used = position;
@@ -886,7 +886,7 @@ void player_configuration_cache_update(void)
  {
   do
   {
-   if (local_2 - local_4->field_64 > 72)
+   if (local_2 - local_4->refresh_baseline_time > 72)
     local_4->flags |= 2;
    local_3++;
    local_4++;

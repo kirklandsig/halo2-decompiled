@@ -17,7 +17,7 @@ It reads and writes 32-bit ELF and COFF objects itself (Elf, Coff), so the
 Linux and the Windows image are treated alike and no tool's options matter.
 A record named without an address (g_frame_storage) has one all the same
 where a file defines a name with an address as a field of it ("#define
-g_48574c (g_frame_storage.field_14c.value)"): the compiler says how far into
+g_48574c (g_frame_storage.fog_mode.value)"): the compiler says how far into
 the record the field lies (field_text, field_places), so the record begins
 that much before the name's address (bases_of).
 port/link/README.md ("Names inside another object") says how a record is

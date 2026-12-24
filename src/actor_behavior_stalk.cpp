@@ -10,12 +10,12 @@
 struct s_slot_12
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool initiated_joint;
 	byte unknown0d[3];
 	long element_index;
 	byte unknown14[0x1c - 0x14];
-	long unknown1c;
-	long unknown20;
+	long prop_index;
+	long remaining_ticks;
 	byte unknown24[0x40 - 0x24];
 };
 
@@ -40,7 +40,7 @@ void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long in
 {
 	s_slot_12 *state = (s_slot_12 *)slot;
 
-	state->unknown20--;
+	state->remaining_ticks--;
 }
 
 // Makes the actor crouch and look at its target.
@@ -49,10 +49,10 @@ void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	actor->unknown41c = 4;
-	actor->unknown420 = 2;
-	actor->unknown449 = true;
-	actor->unknown44a = true;
+	actor->aiming_mode = 4;
+	actor->aiming_direction_type = 2;
+	actor->should_crouch_at_rest = true;
+	actor->should_crouch_while_moving = true;
 }
 
 // Clears the joint's target when that object goes away.
@@ -62,8 +62,8 @@ void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long
 	s_slot_12 *state = (s_slot_12 *)slot;
 	s_actor_joint_state *element = element_502424_get(state->element_index);
 
-	if (element->target.unknown0 == index)
-		element->target.unknown0 = NONE;
+	if (element->target.object_or_leader_index == index)
+		element->target.object_or_leader_index = NONE;
 }
 
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
@@ -89,13 +89,13 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	{
 		s_slot_entry_iterator iterator;
 		iterator.actor_index = actor_index;
-		iterator.reference.unknown2 = 0x12;
-		iterator.reference.unknown0 = NONE;
+		iterator.reference.block_or_type = 0x12;
+		iterator.reference.entry_index = NONE;
 		while (joint_next_unexpired_invitation(&iterator))
 		{
-			short invitation_index = iterator.reference.unknown0;
+			short invitation_index = iterator.reference.entry_index;
 			s_actor_joint_state *joint = element_502424_get(((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].joint_index);
-			if (node && joint->target.unknown0 == node->object_index)
+			if (node && joint->target.object_or_leader_index == node->object_index)
 			{
 				target = node;
 				priority = *(short *)((byte *)joint + ((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].participant_index * 12 + 0xa);
@@ -103,9 +103,9 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 			else
 			{
 				long new_prop;
-				if (actor->unknown086 >= 4 || (new_prop = actor_resolve_object_prop(joint->target.unknown0, actor_index, false)) == NONE)
+				if (actor->alert_state >= 4 || (new_prop = actor_resolve_object_prop(joint->target.object_or_leader_index, actor_index, false)) == NONE)
 				{
-					joint_decline(actor_index, iterator.reference.unknown0);
+					joint_decline(actor_index, iterator.reference.entry_index);
 					continue;
 				}
 				target = prop_node_get(new_prop);
@@ -114,10 +114,10 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 			break;
 		}
 	}
-	else if (actor->unknown07c != NONE && node)
+	else if (actor->clump_object_index != NONE && node)
 	{
 		target = prop_node_get(prop_index);
-		if (target->unknown27 >= 2)
+		if (target->visibility >= 2)
 			priority = 3;
 	}
 	if (priority > 0)
@@ -126,8 +126,8 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 		s_prop_view_fields *view = prop_node_view(target);
 		vector3f velocity;
 		object_root_read_velocities(target->object_index, &velocity, NULL);
-		if (!(target->unknown28 > 1.6f && (real)sqrt((double)(velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k)) < 1.0f &&
-			view->unknown54 < 0.31 && target->unknown28 <= 15.0f && !state->unknown64 && !prop_is_marked_unreachable(actor->prop_index)))
+		if (!(target->distance > 1.6f && (real)sqrt((double)(velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k)) < 1.0f &&
+			view->enemy_attention < 0.31 && target->distance <= 15.0f && !state->is_flying && !prop_is_marked_unreachable(actor->prop_index)))
 			priority = 0;
 	}
 	else
@@ -145,16 +145,16 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 	s_slot_12 *state = (s_slot_12 *)slot;
 	short result = g_actor_behavior_result_none;
 
-	if (state->unknown20 > 0)
+	if (state->remaining_ticks > 0)
 	{
-		long expected_prop_index = state->unknown1c;
+		long expected_prop_index = state->prop_index;
 		s_actor_view *actor = actor_get(actor_index);
 
 		if (actor->prop_index == expected_prop_index)
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_index);
 
-			if (0.8f > node->unknown28)
+			if (0.8f > node->distance)
 				result = 0x10;
 			else
 			{
@@ -162,7 +162,7 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 				vector3f velocity;
 
 				object_root_read_velocities(node->object_index, &velocity, NULL);
-				if (view && sqrt(length_sq3f(&velocity)) < 1.0f && view->unknown54 < 0.31 && node->unknown28 <= 15.0f)
+				if (view && sqrt(length_sq3f(&velocity)) < 1.0f && view->enemy_attention < 0.31 && node->distance <= 15.0f)
 					result = g_actor_behavior_result_continue;
 			}
 		}
@@ -175,30 +175,30 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long index)
 {
 	bool result = true;
-	long local_0 = ((s_slot_12 *)slot)->unknown1c;
+	long local_0 = ((s_slot_12 *)slot)->prop_index;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_index != local_0)
 		return false;
 
-	bool local_1 = actor->unknown040;
+	bool local_1 = actor->can_update_path;
 	if (local_1)
 	{
-		if (((s_slot_12 *)slot)->unknown0c)
+		if (((s_slot_12 *)slot)->initiated_joint)
 			local_1 = actor_set_prop_goal(actor_index, actor->prop_index, 0.3f, 0);
 		else
 			local_1 = actor_set_prop_goal(actor_index, actor->prop_index, 3.5f, 0);
 		if (!local_1)
 		{
 			prop_mark_unreachable(actor->prop_index, actor_index, true);
-			actor_get(actor_index)->unknown040 = local_1;
+			actor_get(actor_index)->can_update_path = local_1;
 		}
 		result = local_1;
 	}
 	return result;
 }
 
-PRIVATE __forceinline s_actor_view *actor_step_1b83b0(long *index, long *current)
+PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *current)
 {
     if (*index == NONE)
         return NULL;
@@ -215,15 +215,15 @@ short __stdcall actor_behavior_stalk_invite(long actor_index, long leader_index,
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	data->unknown4 = ((s_slot_12 *)slot)->unknown1c;
-	if (actor->unknown07c == NONE)
+	data->unknown4 = ((s_slot_12 *)slot)->prop_index;
+	if (actor->clump_object_index == NONE)
 		goto done;
 	{
-		long index = element_502420_get(actor->unknown07c)->first_actor_index;
+		long index = element_502420_get(actor->clump_object_index)->first_actor_index;
 
 		long other_index;
 		s_actor_view *other;
-		while ((other = actor_step_1b83b0(&index, &other_index)) != NULL)
+		while ((other = actor_stalk_next_member(&index, &other_index)) != NULL)
 		{
 			if (actor != other && joint_add_candidate(leader_index, other_index, 3, 1.0f))
 				count++;
@@ -249,7 +249,7 @@ s_slot_handler_2x g_actor_behavior_stalk =
 	(t_slot_proc)actor_behavior_stalk_join, 0, (t_slot_release)actor_behavior_stalk_move, actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_invite,
 	1, 10, 1.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47e898(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
+static c_slot_mask_initializer actor_stalk_initialize_mask(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
 
 
 void joint_remove_participant(s_joint_behavior_state *behavior);
@@ -262,16 +262,16 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
     s_actor_view *actor = actor_get(actor_index);
     s_slot_entry_iterator iterator;
     iterator.actor_index = actor_index;
-    iterator.reference.unknown2 = 0x12;
-    iterator.reference.unknown0 = NONE;
+    iterator.reference.block_or_type = 0x12;
+    iterator.reference.entry_index = NONE;
     s_slot_memory_entry *entry;
     register s_slot_12 *state = (s_slot_12 *)slot;
     long joint_index = NONE;
     while ((entry = joint_next_unexpired_invitation(&iterator)) != NULL)
     {
-        if (joint_accept_invitation(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+        if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
         {
-            joint_index = entry->unknown4;
+            joint_index = entry->joint_index;
             break;
         }
     }
@@ -280,7 +280,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
         long candidate = joint_create(actor_index);
         if (candidate != NONE)
         {
-            state->unknown0c = true;
+            state->initiated_joint = true;
             state->element_index = candidate;
         }
         joint_index = candidate;
@@ -288,24 +288,24 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
     if (joint_index != NONE)
     {
         s_actor_joint_state *element = element_502424_get(joint_index);
-        if (state->unknown0c)
+        if (state->initiated_joint)
         {
-            element->target.unknown0 = prop_node_get(actor->prop_index)->object_index;
-            state->unknown1c = actor->prop_index;
+            element->target.object_or_leader_index = prop_node_get(actor->prop_index)->object_index;
+            state->prop_index = actor->prop_index;
         }
         else
         {
-            long prop_index = actor_resolve_object_prop(element->target.unknown0, actor_index, false);
+            long prop_index = actor_resolve_object_prop(element->target.object_or_leader_index, actor_index, false);
             if (prop_index != NONE)
             {
-                state->unknown1c = prop_index;
+                state->prop_index = prop_index;
                 if (prop_index != actor->prop_index)
                     actor_change_combat_focus(prop_index, actor_index);
             }
             else
                 goto failed;
         }
-        state->unknown20 = real_to_long((real)g_game_time_globals->field_2_3 * 10.0f);
+        state->remaining_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * 10.0f);
     }
 done:
     return joint_index;

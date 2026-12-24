@@ -2,8 +2,8 @@
 
 struct s_font_prediction_argument
 {
-	long field_0;
-	__forceinline operator long() const { return field_0; }
+	long key_component;
+	__forceinline operator long() const { return key_component; }
 };
 
-typedef char s_13eeb2[(sizeof(s_font_prediction_argument) == sizeof(long)) ? 1 : -1];
+typedef char assert_prediction_size[(sizeof(s_font_prediction_argument) == sizeof(long)) ? 1 : -1];

@@ -14,14 +14,14 @@ struct s_slot_81
 {
 	s_slot_header header;
 	long flags;
-	bool unknown10;
+	bool has_recovered;
 	byte unknown11[0x40 - 0x11];
 };
 
 struct s_slot_81_data
 {
 	long flags;
-	bool unknown04;
+	bool has_recovered;
 	byte unknown05[0x34 - 5];
 };
 
@@ -87,17 +87,17 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		pathfinding = bsp->pathfinding;
 	}
 	height = actor->position.z;
-	collision.result.unknown24 = NONE;
+	collision.result.surface_type_index = NONE;
 	distance = 0.0f;
 	origin = actor->position;
-	if (actor->unknown27c.unknown10 != NONE)
+	if (actor->location.sector_index != NONE)
 	{
 		s_path_trace_result trace;
 
-		path_trace_sectors(pathfinding, &actor->position, actor->unknown27c.unknown10, NONE, direction, 5.0f, NULL, &trace);
+		path_trace_sectors(pathfinding, &actor->position, actor->location.sector_index, NONE, direction, 5.0f, NULL, &trace);
 		origin = trace.point;
 		distance = trace.distance;
-		if (collision_trace_line(0x1808c2d, &origin, g_real_math_down3d, actor->unknown018, NONE, &collision.result))
+		if (collision_trace_line(0x1808c2d, &origin, g_real_math_down3d, actor->unit_index, NONE, &collision.result))
 		{
 			origin = collision.result.point;
 		}
@@ -115,7 +115,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		actor_recovery_get_probe_point(&origin, direction, scale, &ahead);
 		actor_recovery_get_probe_point(&ahead, g_real_math_up3d, 0.4f, &end);
 		vector3d_from_points3d(&start, &end, &delta);
-		if (collision_trace_line(0x1808c2d, &start, &delta, actor->unknown018, NONE, &collision.result))
+		if (collision_trace_line(0x1808c2d, &start, &delta, actor->unit_index, NONE, &collision.result))
 		{
 			break;
 		}
@@ -130,8 +130,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 
 			if ((node->flags & 1) && (!(node->flags & 2) || !pathfinding_sector_has_broken_surface(pathfinding, node)))
 			{
-				long ticks = real_to_long(g_game_time_globals->field_2_3);
-				long ticks_extra = real_to_long(g_game_time_globals->field_2_3 * 1.5f);
+				long ticks = real_to_long(g_game_time_globals->ticks_per_second);
+				long ticks_extra = real_to_long(g_game_time_globals->ticks_per_second * 1.5f);
 
 				result = actor_start_directional_move(actor_index, &actor->position, direction,
 					(i + 1) * 0.25f + distance + 0.5f, (short)((real)ticks * distance + (real)ticks_extra));
@@ -161,9 +161,9 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	actor_prop_iterator_begin(actor_index, &iterator);
 	while ((node = (s_prop_node_view *)actor_advance_contact_walk(&iterator)) != NULL)
 	{
-		if (node->view_index != NONE && node->unknown27 >= 2 && closest > node->unknown28)
+		if (node->view_index != NONE && node->visibility >= 2 && closest > node->distance)
 		{
-			closest = node->unknown28;
+			closest = node->distance;
 			closest_index = iterator.index;
 		}
 	}
@@ -176,7 +176,7 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 		direction.k = 0.0f;
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
 		{
-			direction = actor->unknown290;
+			direction = actor->forward;
 		}
 		actor_recovery_try_direction(actor_index, &direction, path);
 		result = true;
@@ -191,7 +191,7 @@ void scripted_vector_scale(vector3f const *vector, real scale, vector3f *result)
 bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	vector3f facing = actor->unknown290;
+	vector3f facing = actor->forward;
 	vector3f perpendicular;
 	vector3f directions[8];
 	short i;
@@ -251,7 +251,7 @@ short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *
 	s_slot_81 *state = (s_slot_81 *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (state->unknown10)
+	if (state->has_recovered)
 	{
 		result = g_actor_behavior_result_none;
 	}
@@ -272,29 +272,29 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {
-	s_slot_81_data *state = (s_slot_81_data *)slot->unknownc;
+	s_slot_81_data *state = (s_slot_81_data *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (!actor->unknown605 && !actor->unknown264 && actor->unknown040)
+	if (!actor->has_movement_override && !actor->is_airborne && actor->can_update_path)
 	{
 		bool flag;
 		byte *buffer;
 		long unknown;
 		s_firing_position_request request;
 
-		actor->unknown5e8 = 1;
+		actor->isolated_search_count = 1;
 		buffer = ai_scratch_buffer_get();
 		flag = false;
 		memset(&request, 0, sizeof(request));
-		request.unknown015 = true;
+		request.allows_random_fallback = true;
 		request.type = 4;
 		actor_find_firing_position(actor_index, &request, 0, &unknown, buffer, &flag);
-		if (actor->unknown5e8 == 0)
+		if (actor->isolated_search_count == 0)
 		{
-			state->unknown04 = true;
+			state->has_recovered = true;
 		}
 		ai_scratch_buffer_release(buffer);
-		if (!state->unknown04)
+		if (!state->has_recovered)
 		{
 			s_path_settings settings;
 			s_path_source source;
@@ -304,8 +304,8 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 			actor_update_path_location(actor_index);
 			actor_build_path_settings(actor_index, &settings);
 			actor_initialize_path_source(actor_index, &source);
-			source.unknown45 = true;
-			source.unknown48 = 20.0f;
+			source.distance_limit_valid = true;
+			source.distance_limit = 20.0f;
 			buffer = ai_scratch_buffer_get();
 			path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
 			valid = path_search_run(buffer);

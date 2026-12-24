@@ -110,7 +110,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 				struct { s_collision_test_result collision; } contact;
 
 				query_point = object->center;
-				contact.collision.unknown24 = NONE;
+				contact.collision.surface_type_index = NONE;
 				result = path_probe_ground_along_axis(g_real_math_up3d, &query_point, (long *)location, &contact.collision);
 			}
 		}
@@ -128,11 +128,11 @@ struct s_actor_location_view
 	byte unknown000[0x18];
 	long unit_index;
 	byte unknown01c[0x229 - 0x1c];
-	bool unknown229;
+	bool uses_flight_paths;
 	byte unknown22a[0x238 - 0x22a];
 	point3f position;
 	byte unknown244[0x26c - 0x244];
-	long unknown26c;
+	long vehicle_index;
 	byte unknown270[0x278 - 0x270];
 	bool location_valid;
 	byte unknown279[0x27c - 0x279];
@@ -153,10 +153,10 @@ void actor_update_path_location(long actor_index)
 		actor->location.point.point = actor->position;
 		actor->location_valid = true;
 		actor->location.point.output_index = NONE;
-		actor->location.unknown10 = NONE;
-		if (actor->unknown229)
+		actor->location.sector_index = NONE;
+		if (actor->uses_flight_paths)
 		{
-			long object_index = actor->unknown26c;
+			long object_index = actor->vehicle_index;
 
 			if (object_index == NONE)
 			{
@@ -164,9 +164,9 @@ void actor_update_path_location(long actor_index)
 			}
 			ai_object_get_position(object_index, &actor->location.point.point);
 		}
-		else if (actor->unknown26c != NONE)
+		else if (actor->vehicle_index != NONE)
 		{
-			path_find_root_ground_point(actor->unknown26c, &actor->location.unknown10, &actor->location);
+			path_find_root_ground_point(actor->vehicle_index, &actor->location.sector_index, &actor->location);
 		}
 		else
 		{
@@ -174,7 +174,7 @@ void actor_update_path_location(long actor_index)
 
 			if (unit_index != NONE && path_can_update_root_location(unit_index))
 			{
-				path_find_root_ground_point(unit_index, &actor->location.unknown10, &actor->location);
+				path_find_root_ground_point(unit_index, &actor->location.sector_index, &actor->location);
 			}
 		}
 	}
@@ -187,7 +187,7 @@ bool biped_can_update_ground_location(long object_index);
 bool actor_can_update_path_location(long actor_index)
 {
 	s_actor_location_view *actor = (s_actor_location_view *)actor_get(actor_index);
-	if (!actor->unknown229 && actor->unknown26c == NONE)
+	if (!actor->uses_flight_paths && actor->vehicle_index == NONE)
 	{
 		long object_index = actor->unit_index;
 		if (object_index != NONE && ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type == 0)
@@ -216,7 +216,7 @@ void path_get_target_location(long object_index, s_location_target_view *target)
 	{
 		s_actor_location_view *actor = (s_actor_location_view *)actor_get(actor_index);
 		actor_update_path_location(actor_index);
-		target->location_index = actor->location.unknown10;
+		target->location_index = actor->location.sector_index;
 		target->location.point = actor->location.point;
 	}
 	else if (target->object_index != NONE)
@@ -266,7 +266,7 @@ void __stdcall prop_update_path_location(long prop_index)
   request.pathfinding = 0;
   if (structure->pathfinding_count > 0)
    request.pathfinding = structure->pathfinding;
-  request.collision.unknown24 = NONE;
+  request.collision.surface_type_index = NONE;
   state->location_index = path_probe_ground_along_axis(g_real_math_up3d, &state->position, (long *)&state->location, &request.collision);
   state->valid = true;
  }

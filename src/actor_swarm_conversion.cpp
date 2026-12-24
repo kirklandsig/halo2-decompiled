@@ -57,8 +57,8 @@ long actor_initialize_parent(short team, long unit_index, short request_value, s
 		{
 			if (*squad_reference == NONE)
 				actor_change_activation(result, true);
-			if (unit_send_request_31(*unit_reference, g_game_time_globals->field_2_3 * 3, *request_reference))
-				unit_submit_entry_request(0x15, NONE, actor_get(result)->unknown018, 0xd, NULL);
+			if (unit_send_request_31(*unit_reference, g_game_time_globals->ticks_per_second * 3, *request_reference))
+				unit_submit_entry_request(0x15, NONE, actor_get(result)->unit_index, 0xd, NULL);
 		}
 	}
 	return result;

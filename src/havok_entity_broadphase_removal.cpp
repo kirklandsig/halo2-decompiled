@@ -4,8 +4,8 @@
 // them to its group, and a fixed member has the dispatcher run them with a
 // handler that notes the groups they reach, each of which then takes its own
 // pending ended pairs.
-#include "placed_shape_312800.h"
-#include "holder_30dc80.h"
+#include "placed_query_shape.h"
+#include "pair_island_recorder.h"
 
 // a group's ended pairs waiting to be run, each a pair of words
 struct s_havok_ended_collision_pair
@@ -60,7 +60,7 @@ public:
 void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity)
 {
 	s_havok_departing_world_entity *member = (s_havok_departing_world_entity *)entity;
-	s_havok_stack_pair_array removed(pair_capacity_234);
+	s_havok_stack_pair_array removed(broadphase_pair_capacity);
 	s_havok_broadphase_removal_body *collidable = &member->collidable;
 	if (collidable->shape == 0)
 	{

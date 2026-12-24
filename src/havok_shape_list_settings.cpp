@@ -19,7 +19,7 @@ struct s_havok_shape_filter_entry
 
 struct s_havok_shape_list_settings
 {
-	long field_0;
+	long user_value;
 	char field_4[0xc];
 	long *values;
 	int count;
@@ -39,7 +39,7 @@ public:
 // @retail 0x2fc0e0
 void c_havok_shape_list_filters::havok_shape_list_apply_filters(s_havok_shape_list_settings const *arg_0)
 {
-	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&arg_0->field_0);
+	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&arg_0->user_value);
 	int n = count;
 	if (arg_0->count == n)
 	{

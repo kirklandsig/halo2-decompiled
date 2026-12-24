@@ -241,8 +241,8 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
 		break;
 	}
 	presence->state = state;
-	presence->unknown08 = source->unknown08;
-	presence->unknown04 = source->unknown04;
+	presence->multiplayer_mode = source->multiplayer_mode;
+	presence->lobby_privacy = source->lobby_privacy;
 }
 
 // @retail 0x6d210
@@ -341,7 +341,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 struct s_game_variant_globals
 {
  dword unknown0;
- union { dword flags; word field_4; };
+ union { dword flags; word request_flags; };
  word count;
  word state;
  /* the rest of the pending message request (include/pending_messages.h,
@@ -374,15 +374,15 @@ void online_logon_end(void)
  }
  for (long controller = 0; controller != NONE; controller = controller_index_next(controller))
   player_slot_clear_online_user(controller);
- g_bandwidth_estimate_observer->flag4e00 = false;
+ g_bandwidth_estimate_observer->bandwidth_control_enabled = false;
  g_bandwidth_estimate_enabled = false;
  bandwidth_estimate_recalculate();
  for (long i = 0; i < g_transport_globals.transition_function_count; i++)
   if (g_transport_globals.reset_functions[i])
    g_transport_globals.reset_functions[i](g_transport_globals.contexts[i]);
  g_online_daily_message_request.flags &= (word)~2;
- g_matchmaking_hopper_request.field_4 &= (word)~2;
- g_network_configuration_online_file.field_4 &= (word)~2;
+ g_matchmaking_hopper_request.request_flags &= (word)~2;
+ g_network_configuration_online_file.request_flags &= (word)~2;
 }
 
 void pending_message_transfer_finished(long status, long task_index);

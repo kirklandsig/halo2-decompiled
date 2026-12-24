@@ -3,8 +3,8 @@
 // their lists; one of them, while it is not collecting, hands the entry to its
 // listeners and to the handler of the entry's owner instead.
 #include "contact_threshold_listener.h"
-#include "growable_array_2d91d0.h"
-#include "listener_world_315d20.h"
+#include "havok_growable_array.h"
+#include "havok_event_listeners.h"
 
 class hkBool
 {
@@ -25,7 +25,7 @@ public:
 	virtual void slot_1(void *entry) {}
 
 	char unknown4[0x24 - 4];
-	long field_24;
+	long island_index;
 };
 
 struct s_havok_constrained_body
@@ -39,8 +39,8 @@ struct s_havok_removable_constraint
 	unsigned short unknown0[3];
 	unsigned short reference_count;
 	char unknown8[0xc - 8];
-	s_havok_constrained_body *field_c;
-	s_havok_constrained_body *field_10;
+	s_havok_constrained_body *first_body;
+	s_havok_constrained_body *second_body;
 };
 
 class c_havok_component_removal_view
@@ -67,10 +67,10 @@ hkBool c_havok_component_removal_view::havok_world_remove_constraint(void *arg_0
 		result.m_bool = false;
 		return result;
 	}
-	c_havok_constraint_owner_island *handler = entry->field_c->handler;
-	if (handler->field_24 == -1)
+	c_havok_constraint_owner_island *handler = entry->first_body->handler;
+	if (handler->island_index == -1)
 	{
-		handler = entry->field_10->handler;
+		handler = entry->second_body->handler;
 	}
 	havok_world_notify_constraint_removed((s_havok_event_listener_groups *)this, entry);
 	handler->slot_1(entry);
@@ -85,7 +85,7 @@ ELEMENTS_2D91D0(s_havok_world_callback_array, c_havok_island_listener *);
 // a one-byte switch passed by value
 struct s_havok_world_option
 {
-	byte field_0;
+	byte is_enabled;
 };
 
 class c_havok_world
@@ -153,7 +153,7 @@ void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option ar
 	if (!started)
 	{
 		started = true;
-		listening = arg_0.field_0;
+		listening = arg_0.is_enabled;
 		listener = new c_havok_contact_threshold_listener;
 		if (listening)
 		{

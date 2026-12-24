@@ -36,15 +36,15 @@ inline void impact_data_set(
 {
 	data->unknown00 = unknown00;
 	data->component_a = component_a;
-	data->unknown08 = unknown08;
+	data->rigid_body_index_a = unknown08;
 	data->material_a = material_a;
 	data->component_b = component_b;
-	data->unknown14 = unknown14;
+	data->rigid_body_index_b = unknown14;
 	data->material_b = material_b;
 	data->position = *position;
 	data->normal = *normal;
 	data->type = type;
-	data->unknown38 = false;
+	data->is_shared_sound = false;
 	if (!shape)
 	{
 		data->shape.type = NONE;
@@ -63,14 +63,14 @@ void havok_component_impact_add(
 {
 	s_havok_component_impacts *impacts;
 
-	if (component->unknown20 == NONE)
+	if (component->impact_list_index == NONE)
 	{
 		long impacts_index = record_pool_allocate(g_impact_arrays);
 
 		((s_havok_component_impacts *)g_impact_arrays->data)[impacts_index & 0xffff].count = 0;
-		component->unknown20 = impacts_index;
+		component->impact_list_index = impacts_index;
 	}
-	impacts = &((s_havok_component_impacts *)g_impact_arrays->data)[component->unknown20 & 0xffff];
+	impacts = &((s_havok_component_impacts *)g_impact_arrays->data)[component->impact_list_index & 0xffff];
 	impacts->impact_indices[impacts->count] = impact_index;
 	impacts->count++;
 }
@@ -101,7 +101,7 @@ void vehicle_release_contact_impacts(long const *object_index, long type, bool p
 	{
 		for (long i = 0; ; i++)
 		{
-			long index = component->unknown20;
+			long index = component->impact_list_index;
 			long count = havok_impact_list_count(index);
 			if (i >= count)
 				break;

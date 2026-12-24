@@ -132,7 +132,7 @@ int main()
 	input_update_all();
 	port_gamepad_rumble(0, &left, &right);
 	TEST_CHECK("input_gamepads.cpp", "no rumble while the game options are missing (input_send_rumble)", left == 0 && right == 0);
-	g_options.flag1120 = 1;
+	g_options.is_running = 1;
 	g_current_game_options = &g_options;
 	g_game_time_globals = &g_time;
 	input_update_all();

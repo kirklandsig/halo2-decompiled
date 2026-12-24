@@ -59,7 +59,7 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor_index != source_index && actor->unknown009 && (*(short *)((byte *)actor + 0x254)) != NONE &&
+	if (actor_index != source_index && actor->receives_updates && (*(short *)((byte *)actor + 0x254)) != NONE &&
 		*(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
 	{
 		if (!clusters || (clusters[(*(short *)((byte *)actor + 0x254)) >> 5] & (1 << ((*(short *)((byte *)actor + 0x254)) & 31))))
@@ -67,7 +67,7 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 			s_actor_perception_origin origin;
 			if (actor_get_perception_origin(actor_index, &origin, point))
 				result = actor_rate_audibility(actor_index, (s_perception_origin_view const *)&origin,
-					point, location, event->unknown02, 0) >= 1;
+					point, location, event->sound_type, 0) >= 1;
 		}
 	}
 	return result;
@@ -87,7 +87,7 @@ bool ai_event_apply_message(long actor_index, long source_index, s_actor_event_r
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (!game_is_team_hostile(actor_get(actor_index)->unknown024, actor->unknown024))
+	if (!game_is_team_hostile(actor_get(actor_index)->team, actor->team))
 	{
 		switch (request->type)
 		{
@@ -133,16 +133,16 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 		if (*counter == NONE || *counter <= 0)
 		{
 			*counter = 0;
-			*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->field_2_3);
+			*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 		}
 		actor_update_object_knowledge(actor_index, object_index, 4, prop_index, NONE, NONE);
 		s_prop_view_fields *view = prop_node_view(node);
 		if (view)
 			*(short *)((byte *)view + 4) = 3;
 		actor_look_at_contact(actor_index, prop_index);
-		node->unknown26 = 3;
-		node->unknown27 = 3;
-		state->unknown68 = true;
+		node->perception_priority = 3;
+		node->visibility = 3;
+		state->has_perception_update = true;
 	}
 }
 
@@ -169,15 +169,15 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	if (*prop_reference != NONE)
 		node = prop_node_get(*prop_reference);
 	bool blocked = false;
-	if (actor->unknown030 != NONE)
+	if (actor->squad_index != NONE)
 	{
 		s_event_squad *squad = (s_event_squad *)(g_squads->data +
-			(actor->unknown030 & 0xffff) * sizeof(s_event_squad));
+			(actor->squad_index & 0xffff) * sizeof(s_event_squad));
 		blocked = (bool)(((dword)squad->flags >> 1) & 1);
 	}
-	if (actor->unknown009 && !blocked && *(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
+	if (actor->receives_updates && !blocked && *(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
 	{
-		switch (event->unknown00)
+		switch (event->stimulus_kind)
 		{
 		case 0:
 			ai_event_apply_message(actor_index, source_index, (s_actor_event_request const *)&event->data);
@@ -187,16 +187,16 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 			{
 				s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
 				s_prop_view_fields *view = prop_node_view(node);
-				node->unknown26 = 3;
-				state->unknown63 = true;
-				state->unknown68 = true;
+				node->perception_priority = 3;
+				state->has_fired_recently = true;
+				state->has_perception_update = true;
 				if (view)
 					*(short *)((byte *)view + 2) = 3;
 				short *counter = (short *)((byte *)node + 0x1c);
 				if (*counter == NONE || *counter <= 1)
 				{
 					*counter = 1;
-					*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->field_2_3);
+					*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 				}
 			}
 			actor_on_hearing_gunfire(actor_index, *prop_reference, source_index);
@@ -225,7 +225,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	s_actor_clump *clump = element_502420_get(clump_index);
 	s_object_header_view *local_0 = (s_object_header_view *)g_object_headers->data;
 	s_slot_object_view *object = (s_slot_object_view *)local_0[object_index & 0xffff].object;
-	if (event->unknown00 == 0 && (event->data.unknown00 - 1) == 0)
+	if (event->stimulus_kind == 0 && (event->data.message_type - 1) == 0)
 	{
 		game_allegiance_apply_team_provocation(*(short const *)((byte const *)event + 0xc),
 			*(short const *)((byte const *)event + 0xe),
@@ -251,7 +251,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 			{
 				s_clump_node *node = (s_clump_node *)prop_node_get(node_index);
 				long actor_index = node->actor_index;
-				if (actor_get(actor_index)->unknown009 &&
+				if (actor_get(actor_index)->receives_updates &&
 					(!filter || ai_event_actor_can_hear(actor_index, source_index, location, event, clusters, &position)))
 					ai_event_deliver_to_actor(node->actor_index, source_index, object_index, node_index, event);
 				node_index = node->next;
@@ -278,7 +278,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 		s_actor_view *actor;
 		while ((actor = actor_step::next(&next_index, &current_index)) != NULL)
 		{
-			if (actor->unknown009 &&
+			if (actor->receives_updates &&
 				(!filter || ai_event_actor_can_hear(current_index, source_index, location, event, clusters, &position)))
 				ai_event_deliver_to_actor(current_index, source_index, object_index, NONE, event);
 		}
@@ -352,7 +352,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	if (actor_index != NONE)
 	{
 		actor = actor_get(actor_index);
-		team = actor->unknown024;
+		team = actor->team;
 	}
 	else if (unit->type == 0 && unit->player_index != NONE)
 	{
@@ -360,22 +360,22 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 		team = player->team;
 	}
 
-	if (event->unknown00 == 1 && unit->type == 0 && unit->player_index != NONE)
+	if (event->stimulus_kind == 1 && unit->type == 0 && unit->player_index != NONE)
 	{
 		s_ai_player *ai_player = ai_player_get(unit->player_index);
 		if (ai_player)
-			ai_player->unknown0c = g_game_time_globals->game_time;
+			ai_player->last_shot_time = g_game_time_globals->game_time;
 	}
 
 	dword const *clusters = NULL;
 	if (filter && location->cluster_index != NONE)
 		clusters = ai_event_get_audible_clusters(location->cluster_index);
 
-	real radius = event->unknown00 == 0 ? 30.0f : 40.0f;
+	real radius = event->stimulus_kind == 0 ? 30.0f : 40.0f;
 
 	if (mode == 0)
 	{
-		s_slot_target_list *joint = (s_slot_target_list *)element_502424_get(event->data.unknown0c);
+		s_slot_target_list *joint = (s_slot_target_list *)element_502424_get(event->data.joint_index);
 		for (long i = 0; i < 10; i++)
 		{
 			s_slot_target_entry *entry = &joint->entries[i];
@@ -389,8 +389,8 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	{
 		/* retail reads the actor's clump again for the call (volatile read); with the test's value
 		   kept instead, the actor pointer loses its register to the headers */
-		if (actor && actor->unknown07c != NONE)
-			ai_event_notify_clump(*(long volatile *)&actor->unknown07c, actor_index, unit_index, filter, clusters, event);
+		if (actor && actor->clump_object_index != NONE)
+			ai_event_notify_clump(*(long volatile *)&actor->clump_object_index, actor_index, unit_index, filter, clusters, event);
 	}
 	else if (mode >= 2)
 	{
@@ -413,8 +413,8 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 		}
 	}
 
-	if (event->unknown00 == 3)
+	if (event->stimulus_kind == 3)
 		flock_on_nearby_event(&position);
-	else if (event->unknown00 == 1 && ((1 << unit->type) & 3) && unit->player_index != NONE)
-		g_ai_shared_state->unknown36c = g_game_time_globals->game_time;
+	else if (event->stimulus_kind == 1 && ((1 << unit->type) & 3) && unit->player_index != NONE)
+		g_ai_shared_state->last_player_shot_time = g_game_time_globals->game_time;
 }

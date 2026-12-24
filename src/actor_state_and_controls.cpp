@@ -11,16 +11,16 @@ struct s_actor_timers_x
 {
 	byte field_000[0x2e8];
 	long reference;
-	short field_2ec;
-	short field_2ee;
-	bool field_2f0;
+	short last_seat_index;
+	short vehicle_memory_ticks;
+	bool was_vehicle_overturned;
 	byte field_2f1;
-	short field_2f2;
-	short field_2f4;
+	short seat_reentry_delay_ticks;
+	short vehicle_exit_delay_ticks;
 	byte field_2f6[0xa];
-	long field_300;
-	short field_304;
-	short field_306;
+	long transition_object_index;
+	short transition_memory_ticks;
+	short combat_inactivity_ticks;
 };
 
 // Counts down actor timers, clears expired references and advances an elapsed time counter.
@@ -30,27 +30,27 @@ void actor_update_timers(long actor_index)
 	s_actor_timers_x *actor = (s_actor_timers_x *)actor_get(actor_index);
 	if (actor->reference != NONE)
 	{
-		actor->field_2ee--;
-		if (actor->field_2ee <= 0)
+		actor->vehicle_memory_ticks--;
+		if (actor->vehicle_memory_ticks <= 0)
 		{
 			actor->reference = NONE;
-			actor->field_2ec = NONE;
-			actor->field_2ee = NONE;
-			actor->field_2f0 = false;
+			actor->last_seat_index = NONE;
+			actor->vehicle_memory_ticks = NONE;
+			actor->was_vehicle_overturned = false;
 		}
 	}
-	if (actor->field_2f2 > 0)
-		actor->field_2f2--;
-	if (actor->field_2f4 > 0)
-		actor->field_2f4--;
-	if (actor->field_304 > 0)
+	if (actor->seat_reentry_delay_ticks > 0)
+		actor->seat_reentry_delay_ticks--;
+	if (actor->vehicle_exit_delay_ticks > 0)
+		actor->vehicle_exit_delay_ticks--;
+	if (actor->transition_memory_ticks > 0)
 	{
-		actor->field_304--;
-		if (actor->field_304 == 0)
-			actor->field_300 = NONE;
+		actor->transition_memory_ticks--;
+		if (actor->transition_memory_ticks == 0)
+			actor->transition_object_index = NONE;
 	}
-	if (actor->field_306 >= 0 && actor->field_306 < 32767)
-		actor->field_306++;
+	if (actor->combat_inactivity_ticks >= 0 && actor->combat_inactivity_ticks < 32767)
+		actor->combat_inactivity_ticks++;
 }
 
 // Sets whether to lower the weapon in both the combat state and the controls sent to the unit.
@@ -60,9 +60,9 @@ inline void actor_set_weapon_lowered(long actor_index, bool enabled)
 	s_actor_view *actor = actor_get(actor_index);
 	*((bool *)actor + 0x6d0) = enabled;
 	if (enabled)
-		actor->flags810 |= 0x08000000;
+		actor->unit_action_requests |= 0x08000000;
 	else
-		actor->flags810 &= ~0x08000000;
+		actor->unit_action_requests &= ~0x08000000;
 }
 
 // Requests a jump through the unit controls for this tick.
@@ -70,8 +70,8 @@ inline void actor_set_weapon_lowered(long actor_index, bool enabled)
 inline void actor_request_jump(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	dword flags = actor->flags810;
-	actor->flags810 = flags | 2;
+	dword flags = actor->unit_action_requests;
+	actor->unit_action_requests = flags | 2;
 }
 
 // Sets or clears the boost request unless the current vehicle prevents starting a boost.
@@ -83,23 +83,23 @@ inline void actor_set_boost(long actor_index, bool value)
 
 	if (*enable)
 	{
-		byte unknown229 = actor->unknown229;
+		byte unknown229 = actor->is_flying;
 		if (!unknown229)
 			{
-			long target_index = actor->unknown26c;
+			long target_index = actor->vehicle_index;
 			if (NONE != target_index)
 			{
-	   bool allowed = 0 >= *(byte *)&ai_object_get(target_index)->unknown34c;
+	   bool allowed = 0 >= *(byte *)&ai_object_get(target_index)->airborne_ticks;
 	   *enable = allowed;
 	   if (!(bool)allowed) return;
 	  }
 		}
-		dword flags = actor->flags810;
-		actor->flags810 = flags | 0x800;
+		dword flags = actor->unit_action_requests;
+		actor->unit_action_requests = flags | 0x800;
 	}
 	else
 	{
-		actor->flags810 &= ~0x800;
+		actor->unit_action_requests &= ~0x800;
 	}
 }
 
@@ -123,8 +123,8 @@ void actor_set_alert_state(long actor_index, short mode)
 			actor_end_prop_searches(actor_index);
 			break;
 		}
-		actor->unknown086 = mode;
-		*(long *)actor->unknown088 = 0;
+		actor->alert_state = mode;
+		*(long *)actor->alert_decay_ticks = 0;
 	}
 }
 
@@ -143,7 +143,7 @@ bool actor_request_grenade_throw(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	if (unit_request_simple(0x16, actor->unknown018))
+	if (unit_request_simple(0x16, actor->unit_index))
 	{
 		*(long *)((byte *)actor + 0x7c8) = g_game_time_globals->game_time;
 		result = true;
@@ -157,12 +157,12 @@ void actor_on_actor_removed(long actor_index, long object_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	const long *object_reference = &object_index;
-	if (actor->unknown3cc == *object_reference)
-		actor->unknown3cc = NONE;
+	if (actor->support_ally_index == *object_reference)
+		actor->support_ally_index = NONE;
 	for (short i = 0; i <= actor->current; i++)
 	{
 		s_slot *slot = &actor->slots[i];
-		t_slot_release callback = g_actor_behavior_handler_table[slot->type]->release24;
+		t_slot_release callback = g_actor_behavior_handler_table[slot->type]->on_actor_removed;
 		if (callback)
 			callback(actor_index, i < 4 ? &actor->slots[i] : NULL, *object_reference);
 	}
@@ -183,7 +183,7 @@ struct s_actor_object_query
 	byte field_7c[0xaa - 0x7c];
 	byte type;
 	byte field_ab[0x134 - 0xab];
-	dword flags134;
+	dword controller_type;
 	byte field_138[2];
 	short link_offset;
 };
@@ -218,9 +218,9 @@ bool actor_can_activate(long actor_index)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->unknown018 != NONE)
+	if (actor->unit_index != NONE)
 	{
-		if (actor_query_enabled(object_get_root(actor->unknown018)))
+		if (actor_query_enabled(object_get_root(actor->unit_index)))
 			result = true;
 	}
 	else
@@ -233,7 +233,7 @@ bool actor_can_activate(long actor_index)
 			{
 				s_actor_object_query *object = actor_query_object(object_index);
 				long current = object_index;
-				byte *links = object->flags134 == 0 ? (byte *)object + object->link_offset : NULL;
+				byte *links = object->controller_type == 0 ? (byte *)object + object->link_offset : NULL;
 				object_index = links ? *(long *)(links + 0xc) : NONE;
 				if (actor_query_enabled(actor_query_root(current)))
 					result = true;
@@ -251,23 +251,23 @@ bool actor_change_activation(long actor_index, bool active)
 {
  s_actor_view *actor = actor_get(actor_index);
  bool result = true;
- if (actor->unknown009 != active)
+ if (actor->receives_updates != active)
  {
   if (active)
   {
    if (actor_can_activate(actor_index))
    {
-    long clump_index = actor->unknown07c;
+    long clump_index = actor->clump_object_index;
     if (clump_index != NONE && !*(bool *)(g_clumps->data + (clump_index & 0xffff) * 0x50 + 0x1c))
      clump_wake(clump_index);
-    actor->unknown009 = true;
+    actor->receives_updates = true;
     ++*(short *)((byte *)g_ai_shared_state + 0x36a);
    }
    else result = false;
   }
   else
   {
-   actor->unknown009 = false;
+   actor->receives_updates = false;
    *(long *)((byte *)actor + 0x10) = g_game_time_globals->game_time;
    --*(short *)((byte *)g_ai_shared_state + 0x36a);
   }
@@ -283,9 +283,9 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
  bool result = false;
  if (actor_can_activate(actor_index))
  {
-  if (actor->unknown007)
+  if (actor->is_swarm)
   {
-   long perception_index = *(long *)actor->unknown01c;
+   long perception_index = *(long *)actor->perception_index;
    if (perception_index != NONE)
    {
     long object_index = perception_get(perception_index)->object_index;
@@ -293,7 +293,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
     {
      s_actor_object_query *object = actor_query_object(object_index);
      long current = object_index;
-     byte *links = object->flags134 == 0 ? (byte *)object + object->link_offset : NULL;
+     byte *links = object->controller_type == 0 ? (byte *)object + object->link_offset : NULL;
      object_index = links ? *(long *)(links + 0xc) : NONE;
      long cluster = *(short *)((byte *)actor_query_object(actor_query_root(current)) + 0x2c);
      if (cluster == NONE)
@@ -307,7 +307,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
   }
   else
   {
-   long cluster = *(short *)((byte *)actor_query_object(object_get_root(actor->unknown018)) + 0x2c);
+   long cluster = *(short *)((byte *)actor_query_object(object_get_root(actor->unit_index)) + 0x2c);
    if (cluster != NONE)
     result = (clusters[cluster >> 5] & (1 << (cluster & 31))) != 0;
   }
@@ -348,9 +348,9 @@ void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
  *((bool *)actor + 0x224) = third;
  *((bool *)actor + 0x223) = second;
  actor_toggle_unit_cloaking(*index_reference, first);
- if (*((bool *)actor + 0x224) && actor->unknown26c != NONE &&
-  actor->unknown018 != NONE && *(long *)((byte *)actor + 0x858) == NONE)
-  unit_request_by_type(actor->unknown018, 0x1d);
+ if (*((bool *)actor + 0x224) && actor->vehicle_index != NONE &&
+  actor->unit_index != NONE && *(long *)((byte *)actor + 0x858) == NONE)
+  unit_request_by_type(actor->unit_index, 0x1d);
  if (*(long *)((byte *)actor + 0x3f4) != NONE)
   dynamic_firing_points_set_owner(*index_reference, NONE);
 }

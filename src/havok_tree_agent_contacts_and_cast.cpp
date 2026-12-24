@@ -3,8 +3,8 @@
 // holding a tree of parts that keep an agent for each part the first shape
 // overlaps: the agents are brought up to date, then each runs its query
 // against its part. Each phase is marked in the timing stream.
-#include "pair_agents_2eab70.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_agent_queries.h"
+#include "havok_timer_marks.h"
 
 class c_havok_part_container
 {
@@ -87,7 +87,7 @@ inline s_havok_part_agent_entry *havok_part_agents_end(s_havok_part_agent_array 
 // @retail 0x2ea410
 void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("LtBvTree");
+	havok_timer_try_append("LtBvTree");
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
 	s_havok_part_agent_entry const *entry = entries;
 	s_havok_part_agent_entry const *const end = havok_part_agents_end(*(s_havok_part_agent_array *)&entries);
@@ -95,7 +95,7 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(void const *a,
 	s_havok_part_query_side part;
 	part.placement = container_body->placement;
 	part.parent = container_body;
-	timer_add_2ebc80("StNarrowPhase");
+	havok_timer_try_append("StNarrowPhase");
 	c_havok_part_container const *container = ((c_havok_part_tree_shape const *)container_body->shape)->container;
 	__declspec(align(16)) char buffer[0x100];
 	for (; entry != end; entry++)
@@ -105,16 +105,16 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(void const *a,
 		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
 		entry->agent->slot_4(a, &part, input, collector);
 	}
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }
 
 // Casts along a path against a tree shape through its child agents.
 // @retail 0x2ea530
 void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	timer_add_2ebc80("LtBvTree");
+	havok_timer_try_append("LtBvTree");
 	((c_havok_tree_swept_updater *)this)->havok_tree_agent_update_swept_overlaps(a, b, input, havok_create_pair_agent);
-	timer_add_2ebc80("StNarrowPhase");
+	havok_timer_try_append("StNarrowPhase");
 	s_havok_part_agent_entry const *entry = entries;
 	s_havok_part_agent_entry const *const end = havok_part_agents_end(*(s_havok_part_agent_array *)&entries);
 	s_havok_part_container_side const *container_body = (s_havok_part_container_side const *)b;
@@ -130,5 +130,5 @@ void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(void const *a, void 
 		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
 		entry->agent->slot_3(a, &part, input, collector, second_collector);
 	}
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }

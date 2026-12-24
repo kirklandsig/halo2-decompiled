@@ -20,7 +20,7 @@ struct s_havok_box_pose
 	__m128 columns[4];
 };
 
-__forceinline void __cdecl inverse_vectors_306400(s_havok_box_pose const *transform, __m128 const *input, __m128 *output, int count)
+__forceinline void __cdecl havok_box_inverse_rotate_vectors(s_havok_box_pose const *transform, __m128 const *input, __m128 *output, int count)
 {
 	__m128 c0 = transform->columns[0];
 	__m128 c1 = transform->columns[1];
@@ -80,7 +80,7 @@ public:
 // @retail 0x306400
 void c_havok_box_pair_transform::havok_box_compute_relative_transform()
 {
-	inverse_vectors_306400(first_transform, second_transform->columns, &relative[0].value, 4);
+	havok_box_inverse_rotate_vectors(first_transform, second_transform->columns, &relative[0].value, 4);
 	s_havok_box_frame_vector first_position;
 	first_position.set_inverse_rotated(first_transform, &first_transform->columns[3]);
 	relative_offset.value = relative[3].value;
@@ -134,7 +134,7 @@ public:
 };
 
 // the first three components of a vector, stored
-__forceinline void store3_306580(__m128 const *vector, float *out)
+__forceinline void havok_box_overlap_store_xyz(__m128 const *vector, float *out)
 {
 	out[0] = vector->m128_f32[0];
 	out[1] = vector->m128_f32[1];
@@ -232,7 +232,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		{
 			return c_havok_box_overlap_result(false);
 		}
-		store3_306580(&reach.value, second_faces);
+		havok_box_overlap_store_xyz(&reach.value, second_faces);
 	}
 
 	// the edges: the squares of each row of the axes, for the lengths of
@@ -464,10 +464,10 @@ class c_havok_box_box_query
 public:
 	void havok_box_update_contact_manifold(c_havok_box_contact_manifold *manifold);
 	c_havok_box_contact_found *havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
-	char deepest_contact_307f90(s_havok_box_box_contact *contact);
+	char havok_box_compute_deepest_contact(s_havok_box_box_contact *contact);
 };
 
-__forceinline char c_havok_box_box_query::deepest_contact_307f90(s_havok_box_box_contact *contact)
+__forceinline char c_havok_box_box_query::havok_box_compute_deepest_contact(s_havok_box_box_contact *contact)
 {
 	char result = 0;
 	long w_component = 3;
@@ -518,7 +518,7 @@ __forceinline char c_havok_box_box_query::deepest_contact_307f90(s_havok_box_box
 // @retail 0x307f90
 c_havok_box_contact_found *c_havok_box_box_query::havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact)
 {
-	found->value = deepest_contact_307f90(contact);
+	found->value = havok_box_compute_deepest_contact(contact);
 	return found;
 }
 

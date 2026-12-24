@@ -17,13 +17,13 @@ struct s_unknown_ids
 
 struct s_cutscene_globals
 {
-	real unknown0;
-	bool flag4;
-	bool flag5;
+	real letterbox_fade;
+	bool shows_letterbox;
+	bool is_playing;
 	byte unknown06[2];
 	s_unknown_ids ids;
 	byte unknown18[0xa];
-	bool flag22;
+	bool requires_revert_check;
 	byte unknown23;
 };
 
@@ -52,8 +52,8 @@ void cutscene_state_reset(void)
 	ids_clear(&data->ids);
 	if (g_current_game_options->state == 1)
 	{
-		data->flag4 = true;
-		data->unknown0 = 1.0f;
+		data->shows_letterbox = true;
+		data->letterbox_fade = 1.0f;
 	}
 }
 
@@ -63,10 +63,10 @@ void cutscene_state_stop(void)
 {
 	if (g_current_game_options->state != 1)
 	{
-		g_cutscene_globals->flag4 = false;
+		g_cutscene_globals->shows_letterbox = false;
 	}
-	g_cutscene_globals->flag5 = false;
-	g_cutscene_globals->flag22 = false;
+	g_cutscene_globals->is_playing = false;
+	g_cutscene_globals->requires_revert_check = false;
 }
 
 /* the titles showing: a title index and the ticks it has shown */
@@ -116,7 +116,7 @@ void __stdcall cutscene_title_show(short title_index, real seconds)
 	if (i < 4)
 	{
 		data->titles[i].index = title_index;
-		data->titles[i].ticks = (short)-real_to_long(g_game_time_globals->field_2_3 * seconds);
+		data->titles[i].ticks = (short)-real_to_long(g_game_time_globals->ticks_per_second * seconds);
 	}
 }
 
@@ -197,7 +197,7 @@ bool cutscene_is_playing(void)
 	bool result = false;
 	if (g_cutscene_globals)
 	{
-		result = g_cutscene_globals->flag5;
+		result = g_cutscene_globals->is_playing;
 	}
 	return result;
 }
@@ -238,7 +238,7 @@ static __forceinline real cutscene_letterbox_get_fraction(void)
 	real result = 0.0f;
 	if ((g_current_game_options && g_current_game_options->flag && g_current_game_options->index != NONE && g_current_game_options->state == 3) || !g_video_widescreen_enabled)
 	{
-		result = g_cutscene_globals->unknown0 * 0.125f;
+		result = g_cutscene_globals->letterbox_fade * 0.125f;
 	}
 	return result;
 }
@@ -321,7 +321,7 @@ bool cutscene_subtitles_are_wanted(void)
 
 	for (index = 0; index != NONE; index = player_slot_iterate_next(index))
 	{
-		if (TEST_FIELD_BIT(g_player_slots[index].flag4))
+		if (TEST_FIELD_BIT(g_player_slots[index].signed_in))
 		{
 			s_subtitle_slot_view *slot = subtitle_slot_get(index);
 			s_subtitle_profile_view profile;

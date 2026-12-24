@@ -23,8 +23,8 @@ dword __cdecl pack_color3f(color3f const *color);
 struct s_sky_surface_record
 {
     vector3f direction;
-    dword color0;
-    dword color1;
+    dword base_color;
+    dword sky_light_color;
 };
 
 real vector3f_normalize_get_length(vector3f *vector);
@@ -95,7 +95,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
                 direction.i = direction.j = direction.k = -1.0f;
                 vector3f_normalize_get_length(&direction);
             }
-            record->color0 = 0xff555555;
+            record->base_color = 0xff555555;
             record->direction = direction;
             if (color.red < 0.0f) color.red = 0.0f;
             else if (color.red > 1.0f) color.red = 1.0f;
@@ -103,7 +103,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
             else if (color.green > 1.0f) color.green = 1.0f;
             if (color.blue < 0.0f) color.blue = 0.0f;
             else if (color.blue > 1.0f) color.blue = 1.0f;
-            record->color1 = pack_color3f(&color);
+            record->sky_light_color = pack_color3f(&color);
             result = 0;
         }
     }
@@ -116,12 +116,12 @@ struct s_object_tag
 {
 	short type;
 	word flag0 : 1;
-	word flag1 : 1;
+	word uses_multiple_lighting_rays : 1;
 	word : 14;
 	byte unknown04[0x1d4 - 4];
-	real value1d4;
+	real boost_rise_time;
 	byte unknown1d8[4];
-	real value1dc;
+	real boost_fall_time;
 	byte unknown1e0[0x2c0 - 0x1e0];
 	long count;
 	struct s_object_range *ranges;
@@ -138,52 +138,52 @@ struct s_object
 {
 	long tag_index;
 	dword unknown04 : 13;
-	dword flag13 : 1;
+	dword uses_multiple_lighting_rays : 1;
 	dword unknown04a : 12;
-	dword flag26 : 1;
+	dword is_variant_child : 1;
 	dword unknown04b : 5;
 	byte unknown08[4];
 	long next_sibling;
 	long first_child;
-	long value14;
+	long parent_index;
 	byte unknown18[0xaa - 0x18];
 	byte type;
 	byte unknownab[0x15c - 0xab];
-	vector3f vector15c;
+	vector3f desired_aim_direction;
 	vector3f vector168;
 	byte unknown174[0x180 - 0x174];
 	union
 	{
-		vector3f vector180;
+		vector3f desired_look_direction;
 		struct
 		{
 			real unknown180;
-			real value184;
+			real weapon_heat;
 			real unknown188;
 		};
 	};
 	byte unknown18c[0x1fa - 0x18c];
-	byte counter1fa;
-	byte counter1fb;
-	short value1fc;
+	byte primary_fire_ticks;
+	byte secondary_fire_ticks;
+	short parent_seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
-	char slot212;
+	char current_weapon_slot;
 	byte unknown213[5];
 	long children[1];
 	byte unknown21c[0x22a - 0x21c];
-	short value22a;
-	short value22c;
+	short reserve_round_count;
+	short loaded_round_count;
 	byte unknown22e[0x2a0 - 0x22e];
-	long value2a0;
-	short value2a4;
+	long replicated_parent_index;
+	short replicated_seat_index;
 	byte unknown2a6[2];
-	long value2a8;
-	long value2ac;
+	long replicated_player_index;
+	long replicated_actor_slot;
 	byte unknown2b0[0x334 - 0x2b0];
-	real value334;
-	real value338;
+	real boost_time;
+	real boost_cooldown_time;
 	byte unknown33c[2];
-	short offset33e;
+	short animation_control_offset;
 };
 
 struct s_object_entry
@@ -222,8 +222,8 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			{
 				result = true;
 				iterator->child_index = index;
-				iterator->child_short = child->value1fc;
-				iterator->child_value = child->value14;
+				iterator->child_short = child->parent_seat_index;
+				iterator->child_value = child->parent_index;
 				break;
 			}
 		}
@@ -235,7 +235,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 				s_object *child = OBJECT_FROM_INDEX(index);
 				if ((1 << child->type) & 3)
 				{
-					if (TEST_FIELD_BIT(child->flag26))
+					if (TEST_FIELD_BIT(child->is_variant_child))
 						break;
 				}
 				index = child->next_sibling;
@@ -259,8 +259,8 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 				{
 					result = true;
 					iterator->child_index = index;
-					iterator->child_short = child->value1fc;
-					iterator->child_value = child->value14;
+					iterator->child_short = child->parent_seat_index;
+					iterator->child_value = child->parent_index;
 					break;
 				}
 			}
@@ -272,7 +272,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 				s_object *child = OBJECT_FROM_INDEX(index);
 				if ((1 << child->type) & 3)
 				{
-					if (TEST_FIELD_BIT(child->flag26))
+					if (TEST_FIELD_BIT(child->is_variant_child))
 						break;
 				}
 				index = child->next_sibling;
@@ -292,8 +292,8 @@ void unit_set_aim_and_look(long object_index, vector3f *vector)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 
-	object->vector15c = *vector;
-	object->vector180 = *vector;
+	object->desired_aim_direction = *vector;
+	object->desired_look_direction = *vector;
 }
 
 // Clears the last parent, seat, player and actor slot received in unit updates.
@@ -302,10 +302,10 @@ void __stdcall unit_clear_replicated_assignments(long object_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 
-	object->value2a0 = NONE;
-	object->value2a4 = NONE;
-	object->value2a8 = NONE;
-	object->value2ac = NONE;
+	object->replicated_parent_index = NONE;
+	object->replicated_seat_index = NONE;
+	object->replicated_player_index = NONE;
+	object->replicated_actor_slot = NONE;
 }
 
 // Sets heat and clamps the first magazine counts for loaded and reserve rounds on the selected weapon.
@@ -320,13 +320,13 @@ void unit_update_weapon_ammunition(long object_index, long a, long b, real value
 		s_object *child = OBJECT_FROM_INDEX(child_index);
 		s_object_tag *tag = TAG_FROM_OBJECT(child);
 
-		child->value184 = value;
+		child->weapon_heat = value;
 		if (tag->count > 0)
 		{
 			s_object_range *range = tag->ranges;
 
-			child->value22c = (short)(a < 0 ? 0 : a > range->maximum_a ? range->maximum_a : a);
-			child->value22a = (short)(b < 0 ? 0 : b > range->maximum_b ? range->maximum_b : b);
+			child->loaded_round_count = (short)(a < 0 ? 0 : a > range->maximum_a ? range->maximum_a : a);
+			child->reserve_round_count = (short)(b < 0 ? 0 : b > range->maximum_b ? range->maximum_b : b);
 		}
 	}
 }
@@ -336,7 +336,7 @@ void unit_update_weapon_ammunition(long object_index, long a, long b, real value
 void unit_animation_clear_sound_trigger(long object_index, long value)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
-	s_object_entry *entry = (s_object_entry *)((byte *)object + object->offset33e + 0x30);
+	s_object_entry *entry = (s_object_entry *)((byte *)object + object->animation_control_offset + 0x30);
 
 	if (entry->value == value)
 		entry->value = NONE;
@@ -348,18 +348,18 @@ real unit_get_boost_fraction(long object_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 
-	if (object->value334 > 0.0f)
+	if (object->boost_time > 0.0f)
 	{
 		s_object_tag *tag = TAG_FROM_OBJECT(object);
 
-		if (object->value338 == 0.0f)
+		if (object->boost_cooldown_time == 0.0f)
 		{
-			if (tag->value1d4 > object->value334)
-				return object->value334 / tag->value1d4;
+			if (tag->boost_rise_time > object->boost_time)
+				return object->boost_time / tag->boost_rise_time;
 			return 1.0f;
 		}
-		if (object->value334 > object->value338)
-			return (object->value334 - object->value338) / tag->value1dc;
+		if (object->boost_time > object->boost_cooldown_time)
+			return (object->boost_time - object->boost_cooldown_time) / tag->boost_fall_time;
 	}
 	return 0.0f;
 }
@@ -373,7 +373,7 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 	if (object_index != NONE && child_index != NONE)
 	{
 		s_object *object = OBJECT_FROM_INDEX(object_index);
-		short slot = object->slot212;
+		short slot = object->current_weapon_slot;
 		long current = NONE;
 		byte counter;
 
@@ -381,7 +381,7 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 			current = object->children[slot];
 		if (current == child_index)
 		{
-			counter = object->counter1fb;
+			counter = object->secondary_fire_ticks;
 			if (counter > 0)
 			{
 				real value = (real)counter * g_game_time_globals->rate * (10.0f / 3.0f);
@@ -396,7 +396,7 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 				result = 0.0f;
 			return result;
 		}
-		counter = object->counter1fa;
+		counter = object->primary_fire_ticks;
 		if (counter > 0)
 		{
 			real value = (real)counter * g_game_time_globals->rate * (10.0f / 3.0f);
@@ -430,7 +430,7 @@ struct s_vertex_block
 {
 	byte type;
 	byte unknown01[3];
-	long offset4;
+	long first_vertex_offset;
 	long offset;
 	byte *data;
 	byte unknown10[0x10];
@@ -518,7 +518,7 @@ s_vertex_block *lightmap_get_vertex_color_block(long index, s_surface_colour_gro
 			offset = *first_vertex * 4;
 		else
 			offset = *first_vertex * 3;
-		result->offset4 = offset;
+		result->first_vertex_offset = offset;
 		result->offset = offset;
 	}
 	return result;
@@ -528,13 +528,13 @@ struct s_structure_lightmap_triangle
 {
 	long cluster_index;
 	long instance_index;
-	byte unknown08[0x18 - 0x08];
+	byte object_index[0x18 - 0x08];
 	long unknown18;
 	byte unknown1c[4];
 	long part_index;
 	long part_offset;
 	long lightmap_part_index;
-	byte unknown2c[4];
+	byte vertex_node_index[4];
 	real u;
 	real v;
 };
@@ -568,7 +568,7 @@ bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s
 			*out = resource->sections;
 		}
 	}
-	else if (*(long const *)triangle->unknown08 == NONE)
+	else if (*(long const *)triangle->object_index == NONE)
 	{
 		byte *clusters = *(byte **)(bsp + 0xa0);
 		s_surface_geometry_resource *resource = (s_surface_geometry_resource *)(clusters + triangle->cluster_index * 0xb0);
@@ -837,7 +837,7 @@ bool lightmap_interpolate_vertex_color(s_vertex_block *block, long triangle_inde
 	if (block)
 	{
 		s_triangle *triangle = mesh->triangles + triangle_index;
-		byte *data = block->data + block->offset4;
+		byte *data = block->data + block->first_vertex_offset;
 		color3f a, b, c;
 
 		if (block->type == MESH_BLOCK_COLOR_A)
@@ -881,9 +881,9 @@ void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_in
 
 	while (!done)
 	{
-		if (object->value14 != NONE && TEST_FIELD_BIT(object->flag26) && ((1 << OBJECT_FROM_INDEX(object->value14)->type) & 3))
+		if (object->parent_index != NONE && TEST_FIELD_BIT(object->is_variant_child) && ((1 << OBJECT_FROM_INDEX(object->parent_index)->type) & 3))
 		{
-			object_index = object->value14;
+			object_index = object->parent_index;
 			object = OBJECT_FROM_INDEX(object_index);
 		}
 		else
@@ -897,9 +897,9 @@ void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_in
 
 struct s_effect_color_query
 {
-	real unknown00;
-	real unknown04;
-	real unknown08;
+	real normal_x;
+	real normal_y;
+	real normal_z;
 	dword color_a;
 	dword color_b;
 };
@@ -995,8 +995,8 @@ long object_lighting_sample_environment(long object_index, bool value, s_effect_
             s_object *object = OBJECT_FROM_INDEX(object_index);
             s_object_tag *definition = TAG_FROM_OBJECT(object);
             long flags = 0;
-            if (TEST_FIELD_BIT(object->flag13)) flags |= 1;
-            if (TEST_FIELD_BIT(definition->flag1)) flags |= 1;
+            if (TEST_FIELD_BIT(object->uses_multiple_lighting_rays)) flags |= 1;
+            if (TEST_FIELD_BIT(definition->uses_multiple_lighting_rays)) flags |= 1;
             point3f *point = (point3f *)((byte *)object + 0x30);
             long status = surface_lighting_trace_rays(flags, object_index, value, query, 0, point);
             if (surface_status_failed(status))
@@ -1033,13 +1033,13 @@ long object_lighting_sample_environment(long object_index, bool value, s_effect_
 
 struct s_lighting_record
 {
-	color3f color0;
+	color3f ambient_color;
 	vector3f direction0;
 	real length;
-	real value1c;
-	color3f color1;
+	real shadow_intensity;
+	color3f primary_color;
 	vector3f direction1;
-	color3f color2;
+	color3f secondary_color;
 	vector3f direction2;
 	dword unknown50;
 };
@@ -1067,7 +1067,7 @@ struct s_lighting_parameters
 	color3f lower0;
 	color3f upper0;
 	s_tag_data scale0;
-	s_tag_data value1c;
+	s_tag_data shadow_intensity_curve;
 };
 
 struct s_lighting_parameter_block
@@ -1125,7 +1125,7 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     return 0.0f;
 }
 
-void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
+void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
 
 // Every pin of a colour reads its value and its bounds again at each use, as lighting_pinned does. Match-only: the locals
 // angle1, fade and luminance2 (used once), `adjusted` filled by copy_vector, the parentheses in the green and blue blend.
@@ -1158,7 +1158,7 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 		primary.red = lighting_pinned(adjusted.red, parameters->lower1.red, parameters->upper1.red);
 		primary.green = lighting_pinned(adjusted.green, parameters->lower1.green, parameters->upper1.green);
 		primary.blue = lighting_pinned(adjusted.blue, parameters->lower1.blue, parameters->upper1.blue);
-		record->color1 = primary;
+		record->primary_color = primary;
 		real angle1 = parameters->angle1 * g_math_degrees_to_radians;
 		vector3f_limit_steepness(&normal, &record->direction1, angle1);
 		lighting_negate(&record->direction1);
@@ -1170,13 +1170,13 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 		color3f limited_base;
 		lighting_pin_color(base, &parameters->lower_base, &parameters->upper_base, &limited_base);
 		real inverse_square = 1.0f - square;
-		record->color2.red = record->color1.red * inverse_square + limited_base.red * limited_lightmap.red * square * 2.0f;
-		record->color2.green = (record->color1.green * inverse_square) + limited_base.green * limited_lightmap.green * square * 2.0f;
-		record->color2.blue = (record->color1.blue * inverse_square) + limited_base.blue * limited_lightmap.blue * square * 2.0f;
+		record->secondary_color.red = record->primary_color.red * inverse_square + limited_base.red * limited_lightmap.red * square * 2.0f;
+		record->secondary_color.green = (record->primary_color.green * inverse_square) + limited_base.green * limited_lightmap.green * square * 2.0f;
+		record->secondary_color.blue = (record->primary_color.blue * inverse_square) + limited_base.blue * limited_lightmap.blue * square * 2.0f;
 		record->direction2 = record->direction1;
 		lighting_negate(&record->direction2);
-		rotate_vector_146320(&record->direction2, g_real_math_up3d, (real)sin(parameters->angle2 * g_math_degrees_to_radians), (real)cos(parameters->angle2 * g_math_degrees_to_radians));
-		lighting_pin_color(&adjusted, &parameters->lower0, &parameters->upper0, &record->color0);
+		vector3d_apply_axis_rotation(&record->direction2, g_real_math_up3d, (real)sin(parameters->angle2 * g_math_degrees_to_radians), (real)cos(parameters->angle2 * g_math_degrees_to_radians));
+		lighting_pin_color(&adjusted, &parameters->lower0, &parameters->upper0, &record->ambient_color);
 		vector3f_negate_ab(&normal, &record->direction0);
 		if (record->direction0.k > -0.75f)
 		{
@@ -1185,15 +1185,15 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 		}
 		real luminance = 2.0f * (0.11f * lightmap->blue + 0.59f * lightmap->green + 0.3f * lightmap->red);
 		luminance = lighting_pin(luminance, 0.0f, 1.0f);
-		record->value1c = lighting_function(&parameters->value1c, luminance);
+		record->shadow_intensity = lighting_function(&parameters->shadow_intensity_curve, luminance);
 		real scale1 = lighting_function(&parameters->scale1, length);
 		real scale2 = lighting_function(&parameters->scale2, length);
-		vector3f_scale((vector3f *)&record->color1, scale1, (vector3f *)&record->color1);
-		vector3f_scale((vector3f *)&record->color2, scale2, (vector3f *)&record->color2);
+		vector3f_scale((vector3f *)&record->primary_color, scale1, (vector3f *)&record->primary_color);
+		vector3f_scale((vector3f *)&record->secondary_color, scale2, (vector3f *)&record->secondary_color);
 		real fade = 1.0f - (0.1f * length + 0.6f);
 		real luminance2 = 0.114f * adjusted.blue + 0.587f * adjusted.green + 0.299f * adjusted.red;
 		real scale0 = lighting_function(&parameters->scale0, luminance2) * fade * 1.4f;
-		vector3f_scale((vector3f *)&record->color0, scale0, (vector3f *)&record->color0);
+		vector3f_scale((vector3f *)&record->ambient_color, scale0, (vector3f *)&record->ambient_color);
 		result = true;
 	}
 	return result;
@@ -1232,7 +1232,7 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 	bool found = block && object_lighting_apply_parameters(type, query, block, record, &base, &lightmap);
 	if (!found)
 	{
-		color3f *color1 = &record->color1;
+		color3f *color1 = &record->primary_color;
 		*color1 = lightmap;
 		vector3f_limit_steepness(&normal, &record->direction1, g_object_lighting_steepness_limit);
 		lighting_negate(&record->direction1);
@@ -1241,19 +1241,19 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 		limited.red = lighting_pin(limited.red, 0.25, 0.75);
 		limited.green = lighting_pin(limited.green, 0.25, 0.75);
 		limited.blue = lighting_pin(limited.blue, 0.25, 0.75);
-		record->color2.red = pinned_real((lightmap.red * limited.red) * 2.0f, 0.0f, 1.0f);
-		record->color2.green = pinned_real((lightmap.green * limited.green) * 2.0f, 0.0f, 1.0f);
-		record->color2.blue = pinned_real((lightmap.blue * limited.blue) * 2.0f, 0.0f, 1.0f);
-		record->color2.red = record->color2.red > 0.0f ? record->color2.red : 0.0f;
-		record->color2.green = record->color2.green > 0.0f ? record->color2.green : 0.0f;
-		record->color2.blue = record->color2.blue > 0.0f ? record->color2.blue : 0.0f;
-		record->color2.red = (1.0f - square) * record->color1.red + record->color2.red * square;
-		record->color2.green = (1.0f - square) * record->color1.green + record->color2.green * square;
-		record->color2.blue = (1.0f - square) * record->color1.blue + record->color2.blue * square;
+		record->secondary_color.red = pinned_real((lightmap.red * limited.red) * 2.0f, 0.0f, 1.0f);
+		record->secondary_color.green = pinned_real((lightmap.green * limited.green) * 2.0f, 0.0f, 1.0f);
+		record->secondary_color.blue = pinned_real((lightmap.blue * limited.blue) * 2.0f, 0.0f, 1.0f);
+		record->secondary_color.red = record->secondary_color.red > 0.0f ? record->secondary_color.red : 0.0f;
+		record->secondary_color.green = record->secondary_color.green > 0.0f ? record->secondary_color.green : 0.0f;
+		record->secondary_color.blue = record->secondary_color.blue > 0.0f ? record->secondary_color.blue : 0.0f;
+		record->secondary_color.red = (1.0f - square) * record->primary_color.red + record->secondary_color.red * square;
+		record->secondary_color.green = (1.0f - square) * record->primary_color.green + record->secondary_color.green * square;
+		record->secondary_color.blue = (1.0f - square) * record->primary_color.blue + record->secondary_color.blue * square;
 		record->direction2 = record->direction1;
 		lighting_negate(&record->direction2);
-		rotate_vector_146320(&record->direction2, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * 0.01745329238474369f), (real)cos(g_object_lighting_fill_turn_degrees * 0.01745329238474369f));
-		record->color0 = lightmap;
+		vector3d_apply_axis_rotation(&record->direction2, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * 0.01745329238474369f), (real)cos(g_object_lighting_fill_turn_degrees * 0.01745329238474369f));
+		record->ambient_color = lightmap;
 		vector3f_negate_ab(&normal, &record->direction0);
 		record->direction0.k *= 2.0f;
 		vector3f_normalize_get_length(&record->direction0);
@@ -1263,22 +1263,22 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 			brightness = 0.75f;
 		real response = (brightness - 0.7f) * luminance + 0.7f;
 		real scale0 = (1.0f - (0.1f * length + 0.6f)) * response;
-		vector3f_scale((vector3f *)&record->color0, scale0, (vector3f *)&record->color0);
+		vector3f_scale((vector3f *)&record->ambient_color, scale0, (vector3f *)&record->ambient_color);
 		real delta = 0.05f * length;
-		vector3f_scale((vector3f *)&record->color1, delta + 0.4f, (vector3f *)&record->color1);
+		vector3f_scale((vector3f *)&record->primary_color, delta + 0.4f, (vector3f *)&record->primary_color);
 		real scale2 = 0.4f - delta;
-		vector3f_scale((vector3f *)&record->color2, scale2, (vector3f *)&record->color2);
-		record->value1c = 1.0f;
+		vector3f_scale((vector3f *)&record->secondary_color, scale2, (vector3f *)&record->secondary_color);
+		record->shadow_intensity = 1.0f;
 	}
-	record->color1.red = lighting_pin(record->color1.red, 0.0f, 1.0f);
-	record->color1.green = lighting_pin(record->color1.green, 0.0f, 1.0f);
-	record->color1.blue = lighting_pin(record->color1.blue, 0.0f, 1.0f);
-	record->color2.red = lighting_pin(record->color2.red, 0.0f, 1.0f);
-	record->color2.green = lighting_pin(record->color2.green, 0.0f, 1.0f);
-	record->color2.blue = lighting_pin(record->color2.blue, 0.0f, 1.0f);
-	record->color0.red = lighting_pin(record->color0.red, 0.0f, 1.0f);
-	record->color0.green = lighting_pin(record->color0.green, 0.0f, 1.0f);
-	record->color0.blue = lighting_pin(record->color0.blue, 0.0f, 1.0f);
+	record->primary_color.red = lighting_pin(record->primary_color.red, 0.0f, 1.0f);
+	record->primary_color.green = lighting_pin(record->primary_color.green, 0.0f, 1.0f);
+	record->primary_color.blue = lighting_pin(record->primary_color.blue, 0.0f, 1.0f);
+	record->secondary_color.red = lighting_pin(record->secondary_color.red, 0.0f, 1.0f);
+	record->secondary_color.green = lighting_pin(record->secondary_color.green, 0.0f, 1.0f);
+	record->secondary_color.blue = lighting_pin(record->secondary_color.blue, 0.0f, 1.0f);
+	record->ambient_color.red = lighting_pin(record->ambient_color.red, 0.0f, 1.0f);
+	record->ambient_color.green = lighting_pin(record->ambient_color.green, 0.0f, 1.0f);
+	record->ambient_color.blue = lighting_pin(record->ambient_color.blue, 0.0f, 1.0f);
 }
 
 #undef lighting_pin
@@ -1469,7 +1469,7 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
     /* never assigned: retail hands back whatever this slot holds (the one
        caller ignores it) */
     real sample_weight;
-    if (*(long const *)triangle->unknown08 == NONE)
+    if (*(long const *)triangle->object_index == NONE)
     {
         s_mesh *mesh = NULL;
         if (lightmap_get_triangle_mesh(triangle, &mesh))
@@ -1583,7 +1583,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
 {
     s_structure_lightmap_triangle const *triangle = (s_structure_lightmap_triangle const *)surface;
     long result = 2;
-    if (*(long const *)triangle->unknown08 == NONE)
+    if (*(long const *)triangle->object_index == NONE)
     {
         s_mesh *mesh = NULL;
         if (lightmap_get_triangle_mesh(triangle, &mesh))
@@ -1593,11 +1593,11 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
             {
                 if ((byte)value)
                 {
-                    query->unknown00 = 0.0f;
-                    query->unknown04 = 0.0f;
+                    query->normal_x = 0.0f;
+                    query->normal_y = 0.0f;
                     query->color_a = 0xff404040;
                     query->color_b = 0xff404040;
-                    query->unknown08 = -1.0f;
+                    query->normal_z = -1.0f;
                 }
                 return 0;
             }
@@ -1675,7 +1675,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
                         s_sample_point *sample_a = (s_sample_point *)data + vertices[0];
                         s_sample_point *sample_b = (s_sample_point *)data + vertices[1];
                         s_sample_point *sample_c = (s_sample_point *)data + vertices[2];
-                        dynamic_valid = light_transfer_sample_triangle(*(long const *)(record + 8), *(long const *)triangle->unknown2c,
+                        dynamic_valid = light_transfer_sample_triangle(*(long const *)(record + 8), *(long const *)triangle->vertex_node_index,
                             &dynamic_normal, *(long const *)(record + 0x1c), sample_a, sample_b, sample_c,
                             triangle->u, triangle->v, (vector3f *)&dynamic_color);
                     }
@@ -1690,7 +1690,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
                         surface_sample_unpack(sample_a, &point_a);
                         surface_sample_unpack(sample_b, &point_b);
                         surface_sample_unpack(sample_c, &point_c);
-                        dynamic_valid = light_transfer_sample_triangle(*(long const *)(record + 8), *(long const *)triangle->unknown2c,
+                        dynamic_valid = light_transfer_sample_triangle(*(long const *)(record + 8), *(long const *)triangle->vertex_node_index,
                             &dynamic_normal, *(long const *)(record + 0x1c), &point_a, &point_b, &point_c,
                             triangle->u, triangle->v, (vector3f *)&dynamic_color);
                     }

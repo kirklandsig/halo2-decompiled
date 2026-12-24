@@ -3,8 +3,8 @@
 // convex shapes (constructor 0x2ee2e0), and the queries that pass a pair on
 // when the search between its shapes finds them touching, or pass on the
 // contact it finds.
-#include "convex_pair_2ee2e0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_convex_pair.h"
+#include "havok_timer_marks.h"
 
 // Creates an agent with a search state for the two convex shapes.
 // @retail 0x2ee390
@@ -18,16 +18,16 @@ void *__cdecl havok_convex_agent_create(long arg_0, long arg_1, long arg_2, long
 // @retail 0x2ee3f0
 void c_havok_convex_pair_agent::havok_convex_cached_penetrations(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, c_havok_convex_penetration_collector *collector)
 {
-	timer_add_2ebc80("TtGsk");
+	havok_timer_try_append("TtGsk");
 	c_havok_pair_support_shape const *first = a->shape;
 	c_havok_pair_support_shape const *second = b->shape;
 	c_query_transform transform;
 	transform.inverse_product(&a->placement->transform, &b->placement->transform);
 	c_havok_convex_feature_search search;
-	search.field_c = true;
+	search.skips_penetration_search = true;
 	s_havok_convex_search_result closest;
 	int status = search.havok_convex_find_closest_features(first, second, &transform, &state, &closest);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 	if (status == 0)
 	{
 		if (closest.point.m128_f32[3] - first->radius - second->radius < 0.0f)
@@ -48,7 +48,7 @@ void __cdecl havok_convex_query_penetrations(void const *a_, void const *b_, voi
 	s_havok_convex_query_body const *a = (s_havok_convex_query_body const *)a_;
 	s_havok_convex_query_body const *b = (s_havok_convex_query_body const *)b_;
 	c_havok_convex_penetration_collector *collector = (c_havok_convex_penetration_collector *)collector_;
-	timer_add_2ebc80("TtGsk");
+	havok_timer_try_append("TtGsk");
 	c_havok_pair_support_shape const *first = a->shape;
 	c_havok_pair_support_shape const *second = b->shape;
 	c_query_transform transform;
@@ -63,10 +63,10 @@ void __cdecl havok_convex_query_penetrations(void const *a_, void const *b_, voi
 		state.start(first, second, &transform);
 	}
 	c_havok_convex_feature_search search;
-	search.field_c = true;
+	search.skips_penetration_search = true;
 	s_havok_convex_search_result closest;
 	int status = search.havok_convex_find_closest_features(first, second, &transform, &state, &closest);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 	if (status != 0 || closest.point.m128_f32[3] - first->radius - second->radius < 0.0f)
 	{
 		collector->slot_1(a, b);
@@ -76,7 +76,7 @@ void __cdecl havok_convex_query_penetrations(void const *a_, void const *b_, voi
 // @retail 0x2ee610
 s_havok_convex_contact_result c_havok_convex_pair_agent::find_contact(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, s_havok_convex_contact_candidate *out)
 {
-	return query_kept_2ee610(this, a, b, input, out);
+	return havok_convex_query_cached_contact(this, a, b, input, out);
 }
 
 // the contact of two convex shapes, with a search state started for the
@@ -85,7 +85,7 @@ s_havok_convex_contact_result c_havok_convex_pair_agent::find_contact(s_havok_co
 // @retail 0x2ee8b0
 void __cdecl havok_convex_query_closest_points(void const *a_, void const *b_, void const *input, void *collector)
 {
-	timer_add_2ebc80("LtGsk");
+	havok_timer_try_append("LtGsk");
 	s_havok_convex_query_body const *a = (s_havok_convex_query_body const *)a_;
 	s_havok_convex_query_body const *b = (s_havok_convex_query_body const *)b_;
 	c_havok_pair_support_shape const *first = a->shape;
@@ -105,7 +105,7 @@ void __cdecl havok_convex_query_closest_points(void const *a_, void const *b_, v
 	first = a->shape;
 	second = b->shape;
 	c_havok_convex_feature_search search;
-	search.field_c = false;
+	search.skips_penetration_search = false;
 	{
 		s_havok_convex_search_result closest;
 		if (search.havok_convex_find_closest_features(first, second, &transform, &state, &closest) == 0)
@@ -116,22 +116,22 @@ void __cdecl havok_convex_query_closest_points(void const *a_, void const *b_, v
 			kept.found.distance = distance;
 			if (distance < ((s_havok_convex_query_input const *)input)->tolerance)
 			{
-				kept.found.point = _mm_add_ps(kept.found.point, _mm_mul_ps(splat_2ee8b0(-first->radius), kept.found.normal));
-				__m128 const surface = _mm_add_ps(kept.found.point, _mm_mul_ps(splat_2ee8b0(-distance), kept.found.normal));
+				kept.found.point = _mm_add_ps(kept.found.point, _mm_mul_ps(havok_convex_pair_splat(-first->radius), kept.found.normal));
+				__m128 const surface = _mm_add_ps(kept.found.point, _mm_mul_ps(havok_convex_pair_splat(-distance), kept.found.normal));
 				s_havok_local_contact_point local;
 				local.inverse_transform(&transform, surface);
 				kept.local_point = local.value;
 				s_havok_convex_closest_contact contact;
 				contact.a = a;
 				contact.b = b;
-				contact.point = transform_2ee8b0(&b->placement->transform, kept.local_point);
+				contact.point = havok_convex_transform_point(&b->placement->transform, kept.local_point);
 				contact.point.m128_f32[3] = distance;
 				contact.normal = kept.normal.value;
 				((c_havok_convex_contact_collector *)collector)->add_contact(&contact);
 			}
 		}
 	}
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }
 
 struct s_havok_contact_candidate;
@@ -150,17 +150,17 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_ha
 // @retail 0x2eeb40
 void c_havok_convex_pair_agent::process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, void *out)
 {
-	timer_add_2ebc80("LtGsk");
+	havok_timer_try_append("LtGsk");
 	s_havok_convex_contact_candidate kept;
-	if (query_kept_2ee610(this, a, b, input_, &kept).value)
+	if (havok_convex_query_cached_contact(this, a, b, input_, &kept).value)
 	{
-		havok_contact_manifold_insert(a, b, input_, (s_havok_contact_candidate const *)&kept, (c_havok_manifold_contact_owner *)field_8, points, (int *)&field_18);
+		havok_contact_manifold_insert(a, b, input_, (s_havok_contact_candidate const *)&kept, (c_havok_manifold_contact_owner *)contact_manager, points, (int *)&contact_count);
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)a, (s_havok_manifold_body const *)b, (s_havok_manifold_refresh_input const *)input_, kept.found.distance - 0.001f,
-			(s_havok_manifold_contact *)points, (int *)&field_18, (s_havok_world_contact_list **)out, (c_havok_contact_id_owner *)field_8);
+			(s_havok_manifold_contact *)points, (int *)&contact_count, (s_havok_world_contact_list **)out, (c_havok_contact_id_owner *)contact_manager);
 	}
 	else
 	{
-		havok_contact_manifold_clear((s_3029d0_entry *)points, (int *)&field_18, (class_3029d0_owner *)field_8);
+		havok_contact_manifold_clear((s_3029d0_entry *)points, (int *)&contact_count, (class_3029d0_owner *)contact_manager);
 	}
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }

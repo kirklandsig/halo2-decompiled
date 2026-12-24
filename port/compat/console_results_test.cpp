@@ -275,7 +275,7 @@ static void port_test(void)
 	bool angles = true, offsets = true;
 
 	port_speed.flags = 1;
-	*(real *)&port_speed.value20 = 1.0f;
+	*(real *)&port_speed.shake_strength = 1.0f;
 	port_speed.angles[0] = port_speed.angles[1] = port_speed.angles[2] = 1.0f;
 	port_speed.point.x = port_speed.point.y = port_speed.point.z = 1.0f;
 	port_random.seed = port_seed = 277;
@@ -524,13 +524,13 @@ static void port_test(void)
 	int wrong = 0;
 
 	port_particles.data = port_particle;
-	*(void ***)((s_effect_particle_system_definition *)port_definition)->unknown34 = &port_spawn_place;
+	*(void ***)((s_effect_particle_system_definition *)port_definition)->emitters = &port_spawn_place;
 	for (int i = 0; i < 4096; i++)
 	{
 		port_random.seed = port_seed = 278 + i;
 		particle_emitter_spawn_at_point(&owner, (s_particle_system_datum *)port_system, 0, 0, 0, &state);
 		port_draw();
-		word const *words = &((s_particle_spawn_record *)port_particle)->field_14;
+		word const *words = &((s_particle_spawn_record *)port_particle)->horizontal_flip_seed;
 		for (int j = 0; j < 4; j++)
 		{
 			port_draw();
@@ -748,7 +748,7 @@ static void port_test(void)
 	pool.data = (byte *)&header;
 	header.unit = unit;
 	g_object_headers = &pool;
-	unit->unknown33e = 0x360;
+	unit->animation_control_offset = 0x360;
 	state[0] = 0x20;
 	for (int i = 0; i < 6; i++)
 	{
@@ -848,7 +848,7 @@ static void port_test(void)
 	for (int i = 0; i < 6; i++)
 	{
 		memset(port_motion, 0, sizeof(port_motion));
-		memcpy(&motion->field_c, &steps[i][0], 4);
+		memcpy(&motion->sweep_radius, &steps[i][0], 4);
 #if PORT_RESULT_TEST == 13
 		memset(&result, 0, sizeof(result));
 		for (int j = 0; j < 3; j++)
@@ -856,13 +856,13 @@ static void port_test(void)
 		memcpy(&result.angular_velocity, &steps[i][1], 12);
 		motion->havok_mean_velocity_motion_advance(&step, 1.0f, &result);
 #elif PORT_RESULT_TEST == 23
-		memcpy(&motion->field_50, &steps[i][1], 12);
+		memcpy(&motion->world_angular_velocity, &steps[i][1], 12);
 		motion->port_kind::integrate((s_havok_motion_step const *)&step);
 #else
 		memcpy(&motion->saved_50, &steps[i][1], 12);
 		motion->port_kind::interpolate(1.0f, step);
 #endif
-		wrong += memcmp((real *)&motion->field_60 + 3, &steps[i][4], 4) != 0;
+		wrong += memcmp((real *)&motion->previous_centre_and_sweep + 3, &steps[i][4], 4) != 0;
 	}
 	printf("%d of 6 steps otherwise than the console's\n", wrong);
 	port_check(!wrong, "the length a rigid body turned in a step");
@@ -1025,7 +1025,7 @@ void squad_begin_area_search(s_squad_iterator *iterator, short, short, short)
 }
 short squad_find_next_area(s_squad_iterator *iterator)
 {
-	*(short *)(iterator->unknown00 + 2) = (short)port_squad;
+	*(short *)(iterator->area_search + 2) = (short)port_squad;
 	return port_squad < 2 ? (short)port_squad++ : (short)NONE;
 }
 bool path_node_point_to_world(short, point3f const *, point3f *) { return false; }
@@ -1054,10 +1054,10 @@ static void port_test(void)
 	memcpy(&g_actors, &(at = pool), 4);
 	at = (byte *)&actor;
 	memcpy(&g_actors->data, &at, 4);
-	actor.unknown290.i = 1.0f;
+	actor.forward.i = 1.0f;
 	bool found = actor_patrol_select_destination(0, &choice);
-	printf("the actor chooses squad %d (the console 1)\n", choice.unknown6);
-	port_check(found && choice.unknown6 == 1 && choice.tried == 2, "the squad an actor goes to");
+	printf("the actor chooses squad %d (the console 1)\n", choice.area_index);
+	port_check(found && choice.area_index == 1 && choice.tried == 2, "the squad an actor goes to");
 }
 
 #elif PORT_RESULT_TEST == 30
@@ -1290,7 +1290,7 @@ static void port_test(void)
 		hs_evaluate_compare_typed_values(13, 0, false);
 		wrong += port_stored != truth;
 		/* (and true TRUTH): no expression is left to work out, TRUTH came back last */
-		slots = (long *)((byte *)port_call(5, _hs_type_boolean, 0, _hs_type_boolean) + offsetof(s_hs_frame, unknown0e));
+		slots = (long *)((byte *)port_call(5, _hs_type_boolean, 0, _hs_type_boolean) + offsetof(s_hs_frame, local_values));
 		slots[0] = NONE;
 		slots[1] = truth;
 		*(bool *)&slots[2] = true;
@@ -1559,7 +1559,7 @@ static void port_body(float const *in, float *out, unsigned count, unsigned flag
 		*(long *)((char *)&contacts[i] + 0xc) = i < 6 ? i / 2 : 3;
 		for (int j = 0; j < 3; j++)
 			memcpy((float *)&contacts[i].normal + j, &in[from[i][j]], 4);
-		contacts[i].flags44 = (i == 6 || (!(i & 1) && (unsigned)(i / 2) < count)) ? 0x20 : 0;
+		contacts[i].surface_flags = (i == 6 || (!(i & 1) && (unsigned)(i / 2) < count)) ? 0x20 : 0;
 	}
 	for (int m = 1; m < 4; m++)
 	{
@@ -1567,14 +1567,14 @@ static void port_body(float const *in, float *out, unsigned count, unsigned flag
 		for (int j = 0; j < 3; j++)
 			port_speed[m][j] = in[(9 + (m - 1) * 3 + j * 5) & 15];
 	}
-	component->unknown04 = flag << 18;
-	component->unknown88.data = contacts;
-	component->unknown88.size = 8;
+	component->flags = flag << 18;
+	component->contacts.data = contacts;
+	component->contacts.size = 8;
 	body->rigid_body = (hkRigidBody *)entity;
 	port_put = port_puts = port_erases = 0;
 	havok_body_update_surface_velocity(body, 0, component);
-	memcpy(out, &body->unknown30, 12);
-	word = body->unknown44 | (port_put << 8) | (port_puts << 16) | (port_erases << 24);
+	memcpy(out, &body->conveyor_motion, 12);
+	word = body->surface_velocity_mode | (port_put << 8) | (port_puts << 16) | (port_erases << 24);
 	memcpy(out + 3, &word, 4);
 }
 
@@ -1691,7 +1691,7 @@ static void port_direct(vector3f *out, real const *given)
 	s_observer_state *observer = (s_observer_state *)room;
 	observer->yaw = given[0];
 	observer->pitch = given[1];
-	camera_direction_23de50(observer, out);
+	camera_spectator_get_forward(observer, out);
 }
 #elif PORT_RESULT_TEST == 19
 static void port_direct(vector3f *out, real const *given)
@@ -1700,7 +1700,7 @@ static void port_direct(vector3f *out, real const *given)
 	s_camera_director_state *state = (s_camera_director_state *)room;
 	state->yaw = given[0];
 	state->pitch = given[1];
-	orbit_direction_23d790(state, out);
+	camera_director_get_forward(state, out);
 }
 #elif PORT_RESULT_TEST == 20
 /* the file's start-up reads these */

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an owner letting go of its listening
 // object (taken out of the listener array when it was added, then deleted),
 // and dropping every reference an object's list holds to one object.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
@@ -29,11 +29,11 @@ class c_havok_world
 {
 public:
 	char unknown0[0x23e];
-	char field_23e;
+	char is_contact_threshold_enabled;
 	char unknown23f;
-	bool field_240;
+	bool is_listener_registered;
 	char unknown241[0x13];
-	c_havok_owned_contact_listener *field_254;
+	c_havok_owned_contact_listener *contact_threshold_listener;
 
 	void havok_world_disable_contact_threshold();
 };
@@ -42,16 +42,16 @@ public:
 // @retail 0x30c500
 void c_havok_world::havok_world_disable_contact_threshold()
 {
-	if (field_23e == 1)
+	if (is_contact_threshold_enabled == 1)
 	{
-		field_23e = 0;
-		if (field_240)
+		is_contact_threshold_enabled = 0;
+		if (is_listener_registered)
 		{
-			((c_havok_world_contact_unsubscription *)this)->havok_world_remove_contact_listener(field_254);
-			field_240 = false;
+			((c_havok_world_contact_unsubscription *)this)->havok_world_remove_contact_listener(contact_threshold_listener);
+			is_listener_registered = false;
 		}
-		delete field_254;
-		field_254 = 0;
+		delete contact_threshold_listener;
+		contact_threshold_listener = 0;
 	}
 }
 

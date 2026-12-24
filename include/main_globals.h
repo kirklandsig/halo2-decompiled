@@ -10,22 +10,22 @@
 
 struct s_main_globals
 {
-	byte unknown28;
-	bool unknown29;
-	byte unknown2a[3];
-	byte field_5;
-	char field_6_2[0x40];	/* the last byte stays the terminator */
+	byte intro_movie_pending;
+	bool has_load_error;
+	byte exit_requests[3];
+	byte core_load_pending;
+	char core_file_name[0x40];	/* the last byte stays the terminator */
 	byte reset_map;
-	byte unknown6f;
+	byte revert_pending;
 	byte save_map;
 	byte quit_game;
-	byte unknown72;
+	byte player_revert_pending;
 	byte switch_structure_bsp;
-	byte unknown74;
-	byte unknown75;
-	byte unknown76;
+	byte preserves_revert_sounds;
+	byte preserves_cinematic_music;
+	byte profile_save_pending;
 	byte unknown77;
-	short field_0_3;
+	short requested_bsp_index;
 };
 
 extern s_main_globals main_globals;

@@ -5,10 +5,10 @@
 // to the triangle given a contact with the id its owner hands out once; a
 // sphere that moves away hands its id back. The query is marked in the timing
 // stream.
-#include "timer_mark_2ebc80.h"
-#include "growable_array_2d91d0.h"
-#include "point_triangle_308d90.h"
-#include "pair_agents_2eab70.h"
+#include "havok_timer_marks.h"
+#include "havok_growable_array.h"
+#include "havok_triangle_distance.h"
+#include "havok_agent_queries.h"
 
 // three axes and a position (0x2da4d0)
 struct c_query_transform
@@ -104,7 +104,7 @@ public:
 // @retail 0x2f7c40
 void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtMultiSphereTri");
+	havok_timer_try_append("TtMultiSphereTri");
 	s_havok_multisphere_update_body const *side_a = (s_havok_multisphere_update_body const *)a;
 	s_havok_multisphere_update_body const *side_b = (s_havok_multisphere_update_body const *)b;
 	s_havok_multisphere_update_shape const *spheres = (s_havok_multisphere_update_shape const *)side_a->shape;
@@ -183,5 +183,5 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		centre++;
 		sphere++;
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

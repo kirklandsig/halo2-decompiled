@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a virtual method that returns the
 // address of a static object in .data.
 #include "collision_instance_markers.h"
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 
 struct s_havok_shape_base_type;
 extern s_havok_shape_base_type g_havok_shape_base_type;

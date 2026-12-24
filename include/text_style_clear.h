@@ -16,7 +16,7 @@ inline void text_style_clear()
 	g_text_draw_state.tab_stop_count = 0;
 	g_text_draw_state.flags = 0;
 	g_text_draw_state.justification = 0;
-	g_text_draw_state.unknown5e = 0;
-	g_text_draw_state.unknown60 = 0;
+	g_text_draw_state.first_line_indent = 0;
+	g_text_draw_state.hanging_indent = 0;
 	text_set_color(g_color_argb_white);
 }

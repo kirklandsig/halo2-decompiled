@@ -172,7 +172,7 @@ it. Four uses:
   Matched in `0x306b90`:
 
   ```cpp
-  __m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(splat_306b90(side_value), nudge));
+  __m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(havok_box_face_broadcast_side(side_value), nudge));
   __m128 &kept = signs;
   kept = _mm_and_ps(kept, *(__m128 const *)g_havok_vector_sign_mask);
   ```

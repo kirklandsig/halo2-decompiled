@@ -53,19 +53,19 @@ void s_animation_state::reset()
 		channels[i].reset();
 	}
 	flags = 0;
-	unknown6e = 0;
+	transition_flags = 0;
 	graph_tag_index = NONE;
-	unknown64.unknown1 = 0;
-	unknown64.unknown0 = 0;
-	unknown64.unknown3 = 0;
-	unknown60.unknown1 = 0;
-	unknown60.unknown0 = 0;
-	unknown60.unknown3 = 0;
-	unknown70 = NONE;
-	unknown7c = NONE;
-	unknown74 = NONE;
-	unknown78 = NONE;
-	unknown80 = 0.0f;
+	pose_blend.count = 0;
+	pose_blend.current_tick = 0;
+	pose_blend.state_bits = 0;
+	unknown60.count = 0;
+	unknown60.current_tick = 0;
+	unknown60.state_bits = 0;
+	active_stance = NONE;
+	current_set = NONE;
+	current_weapon_class = NONE;
+	current_weapon_type = NONE;
+	movement_blend = 0.0f;
 }
 
 // @retail 0x1caed0
@@ -87,8 +87,8 @@ void s_animation_state::channels_clear_partial()
 		channel->graph_tag_index = NONE;
 		channel->animation_id.graph_index = NONE;
 		channel->animation_id.index = NONE;
-		channel->unknown08 = NONE;
-		channel->unknown10 = 0;
+		channel->set_id = NONE;
+		channel->delay_ticks = 0;
 	}
 	while (i);
 }
@@ -149,7 +149,7 @@ void s_animation_state::update_blend_flags()
 {
  dword flags0 = channels[0].flags;
  dword flags1 = channels[1].flags;
- if (!g_animation_movement_blend_enabled || !channel_valid(&channels[1]) || 0.45f > unknown80)
+ if (!g_animation_movement_blend_enabled || !channel_valid(&channels[1]) || 0.45f > movement_blend)
  {
   flags &= ~0x20;
   long local_0 = channels[0].graph_tag_index;
@@ -158,7 +158,7 @@ void s_animation_state::update_blend_flags()
   if (local_0 == NONE)
    goto local_2;
  }
- else if (unknown80 > 0.55f)
+ else if (movement_blend > 0.55f)
  {
   long local_1 = channels[0].graph_tag_index;
   flags |= 0x20;
@@ -207,7 +207,7 @@ c_animation_in_graph s_animation_state::current_animation_get()
 	{
 		none = channels[2].animation_id;
 	}
-	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && movement_blend >= 0.9999f)
 	{
 		none = channels[1].animation_id;
 	}
@@ -228,7 +228,7 @@ PRIVATE __forceinline real blend_fraction(real blend)
 // @retail 0x1cdf00
 real s_animation_state::blend_fraction_get()
 {
-	return blend_fraction(unknown80);
+	return blend_fraction(movement_blend);
 }
 
 // @retail 0x1cc2f0
@@ -243,7 +243,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	names->set = set;
 	if (mode == 0x7000101)
 	{
-		names->mode = unknown70;
+		names->mode = active_stance;
 		if (names->mode == NONE)
 		{
 			names->mode = 0x6000086;
@@ -255,7 +255,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	}
 	if (weapon_class == 0x7000101)
 	{
-		names->weapon_class = unknown74;
+		names->weapon_class = current_weapon_class;
 	}
 	if (names->weapon_class == 0x7000001 || names->weapon_class == NONE)
 	{
@@ -263,7 +263,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	}
 	if (weapon_type == 0x7000101)
 	{
-		names->weapon_type = unknown78;
+		names->weapon_type = current_weapon_type;
 	}
 	if (names->weapon_type == 0x7000001 || names->weapon_type == NONE)
 	{
@@ -278,7 +278,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	names->weapon_class = resolved_weapon_class;
 	if (set == 0x7000101)
 	{
-		names->set = unknown7c;
+		names->set = current_set;
 		if (names->set == NONE)
 		{
 			names->set = 0x400000c;
@@ -405,7 +405,7 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_ani
 // @retail 0x1ce110
 void s_animation_state::translation_apply(s_animation_node_orientation *orientation, real scale)
 {
-	if (unknown6e & 2)
+	if (transition_flags & 2)
 	{
 		c_animation_channel *channel = &channels[2];
 
@@ -414,9 +414,9 @@ void s_animation_state::translation_apply(s_animation_node_orientation *orientat
 			real fraction = channel->get_frame_ratio() * scale;
 
 			point3f *translation = &orientation->translation;
-			real local_0 = *(volatile real const *)&unknown84.i;
-			real local_1 = *(volatile real const *)&unknown84.j;
-			real local_2 = *(volatile real const *)&unknown84.k;
+			real local_0 = *(volatile real const *)&transition_offset.i;
+			real local_1 = *(volatile real const *)&transition_offset.j;
+			real local_2 = *(volatile real const *)&transition_offset.k;
 			real x = translation->x + local_0 * fraction;
 			real y = translation->y + local_1 * fraction;
 			real z = translation->z + local_2 * fraction;
@@ -452,21 +452,21 @@ void s_animation_state::channels_finish()
 	{
 		channels[1].set_frame_last();
 	}
-	unknown64.unknown1 = 0;
-	unknown64.unknown0 = 0;
-	unknown64.unknown3 = 0;
+	pose_blend.count = 0;
+	pose_blend.current_tick = 0;
+	pose_blend.state_bits = 0;
 	if (channel_valid(&channels[2]) && (channels[2].flags & 1))
 	{
-		channels[2].unknown11 |= 1;
+		channels[2].status_flags |= 1;
 	}
 	if (channel_valid(&channels[0]) && (channels[0].flags & 1))
 	{
-		channels[0].unknown11 |= 1;
+		channels[0].status_flags |= 1;
 	}
 	c_animation_channel *local_1 = &channels[1];
 	if (channel_valid(local_1) && (local_1->flags & 1))
 	{
-		local_1->unknown11 |= 1;
+		local_1->status_flags |= 1;
 	}
 }
 
@@ -684,8 +684,8 @@ c_animation_in_graph s_animation_state::transition_find(long mode, long set, boo
 	*blend = false;
 	if (g_animation_transitions_enabled)
 	{
-		long name = unknown7c;
-		real fraction = blend_fraction(unknown80);
+		long name = current_set;
+		real fraction = blend_fraction(movement_blend);
 
 		if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && fraction > 0.55f)
 		{
@@ -696,7 +696,7 @@ c_animation_in_graph s_animation_state::transition_find(long mode, long set, boo
 				name = transition_set;
 			}
 		}
-		c_animation_in_graph transition = graph_get()->transition_find(unknown70, unknown74, unknown78, name, NONE, NONE, mode, set,
+		c_animation_in_graph transition = graph_get()->transition_find(active_stance, current_weapon_class, current_weapon_type, name, NONE, NONE, mode, set,
 			NONE, NONE, 0);
 		c_animation_in_graph event_transition;
 		s_animation const *animation = channels[0].animation_channel_get_clip();
@@ -709,7 +709,7 @@ c_animation_in_graph s_animation_state::transition_find(long mode, long set, boo
 
 			for (kind = 1; kind <= 4; kind++)
 			{
-				c_animation_in_graph id = graph_get()->transition_find(unknown70, unknown74, unknown78, unknown7c, NONE, NONE,
+				c_animation_in_graph id = graph_get()->transition_find(active_stance, current_weapon_class, current_weapon_type, current_set, NONE, NONE,
 					mode, set, NONE, NONE, (char)kind);
 
 				if (id.index != NONE)
@@ -753,7 +753,7 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 {
 	if (channel_valid(channel) && (channel->flags & 1))
 	{
-		channel->unknown11 &= ~1;
+		channel->status_flags &= ~1;
 	}
 }
 
@@ -772,13 +772,13 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 	bool loops = true;
 	if (channel_valid(&channels[0]))
 	{
-		loops = !TEST_FIELD_BIT(animation_graph_resolve_and_request(graph_tag_get(channels[0].graph_tag_index), channels[0].animation_id)->flag1);
+		loops = !TEST_FIELD_BIT(animation_graph_resolve_and_request(graph_tag_get(channels[0].graph_tag_index), channels[0].animation_id)->disables_blend_out);
 	}
 	if (state_flags & 0x10)
 	{
 		channels_clear();
 	}
-	unknown6e &= ~1;
+	transition_flags &= ~1;
 	if (animation_lookup(&names, &found, mode, weapon_class, weapon_type, set, state_flags, &animation_id) &&
 		animation_id.index != NONE && !(state_flags & 8))
 	{
@@ -795,11 +795,11 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 		}
 		if (blend)
 		{
-			unknown6e |= 1;
+			transition_flags |= 1;
 		}
 		else
 		{
-			unknown6e &= ~1;
+			transition_flags &= ~1;
 		}
 		bool admitted = transition_id.index != NONE || !blend;
 		if (admitted)
@@ -840,7 +840,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 					{
 						if (channels[0].flags & 1)
 						{
-							channels[0].unknown11 |= 1;
+							channels[0].status_flags |= 1;
 						}
 						unflagged &= channels[2].is_unflagged0();
 						if (unflagged)
@@ -868,7 +868,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 				{
 					if (channel_start(&channels[1], blend_id, transition_set, NONE, NONE, 0, 0x3c0))
 					{
-						unknown80 = 0.0f;
+						movement_blend = 0.0f;
 					}
 				}
 			}
@@ -928,32 +928,32 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 		{
 			flags &= ~2;
 		}
-		unknown70 = NONE;
-		unknown7c = NONE;
-		unknown74 = NONE;
-		unknown78 = NONE;
+		active_stance = NONE;
+		current_set = NONE;
+		current_weapon_class = NONE;
+		current_weapon_type = NONE;
 		this->graph_tag_index = graph_tag_index;
 		for (long i = 0; i < 3; i++)
 		{
 			channels[i].clear();
 		}
 		animation_set(0x7000001, 0x7000001, 0x7000001, 0x7000001, 0x317, 0x3f);
-		s_animation_bits *bits = &unknown64;
-		bits->unknown1 = 0;
-		bits->unknown0 = 0;
-		bits->unknown3 = 0;
-		bits->unknown2 = 1;
-		unknown60.unknown1 = 0;
-		unknown60.unknown0 = 0;
-		unknown60.unknown3 = 0;
-		unknown6e = 0;
-		unknown80 = 0.0f;
+		s_animation_bits *bits = &pose_blend;
+		bits->count = 0;
+		bits->current_tick = 0;
+		bits->state_bits = 0;
+		bits->curve_type = 1;
+		unknown60.count = 0;
+		unknown60.current_tick = 0;
+		unknown60.state_bits = 0;
+		transition_flags = 0;
+		movement_blend = 0.0f;
 		result = true;
 	}
 	return result;
 }
 
-/* the identity transform (arg_0e6cbc.cpp) */
+/* the identity transform (clip_graph.cpp) */
 extern real_quaternion_transform *g_real_math_identity_transform;
 
 
@@ -1016,8 +1016,8 @@ void s_animation_state::animation_velocity_get(c_animation_in_graph animation_id
 // @retail 0x1ce010
 void s_animation_state::transition_offset_compute()
 {
-	unknown84 = *g_real_math_zero_vector3d;
-	unknown6e &= ~2;
+	transition_offset = *g_real_math_zero_vector3d;
+	transition_flags &= ~2;
 	if (channel_valid(&channels[2]) && channel_valid(&channels[0]) && channels[2].is_unflagged6())
 	{
 		__declspec(align(16)) real_quaternion_transform transition = *g_real_math_identity_transform;
@@ -1027,8 +1027,8 @@ void s_animation_state::transition_offset_compute()
 		animation_transform_get(animation_id, channels[2].get_duration(), &transition);
 		animation_id = channels[0].animation_id;
 		animation_transform_get(animation_id, 0.0f, &current);
-		vector3d_from_points3d(&transition.position, &current.position, &unknown84);
-		unknown6e |= 2;
+		vector3d_from_points3d(&transition.position, &current.position, &transition_offset);
+		transition_flags |= 2;
 	}
 }
 
@@ -1049,7 +1049,7 @@ void s_animation_state::nodes_compute(transform4x3f *matrices, rigid_transform_s
 void s_animation_state::orientations_blend(s_blend_orientation const *targets, short count, dword const *mask,
 	s_blend_orientation *orientations)
 {
-	animation_blend_node_orientations((s_blend_counter const *)&unknown64, count, mask, targets, orientations);
+	animation_blend_node_orientations((s_blend_counter const *)&pose_blend, count, mask, targets, orientations);
 }
 
 // Copies the target node orientations and starts a timed blend unless a longer blend is still running.
@@ -1061,13 +1061,13 @@ bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, lo
 
 	if (node_count > 0 && seconds > 0.0f)
 	{
-		s_animation_bits *counter = &state->unknown64;
+		s_animation_bits *counter = &state->pose_blend;
 
-		if (counter->unknown1 == 0 || (counter->unknown3 & 2) || seconds >= animation_blend_seconds_remaining((s_blend_counter const *)counter))
+		if (counter->count == 0 || (counter->state_bits & 2) || seconds >= animation_blend_seconds_remaining((s_blend_counter const *)counter))
 		{
-			counter->unknown1 = 0;
-			counter->unknown0 = 0;
-			counter->unknown3 = 0;
+			counter->count = 0;
+			counter->current_tick = 0;
+			counter->state_bits = 0;
 			memcpy(orientations, targets, node_count * 0x20);
 			animation_blend_counter_set((s_blend_counter *)counter, true, seconds);
 			result = true;
@@ -1083,7 +1083,7 @@ inline bool channel_is_unflagged1(c_animation_channel const *channel)
 
 	if (channel_valid(channel))
 	{
-		result = !TEST_FIELD_BIT(channel->animation_channel_get_clip()->flag1);
+		result = !TEST_FIELD_BIT(channel->animation_channel_get_clip()->disables_blend_out);
 	}
 	return result;
 }
@@ -1105,7 +1105,7 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 			result &= channel_update(channel, callback, user);
 		}
 	}
-	if (channel_valid(&channels[2]) && (channels[2].unknown11 & 0xa))
+	if (channel_valid(&channels[2]) && (channels[2].status_flags & 0xa))
 	{
 		if (channel_is_unflagged1(&channels[2]))
 		{
@@ -1114,7 +1114,7 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 		channels[2].clear();
 		if (channel_valid(&channels[0]) && (channels[0].flags & 1))
 		{
-			channels[0].unknown11 &= ~1;
+			channels[0].status_flags &= ~1;
 		}
 	}
 	update_blend_flags();
@@ -1169,15 +1169,15 @@ bool animation_blend_counter_advance(s_blend_counter *p);
 // @retail 0x1cd4e0
 bool s_animation_state::blend_counters_update()
 {
-	bool result = animation_blend_counter_advance((s_blend_counter *)&unknown64);
+	bool result = animation_blend_counter_advance((s_blend_counter *)&pose_blend);
 
-	if (unknown64.unknown3 & 2)
+	if (pose_blend.state_bits & 2)
 	{
-		s_animation_bits *bits = &unknown64;
+		s_animation_bits *bits = &pose_blend;
 
-		bits->unknown1 = 0;
-		bits->unknown0 = 0;
-		bits->unknown3 = 0;
+		bits->count = 0;
+		bits->current_tick = 0;
+		bits->state_bits = 0;
 	}
 	result |= animation_blend_counter_advance((s_blend_counter *)&unknown60);
 	return result;
@@ -1195,11 +1195,11 @@ void s_animation_state::sample(long unused1, real weight, dword const *node_mask
 			translation_apply((s_animation_node_orientation *)transforms, weight);
 		}
 	}
-	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && movement_blend >= 0.9999f)
 	{
 		channels[1].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 	}
-	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= unknown80 || unknown80 >= 0.9999f))
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= movement_blend || movement_blend >= 0.9999f))
 	{
 		real fraction = blend_fraction_get();
 
@@ -1216,7 +1216,7 @@ void s_animation_state::sample(long unused1, real weight, dword const *node_mask
 struct s_animated_object
 {
 	byte unknown00[0xb3];
-	byte unknownb3;
+	byte awake_countdown;
 };
 
 struct s_animated_object_header
@@ -1228,7 +1228,7 @@ struct s_animated_object_header
 // @retail 0x1cd6c0
 void s_animation_state::movement_rate_get(long object_index, vector3f *vector, real *value)
 {
-	bool frozen = object_index != NONE && ((s_animated_object_header *)g_object_headers->data)[object_index & 0xffff].object->unknownb3 > 0;
+	bool frozen = object_index != NONE && ((s_animated_object_header *)g_object_headers->data)[object_index & 0xffff].object->awake_countdown > 0;
 
 	if (!frozen)
 	{
@@ -1236,11 +1236,11 @@ void s_animation_state::movement_rate_get(long object_index, vector3f *vector, r
 		{
 			channels[2].movement_rate_get(vector, value);
 		}
-		else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
+		else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && movement_blend >= 0.9999f)
 		{
 			channels[1].movement_rate_get(vector, value);
 		}
-		else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= unknown80) && !(unknown80 >= 0.9999f))
+		else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= movement_blend) && !(movement_blend >= 0.9999f))
 		{
 			real fraction = blend_fraction_get();
 			real blend_value;
@@ -1279,11 +1279,11 @@ bool s_animation_state::velocity_get(vector3f *delta, vector3f *velocity)
 	{
 		return channels[2].velocity_get(delta, velocity);
 	}
-	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && movement_blend >= 0.9999f)
 	{
 		return channels[1].velocity_get(delta, velocity);
 	}
-	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= unknown80) && !(unknown80 >= 0.9999f))
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= movement_blend) && !(movement_blend >= 0.9999f))
 	{
 		real fraction = blend_fraction_get();
 		vector3f blend_velocity;
@@ -1312,7 +1312,7 @@ c_animation_in_graph s_animation_state::animation_get(long set, long weapon_clas
 	s_animation_names found;
 	s_animation_names names;
 
-	if (animation_lookup(&names, &found, unknown70, weapon_class, weapon_type, set, 0, &animation_id))
+	if (animation_lookup(&names, &found, active_stance, weapon_class, weapon_type, set, 0, &animation_id))
 	{
 		none = animation_id;
 	}
@@ -1323,8 +1323,8 @@ c_animation_in_graph s_animation_state::animation_get(long set, long weapon_clas
 bool s_animation_state::pairs_iterate(s_graph_pair_iterator *iterator)
 {
 	s_graph_tag *local_0 = graph_get();
-	iterator->mode = unknown70;
-	iterator->weapon_class = unknown74;
+	iterator->mode = active_stance;
+	iterator->weapon_class = current_weapon_class;
 	return animation_graph_next_weapon_pair(local_0, iterator);
 }
 void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
@@ -1340,7 +1340,7 @@ void s_animation_state::nodes_compute_mirrored(transform4x3f *matrices, rigid_tr
 // @retail 0x1cc150
 c_animation_in_graph s_animation_state::overlay_default_get()
 {
-	c_animation_in_graph animation_id = graph_get()->overlay_get(unknown70, unknown74, unknown78, 0x400004c, NULL, NULL, NULL);
+	c_animation_in_graph animation_id = graph_get()->overlay_get(active_stance, current_weapon_class, current_weapon_type, 0x400004c, NULL, NULL, NULL);
 
 	return animation_id;
 }
@@ -1348,7 +1348,7 @@ c_animation_in_graph s_animation_state::overlay_default_get()
 // @retail 0x1cc260
 c_animation_in_graph s_animation_state::overlay_get(long set)
 {
-	c_animation_in_graph animation_id = graph_get()->overlay_get(unknown70, unknown74, unknown78, set, NULL, NULL, NULL);
+	c_animation_in_graph animation_id = graph_get()->overlay_get(active_stance, current_weapon_class, current_weapon_type, set, NULL, NULL, NULL);
 
 	return animation_id;
 }
@@ -1357,14 +1357,14 @@ c_animation_in_graph s_animation_state::overlay_get(long set)
 bool s_animation_state::overlay_exists()
 {
 	s_graph_tag *graph = graph_get();
-	c_animation_in_graph animation_id = graph->overlay_get(unknown70, unknown74, unknown78, 0xe000044, NULL, NULL, NULL);
+	c_animation_in_graph animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type, 0xe000044, NULL, NULL, NULL);
 
 	if (animation_id.index == NONE)
 	{
-		animation_id = graph->overlay_get(unknown70, unknown74, unknown78, 0xe000045, NULL, NULL, NULL);
+		animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type, 0xe000045, NULL, NULL, NULL);
 		if (animation_id.index == NONE)
 		{
-			animation_id = graph->overlay_get(unknown70, unknown74, unknown78, 0xb000046, NULL, NULL, NULL);
+			animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type, 0xb000046, NULL, NULL, NULL);
 		}
 	}
 	byte local_0 = animation_id.index != NONE;
@@ -1378,11 +1378,11 @@ c_animation_in_graph s_animation_state::overlay_kind_get(long kind)
 	c_animation_in_graph animation_id;
 
 	if (kind == 1)
-		animation_id = graph->overlay_get(unknown70, unknown74, unknown78, 0xe000045, NULL, NULL, NULL);
+		animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type, 0xe000045, NULL, NULL, NULL);
 	else if (kind == 0)
-		animation_id = graph->overlay_get(unknown70, unknown74, unknown78, 0xe000044, NULL, NULL, NULL);
+		animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type, 0xe000044, NULL, NULL, NULL);
 	else if (kind == 2)
-		animation_id = graph->overlay_get(unknown70, unknown74, unknown78, 0xb000046, NULL, NULL, NULL);
+		animation_id = graph->overlay_get(active_stance, current_weapon_class, current_weapon_type, 0xb000046, NULL, NULL, NULL);
 	return animation_id;
 }
 
@@ -1394,15 +1394,15 @@ bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dwo
 
 	if (weapon_class == 0x7000101 || weapon_class == NONE)
 	{
-		weapon_class = unknown74;
+		weapon_class = current_weapon_class;
 	}
 	if (weapon_type == 0x7000101 || weapon_type == NONE)
 	{
-		weapon_type = unknown78;
+		weapon_type = current_weapon_type;
 	}
 	if (graph_tag_index != NONE)
 	{
-		c_animation_in_graph animation_id = graph_get()->overlay_get(unknown70, weapon_class, weapon_type, set, NULL, NULL, NULL);
+		c_animation_in_graph animation_id = graph_get()->overlay_get(active_stance, weapon_class, weapon_type, set, NULL, NULL, NULL);
 
 		if (animation_id.index != NONE)
 		{
@@ -1421,26 +1421,26 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 	{
 		s_graph_tag *graph = graph_get();
 		c_animation_in_graph old_animation_id = channel->animation_id;
-		long name = channel->unknown08;
+		long name = channel->set_id;
 		c_animation_in_graph animation_id;
 		char kind;
 
 		if (weapon_class == 0x7000101)
 		{
-			weapon_class = unknown74;
+			weapon_class = current_weapon_class;
 		}
 		if (weapon_type == 0x7000101)
 		{
-			weapon_type = unknown78;
+			weapon_type = current_weapon_type;
 		}
-		kind = channel->unknown0e;
+		kind = channel->source_kind;
 		switch (kind)
 		{
 		case 0:
-			animation_id = graph->animation_get(unknown70, weapon_class, weapon_type, name, NULL, NULL, NULL);
+			animation_id = graph->animation_get(active_stance, weapon_class, weapon_type, name, NULL, NULL, NULL);
 			break;
 		case 1:
-			animation_id = graph->overlay_get(unknown70, weapon_class, weapon_type, name, NULL, NULL, NULL);
+			animation_id = graph->overlay_get(active_stance, weapon_class, weapon_type, name, NULL, NULL, NULL);
 			break;
 		case 4:
 		{
@@ -1508,11 +1508,11 @@ c_animation_in_graph s_animation_state::overlay_or_animation_get(long weapon_cla
 
 	if (weapon_class == 0x7000101 || weapon_class == NONE)
 	{
-		weapon_class = unknown74;
+		weapon_class = current_weapon_class;
 	}
 	if (weapon_type == 0x7000101 || weapon_type == NONE)
 	{
-		weapon_type = unknown78;
+		weapon_type = current_weapon_type;
 	}
 	animation_id = overlay_find_for_class(weapon_class, weapon_type, set);
 	if (animation_id.index == NONE)
@@ -1569,7 +1569,7 @@ bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long 
 				break;
 			}
 			i++;
-			animation_id = graph->animation_find(unknown70, unknown74, unknown78, set, item_index, animation_index,
+			animation_id = graph->animation_find(active_stance, current_weapon_class, current_weapon_type, set, item_index, animation_index,
 				&found_mode, &found_weapon_class, &found_weapon_type);
 			if (animation_id.index != NONE)
 			{
@@ -1650,8 +1650,8 @@ real magnitude3d(vector3f const *vector);
 bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity)
 {
     bool result = false;
-    if ((object_index == NONE || !(((s_animated_object_header *)g_object_headers->data)[object_index & 0xffff].object->unknownb3 > 0)) &&
-        !(state->unknown6e & 1))
+    if ((object_index == NONE || !(((s_animated_object_header *)g_object_headers->data)[object_index & 0xffff].object->awake_countdown > 0)) &&
+        !(state->transition_flags & 1))
     {
     c_animation_channel *primary = &state->channels[0];
     c_animation_channel *secondary;
@@ -1686,16 +1686,16 @@ bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_in
             else if (weight > 1.0f) weight = 1.0f;
             rate = PIN(rate, 0.0f, 1.0f);
         }
-        real smoothed = state->unknown80 * 0.9f;
+        real smoothed = state->movement_blend * 0.9f;
         smoothed += weight * 0.1f;
-        state->unknown80 = smoothed;
+        state->movement_blend = smoothed;
         if (rate > 0.9f)
             rate = 1.0f;
         primary->rate = rate;
         result = true;
     }
     else
-        state->unknown80 = 0.0f;
+        state->movement_blend = 0.0f;
     }
     return result;
 }

@@ -46,23 +46,23 @@ void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph a
 {
 	if (g_animation_cache_initialized && g_animation_cache_active && animation_id.index != NONE)
 	{
-		s_graph_tag *arg_0e6cbc = graph;
+		s_graph_tag *clip_graph = graph;
 		s_animation *animation;
 
 		if (animation_id.graph_index != NONE)
 		{
-			arg_0e6cbc = animation_graph_lookup_parent(graph, animation_id.graph_index);
+			clip_graph = animation_graph_lookup_parent(graph, animation_id.graph_index);
 		}
-		animation = graph_animation_get(arg_0e6cbc, animation_id.index);
+		animation = graph_animation_get(clip_graph, animation_id.index);
 		if (animation->parent_animation != NONE)
 		{
-			animation = graph_animation_get(arg_0e6cbc, animation->parent_animation);
+			animation = graph_animation_get(clip_graph, animation->parent_animation);
 		}
-		animation_graph_request_clip_resource(arg_0e6cbc, animation_id.index);
+		animation_graph_request_clip_resource(clip_graph, animation_id.index);
 		while (animation->next_animation != NONE)
 		{
-			graph_animation_request(arg_0e6cbc, animation->next_animation);
-			animation = graph_animation_get(arg_0e6cbc, animation->next_animation);
+			graph_animation_request(clip_graph, animation->next_animation);
+			animation = graph_animation_get(clip_graph, animation->next_animation);
 		}
 	}
 }
@@ -306,18 +306,18 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 
 		if (animation->parent_animation != NONE || animation->next_animation != NONE)
 		{
-			s_graph_tag *arg_0e6cbc = graph;
+			s_graph_tag *clip_graph = graph;
 
 			if (animation_id.graph_index != NONE)
 			{
-				arg_0e6cbc = animation_graph_lookup_parent(graph, animation_id.graph_index);
+				clip_graph = animation_graph_lookup_parent(graph, animation_id.graph_index);
 			}
 			long temporary;
 			animation_id = *animation_graph_get_variant_root(graph, animation_id, (c_animation_in_graph *)&temporary);
-			animation = graph_animation_get(arg_0e6cbc, animation_id.index);
+			animation = graph_animation_get(clip_graph, animation_id.index);
 			if (1.0f > animation->weight)
 			{
-				real random = first_seed ? random_next_real(&g_random_seeds->unknown0, NULL, 0) : random_next_real(&g_random_seeds->seed, NULL, 0);
+				real random = first_seed ? random_next_real(&g_random_seeds->deterministic_seed, NULL, 0) : random_next_real(&g_random_seeds->seed, NULL, 0);
 
 				while (animation->next_animation != NONE)
 				{
@@ -331,7 +331,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 					next_index = animation->next_animation;
 
 					animation_id.index = next_index;
-					animation = graph_animation_get(arg_0e6cbc, next_index);
+					animation = graph_animation_get(clip_graph, next_index);
 				}
 			}
 		}
@@ -378,19 +378,19 @@ byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph an
 
 // Returns both the graph that owns an animation ID and its animation entry.
 // @retail 0x1dd880
-void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **arg_0e6cbc, s_animation **animation)
+void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **clip_graph, s_animation **animation)
 {
-	*arg_0e6cbc = NULL;
+	*clip_graph = NULL;
 	*animation = NULL;
 	if (animation_id.graph_index == NONE)
 	{
-		*arg_0e6cbc = graph;
+		*clip_graph = graph;
 	}
 	else
 	{
-		*arg_0e6cbc = graph_inherited_get(graph, animation_id.graph_index);
+		*clip_graph = graph_inherited_get(graph, animation_id.graph_index);
 	}
-	*animation = graph_animation_get(*arg_0e6cbc, animation_id.index);
+	*animation = graph_animation_get(*clip_graph, animation_id.index);
 }
 
 // Requests all streamed resources belonging directly to one animation graph at normal priority.
@@ -622,8 +622,8 @@ c_animation_in_graph s_graph_weapon_type::variant_find(long name, char a, char b
 			{
 				s_graph_variant *variant = &reference->variants[j];
 
-				if (variant->unknown04 == c && variant->unknown08 == d && variant->unknown0e == e &&
-					variant->unknown0f == f && variant->unknown0c == g)
+				if (variant->destination_mode == c && variant->destination_set == d && variant->unknown0e == e &&
+					variant->unknown0f == f && variant->event_kind == g)
 				{
 					return variant->animation_id;
 				}
@@ -644,17 +644,17 @@ bool animation_graph_next_suspension(s_graph_iterator3c *iterator, s_graph_tag *
 		s_graph_element3c *element;
 
 		iterator->next_index = index;
-		element = &graph->unknown3c[index];
+		element = &graph->suspension_animations[index];
 		iterator->animation_id = element->animation_id;
-		iterator->unknown10 = element->unknown14;
-		iterator->unknown0c = element->unknown10;
-		iterator->unknown00 = element->unknown08;
-		iterator->unknown08 = element->unknown0c;
+		iterator->compression_depth = element->compression_depth;
+		iterator->extension_depth = element->extension_depth;
+		iterator->marker_name = element->marker_name;
+		iterator->ray_offset = element->ray_offset;
 		iterator->index = index;
-		iterator->unknown04 = element->unknown18;
-		iterator->unknown1c = element->unknown24;
-		iterator->unknown18 = element->unknown20;
-		iterator->unknown14 = element->unknown1c;
+		iterator->damage_region_name = element->damage_region_name;
+		iterator->damaged_compression_depth = element->damaged_compression_depth;
+		iterator->damaged_extension_depth = element->damaged_extension_depth;
+		iterator->damaged_ray_offset = element->damaged_ray_offset;
 		if (iterator->animation_id.index != NONE)
 		{
 			animation_graph_request_variants(graph, iterator->animation_id);
@@ -809,13 +809,13 @@ PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame c
 bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform)
 {
 	bool result = false;
-	s_graph_tag *arg_0e6cbc;
+	s_graph_tag *clip_graph;
 	s_animation *animation;
 
-	animation_graph_resolve_clip(graph, animation_id, &arg_0e6cbc, &animation);
+	animation_graph_resolve_clip(graph, animation_id, &clip_graph, &animation);
 	if (animation->first_frame_index != NONE)
 	{
-		s_animation_first_frame *a = &arg_0e6cbc->first_frames[animation->first_frame_index];
+		s_animation_first_frame *a = &clip_graph->first_frames[animation->first_frame_index];
 
 		first_frame_rotation_unpack(a, transform);
 		transform->position = a->position;
@@ -975,7 +975,7 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 	return false;
 }
 
-static inline void cross_product3d_1dd290(vector3f const *a, vector3f const *b, vector3f *result)
+static inline void animation_mirror_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - a->k * b->j;
 	result->j = a->k * b->i - a->i * b->k;
@@ -1024,7 +1024,7 @@ void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matr
 				up.j = 0.0f - up.j;
 				vector3f const *mirrored_forward = &forward;
 				matrix.forward = forward;
-				cross_product3d_1dd290(&up, mirrored_forward, &matrix.left);
+				animation_mirror_cross_product(&up, mirrored_forward, &matrix.left);
 				matrix.up = up;
 				matrix.position = position;
 			}
@@ -1043,7 +1043,7 @@ void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matr
 }
 
 /* the animation at (item, index) of a weapon type's set, or none */
-static inline c_animation_in_graph animation_find_in_type_1dc790(s_graph_weapon_type *weapon_type_entry, long set,
+static inline c_animation_in_graph animation_weapon_set_find_clip(s_graph_weapon_type *weapon_type_entry, long set,
 	long item_index, long animation_index)
 {
 	c_animation_in_graph animation_id;
@@ -1083,7 +1083,7 @@ c_animation_in_graph s_graph_tag::animation_find(long mode, long weapon_class, l
 		bool found = false;
 		while (!found && weapon_type_entry)
 		{
-			result = animation_find_in_type_1dc790(weapon_type_entry, set, item_index, animation_index);
+			result = animation_weapon_set_find_clip(weapon_type_entry, set, item_index, animation_index);
 			if (result.index != NONE)
 			{
 				found = true;

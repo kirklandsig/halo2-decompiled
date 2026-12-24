@@ -1,22 +1,22 @@
 // @flags /O2 /GL-
-#include "dispatcher_views_2e5990.h"
+#include "havok_dispatcher_views.h"
 
 // Rebuild registered handlers before changing the alternate-type graph,
 // remove duplicate edges, propagate the mask, then append the new edge.
 // @retail 0x2e5e70
 void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type, long alternate)
 {
-	if (field_4d8c)
+	if (has_installed_agents)
 	{
 		((s_havok_agent_reset_view *)this)->reset();
-		unsigned char saved_flag = field_4d8d;
+		unsigned char saved_flag = checks_overrides;
 		for (long i = 0; i < registrations.size; ++i)
 		{
 			s_havok_agent_registration const &entry = registrations[i];
-			field_4d8d = entry.flag;
+			checks_overrides = entry.flag;
 			havok_agent_table_register_pair(&entry.handlers, entry.first_type, entry.second_type);
 		}
-		field_4d8d = saved_flag;
+		checks_overrides = saved_flag;
 	}
 	for (long i = 0; i < alternate_types.size; ++i)
 	{

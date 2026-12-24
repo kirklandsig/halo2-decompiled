@@ -105,7 +105,7 @@ real path_get_jump_speed(short type)
 bool path_can_climb_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
     bool result = false;
-    long flags = ((dword)settings->unknown04 >> 10) & 6;
+    long flags = ((dword)settings->marker_flags >> 10) & 6;
     for (short i = 0; i < 3; i++)
     {
         if ((flags & (1 << i)) && i >= 0 && i < 3 && ((s_transition_globals *)g_globals_tag) && ((s_transition_globals *)g_globals_tag)->count > 0)
@@ -125,7 +125,7 @@ bool path_can_climb_height(point3f const *start, point3f const *end, s_path_sett
 bool path_can_vault_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
     bool result = false;
-    long flags = settings->unknown04 & 3;
+    long flags = settings->marker_flags & 3;
     s_transition_globals *globals = (s_transition_globals *)g_globals_tag;
     for (short i = 0; i < 2; i++)
     {
@@ -201,22 +201,22 @@ static inline void point_along_vector(point3f const *point, vector3f const *vect
 // @retail 0x270130
 bool path_project_onto_marker(s_object_marker const *marker, point3f const *position, real margin, point3f *out)
 {
-    if (marker->unknown6c > 0.f)
+    if (marker->scale > 0.f)
     {
         vector3f delta;
         vector3d_from_points3d(&marker->matrix.position, position, &delta);
         real distance = dot3f(&delta, &marker->matrix.up);
         if (distance < 0.f) distance = 0.f;
-        else if (distance > marker->unknown6c) distance = marker->unknown6c;
-        if (marker->unknown6c > margin * 2.f)
+        else if (distance > marker->scale) distance = marker->scale;
+        if (marker->scale > margin * 2.f)
         {
             if (margin > distance) distance = margin;
-            else if (distance > marker->unknown6c - margin) distance = marker->unknown6c - margin;
+            else if (distance > marker->scale - margin) distance = marker->scale - margin;
         }
         else
         {
             if (distance < 0.f) distance = 0.f;
-            else if (distance > marker->unknown6c) distance = marker->unknown6c;
+            else if (distance > marker->scale) distance = marker->scale;
         }
         point_along_vector(&marker->matrix.position, &marker->matrix.up, distance, out);
     }
@@ -231,7 +231,7 @@ bool path_choose_leap_marker(long actor_index, long object_index, real distance,
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
-    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->unknown054);
+    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->character_index);
     if (character)
     {
         s_object_marker markers[32];
@@ -316,7 +316,7 @@ bool path_choose_climb_marker(long actor_index, long object_index, real distance
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
-    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->unknown054);
+    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->character_index);
     if (character)
     {
         s_object_marker markers[32];
@@ -328,7 +328,7 @@ bool path_choose_climb_marker(long actor_index, long object_index, real distance
             if (dot3f(&markers[i].matrix.forward, g_real_math_up3d) > 0.95f)
             {
                 vector3f segment;
-                scale_vector3d_bx(&markers[i].matrix.up, markers[i].unknown6c, &segment);
+                scale_vector3d_bx(&markers[i].matrix.up, markers[i].scale, &segment);
                 real squared = distance_squared_segment_bx(&markers[i].matrix.position, &segment, &actor->position);
                 if (best_distance > squared)
                 {
@@ -354,7 +354,7 @@ bool path_choose_vault_marker(long actor_index, long object_index, real distance
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
-    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->unknown054);
+    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->character_index);
     if (character)
     {
         s_object_marker markers[32];
@@ -418,8 +418,8 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
     struct { transform4x3f local, inverse, source; } matrices;
-    if (path_build_animation_start_transform(actor->unknown018, mode, set, position, forward, &matrices.source) &&
-        unit_animation_get_start_matrix(actor->unknown018, target_mode, target_set, 3, &matrices.local, false))
+    if (path_build_animation_start_transform(actor->unit_index, mode, set, position, forward, &matrices.source) &&
+        unit_animation_get_start_matrix(actor->unit_index, target_mode, target_set, 3, &matrices.local, false))
     {
         matrix4x3_invert(&matrices.local, &matrices.inverse);
         matrix4x3_concatenate(&matrices.source, &matrices.inverse, &matrices.local);
@@ -431,7 +431,7 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
             s_pathfinding_data *volatile data = NULL;
             if (block->count > 0) data = block->data;
             s_transition_collision collision;
-            collision.prefix.unknown24 = NONE;
+            collision.prefix.surface_type_index = NONE;
             long node = path_probe_ground_along_axis(g_real_math_up3d, &matrices.local.position, location, &collision.prefix);
             if (node_index) *node_index = node;
         }
@@ -452,7 +452,7 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
     if (actor_index != NONE)
     {
         s_actor_view *actor = actor_get(actor_index);
-        if (path_build_animation_start_transform(actor->unknown018, mode, set, *position_reference, forward, &matrix))
+        if (path_build_animation_start_transform(actor->unit_index, mode, set, *position_reference, forward, &matrix))
         {
             if (out_position) *out_position = matrix.position;
             if (out_forward) *out_forward = matrix.forward;
@@ -462,7 +462,7 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
                 s_pathfinding_data *volatile data = NULL;
                 if (block->count > 0) data = block->data;
                 s_transition_collision collision;
-                collision.prefix.unknown24 = NONE;
+                collision.prefix.surface_type_index = NONE;
                 long node = path_probe_ground_along_axis(g_real_math_up3d, &matrix.position, location, &collision.prefix);
                 if (node_index) *node_index = node;
             }
@@ -479,7 +479,7 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
             s_pathfinding_data *volatile data = NULL;
             if (block->count > 0) data = block->data;
             s_transition_collision collision;
-            collision.prefix.unknown24 = NONE;
+            collision.prefix.surface_type_index = NONE;
             long node = path_probe_ground_along_axis(g_real_math_up3d, *position_reference, location, &collision.prefix);
             if (node_index) *node_index = node;
         }

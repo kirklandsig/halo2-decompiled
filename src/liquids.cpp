@@ -24,7 +24,7 @@ struct s_liquid_instance
 struct s_liquid_kind_view
 {
 	byte unknown00[2];
-	short unknown02;
+	short behavior_kind;
 };
 
 // Creates the pool of 64 liquids.
@@ -156,8 +156,8 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real value)
 			s_liquid_instance *element = (s_liquid_instance *)array->data + (datum & 0xffff);
 
 			if (element->object_index == object_index && element->tag_index == tag_index &&
-				((s_liquid_kind_view *)g_tag_instances[element->tag_index & 0xffff].bytes)->unknown02 == 0 &&
-				definition->unknown02 == 0)
+				((s_liquid_kind_view *)g_tag_instances[element->tag_index & 0xffff].bytes)->behavior_kind == 0 &&
+				definition->behavior_kind == 0)
 			{
 				real clamped;
 
@@ -314,7 +314,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
             (liquid->time == -1.0f || liquid->time >= time - (1.0f / 3.0f)))
         {
             s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
-            byte local_287b6e = 0;
+            byte weapon_view = 0;
             s_object_marker marker;
             long count;
             if (object_is_in_first_person_view(liquid->object_index))
@@ -323,7 +323,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
                 long object_index = liquid->object_index;
                 count = first_person_weapon_get_markers(object_index, marker_name,
                     (s_first_person_marker *)&marker, 1);
-                local_287b6e = 1;
+                weapon_view = 1;
             }
             else
             {
@@ -347,7 +347,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
                 else
                     opacity = liquid->value;
                 if (opacity > 0.0f)
-                    liquid_queue_draw(local_287b6e, liquid->object_index, liquid->tag_index, liquid_index,
+                    liquid_queue_draw(weapon_view, liquid->object_index, liquid->tag_index, liquid_index,
                         &marker.matrix.position, &liquid->point, &marker.matrix.forward, &marker.matrix.up, opacity);
             }
         }

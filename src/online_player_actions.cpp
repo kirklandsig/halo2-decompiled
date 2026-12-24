@@ -352,7 +352,7 @@ c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters)
 struct s_join_screen_view
 {
 	byte unknown000[0x898];
-	bool value898;
+	bool should_join_friend;
 };
 
 extern long g_postgame_player_count;
@@ -423,7 +423,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 			}
 			else if (mode == 3)
 			{
-				((s_join_screen_view *)window_manager_open_channel_3_screen((word)(1 << controller_index), (long)squad_leader_screen_load))->value898 = true;
+				((s_join_screen_view *)window_manager_open_channel_3_screen((word)(1 << controller_index), (long)squad_leader_screen_load))->should_join_friend = true;
 				return;
 			}
 			else
@@ -589,9 +589,9 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 // @retail 0x239300
 void __stdcall clan_invite_accept(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
+	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 1);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, 1);
 
 		if (task_index != NONE)
 		{
@@ -604,9 +604,9 @@ void __stdcall clan_invite_accept(long controller_index)
 // @retail 0x23933a
 void __stdcall clan_invite_decline(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
+	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 0);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, 0);
 
 		if (task_index != NONE)
 		{
@@ -619,9 +619,9 @@ void __stdcall clan_invite_decline(long controller_index)
 // @retail 0x239374
 void __stdcall clan_invite_block(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
+	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 2);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, 2);
 
 		if (task_index != NONE)
 		{
@@ -687,7 +687,7 @@ dword online_result_get_error_string(dword key);
 void player_slot_refresh_clan(long index);
 const char *window_manager_get_target_gamertag(s_window_manager_text *text);
 void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b);
-void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *field_xb3bdcf);
+void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
 void online_message_delete(DWORD controller_index, DWORD message_id, bool block_sender);
@@ -742,7 +742,7 @@ void online_messages_delete_from_selection(long controller_index)
 
 		if ((entry->flags & 0x10000) && xuid_equal(entry_sender, sender, true))
 		{
-			online_message_delete(controller_index, entry->unknown20, false);
+			online_message_delete(controller_index, entry->message_id, false);
 		}
 	}
 }
@@ -911,7 +911,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 	XONLINE_TEAM_MEMBER membership;
 	XUID const *xuid;
 	const char *name;
-	bool arg_a721be;
+	bool on_friends_list;
 	bool is_player;
 	dword flags;
 	DWORD title_id;
@@ -926,7 +926,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 		name = window_manager_get_target_gamertag((s_window_manager_text *)&selection);
 		window_manager_get_target_clan(&selected_team, (s_window_manager_df6 *)&member);
 		have_member = member.xuidTeamMember.qwUserID != 0;
-		friends_lists_get_user(xuid, &arg_a721be, &is_player, &flags, &title_id, &in_session, NULL);
+		friends_lists_get_user(xuid, &on_friends_list, &is_player, &flags, &title_id, &in_session, NULL);
 		may_change = (bool)((flags >> 11) & 1);
 		if (have_member)
 		{

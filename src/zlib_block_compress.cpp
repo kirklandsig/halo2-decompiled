@@ -84,8 +84,8 @@ bool zlib_block_compress(byte const *source, dword source_size, byte *destinatio
         if (pool)
         {
             loop_allocator_initialize(pool, 0x4afb0, "zlib pool", NULL);
-            pool->field3c = true;
-            pool->field3d = true;
+            pool->disables_compaction = true;
+            pool->reuses_gaps = true;
             *(dword *)destination = BYTE_SWAP_LONG(source_size);
             s_loop_allocator *allocator = pool;
             *compressed_size = capacity - 4;

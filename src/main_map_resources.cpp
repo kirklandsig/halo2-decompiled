@@ -129,7 +129,7 @@ void main_map_release_memory_stage(bool unload)
 		g_structure_collision_bsp = NULL;
 		g_structure_bsp3d = NULL;
 	}
-	g_physical_memory_stages.field_0--;
+	g_physical_memory_stages.heap_depth--;
 	g_main_map_state = 0;
 }
 #pragma inline_depth(255)
@@ -185,7 +185,7 @@ struct s_saved_game_header
 	long version;
 	char type;
 	byte unknown05[0x12c - 5];
-	bool flag12c;
+	bool is_cooperative;
 };
 
 // Selects the memory stage from the game type, simulation mode, cooperative play flag and online status.
@@ -198,11 +198,11 @@ long game_memory_select_stage(s_saved_game_header const *header)
 	{
 		if (online_logon_connected())
 		{
-			result = (header->flag12c != 0) + 2;
+			result = (header->is_cooperative != 0) + 2;
 		}
 		else
 		{
-			result = (header->flag12c != 0) + 4;
+			result = (header->is_cooperative != 0) + 4;
 		}
 	}
 	return result;
@@ -236,7 +236,7 @@ void game_memory_switch_stage(s_saved_game_header const *header)
 					g_game_memory_stage_callback_table[i].dispose();
 				}
 			}
-			g_physical_memory_stages.field_0--;
+			g_physical_memory_stages.heap_depth--;
 		}
 		physical_memory_begin_nested_heap();
 		g_game_memory_stage = stage;
@@ -252,11 +252,11 @@ void game_memory_switch_stage(s_saved_game_header const *header)
 /* the options a game starts with (0x1118 bytes) */
 struct s_game_options
 {
-	long field_0_2;
+	long game_type;
 	byte unknown04;
-	bool flag05;
+	bool has_network_session;
 	byte unknown06[0x1c - 6];
-	char field_1c_2[0x104];
+	char map_file_name[0x104];
 	byte unknown120[0x264 - 0x120];
 	long difficulty;
 	byte unknown268[0x1118 - 0x268];
@@ -274,12 +274,12 @@ void main_request_map_change(s_game_options const *options);
 void __stdcall main_menu_request(long reason)
 {
 	s_game_options options;
-	if (!g_current_game_options || !g_current_game_options->flag1120 || g_current_game_options->state != 3)
+	if (!g_current_game_options || !g_current_game_options->is_running || g_current_game_options->state != 3)
 	{
 		game_options_set_defaults(&options);
-		options.field_0_2 = 3;
-		strncpy(options.field_1c_2, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.field_1c_2));
-		options.field_1c_2[sizeof(options.field_1c_2) - 1] = 0;
+		options.game_type = 3;
+		strncpy(options.map_file_name, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.map_file_name));
+		options.map_file_name[sizeof(options.map_file_name) - 1] = 0;
 		options.difficulty = reason;
 		session_options_add_local_players(1, (s_session_options *)&options);
 		main_request_map_change(&options);
@@ -315,11 +315,11 @@ void main_request_map_change(s_game_options const *options)
 	{
 		if (options)
 		{
-			if (options->flag05)
+			if (options->has_network_session)
 			{
 				return;
 			}
-			if (options->field_0_2 == 3 && options->difficulty >= 2 && options->difficulty <= 6)
+			if (options->game_type == 3 && options->difficulty >= 2 && options->difficulty <= 6)
 			{
 				return;
 			}
@@ -338,8 +338,8 @@ void __stdcall window_manager_open_initial_screen(long value);
 void main_menu_build_game_options(s_game_options *options, long value)
 {
 	game_options_set_defaults(options);
-	options->field_0_2 = 3;
-	string_copy_bounded(options->field_1c_2, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->field_1c_2));
+	options->game_type = 3;
+	string_copy_bounded(options->map_file_name, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->map_file_name));
 	options->difficulty = value;
 	session_options_add_local_players(1, (s_session_options *)options);
 }

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "slot_table_372a40.h"
+#include "havok_pair_dispatch.h"
 
 // Selects a listener by the two collidable kinds and supplies a default that ignores pair changes.
 // @retail 0x3728b0

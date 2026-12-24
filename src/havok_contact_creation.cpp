@@ -34,9 +34,9 @@ public:
     virtual void function_277b85() = 0;
     virtual long havok_impact_get_shape_type() = 0;
     byte field_4[0xc];
-    long field_10;
+    long surface_index;
     byte field_14[6];
-    char field_1a;
+    char surface_flags;
 };
 
 PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *arg_0, long *arg_1, long *arg_2)
@@ -60,7 +60,7 @@ long __stdcall havok_component_record_contact_and_impact(void *arg_0, bool arg_1
     havok_entity_get_body_indices(arg_8, &local_2, &local_3);
     s_havok_component *local_4 = havok_component_get(local_0);
     long result = NONE;
-    if (!TEST_FIELD_BIT(local_4->flags12 & 1))
+    if (!TEST_FIELD_BIT(local_4->outside_world_flags & 1))
     {
         long local_5;
         s_havok_component *local_6 = local_2 == NONE ? NULL : havok_component_get(local_2);
@@ -75,18 +75,18 @@ long __stdcall havok_component_record_contact_and_impact(void *arg_0, bool arg_1
             arg_5, arg_6, local_0, local_2);
         if ((*arg_9)->havok_impact_get_shape_type() == 0x18)
         {
-            local_13 = (*arg_9)->field_10;
-            local_12 = (*arg_9)->field_1a;
+            local_13 = (*arg_9)->surface_index;
+            local_12 = (*arg_9)->surface_flags;
         }
         long local_14 = havok_cd_body_shape_key_get((s_havok_cd_body const *)arg_6);
         local_5 = NONE;
-        if (local_4->unknown04 & 1)
+        if (local_4->flags & 1)
             local_5 = havok_component_contact_add(local_4, arg_4, *(void const **)&arg_2, local_14, local_13,
                 local_7, local_12, arg_7, arg_8, local_11, local_10, local_9.m_index, local_8.m_index);
         result = local_5;
         if (result != NONE)
         {
-            s_havok_component_element48 *local_15 = &local_4->unknown88.data[result];
+            s_havok_component_element48 *local_15 = &local_4->contacts.data[result];
             havok_component_update_contact((s_havok_component_contact_view *)local_15, arg_3, true, arg_1, local_0,
                 havok_entity_property_2002_get(arg_7));
             s_impact_data local_16;
@@ -101,7 +101,7 @@ long __stdcall havok_component_record_contact_and_impact(void *arg_0, bool arg_1
                     && impact_components_valid(local_16.component_a, local_16.component_b))
                 {
                     real local_18 = impact_distance_squared_to_nearest_player(&local_16.position, 1);
-                    if (havok_component_impact_make_room(local_16.unknown08, local_4, local_18))
+                    if (havok_component_impact_make_room(local_16.rigid_body_index_a, local_4, local_18))
                     {
                         local_17 = impact_new(&local_16, 1);
                         havok_component_impact_add(local_4, local_17);

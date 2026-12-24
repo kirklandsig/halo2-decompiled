@@ -11,32 +11,32 @@ struct s_bsp3d;
 struct s_bsp_surface_boundary
 {
 	word field_0;
-	word field_2;
+	word first_edge_index;
 	long field_4;
 };
 
 struct s_bsp_surface_edge
 {
-	word field_0[2];
-	word field_4[2];
+	word endpoints[2];
+	word next_edge_indices[2];
 	short field_8;
-	short field_a;
+	short reverse_surface_index;
 };
 
 struct s_bsp_surface_vertex
 {
-	point3f field_0;
+	point3f position;
 	long field_c;
 };
 
 struct s_bsp_surface_geometry
 {
 	byte field_0[0x2c];
-	s_bsp_surface_boundary *field_2c;
+	s_bsp_surface_boundary *surfaces;
 	long field_30;
-	s_bsp_surface_edge *field_34;
+	s_bsp_surface_edge *edges;
 	long field_38;
-	s_bsp_surface_vertex *field_3c;
+	s_bsp_surface_vertex *vertices;
 };
 
 // Copies vertex positions in order around a surface and returns the number written.
@@ -47,25 +47,25 @@ short collision_bsp_get_surface_vertices(s_bsp3d const *arg_0, long arg_1, point
 	(void)&arg_2;
 	short local_3 = 0;
 	s_bsp_surface_geometry const *local_0 = (s_bsp_surface_geometry const *)arg_0;
-	long local_1 = local_0->field_2c[arg_1].field_2;
+	long local_1 = local_0->surfaces[arg_1].first_edge_index;
 	long local_2 = local_1;
 	do
 	{
-		s_bsp_surface_edge const *local_4 = &local_0->field_34[local_2];
-		bool local_5 = local_4->field_a == arg_1;
-		arg_2[local_3++] = local_0->field_3c[local_4->field_0[local_5]].field_0;
-		local_2 = local_4->field_4[local_5];
+		s_bsp_surface_edge const *local_4 = &local_0->edges[local_2];
+		bool local_5 = local_4->reverse_surface_index == arg_1;
+		arg_2[local_3++] = local_0->vertices[local_4->endpoints[local_5]].position;
+		local_2 = local_4->next_edge_indices[local_5];
 	} while (local_2 != local_1);
 	return local_3;
 }
 
 struct s_bsp_collision_surface
 {
- word field_0;
- word field_2;
- byte field_4;
- byte field_5;
- short field_6;
+ word plane_index;
+ word first_edge_index;
+ byte flags;
+ byte breakable_index;
+ short material_index;
 };
 
 // Tests whether a projected point lies inside a surface, rejecting broken surfaces when a mask is supplied.
@@ -74,19 +74,19 @@ bool collision_bsp_is_inside_surface(dword const *arg_1, s_bsp3d const *arg_0, s
  short arg_4, bool arg_5, point2f const *arg_6)
 {
  s_bsp_surface_geometry const *local_0 = (s_bsp_surface_geometry const *)arg_0;
- s_bsp_collision_surface const *local_1 = &((s_bsp_collision_surface const *)local_0->field_2c)[arg_3];
- if (arg_1 && (local_1->field_4 & 8) && (short)local_1->field_5 < arg_2 &&
-  !(arg_1[local_1->field_5 >> 5] & (1 << (local_1->field_5 & 31))))
+ s_bsp_collision_surface const *local_1 = &((s_bsp_collision_surface const *)local_0->surfaces)[arg_3];
+ if (arg_1 && (local_1->flags & 8) && (short)local_1->breakable_index < arg_2 &&
+  !(arg_1[local_1->breakable_index >> 5] & (1 << (local_1->breakable_index & 31))))
   return false;
 
- long local_4 = local_1->field_2;
+ long local_4 = local_1->first_edge_index;
  long local_5 = local_4;
  do
  {
-  s_bsp_surface_edge const *local_9 = &local_0->field_34[local_5];
-  bool local_10 = local_9->field_a == arg_3;
-  point3f const *local_11 = &local_0->field_3c[local_9->field_0[local_10]].field_0;
-  point3f const *local_16 = &local_0->field_3c[local_9->field_0[!local_10]].field_0;
+  s_bsp_surface_edge const *local_9 = &local_0->edges[local_5];
+  bool local_10 = local_9->reverse_surface_index == arg_3;
+  point3f const *local_11 = &local_0->vertices[local_9->endpoints[local_10]].position;
+  point3f const *local_16 = &local_0->vertices[local_9->endpoints[!local_10]].position;
   point2f local_12 = { local_11->n[g_projection_axis_order_table[arg_4 * 2 + arg_5][0]], local_11->n[g_projection_axis_order_table[arg_4 * 2 + arg_5][1]] };
   point2f local_15 = { local_16->n[g_projection_axis_order_table[arg_4 * 2 + arg_5][0]], local_16->n[g_projection_axis_order_table[arg_4 * 2 + arg_5][1]] };
   point2f local_14;
@@ -95,30 +95,30 @@ bool collision_bsp_is_inside_surface(dword const *arg_1, s_bsp3d const *arg_0, s
   vector2d_from_points2d(&local_12, &local_15, &local_17);
   if (local_14.x * local_17.y - local_17.x * local_14.y > 0.0f)
    return false;
-  local_5 = local_9->field_4[local_10];
+  local_5 = local_9->next_edge_indices[local_10];
  } while (local_5 != local_4);
  return true;
 }
 
 struct s_bsp_collision_leaf
 {
- byte field_0;
- byte field_1;
- word field_2;
+ byte flags;
+ byte plane_reference_count;
+ word first_plane_reference;
 };
 struct s_bsp_plane_reference
 {
- short field_0;
- short field_2;
+ short plane_index;
+ short bsp2d_node_index;
 };
 struct s_bsp_leaf_planes
 {
  byte field_0[0xc];
- plane3f *field_c;
+ plane3f *planes;
  long field_10;
- s_bsp_collision_leaf *field_14;
+ s_bsp_collision_leaf *leaf_cells;
  long field_18;
- s_bsp_plane_reference *field_1c;
+ s_bsp_plane_reference *plane_references;
 };
 /* whether the plane's normal points along the positive axis */
 PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
@@ -135,16 +135,16 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *arg_0, long arg_1, point3f c
  vector3f const *arg_7, short arg_2, dword const *arg_3, long arg_4, real arg_5, bool arg_8)
 {
  s_bsp_leaf_planes const *local_0 = (s_bsp_leaf_planes const *)arg_0;
- s_bsp_collision_leaf const *local_1 = &local_0->field_14[arg_1];
- long local_2 = local_1->field_2;
- long local_3 = local_2 + local_1->field_1;
+ s_bsp_collision_leaf const *local_1 = &local_0->leaf_cells[arg_1];
+ long local_2 = local_1->first_plane_reference;
+ long local_3 = local_2 + local_1->plane_reference_count;
  for (; local_2 < local_3; ++local_2)
  {
-  s_bsp_plane_reference const *local_4 = &local_0->field_1c[local_2];
-  long local_15 = local_4->field_0;
+  s_bsp_plane_reference const *local_4 = &local_0->plane_references[local_2];
+  long local_15 = local_4->plane_index;
   if ((local_15 & 0x7fff) == arg_4)
   {
-   plane3f const *local_5 = &local_0->field_c[arg_4];
+   plane3f const *local_5 = &local_0->planes[arg_4];
    short local_9 = vector3f_projection_axis(&local_5->n);
    bool local_10 = plane3f_axis_positive(local_5, local_9) != ((local_15 & 0x8000) != 0);
    point3f local_11;
@@ -152,7 +152,7 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *arg_0, long arg_1, point3f c
    local_11.y = arg_7->j * arg_5 + arg_6->y;
    local_11.z = arg_7->k * arg_5 + arg_6->z;
    point2f local_13 = { ((real *)&local_11)[g_projection_axis_order_table[local_9 * 2 + local_10][0]], ((real *)&local_11)[g_projection_axis_order_table[local_9 * 2 + local_10][1]] };
-   long local_14 = collision_bsp2d_find_surface((s_collision_bsp2d_tree *)((byte *)arg_0 + 0x20), local_4->field_2, &local_13);
+   long local_14 = collision_bsp2d_find_surface((s_collision_bsp2d_tree *)((byte *)arg_0 + 0x20), local_4->bsp2d_node_index, &local_13);
    if (!arg_8 || collision_bsp_is_inside_surface(arg_3, arg_0, arg_2, local_14, local_9, local_10, &local_13))
     return local_14;
   }
@@ -162,47 +162,47 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *arg_0, long arg_1, point3f c
 
 struct s_bsp_collision_node
 {
- short field_0;
- byte field_2[6];
+ short plane_index;
+ byte children[6];
 };
 struct s_bsp_collision_tree
 {
  long field_0;
- s_bsp_collision_node *field_4;
+ s_bsp_collision_node *nodes;
  long field_8;
- plane3f *field_c;
+ plane3f *planes;
  long field_10;
- s_bsp_collision_leaf *field_14;
+ s_bsp_collision_leaf *leaf_cells;
  long field_18;
- s_bsp_plane_reference *field_1c;
+ s_bsp_plane_reference *plane_references;
  byte field_20[0xc];
- s_bsp_collision_surface *field_2c;
+ s_bsp_collision_surface *surfaces;
 };
 struct s_bsp_trace_result
 {
- real field_0;
- plane3f const *field_4;
- long field_8;
- long field_c;
- long field_10;
- byte field_14;
- byte field_15;
- short field_16;
- long field_18;
- long field_1c[256];
+ real fraction;
+ plane3f const *plane;
+ long leaf_index;
+ long surface_index;
+ long plane_index;
+ byte surface_flags;
+ byte breakable_index;
+ short material_index;
+ long leaf_count;
+ long leaf_indices[256];
 };
 struct s_bsp_trace_context
 {
- dword field_0;
- s_bsp_collision_tree const *field_4;
- short field_8;
- dword const *field_c;
- point3f const *field_10;
- vector3f const *field_14;
- s_bsp_trace_result *field_18;
- long field_1c;
- byte field_20;
- long field_24;
+ dword flags;
+ s_bsp_collision_tree const *geometry;
+ short breakable_surface_count;
+ dword const *breakable_surface_mask;
+ point3f const *origin;
+ vector3f const *direction;
+ s_bsp_trace_result *hit_output;
+ long previous_leaf_index;
+ byte previous_leaf_state;
+ long crossing_plane_index;
 };
 
 PRIVATE __forceinline real vector3f_dot_product(vector3f const *arg_0, vector3f const *arg_1)
@@ -218,10 +218,10 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *arg_0, long arg_1, 
 {
  while (!(arg_1 & 0x800000))
  {
-  s_bsp_collision_node const *local_0 = &arg_0->field_4->field_4[arg_1 & 0x7fffff];
-  plane3f const *local_1 = &arg_0->field_4->field_c[local_0->field_0];
-  real local_2 = local_1->k * arg_0->field_10->z + local_1->j * arg_0->field_10->y + local_1->i * arg_0->field_10->x - local_1->d;
-  real local_3 = vector3f_dot_product(&local_1->n, arg_0->field_14);
+  s_bsp_collision_node const *local_0 = &arg_0->geometry->nodes[arg_1 & 0x7fffff];
+  plane3f const *local_1 = &arg_0->geometry->planes[local_0->plane_index];
+  real local_2 = local_1->k * arg_0->origin->z + local_1->j * arg_0->origin->y + local_1->i * arg_0->origin->x - local_1->d;
+  real local_3 = vector3f_dot_product(&local_1->n, arg_0->direction);
   real local_15 = local_3 * arg_2 + local_2;
   real local_16 = local_3 * arg_3 + local_2;
   bool local_4 = local_15 >= 0.0f;
@@ -231,14 +231,14 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *arg_0, long arg_1, 
    bool local_6 = local_3 > 0.0f;
    bool local_17 = !local_6;
    real local_7 = -(local_2 / local_3);
-   if (collision_bsp_trace_node(arg_0, *(long const *)&local_0->field_2[local_17 * 3 - 1] >> 8, arg_2, local_7)) return true;
-   if (local_7 >= arg_0->field_18->field_0) return false;
-   arg_0->field_24 = local_0->field_0;
+   if (collision_bsp_trace_node(arg_0, *(long const *)&local_0->children[local_17 * 3 - 1] >> 8, arg_2, local_7)) return true;
+   if (local_7 >= arg_0->hit_output->fraction) return false;
+   arg_0->crossing_plane_index = local_0->plane_index;
    arg_2 = local_7;
-   arg_1 = *(long const *)&local_0->field_2[local_6 * 3 - 1] >> 8;
+   arg_1 = *(long const *)&local_0->children[local_6 * 3 - 1] >> 8;
   }
   else
-   arg_1 = *(long const *)&local_0->field_2[local_4 * 3 - 1] >> 8;
+   arg_1 = *(long const *)&local_0->children[local_4 * 3 - 1] >> 8;
  }
  long local_8 = NONE;
  byte local_9 = 3;
@@ -246,102 +246,102 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *arg_0, long arg_1, 
  if (arg_1 != NONE)
  {
   local_8 = arg_1 & 0x7fffff;
-  local_9 = (arg_0->field_4->field_14[local_8].field_0 & 1) ? 2 : 1;
+  local_9 = (arg_0->geometry->leaf_cells[local_8].flags & 1) ? 2 : 1;
  }
- dword local_11 = arg_0->field_0;
+ dword local_11 = arg_0->flags;
  long local_12 = NONE;
- if ((local_11 & 1) && (arg_0->field_20 == 1 || arg_0->field_20 == 2) && local_9 == 3)
-  local_12 = arg_0->field_1c;
- else if ((local_11 & 2) && arg_0->field_20 == 3 && (local_9 == 1 || local_9 == 2))
+ if ((local_11 & 1) && (arg_0->previous_leaf_state == 1 || arg_0->previous_leaf_state == 2) && local_9 == 3)
+  local_12 = arg_0->previous_leaf_index;
+ else if ((local_11 & 2) && arg_0->previous_leaf_state == 3 && (local_9 == 1 || local_9 == 2))
   local_12 = local_8;
- else if (!(local_11 & 4) && arg_0->field_20 == 2 && local_9 == 2)
+ else if (!(local_11 & 4) && arg_0->previous_leaf_state == 2 && local_9 == 2)
  {
-  local_12 = (local_11 & 1) ? arg_0->field_1c : local_8;
+  local_12 = (local_11 & 1) ? arg_0->previous_leaf_index : local_8;
   local_10 = true;
  }
  if (local_12 != NONE)
  {
-  long local_13 = collision_bsp_find_leaf_surface((s_bsp3d const *)arg_0->field_4, local_12, arg_0->field_10,
-   arg_0->field_14, arg_0->field_8, arg_0->field_c, arg_0->field_24, arg_2, local_10);
+  long local_13 = collision_bsp_find_leaf_surface((s_bsp3d const *)arg_0->geometry, local_12, arg_0->origin,
+   arg_0->direction, arg_0->breakable_surface_count, arg_0->breakable_surface_mask, arg_0->crossing_plane_index, arg_2, local_10);
   if (local_13 != NONE)
   {
-   s_bsp_collision_surface const *local_14 = &arg_0->field_4->field_2c[local_13];
-   if (!((local_14->field_4 & 2) && (local_11 & 8)) && !((local_14->field_4 & 8) && (local_11 & 0x10)))
+   s_bsp_collision_surface const *local_14 = &arg_0->geometry->surfaces[local_13];
+   if (!((local_14->flags & 2) && (local_11 & 8)) && !((local_14->flags & 8) && (local_11 & 0x10)))
    {
-    arg_0->field_18->field_0 = arg_2;
-    arg_0->field_18->field_4 = &arg_0->field_4->field_c[arg_0->field_24];
-    arg_0->field_18->field_8 = local_12;
-    arg_0->field_18->field_c = local_13;
-    arg_0->field_18->field_10 = (short)local_14->field_0;
-    arg_0->field_18->field_14 = local_14->field_4;
-    arg_0->field_18->field_15 = local_14->field_5;
-    arg_0->field_18->field_16 = local_14->field_6;
+    arg_0->hit_output->fraction = arg_2;
+    arg_0->hit_output->plane = &arg_0->geometry->planes[arg_0->crossing_plane_index];
+    arg_0->hit_output->leaf_index = local_12;
+    arg_0->hit_output->surface_index = local_13;
+    arg_0->hit_output->plane_index = (short)local_14->plane_index;
+    arg_0->hit_output->surface_flags = local_14->flags;
+    arg_0->hit_output->breakable_index = local_14->breakable_index;
+    arg_0->hit_output->material_index = local_14->material_index;
     return true;
    }
   }
  }
  if (local_8 != NONE)
  {
-  if (arg_0->field_18->field_18 < 256)
-   arg_0->field_18->field_1c[arg_0->field_18->field_18++] = local_8;
+  if (arg_0->hit_output->leaf_count < 256)
+   arg_0->hit_output->leaf_indices[arg_0->hit_output->leaf_count++] = local_8;
   else
-   arg_0->field_18->field_1c[255] = local_8;
+   arg_0->hit_output->leaf_indices[255] = local_8;
  }
- arg_0->field_1c = local_8;
- arg_0->field_20 = local_9;
+ arg_0->previous_leaf_index = local_8;
+ arg_0->previous_leaf_state = local_9;
  return false;
 }
 
 struct s_bsp_index_list
 {
- long field_0;
- long field_4[256];
+ long count;
+ long indices[256];
 };
 struct s_bsp_sphere_hits
 {
- s_bsp_index_list field_0;
- s_bsp_index_list field_404;
- s_bsp_index_list field_808;
- s_bsp_index_list field_c0c;
+ s_bsp_index_list surfaces;
+ s_bsp_index_list edges;
+ s_bsp_index_list vertices;
+ s_bsp_index_list touched_leaves;
 };
 struct s_bsp_sphere_query
 {
- s_bsp_surface_geometry const *field_0;
- short field_4;
- dword const *field_8;
- point3f const *field_c;
- real field_10;
- s_bsp_sphere_hits *field_14;
- long field_18;
- long field_1c[128];
- short field_21c;
- char field_21e;
- bool field_21f;
- point2f field_220;
+ s_bsp_surface_geometry const *geometry;
+ short breakable_surface_count;
+ dword const *breakable_surface_mask;
+ point3f const *center;
+ real radius;
+ s_bsp_sphere_hits *hits;
+ long straddled_plane_count;
+ long plane_stack[128];
+ short dominant_axis;
+ char projection_side;
+ bool stop_at_first_leaf;
+ point2f projected_center;
 };
 
 PRIVATE inline void collision_bsp_record_vertex(s_bsp_sphere_hits *arg_0, long arg_1)
 {
- for (short local_0 = 0; local_0 < arg_0->field_808.field_0; ++local_0)
-  if (arg_0->field_808.field_4[local_0] == arg_1) return;
- if (arg_0->field_808.field_0 < 256)
-  arg_0->field_808.field_4[arg_0->field_808.field_0++] = arg_1;
+ for (short local_0 = 0; local_0 < arg_0->vertices.count; ++local_0)
+  if (arg_0->vertices.indices[local_0] == arg_1) return;
+ if (arg_0->vertices.count < 256)
+  arg_0->vertices.indices[arg_0->vertices.count++] = arg_1;
 }
 
 PRIVATE inline void collision_bsp_record_edge(s_bsp_sphere_hits *arg_0, long arg_1)
 {
- for (short local_0 = 0; local_0 < arg_0->field_404.field_0; ++local_0)
-  if (arg_0->field_404.field_4[local_0] == arg_1) return;
- if (arg_0->field_404.field_0 < 256)
-  arg_0->field_404.field_4[arg_0->field_404.field_0++] = arg_1;
+ for (short local_0 = 0; local_0 < arg_0->edges.count; ++local_0)
+  if (arg_0->edges.indices[local_0] == arg_1) return;
+ if (arg_0->edges.count < 256)
+  arg_0->edges.indices[arg_0->edges.count++] = arg_1;
 }
 
 PRIVATE inline void collision_bsp_record_surface(s_bsp_sphere_hits *arg_0, long arg_1)
 {
- for (short local_0 = 0; local_0 < arg_0->field_0.field_0; ++local_0)
-  if (arg_0->field_0.field_4[local_0] == arg_1) return;
- if (arg_0->field_0.field_0 < 256)
-  arg_0->field_0.field_4[arg_0->field_0.field_0++] = arg_1;
+ for (short local_0 = 0; local_0 < arg_0->surfaces.count; ++local_0)
+  if (arg_0->surfaces.indices[local_0] == arg_1) return;
+ if (arg_0->surfaces.count < 256)
+  arg_0->surfaces.indices[arg_0->surfaces.count++] = arg_1;
 }
 
 PRIVATE inline real point3f_distance_squared(point3f const *arg_0, point3f const *arg_1)
@@ -377,79 +377,79 @@ real *point3f_project_along_axis(real const *point, short axis, byte side, real 
 // @retail 0x1de2c0
 void collision_bsp_collect_surface_hits(s_bsp_sphere_query *arg_0, long arg_1)
 {
- s_bsp_collision_surface const *local_0 = &((s_bsp_collision_surface const *)arg_0->field_0->field_2c)[arg_1];
- if ((local_0->field_4 & 8) && (short)local_0->field_5 < arg_0->field_4 &&
-  !(arg_0->field_8[local_0->field_5 >> 5] & (1 << (local_0->field_5 & 31)))) return;
+ s_bsp_collision_surface const *local_0 = &((s_bsp_collision_surface const *)arg_0->geometry->surfaces)[arg_1];
+ if ((local_0->flags & 8) && (short)local_0->breakable_index < arg_0->breakable_surface_count &&
+  !(arg_0->breakable_surface_mask[local_0->breakable_index >> 5] & (1 << (local_0->breakable_index & 31)))) return;
  bool local_1 = false;
- real local_2 = arg_0->field_10 * arg_0->field_10;
- long local_3 = local_0->field_2;
+ real local_2 = arg_0->radius * arg_0->radius;
+ long local_3 = local_0->first_edge_index;
  do
  {
-  s_bsp_surface_edge const *local_4 = &arg_0->field_0->field_34[local_3];
-  bool local_5 = local_4->field_a == arg_1;
-  long local_6 = local_4->field_0[local_5];
-  point3f const *local_26 = &arg_0->field_0->field_3c[local_6].field_0;
-  if (point3f_distance_squared(local_26, arg_0->field_c) <= local_2)
+  s_bsp_surface_edge const *local_4 = &arg_0->geometry->edges[local_3];
+  bool local_5 = local_4->reverse_surface_index == arg_1;
+  long local_6 = local_4->endpoints[local_5];
+  point3f const *local_26 = &arg_0->geometry->vertices[local_6].position;
+  if (point3f_distance_squared(local_26, arg_0->center) <= local_2)
   {
-   collision_bsp_record_vertex(arg_0->field_14, local_6);
+   collision_bsp_record_vertex(arg_0->hits, local_6);
    local_1 = true;
   }
-  local_3 = local_4->field_4[local_5];
- } while (local_3 != local_0->field_2);
- local_3 = local_0->field_2;
+  local_3 = local_4->next_edge_indices[local_5];
+ } while (local_3 != local_0->first_edge_index);
+ local_3 = local_0->first_edge_index;
  do
  {
-  s_bsp_surface_edge const *local_7 = &arg_0->field_0->field_34[local_3];
-  bool local_8 = local_7->field_a == arg_1;
-  point3f const *local_9 = &arg_0->field_0->field_3c[local_7->field_0[local_8]].field_0;
-  point3f const *local_10 = &arg_0->field_0->field_3c[local_7->field_0[!local_8]].field_0;
+  s_bsp_surface_edge const *local_7 = &arg_0->geometry->edges[local_3];
+  bool local_8 = local_7->reverse_surface_index == arg_1;
+  point3f const *local_9 = &arg_0->geometry->vertices[local_7->endpoints[local_8]].position;
+  point3f const *local_10 = &arg_0->geometry->vertices[local_7->endpoints[!local_8]].position;
   vector3f local_11;
   local_11.i = local_10->x - local_9->x;
   local_11.j = local_10->y - local_9->y;
   local_11.k = local_10->z - local_9->z;
-  if (segment_intersects_sphere(local_9, &local_11, arg_0->field_c, arg_0->field_10))
+  if (segment_intersects_sphere(local_9, &local_11, arg_0->center, arg_0->radius))
   {
-   collision_bsp_record_edge(arg_0->field_14, local_3);
+   collision_bsp_record_edge(arg_0->hits, local_3);
    local_1 = true;
   }
-  local_3 = local_7->field_4[local_8];
- } while (local_3 != local_0->field_2);
+  local_3 = local_7->next_edge_indices[local_8];
+ } while (local_3 != local_0->first_edge_index);
  if (!local_1)
  {
-  long local_14 = local_0->field_2;
-  s_bsp_surface_edge const *local_12 = arg_0->field_0->field_34;
-  s_bsp_surface_vertex const *local_13 = arg_0->field_0->field_3c;
+  long local_14 = local_0->first_edge_index;
+  s_bsp_surface_edge const *local_12 = arg_0->geometry->edges;
+  s_bsp_surface_vertex const *local_13 = arg_0->geometry->vertices;
   long local_15 = local_14;
   do
   {
    s_bsp_surface_edge const *local_19 = &local_12[local_15];
-   bool local_20 = local_19->field_a == arg_1;
+   bool local_20 = local_19->reverse_surface_index == arg_1;
    volatile long local_26 = local_20;
-   byte local_27 = arg_0->field_21e;
-   real const *local_21 = (real const *)&local_13[local_19->field_0[local_20]].field_0;
-   real const *local_24 = (real const *)&local_13[local_19->field_0[!local_20]].field_0;
-   long local_22 = *(short const volatile *)&arg_0->field_21c * 2 + local_27;
+   byte local_27 = arg_0->projection_side;
+   real const *local_21 = (real const *)&local_13[local_19->endpoints[local_20]].position;
+   real const *local_24 = (real const *)&local_13[local_19->endpoints[!local_20]].position;
+   long local_22 = *(short const volatile *)&arg_0->dominant_axis * 2 + local_27;
    point2f local_23 = { local_21[g_projection_axis_order_table[local_22][0]], local_21[g_projection_axis_order_table[local_22][1]] };
    point2f local_25;
-   point3f_project_along_axis(local_24, arg_0->field_21c, arg_0->field_21e, &local_25.x);
+   point3f_project_along_axis(local_24, arg_0->dominant_axis, arg_0->projection_side, &local_25.x);
    point2f local_28;
    point2f local_29;
-   vector2d_from_points2d(&arg_0->field_220, &local_23, &local_28);
-   vector2d_from_points2d(&arg_0->field_220, &local_25, &local_29);
+   vector2d_from_points2d(&arg_0->projected_center, &local_23, &local_28);
+   vector2d_from_points2d(&arg_0->projected_center, &local_25, &local_29);
    if (local_28.x * local_29.y - local_29.x * local_28.y < 0.0f) return;
-   local_15 = local_19->field_4[local_26];
+   local_15 = local_19->next_edge_indices[local_26];
   } while (local_15 != local_14);
  }
- collision_bsp_record_surface(arg_0->field_14, arg_1);
+ collision_bsp_record_surface(arg_0->hits, arg_1);
 }
 
 struct s_bsp_planar_node
 {
- real field_0;
- real field_4;
- real field_8;
- short field_c;
- short field_e;
+ real normal_x;
+ real normal_y;
+ real distance;
+ short negative_child_index;
+ short positive_child_index;
 };
 
 // Visits both sides of each planar split within the sphere radius and tests the candidate surfaces.
@@ -458,13 +458,13 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *arg_0, lo
 {
  while (!(arg_1 & 0x8000))
  {
-  s_bsp_planar_node const *local_0 = &(*(s_bsp_planar_node const **)((byte const *)arg_0->field_0 + 0x24))[arg_1 & 0x7fff];
-  real local_1 = local_0->field_4 * arg_0->field_220.y + local_0->field_0 * *(real const volatile *)&arg_0->field_220.x - local_0->field_8;
-  bool local_2 = local_1 <= arg_0->field_10;
-  bool local_3 = local_1 >= 0.0f - arg_0->field_10;
-  if (local_2) collision_bsp_walk_projected_sphere(arg_0, local_0->field_c);
+  s_bsp_planar_node const *local_0 = &(*(s_bsp_planar_node const **)((byte const *)arg_0->geometry + 0x24))[arg_1 & 0x7fff];
+  real local_1 = local_0->normal_y * arg_0->projected_center.y + local_0->normal_x * *(real const volatile *)&arg_0->projected_center.x - local_0->distance;
+  bool local_2 = local_1 <= arg_0->radius;
+  bool local_3 = local_1 >= 0.0f - arg_0->radius;
+  if (local_2) collision_bsp_walk_projected_sphere(arg_0, local_0->negative_child_index);
   if (!local_3) return;
-  arg_1 = local_0->field_e;
+  arg_1 = local_0->positive_child_index;
  }
  collision_bsp_collect_surface_hits(arg_0, arg_1 & 0x7fff);
 }
@@ -479,26 +479,26 @@ bool collision_bsp_trace_segment(dword arg_0, s_slot_entry_list *arg_1, s_collis
 {
  (void)&arg_4; (void)&arg_5; (void)&arg_6; (void)&arg_7;
  s_bsp_trace_context local_0;
- local_0.field_0 = arg_0;
- local_0.field_4 = (s_bsp_collision_tree const *)arg_1;
- local_0.field_8 = (short)arg_4;
- local_0.field_c = (dword const *)arg_5;
- local_0.field_10 = arg_6;
- local_0.field_14 = arg_7;
- local_0.field_18 = (s_bsp_trace_result *)arg_2;
- ((s_bsp_trace_result *)arg_2)->field_0 = arg_3 < 0.0f ? 0.0f : arg_3;
- ((s_bsp_trace_result *)arg_2)->field_18 = 0;
- local_0.field_1c = NONE;
- local_0.field_20 = 0;
- local_0.field_24 = NONE;
+ local_0.flags = arg_0;
+ local_0.geometry = (s_bsp_collision_tree const *)arg_1;
+ local_0.breakable_surface_count = (short)arg_4;
+ local_0.breakable_surface_mask = (dword const *)arg_5;
+ local_0.origin = arg_6;
+ local_0.direction = arg_7;
+ local_0.hit_output = (s_bsp_trace_result *)arg_2;
+ ((s_bsp_trace_result *)arg_2)->fraction = arg_3 < 0.0f ? 0.0f : arg_3;
+ ((s_bsp_trace_result *)arg_2)->leaf_count = 0;
+ local_0.previous_leaf_index = NONE;
+ local_0.previous_leaf_state = 0;
+ local_0.crossing_plane_index = NONE;
  real local_1 = arg_3 < 0.0f ? 0.0f : (arg_3 > 1.0f ? 1.0f : arg_3);
  return collision_bsp_trace_node(&local_0, 0, 0.0f, local_1);
 }
 
 PRIVATE __forceinline bool collision_bsp_query_has_plane(s_bsp_sphere_query const *arg_0, long arg_1)
 {
- for (short local_0 = 0; local_0 < arg_0->field_18; ++local_0)
-  if (arg_0->field_1c[local_0] == arg_1) return true;
+ for (short local_0 = 0; local_0 < arg_0->straddled_plane_count; ++local_0)
+  if (arg_0->plane_stack[local_0] == arg_1) return true;
  return false;
 }
 
@@ -507,60 +507,60 @@ PRIVATE __forceinline bool collision_bsp_query_has_plane(s_bsp_sphere_query cons
 void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *arg_0, long arg_1)
 {
  (void)&arg_0; (void)&arg_1;
- s_bsp_collision_tree const *local_0 = (s_bsp_collision_tree const *)arg_0->field_0;
+ s_bsp_collision_tree const *local_0 = (s_bsp_collision_tree const *)arg_0->geometry;
  if (!(arg_1 & 0x800000))
  {
-  s_bsp_collision_node const *local_1 = &local_0->field_4[arg_1];
-  long local_2 = *(long const *)&local_1->field_2[-1] >> 8;
-  long local_3 = *(long const *)&local_1->field_2[2] >> 8;
-  if (!(local_2 & 0x800000)) _mm_prefetch((char const *)&local_0->field_4[local_2], _MM_HINT_NTA);
-  else if (local_2 != NONE) _mm_prefetch((char const *)&local_0->field_14[local_2 & 0x7fffff], _MM_HINT_NTA);
-  if (!(local_3 & 0x800000)) _mm_prefetch((char const *)&local_0->field_4[local_3], _MM_HINT_NTA);
-  else if (local_3 != NONE) _mm_prefetch((char const *)&local_0->field_14[local_3 & 0x7fffff], _MM_HINT_NTA);
-  plane3f const *local_5 = &local_0->field_c[local_1->field_0];
-  real local_6 = local_5->k * arg_0->field_c->z + local_5->j * arg_0->field_c->y + local_5->i * arg_0->field_c->x - local_5->d;
-  bool local_7 = local_6 < arg_0->field_10;
-  bool local_8 = local_6 > 0.0f - arg_0->field_10;
+  s_bsp_collision_node const *local_1 = &local_0->nodes[arg_1];
+  long local_2 = *(long const *)&local_1->children[-1] >> 8;
+  long local_3 = *(long const *)&local_1->children[2] >> 8;
+  if (!(local_2 & 0x800000)) _mm_prefetch((char const *)&local_0->nodes[local_2], _MM_HINT_NTA);
+  else if (local_2 != NONE) _mm_prefetch((char const *)&local_0->leaf_cells[local_2 & 0x7fffff], _MM_HINT_NTA);
+  if (!(local_3 & 0x800000)) _mm_prefetch((char const *)&local_0->nodes[local_3], _MM_HINT_NTA);
+  else if (local_3 != NONE) _mm_prefetch((char const *)&local_0->leaf_cells[local_3 & 0x7fffff], _MM_HINT_NTA);
+  plane3f const *local_5 = &local_0->planes[local_1->plane_index];
+  real local_6 = local_5->k * arg_0->center->z + local_5->j * arg_0->center->y + local_5->i * arg_0->center->x - local_5->d;
+  bool local_7 = local_6 < arg_0->radius;
+  bool local_8 = local_6 > 0.0f - arg_0->radius;
   if (local_8 && local_7)
   {
-   arg_0->field_1c[arg_0->field_18++] = local_1->field_0 | 0xffff8000;
+   arg_0->plane_stack[arg_0->straddled_plane_count++] = local_1->plane_index | 0xffff8000;
    collision_bsp_walk_sphere(arg_0, local_2);
-   if (arg_0->field_21f && arg_0->field_14->field_c0c.field_0 > 0) return;
-   --arg_0->field_18;
-   arg_0->field_1c[arg_0->field_18++] = (word)local_1->field_0 & 0x7fff;
+   if (arg_0->stop_at_first_leaf && arg_0->hits->touched_leaves.count > 0) return;
+   --arg_0->straddled_plane_count;
+   arg_0->plane_stack[arg_0->straddled_plane_count++] = (word)local_1->plane_index & 0x7fff;
    collision_bsp_walk_sphere(arg_0, local_3);
-   if (arg_0->field_21f && arg_0->field_14->field_c0c.field_0 > 0) return;
-   --arg_0->field_18;
+   if (arg_0->stop_at_first_leaf && arg_0->hits->touched_leaves.count > 0) return;
+   --arg_0->straddled_plane_count;
   }
   else
   {
-   collision_bsp_walk_sphere(arg_0, *(long const *)&local_1->field_2[local_8 * 3 - 1] >> 8);
+   collision_bsp_walk_sphere(arg_0, *(long const *)&local_1->children[local_8 * 3 - 1] >> 8);
    /* the same stop test as after the other two calls; it does nothing here, but
       without it the compiler turns this last call into a jump back to the top,
       where retail keeps a real call */
-   if (arg_0->field_21f && arg_0->field_14->field_c0c.field_0 > 0) return;
+   if (arg_0->stop_at_first_leaf && arg_0->hits->touched_leaves.count > 0) return;
   }
  }
  else if (arg_1 != NONE)
  {
   long local_9 = arg_1 & 0x7fffff;
-  s_bsp_collision_leaf const *local_10 = &local_0->field_14[local_9];
-  if (arg_0->field_14->field_c0c.field_0 < 256)
-   arg_0->field_14->field_c0c.field_4[arg_0->field_14->field_c0c.field_0++] = local_9;
-  if (arg_0->field_21f) return;
-  for (long local_11 = local_10->field_2; local_11 < local_10->field_2 + local_10->field_1; ++local_11)
+  s_bsp_collision_leaf const *local_10 = &local_0->leaf_cells[local_9];
+  if (arg_0->hits->touched_leaves.count < 256)
+   arg_0->hits->touched_leaves.indices[arg_0->hits->touched_leaves.count++] = local_9;
+  if (arg_0->stop_at_first_leaf) return;
+  for (long local_11 = local_10->first_plane_reference; local_11 < local_10->first_plane_reference + local_10->plane_reference_count; ++local_11)
   {
-   s_bsp_collision_tree const *local_12 = (s_bsp_collision_tree const *)arg_0->field_0;
-   s_bsp_plane_reference const *local_13 = &local_12->field_1c[local_11];
-   if (collision_bsp_query_has_plane(arg_0, local_13->field_0))
+   s_bsp_collision_tree const *local_12 = (s_bsp_collision_tree const *)arg_0->geometry;
+   s_bsp_plane_reference const *local_13 = &local_12->plane_references[local_11];
+   if (collision_bsp_query_has_plane(arg_0, local_13->plane_index))
    {
-    plane3f const *local_15 = &local_12->field_c[local_13->field_0 & 0x7fff];
-    real local_16 = local_15->k * arg_0->field_c->z + local_15->j * arg_0->field_c->y + local_15->i * arg_0->field_c->x - local_15->d;
+    plane3f const *local_15 = &local_12->planes[local_13->plane_index & 0x7fff];
+    real local_16 = local_15->k * arg_0->center->z + local_15->j * arg_0->center->y + local_15->i * arg_0->center->x - local_15->d;
     real local_17 = 0.0f - local_16;
     point3f local_18;
-    local_18.x = local_17 * local_15->i + arg_0->field_c->x;
-    local_18.y = local_17 * local_15->j + arg_0->field_c->y;
-    local_18.z = local_15->k * local_17 + arg_0->field_c->z;
+    local_18.x = local_17 * local_15->i + arg_0->center->x;
+    local_18.y = local_17 * local_15->j + arg_0->center->y;
+    local_18.z = local_15->k * local_17 + arg_0->center->z;
     real local_19 = (real)fabs(local_15->i);
     real local_20 = (real)fabs(local_15->j);
     real local_21 = (real)fabs(local_15->k);
@@ -568,10 +568,10 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *arg_0, long arg_1)
     if (local_21 >= local_20 && local_21 >= local_19) local_22 = 2;
     else if (local_20 >= local_19) local_22 = 1;
     else local_22 = 0;
-    arg_0->field_21c = local_22;
-    arg_0->field_21e = plane3f_axis_positive(local_15, local_22) != ((local_13->field_0 & 0x8000) != 0);
-    point3f_project_along_axis(local_18.n, local_22, arg_0->field_21e, &arg_0->field_220.x);
-    collision_bsp_walk_projected_sphere(arg_0, local_13->field_2);
+    arg_0->dominant_axis = local_22;
+    arg_0->projection_side = plane3f_axis_positive(local_15, local_22) != ((local_13->plane_index & 0x8000) != 0);
+    point3f_project_along_axis(local_18.n, local_22, arg_0->projection_side, &arg_0->projected_center.x);
+    collision_bsp_walk_projected_sphere(arg_0, local_13->bsp2d_node_index);
    }
   }
  }
@@ -584,18 +584,18 @@ bool collision_bsp_sphere_gather_hits(s_bsp3d const *arg_0, short arg_1, dword c
 {
  (void)&arg_3; (void)&arg_4;
  s_bsp_sphere_query local_0;
- local_0.field_0 = (s_bsp_surface_geometry const *)arg_0;
- local_0.field_4 = arg_1;
- local_0.field_8 = arg_2;
- local_0.field_c = arg_3;
- local_0.field_10 = arg_4;
- local_0.field_14 = arg_5;
- local_0.field_18 = 0;
- local_0.field_21f = false;
- arg_5->field_c0c.field_0 = 0;
- arg_5->field_0.field_0 = 0;
- arg_5->field_404.field_0 = 0;
- arg_5->field_808.field_0 = 0;
+ local_0.geometry = (s_bsp_surface_geometry const *)arg_0;
+ local_0.breakable_surface_count = arg_1;
+ local_0.breakable_surface_mask = arg_2;
+ local_0.center = arg_3;
+ local_0.radius = arg_4;
+ local_0.hits = arg_5;
+ local_0.straddled_plane_count = 0;
+ local_0.stop_at_first_leaf = false;
+ arg_5->touched_leaves.count = 0;
+ arg_5->surfaces.count = 0;
+ arg_5->edges.count = 0;
+ arg_5->vertices.count = 0;
  collision_bsp_walk_sphere(&local_0, 0);
- return arg_5->field_0.field_0 > 0 || arg_5->field_404.field_0 > 0 || arg_5->field_808.field_0 > 0;
+ return arg_5->surfaces.count > 0 || arg_5->edges.count > 0 || arg_5->vertices.count > 0;
 }

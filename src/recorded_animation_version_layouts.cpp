@@ -82,7 +82,7 @@ s_recorded_field *g_recorded_animation_version_fields_table[4] = { g_recorded_an
 struct playback_unit_control_view
 {
 	byte unknown00[0xc];
-	short value0c;
+	short requested_zoom_level;
 	byte unknown0e[0x7c - 0xe];
 };
 
@@ -91,7 +91,7 @@ struct playback_unit_control_view
 void recorded_animation_read_unit_control(playback_unit_control_view *control, byte const **cursor, byte version)
 {
 	memset(control, 0, sizeof(*control));
-	control->value0c = NONE;
+	control->requested_zoom_level = NONE;
 	for (short v = 0; v < (version > 1 ? version : 1); v++)
 	{
 		for (s_recorded_field const *field = g_recorded_animation_version_fields_table[v]; field->size != NONE; field++)

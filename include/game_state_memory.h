@@ -10,10 +10,10 @@ struct s_arena_header
 	long base_address;
 	char map_name[0x100];
 	char version[0x20];
-	dword unknown128;
+	dword map_identifier;
 	dword unknown12c;
-	long field_130_2[0x446];
-	short unknown1248;
+	long session_options[0x446];
+	short loaded_level_part;
 	byte unknown124a[0x1288 - 0x124a];
 };
 
@@ -23,8 +23,8 @@ struct s_game_state_globals
 {
 	bool initialized;
 	bool flag1;
-	bool flag2;
-	bool flag3;
+	bool has_valid_save;
+	bool has_previous_save;
 	short slot;
 	short unknown6;
 	s_arena_header saved_headers[2];
@@ -32,7 +32,7 @@ struct s_game_state_globals
 	short counter;
 	byte *base_address;
 	long cpu_allocation_size;
-	long unknown8;
+	long video_bytes_allocated;
 	dword allocation_size_checksum;
 	long game_time;
 	s_arena_header *arena;

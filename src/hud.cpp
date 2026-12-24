@@ -21,9 +21,9 @@ bool g_4ee4c1;
 /* the three flags as bytes */
 struct s_hud_flags
 {
-	bool value0;
-	bool value1;
-	bool value2;
+	bool draw_items;
+	bool tutorials_enabled;
+	bool draw_messages;
 };
 
 /* the hud's state (hud_message_display.cpp), nav points (hud_scripted_waypoints.cpp) and
@@ -58,9 +58,9 @@ void hud_reset_for_map(void)
 	s_hud_flags *flags = (s_hud_flags *)g_hud_visibility_flags;
 
 	memset(flags, 0, sizeof(s_hud_flags));
-	flags->value0 = !g_hud_tutorial_messages_disabled;
-	flags->value1 = false;
-	flags->value2 = true;
+	flags->draw_items = !g_hud_tutorial_messages_disabled;
+	flags->tutorials_enabled = false;
+	flags->draw_messages = true;
 	g_hud_tag_settings = (s_hud_globals_definition *)g_tag_instances[interface_globals_tag_at(6) & 0xffff].bytes;
 	memset(g_hud_state, 0, 0x13a8);
 	memset(g_hud_player_waypoints, NONE, 0xc0);
@@ -77,7 +77,7 @@ void hud_messages_update(long player_index);
 struct s_hud_state_view
 {
 	byte unknown0000[0x1385];
-	bool field_1385;
+	bool next_sequence;
 };
 
 /* resets the hud for each local player */
@@ -88,11 +88,11 @@ void hud_tick_all_players(void)
 
 	motion_sensor_sample_players();
 	new_hud_update();
-	((s_hud_state_view *)g_hud_state)->field_1385 = false;
+	((s_hud_state_view *)g_hud_state)->next_sequence = false;
 	for (player_index = 0; player_index < 4; player_index++)
 	{
 		hud_nav_refresh_waypoint_visibility(player_index);
-		if (((s_hud_flags *)g_hud_visibility_flags)->value2)
+		if (((s_hud_flags *)g_hud_visibility_flags)->draw_messages)
 		{
 			hud_messages_update(player_index);
 		}

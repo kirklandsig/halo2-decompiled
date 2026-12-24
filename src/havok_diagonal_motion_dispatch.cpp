@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a motion object built on 0x31ad80's
 // from the same two vectors, with its own table.
 
-#include "motion_31ad80.h"
+#include "havok_diagonal_motion.h"
 
 // Advances a body with diagonal inertia and keeps the velocities averaged over solver iterations.
 // @retail 0x31a870

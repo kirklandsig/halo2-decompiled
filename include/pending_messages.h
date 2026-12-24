@@ -17,13 +17,13 @@ struct s_pending_message_values
 /* a request to send or receive a message */
 struct s_pending_message_header
 {
-	dword unknown00;
+	dword transfer_definition;
 	word flags;
-	word unknown06;
+	word retry_flags;
 	short kind;
 	short state;
-	long unknown0c;
-	long unknown10;
+	long last_operation_and_result;
+	long controller_index;
 	s_pending_message_values values;
 	long pending_index;
 	void *data;

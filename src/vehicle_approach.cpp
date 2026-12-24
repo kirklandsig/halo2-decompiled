@@ -7,7 +7,7 @@
 struct s_approach_ground_hit
 {
     byte field_0[0x24];
-    short field_24;
+    short material_type;
     byte field_26[0x5c - 0x26];
 };
 
@@ -15,13 +15,13 @@ real normalize2d(point2f *arg_0);
 
 /* 2-D helpers of the avoidance offset below: the left-hand perpendicular, a negation, and a dot
    product that sums its j term first (retail's order for the clearance-side test) */
-static inline void perpendicular_1badc0(vector2f const *in, vector2f *out)
+static inline void vehicle_approach_left_perpendicular(vector2f const *in, vector2f *out)
 {
     out->i = 0.0f - in->j;
     out->j = in->i;
 }
 
-static inline void negate_1badc0(vector2f *v)
+static inline void vehicle_approach_reverse_offset(vector2f *v)
 {
     v->i = 0.0f - v->i;
     v->j = 0.0f - v->j;
@@ -65,9 +65,9 @@ bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const
             real local_8 = dot_product2d((vector2f const *)&local_5, (vector2f const *)&local_c) / local_7;
             if (local_8 > 0.0f && local_8 < 1.2f)
             {
-                perpendicular_1badc0((vector2f const *)&local_5, (vector2f *)&local_9);
+                vehicle_approach_left_perpendicular((vector2f const *)&local_5, (vector2f *)&local_9);
                 if (dot_product2d((vector2f const *)&local_c, (vector2f const *)&local_9) > 0.0f)
-                    negate_1badc0((vector2f *)&local_9);
+                    vehicle_approach_reverse_offset((vector2f *)&local_9);
                 if (normalize2d(&local_9) > 0.0f)
                 {
                     local_4 *= 1.1f;
@@ -82,9 +82,9 @@ bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const
                     {
                         local_11 = (real)sqrt(local_11);
                         vector3f local_12;
-                        perpendicular_1badc0((vector2f const *)&local_6, (vector2f *)&local_12);
+                        vehicle_approach_left_perpendicular((vector2f const *)&local_6, (vector2f *)&local_12);
                         if (0.0f > dot_product2d_j_first((vector2f const *)&local_10, (vector2f const *)&local_12))
-                            negate_1badc0((vector2f *)&local_12);
+                            vehicle_approach_reverse_offset((vector2f *)&local_12);
                         local_12.k = 0.0f;
                         if (normalize2d((point2f *)&local_12) > 0.0f)
                         {
@@ -104,7 +104,7 @@ bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const
         if (*(long *)(local_14 + 0xc4) > 0)
             local_15 = *(long *)(local_14 + 0xc8);
         s_approach_ground_hit local_16;
-        local_16.field_24 = NONE;
+        local_16.material_type = NONE;
         long local_17 = path_probe_ground_along_axis(g_real_math_up3d, &local_1, (long *)arg_3, (s_collision_test_result *)&local_16);
         if (local_17 != NONE)
         {

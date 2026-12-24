@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a scratch buffer shared through four
 // globals (start, cursor, limit 16 bytes before the end, end), owned by a
 // reference-counted object.
-#include "scratch_2d88a0.h"
+#include "havok_timing_buffer.h"
 
 char *g_havok_timing_buffer_start; // start
 char *g_havok_timing_buffer_cursor; // cursor

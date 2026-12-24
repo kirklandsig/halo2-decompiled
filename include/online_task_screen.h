@@ -22,7 +22,7 @@ public:
 
 	online_task_screen_callback finished;
 	online_task_screen_callback cancelled;
-	byte unknown618[4];
+	byte callback_argument[4];
 	long task_index;
 	HRESULT result;
 };

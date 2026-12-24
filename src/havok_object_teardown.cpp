@@ -15,24 +15,24 @@ extern long *g_havok_object_count;
 struct s_havok_pending_pairs_view
 {
  byte field_0[0x24];
- long field_24;
+ long pending_merge_count;
 };
 struct s_havok_object_activity_view
 {
  byte field_0[0xb4];
  long field_b4;
  byte field_b8[8];
- byte field_c0;
+ byte world_state_bits;
 };
 struct s_havok_object_iterator
 {
- s_object *field_0;
- s_object_table_cursor field_4;
+ s_object *current;
+ s_object_table_cursor walk_state;
 };
 struct s_havok_step_timing
 {
- real field_0;
- real field_4;
+ real delta_time;
+ real inverse_delta_time;
 };
 class c_havok_world_stepper
 {
@@ -65,24 +65,24 @@ void havok_objects_detach_all()
 {
  havok_release_queued_entities((s_havok_entity_release_queue *)g_havok_component_listener);
  havok_memory_relieve_pressure();
- if (((s_havok_pending_pairs_view *)g_physics_simulation_world)->field_24 > 0)
-  ((s_havok_pending_pairs_view *)g_physics_simulation_world)->field_24 = 0;
+ if (((s_havok_pending_pairs_view *)g_physics_simulation_world)->pending_merge_count > 0)
+  ((s_havok_pending_pairs_view *)g_physics_simulation_world)->pending_merge_count = 0;
  {
   long local_0 = 0;
   while (local_0 < 3)
   {
    s_havok_object_iterator local_1;
-   local_1.field_4.type_mask = NONE;
-   local_1.field_4.object_index = NONE;
-   local_1.field_4.signature = 0x86868686;
-   local_1.field_4.flags = 0;
-   local_1.field_4.index = 0;
-   s_object_table_cursor *iterator = &local_1.field_4;
-   while ((local_1.field_0 = object_advance_walk(iterator)) != NULL)
+   local_1.walk_state.type_mask = NONE;
+   local_1.walk_state.object_index = NONE;
+   local_1.walk_state.signature = 0x86868686;
+   local_1.walk_state.flags = 0;
+   local_1.walk_state.index = 0;
+   s_object_table_cursor *iterator = &local_1.walk_state;
+   while ((local_1.current = object_advance_walk(iterator)) != NULL)
    {
     long local_2 = iterator->object_index;
     s_havok_object_activity_view *local_3 = (s_havok_object_activity_view *)havok_object_get(local_2);
-    bool local_4 = (bool)(((dword)local_3->field_c0 >> 6) & 1);
+    bool local_4 = (bool)(((dword)local_3->world_state_bits >> 6) & 1);
     if (local_4)
      havok_memory_relieve_pressure();
     s_havok_object *local_5 = havok_object_get(local_2);
@@ -108,8 +108,8 @@ void havok_objects_detach_all()
   s_havok_step_timing local_7;
   _control87(0x9001f, 0x8001f);
   _mm_setcsr(_mm_getcsr() | 0x1f80);
-  local_7.field_0 = 0.01f;
-  local_7.field_4 = 100.0f;
+  local_7.delta_time = 0.01f;
+  local_7.inverse_delta_time = 100.0f;
   ((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&local_7);
   _mm_setcsr(_mm_getcsr() & 0xffffffc0);
  }

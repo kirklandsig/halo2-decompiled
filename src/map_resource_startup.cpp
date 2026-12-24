@@ -6,7 +6,7 @@
 struct s_game_options_map_path
 {
 	byte field_0[0x1c];
-	char field_1c[1];
+	char map_path[1];
 };
 
 bool g_main_map_load_in_progress;
@@ -32,7 +32,7 @@ void network_session_manager_reset(void);
 bool main_load_from_options(s_game_options_map_path const *arg_0)
 {
 	volatile bool local_0 = false;
-	char const *local_1 = arg_0->field_1c;
+	char const *local_1 = arg_0->map_path;
 	switch (map_location_get(local_1))
 	{
 	case 0:
@@ -63,7 +63,7 @@ bool main_load_from_options(s_game_options_map_path const *arg_0)
 	case 4:
 	local_3:
 		g_disc_error_active = true;
-		main_globals.unknown29 = true;
+		main_globals.has_load_error = true;
 		g_main_map_unload_requested = true;
 		g_main_map_change_pending = true;
 		g_main_map_change_request_time = GetTickCount();

@@ -10,15 +10,15 @@
 struct s_simulation_quantized_state
 {
 	long unknown00;
-	real angle04;
-	real angle08;
-	real value0c;
-	real value10;
-	real value14;
-	real value18;
+	real facing_yaw;
+	real facing_pitch;
+	real move_forward;
+	real move_left;
+	real main_fire_pressure;
+	real offhand_fire_pressure;
 	byte unknown1c[0x50 - 0x1c];
-	real value50;
-	real value54;
+	real primary_score;
+	real secondary_score;
 };
 
 /* a player action: takes the update's values when every one of them is within a quantum of
@@ -29,25 +29,25 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 	s_simulation_quantized_state *state = (s_simulation_quantized_state *)action;
 	s_simulation_quantized_state const *update = (s_simulation_quantized_state const *)new_action;
 	bool result;
-	real difference = (real)fabs(state->angle04 - update->angle04);
+	real difference = (real)fabs(state->facing_yaw - update->facing_yaw);
 	if ((0.00076708407f > difference || 0.00076708407f > (real)fabs(difference - 6.2831855f)) &&
-		0.0015343555f > (real)fabs(state->angle08 - update->angle08) &&
-		0.06666667f > (real)fabs(state->value0c - update->value0c) &&
-		0.06666667f > (real)fabs(state->value10 - update->value10) &&
-		0.032258064f > (real)fabs(state->value14 - update->value14) &&
-		0.032258064f > (real)fabs(state->value18 - update->value18) &&
-		0.06666667f > (real)fabs(state->value50 - update->value50) &&
-		0.06666667f > (real)fabs(state->value54 - update->value54))
+		0.0015343555f > (real)fabs(state->facing_pitch - update->facing_pitch) &&
+		0.06666667f > (real)fabs(state->move_forward - update->move_forward) &&
+		0.06666667f > (real)fabs(state->move_left - update->move_left) &&
+		0.032258064f > (real)fabs(state->main_fire_pressure - update->main_fire_pressure) &&
+		0.032258064f > (real)fabs(state->offhand_fire_pressure - update->offhand_fire_pressure) &&
+		0.06666667f > (real)fabs(state->primary_score - update->primary_score) &&
+		0.06666667f > (real)fabs(state->secondary_score - update->secondary_score))
 	{
 		result = true;
-		state->angle04 = update->angle04;
-		state->angle08 = update->angle08;
-		state->value0c = update->value0c;
-		state->value10 = update->value10;
-		state->value14 = update->value14;
-		state->value18 = update->value18;
-		state->value50 = update->value50;
-		state->value54 = update->value54;
+		state->facing_yaw = update->facing_yaw;
+		state->facing_pitch = update->facing_pitch;
+		state->move_forward = update->move_forward;
+		state->move_left = update->move_left;
+		state->main_fire_pressure = update->main_fire_pressure;
+		state->offhand_fire_pressure = update->offhand_fire_pressure;
+		state->primary_score = update->primary_score;
+		state->secondary_score = update->secondary_score;
 	}
 	else
 	{
@@ -72,12 +72,12 @@ void simulation_player_update_encode(s_bitstream *stream, const s_simulation_pla
 	stream_write_checked(stream, update->type, 3);
 	if (update->type == 3)
 	{
-		stream_write_bit(stream, update->field_2_2);
-		if (!update->field_2_2)
+		stream_write_bit(stream, update->has_left_game);
+		if (!update->has_left_game)
 		{
 			bitstream_write_buffer(stream, &update->machine, 48);
 			stream_write_checked(stream, update->controller_index, 2);
-			stream_write_checked(stream, update->unknown20, 2);
+			stream_write_checked(stream, update->gamepad_index, 2);
 		}
 	}
 	if (update->type == 3 || update->type == 4)
@@ -101,20 +101,20 @@ bool simulation_player_update_decode(s_bitstream *stream, s_simulation_player_up
 		goto failed;
 	if (update->type == 3)
 	{
-		update->field_2_2 = bitstream_read_flag(stream);
-		if (!update->field_2_2)
+		update->has_left_game = bitstream_read_flag(stream);
+		if (!update->has_left_game)
 		{
 			bitstream_read_buffer(stream, &update->machine, 48);
 			update->controller_index = bitstream_read_number(stream, 2);
-			update->unknown20 = bitstream_read_number(stream, 2);
+			update->gamepad_index = bitstream_read_number(stream, 2);
 			result = update->controller_index >= 0 && update->controller_index < 4 &&
-				update->unknown20 >= 0 && update->unknown20 < 4;
+				update->gamepad_index >= 0 && update->gamepad_index < 4;
 		}
 		else
 		{
 			memset(&update->machine, 0, sizeof(update->machine));
 			update->controller_index = NONE;
-			update->unknown20 = NONE;
+			update->gamepad_index = NONE;
 		}
 	}
 	if (update->type == 3 || update->type == 4)
@@ -150,15 +150,15 @@ struct s_action_codec_view
  short target_type;
  union { short target_slot; byte target_byte; };
  long target;
- long value30;
- long value34;
- long value38;
+ long melee_target_index;
+ long aim_target_index;
+ long aim_marker_index;
  long player;
  byte unknown40[12];
- short flags4c;
+ short aim_target_flags;
  byte unknown4e[2];
- real value50;
- real value54;
+ real primary_aim_strength;
+ real secondary_aim_strength;
  byte unknown58[4];
 };
 void player_action_initialize(s_player_action *action);
@@ -217,17 +217,17 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
  else
   result->target = NONE;
  if (bitstream_read_flag(stream))
-  result->value30 = bitstream_read_number(stream, 32);
+  result->melee_target_index = bitstream_read_number(stream, 32);
  else
-  result->value30 = NONE;
+  result->melee_target_index = NONE;
  if (bitstream_read_flag(stream))
  {
-  result->value50 = action_decode_real(bitstream_read_number(stream, 4), 15, 0.0f, 1.0f);
-  result->value54 = action_decode_real(bitstream_read_number(stream, 4), 15, 0.0f, 1.0f);
-  result->flags4c = (short)bitstream_read_number(stream, 2);
-  result->value34 = bitstream_read_number(stream, 32);
-  if (result->value34 != NONE && bitstream_read_flag(stream))
-   result->value38 = bitstream_read_number(stream, 5);
+  result->primary_aim_strength = action_decode_real(bitstream_read_number(stream, 4), 15, 0.0f, 1.0f);
+  result->secondary_aim_strength = action_decode_real(bitstream_read_number(stream, 4), 15, 0.0f, 1.0f);
+  result->aim_target_flags = (short)bitstream_read_number(stream, 2);
+  result->aim_target_index = bitstream_read_number(stream, 32);
+  if (result->aim_target_index != NONE && bitstream_read_flag(stream))
+   result->aim_marker_index = bitstream_read_number(stream, 5);
  }
  if (bitstream_read_flag(stream))
  {
@@ -290,23 +290,23 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
   case 7: stream_write_range_checked(stream, input->target_byte, 4); break;
   }
  }
- stream_write_bit(stream, input->value30 != NONE);
- if (input->value30 != NONE)
-  bitstream_write_number(stream, input->value30, 32);
- if (input->value50 > 0.0f || input->value54 > 0.0f || (input->flags4c & 1) || input->value34 != NONE)
+ stream_write_bit(stream, input->melee_target_index != NONE);
+ if (input->melee_target_index != NONE)
+  bitstream_write_number(stream, input->melee_target_index, 32);
+ if (input->primary_aim_strength > 0.0f || input->secondary_aim_strength > 0.0f || (input->aim_target_flags & 1) || input->aim_target_index != NONE)
  {
   stream_write_bit(stream, true);
-  real first = input->value50 > 0.0f ? input->value50 : 0.0f;
-  real second = input->value54 > 0.0f ? input->value54 : 0.0f;
+  real first = input->primary_aim_strength > 0.0f ? input->primary_aim_strength : 0.0f;
+  real second = input->secondary_aim_strength > 0.0f ? input->secondary_aim_strength : 0.0f;
   bitstream_write_number(stream, action_round(first * 15.0f), 4);
   bitstream_write_number(stream, action_round(second * 15.0f), 4);
-  stream_write_checked(stream, input->flags4c, 2);
-  bitstream_write_number(stream, input->value34, 32);
-  if (input->value34 != NONE)
+  stream_write_checked(stream, input->aim_target_flags, 2);
+  bitstream_write_number(stream, input->aim_target_index, 32);
+  if (input->aim_target_index != NONE)
   {
-   stream_write_bit(stream, input->value38 != NONE);
-   if (input->value38 != NONE)
-    stream_write_checked(stream, input->value38, 5);
+   stream_write_bit(stream, input->aim_marker_index != NONE);
+   if (input->aim_marker_index != NONE)
+    stream_write_checked(stream, input->aim_marker_index, 5);
   }
  }
  else

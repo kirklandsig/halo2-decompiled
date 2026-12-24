@@ -18,10 +18,10 @@ struct s_campaign_transition_options
     long field_0;
     byte field_4[4];
     double field_8;
-    long field_10;
-    long field_14;
-    long field_18;
-    char field_1c[0x104];
+    long initial_entropy;
+    long campaign_id;
+    long map_id;
+    char map_path[0x104];
     byte field_120[0xd];
     bool field_12d;
     byte field_12e[0x1118 - 0x12e];
@@ -34,7 +34,7 @@ struct s_campaign_options_snapshot
 {
     union
     {
-        s_campaign_transition_options field_0;
+        s_campaign_transition_options options;
         double field_8;
     };
 };
@@ -54,40 +54,40 @@ void campaign_advance_to_next_map(void)
 {
     s_campaign_result_buffer local_0;
     s_campaign_options_snapshot local_1;
-    local_1.field_0 = *(s_campaign_transition_options *)((byte *)g_current_game_options + 8);
+    local_1.options = *(s_campaign_transition_options *)((byte *)g_current_game_options + 8);
     if (g_online_logon_task_index != NONE)
     {
         switch (online_task_get_logon_status(g_online_logon_task_index))
         {
         case 1:
-            packed_clc_write((s_clc_source const *)&local_1.field_0, (s_packed_clc *)&local_0);
+            packed_clc_write((s_clc_source const *)&local_1.options, (s_packed_clc *)&local_0);
             online_result_upload_start((s_packed_clc const *)&local_0, 0x33b, g_campaign_upload_content_type);
             break;
         }
     }
-    if (local_1.field_0.field_14 != NONE)
+    if (local_1.options.campaign_id != NONE)
     {
-        long local_2 = level_next_campaign_map(local_1.field_0.field_14, local_1.field_0.field_18);
+        long local_2 = level_next_campaign_map(local_1.options.campaign_id, local_1.options.map_id);
         if (local_2 != NONE)
         {
-            s_entry_a *local_3 = level_find_campaign_scenario(local_1.field_0.field_14, local_2);
+            s_entry_a *local_3 = level_find_campaign_scenario(local_1.options.campaign_id, local_2);
             if (local_3)
             {
                 char const *local_4 = local_3->name;
                 if (local_4)
                 {
-                    local_1.field_0.field_18 = local_2;
-                    strncpy(local_1.field_0.field_1c, local_4, sizeof(local_1.field_0.field_1c));
-                    local_1.field_0.field_1c[sizeof(local_1.field_0.field_1c) - 1] = 0;
-                    local_1.field_0.field_12d = false;
+                    local_1.options.map_id = local_2;
+                    strncpy(local_1.options.map_path, local_4, sizeof(local_1.options.map_path));
+                    local_1.options.map_path[sizeof(local_1.options.map_path) - 1] = 0;
+                    local_1.options.field_12d = false;
                     long local_5 = time(NULL);
                     long local_6 = rand() ^ GetTickCount();
                     local_6 ^= local_5;
-                    local_1.field_0.field_10 = local_6;
-                    game_options_store_players((s_player_settings_snapshot *)&local_1.field_0);
-                    players_save_loadouts((s_tail_transfer_options *)&local_1.field_0);
-                    if (!network_session_interface_set_value4d08(local_1.field_0.field_14, local_2, local_4))
-                        main_request_map_change((s_game_options const *)&local_1.field_0);
+                    local_1.options.initial_entropy = local_6;
+                    game_options_store_players((s_player_settings_snapshot *)&local_1.options);
+                    players_save_loadouts((s_tail_transfer_options *)&local_1.options);
+                    if (!network_session_interface_set_value4d08(local_1.options.campaign_id, local_2, local_4))
+                        main_request_map_change((s_game_options const *)&local_1.options);
                     return;
                 }
             }

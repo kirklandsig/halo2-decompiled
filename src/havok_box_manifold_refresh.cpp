@@ -32,7 +32,7 @@ public:
 	__m128 normal;
 	s_havok_turned_direction local_normal;
 	s_havok_box_manifold_entry entries[8];
-	long field_50;
+	long face_contact_count;
 	int count;
 	bool changed;
 	bool has_normal;
@@ -108,7 +108,7 @@ void c_havok_box_manifold_refresher::havok_box_prune_misaligned_contacts(c_havok
 			(*points)->data[point_index] = (*points)->data[(*points)->size - 1];
 			if (contacts->entries[i].point_slot <= 5)
 			{
-				contacts->field_50--;
+				contacts->face_contact_count--;
 			}
 			listener->point_removed(contacts->entries[i].point_id);
 			contacts->remove(i, pair_first, pair_second);

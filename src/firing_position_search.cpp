@@ -38,9 +38,9 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_prop
 			if (firing_position_candidate_initialize(reference, &entry))
 			{
 				byte *candidate = (byte *)&entry;
-				if (reference.unknown2 & 0x8000)
+				if (reference.block_or_type & 0x8000)
 					*(short *)(candidate + 0x5c) = *(short *)(g_ai_dynamic_firing_points->data +
-						(reference.unknown2 & 0x7fff) * 0x484 + reference.unknown0 * 2 + 0x444);
+						(reference.block_or_type & 0x7fff) * 0x484 + reference.entry_index * 2 + 0x444);
 				else
 				{
 					dword flags = (dword)(long)(short)definition->flags;
@@ -66,9 +66,9 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_prop
 struct s_prop_search_request_view
 {
 	byte unknown000[0x15];
-	bool unknown015;
+	bool allows_random_fallback;
 	byte unknown016[0x618 - 0x16];
-	bool unknown618;
+	bool has_point;
 	byte unknown619[0x620 - 0x619];
 	point3f point;
 };
@@ -91,21 +91,21 @@ s_reference firing_position_search_with_fallback(s_prop_search *search, long act
 	s_prop_search_request_view *request = (s_prop_search_request_view *)search;
 	s_reference reference;
 
-	if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) && actor->unknown3f0)
+	if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) && actor->can_reuse_firing_position)
 	{
-		request->unknown015 = false;
+		request->allows_random_fallback = false;
 	}
 	else
 	{
-		request->unknown015 = true;
+		request->allows_random_fallback = true;
 	}
 	reference = actor_find_firing_position(actor_index, (s_firing_position_request const *)search, entry, b, buffer, c);
-	if (REFERENCE_EQUAL(reference, g_firing_position_none) && !REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) && actor->unknown3f0)
+	if (REFERENCE_EQUAL(reference, g_firing_position_none) && !REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) && actor->can_reuse_firing_position)
 	{
-		reference = actor->unknown418;
+		reference = actor->claimed_firing_position;
 		if (entry && firing_position_resolve_reference(reference) && firing_position_candidate_initialize(reference, entry))
 		{
-			if (request->unknown618)
+			if (request->has_point)
 			{
 				entry->distance_squared = point_distance_squared_ordered(&request->point, &entry->point);
 			}
@@ -129,26 +129,26 @@ struct s_reference_candidate_view
 {
 	s_path_node_position *location;
 	s_reference reference;
-	short field08;
+	short visibility_type;
 	byte unknown0a[2];
 	point3f point;
-	real distance18;
-	vector3f vector1c;
-	real distance28;
-	real distance2c;
+	real actor_path_length;
+	vector3f travel_direction;
+	real target_distance;
+	real path_clearance;
 	real distance_squared;
-	vector3f vector34;
-	vector3f vector40;
-	bool flag4c;
-	bool flag4d;
+	vector3f target_path_direction;
+	vector3f direction_from_target;
+	bool is_valid;
+	bool is_penalized;
 	byte unknown4e[2];
 	real value50;
-	real value54;
-	bool flag58;
-	bool flag59;
-	bool flag5a;
-	bool flag5b;
-	short field5c;
+	real score;
+	bool is_perch;
+	bool is_aerial;
+	bool is_preferred;
+	bool is_in_search_area;
+	short cover_side;
 	byte unknown5e[0x78 - 0x5e];
 };
 
@@ -163,23 +163,23 @@ bool firing_position_candidate_initialize(s_reference reference, s_firing_positi
 		s_reference_candidate_view *candidate = (s_reference_candidate_view *)entry;
 		candidate->location = location;
 		candidate->reference = reference;
-		candidate->field08 = 0;
-		candidate->distance18 = FLT_MAX;
-		candidate->vector1c = *g_real_math_zero_vector3d;
-		candidate->distance28 = FLT_MAX;
-		candidate->vector40 = *g_real_math_zero_vector3d;
-		candidate->distance2c = FLT_MAX;
-		candidate->vector34 = *g_real_math_zero_vector3d;
+		candidate->visibility_type = 0;
+		candidate->actor_path_length = FLT_MAX;
+		candidate->travel_direction = *g_real_math_zero_vector3d;
+		candidate->target_distance = FLT_MAX;
+		candidate->direction_from_target = *g_real_math_zero_vector3d;
+		candidate->path_clearance = FLT_MAX;
+		candidate->target_path_direction = *g_real_math_zero_vector3d;
 		candidate->distance_squared = 0.0f;
 		candidate->value50 = 0.0f;
-		candidate->value54 = 0.0f;
-		candidate->flag4c = true;
-		candidate->flag4d = false;
-		candidate->flag5b = false;
-		candidate->flag5a = false;
-		candidate->flag58 = false;
-		candidate->flag59 = false;
-		candidate->field5c = 0;
+		candidate->score = 0.0f;
+		candidate->is_valid = true;
+		candidate->is_penalized = false;
+		candidate->is_in_search_area = false;
+		candidate->is_preferred = false;
+		candidate->is_perch = false;
+		candidate->is_aerial = false;
+		candidate->cover_side = 0;
 		path_point_get_world_position(location, &candidate->point);
 		result = true;
 	}
@@ -205,9 +205,9 @@ void firing_position_measure_target_offset(s_reference_candidate_view *entry, s_
 	vector3d_from_points3d(&request->point, &entry->point, &delta);
 	if (length_sq3f(&delta) < 400.0f)
 	{
-		entry->distance28 = vector3f_normalize_get_length(&delta);
+		entry->target_distance = vector3f_normalize_get_length(&delta);
 		if (request->has_direction)
-			entry->vector34 = delta;
+			entry->target_path_direction = delta;
 	}
 }
 
@@ -232,9 +232,9 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 	{
 		s_firing_position_source_record *entry = (s_firing_position_source_record *)firing_position_resolve_reference(reference);
 		if (entry && (filter->allow_a || filter->allow_b ||
-			(entry->unknown14 != NONE && (entry->flags0e & 0x60))))
+			(entry->sector_index != NONE && (entry->usage_flags & 0x60))))
 		{
-			bool flag = (entry->flags0e & 0x20) != 0;
+			bool flag = (entry->usage_flags & 0x20) != 0;
 			if (filter->require_flag)
 				result = flag;
 			else if (filter->allow_any)
@@ -250,7 +250,7 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 			if (other_index != actor_index && other_index != NONE)
 			{
 				s_actor_view *other = actor_get(other_index);
-				if (other->unknown024 == actor->unknown024)
+				if (other->team == actor->team)
 				{
 					point3f point;
 					path_point_get_world_position((s_path_node_position *)entry, &point);
@@ -293,12 +293,12 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
     s_firing_position_candidate_view *entries, short *count, long maximum_count, s_prop_search *search, short type)
 {
     s_actor_view *actor = actor_get(actor_index);
-    bool special = actor->unknown26c != NONE;
+    bool special = actor->vehicle_index != NONE;
     if (block_index != NONE && range_index != NONE)
     {
         s_firing_position_search_context *context = (s_firing_position_search_context *)search;
-        if (!context || !context->unknown68c ||
-            (block_index == context->unknown68e && range_index == context->unknown690))
+        if (!context || !context->restricts_to_area ||
+            (block_index == context->required_zone_index && range_index == context->required_area_index))
         {
             s_candidate_block *block = &(*(s_candidate_block **)((byte *)g_scenario + 0x16c))[block_index & 0xffff];
             if (block->structure_index == g_scenario_loaded_structure)
@@ -313,9 +313,9 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
                     {
                         if (special)
                             searchable = !allowed;
-                        else if (context->unknown57)
+                        else if (context->requires_perch)
                             searchable = allowed;
-                        else if (!context->unknown59)
+                        else if (!context->allows_perches)
                             searchable = !allowed;
                     }
                     if (searchable)
@@ -323,8 +323,8 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
                         for (short index = range->first; *count < maximum_count && index < range->first + range->count; ++index)
                         {
                             s_reference reference;
-                            reference.unknown0 = index;
-                            reference.unknown2 = (short)block_index;
+                            reference.entry_index = index;
+                            reference.block_or_type = (short)block_index;
                             if (firing_position_is_eligible((s_reference_filter_view const *)context, actor_index, actor, reference))
                             {
                                 s_reference_candidate_view *entry = (s_reference_candidate_view *)&entries[*count];
@@ -332,18 +332,18 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
                                 {
                                     switch (type)
                                     {
-                                    case 2: ((s_reference_candidate_view *)&entries[*count])->flag5a = true; break;
-                                    case 1: ((s_reference_candidate_view *)&entries[*count])->flag5b = true; break;
+                                    case 2: ((s_reference_candidate_view *)&entries[*count])->is_preferred = true; break;
+                                    case 1: ((s_reference_candidate_view *)&entries[*count])->is_in_search_area = true; break;
                                     }
-                                    ((s_reference_candidate_view *)&entries[*count])->flag58 =
+                                    ((s_reference_candidate_view *)&entries[*count])->is_perch =
                                         (bool)(((dword)*(char *)((byte *)((s_reference_candidate_view *)&entries[*count])->location + 0xe) >> 5) & 1);
-                                    ((s_reference_candidate_view *)&entries[*count])->flag59 =
+                                    ((s_reference_candidate_view *)&entries[*count])->is_aerial =
                                         !(bool)(((dword)*(char *)((byte *)((s_reference_candidate_view *)&entries[*count])->location + 0xe) >> 6) & 1);
                                     ++*count;
                                 }
                             }
                         }
-                        if (context && context->unknown56)
+                        if (context && context->uses_flight_paths)
                             path_collect_area_flight_points((s_flight_point_list *)((byte *)context + 0x6a0), (short)block_index, (short)range_index);
                     }
                 }
@@ -370,25 +370,25 @@ bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, 
         data = *(long **)(header + 0xc8);
     position->score = 0.0f;
     position->unknown50 = 0.0f;
-    position->unknown4c = true;
-    position->unknown4d = false;
-    if (!context->unknown56 && (!data || position->definition->unknown14 < 0 || position->definition->unknown14 >= *data))
+    position->is_valid = true;
+    position->is_flagged = false;
+    if (!context->uses_flight_paths && (!data || position->definition->sector_index < 0 || position->definition->sector_index >= *data))
     {
-        position->unknown4c = false;
-        position->unknown4d = true;
+        position->is_valid = false;
+        position->is_flagged = true;
     }
-    if (position->unknown4c)
+    if (position->is_valid)
     {
         firing_position_score_candidates(actor_index, 1, context, position);
-        if (position->unknown4c)
+        if (position->is_valid)
         {
-            if (context->unknown618)
+            if (context->has_point)
                 firing_position_classify_visibility(actor_index, context, position);
             position->unknown50 = position->score;
-            position->unknown4c = firing_position_finalize_candidate(actor_index, context, position);
+            position->is_valid = firing_position_finalize_candidate(actor_index, context, position);
         }
     }
-    return position->unknown4c;
+    return position->is_valid;
 }
 
 byte *ai_scratch_buffer_get(void);
@@ -441,7 +441,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
     if (*(long *)((byte *)g_loaded_level_section + 0xc4) > 0)
         pathfinding = *(long **)((byte *)g_loaded_level_section + 0xc8);
     bool result = false;
-    if (actor->unknown030 != NONE &&
+    if (actor->squad_index != NONE &&
         ((sector >= 0 && sector < *pathfinding) || *((bool *)actor + 0x229)))
     {
         byte *buffer = ai_scratch_buffer_get();
@@ -449,21 +449,21 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
         {
             s_path_source source;
             memset(&source, 0, sizeof(source));
-            source.radius = *(real *)((byte *)character_movement_settings_get(actor->unknown054) + 4);
-            source.unknown04 = true;
+            source.radius = *(real *)((byte *)character_movement_settings_get(actor->character_index) + 4);
+            source.can_cross_broken_surfaces = true;
             source.object_index = NONE;
-            source.unknown0c = NONE;
-            source.unknown4c = 0.0f;
+            source.ignored_object_index = NONE;
+            source.link_penalty = 0.0f;
             path_source_assign_origin(&source, point, sector);
-            source.unknown45 = true;
-            source.unknown48 = path_distance;
+            source.distance_limit_valid = true;
+            source.distance_limit = path_distance;
             s_path_settings settings;
             actor_build_path_settings(actor_index, &settings);
             path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
             path_search_run(buffer);
         }
         s_squad_iterator iterator;
-        squad_begin_area_search(&iterator, (short)actor->unknown030, 15, actor->unknown26c != NONE);
+        squad_begin_area_search(&iterator, (short)actor->squad_index, 15, actor->vehicle_index != NONE);
         while (!result && squad_find_next_area(&iterator) != NONE)
         {
             s_candidate_positions_block *block = &(*(s_candidate_positions_block **)((byte *)g_scenario + 0x16c))[(word)iterator.palette_index];
@@ -496,7 +496,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
                             point3f raised;
                             path_point_get_world_position(point, &raised);
                             raised.z += 0.10000000149011612f;
-                            if (firing_position_has_flight_access((byte *)&raised, actor->unknown018, (s_firing_position_source_record *)candidate, g_firing_position_none, NULL))
+                            if (firing_position_has_flight_access((byte *)&raised, actor->unit_index, (s_firing_position_source_record *)candidate, g_firing_position_none, NULL))
                             {
                                 result = true;
                                 break;
@@ -635,14 +635,14 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
 {
     s_actor_view *actor = actor_get(actor_index);
     long count = 0;
-    if (actor->unknown030 != NONE)
-        firing_position_collect_squad_candidates(actor_index, actor->unknown030, entries, (short *)&count, maximum_count, (s_prop_search *)request);
+    if (actor->squad_index != NONE)
+        firing_position_collect_squad_candidates(actor_index, actor->squad_index, entries, (short *)&count, maximum_count, (s_prop_search *)request);
     long list_index = *(long *)((byte *)actor + 0x3f4);
     if (list_index != NONE)
     {
-        if (request && *(short const *)request == 4 && actor->unknown030 != NONE && (short)count > 0)
+        if (request && *(short const *)request == 4 && actor->squad_index != NONE && (short)count > 0)
         {
-            byte *squad = g_squads->data + (actor->unknown030 & 0xffff) * 0x98;
+            byte *squad = g_squads->data + (actor->squad_index & 0xffff) * 0x98;
             short definition_index = *(short *)(squad + 0x2a);
             if (definition_index != NONE && !*((bool *)actor + 0x3c))
             {
@@ -705,38 +705,38 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	s_firing_position_request *parameters = (s_firing_position_request *)request;
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 
-	if (actor->unknown270 > 0) context->range18 = 80.0f;
-	else if (actor->unknown229) context->range18 = 30.0f;
+	if (actor->steering_mode > 0) context->range18 = 80.0f;
+	else if (actor->is_flying) context->range18 = 30.0f;
 	else context->range18 = 15.0f;
 	if (parameters->maximum_distance == 0.0f) parameters->maximum_distance = context->range18;
 
-	point3f *origin = (point3f *)context->unknown60c;
-	long unit_index = actor->unknown26c;
-	if (unit_index == NONE) unit_index = actor->unknown018;
+	point3f *origin = (point3f *)context->flight_origin;
+	long unit_index = actor->vehicle_index;
+	if (unit_index == NONE) unit_index = actor->unit_index;
 	ai_object_get_position(unit_index, origin);
-	parameters->unknown053 = parameters->type == 5 || parameters->type == 8 || parameters->type == 3;
+	parameters->needs_target_path = parameters->type == 5 || parameters->type == 8 || parameters->type == 3;
 	parameters->has_point = false;
 	if (parameters->type == 4) parameters->has_point = false;
-	else if (parameters->unknown020[0])
+	else if (parameters->has_explicit_point[0])
 	{
 		parameters->point = *(point3f *)((byte *)parameters + 0x24);
 		memcpy(parameters->location, (byte *)parameters + 0x30, 0x10);
 		parameters->node_index = *(long *)((byte *)parameters + 0x40);
 		parameters->has_point = true;
-		*(short *)parameters->unknown660 = *(short *)((byte *)parameters + 0x44);
+		*(short *)parameters->target_cluster_index = *(short *)((byte *)parameters + 0x44);
 		vector3f delta;
 		vector3d_from_points3d(&actor->position, &parameters->point, &delta);
 		parameters->prop_index = NONE;
 		*(long *)((byte *)parameters + 0x648) = NONE;
-		context->unknown678 = 0.0f;
-		context->unknown61c = magnitude3d(&delta);
-		actor_predict_aim_origin(actor->unknown018, 1, &parameters->point, NULL, NULL, (point3f *)parameters->unknown62c);
-		*(point3f *)((byte *)parameters + 0x638) = *(point3f *)parameters->unknown62c;
+		context->minimum_target_distance = 0.0f;
+		context->target_distance = magnitude3d(&delta);
+		actor_predict_aim_origin(actor->unit_index, 1, &parameters->point, NULL, NULL, (point3f *)parameters->target_aim_origin);
+		*(point3f *)((byte *)parameters + 0x638) = *(point3f *)parameters->target_aim_origin;
 	}
 	else
 	{
 		long prop_index;
-		if (parameters->type == 1) prop_index = actor->unknown344;
+		if (parameters->type == 1) prop_index = actor->threat_prop_index;
 		else prop_index = actor->prop_index;
 		if (prop_index != NONE)
 		{
@@ -749,37 +749,37 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			prop_update_path_location(prop_index);
 			parameters->has_point = true;
 			parameters->point = state->position;
-			memcpy(parameters->location, &state->unknown48, 0x10);
-			parameters->node_index = state->unknown44;
-			*(short *)parameters->unknown660 = state->location.cluster_index;
-			context->unknown61c = node->unknown28;
+			memcpy(parameters->location, &state->path_point, 0x10);
+			parameters->node_index = state->sector_index;
+			*(short *)parameters->target_cluster_index = state->location.cluster_index;
+			context->target_distance = node->distance;
 			parameters->prop_index = prop_index;
-			*(point3f *)parameters->unknown62c = *(point3f *)((byte *)state + 0x30);
+			*(point3f *)parameters->target_aim_origin = *(point3f *)((byte *)state + 0x30);
 			*(long *)((byte *)parameters + 0x648) = NONE;
 			long root;
 			if (object->type || (root = object->parent_index) == NONE) root = node->object_index;
 			*(long *)((byte *)parameters + 0x648) = object_get_root(root);
-			if (parameters->type == 2 && ((1 << object->type) & 3) && node->unknown27 < 1 && tracking && tracking->unknown10 >= 0)
+			if (parameters->type == 2 && ((1 << object->type) & 3) && node->visual_detection_level < 1 && tracking && tracking->last_seen_time >= 0)
 			{
 				point3f point;
-				path_point_get_world_position((s_path_node_position *)tracking->unknown18, &point);
+				path_point_get_world_position((s_path_node_position *)tracking->last_seen_position, &point);
 				actor_predict_aim_origin(node->object_index, 1, &point, NULL, NULL, (point3f *)((byte *)parameters + 0x638));
 				long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)((byte *)parameters + 0x638));
-				if (leaf != NONE) *(short *)parameters->unknown660 = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0x30) + leaf * 8);
+				if (leaf != NONE) *(short *)parameters->target_cluster_index = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0x30) + leaf * 8);
 			}
-			else *(point3f *)((byte *)parameters + 0x638) = *(point3f *)state->unknown10;
-			byte *definition = (byte *)character_vitality_settings_get(actor->unknown054);
-			context->unknown678 = 0.0f;
-			if (definition) context->unknown678 = *(real *)(definition + 0x64);
-			if (node->state >= 3 && !context->unknown668)
+			else *(point3f *)((byte *)parameters + 0x638) = *(point3f *)state->torso_marker_point;
+			byte *definition = (byte *)character_vitality_settings_get(actor->character_index);
+			context->minimum_target_distance = 0.0f;
+			if (definition) context->minimum_target_distance = *(real *)(definition + 0x64);
+			if (node->state >= 3 && !context->has_preferred_direction)
 			{
-				context->unknown668 = true;
-				context->unknown66c = tracking->unknown94;
+				context->has_preferred_direction = true;
+				context->preferred_direction = tracking->search_direction;
 			}
-			context->unknown644 = parameters->type == 4 || parameters->type == 6;
+			context->allows_blocked_views = parameters->type == 4 || parameters->type == 6;
 		}
 	}
-	if (parameters->has_point && (parameters->type == 0 || parameters->type == 3 || parameters->type == 2 || parameters->type == 6)) parameters->unknown055 = true;
+	if (parameters->has_point && (parameters->type == 0 || parameters->type == 3 || parameters->type == 2 || parameters->type == 6)) parameters->needs_direct_target_direction = true;
 
 	byte *weapon = (byte *)actor_get_current_weapon_settings(actor_index);
 	if (weapon)
@@ -787,46 +787,46 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 		vector3f *direction = (vector3f *)(weapon + 0x60);
 		if (length_sq3f(direction) > 0.0001f)
 		{
-			context->unknown5fc[0] = 1;
+			context->weapon_aim_offset[0] = 1;
 			*(vector3f *)((byte *)parameters + 0x600) = *direction;
 			goto weapon_done;
 		}
 	}
-	context->unknown5fc[0] = 0;
+	context->weapon_aim_offset[0] = 0;
 
 weapon_done:
-	if (actor->unknown358 > 0)
+	if (actor->hazard_type > 0)
 	{
-		s_prop_node_view *node = prop_node_get(actor->unknown368);
-		if (node->unknown24 >= 1 && actor->unknown39c + 3.0f > *(real *)((byte *)actor + 0x394)) parameters->unknown051 = true;
+		s_prop_node_view *node = prop_node_get(actor->hazard_prop_index);
+		if (node->state >= 1 && actor->hazard_bounds_radius + 3.0f > *(real *)((byte *)actor + 0x394)) parameters->checks_hazard_clearance = true;
 	}
-	if (actor->unknown270 == 4) { parameters->unknown05b = true; context->unknown5c = true; }
-	((byte *)parameters)[0x56] |= actor->unknown229;
-	byte *movement = (byte *)character_movement_settings_get(actor->unknown054);
+	if (actor->steering_mode == 4) { parameters->prefers_forward_positions = true; context->requires_forward_approach = true; }
+	((byte *)parameters)[0x56] |= actor->is_flying;
+	byte *movement = (byte *)character_movement_settings_get(actor->character_index);
 	if (movement)
 	{
 		dword flags = *(dword *)movement;
 		if (flags & 0x20)
 		{
-			parameters->unknown059 &= (byte)((flags >> 4) & 1);
-			if (parameters->unknown059) parameters->unknown05a = true;
-			parameters->unknown058 = true;
+			parameters->allows_perches &= (byte)((flags >> 4) & 1);
+			if (parameters->allows_perches) parameters->checks_perch_flight = true;
+			parameters->can_fly_without_landing = true;
 		}
-		else parameters->unknown059 = 0;
-		if (unit_action_get_pose_mode(actor->unknown018).value == 5)
+		else parameters->allows_perches = 0;
+		if (unit_action_get_pose_mode(actor->unit_index).value == 5)
 		{
-			byte *definition = (byte *)character_general_settings_get(actor->unknown054);
+			byte *definition = (byte *)character_general_settings_get(actor->character_index);
 			if (definition && !(definition[0] & 2) && (movement[0] & 0x20)) ((byte *)parameters)[0x56] = 1;
 		}
 	}
-	else { parameters->unknown059 = 0; parameters->unknown058 = false; parameters->unknown05a = false; }
+	else { parameters->allows_perches = 0; parameters->can_fly_without_landing = false; parameters->checks_perch_flight = false; }
 
 	context->line_count = 0;
-	context->unknown276 = 0;
-	context->unknown278 = 0;
+	context->firing_line_count = 0;
+	context->clearance_line_count = 0;
 	bool group = false;
-	if (actor->unknown086 >= 5 && actor->unknown07c != NONE &&
-		element_502420_get(actor->unknown07c)->member_count > 1)
+	if (actor->alert_state >= 5 && actor->clump_object_index != NONE &&
+		element_502420_get(actor->clump_object_index)->member_count > 1)
 		group = true;
 	switch (parameters->type)
 	{
@@ -841,16 +841,16 @@ weapon_done:
 				s_actor_object_observation *state = prop_state_get_from_ref(node);
 				s_ai_prop *prop = prop_get(node->prop_index);
 				vector3f direction;
-				if (node->state >= 1 && !state->unknown5e && !prop->unknown23 && prop->unknown25 && prop_get_firing_direction(actor_index, iterator.index, &direction))
+				if (node->state >= 1 && !state->has_depleted_body && !prop->is_hostile && prop->is_player_controlled && prop_get_firing_direction(actor_index, iterator.index, &direction))
 				{
 					context->lines[context->line_count].type = 1;
 					context->lines[context->line_count].point = state->position;
 					context->lines[context->line_count].direction = direction;
 					++context->line_count;
-					++context->unknown276;
+					++context->firing_line_count;
 				}
 			}
-			long group_index = actor->unknown07c;
+			long group_index = actor->clump_object_index;
 			if (group_index != NONE)
 			{
 				s_clump_member_iterator members;
@@ -866,7 +866,7 @@ weapon_done:
 						context->lines[context->line_count].point = member->position;
 						context->lines[context->line_count].direction = direction;
 						++context->line_count;
-						++context->unknown276;
+						++context->firing_line_count;
 					}
 				}
 			}

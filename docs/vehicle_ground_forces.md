@@ -91,14 +91,14 @@ physics definition `+0x40` (unknown40). The source has no struct for it;
 | P `+0x81` | 1 when the marker's node index is 0 (`0x205e9b`, `0x205ee8`); the ray needs it |
 | P `+0x88` | the y of the marker's node-matrix position (`0x205ecd`–`0x205ee1`) |
 | P `+0x90`–`+0x98` | the ray's force, added to here |
-| P `+0x9c` unknown9c | a factor of the ray's force; `vehicle_update_skating_physics` and `vehicle_update_flight_physics` set it to the vehicle's unknown25c, which `vehicle_update_skating_physics` calls mass (`src/vehicles.cpp:2476`, 2795, 4392) |
+| P `+0x9c` query_bounds_volume | a factor of the ray's force; `vehicle_update_skating_physics` and `vehicle_update_flight_physics` set it to the vehicle's unknown25c, which `vehicle_update_skating_physics` calls mass (`src/vehicles.cpp:2476`, 2795, 4392) |
 | P `+0xa0` unknowna0 | the wobble's (inferred name) amplitude; `vehicle_update_skating_physics` takes it from a table at pdef `+0x38`, by a permutation byte (`src/vehicles.cpp:2796`–2804) |
 | P `+0xa4` value | the compression ratio of a hit; the vehicle update averages it (`src/vehicles.cpp:1063`) |
 | pdef `+0x08`, `+0x14` | factors of the ray's force and of its v · n term (inferred: strength and damping) |
 | pdef `+0x10`, `+0x20` | the ray's two lengths, B and A, before the bank factor |
 | pdef `+0x18`, `+0x1c` | the ends k1 and k0 of the tilt ramp (inferred name) |
 
-In the repo's source the vehicle types write only a point's unknown9c and
+In the repo's source the vehicle types write only a point's query_bounds_volume and
 unknowna0, so `+0x24` still holds the up.k that `vehicle_prepare_physics_state` copied
 (inferred for retail).
 
@@ -113,7 +113,7 @@ array at physics definition `+0x48` (contacts).
 | C `+0x40`, `+0x4c` | written here: r and v |
 | C `+0x58`, `+0x64` | the force, added to here, and r × force |
 | C `+0x70` contact_type, `+0x74` contact_velocity | the result's moving-surface flag and velocity, from `vehicle_apply_contact_result` |
-| C `+0x80` unknown80 | set for every contact with compression above 0.0001; `vehicle_update_engine_feedback` returns at the first contact that has it set, and clears the vehicle's unknown387 only when none has (`src/vehicles.cpp:2018`–2025) |
+| C `+0x80` unknown80 | set for every contact with compression above 0.0001; `vehicle_update_engine_feedback` returns at the first contact that has it set, and clears the vehicle's upshift_ticks only when none has (`src/vehicles.cpp:2018`–2025) |
 | C `+0x81` | set in the kinetic branch |
 | C `+0x82` | cdef flags bit 4 and the vehicle's flags348 bit 5 (`0x205f99`–`0x205fc3`); when the vehicle definition's `+0x1ec` has bit 17, `vehicle_update_controls` sets or clears that bit from control_flags bit 11 (`src/vehicles.cpp:605`–611) |
 | C `+0x83` unknown83 | set when braking (`src/vehicles.cpp:2183`) |
@@ -165,7 +165,7 @@ components (0xa0 bytes, `s_havok_component`, `include/havok_components.h:381`);
 whose first real is gravity, as `src/projectiles.cpp:206` uses it; `g_impacts`,
 the impacts (0xa0 bytes, `s_impact`, `src/impacts.cpp:26`); and `g_impact_arrays`, the
 impact lists (0x40 bytes, `s_impact_array`, line 112). Of the game time it
-reads field_2_3 (`+2`), the ticks per second of `game_seconds_to_ticks_round`
+reads ticks_per_second (`+2`), the ticks per second of `game_seconds_to_ticks_round`
 (`src/impacts.cpp:149`); rate (`+4`), which `src/vehicles.cpp:341` calls dt;
 and game_time (`+8`). Through `.data` pointers it reads (0, 0, 0) (`g_real_math_zero_vector3d`),
 (0, 0, 1) (`g_real_math_up3d`) and (0, 0, −1) (`g_real_math_down3d`).
@@ -215,8 +215,8 @@ For point i, P is points[i] and pdef its definition. The index i is at
    bank × pdef `+0x10` (`S+0x38`). The ray at `S+0xe8` starts at P `+0x34` and
    runs A + B (`S+0x30`) along (0, 0, −1).
 4. It is cast only when P `+0x81` is set, object `+0xb4` is not NONE, and the
-   component has flag5 and a non-zero unknown9c: `havok_bounded_ray_find_nearest` with the ray
-   in `eax`, NONE in `edx` and unknown9c in `esi` (`0x2063fe`).
+   component has is_in_world and a non-zero query_bounds_volume: `havok_bounded_ray_find_nearest` with the ray
+   in `eax`, NONE in `edx` and query_bounds_volume in `esi` (`0x2063fe`).
    `vehicle_update_suspension` makes the same component tests before the same call
    (`src/vehicles.cpp:3440`–3445), and it too casts only when the marker's node
    index is 0 (`src/vehicles.cpp:3426`–3429), which is what P `+0x81` records;
@@ -295,7 +295,7 @@ When the result's index (`+0x24`) is not NONE and F > 0 (`0x206a31`,
    `src/havok_components.cpp:730`), and M' = PIN(M, state `+0x6c` × 0.0625, state
    `+0x6c` × 16).
 4. x = ((n.k + 1) × 0.5 / M' × F)², squared by `mulss xmm0, xmm0` at
-   `0x206b5b`, and x is capped at max(8, field_2_3 × (v · n))
+   `0x206b5b`, and x is capped at max(8, ticks_per_second × (v · n))
    (`0x206b48`–`0x206b74`).
 5. `havok_component_rigid_body_linear_velocity_change` gets other_index in
    `ecx`, the component in `esi` and, in `edx`, dv = n × (−rate × x) at
@@ -350,13 +350,13 @@ When the result's index (`+0x24`) is not NONE and F > 0 (`0x206a31`,
    (`src/havok_component_impact_list.cpp:22`) writes for a NULL shape
    (`0x20729d`–`0x207355`): unknown00 0, component_a object `+0xb4`, unknown08
    0, material_a cdef `+0x40`, component_b NONE, unknown14 NONE, material_b C
-   `+0xb0`, the position, normal n, type i, unknown38 0 and shape (NONE, NONE).
+   `+0xb0`, the position, normal n, type i, is_shared_sound 0 and shape (NONE, NONE).
 5. With flag = C `+0x82` or C `+0x83`, it calls
    `vehicle_update_contact_impact(state, &data, &direction, scale, flag)` (`0x20738c`) and
    ignores the result. In the source that function finds or makes the impact
-   and, as unknown38 is 0, sets its contact with `impact_set_contact`
+   and, as is_shared_sound is 0, sets its contact with `impact_set_contact`
    (`src/havok_component_impact_list.cpp:111`–137).
-6. It sets unknown38 to 1 (`0x207399`) and calls `vehicle_update_contact_impact` again
+6. It sets is_shared_sound to 1 (`0x207399`) and calls `vehicle_update_contact_impact` again
    (`0x2073c5`). A result that is not NONE joins the list at `S+0x15c`, unless
    it is there already (`0x2073e0`–`0x2073ec`) or the list holds 32
    (`0x2073ee`).
@@ -385,15 +385,15 @@ When the result's index (`+0x24`) is not NONE and F > 0 (`0x206a31`,
 
 ### The impact list (`0x207658`–`0x207896`)
 
-The component's unknown20 (`+0x20`) indexes its impact list in `g_impact_arrays`, as
+The component's impact_list_index (`+0x20`) indexes its impact list in `g_impact_arrays`, as
 in `havok_component_impact_add` (`src/havok_component_impact_list.cpp:59`); NONE counts as
 an empty list. For each listed impact j (`S+0x38`), with the impact in `edi`
 and its index at `S+0x40`:
 
-1. An impact whose unknowne (`+0xe`) is 0 is passed over (`0x2076da`).
+1. An impact whose is_shared_sound (`+0xe`) is 0 is passed over (`0x2076da`).
 2. Otherwise it is found when an entry of the collected list equals its index
-   (`0x2077f0`) and the same impact list holds an impact with unknownd (`+0xd`)
-   not −1, unknowne 0, and the same material_a (`+0x2c`) and material_b
+   (`0x2077f0`) and the same impact list holds an impact with ground_contact_index (`+0xd`)
+   not −1, is_shared_sound 0, and the same material_a (`+0x2c`) and material_b
    (`+0x2e`) (`0x207810`–`0x207860`). After a match the scan of the component's
    impact list stops and sets the found flag (`S+0x13`); the outer scan over
    the collected list still runs to its end before the flag is tested.
@@ -405,15 +405,15 @@ and its index at `S+0x40`:
    (`src/impacts.cpp:1116`–1129): when reference_count is 1 and
    `PIN(unknown10, 1, 1) == unknown10`, it calls
    `impact_rigid_body_indices_get` (`0x207738`), runs `impact_set_peak` inline
-   (`0x20773d`–`0x2077ad`, with game_time and field_2_3 × 0.2 rounded by
+   (`0x20773d`–`0x2077ad`, with game_time and ticks_per_second × 0.2 rounded by
    `fistp`) and calls `impact_update_sounds_and_effects` (`0x2077bf`); then reference_count
    falls by 1. Retail's `impact_release` (`0x2277b0`) lowers it once; this loop
    takes it to 0.
 
-`impact_new` stores the impact data's type in unknownd and its unknown38 in
-unknowne (`src/impacts.cpp:1222`–1223). So an impact from the second
-`vehicle_update_contact_impact` call (unknowne 1) lives on only while this update returned it
-and the list holds an impact made for a contact (unknownd not −1, unknowne 0)
+`impact_new` stores the impact data's type in ground_contact_index and its is_shared_sound in
+is_shared_sound (`src/impacts.cpp:1222`–1223). So an impact from the second
+`vehicle_update_contact_impact` call (is_shared_sound 1) lives on only while this update returned it
+and the list holds an impact made for a contact (ground_contact_index not −1, is_shared_sound 0)
 with the same materials (inferred).
 
 ### The result (`0x20789b`–`0x2078eb`)
@@ -467,7 +467,7 @@ except `0x17c900` (`near`) and `0x1d1010` and `0x22a4b0` (`matched`).
 
 Two fields have different names in different files. The result's `+0x2c` is
 type in `s_vehicle_contact_result` and flag2c in `s_query_batch_result`. Impact
-`+0xd` is unknownd in `s_impact` and type in `s_component_impact_view`
+`+0xd` is ground_contact_index in `s_impact` and type in `s_component_impact_view`
 (`src/havok_component_impact_list.cpp:93`); here it holds the contact's index.
 
 ## Evidence

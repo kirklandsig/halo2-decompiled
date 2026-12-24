@@ -17,14 +17,14 @@ struct s_spawn_influence_type
 	union
 	{
 		vector3f vector;
-		struct { real value0, value4, value8; };
+		struct { real inner_radius, outer_radius, weight; };
 	};
 };
 
 struct s_spawn_influence_globals
 {
-	real value0;
-	real value4;
+	real upper_height;
+	real lower_height;
 	s_spawn_influence_type types[12];
 	byte const *table;
 };
@@ -50,8 +50,8 @@ struct s_spawn_influence_override
 
 struct s_spawn_influence_settings
 {
-	real value0;
-	real value4;
+	real lower_height;
+	real upper_height;
 	byte unknown08[0x48 - 8];
 	long count;
 	s_spawn_influence_override *types;
@@ -74,33 +74,33 @@ void spawn_influences_initialize()
 	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 	s_spawn_influence_globals *globals = (s_spawn_influence_globals *)(g_spawn_influence_definitions + 2);
 	globals->table = g_spawn_influence_types_table;
-	globals->value4 = *(real *)(definition + 0x154);
-	globals->value0 = *(real *)(definition + 0x150);
+	globals->lower_height = *(real *)(definition + 0x154);
+	globals->upper_height = *(real *)(definition + 0x150);
 	byte *source = definition + 0x184;
 	for (long offset = 0x18; offset < 0xa8; offset += 0x48)
 	{
 		s_spawn_influence_type *records = (s_spawn_influence_type *)((byte *)g_spawn_influence_definitions + offset - 8);
 		for (long j = 0; j < 6; j++)
 		{
-			records[j].value0 = *(real const *)(source + j * 0x1c - 4);
-			records[j].value4 = *(real const *)(source + j * 0x1c);
-			records[j].value8 = *(real const *)(source + j * 0x1c + 4);
+			records[j].inner_radius = *(real const *)(source + j * 0x1c - 4);
+			records[j].outer_radius = *(real const *)(source + j * 0x1c);
+			records[j].weight = *(real const *)(source + j * 0x1c + 4);
 		}
 		source += 0xa8;
 	}
 	if (scenario->count > 0)
 	{
 		s_spawn_influence_settings *settings = scenario->settings;
-		if (settings->value0 != 0.f)
-			globals->value4 = settings->value0;
-		if (settings->value4 != 0.f)
-			globals->value0 = settings->value4;
+		if (settings->lower_height != 0.f)
+			globals->lower_height = settings->lower_height;
+		if (settings->upper_height != 0.f)
+			globals->upper_height = settings->upper_height;
 		for (long j = 0; j < settings->count; j++)
 		{
 			s_spawn_influence_override *entry = &settings->types[j];
-			globals->types[entry->type].value0 = entry->values.value0;
-			globals->types[entry->type].value4 = entry->values.value4;
-			globals->types[entry->type].value8 = entry->values.value8;
+			globals->types[entry->type].inner_radius = entry->values.inner_radius;
+			globals->types[entry->type].outer_radius = entry->values.outer_radius;
+			globals->types[entry->type].weight = entry->values.weight;
 		}
 	}
 }
@@ -109,11 +109,11 @@ void spawn_influences_initialize()
 struct s_spawn_influence
 {
 	point3f point;
-	real value0c;
-	real value10;
-	real value14;
-	real value18;
-	real value1c;
+	real inner_radius;
+	real outer_radius;
+	real upper_height;
+	real lower_height;
+	real weight;
 };
 
 /* the influences gathered for one spawn (at most 0x80) */
@@ -131,11 +131,11 @@ __forceinline void spawn_influence_add(s_spawn_influence_list *list, point3f con
 		s_spawn_influence *influence = &list->influences[list->count++];
 
 		influence->point = *point;
-		influence->value0c = value0c;
-		influence->value10 = value10;
-		influence->value14 = value14;
-		influence->value18 = value18;
-		influence->value1c = value1c;
+		influence->inner_radius = value0c;
+		influence->outer_radius = value10;
+		influence->upper_height = value14;
+		influence->lower_height = value18;
+		influence->weight = value1c;
 	}
 }
 
@@ -146,8 +146,8 @@ void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influe
 	s_spawn_influence_globals *globals = (s_spawn_influence_globals *)(g_spawn_influence_definitions + 2);
 	s_spawn_influence_type *definition = &globals->types[type];
 
-	spawn_influence_add(list, point, definition->value0, definition->value4, globals->value0,
-		globals->value4, definition->value8);
+	spawn_influence_add(list, point, definition->inner_radius, definition->outer_radius, globals->upper_height,
+		globals->lower_height, definition->weight);
 }
 
 /* the influences' weight at the point: an influence counts fully within
@@ -163,7 +163,7 @@ real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *po
 		long remaining = list->count;
 		if (remaining > 0)
 		{
-			real const *values = &list->influences[0].value10;
+			real const *values = &list->influences[0].outer_radius;
 			do
 			{
 				real weight = 0.0f;
@@ -199,8 +199,8 @@ real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *po
 struct s_spawn_settings_view
 {
 	byte unknown00[0x1c];
-	real distance1c;
-	real distance20;
+	real lower_height;
+	real upper_height;
 };
 
 /* the scenario's spawn data: its first block gives the distances */
@@ -231,7 +231,7 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *settings, real *distanc
 {
 	s_spawn_scenario_view *scenario = (s_spawn_scenario_view *)g_scenario;
 
-	if (settings->distance1c == 0.0f)
+	if (settings->lower_height == 0.0f)
 	{
 		long globals_index = ((s_spawn_tag_header_view *)g_globals_tag)->globals_index;
 		s_spawn_globals_tag_view *tag = (s_spawn_globals_tag_view *)g_tag_instances[globals_index & 0xffff].flags;
@@ -252,9 +252,9 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *settings, real *distanc
 	}
 	else
 	{
-		*distance1c = (real)fabs(settings->distance1c);
+		*distance1c = (real)fabs(settings->lower_height);
 	}
-	if (settings->distance20 == 0.0f)
+	if (settings->upper_height == 0.0f)
 	{
 		long globals_index = ((s_spawn_tag_header_view *)g_globals_tag)->globals_index;
 		s_spawn_globals_tag_view *tag = (s_spawn_globals_tag_view *)g_tag_instances[globals_index & 0xffff].flags;
@@ -275,7 +275,7 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *settings, real *distanc
 	}
 	else
 	{
-		*distance20 = (real)fabs(settings->distance20);
+		*distance20 = (real)fabs(settings->upper_height);
 	}
 }
 
@@ -392,7 +392,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 			s_spawn_zone *zone = &block->zones[i];
 			bool teams = game_engine_get() != NULL;
 			if (teams)
-				teams = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
+				teams = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
 			if (teams && player->team != NONE)
 			{
 				bool accepted = false;
@@ -468,7 +468,7 @@ struct s_spawn_player_state_view
 	bool valid;
 	byte unknown01[3];
 	point3f position;
-	short value10;
+	short respawn_duration_ticks;
 	byte unknown12[0x18 - 0x12];
 };
 
@@ -479,7 +479,7 @@ struct s_spawn_engine_globals_view
 };
 
 /* the engine's test of two teams (false without an engine) */
-static inline bool spawn_teams_test_23b8e0(short team, short other_team)
+static inline bool spawn_is_opposing_team(short team, short other_team)
 {
 	bool result = false;
 	c_engine_peer *engine = game_engine_get();
@@ -526,11 +526,11 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 		}
 		else
 		{
-			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_teams_test_23b8e0(player->team, other->team))
+			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_is_opposing_team(player->team, other->team))
 			{
 				s_spawn_player_state_view *state = &((s_spawn_engine_globals_view *)g_multiplayer_match_state)->players[index & 0xffff];
 
-				if (state->valid && state->value10)
+				if (state->valid && state->respawn_duration_ticks)
 				{
 					spawn_influence_add_by_type(10, &state->position, list);
 				}
@@ -571,7 +571,7 @@ struct s_spawn_motion_settings
 };
 
 /* the point a scaled vector away from a point */
-static inline void point_along_vector_23b500(point3f const *point, vector3f const *vector, real t, point3f *result)
+static inline void spawn_influence_predict_position(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
 	result->y = vector->j * t + point->y;
@@ -632,10 +632,10 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 				real radius = (real)sqrt(speed_squared);
 				radius = radius < 0.f ? 0.f : radius > settings->maximum_radius ? settings->maximum_radius : radius;
 				point3f predicted;
-				point_along_vector_23b500(&object->position, &object->velocity, settings->vehicle_time, &predicted);
+				spawn_influence_predict_position(&object->position, &object->velocity, settings->vehicle_time, &predicted);
 				spawn_influence_add(list, &predicted, radius, radius * 1.2f,
-					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->value0,
-					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->value4, settings->vehicle_weight);
+					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->upper_height,
+					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->lower_height, settings->vehicle_weight);
 			}
 		}
 		else if (type_mask & 0x20)
@@ -644,10 +644,10 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 			if (*(real *)(definition + 0xcc) > 0.f && *(real *)(definition + 0xd0) > 0.f)
 			{
 				point3f predicted;
-				point_along_vector_23b500(&object->position, &object->velocity, settings->projectile_time, &predicted);
+				spawn_influence_predict_position(&object->position, &object->velocity, settings->projectile_time, &predicted);
 				spawn_influence_add(list, &predicted, settings->projectile_inner, settings->projectile_outer,
-					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->value0,
-					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->value4, settings->projectile_weight);
+					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->upper_height,
+					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->lower_height, settings->projectile_weight);
 			}
 		}
 	}

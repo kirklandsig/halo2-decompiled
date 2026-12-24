@@ -22,7 +22,7 @@ struct s_scripted_object
 	byte unknown088[0xaa - 0x88];
 	byte type;
 	byte unknown0ab[0x12c - 0xab];
-	dword flags_12c;
+	dword item_flags;
 };
 
 struct s_scripted_object_header
@@ -57,7 +57,7 @@ void object_attach_at_markers(long object_index, long marker_name, long other_ob
 	{
 		s_scripted_object *other = scripted_object_get(other_object_index);
 
-		if (other->parent_index == NONE && (!((1 << other->type) & 0x1c) || !(other->flags_12c & 1)))
+		if (other->parent_index == NONE && (!((1 << other->type) & 0x1c) || !(other->item_flags & 1)))
 			object_attach_by_markers(object_index, marker_name, other_object_index, other_marker_name);
 	}
 }

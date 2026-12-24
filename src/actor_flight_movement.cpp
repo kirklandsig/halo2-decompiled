@@ -16,18 +16,18 @@ real g_actor_flight_max_pitch_sine = 0.5f;
 struct s_actor_flight_settings
 {
 	byte field_0[0x14];
-	real field_14;
+	real clearance_radius;
 	byte field_18[4];
-	real field_1c;
-	real field_20;
+	real approach_radius;
+	real turn_radius;
 	byte field_24[0x20];
-	real field_44;
+	real minimum_forward_distance;
 	byte field_48[8];
-	real field_50;
+	real base_speed_scale;
 	byte field_54[0x10];
-	real field_64;
-	real field_68;
-	real field_6c;
+	real previous_throttle_weight;
+	real reference_speed;
+	real throttle_correction_gain;
 };
 long actor_choose_animation_mode(long arg_0);
 bool actor_has_reached_waypoint(long arg_0, long arg_1, point3f const *arg_2, real arg_3,
@@ -57,7 +57,7 @@ PRIVATE __forceinline real actor_flight_clamp(real arg_0, real arg_1, real arg_2
 PRIVATE __forceinline real actor_flight_correct_throttle(real arg_0, real arg_1, s_actor_flight_settings const *arg_2)
 {
 	long local_0 = arg_1 < 0.0f ? -1 : 1;
-	return (real)(sqrt(fabs((double)arg_1)) * local_0 * arg_2->field_6c + arg_0);
+	return (real)(sqrt(fabs((double)arg_1)) * local_0 * arg_2->throttle_correction_gain + arg_0);
 }
 
 /* Accumulate the alignment of the two unit vectors in k, j, i order. */
@@ -79,16 +79,16 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 	long tag_index = object->tag_index;
 	s_actor_flight_settings const *definition = (s_actor_flight_settings const *)actor_get_character_vehicle_entry(arg_0, tag_index);
 	bool local_3 = false;
-	actor->unknown6d1 = false;
+	actor->can_look_freely = false;
 	if (!arg_8)
 	{
 		*(real *)((byte *)actor + 0x658) = *(real *)((byte *)actor + 0x65c);
 		*(real *)((byte *)actor + 0x660) = *(real *)((byte *)actor + 0x664);
 		*(vector3f *)((byte *)actor + 0x678) = *(vector3f *)((byte *)actor + 0x66c);
 	}
-	if (actor->unknown26c == NONE)
-		actor->unknown7fc = actor_choose_animation_mode(arg_0);
-	vector3f const *forward = &actor->unknown290;
+	if (actor->vehicle_index == NONE)
+		actor->animation_mode = actor_choose_animation_mode(arg_0);
+	vector3f const *forward = &actor->forward;
 	vector3f local_5 = *forward;
 	vector3f local_6 = *g_real_math_zero_vector3d;
 	vector3f local_7 = *g_real_math_zero_vector3d;
@@ -98,7 +98,7 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 	real distance = normalize3d(&direction);
 	if (!definition)
 		*(bool *)((byte *)actor + 0x654) = false;
-	else if (!actor->unknown5d0 || *arg_7)
+	else if (!actor->is_moving || *arg_7)
 	{
 		*(bool *)((byte *)actor + 0x655) = true;
 		*(bool *)((byte *)actor + 0x654) = false;
@@ -125,20 +125,20 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 			vector2f planar_forward = *(vector2f const *)forward;
 			normalize2d((point2f *)&planar_forward);
 			real perpendicular = 0.0f - planar_forward.j;
-			real half_range = definition->field_1c;
+			real half_range = definition->approach_radius;
 			half_range *= 0.5;
-			real local_19 = 0.0f >= definition->field_14 ? object->unknown03c : definition->field_14;
+			real local_19 = 0.0f >= definition->clearance_radius ? object->bounds_radius : definition->clearance_radius;
 			real local_20 = 1.0f;
 			bool can_turn;
 			if (*(bool *)((byte *)actor + 0x654))
 			{
 				can_turn = !(planar_forward.i * planar_direction.i + planar_forward.j * planar_direction.j < 0.99) &&
-					(actor->unknown4ae || !(half_range > planar_distance));
+					(actor->can_pass_through || !(half_range > planar_distance));
 			}
 			else
 			{
 				bool on_left = arg_2->i * perpendicular + arg_2->j * planar_forward.i > 0.0f;
-				real radius = definition->field_20;
+				real radius = definition->turn_radius;
 				point2f center;
 				if (on_left)
 				{
@@ -154,9 +154,9 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 				vector2f to_target;
 				vector2d_from_points2d(&center, (point2f const *)&target, (point2f *)&to_target);
 				if (radius > sqrt(to_target.j * to_target.j + to_target.i * to_target.i))
-					can_turn = actor->unknown656 == 2 && actor->unknown4ae;
+					can_turn = actor->flight_steering_mode == 2 && actor->can_pass_through;
 				else
-					can_turn = actor->unknown4ae || !(half_range > planar_distance);
+					can_turn = actor->can_pass_through || !(half_range > planar_distance);
 				if (can_turn)
 				{
 					can_turn = dot_product2d((vector2f const *)arg_2, &planar_forward) > 0.0f;
@@ -174,7 +174,7 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 			local_5 = *arg_2;
 			short local_22;
 			real local_23;
-			if (!(definition->field_44 > planar_distance) && can_turn && !actor->unknown4d5 && !*(bool *)((byte *)actor + 0x5d1))
+			if (!(definition->minimum_forward_distance > planar_distance) && can_turn && !actor->has_facing_override && !*(bool *)((byte *)actor + 0x5d1))
 			{
 				bool local_24 = actor_flight_avoid_obstacles(arg_0, arg_1, &local_5, &local_7, &local_20, &local_23, true);
 				*(bool *)((byte *)actor + 0x655) = false;
@@ -186,9 +186,9 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 				else
 				{
 					local_22 = 2;
-					if (!actor->unknown4ae && definition->field_1c > planar_distance)
+					if (!actor->can_pass_through && definition->approach_radius > planar_distance)
 					{
-						real local_25 = 1.0f - MIN(1.0f, (definition->field_1c - planar_distance) / (definition->field_1c - half_range));
+						real local_25 = 1.0f - MIN(1.0f, (definition->approach_radius - planar_distance) / (definition->approach_radius - half_range));
 						local_5.k *= local_25;
 					}
 					if (vector3f_normalize_get_length(&local_5) > 0.0f && fabs((double)local_5.k) > g_actor_flight_max_pitch_sine)
@@ -220,7 +220,7 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 				else
 				{
 					real local_25 = MAX(planar_distance * planar_distance, 0.001f);
-					real local_26 = definition->field_1c * 0.5f;
+					real local_26 = definition->approach_radius * 0.5f;
 					local_26 = (local_26 * local_26) / local_25 * 0.5f;
 					real dot = dot_product2d_stepwise(&planar_forward, &planar_direction);
 					real local_27 = dot > 0.0f ? dot : 0.0f;
@@ -232,7 +232,7 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 				if (!(local_24 > local_23)) local_24 = local_23;
 			}
 			else if (local_22 == 1) local_24 = 1.0f;
-			vector3f const *up = (vector3f const *)object->unknown07c;
+			vector3f const *up = (vector3f const *)object->up;
 			vector3f local_25 = local_5;
 			if (local_22 == 3)
 				actor_flight_choose_facing(arg_0, arg_1, forward, &local_5, &local_5);
@@ -246,7 +246,7 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 			}
 			else
 			{
-				real local_27 = definition->field_50;
+				real local_27 = definition->base_speed_scale;
 				vector2f local_26 = *(vector2f const *)&local_25;
 				normalize2d((point2f *)&local_26);
 				local_27 *= actor_get_path_speed_scale(arg_0, arg_1, (point2f const *)&position, &planar_direction, &local_26,
@@ -257,25 +257,25 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 					*(bool *)((byte *)actor + 0x654) = false;
 					local_6.i = 1.0f;
 					local_6.j = 0.0f;
-					if (definition->field_1c > planar_distance)
+					if (definition->approach_radius > planar_distance)
 					{
-						local_6.k *= MIN(1.0f, (definition->field_1c - planar_distance) / (definition->field_1c - half_range));
+						local_6.k *= MIN(1.0f, (definition->approach_radius - planar_distance) / (definition->approach_radius - half_range));
 					}
 					else local_6.k = 0.0f;
 					*arg_6 = false;
 				}
 				if (local_27 > local_20) local_27 = local_20;
 				vector3f_scale(&local_6, local_27, &local_6);
-				if (definition->field_68 > 0.0f)
+				if (definition->reference_speed > 0.0f)
 				{
 					/* The side axis is up crossed with the actor heading. */
 					real side_i = up->k * forward->j;
 					side_i = up->j * forward->k - side_i;
 					real side_j = up->i;
 					side_j *= forward->k;
-					side_j = up->k * actor->unknown290.i - side_j;
+					side_j = up->k * actor->forward.i - side_j;
 					real side_k = up->j;
-					side_k *= actor->unknown290.i;
+					side_k *= actor->forward.i;
 					side_k = up->i * forward->j - side_k;
 					vector3f side;
 					vector3f_assign(&side, side_i, side_j, side_k);
@@ -285,7 +285,7 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 						dot3f(&object->velocity, &side),
 						dot3f(&object->velocity, up)
 					};
-					real inverse_time = 1.0f / definition->field_68;
+					real inverse_time = 1.0f / definition->reference_speed;
 					real forward_delta = local_6.i - inverse_time * frame_velocity.i;
 					real side_delta = local_6.j - inverse_time * frame_velocity.j;
 					real up_delta = local_6.k - inverse_time * frame_velocity.k;
@@ -298,24 +298,24 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 				local_6.k += local_7.k;
 				actor_transform_movement_input(arg_1, &local_5, &local_6);
 				vector3f previous;
-				vector3f_scale(&local_6, 1.0f - definition->field_64, &local_6);
-				vector3f_scale((vector3f const *)((byte *)actor + 0x678), definition->field_64, &previous);
+				vector3f_scale(&local_6, 1.0f - definition->previous_throttle_weight, &local_6);
+				vector3f_scale((vector3f const *)((byte *)actor + 0x678), definition->previous_throttle_weight, &previous);
 				vector3f_add(&previous, &local_6, &local_6);
 				local_6.i = actor_flight_clamp(local_6.i, -1.0f, 1.0f);
 				local_6.j = actor_flight_clamp(local_6.j, -1.0f, 1.0f);
 				local_6.k = actor_flight_clamp(local_6.k, -1.0f, 1.0f);
 			}
-			if (actor->unknown482 && actor->unknown5d0 && !unit_animation_blocks_new_action(arg_1) && distance > 0.0f && (local_22 == 2 || local_22 == 3))
+			if (actor->can_flight_boost && actor->is_moving && !unit_animation_blocks_new_action(arg_1) && distance > 0.0f && (local_22 == 2 || local_22 == 3))
 			{
 				vector3f velocity;
-				object_root_read_velocities(actor->unknown018, &velocity, NULL);
+				object_root_read_velocities(actor->unit_index, &velocity, NULL);
 				if (vector3f_normalize_get_length(&velocity) > 0.0f && vectors_closely_aligned(&velocity, &direction))
 					actor_set_boost(arg_0, true);
 			}
-			actor->unknown656 = local_22;
+			actor->flight_steering_mode = local_22;
 		}
 	}
-	if (*arg_7 && !local_3 && actor->unknown4ac == 6)
+	if (*arg_7 && !local_3 && actor->goal_type == 6)
 		*(bool *)((byte *)actor + 0x4bc) = true;
 	*(vector3f *)((byte *)actor + 0x66c) = local_6;
 	*arg_4 = 0;

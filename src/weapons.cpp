@@ -31,11 +31,11 @@ struct s_weapon_magazine_definition
 	byte unknown0e[0x14 - 0xe];
 	short rounds_reloaded;
 	byte unknown16[0x18 - 0x16];
-	real value_18;
+	real chambering_time;
 	byte unknown1c[0x38 - 0x1c];
 	long reloading_effect;
 	byte unknown3c[0x48 - 0x3c];
-	long effect_48;
+	long chambering_effect_index;
 	byte unknown4c[0x54 - 0x4c];
 	long conversion_count;
 	struct s_ammo_conversion_entry *conversions;
@@ -48,11 +48,11 @@ struct s_weapon_trigger_definition
 	byte unknown08[2];
 	short primary_barrel;
 	byte unknown0c[4];
-	real value_10;
-	real value_14;
+	real hold_detection_time;
+	real hold_pull_threshold;
 	byte unknown18[4];
-	real value_1c;
-	real value_20;
+	real charge_build_time;
+	real charged_hold_time;
 	byte unknown24[0x2c - 0x24];
 	real charging_time;
 	byte unknown30[0x34 - 0x30];
@@ -63,21 +63,21 @@ struct s_weapon_trigger_definition
 struct s_weapon_barrel_definition
 {
 	dword flag0 : 1;
-	dword flag1 : 1;
-	dword flag2 : 1;
+	dword randomizes_firing_effects : 1;
+	dword allows_partial_shots : 1;
 	dword flag3 : 1;
-	dword flag4 : 1;
+	dword pulses_on_chambering : 1;
 	dword flag5 : 1;
-	dword flag6 : 1;
+	dword uses_marker_aim : 1;
 	dword flag7 : 1;
 	dword flag8 : 1;
-	dword flag9 : 1;
-	dword flag10 : 1;
-	dword flag11 : 1;
+	dword waits_for_burst_end : 1;
+	dword waits_for_recovery_end : 1;
+	dword keeps_fire_request : 1;
 	dword : 20;
 	byte unknown04[0x20 - 4];
-	real value_20;
-	real value_24;
+	real recovery_time;
+	real late_recovery_fraction;
 	short magazine_index;
 	short rounds_minimum;
 	short rounds_per_shot;
@@ -88,7 +88,7 @@ struct s_weapon_barrel_definition
 	byte unknown94[0x9c - 0x94];
 	real value_9c;
 	byte unknowna0[0xa8 - 0xa0];
-	real value_a8;
+	real heat_per_shot;
 	byte unknownac[0xe4 - 0xac];
 	long firing_effect_count;
 	struct s_weapon_firing_effect *firing_effects;
@@ -117,32 +117,32 @@ struct s_weapon_definition
 	dword flag0 : 1;
 	dword flag1 : 1;
 	dword flag2 : 1;
-	dword flag3 : 1;
+	dword cannot_be_stowed : 1;
 	dword flag4 : 1;
 	dword flag5 : 1;
 	dword prevents_grenade_throwing : 1;
 	dword flag7 : 1;
 	dword flag8 : 1;
 	dword flag9 : 1;
-	dword flag10 : 1;
-	dword flag11 : 1;
+	dword detonates_when_loose : 1;
+	dword stops_at_full_heat : 1;
 	dword flag12 : 1;
 	dword flag13 : 1;
 	dword flag14 : 1;
 	dword flag15 : 1;
 	dword flag16 : 1;
 	dword flag17 : 1;
-	dword flag18 : 1;
-	dword flag19 : 1;
-	dword flag20 : 1;
-	dword flag21 : 1;
-	dword flag22 : 1;
-	dword flag23 : 1;
-	dword flag24 : 1;
-	dword flag25 : 1;
-	dword flag26 : 1;
-	dword flag27 : 1;
-	dword flag28 : 1;
+	dword prevents_sprinting : 1;
+	dword blocks_fire_while_boosting : 1;
+	dword prevents_driver_seat : 1;
+	dword prevents_gunner_seat : 1;
+	dword can_dual_wield : 1;
+	dword is_offhand_only : 1;
+	dword is_melee_weapon : 1;
+	dword blocks_on_parent_death : 1;
+	dword heats_on_hit : 1;
+	dword uses_dual_wield_spread : 1;
+	dword has_alternate_melee_input : 1;
 	dword flag29 : 1;
 	dword flag30 : 1;
 	dword flag31 : 1;
@@ -155,7 +155,7 @@ struct s_weapon_definition
 	long animation_weapon_type;
 	short value_290;
 	short reload_style;
-	short value_294;
+	short tracking_mode;
 	byte unknown296[0x2a8 - 0x296];
 	long player_animation_count;
 	s_weapon_player_animation *player_animations;
@@ -178,18 +178,18 @@ struct s_weapon_barrel
 	char timer;
 	char state;
 	short ticks;
-	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
-	word flag3 : 1;
+	word is_fire_requested : 1;
+	word has_pending_shot : 1;
+	word is_disabled : 1;
+	word uses_firing_permutation : 1;
 	word flag4 : 1;
-	word flag5 : 1;
-	word flag6 : 1;
-	word flag7 : 1;
+	word is_damaged : 1;
+	word has_dry_fired : 1;
+	word has_unreported_dry_fire : 1;
 	word : 8;
-	word value06;
+	word burst_shot_count;
 	byte unknown08[0x14 - 8];
-	real value14;
+	real shot_pulse;
 	byte unknown18[0x28 - 0x18];
 	real accumulator;
 	byte unknown2c[0x34 - 0x2c];
@@ -200,14 +200,14 @@ struct s_weapon_trigger
 	char state;
 	byte unknown01;
 	short timer;
-	dword flag0 : 1;
+	dword is_rearmed : 1;
 	dword flag1 : 1;
 	dword flag2 : 1;
-	dword flag3 : 1;
-	dword flag4 : 1;
-	dword flag5 : 1;
-	dword flag6 : 1;
-	dword flag7 : 1;
+	dword has_detected_press : 1;
+	dword has_detected_hold : 1;
+	dword is_requesting_fire : 1;
+	dword is_replicated_charge : 1;
+	dword is_forced_down : 1;
 	dword : 24;
 	long effect_index;
 };
@@ -220,8 +220,8 @@ struct s_weapon_magazine
 	short rounds_unloaded;
 	short rounds_loaded;
 	short rounds_fraction;
-	short ticks_0c;
-	short ticks_0e;
+	short remaining_load_ticks;
+	short initial_load_ticks;
 };
 
 struct s_weapon
@@ -265,29 +265,29 @@ struct s_weapon
 			word : 8;
 		};
 	};
-	short value_16e;
-	byte value_170;
-	byte value_171;
-	byte value_172;
-	char value_173;
-	char value_174;
+	short input_commands;
+	byte trigger_pull;
+	byte previous_trigger_pull;
+	byte pull_baseline;
+	char pull_direction;
+	char trigger_hold_ticks;
 	byte unknown175[2];
-	char entry_177;
+	char target_marker_index;
 	long state;
 	short state_ticks;
 	byte unknown17e[0x184 - 0x17e];
 	real heat;
 	byte unknown188[0x194 - 0x188];
-	long object_index_194;
+	long target_object_index;
 	byte unknown198[0x1a4 - 0x198];
 	s_weapon_barrel barrels[2];
 	s_weapon_trigger triggers[2];
 	s_weapon_magazine magazines[2];
 	byte unknown244[0x24c - 0x244];
-	long time_24c;
-	long value250;
-	c_animation_in_graph animation_254;
-	real value258;
+	long last_target_time;
+	long animation_graph_index;
+	c_animation_in_graph current_animation;
+	real playback_time;
 };
 
 struct s_weapon_header
@@ -352,7 +352,7 @@ bool weapon_barrel_disable(long weapon_index, long barrel_index)
 	if (definition->barrel_count > barrel_index)
 	{
 		s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
-		barrel->flag2 = true;
+		barrel->is_disabled = true;
 		result = true;
 	}
 	return result;
@@ -369,7 +369,7 @@ bool weapon_barrel_set_damaged(long weapon_index, long barrel_index)
 	if (definition->barrel_count > barrel_index)
 	{
 		s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
-		barrel->flag5 = true;
+		barrel->is_damaged = true;
 		result = true;
 	}
 	return result;
@@ -475,7 +475,7 @@ bool weapon_is_tracking_target(long weapon_index)
 	for (long i = 0; i < definition->trigger_count; i++)
 	{
 		byte state = weapon->triggers[i].state;
-		if (state == 3 || state == 7 || state == 5 || state == 6 || state == 2 && definition->value_294)
+		if (state == 3 || state == 7 || state == 5 || state == 6 || state == 2 && definition->tracking_mode)
 			result = true;
 	}
 	return result;
@@ -504,7 +504,7 @@ bool weapon_cannot_be_put_away(long weapon_index)
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
-	bool result = TEST_FIELD_BIT(definition->flag3);
+	bool result = TEST_FIELD_BIT(definition->cannot_be_stowed);
 	return result;
 }
 
@@ -518,7 +518,7 @@ bool weapon_is_melee_weapon(long weapon_index)
 	{
 		s_weapon *weapon = WEAPON_GET(weapon_index);
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-		result = TEST_FIELD_BIT(definition->flag24);
+		result = TEST_FIELD_BIT(definition->is_melee_weapon);
 	}
 	return result;
 }
@@ -530,7 +530,7 @@ bool weapon_has_alternate_melee_input(long weapon_index)
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
-	bool result = TEST_FIELD_BIT(definition->flag28);
+	bool result = TEST_FIELD_BIT(definition->has_alternate_melee_input);
 	return result;
 }
 
@@ -544,7 +544,7 @@ bool weapon_prevents_sprinting(long weapon_index)
 	{
 		s_weapon *weapon = WEAPON_GET(weapon_index);
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-		result = TEST_FIELD_BIT(definition->flag18);
+		result = TEST_FIELD_BIT(definition->prevents_sprinting);
 	}
 	return result;
 }
@@ -560,7 +560,7 @@ bool weapon_prevents_driver_seat(long weapon_index)
 		s_weapon *weapon = WEAPON_GET(weapon_index);
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
-		result = TEST_FIELD_BIT(definition->flag20);
+		result = TEST_FIELD_BIT(definition->prevents_driver_seat);
 		if (g_current_game_options->state == 2 && !game_engine_bars_carrier_from_vehicles())
 			result = false;
 	}
@@ -578,7 +578,7 @@ bool weapon_prevents_gunner_seat(long weapon_index)
 		s_weapon *weapon = WEAPON_GET(weapon_index);
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
-		result = TEST_FIELD_BIT(definition->flag21);
+		result = TEST_FIELD_BIT(definition->prevents_gunner_seat);
 		if (g_current_game_options->state == 2 && !game_engine_bars_carrier_from_vehicles())
 			result = false;
 	}
@@ -609,7 +609,7 @@ bool weapon_can_dual_wield(long weapon_index)
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
-	if (TEST_FIELD_BIT(definition->flag22) || TEST_FIELD_BIT(definition->flag23))
+	if (TEST_FIELD_BIT(definition->can_dual_wield) || TEST_FIELD_BIT(definition->is_offhand_only))
 		return true;
 	return false;
 }
@@ -671,7 +671,7 @@ bool weapon_uses_heat(long weapon_index)
 			s_weapon_barrel_definition *barrels = definition->barrels;
 			do
 			{
-				if (barrels[i].value_a8 > 0.0f)
+				if (barrels[i].heat_per_shot > 0.0f)
 				{
 					result = true;
 					break;
@@ -692,7 +692,7 @@ bool weapon_is_starting_staged_reload(long weapon_index, short magazine_index)
 	return weapon->magazines[magazine_index].state == 2;
 }
 
-static inline s_weapon *weapon_get_102e10(long weapon_index)
+static inline s_weapon *weapon_get_unchecked(long weapon_index)
 {
 	long index = weapon_index & 0xffff;
 	s_weapon_header *headers = (s_weapon_header *)g_object_headers->data;
@@ -703,31 +703,31 @@ static inline s_weapon *weapon_get_102e10(long weapon_index)
 // @retail 0x102e10
 void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 {
-	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-	s_weapon_trigger_definition *local_172694 = &definition->triggers[trigger_index];
+	s_weapon_trigger_definition *trigger_settings = &definition->triggers[trigger_index];
 
-	if (local_172694->charging_time > 0.0f)
+	if (trigger_settings->charging_time > 0.0f)
 	{
-		long ticks = real_to_long((real)g_game_time_globals->field_2_3 * local_172694->charging_time);
-		weapon = weapon_get_102e10(weapon_index);
+		long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_settings->charging_time);
+		weapon = weapon_get_unchecked(weapon_index);
 		weapon->triggers[trigger_index].state = 4;
 		weapon->triggers[trigger_index].timer = (short)ticks;
 	}
 	else
 	{
-		short barrel_index = local_172694->primary_barrel;
+		short barrel_index = trigger_settings->primary_barrel;
 		if (barrel_index != NONE)
 		{
 			s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
-			barrel->flag0 = true;
+			barrel->is_fire_requested = true;
 		}
-		weapon = weapon_get_102e10(weapon_index);
+		weapon = weapon_get_unchecked(weapon_index);
 		weapon->triggers[trigger_index].state = 0;
 		weapon->triggers[trigger_index].timer = 0;
-		s_weapon_trigger *trigger = &weapon_get_102e10(weapon_index)->triggers[trigger_index];
-		trigger->flag3 = false;
-		trigger->flag4 = false;
+		s_weapon_trigger *trigger = &weapon_get_unchecked(weapon_index)->triggers[trigger_index];
+		trigger->has_detected_press = false;
+		trigger->has_detected_hold = false;
 	}
 }
 
@@ -739,7 +739,7 @@ void weapon_barrel_clear_dry_fire(long weapon_index, short barrel_index)
 	{
 		s_weapon_barrel *barrel = &WEAPON_GET(weapon_index)->barrels[barrel_index];
 		if (barrel->state != 1)
-			barrel->flag6 = false;
+			barrel->has_dry_fired = false;
 	}
 }
 
@@ -822,9 +822,9 @@ void weapon_trigger_set_forced_down(long weapon_index, long trigger_index, bool 
 			s_weapon_trigger *trigger = &weapon->triggers[trigger_index];
 
 			if (flag)
-				trigger->flag7 = true;
+				trigger->is_forced_down = true;
 			else
-				trigger->flag7 = false;
+				trigger->is_forced_down = false;
 			object_wake_with_parents(weapon_index);
 		}
 	}
@@ -840,12 +840,12 @@ void weapon_barrel_reset(long weapon_index, short barrel_index)
 	s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
 
 	barrel->timer = 0;
-	barrel->value06 = 0;
+	barrel->burst_shot_count = 0;
 	barrel->state = 0;
-	if (!TEST_FIELD_BIT(barrel_definition->flag11))
+	if (!TEST_FIELD_BIT(barrel_definition->keeps_fire_request))
 	{
 		barrel = &WEAPON_GET(weapon_index)->barrels[barrel_index];
-		barrel->flag0 = false;
+		barrel->is_fire_requested = false;
 	}
 }
 
@@ -860,15 +860,15 @@ void weapon_on_chambering_frame_event(long weapon_index)
 	case 3:
 	{
 		s_weapon_barrel_definition *barrel_definition = &WEAPON_DEFINITION(weapon)->barrels[0];
-		if (barrel_definition->value_9c > 0.0f && TEST_FIELD_BIT(barrel_definition->flag4))
-			weapon->barrels[0].value14 = 1.0f;
+		if (barrel_definition->value_9c > 0.0f && TEST_FIELD_BIT(barrel_definition->pulses_on_chambering))
+			weapon->barrels[0].shot_pulse = 1.0f;
 		break;
 	}
 	case 4:
 	{
 		s_weapon_barrel_definition *barrel_definition = &WEAPON_DEFINITION(weapon)->barrels[1];
-		if (barrel_definition->value_9c > 0.0f && TEST_FIELD_BIT(barrel_definition->flag4))
-			weapon->barrels[1].value14 = 1.0f;
+		if (barrel_definition->value_9c > 0.0f && TEST_FIELD_BIT(barrel_definition->pulses_on_chambering))
+			weapon->barrels[1].shot_pulse = 1.0f;
 		break;
 	}
 	}
@@ -904,18 +904,18 @@ long weapon_reload_first_person_state(short type, bool flag)
 void weapon_animation_clear(long weapon_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
-	c_animation_in_graph &animation = weapon->animation_254;
+	c_animation_in_graph &animation = weapon->current_animation;
 
 	animation.graph_index = NONE;
 	animation.index = NONE;
-	weapon->value258 = 0.0f;
-	weapon->value250 = NONE;
+	weapon->playback_time = 0.0f;
+	weapon->animation_graph_index = NONE;
 }
 /* the unit holding a weapon in its inventory, and whether that unit holds
    two weapons (0x101f20 and 0xcd660, inlined) */
 static inline long weapon_inventory_unit_get(long weapon_index)
 {
-	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	long result = NONE;
 
 	if (TEST_FIELD_BIT(weapon->in_inventory) && weapon->unit_index != NONE)
@@ -963,7 +963,7 @@ static __forceinline void weapon_magazine_rounds_unloaded(s_weapon *weapon, long
 long weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weapon_only)
 {
 	long rounds = 0;
-	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	long magazine_offset = magazine_index * sizeof(s_weapon_magazine);
 	bool infinite = weapon_has_infinite_ammunition(weapon_index);
 	{
@@ -989,7 +989,7 @@ long weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weap
 
 			if (other_index != NONE && other_index != weapon_index)
 			{
-				s_weapon *other = weapon_get_102e10(other_index);
+				s_weapon *other = weapon_get_unchecked(other_index);
 				if (other->definition_index == weapon->definition_index)
 				{
 					weapon_magazine_rounds_unloaded(other, magazine_index, infinite, rounds);
@@ -1017,8 +1017,8 @@ void weapon_barrel_begin_recovery(long weapon_index, short barrel_index)
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	s_weapon_barrel_definition *barrel_definition = &definition->barrels[barrel_index];
 	s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
-	real total = (real)g_game_time_globals->field_2_3 * barrel_definition->value_20;
-	real partial = (1.0f - barrel_definition->value_24) * total;
+	real total = (real)g_game_time_globals->ticks_per_second * barrel_definition->recovery_time;
+	real partial = (1.0f - barrel_definition->late_recovery_fraction) * total;
 	long ticks = (long)floor(partial);
 	real fraction = (real)(total - floor(total));
 
@@ -1041,8 +1041,8 @@ void weapon_barrel_begin_late_recovery(long weapon_index, short barrel_index)
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	s_weapon_barrel_definition *barrel_definition = &definition->barrels[barrel_index];
 	s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
-	long total_ticks = (long)floor(g_game_time_globals->field_2_3 * barrel_definition->value_20);
-	long skipped_ticks = (long)floor((1.0f - barrel_definition->value_24) * g_game_time_globals->field_2_3 * barrel_definition->value_20);
+	long total_ticks = (long)floor(g_game_time_globals->ticks_per_second * barrel_definition->recovery_time);
+	long skipped_ticks = (long)floor((1.0f - barrel_definition->late_recovery_fraction) * g_game_time_globals->ticks_per_second * barrel_definition->recovery_time);
 	long ticks = total_ticks - skipped_ticks;
 
 	barrel->state = 3;
@@ -1085,8 +1085,8 @@ void weapon_set_control_input(long weapon_index, s_weapon_control_flags value, r
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
-	weapon->value_16e = (short)value.bits;
-	weapon->value_170 = (byte)(long)(amount * 255.0f);
+	weapon->input_commands = (short)value.bits;
+	weapon->trigger_pull = (byte)(long)(amount * 255.0f);
 	if (definition->trigger_count > 0 && definition->triggers[0].behavior == 5 && weapon->triggers[0].state != 6)
 	{
 		long unit_index = weapon_get_inventory_owner(weapon_index);
@@ -1098,9 +1098,9 @@ void weapon_set_control_input(long weapon_index, s_weapon_control_flags value, r
 
 			if (unit_get_lock_on_target(unit_index, &object_index, &entry))
 			{
-				weapon->object_index_194 = object_index;
-				weapon->entry_177 = entry;
-				weapon->time_24c = g_game_time_globals->game_time;
+				weapon->target_object_index = object_index;
+				weapon->target_marker_index = entry;
+				weapon->last_target_time = g_game_time_globals->game_time;
 			}
 		}
 	}
@@ -1112,7 +1112,7 @@ void weapon_set_control_input(long weapon_index, s_weapon_control_flags value, r
 struct s_weapon_player
 {
 	byte unknown000[0x28];
-	short value_28;
+	short local_user_index;
 	byte unknown02a[2];
 	long unit_index;
 	byte unknown030[0x88 - 0x30];
@@ -1185,7 +1185,7 @@ void weapon_request_animations(long weapon_index, long unit_index)
 			{
 				s_weapon_player *player = WEAPON_PLAYER_GET(unit->player_index);
 
-				if (player->value_28 != NONE)
+				if (player->local_user_index != NONE)
 				{
 					long character_index = player->character_index;
 
@@ -1392,7 +1392,7 @@ void weapon_magazine_enter_reload_phase(short state, long weapon_index, short ma
 	{
 	case 6:
 	{
-		ticks = (short)real_to_long((real)g_game_time_globals->field_2_3 * magazine_definition->value_18);
+		ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * magazine_definition->chambering_time);
 		break;
 	}
 	case 1:
@@ -1420,8 +1420,8 @@ void weapon_magazine_enter_reload_phase(short state, long weapon_index, short ma
 	}
 	magazine->state = state;
 	magazine->ticks = ticks;
-	magazine->ticks_0c = secondary_ticks;
-	magazine->ticks_0e = secondary_ticks;
+	magazine->remaining_load_ticks = secondary_ticks;
+	magazine->initial_load_ticks = secondary_ticks;
 	if (first_person_state != NONE)
 		weapon_notify_player_view(weapon_index, first_person_state);
 }
@@ -1438,11 +1438,11 @@ struct s_weapon_item_flags_view
 			word in_inventory : 1;
 			word flag1 : 1;
 			word flag2 : 1;
-			word flag3 : 1;
+			word is_held_by_player : 1;
 			word flag4 : 1;
 			word flag5 : 1;
 			word flag6 : 1;
-			word flag7 : 1;
+			word ignores_impulses : 1;
 			word : 8;
 		};
 	};
@@ -1466,7 +1466,7 @@ void weapon_add_heat(long weapon_index, real heat)
 		if (unit->player_index != NONE)
 			overheat_disabled = game_engine_player_has_infinite_ammunition(unit->player_index);
 	}
-	if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->flag3) && weapon->heat < 1.0f && !overheat_disabled)
+	if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player) && weapon->heat < 1.0f && !overheat_disabled)
 	{
 		weapon->heat = heat + weapon->heat;
 		if (weapon->heat >= 1.0f)
@@ -1544,7 +1544,7 @@ void weapon_trigger_lock_target(long weapon_index, short trigger_index)
 {
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
 	s_weapon *weapon = WEAPON_GET(weapon_index);
-	long ticks = ((s_game_time_globals const volatile *)g_game_time_globals)->field_2_3;
+	long ticks = ((s_game_time_globals const volatile *)g_game_time_globals)->ticks_per_second;
 
 	weapon->triggers[trigger_index].timer = (short)ticks;
 	weapon->triggers[trigger_index].state = 6;
@@ -1557,7 +1557,7 @@ void weapon_trigger_lock_target(long weapon_index, short trigger_index)
 void weapon_trigger_begin_lock_on(long weapon_index, short trigger_index)
 {
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
-	long ticks = real_to_long((real)g_game_time_globals->field_2_3 * 0.5f);
+	long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * 0.5f);
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	weapon->triggers[trigger_index].state = 5;
 	weapon->triggers[trigger_index].timer = (short)ticks;
@@ -1570,13 +1570,13 @@ void weapon_trigger_begin_lock_on(long weapon_index, short trigger_index)
 void weapon_trigger_begin_charging(long weapon_index, short trigger_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
-	s_weapon_trigger_definition *local_172694 = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
+	s_weapon_trigger_definition *trigger_settings = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
 	s_weapon_trigger *trigger = &weapon->triggers[trigger_index];
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
 	long ticks;
 
-	trigger->effect_index = weapon_play_effect(weapon_index, local_172694->effect_tag_index, NONE, 0.0f, 0.0f);
-	ticks = real_to_long((real)g_game_time_globals->field_2_3 * local_172694->value_1c);
+	trigger->effect_index = weapon_play_effect(weapon_index, trigger_settings->effect_tag_index, NONE, 0.0f, 0.0f);
+	ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_settings->charge_build_time);
 	weapon = WEAPON_GET(weapon_index);
 	weapon->triggers[trigger_index].state = 1;
 	weapon->triggers[trigger_index].timer = (short)ticks;
@@ -1634,7 +1634,7 @@ void weapon_add_heat_from_hit(long weapon_index, long unit_index)
 {
 	s_weapon_definition *definition = WEAPON_DEFINITION(WEAPON_GET(weapon_index));
 
-	if (TEST_FIELD_BIT(definition->flag26) && g_current_game_options->state == 1)
+	if (TEST_FIELD_BIT(definition->heats_on_hit) && g_current_game_options->state == 1)
 	{
 		long *unit = (long *)object_try_get(unit_index, 3);
 
@@ -1861,7 +1861,7 @@ bool weapon_reload_and_reset_triggers(long weapon_index, long magazine_index)
 			{
 				s_weapon_barrel *barrel = &WEAPON_GET(weapon_index)->barrels[(short)i];
 				if (barrel->state != 1)
-					barrel->flag6 = false;
+					barrel->has_dry_fired = false;
 			}
 			if (definition->reload_style != 1)
 				weapon_barrel_reset(weapon_index, (short)i);
@@ -1903,9 +1903,9 @@ bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_na
 						{
 							long graph_index = player_animation->graph_index;
 
-							weapon->value250 = graph_index;
-							weapon->animation_254 = animation_id;
-							weapon->value258 = 0.0f;
+							weapon->animation_graph_index = graph_index;
+							weapon->current_animation = animation_id;
+							weapon->playback_time = 0.0f;
 							object_wake_with_parents(weapon_index);
 							result = true;
 						}
@@ -1934,7 +1934,7 @@ static inline bool unit_dual_wielding(long unit_index)
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 {
 	bool result = false;
-	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	long i;
 
@@ -2073,11 +2073,11 @@ void weapon_magazine_load_rounds(long weapon_index, short magazine_index)
 
 	if (rounds > magazine_definition->rounds_loaded_maximum)
 		rounds = magazine_definition->rounds_loaded_maximum;
-	if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->flag3))
+	if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player))
 		weapon_consume_reserve_rounds(magazine_index, weapon_index, rounds - magazine->rounds_loaded);
 	magazine->rounds_loaded = rounds;
-	magazine->ticks_0c = NONE;
-	magazine->ticks_0e = NONE;
+	magazine->remaining_load_ticks = NONE;
+	magazine->initial_load_ticks = NONE;
 	simulation_weapon_mark_ammunition_changed(weapon_index);
 }
 
@@ -2094,7 +2094,7 @@ void weapon_finish_late_reloads(long weapon_index)
 	{
 		s_weapon_magazine *magazine = &weapon->magazines[i];
 
-		if (magazine->state == 1 && magazine->ticks_0c * 2 < magazine->ticks_0e)
+		if (magazine->state == 1 && magazine->remaining_load_ticks * 2 < magazine->initial_load_ticks)
 		{
 			weapon_magazine_load_rounds(weapon_index, i);
 			weapon_notify_player_view(weapon_index, 0);
@@ -2115,7 +2115,7 @@ void weapon_magazine_begin_chambering(long weapon_index, short magazine_index)
 	case 5:
 		if ((byte)weapon_is_idle(weapon_index))
 		{
-			weapon_play_effect(weapon_index, WEAPON_DEFINITION(weapon)->magazines[magazine_index].effect_48, NONE, 0.0f, 0.0f);
+			weapon_play_effect(weapon_index, WEAPON_DEFINITION(weapon)->magazines[magazine_index].chambering_effect_index, NONE, 0.0f, 0.0f);
 			weapon_change_state_and_animation(weapon_index, magazine_index + 3, false);
 			weapon_magazine_enter_reload_phase(6, weapon_index, magazine_index);
 		}
@@ -2132,7 +2132,7 @@ void weapon_magazine_begin_chambering(long weapon_index, short magazine_index)
 void weapon_trigger_set_charged(long weapon_index, short trigger_index)
 {
 	s_weapon_definition *definition = WEAPON_DEFINITION(WEAPON_GET(weapon_index));
-	long ticks = real_to_long(g_game_time_globals->field_2_3 * definition->triggers[trigger_index].value_20);
+	long ticks = real_to_long(g_game_time_globals->ticks_per_second * definition->triggers[trigger_index].charged_hold_time);
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	weapon->triggers[trigger_index].state = 2;
 	weapon->triggers[trigger_index].timer = (short)ticks;
@@ -2186,18 +2186,18 @@ bool weapon_animation_update(volatile long weapon_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	bool result = false;
-	if (weapon->value250 != NONE && weapon->animation_254.index != NONE)
+	if (weapon->animation_graph_index != NONE && weapon->current_animation.index != NONE)
 	{
 		s_animation_state state;
-		if (state.initialize(weapon->value250, NONE, true))
+		if (state.initialize(weapon->animation_graph_index, NONE, true))
 		{
 			c_animation_channel channel;
-			if (state.channel_play(&channel, weapon->animation_254, 0x4201))
+			if (state.channel_play(&channel, weapon->current_animation, 0x4201))
 			{
-				channel.set_frame_position(weapon->value258 * 30.0f);
+				channel.set_frame_position(weapon->playback_time * 30.0f);
 				state.channel_update(&channel, (animation_event_callback)weapon_animation_sound_event, weapon_index);
-				weapon->value258 = channel.frame_position * (1.0f / 30.0f);
-				result = !((bool)((channel.unknown11 >> 3) & 1));
+				weapon->playback_time = channel.frame_position * (1.0f / 30.0f);
+				result = !((bool)((channel.status_flags >> 3) & 1));
 			}
 		}
 		if (!result)
@@ -2258,11 +2258,11 @@ static __forceinline long real_to_long(real value);
    once it has been held for the given ticks */
 PRIVATE __forceinline void weapon_trigger_hold(s_weapon *weapon, long ticks, long threshold, bool *pressed, bool *held)
 {
-	long delta = weapon->value_170 - weapon->value_172;
-	weapon->value_174 = (char)MIN(weapon->value_174 + 1, 255);
-	if (weapon->value_174 >= ticks)
+	long delta = weapon->trigger_pull - weapon->pull_baseline;
+	weapon->trigger_hold_ticks = (char)MIN(weapon->trigger_hold_ticks + 1, 255);
+	if (weapon->trigger_hold_ticks >= ticks)
 	{
-		if (delta < threshold && weapon->value_170 < 250)
+		if (delta < threshold && weapon->trigger_pull < 250)
 			*pressed = true;
 		else
 			*held = true;
@@ -2276,45 +2276,45 @@ void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *press
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_trigger *trigger = &weapon->triggers[trigger_index];
 	s_weapon_trigger_definition *definition = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
-	real duration = g_game_time_globals->field_2_3 * definition->value_10;
+	real duration = g_game_time_globals->ticks_per_second * definition->hold_detection_time;
 	long ticks = real_to_long(duration);
-	long threshold = (byte)(long)(definition->value_14 * 255.0f);
+	long threshold = (byte)(long)(definition->hold_pull_threshold * 255.0f);
 	*pressed = false;
 	*held = false;
 	*released = false;
-	if (weapon->value_170 < weapon->value_171)
+	if (weapon->trigger_pull < weapon->previous_trigger_pull)
 	{
-		if (weapon->value_173 == 1)
+		if (weapon->pull_direction == 1)
 		{
-			if (weapon->value_171 - weapon->value_172 > 20)
+			if (weapon->previous_trigger_pull - weapon->pull_baseline > 20)
 				*pressed = true;
-			weapon->value_173 = -1;
-			weapon->value_172 = weapon->value_171;
-			weapon->value_174 = 0;
+			weapon->pull_direction = -1;
+			weapon->pull_baseline = weapon->previous_trigger_pull;
+			weapon->trigger_hold_ticks = 0;
 		}
 	}
-	else if (weapon->value_170 == weapon->value_171)
+	else if (weapon->trigger_pull == weapon->previous_trigger_pull)
 	{
-		if (weapon->value_173 == 1)
+		if (weapon->pull_direction == 1)
 			weapon_trigger_hold(weapon, ticks, threshold, pressed, held);
 	}
-	else if (weapon->value_173 == -1)
+	else if (weapon->pull_direction == -1)
 	{
-		if (weapon->value_172 - weapon->value_171 > 20)
+		if (weapon->pull_baseline - weapon->previous_trigger_pull > 20)
 			*released = true;
-		weapon->value_172 = weapon->value_171;
-		weapon->value_173 = 1;
-		weapon->value_174 = 0;
+		weapon->pull_baseline = weapon->previous_trigger_pull;
+		weapon->pull_direction = 1;
+		weapon->trigger_hold_ticks = 0;
 	}
-	else if (!weapon->value_173)
+	else if (!weapon->pull_direction)
 	{
-		weapon->value_172 = 0;
-		weapon->value_173 = 1;
-		weapon->value_174 = 0;
+		weapon->pull_baseline = 0;
+		weapon->pull_direction = 1;
+		weapon->trigger_hold_ticks = 0;
 	}
 	else
 		weapon_trigger_hold(weapon, ticks, threshold, pressed, held);
-	if (!weapon->value_170 && !*pressed && !*held)
+	if (!weapon->trigger_pull && !*pressed && !*held)
 		*released = true;
 	else if (!*released)
 	{
@@ -2327,8 +2327,8 @@ void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *press
 				*held = false;
 		}
 	}
-	weapon->value_171 = weapon->value_170;
-	weapon->value_170 = 0;
+	weapon->previous_trigger_pull = weapon->trigger_pull;
+	weapon->trigger_pull = 0;
 }
 
 point3f *object_get_world_position(long object_index, point3f *result);
@@ -2339,14 +2339,14 @@ struct s_weapon_status_bits
 {
 	byte unknown000[0x10a];
 	word : 2;
-	word flag10a_2 : 1;
+	word body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x16c - 0x10c];
 	word : 1;
-	word flag16c_1 : 1;
+	word is_overheated : 1;
 	word : 14;
 	word : 6;
-	word flag16e_6 : 1;
+	word is_zoomed : 1;
 	word : 9;
 };
 
@@ -2364,18 +2364,18 @@ bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_m
 		long unit_index = NONE;
 		if (weapon->item_flags & 1)
 			unit_index = weapon->unit_index;
-		if (TEST_FIELD_BIT(definition->flag11) && weapon->heat >= 1.0f && barrel->flag6 && !weapon_has_infinite_ammunition(weapon_index))
+		if (TEST_FIELD_BIT(definition->stops_at_full_heat) && weapon->heat >= 1.0f && barrel->has_dry_fired && !weapon_has_infinite_ammunition(weapon_index))
 			goto done;
-		if (TEST_FIELD_BIT(definition->flag25) && weapon->parent_index != NONE &&
-			TEST_FIELD_BIT(((s_weapon_status_bits *)WEAPON_GET(weapon->parent_index))->flag10a_2))
+		if (TEST_FIELD_BIT(definition->blocks_on_parent_death) && weapon->parent_index != NONE &&
+			TEST_FIELD_BIT(((s_weapon_status_bits *)WEAPON_GET(weapon->parent_index))->body_depleted))
 			goto done;
 		word flags = *(word *)((byte *)barrel + 4);
 		if ((flags & 4) || barrel->state == 2)
 			goto done;
-		if (TEST_FIELD_BIT(definition->flag19) && unit_index != NONE &&
+		if (TEST_FIELD_BIT(definition->blocks_fire_while_boosting) && unit_index != NONE &&
 			((1 << g_object_headers->data[(unit_index & 0xffff) * 12 + 3]) & 2) && unit_get_boost_fraction(unit_index) > 0.0f)
 			goto done;
-		if (TEST_FIELD_BIT(((s_weapon_status_bits *)weapon)->flag16c_1))
+		if (TEST_FIELD_BIT(((s_weapon_status_bits *)weapon)->is_overheated))
 			goto done;
 		if (definition->trigger_count == 1 && definition->barrel_count == 2 && definition->triggers[0].behavior == 5 &&
 			weapon->barrels[barrel_index == 0].state == 2)
@@ -2384,7 +2384,7 @@ bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_m
 		if (magazine_index != NONE)
 		{
 			s_weapon_magazine *magazine = &weapon->magazines[magazine_index];
-			if (magazine->rounds_loaded < barrel_definition->rounds_minimum && !TEST_FIELD_BIT(barrel_definition->flag2) &&
+			if (magazine->rounds_loaded < barrel_definition->rounds_minimum && !TEST_FIELD_BIT(barrel_definition->allows_partial_shots) &&
 				(definition->reload_style == 1 || (flags & 0x40)))
 				goto done;
 			if (magazine->rounds_loaded < barrel_definition->rounds_per_shot && (flags & 0x40))
@@ -2422,8 +2422,8 @@ struct s_weapon_status
 {
 	real value;
 	real heat;
-	bool flag8;
-	bool flag9;
+	bool is_overheated;
+	bool is_trigger_pressed;
 	byte unknown0a[2];
 	real fraction;
 	bool charging;
@@ -2461,8 +2461,8 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 	status->value = *(real *)((byte *)weapon + 0x180);
 	status->heat = weapon->heat;
 	status->fraction = (real)*((byte *)weapon + 0x175) * (1.0f / 255.0f);
-	status->flag8 = (bool)((*((byte *)weapon + 0x16c) >> 1) & 1);
-	status->flag9 = (bool)((((byte)weapon->value_16e) >> 1) & 1);
+	status->is_overheated = (bool)((*((byte *)weapon + 0x16c) >> 1) & 1);
+	status->is_trigger_pressed = (bool)((((byte)weapon->input_commands) >> 1) & 1);
 	status->magazine_count = (short)definition->magazine_count;
 	for (short i = 0; i < definition->magazine_count; i++)
 	{
@@ -2491,17 +2491,17 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 		}
 		else if (state == 5 || state == 6)
 		{
-			long index = weapon->object_index_194;
+			long index = weapon->target_object_index;
 			if (index != NONE)
 			{
 				s_weapon *object = (s_weapon *)object_try_get(index, NONE);
-				if (object && weapon->entry_177 != NONE)
+				if (object && weapon->target_marker_index != NONE)
 				{
 					long model_index = WEAPON_DEFINITION(object)->model_index;
 					if (model_index != NONE)
 					{
 						s_weapon_target_model *model = (s_weapon_target_model *)g_tag_instances[model_index & 0xffff].bytes;
-						char entry = weapon->entry_177;
+						char entry = weapon->target_marker_index;
 						if (entry >= 0 && entry < model->marker_count)
 						{
 							s_object_marker marker;
@@ -2514,7 +2514,7 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 			}
 			if (weapon->triggers[0].state == 5)
 			{
-				real duration = g_game_time_globals->field_2_3 * 0.5f;
+				real duration = g_game_time_globals->ticks_per_second * 0.5f;
 				long ticks = real_to_long(duration);
 				status->target_charging = true;
 				status->target_fraction = 1.0f - (real)weapon->triggers[0].timer / ticks;
@@ -2571,9 +2571,9 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 	dword *flags = (dword *)((byte *)weapon + 4);
 	*flags |= 0x8000;
 	if (!TEST_FIELD_BIT(placement->flags.accelerates))
-		((s_weapon_item_flags_view *)weapon)->flag7 = true;
+		((s_weapon_item_flags_view *)weapon)->ignores_impulses = true;
 	else
-		((s_weapon_item_flags_view *)weapon)->flag7 = false;
+		((s_weapon_item_flags_view *)weapon)->ignores_impulses = false;
 	if (!TEST_FIELD_BIT(placement->flags.at_rest))
 		*(real *)((byte *)weapon + 0x6c) += 0.05f;
 	return weapon_index;
@@ -2586,18 +2586,18 @@ bool __stdcall weapon_initialize(long weapon_index, void *placement, bool *flag)
     s_weapon *weapon = WEAPON_GET(weapon_index);
     s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
     weapon->state = 0;
-    weapon->object_index_194 = NONE;
+    weapon->target_object_index = NONE;
     *(long *)((byte *)weapon + 0x244) = NONE;
     *(real *)((byte *)weapon + 0x190) = 0.0f;
     *(real *)((byte *)weapon + 0x18c) = 0.0f;
     weapon_change_state_and_animation(weapon_index, 0, true);
-    weapon->object_index_194 = NONE;
-    weapon->entry_177 = NONE;
-    weapon->time_24c = 0;
-    weapon->value_173 = 0;
-    weapon->value_174 = 0;
-    weapon->value_172 = 0;
-    weapon->value_171 = 0;
+    weapon->target_object_index = NONE;
+    weapon->target_marker_index = NONE;
+    weapon->last_target_time = 0;
+    weapon->pull_direction = 0;
+    weapon->trigger_hold_ticks = 0;
+    weapon->pull_baseline = 0;
+    weapon->previous_trigger_pull = 0;
     short magazine_index;
     short i;
     for (magazine_index = 0; magazine_index < definition->magazine_count; magazine_index++)
@@ -2660,11 +2660,11 @@ bool __stdcall weapon_request_unit_reload(long weapon_index, short magazine_inde
 struct s_weapon_control_bits
 {
     word flag0 : 1;
-    word flag1 : 1;
-    word flag2 : 1;
+    word is_primary_pressed : 1;
+    word is_secondary_pressed : 1;
     word flag3 : 1;
     word flag4 : 1;
-    word flag5 : 1;
+    word blocks_trigger_input : 1;
     word : 10;
 };
 
@@ -2678,15 +2678,15 @@ bool __stdcall weapon_magazine_update(long weapon_index, long magazine_index)
     bool result = false;
     if (*(short *)((byte *)definition + 4) > 0 && magazine->rounds_loaded < definition->rounds_loaded_maximum)
     {
-        long recharge_divisor = g_game_time_globals->field_2_3;
+        long recharge_divisor = g_game_time_globals->ticks_per_second;
         long rounds = *(short *)((byte *)definition + 4) / recharge_divisor;
         long remainder = *(short *)((byte *)definition + 4) % recharge_divisor;
         magazine->rounds_loaded += (short)rounds;
         magazine->rounds_fraction += (short)remainder;
-        if (magazine->rounds_fraction >= g_game_time_globals->field_2_3)
+        if (magazine->rounds_fraction >= g_game_time_globals->ticks_per_second)
         {
             magazine->rounds_loaded++;
-            magazine->rounds_fraction -= g_game_time_globals->field_2_3;
+            magazine->rounds_fraction -= g_game_time_globals->ticks_per_second;
         }
         if (magazine->rounds_loaded > definition->rounds_loaded_maximum)
             magazine->rounds_loaded = definition->rounds_loaded_maximum;
@@ -2698,9 +2698,9 @@ bool __stdcall weapon_magazine_update(long weapon_index, long magazine_index)
         magazine->ticks--;
         result = true;
     }
-    if (magazine->ticks_0c > 0)
+    if (magazine->remaining_load_ticks > 0)
     {
-        magazine->ticks_0c--;
+        magazine->remaining_load_ticks--;
         result = true;
     }
     if (magazine->state != 0)
@@ -2710,9 +2710,9 @@ bool __stdcall weapon_magazine_update(long weapon_index, long magazine_index)
     case 1:
     case 2:
     case 3:
-        if (magazine->ticks_0c > magazine->ticks)
-            magazine->ticks_0c = magazine->ticks;
-        if (magazine->ticks_0c == 0)
+        if (magazine->remaining_load_ticks > magazine->ticks)
+            magazine->remaining_load_ticks = magazine->ticks;
+        if (magazine->remaining_load_ticks == 0)
             weapon_magazine_load_rounds(weapon_index, (short)magazine_index);
         if (magazine->ticks == 0)
         {
@@ -2721,8 +2721,8 @@ bool __stdcall weapon_magazine_update(long weapon_index, long magazine_index)
                 weapon_magazine_enter_reload_phase(0, weapon_index, (short)magazine_index);
             else
                 weapon_magazine_enter_reload_phase(4, weapon_index, (short)magazine_index);
-            bool first = TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->value_16e)->flag1) && weapon_barrel_can_fire(weapon_index, 0, true);
-            bool second = TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->value_16e)->flag2) && weapon_barrel_can_fire(weapon_index, 1, true);
+            bool first = TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->input_commands)->is_primary_pressed) && weapon_barrel_can_fire(weapon_index, 0, true);
+            bool second = TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->input_commands)->is_secondary_pressed) && weapon_barrel_can_fire(weapon_index, 1, true);
             if (!(reserve > 0 && magazine->rounds_loaded < definition->rounds_loaded_maximum &&
                 !(definition->flags & 1) && !first && !second && weapon_request_unit_reload(weapon_index, (short)magazine_index)))
                 weapon_magazine_end_reload(weapon_index, (short)magazine_index, first | second);
@@ -2777,7 +2777,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 		for (i = 0; i < definition->trigger_count; i++)
 		{
 			s_weapon_trigger_definition *trigger_entry = &definition->triggers[i];
-			if (trigger_entry->value_1c > 0.0f)
+			if (trigger_entry->charge_build_time > 0.0f)
 			{
 				real candidate = weapon_trigger_get_charge_fraction(weapon_index, (short)i) * *(real *)((byte *)trigger_entry + 0x28);
 				result = result > candidate ? result : candidate;
@@ -2878,14 +2878,14 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 	case 0x1700056f:
 		index = name == 0x1500056e ? 0 : 1;
 		if (index < definition->barrel_count)
-			result = weapon->barrels[index].value14;
+			result = weapon->barrels[index].shot_pulse;
 		break;
 	case 0x14000578:
-		if (TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->value_16e)->flag1))
+		if (TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->input_commands)->is_primary_pressed))
 			result = 1.0f;
 		break;
 	case 0x16000579:
-		if (TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->value_16e)->flag2))
+		if (TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->input_commands)->is_secondary_pressed))
 			result = 1.0f;
 		break;
 	case 0x1700056b:
@@ -2959,14 +2959,14 @@ bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
     {
         s_weapon_magazine_definition *magazine_definition = &definition->magazines[barrel_definition->magazine_index];
         s_weapon_magazine *magazine = &weapon->magazines[barrel_definition->magazine_index];
-        if ((magazine->rounds_loaded < barrel_definition->rounds_minimum && !TEST_FIELD_BIT(barrel_definition->flag2)) ||
+        if ((magazine->rounds_loaded < barrel_definition->rounds_minimum && !TEST_FIELD_BIT(barrel_definition->allows_partial_shots)) ||
             magazine->rounds_loaded < barrel_definition->rounds_per_shot || magazine->rounds_loaded == 0)
         {
             long magazine_index = barrel_definition->magazine_index;
             if (weapon_get_reserve_rounds(magazine_index, weapon_index, false) > 0 &&
                 magazine->rounds_loaded < magazine_definition->rounds_loaded_maximum)
             {
-                if (!TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->value_16e)->flag5) && weapon->parent_index != NONE)
+                if (!TEST_FIELD_BIT(((s_weapon_control_bits const *)&weapon->input_commands)->blocks_trigger_input) && weapon->parent_index != NONE)
                     weapon_request_unit_reload(weapon_index, barrel_definition->magazine_index);
                 result = true;
             }
@@ -3185,14 +3185,14 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
             burst = 0;
             rounds = barrel_definition->rounds_minimum;
         }
-        if ((magazine->rounds_loaded >= rounds || TEST_FIELD_BIT(barrel_definition->flag2)) &&
-            (!TEST_FIELD_BIT(definition->flag11) || !(weapon->heat >= 1.0f) ||
+        if ((magazine->rounds_loaded >= rounds || TEST_FIELD_BIT(barrel_definition->allows_partial_shots)) &&
+            (!TEST_FIELD_BIT(definition->stops_at_full_heat) || !(weapon->heat >= 1.0f) ||
                 weapon_has_infinite_ammunition(weapon_index)) && magazine->rounds_loaded >= barrel_definition->rounds_per_shot &&
-            (!TEST_FIELD_BIT(definition->flag19) || unit_index == NONE ||
+            (!TEST_FIELD_BIT(definition->blocks_fire_while_boosting) || unit_index == NONE ||
                 !(((1 << ((byte *)g_object_headers->data)[(unit_index & 0xffff) * 12 + 3]) & 2)) ||
-                !(unit_get_boost_fraction(unit_index) > 0.0f)) && !barrel->flag2)
+                !(unit_get_boost_fraction(unit_index) > 0.0f)) && !barrel->is_disabled)
         {
-            if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->flag3)) magazine->rounds_loaded -= (short)rounds;
+            if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player)) magazine->rounds_loaded -= (short)rounds;
             if (magazine->rounds_loaded <= 0)
                 magazine->rounds_loaded = 0;
             else if (magazine_definition->flags & 2)
@@ -3200,7 +3200,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
             fired = true;
         }
     }
-    else if (!TEST_FIELD_BIT(definition->flag11) || !(weapon->heat >= 1.0f))
+    else if (!TEST_FIELD_BIT(definition->stops_at_full_heat) || !(weapon->heat >= 1.0f))
     {
         fired = true;
     }
@@ -3213,8 +3213,8 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         {
             short original = WEAPON_SHORT_AT(barrel, 0xa);
             short effect_index = original;
-            if (TEST_FIELD_BIT(barrel_definition->flag1))
-                effect_index = (short)((long)_random(&g_random_seeds->unknown0, NULL, 0) % barrel_definition->firing_effect_count);
+            if (TEST_FIELD_BIT(barrel_definition->randomizes_firing_effects))
+                effect_index = (short)((long)_random(&g_random_seeds->deterministic_seed, NULL, 0) % barrel_definition->firing_effect_count);
             do
             {
                 if (WEAPON_WORD_AT_102FB0(barrel, 8) == ((1 << barrel_definition->firing_effect_count) - 1))
@@ -3231,7 +3231,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
                 if (lower == upper)
                     WEAPON_SHORT_AT(barrel, 0xc) = lower;
                 else
-                    WEAPON_SHORT_AT(barrel, 0xc) = (short)(lower + ((_random(&g_random_seeds->unknown0, NULL, 0) * (upper - lower)) >> 16));
+                    WEAPON_SHORT_AT(barrel, 0xc) = (short)(lower + ((_random(&g_random_seeds->deterministic_seed, NULL, 0) * (upper - lower)) >> 16));
             } while (WEAPON_SHORT_AT(barrel, 0xc) <= 0 && effect_index != original);
         }
         --WEAPON_SHORT_AT(barrel, 0xc);
@@ -3239,14 +3239,14 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         if (WEAPON_REAL_AT(definition, 0x25c) > 0.0f && WEAPON_REAL_AT(definition, 0x25c) < 1.0f && weapon->heat > WEAPON_REAL_AT(definition, 0x25c))
         {
             real chance = (weapon->heat - WEAPON_REAL_AT(definition, 0x25c)) * WEAPON_REAL_AT(definition, 0x260) / (1.0f - WEAPON_REAL_AT(definition, 0x25c));
-            if (chance > random_next_real(&g_random_seeds->unknown0, NULL, 0))
+            if (chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))
                 failure = true;
         }
         short mode;
         if (!fired) {
             mode = 2;
-            barrel->flag6 = true;
-            barrel->flag7 = true;
+            barrel->has_dry_fired = true;
+            barrel->has_unreported_dry_fire = true;
             scale_b = 1.0f;
             scale_a = 0.0f;
         } else {
@@ -3269,7 +3269,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
     if (fired)
     {
         if (burst) WEAPON_REAL_AT(barrel, 0x24) -= (real)burst;
-        barrel->value06 += (short)(burst + 1);
+        barrel->burst_shot_count += (short)(burst + 1);
         WEAPON_SHORT_AT(barrel, 0x2c) = (short)burst;
         ++WEAPON_BYTE_AT(barrel, 0x2e);
         WEAPON_LONG_AT(weapon, 0x248) = g_game_time_globals->game_time;
@@ -3277,8 +3277,8 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         s_weapon *updated = WEAPON_GET(weapon_index);
         s_record_pool *objects = g_object_headers;
         s_weapon_barrel_definition *updated_definition = &WEAPON_DEFINITION(updated)->barrels[barrel_index];
-        if (updated_definition->value_9c > 0.0f && !TEST_FIELD_BIT(updated_definition->flag4))
-            ((s_weapon_barrel *)((byte *)updated->barrels + barrel_offset))->value14 = 1.0f;
+        if (updated_definition->value_9c > 0.0f && !TEST_FIELD_BIT(updated_definition->pulses_on_chambering))
+            ((s_weapon_barrel *)((byte *)updated->barrels + barrel_offset))->shot_pulse = 1.0f;
         if (WEAPON_REAL_AT(barrel_definition, 0xa0) > 0.0f) WEAPON_REAL_AT(barrel, 0x18) = 1.0f;
         if (g_current_game_options->state == 2)
         {
@@ -3292,25 +3292,25 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         if (unit_index != NONE && WEAPON_LONG_AT(((s_weapon_header *)objects->data)[unit_index & 0xffff].weapon, 0x13c) != NONE)
             unit_camouflage_weaken(unit_index, WEAPON_REAL_AT(definition, 0x27c), WEAPON_REAL_AT(definition, 0x280));
         WEAPON_REAL_AT(weapon, 0x180) += WEAPON_REAL_AT(barrel_definition, 0xa4);
-        if (!TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->flag3) && WEAPON_REAL_AT(weapon, 0x180) > WEAPON_REAL_AT(definition, 0x154))
+        if (!TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player) && WEAPON_REAL_AT(weapon, 0x180) > WEAPON_REAL_AT(definition, 0x154))
             WEAPON_REAL_AT(weapon, 0x180) = WEAPON_REAL_AT(definition, 0x154);
         else if (WEAPON_REAL_AT(weapon, 0x180) > 1.0f)
             WEAPON_REAL_AT(weapon, 0x180) = 1.0f;
-        if (!TEST_FIELD_BIT(definition->flag26))
-            weapon_add_heat(weapon_index, barrel_definition->value_a8);
+        if (!TEST_FIELD_BIT(definition->heats_on_hit))
+            weapon_add_heat(weapon_index, barrel_definition->heat_per_shot);
         weapon_change_state_and_animation(weapon_index, barrel_index ? 2 : 1, false);
         if (!failure)
         {
-            barrel->flag1 = true;
+            barrel->has_pending_shot = true;
             weapon->status_flag0 = true;
             unit_report_weapon_noise(unit_index, WEAPON_SHORT_AT(barrel_definition, 0x36), true);
         }
         if (unit_index != NONE && unit_tag_index != NONE)
         {
             long redirected = unit_get_last_gunner(unit_index);
-            long target_102fb0 = unit_index;
-            if (redirected != NONE) target_102fb0 = redirected;
-            unit_apply_weapon_recoil_damage(target_102fb0, unit_tag_index);
+            long recoil_target = unit_index;
+            if (redirected != NONE) recoil_target = redirected;
+            unit_apply_weapon_recoil_damage(recoil_target, unit_tag_index);
         }
         if (definition->reload_style == 3 && barrel_index == 1) weapon->status_flag3 = true;
         if (unit_index != NONE)
@@ -3331,7 +3331,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
     }
 
     if (WEAPON_REAL_AT(weapon, 0x180) > WEAPON_REAL_AT(definition, 0x158) &&
-        WEAPON_REAL_AT(definition, 0x15c) > random_next_real(&g_random_seeds->unknown0, NULL, 0))
+        WEAPON_REAL_AT(definition, 0x15c) > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))
         weapon_explode_and_delete(weapon_index);
     barrel->timer = 0;
     if (WEAPON_BIT_AT(barrel_definition, 0, 12))
@@ -3343,12 +3343,12 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         if (count >= 1)
         {
             long selected = WEAPON_BYTE_AT(barrel, 0x2e) % count;
-            long model_owner_102fb0 = weapon_get_visible_object(weapon_index);
+            long visible_object_index = weapon_get_visible_object(weapon_index);
             s_effect_marker marker;
             marker.name = marker_name;
             marker.position = markers[selected].matrix.position;
             marker.forward = markers[selected].matrix.forward;
-            effect_new_on_object_node(NULL, scale_b, tag_index, model_owner_102fb0,
+            effect_new_on_object_node(NULL, scale_b, tag_index, visible_object_index,
                 markers[selected].node_index, 1, &marker, scale_a, NULL, NULL, false);
         }
     }
@@ -3390,20 +3390,20 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 PRIVATE __forceinline void weapon_trigger_barrel(long weapon_index, short barrel_index)
 {
     s_weapon_barrel *barrel = &WEAPON_GET(weapon_index)->barrels[barrel_index];
-    barrel->flag0 = true;
+    barrel->is_fire_requested = true;
 }
 /* advances a weapon: animation, heat, cooling, magazines, triggers and barrels */
 // @retail 0xfdfb0
 bool __stdcall weapon_tick(long weapon_index)
 {
-    s_weapon *weapon = weapon_get_102e10(weapon_index);
+    s_weapon *weapon = weapon_get_unchecked(weapon_index);
     s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
     bool dual = weapon_is_dual_wielded(weapon_index);
     long unit_index = weapon_get_owner_unit_index(weapon_index);
     real scale = unit_weapon_get_barrel_blend(unit_index, weapon_index);
     bool blocked = false;
     long player_index = NONE;
-    if (TEST_FIELD_BIT(definition->flag27)) scale = dual ? 1.0f : 0.0f;
+    if (TEST_FIELD_BIT(definition->uses_dual_wield_spread)) scale = dual ? 1.0f : 0.0f;
     long owner_index = weapon_find_operating_unit(weapon_index);
     if (owner_index != NONE)
     {
@@ -3411,18 +3411,18 @@ bool __stdcall weapon_tick(long weapon_index)
         if (owner->player_index != NONE)
             player_index = owner->player_index;
     }
-    if (weapon->object_index_194 != NONE && !object_try_get(weapon->object_index_194, NONE)) weapon->object_index_194 = NONE;
+    if (weapon->target_object_index != NONE && !object_try_get(weapon->target_object_index, NONE)) weapon->target_object_index = NONE;
     bool result = weapon_animation_update(weapon_index);
     if (WEAPON_GET(weapon_index)->animation_state_offset != NONE)
     {
         s_animation_state *state = (s_animation_state *)((byte *)weapon + weapon->animation_state_offset);
         s_animation *animation = state->channels[0].animation_channel_get_clip();
         state->update(object_play_animation_event, weapon_index, 0, NULL, NULL);
-        long ch_flags = state->channels[0].unknown11;
-        if (state->channels[0].unknown14 & 1) weapon_on_chambering_frame_event(weapon_index);
+        long ch_flags = state->channels[0].status_flags;
+        if (state->channels[0].triggered_events & 1) weapon_on_chambering_frame_event(weapon_index);
         else if ((ch_flags & 2) || (animation && WEAPON_SHORT_AT(animation, 0x14) == 1)) weapon_on_animation_finished(weapon_index);
         if (state->channels[0].graph_tag_index != NONE && state->channels[0].animation_id.index != NONE &&
-            (state->channels[0].flags & 1) && !(state->channels[0].unknown11 & 9) &&
+            (state->channels[0].flags & 1) && !(state->channels[0].status_flags & 9) &&
             WEAPON_SHORT_AT(animation, 0x14) > 1) result = true;
     }
     if (!(bool)((weapon->status_flags >> 5) & 1))
@@ -3431,10 +3431,10 @@ bool __stdcall weapon_tick(long weapon_index)
         if (WEAPON_SHORT_AT(weapon, 0x19e) <= 0) WEAPON_BYTE_AT(weapon, 0x16c) |= 0x20;
         result = true;
     }
-    if (TEST_FIELD_BIT(definition->flag10) && weapon->parent_index == NONE &&
+    if (TEST_FIELD_BIT(definition->detonates_when_loose) && weapon->parent_index == NONE &&
         WEAPON_BIT_AT(weapon, 4, 8)) item_start_detonation(weapon_index);
-    if ((bool)(((word)weapon->value_16e >> 7) & 1)) weapon_play_first_firing_effect(weapon_index);
-    if (weapon->value_16e & 1)
+    if ((bool)(((word)weapon->input_commands >> 7) & 1)) weapon_play_first_firing_effect(weapon_index);
+    if (weapon->input_commands & 1)
     {
         if (WEAPON_REAL_AT(weapon, 0x190) == 0.0f)
         {
@@ -3525,15 +3525,15 @@ bool __stdcall weapon_tick(long weapon_index)
     WEAPON_REAL_AT(weapon, 0x188) = 0.0f;
     if (weapon->state_ticks > 0) { --weapon->state_ticks; result = true; }
     bool pressed[3], released[3];
-    released[0] = (bool)(((word)weapon->value_16e >> 3) & 1);
-    released[1] = (bool)(((word)weapon->value_16e >> 4) & 1);
-    pressed[0] = (bool)(((word)weapon->value_16e >> 1) & 1);
-    pressed[1] = (bool)(((word)weapon->value_16e >> 2) & 1);
-    pressed[2] = (bool)(((word)weapon->value_16e >> 8) & 1);
+    released[0] = (bool)(((word)weapon->input_commands >> 3) & 1);
+    released[1] = (bool)(((word)weapon->input_commands >> 4) & 1);
+    pressed[0] = (bool)(((word)weapon->input_commands >> 1) & 1);
+    pressed[1] = (bool)(((word)weapon->input_commands >> 2) & 1);
+    pressed[2] = (bool)(((word)weapon->input_commands >> 8) & 1);
     released[2] = false;
     s_weapon *updated = WEAPON_GET(weapon_index);
-    if ((bool)(((word)updated->value_16e >> 5) & 1) || updated->state_ticks > 0 || (bool)((updated->status_flags >> 1) & 1))
-    { weapon->value_174 = 0; blocked = true; result = true; }
+    if ((bool)(((word)updated->input_commands >> 5) & 1) || updated->state_ticks > 0 || (bool)((updated->status_flags >> 1) & 1))
+    { weapon->trigger_hold_ticks = 0; blocked = true; result = true; }
     for (short i = 0; i < definition->magazine_count; ++i) result |= weapon_magazine_update(weapon_index, i);
     for (short i = 0; i < definition->trigger_count; ++i)
     {
@@ -3547,7 +3547,7 @@ bool __stdcall weapon_tick(long weapon_index)
             long input = WEAPON_SHORT_AT(trigger_entry, 4);
             down = pressed[input];
             up = released[input];
-            if (trigger->flag7) down = true;
+            if (trigger->is_forced_down) down = true;
         }
         switch (trigger->state)
         {
@@ -3556,42 +3556,42 @@ bool __stdcall weapon_tick(long weapon_index)
             {
             case 0:
                 if ((down || up) && WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
-                { trigger->flag5 = true; weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); }
-                else trigger->flag5 = false;
+                { trigger->is_requesting_fire = true; weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); }
+                else trigger->is_requesting_fire = false;
                 if (!down || up) weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8));
                 break;
             case 1:
                 if (down)
                 {
-                    if (trigger->flag0 && WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
-                    { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->flag0 = false; }
+                    if (trigger->is_rearmed && WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
+                    { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->is_rearmed = false; }
                 }
-                else { trigger->flag0 = true; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); }
+                else { trigger->is_rearmed = true; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); }
                 break;
             case 4:
                 if (down)
                 {
-                    if (trigger->flag0)
+                    if (trigger->is_rearmed)
                     {
-                        bool secondary = (bool)(((word)weapon->value_16e >> 6) & 1);
+                        bool secondary = (bool)(((word)weapon->input_commands >> 6) & 1);
                         if (!secondary)
                         {
                             if (WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
-                            { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->flag0 = false; }
+                            { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->is_rearmed = false; }
                         }
                         if (secondary)
                         {
                             if (WEAPON_SHORT_AT(trigger_entry, 0xa) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa), false))
-                            { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); trigger->flag0 = false; }
+                            { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); trigger->is_rearmed = false; }
                         }
                     }
                 }
-                else { trigger->flag0 = true; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); }
+                else { trigger->is_rearmed = true; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); }
                 break;
             case 5:
                 if (down)
                 {
-                    if (trigger->flag0 && weapon_barrel_can_fire(weapon_index, 0, false))
+                    if (trigger->is_rearmed && weapon_barrel_can_fire(weapon_index, 0, false))
                     {
                         if (player_index != NONE)
                         {
@@ -3600,25 +3600,25 @@ bool __stdcall weapon_tick(long weapon_index)
                             else
                             {
                                 if (WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
-                                { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->flag0 = false; }
+                                { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->is_rearmed = false; }
                             }
                         }
                         else if (WEAPON_SHORT_AT(trigger_entry, 0xa) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa), false))
-                        { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); trigger->flag0 = false; }
+                        { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); trigger->is_rearmed = false; }
                     }
                 }
-                else { trigger->flag0 = true; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); }
+                else { trigger->is_rearmed = true; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); }
                 break;
             case 2:
                 if (!blocked)
                 {
-                    if (weapon->value_170 > 0 || weapon->value_171 > 0)
+                    if (weapon->trigger_pull > 0 || weapon->previous_trigger_pull > 0)
                     {
                         bool press, hold, release;
                         weapon_trigger_read_pull(weapon_index, i, &press, &hold, &release);
                         if (press)
                         {
-                            trigger->flag3 = true;
+                            trigger->has_detected_press = true;
                             switch (WEAPON_SHORT_AT(trigger_entry, 0x1a))
                             {
                             case 0: if (WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false)) weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); break;
@@ -3629,7 +3629,7 @@ bool __stdcall weapon_tick(long weapon_index)
                         }
                         if (hold)
                         {
-                            trigger->flag4 = true;
+                            trigger->has_detected_hold = true;
                             switch (WEAPON_SHORT_AT(trigger_entry, 0x18))
                             {
                             case 0: if (WEAPON_SHORT_AT(trigger_entry, 0xa) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa), false)) weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); break;
@@ -3639,24 +3639,24 @@ bool __stdcall weapon_tick(long weapon_index)
                             }
                         }
                         if (release)
-                        { trigger->flag3 = false; trigger->flag4 = false; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); }
+                        { trigger->has_detected_press = false; trigger->has_detected_hold = false; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); }
                     }
                     else
                     {
                         if (up)
                         {
                             if (WEAPON_SHORT_AT(trigger_entry, 0x18) == 1 && weapon_trigger_can_charge(weapon_index, i))
-                            { weapon_trigger_begin_charging(weapon_index, i); trigger->flag6 = true; }
+                            { weapon_trigger_begin_charging(weapon_index, i); trigger->is_replicated_charge = true; }
                         }
                         else
-                        { trigger->flag3 = false; trigger->flag4 = false; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); }
+                        { trigger->has_detected_press = false; trigger->has_detected_hold = false; weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 0xa)); }
                     }
                 }
-                else { weapon->value_171 = 0; weapon->value_170 = 0; weapon->value_173 = 0; }
+                else { weapon->previous_trigger_pull = 0; weapon->trigger_pull = 0; weapon->pull_direction = 0; }
                 break;
             case 3:
                 if ((down || up) && weapon_trigger_can_charge(weapon_index, i))
-                { if (up) trigger->flag6 = true; weapon_trigger_begin_charging(weapon_index, i); }
+                { if (up) trigger->is_replicated_charge = true; weapon_trigger_begin_charging(weapon_index, i); }
                 else weapon_barrel_clear_dry_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8));
                 break;
             }
@@ -3666,7 +3666,7 @@ bool __stdcall weapon_tick(long weapon_index)
             {
                 if (!down && !up)
                 {
-                    if (trigger->flag6) trigger->flag6 = false;
+                    if (trigger->is_replicated_charge) trigger->is_replicated_charge = false;
                     else if (WEAPON_SHORT_AT(trigger_entry, 8) != NONE) weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8));
                     weapon_clear_trigger(weapon_index, i);
                     if (trigger->effect_index != NONE) { effect_pause_or_finish(trigger->effect_index, true); trigger->effect_index = NONE; }
@@ -3675,7 +3675,7 @@ bool __stdcall weapon_tick(long weapon_index)
             else weapon_trigger_set_charged(weapon_index, i);
             break;
         case 2:
-            if (!trigger->flag6)
+            if (!trigger->is_replicated_charge)
             {
                 if (!down && !blocked) weapon_trigger_fire_charged_shot(weapon_index, i);
                 if (!trigger->timer) weapon_trigger_charge_expired(weapon_index, i);
@@ -3684,7 +3684,7 @@ bool __stdcall weapon_tick(long weapon_index)
             {
                 weapon_clear_trigger(weapon_index, i);
                 if (trigger->effect_index != NONE) { effect_pause_or_finish(trigger->effect_index, true); trigger->effect_index = NONE; }
-                trigger->flag6 = false;
+                trigger->is_replicated_charge = false;
             }
             break;
         case 3:
@@ -3694,7 +3694,7 @@ bool __stdcall weapon_tick(long weapon_index)
                 if (trigger->state != 7)
                 {
                     if (WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
-                    { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->flag0 = false; }
+                    { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->is_rearmed = false; }
                 }
                 weapon_clear_trigger(weapon_index, i);
             }
@@ -3705,7 +3705,7 @@ bool __stdcall weapon_tick(long weapon_index)
             if (!down && !blocked)
             {
                 if (WEAPON_SHORT_AT(trigger_entry, 8) != NONE && weapon_barrel_can_fire(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8), false))
-                { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->flag0 = false; }
+                { weapon_trigger_barrel(weapon_index, WEAPON_SHORT_AT(trigger_entry, 8)); trigger->is_rearmed = false; }
                 weapon_clear_trigger(weapon_index, i);
             }
             else
@@ -3713,9 +3713,9 @@ bool __stdcall weapon_tick(long weapon_index)
                 long target; byte target_entry;
                 if (weapon_get_recent_target(weapon_index, &target, &target_entry))
                 {
-                    if (weapon->object_index_194 == target)
-                    { weapon->entry_177 = target_entry; if (!trigger->timer) weapon_trigger_lock_target(weapon_index, i); }
-                    else { weapon_trigger_begin_lock_on(weapon_index, i); weapon->object_index_194 = target; weapon->entry_177 = target_entry; }
+                    if (weapon->target_object_index == target)
+                    { weapon->target_marker_index = target_entry; if (!trigger->timer) weapon_trigger_lock_target(weapon_index, i); }
+                    else { weapon_trigger_begin_lock_on(weapon_index, i); weapon->target_object_index = target; weapon->target_marker_index = target_entry; }
                 }
                 else weapon_trigger_lose_target(weapon_index, i);
             }
@@ -3727,7 +3727,7 @@ bool __stdcall weapon_tick(long weapon_index)
             {
                 long target; byte target_entry;
                 long owner = weapon_get_owner_unit_index(weapon_index);
-                if (unit_get_lock_on_target(owner, &target, &target_entry) && weapon->object_index_194 == target) weapon_trigger_lock_target(weapon_index, i);
+                if (unit_get_lock_on_target(owner, &target, &target_entry) && weapon->target_object_index == target) weapon_trigger_lock_target(weapon_index, i);
                 if (!trigger->timer && player_index != NONE) weapon_trigger_lose_target(weapon_index, i);
             }
             break;
@@ -3740,23 +3740,23 @@ bool __stdcall weapon_tick(long weapon_index)
         s_weapon_barrel *barrel = &weapon->barrels[i];
         s_weapon_barrel_definition *barrel_definition = &definition->barrels[i];
         bool active = false;
-        if (barrel->value14 > 0.0f)
-        { barrel->value14 -= WEAPON_REAL_AT(barrel_definition, 0xd0) * g_game_time_globals->rate; if (barrel->value14 <= 0.0f) barrel->value14 = 0.0f; result = true; }
+        if (barrel->shot_pulse > 0.0f)
+        { barrel->shot_pulse -= WEAPON_REAL_AT(barrel_definition, 0xd0) * g_game_time_globals->rate; if (barrel->shot_pulse <= 0.0f) barrel->shot_pulse = 0.0f; result = true; }
         if (WEAPON_REAL_AT(barrel, 0x18) > 0.0f)
         { WEAPON_REAL_AT(barrel, 0x18) -= WEAPON_REAL_AT(barrel_definition, 0xcc) * g_game_time_globals->rate; if (WEAPON_REAL_AT(barrel, 0x18) <= 0.0f) WEAPON_REAL_AT(barrel, 0x18) = 0.0f; result = true; }
         if (barrel->ticks > 0) { --barrel->ticks; result = true; }
         switch (barrel->state)
         {
         case 0:
-            if (blocked) barrel->flag0 = false;
-            else if (barrel->flag0)
+            if (blocked) barrel->is_fire_requested = false;
+            else if (barrel->is_fire_requested)
             {
                 bool wait = false;
-                if ((TEST_FIELD_BIT(barrel_definition->flag9) || TEST_FIELD_BIT(barrel_definition->flag10)) && definition->barrel_count > 1)
+                if ((TEST_FIELD_BIT(barrel_definition->waits_for_burst_end) || TEST_FIELD_BIT(barrel_definition->waits_for_recovery_end)) && definition->barrel_count > 1)
                 {
                     s_weapon_barrel *other = &weapon->barrels[i == 0];
-                    if (other->state == 1 && TEST_FIELD_BIT(barrel_definition->flag9)) wait = true;
-                    if (other->state == 3 && TEST_FIELD_BIT(barrel_definition->flag10)) wait = true;
+                    if (other->state == 1 && TEST_FIELD_BIT(barrel_definition->waits_for_burst_end)) wait = true;
+                    if (other->state == 3 && TEST_FIELD_BIT(barrel_definition->waits_for_recovery_end)) wait = true;
                 }
                 if (!wait) barrel->state = 1;
                 result = true;
@@ -3769,11 +3769,11 @@ bool __stdcall weapon_tick(long weapon_index)
                 if (blocked) weapon_barrel_begin_recovery(weapon_index, i);
                 else if (weapon_barrel_shot_is_due(i, weapon_index, &finished, &stopped))
                 {
-                    if (finished && !barrel->flag0) weapon_barrel_begin_recovery(weapon_index, i);
-                    else { barrel->flag0 = false; active = true; weapon_barrel_take_shot(weapon_index, i); }
+                    if (finished && !barrel->is_fire_requested) weapon_barrel_begin_recovery(weapon_index, i);
+                    else { barrel->is_fire_requested = false; active = true; weapon_barrel_take_shot(weapon_index, i); }
                 }
                 else if (stopped) weapon_barrel_begin_recovery(weapon_index, i);
-                else if (finished && !barrel->flag0) weapon_barrel_begin_recovery(weapon_index, i);
+                else if (finished && !barrel->is_fire_requested) weapon_barrel_begin_recovery(weapon_index, i);
                 else
                 { active = true; long ticks = barrel->timer + 1; barrel->timer = (char)(ticks > 127 ? 127 : ticks); }
             }
@@ -3786,8 +3786,8 @@ bool __stdcall weapon_tick(long weapon_index)
         {
             WEAPON_REAL_AT(barrel, 0x10) += WEAPON_REAL_AT(barrel_definition, 0xd4) * g_game_time_globals->rate;
             if (WEAPON_REAL_AT(barrel, 0x10) > 1.0f) WEAPON_REAL_AT(barrel, 0x10) = 1.0f;
-            if (WEAPON_REAL_AT(barrel_definition, 0x18) != 0.0f && !barrel->flag3 && WEAPON_REAL_AT(barrel, 0x10) > WEAPON_REAL_AT(barrel_definition, 0x18))
-            { object_set_region_state_flag(weapon_visible_model_owner(weapon_index), NONE, 0, NONE); barrel->flag3 = true; }
+            if (WEAPON_REAL_AT(barrel_definition, 0x18) != 0.0f && !barrel->uses_firing_permutation && WEAPON_REAL_AT(barrel, 0x10) > WEAPON_REAL_AT(barrel_definition, 0x18))
+            { object_set_region_state_flag(weapon_visible_model_owner(weapon_index), NONE, 0, NONE); barrel->uses_firing_permutation = true; }
         }
         else
         {
@@ -3797,8 +3797,8 @@ bool __stdcall weapon_tick(long weapon_index)
                 if (WEAPON_REAL_AT(barrel, 0x10) < 0.0f) WEAPON_REAL_AT(barrel, 0x10) = 0.0f;
                 result = true;
             }
-            if (barrel->flag3 && WEAPON_REAL_AT(barrel_definition, 0x18) > WEAPON_REAL_AT(barrel, 0x10))
-            { object_set_region_state_flag(weapon_visible_model_owner(weapon_index), NONE, 0, 0); barrel->flag3 = false; }
+            if (barrel->uses_firing_permutation && WEAPON_REAL_AT(barrel_definition, 0x18) > WEAPON_REAL_AT(barrel, 0x10))
+            { object_set_region_state_flag(weapon_visible_model_owner(weapon_index), NONE, 0, 0); barrel->uses_firing_permutation = false; }
         }
         if (WEAPON_REAL_AT(barrel, 0x10) > 0.0f)
         {
@@ -3910,7 +3910,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
     long synchronized_target = NONE;
     short synchronized_node = NONE;
     point3f synchronized_point = { 0.0f };
-    if (TEST_FIELD_BIT(definition->flag27)) scale = dual ? 1.0f : 0.0f;
+    if (TEST_FIELD_BIT(definition->uses_dual_wield_spread)) scale = dual ? 1.0f : 0.0f;
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
@@ -3984,10 +3984,10 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
         target.entry_index = NONE;
         point3f origin = markers[marker_index].matrix.position;
         vector3f direction = markers[marker_index].matrix.forward;
-        if (!(TEST_FIELD_BIT(((s_weapon_barrel_definition *)barrel_definition)->flag6)) && unit_index != NONE)
+        if (!(TEST_FIELD_BIT(((s_weapon_barrel_definition *)barrel_definition)->uses_marker_aim)) && unit_index != NONE)
         {
             byte *unit = (byte *)WEAPON_GET(unit_index);
-            if (!TEST_FIELD_BIT(((s_weapon_status_bits *)unit)->flag10a_2))
+            if (!TEST_FIELD_BIT(((s_weapon_status_bits *)unit)->body_depleted))
             {
                 long player_index = WEAPON_LONG_AT(unit, 0x13c);
                 long actor_index = WEAPON_LONG_AT(unit, 0x12c);
@@ -4037,10 +4037,10 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                         if (!(weapon_has_charged_shot(weapon_index, true) && barrel_index == 1 && !weapon_charged_shot_can_track(aim)))
                             { target.object_index = aim->object_index; target.entry_index = aim->entry_index; }
                     }
-                    else if (WEAPON_BIT_AT(barrel_definition, 0, 13) && weapon->object_index_194 != NONE)
+                    else if (WEAPON_BIT_AT(barrel_definition, 0, 13) && weapon->target_object_index != NONE)
                     {
-                        target.object_index = weapon->object_index_194;
-                        target.entry_index = weapon->entry_177;
+                        target.object_index = weapon->target_object_index;
+                        target.entry_index = weapon->target_marker_index;
                     }
                     else player_adjust_shot_direction(player_index, aim, primary, &origin, &direction);
                 }
@@ -4072,8 +4072,8 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
             real upper = WEAPON_REAL_AT(barrel_definition, 0x44) * 0.01745329238474369f;
             real angle = random_real_between(&seed, NULL, 0, lower, upper);
             real turn = random_real_between(&seed, NULL, 0, 0.0f, 6.2831854820251465f);
-            rotate_vector_170d70(&axis, &direction, (real)sin(turn), (real)cos(turn));
-            rotate_vector_170d70(&direction, &axis, (real)sin(angle), (real)cos(angle));
+            vector3f_rotate_about_axis(&axis, &direction, (real)sin(turn), (real)cos(turn));
+            vector3f_rotate_about_axis(&direction, &axis, (real)sin(angle), (real)cos(angle));
         }
         long projectile_index;
         short projectile_count;
@@ -4101,15 +4101,15 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                 if (projectile_owner_index != NONE)
                 {
                     byte *owner_obj = (byte *)WEAPON_GET(projectile_owner_index);
-                    owner.unknown4 = projectile_owner_index;
-                    owner.unknown0 = WEAPON_LONG_AT(owner_obj, 0x13c);
-                    owner.unknown8 = WEAPON_SHORT_AT(owner_obj, 0x138);
+                    owner.object_index = projectile_owner_index;
+                    owner.player_index = WEAPON_LONG_AT(owner_obj, 0x13c);
+                    owner.team = WEAPON_SHORT_AT(owner_obj, 0x138);
                 }
                 else
                 {
-                    owner.unknown4 = NONE;
-                    owner.unknown0 = NONE;
-                    owner.unknown8 = NONE;
+                    owner.object_index = NONE;
+                    owner.player_index = NONE;
+                    owner.team = NONE;
                 }
                 s_weapon_projectile_creation creation;
                 object_placement_set_defaults(&creation, projectile_index, projectile_owner_index, &owner);
@@ -4135,11 +4135,11 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                     high = high * scale + WEAPON_REAL_AT(barrel_definition, 0x78) * (1.0f - scale);
                     spread = low + (high - low) * fraction;
                 }
-                if (!(WEAPON_BIT_AT(barrel_definition, 0, 5) && TEST_FIELD_BIT(((s_weapon_status_bits *)weapon)->flag16e_6)))
+                if (!(WEAPON_BIT_AT(barrel_definition, 0, 5) && TEST_FIELD_BIT(((s_weapon_status_bits *)weapon)->is_zoomed)))
                 {
                     real minimum = WEAPON_REAL_AT(barrel_definition, 0x58) * scale +
                         WEAPON_REAL_AT(barrel_definition, 0x70) * (1.0f - scale);
-                    random_vector_in_cone(&g_random_seeds->unknown0, &creation.forward, minimum, spread, &creation.forward);
+                    random_vector_in_cone(&g_random_seeds->deterministic_seed, &creation.forward, minimum, spread, &creation.forward);
                 }
                 if (WEAPON_BIT_AT(barrel_definition, 0, 7))
                 {

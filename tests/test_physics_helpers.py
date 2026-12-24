@@ -34,7 +34,7 @@ RETAIL_TABLES = {"pointer": 0x43e528, "records": 0x43e52c, "reference": 0x452c30
                  "handler": 0x43e534, "handler_base": 0x41387c, "world_handler": 0x413888}
 CLASSES = {"pointer": "c_havok_pointer_array_service", "records": "c_havok_text_record_service",
            "reference": "c_havok_referenced_object", "handler": "s_havok_null_pair_listener",
-           "handler_base": "c_havok_broadphase_pair_listener", "world_handler": "empty_entry_3101c0"}
+           "handler_base": "c_havok_broadphase_pair_listener", "world_handler": "c_havok_world_volume_listener"}
 
 
 def put(memory, address, fmt, *values):

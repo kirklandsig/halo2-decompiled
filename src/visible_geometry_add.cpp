@@ -55,15 +55,15 @@ short visible_geometry_add(long geometry, dword flags,
     {
         s_visible_geometry_entry *entry = &g_visible_geometry_entries[(short)index];
         entry->tag = tag;
-        entry->unknown08 = key;
-        entry->unknown00 = (entry->unknown00 & 0xe0000000) | (flags & 0x1fffff) | (((dword)category & 0xff) << 21);
-        *(byte **)entry->unknown10 = object;
-        entry->unknown10[10] = mode;
-        *(void **)(entry->unknown10 + 12) = context;
+        entry->transform_table_handle = key;
+        entry->render_flags = (entry->render_flags & 0xe0000000) | (flags & 0x1fffff) | (((dword)category & 0xff) << 21);
+        *(byte **)entry->draw_context = object;
+        entry->draw_context[10] = mode;
+        *(void **)(entry->draw_context + 12) = context;
         entry->flags = (entry->flags & 0xe0000000) |
             (((((instance & 0x7ff) << 9) | (geometry & 0x1ff)) << 5) | (group & 0x1f)) << 4 |
             (material & 0xf);
-        entry->unknown10[11] = (entry->unknown10[11] & 0xf0) | (level & 15);
+        entry->draw_context[11] = (entry->draw_context[11] & 0xf0) | (level & 15);
         long group_index = (entry->flags >> 4) & 31;
         if (group_index != 31)
         {
@@ -80,27 +80,27 @@ short visible_geometry_add(long geometry, dword flags,
             group_entry->type = group_type;
             if (outside || g_visible_geometry_force_unbounded)
             {
-                ((box2f *)group_entry->unknown10)->x0 = -3.4028234663852886e+38f;
-                ((box2f *)group_entry->unknown10)->y0 = -3.4028234663852886e+38f;
-                ((box2f *)group_entry->unknown10)->x1 = 3.4028234663852886e+38f;
-                ((box2f *)group_entry->unknown10)->y1 = 3.4028234663852886e+38f;
+                ((box2f *)group_entry->projected_rectangle)->x0 = -3.4028234663852886e+38f;
+                ((box2f *)group_entry->projected_rectangle)->y0 = -3.4028234663852886e+38f;
+                ((box2f *)group_entry->projected_rectangle)->x1 = 3.4028234663852886e+38f;
+                ((box2f *)group_entry->projected_rectangle)->y1 = 3.4028234663852886e+38f;
             }
             else if (whole || g_visible_geometry_force_empty_bounds)
             {
-                ((box2f *)group_entry->unknown10)->x0 = 3.4028234663852886e+38f;
-                ((box2f *)group_entry->unknown10)->y0 = 3.4028234663852886e+38f;
-                ((box2f *)group_entry->unknown10)->x1 = -3.4028234663852886e+38f;
-                ((box2f *)group_entry->unknown10)->y1 = -3.4028234663852886e+38f;
+                ((box2f *)group_entry->projected_rectangle)->x0 = 3.4028234663852886e+38f;
+                ((box2f *)group_entry->projected_rectangle)->y0 = 3.4028234663852886e+38f;
+                ((box2f *)group_entry->projected_rectangle)->x1 = -3.4028234663852886e+38f;
+                ((box2f *)group_entry->projected_rectangle)->y1 = -3.4028234663852886e+38f;
             }
             else
-                render_sphere_get_screen_bounds(position, (s_view const *)&g_render_view_storage.camera.position, &g_render_view_storage.projection.camera, radius, (box2f *)group_entry->unknown10);
+                render_sphere_get_screen_bounds(position, (s_view const *)&g_render_view_storage.camera.position, &g_render_view_storage.projection.camera, radius, (box2f *)group_entry->projected_rectangle);
         }
-        *(short *)(entry->unknown10 + 8) = mask;
-        g_visible_geometry_globals.unknown0c[850 + index] = 0xff;
+        *(short *)(entry->draw_context + 8) = mask;
+        g_visible_geometry_globals.weights_and_materials[850 + index] = 0xff;
         if (object_index != NONE && g_visible_geometry_globals.count < 192)
         {
-            g_visible_geometry_globals.unknown0c[850 + index] = (byte)g_visible_geometry_globals.count;
-            ((long *)(g_visible_geometry_globals.unknown0c + 1700))[g_visible_geometry_globals.count] = object_index;
+            g_visible_geometry_globals.weights_and_materials[850 + index] = (byte)g_visible_geometry_globals.count;
+            ((long *)(g_visible_geometry_globals.weights_and_materials + 1700))[g_visible_geometry_globals.count] = object_index;
             ++g_visible_geometry_globals.count;
         }
         real scaled = intensity * 0.25f;
@@ -108,8 +108,8 @@ short visible_geometry_add(long geometry, dword flags,
         if (floor_to_long_inline(scaled) < 0) value = 0;
         else if (floor_to_long_inline(scaled) > 255) value = 255;
         else value = real_floored_to_long(scaled);
-        g_visible_geometry_globals.unknown0c[index] = (byte)value;
-        byte *target = *(byte **)entry->unknown10;
+        g_visible_geometry_globals.weights_and_materials[index] = (byte)value;
+        byte *target = *(byte **)entry->draw_context;
         if (target && object_index != NONE)
         {
             if (first_component)
@@ -129,24 +129,24 @@ short visible_geometry_add(long geometry, dword flags,
         }
         byte *section = (byte *)visible_geometry_get_section_info((short)index, (bool)((flags >> 12) & 1));
         entry->flags = (entry->flags & 0x1fffffff) | ((dword)*(word *)(section + 0x14) << 29);
-        long object_tag = *(byte **)entry->unknown10 ? **(long **)entry->unknown10 : NONE;
+        long object_tag = *(byte **)entry->draw_context ? **(long **)entry->draw_context : NONE;
         long kind = visible_geometry_get_lightmap_kind(object_tag, entry->tag, (entry->flags >> 18) & 0x7ff);
-        entry->unknown00 = (entry->unknown00 & 0x1fffffff) | ((dword)kind << 29);
-        void *added = visible_geometry_get_section_data((short)index, (bool)((entry->unknown00 >> 12) & 1), entry->tag == NONE);
+        entry->render_flags = (entry->render_flags & 0x1fffffff) | ((dword)kind << 29);
+        void *added = visible_geometry_get_section_data((short)index, (bool)((entry->render_flags >> 12) & 1), entry->tag == NONE);
         if (added)
         {
             if (!g_visible_geometry_globals.state->active)
                 ++g_visible_geometry_globals.previous;
-            if (entry->unknown00 & 0x40)
+            if (entry->render_flags & 0x40)
             {
-                section = (byte *)visible_geometry_get_section_info((short)index, (bool)((entry->unknown00 >> 12) & 1));
+                section = (byte *)visible_geometry_get_section_info((short)index, (bool)((entry->render_flags >> 12) & 1));
                 s_bit_vector_pool *pool = (s_bit_vector_pool *)g_visible_geometry_globals.state;
-                *(void **)(entry->unknown10 + 4) = NULL;
+                *(void **)(entry->draw_context + 4) = NULL;
                 word bits = *(word *)(section + 0x24);
                 if (bits > 0)
-                    *(void **)(entry->unknown10 + 4) = visibility_allocate_bit_vector(bits, pool);
-                if (!*(void **)(entry->unknown10 + 4))
-                    entry->unknown00 = (entry->unknown00 & ~0x40) | 1;
+                    *(void **)(entry->draw_context + 4) = visibility_allocate_bit_vector(bits, pool);
+                if (!*(void **)(entry->draw_context + 4))
+                    entry->render_flags = (entry->render_flags & ~0x40) | 1;
             }
         }
         else

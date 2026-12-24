@@ -84,15 +84,15 @@ long vocalization_create_queued_record(short arg_1, long arg_0, long arg_2, long
                 goto local_19;
             }
         }
-        *(long *)(local_4 + 0x10) = arg_3 + vocalization_round_ticks(g_game_time_globals->field_2_3 * *(real *)(local_5 + 0x24));
+        *(long *)(local_4 + 0x10) = arg_3 + vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(local_5 + 0x24));
         *(long *)(local_4 + 0x14) = *(long *)(local_4 + 0x10);
-        *(short *)(local_4 + 0x18) = (short)vocalization_round_ticks(g_game_time_globals->field_2_3 * *(real *)(local_5 + 0x28));
-        *(short *)(local_4 + 0x1a) = (short)vocalization_round_ticks(g_game_time_globals->field_2_3 * *(real *)(local_5 + 0x2c));
-        *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->field_2_3 * *(real *)(local_5 + 0x20));
+        *(short *)(local_4 + 0x18) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(local_5 + 0x28));
+        *(short *)(local_4 + 0x1a) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(local_5 + 0x2c));
+        *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * *(real *)(local_5 + 0x20));
         *(short *)(local_4 + 0x1c) = dialogue_sound_get_duration_ticks(*(long *)(local_4 + 8), local_9, *(short *)(local_4 + 0x22)) + *(short *)(local_4 + 0x1a);
         *(s_vocalization_context *)(local_4 + 0x24) = *arg_5;
         if (arg_4 != NONE && !local_4[0xe])
-            *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->field_2_3 * 0.25f);
+            *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->ticks_per_second * 0.25f);
         *(long *)(local_4 + 0x4c) = unit_dialogue_get_name(arg_2);
         short local_14 = *(short *)(local_6 + 0x138);
         s_node_owner *local_13 = (s_node_owner *)((byte *)g_vocalization_queues + (short)ai_team_get_side(local_14) * 0x7dc);

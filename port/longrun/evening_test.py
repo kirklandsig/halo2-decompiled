@@ -49,16 +49,16 @@ GAME = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-vers
         "-Iport/compat", "-Iport/platform", "-Iinclude"]
 PLACES = [("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, current)" % evening.FOCUS),
           ("c_ui_screen", "screen_id", evening.SCREEN_ID), ("c_ui_widget", "type", evening.WIDGET_TYPE),
-          ("c_ui_widget", "parent", evening.WIDGET_PARENT), ("s_game_time_globals", "unknown01", evening.TIME_PAUSED),
+          ("c_ui_widget", "parent", evening.WIDGET_PARENT), ("s_game_time_globals", "is_paused", evening.TIME_PAUSED),
           ("s_game_time_globals", "game_time", evening.TIME_TICK), ("s_input_globals", "gamepads", evening.INPUT_HANDLES),
           ("s_input_globals", "gamepad_states", evening.INPUT_STATES),
           ("s_input_controller_sample", "thumbsticks", evening.INPUT_STATE_SIZE - 8), ("s_player_slot_view", "profile", evening.SLOT_SETTINGS),
           ("s_player_profile_settings", "controller_flags", evening.SETTING_FLAGS),
           ("s_player_profile_settings", "look_sensitivity", evening.SETTING_LOOK),
           ("s_player_slots_storage", "reconnect", evening.ASKED_BACK),
-          ("s_game_state_globals", "flag2", campaign.STORE_SAVED), ("s_game_state_globals", "time", campaign.STORE_TIME)]
+          ("s_game_state_globals", "has_valid_save", campaign.STORE_SAVED), ("s_game_state_globals", "time", campaign.STORE_TIME)]
 PLACES += [(struct, field, dict((name, where) for name, where, _ in trouble.SCENE_BEGINS)[name]) for struct, field, name in (
-    ("s_ai_globals", "unknown20", "g_ai_shared_state"), ("s_game_options_view", "flag11f8", "g_current_game_options"), ("s_looping_sound_globals", "flag240", "g_object_looping_sound_globals"))]
+    ("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"), ("s_game_options_view", "includes_camera_visibility", "g_current_game_options"), ("s_looping_sound_globals", "allows_cutscene_loops", "g_object_looping_sound_globals"))]
 SIZES = [("s_input_controller_sample", evening.INPUT_STATE_SIZE), ("s_player_slot_view", evening.SLOT_SIZE)]
 
 ASKER = r"""

@@ -12,7 +12,7 @@ struct s_transparent_depth_group
 {
     real depth;
     point3f position;
-    byte unknown10[0x10];
+    byte projected_rectangle[0x10];
     long type;
 };
 

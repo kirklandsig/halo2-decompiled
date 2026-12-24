@@ -2,7 +2,7 @@
 // Havok (third-party physics library): inserting another array's pointers
 // into an array of pointers at an index, and gathering the pointers an
 // object's members list into one array.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_object_pointer_array
 {
@@ -62,7 +62,7 @@ struct s_havok_enumerated_body
 	long field_0;
 	long field_4;
 	long field_8;
-	long field_c;
+	long collision_shape;
 };
 
 // an object a member lists at +0x58; slot 8 says its kind
@@ -90,9 +90,9 @@ struct s_havok_island_constraint_list
 struct s_havok_island_object_lists
 {
 	char field_0[0x3c];
-	s_havok_object_pointer_array field_3c;
+	s_havok_object_pointer_array entities;
 	long field_48;
-	s_havok_object_pointer_array field_4c;
+	s_havok_object_pointer_array actions;
 	// c_havok_enumerated_constraint pointers
 	s_havok_island_constraint_list parts;
 };
@@ -113,12 +113,12 @@ struct s_havok_world_reference_source
 	long field_20;
 	long field_24;
 	long field_28;
-	s_havok_island_object_lists *field_2c;
+	s_havok_island_object_lists *fixed_island;
 	char field_30[0xd0 - 0x30];
-	void *field_d0;
+	void *collision_filter;
 	char field_d4[0x120 - 0xd4];
-	void **field_120;
-	long field_124;
+	void **query_volumes;
+	long phantom_count;
 };
 
 // the pointers in the +0x3c lists of the owner's +0x2c member and of every
@@ -127,11 +127,11 @@ struct s_havok_world_reference_source
 // @retail 0x30ced0
 static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {
-	if (owner->field_2c)
+	if (owner->fixed_island)
 	{
-		out->havok_pointer_array_insert_range(0, &owner->field_2c->field_3c);
+		out->havok_pointer_array_insert_range(0, &owner->fixed_island->entities);
 	}
-	if (((s_havok_enumerated_body *)out->data[0])->field_c == 0)
+	if (((s_havok_enumerated_body *)out->data[0])->collision_shape == 0)
 	{
 		out->size--;
 		out->data[0] = out->data[out->size];
@@ -139,11 +139,11 @@ static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source co
 	s_havok_island_object_lists *const *member;
 	for (member = owner->first_members.data; member != owner->first_members.data + owner->first_members.size; member++)
 	{
-		out->havok_pointer_array_insert_range(out->size, &(*member)->field_3c);
+		out->havok_pointer_array_insert_range(out->size, &(*member)->entities);
 	}
 	for (member = owner->second_members.data; member != owner->second_members.data + owner->second_members.size; member++)
 	{
-		out->havok_pointer_array_insert_range(out->size, &(*member)->field_3c);
+		out->havok_pointer_array_insert_range(out->size, &(*member)->entities);
 	}
 }
 
@@ -184,11 +184,11 @@ static void __cdecl havok_world_collect_actions(s_havok_world_reference_source c
 	s_havok_island_object_lists *const *member;
 	for (member = owner->first_members.data; member != owner->first_members.data + owner->first_members.size; member++)
 	{
-		out->havok_pointer_array_insert_range(out->size, &(*member)->field_4c);
+		out->havok_pointer_array_insert_range(out->size, &(*member)->actions);
 	}
 	for (member = owner->second_members.data; member != owner->second_members.data + owner->second_members.size; member++)
 	{
-		out->havok_pointer_array_insert_range(out->size, &(*member)->field_4c);
+		out->havok_pointer_array_insert_range(out->size, &(*member)->actions);
 	}
 }
 
@@ -202,9 +202,9 @@ void __cdecl havok_world_collect_references(s_havok_world_reference_source const
 		s_havok_object_pointer_array view(gathered.data, gathered.size);
 		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
-	if (owner->field_124 > 0)
+	if (owner->phantom_count > 0)
 	{
-		s_havok_object_pointer_array view(owner->field_120, owner->field_124);
+		s_havok_object_pointer_array view(owner->query_volumes, owner->phantom_count);
 		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
 	{
@@ -219,7 +219,7 @@ void __cdecl havok_world_collect_references(s_havok_world_reference_source const
 		s_havok_object_pointer_array view(gathered.data, gathered.size);
 		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
-	void *last = owner->field_d0;
+	void *last = owner->collision_filter;
 	if (last)
 	{
 		out->append_copy(last);

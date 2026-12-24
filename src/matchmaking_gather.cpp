@@ -14,12 +14,12 @@ struct s_match_player_list;
 struct s_session_property_value
 {
 	long kind;
-	long value04;
-	long value08;
-	long value0c;
-	long value10;
-	long value14;
-	long value18;
+	long search_step;
+	long maximum_search_step;
+	long valid_result_count;
+	long public_player_count;
+	long remaining_gather_time;
+	long remaining_start_time;
 };
 
 /* the ratings of a session's players (matchmaking_session_rate_players, src/network_session_codecs.cpp) */
@@ -119,7 +119,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 			long variant_index = other->get_value_49c8();
 			s_surface_description *variant = matchmaking_hopper_get(variant_index);
 			s_session_player_summary const *summary = (s_session_player_summary const *)other->get_data_4a00();
-			long elapsed = network_session_time_since(arg_0->unknowna68);
+			long elapsed = network_session_time_since(arg_0->hosting_start_time);
 			c_session_client *client = owner->client;
 			bool leave = false;
 			bool ready = false;
@@ -128,12 +128,12 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 			s_matchmaking_ratings ratings;
 
 			property.kind = 0;
-			property.value04 = 0;
-			property.value08 = 0;
-			property.value0c = 0;
-			property.value10 = 0;
-			property.value14 = 0;
-			property.value18 = 0;
+			property.search_step = 0;
+			property.maximum_search_step = 0;
+			property.valid_result_count = 0;
+			property.public_player_count = 0;
+			property.remaining_gather_time = 0;
+			property.remaining_start_time = 0;
 			if (other->player_count > arg_0->last_player_count)
 			{
 				arg_0->last_player_count = other->player_count;
@@ -165,8 +165,8 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 			}
 			else
 			{
-				if (!client->mode && (elapsed > g_network_configuration.value1a4 * 1000 ||
-					client->request_count > g_network_configuration.value1a0))
+				if (!client->mode && (elapsed > g_network_configuration.admission_wait_time * 1000 ||
+					client->request_count > g_network_configuration.pending_request_count))
 					client->mode = 2;
 
 				ready = true;
@@ -205,12 +205,12 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 							if (!network_session_members_ready(other, &unready))
 							{
 								ready = false;
-								property.value04 = 0;
-								property.value08 = 0;
-								property.value0c = 0;
-								property.value10 = 0;
-								property.value14 = 0;
-								property.value18 = 0;
+								property.search_step = 0;
+								property.maximum_search_step = 0;
+								property.valid_result_count = 0;
+								property.public_player_count = 0;
+								property.remaining_gather_time = 0;
+								property.remaining_start_time = 0;
 								property.kind = 4;
 							}
 						}
@@ -219,12 +219,12 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *arg_0)
 
 				if (!ready)
 				{
-					if (session_state_is_live(other) && other->flag49e8)
+					if (session_state_is_live(other) && other->has_round_id)
 						leave = true;
 				}
 				else
 				{
-					if (!(session_state_is_live(other) && other->flag49e8))
+					if (!(session_state_is_live(other) && other->has_round_id))
 					{
 						unsigned __int64 id;
 

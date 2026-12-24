@@ -8,20 +8,20 @@
 struct s_swarm_chain_view
 {
 	byte field_0[4];
-	long field_4;
+	long actor_index;
 	byte field_8[0xc];
-	short field_14;
+	short creature_count;
 	byte field_16[2];
-	long field_18;
+	long first_creature_index;
 	byte field_1c[0x18];
 };
 
 struct s_swarm_creature_links_view
 {
 	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
+	long actor_index;
+	long swarm_handle;
+	long next_creature_index;
 };
 
 void creature_set_controlled(long arg_0, bool arg_1);
@@ -36,14 +36,14 @@ bool swarm_add_creature(long arg_0, long arg_1)
 	s_swarm_chain_view *local_0 = (s_swarm_chain_view *)(local_4 + local_5);
 	s_handler_object_view *local_1 = handler_object_get(arg_1);
 	s_swarm_creature_links_view *local_3;
-	if (!local_1->flags134 && (local_3 = (s_swarm_creature_links_view *)((byte *)local_1 + local_1->ai_offset)) != NULL && local_3->field_8 == NONE)
+	if (!local_1->creature_controller_type && (local_3 = (s_swarm_creature_links_view *)((byte *)local_1 + local_1->ai_offset)) != NULL && local_3->swarm_handle == NONE)
 	{
-		local_3->field_c = local_0->field_18;
-		local_0->field_18 = arg_1;
-		local_3->field_8 = arg_0;
-		local_3->field_4 = local_0->field_4;
+		local_3->next_creature_index = local_0->first_creature_index;
+		local_0->first_creature_index = arg_1;
+		local_3->swarm_handle = arg_0;
+		local_3->actor_index = local_0->actor_index;
 		creature_set_controlled(arg_1, true);
-		local_0->field_14++;
+		local_0->creature_count++;
 		local_2 = true;
 	}
 	return local_2;
@@ -73,13 +73,13 @@ void network_configuration_initialize()
 		bool success = g_network_configuration_online_file.definition->initialize_defaults(&g_network_configuration_online_file);
 
 		if (success)
-			g_network_configuration_online_file.field_4 |= (1 << 1);
+			g_network_configuration_online_file.request_flags |= (1 << 1);
 		else
-			g_network_configuration_online_file.field_4 &= ~(1 << 1);
+			g_network_configuration_online_file.request_flags &= ~(1 << 1);
 		if (success)
-			g_network_configuration_online_file.field_4 |= (1 << 3);
+			g_network_configuration_online_file.request_flags |= (1 << 3);
 		else
-			g_network_configuration_online_file.field_4 &= ~(1 << 3);
+			g_network_configuration_online_file.request_flags &= ~(1 << 3);
 	}
 }
 

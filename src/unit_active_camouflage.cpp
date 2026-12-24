@@ -8,7 +8,7 @@
 struct s_unit_camouflage_view
 {
 	byte unknown000[0xd4];
-	long index_d4;
+	long network_object_handle;
 	byte unknown0d8[0x134 - 0xd8];
 	dword flags;
 	byte unknown138[0x2b8 - 0x138];
@@ -44,6 +44,6 @@ void unit_end_active_camouflage(long unit_index, real rate)
 	unit->rate = rate * 0.25f;
 
 	unit = UNIT_GET_0D0E00(unit_index);
-	if (unit->index_d4 != NONE)
-		simulation_entity_mark_changed(unit->index_d4, 0x800000);
+	if (unit->network_object_handle != NONE)
+		simulation_entity_mark_changed(unit->network_object_handle, 0x800000);
 }

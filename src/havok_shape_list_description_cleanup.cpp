@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an object holding two arrays of
 // four-byte values: its destructor, which gives back the storage each array
 // owns.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 struct s_havok_list_description_array
 {

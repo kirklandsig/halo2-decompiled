@@ -17,8 +17,8 @@ src/globals.cpp) */
 struct s_game_time_globals
 {
 	bool active;
-	byte unknown01;
-	short field_2_3;
+	byte is_paused;
+	short ticks_per_second;
 	real rate;
 	long game_time;
 	real scale;
@@ -43,7 +43,7 @@ struct s_object_flags_10a
 	byte unknown000[0x10a];
 	word bit0 : 1;
 	word bit1 : 1;
-	word bit2 : 1;
+	word has_died : 1;
 	word : 13;
 };
 
@@ -68,14 +68,14 @@ struct s_game_options_player
    set the value at +0x11fa and the object index at +0x11fc */
 struct s_game_options_view
 {
-	byte unknown00;
+	byte is_initializing_map;
 	byte flag;
 	short index;
 	byte unknown04[4];
 	long state;
 	char mode;
 	byte unknown0d;
-	short field_2_3;
+	short ticks_per_second;
 	long id_a;
 	long id_b;
 	byte unknown18[4];
@@ -86,53 +86,53 @@ struct s_game_options_view
 	bool flag130;
 	byte unknown131;
 	short difficulty;
-	bool flag134;
+	bool is_cooperative;
 	byte unknown135[0x138 - 0x135];
 	long variant_index;
-	byte unknown13c[0x180 - 0x13c];
-	long mode_180;
+	byte variant_header[0x180 - 0x13c];
+	long engine_index;
 	struct
 	{
 		dword bit0 : 1;
 		dword bit1 : 1;
-		dword bit2 : 1;
+		dword grants_combat_trait : 1;
 		dword unknown : 9;
-		dword bit12 : 1;
-		dword bit13 : 1;
-	} flags184;
+		dword has_damage_bonus : 1;
+		dword has_damage_resistance : 1;
+	} variant_flags;
 	byte unknown188[4];
 	long score_to_win;
 	byte unknown190[0x1b4 - 0x190];
-	long value1b4;
-	long value1b8;
+	long living_player_limit;
+	long lives_per_round;
 	byte unknown1bc[0x22c - 0x1bc];
 	union
 	{
-		byte flags22c;
+		byte engine_flags;
 		struct
 		{
 			dword bit0 : 1;
 			dword bit1 : 1;
-			dword bit2 : 1;
+			dword grants_combat_trait : 1;
 			dword bit3 : 1;
 			dword bit4 : 1;
 			dword bit5 : 1;
-			dword bit6 : 1;
+			dword juggernaut_resists_damage : 1;
 			dword unknown : 25;
 		} flags22c_bits;
 		struct
 		{
-			word w22c;
-			short s22e;
+			word territory_count;
+			short territory_neutralization_time;
 		};
 	};
 	union
 	{
 		long divisor;
-		struct { short s230, s232; };
+		struct { short mode_setting, ball_carrier_damage; };
 	};
-	short s234;
-	short s236;
+	short ball_carrier_speed;
+	short ball_marker_mode;
 	byte unknown238[0x240 - 0x238];
 	long team_mode;
 	short scale_a;
@@ -140,15 +140,15 @@ struct s_game_options_view
 	byte unknown248[0x2dc - 0x248];
 	s_game_options_player players[16];
 	byte unknown111c[4];
-	byte flag1120;
-	bool flag1121;
+	byte is_running;
+	bool is_reverting;
 	byte unknown1122[2];
 	long revert_ticks_left;
-	bool flag1128;
+	bool finish_countdown_started;
 	bool finish_sound_faded;
 	byte unknown112a[2];
 	long finish_ticks_left;
-	long value1130;
+	long active_ragdoll_count;
 	byte unknown1134[4];
 	/* the cluster masks game_clusters_update (game_loop.cpp) keeps: the clusters
 	   every player sees, those the local players see, and the first with
@@ -156,19 +156,19 @@ struct s_game_options_view
 	dword visible_clusters[16];
 	dword locally_visible_clusters[16];
 	dword active_clusters[16];
-	bool flag11f8;
+	bool includes_camera_visibility;
 	byte unknown11f9;
-	short value11fa;
+	short focus_type;
 	union
 	{
-		long value11fc;
+		long focus_object_index;
 		short focus_cluster_index;
 	};
 };
 typedef char assert_game_options_view_revert_ticks[((long)&((s_game_options_view *)0)->revert_ticks_left == 0x1124) ? 1 : -1];
 typedef char assert_game_options_view_visible_clusters[((long)&((s_game_options_view *)0)->visible_clusters == 0x1138) ? 1 : -1];
 typedef char assert_game_options_view_active_clusters[((long)&((s_game_options_view *)0)->active_clusters == 0x11b8) ? 1 : -1];
-typedef char assert_game_options_view_flag11f8[((long)&((s_game_options_view *)0)->flag11f8 == 0x11f8) ? 1 : -1];
+typedef char assert_game_options_view_flag11f8[((long)&((s_game_options_view *)0)->includes_camera_visibility == 0x11f8) ? 1 : -1];
 
 extern s_game_options_view *g_current_game_options;
 
@@ -178,8 +178,8 @@ struct s_hud_timed_message_definition
 {
 	dword color;
 	byte unknown04[0x1c - 0x4];
-	short value_1c;
-	short value_1e;
+	short display_ticks;
+	short fade_ticks;
 };
 
 /* the hud globals definition (g_hud_tag_settings): message timing and colors, the
@@ -192,10 +192,10 @@ struct s_hud_globals_definition
 	byte unknown60[0x80 - 0x60];
 	real line_spacing;
 	byte unknown84[0xa4 - 0x84];
-	dword color_a4;
-	dword color_a8;
+	dword message_color;
+	dword alternate_tutorial_color;
 	byte unknownac[0xb6 - 0xac];
-	byte flags_b6;
+	byte tutorial_color_flags;
 	byte unknownb7[0xcc - 0xb7];
 	s_hud_timed_message_definition timed_message;
 	byte unknownec[0x290 - 0xec];
@@ -220,9 +220,9 @@ struct s_player_info
 	byte b0;
 	byte unknown01[3];
 	point3f v;
-	word w10;
-	word w12;
-	byte b14;
+	word death_marker_duration_ticks;
+	word death_marker_remaining_ticks;
+	byte marker_state;
 	byte unknown15[3];
 };
 
@@ -272,33 +272,33 @@ typedef char assert_game_engine_scores_size[(sizeof(s_game_engine_scores) == 0x2
 struct s_mp_globals
 {
 	byte unknown00[6];
-	word w6;
-	word w8;
+	word teams_in_play;
+	word assigned_teams;
 	word wa;
 	word wc;
 	word we;
 	s_name18 name;
 	byte unknown22[2];
-	dword value24;
-	long value28;              /* the statborg's identifier (game_engine_entity_definitions.cpp) */
+	dword globals_entity_index;
+	long statborg_entity_index;              /* the statborg's identifier (game_engine_entity_definitions.cpp) */
 	long slots[16];
-	short w6c;
-	word w6e;
+	short round_state;
+	word current_round;
 	byte unknown70[0xe0 - 0x70];
-	word we0;
+	word round_time;
 	byte unknowne2[0xfc - 0xe2];
 	s_stats stats;
 	byte unknown120[0x304 - 0x120];
 	s_game_engine_scores scores;
 	s_player_info players[1];
 	byte unknown570[0x6dc - 0x570];
-	long l6dc[4];
+	long connection_statistics[4];
 	byte unknown6ec[0xafc - 0x6ec];
 	s_teleporter teleporters[16];
 	long teleporter_count;
 	byte unknownc00[4];
-	long lc04;
-	bool bc08;
+	long requested_round_state;
+	bool has_finished;
 	byte unknownc09[0xc14 - 0xc09];
 	long engine_index;
 	byte unknownc18[0x84];
@@ -317,7 +317,7 @@ extern c_engine_peer *g_game_engine_table[11];
 /* g_local_player_assignments: a table of indices (entries at +0xc) */
 struct s_index_table
 {
-	byte unknown00[0xc];
+	byte local_player_header[0xc];
 	long entries[4];
 };
 
@@ -363,10 +363,10 @@ static inline long local_player_next_inline(long index)
 struct s_sequence_globals
 {
 	long stage;
-	long unknown4;
+	long retry_delay_ticks;
 	long start_time;
-	short unknownc;
-	long unknown10;
+	short safe_check_count;
+	long blocking_object_index;
 };
 
 extern s_sequence_globals g_checkpoint_sequence_globals;
@@ -409,15 +409,15 @@ struct s_looping_sound_slot
 struct s_looping_sound_globals
 {
 	long indices[8];
-	long value20;
-	long value24;
+	long latest_sound_end_time;
+	long ducking_end_time;
 	word scales[0x80];
 	s_looping_sound_slot slots[16];
 	real gains[4];
-	long value238;
-	real value23c;
-	bool flag240;
-	bool flag241;
+	long filter_frequency;
+	real filter_gain;
+	bool allows_cutscene_loops;
+	bool skip_environment_refresh;
 	byte unknown242[2];
 };
 
@@ -428,9 +428,9 @@ extern s_looping_sound_globals *g_object_looping_sound_globals;
 struct s_bink_globals
 {
 	byte initialized;
-	byte flag1;
-	byte unknown02;
-	byte unknown03;
+	byte has_vblank_override;
+	byte needs_frame_decode;
+	byte can_skip;
 	byte finished;
 	byte unknown05[3];
 	dword flags;
@@ -455,8 +455,8 @@ extern s_bink_globals g_movie_player_state;
 struct s_decal_vertex_cache_view
 {
 	byte unknown00[0x20];
-	void (__stdcall *proc20)(long);
-	long (__stdcall *proc24)(long);
+	void (__stdcall *on_block_evict)(long);
+	long (__stdcall *busy_proc)(long);
 	byte unknown28[0x6c - 0x28];
 	c_data_allocator *allocator;
 };
@@ -464,8 +464,8 @@ struct s_decal_vertex_cache_view
 struct s_firing_position_owner_table
 {
 	byte unknown00[0x2c];
-	long (__stdcall *proc2c)(long key);
-	bool (__stdcall *proc30)(long a, long b);
+	long (__stdcall *hash_proc)(long key);
+	bool (__stdcall *compare_proc)(long a, long b);
 	c_data_allocator *allocator;
 };
 
@@ -482,7 +482,7 @@ struct s_palette_tag_data;
 struct s_tag_flags;
 struct s_tag_instance
 {
-	byte unknown00[8];
+	byte group_and_index[8];
 	union
 	{
 		s_tag_flags *flags;
@@ -676,7 +676,7 @@ struct s_palette_source;
 struct s_marker_entry
 {
 	point3f position;
-	byte unknown0c[4];
+	byte facing_angle[4];
 	short key_a;
 	short key_b;
 	short key_c;
@@ -704,9 +704,9 @@ extern s_palette_source_globals *g_scenario;
 struct s_tag_block_entry
 {
 	byte unknown00[8];
-	short value08;
+	short bsp_material_index;
 	byte unknown0a[6];
-	short value10;
+	short tag_material_index;
 	byte unknown12[2];
 };
 
@@ -714,8 +714,8 @@ struct s_match_entry
 {
 	dword key;
 	short subkey;
-	byte byte_06;
-	byte byte_07;
+	byte object_type;
+	byte placement_source;
 	byte unknown08[0x54];
 };
 
@@ -745,7 +745,7 @@ extern s_range g_render_clip_distances;
 struct s_player_state
 {
 	point3f position;
-	byte unknown0c[0x50 - 0xc];
+	byte location[0x50 - 0xc];
 	real radius;
 	byte unknown54[0xa0 - 0x54];
 };
@@ -776,9 +776,9 @@ struct s_input_entry_state
 	byte unknown05[0x4f];
 	s_input_vector vector;
 	byte unknown64[0x2c];
-	char value_90;
+	char team_index;
 	byte unknown91[0xb];
-	short value_9c;
+	short matchmaking_level;
 	byte unknown9e[6];
 };
 
@@ -792,7 +792,7 @@ struct s_input_device_view
 {
 	byte active;
 	byte unknown01;
-	byte unknown02[0xe];
+	byte participant_identity[0xe];
 	byte data[0x7c];
 	char slot;
 	byte unknown8d[0x13];
@@ -824,7 +824,7 @@ struct s_input_counters
 #define g_game_results_versus_counters (&g_game_results_counters.pairs[0][0][0])
 struct s_input_device_globals
 {
-	byte unknown00[0x30];
+	byte match_header[0x30];
 	s_input_entry_state entries[16];
 	byte unknowna70[4];
 };
@@ -886,7 +886,7 @@ struct s_sound_globals
 	byte unknown28[4];
 	s_permutation_chance *chances;
 	byte unknown30[4];
-	byte *entries34;
+	byte *class_definitions;
 	byte unknown38[4];
 	byte *bits;
 	byte unknown40[0x4c - 0x40];
@@ -925,11 +925,11 @@ struct s_player_slot_head
 	dword flag1 : 1;
 	dword flag2 : 1;
 	dword flag3 : 1;
-	dword flag4 : 1;
-	dword flag5 : 1;
+	dword signed_in : 1;
+	dword is_live_user : 1;
 	dword flag6 : 1;
 	dword flag7 : 1;
-	byte unknown004[0x114 - 0x4];
+	byte session_user_index[0x114 - 0x4];
 	struct
 	{
 		dword unknown0 : 1;
@@ -964,7 +964,7 @@ struct s_player_slots_storage
 	s_player_slot slots[4];
 	s_controller_event events[4];   /* 0x551aa0 */
 	bool reconnect[4];              /* 0x551ae0 */
-	bool unknown3204;               /* 0x551ae4 */
+	bool menu_input_blocked;               /* 0x551ae4 */
 };
 typedef char player_slots_storage_size[sizeof(s_player_slots_storage) == 0x3208 ? 1 : -1];
 
@@ -974,14 +974,14 @@ extern s_player_slots_storage g_player_slots;
 #define g_player_slots (g_player_slots.slots)
 #define g_player_slots_pending_events (((s_player_slots_storage *)g_player_slots)->events)
 #define g_controller_unplugged_flags (((s_player_slots_storage *)g_player_slots)->reconnect)
-#define g_player_slots_menu_input_blocked (((s_player_slots_storage *)g_player_slots)->unknown3204)
+#define g_player_slots_menu_input_blocked (((s_player_slots_storage *)g_player_slots)->menu_input_blocked)
 
 /* g_random_seeds: the random seeds (146240). The game, the scripts
    (hs_game_evaluators) and the slot handlers draw from the first, the
    deterministic seed; the second is seeded from the time. */
 struct s_random_globals
 {
-	dword unknown0;
+	dword deterministic_seed;
 	dword seed;
 };
 
@@ -1016,8 +1016,8 @@ extern s_device_group_globals g_device_groups;
    elements the handlers keep indices into */
 struct s_reference
 {
-	short unknown0;
-	short unknown2;
+	short entry_index;
+	short block_or_type;
 };
 
 extern short g_actor_behavior_result_none;
@@ -1052,23 +1052,23 @@ struct s_ai_globals
 {
 	bool enabled;
 	bool active;
-	bool unknown02;
+	bool was_enabled;
 	byte unknown03[0x14 - 0x3];
-	long unknown14;
+	long first_unassigned_actor_index;
 	byte unknown18[0x20 - 0x18];
-	bool unknown20;
+	bool vocalizations_enabled;
 	byte unknown21;
-	short unknown22;
+	short vocalization_silence_ticks;
 	s_ai_index_pair unknown24;
 	s_ai_index_pair unknown2c;
 	s_ai_index_pair unknown34;
 	byte unknown3c[0x340 - 0x3c];
-	bool unknown340;
+	bool grenades_enabled;
 	byte unknown341[0x364 - 0x341];
-	long unknown364;
+	long last_spawned_index;
 	byte unknown368[4];
-	long unknown36c;
-	long unknown370;
+	long last_player_shot_time;
+	long next_prop_reclaim_time;
 };
 
 extern s_ai_globals *g_ai_shared_state;
@@ -1080,9 +1080,9 @@ struct s_ai_player
 {
 	long player_index;
 	long unit_index;
-	short unknown08;
-	short unknown0a;
-	long unknown0c;
+	short reserved_seat_index;
+	short seat_reservation_ticks;
+	long last_shot_time;
 	byte unknown10[0x1c - 0x10];
 };
 
@@ -1139,7 +1139,7 @@ struct s_transport_globals
 	bool link_up;
 	byte unknown03;
 	long transition_function_count;
-	transport_transition_function field_8_6[8];
+	transport_transition_function initialization_callbacks[8];
 	transport_transition_function shutdown_functions[8];
 	transport_transition_function reset_functions[8];
 	void *contexts[8];
@@ -1172,7 +1172,7 @@ struct s_speed_request
 struct s_speed_bounds
 {
 	real duration;
-	real unknown04[3];
+	real kick_parameters[3];
 	real lower;
 	real upper;
 };
@@ -1188,27 +1188,27 @@ struct s_speed_slot
 	vector3f vector;
 	s_speed_request request;
 	s_speed_bounds bounds;
-	s_speed_values values50;
-	real values6c[4];
-	short timer7c;
-	short timer7e;
-	short timer80;
-	short timer82;
+	s_speed_values shake_settings;
+	real rumble_and_shake[4];
+	short shake_fade_ticks;
+	short flash_ticks;
+	short kick_ticks;
+	short shake_ticks;
 	byte decay[4];
 	union
 	{
 		byte flags;
 		struct
 		{
-			byte flag0 : 1;
-			byte flag1 : 1;
-			byte flag2 : 1;
+			byte has_new_flash : 1;
+			byte has_new_kick : 1;
+			byte has_new_shake : 1;
 		};
 	};
-	byte decay89;
+	byte damage_direction_intensity;
 	byte unknown8a[0x98 - 0x8a];
-	real priority98;
-	real priority9c;
+	real shake_priority;
+	real kick_priority;
 };
 
 struct s_game_speed
@@ -1219,16 +1219,16 @@ struct s_game_speed
 	byte unknown07;
 	point3f point;
 	real angles[3];
-	long value20;
-	short timer24;
-	short timer26;
+	long shake_strength;
+	short remaining_fade_ticks;
+	short fade_duration_ticks;
 	union
 	{
 		dword flags;
 		struct
 		{
-			dword flag0 : 1;
-			dword flag1 : 1;
+			dword is_shake_active : 1;
+			dword is_fading_out : 1;
 			dword : 30;
 		};
 	};
@@ -1247,16 +1247,16 @@ struct s_speed_table_entry
 {
 	s_speed_table_item items[8];
 	real timers[8];
-	real value80;
-	real value84;
+	real base_left_motor;
+	real base_right_motor;
 };
 
 struct s_speed_table
 {
 	s_speed_table_entry entries[4];
-	real value220;
-	real value224;
-	real value228;
+	real shake_left_motor;
+	real shake_right_motor;
+	real shake_scale;
 };
 
 extern s_game_speed *g_camera_effects_globals;
@@ -1267,31 +1267,31 @@ extern byte g_screen_fade_uses_scenario_color;
 /* g_player_control_globals: the view globals (185ab0): the flags, then 4 entries */
 struct s_player_control_flags
 {
-	dword bit0 : 1;
-	dword bit1 : 1;
-	dword bit2 : 1;
-	dword bit3 : 1;
-	dword bit4 : 1;
-	dword bit5 : 1;
-	dword bit6 : 1;
-	dword bit7 : 1;
-	dword bit8 : 1;
-	dword bit9 : 1;
-	dword bit10 : 1;
-	dword bit11 : 1;
-	dword bit12 : 1;
-	dword bit13 : 1;
+	dword has_requested_interaction : 1;
+	dword has_requested_jump : 1;
+	dword has_confirmed : 1;
+	dword has_cancelled : 1;
+	dword has_trigger_input : 1;
+	dword has_requested_grenade : 1;
+	dword has_requested_melee : 1;
+	dword has_requested_weapon_switch : 1;
+	dword has_requested_grenade_switch : 1;
+	dword has_requested_zoom : 1;
+	dword has_looked_up : 1;
+	dword has_looked_down : 1;
+	dword has_turned_left : 1;
+	dword has_turned_right : 1;
 	dword bit14 : 1;
 	dword bit15 : 1;
 	dword bit16 : 1;
 	dword bit17 : 1;
-	dword bit18 : 1;
-	dword bit19 : 1;
-	dword bit20 : 1;
-	dword bit21 : 1;
-	dword bit22 : 1;
-	dword bit23 : 1;
-	dword bit24 : 1;
+	dword has_pressed_start : 1;
+	dword has_pressed_back : 1;
+	dword has_toggled_flashlight : 1;
+	dword forces_upward_look : 1;
+	dword forces_downward_look : 1;
+	dword was_stick_pushed_up : 1;
+	dword was_stick_pushed_down : 1;
 	dword : 7;
 };
 
@@ -1327,20 +1327,20 @@ struct s_player_control_globals_view
 	byte unknown01[3];
 	union
 	{
-		dword flags4;
-		s_player_control_flags bits4;
+		dword action_mask;
+		s_player_control_flags action_flags;
 	};
 	union
 	{
-		dword flags8;
-		s_player_control_flags bits8;
+		dword suppression_mask;
+		s_player_control_flags suppression_flags;
 	};
 	union
 	{
-		dword flagsc;
+		dword input_lock_mask;
 		s_player_control_flags bitsc;
 	};
-	dword flags10;
+	dword look_restrictions;
 	s_player_control_view entries[4];
 };
 
@@ -1356,7 +1356,7 @@ struct s_peer_list_globals
 	bool active;
 	/* the session id and membership value the players' properties were last
 	   refreshed for (session_lobby.cpp) */
-	bool field_1_2;
+	bool has_cached_membership;
 	byte session_id[8];
 	byte unknown0a[2];
 	long membership_value;
@@ -1366,7 +1366,7 @@ struct s_peer_list_globals
 	short presence_minutes;
 	short unknown16;
 	dword presence_start_time;
-	bool unknown1c;
+	bool leave_was_chosen;
 	bool session_booted; /* set when a session the states drop had been booted (session_states.cpp) */
 	byte unknown1e[0x20 - 0x1e];
 };
@@ -1374,7 +1374,7 @@ struct s_peer_list_globals
 extern s_peer_list_globals g_session_lobby_state;
 /* the flag at 0x4ee4e0 is a member of the peer list's state, which is
    cleared as a whole, so its stores may alias other memory */
-#define g_session_lobby_leave_was_chosen (g_session_lobby_state.unknown1c)
+#define g_session_lobby_leave_was_chosen (g_session_lobby_state.leave_was_chosen)
 
 /* g_color_argb_white: the global colours, white first (defined in tag_function.cpp;
    read by the tag function evaluators and the text drawing state) */
@@ -1391,14 +1391,14 @@ struct s_draw_string_globals
 	color4f color;
 	bool shadow;
 	byte unknown21[3];
-	color4f field_24;
+	color4f drop_shadow_tint;
 	/* moves the vertices of each character, with its parameter (0x24cedf) */
 	bool (__stdcall *vertex_proc)(real *vertices, long parameter);
 	long vertex_proc_parameter;
 	short tab_stop_count;
 	short tab_stops[16];
-	short unknown5e;
-	short unknown60;
+	short first_line_indent;
+	short hanging_indent;
 	short unknown62;
 };
 
@@ -1434,7 +1434,7 @@ struct s_local_engine_player
 		struct
 		{
 			long value04;
-			long value08;
+			long notice_definition_index;
 		};
 	};
 };
@@ -1442,7 +1442,7 @@ struct s_local_engine_player
 struct s_local_engine_state
 {
 	byte timers[4];
-	byte unknown04[0x18 - 4];
+	byte scoreboard_state[0x18 - 4];
 	s_local_engine_player players[4];
 	short talking_frames[4][16];
 };
@@ -1460,19 +1460,19 @@ struct s_voice_player_settings
 {
 	bool initialized;
 	byte unknown01[3];
-	long unknown04[16];
-	long unknown44[16];
-	long unknown84[16];
-	long unknownc4;
-	long unknownc8[16];
-	long unknown108[16];
-	long unknown148[16];
-	long unknown188;
-	long unknown18c;
-	bool unknown190;
+	long proximity_masks[16];
+	long radio_recipient_masks[16];
+	long dead_recipient_masks[16];
+	long routed_talker_mask;
+	long speaker_talker_masks[16];
+	long headset_talker_masks[16];
+	long last_radio_time[16];
+	long distance_volume;
+	long directional_volume;
+	bool uses_linear_gain;
 	byte unknown191[3];
-	long unknown194[16];
-	long unknown1d4[16];
+	long talk_start_time[16];
+	long last_talk_time[16];
 };
 
 struct s_voice_routing

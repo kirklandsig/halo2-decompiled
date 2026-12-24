@@ -110,7 +110,7 @@ static bool leads(void)
 
 static bool map_is_loaded(void)
 {
-	return g_current_game_options && g_current_game_options->flag1120 && !strstr(g_current_game_options->name, "mainmenu");
+	return g_current_game_options && g_current_game_options->is_running && !strstr(g_current_game_options->name, "mainmenu");
 }
 
 /* the controllers from first to last - 1 sign in, each with a new profile */
@@ -278,13 +278,13 @@ static long try_to_join(unsigned int *found, unsigned int *took)
 	start = port_link_test_milliseconds();
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
 	session_search_menu_join(index);
-	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < 20000)
+	while (joining->join_result == 0 && port_link_test_milliseconds() - start < 20000)
 	{
 		frame();
 		pace();
 	}
 	*took = port_link_test_milliseconds() - start;
-	return joining->unknown104;
+	return joining->join_result;
 }
 
 static bool join_the_house(void)
@@ -450,8 +450,8 @@ static void write_results(const char *directory)
 		at += sprintf(text + at, " score ");
 		for (int k = 0; k < 16 && row->team_name[k]; k++)
 			text[at++] = row->team_name[k] > ' ' && row->team_name[k] < 127 ? (char)row->team_name[k] : '_';
-		at += sprintf(text + at, " place %d numbers %ld %ld %ld %ld medals %ld %08lx against", row->value70, row->value60, row->value64,
-			row->value68, row->value6c, row->medal_count, (unsigned long)row->medals);
+		at += sprintf(text + at, " place %d numbers %ld %ld %ld %ld medals %ld %08lx against", row->standing, row->kills, row->times_killed,
+			row->assisted_kills, row->self_kills, row->medal_count, (unsigned long)row->medals);
 		for (long other = 0; other < count && other < PLAYERS; other++)
 			at += sprintf(text + at, " %ld", row->values[other]);
 		text[at++] = '\n';
@@ -472,8 +472,8 @@ static bool start_the_game(long map_id, const char *map_path)
 	game_variant_initialize_defaults(&variant, 0);
 	long limit = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", -1);
 	if (limit >= 0)
-		variant.unknown54 = limit;
-	printf("%sthe game's time limit: %ld s\n", who, (long)variant.unknown54);
+		variant.round_time_limit = limit;
+	printf("%sthe game's time limit: %ld s\n", who, (long)variant.round_time_limit);
 	ok = network_session_interface_set_variant(&variant) && ok;
 	frames(1000, NULL);
 	ok = network_session_interface_start_countdown(0, true, 5, 0) && ok;

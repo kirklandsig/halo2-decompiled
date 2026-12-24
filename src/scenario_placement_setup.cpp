@@ -6,7 +6,7 @@
 
 struct s_object_placement_globals
 {
-	short unknown0;
+	short last_bsp_index;
 	short unknown2;
 };
 
@@ -23,5 +23,5 @@ void object_placement_allocate_globals(void)
 // @retail 0xd4e20
 void object_placement_on_map_load(void)
 {
-	g_object_placement_globals->unknown0 = NONE;
+	g_object_placement_globals->last_bsp_index = NONE;
 }

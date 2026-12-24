@@ -5,29 +5,29 @@
 struct s_simulation_view_initial_fields
 {
 	byte unknown00[0x44];
-	bool flag44;
+	bool is_callback_initialized;
 	byte unknown45[3];
-	long value48;
-	long value4c;
-	long value50;
-	byte data54[0x20];
+	long callback_context;
+	long close_callback;
+	long handler_count;
+	byte handlers[0x20];
 	byte unknown74;
-	bool flag75;
+	bool is_established;
 	byte unknown76[0x9c - 0x76];
-	long value9c;
-	long valuea0;
+	long ring_capacity;
+	long ring_storage;
 };
 
 // Clears the fields of a newly allocated simulation view.
 // @retail 0x81550
 void simulation_view_construct(s_simulation_view_initial_fields *fields)
 {
-	fields->flag44 = false;
-	fields->value48 = 0;
-	fields->value4c = 0;
-	fields->value50 = 0;
-	memset(fields->data54, 0, sizeof(fields->data54));
-	fields->flag75 = false;
-	fields->value9c = 0;
-	fields->valuea0 = 0;
+	fields->is_callback_initialized = false;
+	fields->callback_context = 0;
+	fields->close_callback = 0;
+	fields->handler_count = 0;
+	memset(fields->handlers, 0, sizeof(fields->handlers));
+	fields->is_established = false;
+	fields->ring_capacity = 0;
+	fields->ring_storage = 0;
 }

@@ -39,10 +39,10 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 
 struct s_light_globals
 {
-	bool flag0;
+	bool is_switched_on;
 	byte unknown01[3];
-	long time4;
-	bool flag8;
+	long switch_start_time;
+	bool is_rendering_enabled;
 };
 
 extern s_light_globals *g_light_globals;
@@ -55,12 +55,12 @@ __declspec(noinline) void lights_reset();
 void lights_reset()
 {
 	data_make_valid_inlined(g_lights);
-	g_light_globals->flag8 = true;
+	g_light_globals->is_rendering_enabled = true;
 	memset(g_light_visibility_clusters.cluster_first_data_references, 0xff, 512 * sizeof(long));
 	data_make_valid_inlined((s_record_pool *)g_light_visibility_clusters.cluster_references);
 	data_make_valid_inlined((s_record_pool *)g_light_visibility_clusters.data_references);
-	g_light_globals->flag0 = false;
-	g_light_globals->time4 = 0;
+	g_light_globals->is_switched_on = false;
+	g_light_globals->switch_start_time = 0;
 }
 
 void __stdcall light_connect_to_map(long light_index);
@@ -102,7 +102,7 @@ struct s_light_object_ab
 {
 	long tag_index;
 	dword : 6;
-	dword flag6 : 1;
+	dword has_effect_lights : 1;
 	dword : 25;
 };
 
@@ -119,7 +119,7 @@ void __stdcall lights_on_object_deleted(long object_index)
 	s_light_object_ab *object = ((s_light_object_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
 	// Preserve the saved pointer for the shared flag-clear exit.
 	s_light_object_ab *volatile saved_object = object;
-	if (TEST_FIELD_BIT(object->flag6))
+	if (TEST_FIELD_BIT(object->has_effect_lights))
 	{
 		s_record_pool_iterator iterator;
 		iterator.data = g_lights;
@@ -132,7 +132,7 @@ void __stdcall lights_on_object_deleted(long object_index)
 				light_disconnect_and_release(iterator.datum_index, false);
 		}
 	}
-	saved_object->flag6 = false;
+	saved_object->has_effect_lights = false;
 }
 
 struct s_light_frame_ab
@@ -140,7 +140,7 @@ struct s_light_frame_ab
     point3f position;
     point3f endpoint;
     real clip_distance;
-    point3f field_1c_3;
+    point3f map_entry_point;
     vector3f forward;
     vector3f up;
     real radius;
@@ -176,11 +176,11 @@ struct s_light_ab
 	vector3f colour_a;
 	vector3f colour_b;
 	byte unknownec[0xf8 - 0xec];
-	real fade_f8;
+	real shadow_opacity;
 	real fade_fc;
 	real fade;
-	real fade_104;
-	real fade_108;
+	real secondary_color_fade;
+	real shadow_filter_fade;
 	byte unknown10c[4];
 };
 
@@ -245,7 +245,7 @@ struct s_light_placement_ab
 	short name_index;
 	byte unknown04[0x3c - 4];
 	short kind;
-	byte unknown3e[0x58 - 0x3e];
+	byte flags_and_target[0x58 - 0x3e];
 	s_light_cone_ab cone;
 };
 
@@ -294,11 +294,11 @@ void light_shape_from_placement(s_light_placement_ab const *placement, s_light_d
 real light_switch_get_fraction()
 {
 	s_light_globals *globals = g_light_globals;
-	real time = (g_game_time_globals->game_time - globals->time4) * g_game_time_globals->rate;
+	real time = (g_game_time_globals->game_time - globals->switch_start_time) * g_game_time_globals->rate;
 	if (!(1.0f > time))
 		time = 1.0f;
 	real result = curve_evaluate_transition(time, 5);
-	if (!globals->flag0)
+	if (!globals->is_switched_on)
 		result = 1.0f - result;
 	return result;
 }
@@ -355,7 +355,7 @@ void light_get_shape(long light_index, s_light_shape_ab *shape)
     if (light->scenario_index != NONE)
     {
         placement = &((s_light_scenario_ab *)g_scenario)->lights[light->scenario_index];
-        if (placement->unknown3e[0] & 1)
+        if (placement->flags_and_target[0] & 1)
             from_definition = false;
     }
     if (from_definition)
@@ -414,12 +414,12 @@ void light_update_distance_fades(long light_index)
     s_light_ab *light = &((s_light_ab *)g_lights->data)[light_index & 0xffff];
     s_light_definition_ab volatile *definition = (s_light_definition_ab *)g_tag_instances[light->tag_index & 0xffff].bytes;
     light->fade = light_distance_fade_ab(light, definition->fade_distance, 10.0f, g_light_distance_fade_start_table);
-    light->fade_f8 = light_distance_fade_ab(light, definition->fade_colour, 5.0f, g_light_color_fade_start_table);
+    light->shadow_opacity = light_distance_fade_ab(light, definition->fade_colour, 5.0f, g_light_color_fade_start_table);
     light->fade_fc = light_distance_fade_ab(light, definition->fade_colour, light->fade_radius, g_light_radius_fade_start_table);
-    light->fade_104 = light_distance_fade_ab(light, definition->fade_range, 1.0f, g_light_range_fade_start_table);
-    light->fade_108 = light_distance_fade_ab(light, 0, light->fade_radius * 0.5f, g_light_half_radius_fade_table);
-    if (light->fade_f8 > light->fade) light->fade_f8 = light->fade;
-    if (light->fade_f8 < light->fade_104) light->fade_104 = light->fade_f8;
+    light->secondary_color_fade = light_distance_fade_ab(light, definition->fade_range, 1.0f, g_light_range_fade_start_table);
+    light->shadow_filter_fade = light_distance_fade_ab(light, 0, light->fade_radius * 0.5f, g_light_half_radius_fade_table);
+    if (light->shadow_opacity > light->fade) light->shadow_opacity = light->fade;
+    if (light->shadow_opacity < light->secondary_color_fade) light->secondary_color_fade = light->shadow_opacity;
 }
 
 bool light_allowed_in_view_mode(long index);
@@ -456,7 +456,7 @@ extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 real vector3f_normalize_get_length(vector3f *vector);
 
-static __forceinline void point_add_scaled_c35a0(point3f const *point, vector3f const *vector, real scale, point3f *result)
+static __forceinline void light_offset_point(point3f const *point, vector3f const *vector, real scale, point3f *result)
 {
     result->x = point->x + vector->i * scale;
     result->y = point->y + vector->j * scale;
@@ -464,7 +464,7 @@ static __forceinline void point_add_scaled_c35a0(point3f const *point, vector3f 
 }
 
 /* scales v to unit length and returns its old length, or 0 for a vector too short to normalize */
-static inline real direction_normalize_c0840(vector3f *v)
+static inline real light_segment_normalize_direction(vector3f *v)
 {
     real m = (real)sqrt(v->k * v->k + v->j * v->j + v->i * v->i);
     if (!(fabs(m) < 0.0001f))
@@ -488,14 +488,14 @@ bool segment_find_first_point_in_map(point3f const *start, point3f const *end, p
     real step = 0.001f;
     vector3f direction;
     scaled_difference3f(start->n, end->n, 1.0f, direction.n);
-    real length = direction_normalize_c0840(&direction);
+    real length = light_segment_normalize_direction(&direction);
     if (length > 0.0f)
     {
         s_bsp3d *bsp = g_structure_bsp3d;
         while (!result && length > travelled)
         {
             point3f point;
-            point_add_scaled_c35a0(start, &direction, travelled, &point);
+            light_offset_point(start, &direction, travelled, &point);
             if (g_scenario_loaded_structure != NONE)
             {
                 long leaf = bsp3d_find_leaf(bsp, 0, &point);
@@ -542,7 +542,7 @@ void light_animation_apply(s_light_animation_ab const *animation, long seed, rea
     if (animation->flags & 1)
         time = g_game_time_globals->game_time * g_game_time_globals->rate;
     else
-        time = (((seed * 0x1387) & 0x7fffffff) % (60 * g_game_time_globals->field_2_3) + g_game_time_globals->game_time) * g_game_time_globals->rate;
+        time = (((seed * 0x1387) & 0x7fffffff) % (60 * g_game_time_globals->ticks_per_second) + g_game_time_globals->game_time) * g_game_time_globals->rate;
     if (animation->intensity_count > 0)
     {
         byte *function = animation->intensity;
@@ -593,13 +593,13 @@ void lights_update_distance_fades()
 
 extern point2f *g_real_math_zero_vector2d;
 
-static inline real dot_product_c1a80(vector3f const *a, vector3f const *b)
+static inline real light_direction_dot_product(vector3f const *a, vector3f const *b)
 {
     return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
 /* result = first x second; the second operand comes first */
-static inline void cross_product_c1a80(vector3f const *second, vector3f const *first, vector3f *result)
+static inline void light_shape_compute_left(vector3f const *second, vector3f const *first, vector3f *result)
 {
     real k = first->i * second->j - first->j * second->i;
     real j = first->k * second->i - first->i * second->k;
@@ -609,14 +609,14 @@ static inline void cross_product_c1a80(vector3f const *second, vector3f const *f
     result->k = k;
 }
 
-static inline void advance_along_vector_c1a80(point2f const *point, vector2f const *vector, real scale, point2f *result)
+static inline void light_cone_compute_far_size(point2f const *point, vector2f const *vector, real scale, point2f *result)
 {
     result->x = vector->i * scale + point->x;
     result->y = vector->j * scale + point->y;
 }
 
 /* result = value scaled by the frame's radius */
-static inline void scale_by_frame_c1a80(real value, s_light_frame_ab const *frame, real *result)
+static inline void light_scale_sphere_radius(real value, s_light_frame_ab const *frame, real *result)
 {
     *result = value * frame->radius;
 }
@@ -641,8 +641,8 @@ void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab
 
     if ((short)shape->kind == 0)
     {
-        scale_by_frame_c1a80(shape->sphere.radius_a, frame, &shape->sphere_render.radius_a);
-        scale_by_frame_c1a80(shape->sphere.radius_b, frame, &shape->sphere_render.radius_b);
+        light_scale_sphere_radius(shape->sphere.radius_a, frame, &shape->sphere_render.radius_a);
+        light_scale_sphere_radius(shape->sphere.radius_b, frame, &shape->sphere_render.radius_b);
         shape->sphere_render.radius = shape->sphere_render.radius_a > shape->sphere_render.radius_b ? shape->sphere_render.radius_a : shape->sphere_render.radius_b;
     }
     else
@@ -650,7 +650,7 @@ void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab
         cone = (s_render_cone *)&shape->cone_render;
         vector3f *direction = &cone->direction;
         vector3d_from_points3d(&frame->position, &frame->endpoint, &cone->direction);
-        cone->distance = dot_product_c1a80(&frame->forward, &cone->direction);
+        cone->distance = light_direction_dot_product(&frame->forward, &cone->direction);
         if (fabs(cone->distance) < 0.0001f || cone->distance < 0.0f)
         {
             *direction = frame->forward;
@@ -682,10 +682,10 @@ void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab
         cone->size.y = cone->aspect * shape->cone.values[0];
         cone->far_distance = shape->cone.values[4] * frame->radius;
         cone->near_distance = shape->cone.values[3] * frame->radius;
-        advance_along_vector_c1a80(&cone->size, &cone->slope, cone->far_distance, &cone->far_size);
-        point_add_scaled_c35a0(&frame->position, direction, cone->far_distance, &cone->endpoint);
+        light_cone_compute_far_size(&cone->size, &cone->slope, cone->far_distance, &cone->far_size);
+        light_offset_point(&frame->position, direction, cone->far_distance, &cone->endpoint);
     }
-    cross_product_c1a80(&frame->up, &frame->forward, &shape->left);
+    light_shape_compute_left(&frame->up, &frame->forward, &shape->left);
     point3f *origin = &shape->origin;
     shape->origin_offset = 0.0f;
     *origin = frame->position;
@@ -704,7 +704,7 @@ void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab
 bool lights_engine_enabled(bool respect_engine);
 
 /* whether a light's shape covers anything */
-static __forceinline bool light_shape_visible_c17f0(s_light_shape_ab const *shape)
+static __forceinline bool light_shape_has_extent(s_light_shape_ab const *shape)
 {
     if ((short)shape->kind == 0)
         return shape->sphere_render.radius > 0.0001f;
@@ -724,11 +724,11 @@ bool light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool re
     bool enabled = true;
     if (!(definition->flags & 0x100))
         enabled = lights_engine_enabled(respect_engine);
-    if (g_light_globals->flag8 && enabled && (light->flags & 2))
+    if (g_light_globals->is_rendering_enabled && enabled && (light->flags & 2))
     {
         light_get_shape(light_index, shape);
         light_shape_compute_extents((s_light_frame_ab *)((byte *)light + 0x84), shape, definition);
-        result = light_shape_visible_c17f0(shape);
+        result = light_shape_has_extent(shape);
     }
     return result;
 }
@@ -770,11 +770,11 @@ bool light_get_volume_corners(long light_index, point3f *corners)
             near_points[i].x = near_centre.x;
             near_points[i].y = near_centre.y;
             near_points[i].z = near_centre.z;
-            point_add_scaled_c35a0(&near_points[i], &shape.left, (real)(x * shape.cone_render.width), &near_points[i]);
-            point_add_scaled_c35a0(&far_points[i], &shape.left, (real)(x * far_width), &far_points[i]);
-            point_add_scaled_c35a0(&near_points[i], &frame->up, (real)(y * height), &near_points[i]);
+            light_offset_point(&near_points[i], &shape.left, (real)(x * shape.cone_render.width), &near_points[i]);
+            light_offset_point(&far_points[i], &shape.left, (real)(x * far_width), &far_points[i]);
+            light_offset_point(&near_points[i], &frame->up, (real)(y * height), &near_points[i]);
             real far_y = (real)far_height * y;
-            point_add_scaled_c35a0(&far_points[i], &frame->up, far_y, &far_points[i]);
+            light_offset_point(&far_points[i], &frame->up, far_y, &far_points[i]);
         }
         memcpy(corners, near_points, sizeof(near_points));
         memcpy(corners + 4, far_points, sizeof(far_points));
@@ -896,7 +896,7 @@ void light_compute_bounding_sphere(long light_index)
         radius = radius > definition->minimum_radius ? radius : definition->minimum_radius;
         if (light->frame.clip_distance > 0.0f)
         {
-            light->centre = light->frame.field_1c_3;
+            light->centre = light->frame.map_entry_point;
             light->radius = light->frame.clip_distance + radius;
         }
         else
@@ -923,13 +923,13 @@ void light_compute_bounding_sphere(long light_index)
         corner.x = g_real_math_origin3d->x + unit.i * shape.cone.values[4];
         corner.y = g_real_math_origin3d->y + unit.j * shape.cone.values[4];
         corner.z = g_real_math_origin3d->z + unit.k * shape.cone.values[4];
-        point_add_scaled_c35a0(&corner, &shape.left, side_sign * width * 0.5f, &corner);
-        point_add_scaled_c35a0(&corner, &light->frame.up, up_sign * height * 0.5f, &corner);
+        light_offset_point(&corner, &shape.left, side_sign * width * 0.5f, &corner);
+        light_offset_point(&corner, &light->frame.up, up_sign * height * 0.5f, &corner);
         real radius = (real)(sqrt(corner.z * corner.z + corner.y * corner.y + corner.x * corner.x) * definition->radius_scale);
         radius = radius > definition->minimum_radius ? radius : definition->minimum_radius;
         if (light->frame.clip_distance > 0.0f)
         {
-            light->centre = light->frame.field_1c_3;
+            light->centre = light->frame.map_entry_point;
             light->radius = radius;
         }
         else
@@ -953,10 +953,10 @@ struct s_light_projection_ab
     byte unknown6d[3];
     real plane_offset;
     plane3f plane;
-    bool flag84, flag85;
+    bool has_far_plane, clips_far_segments;
     byte unknown86[2];
     real depth;
-    bool flag8c;
+    bool is_valid;
     byte unknown8d[3];
     byte frustum[0x108];
     s_projection_outline outline;
@@ -1086,7 +1086,7 @@ void __stdcall light_shape_build_projections(s_light_frame_ab const *frame, s_li
             entry->has_plane = shape->origin_offset > 0.0f;
             entry->plane_offset = shape->origin_offset;
             point3f plane_point;
-            point_add_scaled_c35a0(&entry->matrix.position, &frame->forward, entry->plane_offset, &plane_point);
+            light_offset_point(&entry->matrix.position, &frame->forward, entry->plane_offset, &plane_point);
             plane3f_from_normal_and_point(&entry->plane, &frame->forward, &plane_point);
             entry->depth = shape->cone_render.far_distance + shape->origin_offset;
             point2f center;
@@ -1099,9 +1099,9 @@ void __stdcall light_shape_build_projections(s_light_frame_ab const *frame, s_li
             rectangle_corners(rectangle, entry->outline.points);
             entry->outline.count = 4;
         }
-        entry->flag8c = true;
-        entry->flag84 = true;
-        entry->flag85 = false;
+        entry->is_valid = true;
+        entry->has_far_plane = true;
+        entry->clips_far_segments = false;
         matrix4x3_invert(&entry->matrix, &entry->inverse);
         frustum_build_from_camera((s_frustum_camera_view *)entry, 0, &bounds, (s_view_frustum *)entry->frustum);
     }
@@ -1219,7 +1219,7 @@ void __stdcall light_connect_to_map(long light_index)
     if (!(flags & 2))
         return;
     if (flags & 4)
-        segment_find_first_point_in_map(&light->frame.position, &light->frame.endpoint, &light->frame.field_1c_3, &light->frame.clip_distance);
+        segment_find_first_point_in_map(&light->frame.position, &light->frame.endpoint, &light->frame.map_entry_point, &light->frame.clip_distance);
     word marker_index = light->marker_index;
     if (marker_index != (word)NONE)
     {
@@ -1228,7 +1228,7 @@ void __stdcall light_connect_to_map(long light_index)
         if (uses_weapon_marker &&
             first_person_weapon_get_marker(owner_index, marker_name, &light->frame.position, &light->frame.forward, &light->frame.up))
         {
-            point_add_scaled_c35a0(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
+            light_offset_point(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
         }
         else
         {
@@ -1237,7 +1237,7 @@ void __stdcall light_connect_to_map(long light_index)
             *position = marker.matrix.position;
             light->frame.forward = marker.matrix.forward;
             light->frame.up = marker.matrix.up;
-            point_add_scaled_c35a0(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
+            light_offset_point(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
         }
     }
     else
@@ -1250,7 +1250,7 @@ void __stdcall light_connect_to_map(long light_index)
             transform4x3f_apply_point(matrix, &light->attach_position, &light->frame.position);
             matrix_transform_vector(matrix, &light->attach_forward, &light->frame.forward);
             matrix_transform_vector(matrix, &light->attach_up, &light->frame.up);
-            point_add_scaled_c35a0(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
+            light_offset_point(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
         }
     }
     light_compute_bounding_sphere(light_index);
@@ -1345,17 +1345,17 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
                 direction = matrix.up;
             else
             {
-                if ((short)shape.kind != 0 && dot_product_c1a80(forward, &direction) < 0.5f)
+                if ((short)shape.kind != 0 && light_direction_dot_product(forward, &direction) < 0.5f)
                     direction = matrix.up;
             }
             if ((short)shape.kind == 0)
                 distance = shape.sphere.radius_a > shape.sphere.radius_b ? shape.sphere.radius_a : shape.sphere.radius_b;
             else
-                distance = dot_product_c1a80(forward, &direction) * shape.cone.values[4];
-            point_add_scaled_c35a0(position, &direction, distance, (point3f *)(light + 0x90));
+                distance = light_direction_dot_product(forward, &direction) * shape.cone.values[4];
+            light_offset_point(position, &direction, distance, (point3f *)(light + 0x90));
             if (!(definition[0] & 9))
             {
-                point_add_scaled_c35a0(position, &direction, 0.001f, (point3f *)(light + 0x84));
+                light_offset_point(position, &direction, 0.001f, (point3f *)(light + 0x84));
             }
             light_update_color_and_intensity(result);
             *(long *)(light + 0xc) = g_light_marks_storage.stamp - 1;
@@ -1480,7 +1480,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
     else if (light->flags & 0x10)
     {
         real elapsed = (real)(g_game_time_globals->game_time - light->start_time);
-        real duration = (real)g_game_time_globals->field_2_3 * *(real *)(definition + 0xb0);
+        real duration = (real)g_game_time_globals->ticks_per_second * *(real *)(definition + 0xb0);
         real fraction = curve_evaluate_transition(elapsed / duration, *(short *)(definition + 0xb6));
         light->fraction = (1.0f - fraction) * light->scale;
         color_interpolate(&light->colour, (color3f *)(definition + 0x58), (color3f *)(definition + 0x64), *(dword *)(definition + 0x34), light->fraction);
@@ -1559,7 +1559,7 @@ void lights_pool_create()
     game_state_globals.cpu_allocation_size += size;
     crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
     g_light_globals = (s_light_globals *)allocation;
-    g_light_globals->flag8 = true;
+    g_light_globals->is_rendering_enabled = true;
     if (lights)
     {
         cluster_partition_initialize(&g_light_visibility_clusters, "light", 0);
@@ -1594,7 +1594,7 @@ long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_pa
 struct s_light_flag_bits
 {
     word low : 4;
-    word bit4 : 1;
+    word has_lifetime : 1;
     word high : 11;
 };
 
@@ -1629,7 +1629,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
         *(real *)(light + 0xcc) = 1.0f;
         byte flag = (byte)((~definition[0]) & 1);
         *flags = (word)flag;
-        ((s_light_flag_bits *)(light + 2))->bit4 = 0;
+        ((s_light_flag_bits *)(light + 2))->has_lifetime = 0;
         *(long *)(light + 0x10) = NONE;
         light_update_color_and_intensity(result);
         *(long *)(light + 0xc) = g_light_marks_storage.stamp - 1;

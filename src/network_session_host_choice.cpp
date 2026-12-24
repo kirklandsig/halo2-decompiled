@@ -10,19 +10,19 @@ inline long count_bits(dword value);
 
 static __forceinline bool session_member_score_order(const s_session_member *first, const s_session_member *second, long player_count)
  {
-  long local_3 = *(const long *)(first->properties.unknown74 + 8);
-  long maximum = g_network_configuration.value84[player_count];
-  long first_value = first->unknown94;
-  long local_4 = *(const long *)(second->properties.unknown74 + 8);
+  long local_3 = *(const long *)(first->properties.member_latency + 8);
+  long maximum = g_network_configuration.host_bandwidth_caps[player_count];
+  long first_value = first->bandwidth_estimate;
+  long local_4 = *(const long *)(second->properties.member_latency + 8);
   if (first_value > maximum) first_value = maximum;
-  long second_value = second->unknown94;
+  long second_value = second->bandwidth_estimate;
   if (second_value <= maximum) maximum = second_value;
-  real score = (real)(first_value - maximum) * g_network_configuration.real34;
-  real delta = (real)(local_4 - local_3) * g_network_configuration.real38;
+  real score = (real)(first_value - maximum) * g_network_configuration.host_bandwidth_weight;
+  real delta = (real)(local_4 - local_3) * g_network_configuration.host_latency_scale;
   if (delta > 0.f)
-   score += (real)pow(delta, g_network_configuration.real3c);
+   score += (real)pow(delta, g_network_configuration.host_latency_exponent);
   else
-   score -= (real)pow(-delta, g_network_configuration.real3c);
+   score -= (real)pow(-delta, g_network_configuration.host_latency_exponent);
   return score > 0.3f;
  }
 
@@ -32,8 +32,8 @@ bool network_session_member_is_better_host(const s_session_member *members, long
 {
  const s_session_member *first = &members[first_index];
  const s_session_member *second = &members[second_index];
- long first_bits = count_bits(*(const dword *)first->properties.unknown74);
- long second_bits = count_bits(*(const dword *)second->properties.unknown74);
+ long first_bits = count_bits(*(const dword *)first->properties.member_latency);
+ long second_bits = count_bits(*(const dword *)second->properties.member_latency);
  long local_1 = first->player_count;
  long local_2 = second->player_count;
  bool result;

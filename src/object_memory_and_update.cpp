@@ -29,7 +29,7 @@ struct s_object_script_flags_header
 	s_object_script_flags_view *object;
 };
 
-inline s_object_script_flags_view *object_get_0bbf40(long object_index)
+inline s_object_script_flags_view *object_get_script_flags_view(long object_index)
 {
 	return ((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
@@ -40,7 +40,7 @@ void object_set_never_fades(long object_index, bool flag)
 {
 	if (object_index != NONE)
 	{
-		dword *flags = &object_get_0bbf40(object_index)->flags;
+		dword *flags = &object_get_script_flags_view(object_index)->flags;
 		SET_FLAG(*flags, 19, flag);
 	}
 }
@@ -51,7 +51,7 @@ void object_set_uses_scripted_lighting(long object_index, bool flag)
 {
 	if (object_index != NONE)
 	{
-		dword *flags = &object_get_0bbf40(object_index)->flags;
+		dword *flags = &object_get_script_flags_view(object_index)->flags;
 		SET_FLAG(*flags, 24, flag);
 	}
 }
@@ -62,7 +62,7 @@ void object_set_in_all_clusters(long object_index, bool flag)
 {
 	if (object_index != NONE)
 	{
-		dword *flags = &object_get_0bbf40(object_index)->flags;
+		dword *flags = &object_get_script_flags_view(object_index)->flags;
 		SET_FLAG(*flags, 21, flag);
 	}
 }
@@ -74,15 +74,15 @@ extern s_slot_entry_list *g_structure_collision_bsp;
 
 struct s_bsp_index_list
 {
-    long field_0;
-    long field_4[256];
+    long count;
+    long indices[256];
 };
 struct s_bsp_sphere_hits
 {
     s_bsp_index_list field_0;
     s_bsp_index_list field_404;
     s_bsp_index_list field_808;
-    s_bsp_index_list field_c0c;
+    s_bsp_index_list touched_leaves;
 };
 
 void location_find_for_position(s_location *location, point3f const *point);
@@ -101,8 +101,8 @@ bool object_find_location(long object_index, s_location *location)
     if (location->cluster_index == NONE)
     {
         collision_bsp_sphere_gather_hits((s_bsp3d const *)g_structure_collision_bsp, 0, 0, centre, *(real *)(object + 0x4c), &hits);
-        if (hits.field_c0c.field_0)
-            location_from_leaf(location, hits.field_c0c.field_4[0]);
+        if (hits.touched_leaves.count)
+            location_from_leaf(location, hits.touched_leaves.indices[0]);
         else
             location_find_for_position(location, (point3f const *)(object + 0x64));
     }
@@ -115,7 +115,7 @@ void object_set_collision_exclusion(long object_index, bool flag)
 {
 	if (object_index != NONE)
 	{
-		dword *flags = &object_get_0bbf40(object_index)->flags;
+		dword *flags = &object_get_script_flags_view(object_index)->flags;
 		SET_FLAG(*flags, 20, flag);
 		object_refresh_cluster_record(object_index);
 	}
@@ -128,7 +128,7 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 struct s_object_definition_resources_view
 {
 	byte unknown00[0xb4];
-	byte field_84[0xc];
+	byte preload_list[0xc];
 };
 
 /* the objects (another local view) */
@@ -155,12 +155,12 @@ bool object_definition_request_resources(long definition_index, bool load)
 	{
 		if (load)
 		{
-			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->field_84;
+			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->preload_list;
 			result = predicted_resources_request(block, 1);
 		}
 		else
 		{
-			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->field_84;
+			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->preload_list;
 			result = predicted_resources_request(block, 2);
 		}
 	}
@@ -396,7 +396,7 @@ struct s_model_render_ab
 	long unknown00;
 	long render_model;
 	byte unknown08[0xc];
-	long field_14_4;
+	long animation_graph_index;
 };
 
 transform4x3f *object_nodes_get(long object_index, long *node_count);
@@ -411,7 +411,7 @@ void object_adjust_node_matrices(long object_index)
 	if (definition->model_index != NONE)
 	{
 		s_model_render_ab *model = (s_model_render_ab *)g_tag_instances[definition->model_index & 0xffff].bytes;
-		if (model->render_model != NONE && model->field_14_4 != NONE)
+		if (model->render_model != NONE && model->animation_graph_index != NONE)
 		{
 			long count;
 			transform4x3f *nodes = object_nodes_get(object_index, &count);
@@ -453,7 +453,7 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	bool result = true;
 	if (definition_index != NONE)
 	{
-		s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->field_84;
+		s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->preload_list;
 		result = predicted_resources_request(block, 2);
 	}
 	return result;
@@ -466,7 +466,7 @@ bool object_definition_request_without_bitmaps(long definition_index)
 	bool result = true;
 	if (definition_index != NONE)
 	{
-		s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->field_84;
+		s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->preload_list;
 		result = predicted_resources_request(block, 1);
 	}
 	return result;
@@ -763,7 +763,7 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	s_object_memory_header_ab *header = (s_object_memory_header_ab *)g_object_headers->data + (object_index & 0xffff);
 	if ((short)size == 0)
 	{
-		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_0bbf40(object_index) + (short)block_offset);
+		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_script_flags_view(object_index) + (short)block_offset);
 		block->offset = NONE;
 		block->size = 0;
 		return true;
@@ -775,7 +775,7 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	{
 		short old_size = header->size;
 		header->size += (short)extra;
-		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_0bbf40(object_index) + (short)block_offset);
+		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_script_flags_view(object_index) + (short)block_offset);
 		block->offset = (short)((old_size + mask) & ~mask);
 		block->size = (short)size;
 		memset((byte *)header->object + old_size, 0, extra);
@@ -791,7 +791,7 @@ void __stdcall object_wake_attached_units(long object_index);
 struct s_header_flag7_ab
 {
     byte : 7;
-    byte flag7 : 1;
+    byte has_parent : 1;
 };
 
 // Marks the object, or its topmost parent, to be updated again after physics, and wakes it.
@@ -800,7 +800,7 @@ void object_request_late_update(long object_index)
 {
 	s_object_script_flags_header *headers = (s_object_script_flags_header *)g_object_headers->data;
 	s_object_script_flags_header *header = &headers[object_index & 0xffff];
-	if (TEST_FIELD_BIT(((s_header_flag7_ab *)((byte *)header + 2))->flag7))
+	if (TEST_FIELD_BIT(((s_header_flag7_ab *)((byte *)header + 2))->has_parent))
 	{
 		object_index = object_get_root(object_index);
 		header = &headers[object_index & 0xffff];
@@ -826,7 +826,7 @@ static __forceinline byte *object_bytes_ab(long index)
 struct s_object_flags12c_ab
 {
     word : 3;
-    word flag3 : 1;
+    word is_held_by_player : 1;
     word : 12;
 };
 
@@ -867,7 +867,7 @@ bool __stdcall object_is_tied_to_player(long object_index)
             result = true;
         else if (((1 << object[0xaa]) & 0x1c))
         {
-            if (TEST_FIELD_BIT(((s_object_flags12c_ab *)(object + 0x12c))->flag3))
+            if (TEST_FIELD_BIT(((s_object_flags12c_ab *)(object + 0x12c))->is_held_by_player))
                 result = true;
         }
     }
@@ -885,9 +885,9 @@ struct s_post_physics_object_ab
     byte unknownb8[0xc0 - 0xb8];
     word : 1;
     word flag1 : 1;
-    word flag2 : 1;
+    word carried_by_platform : 1;
     word : 3;
-    word flag6 : 1;
+    word physics_active : 1;
     word : 9;
     byte unknownc2[0x114 - 0xc2];
     short nodes_size;
@@ -915,11 +915,11 @@ struct s_light_link_ab
 struct s_light_tree_object_ab
 {
     long definition;
-    dword flag0 : 1;
+    dword is_hidden : 1;
     dword : 3;
-    dword flag4 : 1;
+    dword has_light_attachments : 1;
     dword : 1;
-    dword flag6 : 1;
+    dword has_node_lights : 1;
     dword : 25;
     long unknown08;
     long sibling;
@@ -953,7 +953,7 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
         bool hidden;
         if ((byte)own_flags)
         {
-            if ((header->flags & 0x10) || TEST_FIELD_BIT(object->flag0))
+            if ((header->flags & 0x10) || TEST_FIELD_BIT(object->is_hidden))
                 return;
             hidden = false;
         }
@@ -963,7 +963,7 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
             if (hidden)
                 return;
         }
-        if (TEST_FIELD_BIT(object->flag4))
+        if (TEST_FIELD_BIT(object->has_light_attachments))
         {
             long count = (dword)(long)object->links_size / sizeof(s_light_link_ab);
             s_light_link_ab *links = (s_light_link_ab *)((byte *)object + object->links_offset);
@@ -978,7 +978,7 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
                 }
             }
         }
-        if (TEST_FIELD_BIT(object->flag6))
+        if (TEST_FIELD_BIT(object->has_node_lights))
             lights_reconnect_on_object(object_index, remove, add);
         if (object->child != NONE)
             object_relink_attached_lights(object->child, remove, add, 1, !hidden);
@@ -999,7 +999,7 @@ void __stdcall object_update_after_physics(long object_index)
         object_copy_physics_motion(object_index);
     if (!((1 << header->type) & 0x80))
         object_nodes_build_from_pose(object_index);
-    else if (object->component != NONE && TEST_FIELD_BIT(object->flag6))
+    else if (object->component != NONE && TEST_FIELD_BIT(object->physics_active))
     {
         byte *component = g_havok_components->data + (object->component & 0xffff) * 0xa0;
         if ((bool)((*(dword *)(component + 4) >> 15) & 1))
@@ -1010,11 +1010,11 @@ void __stdcall object_update_after_physics(long object_index)
         }
     }
     object_dispatch_late_update(object_index);
-    if (TEST_FIELD_BIT(((s_post_physics_object_ab volatile *)object)->flag2))
+    if (TEST_FIELD_BIT(((s_post_physics_object_ab volatile *)object)->carried_by_platform))
         *(word *)((byte *)object + 0xc0) |= 2;
     else
         *(word *)((byte *)object + 0xc0) &= ~2;
-    object->flag2 = false;
+    object->carried_by_platform = false;
     bool moved = object_update_bounding_sphere(object_index);
     if ((header->flags & 0x40) && !moved)
         object_relink_attached_lights(object_index, 1, 1, 0, false);
@@ -1049,7 +1049,7 @@ bool __stdcall object_tick_before_physics(long object_index)
         {
             s_post_physics_object_ab *object = ((s_post_physics_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
             header->flags &= ~4;
-            if (TEST_FIELD_BIT(object->flag2))
+            if (TEST_FIELD_BIT(object->carried_by_platform))
                 object_request_late_update(object_index);
             long mode = g_current_game_options->mode;
             if (mode >= 4 && mode <= 5 && (((byte *)object)[0xd8] & 1))
@@ -1069,7 +1069,7 @@ bool __stdcall object_tick_before_physics(long object_index)
                 active |= object_tick_before_physics(child);
                 child = ((s_post_physics_header_ab *)g_object_headers->data)[child & 0xffff].object->sibling;
             }
-            if (object->component != NONE && TEST_FIELD_BIT(object->flag6))
+            if (object->component != NONE && TEST_FIELD_BIT(object->physics_active))
                 havok_component_step_velocities((s_havok_component *)(g_havok_components->data + (object->component & 0xffff) * 0xa0));
             if (object->awake_countdown > 0)
             {
@@ -1098,7 +1098,7 @@ void contrail_update(long contrail_index, bool detach, real dt);
 // @retail 0xbee60
 dword object_attachments_release(long object_index)
 {
-    s_object_script_flags_view *object = object_get_0bbf40(object_index);
+    s_object_script_flags_view *object = object_get_script_flags_view(object_index);
     long count = (dword)(long)*(short *)((byte *)object + 0x11c) / sizeof(s_object_attachment_ab);
     s_object_attachment_ab *attachments = (s_object_attachment_ab *)((byte *)object + *(short *)((byte *)object + 0x11e));
     for (long i = 0; i < count; i++)

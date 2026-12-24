@@ -12,8 +12,8 @@ struct s_havok_shape_cast_answer
 struct s_havok_collected_hit
 {
 	__m128 point;
-	long field_10;
-	long field_14;
+	long shape_key;
+	long hit_fraction;
 };
 
 struct s_havok_body_rotation_view
@@ -25,7 +25,7 @@ struct s_havok_body_rotation_view
 struct s_havok_hit_body_view
 {
 	long field_0;
-	long field_4;
+	long shape_key;
 	s_havok_body_rotation_view *motion;
 };
 
@@ -34,7 +34,7 @@ class c_havok_ray_hit_collector
 public:
 	virtual void add(s_havok_hit_body_view const *body, s_havok_collected_hit const *hit) {}
 
-	long field_4;
+	long early_out_fraction;
 };
 
 class c_havok_castable_shape
@@ -58,11 +58,11 @@ public:
 void c_havok_castable_shape::havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	s_havok_collected_hit hit;
-	hit.field_14 = collector->field_4;
+	hit.hit_fraction = collector->early_out_fraction;
 	if (find_point(query, &hit.point).value)
 	{
 		__m128 const point = hit.point;
-		hit.field_10 = body->field_4;
+		hit.shape_key = body->shape_key;
 		__m128 const *rotation = body->motion->rotation;
 		hit.point = _mm_add_ps(_mm_add_ps(
 			_mm_mul_ps(rotation[0], _mm_shuffle_ps(point, point, 0)),

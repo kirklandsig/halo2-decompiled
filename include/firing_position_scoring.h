@@ -11,7 +11,7 @@ the retail code; only the fields the evaluators touch are named) */
 struct s_firing_position_source_record
 {
 	byte unknown00[0xc];
-	short unknown0c;
+	short output_index;
 	union
 	{
 		struct
@@ -19,24 +19,24 @@ struct s_firing_position_source_record
 			byte flags;
 			byte unknown0f;
 		};
-		short flags0e;
+		short usage_flags;
 	};
-	short unknown10;
-	short unknown12;
-	long unknown14;
+	short area_index;
+	short cluster_index;
+	long sector_index;
 };
 
 /* geometry of a firing position being evaluated (+0x0c..+0x4b, 0x40 bytes) */
 struct s_firing_position_geometry
 {
 	point3f position;
-	real unknown18;
+	real approach_length;
 	vector3f unknown1c;
 	real unknown28;
 	real unknown2c;
 	real unknown30;
 	vector3f unknown34;
-	vector3f unknown40;
+	vector3f direct_target_direction;
 };
 
 /* a firing position being evaluated (0x78 bytes) */
@@ -52,28 +52,28 @@ struct s_firing_position_candidate
 		struct
 		{
 			point3f position;
-			real unknown18;
-			vector3f unknown1c;
-			real unknown28;
-			real unknown2c;
-			real unknown30;
-			vector3f unknown34;
-			vector3f unknown40;
+			real approach_length;
+			vector3f initial_travel_direction;
+			real target_path_distance;
+			real path_clearance;
+			real target_distance_squared;
+			vector3f target_path_direction;
+			vector3f direct_target_direction;
 		};
 	};
-	bool unknown4c;
-	bool unknown4d;
+	bool is_valid;
+	bool is_flagged;
 	byte unknown4e[2];
 	real unknown50;
 	real score;
-	bool unknown58;
-	bool unknown59;
-	bool unknown5a;
-	byte unknown5b;
-	short unknown5c;
+	bool is_perch;
+	bool skips_landing;
+	bool has_on_foot_bonus;
+	byte is_in_search_area;
+	short cover_side;
 	byte unknown5e[2];
-	point3f unknown60;
-	vector3f unknown6c;
+	point3f cover_point;
+	vector3f cover_normal;
 };
 
 struct s_firing_position_search_context
@@ -84,16 +84,16 @@ struct s_firing_position_search_context
 	{
 		struct
 		{
-			bool unknown04;
+			bool checks_visited_areas;
 			byte unknown05[3];
-			long unknown08;
+			long search_prop_index;
 			byte unknown0c[4];
-			bool unknown10;
-			bool unknown11;
+			bool allows_visible_points;
+			bool is_following_leader;
 			byte unknown12[2];
-			bool unknown14;
+			bool allows_flagged_positions;
 			byte unknown15[3];
-			real unknown18;
+			real travel_score_range;
 		};
 		struct
 		{
@@ -106,20 +106,20 @@ struct s_firing_position_search_context
 		};
 	};
 	byte unknown1c[0x51 - 0x1c];
-	bool unknown51;
+	bool checks_hazards;
 	byte unknown52[2];
-	bool unknown54;
-	bool unknown55;
-	bool unknown56;
-	byte unknown57;
-	bool unknown58;
-	byte unknown59;
-	bool unknown5a;
-	bool unknown5b;
-	bool unknown5c;
+	bool uses_target_path_direction;
+	bool uses_direct_target_direction;
+	bool uses_flight_paths;
+	byte requires_perch;
+	bool flies_to_nonlanding_points;
+	byte allows_perches;
+	bool flies_to_perches;
+	bool favors_forward_movement;
+	bool requires_forward_approach;
 	byte unknown5d[3];
-	real unknown60;
-	void *unknown64;
+	real forward_score_weight;
+	void *cover_markers;
 	byte unknown68[0x70 - 0x68];
 	long sphere_count;
 	struct
@@ -128,8 +128,8 @@ struct s_firing_position_search_context
 		point3f center;
 	} spheres[0x20];
 	short line_count;
-	short unknown276;
-	short unknown278;
+	short firing_line_count;
+	short clearance_line_count;
 	byte unknown27a[2];
 	struct
 	{
@@ -138,37 +138,37 @@ struct s_firing_position_search_context
 		point3f point;
 		vector3f direction;
 	} lines[0x20];
-	byte unknown5fc[0x60c - 0x5fc];
-	byte unknown60c[0x618 - 0x60c];
-	bool unknown618;
+	byte weapon_aim_offset[0x60c - 0x5fc];
+	byte flight_origin[0x618 - 0x60c];
+	bool has_point;
 	byte unknown619[3];
-	real unknown61c;
+	real target_distance;
 	byte unknown620[0x24];
-	bool unknown644;
+	bool allows_blocked_views;
 	byte unknown645[0x65c - 0x645];
-	short unknown65c;
+	short target_output_index;
 	byte unknown65e[0x668 - 0x65e];
-	bool unknown668;
+	bool has_preferred_direction;
 	byte unknown669[3];
-	vector3f unknown66c;
-	real unknown678;
+	vector3f preferred_direction;
+	real minimum_target_distance;
 	bool can_stop;
 	byte unknown67d[3];
-	real unknown680;
-	long unknown684;
-	long unknown688;
-	bool unknown68c;
+	real remaining_score_bonus;
+	long minimum_inspection_distance;
+	long preferred_inspection_distance;
+	bool restricts_to_area;
 	byte unknown68d;
-	short unknown68e;
-	short unknown690;
-	bool unknown692;
+	short required_zone_index;
+	short required_area_index;
+	bool has_preferred_position;
 	byte unknown693;
-	long unknown694;
-	bool unknown698;
+	long preferred_reference;
+	bool scores_position_flags;
 	byte unknown699;
-	short unknown69a;
+	short preferred_flags;
 	byte unknown69c[0x6a0 - 0x69c];
-	long unknown6a0;
+	long flight_point_cache;
 };
 
 #endif

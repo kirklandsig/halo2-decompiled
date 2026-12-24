@@ -32,8 +32,8 @@ void ui_definition_get_subtitle_text(long type, word *buffer);
 // @retail 0x253c8b
 c_menu_push_button::c_menu_push_button(short valuef8, word user_flags) :
 	c_ui_widget(3, user_flags),
-	valuef4(0),
-	valuef8(valuef8)
+	navigation_block_flags(0),
+	button_index(valuef8)
 {
 }
 
@@ -83,8 +83,8 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 	long justification;
 	long font;
 
-	widget->value0a = index;
-	widget->value70 = definition->value06;
+	widget->definition_index = index;
+	widget->animation_delay_time = definition->intro_delay;
 	buffer.text[0] = 0;
 	long value14 = 0;
 	dword flags = definition->flags;
@@ -101,8 +101,8 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 	{
 		value14 = 1;
 	}
-	widget->value68 = definition->value04 - 1;
-	widget->value6a = definition->value28;
+	widget->animation_index = definition->animation_index - 1;
+	widget->layer = definition->layer;
 	font = (definition->flags & 8) ? 1 : definition->font;
 	color3f color = definition->color;
 	buffer.load((c_widget *)screen, definition->string_handle);
@@ -111,15 +111,15 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 	if (definition->flags & 8)
 	{
 		s_ui_globals_definition *globals = ui_definition_get();
-		short text_flags = widget->widget_get_text_buffer()->value14;
+		short text_flags = widget->widget_get_text_buffer()->flags;
 
 		text_flags |= 4;
-		widget->widget_get_text_buffer()->value14 = text_flags;
+		widget->widget_get_text_buffer()->flags = text_flags;
 		if (globals)
 		{
-			real value = globals->value4c;
+			real value = globals->typewriter_text_scale;
 
-			widget->widget_get_text_buffer()->value20 = value;
+			widget->widget_get_text_buffer()->scale = value;
 		}
 		widget->widget_get_text_buffer()->cursor = 0;
 	}
@@ -132,9 +132,9 @@ void widget_text_set_style(c_label_widget_base *widget, short value04, short fon
 {
 	s_text_block definition;
 
-	definition.value06 = 0;
+	definition.intro_delay = 0;
 	definition.flags = flags;
-	definition.value04 = value04;
+	definition.animation_index = value04;
 	*(color4f *)&definition.alpha = *color;
 	definition.string_handle = NONE;
 	definition.font = font;
@@ -167,9 +167,9 @@ s_button_block *widget_button_get_definition(c_menu_push_button *button)
 	{
 		s_screen_pane *pane = screen->get_first_pane();
 
-		if (pane && button->valuef8 >= 0 && button->valuef8 < pane->button_count)
+		if (pane && button->button_index >= 0 && button->button_index < pane->button_count)
 		{
-			result = &pane->buttons[button->valuef8];
+			result = &pane->buttons[button->button_index];
 		}
 	}
 	return result;
@@ -184,7 +184,7 @@ void c_menu_push_button::v4(long screen_rect_address)
     s_button_block *definition = widget_button_get_definition(this);
     real alpha = animation.scale;
     real depth = get_depth();
-    byte debug = g_window_manager.unknown05[2];
+    byte debug = g_window_manager.debug_display_flags[2];
     short x, y;
     ui_get_split_screen_offset(screen, &x, &y);
     short_rectangle2d rectangle;
@@ -205,8 +205,8 @@ void c_menu_push_button::v4(long screen_rect_address)
         from.x1 = (real)element->width;
         from.y1 = (real)element->height;
         get_real_bounds((box2f *)&to);
-        to.x0 += *(short *)definition->unknown2c;
-        to.y0 -= *(short *)(definition->unknown2c + 2);
+        to.x0 += *(short *)definition->bitmap_offset;
+        to.y0 -= *(short *)(definition->bitmap_offset + 2);
         to.y1 = to.y0 - element->height;
         to.x1 = to.x0 + element->width;
         offset_y = (real)y;
@@ -222,7 +222,7 @@ void c_menu_push_button::v4(long screen_rect_address)
     {
         c_user_interface_text_buffer_32 label;
         word buffer[16];
-        unicode_string_snprintf(buffer, 16, (word const *)L"%d", value0a);
+        unicode_string_snprintf(buffer, 16, (word const *)L"%d", definition_index);
         c_ui_text_base *label_text = &label;
         label_text->setup(buffer, 0, g_color_rgb_blue, 0, NONE, 0, NONE);
         widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
@@ -268,30 +268,30 @@ void widget_button_apply_definition(c_menu_push_button *button)
 		}
 		if (definition->text_flags & 1)
 		{
-			button->valuef4 |= 1;
+			button->navigation_block_flags |= 1;
 		}
 		else
 		{
-			button->valuef4 &= ~1;
+			button->navigation_block_flags &= ~1;
 		}
 		if (definition->text_flags & 2)
 		{
-			button->valuef4 |= 2;
+			button->navigation_block_flags |= 2;
 		}
 		else
 		{
-			button->valuef4 &= ~2;
+			button->navigation_block_flags &= ~2;
 		}
 		button->bounds = definition->bounds;
-		button->value68 = definition->value04 - 1;
-		button->value6a = definition->value34;
+		button->animation_index = definition->animation_index - 1;
+		button->layer = definition->layer;
 		((c_widget *)screen)->screen_get_string(definition->string_handle, buffer);
 		color = definition->color;
 		font = definition->font;
 		pane = screen->get_first_pane();
-		if (pane && button->valuef8 >= 0 && button->valuef8 < pane->button_count)
+		if (pane && button->button_index >= 0 && button->button_index < pane->button_count)
 		{
-			button->value0a = button->valuef8;
+			button->definition_index = button->button_index;
 		}
 	}
 	button->text.setup(buffer, font, &color, (short)value14, NONE, justification, NONE);
@@ -303,7 +303,7 @@ long c_menu_push_button::v6()
 {
 	s_button_block *definition = widget_button_get_definition(this);
 
-	return definition ? definition->value06 : 0;
+	return definition ? definition->intro_delay : 0;
 }
 
 void delegate_broadcast_widget_activation(void *list, s_event **event, long *key);
@@ -355,12 +355,12 @@ bool c_menu_push_button::v10(s_widget_event *event)
 
 	if (event->type == 5 && (event->param == 0 || event->param == 12))
 	{
-		delegate_broadcast_widget_activation(&handlers, (s_event **)&event, (long *)&valuef8);
+		delegate_broadcast_widget_activation(&handlers, (s_event **)&event, (long *)&button_index);
 		sound = 1;
 	}
 	else if (event->type == 3)
 	{
-		if (valuef4 & 1)
+		if (navigation_block_flags & 1)
 		{
 			goto not_handled;
 		}
@@ -369,7 +369,7 @@ bool c_menu_push_button::v10(s_widget_event *event)
 	}
 	else if (event->type == 1)
 	{
-		if (valuef4 & 1)
+		if (navigation_block_flags & 1)
 		{
 			goto not_handled;
 		}
@@ -378,7 +378,7 @@ bool c_menu_push_button::v10(s_widget_event *event)
 	}
 	else if (event->type == 4)
 	{
-		if (valuef4 & 2)
+		if (navigation_block_flags & 2)
 		{
 			goto not_handled;
 		}
@@ -387,7 +387,7 @@ bool c_menu_push_button::v10(s_widget_event *event)
 	}
 	else if (event->type == 2)
 	{
-		if (valuef4 & 2)
+		if (navigation_block_flags & 2)
 		{
 			goto not_handled;
 		}
@@ -426,7 +426,7 @@ long c_menu_push_button::v17()
 // @retail 0x253af2
 void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 {
-	if (text_string_is_ready(string, widget->widget_get_text_buffer()->value04))
+	if (text_string_is_ready(string, widget->widget_get_text_buffer()->font))
 	{
 		widget->widget_get_text_buffer()->set_text(string);
 	}
@@ -443,9 +443,9 @@ s_text_block *widget_text_get_definition(c_ui_widget *text)
 	{
 		s_screen_pane *pane = screen->get_current_pane();
 
-		if (pane && text->value0a >= 0 && text->value0a < pane->text_count)
+		if (pane && text->definition_index >= 0 && text->definition_index < pane->text_count)
 		{
-			result = &pane->texts[text->value0a];
+			result = &pane->texts[text->definition_index];
 		}
 	}
 	return result;

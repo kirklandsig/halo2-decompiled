@@ -10,9 +10,9 @@
 //
 // Their small helpers were not expanded, and the linker folded them onto game
 // functions with the same bytes, so they are called by their game names.
-#include "pair_agents_2eab70.h"
-#include "timer_mark_2ebc80.h"
-#include "side_bounds_2e9140.h"
+#include "havok_agent_queries.h"
+#include "havok_timer_marks.h"
+#include "havok_relative_bounds.h"
 // the game's linked-node getter, whose bytes are those of the tree shape's
 // container getter (src/breakable_surface_state.cpp)
 #include "query_node.h"

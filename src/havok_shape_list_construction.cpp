@@ -15,8 +15,8 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 c_physics_shape_list::c_physics_shape_list(s_havok_shape_list_info const *lists) :
 	c_shape_query_base(lists->shape_info)
 {
-	long second_size = lists->field_10.size;
-	c_havok_referenced_object **first = lists->field_4.data;
-	long count = lists->field_4.size;
-	((c_havok_shape_list_storage *)this)->havok_shape_list_set_children(first, count, second_size == count ? lists->field_10.data : 0);
+	long second_size = lists->child_filters.size;
+	c_havok_referenced_object **first = lists->child_shapes.data;
+	long count = lists->child_shapes.size;
+	((c_havok_shape_list_storage *)this)->havok_shape_list_set_children(first, count, second_size == count ? lists->child_filters.data : 0);
 }

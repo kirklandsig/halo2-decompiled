@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Reference-object names are owned by the registry, keyed by object address.
 #include "reference_name_registry.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_string_operations.h"
 #include "havok_memory_pools.h"
 
 char *__cdecl havok_string_allocate_copy(char const *string);

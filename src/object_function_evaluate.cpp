@@ -21,7 +21,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
     bool periodic = function->curve.address[0] == 3;
     long input_name = function->input_name;
     s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    if ((bool)(((dword)object->flags_c0 >> 9) & 1))
+    if ((bool)(((dword)object->physics_and_script_flags >> 9) & 1))
     {
         long index;
         if (object_interpolated_value_get(object_index, input_name, out, &index))

@@ -82,7 +82,7 @@ void __stdcall shader_state_bind_textures(byte *state)
             if (!(entry[4] & 1))
             {
                 real adjusted = 0.0f;
-                if (!g_render_view_storage.field_279)
+                if (!g_render_view_storage.uses_detail_override)
                     adjusted = PIN(*(real *)(entry + 0x14) + *(real *)(state + 0x2c) - 0.5f, 0.0f, 4.0f);
                 bias = adjusted;
             }
@@ -118,8 +118,8 @@ struct s_tag_flags
 	unsigned short flag1 : 1;
 	unsigned short flag2 : 1;
 	unsigned short flag3 : 1;
-	unsigned short flag4 : 1;
-	unsigned short flag5 : 1;
+	unsigned short fades_in_faster : 1;
+	unsigned short fades_out_faster : 1;
 };
 
 dword __cdecl pack_color3f(const color3f *color);
@@ -171,7 +171,7 @@ struct s_render_reset_state
     s_packed_render_states *states;
     byte *block;
     byte unknown28[0x40 - 0x28];
-    long index40;
+    long dirty_switch_mask;
     byte unknown44[0x1320 - 0x44];
     struct { long index; byte unknown04[12]; real value; byte unknown14[0x2c]; } slots[4];
 };
@@ -190,7 +190,7 @@ void shader_state_reset(s_render_reset_state *state)
     state->states = 0;
     state->block = 0;
     state->index = NONE;
-    state->index40 = NONE;
+    state->dirty_switch_mask = NONE;
     for (long i = 0; i < 4; i++)
     {
         state->slots[i].index = NONE;
@@ -319,20 +319,20 @@ void render_state_set_stipple_mode(short mode)
 
 struct s_bloom_overrides
 {
-	bool flag0;
-	bool flag1;
+	bool is_enabled;
+	bool reset_requested;
 	byte unknown02[2];
-	real value4;
-	real value8;
-	real valuec;
-	real value10;
-	real value14;
-	bool flag18;
-	bool flag19;
+	real blur_pass_count;
+	real distortion;
+	real strength;
+	real falloff;
+	real blur_scale;
+	bool source_blending_enabled;
+	bool discards_destination;
 	bool flag1a;
 	byte unknown1b;
-	real value1c;
-	real value20;
+	real composite_alpha;
+	real blur_offset;
 };
 
 extern s_bloom_overrides *g_bloom_overrides;
@@ -347,17 +347,17 @@ void bloom_overrides_allocate(void)
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	s_bloom_overrides *state = (s_bloom_overrides *)memory;
 	g_bloom_overrides = state;
-	state->flag0 = false;
-	state->flag1 = false;
-	state->value4 = -1.0f;
-	state->value8 = -1.0f;
-	state->valuec = -1.0f;
-	state->value10 = -1.0f;
-	state->value14 = -1.0f;
-	state->flag18 = true;
-	state->flag19 = false;
-	state->value1c = -1.0f;
-	state->value20 = -1.0f;
+	state->is_enabled = false;
+	state->reset_requested = false;
+	state->blur_pass_count = -1.0f;
+	state->distortion = -1.0f;
+	state->strength = -1.0f;
+	state->falloff = -1.0f;
+	state->blur_scale = -1.0f;
+	state->source_blending_enabled = true;
+	state->discards_destination = false;
+	state->composite_alpha = -1.0f;
+	state->blur_offset = -1.0f;
 	state->flag1a = false;
 }
 
@@ -375,7 +375,7 @@ void visibility_slots_begin_frame(void)
 		long special_mode = 1;
 		if (g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7)
 			special_mode = 0;
-		g_render_state_storage.field_1 = !(byte)special_mode;
+		g_render_state_storage.can_read_visibility = !(byte)special_mode;
 	}
 	else
 		g_render_state_storage.active = false;
@@ -423,7 +423,7 @@ void visibility_slots_begin_view(long player)
 // @retail 0x20770
 void visibility_slots_read_results(void)
 {
-	if (g_render_state_storage.active && g_render_state_storage.field_1 && g_render_state_storage.player_index != NONE)
+	if (g_render_state_storage.active && g_render_state_storage.can_read_visibility && g_render_state_storage.player_index != NONE)
 	{
 		long frame = g_render_frame_count;
 		long player = g_render_state_storage.player_index;
@@ -463,8 +463,8 @@ void visibility_slots_read_results(void)
 										if (slot->size >= 24 && *(long *)&slot->data[0] != NONE)
 										{
 											s_tag_flags *flags = g_tag_instances[*(long *)&slot->data[0] & 0xffff].flags;
-											slow = TEST_FIELD_BIT(flags->flag4);
-											fast = TEST_FIELD_BIT(flags->flag5);
+											slow = TEST_FIELD_BIT(flags->fades_in_faster);
+											fast = TEST_FIELD_BIT(flags->fades_out_faster);
 										}
 
 										current = slot->f;
@@ -1636,32 +1636,32 @@ void __stdcall render_filter_bloom(real passes, real distortion, real strength, 
     if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])
     {
         s_bloom_overrides *state = g_bloom_overrides;
-        if (state->flag1)
+        if (state->reset_requested)
         {
-            state->flag0 = false;
-            state->flag1 = false;
-            state->value4 = -1.0f;
-            state->value8 = -1.0f;
-            state->valuec = -1.0f;
-            state->value10 = -1.0f;
-            state->value14 = -1.0f;
-            state->flag18 = true;
-            state->flag19 = false;
-            state->value1c = -1.0f;
-            state->value20 = -1.0f;
+            state->is_enabled = false;
+            state->reset_requested = false;
+            state->blur_pass_count = -1.0f;
+            state->distortion = -1.0f;
+            state->strength = -1.0f;
+            state->falloff = -1.0f;
+            state->blur_scale = -1.0f;
+            state->source_blending_enabled = true;
+            state->discards_destination = false;
+            state->composite_alpha = -1.0f;
+            state->blur_offset = -1.0f;
             state->flag1a = false;
         }
-        else if (state->flag0)
+        else if (state->is_enabled)
         {
-            if (state->value4 != -1.0f) passes = state->value4;
-            if (state->value8 != -1.0f) distortion = state->value8;
-            if (state->valuec != -1.0f) strength = state->valuec;
-            if (state->value10 != -1.0f) falloff = state->value10;
-            if (state->value14 != -1.0f) scale = state->value14;
-            blend = state->flag18;
-            preserve = state->flag19;
-            if (state->value1c != -1.0f) first_factor = state->value1c;
-            if (state->value20 != -1.0f) second_factor = state->value20;
+            if (state->blur_pass_count != -1.0f) passes = state->blur_pass_count;
+            if (state->distortion != -1.0f) distortion = state->distortion;
+            if (state->strength != -1.0f) strength = state->strength;
+            if (state->falloff != -1.0f) falloff = state->falloff;
+            if (state->blur_scale != -1.0f) scale = state->blur_scale;
+            blend = state->source_blending_enabled;
+            preserve = state->discards_destination;
+            if (state->composite_alpha != -1.0f) first_factor = state->composite_alpha;
+            if (state->blur_offset != -1.0f) second_factor = state->blur_offset;
         }
     }
     passes = passes > 0.0f ? passes : 0.0f;

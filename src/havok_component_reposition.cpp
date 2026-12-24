@@ -31,7 +31,7 @@ PRIVATE __forceinline vector3f *vector3f_normalize_axis(vector3f *arg_0)
 }
 
 /* the same normalization for a transform's forward axis, reached through the transform */
-PRIVATE __forceinline vector3f *transform_forward_normalize_1d3fc0(transform4x3f *matrix)
+PRIVATE __forceinline vector3f *havok_component_normalize_forward(transform4x3f *matrix)
 {
  real length = (real)sqrt(length_sq3f(&matrix->forward));
  if (!(fabs(length) < 0.0001f))
@@ -46,7 +46,7 @@ PRIVATE __forceinline vector3f *transform_forward_normalize_1d3fc0(transform4x3f
 
 static inline bool havok_component_begin_rebuild(s_havok_component *component)
 {
- bool was_active = TEST_FIELD_BIT(component->flag5);
+ bool was_active = TEST_FIELD_BIT(component->is_in_world);
  if (was_active)
   havok_component_remove_from_world(component);
  havok_component_release_bodies(component);
@@ -63,7 +63,7 @@ static inline void havok_component_end_rebuild(s_havok_component *component, boo
    needs; VC 7.1 puts the younger of two fields first in every float product and sum here, and a field's age is set by
    how the code first reaches it (a field named directly is oldest, then the first component of a vector whose address
    goes straight to an inline helper, then the other components in the order the code reads them):
-   - the forward axis is normalized through the transform (transform_forward_normalize_1d3fc0), so forward's i is
+   - the forward axis is normalized through the transform (havok_component_normalize_forward), so forward's i is
      reached at a non-zero offset and ranks after up's i: retail multiplies `forward.i * up.i` in the dot;
    - the projection's k row reads the matrix field, which makes forward's k the oldest field and stops its load before
      the short-vector test (retail scales it as `inverse * [k]` and reloads it on the short path);
@@ -73,14 +73,14 @@ void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *
 {
  real local_0;
  transform4x3f local_1[6];
- if (TEST_FIELD_BIT(arg_1->flag10))
+ if (TEST_FIELD_BIT(arg_1->is_constrained_to_world))
  {
   bool was_active = havok_component_begin_rebuild(arg_1);
   object_refresh_nodes_and_bounds(arg_1->object_index);
   havok_component_build_for_object(arg_0);
   havok_component_end_rebuild(arg_1, was_active);
  }
- else if (TEST_FIELD_BIT(arg_1->flag9))
+ else if (TEST_FIELD_BIT(arg_1->is_single_root_body))
  {
   object_compute_world_transform(arg_1->object_index, &local_1[0]);
   byte *local_8 = (byte *)g_object_headers->data;
@@ -99,9 +99,9 @@ void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *
   {
    arg_1->rigid_body_matrix_get(local_9, &local_1[3]);
    matrix4x3_concatenate(&local_1[5], &local_1[3], &local_1[0]);
-   if (arg_1->unknown04 & 0x10000)
+   if (arg_1->flags & 0x10000)
    {
-    vector3f *forward = transform_forward_normalize_1d3fc0(&local_1[0]);
+    vector3f *forward = havok_component_normalize_forward(&local_1[0]);
     vector3f *up = vector3f_normalize_axis(&local_1[0].up);
     real local_10 = forward->i * up->i + (forward->j * up->j + forward->k * up->k);
     up->i -= forward->i * local_10;
@@ -113,6 +113,6 @@ void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *
    }
    havok_component_rigid_body_matrix_set(local_9, arg_1, &local_1[0]);
   }
-  arg_1->unknown04 |= 0x10000;
+  arg_1->flags |= 0x10000;
  }
 }

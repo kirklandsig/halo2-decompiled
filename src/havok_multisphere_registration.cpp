@@ -3,9 +3,9 @@
 // handlers for a multisphere (type 9) against any shape type, both ways
 // round; the flag the bounded agents read; and creating the agent for a pair
 // of bodies through the dispatcher's table.
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 #include "havok_multisphere_agents.h"
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 #include "breakable_surface_destruction.h"
 
 // Registers the collision routines for a multisphere against any shape, both ways round.
@@ -13,15 +13,15 @@
 void __cdecl havok_multisphere_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_multisphere_agent_create_swapped;
-	handlers.handler[1] = (handler_2e5d50)havok_multisphere_query_penetrations_swapped;
-	handlers.handler[2] = (handler_2e5d50)havok_multisphere_query_closest_points_swapped;
-	handlers.handler[3] = (handler_2e5d50)havok_multisphere_query_linear_cast_swapped;
+	handlers.handler[0] = (s_havok_agent_callback)havok_multisphere_agent_create_swapped;
+	handlers.handler[1] = (s_havok_agent_callback)havok_multisphere_query_penetrations_swapped;
+	handlers.handler[2] = (s_havok_agent_callback)havok_multisphere_query_closest_points_swapped;
+	handlers.handler[3] = (s_havok_agent_callback)havok_multisphere_query_linear_cast_swapped;
 	table->havok_agent_table_register_pair(&handlers, -1, 9);
-	handlers.handler[0] = (handler_2e5d50)havok_multisphere_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_multisphere_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_multisphere_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_multisphere_query_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_multisphere_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_multisphere_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_multisphere_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_multisphere_query_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 9, -1);
 }
 
@@ -31,7 +31,7 @@ extern bool g_havok_tree_agent_reuse_enabled;
 // @retail 0x2e90a0
 void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag arg_0)
 {
-	g_havok_tree_agent_reuse_enabled = arg_0.field_0;
+	g_havok_tree_agent_reuse_enabled = arg_0.enabled;
 }
 
 // Creates the agent for two shapes with the routine registered for their types.

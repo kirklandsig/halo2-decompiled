@@ -3,9 +3,9 @@
 // it already has that kind; kind 1 takes the shared object of that kind, and
 // kind 2 a new object (0x314710) built for the entity.
 #include "havok_reference.h"
-#include "kind_object_3192b0.h"
-#include "reference_counted_2d88a0.h"
-#include "constraint_helpers_314090.h"
+#include "havok_shared_deactivator.h"
+#include "havok_referenced_objects.h"
+#include "havok_joint_types.h"
 
 c_havok_shared_deactivator g_havok_shared_deactivator;
 
@@ -29,7 +29,7 @@ public:
 struct s_havok_body_deactivator_slot
 {
 	byte field_0[0x54];
-	c_havok_reference_counted *field_54;
+	c_havok_reference_counted *deactivator;
 	void havok_body_set_deactivator(c_havok_reference_counted *arg_0);
 };
 
@@ -42,7 +42,7 @@ public:
 // @retail 0x311690
 void c_havok_entity_deactivator_view::update(long value)
 {
-	c_havok_deactivator_type *kind = (c_havok_deactivator_type *)field_54;
+	c_havok_deactivator_type *kind = (c_havok_deactivator_type *)deactivator;
 	if (kind && kind->kind() == value)
 	{
 		return;
@@ -51,11 +51,11 @@ void c_havok_entity_deactivator_view::update(long value)
 	{
 	case 1:
 		g_havok_shared_deactivator.reference_count++;
-		if (field_54)
+		if (deactivator)
 		{
-			havok_reference_remove(field_54);
+			havok_reference_remove(deactivator);
 		}
-		field_54 = (c_havok_reference_counted *)&g_havok_shared_deactivator;
+		deactivator = (c_havok_reference_counted *)&g_havok_shared_deactivator;
 		break;
 	case 2:
 		{

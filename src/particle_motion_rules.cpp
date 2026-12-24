@@ -16,7 +16,7 @@ struct s_placement
 	point3f position;
 	vector3f direction;
 	vector3f up;
-	short value24;
+	short material_index;
 };
 
 /* the direction used when the given one cannot be normalized */
@@ -38,7 +38,7 @@ void placement_set(s_placement *placement, point3f const *position, vector3f con
 	vector3f normal = *direction;
 
 	vector3f_normalize_or_default(&normal, g_real_math_down3d);
-	placement->value24 = value.m_value;
+	placement->material_index = value.m_value;
 	placement->position = *position;
 	placement->direction = normal;
 	placement->up = *up;
@@ -52,11 +52,11 @@ struct s_particle_dynamics_view
     short id;
     word flags;
     long next;
-    real unknown08;
+    real normalized_age;
     byte unknown0c[0x1c - 0xc];
     point3f position;
     vector3f velocity;
-    real unknown34;
+    real angular_velocity;
     byte unknown38[8];
 };
 
@@ -278,7 +278,7 @@ void particle_add_obstacle_avoidance(s_particle_dynamics_view const *particle, r
         s_collision_test_result value;
         byte storage[0x5c];
     } collision;
-    collision.value.unknown24 = NONE;
+    collision.value.surface_type_index = NONE;
     real squared = particle_direction_squared_2b(&direction);
     if (squared != 0.0f)
     {
@@ -474,7 +474,7 @@ PRIVATE void particle_damping_update_2b(s_particle_motion_rule const *definition
             real angular = properties_values[2] * scale;
             linear = linear < 0.0f ? 0.0f : (linear > 1.0f ? 1.0f : linear);
             angular = angular < 0.0f ? 0.0f : (angular > 1.0f ? 1.0f : angular);
-            particle->velocity.k -= g_physics_globals->unknown0 * properties_values[0] * scale;
+            particle->velocity.k -= g_physics_globals->gravity * properties_values[0] * scale;
             scale_particle_vector_2b(1.0f - linear, &particle->velocity);
             *(real *)((byte *)particle + 0x34) *= 1.0f - angular;
         }
@@ -573,7 +573,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
     {
         s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_particle_pool->data)[next & 0xffff];
         next = particle->next;
-        if ((particle->flags & 9) || !(particle->unknown08 <= 1.0f))
+        if ((particle->flags & 9) || !(particle->normalized_age <= 1.0f))
             continue;
         word countdown = particle->flags >> 13;
         if (countdown == 0)
@@ -618,7 +618,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
             sweep.j = displacement.j * 12.0f;
             displacement.k = particle->velocity.k * scale;
             sweep.k = displacement.k * 12.0f;
-            collision.value.unknown24 = NONE;
+            collision.value.surface_type_index = NONE;
             start.x -= displacement.i;
             start.y -= displacement.j;
             start.z -= displacement.k;
@@ -654,11 +654,11 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                     particle->position.y = normal->j * 0.005f + collision.value.point.y;
                     particle->position.z = normal->k * 0.005f + collision.value.point.z;
                     /* retail copies the collision's value whole (`mov edx, [esp + x]; push edx`), so it is this class there */
-                    placement_set((s_placement *)&impact, &particle->position, velocity, normal, *(c_placement_value const *)&collision.value.unknown24);
+                    placement_set((s_placement *)&impact, &particle->position, velocity, normal, *(c_placement_value const *)&collision.value.surface_type_index);
                     particle->velocity.i = tangent.i * keep - perpendicular.i * coefficients[1];
                     particle->velocity.j = tangent.j * keep - perpendicular.j * coefficients[1];
                     particle->velocity.k = tangent.k * keep - perpendicular.k * coefficients[1];
-                    particle->unknown34 *= keep;
+                    particle->angular_velocity *= keep;
                     if (!(particle->flags & 2))
                     {
                         if (((s_particle_system_datum *)system)->particle_system_lookup_source_block()->location_mode != 1 && material->tag_index() != NONE)

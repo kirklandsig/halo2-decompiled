@@ -3,12 +3,12 @@
 // centred on the origin, reporting the first entry point.
 #include <math.h>
 #include <xmmintrin.h>
-#include "sphere_2deda0.h"
+#include "havok_sphere_cast.h"
 
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // three-term dot product of two vectors
-inline float dot3_2deda0(__m128 const &a, __m128 const &b)
+inline float havok_sphere_ray_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
@@ -25,11 +25,11 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	__m128 start = segment->start;
 	__m128 end = segment->end;
 	__m128 direction = _mm_sub_ps(end, start);
-	float projection = dot3_2deda0(direction, start);
+	float projection = havok_sphere_ray_dot3(direction, start);
 	float coefficient = projection;
 	if (projection >= 0.0f)
 		return s_havok_sphere_cast_answer(false);
-	float length_squared = dot3_2deda0(direction, direction);
+	float length_squared = havok_sphere_ray_dot3(direction, direction);
 	__m128 origin;
 	if (projection * projection > length_squared * radius_squared * 100.0f)
 	{
@@ -46,7 +46,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		projection = 0.0f;
 		origin = start;
 	}
-	float origin_squared = dot3_2deda0(origin, origin);
+	float origin_squared = havok_sphere_ray_dot3(origin, origin);
 	float discriminant = coefficient * coefficient - (origin_squared - radius_squared) * length_squared;
 	if (discriminant <= 0.0f)
 		return s_havok_sphere_cast_answer(false);

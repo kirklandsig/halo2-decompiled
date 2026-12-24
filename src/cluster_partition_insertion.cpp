@@ -67,10 +67,10 @@ void cluster_partition_add(dword const *bits, s_cluster_partition *partition, lo
 		{
 			if (radius > 0.0f)
 			{
-				++g_cluster_marks_storage.field_4;
-				g_cluster_marks_storage.field_1 = true;
+				++g_cluster_marks_storage.current_cluster_stamp;
+				g_cluster_marks_storage.is_cluster_walk_active = true;
 				count = structure_flood_from_sphere(cluster, point, radius, 0x100, clusters);
-				g_cluster_marks_storage.field_1 = false;
+				g_cluster_marks_storage.is_cluster_walk_active = false;
 			}
 			else
 			{

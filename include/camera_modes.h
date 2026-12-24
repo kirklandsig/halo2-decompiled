@@ -3,14 +3,14 @@
 
 struct s_camera_mode_state
 {
-	byte unknown00[4];
+	byte initialized[4];
 	real value;
 	byte unknown08[4];
 	void *proc;
-	real value10;
+	real first_person_fov;
 	real value14;
 	byte unknown18[0x58 - 0x18];
-	word word58;
+	word seat_phase;
 	byte unknown5a[0x108 - 0x5a];
 	byte flag108;
 	byte unknown109[3];
@@ -27,7 +27,7 @@ struct s_camera_mode_globals
         {
             dword field_0;
             long mode;
-            bool field_8;
+            bool reset_pending;
             byte field_9[3];
             s_camera_mode_state entries[4];
         };

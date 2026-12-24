@@ -9,8 +9,8 @@
 // collected contacts, and the narrow phase that runs the search for each pair
 // (src/havok_island_narrow_phase.cpp has the other).
 #include <math.h>
-#include "reference_counted_2d88a0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_referenced_objects.h"
+#include "havok_timer_marks.h"
 
 // a body's motion: its time, and the slot that moves it to another time of
 // the step (0x31b700: the time as a fraction of
@@ -428,5 +428,5 @@ void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *in
 			}
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

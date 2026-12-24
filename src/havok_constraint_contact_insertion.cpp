@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Contact storage insertion and its material/notification path.
-#include "contact_manager_318c10.h"
+#include "havok_constraint_manager.h"
 #include "havok_motion_accessors.h"
 #include <math.h>
 
@@ -101,8 +101,8 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 		event.speed = speed;
 		event.rejected = 0;
 		havok_world_notify_contact_created((s_havok_contact_event_world *)world, (s_havok_contact_event_header *)&event);
-		if (entity_a->listeners_60.size) havok_entity_body_report_new_contact(entity_a, (s_havok_contact_event_header *)&event);
-		if (entity_b->listeners_60.size) havok_entity_body_report_new_contact(entity_b, (s_havok_contact_event_header *)&event);
+		if (entity_a->constraint_or_contact_listeners.size) havok_entity_body_report_new_contact(entity_a, (s_havok_contact_event_header *)&event);
+		if (entity_b->constraint_or_contact_listeners.size) havok_entity_body_report_new_contact(entity_b, (s_havok_contact_event_header *)&event);
 		if (event.rejected == 1)
 		{
 			remove((unsigned short)id);
@@ -113,8 +113,8 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 	float bias = havok_contact_get_property_float(property, 12) * time_scale * speed * 1.3f;
 	property->bias = bias;
 	havok_contact_get_property_float(property, 20) = bias + point->position.m128_f32[3];
-	float inverse = 1.0f / (havok_constraint_contact_get_motion(entity_a)->field_20.m128_f32[3]
-		+ havok_constraint_contact_get_motion(entity_b)->field_20.m128_f32[3] + 1.0e-10f);
+	float inverse = 1.0f / (havok_constraint_contact_get_motion(entity_a)->local_centre_inverse_mass.m128_f32[3]
+		+ havok_constraint_contact_get_motion(entity_b)->local_centre_inverse_mass.m128_f32[3] + 1.0e-10f);
 	property->impulse = inverse * (havok_contact_get_property_float(property, 12) + 1.0f) * speed * 0.2f;
 	return (unsigned short)id;
 }

@@ -21,7 +21,7 @@ struct s_swarm_effect_placement
 	byte unknown12[2];
 	real field14;
 	real field18;
-	long field1c;
+	long spawn_flags;
 	short field20;
 	short field22;
 	short field24;
@@ -29,7 +29,7 @@ struct s_swarm_effect_placement
 	short field28;
 	short field2a;
 	short field2c;
-	short field2e;
+	short creature_count;
 	long field30;
 	long field34;
 	real field38;
@@ -49,8 +49,8 @@ struct s_swarm_effect_spawn_slot
 	byte unknown06[2];
 	transform4x3f transform;
 	long definition_index;
-	real field_40;
-	real field_44;
+	real minimum_launch_speed;
+	real maximum_launch_speed;
 	long record_index;
 	short count;
 	short ticks;
@@ -60,9 +60,9 @@ struct s_swarm_effect_spawn_slot
 struct s_swarm_spawn_link
 {
 	byte unknown00[0x18];
-	long field_18;
+	long first_creature_index;
 	byte unknown1c[0x31 - 0x1c];
-	bool field_31;
+	bool may_have_spawn_slot;
 	byte unknown32[2];
 };
 
@@ -104,8 +104,8 @@ void __stdcall swarm_initialize_spawn_slot(long arg_0, long arg_1, long arg_2, l
 	bool placed = swarm_build_spawn_placement(arg_2, (short)arg_3, arg_6, (s_actor_position_state *)&placement);
 	if ((short)arg_1 <= 1)
 	{
-		placement.field1c = 2;
-		placement.field2e = 3;
+		placement.spawn_flags = 2;
+		placement.creature_count = 3;
 	}
 	if (!placed)
 		return;
@@ -119,18 +119,18 @@ void __stdcall swarm_initialize_spawn_slot(long arg_0, long arg_1, long arg_2, l
 		if (record != NONE)
 		{
 			s_swarm_spawn_link *group = &((s_swarm_spawn_link *)g_swarms->data)[record & 0xffff];
-			group->field_31 = true;
+			group->may_have_spawn_slot = true;
 			slot->transform = *arg_6;
 			slot->marker_index = (short)arg_3;
 			slot->object_index = arg_2;
 			slot->record_index = record;
 			slot->definition_index = arg_0;
-			slot->field_40 = arg_4;
+			slot->minimum_launch_speed = arg_4;
 			slot->count = (short)arg_1;
-			slot->field_44 = arg_5;
-			real delay = random_real_range(&g_random_seeds->unknown0, 0.1f, 0.5f) * g_game_time_globals->field_2_3;
+			slot->maximum_launch_speed = arg_5;
+			real delay = random_real_range(&g_random_seeds->deterministic_seed, 0.1f, 0.5f) * g_game_time_globals->ticks_per_second;
 			slot->ticks = (short)real_to_long(delay);
-			swarm_launch_spawned_creature(arg_7, group->field_18);
+			swarm_launch_spawned_creature(arg_7, group->first_creature_index);
 		}
 	}
 }

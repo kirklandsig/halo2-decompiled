@@ -100,18 +100,18 @@ bool actor_update_bsp_locations(long actor_index)
     known_prop->location.cluster_index = leaf != NONE ? ((s_actor_structure_bsp *)g_loaded_level_section)->leaves[leaf].cluster_index : NONE;
    }
    known_prop->location.bsp_index = g_scenario_loaded_structure;
-   known_prop->unknown44 = NONE;
-   if (view && view->unknown70 == 1)
+   known_prop->sector_index = NONE;
+   if (view && view->search_mode == 1)
    {
-    view->unknown68 = false;
-    view->unknown69 = false;
-    view->unknown4c = false;
-    view->unknown70 = 0;
-    view->unknown6c = true;
-    view->unknown6d = true;
-    view->unknown88 = false;
-    view->unknown90 = 0;
-    view->unknown8a = 0;
+    view->is_joint_search_complete = false;
+    view->is_search_complete = false;
+    view->has_search_failed = false;
+    view->search_mode = 0;
+    view->needs_search_restart = true;
+    view->needs_joint_search_restart = true;
+    view->is_last_position_checked = false;
+    view->position_check_ticks = 0;
+    view->last_position_detection = 0;
    }
   }
  }
@@ -122,13 +122,13 @@ bool actor_update_bsp_locations(long actor_index)
 struct s_actor_unit
 {
 	byte unknown000[0xd4];
-	long index0d4;
+	long replicated_object_index;
 	byte unknown0d8[0x10a - 0xd8];
-	word flags10a;
+	word vitality_flags;
 	byte unknown10c[0x134 - 0x10c];
-	dword flags134;
+	dword unit_flags;
 	byte unknown138[0x2b8 - 0x138];
-	real value2b8;
+	real camouflage_rate;
 };
 
 struct s_actor_unit_header
@@ -158,7 +158,7 @@ bool actor_is_engaged_in_combat(long actor_index)
 	s_actor_datum *actor = actor_datum_get(actor_index);
 	bool result = true;
 
-	if (actor->active && actor->state_level > 2 && actor->state_ticks <= g_game_time_globals->field_2_3 * 20)
+	if (actor->active && actor->state_level > 2 && actor->state_ticks <= g_game_time_globals->ticks_per_second * 20)
 	{
 		if (actor_behavior_find_level(actor_index, 0x38) != NONE)
 			result = false;
@@ -187,9 +187,9 @@ void actor_request_death(long actor_index, bool flag, bool keep)
 	{
 		s_actor_unit *unit = actor_unit_get(actor->unit_index);
 		if (flag)
-			unit->flags10a |= 0x40;
+			unit->vitality_flags |= 0x40;
 		else
-			unit->flags10a |= 0x20;
+			unit->vitality_flags |= 0x20;
 		object_wake_with_parents(actor->unit_index);
 	}
 
@@ -223,10 +223,10 @@ bool actor_toggle_unit_cloaking(long actor_index, bool flag)
 		if (flag)
 		{
 			s_actor_unit *unit = actor_unit_get_from_headers(unit_index);
-			unit->flags134 |= 8;
-			unit->value2b8 = 0.25f;
-			if (actor_unit_get_from_headers(unit_index)->index0d4 != NONE)
-				simulation_entity_mark_changed(actor_unit_get_from_headers(unit_index)->index0d4, 0x800000);
+			unit->unit_flags |= 8;
+			unit->camouflage_rate = 0.25f;
+			if (actor_unit_get_from_headers(unit_index)->replicated_object_index != NONE)
+				simulation_entity_mark_changed(actor_unit_get_from_headers(unit_index)->replicated_object_index, 0x800000);
 		}
 		else
 		{

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-#include "growable_array_2d91d0.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_growable_array.h"
+#include "havok_sized_reference.h"
 bool __cdecl havok_object_is_cache_resident(long value);
 #include "physics_allocator.h"
 

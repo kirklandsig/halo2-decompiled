@@ -63,7 +63,7 @@ void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 
 		if ((1 << vehicle_header->type) & 2)
 		{
-			byte *local_0d520e = g_tag_instances[biped->definition_index & 0xffff].bytes;
+			byte *rider_tag = g_tag_instances[biped->definition_index & 0xffff].bytes;
 			s_biped_interaction_object *vehicle = (s_biped_interaction_object *)vehicle_header->object;
 
 			if (vehicle->parent_index != NONE)
@@ -92,8 +92,8 @@ void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 					if (rigid_body_index != NONE)
 					{
 						real mass = havok_component_rigid_body_mass_get(rigid_body_index, component);
-						real weight = *(real *)(local_0d520e + 0x274) / mass;
-						real scale = weight * g_game_time_globals->rate * g_physics_globals->unknown0 * factor;
+						real weight = *(real *)(rider_tag + 0x274) / mass;
+						real scale = weight * g_game_time_globals->rate * g_physics_globals->gravity * factor;
 						vector3f velocity;
 
 						velocity.i = g_real_math_down3d->i * scale;

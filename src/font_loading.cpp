@@ -24,7 +24,7 @@ struct s_file_path_record
 	word flags;
 	short location;
 	char path[256];
-	byte unknown108[8];
+	byte handle_and_position[8];
 };
 
 char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
@@ -131,7 +131,7 @@ bool font_table_get_time(FILETIME *time)
 	time->dwLowDateTime = 0;
 	fonts_get_source_directory(&directory);
 	/* the reference without its file handle and position */
-	memcpy(&reference, &directory, offsetof(s_file_path_record, unknown108));
+	memcpy(&reference, &directory, offsetof(s_file_path_record, handle_and_position));
 	font_table_get_name(name, sizeof(name));
 	file_ref_set_name(&reference, name);
 	return file_ref_modified_time(&reference, time);
@@ -310,16 +310,16 @@ bool fonts_copy_to_utility_drive(void)
 	if (result)
 	{
 		{
-			long language = global_preferences_globals.current.unknown1c;
-			memcpy(&saved_time, global_preferences_globals.current.unknown24, sizeof(saved_time));
+			long language = global_preferences_globals.current.font_cache_language;
+			memcpy(&saved_time, global_preferences_globals.current.font_table_time, sizeof(saved_time));
 			if (CompareFileTime(&saved_time, &time) == 0)
 			{
 				if (language == font_table_get_language()) return result;
 			}
 		}
-		if (global_preferences_globals.current.unknown1c != NONE)
+		if (global_preferences_globals.current.font_cache_language != NONE)
 		{
-			global_preferences_globals.current.unknown1c = NONE;
+			global_preferences_globals.current.font_cache_language = NONE;
 			global_preferences_globals.dirty = true;
 			global_preferences_flush();
 		}
@@ -370,16 +370,16 @@ bool fonts_copy_to_utility_drive(void)
 				async_close_queue_task(target, 7, 6, &done);
 				font_copy_wait(&done);
 			}
-			global_preferences_globals.current.unknown1c = font_table_get_language();
-			memcpy(global_preferences_globals.current.unknown24, &time, sizeof(time));
+			global_preferences_globals.current.font_cache_language = font_table_get_language();
+			memcpy(global_preferences_globals.current.font_table_time, &time, sizeof(time));
 			global_preferences_globals.dirty = true;
 			return result;
 		}
 	}
 failed:
-	if (global_preferences_globals.current.unknown1c != NONE)
+	if (global_preferences_globals.current.font_cache_language != NONE)
 	{
-		global_preferences_globals.current.unknown1c = NONE;
+		global_preferences_globals.current.font_cache_language = NONE;
 		global_preferences_globals.dirty = true;
 		global_preferences_flush();
 	}
@@ -433,9 +433,9 @@ void font_header_load(long font_index, char const *name, bool wait)
 	if (wait)
 	{
 		async_wait_until_done(&entry->done, false);
-		if (entry->header.version != k_font_header_version && global_preferences_globals.current.unknown1c != NONE)
+		if (entry->header.version != k_font_header_version && global_preferences_globals.current.font_cache_language != NONE)
 		{
-			global_preferences_globals.current.unknown1c = NONE;
+			global_preferences_globals.current.font_cache_language = NONE;
 			global_preferences_globals.dirty = true;
 			global_preferences_flush();
 		}

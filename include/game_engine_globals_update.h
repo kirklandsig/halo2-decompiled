@@ -11,11 +11,11 @@ struct s_game_engine_globals_update
 {
 	word team_mapping0;
 	word team_mask;
-	word team_mapping4;
-	word team_mapping6;
-	word team_mapping8;
+	word selectable_teams;
+	word playing_teams;
+	word teams_ever_present;
 	short team_indices[9];
-	byte field_c_4;
+	byte round_state;
 	bool game_finished;
 	short current_round;
 	short round_timer;

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): places a child object by the transform
 // in a description.
-#include "placed_child_2dec70.h"
+#include "havok_transform_shape.h"
 
 // Retains a child shape and applies its transform to bounds, reach and ray queries.
 // @retail 0x2dec70

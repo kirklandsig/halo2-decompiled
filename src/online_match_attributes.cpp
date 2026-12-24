@@ -131,10 +131,10 @@ long online_match_session_build_attributes(long count, s_property_entry *attribu
 	attributes[3].value = properties->v3;
 	attributes[4].attribute_id = 6;
 	attributes[4].changed = 1;
-	attributes[4].value = properties->v4;
+	attributes[4].value = properties->maximum_rating;
 	attributes[5].attribute_id = 7;
 	attributes[5].changed = 1;
-	attributes[5].value = properties->v5;
+	attributes[5].value = properties->session_age;
 	attributes[6].attribute_id = 8;
 	attributes[6].changed = 1;
 	attributes[6].value = properties->flags;

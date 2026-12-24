@@ -27,8 +27,8 @@ public:
 
 	c_ui_list_entry items[6];
 	c_list_item_handler handler;
-	long value3a0;
-	bool value3a4;
+	long mode;
+	bool has_built_actions;
 };
 
 /* opens the clan member screen on the selected player (settings_and_options_screens.cpp) */

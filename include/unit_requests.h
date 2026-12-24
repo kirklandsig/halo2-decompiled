@@ -15,64 +15,64 @@ struct s_unit_request
 	{
 		struct
 		{
-			short unknown4;
-			bool unknown6;
-		} type1a;
+			short animation_variant;
+			bool has_melee_facing;
+		} melee_animation;
 		struct
 		{
-			bool unknown4;
-			bool unknown5;
-		} type17;
+			bool animation_variant;
+			bool should_hold_animation;
+		} playback_options;
 		struct
 		{
-			bool unknown4;
-		} type1d;
+			bool animation_variant;
+		} dismount;
 		struct
 		{
-			bool unknown4;
-		} type20;
+			bool animation_variant;
+		} vehicle_ejection;
 		struct
 		{
 			bool has_vector;
 			byte unknown5[3];
 			vector3f vector;
-		} type35;
+		} weapon_deployment;
 		struct
 		{
 			byte mode;
 			byte unknown5[3];
 			long animation;
-			bool field_x4d3867;
+			bool has_impulse_facing;
 			byte unknownd[3];
 			long target[2];
-		} type19;
+		} animation_impulse;
 		struct
 		{
 			point3f point;
 			vector3f facing;
-			short unknown1c;
-		} type25;
+			short cover_mode;
+		} cover_pose;
 		struct
 		{
-			short unknown4;
+			short animation_variant;
 			byte unknown6[2];
 			point3f point;
 			vector3f vector;
-		} type2d;
+		} perch_pose;
 		struct
 		{
 			long object_index;
 			short seat_index;
-			bool unknowna;
-			bool unknownb;
-		} type1c;
+			bool skips_entry_animation;
+			bool forces_seat_entry;
+		} vehicle_entry;
 		struct
 		{
 			short mode;
 			byte flags;
 			byte unknown7;
 			long target_index;
-		} type1b;
+		} melee_attack;
 		byte arguments[0x20 - 0x4];
 	};
 };

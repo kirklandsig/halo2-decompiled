@@ -1,35 +1,35 @@
 #ifndef PHYSICS_SHAPE_LIST_H
 #define PHYSICS_SHAPE_LIST_H
 
-#include "growable_array_2d91d0.h"
-#include "word_holder_2df1f0.h"
+#include "havok_growable_array.h"
+#include "shape_user_value.h"
 #include "allocated_shape_queries.h"
 #include "shape_child_list.h"
 #include <stddef.h>
 
 struct s_havok_referenced_child
 {
-	union { c_havok_referenced_object *field_0; c_havok_referenced_object *object; };
-	c_havok_referenced_object *field_4;
+	union { c_havok_referenced_object *retained_object; c_havok_referenced_object *object; };
+	c_havok_referenced_object *collision_filter;
 };
 
-typedef s_havok_referenced_child pair_2fc200;
+typedef s_havok_referenced_child s_havok_child_filter_pair;
 
-ELEMENTS_2D91D0(pairs_2fc200, pair_2fc200);
-ELEMENTS_2D91D0(references_2fc200, c_havok_referenced_object *);
+ELEMENTS_2D91D0(havok_child_pairs, s_havok_child_filter_pair);
+ELEMENTS_2D91D0(havok_shape_references, c_havok_referenced_object *);
 
 struct s_havok_shape_list_info
 {
-	union { long field_0; s_havok_shape_description_header shape_info; };
-	references_2fc200 field_4;
-	references_2fc200 field_10;
+	union { long user_value; s_havok_shape_description_header shape_info; };
+	havok_shape_references child_shapes;
+	havok_shape_references child_filters;
 };
 
 // The descriptor exports these pairs through its nonvirtual storage view.
 class c_havok_shape_list_storage : public c_havok_shape_user_value
 {
 public:
-	pairs_2fc200 pairs;
+	havok_child_pairs pairs;
 
 	void havok_shape_list_export_entries(s_havok_shape_list_info *lists) const;
 	void havok_shape_list_set_children(c_havok_referenced_object **first, long count, c_havok_referenced_object **second);
@@ -37,9 +37,9 @@ public:
 
 class c_havok_reference_counted;
 
-struct s_havok_inline_child_array : pairs_2fc200
+struct s_havok_inline_child_array : havok_child_pairs
 {
-	pair_2fc200 embedded[4];
+	s_havok_child_filter_pair embedded[4];
 
 	s_havok_inline_child_array()
 	{
@@ -80,7 +80,7 @@ public:
 	{
 		return list().c_havok_shape_collection::havok_collection_get_maximum_projection(&direction);
 	}
-	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 	{
 		return list().c_havok_shape_collection::havok_collection_cast_ray(ray, hit);
 	}

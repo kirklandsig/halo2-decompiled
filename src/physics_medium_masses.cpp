@@ -11,6 +11,6 @@ real g_physics_water_unit_mass;
 // @retail 0x211030
 void physics_initialize_medium_masses(void)
 {
-	g_physics_air_unit_mass = g_physics_globals->unknown8 * 118613.344f;
-	g_physics_water_unit_mass = g_physics_globals->unknown4 * 118613.344f;
+	g_physics_air_unit_mass = g_physics_globals->air_density * 118613.344f;
+	g_physics_water_unit_mass = g_physics_globals->water_density * 118613.344f;
 }

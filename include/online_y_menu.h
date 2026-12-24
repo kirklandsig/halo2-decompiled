@@ -31,7 +31,7 @@ public:
 	virtual void v20(c_ui_widget *item, long index) = 0;
 	virtual void *get_items(long *count) = 0;
 
-	long value88;
+	long controller_index;
 };
 
 /* the friends list (vtable 0x45b3e0), and the players list (vtable 0x45b510)
@@ -90,7 +90,7 @@ struct s_recent_player
 	union
 	{
 		/* the player configuration cache reads these as bytes */
-		byte unknown08[0x58 - 0x08];
+		byte cached_profile[0x58 - 0x08];
 		struct
 		{
 			dword xuid_flags;
@@ -119,7 +119,7 @@ public:
 
 	void handle_item(s_controller_reference **controller, long *item);
 
-	long value88;
+	long controller_index;
 	c_ui_list_entry items[8];
 	c_list_item_handler handler;
 };

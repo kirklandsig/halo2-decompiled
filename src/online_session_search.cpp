@@ -61,7 +61,7 @@ struct s_search_result_details
 	XNKEY session_key;
 	XNADDR session_address;
 	byte unknown54[0x68 - 0x54];
-	long unknown68;
+	long open_slot_count;
 	byte unknown6c[0x150 - 0x6c];
 };
 
@@ -69,25 +69,25 @@ struct s_search_result_details
 struct s_search_result
 {
 	bool valid;
-	bool unknown01;
+	bool is_candidate;
 	bool seen;
 	byte unknown03;
-	long unknown04;
+	long original_index;
 	bool unknown08;
 	byte unknown09[3];
 	byte search_result[0x68];
-	bool unknown74;
-	bool unknown75;
+	bool has_latency_measurement;
+	bool has_initial_reply;
 	byte unknown76[2];
-	long unknown78;
-	long unknown7c;
-	long unknown80;
+	long probe_kind;
+	long qos_target_index;
+	long qos_status;
 	s_qos_result qos;
 	s_search_result_details details;
 	long unknown1f4;
-	long field1f8;
-	long field1fc;
-	long field200;
+	long match_score;
+	long rating_difference;
+	long capped_session_time;
 };
 
 /* a session search */
@@ -98,10 +98,10 @@ struct s_session_search
 	dword start_time;
 	long state;
 	byte unknown0c[8];
-	bool flag14;
+	bool is_party_limited;
 	byte unknown15[7];
-	long unknown1c;
-	long unknown20;
+	long rating_expansion;
+	long maximum_rating_expansion;
 	byte unknown24[0x34 - 0x24];
 	long minimum_score;
 	byte unknown38[0x70 - 0x38];
@@ -109,12 +109,12 @@ struct s_session_search
 	long qos_handles[2];
 	long qos_counts[2];
 	long result_count;
-	long unknown88;
+	long result_buffer_size;
 	s_search_result *results;
-	void *unknown90;
+	void *previous_results;
 	long seen_count;
 	long seen_capacity;
-	long unknown9c;
+	long seen_buffer_size;
 	XNKID *seen;
 };
 
@@ -197,10 +197,10 @@ bool online_match_get_found_session(long task_index, s_match_result_data *result
    score to the loosest as the search widens */
 static inline void session_search_set_minimum_score(s_session_search *search)
 {
-	if (search->unknown1c != NONE && search->unknown20 > 0)
-		search->minimum_score = (long)((real)g_network_configuration.value1e8 + ((real)search->unknown1c / (real)search->unknown20) * ((real)g_network_configuration.value1ec - (real)g_network_configuration.value1e8));
+	if (search->rating_expansion != NONE && search->maximum_rating_expansion > 0)
+		search->minimum_score = (long)((real)g_network_configuration.initial_search_score + ((real)search->rating_expansion / (real)search->maximum_rating_expansion) * ((real)g_network_configuration.final_search_score - (real)g_network_configuration.initial_search_score));
 	else
-		search->minimum_score = g_network_configuration.value1ec;
+		search->minimum_score = g_network_configuration.final_search_score;
 }
 
 extern "C" void _ReadWriteBarrier(void);
@@ -208,7 +208,7 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x90b30
 void session_search_start_query(s_session_search *search)
 {
-	long current = search->unknown1c;
+	long current = search->rating_expansion;
 	if (current != NONE)
 	{
 		SEARCH_LONG(search, 0x30) = FLOOR(SEARCH_LONG(search, 0x68) - current, SEARCH_LONG(search, 0x60));
@@ -231,8 +231,8 @@ void session_search_start_query(s_session_search *search)
 	input.max = SEARCH_LONG(search, 0x28);
 	input.has_min = SEARCH_FLAG(search, 0x2c);
 	input.min = SEARCH_LONG(search, 0x30);
-	memset(search->results, 0, search->unknown88);
-	memset(search->unknown90, 0, search->unknown88);
+	memset(search->results, 0, search->result_buffer_size);
+	memset(search->previous_results, 0, search->result_buffer_size);
 	input.has_count = true;
 	search->task_index = online_match_search(&input);
 	if (search->task_index == NONE)
@@ -253,7 +253,7 @@ long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targe
 struct s_match_session_id_view
 {
 	byte field_0[0x10];
-	XNKID field_10;
+	XNKID session_id;
 };
 
 // @retail 0x90020
@@ -267,7 +267,7 @@ long online_match_session_delete(s_search_session const *session, bool *unavaila
 		s_online_operation_record *task = online_task_try_and_get(task_index);
 		if (task)
 		{
-			HRESULT result = XOnlineMatchSessionDelete(((s_match_session_id_view const *)session)->field_10, NULL, (PXONLINETASK_HANDLE)&task->handle);
+			HRESULT result = XOnlineMatchSessionDelete(((s_match_session_id_view const *)session)->session_id, NULL, (PXONLINETASK_HANDLE)&task->handle);
 			if (SUCCEEDED(result))
 			{
 				task->flags = 1;
@@ -344,10 +344,10 @@ void __stdcall session_search_stop(byte *p)
 		qos_release(search->qos_handles[1]);
 		search->qos_handles[1] = NONE;
 	}
-	if (search->unknown90)
+	if (search->previous_results)
 	{
-		release_block(search->unknown90, (long *)&p);
-		search->unknown90 = 0;
+		release_block(search->previous_results, (long *)&p);
+		search->previous_results = 0;
 	}
 	if (search->results)
 	{
@@ -400,12 +400,12 @@ void session_search_collect_results(s_session_search *arg_0)
 			{
 				arg_0->results[local_4].valid = true;
 				arg_0->results[local_4].seen = session_search_seen(arg_0, &local_0[local_4].id);
-				arg_0->results[local_4].unknown01 = !arg_0->results[local_4].seen;
+				arg_0->results[local_4].is_candidate = !arg_0->results[local_4].seen;
 				arg_0->results[local_4].unknown08 = true;
-				arg_0->results[local_4].unknown04 = local_4;
+				arg_0->results[local_4].original_index = local_4;
 				memcpy(arg_0->results[local_4].search_result, &local_0[local_4], sizeof(local_0[local_4]));
-				arg_0->results[local_4].unknown7c = NONE;
-				*(word *)&arg_0->results[local_4].unknown74 = 0;
+				arg_0->results[local_4].qos_target_index = NONE;
+				*(word *)&arg_0->results[local_4].has_latency_measurement = 0;
 			}
 			for (; local_4 < 50; local_4++)
 				arg_0->results[local_4].valid = false;
@@ -433,7 +433,7 @@ void session_search_mark_seen(s_session_search *search, s_search_result *result)
 	{
 		XNKID const *id = search_result_id(result);
 		result->seen = true;
-		result->unknown01 = false;
+		result->is_candidate = false;
 		if (!session_search_seen(search, id) && search->seen_count < search->seen_capacity)
 		{
 			search->seen[search->seen_count] = *id;
@@ -458,12 +458,12 @@ void __stdcall session_search_read_probes(s_session_search *search, long kind)
 		for (long i = 0; i < MAXIMUM_SEARCH_RESULTS; i++)
 		{
 			s_search_result *entry = &search->results[i];
-			if (entry->valid && entry->unknown01 && entry->unknown7c != NONE && entry->unknown78 == kind)
+			if (entry->valid && entry->is_candidate && entry->qos_target_index != NONE && entry->probe_kind == kind)
 			{
-				long state = qos_target_status(search->qos_handles[kind], entry->unknown7c);
-				if (state != entry->unknown80)
+				long state = qos_target_status(search->qos_handles[kind], entry->qos_target_index);
+				if (state != entry->qos_status)
 				{
-					entry->unknown80 = state;
+					entry->qos_status = state;
 					switch (state)
 					{
 					case 0: break;
@@ -473,7 +473,7 @@ void __stdcall session_search_read_probes(s_session_search *search, long kind)
 					case 4: session_search_mark_seen(search, entry); break;
 					case 5:
 						{
-							if (!qos_target_result(search->qos_handles[kind], entry->unknown7c, &entry->qos))
+							if (!qos_target_result(search->qos_handles[kind], entry->qos_target_index, &entry->qos))
 								session_search_mark_seen(search, entry);
 							else if (!entry->qos.data_size)
 								session_search_mark_seen(search, entry);
@@ -485,8 +485,8 @@ void __stdcall session_search_read_probes(s_session_search *search, long kind)
 									memcpy((byte *)entry + 0xa8, values, sizeof(values));
 									SEARCH_FLAG(entry, 0xa4) = true;
 									SEARCH_LONG(entry, 0x1f4) = network_clock_now();
-									((bool *)&entry->unknown74)[kind] = true;
-									entry->unknown7c = NONE;
+									((bool *)&entry->has_latency_measurement)[kind] = true;
+									entry->qos_target_index = NONE;
 								}
 								else
 									session_search_mark_seen(search, entry);
@@ -505,8 +505,8 @@ void __stdcall session_search_read_probes(s_session_search *search, long kind)
 			for (long i = 0; i < MAXIMUM_SEARCH_RESULTS; i++)
 			{
 				s_search_result *entry = &search->results[i];
-				if (entry->valid && entry->unknown01 && entry->unknown7c != NONE && entry->unknown78 == kind)
-					entry->unknown7c = NONE;
+				if (entry->valid && entry->is_candidate && entry->qos_target_index != NONE && entry->probe_kind == kind)
+					entry->qos_target_index = NONE;
 			}
 			if (search->qos_handles[kind] != NONE)
 			{
@@ -524,7 +524,7 @@ void session_search_mark_session(s_session_search *search, s_search_session cons
 	{
 		for (s_search_result *result = search->results; result < search->results + MAXIMUM_SEARCH_RESULTS; result++)
 		{
-			if (result->valid && result->unknown74 && memcmp(&session->id, (byte *)result + 0xbc, sizeof(XNKID)) == 0)
+			if (result->valid && result->has_latency_measurement && memcmp(&session->id, (byte *)result + 0xbc, sizeof(XNKID)) == 0)
 			{
 				session_search_mark_seen(search, result);
 				return;
@@ -540,15 +540,15 @@ void session_search_get_progress(s_session_search *search, long *first, long *la
 	{
 		long start;
 		long end;
-		if (search->flag14)
+		if (search->is_party_limited)
 		{
-			end = search->unknown20;
-			start = search->unknown1c;
+			end = search->maximum_rating_expansion;
+			start = search->rating_expansion;
 		}
 		else
 		{
-			long current = search->unknown20;
-			long previous = search->unknown1c;
+			long current = search->maximum_rating_expansion;
+			long previous = search->rating_expansion;
 			end = current + 1;
 			if (previous != NONE)
 				start = previous;
@@ -578,24 +578,24 @@ bool __stdcall session_search_result_precedes(void const *a, void const *b, void
 {
 	s_search_result const *first = (s_search_result const *)a;
 	s_search_result const *second = (s_search_result const *)b;
-	if (first->field1f8 < second->field1f8)
+	if (first->match_score < second->match_score)
 		return true;
-	if (first->field1f8 > second->field1f8)
+	if (first->match_score > second->match_score)
 		return false;
-	if (first->unknown74)
+	if (first->has_latency_measurement)
 	{
 		if (first->qos.rtt_median > second->qos.rtt_median)
 			return true;
 		if (first->qos.rtt_median < second->qos.rtt_median)
 			return false;
 	}
-	if (first->field1fc > second->field1fc)
+	if (first->rating_difference > second->rating_difference)
 		return true;
-	if (first->field1fc < second->field1fc)
+	if (first->rating_difference < second->rating_difference)
 		return false;
-	if (first->details.unknown68 > second->details.unknown68)
+	if (first->details.open_slot_count > second->details.open_slot_count)
 		return true;
-	if (first->details.unknown68 < second->details.unknown68)
+	if (first->details.open_slot_count < second->details.open_slot_count)
 		return false;
 	return false;
 }
@@ -665,17 +665,17 @@ done:
 // @retail 0x91000
 void __stdcall session_search_score_and_sort(s_session_search *search)
 {
-	if (memcmp(search->unknown90, search->results, search->unknown88) == 0)
+	if (memcmp(search->previous_results, search->results, search->result_buffer_size) == 0)
 		return;
 	s_search_result *entry = search->results;
 	s_search_result *local_0 = entry + MAXIMUM_SEARCH_RESULTS;
 	for (; entry < local_0; entry++)
 	{
 		s_search_result_details *details = &entry->details;
-		entry->field1f8 = 0;
-		if (entry->valid && entry->unknown01 && !session_search_result_allowed(search, entry))
-			entry->unknown01 = false;
-		if (entry->valid && entry->unknown01)
+		entry->match_score = 0;
+		if (entry->valid && entry->is_candidate && !session_search_result_allowed(search, entry))
+			entry->is_candidate = false;
+		if (entry->valid && entry->is_candidate)
 		{
 			bool has_details = details->valid;
 			long kind;
@@ -684,7 +684,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 			if (has_details)
 			{
 				value = SEARCH_LONG(details, 0x7c);
-				kind = details->unknown68;
+				kind = details->open_slot_count;
 				count = SEARCH_LONG(details, 0x78);
 			}
 			else
@@ -693,25 +693,25 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 				value = SEARCH_LONG(entry, 0x5c);
 				count = SEARCH_LONG(entry, 0x6c);
 			}
-			entry->field1fc = abs(value - SEARCH_LONG(search, 0x4c));
-			if (entry->field1fc <= g_network_configuration.value1f0)
-				entry->field1f8 += g_network_configuration.value1f4 - ((g_network_configuration.value1f4 -
-					g_network_configuration.value1f8) / (g_network_configuration.value1f0 + 1)) * entry->field1fc;
+			entry->rating_difference = abs(value - SEARCH_LONG(search, 0x4c));
+			if (entry->rating_difference <= g_network_configuration.rewarded_level_gap)
+				entry->match_score += g_network_configuration.equal_level_bonus - ((g_network_configuration.equal_level_bonus -
+					g_network_configuration.level_bonus_baseline) / (g_network_configuration.rewarded_level_gap + 1)) * entry->rating_difference;
 			if (kind == SEARCH_LONG(search, 0x38))
-				entry->field1f8 += g_network_configuration.value340;
-			long bounded = count < 0 ? 0 : (count > g_network_configuration.value344 ? g_network_configuration.value344 : count);
-			entry->field200 = bounded;
-			entry->field1f8 = (long)(entry->field1f8 + bounded * g_network_configuration.value348);
+				entry->match_score += g_network_configuration.exact_fit_bonus;
+			long bounded = count < 0 ? 0 : (count > g_network_configuration.maximum_scored_session_time ? g_network_configuration.maximum_scored_session_time : count);
+			entry->capped_session_time = bounded;
+			entry->match_score = (long)(entry->match_score + bounded * g_network_configuration.session_age_weight);
 			if (has_details)
 			{
-				if ((SEARCH_LONG(details, 0x54) < g_network_configuration.valuedc ||
-					SEARCH_LONG(details, 0x58) < g_network_configuration.valued8) &&
-					SEARCH_LONG(search, 0x58) >= g_network_configuration.valuedc &&
-					SEARCH_LONG(search, 0x5c) >= g_network_configuration.valued8)
-					entry->field1f8 += g_network_configuration.value350;
-				entry->field1f8 += g_network_configuration.value1fc[SEARCH_LONG(search, 0x6c)][SEARCH_LONG(details, 0x14)];
+				if ((SEARCH_LONG(details, 0x54) < g_network_configuration.search_download_threshold ||
+					SEARCH_LONG(details, 0x58) < g_network_configuration.search_upload_threshold) &&
+					SEARCH_LONG(search, 0x58) >= g_network_configuration.search_download_threshold &&
+					SEARCH_LONG(search, 0x5c) >= g_network_configuration.search_upload_threshold)
+					entry->match_score += g_network_configuration.host_upgrade_bonus;
+				entry->match_score += g_network_configuration.language_scores[SEARCH_LONG(search, 0x6c)][SEARCH_LONG(details, 0x14)];
 			}
-			if (entry->unknown74)
+			if (entry->has_latency_measurement)
 			{
 				real value = entry->qos.rtt_median * 0.01f;
 				value = value < 0.0f ? 0.0f : (value > 9.0f ? 9.0f : value);
@@ -719,18 +719,18 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 				long score;
 				if (index < 9)
 				{
-					real lower = (real)g_network_configuration.value1c0[index];
-					real upper = (real)g_network_configuration.value1c0[index + 1];
+					real lower = (real)g_network_configuration.latency_scores[index];
+					real upper = (real)g_network_configuration.latency_scores[index + 1];
 					score = (long)(lower + (value - index) * (upper - lower));
 				}
 				else
-					score = g_network_configuration.value1c0[9];
-				entry->field1f8 += score;
+					score = g_network_configuration.latency_scores[9];
+				entry->match_score += score;
 			}
 		}
 	}
 	array_quicksort(search->results, MAXIMUM_SEARCH_RESULTS, sizeof(s_search_result), session_search_result_precedes, 0);
-	memcpy(search->unknown90, search->results, search->unknown88);
+	memcpy(search->previous_results, search->results, search->result_buffer_size);
 }
 
 static inline long session_search_elapsed(dword start_time)
@@ -749,19 +749,19 @@ bool session_search_select(s_session_search *search, s_search_session *session)
 	{
 		for (s_search_result *entry = search->results; entry < search->results + MAXIMUM_SEARCH_RESULTS; entry++)
 		{
-			if (entry->valid && entry->unknown01)
+			if (entry->valid && entry->is_candidate)
 			{
 				candidate_count++;
-				if (entry->unknown74)
+				if (entry->has_latency_measurement)
 				{
 					ready_count++;
-					if (entry->field1f8 >= search->minimum_score && selected == 0)
+					if (entry->match_score >= search->minimum_score && selected == 0)
 						selected = entry;
 				}
 			}
 		}
 		bool ready = selected && (ready_count == candidate_count ||
-			(ready_count >= (candidate_count >> 2) && session_search_elapsed(search->start_time) > g_network_configuration.value354));
+			(ready_count >= (candidate_count >> 2) && session_search_elapsed(search->start_time) > g_network_configuration.partial_results_wait_time));
 		if (ready)
 		{
 			if (session)
@@ -790,32 +790,32 @@ void __stdcall session_search_start_probes(s_session_search *arg_0, long arg_1)
 		for (long local_2 = 0; local_2 < MAXIMUM_SEARCH_RESULTS; local_2++)
 		{
 			s_search_result *local_3 = &arg_0->results[local_2];
-			if (local_3->valid && local_3->unknown01)
+			if (local_3->valid && local_3->is_candidate)
 			{
 				bool local_4 = false;
-				if (!((bool *)&local_3->unknown74)[arg_1])
+				if (!((bool *)&local_3->has_latency_measurement)[arg_1])
 					local_4 = true;
 				if (arg_1 == 0)
 				{
-					if (local_3->unknown74 && session_search_elapsed(SEARCH_LONG(local_3, 0x1f4)) > g_network_configuration.value35c)
+					if (local_3->has_latency_measurement && session_search_elapsed(SEARCH_LONG(local_3, 0x1f4)) > g_network_configuration.search_probe_expiry_time)
 						local_4 = true;
-					local_4 = local_4 && local_3->unknown75;
+					local_4 = local_4 && local_3->has_initial_reply;
 				}
 				if (local_4)
 				{
 					local_1[local_0].kid = *(XNKID *)(local_3->search_result + 0x10);
 					local_1[local_0].key = *(XNKEY *)local_3->search_result;
 					local_1[local_0].xna = *(XNADDR *)(local_3->search_result + 0x18);
-					local_3->unknown78 = arg_1;
-					local_3->unknown7c = local_0;
+					local_3->probe_kind = arg_1;
+					local_3->qos_target_index = local_0;
 					local_0++;
-					local_3->unknown80 = 0;
+					local_3->qos_status = 0;
 				}
 			}
 		}
 		if (local_0 > 0)
 		{
-			arg_0->qos_handles[arg_1] = qos_lookup(arg_1, local_0, g_network_configuration.value358, local_1);
+			arg_0->qos_handles[arg_1] = qos_lookup(arg_1, local_0, g_network_configuration.search_probe_bandwidth, local_1);
 			if (arg_0->qos_handles[arg_1])
 				arg_0->qos_counts[arg_1] = local_0;
 			else
@@ -835,19 +835,19 @@ void session_search_advance(s_session_search *arg_0)
 		long local_0 = arg_0->result_count;
 		long local_2 = SEARCH_LONG(arg_0, 0xc) + local_0;
 		SEARCH_LONG(arg_0, 0xc) = local_2;
-		if (SEARCH_LONG(arg_0, 0xc) >= g_network_configuration.value1b8)
+		if (SEARCH_LONG(arg_0, 0xc) >= g_network_configuration.maximum_search_result_count)
 			goto local_3;
 		{
-			if (arg_0->unknown1c != NONE)
+			if (arg_0->rating_expansion != NONE)
 			{
-				if (arg_0->unknown1c < arg_0->unknown20)
+				if (arg_0->rating_expansion < arg_0->maximum_rating_expansion)
 				{
-					arg_0->unknown1c++;
+					arg_0->rating_expansion++;
 					local_1 = true;
 				}
-				else if (arg_0->unknown1c == arg_0->unknown20 && !arg_0->flag14)
+				else if (arg_0->rating_expansion == arg_0->maximum_rating_expansion && !arg_0->is_party_limited)
 				{
-					arg_0->unknown1c = NONE;
+					arg_0->rating_expansion = NONE;
 					local_1 = true;
 				}
 			}
@@ -872,9 +872,9 @@ long matchmaking_hopper_lowest_matched_rating(long arg_0, s_surface_description 
 
 struct s_matchmaking_hopper_view
 {
-	long field_0;
+	long party_rule;
 	byte field_4[0x518];
-	char field_51c[128];
+	char highest_matched_rating[128];
 };
 
 struct s_search_team_identity
@@ -909,9 +909,9 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 {
 	s_surface_description *local_0 = matchmaking_hopper_get(arg_1);
 	_ReadWriteBarrier();
-	arg_0->unknown88 = 50 * sizeof(s_search_result);
+	arg_0->result_buffer_size = 50 * sizeof(s_search_result);
 	{
-		long local_12 = arg_0->unknown88;
+		long local_12 = arg_0->result_buffer_size;
 		c_allocator *allocation_interface = g_network_heap_allocator->allocator;
 		s_allocator_globals *local_10 = g_network_heap_allocator;
 		void *local_11 = allocation_interface->allocate(local_12, 0, 0);
@@ -925,7 +925,7 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 		arg_0->results = (s_search_result *)local_11;
 	}
 	{
-		long local_12 = arg_0->unknown88;
+		long local_12 = arg_0->result_buffer_size;
 		c_allocator *allocation_interface = g_network_heap_allocator->allocator;
 		s_allocator_globals *local_10 = g_network_heap_allocator;
 		void *local_11 = allocation_interface->allocate(local_12, 0, 0);
@@ -936,12 +936,12 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 		}
 		if (local_11)
 			local_10->count++;
-		arg_0->unknown90 = local_11;
+		arg_0->previous_results = local_11;
 	}
-	arg_0->seen_capacity = g_network_configuration.value1b8;
-	arg_0->unknown9c = arg_0->seen_capacity * sizeof(XNKID);
+	arg_0->seen_capacity = g_network_configuration.maximum_search_result_count;
+	arg_0->seen_buffer_size = arg_0->seen_capacity * sizeof(XNKID);
 	{
-		long local_12 = arg_0->unknown9c;
+		long local_12 = arg_0->seen_buffer_size;
 		c_allocator *allocation_interface = g_network_heap_allocator->allocator;
 		s_allocator_globals *local_10 = g_network_heap_allocator;
 		void *local_11 = allocation_interface->allocate(local_12, 0, 0);
@@ -954,7 +954,7 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 			local_10->count++;
 		arg_0->seen = (XNKID *)local_11;
 	}
-	if (arg_0->results && arg_0->unknown90 && arg_0->seen)
+	if (arg_0->results && arg_0->previous_results && arg_0->seen)
 	{
 		SEARCH_LONG(arg_0, 0x6c) = arg_9;
 		SEARCH_LONG(arg_0, 0x4c) = arg_3;
@@ -962,8 +962,8 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 		SEARCH_LONG(arg_0, 0x54) = arg_5;
 		SEARCH_LONG(arg_0, 0x10) = *(long volatile *)&arg_1;
 		s_matchmaking_hopper_view *local_1 = (s_matchmaking_hopper_view *)local_0;
-		arg_0->flag14 = local_1->field_0 == 5 || local_1->field_0 == 2 || local_1->field_0 == 4;
-		SEARCH_FLAG(arg_0, 0x15) = local_1->field_0 == 5;
+		arg_0->is_party_limited = local_1->party_rule == 5 || local_1->party_rule == 2 || local_1->party_rule == 4;
+		SEARCH_FLAG(arg_0, 0x15) = local_1->party_rule == 5;
 		SEARCH_LONG(arg_0, 0x18) = matchmaking_hopper_maximum_party_size(local_0);
 		long local_2 = session_search_get_lowest_level(local_0, arg_4);
 		long highest = local_2;
@@ -971,16 +971,16 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 			highest = arg_5;
 		SEARCH_LONG(arg_0, 0x60) = local_2;
 		SEARCH_LONG(arg_0, 0x68) = highest;
-		long rating = local_1->field_51c[highest];
+		long rating = local_1->highest_matched_rating[highest];
 		long local_3 = highest - local_2;
 		long local_4 = rating - arg_4;
 		long span = local_4;
 		if (local_3 > local_4)
 			span = local_3;
 		SEARCH_LONG(arg_0, 0x64) = rating;
-		arg_0->unknown20 = span;
+		arg_0->maximum_rating_expansion = span;
 		SEARCH_LONG(arg_0, 0x38) = arg_2;
-		arg_0->unknown1c = 0;
+		arg_0->rating_expansion = 0;
 		bool has_extra = arg_8 != 0;
 		SEARCH_FLAG(arg_0, 0x3c) = has_extra;
 		if (has_extra)
@@ -1006,16 +1006,16 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 				local_11->count--;
 			arg_0->results = 0;
 		}
-		if (arg_0->unknown90)
+		if (arg_0->previous_results)
 		{
-			void *local_12 = arg_0->unknown90;
+			void *local_12 = arg_0->previous_results;
 			g_network_heap_allocator->allocator->get_info(local_12, &arg_1);
 			c_allocator *release_interface = g_network_heap_allocator->allocator;
 			s_allocator_globals *local_11 = g_network_heap_allocator;
 			release_interface->release(local_12, NONE);
 			if (local_12)
 				local_11->count--;
-			arg_0->unknown90 = 0;
+			arg_0->previous_results = 0;
 		}
 		if (arg_0->seen)
 		{

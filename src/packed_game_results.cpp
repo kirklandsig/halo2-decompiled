@@ -15,38 +15,38 @@ struct s_block40
 struct s_vr_source
 {
 	long unknown00;
-	s_block40 unknown04;
-	long unknown44;
+	s_block40 variant_title;
+	long game_type;
 	byte unknown48[4];
-	long unknown4c;
-	long unknown50;
-	long unknown54;
+	long round_limit;
+	long score_limit;
+	long round_time_limit;
 	byte unknown58[0x74 - 0x58];
 	long unknown74;
 	byte unknown78[0x80 - 0x78];
-	long unknown80;
+	long respawn_time;
 	byte unknown84[0xd4 - 0x84];
-	byte unknownd4;
+	byte map_weapon_selection;
 	byte unknownd5;
-	byte unknownd6;
-	byte unknownd7;
+	byte starting_weapon;
+	byte secondary_weapon;
 };
 
 struct s_pap_source
 {
-	long unknown0;
-	byte unknown4;
-	byte unknown5;
-	byte unknown6;
-	byte unknown7;
+	long colors;
+	byte model;
+	byte emblem_foreground;
+	byte emblem_background;
+	byte emblem_flags;
 };
 
 struct s_con_source
 {
-	long unknown0;
-	byte unknown4;
-	byte unknown5;
-	byte unknown6;
+	long controller_flags;
+	byte button_layout;
+	byte thumbstick_layout;
+	byte look_sensitivity;
 };
 
 struct s_block10
@@ -72,46 +72,46 @@ struct s_shorts6
 
 struct s_pcn_source
 {
-	s_block40 unknown00;
-	s_pap_source unknown40;
+	s_block40 display_name;
+	s_pap_source appearance;
 	byte unknown48[8];
-	s_block20 unknown50;
-	s_block0c unknown70;
-	byte unknown7c;
-	byte unknown7d;
-	byte unknown7e;
-	byte unknown7f;
-	byte unknown80;
-	byte unknown81;
+	s_block20 group_title;
+	s_block0c group_identifier;
+	byte team_index;
+	byte handicap;
+	byte lobby_level;
+	byte highest_level;
+	byte has_reached_betrayal_limit;
+	byte voice_setting;
 	byte unknown82[2];
-	long unknown84;
-	short unknown88;
-	short unknown8a;
-	long unknown8c;
+	long rated_playlist_index;
+	short adjusted_level;
+	short matchmaking_level;
+	long matchmaking_rating;
 };
 
 struct s_pgd_source
 {
-	byte unknown00;
-	byte unknown01;
-	s_shorts6 unknown02;
+	byte has_player;
+	byte machine_index;
+	s_shorts6 identity;
 	byte unknown0e[2];
-	s_pcn_source unknown10;
-	byte unknowna0;
+	s_pcn_source configuration;
+	byte standing;
 	byte unknowna1;
-	short unknowna2;
+	short score;
 };
 
 struct s_ppr_source
 {
 	byte unknown00[8];
-	s_block40 unknown08;
-	s_block10 unknown48;
+	s_block40 display_name;
+	s_block10 gamertag;
 	byte unknown58[0xec - 0x58];
-	s_block10 unknownec;
-	s_con_source unknownfc;
+	s_block10 levels_by_difficulty;
+	s_con_source controller_settings;
 	byte unknown104[0x118 - 0x104];
-	s_pap_source unknown118;
+	s_pap_source appearance;
 	byte unknown120[0x1e0 - 0x120];
 };
 
@@ -136,17 +136,17 @@ struct s_block8ca0
 struct s_packed_vr
 {
 	dword begin;
-	s_block40 unknown04;
-	long unknown44;
+	s_block40 variant_title;
+	long game_type;
 	dword inner_begin;
-	long unknown4c;
-	long unknown50;
-	long unknown54;
+	long round_limit;
+	long score_limit;
+	long round_time_limit;
 	long unknown58;
-	long unknown5c;
-	byte unknown60;
-	byte unknown61;
-	byte unknown62;
+	long respawn_time;
+	byte map_weapon_selection;
+	byte starting_weapon;
+	byte secondary_weapon;
 	dword inner_end;
 	dword end;
 };
@@ -154,65 +154,65 @@ struct s_packed_vr
 struct s_packed_pap
 {
 	dword begin;
-	long unknown4;
-	byte unknown8;
-	byte unknown9;
-	byte unknowna;
-	byte unknownb;
+	long colors;
+	byte model;
+	byte emblem_foreground;
+	byte emblem_background;
+	byte emblem_flags;
 	dword end;
 };
 
 struct s_packed_con
 {
 	dword begin;
-	long unknown4;
-	byte unknown8;
-	byte unknown9;
-	byte unknowna;
+	long controller_flags;
+	byte button_layout;
+	byte thumbstick_layout;
+	byte look_sensitivity;
 	dword end;
 };
 
 struct s_packed_pcn
 {
 	dword begin;
-	s_block40 unknown04;
-	s_packed_pap unknown44;
-	s_block20 unknown54;
-	s_block0c unknown74;
-	byte unknown80;
-	byte unknown81;
-	byte unknown82;
-	byte unknown83;
-	byte unknown84;
-	byte unknown85;
-	long unknown86;
-	short unknown8a;
-	short unknown8c;
-	long unknown8e;
+	s_block40 display_name;
+	s_packed_pap appearance;
+	s_block20 group_title;
+	s_block0c online_group_id;
+	byte team_index;
+	byte handicap;
+	byte lobby_level;
+	byte highest_level;
+	byte has_reached_betrayal_limit;
+	byte voice_setting;
+	long playlist_slot;
+	short adjusted_level;
+	short matchmaking_level;
+	long matchmaking_rating;
 	dword end;
 };
 
 struct s_packed_pgd
 {
 	dword begin;
-	byte unknown04;
-	byte unknown05;
-	s_shorts6 unknown06;
-	s_packed_pcn unknown12;
-	byte unknowna8;
+	byte has_player;
+	byte machine_index;
+	s_shorts6 identity;
+	s_packed_pcn configuration;
+	byte standing;
 	byte unknowna9;
-	short unknownaa;
+	short score;
 	dword end;
 };
 
 struct s_packed_ppr
 {
 	dword begin;
-	s_block40 unknown04;
-	s_block10 unknown44;
-	s_block10 unknown54;
-	s_packed_con unknown64;
-	s_packed_pap unknown73;
+	s_block40 display_name;
+	s_block10 gamertag;
+	s_block10 levels_by_difficulty;
+	s_packed_con controller_settings;
+	s_packed_pap appearance;
 	dword end;
 };
 
@@ -221,11 +221,11 @@ struct s_packed_clc
 	dword begin;
 	long version;
 	long size;
-	long unknown0c;
-	long unknown10;
-	s_block104 unknown14;
-	short unknown118;
-	byte unknown11a;
+	long campaign_id;
+	long map_id;
+	s_block104 map_path;
+	short challenge_level;
+	byte is_cooperative;
 	s_packed_ppr profiles[4];
 	dword end;
 };
@@ -252,17 +252,17 @@ static inline void packed_pap_clear(s_packed_pap *packed)
 void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 {
 	packed->begin = 'bgvr';
-	packed->unknown04 = source->unknown04;
-	packed->unknown44 = source->unknown44;
+	packed->variant_title = source->variant_title;
+	packed->game_type = source->game_type;
 	packed->inner_begin = 'buvr';
-	packed->unknown4c = source->unknown4c;
-	packed->unknown50 = source->unknown50;
-	packed->unknown54 = source->unknown54;
+	packed->round_limit = source->round_limit;
+	packed->score_limit = source->score_limit;
+	packed->round_time_limit = source->round_time_limit;
 	packed->unknown58 = source->unknown74;
-	packed->unknown5c = source->unknown80;
-	packed->unknown60 = source->unknownd4;
-	packed->unknown61 = source->unknownd6;
-	packed->unknown62 = source->unknownd7;
+	packed->respawn_time = source->respawn_time;
+	packed->map_weapon_selection = source->map_weapon_selection;
+	packed->starting_weapon = source->starting_weapon;
+	packed->secondary_weapon = source->secondary_weapon;
 	packed->inner_end = 'euvr';
 	packed->end = 'egvr';
 }
@@ -276,11 +276,11 @@ void packed_pap_write(s_pap_source const *source, s_packed_pap *packed)
 	}
 	else
 	{
-		packed->unknown4 = source->unknown0;
-		packed->unknown8 = source->unknown4;
-		packed->unknown9 = source->unknown5;
-		packed->unknowna = source->unknown6;
-		packed->unknownb = source->unknown7;
+		packed->colors = source->colors;
+		packed->model = source->model;
+		packed->emblem_foreground = source->emblem_foreground;
+		packed->emblem_background = source->emblem_background;
+		packed->emblem_flags = source->emblem_flags;
 	}
 	packed->begin = 'bpap';
 	packed->end = 'epap';
@@ -295,10 +295,10 @@ void packed_con_write(s_con_source const *source, s_packed_con *packed)
 	}
 	else
 	{
-		packed->unknown4 = source->unknown0;
-		packed->unknown8 = source->unknown4;
-		packed->unknown9 = source->unknown5;
-		packed->unknowna = source->unknown6;
+		packed->controller_flags = source->controller_flags;
+		packed->button_layout = source->button_layout;
+		packed->thumbstick_layout = source->thumbstick_layout;
+		packed->look_sensitivity = source->look_sensitivity;
 	}
 	packed->begin = 'bcon';
 	packed->end = 'econ';
@@ -307,20 +307,20 @@ void packed_con_write(s_con_source const *source, s_packed_con *packed)
 void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 {
 	packed->begin = 'bpcn';
-	packed->unknown04 = source->unknown00;
-	packed_pap_write(&source->unknown40, &packed->unknown44);
-	packed->unknown54 = source->unknown50;
-	packed->unknown74 = source->unknown70;
-	packed->unknown80 = source->unknown7c;
-	packed->unknown81 = source->unknown7d;
-	packed->unknown82 = source->unknown7e;
-	packed->unknown83 = source->unknown7f;
-	packed->unknown84 = source->unknown80;
-	packed->unknown85 = source->unknown81;
-	packed->unknown86 = source->unknown84;
-	packed->unknown8a = source->unknown88;
-	packed->unknown8c = source->unknown8a;
-	packed->unknown8e = source->unknown8c;
+	packed->display_name = source->display_name;
+	packed_pap_write(&source->appearance, &packed->appearance);
+	packed->group_title = source->group_title;
+	packed->online_group_id = source->group_identifier;
+	packed->team_index = source->team_index;
+	packed->handicap = source->handicap;
+	packed->lobby_level = source->lobby_level;
+	packed->highest_level = source->highest_level;
+	packed->has_reached_betrayal_limit = source->has_reached_betrayal_limit;
+	packed->voice_setting = source->voice_setting;
+	packed->playlist_slot = source->rated_playlist_index;
+	packed->adjusted_level = source->adjusted_level;
+	packed->matchmaking_level = source->matchmaking_level;
+	packed->matchmaking_rating = source->matchmaking_rating;
 	packed->end = 'epcn';
 }
 
@@ -328,13 +328,13 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 void packed_pgd_write(s_pgd_source const *source, s_packed_pgd *packed)
 {
 	packed->begin = 'bgpd';
-	packed->unknown04 = source->unknown00;
-	packed->unknown05 = source->unknown01;
-	packed->unknown06 = source->unknown02;
-	packed_pcn_write(&source->unknown10, &packed->unknown12);
-	packed->unknowna8 = source->unknowna0;
+	packed->has_player = source->has_player;
+	packed->machine_index = source->machine_index;
+	packed->identity = source->identity;
+	packed_pcn_write(&source->configuration, &packed->configuration);
+	packed->standing = source->standing;
 	packed->unknowna9 = source->unknowna1;
-	packed->unknownaa = source->unknowna2;
+	packed->score = source->score;
 	packed->end = 'egpd';
 }
 
@@ -344,16 +344,16 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 	if (!source)
 	{
 		memset(packed, 0, sizeof(s_packed_ppr));
-		packed_con_clear(&packed->unknown64);
-		packed_pap_clear(&packed->unknown73);
+		packed_con_clear(&packed->controller_settings);
+		packed_pap_clear(&packed->appearance);
 	}
 	else
 	{
-		packed->unknown04 = source->unknown08;
-		packed->unknown44 = source->unknown48;
-		packed->unknown54 = source->unknownec;
-		packed_con_write(&source->unknownfc, &packed->unknown64);
-		packed_pap_write(&source->unknown118, &packed->unknown73);
+		packed->display_name = source->display_name;
+		packed->gamertag = source->gamertag;
+		packed->levels_by_difficulty = source->levels_by_difficulty;
+		packed_con_write(&source->controller_settings, &packed->controller_settings);
+		packed_pap_write(&source->appearance, &packed->appearance);
 	}
 	packed->begin = 'bppr';
 	packed->end = 'eppr';
@@ -364,18 +364,18 @@ struct s_player_slot_profile
 	dword flags;
 	byte unknown004[0x14];
 	s_ppr_source profile;
-	long unknown1f8;
+	long profile_index;
 };
 
 struct s_clc_source
 {
 	byte unknown000[0x14];
-	long unknown014;
-	long unknown018;
-	s_block104 unknown01c;
+	long campaign_id;
+	long map_id;
+	s_block104 map_path;
 	byte unknown120[0x12a - 0x120];
-	short unknown12a;
-	byte unknown12c;
+	short challenge_level;
+	byte is_cooperative;
 };
 
 #define MAXIMUM_LOCAL_PROFILES 4
@@ -394,8 +394,8 @@ inline long local_profile_next(long index)
 static inline void packed_ppr_clear(s_packed_ppr *packed)
 {
 	memset(packed, 0, sizeof(s_packed_ppr));
-	packed_con_clear(&packed->unknown64);
-	packed_pap_clear(&packed->unknown73);
+	packed_con_clear(&packed->controller_settings);
+	packed_pap_clear(&packed->appearance);
 	packed->begin = 'bppr';
 	packed->end = 'eppr';
 }
@@ -417,7 +417,7 @@ PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile
     if (arg_0 && (arg_0->flags & 0x10))
     {
         *arg_1 = arg_0->profile;
-        local_0 = arg_0->unknown1f8;
+        local_0 = arg_0->profile_index;
     }
     return local_0;
 }
@@ -431,12 +431,12 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	packed->begin = 'bclc';
 	packed->version = 1;
 	packed->size = 0x2651;
-	packed->unknown0c = source->unknown014;
-	packed->unknown10 = source->unknown018;
-	packed->unknown14 = source->unknown01c;
-	packed->unknown0c = source->unknown014;
-	packed->unknown118 = source->unknown12a;
-	packed->unknown11a = source->unknown12c;
+	packed->campaign_id = source->campaign_id;
+	packed->map_id = source->map_id;
+	packed->map_path = source->map_path;
+	packed->campaign_id = source->campaign_id;
+	packed->challenge_level = source->challenge_level;
+	packed->is_cooperative = source->is_cooperative;
 	for (index = 0; index != NONE; index = local_profile_next(index))
 	{
 		s_player_slot_profile *slot = local_profile_slot_get(index);
@@ -463,8 +463,8 @@ struct s_sta_text_source
 
 struct s_pst_source
 {
-	short unknown000[45];
-	short unknown05a[32];
+	short statistics[45];
+	short medal_counts[32];
 	s_sta_text_source texts[45];
 };
 
@@ -488,9 +488,9 @@ struct s_packed_pst
 {
 	dword begin;
 	long unknown04_count;
-	short unknown04[64];
+	short statistics[64];
 	long unknown88_count;
-	short unknown88[48];
+	short medal_counts[48];
 	long text_count;
 	s_packed_sta_text texts[64];
 	dword end;
@@ -541,8 +541,8 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 	for (i = 0; i < 16; i++)
 	{
 		packed->entries[i].begin = 'bpst';
-		packed_shorts_write(&packed->entries[i].unknown04_count, packed->entries[i].unknown04, source->entries[i].unknown000, 45);
-		packed_shorts_write(&packed->entries[i].unknown88_count, packed->entries[i].unknown88, source->entries[i].unknown05a, 32);
+		packed_shorts_write(&packed->entries[i].unknown04_count, packed->entries[i].statistics, source->entries[i].statistics, 45);
+		packed_shorts_write(&packed->entries[i].unknown88_count, packed->entries[i].medal_counts, source->entries[i].medal_counts, 32);
 		packed->entries[i].text_count = 45;
 		for (j = 0; j < 45; j++)
 		{
@@ -569,13 +569,13 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 
 struct s_grs_entry_source
 {
-	byte unknown00;
-	byte unknown01;
-	short unknown02;
-	short unknown04;
+	byte has_participants;
+	byte standing;
+	short score;
+	short matchmaking_level;
 	byte unknown06[2];
-	long unknown08;
-	s_block0c unknown0c;
+	long matchmaking_rating;
+	s_block0c team_identity;
 };
 
 struct s_mac_address
@@ -586,65 +586,65 @@ struct s_mac_address
 struct s_grs_mac_source
 {
 	s_mac_address mac;
-	byte unknown6;
-	byte unknown7;
-	byte unknown8;
-	byte unknown9;
+	byte is_used;
+	byte has_connection;
+	byte hosts_game;
+	byte was_initial_host;
 	byte unknowna;
 };
 
 struct s_grs_source
 {
 	byte unknown0000[4];
-	long unknown0004;
-	s_block20x9 unknown0008;
-	byte unknown0128;
-	byte unknown0129;
-	byte unknown012a;
+	long playlist_slot;
+	s_block20x9 hopper_names;
+	byte is_party_limited;
+	byte hopper_has_teams;
+	byte uses_team_parties;
 	byte unknown012b[5];
-	long unknown0130;
-	long unknown0134;
-	s_vr_source unknown0138;
+	long game_id_low;
+	long game_id_high;
+	s_vr_source multiplayer_rules;
 	byte unknown0210[0x268 - 0x210];
-	long unknown0268;
-	s_block104 unknown026c;
-	byte unknown0370;
+	long map_id;
+	s_block104 map_path;
+	byte has_start_time;
 	byte unknown0371[3];
-	long unknown0374;
-	byte unknown0378;
+	long start_time;
+	byte has_end_time;
 	byte unknown0379[3];
-	long unknown037c;
+	long end_time;
 	byte unknown0380;
 	byte unknown0381;
 	byte unknown0382;
 	byte unknown0383;
-	s_pgd_source unknown0384[16];
-	s_grs_entry_source unknown0dc4[16];
-	s_sta_source unknown0f44;
-	s_block8ca0 unknown4f84;
-	s_grs_mac_source unknowndc24[16];
+	s_pgd_source players[16];
+	s_grs_entry_source teams[16];
+	s_sta_source statistics;
+	s_block8ca0 events;
+	s_grs_mac_source machines[16];
 };
 
 #pragma pack(push, 1)
 
 struct s_packed_grs_entry
 {
-	byte unknown00;
-	byte unknown01;
-	short unknown02;
-	short unknown04;
-	long unknown06;
-	s_block0c unknown0a;
+	byte has_participants;
+	byte standing;
+	short score;
+	short matchmaking_level;
+	long matchmaking_rating;
+	s_block0c team_identity;
 };
 
 struct s_packed_mac
 {
 	dword begin;
 	s_mac_address mac;
-	byte unknowna;
-	byte unknownb;
-	byte unknownc;
-	byte unknownd;
+	byte is_used;
+	byte has_connection;
+	byte hosts_game;
+	byte was_initial_host;
 	byte unknowne;
 	dword end;
 };
@@ -654,32 +654,32 @@ struct s_packed_grs
 	dword begin;
 	long version;
 	long size;
-	long unknown000c;
-	s_block20x9 unknown0010;
-	byte unknown0130;
-	byte unknown0131;
-	byte unknown0132;
+	long playlist_slot;
+	s_block20x9 hopper_names;
+	byte is_party_limited;
+	byte hopper_has_teams;
+	byte uses_team_parties;
 	byte unknown0133;
-	long unknown0134;
-	long unknown0138;
-	s_packed_vr unknown013c;
-	long unknown01a7;
-	s_block104 unknown01ab;
-	byte unknown02af;
-	long unknown02b0;
-	byte unknown02b4;
-	long unknown02b5;
+	long game_id_low;
+	long game_id_high;
+	s_packed_vr multiplayer_rules;
+	long map_id;
+	s_block104 map_path;
+	byte has_start_time;
+	long start_time;
+	byte has_end_time;
+	long end_time;
 	byte unknown02b9;
 	byte unknown02ba;
 	byte unknown02bb;
-	s_packed_pgd unknown02bc[16];
-	s_packed_grs_entry unknown0dbc[16];
-	s_packed_sta unknown0f1c;
+	s_packed_pgd players[16];
+	s_packed_grs_entry teams[16];
+	s_packed_sta statistics;
 	dword eve_begin;
-	s_block8ca0 unknownc2a8;
+	s_block8ca0 events;
 	dword eve_end;
-	s_packed_con unknown14f4c[4];
-	s_packed_mac unknown14f88[16];
+	s_packed_con controller_settings[4];
+	s_packed_mac machines[16];
 	dword end;
 };
 
@@ -695,49 +695,49 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->begin = 'bgrs';
 	packed->version = 6;
 	packed->size = 0x2651;
-	packed->unknown02b5 = source->unknown037c;
-	packed->unknown000c = source->unknown0004;
+	packed->end_time = source->end_time;
+	packed->playlist_slot = source->playlist_slot;
 	i = 0;
 	do
 	{
-		packed->unknown0010 = source->unknown0008;
+		packed->hopper_names = source->hopper_names;
 		i++;
 	}
 	while (i < 9);
-	packed->unknown0130 = source->unknown0128;
-	packed->unknown0131 = source->unknown0129;
-	packed->unknown0132 = source->unknown012a;
-	packed->unknown0134 = source->unknown0130;
-	packed->unknown0138 = source->unknown0134;
-	packed_vr_write(&source->unknown0138, &packed->unknown013c);
-	packed->unknown01a7 = source->unknown0268;
-	packed->unknown01ab = source->unknown026c;
-	packed->unknown02af = source->unknown0370;
-	packed->unknown02b0 = source->unknown0374;
-	packed->unknown02b4 = source->unknown0378;
-	packed->unknown02b5 = source->unknown037c;
+	packed->is_party_limited = source->is_party_limited;
+	packed->hopper_has_teams = source->hopper_has_teams;
+	packed->uses_team_parties = source->uses_team_parties;
+	packed->game_id_low = source->game_id_low;
+	packed->game_id_high = source->game_id_high;
+	packed_vr_write(&source->multiplayer_rules, &packed->multiplayer_rules);
+	packed->map_id = source->map_id;
+	packed->map_path = source->map_path;
+	packed->has_start_time = source->has_start_time;
+	packed->start_time = source->start_time;
+	packed->has_end_time = source->has_end_time;
+	packed->end_time = source->end_time;
 	packed->unknown02b9 = source->unknown0380;
 	packed->unknown02ba = source->unknown0381;
 	packed->unknown02bb = source->unknown0382;
 	for (i = 0; i < 16; i++)
 	{
-		packed_pgd_write(&source->unknown0384[i], &packed->unknown02bc[i]);
+		packed_pgd_write(&source->players[i], &packed->players[i]);
 	}
 	for (i = 0; i < 16; i++)
 	{
-		s_packed_grs_entry *packed_entry = &packed->unknown0dbc[i];
-		s_grs_entry_source const *entry = &source->unknown0dc4[i];
+		s_packed_grs_entry *packed_entry = &packed->teams[i];
+		s_grs_entry_source const *entry = &source->teams[i];
 
-		packed_entry->unknown00 = entry->unknown00;
-		packed_entry->unknown01 = entry->unknown01;
-		packed_entry->unknown02 = entry->unknown02;
-		packed_entry->unknown04 = entry->unknown04;
-		packed_entry->unknown06 = entry->unknown08;
-		packed_entry->unknown0a = entry->unknown0c;
+		packed_entry->has_participants = entry->has_participants;
+		packed_entry->standing = entry->standing;
+		packed_entry->score = entry->score;
+		packed_entry->matchmaking_level = entry->matchmaking_level;
+		packed_entry->matchmaking_rating = entry->matchmaking_rating;
+		packed_entry->team_identity = entry->team_identity;
 	}
-	packed_sta_write(&source->unknown0f44, &packed->unknown0f1c);
+	packed_sta_write(&source->statistics, &packed->statistics);
 	packed->eve_begin = 'beve';
-	packed->unknownc2a8 = source->unknown4f84;
+	packed->events = source->events;
 	packed->eve_end = 'eeve';
 	for (index = 0; index != NONE; index = local_profile_next(index))
 	{
@@ -753,11 +753,11 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		{
 			memset(&profile, 0, sizeof(profile));
 		}
-		packed_con = &packed->unknown14f4c[index];
-		packed_con->unknown4 = profile.unknownfc.unknown0;
-		packed_con->unknown8 = profile.unknownfc.unknown4;
-		packed_con->unknown9 = profile.unknownfc.unknown5;
-		packed_con->unknowna = profile.unknownfc.unknown6;
+		packed_con = &packed->controller_settings[index];
+		packed_con->controller_flags = profile.controller_settings.controller_flags;
+		packed_con->button_layout = profile.controller_settings.button_layout;
+		packed_con->thumbstick_layout = profile.controller_settings.thumbstick_layout;
+		packed_con->look_sensitivity = profile.controller_settings.look_sensitivity;
 		packed_con->begin = 'bcon';
 		packed_con->end = 'econ';
 	}
@@ -766,14 +766,14 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		s_grs_mac_source const *mac_source;
 		s_packed_mac *mac;
 
-		packed->unknown14f88[i].begin = 'bmac';
-		mac = &packed->unknown14f88[i];
-		mac_source = &source->unknowndc24[i];
+		packed->machines[i].begin = 'bmac';
+		mac = &packed->machines[i];
+		mac_source = &source->machines[i];
 		mac->mac = mac_source->mac;
-		mac->unknowna = mac_source->unknown6;
-		mac->unknownb = mac_source->unknown7;
-		mac->unknownc = mac_source->unknown8;
-		mac->unknownd = mac_source->unknown9;
+		mac->is_used = mac_source->is_used;
+		mac->has_connection = mac_source->has_connection;
+		mac->hosts_game = mac_source->hosts_game;
+		mac->was_initial_host = mac_source->was_initial_host;
 		mac->unknowne = mac_source->unknowna;
 		mac->end = 'emac';
 	}

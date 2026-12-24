@@ -39,7 +39,7 @@ struct s_havok_timer_room_test
 static __forceinline void havok_bounding_volume_mark_time(char const *label)
 {
  if (s_havok_timer_room_test(g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit).value)
-  timer_append_2ebc80(label);
+  havok_timer_append_unchecked(label);
 }
 
 // @retail 0x2e6d40
@@ -83,7 +83,7 @@ void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body c
 	bounding_agent->slot_1(&child, b, input, &overlap);
 	if (overlap.early_out)
 	{
-		timer_add_2ebc80("Stchild");
+		havok_timer_try_append("Stchild");
 		child.set_shape(shape->child);
 		if (!child_agent)
 		{
@@ -101,7 +101,7 @@ void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body c
 		child_agent->slot_5();
 		child_agent = 0;
 	}
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }
 
 // @retail 0x2e7030
@@ -114,7 +114,7 @@ void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *
 	bounding_agent->slot_3(&child, b, input, &closest, &closest);
 	if (closest.has_hit)
 	{
-		timer_add_2ebc80("Stchild");
+		havok_timer_try_append("Stchild");
 		child.set_shape(shape->child);
 		if (!child_agent)
 		{
@@ -132,7 +132,7 @@ void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *
 		child_agent->slot_5();
 		child_agent = 0;
 	}
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }
 
 // Casts the bounding volume along the path and, if it hits, casts the shape inside it.
@@ -149,12 +149,12 @@ void __cdecl havok_bounding_volume_query_linear_cast(s_havok_child_query_body co
 	handler(&child, b, input, &closest, &closest);
 	if (closest.has_hit)
 	{
-		timer_add_2ebc80("Stchild");
+		havok_timer_try_append("Stchild");
 		child.set_shape(shape->child);
 		long inner = ((c_havok_transform_type_view *)child.shape)->type();
 		(*input)->linear_cast[inner][second](&child, b, input, collector, start_collector);
 	}
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }
 
 // @retail 0x2e7370
@@ -168,7 +168,7 @@ void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body 
 		bounding_agent->slot_1(&child, b, input, &overlap);
 		if (overlap.early_out)
 		{
-			timer_add_2ebc80("Stchild");
+			havok_timer_try_append("Stchild");
 			child.set_shape(shape->child);
 			if (!child_agent)
 			{
@@ -186,7 +186,7 @@ void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body 
 			child_agent->slot_5();
 			child_agent = 0;
 		}
-		timer_add_2ebc80("lt");
+		havok_timer_try_append("lt");
 	}
 }
 
@@ -205,34 +205,34 @@ void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body
 		handler(&child, b, input, &overlap);
 		if (overlap.early_out)
 		{
-			timer_add_2ebc80("Stchild");
+			havok_timer_try_append("Stchild");
 			child.set_shape(shape->child);
 			long inner = ((c_havok_transform_type_view *)child.shape)->type();
 			(*input)->closest[inner][second](&child, b, input, collector);
 		}
-		timer_add_2ebc80("lt");
+		havok_timer_try_append("lt");
 	}
 }
 
 // @retail 0x2e7670
 void c_havok_bounding_volume_agent::get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TthkBvAgent");
+	havok_timer_try_append("TthkBvAgent");
 	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	bounding_agent->slot_1(&child, b, input, collector);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // Tests the bounding volume alone for overlap with the other shape.
 // @retail 0x2e7710
 void __cdecl havok_bounding_volume_query_penetrations(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector)
 {
-	timer_add_2ebc80("TthkBvAgent");
+	havok_timer_try_append("TthkBvAgent");
 	s_havok_bounding_volume_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	long first = ((c_havok_transform_type_view *)child.shape)->type();
 	long second = ((c_havok_transform_type_view *)b->shape)->type();
 	(*input)->penetration[first][second](&child, b, input, collector);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // @retail 0x2e77d0
@@ -316,8 +316,8 @@ void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query
 {
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = input->collision;
-	flipped_input.unknown20 = input->unknown20;
-	flipped_input.unknown24 = input->unknown24;
+	flipped_input.minimum_approach = input->minimum_approach;
+	flipped_input.path_length = input->path_length;
 	flipped_input.path = _mm_xor_ps(input->path, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_flip_cast_collector flipped(input->path, collector);
 	if (start_collector)
@@ -337,8 +337,8 @@ void c_havok_symmetric_bounding_volume_agent::linear_cast(s_havok_child_query_bo
 	s_havok_linear_cast_query const *cast_input = (s_havok_linear_cast_query const *)input;
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = cast_input->collision;
-	flipped_input.unknown20 = cast_input->unknown20;
-	flipped_input.unknown24 = cast_input->unknown24;
+	flipped_input.minimum_approach = cast_input->minimum_approach;
+	flipped_input.path_length = cast_input->path_length;
 	flipped_input.path = _mm_xor_ps(cast_input->path, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_flip_cast_collector flipped(cast_input->path, (c_havok_collision_point_collector *)collector);
 	if (start_collector)

@@ -13,18 +13,18 @@ extern byte *g_breakable_surface_state;
 
 struct s_surface_blast_event
 {
-	long field_0;
+	long definition_index;
 	byte field_4[0x30 - 4];
-	point3f field_30;
+	point3f origin;
 };
 
 struct s_breakable_surface_blast_settings
 {
 	byte field_0[4];
-	real field_4;
+	real maximum_radius;
 	byte field_8[0x20 - 8];
-	real field_20;
-	real field_24;
+	real minimum_damage;
+	real maximum_damage;
 };
 
 /* a four-float vector with its SSE view */
@@ -32,30 +32,30 @@ union s_breakable_surface_query_sphere
 {
 	struct
 	{
-		real field_0;
-		real field_4;
-		real field_8;
-		real field_c;
+		real x;
+		real y;
+		real z;
+		real radius;
 	};
 	__m128 quad;
 };
 
 struct s_breakable_surface_hit_list
 {
-	long *field_0;
-	long field_4;
-	dword field_8;
+	long *data;
+	long size;
+	dword capacity_and_flags;
 	~s_breakable_surface_hit_list()
 	{
-		if (!(field_8 & 0x80000000))
-			g_havok_memory_allocator->allocate((long)field_0, (field_8 & 0x7fffffff) * 4, 0x12);
+		if (!(capacity_and_flags & 0x80000000))
+			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 4, 0x12);
 	}
 };
 
 struct s_breakable_surface_query_buffer
 {
-	s_breakable_surface_hit_list field_0;
-	long field_c[0x200];
+	s_breakable_surface_hit_list hits;
+	long bounds_indices[0x200];
 };
 
 class c_breakable_surface_spatial_index
@@ -76,9 +76,9 @@ public:
 
 struct s_breakable_surface_bounds
 {
-	short field_0;
-	short field_2;
-	long field_4;
+	short instance_index;
+	short intact_bit_index;
+	long surface_index;
 	byte field_8[0x20 - 8];
 };
 
@@ -92,7 +92,7 @@ struct s_breakable_surface_bounds_block
 struct s_breakable_surface_bounds_view
 {
 	byte field_0[0x20c];
-	s_breakable_surface_bounds_block field_20c;
+	s_breakable_surface_bounds_block bounds;
 };
 
 void voice_fpu_enter(void);
@@ -107,44 +107,44 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *arg_0)
 	if (!*g_breakable_surface_state)
 		return;
 	s_surface_blast_event const *local_0 = (s_surface_blast_event const *)arg_0;
-	s_breakable_surface_blast_settings const *local_1 = (s_breakable_surface_blast_settings const *)g_tag_instances[local_0->field_0 & 0xffff].bytes;
-	if (local_1->field_20 == 0.0f && local_1->field_24 == 0.0f)
+	s_breakable_surface_blast_settings const *local_1 = (s_breakable_surface_blast_settings const *)g_tag_instances[local_0->definition_index & 0xffff].bytes;
+	if (local_1->minimum_damage == 0.0f && local_1->maximum_damage == 0.0f)
 		return;
-	real local_2 = local_1->field_4;
+	real local_2 = local_1->maximum_radius;
 	bool local_3 = false;
 	if (g_havok_bsp_surface_shape)
 	{
 		s_breakable_surface_query_sphere local_4;
-		local_4.field_0 = local_0->field_30.x;
-		local_4.field_4 = local_0->field_30.y;
-		local_4.field_8 = local_0->field_30.z;
-		local_4.field_c = 0.0f;
+		local_4.x = local_0->origin.x;
+		local_4.y = local_0->origin.y;
+		local_4.z = local_0->origin.z;
+		local_4.radius = 0.0f;
 		{
 			s_breakable_surface_query_buffer local_5;
-			s_breakable_surface_hit_list &local_6 = local_5.field_0;
-			local_6.field_0 = local_5.field_c;
-			local_6.field_4 = 0;
-			local_6.field_8 = 0x80000200;
+			s_breakable_surface_hit_list &local_6 = local_5.hits;
+			local_6.data = local_5.bounds_indices;
+			local_6.size = 0;
+			local_6.capacity_and_flags = 0x80000200;
 			voice_fpu_enter();
 			real radius = local_2 < 0.0f ? 0.0f : local_2;
 			{
 				s_breakable_surface_query_sphere local_7;
 				local_7.quad = local_4.quad;
-				local_7.field_c = radius;
+				local_7.radius = radius;
 				((c_breakable_surface_spatial_index *)g_havok_bsp_surface_shape)->breakable_surface_query_sphere(&local_7, &local_6);
 			}
 			voice_fpu_leave();
-			if (local_6.field_4 > 0)
+			if (local_6.size > 0)
 			{
-				s_breakable_surface_bounds_block const *block = &((s_breakable_surface_bounds_view *)g_loaded_level_section)->field_20c;
-				for (long local_8 = 0; local_8 < local_6.field_4; local_8++)
+				s_breakable_surface_bounds_block const *block = &((s_breakable_surface_bounds_view *)g_loaded_level_section)->bounds;
+				for (long local_8 = 0; local_8 < local_6.size; local_8++)
 				{
-					s_breakable_surface_bounds *local_9 = &block->elements[local_6.field_0[local_8]];
-					long local_11 = local_9->field_2;
-					long local_10 = local_9->field_0;
+					s_breakable_surface_bounds *local_9 = &block->elements[local_6.data[local_8]];
+					long local_11 = local_9->intact_bit_index;
+					long local_10 = local_9->instance_index;
 					if ((bool)(byte)breakable_surface_is_intact(local_10, local_11))
 					{
-						breakable_surface_try_shatter(local_10, local_11, (s_damage_event *)arg_0, local_9->field_4);
+						breakable_surface_try_shatter(local_10, local_11, (s_damage_event *)arg_0, local_9->surface_index);
 						local_3 = true;
 					}
 				}
@@ -285,7 +285,7 @@ void breakable_surface_try_shatter(long index, long bit, s_damage_event *input_d
 		for (long i = 0; i < ((s_breakable_surface_structure_view *)g_loaded_level_section)->bounds_count; ++i)
 		{
 			s_breakable_surface_bounds *bounds = &((s_breakable_surface_structure_view *)g_loaded_level_section)->bounds[i];
-			if (bounds->field_0 == index && bounds->field_2 == bit_index)
+			if (bounds->instance_index == index && bounds->intact_bit_index == bit_index)
 			{
 				havok_wake_objects_in_bounds((real const *)((byte *)bounds + 8));
 				break;

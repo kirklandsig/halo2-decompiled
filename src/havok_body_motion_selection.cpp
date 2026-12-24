@@ -6,10 +6,10 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "sphere_motion.h"
-#include "rigid_body_311ba0.h"
-#include "motion_description_3115a0.h"
+#include "havok_body_motion_entity.h"
+#include "havok_motion_description.h"
 
-#include "motion_31ad80.h"
+#include "havok_diagonal_motion.h"
 
 #include "havok_motion_accessors.h"
 
@@ -53,16 +53,16 @@ public:
 	virtual void slot_31(c_havok_body_motion *other) {}
 
 	// destroyed through its table, known not to be null
-	void delete_311e40() { delete this; }
+	void havok_body_motion_destroy() { delete this; }
 
 	char unknown4[0x14 - 4];
-	float field_14;
-	float field_18;
+	float linear_damping;
+	float angular_damping;
 	char unknown1c[0x20 - 0x1c];
-	float field_20[4];
-	float field_30[4];
+	float local_center_of_mass[4];
+	float rotation[4];
 	char unknown40[0xb0 - 0x40];
-	float field_b0[4];
+	float position[4];
 };
 
 // a 3x3 matrix, one row to a vector
@@ -75,19 +75,19 @@ struct s_havok_body_inertia_matrix
 struct s_havok_body_description
 {
 	char unknown0[0x20];
-	__m128 field_20;
-	__m128 field_30;
-	__m128 field_40;
-	__m128 field_50;
-	s_havok_body_inertia_matrix field_60;
-	__m128 field_90;
-	float field_a0;
-	float field_a4;
-	float field_a8;
-	long field_ac;
-	long field_b0;
+	__m128 position;
+	__m128 rotation;
+	__m128 linear_velocity;
+	__m128 angular_velocity;
+	s_havok_body_inertia_matrix rotational_inertia_matrix;
+	__m128 local_center_of_mass;
+	float inertial_mass;
+	float linear_damping;
+	float angular_damping;
+	long friction;
+	long restitution;
 	char kind;
-	char field_b5;
+	char deactivator_type;
 };
 
 // a part object for the given kind; for kind 1, 0x311890's when the matrix's
@@ -176,7 +176,7 @@ public:
 	void havok_motion_compute_bounding_radius();
 };
 
-inline void c_havok_rigid_body::activate_if_inactive_311ba0()
+inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 {
 	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && group != 0)
 	{
@@ -192,28 +192,28 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	if (is_kind_7)
 	{
 		kind_7 = true;
-		part = (c_havok_body_motion *)new c_havok_fixed_motion(&description->field_20, &description->field_30);
-		field_14 = (char *)part + 0x60;
+		part = (c_havok_body_motion *)new c_havok_fixed_motion(&description->position, &description->rotation);
+		collision_motion = (char *)part + 0x60;
 	}
 	else
 	{
-		part = havok_body_create_motion(description->kind, &description->field_20, &description->field_30,
-			description->field_a0, &description->field_60, &description->field_90);
-		activate_if_inactive_311ba0();
-		part->slot_20(&description->field_40);
-		activate_if_inactive_311ba0();
-		part->slot_21(&description->field_50);
-		part->field_14 = description->field_a4;
-		part->field_18 = description->field_a8;
-		field_14 = (char *)part + 0x60;
-		((c_havok_entity_deactivator_view *)this)->update(description->field_b5);
+		part = havok_body_create_motion(description->kind, &description->position, &description->rotation,
+			description->inertial_mass, &description->rotational_inertia_matrix, &description->local_center_of_mass);
+		havok_body_activate_if_inactive();
+		part->slot_20(&description->linear_velocity);
+		havok_body_activate_if_inactive();
+		part->slot_21(&description->angular_velocity);
+		part->linear_damping = description->linear_damping;
+		part->angular_damping = description->angular_damping;
+		collision_motion = (char *)part + 0x60;
+		((c_havok_entity_deactivator_view *)this)->update(description->deactivator_type);
 		if (shape != 0)
 		{
 			((c_havok_motion_radius_calculator *)this)->havok_motion_compute_bounding_radius();
 		}
 	}
-	field_4c = description->field_ac;
-	field_50 = description->field_b0;
+	friction = description->friction;
+	restitution = description->restitution;
 }
 
 // the scale a part keeps (0x183df0, game code)
@@ -332,13 +332,13 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				c_havok_body_motion *old = body->part;
 				s_havok_saved_inertia inertia;
 				old->slot_9(&inertia);
-				c_havok_body_motion *created = havok_body_create_motion(kind, old->field_b0, old->field_30,
-					((s_scale_holder const *)old)->get_inverse_scale(), (s_havok_body_inertia_matrix const *)&inertia, old->field_20);
+				c_havok_body_motion *created = havok_body_create_motion(kind, old->position, old->rotation,
+					((s_scale_holder const *)old)->get_inverse_scale(), (s_havok_body_inertia_matrix const *)&inertia, old->local_center_of_mass);
 				old->slot_30(created);
-				created->field_14 = old->field_14;
-				created->field_18 = old->field_18;
+				created->linear_damping = old->linear_damping;
+				created->angular_damping = old->angular_damping;
 				body->part = created;
-				old->delete_311e40();
+				old->havok_body_motion_destroy();
 			}
 		}
 		else
@@ -350,17 +350,17 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				s_havok_saved_inertia inertia;
 				c_havok_body_motion *underneath = body->part;
 				underneath->slot_9(&inertia);
-				c_havok_body_motion *created = havok_body_create_motion(kind, underneath->field_b0, underneath->field_30,
-					((s_scale_holder const *)underneath)->get_inverse_scale(), (s_havok_body_inertia_matrix const *)&inertia, underneath->field_20);
-				created->field_14 = underneath->field_14;
-				created->field_18 = underneath->field_18;
+				c_havok_body_motion *created = havok_body_create_motion(kind, underneath->position, underneath->rotation,
+					((s_scale_holder const *)underneath)->get_inverse_scale(), (s_havok_body_inertia_matrix const *)&inertia, underneath->local_center_of_mass);
+				created->linear_damping = underneath->linear_damping;
+				created->angular_damping = underneath->angular_damping;
 				body->part = created;
-				underneath->delete_311e40();
+				underneath->havok_body_motion_destroy();
 			}
 			c_havok_body_motion *const replacement = body->part;
 			old->slot_30(replacement);
 			old->slot_31(0);
-			old->delete_311e40();
+			old->havok_body_motion_destroy();
 		}
 	}
 	else
@@ -368,11 +368,11 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 		c_havok_body_motion *created;
 		if (kind == 7)
 		{
-			created = (c_havok_body_motion *)new c_havok_fixed_motion(body->part->field_b0, body->part->field_30);
+			created = (c_havok_body_motion *)new c_havok_fixed_motion(body->part->position, body->part->rotation);
 		}
 		else
 		{
-			created = (c_havok_body_motion *)new c_havok_keyframed_motion(body->part->field_b0, body->part->field_30);
+			created = (c_havok_body_motion *)new c_havok_keyframed_motion(body->part->position, body->part->rotation);
 		}
 		if (moved)
 		{
@@ -393,7 +393,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 		}
 	}
 	char *const placed = (char *)body->part;
-	body->field_14 = placed + 0x60;
+	body->collision_motion = placed + 0x60;
 	body->kind_7 = kind == 7;
 	if (world)
 	{

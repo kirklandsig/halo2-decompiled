@@ -48,9 +48,9 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	{
 		s_entry *entry = &entries[i];
 		if (*(ULONGLONG *)entry == sender->qwUserID &&
-			(kind == 1 || !TEST_FIELD_BIT(entry->flag_bits.flag10)) &&
-			(kind == 2 || !TEST_FIELD_BIT(entry->flag_bits.flag12)) &&
-			(kind != 3 && kind != 4 || TEST_FIELD_BIT(entry->flag_bits.flag11)))
+			(kind == 1 || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
+			(kind == 2 || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
+			(kind != 3 && kind != 4 || TEST_FIELD_BIT(entry->flag_bits.is_game_invite)))
 		{
 			result = true;
 			break;
@@ -69,7 +69,7 @@ bool online_messages_find_flagged_from(const XUID *sender, DWORD controller_inde
 	online_messages_enumerate(controller_index, entries, &count);
 	for (long i = 0; i < count; i++)
 	{
-		if (*(ULONGLONG *)&entries[i] == sender->qwUserID && TEST_FIELD_BIT(entries[i].flag_bits.flag10))
+		if (*(ULONGLONG *)&entries[i] == sender->qwUserID && TEST_FIELD_BIT(entries[i].flag_bits.is_friend_request))
 		{
 			result = true;
 			break;
@@ -95,7 +95,7 @@ long online_message_details(DWORD controller_index, const s_entry *entry)
 		s_online_operation_record *task = online_task_try_get(task_index);
 		if (task)
 		{
-			if (SUCCEEDED(XOnlineMessageDetails(controller_index, entry->unknown20, XONLINE_MSG_FLAG_READ, 0, NULL, (PXONLINETASK_HANDLE)&task->handle)))
+			if (SUCCEEDED(XOnlineMessageDetails(controller_index, entry->message_id, XONLINE_MSG_FLAG_READ, 0, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				task->flags = 1;
 				task->type = 38;
@@ -142,17 +142,17 @@ long online_message_download_attachment(long details_task_index, long property, 
 
 	if (online_task_poll(details_task_index) == 2)
 	{
-		s_online_operation_record *local_c5a52a = online_task_from_index(details_task_index);
-		if (local_c5a52a && online_logon_connected())
+		s_online_operation_record *message_request = online_task_from_index(details_task_index);
+		if (message_request && online_logon_connected())
 		{
 			task_index = online_task_new_if_logged_on();
 			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
 			{
-				if (SUCCEEDED(XOnlineMessageDownloadAttachmentToMemory((XONLINETASK_HANDLE)local_c5a52a->handle, (WORD)online_message_get_details_tag(property),
+				if (SUCCEEDED(XOnlineMessageDownloadAttachmentToMemory((XONLINETASK_HANDLE)message_request->handle, (WORD)online_message_get_details_tag(property),
 					(PBYTE)buffer, size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 				{
-					long local_0 = local_c5a52a->controller_index;
+					long local_0 = message_request->controller_index;
 					task->flags = 1;
 					task->type = 39;
 					task->controller_index = local_0;
@@ -189,16 +189,16 @@ bool online_message_download_get_results(long task_index, DWORD *received_size, 
 // @retail 0x8eee0
 void online_message_block_reset(s_state_block *block)
 {
-	if (block->unknown218 != NONE)
+	if (block->send_task_index != NONE)
 	{
-		online_task_close(block->unknown218);
-		block->unknown218 = NONE;
+		online_task_close(block->send_task_index);
+		block->send_task_index = NONE;
 	}
-	XONLINE_MSG_HANDLE message = (XONLINE_MSG_HANDLE)block->unknown21c;
+	XONLINE_MSG_HANDLE message = (XONLINE_MSG_HANDLE)block->outgoing_message;
 	if (message && message != (XONLINE_MSG_HANDLE)NONE && SUCCEEDED(XOnlineMessageDestroy(message)))
-		block->unknown21c = 0;
-	block->unknownc = 0;
-	block->unknown20c = 0;
+		block->outgoing_message = 0;
+	block->message_text = 0;
+	block->voice_recording = 0;
 	block->active = false;
 }
 
@@ -206,7 +206,7 @@ void online_message_block_reset(s_state_block *block)
 // @retail 0x8ef40
 void online_message_block_set_text(s_state_block *block, const wchar_t *text)
 {
-	wchar_t *block_text = (wchar_t *)&block->unknownc;
+	wchar_t *block_text = (wchar_t *)&block->message_text;
 	wcsncpy(block_text, text, 255);
 	block_text[255] = 0;
 }
@@ -216,9 +216,9 @@ void online_message_block_set_values(s_state_block *block, long value210, long v
 {
  if (0x499a > value210)
  {
-  block->unknown20c = (long)value214;
-  block->unknown210 = value210;
-  *(long *)block->unknown214 = value20c;
+  block->voice_recording = (long)value214;
+  block->voice_size = value210;
+  *(long *)block->voice_duration = value20c;
  }
 }
 
@@ -288,11 +288,11 @@ void online_message_block_set_property(s_state_block *block, long property, cons
 	long tag = online_message_property_get_tag(property);
 
 	if (tag == NONE)
-		block->unknown8 = 4;
+		block->send_state = 4;
 	else if (!online_message_property_size_valid(property, size))
-		block->unknown8 = 4;
+		block->send_state = 4;
 	else if (online_logon_connected())
-		XOnlineMessageSetProperty((XONLINE_MSG_HANDLE)block->unknown21c, (WORD)tag, size, value, 0);
+		XOnlineMessageSetProperty((XONLINE_MSG_HANDLE)block->outgoing_message, (WORD)tag, size, value, 0);
 }
 
 extern s_loop_allocator *g_ui_heap;
@@ -420,7 +420,7 @@ ULONGLONG online_message_block_get_context(long controller_index, s_state_block 
 {
 	ULONGLONG context = 0;
 
-	if (block->unknown4 == 2)
+	if (block->message_kind == 2)
 	{
 		s_message_player_slot *slot = &message_player_slots()[controller_index];
 		if (slot->identity.xuid.qwUserID != 0)
@@ -441,7 +441,7 @@ void online_message_block_create(s_state_block *block, long controller_index)
 		DWORD flags;
 		WORD property_count;
 
-		switch (block->unknown4)
+		switch (block->message_kind)
 		{
 		case 1:
 			message_type = 2;
@@ -460,31 +460,31 @@ void online_message_block_create(s_state_block *block, long controller_index)
 			break;
 		}
 		flags = 0;
-		if (block->unknown210 > 0)
+		if (block->voice_size > 0)
 			flags = 4;
-		if (wcslen((wchar_t *)&block->unknownc) > 0)
+		if (wcslen((wchar_t *)&block->message_text) > 0)
 			flags |= 8;
-		if (block->unknown4 == 2)
+		if (block->message_kind == 2)
 			flags |= 0x40;
 		property_count = 0;
-		if (block->unknown210 > 0)
+		if (block->voice_size > 0)
 			property_count = 3;
-		if (wcslen((wchar_t *)&block->unknownc) > 0)
+		if (wcslen((wchar_t *)&block->message_text) > 0)
 			property_count += 2;
-		if (block->unknown4 == 3 || block->unknown4 == 2)
+		if (block->message_kind == 3 || block->message_kind == 2)
 			property_count++;
 		ULONGLONG context = online_message_block_get_context(controller_index, block);
 		WORD expire = 0;
-		if (block->unknown4 == 4)
+		if (block->message_kind == 4)
 			expire = 0x4ec0;
 		if (SUCCEEDED(XOnlineMessageCreate(message_type, property_count, 0, context,
-			flags, expire, (XONLINE_MSG_HANDLE *)&block->unknown21c)))
+			flags, expire, (XONLINE_MSG_HANDLE *)&block->outgoing_message)))
 		{
-			block->unknown8 = 1;
+			block->send_state = 1;
 		}
 		else
 		{
-			block->unknown21c = 0;
+			block->outgoing_message = 0;
 		}
 	}
 }
@@ -502,8 +502,8 @@ static inline s_long_pair *network_session_interface_get_data_4999_inline(void)
 		if (state && state > 2 && state <= 8)
 			session = session_a;
 	}
-	if (session && session->flag4998)
-		result = &session->data4999;
+	if (session && session->has_listing_id)
+		result = &session->listing_id;
 	return result;
 }
 
@@ -523,8 +523,8 @@ static inline c_network_game_session *message_network_session_get_live(void)
 static inline s_long_pair *message_session_get_data_4999(c_network_game_session *session)
 {
 	s_long_pair *result = 0;
-	if (session->flag4998)
-		result = &session->data4999;
+	if (session->has_listing_id)
+		result = &session->listing_id;
 	return result;
 }
 
@@ -543,8 +543,8 @@ PRIVATE __forceinline s_long_pair *online_message_get_session_id(c_network_game_
  s_long_pair *local_0 = 0;
  if (arg_1 > 2 && arg_1 <= 8)
  {
-  bool local_1 = arg_0->flag4998;
-  if (local_1) local_0 = &arg_0->data4999;
+  bool local_1 = arg_0->has_listing_id;
+  if (local_1) local_0 = &arg_0->listing_id;
  }
  return local_0;
 }
@@ -563,7 +563,7 @@ PRIVATE __forceinline s_long_pair *online_message_get_current_session_id(void)
 // @retail 0x8f170
 void online_message_block_set_properties(s_state_block *block, long controller_index)
 {
-	wchar_t *text = (wchar_t *)&block->unknownc;
+	wchar_t *text = (wchar_t *)&block->message_text;
 	DWORD value;
 	s_message_team_identity identity;
 
@@ -575,23 +575,23 @@ void online_message_block_set_properties(s_state_block *block, long controller_i
 		online_message_block_set_property(block, 3, text, local_0);
 		online_message_block_set_property(block, 4, &value, sizeof(value));
 	}
-	if (block->unknown210 > 0)
+	if (block->voice_size > 0)
 	{
 		value = 1;
-		online_message_block_set_property(block, 0, (const void *)block->unknown20c, block->unknown210);
+		online_message_block_set_property(block, 0, (const void *)block->voice_recording, block->voice_size);
 		online_message_block_set_property(block, 1, &value, sizeof(word));
-		online_message_block_set_property(block, 2, block->unknown214, sizeof(long));
+		online_message_block_set_property(block, 2, block->voice_duration, sizeof(long));
 	}
-	if (block->unknown4 == 3)
+	if (block->message_kind == 3)
 	{
 		s_long_pair *session_id;
 		session_id = online_message_get_current_session_id();
 		if (session_id)
 			online_message_block_set_property(block, 5, session_id, 8);
 		else
-			block->unknown8 = 4;
+			block->send_state = 4;
 	}
-	else if (block->unknown4 == 2)
+	else if (block->message_kind == 2)
 	{
 		if (player_slot_get_identity(controller_index, (s_player_identity *)&identity))
 		{
@@ -600,10 +600,10 @@ void online_message_block_set_properties(s_state_block *block, long controller_i
 			online_message_block_set_property(block, 6, identity.name, local_2);
 		}
 		else
-			block->unknown8 = 4;
+			block->send_state = 4;
 	}
-	if (block->unknown8 != 4)
-		block->unknown8 = 2;
+	if (block->send_state != 4)
+		block->send_state = 2;
 }
 
 // @retail 0x8f6e0
@@ -612,7 +612,7 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_state_block
 	HRESULT result = E_FAIL;
 	long task_index = online_task_new_if_logged_on();
 
-	block->unknown218 = task_index;
+	block->send_task_index = task_index;
 	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
@@ -620,14 +620,14 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_state_block
 
 		if (xuid)
 		{
-			result = XOnlineFriendsRequestEx(controller_index, *xuid, (XONLINE_MSG_HANDLE)block->unknown21c, NULL, (PXONLINETASK_HANDLE)&task->handle);
+			result = XOnlineFriendsRequestEx(controller_index, *xuid, (XONLINE_MSG_HANDLE)block->outgoing_message, NULL, (PXONLINETASK_HANDLE)&task->handle);
 		}
 		else
 		{
 			if (!gamertag)
 				goto failed;
 			by_xuid = false;
-			result = XOnlineFriendsRequestByNameEx(controller_index, gamertag, (XONLINE_MSG_HANDLE)block->unknown21c, NULL, (PXONLINETASK_HANDLE)&task->handle);
+			result = XOnlineFriendsRequestByNameEx(controller_index, gamertag, (XONLINE_MSG_HANDLE)block->outgoing_message, NULL, (PXONLINETASK_HANDLE)&task->handle);
 		}
 		if (SUCCEEDED(result))
 		{
@@ -637,9 +637,9 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_state_block
 			return result;
 		}
 	failed:
-		online_task_close(block->unknown218);
+		online_task_close(block->send_task_index);
 	}
-	block->unknown218 = NONE;
+	block->send_task_index = NONE;
 	return result;
 }
 
@@ -649,7 +649,7 @@ HRESULT online_message_block_send_team_recruit(s_state_block *block, long contro
 	HRESULT result = E_FAIL;
 	long task_index = online_task_new_if_logged_on();
 
-	block->unknown218 = task_index;
+	block->send_task_index = task_index;
 	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
@@ -664,14 +664,14 @@ HRESULT online_message_block_send_team_recruit(s_state_block *block, long contro
 			properties.TeamMemberDataSize = 0;
 			if (xuid)
 			{
-				result = XOnlineTeamMemberRecruit(controller_index, identity.xuid, *xuid, &properties, (XONLINE_MSG_HANDLE)block->unknown21c, NULL, (PXONLINETASK_HANDLE)&task->handle);
+				result = XOnlineTeamMemberRecruit(controller_index, identity.xuid, *xuid, &properties, (XONLINE_MSG_HANDLE)block->outgoing_message, NULL, (PXONLINETASK_HANDLE)&task->handle);
 			}
 			else
 			{
 				if (!gamertag)
 					goto failed;
 				by_xuid = false;
-				result = XOnlineTeamMemberRecruitByName(controller_index, identity.xuid, gamertag, &properties, (XONLINE_MSG_HANDLE)block->unknown21c, NULL, (PXONLINETASK_HANDLE)&task->handle);
+				result = XOnlineTeamMemberRecruitByName(controller_index, identity.xuid, gamertag, &properties, (XONLINE_MSG_HANDLE)block->outgoing_message, NULL, (PXONLINETASK_HANDLE)&task->handle);
 			}
 			if (SUCCEEDED(result))
 			{
@@ -681,15 +681,15 @@ HRESULT online_message_block_send_team_recruit(s_state_block *block, long contro
 				goto local_0;
 			}
 		failed:
-			online_task_close(block->unknown218);
-			block->unknown218 = NONE;
+			online_task_close(block->send_task_index);
+			block->send_task_index = NONE;
 			goto local_0;
 		}
 		online_task_close(task_index);
-		block->unknown218 = NONE;
+		block->send_task_index = NONE;
 		goto local_0;
 	}
-	block->unknown218 = NONE;
+	block->send_task_index = NONE;
 local_0:
 	return result;
 }
@@ -699,12 +699,12 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_long_pair
 {
 	long task_index = online_task_new_if_logged_on();
 
-	block->unknown218 = task_index;
+	block->send_task_index = task_index;
 	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
 		HRESULT result = XOnlineGameInviteSend(controller_index, (word)recipient_count, recipients, *(XNKID *)session_id, 0,
-			(XONLINE_MSG_HANDLE)block->unknown21c, NULL, (PXONLINETASK_HANDLE)&task->handle);
+			(XONLINE_MSG_HANDLE)block->outgoing_message, NULL, (PXONLINETASK_HANDLE)&task->handle);
 		if (SUCCEEDED(result))
 		{
 			task->controller_index = controller_index;
@@ -712,11 +712,11 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_long_pair
 			task->type = 0x24;
 			return result;
 		}
-		online_task_close(block->unknown218);
-		block->unknown218 = NONE;
+		online_task_close(block->send_task_index);
+		block->send_task_index = NONE;
 		return result;
 	}
-	block->unknown218 = NONE;
+	block->send_task_index = NONE;
 	return E_FAIL;
 }
 
@@ -726,11 +726,11 @@ HRESULT online_message_block_send_message(long controller_index, s_state_block *
 	HRESULT result = E_FAIL;
 	long task_index = online_task_new_if_logged_on();
 
-	block->unknown218 = task_index;
+	block->send_task_index = task_index;
 	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
-		result = XOnlineMessageSend(controller_index, (XONLINE_MSG_HANDLE)block->unknown21c, recipient_count, recipients, NULL, (PXONLINETASK_HANDLE)&task->handle);
+		result = XOnlineMessageSend(controller_index, (XONLINE_MSG_HANDLE)block->outgoing_message, recipient_count, recipients, NULL, (PXONLINETASK_HANDLE)&task->handle);
 		if (SUCCEEDED(result))
 		{
 			task->flags = 1;
@@ -739,9 +739,9 @@ HRESULT online_message_block_send_message(long controller_index, s_state_block *
 			online_task_continue(task);
 			return result;
 		}
-		online_task_close(block->unknown218);
+		online_task_close(block->send_task_index);
 	}
-	block->unknown218 = NONE;
+	block->send_task_index = NONE;
 	return result;
 }
 
@@ -769,7 +769,7 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 		}
 	}
 	s_state_block *block = view->block;
-	if (block && block->unknown4 == 2)
+	if (block && block->message_kind == 2)
 		friend_request_clear();
 	online_message_block_free(block);
 	online_task_screen_finish_inline((c_online_task_screen *)view);
@@ -782,7 +782,7 @@ void online_message_block_send(s_state_block *block, long controller_index, cons
 {
 	HRESULT result = E_FAIL;
 
-	switch (block->unknown4)
+	switch (block->message_kind)
 	{
 	case 1:
 		result = online_message_block_send_friend_request(recipients, block, controller_index, gamertag);
@@ -800,14 +800,14 @@ void online_message_block_send(s_state_block *block, long controller_index, cons
 		result = online_message_block_send_team_recruit(block, controller_index, recipients, gamertag);
 		break;
 	}
-	if (block->unknown218 == NONE)
+	if (block->send_task_index == NONE)
 	{
 		dialog_ok_show(1, online_result_get_error_string(result), 4, 1 << controller_index, 0, 0);
 	}
 	else
 	{
-		block->unknown8 = 3;
-		online_task_screen_open(controller_index, block->unknown218, (long)online_message_block_send_finished, 0, (long)block);
+		block->send_state = 3;
+		online_task_screen_open(controller_index, block->send_task_index, (long)online_message_block_send_finished, 0, (long)block);
 	}
 }
 
@@ -816,15 +816,15 @@ void online_message_block_send(s_state_block *block, long controller_index, cons
 // @retail 0x8ef90
 long online_message_send_to_gamertag(s_state_block *block, long controller_index, const char *gamertag)
 {
-	if (block->unknown4 > 0 && block->unknown4 <= 2)
+	if (block->message_kind > 0 && block->message_kind <= 2)
 		online_message_block_create(block, controller_index);
-	if (block->unknown8 == 1)
+	if (block->send_state == 1)
 	{
 		online_message_block_set_properties(block, controller_index);
-		if (block->unknown8 == 2)
+		if (block->send_state == 2)
 			online_message_block_send(block, controller_index, NULL, gamertag, 1);
 	}
-	long task_index = block->unknown218;
+	long task_index = block->send_task_index;
 	if (task_index == NONE)
 		online_message_block_free(block);
 	return task_index;
@@ -835,17 +835,17 @@ long online_message_send_to_gamertag(s_state_block *block, long controller_index
 // @retail 0x8eff0
 long online_message_send_to_users(s_state_block *block, long controller_index, const XUID *recipients, long recipient_count)
 {
-	long kind = block->unknown4;
+	long kind = block->message_kind;
 
-	if (kind > 0 && (kind <= 3 || kind == 4 && (block->unknown210 > 0 || wcslen((wchar_t *)&block->unknownc) > 0)))
+	if (kind > 0 && (kind <= 3 || kind == 4 && (block->voice_size > 0 || wcslen((wchar_t *)&block->message_text) > 0)))
 		online_message_block_create(block, controller_index);
-	if (block->unknown8 == 1)
+	if (block->send_state == 1)
 	{
 		online_message_block_set_properties(block, controller_index);
-		if (block->unknown8 == 2)
+		if (block->send_state == 2)
 			online_message_block_send(block, controller_index, recipients, NULL, recipient_count);
 	}
-	long task_index = block->unknown218;
+	long task_index = block->send_task_index;
 	if (task_index == NONE)
 		online_message_block_free(block);
 	return task_index;

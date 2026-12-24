@@ -5,17 +5,17 @@
 
 struct s_swarm_perception_member
 {
-	word field_0;
+	word attachment_flags;
 	byte field_2[0xa];
-	long field_c;
+	long next_creature_index;
 	long field_10;
-	point3f field_14;
+	point3f position;
 };
 
 struct s_swarm_observer_context
 {
 	byte field_0[0xc];
-	point3f field_c;
+	point3f position;
 };
 
 struct s_actor_object_sample;
@@ -24,7 +24,7 @@ void actor_sample_object_motion(long arg_0, s_actor_object_sample *arg_1);
 __forceinline s_swarm_perception_member *swarm_get_perception_member(s_handler_object_view *arg_0)
 {
 	s_swarm_perception_member *local_0;
-	if (!arg_0->flags134)
+	if (!arg_0->creature_controller_type)
 		local_0 = (s_swarm_perception_member *)((byte *)arg_0 + arg_0->ai_offset);
 	else
 		local_0 = NULL;
@@ -39,8 +39,8 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 		local_0 = handler_object_get(arg_0->next_index);
 		arg_0->index = arg_0->next_index;
 		s_swarm_perception_member *local_1;
-		if (!local_0->flags134 && (local_1 = (s_swarm_perception_member *)((byte *)local_0 + local_0->ai_offset)) != NULL)
-			arg_0->next_index = local_1->field_c;
+		if (!local_0->creature_controller_type && (local_1 = (s_swarm_perception_member *)((byte *)local_0 + local_0->ai_offset)) != NULL)
+			arg_0->next_index = local_1->next_creature_index;
 		else
 			arg_0->next_index = NONE;
 	}
@@ -61,11 +61,11 @@ bool swarm_sample_nearest_creature(long arg_0, point3f const *arg_1, s_actor_obj
 	while ((local_3 = swarm_perception_iterator_next(&local_0)) != NULL)
 	{
 		s_swarm_perception_member *local_4 = swarm_get_perception_member(local_3);
-		real local_5 = arg_1->x - local_4->field_14.x;
+		real local_5 = arg_1->x - local_4->position.x;
 		real local_8 = local_5 * local_5;
-		real local_6 = arg_1->y - local_4->field_14.y;
+		real local_6 = arg_1->y - local_4->position.y;
 		local_8 += local_6 * local_6;
-		real local_7 = arg_1->z - local_4->field_14.z;
+		real local_7 = arg_1->z - local_4->position.z;
 		local_8 = local_8 + (local_7 * local_7);
 		if (local_1 > local_8)
 		{
@@ -102,8 +102,8 @@ long swarm_choose_tracked_creature(long arg_0, s_swarm_observer_context const *a
 	while ((local_3 = swarm_perception_iterator_next(&local_0)) != NULL)
 	{
 		s_swarm_perception_member *local_4 = swarm_get_perception_member(local_3);
-		real local_8 = swarm_target_distance_squared(&arg_1->field_c, &local_4->field_14);
-		if (local_4->field_0 & 1)
+		real local_8 = swarm_target_distance_squared(&arg_1->position, &local_4->position);
+		if (local_4->attachment_flags & 1)
 			local_8 *= 2.25f;
 		else if (local_0.index == arg_2)
 			local_8 *= 0.36000001430511475f;

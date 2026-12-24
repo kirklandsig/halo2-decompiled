@@ -14,7 +14,7 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot);
 /* iterates the squads of an encounter (squad_begin_area_search and squad_find_next_area) */
 struct s_squad_iterator
 {
-	byte unknown00[0x14];
+	byte area_search[0x14];
 };
 
 void squad_begin_area_search(s_squad_iterator *iterator, short encounter_index, short a, short b);
@@ -29,7 +29,7 @@ short __stdcall actor_behavior_patrol_priority(long actor_index)
 	short count = 0;
 	s_squad_iterator iterator;
 
-	squad_begin_area_search(&iterator, (short)actor->unknown030, 5, actor->unknown26c != NONE);
+	squad_begin_area_search(&iterator, (short)actor->squad_index, 5, actor->vehicle_index != NONE);
 	while (squad_find_next_area(&iterator) != NONE)
 	{
 		if (++count >= 2)
@@ -46,8 +46,8 @@ short __stdcall actor_behavior_patrol_priority(long actor_index)
 struct s_squad_choice
 {
 	dword tried;
-	short unknown4;
-	short unknown6;
+	short zone_index;
+	short area_index;
 };
 
 struct s_slot_6d
@@ -75,10 +75,10 @@ void __stdcall actor_behavior_patrol_set_pace(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	actor->unknown4ae = true;
-	actor->unknown484 = true;
-	if (actor->unknown26c != NONE)
-		actor->unknown4b4 = 0.6f;
+	actor->can_pass_through = true;
+	actor->allows_idle_animation = true;
+	if (actor->vehicle_index != NONE)
+		actor->speed_scale = 0.6f;
 }
 
 s_slot_handler_2 g_actor_behavior_patrol =
@@ -126,7 +126,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 	best = NONE;
 	best_score = -3.402823466e38f;
 	s_squad_iterator iterator;
-	squad_begin_area_search(&iterator, (short)actor->unknown030, 5, actor->unknown26c != NONE);
+	squad_begin_area_search(&iterator, (short)actor->squad_index, 5, actor->vehicle_index != NONE);
 	short squad = squad_find_next_area(&iterator);
 	if (squad == NONE)
 		return false;
@@ -136,7 +136,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 			break;
 		if (!(choice->tried & (1 << current)))
 		{
-			word encounter = *(word *)(iterator.unknown00 + 6);
+			word encounter = *(word *)(iterator.area_search + 6);
 			byte *encounters = *(byte **)((byte *)g_scenario + 0x16c);
 			byte *squads = *(byte **)(encounters + encounter * 0x38 + 0x34);
 			s_path_node_position *target = (s_path_node_position *)(squads + squad * 0x88 + 0x24);
@@ -150,16 +150,16 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 					point = target->point;
 				vector3d_from_points3d(&actor->position, &point, &direction);
 			}
-			real score = squad_score(normalize3d(&direction), &direction, &actor->unknown290);
+			real score = squad_score(normalize3d(&direction), &direction, &actor->forward);
 			if (score > best_score)
 			{
 				best = current;
-				best_squad = *(short *)(iterator.unknown00 + 2);
-				best_encounter = *(short *)(iterator.unknown00 + 6);
+				best_squad = *(short *)(iterator.area_search + 2);
+				best_encounter = *(short *)(iterator.area_search + 6);
 				best_score = score;
 			}
 		}
-		else if (squad == choice->unknown6 && *(short *)(iterator.unknown00 + 6) == choice->unknown4)
+		else if (squad == choice->area_index && *(short *)(iterator.area_search + 6) == choice->zone_index)
 			previous = current;
 		current++;
 		squad = squad_find_next_area(&iterator);
@@ -168,18 +168,18 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 		return false;
 	if (best != NONE)
 	{
-		choice->unknown4 = best_encounter;
-		choice->unknown6 = best_squad;
+		choice->zone_index = best_encounter;
+		choice->area_index = best_squad;
 		choice->tried |= 1 << best;
 		return true;
 	}
 	choice->tried = 1 << previous;
 	actor = actor_get(actor_index);
-	actor->unknown3fe = 3;
+	actor->position_history_index = 3;
 	long i = 0;
 	do
 	{
-		actor->unknown400[i].reference = g_firing_position_none;
+		actor->firing_position_history[i].reference = g_firing_position_none;
 		i++;
 	} while (i < 4);
 	actor_patrol_select_destination(actor_index, choice);
@@ -194,12 +194,12 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 {
     bool result = true;
     s_actor_view *actor = actor_get(actor_index);
-    if (actor_get(actor_index)->unknown040)
+    if (actor_get(actor_index)->can_update_path)
     {
-        if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) &&
-            (actor->unknown504 == 2 || actor_get_remaining_path_length(actor_index) < 0.6f))
+        if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
+            (actor->route_status == 2 || actor_get_remaining_path_length(actor_index) < 0.6f))
         {
-            actor_remember_firing_position(actor_index, actor->unknown418, false);
+            actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
             result = actor_patrol_select_destination(actor_index, &((s_slot_6d *)slot)->choice);
             if (!result)
                 goto done;
@@ -208,20 +208,20 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
         s_firing_position_request request;
         memset(&request, 0, sizeof(request));
         request.type = 4;
-        request.unknown05b = true;
+        request.prefers_forward_positions = true;
         *((byte *)&request + 0x68c) = true;
-        *(short *)((byte *)&request + 0x68e) = ((s_slot_6d *)slot)->choice.unknown4;
-        *(short *)((byte *)&request + 0x690) = ((s_slot_6d *)slot)->choice.unknown6;
+        *(short *)((byte *)&request + 0x68e) = ((s_slot_6d *)slot)->choice.zone_index;
+        *(short *)((byte *)&request + 0x690) = ((s_slot_6d *)slot)->choice.area_index;
         *(real *)((byte *)&request + 0x1c) = 50.0f;
-        request.unknown015 = true;
+        request.allows_random_fallback = true;
         *((byte *)&request + 0x59) = true;
-        request.unknown69c = actor->unknown328 <= 2;
+        request.restricts_default_areas = actor->threat_level <= 2;
         long other_index;
         bool unknown;
         s_reference reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
         if (REFERENCE_EQUAL(reference, g_firing_position_none))
         {
-            actor_get(actor_index)->unknown040 = false;
+            actor_get(actor_index)->can_update_path = false;
             result = false;
         }
         else
@@ -230,7 +230,7 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
             reference = actor_adopt_firing_position(actor_index, selected, other_index, scratch, unknown, true);
             if (REFERENCE_EQUAL(reference, g_firing_position_none))
             {
-                if (actor->unknown5b4 > 4 || (actor->unknown26c != NONE && actor->unknown5b4 > 2))
+                if (actor->path_exclusion_mask > 4 || (actor->vehicle_index != NONE && actor->path_exclusion_mask > 2))
                     actor_remember_firing_position(actor_index, selected, false);
             }
         }

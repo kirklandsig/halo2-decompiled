@@ -45,7 +45,7 @@ bool __stdcall pause_game_restart_level_confirmed(long controller_index)
 // @retail 0x23216c
 void pause_game_list_choose_revert(c_ui_widget *screen)
 {
-	main_globals.unknown6f = true;
+	main_globals.revert_pending = true;
 	screen->start_animation(3);
 }
 

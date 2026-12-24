@@ -129,7 +129,7 @@ void object_interpolated_value_start(long object_index, long name, real value, r
 		INTERPOLATED_VALUES->entries[index].initial_value = initial_value;
 		INTERPOLATED_VALUES->entries[index].final_value = value;
 		INTERPOLATED_VALUES->entries[index].start_time = g_game_time_globals->game_time;
-		INTERPOLATED_VALUES->entries[index].duration = real_to_long((real)g_game_time_globals->field_2_3 * (0.0f > seconds ? 0.0f : seconds));
+		INTERPOLATED_VALUES->entries[index].duration = real_to_long((real)g_game_time_globals->ticks_per_second * (0.0f > seconds ? 0.0f : seconds));
 		object->interpolating = true;
 	}
 }

@@ -2,35 +2,35 @@
 // Havok (third-party physics library): appends an entry of two vectors and the
 // outermost owners of two linked objects to an array.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_collidable_link
 {
 	long unknown0;
-	long field_4;
+	long shape_key;
 	long unknown8;
 	s_havok_collidable_link *parent;
 };
 
 struct s_havok_found_contact
 {
-	__m128 field_0;
-	__m128 field_10;
-	s_havok_collidable_link *field_20;
-	s_havok_collidable_link *field_24;
+	__m128 position;
+	__m128 normal;
+	s_havok_collidable_link *first_body;
+	s_havok_collidable_link *second_body;
 };
 
 struct s_havok_stored_contact
 {
-	__m128 field_0;
-	__m128 field_10;
-	s_havok_collidable_link *field_20;
-	long field_24;
-	s_havok_collidable_link *field_28;
-	long field_2c;
+	__m128 position;
+	__m128 normal;
+	s_havok_collidable_link *first_root_body;
+	long first_shape_key;
+	s_havok_collidable_link *second_root_body;
+	long second_shape_key;
 };
 
-static inline s_havok_collidable_link *outermost_2df020(s_havok_collidable_link *link)
+static inline s_havok_collidable_link *havok_contact_get_root_collidable(s_havok_collidable_link *link)
 {
 	while (link->parent != 0)
 	{
@@ -55,10 +55,10 @@ public:
 void c_havok_contact_array_writer::havok_contact_array_append(s_havok_found_contact const *source)
 {
 	s_havok_stored_contact &entry = entries.next_slot();
-	entry.field_0 = source->field_0;
-	entry.field_10 = source->field_10;
-	entry.field_20 = outermost_2df020(source->field_20);
-	entry.field_24 = source->field_20->field_4;
-	entry.field_28 = outermost_2df020(source->field_24);
-	entry.field_2c = source->field_24->field_4;
+	entry.position = source->position;
+	entry.normal = source->normal;
+	entry.first_root_body = havok_contact_get_root_collidable(source->first_body);
+	entry.first_shape_key = source->first_body->shape_key;
+	entry.second_root_body = havok_contact_get_root_collidable(source->second_body);
+	entry.second_shape_key = source->second_body->shape_key;
 }

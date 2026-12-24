@@ -3,15 +3,15 @@
 // listeners are told first; then each island, last first, is integrated and
 // told of the step, between two timing marks, unless the work is handed to
 // 0x31c100.
-#include "timer_mark_2ebc80.h"
+#include "havok_timer_marks.h"
 
 // the step as the islands see it
 struct s_havok_island_step_input
 {
 	char unknown0[0x10];
-	char field_10[0x10];
-	char field_20[0x30];
-	char field_50[0x10];
+	char step_timing[0x10];
+	char solver_parameters[0x30];
+	char constraint_input[0x10];
 };
 
 class c_havok_island_step_listener
@@ -45,7 +45,7 @@ struct s_havok_integrated_entity
 struct s_havok_integration_world
 {
 	char unknown0[0xe0];
-	char field_e0[0x10];
+	char gravity[0x10];
 };
 
 // the step's listeners
@@ -72,8 +72,8 @@ public:
 	long island_count;
 	char unknown44[0x4c - 0x44];
 	s_havok_island_step_listeners listeners;
-	long field_58;
-	long field_5c;
+	long constraints;
+	long joint_count;
 
 	void havok_island_integrate(s_havok_island_step_input *step);
 };
@@ -86,22 +86,22 @@ void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input
 	c_havok_island_step_listener **end = listeners.end();
 	for (; listener != end; listener++)
 	{
-		(*listener)->slot_5(step->field_10);
+		(*listener)->slot_5(step->step_timing);
 	}
-	if (field_5c == 0)
+	if (joint_count == 0)
 	{
-		timer_add_2ebc80("TtIntegrate");
+		havok_timer_try_append("TtIntegrate");
 		for (int i = island_count - 1; i >= 0; i--)
 		{
 			c_havok_integrated_motion *integrated = islands[i]->integrated;
-			integrated->slot_2(step->field_10, world->field_e0);
-			integrated->slot_1(step->field_10);
+			integrated->slot_2(step->step_timing, world->gravity);
+			integrated->slot_1(step->step_timing);
 		}
-		timer_add_2ebc80("Et");
+		havok_timer_try_append("Et");
 	}
 	else
 	{
-		havok_island_solve_constraints(step->field_10, step->field_20, step->field_50, world->field_e0, this, islands,
-			island_count, field_58, field_5c);
+		havok_island_solve_constraints(step->step_timing, step->solver_parameters, step->constraint_input, world->gravity, this, islands,
+			island_count, constraints, joint_count);
 	}
 }

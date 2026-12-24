@@ -8,8 +8,8 @@
 struct s_shader_player_values
 {
 	byte field_0[0x28];
-	long field_28, field_2c;
-	color4f field_30;
+	long bitmap_tag, bitmap_index;
+	color4f color;
 	byte field_40[0x40];
 };
 extern s_shader_player_values g_interface_draw_inputs;
@@ -18,18 +18,18 @@ struct s_filter_vector;
 struct s_new_hud_overlay_widget
 {
 	byte field_0[0x1c];
-	word field_1c;
+	word anchor_mode;
 	byte field_1e[6];
-	long field_24;
+	long bitmap_tag_index;
 	byte field_28[4];
-	long field_2c;
+	long full_screen_effect_index;
 	byte field_30[4];
-	long field_34;
+	long half_screen_effect_index;
 	byte field_38[4];
-	long field_3c;
-	signed char field_40[3];
+	long quarter_screen_effect_index;
+	signed char sequences[3];
 	byte field_43;
-	short field_44[6];
+	short anchor_offsets[6];
 };
 
 long new_hud_get_layout_size(long);
@@ -41,15 +41,15 @@ void screen_effect_draw(long, real const *, long, long, s_filter_vector const *)
 // @retail 0x22b8e2
 void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *arg_0, long arg_1, color4f const *arg_2)
 {
-	long local_0 = new_hud_get_layout_size(arg_0->field_1c);
+	long local_0 = new_hud_get_layout_size(arg_0->anchor_mode);
 	long local_1;
 	point2f local_4;
 	long local_2;
 	switch (local_0)
 	{
-	case 0: local_1 = arg_0->field_2c; break;
-	case 1: local_1 = arg_0->field_34; break;
-	case 2: local_1 = arg_0->field_3c; break;
+	case 0: local_1 = arg_0->full_screen_effect_index; break;
+	case 1: local_1 = arg_0->half_screen_effect_index; break;
+	case 2: local_1 = arg_0->quarter_screen_effect_index; break;
 	default: return;
 	}
 	if (local_1 == NONE)
@@ -58,13 +58,13 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *arg_0, long arg
 	long local_3 = 0;
 	switch (local_0)
 	{
-	case 0: local_3 = arg_0->field_40[0]; break;
-	case 1: local_3 = arg_0->field_40[1]; break;
-	case 2: local_3 = arg_0->field_40[2]; break;
+	case 0: local_3 = arg_0->sequences[0]; break;
+	case 1: local_3 = arg_0->sequences[1]; break;
+	case 2: local_3 = arg_0->sequences[2]; break;
 	}
-	if (arg_0->field_24 != NONE)
+	if (arg_0->bitmap_tag_index != NONE)
 	{
-		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_tag_instances[arg_0->field_24 & 0xffff].bytes;
+		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_tag_instances[arg_0->bitmap_tag_index & 0xffff].bytes;
 		if (local_3 >= 0 && local_3 < tag->sequence_count)
 		{
 			s_bitmap_sequence const *sequence = &tag->sequences[local_3];
@@ -86,12 +86,12 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *arg_0, long arg
 		else if (local_3 == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
 			local_2 = 0;
 	}
-	new_hud_get_anchor_position(arg_0->field_1c, &local_4);
+	new_hud_get_anchor_position(arg_0->anchor_mode, &local_4);
 	switch (local_0)
 	{
-	case 0: local_4.x += arg_0->field_44[0]; local_4.y += arg_0->field_44[1]; break;
-	case 1: local_4.x += arg_0->field_44[2]; local_4.y += arg_0->field_44[3]; break;
-	case 2: local_4.x += arg_0->field_44[4]; local_4.y += arg_0->field_44[5]; break;
+	case 0: local_4.x += arg_0->anchor_offsets[0]; local_4.y += arg_0->anchor_offsets[1]; break;
+	case 1: local_4.x += arg_0->anchor_offsets[2]; local_4.y += arg_0->anchor_offsets[3]; break;
+	case 2: local_4.x += arg_0->anchor_offsets[4]; local_4.y += arg_0->anchor_offsets[5]; break;
 	}
 	real local_15 = 0.5f / (g_render_view_storage.camera.right - g_render_view_storage.camera.left);
 	real local_16 = 0.5f / (g_render_view_storage.camera.bottom - g_render_view_storage.camera.top);
@@ -130,8 +130,8 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *arg_0, long arg
 	local_21[7][3] = local_20;
 	local_21[8][2] = local_18;
 	local_21[8][3] = local_20;
-	g_interface_draw_inputs.field_28 = arg_0->field_24;
-	g_interface_draw_inputs.field_2c = local_2;
-	g_interface_draw_inputs.field_30 = *arg_2;
+	g_interface_draw_inputs.bitmap_tag = arg_0->bitmap_tag_index;
+	g_interface_draw_inputs.bitmap_index = local_2;
+	g_interface_draw_inputs.color = *arg_2;
 	screen_effect_draw(local_1, (real const *)arg_2, 3, 3, (s_filter_vector const *)local_21);
 }

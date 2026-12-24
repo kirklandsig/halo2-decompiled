@@ -129,7 +129,7 @@ location data, path-trace results, animation state, output fields, and turn requ
   Retail still consumes twenty random draws when collision testing is
   disabled, then returns false without writing the output. Both random
   routines use the deterministic state at `g_random_seeds + 0`, exposed by the
-  existing `unknown0` field.
+  existing `deterministic_seed` field.
 
 - Direction decoding handles movement (0), explicit prop reference (1),
   current target prop (2), world point (3), vector (4), attention point (5),

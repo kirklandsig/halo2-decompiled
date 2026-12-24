@@ -111,8 +111,8 @@ report's own bit 0 (`:2416`).
 | --- | --- | --- |
 | `0x4e0300` | `g_object_headers`, object headers | `+0x44` data, 12 bytes each, the object at `+8` (`0x119281`) |
 | `0x4e3b44` | `g_tag_instances`, tag instances | Read at `0x1192ad`; tag data at `+8` of 16 bytes |
-| `0x4e7408` | `g_random_seeds`, pointer to `s_random_globals` | `[esi]` is `unknown0`, the deterministic seed (`include/globals.h:782`–`791`) |
-| `0x510c54` | `g_game_time_globals`, `s_game_time_globals` | `field_2_3` (word at `+2`) is the ticks per second (`src/ai.cpp:898` multiplies it by seconds) |
+| `0x4e7408` | `g_random_seeds`, pointer to `s_random_globals` | `[esi]` is `deterministic_seed`, the deterministic seed (`include/globals.h:782`–`791`) |
+| `0x510c54` | `g_game_time_globals`, `s_game_time_globals` | `ticks_per_second` (word at `+2`) is the ticks per second (`src/ai.cpp:898` multiplies it by seconds) |
 | `0x45dbd8` | float 0.0 | The `> 0` test (`0x1192d5`) |
 | `0x45dc50` | float 1.5259022e-05 (1/65535) | Scales the draw (`0x119316`) |
 | `0x45dbb8` | float 4294967296.0 | The unsigned fix-up (`0x119310`), which never runs |
@@ -182,8 +182,8 @@ void creature_on_lethal_damage(long object_index, dword flags, s_damage_report c
 
 		if ((a > b ? a : b) > 0.0f)
 		{
-			real t = (real)random_draw_next(&g_random_seeds->unknown0) * (1.0f / 65535.0f);
-			real ticks = (a + (b - a) * t) * g_game_time_globals->field_2_3;
+			real t = (real)random_draw_next(&g_random_seeds->deterministic_seed) * (1.0f / 65535.0f);
+			real ticks = (a + (b - a) * t) * g_game_time_globals->ticks_per_second;
 			/* rounded by fistp, as creature_object_type.cpp:1019-1026 does */
 			*(short *)((byte *)creature + 0x206) = (short)ticks;
 		}
@@ -224,7 +224,7 @@ never touches.
   (`cmp edi, -1`, `0x1c9584`; `mov eax, edi`, `0x1c958b`): `edi` is its
   `object_index` (`src/ai.cpp:239`, `ai_resolve_damage_source(long object_index, bool
   a)`). So the owner object index reaches `ai_resolve_damage_source`. Its result is
-  `unit->unknown24c` when `a` is true and that is set, else `unit->unknown248`
+  `unit->gunner_index` when `a` is true and that is set, else `unit->driver_index`
   when set, else the object itself (`src/ai.cpp:249`–`259`). It is kept in
   `eax` and pushed at `0x28fce2` as `actor_on_damage`'s third argument.
 - **kind 1:** `flock_on_member_death` with the object in `ebx` (`push ebx; mov ebx,

@@ -64,16 +64,16 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	if (count == 0)
 	{
 		s_actor_view *actor_again = actor_get(actor_index);
-		actor_again->unknown3fe = 3;
-		s_reference_entry *history = actor_again->unknown400;
+		actor_again->position_history_index = 3;
+		s_reference_entry *history = actor_again->firing_position_history;
 		for (short i = 0; i < 4; i++, history++)
 			history->reference = g_firing_position_none;
 		return g_firing_position_none;
 	}
 
-	if (request->has_point && request->unknown053)
+	if (request->has_point && request->needs_target_path)
 	{
-		if (request->unknown056)
+		if (request->uses_flight_paths)
 		{
 			for (short i = 0; i < count; i++)
 				firing_position_measure_target_offset((s_reference_candidate_view *)&entries[i], (s_reference_direction_request const *)request);
@@ -83,10 +83,10 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			s_path_source source;
 			s_path_settings settings;
 
-			path_source_initialize(&source, ((s_path_radius_block *)character_movement_settings_get(actor->unknown054))->radius, actor->unknown3e4[0], NONE, 0.0f);
+			path_source_initialize(&source, ((s_path_radius_block *)character_movement_settings_get(actor->character_index))->radius, actor->can_cross_broken_surfaces[0], NONE, 0.0f);
 			path_source_assign_origin(&source, (s_path_node_position const *)request->location, request->node_index);
-			source.unknown45 = true;
-			source.unknown48 = 20.0f;
+			source.distance_limit_valid = true;
+			source.distance_limit = 20.0f;
 			actor_build_path_settings(actor_index, &settings);
 			s_path_search_state *point_path = (s_path_search_state *)ai_scratch_buffer_get();
 			path_search_initialize(point_path, NULL, &settings, &source, 0);
@@ -94,53 +94,53 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			for (short i = 0; i < count; i++)
 			{
 				s_firing_position_candidate *entry = &entries[i];
-				if ((entry->unknown58 && request->unknown05a) || (entry->unknown59 && request->unknown058))
+				if ((entry->is_perch && request->checks_perch_flight) || (entry->skips_landing && request->can_fly_without_landing))
 					firing_position_measure_target_offset((s_reference_candidate_view *)entry, (s_reference_direction_request const *)request);
 				else
-					path_estimate_distance((byte *)point_path, entry->definition->unknown14, (s_actor_point_target const *)entry->definition,
-						&entry->unknown28, 0, request->unknown054 ? (long)&entry->unknown34 : 0);
+					path_estimate_distance((byte *)point_path, entry->definition->sector_index, (s_actor_point_target const *)entry->definition,
+						&entry->target_path_distance, 0, request->needs_target_path_direction ? (long)&entry->target_path_direction : 0);
 			}
 			ai_scratch_buffer_release((byte *)point_path);
 		}
 	}
-	else if (request->unknown054)
+	else if (request->needs_target_path_direction)
 	{
 		for (short i = 0; i < count; i++)
 		{
 			s_firing_position_candidate *entry = &entries[i];
-			vector3d_from_points3d(&request->point, &entry->position, &entry->unknown34);
-			vector3f_normalize_get_length(&entry->unknown34);
+			vector3d_from_points3d(&request->point, &entry->position, &entry->target_path_direction);
+			vector3f_normalize_get_length(&entry->target_path_direction);
 		}
 	}
 
-	if (request->unknown055)
+	if (request->needs_direct_target_direction)
 	{
 		for (short i = 0; i < count; i++)
 		{
 			s_firing_position_candidate *entry = &entries[i];
-			vector3d_from_points3d(&request->point, &entry->position, &entry->unknown40);
-			normalize3d(&entry->unknown40);
+			vector3d_from_points3d(&request->point, &entry->position, &entry->direct_target_direction);
+			normalize3d(&entry->direct_target_direction);
 		}
 	}
 
-	if (!request->unknown056)
+	if (!request->uses_flight_paths)
 	{
 		s_path_source source;
 		s_path_settings settings;
 
 		actor_initialize_path_source(actor_index, &source);
-		source.unknown45 = true;
-		source.unknown48 = request->maximum_distance;
-		if (request->unknown046 && request->has_point)
+		source.distance_limit_valid = true;
+		source.distance_limit = request->maximum_distance;
+		if (request->uses_target_attractor && request->has_point)
 		{
 			long object_index = NONE;
 			if (request->prop_index != NONE)
 				object_index = prop_node_get(request->prop_index)->object_index;
 			path_source_configure_influence(&source, &request->point, request->attractor_radius, object_index, request->pull_weight, !request->unknown050);
 		}
-		else if (actor->unknown358 > 0)
+		else if (actor->hazard_type > 0)
 		{
-			path_source_configure_influence(&source, &actor->unknown370, actor->unknown36c, actor->unknown360, 10.0f, true);
+			path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius, actor->hazard_object_index, 10.0f, true);
 		}
 		actor_build_path_settings(actor_index, &settings);
 		path_search_initialize((s_path_search_state *)scratch, NULL, &settings, &source, 0);
@@ -157,51 +157,51 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		{
 			vector3f offset;
 			vector3d_from_points3d(&request->point, &entries[index].position, &offset);
-			entries[index].unknown30 = length_sq3f(&offset);
+			entries[index].target_distance_squared = length_sq3f(&offset);
 		}
 		vector3d_from_points3d(&actor->position, &entries[index].position, &delta);
 		if (length_sq3f(&delta) < request->maximum_distance * request->maximum_distance)
 		{
-			if (!request->unknown056 && !(entries[index].unknown58 && request->unknown05a) && !(entries[index].unknown59 && request->unknown058))
+			if (!request->uses_flight_paths && !(entries[index].is_perch && request->checks_perch_flight) && !(entries[index].skips_landing && request->can_fly_without_landing))
 			{
-				path_estimate_distance(scratch, entries[index].definition->unknown14, (s_actor_point_target const *)entries[index].definition,
-					&entries[index].unknown18, (long)&entries[index].unknown2c, request->unknown051 ? (long)&entries[index].unknown1c : 0);
+				path_estimate_distance(scratch, entries[index].definition->sector_index, (s_actor_point_target const *)entries[index].definition,
+					&entries[index].approach_length, (long)&entries[index].path_clearance, request->checks_hazard_clearance ? (long)&entries[index].initial_travel_direction : 0);
 			}
 			else
 			{
 				real closest_squared = point_to_segment_distance_squared(&request->point, &actor->position, &delta);
-				entries[index].unknown2c = (real)sqrt(closest_squared);
-				entries[index].unknown18 = normalize3d(&delta);
-				if (request->unknown051)
-					entries[index].unknown1c = delta;
+				entries[index].path_clearance = (real)sqrt(closest_squared);
+				entries[index].approach_length = normalize3d(&delta);
+				if (request->checks_hazard_clearance)
+					entries[index].initial_travel_direction = delta;
 			}
 		}
-		if (request->maximum_distance > entries[index].unknown18)
+		if (request->maximum_distance > entries[index].approach_length)
 		{
 			close_enough = true;
 		}
 		else
 		{
-			entries[index].unknown4c = false;
-			if (FLT_MAX > entries[index].unknown18)
+			entries[index].is_valid = false;
+			if (FLT_MAX > entries[index].approach_length)
 				reachable = true;
 		}
 		index++;
 	}
 
-	if (!close_enough && !reachable && !request->unknown056 && !actor->unknown264 &&
-		(actor->unknown27c.unknown10 == NONE || (*path_found && count > 0 && ((s_path_search_state *)scratch)->unknownae < 8)))
-		actor->unknown5e8++;
+	if (!close_enough && !reachable && !request->uses_flight_paths && !actor->is_airborne &&
+		(actor->location.sector_index == NONE || (*path_found && count > 0 && ((s_path_search_state *)scratch)->node_count < 8)))
+		actor->isolated_search_count++;
 	else
-		actor->unknown5e8 = 0;
+		actor->isolated_search_count = 0;
 
-	if (request->unknown015 && !close_enough)
+	if (request->allows_random_fallback && !close_enough)
 	{
-		best_index = random_index(&g_random_seeds->unknown0, count);
+		best_index = random_index(&g_random_seeds->deterministic_seed, count);
 		*path_found = false;
 		s_actor_view *actor_again = actor_get(actor_index);
-		actor_again->unknown3fe = 3;
-		s_reference_entry *history = actor_again->unknown400;
+		actor_again->position_history_index = 3;
+		s_reference_entry *history = actor_again->firing_position_history;
 		for (short i = 0; i < 4; i++, history++)
 			history->reference = g_firing_position_none;
 		if (!firing_position_evaluate_fallback(actor_index, (s_prop_search *)request, (s_firing_position_candidate_view *)&entries[best_index]))
@@ -223,7 +223,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		g_firing_position_candidate_table = entries;
 		sorter.sort_4byte(order, count, (t_sort_4byte_compare_function)firing_position_is_ranked_lower, NULL);
 		bool can_stop = true;
-		context->unknown680 = 0.0f;
+		context->remaining_score_bonus = 0.0f;
 		firing_position_post_evaluator *evaluator = g_firing_position_post_evaluator_table;
 		while (can_stop && evaluator->proc)
 		{
@@ -239,9 +239,9 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		{
 			short entry_index = (short)order[rank];
 			s_firing_position_candidate *entry = &entries[entry_index];
-			if (!entry->unknown4c)
+			if (!entry->is_valid)
 				break;
-			if (context->can_stop && best_score >= entry->score + context->unknown680)
+			if (context->can_stop && best_score >= entry->score + context->remaining_score_bonus)
 				break;
 			if (request->has_point)
 				firing_position_classify_visibility(actor_index, context, entry);
@@ -268,15 +268,15 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		else
 			*reported_owner = NONE;
 	}
-	if (actor->unknown3f2 && !actor->unknown220 && !entries[best_index].unknown5b)
-		actor->unknown3f2 = false;
-	if (!request->unknown056)
+	if (actor->uses_search_areas && !actor->is_searching && !entries[best_index].is_in_search_area)
+		actor->uses_search_areas = false;
+	if (!request->uses_flight_paths)
 		return result;
 
 	s_path_source source;
 	actor_initialize_path_source(actor_index, &source);
 	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, 0);
-	memcpy(((s_path_search_state *)scratch)->unknown140d4, request->history, sizeof(request->history));
+	memcpy(((s_path_search_state *)scratch)->flight_points, request->history, sizeof(request->history));
 	*path_found = true;
 	return result;
 }

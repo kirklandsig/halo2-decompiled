@@ -61,19 +61,19 @@ struct s_character_definition
 	byte unknown00[8];
 	long parent_index;                       /* the character it inherits from, or NONE */
 	byte unknown0c[0x34 - 0xc];
-	s_character_block block34;               /* starts with flags */
-	s_character_block block3c;               /* read by the damage code */
+	s_character_block general_settings;               /* starts with flags */
+	s_character_block vitality_settings;               /* read by the damage code */
 	s_character_block difficulty_values;     /* values per difficulty */
 	s_character_block situation_entries;     /* 0x34 bytes each: default, has a target, ... */
 	s_character_block looking_settings;
-	s_character_block block5c;               /* read by the path transitions */
+	s_character_block movement_settings;               /* read by the path transitions */
 	/* 0: 0x28 bytes (picked by variant index 10), 1: 0x8 (7), 2: 0x10 (0),
 	   3: 0x40 (6), 4: 0x14 (1), 5: 0x40 (2), 6: 0x4c (5), 7: 0x14 (3),
 	   8: 0x24 (4), 9: 0xc (8) */
 	s_character_block variant_blocks[k_character_variant_block_count];
-	s_character_block blockb4;               /* two durations in seconds */
+	s_character_block player_stare_delays;               /* two durations in seconds */
 	s_character_block vehicle_settings;
-	s_character_block blockc4;
+	s_character_block taunt_settings;
 	s_character_block weapons;               /* s_character_weapon_settings */
 	s_character_block weapon_extras;         /* s_character_weapon_extra */
 	s_character_block grenades;              /* s_character_grenade_settings */

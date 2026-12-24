@@ -3,8 +3,8 @@
 // pairs: every pair with an agent is asked for its contacts into a scratch
 // array, and when it finds any they are passed on to the agent's handler;
 // bracketed by two marks in the timing stream.
-#include "reference_counted_2d88a0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_referenced_objects.h"
+#include "havok_timer_marks.h"
 
 __forceinline void havok_narrow_phase_add_timer(char const *label)
 {
@@ -62,7 +62,7 @@ struct s_havok_narrow_phase_output
 	s_havok_contact_scratch_array *results;
 };
 
-struct object_317c00;
+struct s_havok_narrow_phase_collidable;
 
 class c_havok_pair_contact_listener
 {
@@ -71,7 +71,7 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	// the contacts found for a pair
-	virtual void handle(object_317c00 *a, object_317c00 *b, void const *input, s_havok_narrow_phase_output *contacts) {}
+	virtual void handle(s_havok_narrow_phase_collidable *a, s_havok_narrow_phase_collidable *b, void const *input, s_havok_narrow_phase_output *contacts) {}
 };
 
 class c_havok_narrow_phase_agent
@@ -82,7 +82,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	// the pair's contacts
-	virtual void find_contacts(object_317c00 *a, object_317c00 *b, void const *input, s_havok_narrow_phase_output *contacts) {}
+	virtual void find_contacts(s_havok_narrow_phase_collidable *a, s_havok_narrow_phase_collidable *b, void const *input, s_havok_narrow_phase_output *contacts) {}
 
 	long field_4;
 	c_havok_pair_contact_listener *handler;
@@ -102,7 +102,7 @@ struct s_havok_narrow_phase_pair
 struct s_havok_narrow_phase_settings
 {
 	char unknown0[0x23e];
-	bool flag_23e;
+	bool uses_contact_time_search;
 };
 
 class c_havok_island_narrow_phase
@@ -136,8 +136,8 @@ void c_havok_island_narrow_phase::havok_narrow_phase_collide_pairs(void const *i
 			if (pair->agent != 0)
 			{
 				contacts.results->size = 0;
-				object_317c00 *a = (object_317c00 *)(pair->a - 0x10);
-				object_317c00 *b = (object_317c00 *)(pair->b - 0x10);
+				s_havok_narrow_phase_collidable *a = (s_havok_narrow_phase_collidable *)(pair->a - 0x10);
+				s_havok_narrow_phase_collidable *b = (s_havok_narrow_phase_collidable *)(pair->b - 0x10);
 				pair->agent->find_contacts(a, b, input, &contacts);
 				if (contacts.results->size != 0)
 				{
@@ -160,7 +160,7 @@ void c_havok_island_narrow_phase::havok_island_detect_collisions(void const *ste
 {
 	havok_narrow_phase_track(this);
 	havok_broad_phase_sweep_island(step, input);
-	if (world->flag_23e)
+	if (world->uses_contact_time_search)
 	{
 		havok_narrow_phase_search_pairs(input);
 	}

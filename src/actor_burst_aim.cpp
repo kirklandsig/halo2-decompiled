@@ -19,7 +19,7 @@ struct s_burst_actor
 	byte unknown000[0x22c];
 	point3f origin;
 	byte unknown238[0x5d0 - 0x238];
-	bool unknown5d0;
+	bool is_moving;
 	byte unknown5d1[0x700 - 0x5d1];
 	short timer;
 	byte unknown702[0x70c - 0x702];
@@ -27,9 +27,9 @@ struct s_burst_actor
 	bool second_barrel;
 	bool special_second_barrel;
 	byte unknown70f[0x714 - 0x70f];
-	bool unknown714;
+	bool has_moved_during_burst;
 	byte unknown715[3];
-	long unknown718;
+	long burst_start_time;
 	real burst_distance;
 	byte unknown720[2];
 	short target_type;
@@ -92,10 +92,10 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 	actor->second_barrel = actor->special_second_barrel;
 	actor->special_second_barrel = false;
 
-	real seconds = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, pattern->duration.lo, pattern->duration.hi);
-	actor->timer = (short)real_to_long(seconds * (real)g_game_time_globals->field_2_3);
-	actor->unknown718 = g_game_time_globals->game_time;
-	actor->unknown714 = actor->unknown5d0;
+	real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, pattern->duration.lo, pattern->duration.hi);
+	actor->timer = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
+	actor->burst_start_time = g_game_time_globals->game_time;
+	actor->has_moved_during_burst = actor->is_moving;
 
 	actor->projectile_error = pattern->projectile_error;
 	actor->damage_scale = 0.0f;
@@ -112,7 +112,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_reference);
 
-		scatter = node->unknown24 < 1 || !node->unknown27;
+		scatter = node->state < 1 || !node->visibility;
 	}
 
 	s_path_node_position const *aim = &actor->aim_position;
@@ -140,7 +140,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		real distance = (real)sqrt(direction.j * direction.j + direction.k * direction.k + direction.i * direction.i);
 		actor->burst_distance = distance;
 
-		if ((random_next(&g_random_seeds->unknown0) & 0x8000) > 0)
+		if ((random_next(&g_random_seeds->deterministic_seed) & 0x8000) > 0)
 			vector3f_negate_ab(&side, &side);
 		real origin_angle_bound = pattern->origin_angle;
 		real length_low = pattern->return_length.lo;
@@ -148,9 +148,9 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		real return_angle_bound = pattern->return_angle;
 		real radius = pattern->origin_radius;
 		real angular_velocity = pattern->angular_velocity;
-		real origin_angle = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -origin_angle_bound, origin_angle_bound);
-		real return_angle = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -return_angle_bound, return_angle_bound) + origin_angle;
-		real length = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, length_low, length_high);
+		real origin_angle = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -origin_angle_bound, origin_angle_bound);
+		real return_angle = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -return_angle_bound, return_angle_bound) + origin_angle;
+		real length = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, length_low, length_high);
 
 		if (radius > 0.0f && distance > 0.0f && (real)atan2(radius, distance) > pattern->maximum_error_angle)
 			radius = (real)tan(pattern->maximum_error_angle) * distance;

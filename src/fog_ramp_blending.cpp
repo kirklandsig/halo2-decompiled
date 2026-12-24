@@ -15,25 +15,25 @@ struct s_fog_cluster_distance
 struct s_fog_entry_ramp_link
 {
 	byte field_0[0xc];
-	short field_c;
-	short field_e;
+	short fog_entry_index;
+	short interpolator_index;
 };
 
 struct s_fog_entry
 {
 	byte field_0[0xd8];
-	long field_d8;
-	s_fog_entry_ramp_link *field_dc;
+	long ramp_link_count;
+	s_fog_entry_ramp_link *ramp_links;
 	byte field_e0[0x14];
 };
 
 struct s_scenario_fog_entries_view
 {
 	byte field_0[0x340];
-	long field_340;
-	s_fog_entry *field_344;
+	long fog_entry_count;
+	s_fog_entry *fog_entries;
 	byte field_348[0x3c0 - 0x348];
-	long field_3c0;
+	long interpolator_count;
 };
 
 
@@ -41,8 +41,8 @@ struct s_scenario_fog_entries_view
 static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, long index)
 {
 	s_fog_entry *entry = NULL;
-	if (index >= 0 && index < table->field_340)
-		entry = &table->field_344[index];
+	if (index >= 0 && index < table->fog_entry_count)
+		entry = &table->fog_entries[index];
 	return entry;
 }
 
@@ -66,20 +66,20 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 			s_fog_entry *local_5 = NULL;
 			if (*(signed char *)(local_3 + 0x6f) != NONE)
 				local_5 = entry_at_index((s_scenario_fog_entries_view *)g_scenario, *(signed char *)(local_3 + 0x6f));
-			if (local_5 && local_5->field_d8 > 0)
+			if (local_5 && local_5->ramp_link_count > 0)
 			{
 				long local_9;
 				real local_6 = 0.0f;
 				real local_7 = 1.0f;
 				real local_8[2];
 				memset(local_8, 0, sizeof(local_8));
-				for (local_9 = 0; local_9 < local_5->field_d8; local_9++)
+				for (local_9 = 0; local_9 < local_5->ramp_link_count; local_9++)
 				{
-					s_fog_entry_ramp_link *local_10 = &local_5->field_dc[local_9];
-					if (PIN(local_10->field_c, 0, ((s_scenario_fog_entries_view *)g_scenario)->field_340 - 1) == local_10->field_c &&
-						PIN(local_10->field_e, 0, ((s_scenario_fog_entries_view *)g_scenario)->field_3c0 - 1) == local_10->field_e)
+					s_fog_entry_ramp_link *local_10 = &local_5->ramp_links[local_9];
+					if (PIN(local_10->fog_entry_index, 0, ((s_scenario_fog_entries_view *)g_scenario)->fog_entry_count - 1) == local_10->fog_entry_index &&
+						PIN(local_10->interpolator_index, 0, ((s_scenario_fog_entries_view *)g_scenario)->interpolator_count - 1) == local_10->interpolator_index)
 					{
-						real local_12 = scenario_ramp_evaluate_current(local_10->field_e);
+						real local_12 = scenario_ramp_evaluate_current(local_10->interpolator_index);
 						local_12 = PIN(local_12, 0.0f, 1.0f);
 						local_6 += local_12;
 						local_8[local_9] = local_12;
@@ -91,12 +91,12 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 					s_fog_entry local_13;
 					memset(&local_13, 0, sizeof(local_13));
 					real local_14 = 1.0f / local_6;
-					for (local_9 = 0; local_9 < local_5->field_d8; local_9++)
+					for (local_9 = 0; local_9 < local_5->ramp_link_count; local_9++)
 					{
 						real weight = local_8[local_9];
 						if (weight > 0.0f)
 						{
-							long local_16 = local_5->field_dc[local_9].field_c;
+							long local_16 = local_5->ramp_links[local_9].fog_entry_index;
 							s_fog_entry *local_18 = entry_at_index((s_scenario_fog_entries_view *)g_scenario, local_16);
 							for (long local_19 = 0; local_19 < 18; local_19++)
 							{

@@ -26,24 +26,24 @@ struct s_simulation_world
 	byte unknown00[8];
 	long state;
 	byte unknown0c[0x22];
-	byte flag2e;
+	byte save_sync_pending;
 };
 
 struct s_sound_system_clock_view
 {
 	byte unknown00[0x78];
-	byte flag78;
+	byte initialized;
 	byte unknown79[2];
 	byte flag7b;
 	byte unknown7c;
 	byte flag7d;
 	byte unknown7e[2];
-	long unknown80;
-	long unknown84;
+	long last_tick_time;
+	long clock_milliseconds;
 	byte unknown88[0x1f8 - 0x88];
-	long unknown1f8;
+	long ambience_index;
 	byte unknown1fc[4];
-	long unknown200;
+	long previous_ambience_index;
 };
 
 struct s_element_bc
@@ -64,7 +64,7 @@ struct s_element_18_flags
 	word flag2 : 1;
 	word flag3 : 1;
 	word flag4 : 1;
-	word flag5 : 1;
+	word is_active_for_tag : 1;
 	word flag6 : 1;
 	word flag7 : 1;
 	word flag8 : 8;
@@ -223,8 +223,8 @@ void __stdcall object_render_states_after_load(dword flags)
 // @retail 0x43970
 void __stdcall decal_vertex_cache_after_load(dword flags)
 {
-	g_decal_vertex_cache->proc20 = decal_vertex_cache_on_block_delete;
-	g_decal_vertex_cache->proc24 = decal_vertex_cache_block_is_busy;
+	g_decal_vertex_cache->on_block_evict = decal_vertex_cache_on_block_delete;
+	g_decal_vertex_cache->busy_proc = decal_vertex_cache_block_is_busy;
 }
 
 // Notes that a load of the game state has begun, so that nothing is sent to other machines meanwhile.
@@ -237,7 +237,7 @@ void __stdcall simulation_before_load(dword flags)
 struct s_game_options_mode_view
 {
 	byte field_0[0xc];
-	signed long field_c : 8;
+	signed long mode : 8;
 };
 
 // Joins the simulation to the loaded state, starting it anew as a local game when a saved copy was loaded.
@@ -265,7 +265,7 @@ void __stdcall simulation_after_load(dword flags)
 					game_engine_on_authority_change(proc);
 			}
 			s_game_options_mode_view *local_0 = (s_game_options_mode_view *)g_current_game_options;
-			long local_1 = local_0->field_c;
+			long local_1 = local_0->mode;
 			if (local_1 >= 4 && local_1 <= 5)
 			{
 				game_engine_clear_simulation_entities();
@@ -290,7 +290,7 @@ void __stdcall simulation_before_save(dword flags)
 	{
 		long state = g_simulation_shared_game->state;
 		if (state != 3 && state != 5)
-			g_simulation_shared_game->flag2e = 1;
+			g_simulation_shared_game->save_sync_pending = 1;
 	}
 }
 
@@ -312,7 +312,7 @@ void __stdcall game_state_memory_make_writable(dword flags)
 void __stdcall game_state_time_after_load(dword flags)
 {
 	game_state_globals.game_time = g_game_time_globals->game_time;
-	g_game_time_globals->unknown01 = 0;
+	g_game_time_globals->is_paused = 0;
 }
 
 // Builds the game state's allocator again in place, as the loaded one is not valid in this run.
@@ -336,7 +336,7 @@ void __stdcall sounds_after_load(dword flags)
 	if (!b)
 		sound_system_pause_or_resume(2);
 
-	if (g_sound_system_globals->flag78)
+	if (g_sound_system_globals->initialized)
 	{
 		long datum;
 
@@ -382,12 +382,12 @@ void __stdcall sounds_after_load(dword flags)
 
 	dword ticks = GetTickCount();
 	s_sound_system_clock_view *globals = g_sound_system_globals;
-	globals->unknown80 = ticks;
-	globals->unknown1f8 = NONE;
-	globals->unknown200 = NONE;
-	globals->unknown84 = 0;
-	g_object_looping_sound_globals->value20 = 0;
-	g_object_looping_sound_globals->value24 = 0;
+	globals->last_tick_time = ticks;
+	globals->ambience_index = NONE;
+	globals->previous_ambience_index = NONE;
+	globals->clock_milliseconds = 0;
+	g_object_looping_sound_globals->latest_sound_end_time = 0;
+	g_object_looping_sound_globals->ducking_end_time = 0;
 	if (!b)
 		looping_sounds_delete_all();
 }
@@ -430,9 +430,9 @@ void __stdcall movie_stop_before_load(dword flags)
 			g_movie_player_state.movie = 0;
 		}
 		bink_release_memory();
-		if (g_movie_player_state.flag1)
+		if (g_movie_player_state.has_vblank_override)
 		{
-			g_movie_player_state.flag1 = 0;
+			g_movie_player_state.has_vblank_override = 0;
 			g_main_time_vblank_sync_overridden = 0;
 		}
 	}
@@ -557,7 +557,7 @@ void __stdcall object_looping_sounds_before_load(dword flags)
 			{
 				s_element_18 *other_element = ELEMENT(array, s_element_18, other);
 				if (other_element->value == value)
-					other_element->flags.flag5 = 0;
+					other_element->flags.is_active_for_tag = 0;
 			}
 		}
 
@@ -625,9 +625,9 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 	memset(globals->slots, 0xff, 0x100);
 	sound_effect_tracks_restore();
-	if ((flags & 0x20) && !g_object_looping_sound_globals->flag241)
+	if ((flags & 0x20) && !g_object_looping_sound_globals->skip_environment_refresh)
 		sound_listener_update_environments(3.4028235e38f);
-	g_object_looping_sound_globals->flag241 = 0;
+	g_object_looping_sound_globals->skip_environment_refresh = 0;
 }
 
 // Takes the physics bodies of the objects, and if asked the level, out of the world before a save or load.
@@ -673,8 +673,8 @@ void __stdcall havok_after_save_or_load(dword flags)
 // @retail 0x1c7f80
 void __stdcall firing_position_owners_after_load(dword flags)
 {
-	g_firing_position_owners->proc2c = firing_position_hash_owner_key;
-	g_firing_position_owners->proc30 = firing_position_is_same_key;
+	g_firing_position_owners->hash_proc = firing_position_hash_owner_key;
+	g_firing_position_owners->compare_proc = firing_position_is_same_key;
 }
 
 // Copies the changed request flags of each local player to the player's profile before a save.
@@ -710,8 +710,8 @@ void decal_vertex_cache_initialize()
     *(long *)state = 1;
     g_decal_vertex_buffer = (D3DResource *)state;
     long size = 0x14000;
-    game_state_globals.unknown8 += size;
-    byte *buffer = (byte *)game_state_globals.base_address + 0x3fe000 - game_state_globals.unknown8;
+    game_state_globals.video_bytes_allocated += size;
+    byte *buffer = (byte *)game_state_globals.base_address + 0x3fe000 - game_state_globals.video_bytes_allocated;
     crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
     *(byte **)(state + 4) = buffer;
     *(long *)(state + 8) = 0;

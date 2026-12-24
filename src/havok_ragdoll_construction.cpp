@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-#include "joint_descriptions_312920.h"
+#include "havok_joint_descriptions.h"
 #include <stddef.h>
 
 typedef char ragdoll_runtime_size[sizeof(c_havok_ragdoll) == 0xe0 ? 1 : -1];

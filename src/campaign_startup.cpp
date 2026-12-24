@@ -4,18 +4,18 @@
 
 struct s_campaign_start_options_view
 {
-	long field_0;
+	long start_kind;
 	byte field_4[0x18 - 4];
-	long field_18;
+	long map_id;
 	byte field_1c[0x12c - 0x1c];
-	bool field_12c;
+	bool is_cooperative;
 };
 
 struct s_campaign_player_slot_view
 {
-	dword field_0;
+	dword flags;
 	byte field_4[0x1f8 - 4];
-	long field_1f8;
+	long profile_index;
 	byte field_1fc[0xc70 - 0x1fc];
 };
 
@@ -32,17 +32,17 @@ void __stdcall campaign_on_map_started(s_campaign_start_options_view const *arg_
 {
 	s_campaign_start_options_view const *const *local_3 = &arg_0;
 	arg_0 = *local_3;
-	if (arg_0->field_0 == 1 && arg_0->field_18 != NONE)
-		player_slots_set_campaign_level(arg_0->field_18);
-	if (!arg_0->field_12c && g_campaign_resume_requested)
+	if (arg_0->start_kind == 1 && arg_0->map_id != NONE)
+		player_slots_set_campaign_level(arg_0->map_id);
+	if (!arg_0->is_cooperative && g_campaign_resume_requested)
 	{
 		long local_0 = NONE;
 		long local_1 = player_slot_get_single_profile();
 		if (local_1 != NONE)
 		{
 			s_campaign_player_slot_view *local_2 = (s_campaign_player_slot_view *)g_player_slots + local_1;
-			if (local_2->field_0 & 0x10)
-				local_0 = local_2->field_1f8;
+			if (local_2->flags & 0x10)
+				local_0 = local_2->profile_index;
 		}
 		game_state_load_from_profile(local_0);
 	}

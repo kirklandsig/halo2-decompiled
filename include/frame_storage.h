@@ -59,35 +59,35 @@ struct s_frame_storage
             };
 
             /* The 0x120 bytes copied from the view's frame records. */
-            long field_14c;
+            long fog_mode;
             byte unknown150[0xc];
-            byte field_15c;
-            byte field_15d;
+            byte is_sky_visible;
+            byte covers_sky;
             byte unknown15e[0xa];
-            vector3f field_168;
-            real field_174;
-            real field_178, field_17c;
-            vector3f field_180;
-            real field_18c;
-            real field_190, field_194;
-            vector3f field_198;
-            real field_1a4;
+            vector3f first_layer_color;
+            real first_layer_amount;
+            real first_layer_start, first_layer_end;
+            vector3f second_layer_color;
+            real second_layer_amount;
+            real second_layer_start, second_layer_end;
+            vector3f third_layer_color;
+            real third_layer_amount;
             color3f color;
             real alpha;
             long tag_index;
-            color3f field_1bc;
+            color3f sheet_color;
             byte unknown1c8[0xc];
-            real field_1d4, field_1d8;
+            real minimum_sheet_amount, maximum_sheet_amount;
             real_bounds bounds;
             byte unknown1e4[8];
-            vector3f field_1ec;
-            real field_1f8;
+            vector3f plane_color;
+            real plane_amount;
             byte unknown1fc[0x5c];
-            real field_258;
+            real plane_viewer_depth;
             byte unknown25c[4];
-            byte field_260;
+            byte draws_layers_with_plane;
             byte unknown261[3];
-            real field_264, field_268;
+            real layers_fraction, first_layer_priority;
 
             byte unknown26c[4];
             long blend_mode;
@@ -119,7 +119,7 @@ typedef char assert_frame_size[(
     offsetof(s_frame_storage, projection) == 0x8c &&
     offsetof(s_frame_storage, transform) == 0xc0 &&
     offsetof(s_frame_storage, rotation) == 0xc4 &&
-    offsetof(s_frame_storage, field_14c) == 0x14c &&
+    offsetof(s_frame_storage, fog_mode) == 0x14c &&
     offsetof(s_frame_storage, tag_index) == 0x1b8 &&
     offsetof(s_frame_storage, bounds) == 0x1dc &&
     offsetof(s_frame_storage, tint) == 0x278 &&

@@ -35,7 +35,7 @@ static inline word byte_swap_word(word value)
    doesn't give */
 #define byte_swap_long(value) ((((value) & 0xff0000) | ((value) >> 16)) >> 8 | ((((value) << 16) | ((value) & 0xff00)) << 8))
 
-bool transport_address_to_socket_address(s_network_address_and_port const *address, long *arg_181b43, s_socket_address *socket_address);
+bool transport_address_to_socket_address(s_network_address_and_port const *address, long *sockaddr_length, s_socket_address *socket_address);
 
 /* Standard convention (the `standard` marker): retail takes the option on the
    stack (`ret 4`).
@@ -115,11 +115,11 @@ bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_
 	if (g_transport_globals.initialized && g_transport_globals.started)
 	{
 		s_socket_address socket_address;
-		long arg_181b43;
-		if (transport_address_to_socket_address(address, &arg_181b43, &socket_address) &&
+		long sockaddr_length;
+		if (transport_address_to_socket_address(address, &sockaddr_length, &socket_address) &&
 			transport_endpoint_open_for_type(endpoint, address))
 		{
-			if (bind(endpoint->socket, (sockaddr const *)&socket_address, arg_181b43) == 0)
+			if (bind(endpoint->socket, (sockaddr const *)&socket_address, sockaddr_length) == 0)
 				result = true;
 			else
 				WSAGetLastError();
@@ -146,9 +146,9 @@ void transport_endpoint_close(s_transport_endpoint *endpoint)
 }
 
 // @retail 0xb5470
-bool transport_address_to_socket_address(s_network_address_and_port const *address, long *arg_181b43, s_socket_address *socket_address)
+bool transport_address_to_socket_address(s_network_address_and_port const *address, long *sockaddr_length, s_socket_address *socket_address)
 {
-	*arg_181b43 = 0;
+	*sockaddr_length = 0;
 	bool result = false;
 	switch (address->address_length)
 	{
@@ -156,7 +156,7 @@ bool transport_address_to_socket_address(s_network_address_and_port const *addre
 		socket_address->family = AF_INET;
 		socket_address->ipv4_address = byte_swap_long(address->ipv4_address);
 		socket_address->port = byte_swap_word(address->port);
-		*arg_181b43 = 0x10;
+		*sockaddr_length = 0x10;
 		result = true;
 		break;
 	case k_ipv6_address_length:
@@ -164,7 +164,7 @@ bool transport_address_to_socket_address(s_network_address_and_port const *addre
 		for (long i = 0; i < 8; i++)
 			socket_address->ipv6_address[i] = byte_swap_word(address->ipv6_address[i]);
 		socket_address->port = byte_swap_word(address->port);
-		*arg_181b43 = 0x1c;
+		*sockaddr_length = 0x1c;
 		result = true;
 		break;
 	}
@@ -219,10 +219,10 @@ short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer
 }
 
 // @retail 0xb5560
-bool socket_address_to_transport_address(s_socket_address const *socket_address, long arg_181b43, s_network_address_and_port *address)
+bool socket_address_to_transport_address(s_socket_address const *socket_address, long sockaddr_length, s_network_address_and_port *address)
 {
 	bool result = false;
-	switch (arg_181b43)
+	switch (sockaddr_length)
 	{
 	case 0x10:
 		address->ipv4_address = byte_swap_long(socket_address->ipv4_address);
@@ -253,16 +253,16 @@ short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buff
 		char bytes[0x1c];
 		s_socket_address address;
 	} socket_address = {0};
-	long arg_181b43 = sizeof(socket_address);
+	long sockaddr_length = sizeof(socket_address);
 	short result = -3;
 	if (g_transport_globals.initialized && g_transport_globals.started)
 	{
-		short read = (short)recvfrom(endpoint->socket, (char *)buffer, length, 0, (sockaddr *)&socket_address, (int *)&arg_181b43);
+		short read = (short)recvfrom(endpoint->socket, (char *)buffer, length, 0, (sockaddr *)&socket_address, (int *)&sockaddr_length);
 		if (read == -1)
 			result = WSAGetLastError() == WSAEWOULDBLOCK ? -2 : -3;
 		else
 		{
-			socket_address_to_transport_address(&socket_address.address, arg_181b43, address);
+			socket_address_to_transport_address(&socket_address.address, sockaddr_length, address);
 			result = read;
 		}
 	}
@@ -277,10 +277,10 @@ short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buf
 	if (g_transport_globals.initialized && g_transport_globals.started)
 	{
 		s_socket_address socket_address;
-		long arg_181b43;
-		if (transport_address_to_socket_address(address, &arg_181b43, &socket_address))
+		long sockaddr_length;
+		if (transport_address_to_socket_address(address, &sockaddr_length, &socket_address))
 		{
-			short sent = (short)sendto(endpoint->socket, (char const *)buffer, length, 0, (sockaddr const *)&socket_address, arg_181b43);
+			short sent = (short)sendto(endpoint->socket, (char const *)buffer, length, 0, (sockaddr const *)&socket_address, sockaddr_length);
 			if (sent == -1)
 			{
 				long error = WSAGetLastError();
@@ -312,8 +312,8 @@ bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_netwo
 	if (g_transport_globals.initialized && g_transport_globals.started)
 	{
 		s_socket_address socket_address;
-		long arg_181b43;
-		if (transport_address_to_socket_address(address, &arg_181b43, &socket_address) &&
+		long sockaddr_length;
+		if (transport_address_to_socket_address(address, &sockaddr_length, &socket_address) &&
 			transport_endpoint_open_for_type(endpoint, address))
 		{
 			if (endpoint->flags & 0x40)
@@ -322,7 +322,7 @@ bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_netwo
 				WSAGetLastError();
 			else
 			{
-				if (connect(endpoint->socket, (sockaddr const *)&socket_address, arg_181b43) == 0)
+				if (connect(endpoint->socket, (sockaddr const *)&socket_address, sockaddr_length) == 0)
 					endpoint->flags |= 0x21;
 				else if (WSAGetLastError() != WSAEWOULDBLOCK)
 					goto done;

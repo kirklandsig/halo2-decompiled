@@ -12,7 +12,7 @@ struct s_nav_point
 {
 	short type;
 	short team : 4;
-	short field_2_4 : 4;
+	short occlusion : 4;
 	short unknown : 8;
 	real value;
 	long object_index;
@@ -163,21 +163,21 @@ struct s_nav_point_object_view
 {
 	byte field_00[0x10a];
 	word field_10a_0 : 2;
-	word field_10a_2 : 1;
+	word body_depleted : 1;
 	word field_10a_3 : 13;
 };
 
 struct s_nav_point_cutscene_flag
 {
 	byte field_00[0x24];
-	point3f field_24;
+	point3f position;
 	byte field_30[8];
 };
 
 struct s_nav_point_scenario_view
 {
 	byte field_00[0x1e4];
-	s_nav_point_cutscene_flag *field_1e4;
+	s_nav_point_cutscene_flag *cutscene_flags;
 };
 
 // Drops invalid object targets and tests sight lines from the local unit to the remaining points.
@@ -207,14 +207,14 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				switch (point->team)
 				{
 				case 0:
-					destination = ((s_nav_point_scenario_view *)g_scenario)->field_1e4[point->object_index].field_24;
+					destination = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[point->object_index].position;
 					break;
 				case 1:
 				{
 					long object_index = point->object_index;
 					s_nav_point_object_view *object = (s_nav_point_object_view *)object_try_get(object_index, NONE);
 					ignore_index = object_index;
-					if (!object || TEST_FIELD_BIT(object->field_10a_2))
+					if (!object || TEST_FIELD_BIT(object->body_depleted))
 					{
 						point->object_index = NONE;
 						point->team = NONE;
@@ -227,7 +227,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				}
 				}
 				destination.z += point->value;
-				point->field_2_4 = hud_nav_point_get_occlusion(&origin, &destination, ignore_index, local_player_index);
+				point->occlusion = hud_nav_point_get_occlusion(&origin, &destination, ignore_index, local_player_index);
 			}
 		}
 		else
@@ -265,7 +265,7 @@ void hud_nav_points_draw(long arg_0)
 					switch (local_4->team)
 					{
 					case 0:
-						local_5 = ((s_nav_point_scenario_view *)g_scenario)->field_1e4[local_4->object_index].field_24;
+						local_5 = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[local_4->object_index].position;
 						break;
 					case 1:
 						if (!object_try_get(local_4->object_index, NONE))
@@ -279,16 +279,16 @@ void hud_nav_points_draw(long arg_0)
 					s_marker_list local_7;
 					local_7.b0 = true;
 					local_7.b1 = true;
-					local_7.l4 = 1;
+					local_7.label_index = 1;
 					local_7.position = local_5;
-					local_7.r14 = 0.0f;
-					local_7.r18 = 0.0f;
-					local_7.r1c = 0.0f;
-					local_7.l20 = NONE;
-					local_7.color24 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					local_7.color30 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					local_7.r3c = 1.0f;
-					local_7.r40 = 1.0f;
+					local_7.base_height = 0.0f;
+					local_7.maximum_lift = 0.0f;
+					local_7.screen_height_offset = 0.0f;
+					local_7.ignored_object_index = NONE;
+					local_7.primary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					local_7.secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					local_7.alpha = 1.0f;
+					local_7.fill_fraction = 1.0f;
 					local_7.count = 1;
 					local_7.items[0].kind = 0;
 					local_7.items[0].a = *player_get_marker_color(g_render_view_storage.view_context.local_user);

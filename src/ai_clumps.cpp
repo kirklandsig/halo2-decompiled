@@ -103,8 +103,8 @@ PRIVATE __forceinline byte *clump_datum_walk_step(s_clump_datum_walk *iterator, 
 // @retail 0x268510
 void clump_update_all()
 {
-	short interval = (short)real_to_long((real)g_game_time_globals->field_2_3);
-	short slice_interval = (short)real_to_long((real)g_game_time_globals->field_2_3 * 0.1f);
+	short interval = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
+	short slice_interval = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 0.1f);
 	s_clump_datum_walk clumps;
 	byte *clump;
 
@@ -179,7 +179,7 @@ void clump_cull_marked_actors()
 	while ((clump = clump_datum_walk_next(&clumps, g_ai_shared_state->active)) != NULL)
 	{
 		if (clump[0x3c] && (*(long *)(clump + 0x38) == NONE ||
-			*(long *)(clump + 0x38) + real_to_long((real)g_game_time_globals->field_2_3 * 10.0f) < g_game_time_globals->game_time))
+			*(long *)(clump + 0x38) + real_to_long((real)g_game_time_globals->ticks_per_second * 10.0f) < g_game_time_globals->game_time))
 		{
 			clump[0x3c] = 0;
 			s_iterator actors;
@@ -219,7 +219,7 @@ void clump_cull_marked_actors()
 					if (*(long *)(actor + 0x26c) != NONE && *(long *)(actor + 0x26c) != *(long *)(actor + 0x18))
 						extra = *(long *)(actor + 0x26c);
 					s_actor_view *current = actor_get(actors.index);
-					long unit = current->unknown018;
+					long unit = current->unit_index;
 					long proxy = *(long *)((byte *)current + 0x1c);
 					actor_remove_and_adjust_drops(actors.index);
 					if (unit != NONE)
@@ -373,7 +373,7 @@ void clump_evaluate_alertness(long clump_index)
 short __stdcall clump_idle_update(long clump_index, real *b, real *a)
 {
 	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
-	clump->unknown3e = 0;
+	clump->casualty_count = 0;
 	return NONE;
 }
 
@@ -384,7 +384,7 @@ short __stdcall clump_postcombat_update(long clump_index, real *b, real *a)
 	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	if ((real)(g_game_time_globals->game_time - clump->state_time) * g_game_time_globals->rate > 30.0f)
 	{
-		clump->unknown30 = 0;
+		clump->has_seen_enemy = 0;
 		return 0;
 	}
 	return NONE;
@@ -414,7 +414,7 @@ struct s_clump_prop_object
 {
 	byte unknown000[0x10a];
 	word unknown10a_0 : 2;
-	word flag10a_2 : 1;
+	word is_body_depleted : 1;
 	word unknown10a_3 : 13;
 };
 
@@ -514,9 +514,9 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 	bool result = false;
 	s_clump_prop *prop = (s_clump_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 
-	if (!prop->unknown34)
+	if (!prop->was_search_result_announced)
 	{
-		if (TEST_FIELD_BIT(((s_clump_prop_object_header *)g_object_headers->data)[prop->type & 0xffff].object->flag10a_2))
+		if (TEST_FIELD_BIT(((s_clump_prop_object_header *)g_object_headers->data)[prop->type & 0xffff].object->is_body_depleted))
 			result = false;
 		else if (clump_index != NONE)
 		{
@@ -535,7 +535,7 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 				while (data_datum_iterator_next(&players))
 				{
 					s_ai_player *player = ai_player_get(players.datum_index);
-					if (player && game_time - player->unknown0c < game_time_globals->field_2_3)
+					if (player && game_time - player->last_shot_time < game_time_globals->ticks_per_second)
 						result = false;
 				}
 
@@ -584,9 +584,9 @@ struct s_clump_activity_view
 	short state;
 	long state_time;
 	byte unknown2c[0xc];
-	long time38;
+	long last_player_contact_time;
 	byte unknown3c[4];
-	long time40;
+	long last_grenade_throw_time;
 	byte unknown44[0xc];
 };
 
@@ -632,7 +632,7 @@ void clump_refresh_activity(long clump_index)
 		s_actor_view *actor;
 		while ((actor = clump_next_actor(&iterator)) != NULL)
 		{
-			if (actor->unknown009)
+			if (actor->receives_updates)
 				break;
 		}
 		if (!actor)
@@ -687,7 +687,7 @@ void clump_recalculate_center(long clump_index)
 void clump_record_player_contact(long clump_index)
 {
 	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
-	clump->time38 = g_game_time_globals->game_time;
+	clump->last_player_contact_time = g_game_time_globals->game_time;
 }
 
 void actor_on_prop_removed(long actor_index, long object_index);
@@ -764,7 +764,7 @@ void clump_prune_unnoticed_references(long actor_index)
 	s_prop_node_view *node;
 	while ((node = clump_member_prop_next(&iterator)) != NULL)
 	{
-		if (node->unknown24 <= 0)
+		if (node->state <= 0)
 		{
 			clump_unlink_actor_reference((s_clump_link_view *)node);
 			record_pool_release(g_prop_references, iterator.index);
@@ -914,7 +914,7 @@ short clump_score_prop_candidate(long object_index, s_clump_activity_view const 
 			g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
 		}
 		if (prop_index != NONE)
-			force = prop_get(prop_index)->unknown10 > g_game_time_globals->game_time;
+			force = prop_get(prop_index)->priority_override_end_time > g_game_time_globals->game_time;
 		point3f point;
 		object_get_world_position(*object_reference, &point);
 		vector3f delta;
@@ -939,7 +939,7 @@ short clump_score_prop_candidate(long object_index, s_clump_activity_view const 
 					bool player = false;
 					short team;
 					if (object->actor_index != NONE)
-						team = actor_get(object->actor_index)->unknown024;
+						team = actor_get(object->actor_index)->team;
 					else if (object->player_index != NONE)
 					{
 						team = *(char *)(g_player_records->data + (object->player_index & 0xffff) * 0x21c + 0xc0);
@@ -1103,7 +1103,7 @@ void clump_record_grenade_throw(long clump_index)
 	if (clump_index != NONE)
 	{
 		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
-		clump->time40 = g_game_time_globals->game_time;
+		clump->last_grenade_throw_time = g_game_time_globals->game_time;
 	}
 }
 
@@ -1143,7 +1143,7 @@ void clump_detach_member(long clump_index, long actor_index)
 		if (index == actor_index)
 		{
 			*link = actor->next_index;
-			actor->unknown07c = NONE;
+			actor->clump_object_index = NONE;
 			s_iterator iterator;
 			iterator.next = actor_get(actor_index)->first_prop_index;
 			s_prop_node_view *node;
@@ -1169,34 +1169,34 @@ struct s_prop_copy_view
 	short state;
 	short unknown06;
 	long object_index;
-	short field0c;
+	short priority;
 	short unknown0e;
-	long field10;
-	long field14;
-	long field18;
+	long forced_priority_end_time;
+	long next_index;
+	long first_node_index;
 	long actor_index;
 	short team;
-	bool field22;
-	bool field23;
-	bool field24;
-	bool field25;
+	bool is_swarm_member;
+	bool is_hostile;
+	bool was_friendly;
+	bool is_player;
 	short unknown26;
-	long field28;
-	long field2c;
-	byte field30;
-	byte field31;
-	byte field32;
-	byte field33;
-	byte field34;
-	byte field35;
-	byte field36;
+	long damage_received;
+	long damage_dealt;
+	byte was_enemy_seen;
+	byte was_gaze_acknowledged;
+	byte was_search_start_announced;
+	byte was_group_search_announced;
+	byte was_search_result_announced;
+	byte was_attacker_reported;
+	byte is_body_claimed;
 	byte unknown37;
-	long field38;
-	short unknown3c;
+	long last_attack_call_time;
+	short has_pending_allegiance_change;
 	s_prop_notice_view notice;
-	byte field52;
-	byte field53;
-	long field54;
+	byte history_index;
+	byte visited_area_count;
+	long current_area;
 	s_actor_object_observation observed;
 };
 
@@ -1208,23 +1208,23 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 {
 	prop->type = type;
 	prop->object_index = object_index;
-	prop->field14 = NONE;
-	prop->field0c = value;
-	prop->state = g_ai_prop_types_table[type].unknown4 == 0;
-	prop->field10 = NONE;
-	prop->field18 = NONE;
+	prop->next_index = NONE;
+	prop->priority = value;
+	prop->state = g_ai_prop_types_table[type].awareness_sharing_mode == 0;
+	prop->forced_priority_end_time = NONE;
+	prop->first_node_index = NONE;
 	s_slot_object_view volatile *object = object_get(object_index);
-	object->unknownb2 |= 2;
+	object->ai_flags |= 2;
 	unsigned long type_mask = 1 << object->type;
 	if (type_mask & 3)
 	{
 		long actor_index = object->actor_index;
 		prop->actor_index = actor_index;
 		prop->team = object->team;
-		prop->field23 = game_is_team_hostile(clump->team, prop->team);
-		prop->field24 = !prop->field23;
-		prop->field25 = NONE != object->player_index;
-		prop->field22 = false;
+		prop->is_hostile = game_is_team_hostile(clump->team, prop->team);
+		prop->was_friendly = !prop->is_hostile;
+		prop->is_player = NONE != object->player_index;
+		prop->is_swarm_member = false;
 	}
 	else if (type_mask & 0x1000)
 	{
@@ -1235,19 +1235,19 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 			byte *extra = (byte *)object + *(short *)((byte *)object + 0x13a);
 			prop->actor_index = *(long *)(extra + 4);
 			prop->team = *(short *)((byte *)object + 0x12e);
-			prop->field23 = game_is_team_hostile(clump->team, prop->team);
-			prop->field24 = !prop->field23;
-			prop->field25 = false;
-			prop->field22 = *(long *)(extra + 8) != NONE;
+			prop->is_hostile = game_is_team_hostile(clump->team, prop->team);
+			prop->was_friendly = !prop->is_hostile;
+			prop->is_player = false;
+			prop->is_swarm_member = *(long *)(extra + 8) != NONE;
 			break;
 		}
 		case 1:
 			prop->actor_index = NONE;
 			prop->team = NONE;
-			prop->field23 = false;
-			prop->field24 = false;
-			prop->field25 = false;
-			prop->field22 = false;
+			prop->is_hostile = false;
+			prop->was_friendly = false;
+			prop->is_player = false;
+			prop->is_swarm_member = false;
 			break;
 		}
 	}
@@ -1255,26 +1255,26 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 	{
 		prop->actor_index = NONE;
 		prop->team = NONE;
-		prop->field23 = false;
-		prop->field24 = false;
-		prop->field25 = false;
-		prop->field22 = false;
+		prop->is_hostile = false;
+		prop->was_friendly = false;
+		prop->is_player = false;
+		prop->is_swarm_member = false;
 	}
 	prop_state_initialize(&prop->observed);
-	*(short *)&prop->field54 = NONE;
-	*((short *)&prop->field54 + 1) = NONE;
-	prop->field38 = NONE;
-	*(real *)&prop->field2c = 0.0f;
-	*(real *)&prop->field28 = 0.0f;
-	prop->field36 = false;
-	prop->field53 = false;
-	prop->field52 = false;
-	*(bool *)&prop->unknown3c = false;
-	prop->field30 = false;
-	prop->field32 = false;
-	prop->field33 = false;
-	prop->field34 = false;
-	prop->field35 = false;
+	*(short *)&prop->current_area = NONE;
+	*((short *)&prop->current_area + 1) = NONE;
+	prop->last_attack_call_time = NONE;
+	*(real *)&prop->damage_dealt = 0.0f;
+	*(real *)&prop->damage_received = 0.0f;
+	prop->is_body_claimed = false;
+	prop->visited_area_count = false;
+	prop->history_index = false;
+	*(bool *)&prop->has_pending_allegiance_change = false;
+	prop->was_enemy_seen = false;
+	prop->was_search_start_announced = false;
+	prop->was_group_search_announced = false;
+	prop->was_search_result_announced = false;
+	prop->was_attacker_reported = false;
 }
 
 // Copies shared observations, notice history and flags between props without changing their links.
@@ -1282,21 +1282,21 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 void clump_prop_copy_observations(s_prop_copy_view *destination, s_prop_copy_view const *source)
 {
 	destination->state = source->state;
-	destination->field2c = source->field2c;
-	destination->field28 = source->field28;
+	destination->damage_dealt = source->damage_dealt;
+	destination->damage_received = source->damage_received;
 	destination->observed = source->observed;
-	destination->field52 = source->field52;
-	destination->field53 = source->field53;
-	destination->field54 = source->field54;
+	destination->history_index = source->history_index;
+	destination->visited_area_count = source->visited_area_count;
+	destination->current_area = source->current_area;
 	destination->notice = source->notice;
-	destination->field30 = source->field30;
-	destination->field32 = source->field32;
-	destination->field33 = source->field33;
-	destination->field34 = source->field34;
-	destination->field35 = source->field35;
-	destination->field31 = source->field31;
-	destination->field36 = source->field36;
-	destination->field38 = source->field38;
+	destination->was_enemy_seen = source->was_enemy_seen;
+	destination->was_search_start_announced = source->was_search_start_announced;
+	destination->was_group_search_announced = source->was_group_search_announced;
+	destination->was_search_result_announced = source->was_search_result_announced;
+	destination->was_attacker_reported = source->was_attacker_reported;
+	destination->was_gaze_acknowledged = source->was_gaze_acknowledged;
+	destination->is_body_claimed = source->is_body_claimed;
+	destination->last_attack_call_time = source->last_attack_call_time;
 }
 
 // Allocates an unlinked actor reference with the object, type and state of the given prop.
@@ -1308,17 +1308,17 @@ long clump_create_prop_reference(long prop_index)
 	if (index != NONE)
 	{
 		s_prop_datum *node = prop_ref_get(index);
-		node->unknown10 = 0.0f;
-		node->unknown0c = 0;
+		node->notice_progress = 0.0f;
+		node->sight_check_priority = 0;
 		node->tracking_index = NONE;
-		node->unknown1c = NONE;
+		node->recent_event_type = NONE;
 		node->object_index = *(long *)((byte *)prop + 8);
 		node->type = prop->type;
 		node->state = prop->state;
 		node->prop_index = NONE;
 		node->actor_index = NONE;
-		node->unknown28 = FLT_MAX;
-		node->unknown27 = 0;
+		node->distance = FLT_MAX;
+		node->visual_detection_level = 0;
 		node->next_index = NONE;
 		*(long *)((byte *)node + 0x30) = NONE;
 		*(long *)((byte *)node + 0x34) = NONE;
@@ -1345,7 +1345,7 @@ void clump_link_actor_reference(long actor_index, long node_index)
 	object_get_world_position(node->object_index, &position);
 	vector3f delta;
 	vector3d_from_points3d(&position, &actor->position, &delta);
-	node->unknown28 = (real)sqrt(delta.j * delta.j + (delta.i * delta.i + delta.k * delta.k));
+	node->distance = (real)sqrt(delta.j * delta.j + (delta.i * delta.i + delta.k * delta.k));
 }
 
 
@@ -1397,7 +1397,7 @@ long clump_find_prop_including_swarm(long clump_index, long object_index)
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
 		if (*(long *)((byte *)prop + 8) == object_index ||
-			(prop->unknown22 && actor_index != NONE && actor_index == prop->actor_index))
+			(prop->is_swarm && actor_index != NONE && actor_index == prop->actor_index))
 		{
 			result = iterator.index;
 			break;
@@ -1413,19 +1413,19 @@ void clump_record_enemy_sighting(long prop_index, long clump_index, bool immedia
 	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	s_ai_prop *prop = prop_get(prop_index);
 	long time = g_game_time_globals->game_time;
-	*available = prop->unknown23;
-	if (prop->unknown23 && !((s_prop_copy_view *)prop)->field30)
+	*available = prop->is_hostile;
+	if (prop->is_hostile && !((s_prop_copy_view *)prop)->was_enemy_seen)
 	{
-		*first = !clump->unknown30;
-		if (prop->unknown25 || immediate)
+		*first = !clump->has_seen_enemy;
+		if (prop->is_player_controlled || immediate)
 			*notify = true;
 		else if (*(long *)((byte *)clump + 0x34) == NONE || (real)(time - *(long *)((byte *)clump + 0x34)) * g_game_time_globals->rate > 5.0f)
 			*notify = clump->state < 3;
 		else
 			*notify = false;
 		*(long *)((byte *)clump + 0x34) = time;
-		clump->unknown30 = true;
-		((s_prop_copy_view *)prop)->field30 = true;
+		clump->has_seen_enemy = true;
+		((s_prop_copy_view *)prop)->was_enemy_seen = true;
 	}
 	else
 	{
@@ -1514,7 +1514,7 @@ long clump_classify_side_losses(long clump_index)
 		if ((short)other_side == (short)side)
 		{
 			state.count += other->divisor;
-			state.value += (short)other->unknown3e;
+			state.value += (short)other->casualty_count;
 		}
 	}
 	if (state.count * 0.2f > state.value)
@@ -1566,7 +1566,7 @@ long clump_create(point3f const *center, short team)
 		clump->state_time = g_game_time_globals->game_time;
 		*(bool *)((byte *)clump + 0x30) = false;
 		*(long *)((byte *)clump + 0x34) = NONE;
-		clump->time38 = NONE;
+		clump->last_player_contact_time = NONE;
 		*(bool *)((byte *)clump + 0x3c) = false;
 		*(real *)((byte *)clump + 0x2c) = 50.0f;
 		clump->update_state = 1;
@@ -1644,11 +1644,11 @@ long clump_create_prop_from_candidate(s_clump_activity_view *clump, s_prop_candi
 long clump_prop_clone(s_clump_activity_view *clump, s_prop_copy_view const *source)
 {
 	s_prop_copy_view copy = *source;
-	long result = clump_prop_allocate(clump, source->field0c);
+	long result = clump_prop_allocate(clump, source->priority);
 	if (result != NONE)
 	{
 		s_prop_copy_view *prop = (s_prop_copy_view *)(g_props->data + (result & 0xffff) * sizeof(s_prop_copy_view));
-		clump_prop_initialize(prop, copy.type, copy.object_index, (s_clump *)clump, copy.field0c);
+		clump_prop_initialize(prop, copy.type, copy.object_index, (s_clump *)clump, copy.priority);
 		clump_prop_copy_observations(prop, &copy);
 	}
 	return result;
@@ -1753,16 +1753,16 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long result = NONE;
-	if (actor->unknown07c != NONE)
+	if (actor->clump_object_index != NONE)
 	{
-		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (actor->unknown07c & 0xffff) * sizeof(s_clump_activity_view));
-		long prop_index = clump_find_prop_including_swarm(actor->unknown07c, object_index);
+		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (actor->clump_object_index & 0xffff) * sizeof(s_clump_activity_view));
+		long prop_index = clump_find_prop_including_swarm(actor->clump_object_index, object_index);
 		if (prop_index == NONE)
 		{
 			prop_index = clump_create_object_prop(object_index, clump);
 			if (prop_index != NONE)
 			{
-				((s_prop_copy_view *)(g_props->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view)))->field0c = type;
+				((s_prop_copy_view *)(g_props->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view)))->priority = type;
 				clump_share_object_with_members((s_clump *)clump, prop_index);
 			}
 			else
@@ -1805,7 +1805,7 @@ void clump_assign_active_actors(void)
 		s_clump_activity_view *group;
 		while ((group = (s_clump_activity_view *)clump_datum_walk_next(&groups, active)) != NULL)
 		{
-			if (group->team == actor->unknown024)
+			if (group->team == actor->team)
 			{
 				real score = clump_score_actor_fit(group, actor);
 				if (score > best)
@@ -1817,27 +1817,27 @@ void clump_assign_active_actors(void)
 		}
 		if (selected != NONE)
 		{
-			if (selected != actor->unknown07c)
+			if (selected != actor->clump_object_index)
 			{
-				if (actor->unknown07c != NONE)
+				if (actor->clump_object_index != NONE)
 				{
-					clump_merge_knowledge(selected, actor->unknown07c);
-					clump_detach_member(actor->unknown07c, actors.actor_index);
+					clump_merge_knowledge(selected, actor->clump_object_index);
+					clump_detach_member(actor->clump_object_index, actors.actor_index);
 				}
 				clump_enroll_member(selected, actors.actor_index);
 			}
 		}
 		else
 		{
-			long created = clump_create(&actor->position, actor->unknown024);
+			long created = clump_create(&actor->position, actor->team);
 			if (created != NONE)
 			{
-				if (actor->unknown07c != NONE)
+				if (actor->clump_object_index != NONE)
 				{
 					s_clump_activity_view *group = (s_clump_activity_view *)clump_get(created);
 					group->center = actor->position;
-					clump_merge_knowledge(created, actor->unknown07c);
-					clump_detach_member(actor->unknown07c, actors.actor_index);
+					clump_merge_knowledge(created, actor->clump_object_index);
+					clump_detach_member(actor->clump_object_index, actors.actor_index);
 				}
 				clump_enroll_member(created, actors.actor_index);
 			}
@@ -1854,10 +1854,10 @@ void clump_enroll_member(long clump_index, long actor_index)
 	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 	clump->count++;
 	clump_prune_unnoticed_references(actor_index);
-	actor->unknown07c = clump_index;
+	actor->clump_object_index = clump_index;
 	actor->next_index = clump->first_actor;
 	clump->first_actor = actor_index;
-	if (actor->unknown009 && !clump->active)
+	if (actor->receives_updates && !clump->active)
 	{
 		s_clump_activity_view *updated = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 		updated->active = true;
@@ -1979,13 +1979,13 @@ void clump_on_object_deleted(long object_index)
 					prop = NULL;
 				}
 			}
-			else if (prop->state.unknown3c == object_index)
+			else if (prop->state.vehicle_index == object_index)
 			{
-				prop->state.unknown3c = NONE;
-				prop->state.unknown66 = false;
-				prop->state.unknown65 = false;
+				prop->state.vehicle_index = NONE;
+				prop->state.drives_collision_hazard = false;
+				prop->state.is_vehicle_gunner = false;
 			}
-			if (prop && group_object && prop->unknown22)
+			if (prop && group_object && prop->is_swarm)
 			{
 				s_iterator nodes;
 				nodes.next = ((s_clump_prop *)(g_props->data + (props.index & 0xffff) * sizeof(s_clump_prop)))->first_node;
@@ -2032,11 +2032,11 @@ void clump_refresh_prop_states(long clump_index)
         s_object *object = object_try_get(object_index, 3);
         if (object)
         {
-            prop->unknown26[0] = (bool)((*(dword *)((byte *)object + 0x134) >> 7) & 1);
-            if (prop->unknown23)
+            prop->is_ignored[0] = (bool)((*(dword *)((byte *)object + 0x134) >> 7) & 1);
+            if (prop->is_hostile)
                 *((bool *)prop + 0xbf) = (bool)((*(dword *)((byte *)object + 0x134) >> 8) & 1);
         }
-        if (g_ai_prop_types_table[*(short *)((byte *)prop + 2)].kind == 0 && prop->unknown04 == 1)
+        if (g_ai_prop_types_table[*(short *)((byte *)prop + 2)].kind == 0 && prop->awareness_state == 1)
             prop_state_update_from_object(&prop->state, object_index, NONE, NULL);
     }
 }
@@ -2099,7 +2099,7 @@ void clump_update_prop_list(long clump_index)
         }
         else
         {
-            long object_slot = actor->unknown018 & 0xffff;
+            long object_slot = actor->unit_index & 0xffff;
             if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
                 g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
         }
@@ -2158,11 +2158,11 @@ void clump_update_prop_list(long clump_index)
             s_prop_copy_view *existing = (s_prop_copy_view *)datum_get_inlined(g_props, candidate->prop_index);
             if (existing)
             {
-                existing->field0c = candidate->priority;
+                existing->priority = candidate->priority;
                 if (existing->type != candidate->type)
                 {
                     s_actor_object_observation *state = NULL;
-                    short operation = g_ai_prop_types_table[candidate->type].unknown4;
+                    short operation = g_ai_prop_types_table[candidate->type].awareness_sharing_mode;
                     if (operation != 0)
                     {
                         if (operation != 1)

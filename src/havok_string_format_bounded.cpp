@@ -2,7 +2,7 @@
 // Havok (third-party physics library): formatting into a buffer of a given
 // size, through the C library.
 #include <stdio.h>
-#include "string_helpers_2d8c90.h"
+#include "havok_string_operations.h"
 
 // Formats text into a buffer of a given size from a list of arguments.
 // @retail 0x2d8c90

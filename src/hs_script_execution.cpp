@@ -20,7 +20,7 @@ struct s_hs_frame
 	long expression_index;
 	long *result;
 	short size;
-	byte unknown0e[2];
+	byte local_values[2];
 };
 
 /* a script thread (g_hs_threads, 0x418 bytes) */
@@ -31,7 +31,7 @@ struct s_hs_thread
 	byte flags;
 	long script_index;
 	long sleep_until;
-	byte unknown0c[4];
+	byte saved_wake_time[4];
 	s_hs_frame *frame;
 	long result;
 	s_hs_frame stack;
@@ -732,7 +732,7 @@ void hs_thread_return_value(long thread_index, long value);
 static inline long *hs_frame_allocate_value(long thread_index)
 {
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
-	long *value = (long *)((byte *)frame + offsetof(s_hs_frame, unknown0e) + frame->size);
+	long *value = (long *)((byte *)frame + offsetof(s_hs_frame, local_values) + frame->size);
 
 	frame->size += sizeof(long);
 	return value;
@@ -790,7 +790,7 @@ void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long t
 {
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
 	s_hs_frame *frame = *frame_reference;
-	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, unknown0e) + frame->size);
+	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, local_values) + frame->size);
 	frame->size += sizeof(short);
 	long *next = hs_frame_allocate_value(thread_index);
 	real *result;
@@ -847,7 +847,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	long *next = hs_frame_allocate_value(thread_index);
 	long *value = hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
-	bool *result = (bool *)((byte *)frame + offsetof(s_hs_frame, unknown0e) + frame->size);
+	bool *result = (bool *)((byte *)frame + offsetof(s_hs_frame, local_values) + frame->size);
 	frame->size++;
 	bool conjunction = function_index == 5;
 	if (initialize)
@@ -892,7 +892,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 	long *delay = hs_frame_allocate_value(thread_index);
 	long *script = hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
-	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, unknown0e) + frame->size);
+	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, local_values) + frame->size);
 	frame->size += sizeof(short);
 	long target = thread_index;
 	if (initialize)
@@ -926,7 +926,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 			if (target != NONE && (delay_value = *(short *)delay) >= 0)
 			{
 				real seconds = (real)delay_value * 0.03333333507180214f;
-				long ticks = real_to_long(seconds * (real)g_game_time_globals->field_2_3);
+				long ticks = real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 				if (ticks > 0)
 				{
 					s_hs_thread *thread = hs_thread_get(target);
@@ -936,7 +936,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 						if (target != thread_index && !(thread->flags & 2))
 						{
 							thread->flags |= 2;
-							*(long *)thread->unknown0c = thread->sleep_until;
+							*(long *)thread->saved_wake_time = thread->sleep_until;
 						}
 						hs_thread_get(target)->sleep_until = until;
 					}
@@ -953,7 +953,7 @@ PRIVATE inline long hs_delay_ticks(long delay)
 {
 	real seconds = (real)delay * 0.03333333507180214f;
 
-	return real_to_long(seconds * (real)g_game_time_globals->field_2_3);
+	return real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 }
 
 // Sleeps between checks of a condition until it holds or an optional timeout expires.
@@ -966,7 +966,7 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	long *timeout = hs_frame_allocate_value(thread_index);
 	long *start = hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
-	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, unknown0e) + frame->size);
+	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, local_values) + frame->size);
 	frame->size += sizeof(short);
 	s_hs_expression *expression = hs_expression_get(thread->frame->expression_index);
 	s_hs_expression *name = hs_expression_get(expression->value);
@@ -1026,7 +1026,7 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
 	s_hs_frame *frame = *frame_reference;
 	short size = frame->size;
-	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, unknown0e) + size);
+	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, local_values) + size);
 	frame->size = size + sizeof(short);
 	dword *used = (dword *)hs_frame_allocate_value(thread_index);
 	long *result = hs_frame_allocate_value(thread_index);
@@ -1044,8 +1044,8 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 		memset(used, 0, ((*count + 31) >> 5) * sizeof(dword));
 	}
 	short choice_count = *count;
-	g_random_seeds->unknown0 = g_random_seeds->unknown0 * 0x19660d + 0x3c6ef35f;
-	short first = (short)(((g_random_seeds->unknown0 >> 16) * choice_count) >> 16);
+	g_random_seeds->deterministic_seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
+	short first = (short)(((g_random_seeds->deterministic_seed >> 16) * choice_count) >> 16);
 	short offset = 0;
 	for (; offset < *count; offset++)
 	{
@@ -1102,7 +1102,7 @@ void __stdcall hs_evaluate_object_filter_by_type(short function_index, long thre
 	s_hs_thread *thread = hs_thread_get(thread_index);
 	s_hs_frame **frame_field = &thread->frame;
 	s_hs_frame *frame = *frame_field;
-	long *value = (long *)((byte *)frame + offsetof(s_hs_frame, unknown0e) + frame->size);
+	long *value = (long *)((byte *)frame + offsetof(s_hs_frame, local_values) + frame->size);
 	frame->size += sizeof(long);
 	if (initialize)
 	{
@@ -1166,7 +1166,7 @@ void hs_thread_run(long thread_index)
 		hs_thread_evaluate_expression(thread_index, hs_frame_allocate_value(thread_index), script->root_expression_index);
 	}
 	while (thread->frame != &thread->stack && thread->sleep_until >= 0 &&
-		(!g_current_game_options || !g_current_game_options->flag1120 || thread->sleep_until <= g_game_time_globals->game_time) && g_hs_scheduler_active)
+		(!g_current_game_options || !g_current_game_options->is_running || thread->sleep_until <= g_game_time_globals->game_time) && g_hs_scheduler_active)
 	{
 		s_hs_frame *frame = thread->frame;
 		s_hs_expression *expression = hs_expression_get(frame->expression_index);

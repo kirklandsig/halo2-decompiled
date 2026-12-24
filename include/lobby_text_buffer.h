@@ -6,7 +6,7 @@
 union s_lobby_text_buffer
 {
 	s_lobby_text_buffer();
-	word field_0[0x100];
+	word characters[0x100];
 	word text[0x100];
 };
 

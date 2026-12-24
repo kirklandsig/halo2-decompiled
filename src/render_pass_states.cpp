@@ -112,7 +112,7 @@ struct s_render_target
     long width, height;
     void *data;
     byte unknown8c[8];
-    bool flag94;
+    bool is_linear;
     byte flag95;
     byte unknown96[2];
 };
@@ -140,7 +140,7 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	g_shadow_map_vertex_constants[9] = 512.0f;
 	g_shadow_map_vertex_constants[32] = scale_x;
 	g_shadow_map_vertex_constants[33] = scale_y;
-	(*(dword *)&g_render_targets[9].elements[0][4]) = (*(dword *)&g_render_targets[9].sub_header[4]) = (*(byte *)&g_render_targets[9].flag94) ? 0x1f1ff1ff : 0;
+	(*(dword *)&g_render_targets[9].elements[0][4]) = (*(dword *)&g_render_targets[9].sub_header[4]) = (*(byte *)&g_render_targets[9].is_linear) ? 0x1f1ff1ff : 0;
 	(*(dword *)&g_render_targets[9].height) = (*(dword *)&g_render_targets[9].width) = 0x200;
 	g_shadow_map_vertex_constants[10] = 16777215.0f;
 	g_shadow_map_vertex_constants[11] = 1.0f;

@@ -17,7 +17,7 @@ struct s_saved_frame_view
     byte view[0x74];
     byte projection[0xc0];
     byte records[0x120];
-    byte unknown26c[0x2c];
+    byte view_effects[0x2c];
 };
 
 struct s_saved_frames_storage

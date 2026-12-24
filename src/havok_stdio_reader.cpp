@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /GL- /GX
 // A binary file reader with a saved seek position and one-byte status.
-#include "stdio_reader_2d7880.h"
+#include "havok_stdio_reader.h"
 // Reads a file through standard I/O and supports seeking, marking and rewinding.
 // @retail 0x2d7880
 c_havok_stdio_reader::c_havok_stdio_reader(const char *name)

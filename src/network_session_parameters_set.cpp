@@ -12,7 +12,7 @@ bool c_network_game_session::set_value_4994(long value)
 	{
 		if (state == 5 || state == 6 || state == 7 || state == 8)
 		{
-			value4994 = value;
+			max_player_count = value;
 			update_count++;
 			result = true;
 		}
@@ -35,9 +35,9 @@ bool c_network_game_session::set_values_4da0(long a, long b)
 	{
 		if (state == 5 || state == 6 || state == 7 || state == 8)
 		{
-			value4da0 = a;
+			game_id_low = a;
 			update_count++;
-			value4da4 = b;
+			game_id_high = b;
 			result = true;
 		}
 		else
@@ -59,7 +59,7 @@ bool c_network_game_session::clear_value_49c4()
 	{
 		if (state == 5 || state == 6 || state == 7 || state == 8)
 		{
-			value49c4 = 0;
+			is_end_requested = 0;
 			update_count++;
 			result = true;
 		}
@@ -82,7 +82,7 @@ bool c_network_game_session::set_value_4da8(long value)
 	{
 		if (state == 5 || state == 6 || state == 7 || state == 8)
 		{
-			value4da8 = value;
+			initial_random_state = value;
 			update_count++;
 			result = true;
 		}
@@ -107,15 +107,15 @@ bool c_network_game_session::set_data_4f24(const s_unknown_108 *a, const s_unkno
 		{
 			if (a)
 			{
-				flag4f20 = 1;
-				data4f24 = *a;
-				data4f90 = *b;
+				has_game_roster = 1;
+				game_machines = *a;
+				game_players = *b;
 			}
 			else
 			{
-				flag4f20 = 0;
-				memset(&data4f24, 0, sizeof(data4f24));
-				memset(&data4f90, 0, sizeof(data4f90));
+				has_game_roster = 0;
+				memset(&game_machines, 0, sizeof(game_machines));
+				memset(&game_players, 0, sizeof(game_players));
 			}
 			update_count++;
 			result = true;
@@ -141,12 +141,12 @@ bool c_network_game_session::set_data_4999(const s_long_pair *data)
 		{
 			if (!data)
 			{
-				flag4998 = 0;
+				has_listing_id = 0;
 			}
 			else
 			{
-				flag4998 = 1;
-				data4999 = *data;
+				has_listing_id = 1;
+				listing_id = *data;
 			}
 			update_count++;
 			result = true;
@@ -168,7 +168,7 @@ bool c_network_game_session::set_value_5e20(long value)
 	{
 		if (state == 5 || state == 6 || state == 7 || state == 8)
 		{
-			value5e20 = value;
+			voice_relay_index = value;
 			update_count++;
 		}
 		else

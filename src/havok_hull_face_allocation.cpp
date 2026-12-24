@@ -2,7 +2,7 @@
 // Havok (third-party physics library): allocating face records and extending a hull.
 
 #include <xmmintrin.h>
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 struct s_havok_hull_face_slot
 {

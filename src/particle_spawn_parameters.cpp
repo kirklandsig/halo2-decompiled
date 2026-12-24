@@ -68,7 +68,7 @@ PRIVATE __forceinline void particle_random_fraction(dword *seed, real &result)
 PRIVATE __forceinline point2f const *particle_spawn_extents(s_particle_system_datum const *system)
 {
 	if (system->effect_index != NONE)
-		return (point2f const *)&((s_effect_datum *)g_effects->data)[system->effect_index & 0xffff].unknown74;
+		return (point2f const *)&((s_effect_datum *)g_effects->data)[system->effect_index & 0xffff].spawn_half_width;
 	return g_real_math_origin2d;
 }
 

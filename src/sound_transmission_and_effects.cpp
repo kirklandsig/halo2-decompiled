@@ -63,7 +63,7 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 			{
 				short camera_cluster = camera->index;
 				if (camera_cluster != NONE &&
-					(*(long *)camera->unknown00 == sound->bsp_index || camera_cluster == cluster_index ||
+					(*(long *)camera->leaf_index == sound->bsp_index || camera_cluster == cluster_index ||
 					 sound_cluster_pair_distance((s_structure_bsp_view *)g_loaded_level_section, camera_cluster, cluster_index) * scale < 256.0f))
 					result = false;
 			}
@@ -630,24 +630,24 @@ void sound_portal_get_attenuation(long cluster_index, real const *values, point3
 struct s_sound_voice_obstruction_test
 {
 	long field_0;
-	point3f field_4, field_10;
-	real field_1c, field_20;
-	point3f field_24;
-	real field_30, field_34, field_38;
-	long field_3c, field_40;
-	bool field_44, field_45, field_46, field_47;
+	point3f forward_hit_point, reverse_hit_point;
+	real forward_hit_fraction, reverse_hit_fraction;
+	point3f position;
+	real obstruction, portal_attenuation, occlusion;
+	long cluster_index, leaf_index;
+	bool is_non_spatial, has_hit, field_46, skip_raycast;
 };
 
 struct s_sound_obstruction_trace_result
 {
-	real field_0;
+	real hit_fraction;
 	byte field_4[0x418];
 };
 
 struct s_sound_cluster_environment_path
 {
 	byte field_0[0x7a];
-	short field_7a;
+	short environment_path_index;
 	byte field_7c[0x34];
 };
 
@@ -673,65 +673,65 @@ PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f c
 // @retail 0x221e30
 void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *arg_0, real const *arg_1, s_local_camera const *arg_2)
 {
-	if (*(long const *)arg_2->unknown00 != arg_0->field_40)
+	if (*(long const *)arg_2->leaf_index != arg_0->leaf_index)
 	{
 		real local_0 = 0.0f;
 		s_structure_bsp_view *local_13 = (s_structure_bsp_view *)g_loaded_level_section;
-		if (!arg_0->field_47)
+		if (!arg_0->skip_raycast)
 		{
 			s_sound_obstruction_trace_result local_1, local_2;
 			vector3f ray, reverse_ray;
 			byte const *local_5 = g_breakable_surface_state + g_scenario_loaded_structure * 0x20 + 1;
-			vector3d_from_points3d(&arg_2->position, &arg_0->field_24, &ray);
+			vector3d_from_points3d(&arg_2->position, &arg_0->position, &ray);
 			if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&local_1,
 				1.0f, 0x100, local_5, &arg_2->position, &ray))
 			{
 				vector3f_negate(&ray, &reverse_ray);
 				if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&local_2,
-					1.0f, 0x100, local_5, &arg_0->field_24, &reverse_ray))
+					1.0f, 0x100, local_5, &arg_0->position, &reverse_ray))
 				{
-					local_0 = 1.0f - local_2.field_0 - local_1.field_0;
+					local_0 = 1.0f - local_2.hit_fraction - local_1.hit_fraction;
 					local_0 = PIN(local_0, 0.0f, 1.0f);
 					if (local_0 > 0.0f)
 					{
-						arg_0->field_45 = true;
-						sound_obstruction_hit_point(&arg_2->position, &ray, local_1.field_0, &arg_0->field_4);
-						arg_0->field_1c = local_1.field_0;
-						sound_obstruction_hit_point(&arg_0->field_24, &reverse_ray, local_2.field_0, &arg_0->field_10);
-						arg_0->field_20 = local_2.field_0;
+						arg_0->has_hit = true;
+						sound_obstruction_hit_point(&arg_2->position, &ray, local_1.hit_fraction, &arg_0->forward_hit_point);
+						arg_0->forward_hit_fraction = local_1.hit_fraction;
+						sound_obstruction_hit_point(&arg_0->position, &reverse_ray, local_2.hit_fraction, &arg_0->reverse_hit_point);
+						arg_0->reverse_hit_fraction = local_2.hit_fraction;
 					}
 				}
 				else
-					local_0 = 1.0f - local_1.field_0;
+					local_0 = 1.0f - local_1.hit_fraction;
 			}
 		}
-		else if (!arg_0->field_44 && arg_2->index != arg_0->field_3c)
+		else if (!arg_0->is_non_spatial && arg_2->index != arg_0->cluster_index)
 		{
-			real local_6 = sound_cluster_pair_distance(local_13, arg_2->index, arg_0->field_3c);
-			real local_7 = distance3d(&arg_2->position, &arg_0->field_24);
+			real local_6 = sound_cluster_pair_distance(local_13, arg_2->index, arg_0->cluster_index);
+			real local_7 = distance3d(&arg_2->position, &arg_0->position);
 			local_0 = 1.0f - local_7 / ((local_7 + local_6) > 0.001f ? (local_7 + local_6) : 0.001f);
 		}
-		if (arg_2->index != NONE && arg_0->field_3c != NONE && arg_2->index != arg_0->field_3c)
+		if (arg_2->index != NONE && arg_0->cluster_index != NONE && arg_2->index != arg_0->cluster_index)
 		{
-			if (arg_0->field_44)
+			if (arg_0->is_non_spatial)
 			{
-				arg_0->field_34 = 0.0f;
-				arg_0->field_38 = arg_1[arg_0->field_3c];
+				arg_0->portal_attenuation = 0.0f;
+				arg_0->occlusion = arg_1[arg_0->cluster_index];
 			}
 			else
 			{
 				real values[2];
 				sound_portal_get_attenuation(arg_2->index, arg_1, &arg_2->position,
-					&arg_0->field_24, arg_0->field_3c, values);
+					&arg_0->position, arg_0->cluster_index, values);
 				s_sound_cluster_environment_path const *local_9 = *(s_sound_cluster_environment_path const **)((byte *)local_13 + 0xa0);
-				if (local_9[arg_2->index].field_7a != local_9[arg_0->field_3c].field_7a)
-					arg_0->field_34 = values[0];
+				if (local_9[arg_2->index].environment_path_index != local_9[arg_0->cluster_index].environment_path_index)
+					arg_0->portal_attenuation = values[0];
 				else
-					arg_0->field_34 = 0.0f;
-				arg_0->field_38 = values[1];
+					arg_0->portal_attenuation = 0.0f;
+				arg_0->occlusion = values[1];
 			}
 		}
-		arg_0->field_30 += local_0;
+		arg_0->obstruction += local_0;
 	}
 }
 

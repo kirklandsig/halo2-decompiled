@@ -26,8 +26,8 @@ struct s_fog_entry
 struct s_scenario_fog_entries_view
 {
 	byte field_0[0x340];
-	long field_340;
-	s_fog_entry *field_344;
+	long fog_entry_count;
+	s_fog_entry *fog_entries;
 };
 struct s_palette_owner;
 struct s_fog_accumulator
@@ -41,10 +41,10 @@ struct s_fog_accumulator
 };
 struct s_screen_gamma_accumulator
 {
-	color3f field_0;
-	real field_c;
-	real field_10;
-	real field_14;
+	color3f weighted_bloom;
+	real weighted_gamma;
+	real total_weight;
+	real remaining_weight;
 };
 struct s_weighted_accumulator
 {
@@ -57,16 +57,16 @@ struct s_weighted_accumulator
 struct s_fog_cluster_blend_result
 {
 	byte field_0[0x1c];
-	real field_1c[6];
-	real field_34[6];
-	real field_4c[4];
+	real first_layer[6];
+	real second_layer[6];
+	real third_layer[4];
 	byte field_5c[0x10];
-	long field_6c;
-	real field_70[10];
+	long sheets_tag_index;
+	real sheet_settings[10];
 	byte field_98[0x30];
-	real field_c8[6];
-	real field_e0[4];
-	long field_f0;
+	real plane_blend_settings[6];
+	real bloom_and_gamma[4];
+	long flags;
 };
 
 long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_cluster_distance *clusters);
@@ -118,19 +118,19 @@ static __forceinline void fog_accumulator_add_average(s_fog_accumulator *arg_0, 
 static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulator *arg_0, real r, real g, real b, real alpha, real arg_2)
 {
 	arg_2 = arg_2 < 0.0f ? 0.0f : (arg_2 > 1.0f ? 1.0f : arg_2);
-	arg_0->field_c += (alpha == 0.0f ? 1.0f : alpha) * arg_2;
-	arg_0->field_0.red += r * arg_2;
-	arg_0->field_0.green += g * arg_2;
-	arg_0->field_0.blue += b * arg_2;
-	arg_0->field_10 += arg_2;
-	arg_0->field_14 *= 1.0f - arg_2;
+	arg_0->weighted_gamma += (alpha == 0.0f ? 1.0f : alpha) * arg_2;
+	arg_0->weighted_bloom.red += r * arg_2;
+	arg_0->weighted_bloom.green += g * arg_2;
+	arg_0->weighted_bloom.blue += b * arg_2;
+	arg_0->total_weight += arg_2;
+	arg_0->remaining_weight *= 1.0f - arg_2;
 }
 
 static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, long index)
 {
 	s_fog_entry *entry = NULL;
-	if (table && index >= 0 && index < table->field_340)
-		entry = &table->field_344[index];
+	if (table && index >= 0 && index < table->fog_entry_count)
+		entry = &table->fog_entries[index];
 	return entry;
 }
 
@@ -161,7 +161,7 @@ void fog_state_blend_clusters(long arg_0, point3f const *arg_1, vector3f const *
 	local_7.remaining = 1.0f;
 	local_8.remaining = 1.0f;
 	local_10.remainder = 1.0f;
-	local_9.field_14 = 1.0f;
+	local_9.remaining_weight = 1.0f;
 	for (long local_11 = 0; local_11 < local_4; local_11++)
 	{
 		s_fog_cluster_distance *local_12 = &local_0[local_11];
@@ -186,7 +186,7 @@ void fog_state_blend_clusters(long arg_0, point3f const *arg_1, vector3f const *
 				real local_20 = local_19[4] > 0.0f ? (local_19[4] < 10.0f ? local_19[4] : 10.0f) : g_fog_default_blend_distance;
 				real local_21 = fog_weight_pin(1.0f - local_12->distance / local_20);
 				if (local_12->cluster_index == arg_0)
-					arg_3->field_f0 = *(word *)((byte *)local_18 + 0xf0);
+					arg_3->flags = *(word *)((byte *)local_18 + 0xf0);
 				if (local_21 > 0.0f)
 				{
 					fog_accumulator_add_values(&local_5, local_19 + 1, local_19[6], local_19[7], local_19[8], local_21);
@@ -277,62 +277,62 @@ local_30:
 	if (local_5.weight > 0.0f && local_5.intensity > 0.0f)
 	{
 		real inv = 1.0f / local_5.weight;
-		arg_3->field_1c[0] = local_5.color.red * inv;
-		arg_3->field_1c[1] = local_5.color.green * inv;
-		arg_3->field_1c[2] = local_5.color.blue * inv;
-		arg_3->field_1c[3] = local_5.intensity * inv;
-		arg_3->field_1c[4] = local_5.distance * inv;
-		arg_3->field_1c[5] = local_5.height * inv;
+		arg_3->first_layer[0] = local_5.color.red * inv;
+		arg_3->first_layer[1] = local_5.color.green * inv;
+		arg_3->first_layer[2] = local_5.color.blue * inv;
+		arg_3->first_layer[3] = local_5.intensity * inv;
+		arg_3->first_layer[4] = local_5.distance * inv;
+		arg_3->first_layer[5] = local_5.height * inv;
 	}
 	if (local_6.weight > 0.0f && local_6.intensity > 0.0f)
 	{
 		real inv = 1.0f / local_6.weight;
-		arg_3->field_34[0] = local_6.color.red * inv;
-		arg_3->field_34[1] = local_6.color.green * inv;
-		arg_3->field_34[2] = local_6.color.blue * inv;
-		arg_3->field_34[3] = local_6.intensity * inv;
-		arg_3->field_34[4] = local_6.distance * inv;
-		arg_3->field_34[5] = local_6.height * inv;
+		arg_3->second_layer[0] = local_6.color.red * inv;
+		arg_3->second_layer[1] = local_6.color.green * inv;
+		arg_3->second_layer[2] = local_6.color.blue * inv;
+		arg_3->second_layer[3] = local_6.intensity * inv;
+		arg_3->second_layer[4] = local_6.distance * inv;
+		arg_3->second_layer[5] = local_6.height * inv;
 	}
 	if (local_7.weight > 0.0f && local_7.intensity > 0.0f)
 	{
 		real inv = 1.0f / local_7.weight;
-		arg_3->field_c8[0] = local_7.color.red * inv;
-		arg_3->field_c8[1] = local_7.color.green * inv;
-		arg_3->field_c8[2] = local_7.color.blue * inv;
-		arg_3->field_c8[3] = local_7.intensity * inv;
-		arg_3->field_c8[4] = local_7.distance * inv;
-		arg_3->field_c8[5] = local_7.height * inv;
+		arg_3->plane_blend_settings[0] = local_7.color.red * inv;
+		arg_3->plane_blend_settings[1] = local_7.color.green * inv;
+		arg_3->plane_blend_settings[2] = local_7.color.blue * inv;
+		arg_3->plane_blend_settings[3] = local_7.intensity * inv;
+		arg_3->plane_blend_settings[4] = local_7.distance * inv;
+		arg_3->plane_blend_settings[5] = local_7.height * inv;
 	}
 	if (local_8.weight > 0.0f && local_8.intensity > 0.0f)
 	{
 		real local_33 = 1.0f / local_8.weight;
-		arg_3->field_4c[0] = local_8.color.red * local_33;
-		arg_3->field_4c[1] = local_8.color.green * local_33;
-		arg_3->field_4c[2] = local_8.color.blue * local_33;
-		arg_3->field_4c[3] = local_8.intensity * local_33;
+		arg_3->third_layer[0] = local_8.color.red * local_33;
+		arg_3->third_layer[1] = local_8.color.green * local_33;
+		arg_3->third_layer[2] = local_8.color.blue * local_33;
+		arg_3->third_layer[3] = local_8.intensity * local_33;
 	}
 	if (local_2 != NONE && local_10.weight > 0.0f && local_10.c[1] > 0.0f)
 	{
-		arg_3->field_6c = local_2;
+		arg_3->sheets_tag_index = local_2;
 		real local_34 = 1.0f / local_10.weight;
-		arg_3->field_70[0] = local_10.a[0] * local_34;
-		arg_3->field_70[1] = local_10.a[1] * local_34;
-		arg_3->field_70[2] = local_10.a[2] * local_34;
-		arg_3->field_70[3] = local_10.b[0] * local_34;
-		arg_3->field_70[4] = local_10.b[1] * local_34;
-		arg_3->field_70[5] = local_10.b[2] * local_34;
-		arg_3->field_70[6] = local_10.c[0] * local_34;
-		arg_3->field_70[7] = local_10.c[1] * local_34;
-		arg_3->field_70[8] = local_10.c[2] * local_34;
-		arg_3->field_70[9] = local_10.c[3] * local_34;
+		arg_3->sheet_settings[0] = local_10.a[0] * local_34;
+		arg_3->sheet_settings[1] = local_10.a[1] * local_34;
+		arg_3->sheet_settings[2] = local_10.a[2] * local_34;
+		arg_3->sheet_settings[3] = local_10.b[0] * local_34;
+		arg_3->sheet_settings[4] = local_10.b[1] * local_34;
+		arg_3->sheet_settings[5] = local_10.b[2] * local_34;
+		arg_3->sheet_settings[6] = local_10.c[0] * local_34;
+		arg_3->sheet_settings[7] = local_10.c[1] * local_34;
+		arg_3->sheet_settings[8] = local_10.c[2] * local_34;
+		arg_3->sheet_settings[9] = local_10.c[3] * local_34;
 	}
-	if (local_9.field_10 > 0.0f)
+	if (local_9.total_weight > 0.0f)
 	{
-		real local_35 = 1.0f / local_9.field_10;
-		arg_3->field_e0[0] = fog_weight_pin((1.0f - local_9.field_14) * local_9.field_0.red * local_35);
-		arg_3->field_e0[1] = fog_weight_pin(local_9.field_0.green * local_35);
-		arg_3->field_e0[2] = fog_weight_pin(local_9.field_0.blue * local_35);
-		arg_3->field_e0[3] = local_9.field_c * local_35;
+		real local_35 = 1.0f / local_9.total_weight;
+		arg_3->bloom_and_gamma[0] = fog_weight_pin((1.0f - local_9.remaining_weight) * local_9.weighted_bloom.red * local_35);
+		arg_3->bloom_and_gamma[1] = fog_weight_pin(local_9.weighted_bloom.green * local_35);
+		arg_3->bloom_and_gamma[2] = fog_weight_pin(local_9.weighted_bloom.blue * local_35);
+		arg_3->bloom_and_gamma[3] = local_9.weighted_gamma * local_35;
 	}
 }

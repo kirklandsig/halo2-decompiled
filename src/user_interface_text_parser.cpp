@@ -93,7 +93,7 @@ void new_hud_get_score_text(long string_handle, s_name_buffer *buffer);
 void game_engine_get_clock_text(long string_handle, word *buffer, long maximum_count);
 struct s_friend_request;
 bool friend_request_get(s_friend_request *request);
-void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *field_xb3bdcf);
+void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
 void title_name_get(wchar_t *name, long name_length, dword title_id);
 
 /* ---- data ---- */
@@ -279,7 +279,7 @@ void __stdcall parse_gametype(long string_handle, word *buffer)
 			variant = &g_game_variant_edit_buffer;
 		long name_id;
 
-		switch (variant->field_xcb8724)
+		switch (variant->engine_type)
 		{
 		case 0:
 			name_id = 0x800010b;
@@ -648,7 +648,7 @@ void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
 #if GAME_BUILD
 	/* the name in the player record the window manager keeps at its +0xe94 (0x54e42c); only in retail's image is that
 	   0x54e438, which in another program is some other memory */
-	ascii_string_to_unicode((const char *)&g_window_manager.me94.data[3], buffer, k_parse_buffer_length);
+	ascii_string_to_unicode((const char *)&g_window_manager.online_menu_user.data[3], buffer, k_parse_buffer_length);
 #else
 	ascii_string_to_unicode((const char *)0x54e438, buffer, k_parse_buffer_length);
 #endif
@@ -914,7 +914,7 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 	parse_copy(buffer, character);
 }
 
-PRIVATE __forceinline long selected_button_22dcbc(s_button_layout const *layout, char index)
+PRIVATE __forceinline long parse_button_resolve_binding(s_button_layout const *layout, char index)
 {
 	if (index != NONE)
 		return layout->buttons[index];
@@ -1002,7 +1002,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 			character[1] = 0;
 			layout = ((s_button_layout *)g_input_gamepad_globals)[input_user];
 			character[0] = '?';
-			button = selected_button_22dcbc(&layout, index);
+			button = parse_button_resolve_binding(&layout, index);
 			switch (button)
 			{
 			case 0:
@@ -1140,7 +1140,7 @@ struct s_player_identity_view
 {
 	unsigned __int64 xuid;
 	long unknown08;
-	wchar_t field_c_3[0x34b];
+	wchar_t team_display_name[0x34b];
 };
 #pragma pack(pop)
 
@@ -1178,7 +1178,7 @@ selected:
 		window_manager_get_target_clan((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
 		if (identity.xuid)
 		{
-			parse_copy(buffer, identity.field_c_3);
+			parse_copy(buffer, identity.team_display_name);
 		}
 	}
 }
@@ -1276,7 +1276,7 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 // @retail 0x22e148
 void __stdcall parse_hour(long string_handle, word *buffer)
 {
-	short hour = (*(SYSTEMTIME *)g_window_manager.m1236).wHour;
+	short hour = (*(SYSTEMTIME *)g_window_manager.message_local_time).wHour;
 	short shown = hour;
 
 	if (string_handle == 0xe43e && (word)hour > 12)
@@ -1289,25 +1289,25 @@ void __stdcall parse_hour(long string_handle, word *buffer)
 // @retail 0x22e179
 void __stdcall parse_minute(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%02d", (*(SYSTEMTIME *)g_window_manager.m1236).wMinute);
+	unicode_string_format(buffer, (const word *)L"%02d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wMinute);
 }
 
 // @retail 0x22e196
 void __stdcall parse_day(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.m1236).wDay);
+	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wDay);
 }
 
 // @retail 0x22e1b3
 void __stdcall parse_month(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.m1236).wMonth);
+	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wMonth);
 }
 
 // @retail 0x22e1d0
 void __stdcall parse_year(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.m1236).wYear);
+	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wYear);
 }
 
 /* ---- the tables ---- */

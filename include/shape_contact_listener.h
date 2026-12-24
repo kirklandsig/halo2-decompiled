@@ -11,7 +11,7 @@ struct s_contact_body;
 struct c_shape_contact_fields : c_a
 {
 	long kind;
-	c_shape_contact_fields(long value) : kind(value) { unknown06 = 0x80; }
+	c_shape_contact_fields(long value) : kind(value) { reference_count = 0x80; }
 };
 
 // The last two slots notify game code when a contact starts or ends.

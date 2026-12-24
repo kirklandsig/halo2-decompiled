@@ -3,8 +3,8 @@
 // and running it with the two sides swapped into a collector that only notes
 // whether there was a hit.
 #include "sphere_box_pair.h"
-#include "side_swap_collectors_2eb1d0.h"
-#include "swapped_query_2ed2a0.h"
+#include "havok_reversed_collectors.h"
+#include "havok_reversed_cast.h"
 
 struct s_havok_sphere_box_body;
 class c_havok_sphere_box_overlap_collector;
@@ -40,6 +40,6 @@ void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *a, s_h
 // @retail 0x2f25e0
 void c_havok_box_sphere_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	flipped_collector_2ed110 flipped(collector);
+	c_havok_reversed_point_collector flipped(collector);
 	havok_sphere_box_agent_closest(b, a, input, &flipped);
 }

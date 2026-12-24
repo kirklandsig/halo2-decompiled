@@ -42,9 +42,9 @@ struct s_cue_record
 	byte unknown00[0x1c];
 	short ticks;
 	byte unknown1e[0x28 - 0x1e];
-	long unknown28;
+	long target_index;
 	byte unknown2c[0x41 - 0x2c];
-	bool unknown41;
+	bool has_notified_listeners;
 	byte unknown42[0x54 - 0x42];
 };
 
@@ -60,11 +60,11 @@ struct s_cue_source
 struct s_cue_actor_view
 {
 	byte unknown000[0x684];
-	short unknown684;
-	short unknown686;
-	short unknown688;
+	short override_priority;
+	short override_ticks;
+	short override_direction_type;
 	byte unknown68a[2];
-	long unknown68c;
+	long override_object_index;
 };
 
 struct s_object;
@@ -105,19 +105,19 @@ void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2
 		if (arg_0 != NONE)
 		{
 			record = cue_record_get(arg_0);
-			cue_record_get(arg_0)->unknown41 = true;
-			vocalization_schedule_reply(arg_2, record->unknown28, arg_0, NULL, NULL);
+			cue_record_get(arg_0)->has_notified_listeners = true;
+			vocalization_schedule_reply(arg_2, record->target_index, arg_0, NULL, NULL);
 		}
-		data.unknown00 = 0;
-		if (source->data.unknown00 == 0)
+		data.message_type = 0;
+		if (source->data.message_type == 0)
 		{
 			if (entry)
 			{
 				switch (entry->type)
 				{
 				case 1:
-					data.unknown00 = 3;
-					data.unknown08 = arg_2;
+					data.message_type = 3;
+					data.target_index = arg_2;
 					mode = 3;
 					break;
 				case 2:
@@ -130,8 +130,8 @@ void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2
 							if (!((1 << target->type) & 3) || target->actor_index == NONE ||
 								game_is_team_hostile(object->team, target->team))
 							{
-								data.unknown00 = 3;
-								data.unknown08 = source->target_index;
+								data.message_type = 3;
+								data.target_index = source->target_index;
 							}
 						}
 					}
@@ -143,12 +143,12 @@ void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2
 		{
 			data = source->data;
 		}
-		if (data.unknown00 != 0)
+		if (data.message_type != 0)
 		{
 			s_ai_unit_event event;
 
-			event.unknown00 = 0;
-			event.unknown02 = 1;
+			event.stimulus_kind = 0;
+			event.sound_type = 1;
 			event.data = data;
 			ai_event_dispatch(object->actor_index, arg_2,
 				mode, 1, &event);
@@ -167,15 +167,15 @@ void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2
 					record = cue_record_get(arg_0);
 				if (record)
 					seconds = (real)record->ticks * g_game_time_globals->rate + 1.0f;
-				if (actor->unknown684 <= 0)
+				if (actor->override_priority <= 0)
 				{
-					actor->unknown686 = (short)game_time_seconds_to_ticks(seconds);
-					actor->unknown688 = 6;
-					actor->unknown68c = arg_2;
-					actor->unknown684 = 0;
+					actor->override_ticks = (short)game_time_seconds_to_ticks(seconds);
+					actor->override_direction_type = 6;
+					actor->override_object_index = arg_2;
+					actor->override_priority = 0;
 				}
 				if (entry && record && entry->channel > 0)
-					actor_blend_dialogue_animation(target->actor_index, entry->channel - 1, g_game_time_globals->field_2_3 + record->ticks);
+					actor_blend_dialogue_animation(target->actor_index, entry->channel - 1, g_game_time_globals->ticks_per_second + record->ticks);
 			}
 		}
 	}

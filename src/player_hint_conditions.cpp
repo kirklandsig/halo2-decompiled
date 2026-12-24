@@ -43,14 +43,14 @@ struct s_local_player_state_view
 	s_time_entry requests[4];
 	dword request_flags[8];
 	long version;
-	byte field_194;
-	byte field_195;
+	byte pending_hint_flags;
+	byte device_use_ticks;
 	byte field_196;
-	byte field_197;
-	byte timer198;
-	byte timer199;
-	byte timer19a;
-	byte field_19b;
+	byte weapon_switch_count;
+	byte grenade_kill_ticks;
+	byte melee_kill_ticks;
+	byte weapon_kill_ticks;
+	byte grenade_pickup_ticks;
 	byte unknown19c[0x1b0 - 0x19c];
 };
 
@@ -219,7 +219,7 @@ bool player_hint_can_start(long local_index, long type)
       {
        s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[*(long *)request_unit(parent, g_object_headers->data) & 0xffff].bytes;
        s_unit_seat_definition const *seat_data = &((s_unit_seat_definition const *)definition->unit.seats.address)[seat];
-       if (!((bool)seat_data->flags.bit2) && !((bool)seat_data->flags.bit3) && !((bool)seat_data->flags.bit11))
+       if (!((bool)seat_data->flags.can_steer) && !((bool)seat_data->flags.controls_weapon) && !((bool)seat_data->flags.is_boarding_seat))
        {
         s_unit_child_iterator iterator;
         attached_unit_iterator_begin(parent, &iterator);
@@ -227,7 +227,7 @@ bool player_hint_can_start(long local_index, long type)
         while (attached_unit_iterator_next(&iterator))
         {
          if (iterator.seat_index != NONE && iterator.unit_index != unit_index &&
-          ((bool)((s_unit_seat_definition const *)definition->unit.seats.address)[iterator.seat_index].flags.bit2))
+          ((bool)((s_unit_seat_definition const *)definition->unit.seats.address)[iterator.seat_index].flags.can_steer))
          { blocked = true; break; }
         }
         if (!blocked) result = true;
@@ -242,10 +242,10 @@ bool player_hint_can_start(long local_index, long type)
    case 18:
     if (request_weapon(player, false, g_object_headers->data) != NONE && !motion_sensor_enemy_nearby(local_index) && player_hint_is_complete(local_index, 15)) result = true;
     break;
-   case 0: result = (state->field_194 & 1) != 0; break;
-   case 1: result = ((state->field_194 >> 1) & 1) != 0; break;
-   case 31: result = ((state->field_194 >> 2) & 1) != 0; break;
-   case 17: if (state->field_19b > 0 && *(short *)(unit + 0x1fc) == NONE) result = true; break;
+   case 0: result = (state->pending_hint_flags & 1) != 0; break;
+   case 1: result = ((state->pending_hint_flags >> 1) & 1) != 0; break;
+   case 31: result = ((state->pending_hint_flags >> 2) & 1) != 0; break;
+   case 17: if (state->grenade_pickup_ticks > 0 && *(short *)(unit + 0x1fc) == NONE) result = true; break;
    case 30:
     if (g_current_game_options->state == 2 && game_engine_is_team_game() && voice_get_recent_talker(local_index) != NONE)
     {
@@ -302,7 +302,7 @@ bool player_hint_can_start(long local_index, long type)
     if (*(word *)(data + 0x140) == 1 && ((*(word *)(data + 0x14c) & 1) || (*(word *)(data + 0x14c) & 2)) && *(word *)(data + 0x148) >= 3) result = true;
     break;
    case 8:
-    if (*(word *)(data + 0x140) == 1 && (data[0x14c] & 12) && state->field_197 >= 3) result = true;
+    if (*(word *)(data + 0x140) == 1 && (data[0x14c] & 12) && state->weapon_switch_count >= 3) result = true;
     break;
    case 3: break;
    case 19: break;
@@ -421,16 +421,16 @@ bool player_hint_has_met_goal(long local_index, long type)
      }
     }
     break;
-   case 4: if (player_request_is_recent(state->requests, 0x1d, g_game_time_globals->field_2_3)) result = true; break;
-   case 15: if (state->timer19a > 0) { result = true; state->timer19a = 0; } break;
-   case 18: if (state->timer199 > 0) { result = true; state->timer199 = 0; } break;
+   case 4: if (player_request_is_recent(state->requests, 0x1d, g_game_time_globals->ticks_per_second)) result = true; break;
+   case 15: if (state->weapon_kill_ticks > 0) { result = true; state->weapon_kill_ticks = 0; } break;
+   case 18: if (state->melee_kill_ticks > 0) { result = true; state->melee_kill_ticks = 0; } break;
    case 0:
-    if (data[0x88] & 4) { result = true; state->field_194 &= ~1; }
+    if (data[0x88] & 4) { result = true; state->pending_hint_flags &= ~1; }
     break;
    case 1:
-    if (data[0x88] & 1) { result = true; state->field_194 &= ~2; }
+    if (data[0x88] & 1) { result = true; state->pending_hint_flags &= ~2; }
     break;
-   case 31: if (data[0x88] & 4) { result = true; state->field_194 &= ~4; } break;   case 17: if (state->timer198 > 0) { result = true; state->timer198 = 0; } break;
+   case 31: if (data[0x88] & 4) { result = true; state->pending_hint_flags &= ~4; } break;   case 17: if (state->grenade_kill_ticks > 0) { result = true; state->grenade_kill_ticks = 0; } break;
    case 30:
     if (g_current_game_options->state == 2 && game_engine_is_team_game())
     {
@@ -449,11 +449,11 @@ bool player_hint_has_met_goal(long local_index, long type)
      {
       if (unit_current_magnification_step(unit_index) != NONE) ++*(long *)(data + 0x1a4);
       else *(long *)(data + 0x1a4) = 0;
-      if (*(long *)(data + 0x1a4) > g_game_time_globals->field_2_3 / 2) result = true;
+      if (*(long *)(data + 0x1a4) > g_game_time_globals->ticks_per_second / 2) result = true;
      }
     }
     break;
-   case 20: if (player_request_is_recent(state->requests, 0x1f, g_game_time_globals->field_2_3)) result = true; break;
+   case 20: if (player_request_is_recent(state->requests, 0x1f, g_game_time_globals->ticks_per_second)) result = true; break;
    case 23:
     if (unit_inventory_weapon_index(player->unit_index, *(signed char *)(*(byte **)(g_object_headers->data + (player->unit_index & 0xffff) * 12 + 8) + 0x212)) != NONE)
     {
@@ -475,8 +475,8 @@ bool player_hint_has_met_goal(long local_index, long type)
    case 28: if (*(dword *)(data + 0x88) & 0x800) result = true; break;
    case 21: if (*(real *)(unit + 0xf0) >= 0.9999f) result = true; break;
    case 22: if (*(real *)(unit + 0xf0) >= 0.9999f) result = true; break;
-   case 5: if (state->field_195 > 0) result = true; break;
-   case 6: if (player_request_is_recent(state->requests, 0x1c, g_game_time_globals->field_2_3)) result = true; break;
+   case 5: if (state->device_use_ticks > 0) result = true; break;
+   case 6: if (player_request_is_recent(state->requests, 0x1c, g_game_time_globals->ticks_per_second)) result = true; break;
    case 7:
     if (*(word *)(data + 0x140) == 1 && ((*(word *)(data + 0x14c) & 1) || (*(word *)(data + 0x14c) & 2)) &&
      *(word *)(data + 0x148) >= 3 && (data[0xa4] & 2)) result = true;

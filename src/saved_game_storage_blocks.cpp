@@ -13,7 +13,7 @@ char *string_format_bounded(char *buffer, long maximum_count, const char *format
 // @retail 0x216a50
 long saved_game_file_type_from_variant(s_game_variant *variant)
 {
-	switch (variant->field_xcb8724)
+	switch (variant->engine_type)
 	{
 	case 1:
 		return 7;

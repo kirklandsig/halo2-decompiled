@@ -8,13 +8,13 @@
 // build compiles template bodies where they cannot be inlined.) And the
 // three-axis sweep's constructor.
 #include "sweep_short_storage.h"
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 #include <new>
-#include "tagged_objects_2e4ff0.h"
-#include "sweep_batches_2e50d0.h"
-#include "sweep_quantize_2e1090.h"
-#include "motion_step_319f70.h"
+#include "havok_tagged_objects.h"
+#include "havok_sweep_batches.h"
+#include "havok_sweep_quantization.h"
+#include "havok_motion_integration.h"
 
 extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[4] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
 extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[4] = {65532.0f, 65532.0f, 65532.0f, 65532.0f};
@@ -26,7 +26,7 @@ extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4] = {0.
 
 // a block from the top of the allocator's stack area, or from its slot 9 when
 // the area is too small
-inline void *stack_allocate_2e1850(long size)
+inline void *havok_sweep_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long free = memory->stack_free;
@@ -44,7 +44,7 @@ inline void *stack_allocate_2e1850(long size)
 // @retail 0x2e1850
 s_havok_sweep_index_stack::s_havok_sweep_index_stack(long capacity)
 {
-	void *block = stack_allocate_2e1850((capacity * sizeof(short) + 15) & ~15);
+	void *block = havok_sweep_stack_allocate((capacity * sizeof(short) + 15) & ~15);
 	data = (short *)block;
 	capacity_and_flags = capacity | 0x80000000;
 	stack_block = (short *)block;
@@ -65,7 +65,7 @@ STACK_ARRAY_2E1850(s_havok_stack_vector_array, s_havok_vector_array, __m128)
 // @retail 0x2e1980
 s_havok_stack_vector_array::s_havok_stack_vector_array(long capacity)
 {
-	void *block = stack_allocate_2e1850((capacity * sizeof(__m128) + 15) & ~15);
+	void *block = havok_sweep_stack_allocate((capacity * sizeof(__m128) + 15) & ~15);
 	data = (__m128 *)block;
 	capacity_and_flags = capacity | 0x80000000;
 	stack_block = (__m128 *)block;
@@ -86,7 +86,7 @@ STACK_ARRAY_2E1850(s_havok_stack_long_array, s_havok_long_array, long)
 // @retail 0x2e1ab0
 s_havok_stack_long_array::s_havok_stack_long_array(long capacity)
 {
-	void *block = stack_allocate_2e1850((capacity * sizeof(long) + 15) & ~15);
+	void *block = havok_sweep_stack_allocate((capacity * sizeof(long) + 15) & ~15);
 	data = (long *)block;
 	capacity_and_flags = capacity | 0x80000000;
 	stack_block = (long *)block;
@@ -107,7 +107,7 @@ STACK_ARRAY_2E1850(s_havok_stack_byte_array, s_havok_byte_array, char)
 // @retail 0x2e1be0
 s_havok_stack_byte_array::s_havok_stack_byte_array(long capacity)
 {
-	void *block = stack_allocate_2e1850((capacity * sizeof(char) + 15) & ~15);
+	void *block = havok_sweep_stack_allocate((capacity * sizeof(char) + 15) & ~15);
 	data = (char *)block;
 	capacity_and_flags = capacity | 0x80000000;
 	stack_block = (char *)block;
@@ -122,10 +122,10 @@ s_havok_stack_byte_array::~s_havok_stack_byte_array()
 }
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-#define sign_mask_2e1d10 g_havok_vector_sign_mask
+#define havok_sweep_sign_mask g_havok_vector_sign_mask
 
 // stores `value` after the axis's last endpoint, in room already made
-inline void push_endpoint_2e1d10(s_havok_sweep_axis *axis, s_havok_sweep_endpoint value)
+inline void havok_sweep_axis_append_endpoint(s_havok_sweep_axis *axis, s_havok_sweep_endpoint value)
 {
 	axis->data[axis->size] = value;
 	axis->size++;
@@ -149,13 +149,13 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 		float low = 10.0f;
 		float high = 11.0f;
 		s_havok_sweep_bounds probe;
-		quantized_box_2e1090 quantized;
+		s_havok_bounds16 quantized;
 		for (int step = 0; step < 23; step++)
 		{
 			float const middle = (low + high) * 0.5f;
 			probe.lower = _mm_set_ps1(middle);
 			probe.upper = _mm_set_ps1(middle + 1.0f);
-			quantize_box_2e1090(sweep, probe, quantized);
+			havok_sweep_quantize_box(sweep, probe, quantized);
 			if (quantized.high[0] < 12)
 			{
 				low = middle;
@@ -165,7 +165,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 				high = middle;
 			}
 		}
-		sweep->field_7c = (low + high) * 0.5f - 11.0f;
+		sweep->quantization_bias = (low + high) * 0.5f - 11.0f;
 	}
 	{
 		__m128 const extent = _mm_sub_ps(*(__m128 const *)arg_1, *(__m128 const *)arg_0);
@@ -176,8 +176,8 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 		inverse.m128_f32[3] = 0.0f;
 		sweep->scale = _mm_set_ps1(65532.0f);
 		sweep->scale = _mm_mul_ps(_mm_load_ps(sweep->scale.m128_f32), inverse);
-		sweep->lower_offset = _mm_xor_ps(*(__m128 const *)arg_0, *(__m128 const *)sign_mask_2e1d10);
-		__m128 const margin = _mm_mul_ps(broadcast_319f70(1.52597204e-05f), extent);
+		sweep->lower_offset = _mm_xor_ps(*(__m128 const *)arg_0, *(__m128 const *)havok_sweep_sign_mask);
+		__m128 const margin = _mm_mul_ps(havok_motion_broadcast_scalar(1.52597204e-05f), extent);
 		sweep->upper_offset = _mm_add_ps(sweep->lower_offset, margin);
 		sweep->scale.m128_f32[3] = 0.0f;
 		sweep->lower_offset.m128_f32[3] = 0.0f;
@@ -191,9 +191,9 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 	s_havok_sweep_endpoint start;
 	start.id = 0;
 	start.value = 0;
-	push_endpoint_2e1d10(axis, start);
-	push_endpoint_2e1d10(&sweep->axes[1], start);
-	push_endpoint_2e1d10(&sweep->axes[2], start);
+	havok_sweep_axis_append_endpoint(axis, start);
+	havok_sweep_axis_append_endpoint(&sweep->axes[1], start);
+	havok_sweep_axis_append_endpoint(&sweep->axes[2], start);
 	sweep->cells = 0;
 	sweep->cell_shift = bits;
 	sweep->cells_used = (1 << bits) - 1;
@@ -207,14 +207,14 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 		s_havok_sweep_endpoint endpoint;
 		endpoint.id = (unsigned short)sweep->elements.size;
 		endpoint.value = (unsigned short)((cell + 1) << (16 - sweep->cell_shift));
-		((unsigned short *)&entry->field_0)[0] = endpoint.id;
-		((unsigned short *)&entry->field_0)[1] = endpoint.value;
+		((unsigned short *)&entry->boundary_endpoint)[0] = endpoint.id;
+		((unsigned short *)&entry->boundary_endpoint)[1] = endpoint.value;
 		s_havok_sweep_box &element = sweep->elements.next_slot();
 		element.slots[4] = (unsigned short)sweep->axes[0].size;
-		push_endpoint_2e1d10(axis, endpoint);
+		havok_sweep_axis_append_endpoint(axis, endpoint);
 		endpoint.value |= 1;
 		element.slots[5] = (unsigned short)sweep->axes[0].size;
-		push_endpoint_2e1d10(axis, endpoint);
+		havok_sweep_axis_append_endpoint(axis, endpoint);
 		element.owner = (cell * sizeof(s_havok_sweep_grid_cell)) | 1;
 		element.slots[0] = element.slots[1] = 0;
 		element.slots[2] = element.slots[3] = 1;
@@ -225,17 +225,17 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 	s_havok_sweep_endpoint end;
 	end.id = 0;
 	end.value = 0xfffd;
-	push_endpoint_2e1d10(axis, end);
-	push_endpoint_2e1d10(&sweep->axes[1], end);
-	push_endpoint_2e1d10(&sweep->axes[2], end);
+	havok_sweep_axis_append_endpoint(axis, end);
+	havok_sweep_axis_append_endpoint(&sweep->axes[1], end);
+	havok_sweep_axis_append_endpoint(&sweep->axes[2], end);
 }
 
-void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_add_box_batch(owners, bounds, pairs);
 }
 
-void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, s_havok_pairs *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_remove_box_batch(owners, pairs);
 }

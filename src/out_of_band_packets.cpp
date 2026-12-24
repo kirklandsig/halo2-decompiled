@@ -26,7 +26,7 @@ struct s_network_message_gateway
 	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
 	byte unknown04[4];
 	c_packet_link *link;
-	c_network_message_type_table *field_c_7;
+	c_network_message_type_table *codec_table;
 	c_session_message_dispatcher *handler;
 	bool outgoing_packet_pending;
 	byte outgoing_packet_storage[0x603];
@@ -40,9 +40,9 @@ static inline void stream_finish_writing(s_bitstream *stream)
 {
 	long size_in_bytes = (stream->bit_position + 7) / 8;
 	stream->size_in_bytes = size_in_bytes;
-	long remainder = size_in_bytes % stream->unknown08;
+	long remainder = size_in_bytes % stream->byte_alignment;
 	if (remainder != 0)
-		stream->size_in_bytes = stream->unknown08 - remainder + size_in_bytes;
+		stream->size_in_bytes = stream->byte_alignment - remainder + size_in_bytes;
 	stream->mode = 2;
 }
 
@@ -75,7 +75,7 @@ void network_message_write_header(s_bitstream *stream, long type, long size);
 
 static __forceinline void gateway_stream_begin(s_bitstream *stream)
 {
-	stream->unknown08 = 1;
+	stream->byte_alignment = 1;
 	stream->mode = 1;
 	memset(stream->data, 0, stream->size_in_bytes);
 	stream->bit_position = 0;
@@ -83,8 +83,8 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	stream->error = false;
 	if (stream->mode == 1)
 	{
-		stream->unknown2c = 0;
-		stream->unknown30 = 0;
+		stream->discarded_bit_count = 0;
+		stream->rollback_count = 0;
 	}
 	else if (stream->mode == 3 || stream->mode == 4)
 	{
@@ -126,7 +126,7 @@ bool __stdcall network_message_of_band_queue(void *object, long destination, lon
 		}
 		stream_save_position(&gateway->outgoing_packet);
 		stream_write_bit(&gateway->outgoing_packet, true);
-		c_network_message_type_table *collection = gateway->field_c_7;
+		c_network_message_type_table *collection = gateway->codec_table;
 		network_message_write_header(&gateway->outgoing_packet, type, size);
 		collection->m_types[type].encode(&gateway->outgoing_packet, size, message);
 		s_bitstream *stream = &gateway->outgoing_packet;
@@ -169,7 +169,7 @@ bool s_network_message_gateway::read_packet(const s_network_address_and_port *ad
 		{
 			long type = NONE;
 			long size = 0;
-			c_network_message_type_table *collection = field_c_7;
+			c_network_message_type_table *collection = codec_table;
 			bool decoded = false;
 			if (network_message_read_header(stream, &type, collection, &size))
 			{

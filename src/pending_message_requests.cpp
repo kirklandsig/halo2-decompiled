@@ -63,7 +63,7 @@ long pending_message_request_validate(s_pending_message_header *request, const s
 		result = 9;
 		goto done;
 	}
-	definition = (s_pending_definition *)request->unknown00;
+	definition = (s_pending_definition *)request->transfer_definition;
 	if (payload->version < definition->version)
 	{
 		result = 11;
@@ -104,9 +104,9 @@ bool pending_message_request_receive(s_pending_message_header *header, long valu
 	bool result = false;
 	if (header->state == 0)
 	{
-		header->unknown10 = value10;
+		header->controller_index = value10;
 		header->values = values;
-		header->unknown06 = (word)value06;
+		header->retry_flags = (word)value06;
 		if (header->kind != 0 && (header->flags & 2) && !(header->flags & 8))
 		{
 			result = true;
@@ -133,9 +133,9 @@ bool pending_message_request_send(s_pending_message_header *header, long value10
 	bool result = false;
 	if (header->state == 0)
 	{
-		header->unknown10 = value10;
+		header->controller_index = value10;
 		header->values = values;
-		header->unknown06 = (word)value06;
+		header->retry_flags = (word)value06;
 		header->pending_index = pending_message_add(header->size, header, header->data);
 		if (header->pending_index != NONE)
 		{
@@ -160,33 +160,33 @@ static __forceinline void request_flags_set_to(word *arg_0, word arg_1, bool arg
 // @retail 0x81050
 void pending_message_request_finish(s_pending_message_header *header, long result)
 {
-	*(short *)&header->unknown0c = header->state;
+	*(short *)&header->last_operation_and_result = header->state;
 	bool completed = false;
-	((short *)&header->unknown0c)[1] = (short)result;
+	((short *)&header->last_operation_and_result)[1] = (short)result;
 	header->state = 0;
 	header->pending_index = NONE;
 	dword old_flags = header->flags;
 	if (result == 1)
 	{
 		completed = true;
-		if (*(short *)&header->unknown0c == 2)
+		if (*(short *)&header->last_operation_and_result == 2)
 			header->flags &= ~20;
-		else if (*(short *)&header->unknown0c == 1)
+		else if (*(short *)&header->last_operation_and_result == 1)
 			header->flags = (header->flags & ~28) | 2;
 	}
-	else if (*(short *)&header->unknown0c == 1 && result == 6)
+	else if (*(short *)&header->last_operation_and_result == 1 && result == 6)
 		header->flags |= 4;
-	else if (result == 7 && !(header->unknown06 & 1))
+	else if (result == 7 && !(header->retry_flags & 1))
 	{
-		if (*(short *)&header->unknown0c == 1)
-			pending_message_request_receive(header, header->unknown10, header->values, header->unknown06);
-		else if (*(short *)&header->unknown0c == 2)
-			pending_message_request_send(header, header->unknown10, header->values, header->unknown06);
+		if (*(short *)&header->last_operation_and_result == 1)
+			pending_message_request_receive(header, header->controller_index, header->values, header->retry_flags);
+		else if (*(short *)&header->last_operation_and_result == 2)
+			pending_message_request_send(header, header->controller_index, header->values, header->retry_flags);
 	}
-	s_pending_definition *definition = (s_pending_definition *)header->unknown00;
+	s_pending_definition *definition = (s_pending_definition *)header->transfer_definition;
 	if (definition)
 	{
-		short local_0 = *(short *)&header->unknown0c;
+		short local_0 = *(short *)&header->last_operation_and_result;
 		old_flags |= header->flags & 4;
 		bool rejected = false;
 		if (local_0 == 2)
@@ -208,9 +208,9 @@ void pending_message_request_finish(s_pending_message_header *header, long resul
 	if (completed)
 		return;
 retry:
-	if (!(header->unknown06 & 2))
+	if (!(header->retry_flags & 2))
 	{
-		definition = (s_pending_definition *)header->unknown00;
+		definition = (s_pending_definition *)header->transfer_definition;
 		bool handled = false;
 		if (definition && definition->retry)
 		{
@@ -220,15 +220,15 @@ retry:
 		}
 		if (!handled)
 		{
-			if (*(short *)&header->unknown0c == 1)
+			if (*(short *)&header->last_operation_and_result == 1)
 			{
 				g_pending_message_retry_count++;
-				pending_message_request_receive(header, header->unknown10, header->values, header->unknown06);
+				pending_message_request_receive(header, header->controller_index, header->values, header->retry_flags);
 			}
-			else if (*(short *)&header->unknown0c == 2)
+			else if (*(short *)&header->last_operation_and_result == 2)
 			{
 				g_pending_message_retry_count++;
-				pending_message_request_send(header, header->unknown10, header->values, header->unknown06);
+				pending_message_request_send(header, header->controller_index, header->values, header->retry_flags);
 			}
 			else
 				g_pending_message_retry_count++;

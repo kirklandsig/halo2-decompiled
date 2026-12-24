@@ -30,12 +30,12 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 						{
 							if (rank == NONE || ratings->values[index] == NONE)
 							{
-								s_player_properties *properties = (s_player_properties *)player->propertiesa8;
+								s_player_properties *properties = (s_player_properties *)player->assigned_properties;
 								missing++;
-								if (properties->unknown84 == ratings->selected && properties->unknown8c != NONE && properties->unknown8a != NONE)
+								if (properties->matchmaking_list_index == ratings->selected && properties->hopper_rating != NONE && properties->hopper_level != NONE)
 								{
-									rank = properties->unknown8a;
-									ratings->values[index] = properties->unknown8c;
+									rank = properties->hopper_level;
+									ratings->values[index] = properties->hopper_rating;
 									missing--;
 								}
 							}
@@ -59,7 +59,7 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 	{
 		for (long i = 0; i < session->member_count; i++)
 		{
-			if (session->members[i].properties.unknown84[ratings->selected] != 1)
+			if (session->members[i].properties.hopper_map_status[ratings->selected] != 1)
 			{
 				state->mode = 6;
 				break;

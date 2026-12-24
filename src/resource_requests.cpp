@@ -47,18 +47,18 @@ struct s_lightmap_resources_view
 	byte unknown00[4];
 	long checksum;
 	byte unknown08[0x1c - 0x8];
-	long unknown1c;
+	long bitmap_tag_index;
 	byte unknown20[0x2c - 0x20];
-	s_lightmap_bitmap_reference *bitmaps2c;
+	s_lightmap_bitmap_reference *cluster_bitmaps;
 	byte unknown30[0x40 - 0x30];
 	long cluster_count;
 	s_lightmap_color_block *clusters;
 	byte unknown48[4];
-	s_lightmap_bitmap_reference *bitmaps4c;
+	s_lightmap_bitmap_reference *instance_bitmaps;
 	byte unknown50[4];
-	s_lightmap_color_reference *indices54;
+	s_lightmap_color_reference *instance_color_references;
 	byte unknown58[0x64 - 0x58];
-	s_lightmap_color_reference *indices64;
+	s_lightmap_color_reference *object_color_references;
 };
 
 struct s_structure_bsp_checksum_view
@@ -139,9 +139,9 @@ bool lightmap_request_object_colors(long index)
 	{
 		s_lightmap_resources_view *bsp = g_level_baked_lighting->bsp;
 
-		if (bsp->unknown1c != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
+		if (bsp->bitmap_tag_index != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
 		{
-			s_lightmap_color_block *cluster = &bsp->clusters[bsp->indices64[index].cluster_index];
+			s_lightmap_color_block *cluster = &bsp->clusters[bsp->object_color_references[index].cluster_index];
 
 			result = geometry_block_touch_or_request(&cluster->block);
 		}
@@ -159,9 +159,9 @@ bool lightmap_request_instance_colors(long index)
 	{
 		s_lightmap_resources_view *bsp = g_level_baked_lighting->bsp;
 
-		if (bsp->unknown1c != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
+		if (bsp->bitmap_tag_index != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
 		{
-			s_lightmap_color_block *cluster = &bsp->clusters[bsp->indices54[index].cluster_index];
+			s_lightmap_color_block *cluster = &bsp->clusters[bsp->instance_color_references[index].cluster_index];
 
 			result = geometry_block_touch_or_request(&cluster->block);
 		}
@@ -255,7 +255,7 @@ void camera_observer_cameras_enter_level_part(void)
 		if (local_player_is_active(user_index))
 		{
 #pragma inline_depth(0)
-			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].state.unknown0c, &g_camera_observer_cameras[user_index].state.position);
+			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].state.location, &g_camera_observer_cameras[user_index].state.position);
 #pragma inline_depth()
 		}
 	}
@@ -269,16 +269,16 @@ void camera_observer_cameras_enter_level_part(void)
 struct s_camera_view_defaults
 {
 	point3f position;
-	long unknown0c;
-	short unknown10;
+	long leaf_index;
+	short cluster_index;
 	short bsp_index;
-	vector3f vector14;
+	vector3f velocity;
 	vector3f forward;
 	vector3f up;
 	real scale;
 	byte unknown3c[4];
-	real unknown40;
-	real unknown44;
+	real scale_x;
+	real scale_y;
 };
 
 extern point3f *g_real_math_origin3d;
@@ -290,14 +290,14 @@ void camera_view_set_defaults(s_camera_view_defaults *state)
 {
 	state->position = *g_real_math_origin3d;
 	state->bsp_index = g_scenario_loaded_structure;
-	state->unknown0c = NONE;
-	state->unknown10 = NONE;
-	state->vector14 = *g_real_math_zero_vector3d;
+	state->leaf_index = NONE;
+	state->cluster_index = NONE;
+	state->velocity = *g_real_math_zero_vector3d;
 	state->forward = *g_real_math_forward3d;
 	state->up = *g_real_math_up3d;
 	state->scale = g_camera_default_fov;
-	state->unknown40 = 0.0f;
-	state->unknown44 = 0.0f;
+	state->scale_x = 0.0f;
+	state->scale_y = 0.0f;
 }
 struct s_visibility_portal_view
 {
@@ -522,9 +522,9 @@ struct s_camera_observer
 	dword signature;
 	byte unknown004[4];
 	s_camera_command_defaults_view view;
-	byte unknown0b4;
-	bool unknown0b5;
-	bool unknown0b6;
+	byte is_awaiting_command;
+	bool has_received_command;
+	bool is_following_object;
 	byte unknown0b7;
 	s_camera_view_defaults state;
 	byte unknown100[0x130 - 0x100];
@@ -532,7 +532,7 @@ struct s_camera_observer
 	vector3f forward;
 	vector3f up;
 	byte unknown14c[0x354 - 0x14c];
-	dword signature354;
+	dword end_signature;
 };
 
 // Resets the camera of one local player to the default view with no command yet.
@@ -546,11 +546,11 @@ void __stdcall camera_observer_reset(void *player_)
 	player->scale = g_camera_default_fov;
 	camera_view_set_defaults(&player->state);
 	camera_command_set_defaults(&player->view);
-	player->signature354 = 'rad!';
+	player->end_signature = 'rad!';
 	player->signature = 'rad!';
-	player->unknown0b4 = 1;
-	player->unknown0b5 = false;
-	player->unknown0b6 = false;
+	player->is_awaiting_command = 1;
+	player->has_received_command = false;
+	player->is_following_object = false;
 }
 
 /* the bitmaps of a bitmap tag (0x74 bytes each), as read here */
@@ -579,13 +579,13 @@ bool lightmap_request_cluster_bitmap(long index)
 	{
 		s_lightmap_resources_view *bsp = g_level_baked_lighting->bsp;
 
-		if (*(volatile long *)&bsp->unknown1c != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
+		if (*(volatile long *)&bsp->bitmap_tag_index != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
 		{
-			long bitmap_index = bsp->bitmaps2c[index].bitmap_index;
+			long bitmap_index = bsp->cluster_bitmaps[index].bitmap_index;
 
 			if (bitmap_index != NONE)
 			{
-				s_bitmap_tag_bitmaps_view *group = (s_bitmap_tag_bitmaps_view *)g_tag_instances[bsp->unknown1c & 0xffff].bytes;
+				s_bitmap_tag_bitmaps_view *group = (s_bitmap_tag_bitmaps_view *)g_tag_instances[bsp->bitmap_tag_index & 0xffff].bytes;
 
 				result = texture_cache_bitmap_request(bitmap_group_bitmap(group, bitmap_index));
 			}
@@ -604,13 +604,13 @@ bool lightmap_request_instance_bitmap(long index)
 	{
 		s_lightmap_resources_view *bsp = g_level_baked_lighting->bsp;
 
-		if (*(volatile long *)&bsp->unknown1c != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
+		if (*(volatile long *)&bsp->bitmap_tag_index != NONE && bsp->checksum == ((s_structure_bsp_checksum_view *)g_loaded_level_section)->checksum)
 		{
-			long bitmap_index = bsp->bitmaps4c[index].bitmap_index;
+			long bitmap_index = bsp->instance_bitmaps[index].bitmap_index;
 
 			if (bitmap_index != NONE)
 			{
-				s_bitmap_tag_bitmaps_view *group = (s_bitmap_tag_bitmaps_view *)g_tag_instances[bsp->unknown1c & 0xffff].bytes;
+				s_bitmap_tag_bitmaps_view *group = (s_bitmap_tag_bitmaps_view *)g_tag_instances[bsp->bitmap_tag_index & 0xffff].bytes;
 
 				result = texture_cache_bitmap_request(bitmap_group_bitmap(group, bitmap_index));
 			}
@@ -735,14 +735,14 @@ bool sound_request_first_chunks(long sound_index)
 
 	for (; pitch_range_index < pitch_range_count; pitch_range_index++)
 	{
-		s_sound_pitch_range_permutations_view *arg_58ecd0 = &((s_sound_chunk_tables_view *)g_sound_globals_definition)->pitch_ranges[sound->first_pitch_range + pitch_range_index];
-		long permutation_count = arg_58ecd0->permutation_count;
+		s_sound_pitch_range_permutations_view *permutation_set = &((s_sound_chunk_tables_view *)g_sound_globals_definition)->pitch_ranges[sound->first_pitch_range + pitch_range_index];
+		long permutation_count = permutation_set->permutation_count;
 		long permutation_index;
 
 		for (permutation_index = 0; permutation_index < permutation_count; permutation_index++)
 		{
 			s_sound_chunk_tables_view *tables = (s_sound_chunk_tables_view *)g_sound_globals_definition;
-			s_sound_chunk *chunk = &tables->chunks[tables->permutations[arg_58ecd0->first_permutation + permutation_index].first_chunk];
+			s_sound_chunk *chunk = &tables->chunks[tables->permutations[permutation_set->first_permutation + permutation_index].first_chunk];
 			dword flags = sound_cache_chunk_acquire_page(sound_index, chunk, 8);
 
 			result = result && (flags & 2);
@@ -920,7 +920,7 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 struct s_structure_cluster_resources_view
 {
 	byte unknown00[0x84];
-	s_predicted_resource_block field_84;
+	s_predicted_resource_block preload_requests;
 	byte unknown8c[0xb0 - 0x8c];
 };
 
@@ -949,7 +949,7 @@ void structure_bsp_request_resources(short bsp_index, long index, bool sections)
 		{
 			if (PIN(index, 0, bsp->cluster_count - 1) == index)
 			{
-				predicted_resources_request(&bsp->clusters[index].field_84, 3);
+				predicted_resources_request(&bsp->clusters[index].preload_requests, 3);
 			}
 		}
 		else
@@ -1103,7 +1103,7 @@ struct s_bitmap_tag_reference
 };
 
 /* a tag's definition from its group and index (the group is not checked here) */
-static inline void *tag_get_16eb20(dword group_tag, long tag_index)
+static inline void *bitmap_request_get_tag(dword group_tag, long tag_index)
 {
 	return g_tag_instances[tag_index & 0xffff].bytes;
 }
@@ -1126,7 +1126,7 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 
 		if (entry->bitmap_tag_index != NONE)
 		{
-			s_bitmap_tag_request_view *group = (s_bitmap_tag_request_view *)tag_get_16eb20(entry->group_tag, entry->bitmap_tag_index);
+			s_bitmap_tag_request_view *group = (s_bitmap_tag_request_view *)bitmap_request_get_tag(entry->group_tag, entry->bitmap_tag_index);
 			long bitmap_index;
 
 			for (bitmap_index = 0; bitmap_index < group->bitmap_count; bitmap_index++)
@@ -1142,9 +1142,9 @@ struct s_observer_command
 {
 	dword flags;
 	byte unknown004[0x88 - 0x4];
-	real unknown88;
+	real timer;
 	byte unknown8c[0x94 - 0x8c];
-	vector3f unknown94;
+	vector3f position_channel_timers;
 	vector3f unknowna0;
 };
 
@@ -1154,8 +1154,8 @@ struct s_camera_observer_command_view
 	byte unknown000[4];
 	s_observer_command *command;
 	byte unknown008[0xb4 - 0x8];
-	bool unknown0b4;
-	bool unknown0b5;
+	bool is_awaiting_command;
+	bool has_received_command;
 	byte unknown0b6[0x358 - 0xb6];
 };
 
@@ -1171,13 +1171,13 @@ void camera_observer_submit_command(long user_index, s_observer_command *command
 
 	camera_command_make_valid(command);
 	observer->command = command;
-	observer->unknown0b4 = false;
-	if (!observer->unknown0b5)
+	observer->is_awaiting_command = false;
+	if (!observer->has_received_command)
 	{
-		observer->unknown0b5 = true;
-		command->unknown88 = 0.0f;
+		observer->has_received_command = true;
+		command->timer = 0.0f;
 		observer->command->flags |= 8;
-		memset(&observer->command->unknown94, 0, 2 * sizeof(vector3f));
+		memset(&observer->command->position_channel_timers, 0, 2 * sizeof(vector3f));
 	}
 }
 
@@ -1185,10 +1185,10 @@ void camera_observer_submit_command(long user_index, s_observer_command *command
 struct s_instance_collision_shape_view
 {
 	byte unknown00[0x70];
-	byte unknown70[0x98 - 0x70];
+	byte shape_source[0x98 - 0x70];
 	long count;
 	byte unknown9c[0xb4 - 0x9c];
-	long unknownb4;
+	long shape_storage;
 	byte unknownb8[0xc8 - 0xb8];
 };
 
@@ -1214,7 +1214,7 @@ void structure_bsp_build_instance_shapes(long tag_index)
 
 		if (entry->count > 0)
 		{
-			collision_bsp_construct_shapes(entry->unknownb4, entry->unknown70);
+			collision_bsp_construct_shapes(entry->shape_storage, entry->shape_source);
 		}
 	}
 }
@@ -1318,7 +1318,7 @@ void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 extern transform4x3f *g_real_math_identity_matrix4x3;
 
-PRIVATE inline void transform_vector_16f570(transform4x3f const *matrix, vector3f *vector)
+PRIVATE inline void camera_observer_transform_vector(transform4x3f const *matrix, vector3f *vector)
 {
 	real x = vector->i;
 	real y = vector->j;
@@ -1334,7 +1334,7 @@ PRIVATE inline void transform_vector_16f570(transform4x3f const *matrix, vector3
 	vector->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-PRIVATE inline void transform_point_16f570(transform4x3f const *matrix, point3f *point)
+PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix, point3f *point)
 {
 	real x = point->x;
 	real y = point->y;
@@ -1372,10 +1372,10 @@ void __stdcall camera_observer_accept_command(long user_index)
 			else
 			{
 				command = *(s_observer_command **)(state + 4);
-				if (*times > command->unknown88 && !(command->flags & 8))
+				if (*times > command->timer && !(command->flags & 8))
 					*durations = *times > 2.0f ? 2.0f : *times;
 				else
-					*durations = command->unknown88;
+					*durations = command->timer;
 			}
 		}
 		bool previous = *(bool *)(state + 0xb6);
@@ -1392,15 +1392,15 @@ void __stdcall camera_observer_accept_command(long user_index)
 					matrix = *g_real_math_identity_matrix4x3;
 				if (previous)
 					matrix4x3_concatenate(&matrix, (transform4x3f *)(state + 0x14c), &matrix);
-				transform_point_16f570(&matrix, (point3f *)(state + 0x10c));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x134));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x140));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x180));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x1a8));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x1b4));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x1dc));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x320));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x348));
+				camera_observer_transform_point(&matrix, (point3f *)(state + 0x10c));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x134));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x140));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x180));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x1a8));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x1b4));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x1dc));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x320));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x348));
 			}
 			command = *(s_observer_command **)(state + 4);
 			*(bool *)(state + 0xb6) = (bool)((command->flags >> 6) & 1);
@@ -1469,7 +1469,7 @@ void camera_observer_apply_effects(long user_index)
 				matrix4x3_concatenate(&adjustment, (transform4x3f *)(user + 0x2098), &adjustment);
 		}
 		s_game_time_globals *game_time = g_game_time_globals;
-		if (!game_time->active || !game_time->unknown01)
+		if (!game_time->active || !game_time->is_paused)
 		{
 			switch (camera_get_view_type(user_index))
 			{
@@ -1567,7 +1567,7 @@ static inline bool local_user_exists(long user_index)
 }
 
 /* the location of a point, as 0x11bed0 computes it */
-static inline void location_from_point_16f280(s_location *location, point3f *point)
+static inline void camera_observer_find_location(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)
 	{
@@ -1602,7 +1602,7 @@ void __stdcall camera_observer_update_all(real dt)
 			s_camera_observer_command_view *observer = &((s_camera_observer_command_view *)g_camera_observer_cameras)[user_index];
 			short cluster_index;
 
-			observer->unknown0b4 = true;
+			observer->is_awaiting_command = true;
 			camera_observer_accept_command(user_index);
 			if (g_camera_observer_time_step != 0.0f)
 			{
@@ -1612,7 +1612,7 @@ void __stdcall camera_observer_update_all(real dt)
 			camera_observer_apply_effects(user_index);
 			s_location location;
 
-			location_from_point_16f280(&location, (point3f *)((byte *)observer + 0xb8));
+			camera_observer_find_location(&location, (point3f *)((byte *)observer + 0xb8));
 			cluster_index = location.cluster_index;
 			if (!g_cutscene_globals || !((s_cutscene_playing_flags *)g_cutscene_globals)->active)
 			{

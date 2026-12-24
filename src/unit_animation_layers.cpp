@@ -72,27 +72,27 @@ struct s_vibration_state
 	byte countdown;
 	byte unknown03;
 	byte unknown04[0x32];
-	short s36;
-	long d38;
+	short periodic_animation_index;
+	long trigger;
 	byte unknown3c[4];
-	real r40;
+	real weight;
 	byte unknown44[0xc];
-	signed char c50[12];
-	s_datum d5c;
-	real r60;
-	real r64;
-	real r68;
-	short s6c;
-	byte b6e[13];
+	signed char blend_weights[12];
+	s_datum animation;
+	real rate;
+	real progress;
+	real target_weight;
+	short channel;
+	byte weights[13];
 };
 
 struct s_object
 {
 	dword tag_index;
 	byte unknown04[0x126];
-	short offset12a;
+	short animation_state_offset;
 	byte unknown12c[0x212];
-	short offset33e;
+	short animation_control_offset;
 };
 
 struct s_object_header
@@ -102,7 +102,7 @@ struct s_object_header
 };
 
 #define OBJECT_FROM_INDEX(index) (((s_object_header *)g_object_headers->data)[(index) & 0xFFFF].object)
-#define VIBRATION_STATE(object) ((s_vibration_state *)((byte *)(object) + (object)->offset33e))
+#define VIBRATION_STATE(object) ((s_vibration_state *)((byte *)(object) + (object)->animation_control_offset))
 
 static inline s_vibration_state *vibration_state(long object_index)
 {
@@ -118,36 +118,36 @@ bool unit_animation_periodic_layer_update(long object_index)
 	s_unit_sound_layer_decay *tag = (s_unit_sound_layer_decay *)g_tag_instances[object->tag_index & 0xFFFF].bytes;
 	bool result = false;
 
-	if (vibration_state(object_index)->d38 != NONE)
+	if (vibration_state(object_index)->trigger != NONE)
 	{
-		if (state->r40 < 0.0001f)
+		if (state->weight < 0.0001f)
 		{
-			real value = state->r40 + 0.000033f;
+			real value = state->weight + 0.000033f;
 			if (!(value > 0.0f))
 			{
 				value = 0.0f;
 			}
-			state->r40 = value;
+			state->weight = value;
 		}
 		else
 		{
-			real value = state->r40 + 0.15f;
+			real value = state->weight + 0.15f;
 			if (value > 1.0f)
 			{
 				value = 1.0f;
 			}
-			state->r40 = value;
+			state->weight = value;
 		}
 		result = true;
 	}
 	else
 	{
-		real value = state->r40 - 0.075f;
+		real value = state->weight - 0.075f;
 		if (!(value > 0.0f))
 		{
 			value = 0.0f;
 		}
-		state->r40 = value;
+		state->weight = value;
 		for (long i = 0; i < 12; i++)
 		{
 			real scale = 0.9f;
@@ -155,16 +155,16 @@ bool unit_animation_periodic_layer_update(long object_index)
 			{
 				scale = tag->value;
 			}
-			signed char v = real_to_signed_byte((real)state->c50[i] * g_unit_animation_periodic_weight_scale * scale * 128.0f);
-			state->c50[i] = v;
+			signed char v = real_to_signed_byte((real)state->blend_weights[i] * g_unit_animation_periodic_weight_scale * scale * 128.0f);
+			state->blend_weights[i] = v;
 			if (v)
 			{
 				result = true;
 			}
 		}
-		if (vibration_state(object_index)->s36 != NONE)
+		if (vibration_state(object_index)->periodic_animation_index != NONE)
 		{
-			if (state->r40 != 0.0f)
+			if (state->weight != 0.0f)
 			{
 				state->countdown = 0xFF;
 			}
@@ -387,35 +387,35 @@ inline real smoothstep(real t)
 void unit_animation_channel_blend_set(long object_index, short channel, real value, real time)
 {
 	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
-	if (datum_is_valid(state->d5c))
+	if (datum_is_valid(state->animation))
 	{
 		if (channel != NONE && channel < 13)
 		{
-			state->s6c = channel;
-			state->r68 = value;
+			state->channel = channel;
+			state->target_weight = value;
 		}
 		else
 		{
-			state->s6c = NONE;
-			state->r68 = 0.0f;
+			state->channel = NONE;
+			state->target_weight = 0.0f;
 		}
 
 		if (time > 0.0f)
 		{
-			state->r60 = 1.0f / ((real)g_game_time_globals->field_2_3 * time);
-			state->r64 = 0.0f;
+			state->rate = 1.0f / ((real)g_game_time_globals->ticks_per_second * time);
+			state->progress = 0.0f;
 		}
 		else
 		{
 			time = 0.0f;
 			for (long i = 0; i < 13; i++)
 			{
-				state->b6e[i] = real_to_byte(time);
+				state->weights[i] = real_to_byte(time);
 			}
-			time = state->r68 * 128.0f;
-			state->b6e[channel] = real_to_byte(time);
-			state->r60 = 0.0f;
-			state->r64 = 0.0f;
+			time = state->target_weight * 128.0f;
+			state->weights[channel] = real_to_byte(time);
+			state->rate = 0.0f;
+			state->progress = 0.0f;
 		}
 	}
 }
@@ -427,10 +427,10 @@ bool unit_animation_channel_blend_update(long object_index)
 	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
 
-	if (state->r60 > 0.0f)
+	if (state->rate > 0.0f)
 	{
-		state->r64 += 1.0f;
-		real blend = state->r60 * state->r64;
+		state->progress += 1.0f;
+		real blend = state->rate * state->progress;
 		if (0.0f > blend)
 		{
 			blend = 0.0f;
@@ -443,22 +443,22 @@ bool unit_animation_channel_blend_update(long object_index)
 		real inverse = 1.0f - blend;
 		for (long i = 0; i < 13; i++)
 		{
-			real v = (real)state->b6e[i] * g_unit_animation_channel_weight_scale;
-			if (i == state->s6c)
+			real v = (real)state->weights[i] * g_unit_animation_channel_weight_scale;
+			if (i == state->channel)
 			{
-				v = (state->r68 - v) * blend + v;
+				v = (state->target_weight - v) * blend + v;
 			}
 			else
 			{
 				v = v * inverse;
 			}
-			state->b6e[i] = real_to_byte(v * 128.0f);
+			state->weights[i] = real_to_byte(v * 128.0f);
 		}
 
 		if (fabs(blend - 1.0f) < 0.0001f)
 		{
-			state->r60 = 0.0f;
-			state->r64 = 0.0f;
+			state->rate = 0.0f;
+			state->progress = 0.0f;
 		}
 		result = true;
 	}
@@ -472,7 +472,7 @@ bool unit_animation_channel_blend_active(long object_index)
 	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
 
-	if (datum_is_valid(state->d5c))
+	if (datum_is_valid(state->animation))
 	{
 		long i = 0;
 		while (!result)
@@ -481,7 +481,7 @@ bool unit_animation_channel_blend_active(long object_index)
 			{
 				break;
 			}
-			if (state->b6e[i])
+			if (state->weights[i])
 			{
 				result = true;
 			}
@@ -511,23 +511,23 @@ bool s_animation_data::has_animated_position(short bit)
 
 struct s_trigger_state
 {
-	long unknown00;
-	short unknown04;
-	short unknown06;
-	long unknown08;
-	char unknown0c;
-	char unknown0d;
-	short unknown0e;
-	byte unknown10;
-	byte unknown11;
+	long graph_tag_index;
+	short inherited_graph_index;
+	short animation_index;
+	long action_identifier;
+	char item_index;
+	char entry_index;
+	short lookup_kind;
+	byte start_delay_ticks;
+	byte playback_status;
 	struct
 	{
-		word flag0 : 1;
-	} flags12;
-	short unknown14;
-	short unknown16;
-	real unknown18;
-	real unknown1c;
+		word is_advancing : 1;
+	} flags;
+	short triggered_events;
+	short remaining_events;
+	real rate;
+	real frame_position;
 };
 
 struct s_short_pair
@@ -541,40 +541,40 @@ struct s_weapon_state
 	struct
 	{
 		byte flag0 : 1;
-		byte flag1 : 1;
+		byte has_overlays : 1;
 	} flags;
 	byte unknown01[2];
-	byte unknown03;
+	byte stance_request_delay;
 	byte unknown04[0x90];
-	long unknown94;
-	long unknown98;
+	long weapon_class;
+	long weapon_type;
 	s_trigger_state triggers[3];
-	s_short_pair pairs0fc[7];
-	s_short_pair pairs118[3];
+	s_short_pair cached_animations[7];
+	s_short_pair overlays[3];
 };
 
-#define WEAPON_STATE(object) ((s_weapon_state *)((byte *)(object) + (object)->offset33e))
+#define WEAPON_STATE(object) ((s_weapon_state *)((byte *)(object) + (object)->animation_control_offset))
 
 static inline void trigger_head_initialize(s_trigger_state *trigger)
 {
-	trigger->unknown00 = NONE;
-	trigger->unknown04 = NONE;
-	trigger->unknown06 = NONE;
+	trigger->graph_tag_index = NONE;
+	trigger->inherited_graph_index = NONE;
+	trigger->animation_index = NONE;
 }
 
 static inline void trigger_body_initialize(s_trigger_state *trigger)
 {
-	trigger->unknown1c = 0.0f;
-	trigger->unknown18 = 1.0f;
-	trigger->unknown08 = NONE;
-	trigger->unknown0c = NONE;
-	trigger->unknown0d = NONE;
-	trigger->unknown0e = NONE;
-	trigger->unknown10 = 0;
-	trigger->unknown11 = 0;
-	*(word *)&trigger->flags12 = 0;
-	trigger->unknown14 = 0;
-	trigger->unknown16 = 0;
+	trigger->frame_position = 0.0f;
+	trigger->rate = 1.0f;
+	trigger->action_identifier = NONE;
+	trigger->item_index = NONE;
+	trigger->entry_index = NONE;
+	trigger->lookup_kind = NONE;
+	trigger->start_delay_ticks = 0;
+	trigger->playback_status = 0;
+	*(word *)&trigger->flags = 0;
+	trigger->triggered_events = 0;
+	trigger->remaining_events = 0;
 }
 
 // Clears the unit's three overlay channels, the stored weapon names and the stored animations.
@@ -583,23 +583,23 @@ void unit_animation_overlay_channels_reset(long object_index)
 {
 	s_weapon_state *state = WEAPON_STATE(OBJECT_FROM_INDEX(object_index));
 
-	state->unknown98 = NONE;
-	state->unknown94 = NONE;
+	state->weapon_type = NONE;
+	state->weapon_class = NONE;
 	trigger_head_initialize(&state->triggers[0]);
 	trigger_body_initialize(&state->triggers[0]);
 	trigger_head_initialize(&state->triggers[1]);
 	trigger_body_initialize(&state->triggers[1]);
 	trigger_head_initialize(&state->triggers[2]);
 	trigger_body_initialize(&state->triggers[2]);
-	state->unknown03 = 0;
-	s_short_pair *pair = &state->pairs0fc[0];
+	state->stance_request_delay = 0;
+	s_short_pair *pair = &state->cached_animations[0];
 	for (long i = 0; i < 7; i++)
 	{
 		pair->a = NONE;
 		pair->b = NONE;
 		pair++;
 	}
-	pair = &state->pairs118[0];
+	pair = &state->overlays[0];
 	long count = 3;
 	do
 	{
@@ -609,22 +609,22 @@ void unit_animation_overlay_channels_reset(long object_index)
 		count--;
 	}
 	while (count);
-	state->flags.flag1 = 0;
+	state->flags.has_overlays = 0;
 }
 struct s_weapon_handles
 {
-	long unknown00;
+	long channel_graph_tag_index;
 	short unknown04;
-	short unknown06;
+	short channel_animation_index;
 	byte unknown08[0x60];
-	long unknown68;
+	long graph_tag_index;
 	byte unknown6c[4];
-	long unknown70;
+	long stance_identifier;
 	byte unknown74[8];
-	long unknown7c;
+	long action_name;
 };
 
-#define WEAPON_HANDLES(object) ((s_weapon_handles *)((byte *)(object) + (object)->offset12a))
+#define WEAPON_HANDLES(object) ((s_weapon_handles *)((byte *)(object) + (object)->animation_state_offset))
 
 // Gets the mode and the action of the unit's base animation, or NONE for both when none plays.
 // @retail 0x10f630
@@ -633,10 +633,10 @@ bool unit_animation_get_current_names(long object_index, long *first, long *seco
 	s_weapon_handles *handles = WEAPON_HANDLES(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
 
-	if (handles->unknown68 != NONE && handles->unknown00 != NONE && handles->unknown06 != NONE)
+	if (handles->graph_tag_index != NONE && handles->channel_graph_tag_index != NONE && handles->channel_animation_index != NONE)
 	{
-		*first = handles->unknown70;
-		*second = handles->unknown7c;
+		*first = handles->stance_identifier;
+		*second = handles->action_name;
 		result = true;
 	}
 	else
@@ -656,8 +656,8 @@ bool unit_animation_overlay_is_playing(long object_index)
 	s_trigger_state *trigger1 = &state->triggers[1];
 	bool result = false;
 
-	if ((trigger0->unknown00 != NONE && trigger0->unknown06 != NONE && TEST_FIELD_BIT(trigger0->flags12.flag0) && !(trigger0->unknown11 & 9)) ||
-		(trigger1->unknown00 != NONE && trigger1->unknown06 != NONE && TEST_FIELD_BIT(trigger1->flags12.flag0) && !(trigger1->unknown11 & 9)))
+	if ((trigger0->graph_tag_index != NONE && trigger0->animation_index != NONE && TEST_FIELD_BIT(trigger0->flags.is_advancing) && !(trigger0->playback_status & 9)) ||
+		(trigger1->graph_tag_index != NONE && trigger1->animation_index != NONE && TEST_FIELD_BIT(trigger1->flags.is_advancing) && !(trigger1->playback_status & 9)))
 	{
 		result = true;
 	}

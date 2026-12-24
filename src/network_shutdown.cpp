@@ -59,12 +59,12 @@ void network_link_close(c_packet_link *link);
 struct s_session_slot
 {
 	byte unknown00[4];
-	void *unknown04;
+	void *gateway;
 	s_network_observer *observer;
 	long *owners;
 	long owner_index;
-	long value14;
-	long value18;
+	long session_kind;
+	long network_mode;
 	byte unknown1c[0x741c - 0x1c];
 	long state;
 	byte unknown7420[0x78b8 - 0x7420];
@@ -95,7 +95,7 @@ struct s_handler_slot
 	void *messages;
 	s_gateway_slot *gateway;
 	void *observer;
-	void *unknown14;
+	void *sessions;
 };
 
 // Ends all messages, tasks, sessions and connections of the network and clears its globals.
@@ -132,9 +132,9 @@ void network_shut_down_subsystems(void)
 			if (session->state != NONE)
 				network_session_close((c_network_game_session *)session);
 			session->state = NONE;
-			session->value18 = NONE;
-			session->value14 = 0;
-			session->unknown04 = 0;
+			session->network_mode = NONE;
+			session->session_kind = 0;
+			session->gateway = 0;
 			session->observer = 0;
 		}
 		network_observer_dispose_channels(g_network_channel_monitor);
@@ -148,7 +148,7 @@ void network_shut_down_subsystems(void)
 				((s_handler_slot *)g_session_message_dispatcher)->gateway->handler = 0;
 				handler->gateway = 0;
 			}
-			handler->unknown14 = 0;
+			handler->sessions = 0;
 			handler->messages = 0;
 			handler->link = 0;
 			handler->initialized = false;

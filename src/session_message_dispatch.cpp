@@ -172,10 +172,10 @@ public:
 	void handle_baseline_update(const struct s_network_message_baseline_update *message, long channel_index);
 
 	byte unknown00[4];
-	class c_packet_link *field_4_5;
+	class c_packet_link *packet_link;
 	byte unknown08[4];
 	void *link;
-	void *unknown10;
+	void *observer;
 	s_network_session_list *session_manager;
 };
 
@@ -243,10 +243,10 @@ void __stdcall network_message_handler_handle_session_query(const s_network_mess
 
 struct s_system_link_search_reply
 {
-	word field_0;
+	word query_identifier;
 	word field_2;
-	s_session_id field_4;
-	byte field_c[0x714];
+	s_session_id search_nonce;
+	byte browser_summary[0x714];
 };
 
 // Answers another machine's system link search with a description of the session hosted here.
@@ -274,10 +274,10 @@ void __stdcall network_message_handler_answer_search(c_session_message_dispatche
 				{
 					s_system_link_search_reply local_4;
 					memset(&local_4, 0, sizeof(local_4));
-					local_4.field_4 = local_0->session_id;
+					local_4.search_nonce = local_0->session_id;
 					void *local_6 = arg_0->link;
-					local_4.field_0 = 2;
-					memcpy(local_4.field_c, local_3, sizeof(local_4.field_c));
+					local_4.query_identifier = 2;
+					memcpy(local_4.browser_summary, local_3, sizeof(local_4.browser_summary));
 					s_network_address_and_port local_5;
 					local_5.address_length = 4;
 					local_5.ipv4_address = NONE;
@@ -403,7 +403,7 @@ void c_session_message_dispatcher::handle_host_handoff_acknowledge(const byte *m
 void c_session_message_dispatcher::handle_host_transition(const s_session_id *message, long remote_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
-	if (session && network_session_channel_is_host(session, remote_index) && session->value44 == session->current_member)
+	if (session && network_session_channel_is_host(session, remote_index) && session->pending_host_index == session->current_member)
 		network_session_become_host(session, session->type == 4);
 }
 
@@ -645,7 +645,7 @@ struct s_network_message_player_update
 
 struct s_network_message_join_data_begin
 {
-	long field_0_4;
+	long starting_update_number;
 };
 
 struct s_network_message_join_data
@@ -695,7 +695,7 @@ void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_
 	if (view && view->type == 1)
 	{
 		c_simulation_world_state *world = view->world;
-		if (world->flag24)
+		if (world->can_run_ticks)
 			simulation_world_queue_block(world, message);
 	}
 }
@@ -715,7 +715,7 @@ void c_session_message_dispatcher::handle_join_data_begin(const s_network_messag
 {
 	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
 	if (view && view->type == 1)
-		view->join_data_begin(message->field_0_4);
+		view->join_data_begin(message->starting_update_number);
 }
 
 // @retail 0x94a50
@@ -991,7 +991,7 @@ void c_session_message_dispatcher::dispatch_message_from_address(const s_network
 		network_message_handler_handle_session_query((const s_network_message_session_query *)message, address);
 		return;
 	case 4:
-		network_observer_answer_connect_request(unknown10, address, message);
+		network_observer_answer_connect_request(observer, address, message);
 		return;
 	case 8:
 		receive_session_join_request((const s_network_message_session_query *)message, address);
@@ -1027,17 +1027,17 @@ void c_session_message_dispatcher::dispatch_message_from_address(const s_network
 		remove_leaving_member((const s_session_id *)message, address);
 		return;
 	case 5:
-		connection_index = network_link_find_connection(field_4_5, 0, address);
+		connection_index = network_link_find_connection(packet_link, 0, address);
 		if (connection_index != NONE)
 			network_message_handle_connect_refuse(connection_index, (const s_connection_refusal *)message);
 		return;
 	case 6:
-		connection_index = network_link_find_connection(field_4_5, 0, address);
+		connection_index = network_link_find_connection(packet_link, 0, address);
 		if (connection_index != NONE)
 			network_message_handle_connect_establish(connection_index, (const s_connection_identifier_pair *)message);
 		return;
 	case 7:
-		connection_index = network_link_find_connection(field_4_5, 0, address);
+		connection_index = network_link_find_connection(packet_link, 0, address);
 		if (connection_index != NONE)
 			network_message_handle_connect_closed(connection_index, (const s_connection_end_notice *)message);
 		return;

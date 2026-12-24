@@ -18,10 +18,10 @@ struct s_reset_storage
     /* the shader pointer at 0x4858c4 shares this storage: callers reload it after a call that writes
        another member (0x3a550 after 0x1bd50, which writes input_masks) */
     byte *shader;
-    short unknown_4858c8;
+    short light_kind;
     byte unknown_4858ca[0x4858cc - 0x4858ca];
-    long unknown_4858cc;
-    bool unknown_4858d0;
+    long attached_object_index;
+    bool has_bounding_sphere;
     byte unknown_4858d1[0x485934 - 0x4858d1];
     point3f unknown_485934;
     real unknown_485940;
@@ -38,16 +38,16 @@ struct s_reset_storage
     real texture_scale;
     real first_scale;
     real second_scale;
-    real unknown_485a40;
+    real shadow_filter_fade;
     byte enabled;
     byte unknown_485a45[2];
     byte projection_mode;  /* 0x48ee0 stores this at 0x4914b */
     byte unknown184[0x485a60 - 0x485a48];
     long bitmap_index;
-    long unknown_485a64;
-    long unknown_485a68;
-    real unknown_485a6c;
-    real unknown_485a70;
+    long secondary_color_mode;
+    long material_switch;
+    real primary_light_scale;
+    real ambient_light_boost;
     byte unknown_485a74[0x485b48 - 0x485a74];
     union
     {
@@ -64,9 +64,9 @@ struct s_reset_storage
 
 extern s_reset_storage g_reset_storage;
 #define g_light_current_tag_block (g_reset_storage.shader)
-#define g_light_shape_type (g_reset_storage.unknown_4858c8)
-#define g_light_attached_object_index (g_reset_storage.unknown_4858cc)
-#define g_light_has_bounding_sphere (g_reset_storage.unknown_4858d0)
+#define g_light_shape_type (g_reset_storage.light_kind)
+#define g_light_attached_object_index (g_reset_storage.attached_object_index)
+#define g_light_has_bounding_sphere (g_reset_storage.has_bounding_sphere)
 #define g_light_bounding_center (g_reset_storage.unknown_485934)
 #define g_light_bounding_radius (g_reset_storage.unknown_485940)
 #define g_light_primary_color (g_reset_storage.directions.first)
@@ -81,14 +81,14 @@ extern s_reset_storage g_reset_storage;
 #define g_light_shadow_resolution_scale (g_reset_storage.texture_scale)
 #define g_light_primary_color_fade (g_reset_storage.first_scale)
 #define g_light_secondary_color_fade (g_reset_storage.second_scale)
-#define g_light_shadow_filter_fade (g_reset_storage.unknown_485a40)
+#define g_light_shadow_filter_fade (g_reset_storage.shadow_filter_fade)
 #define g_light_casts_shadow (g_reset_storage.enabled)
 
 typedef char assert_reset_size[(sizeof(s_reset_storage) == 0x1fc0 + 0x284) ? 1 : -1];
 
 typedef char assert_reset_light_block[(offsetof(s_reset_storage, vectors) == 0x485a0c - 0x4858c4 &&
     offsetof(s_reset_storage, enabled) == 0x485a44 - 0x4858c4 &&
-    offsetof(s_reset_storage, unknown_4858cc) == 0x4858cc - 0x4858c4 &&
+    offsetof(s_reset_storage, attached_object_index) == 0x4858cc - 0x4858c4 &&
     offsetof(s_reset_storage, view) == 0x48597c - 0x4858c4) ? 1 : -1];
 typedef char assert_reset_input_masks[(offsetof(s_reset_storage, input_masks) == 0x284 + 0x30) ? 1 : -1];
 typedef char assert_reset_texture_masks[(offsetof(s_reset_storage, texture_masks) == 0x284 + 0x1740) ? 1 : -1];

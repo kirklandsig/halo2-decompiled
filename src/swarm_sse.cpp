@@ -14,7 +14,7 @@ void swarm_creature_apply_wander(long actor_index, long object_index);
 __forceinline s_object_ai_data *swarm_creature_data_get(s_handler_object_view *object)
 {
 	s_object_ai_data *creature;
-	if (!object->flags134)
+	if (!object->creature_controller_type)
 		creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		creature = NULL;
@@ -108,8 +108,8 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 								actor_update_object_knowledge(created_actor_index, prop_object_index, NONE, NONE, creature->actor_index, actor->prop_index);
 							}
 						}
-						if (actor->flag00c && created_actor_index != NONE)
-							swarm_leader_get(created_actor_index)->flag00c = true;
+						if (actor->is_cleanup_eligible && created_actor_index != NONE)
+							swarm_leader_get(created_actor_index)->is_cleanup_eligible = true;
 					}
 					if (creature->swarm_handle != NONE)
 						swarm_remove_creature(creature->swarm_handle, object_index, true, true);

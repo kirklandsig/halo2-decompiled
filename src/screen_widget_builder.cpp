@@ -37,7 +37,7 @@ c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long index, s_t
 	}
 	if (text)
 	{
-		text->m6c = true;
+		text->is_heap_allocated = true;
 		screen->add_child(text);
 		widget_text_apply_definition(text, (short)index, definition);
 	}
@@ -52,7 +52,7 @@ c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition)
 
 	if (bitmap)
 	{
-		bitmap->m6c = true;
+		bitmap->is_heap_allocated = true;
 		parent->add_child(bitmap);
 	}
 	return bitmap;
@@ -66,7 +66,7 @@ c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 
 	if (model)
 	{
-		model->m6c = true;
+		model->is_heap_allocated = true;
 		parent->add_child(model);
 	}
 	return model;
@@ -82,7 +82,7 @@ c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widge
 	{
 		s_widget_point origin;
 
-		widget->m6c = true;
+		widget->is_heap_allocated = true;
 		screen->add_child(widget);
 		memset(&origin, 0, sizeof(origin));
 		widget->place(&origin);
@@ -106,7 +106,7 @@ void screen_remove_pane_widgets(c_ui_screen *screen)
 		{
 			screen->remove_child(widget);
 			widget->v2();
-			if (widget->m6c)
+			if (widget->is_heap_allocated)
 			{
 				widget->~c_ui_widget();
 				user_interface_memory_pool_return_block(widget);
@@ -137,7 +137,7 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 				{
 					bitmap->start_animation(screen->animation.type);
 				}
-				bitmap->value0a = (short)i;
+				bitmap->definition_index = (short)i;
 			}
 		}
 		for (i = 0; i < pane->block_24_count; i++)
@@ -150,7 +150,7 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 				{
 					widget->start_animation(screen->animation.type);
 				}
-				widget->value0a = (short)i;
+				widget->definition_index = (short)i;
 			}
 		}
 		for (i = 0; i < pane->block_18_count; i++)
@@ -168,7 +168,7 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 					{
 						widget->start_animation(screen->animation.type);
 					}
-					widget->value0a = (short)i;
+					widget->definition_index = (short)i;
 				}
 			}
 		}
@@ -191,7 +191,7 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 				{
 					model->start_animation(screen->animation.type);
 				}
-				model->value0a = (short)i;
+				model->definition_index = (short)i;
 			}
 		}
 	}
@@ -231,7 +231,7 @@ void screen_add_widget_set(c_ui_screen *screen, short set_index)
 					{
 						bitmap->start_animation(screen->animation.type);
 					}
-					bitmap->value0a = (short)-i;
+					bitmap->definition_index = (short)-i;
 				}
 			}
 		}
@@ -245,7 +245,7 @@ void screen_add_widget_set(c_ui_screen *screen, short set_index)
 // @retail 0x22f6ca
 void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, bool rebuild)
 {
-	if (rebuild || (screen->value5f0 >= 0 && screen->value5f0 < layout->count))
+	if (rebuild || (screen->current_pane_index >= 0 && screen->current_pane_index < layout->count))
 	{
 		long i;
 		s_screen_definition *definition = screen_get_definition(screen);
@@ -253,30 +253,30 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 
 		if (definition && pane)
 		{
-			screen->value68 = pane->value02 - 1;
+			screen->animation_index = pane->animation_index - 1;
 			if (rebuild)
 			{
 				for (i = 0; i < pane->button_count; i++)
 				{
-					c_ui_widget *button = layout->lists[screen->value5f0].widget[i];
+					c_ui_widget *button = layout->lists[screen->current_pane_index].widget[i];
 
 					if (!button)
 					{
 						break;
 					}
 					screen->add_child(button);
-					widget_button_apply_definition((c_menu_push_button *)layout->lists[screen->value5f0].widget[i]);
+					widget_button_apply_definition((c_menu_push_button *)layout->lists[screen->current_pane_index].widget[i]);
 				}
 				if (pane->list_count > 0)
 				{
-					screen->add_child(layout->lists[screen->value5f0].list);
-					list_layout_items(layout->lists[screen->value5f0].list, rebuild);
+					screen->add_child(layout->lists[screen->current_pane_index].list);
+					list_layout_items(layout->lists[screen->current_pane_index].list, rebuild);
 					goto configure_list;
 				}
 			}
-			else if (layout->lists[screen->value5f0].type > 0)
+			else if (layout->lists[screen->current_pane_index].type > 0)
 			{
-				long count = layout->lists[screen->value5f0].type;
+				long count = layout->lists[screen->current_pane_index].type;
 
 				if (pane->button_count <= count)
 				{
@@ -284,19 +284,19 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 				}
 				for (i = 0; i < count; i++)
 				{
-					screen->add_child(layout->lists[screen->value5f0].widget[i]);
-					widget_button_apply_definition((c_menu_push_button *)layout->lists[screen->value5f0].widget[i]);
+					screen->add_child(layout->lists[screen->current_pane_index].widget[i]);
+					widget_button_apply_definition((c_menu_push_button *)layout->lists[screen->current_pane_index].widget[i]);
 				}
 			}
-			else if (layout->lists[screen->value5f0].list)
+			else if (layout->lists[screen->current_pane_index].list)
 			{
-				screen->add_child(layout->lists[screen->value5f0].list);
-				list_layout_items(layout->lists[screen->value5f0].list, false);
+				screen->add_child(layout->lists[screen->current_pane_index].list);
+				list_layout_items(layout->lists[screen->current_pane_index].list, false);
 configure_list:
-				if (definition->flag1)
+				if (definition->has_dynamic_panes)
 				{
-					layout->lists[screen->value5f0].list->notify_screen = true;
-					s_list_head *head = &layout->lists[screen->value5f0].list->head80;
+					layout->lists[screen->current_pane_index].list->notify_screen = true;
+					s_list_head *head = &layout->lists[screen->current_pane_index].list->focus_handlers;
 					s_list_head *const *head_reference = &head;
 					delegate_register(*head_reference, (c_list_item_delegate *)&screen->delegate);
 				}
@@ -364,9 +364,9 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 		widget_text_set_style(&screen->title, pane_value, (short)font, 1, &color, &bounds);
 		c_ui_text_base *text = screen->title.widget_get_text_buffer();
 		c_ui_text_base *const *text_reference = &text;
-		(*text_reference)->value14 |= 2;
+		(*text_reference)->flags |= 2;
 		screen->title.widget_get_text_buffer()->set_text(name);
-		screen->title.value6a = 0x7fff;
+		screen->title.layer = 0x7fff;
 	}
 }
 
@@ -398,7 +398,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 		color = globals->title_color;
 		if (definition)
 		{
-			long subtitle_type = definition->value06;
+			long subtitle_type = definition->subtitle_type;
 			color = definition->subtitle_color;
 			if (definition->flags & 1)
 			{
@@ -422,7 +422,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	}
 	widget_text_set_style(&screen->subtitle, pane_value, 1, 2, &color, &bounds);
 	screen->subtitle.widget_get_text_buffer()->set_text(name);
-	screen->subtitle.value6a = 0x7fff;
+	screen->subtitle.layer = 0x7fff;
 }
 
 /* builds the screen from its definition: its title and subtitle, its panes
@@ -439,7 +439,7 @@ void c_ui_screen::build(s_screen_layout *layout)
 	{
 		bool rebuild = layout->count == NONE;
 
-		value5f4 = TEST_FIELD_BIT(definition->flag5);
+		ignores_overlying_windows = TEST_FIELD_BIT(definition->ignores_overlying_windows);
 		if (definition->pane_count > 0)
 		{
 			s_screen_pane *first_pane = definition->panes;
@@ -449,19 +449,19 @@ void c_ui_screen::build(s_screen_layout *layout)
 				c_ui_screen *pane = (c_ui_screen *)layout->container->child;
 				short i;
 
-				value5f0 = 0;
-				value68 = first_pane->value02 - 1;
+				current_pane_index = 0;
+				animation_index = first_pane->animation_index - 1;
 				add_child(layout->container);
 				for (i = 0; i < definition->pane_count; i++)
 				{
-					pane->value5f0 = i;
+					pane->current_pane_index = i;
 					screen_build_current_pane(pane, layout, rebuild);
 					pane = (c_ui_screen *)pane->next;
 				}
 			}
-			else if (definition->pane_count == 1 || definition->flag1)
+			else if (definition->pane_count == 1 || definition->has_dynamic_panes)
 			{
-				value5f0 = 0;
+				current_pane_index = 0;
 				screen_build_current_pane(this, layout, rebuild);
 			}
 			screen_add_widget_set(this, definition->widget_set - 1);

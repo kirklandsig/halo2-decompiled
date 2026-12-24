@@ -9,7 +9,7 @@ byte c_network_game_session::get_value_49c4()
 
 	if (state > 2 && state <= 8)
 	{
-		result = value49c4;
+		result = is_end_requested;
 	}
 
 	return result;
@@ -22,7 +22,7 @@ long c_network_game_session::get_value_49c8()
 
 	if (state > 2 && state <= 8)
 	{
-		result = value49c8;
+		result = matchmaking_list_index;
 	}
 
 	return result;
@@ -35,7 +35,7 @@ long c_network_game_session::get_value_5e20()
 
 	if (state > 2 && state <= 8)
 	{
-		result = value5e20;
+		result = voice_relay_index;
 	}
 
 	return result;
@@ -48,11 +48,11 @@ bool c_network_game_session::get_values_4d08(long *a, long *b, byte **c)
 
 	if (state > 2 && state <= 8)
 	{
-		if (value4d0c != NONE && flag4d10)
+		if (map_id != NONE && scenario_path_start)
 		{
-			*a = value4d08;
-			*b = value4d0c;
-			*c = &flag4d10;
+			*a = campaign_id;
+			*b = map_id;
+			*c = &scenario_path_start;
 			result = true;
 		}
 	}

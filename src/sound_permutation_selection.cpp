@@ -108,7 +108,7 @@ struct s_animation_entry
 	word flag2 : 1;
 	word flag3 : 1;
 	word flag4 : 1;
-	word flag5 : 1;
+	word uses_separate_history : 1;
 	word flag6 : 1;
 	word flag7 : 1;
 	word flag8 : 1;
@@ -158,7 +158,7 @@ PRIVATE s_animation_entry *get_animation_entry(s_animation_ref *ref)
 // @retail 0x2192b0
 void s_animation_state::sound_set_previous_permutation(s_animation_ref *ref, byte value)
 {
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
+	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
 	{
 		a = value;
 	}
@@ -168,7 +168,7 @@ void s_animation_state::sound_set_previous_permutation(s_animation_ref *ref, byt
 // @retail 0x219310
 void s_animation_state::sound_set_pending_permutation(s_animation_ref *ref, short value)
 {
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
+	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
 	{
 		b = value;
 	}
@@ -180,7 +180,7 @@ void s_animation_state::sound_set_pending_permutation(s_animation_ref *ref, shor
 short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *ref)
 {
 	long result;
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
+	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
 	{
 		result = state->a;
 	}
@@ -195,7 +195,7 @@ short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *
 // @retail 0x2193d0
 long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *ref)
 {
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
+	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
 	{
 		return state->b;
 	}
@@ -206,7 +206,7 @@ long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *re
 // @retail 0x219430
 long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref)
 {
-	if (TEST_FIELD_BIT(get_animation_entry(ref)->flag5))
+	if (TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history))
 	{
 		word value = state->c;
 		if (value == 0xffff)
@@ -232,7 +232,7 @@ byte *sound_definition_get_platform_playback(s_object_ref *ref)
 	{
 		return 0;
 	}
-	return g_sound_globals_definition->entries34 + ref->index * 0x34;
+	return g_sound_globals_definition->class_definitions + ref->index * 0x34;
 }
 
 struct s_packed_value
@@ -248,7 +248,7 @@ struct s_packed_value
 dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *value)
 {
 	dword result = 0;
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
+	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
 	{
 		if (value->bit_count > 1)
 		{
@@ -262,7 +262,7 @@ dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *valu
 // @retail 0x219560
 void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref, dword data)
 {
-	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
+	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->uses_separate_history)))
 	{
 		if (value->bit_count > 1)
 		{

@@ -125,11 +125,11 @@ static inline void quaternion_transform_vector(
 // @retail 0x1417b0
 void matrix4x3_rotation_between_vectors(
 	transform4x3f *matrix,
-	vector3f const *arg_5f338b,
-	vector3f const *arg_bc44c6)
+	vector3f const *source_direction,
+	vector3f const *target_direction)
 {
 	quaternionf rotation;
-	real dot = dot3f(arg_5f338b, arg_bc44c6);
+	real dot = dot3f(source_direction, target_direction);
 	real cosine = dot;
 
 	if (dot < -1.f)
@@ -147,14 +147,14 @@ void matrix4x3_rotation_between_vectors(
 
 	if (sine != 0.f)
 	{
-		cross3f_staged(arg_5f338b, arg_bc44c6, (vector3f *)&rotation);
+		cross3f_staged(source_direction, target_direction, (vector3f *)&rotation);
 		real scale = sine_half / sine;
 		vector3f_scale((vector3f *)&rotation, scale, (vector3f *)&rotation);
 		rotation.w = cosine_half;
 	}
 	else if (cosine < 0.f)
 	{
-		vector3f_get_any_perpendicular(arg_5f338b, (vector3f *)&rotation);
+		vector3f_get_any_perpendicular(source_direction, (vector3f *)&rotation);
 		rotation.w = 0.f;
 	}
 	else

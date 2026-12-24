@@ -9,31 +9,31 @@
 struct s_cutscene_flag_pose
 {
 	byte field_0[0x24];
-	point3f field_24;
-	real field_30;
-	real field_34;
+	point3f position;
+	real yaw;
+	real pitch;
 };
 
 struct s_hs_teleport_scenario
 {
 	byte field_0[0x1e4];
-	s_cutscene_flag_pose *field_1e4;
+	s_cutscene_flag_pose *cutscene_flags;
 };
 
 struct s_object_flag_placement_view
 {
 	byte field_0[0x14];
-	long field_14;
-	signed char field_18;
+	long parent_index;
+	signed char parent_node_index;
 	byte field_19[0x116 - 0x19];
-	short field_116;
+	short node_matrices_offset;
 	byte field_118[0x13c - 0x118];
-	long field_13c;
+	long player_index;
 	byte field_140[0x150 - 0x140];
-	vector3f field_150;
-	vector3f field_15c;
+	vector3f facing_goal;
+	vector3f aim_goal;
 	byte field_168[0x180 - 0x168];
-	vector3f field_180;
+	vector3f look_goal;
 };
 
 void object_reset_after_teleport(long arg_0);
@@ -60,10 +60,10 @@ void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2
 	if (arg_0 != NONE)
 	{
 		s_object_flag_placement_view *local_0 = (s_object_flag_placement_view *)object_get(arg_0);
-		s_cutscene_flag_pose *local_1 = &((s_hs_teleport_scenario *)g_scenario)->field_1e4[arg_1];
+		s_cutscene_flag_pose *local_1 = &((s_hs_teleport_scenario *)g_scenario)->cutscene_flags[arg_1];
 		if (arg_2)
 		{
-			if (local_0->field_14 != NONE)
+			if (local_0->parent_index != NONE)
 				object_detach_by_type(arg_0);
 			else
 			{
@@ -72,7 +72,7 @@ void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2
 				{
 					s_object_default_placement_view *placed = object_default_placement_get(arg_0);
 					placed->hidden = false;
-					if (!TEST_FIELD_BIT(placed->flag8) && g_object_globals && *(byte *)g_object_globals)
+					if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && *(byte *)g_object_globals)
 						object_add_to_clusters(arg_0, 0);
 				}
 			}
@@ -80,10 +80,10 @@ void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2
 		vector3f local_3;
 		vector3f local_4;
 		vector3f local_5;
-		real local_6 = (real)cos(local_1->field_34);
-		local_3.i = (real)cos(local_1->field_30) * local_6;
-		local_3.j = (real)sin(local_1->field_30) * local_6;
-		local_3.k = (real)sin(local_1->field_34);
+		real local_6 = (real)cos(local_1->pitch);
+		local_3.i = (real)cos(local_1->yaw) * local_6;
+		local_3.j = (real)sin(local_1->yaw) * local_6;
+		local_3.k = (real)sin(local_1->pitch);
 		vector3f_get_up_for_forward(&local_3, &local_4);
 		object_reset_after_teleport(arg_0);
 		object_placement_restore_hidden(arg_0);
@@ -93,12 +93,12 @@ void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2
 			long local_8 = NONE;
 			s_object_flag_placement_view *local_9 = (s_object_flag_placement_view *)object_try_get(arg_0, 3);
 			if (local_9)
-				local_8 = local_9->field_13c;
-			if (local_7->field_14 != NONE)
+				local_8 = local_9->player_index;
+			if (local_7->parent_index != NONE)
 			{
-				s_object_flag_placement_view *local_10 = (s_object_flag_placement_view *)object_get(local_7->field_14);
+				s_object_flag_placement_view *local_10 = (s_object_flag_placement_view *)object_get(local_7->parent_index);
 				transform4x3f local_11;
-				matrix4x3_invert((transform4x3f *)((byte *)local_10 + local_10->field_116) + local_7->field_18, &local_11);
+				matrix4x3_invert((transform4x3f *)((byte *)local_10 + local_10->node_matrices_offset) + local_7->parent_node_index, &local_11);
 				local_5.i = vector3d_dot_product_components(local_11.left.i, local_3.j, local_11.up.i, local_3.k, local_11.forward.i, local_3.i);
 				local_5.j = vector3d_dot_product_components(local_11.left.j, local_3.j, local_11.up.j, local_3.k, local_11.forward.j, local_3.i);
 				local_5.k = vector3d_dot_product_components(local_11.left.k, local_3.j, local_11.up.k, local_3.k, local_11.forward.k, local_3.i);
@@ -107,15 +107,15 @@ void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2
 				local_5 = local_3;
 			if (arg_3)
 			{
-				local_7->field_150 = local_3;
-				local_7->field_15c = local_3;
-				local_7->field_180 = local_3;
+				local_7->facing_goal = local_3;
+				local_7->aim_goal = local_3;
+				local_7->look_goal = local_3;
 			}
 			if (local_8 != NONE)
 			{
 				if (arg_2)
 				{
-					player_teleport_biped(local_8, NONE, &local_1->field_24);
+					player_teleport_biped(local_8, NONE, &local_1->position);
 					arg_2 = false;
 				}
 				if (arg_3)
@@ -126,6 +126,6 @@ void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2
 				}
 			}
 		}
-		object_set_position_and_axes(arg_0, arg_2 ? &local_1->field_24 : NULL, arg_3 ? &local_3 : NULL, arg_3 ? &local_4 : NULL, NULL, false);
+		object_set_position_and_axes(arg_0, arg_2 ? &local_1->position : NULL, arg_3 ? &local_3 : NULL, arg_3 ? &local_4 : NULL, NULL, false);
 	}
 }

@@ -20,13 +20,13 @@ bool __stdcall network_session_join(c_network_game_session *arg_0, long arg_1, l
 
 struct s_session_user_identity
 {
-	dword field_0[3];
+	dword user_id_and_flags[3];
 };
 
 PRIVATE inline bool network_session_has_join_target(c_network_game_session *arg_0)
 {
 	bool local_0 = false;
-	if (arg_0->state > 2 && arg_0->state <= 8 && arg_0->flag5dd8)
+	if (arg_0->state > 2 && arg_0->state <= 8 && arg_0->has_join_destination)
 	{
 		local_0 = true;
 	}
@@ -43,13 +43,13 @@ void matchmaking_follow_leader(c_session_state *arg_0)
 	if (session_state_is_live(local_0) && network_session_has_join_target(local_0))
 	{
 		long local_11 = local_1->state;
-		memcpy(&local_2, local_0->data5ddc, sizeof(local_0->data5ddc));
+		memcpy(&local_2, local_0->join_destination, sizeof(local_0->join_destination));
 		if (local_11)
 		{
 			const s_session_id *local_3 = NULL;
-			if (local_1->flag24)
-				local_3 = (const s_session_id *)&local_1->unknown1c;
-			if (memcmp(local_3, local_2.unknown04, sizeof(s_session_id)) != 0)
+			if (local_1->has_session_key)
+				local_3 = (const s_session_id *)&local_1->session_id_low;
+			if (memcmp(local_3, local_2.session_id, sizeof(s_session_id)) != 0)
 				network_session_close(local_1);
 			if (local_1->state)
 				goto local_12;
@@ -78,13 +78,13 @@ void matchmaking_follow_leader(c_session_state *arg_0)
 			if (local_4 > 0)
 			{
 				const s_session_id *local_9 = NULL;
-				if (local_0->state && local_0->flag24)
-					local_9 = (const s_session_id *)&local_0->unknown1c;
+				if (local_0->state && local_0->has_session_key)
+					local_9 = (const s_session_id *)&local_0->session_id_low;
 				s_session_id local_10 = *local_9;
-				network_session_join(local_1, 2, local_2.unknown00,
-					(const XNKID *)local_2.unknown04, (const XNKEY *)local_2.unknown0c,
+				network_session_join(local_1, 2, local_2.uses_lan_transport,
+					(const XNKID *)local_2.session_id, (const XNKEY *)local_2.session_key,
 					(const s_session_member_identity *)local_2.words, local_4,
-					local_5[0].field_0, local_7, local_6, false, 0, &local_10, NULL);
+					local_5[0].user_id_and_flags, local_7, local_6, false, 0, &local_10, NULL);
 			}
 		}
 	local_12:;
@@ -136,8 +136,8 @@ bool matchmaking_update_party_transfer(c_session_state_matchmaking *arg_0)
 		{
 			if (!local_3->state)
 			{
-				if (arg_0->flag97c)
-					session_search_mark_session((s_session_search *)&arg_0->flag97c,
+				if (arg_0->is_search_active)
+					session_search_mark_session((s_session_search *)&arg_0->is_search_active,
 						(const s_search_session *)((byte *)arg_0 + 0xa20));
 				network_session_set_mode(local_2, 7);
 				local_0 = true;
@@ -147,10 +147,10 @@ bool matchmaking_update_party_transfer(c_session_state_matchmaking *arg_0)
 				network_session_set_mode(local_2, 13);
 				local_0 = true;
 			}
-			else if (network_clock_elapsed(arg_0->unknown970) > g_network_configuration.value190)
+			else if (network_clock_elapsed(arg_0->transfer_start_time) > g_network_configuration.match_transfer_time)
 			{
-				if (arg_0->flag97c)
-					session_search_mark_session((s_session_search *)&arg_0->flag97c,
+				if (arg_0->is_search_active)
+					session_search_mark_session((s_session_search *)&arg_0->is_search_active,
 						(const s_search_session *)((byte *)arg_0 + 0xa20));
 				network_session_set_mode(local_2, 7);
 				local_0 = true;
@@ -180,8 +180,8 @@ bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *arg_0
 				local_2 = local_1;
 				if (local_2->is_session_host())
 				{
-					if (arg_0->flag97c)
-						session_search_mark_session((s_session_search *)&arg_0->flag97c,
+					if (arg_0->is_search_active)
+						session_search_mark_session((s_session_search *)&arg_0->is_search_active,
 							(const s_search_session *)((byte *)arg_0 + 0xa20));
 					network_session_set_mode(local_2, 7);
 					local_3 = true;

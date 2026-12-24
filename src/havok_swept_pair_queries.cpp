@@ -2,9 +2,9 @@
 // Havok (third-party physics library): whether a dispatcher's table holds
 // the creation function at 0x2dae40 for a pair of kinds, or else the one the
 // test at 0x2f98a0 looks for.
-#include "agent_table_2e5d50.h"
-#include "convex_pair_2ee2e0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_agent_table.h"
+#include "havok_convex_pair.h"
+#include "havok_timer_marks.h"
 
 struct s_havok_pair_test_result
 {
@@ -51,10 +51,10 @@ void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *in
 void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_swept_pair_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_convex_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_convex_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_pair_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_swept_pair_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_convex_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_convex_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_pair_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 23, 1);
 	table->havok_agent_table_register_pair(&handlers, 1, 23);
 	table->havok_agent_table_register_pair(&handlers, 23, 23);
@@ -234,7 +234,7 @@ query:
 void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, void *out)
 {
 	s_havok_swept_pair_input const *input = (s_havok_swept_pair_input const *)input_;
-	timer_add_2ebc80("TtConvexSweep");
+	havok_timer_try_append("TtConvexSweep");
 	s_havok_convex_contact_result changed(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
@@ -307,5 +307,5 @@ query:
 	havok_convex_update_contacts(a, b, input, out);
 	moving = now_moving;
 	*input->keep_separation = keep_separation;
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

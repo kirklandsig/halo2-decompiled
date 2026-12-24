@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an array of four-byte values whose
 // storage comes from the allocator's stack area: its constructor and
 // destructor (the same shape as the arrays in havok_axis_sweep.cpp).
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 // a block from the top of the allocator's stack area, or from its slot 9 when
 // the area is too small

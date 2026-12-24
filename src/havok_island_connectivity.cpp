@@ -3,7 +3,7 @@
 // that are joined: the bodies each joining object lists, paired with the
 // first movable one; each constraint's two bodies; and each linked pair's two
 // bodies; in every case only when both bodies are movable.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 // a body: whether it is fixed, and its id
 struct s_havok_island_connectivity_body

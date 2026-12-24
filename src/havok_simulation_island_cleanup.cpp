@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the destructor of an object built on
 // two interfaces that owns seven arrays (of 4-, 16- and 8-byte elements),
 // each giving its storage back to the allocator unless it does not own it.
-#include "owner_317280.h"
+#include "havok_simulation_island.h"
 
 // Owns body, action, constraint and pair lists and tracks their usage and changes.
 // @retail 0x317280

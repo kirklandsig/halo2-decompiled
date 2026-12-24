@@ -22,7 +22,7 @@ vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vecto
 /* what a shape belongs to (copied into a test's result) */
 struct s_shape_header
 {
-	long unknown00;
+	long object_index;
 	long unknown04;
 	long unknown08;
 	byte unknown0c;
@@ -238,7 +238,7 @@ PRIVATE inline bool shape_sphere_point(s_sphere const *sphere, point3f const *po
 
 PRIVATE inline void shape_copy_header(s_shape_header const *source, s_shape_header *out)
 {
-	out->unknown00 = source->unknown00;
+	out->object_index = source->object_index;
 	out->unknown04 = source->unknown04;
 	out->unknown08 = source->unknown08;
 	out->unknown0c = source->unknown0c;
@@ -630,8 +630,8 @@ bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 struct s_particle_emitter_offsets
 {
 	byte unknown00[0x9c];
-	vector3f vector9c;
-	real unknowna8;
+	vector3f position_offset;
+	real yaw_offset;
 	real unknownac;
 };
 
@@ -639,14 +639,14 @@ struct s_particle_emitter_offsets
 // @retail 0x2470e0
 inline vector3f *particle_emitter_local_translation(s_particle_emitter_offsets *object)
 {
-	return &object->vector9c;
+	return &object->position_offset;
 }
 
 // Returns the yaw and pitch offsets used to rotate the emitter.
 // @retail 0x2470f0
 real *particle_emitter_get_angles(s_particle_emitter_offsets *object)
 {
-	return &object->unknowna8;
+	return &object->yaw_offset;
 }
 
 struct s_particle_emission_flags
@@ -661,7 +661,7 @@ struct s_particle_emission_flags
 	word flag6 : 1;
 	word flag7 : 1;
 	word flag8 : 1;
-	word flag9 : 1;
+	word was_emitting : 1;
 	word flag10 : 1;
 	word flag11 : 1;
 	word flag12 : 1;
@@ -676,7 +676,7 @@ struct s_particle_emission_flags
 	word bit4 : 1;
 	word bit5 : 1;
 	word bit6 : 1;
-	word bit7 : 1;
+	word can_interpolate : 1;
 	word bit8 : 1;
 	word bit9 : 1;
 	word bit10 : 1;
@@ -691,14 +691,14 @@ struct s_particle_emission_flags
 // @retail 0x247120
 long particle_definition_can_interpolate(s_particle_emission_flags const *object)
 {
-	return object->bit7;
+	return object->can_interpolate;
 }
 
 // Checks whether the system was emitting on the preceding update so its last position can be used.
 // @retail 0x247130
 long particle_system_has_previous_emission(s_particle_emission_flags const *object)
 {
-	return TEST_FIELD_BIT(object->flag9);
+	return TEST_FIELD_BIT(object->was_emitting);
 }
 
 struct s_particle_emitter_frame

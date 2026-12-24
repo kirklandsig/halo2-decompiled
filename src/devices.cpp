@@ -54,9 +54,9 @@ struct s_device_definition
 	byte unknown0c4[4];
 	real power_speed;
 	byte unknown0cc[0x100 - 0xcc];
-	long tag_index_100;
+	long power_off_effect_index;
 	byte unknown104[4];
-	long tag_index_108;
+	long power_on_effect_index;
 	real delay_time;
 };
 
@@ -83,17 +83,17 @@ struct s_device
 	long first_child_index;
 	long parent_index;
 	byte unknown018[0x64 - 0x18];
-	point3f field_xcc658c;
+	point3f transform_origin;
 	vector3f forward;
 	vector3f up;
 	byte unknown088[0xaa - 0x88];
 	byte type;
 	byte unknown0ab[0xc2 - 0xab];
-	short location_c2;
-	long location_c4;
-	long location_c8;
+	short team;
+	long player_index;
+	long owner_index;
 	byte unknown0cc[0xd4 - 0xcc];
-	long value_d4;
+	long synchronization_index;
 	byte unknown0d8[0x10e - 0xd8];
 	short orientation_a_offset;
 	byte unknown110[2];
@@ -109,8 +109,8 @@ struct s_device
 	real power_velocity;
 	short delay_ticks;
 	byte unknown14a[2];
-	s_device_motion motion_14c;
-	s_device_motion motion_16c;
+	s_device_motion position_motion;
+	s_device_motion power_motion;
 	c_animation_channel channels[2];
 };
 
@@ -190,20 +190,20 @@ void __stdcall device_release_groups(long device_index)
 	if (device->power_group_index != NONE && (DEVICE_GROUP_GET(device->power_group_index)->flags & 4))
 		record_pool_release(g_device_groups.groups, device->power_group_index);
 	device->power_group_index = NONE;
-	device->motion_14c.position = 0.0f;
-	device->motion_14c.velocity = 0.0f;
-	device->motion_14c.start = 0.0f;
-	device->motion_14c.target = 0.0f;
-	device->motion_14c.cruise_velocity = 0.0f;
-	device->motion_14c.acceleration_distance = 0.0f;
-	device->motion_14c.deceleration_distance = 0.0f;
-	device->motion_16c.position = 0.0f;
-	device->motion_16c.velocity = 0.0f;
-	device->motion_16c.start = 0.0f;
-	device->motion_16c.target = 0.0f;
-	device->motion_16c.cruise_velocity = 0.0f;
-	device->motion_16c.acceleration_distance = 0.0f;
-	device->motion_16c.deceleration_distance = 0.0f;
+	device->position_motion.position = 0.0f;
+	device->position_motion.velocity = 0.0f;
+	device->position_motion.start = 0.0f;
+	device->position_motion.target = 0.0f;
+	device->position_motion.cruise_velocity = 0.0f;
+	device->position_motion.acceleration_distance = 0.0f;
+	device->position_motion.deceleration_distance = 0.0f;
+	device->power_motion.position = 0.0f;
+	device->power_motion.velocity = 0.0f;
+	device->power_motion.start = 0.0f;
+	device->power_motion.target = 0.0f;
+	device->power_motion.cruise_velocity = 0.0f;
+	device->power_motion.acceleration_distance = 0.0f;
+	device->power_motion.deceleration_distance = 0.0f;
 }
 
 // Starts a new device with no groups, no animations and no motion; always true.
@@ -216,20 +216,20 @@ bool __stdcall device_reset_on_creation(long device_index, long a, long b)
 	device->position_group_index = NONE;
 	device->channels[0].reset();
 	device->channels[1].reset();
-	device->motion_14c.position = 0.0f;
-	device->motion_14c.velocity = 0.0f;
-	device->motion_14c.start = 0.0f;
-	device->motion_14c.target = 0.0f;
-	device->motion_14c.cruise_velocity = 0.0f;
-	device->motion_14c.acceleration_distance = 0.0f;
-	device->motion_14c.deceleration_distance = 0.0f;
-	device->motion_16c.position = 0.0f;
-	device->motion_16c.velocity = 0.0f;
-	device->motion_16c.start = 0.0f;
-	device->motion_16c.target = 0.0f;
-	device->motion_16c.cruise_velocity = 0.0f;
-	device->motion_16c.acceleration_distance = 0.0f;
-	device->motion_16c.deceleration_distance = 0.0f;
+	device->position_motion.position = 0.0f;
+	device->position_motion.velocity = 0.0f;
+	device->position_motion.start = 0.0f;
+	device->position_motion.target = 0.0f;
+	device->position_motion.cruise_velocity = 0.0f;
+	device->position_motion.acceleration_distance = 0.0f;
+	device->position_motion.deceleration_distance = 0.0f;
+	device->power_motion.position = 0.0f;
+	device->power_motion.velocity = 0.0f;
+	device->power_motion.start = 0.0f;
+	device->power_motion.target = 0.0f;
+	device->power_motion.cruise_velocity = 0.0f;
+	device->power_motion.acceleration_distance = 0.0f;
+	device->power_motion.deceleration_distance = 0.0f;
 	return true;
 }
 
@@ -301,9 +301,9 @@ void device_play_effect(long object_index, long tag_index)
 		s_device *device = DEVICE_GET(object_index);
 		s_effect_owner owner;
 
-		owner.unknown4 = device->location_c8;
-		owner.unknown0 = device->location_c4;
-		owner.unknown8 = device->location_c2;
+		owner.object_index = device->owner_index;
+		owner.player_index = device->player_index;
+		owner.team = device->team;
 		switch (((s_tag_group_view *)&g_tag_instances[(short)tag_index])->group_tag)
 		{
 		case 'effe':
@@ -345,14 +345,14 @@ bool __stdcall device_group_request_value(long group_index, real value)
 
 				if (device->position_group_index == group_index)
 				{
-					device_play_effect(iterator.iterator.object_index, value > 0.0f ? definition->tag_index_108 : definition->tag_index_100);
+					device_play_effect(iterator.iterator.object_index, value > 0.0f ? definition->power_on_effect_index : definition->power_off_effect_index);
 					object_wake_with_parents(iterator.iterator.object_index);
 				}
 				if (device->power_group_index == group_index)
 				{
 					s_device *object = DEVICE_GET(iterator.iterator.object_index);
-					if (object->value_d4 != NONE)
-						simulation_entity_mark_changed(object->value_d4, 0x800);
+					if (object->synchronization_index != NONE)
+						simulation_entity_mark_changed(object->synchronization_index, 0x800);
 					object_wake_with_parents(iterator.iterator.object_index);
 				}
 			}
@@ -721,8 +721,8 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 			function_value = 0.0f;
 			if (device->flags & 8)
 			{
-				if (!(device->flags & 0x20) && !(0.0001f > fabs(device->motion_14c.cruise_velocity)))
-					function_value = (real)fabs(device->power_velocity) / (real)fabs(device->motion_14c.cruise_velocity);
+				if (!(device->flags & 0x20) && !(0.0001f > fabs(device->position_motion.cruise_velocity)))
+					function_value = (real)fabs(device->power_velocity) / (real)fabs(device->position_motion.cruise_velocity);
 			}
 			else if (!(0.0001f > fabs(definition->power_speed)))
 			{
@@ -874,13 +874,13 @@ bool device_change_power_animation(long device_index, long name)
 
 		if (device->animation_state_offset != NONE)
 		{
-			device->motion_16c.position = 0.0f;
-			device->motion_16c.velocity = 0.0f;
-			device->motion_16c.start = 0.0f;
-			device->motion_16c.target = 0.0f;
-			device->motion_16c.cruise_velocity = 0.0f;
-			device->motion_16c.acceleration_distance = 0.0f;
-			device->motion_16c.deceleration_distance = 0.0f;
+			device->power_motion.position = 0.0f;
+			device->power_motion.velocity = 0.0f;
+			device->power_motion.start = 0.0f;
+			device->power_motion.target = 0.0f;
+			device->power_motion.cruise_velocity = 0.0f;
+			device->power_motion.acceleration_distance = 0.0f;
+			device->power_motion.deceleration_distance = 0.0f;
 			result = device_play_power_animation(name, device_index);
 			if (!result)
 				device_play_power_animation(0x5000081, device_index);
@@ -983,8 +983,8 @@ void device_position_motion_start(long device_index, real target, real duration,
 		if (device && (device->flags & 8))
 		{
 			device->flags &= ~0x20;
-			device_motion_start(&device->motion_14c, target, duration, ramp_up_time, ramp_down_time, 0.0f,
-				keep_velocity ? device->motion_14c.velocity : 0.0f);
+			device_motion_start(&device->position_motion, target, duration, ramp_up_time, ramp_down_time, 0.0f,
+				keep_velocity ? device->position_motion.velocity : 0.0f);
 			object_wake_with_parents(device_index);
 		}
 	}
@@ -1001,7 +1001,7 @@ void device_power_motion_start(long device_index, real target, real duration, re
 		if (device && (device->flags & 0x10))
 		{
 			device->flags &= ~0x40;
-			device_motion_start(&DEVICE_GET(device_index)->motion_16c, target, duration, ramp_up_time,
+			device_motion_start(&DEVICE_GET(device_index)->power_motion, target, duration, ramp_up_time,
 				ramp_down_time, 0.0f, 0.0f);
 			object_wake_with_parents(device_index);
 		}
@@ -1067,7 +1067,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 						transform4x3f original;
 						transform4x3f adjusted;
 						transform4x3f start;
-						matrix4x3_from_position_and_axes(&original, &device->field_xcc658c, &device->forward, &device->up);
+						matrix4x3_from_position_and_axes(&original, &device->transform_origin, &device->forward, &device->up);
 						adjusted = original;
 						if (device->flags & 8)
 						{
@@ -1099,13 +1099,13 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 									speed = (real)sqrt(distance_squared) / step;
 							}
 						}
-						device->motion_14c.position = 0.0f;
-						device->motion_14c.velocity = 0.0f;
-						device->motion_14c.start = 0.0f;
-						device->motion_14c.target = 0.0f;
-						device->motion_14c.cruise_velocity = 0.0f;
-						device->motion_14c.acceleration_distance = 0.0f;
-						device->motion_14c.deceleration_distance = 0.0f;
+						device->position_motion.position = 0.0f;
+						device->position_motion.velocity = 0.0f;
+						device->position_motion.start = 0.0f;
+						device->position_motion.target = 0.0f;
+						device->position_motion.cruise_velocity = 0.0f;
+						device->position_motion.acceleration_distance = 0.0f;
+						device->position_motion.deceleration_distance = 0.0f;
 						device->power = 0.0f;
 						device->power_velocity = 0.0f;
 						if (had_animation && device->parent_index == NONE)
@@ -1136,7 +1136,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 									quaternion_transform_multiply(&orientation, a, a);
 									transform4x3f current;
 									transform4x3f current_inverse;
-									matrix4x3_from_position_and_axes(&current, &device->field_xcc658c, &device->forward, &device->up);
+									matrix4x3_from_position_and_axes(&current, &device->transform_origin, &device->forward, &device->up);
 									matrix4x3_invert(&current, &current_inverse);
 									orientation_from_matrix4x3(&current_inverse, (rigid_transform_scaled *)&orientation);
 									quaternion_transform_multiply(&orientation, b, b);
@@ -1161,7 +1161,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 								state->animation_matrix_get(animation, duration, render_model, &start);
 								real distance_squared = device_translation_distance_squared(&start.position, &original.position);
 								if (distance_squared > 0.0f)
-									device->motion_14c.velocity = (real)sqrt(distance_squared) * speed;
+									device->position_motion.velocity = (real)sqrt(distance_squared) * speed;
 							}
 						}
 						object_wake_with_parents(device_index);
@@ -1270,7 +1270,7 @@ bool __stdcall device_advance_tick(long device_index)
 		{
 			real previous = device->power;
 			real position;
-			bool finished = device_motion_update(device_index, &device->motion_14c,
+			bool finished = device_motion_update(device_index, &device->position_motion,
 				state, &device->channels[0], previous, &position);
 			device->power = position;
 			device->power_velocity = (position - previous) / device_tick_length();
@@ -1336,7 +1336,7 @@ bool __stdcall device_advance_tick(long device_index)
 	{
 		if (!(device->flags & 0x40))
 		{
-			bool finished = device_motion_update(device_index, &device->motion_16c,
+			bool finished = device_motion_update(device_index, &device->power_motion,
 				state, &device->channels[1], 0.0f, NULL);
 			if (finished)
 				device->flags |= 0x40;

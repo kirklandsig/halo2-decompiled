@@ -21,9 +21,9 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	s_structure_bsp_path_view *bsp;
 	void *pathfinding;
 
-	state->unknown54 = 0;
-	state->unknown90 = NONE;
-	state->unknownae = 0;
+	state->destination_valid = 0;
+	state->closest_node_index = NONE;
+	state->node_count = 0;
 	state->heap_count = 0;
 	if (location)
 	{
@@ -31,8 +31,8 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	}
 	else
 	{
-		state->location.unknown00 = 0;
-		state->location.unknown02 = 0;
+		state->location.exclusion_mask = 0;
+		state->location.entry_count = 0;
 	}
 	bsp = (s_structure_bsp_path_view *)g_loaded_level_section;
 	pathfinding = NULL;
@@ -43,7 +43,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	state->pathfinding = pathfinding;
 	state->source = *source;
 	state->flags = flags;
-	state->unknownac = 0;
+	state->forces_obstacle_avoidance = 0;
 	if (settings)
 	{
 		state->settings = *settings;
@@ -52,7 +52,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	{
 		memset(&state->settings, 0, sizeof(state->settings));
 	}
-	state->unknown14188 = 0;
+	state->flight_point_count = 0;
 }
 
 // Moves a node above more expensive parents and updates the heap indices of all moved nodes.

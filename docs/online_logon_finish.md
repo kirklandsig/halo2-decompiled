@@ -254,7 +254,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 		else
 		{
 			g_online_logon_service_table[i].connect = false;
-			if (g_online_logon_service_table[i].unknown04)
+			if (g_online_logon_service_table[i].is_required)
 			{
 				result = 10;
 				goto done;
@@ -352,7 +352,7 @@ slot from `player_slot_find_online_user`.
   - `g_bungienet_user_settings_request` as `s_pending_message_header` (`include/pending_messages.h:18`),
     `0x2c` bytes;
   - `g_network_configuration_online_file` as `s_online_file` (`include/network_configuration_records.h:373`), which
-    lines up with the header (`unknown8` the `kind` and `state`, `unknown20`
+    lines up with the header (`unknown8` the `kind` and `state`, `message_id`
     the `pending_index`, `buffer` and `buffer_size` the `data` and `size`) and
     adds `unknown2c`;
   - `g_matchmaking_hopper_request` as `s_game_variant_globals` (`src/matchmaking_hopper_list.cpp:41`, and
@@ -385,7 +385,7 @@ slot from `player_slot_find_online_user`.
   has the `+0x2c` field (`unknown2c`) that `s_pending_message_header` lacks.
   For the two `kind` 4 files, which have no buffer, `+0x2c` is `0x20000` and
   `0x8000`.
-- **`s_online_service::unknown04`** (`src/online_logon.cpp:20`) decides
+- **`s_online_service::is_required`** (`src/online_logon.cpp:20`) decides
   whether a service that `XOnlineGetServiceInfo` rejects fails the logon (10).
   It is 1 for the Live services and 0 for `0x4d530064`, so `required` would
   fit.

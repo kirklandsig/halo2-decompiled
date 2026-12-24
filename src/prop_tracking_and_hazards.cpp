@@ -58,11 +58,11 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	if (actor_get_perception_origin(actor_index, &context, &position))
 	{
 		vector3f offset;
-		vector3d_from_points3d(&context.field_c, &position, &offset);
+		vector3d_from_points3d(&context.position, &position, &offset);
 		*(real *)(actor + 0x394) = (real)sqrt(length_sq3f(&offset));
-		real dx = midpoint.x - context.field_c.x;
-		real dy = midpoint.y - context.field_c.y;
-		real dz = midpoint.z - context.field_c.z;
+		real dx = midpoint.x - context.position.x;
+		real dy = midpoint.y - context.position.y;
+		real dz = midpoint.z - context.position.z;
 		*(real *)(actor + 0x398) = dx * dx + dy * dy + dz * dz;
 	}
 	point3f &prediction = *(point3f *)(actor + 0x388);
@@ -132,7 +132,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	{
 		if (related && *(short *)(actor + 0x684) <= 0)
 		{
-			*(short *)(actor + 0x686) = (short)real_to_long((real)g_game_time_globals->field_2_3 * 2.0f);
+			*(short *)(actor + 0x686) = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 2.0f);
 			*(short *)(actor + 0x688) = 5;
 			*(short *)(actor + 0x684) = 0;
 		}
@@ -271,7 +271,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	if ((1 << object[0xaa]) & 3)
 		unit = object;
 	if ((reference->state >= 1 && reference->state <= 2) || force ||
-		(reference->state >= 1 && reference->unknown26 > 0))
+		(reference->state >= 1 && reference->detection_level > 0))
 		update = true;
 	if (reference->state >= 1 && reference->state <= 2)
 		reference->type = *(short *)(prop + 2);
@@ -295,26 +295,26 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			long target = swarm_choose_tracked_creature(*(long *)(other + 0x1c), (s_swarm_observer_context const *)context, reference->object_index);
 			if (target != reference->object_index) reference->object_index = target;
 		}
-		prop_state_update_from_object(state, reference->object_index, reference->unknown1c, motion);
+		prop_state_update_from_object(state, reference->object_index, reference->recent_event_type, motion);
 	}
 	s_actor_object_observation *known_state = prop_state_get_from_ref(reference);
 	if (view)
 	{
 		vector3f *direction = (vector3f *)((byte *)view + 0x2c);
-		direction->i = known_state->position.x - context->field_c.x;
-		direction->j = known_state->position.y - context->field_c.y;
-		direction->k = known_state->position.z - context->field_c.z;
-		reference->unknown28 = vector3f_normalize_get_length(direction);
-		if (reference->unknown28 == 0.0f) *direction = *g_real_math_forward3d;
-		if (view->unknown50 != NONE && view->unknown50 + real_to_long((real)g_game_time_globals->field_2_3 * 5.0f) < time)
+		direction->i = known_state->position.x - context->position.x;
+		direction->j = known_state->position.y - context->position.y;
+		direction->k = known_state->position.z - context->position.z;
+		reference->distance = vector3f_normalize_get_length(direction);
+		if (reference->distance == 0.0f) *direction = *g_real_math_forward3d;
+		if (view->unreachable_time != NONE && view->unreachable_time + real_to_long((real)g_game_time_globals->ticks_per_second * 5.0f) < time)
 			prop_mark_unreachable(prop_ref_index, actor_index, false);
 	}
 	else
 	{
-		real x = known_state->position.x - context->field_c.x;
-		real y = known_state->position.y - context->field_c.y;
-		real z = known_state->position.z - context->field_c.z;
-		reference->unknown28 = (real)sqrt(z * z + y * y + x * x);
+		real x = known_state->position.x - context->position.x;
+		real y = known_state->position.y - context->position.y;
+		real z = known_state->position.z - context->position.z;
+		reference->distance = (real)sqrt(z * z + y * y + x * x);
 	}
 	if (view && update)
 	{
@@ -337,44 +337,44 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 		else fields[0x3b] = 6;
 		if (*(char *)(fields + 0x3b) < 4)
 		{
-			view->unknown64 = false;
-			view->unknown66 = 0;
+			view->is_approaching = false;
+			view->approach_ticks = 0;
 		}
 		else
 		{
-			++view->unknown66;
-			if (view->unknown66 >= real_to_long((real)g_game_time_globals->field_2_3 * 0.2f))
+			++view->approach_ticks;
+			if (view->approach_ticks >= real_to_long((real)g_game_time_globals->ticks_per_second * 0.2f))
 			{
-				view->unknown66 = g_game_time_globals->field_2_3;
-				view->unknown64 = true;
+				view->approach_ticks = g_game_time_globals->ticks_per_second;
+				view->is_approaching = true;
 			}
 		}
-		if (reference->unknown28 < 1.0f) fields[0x38] = 0;
-		else if (reference->unknown28 < 6.0f) fields[0x38] = 1;
-		else if (reference->unknown28 < 10.0f) fields[0x38] = 2;
-		else if (reference->unknown28 < 30.0f) fields[0x38] = 3;
+		if (reference->distance < 1.0f) fields[0x38] = 0;
+		else if (reference->distance < 6.0f) fields[0x38] = 1;
+		else if (reference->distance < 10.0f) fields[0x38] = 2;
+		else if (reference->distance < 30.0f) fields[0x38] = 3;
 		else fields[0x38] = 4;
 		vector3f facing;
 		if (unit) unit_get_aim_direction(reference->object_index, &facing);
 		else facing = *(vector3f *)(object + 0x70);
-		view->unknown39 = (char)prop_classify_facing(direction, &facing, reference->unknown28);
+		view->facing_category = (char)prop_classify_facing(direction, &facing, reference->distance);
 	}
-	if (known_state->unknown66)
+	if (known_state->drives_collision_hazard)
 	{
-		long related_index = actor_resolve_object_prop(known_state->unknown3c, actor_index, false);
+		long related_index = actor_resolve_object_prop(known_state->vehicle_index, actor_index, false);
 		if (related_index != NONE)
 		{
 			s_prop_datum *related = prop_ref_get(related_index);
 			point3f position;
 			object_get_world_position(related->object_index, &position);
-			real x = position.x - context->field_c.x;
-			real y = position.y - context->field_c.y;
-			real z = position.z - context->field_c.z;
-			related->unknown28 = (real)sqrt(z * z + y * y + x * x);
+			real x = position.x - context->position.x;
+			real y = position.y - context->position.y;
+			real z = position.z - context->position.z;
+			related->distance = (real)sqrt(z * z + y * y + x * x);
 			actor_consider_vehicle_hazard(actor_index, related_index);
 		}
 	}
-	else if (unit && (known_state->unknown5f || unit_animation_get_overlay_name(reference->object_index) == 0x500000a))
+	else if (unit && (known_state->has_just_died || unit_animation_get_overlay_name(reference->object_index) == 0x500000a))
 		actor_consider_unit_hazard(actor_index, prop_ref_index);
 	else if (reference->type == 3)
 		actor_consider_projectile_hazard(actor_index, prop_ref_index);
@@ -415,7 +415,7 @@ short actor_get_target_threat_level(s_actor_view *actor);
 struct s_prop_update_weapon_view
 {
 	byte unknown00[0x1c];
-	real unknown1c;
+	real blind_fire_allowance;
 };
 
 // Schedules sight checks and decides when the actor notices, remembers, rediscovers or forgets each prop.
@@ -425,7 +425,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
 	short maximum = 1;
 	bool updated = false;
-	if (actor->unknown044)
+	if (actor->is_tracking_update_due)
 		actor_select_tracked_props(actor_index);
 	actor_update_tracked_hazard(actor_index);
 	s_iterator iterator;
@@ -442,30 +442,30 @@ void actor_refresh_sight_and_memory(long actor_index)
 			s_actor_perception_origin sample;
 			s_prop_motion_sample motion;
 			prop_ref_tick_timers(node);
-			if (!updated && node->unknown0c >= actor->unknown050 && actor->unknown048)
+			if (!updated && node->sight_check_priority >= actor->sight_check_threshold && actor->can_run_sight_check)
 			{
 				sampled = true;
 				full = true;
-				node->unknown0c = 0;
+				node->sight_check_priority = 0;
 				updated = true;
 			}
 			else
 			{
-				node->unknown0c += g_ai_prop_types_table[node->type].unknown2;
+				node->sight_check_priority += g_ai_prop_types_table[node->type].sight_priority_increment;
 				if (iterator.index == actor->prop_index)
-					node->unknown0c += 25;
+					node->sight_check_priority += 25;
 			}
-			if (node->unknown0c > maximum)
-				maximum = node->unknown0c;
+			if (node->sight_check_priority > maximum)
+				maximum = node->sight_check_priority;
 			if (iterator.index == actor->prop_index)
 			{
-				node->unknown1a = 3;
+				node->tracking_priority = 3;
 				sampled = true;
 			}
 			if (sampled)
 			{
 				prop_sample_object_motion(node->object_index, (s_object_motion_view *)&motion);
-				if (actor_get_perception_origin(actor_index, &sample, &motion.field_c))
+				if (actor_get_perception_origin(actor_index, &sample, &motion.position))
 				{
 					if (full && prop_ref_can_test_perception(node))
 						prop_ref_update_awareness(actor_index, iterator.index, &sample, &motion);
@@ -477,44 +477,44 @@ void actor_refresh_sight_and_memory(long actor_index)
 			switch (node->state)
 			{
 			case 0:
-				if (prop_get(node->prop_index)->unknown04 == 1 && g_ai_prop_types_table[node->type].kind == 0)
+				if (prop_get(node->prop_index)->awareness_state == 1 && g_ai_prop_types_table[node->type].kind == 0)
 				{
 					actor_notice_prop(actor_index, iterator.index, 0);
-					node->unknown10 = 1.0f;
+					node->notice_progress = 1.0f;
 				}
-				else if (node->unknown26 > 0)
+				else if (node->detection_level > 0)
 				{
-					step = actor_get_prop_notice_increment(actor_index, iterator.index, node->unknown26);
-					node->unknown10 += step;
-					if (node->unknown10 >= 1.0f)
+					step = actor_get_prop_notice_increment(actor_index, iterator.index, node->detection_level);
+					node->notice_progress += step;
+					if (node->notice_progress >= 1.0f)
 					{
 						actor_notice_prop(actor_index, iterator.index, 0);
-						if (node->unknown27 < 1 && prop_ref_can_be_remembered(node))
+						if (node->visual_detection_level < 1 && prop_ref_can_be_remembered(node))
 							actor_remember_prop(iterator.index);
-						node->unknown10 = 1.0f;
+						node->notice_progress = 1.0f;
 					}
 				}
 				else
-					node->unknown10 = 0.0f;
+					node->notice_progress = 0.0f;
 				break;
 			case 4:
-				if (!node->unknown27)
+				if (!node->visual_detection_level)
 				{
 					actor_remember_prop(iterator.index);
-					node->unknown10 = 0.0f;
+					node->notice_progress = 0.0f;
 				}
 				else
 				{
-					step = actor_get_prop_notice_increment(actor_index, iterator.index, node->unknown26);
-					node->unknown10 += step;
-					if (node->unknown10 >= 1.0f)
+					step = actor_get_prop_notice_increment(actor_index, iterator.index, node->detection_level);
+					node->notice_progress += step;
+					if (node->notice_progress >= 1.0f)
 						actor_notice_prop(actor_index, iterator.index, NONE);
 				}
 				break;
 			case 2:
 				if (prop_ref_can_be_remembered(node))
 				{
-					if (node->unknown27 > 0)
+					if (node->visual_detection_level > 0)
 						actor_notice_prop(actor_index, iterator.index, NONE);
 					else
 					{
@@ -527,7 +527,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 						}
 						point3f position;
 						object_get_world_position(node->object_index, &position);
-						if (view && view->unknowna0)
+						if (view && view->lost_sight_grace_ticks)
 						{
 							point3f const *known = &prop_state_get_from_ref(node)->position;
 							real dx = known->x - position.x;
@@ -546,14 +546,14 @@ void actor_refresh_sight_and_memory(long actor_index)
 				}
 				break;
 			case 1:
-				if (!node->unknown27 && prop_ref_can_test_perception(node))
+				if (!node->visual_detection_level && prop_ref_can_test_perception(node))
 				{
 					if (prop_ref_can_be_remembered(node))
 					{
 						s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
 						node->state = 2;
 						if (view)
-							view->unknowna0 = (short)real_to_long(g_game_time_globals->field_2_3 * 0.33f);
+							view->lost_sight_grace_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 0.33f);
 					}
 					else
 						actor_forget_prop(iterator.index, actor_index);
@@ -563,30 +563,30 @@ void actor_refresh_sight_and_memory(long actor_index)
 				if (prop_ref_can_be_remembered(node))
 				{
 					s_prop_tracking_view *view = prop_view_get_by_index(iterator.index);
-					if (view && !view->unknown88)
+					if (view && !view->is_last_position_checked)
 					{
 						real limit = 1.5f;
 						s_prop_update_weapon_view *properties = (s_prop_update_weapon_view *)actor_get_current_weapon_settings(actor_index);
-						if (properties && properties->unknown1c > 0.0f)
+						if (properties && properties->blind_fire_allowance > 0.0f)
 							limit = 10.0f;
-						if (view->unknown8a >= 2)
+						if (view->last_position_detection >= 2)
 						{
-							view->unknown90++;
-							if (view->unknown90 * g_game_time_globals->rate >= limit)
-								view->unknown88 = true;
+							view->position_check_ticks++;
+							if (view->position_check_ticks * g_game_time_globals->rate >= limit)
+								view->is_last_position_checked = true;
 						}
 						else
-							view->unknown90 = 0;
+							view->position_check_ticks = 0;
 					}
-					if (node->unknown27 > 0)
+					if (node->visual_detection_level > 0)
 					{
 						node->state = 4;
-						node->unknown10 = 0.0f;
+						node->notice_progress = 0.0f;
 					}
 					else if (view)
 					{
-						view->unknown8e -= iterator.index == actor->prop_index ? (view->unknown69 ? 2 : 0) : (view->unknown69 ? 3 : 1);
-						if (view->unknown8e < 0)
+						view->memory_remaining_ticks -= iterator.index == actor->prop_index ? (view->is_search_complete ? 2 : 0) : (view->is_search_complete ? 3 : 1);
+						if (view->memory_remaining_ticks < 0)
 						{
 							actor_on_prop_removed(actor_index, iterator.index);
 							actor_forget_prop(iterator.index, actor_index);
@@ -604,22 +604,22 @@ void actor_refresh_sight_and_memory(long actor_index)
 			{
 				s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
 				if (view)
-					view->unknown3c = actor_score_target(actor_index, iterator.index);
+					view->target_score = actor_score_target(actor_index, iterator.index);
 			}
 			if (sampled)
 				prop_ref_update_tracking(actor_index, iterator.index, &sample, &motion, false);
-			if (prop_state_get_by_index(iterator.index)->unknown68 && node->state >= 1)
+			if (prop_state_get_by_index(iterator.index)->has_perception_update && node->state >= 1)
 				prop_announce_allegiance_change(iterator.index, actor_index);
 		}
 	}
 	while (node);
 	if (actor_get_target_threat_level((s_actor_view *)actor) >= 5)
-		actor->unknown34c = true;
+		actor->has_detected_threat = true;
 	if (actor_get_target_threat_level((s_actor_view *)actor) >= 6)
-		actor->unknown350 = 0;
-	else if (actor->unknown350 != NONE)
-		actor->unknown350++;
-	actor->unknown050 = maximum;
+		actor->lost_contact_ticks = 0;
+	else if (actor->lost_contact_ticks != NONE)
+		actor->lost_contact_ticks++;
+	actor->sight_check_threshold = maximum;
 }
 
 struct s_tracking_candidate
@@ -666,8 +666,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 				if (g_object_masks_storage.marks[absolute_index] != g_object_masks_storage.stamp)
 					g_object_masks_storage.marks[absolute_index] = g_object_masks_storage.stamp;
 				short priority = *(short *)((byte *)prop_get(reference->prop_index) + 0xc);
-				reference->unknown1a = priority;
-				if (priority > 0 && g_ai_prop_types_table[reference->type].unknown8 == 2)
+				reference->tracking_priority = priority;
+				if (priority > 0 && g_ai_prop_types_table[reference->type].tracking_mode == 2)
 				{
 					candidates[count].index = index;
 					candidates[count].priority = priority;
@@ -692,8 +692,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			{
 				g_object_masks_storage.marks[absolute_index] = g_object_masks_storage.stamp;
 				short priority = *(short *)((byte *)prop_get(reference->prop_index) + 0xc);
-				reference->unknown1a = priority;
-				if (g_ai_prop_types_table[reference->type].unknown8 == 2 && count < 50)
+				reference->tracking_priority = priority;
+				if (g_ai_prop_types_table[reference->type].tracking_mode == 2 && count < 50)
 				{
 					candidates[count].index = iterator.index;
 					candidates[count].priority = priority;
@@ -724,12 +724,12 @@ void __stdcall actor_select_tracked_props(long actor_index)
 				prop_state_initialize(&tracking->state);
 				prop_view_initialize(&tracking->view);
 				prop_sample_object_motion(reference->object_index, (s_object_motion_view *)&motion);
-				byte *local_bbc190 = g_actors->data + (actor_index & 0xffff) * 0x888;
+				byte *actor_record = g_actors->data + (actor_index & 0xffff) * 0x888;
 				bool sampled = true;
-				if (local_bbc190[7] && *(long *)(local_bbc190 + 0x1c) != NONE)
-					sampled = swarm_sample_nearest_creature(*(long *)(local_bbc190 + 0x1c), &motion.field_c, (s_actor_object_sample *)&sample);
+				if (actor_record[7] && *(long *)(actor_record + 0x1c) != NONE)
+					sampled = swarm_sample_nearest_creature(*(long *)(actor_record + 0x1c), &motion.position, (s_actor_object_sample *)&sample);
 				else
-					memcpy(&sample, local_bbc190 + 0x22c, sizeof(sample));
+					memcpy(&sample, actor_record + 0x22c, sizeof(sample));
 				if (sampled)
 				{
 					prop_ref_update_tracking(actor_index, index, &sample, &motion, false);
@@ -810,39 +810,39 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 		{
 			s_prop_datum *other_reference = prop_ref_get(other_index);
 			s_prop_tracking_view *other_view = prop_view_get_from_node((s_prop_node *)other_reference);
-			reference->unknown26 = other_reference->unknown26;
-			reference->unknown27 = other_reference->unknown27;
+			reference->detection_level = other_reference->detection_level;
+			reference->visual_detection_level = other_reference->visual_detection_level;
 			if (view)
 			{
 				if (other_view)
 				{
-					view->unknown06 = other_view->unknown06;
+					view->visibility = other_view->visibility;
 					*(short *)((byte *)view + 2) = *(short *)((byte *)other_view + 2);
 					*(short *)((byte *)view + 4) = *(short *)((byte *)other_view + 4);
-					view->unknown8a = other_view->unknown8a;
-					view->unknown8c = other_view->unknown8c;
+					view->last_position_detection = other_view->last_position_detection;
+					view->last_position_visibility = other_view->last_position_visibility;
 				}
 				else
 				{
-					view->unknown06 = 4;
-					view->unknown8c = 4;
+					view->visibility = 4;
+					view->last_position_visibility = 4;
 					*(short *)((byte *)view + 4) = 0;
 					*(short *)((byte *)view + 2) = 0;
-					view->unknown8a = 0;
+					view->last_position_detection = 0;
 				}
 			}
 		}
 		else
 		{
-			reference->unknown27 = 0;
-			reference->unknown26 = 0;
+			reference->visual_detection_level = 0;
+			reference->detection_level = 0;
 			if (view)
 			{
-				view->unknown06 = 4;
-				view->unknown8c = 4;
+				view->visibility = 4;
+				view->last_position_visibility = 4;
 				*(short *)((byte *)view + 4) = 0;
 				*(short *)((byte *)view + 2) = 0;
-				view->unknown8a = 0;
+				view->last_position_detection = 0;
 			}
 		}
 	}
@@ -854,54 +854,54 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 		else
 			root = object_get_controlling_parent(reference->object_index);
 		short sight = ai_rate_line_of_sight(*(short *)((byte *)sample + 0x28), (point3f const *)sample,
-			&motion->field_0, *(short *)((byte *)motion + 0x28), root, prop->unknown25 && prop->unknown23 ? 2 : 0, false, *(long *)(actor + 0x26c) != NONE, !current,
+			&motion->sight_point, *(short *)((byte *)motion + 0x28), root, prop->is_player_controlled && prop->is_hostile ? 2 : 0, false, *(long *)(actor + 0x26c) != NONE, !current,
 			current ? (long *)(actor + 0x348) : NULL);
-		if (*(long *)(actor + 0x7c) != NONE && prop->unknown25 && 25.0f > reference->unknown28 &&
+		if (*(long *)(actor + 0x7c) != NONE && prop->is_player_controlled && 25.0f > reference->distance &&
 			(sight == 0 || sight == 1))
 			clump_record_player_contact(*(long *)(actor + 0x7c));
 		if (view)
-			view->unknown06 = (short)sight;
-		if (!prop->unknown26[0] && !suppressed)
+			view->visibility = (short)sight;
+		if (!prop->is_ignored[0] && !suppressed)
 		{
 			bool out_of_range;
-			short priority = (short)prop_rate_visibility(actor_index, prop_ref_index, prop->unknown25, sight,
+			short priority = (short)prop_rate_visibility(actor_index, prop_ref_index, prop->is_player_controlled, sight,
 				sample, (byte *)motion, (long)&out_of_range);
 			if (reference->state >= 3 && view)
 			{
 				s_actor_object_observation *state = prop_state_get_from_ref(reference);
-				if (!view->unknown88)
+				if (!view->is_last_position_checked)
 				{
 					short other_sight = ai_rate_line_of_sight(*(short *)((byte *)sample + 0x28),
 						(point3f const *)sample, (point3f const *)((byte *)state + 0x30),
-						*(short *)((byte *)state + 0x2c), root, prop->unknown25 && prop->unknown23 ? 2 : 0, false, *(long *)(actor + 0x26c) != NONE, !current,
+						*(short *)((byte *)state + 0x2c), root, prop->is_player_controlled && prop->is_hostile ? 2 : 0, false, *(long *)(actor + 0x26c) != NONE, !current,
 						current ? (long *)(actor + 0x348) : NULL);
-					view->unknown8c = (short)other_sight;
-					view->unknown8a = actor_rate_visual_detection((point3f const *)sample, actor_index, (point3f const *)((byte *)state + 0x30), NULL, 2, (short)other_sight, true, NULL);
+					view->last_position_visibility = (short)other_sight;
+					view->last_position_detection = actor_rate_visual_detection((point3f const *)sample, actor_index, (point3f const *)((byte *)state + 0x30), NULL, 2, (short)other_sight, true, NULL);
 				}
 				else
 				{
-					view->unknown8a = 3;
+					view->last_position_detection = 3;
 					if (current)
 						*(long *)(actor + 0x348) = NONE;
 				}
 			}
-			short object_priority = prop_rate_audibility(actor_index, reference->object_index, reference->unknown1c,
-				sample, &motion->field_c, &motion->field_24, sight);
+			short object_priority = prop_rate_audibility(actor_index, reference->object_index, reference->recent_event_type,
+				sample, &motion->position, &motion->location, sight);
 			short extra_priority = prop_ref_get_event_priority(prop_ref_index);
-			reference->unknown27 = (char)priority;
+			reference->visual_detection_level = (char)priority;
 			if (view)
 			{
 				*(short *)((byte *)view + 2) = (short)object_priority;
 				*(short *)((byte *)view + 4) = (short)extra_priority;
 			}
-			reference->unknown26 = (char)MAX(priority, MAX(object_priority, extra_priority));
-			if (reference->unknown26 == 1 && reference->state >= 1)
-				reference->unknown26 = 2;
+			reference->detection_level = (char)MAX(priority, MAX(object_priority, extra_priority));
+			if (reference->detection_level == 1 && reference->state >= 1)
+				reference->detection_level = 2;
 		}
 		else
 		{
-			reference->unknown27 = 0;
-			reference->unknown26 = 0;
+			reference->visual_detection_level = 0;
+			reference->detection_level = 0;
 			if (view)
 			{
 				*(short *)((byte *)view + 4) = 0;
@@ -911,17 +911,17 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 	}
 	if (view)
 	{
-		if (reference->unknown26 >= 2)
+		if (reference->detection_level >= 2)
 			*(long *)((byte *)view + 0xc) = time;
-		if (reference->unknown27 > 0)
+		if (reference->visual_detection_level > 0)
 		{
 			path_find_root_ground_point(reference->object_index, NULL, (s_location_view *)((byte *)view + 0x18));
-			view->unknown10 = time;
+			view->last_seen_time = time;
 		}
 		*(real *)((byte *)view + 0x3c) = actor_score_target(actor_index, prop_ref_index);
 		*(real *)((byte *)view + 0x40) = actor_score_prop_interest(actor_index, prop_ref_index);
 	}
-	prop_state_get_from_ref(reference)->unknown68 = 1;
+	prop_state_get_from_ref(reference)->has_perception_update = 1;
 }
 
 

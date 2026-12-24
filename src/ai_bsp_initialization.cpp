@@ -7,11 +7,11 @@
 struct s_ai_bsp_squad_view
 {
  byte field_0[2];
- char field_2;
+ char flags;
  byte field_3[0x28 - 3];
- short field_28;
+ short suspension_delay_ticks;
  byte field_2a[0x7e - 0x2a];
- short field_7e;
+ short bsp_index;
  byte field_80[0x98 - 0x80];
 };
 bool squad_can_activate(long squad_index);
@@ -73,7 +73,7 @@ void ai_reassign_squads_and_flocks()
    long local_2 = local_1.squad_index;
    if (squad_can_activate(local_2))
    {
-    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].field_7e = (short)local_0;
+    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].bsp_index = (short)local_0;
     s_squad_actor_iterator local_4;
     squad_actors_begin(&local_4, local_2);
     s_actor_datum *local_6;
@@ -88,32 +88,32 @@ void ai_reassign_squads_and_flocks()
     }
    }
    else
-    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].field_7e = NONE;
-   if (((s_ai_bsp_squad_view *)datum)->field_2 & 0x80)
+    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].bsp_index = NONE;
+   if (((s_ai_bsp_squad_view *)datum)->flags & 0x80)
    {
-    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].field_28 = 0;
+    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].suspension_delay_ticks = 0;
     squad_suspend_members(local_2);
    }
   }
-  long local_4 = g_ai_shared_state->unknown14;
+  long local_4 = g_ai_shared_state->first_unassigned_actor_index;
   while (local_4 != NONE)
   {
    s_actor_view *local_6 = actor_get(local_4);
    long local_5 = local_4;
-   local_4 = local_6->unknown020;
+   local_4 = local_6->next_actor_index;
    if (actor_can_activate(local_5) && actor_update_bsp_locations(local_5))
    {
     long local_7 = *(long *)((byte *)local_6 + 0x34);
-    if (local_7 != NONE && ((s_ai_bsp_squad_view *)g_squads->data)[local_7 & 0xffff].field_7e == (short)local_0)
+    if (local_7 != NONE && ((s_ai_bsp_squad_view *)g_squads->data)[local_7 & 0xffff].bsp_index == (short)local_0)
     {
      actor_remove_from_unassigned_list(local_5);
      squad_add_actor(local_5, (short)*(long *)((byte *)local_6 + 0x34), true);
     }
    }
    local_6 = actor_get(local_5);
-   if (local_6->unknown009)
+   if (local_6->receives_updates)
    {
-    local_6->unknown009 = false;
+    local_6->receives_updates = false;
     *(long *)((byte *)local_6 + 0x10) = g_game_time_globals->game_time;
     --*(short *)((byte *)g_ai_shared_state + 0x36a);
    }

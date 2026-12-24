@@ -24,21 +24,21 @@ struct s_havok_radius_description : s_havok_convex_description
 
 struct s_havok_default_hull_info : s_havok_radius_description
 {
-	unsigned long field_8;
-	unsigned long field_c;
-	unsigned long field_10;
-	unsigned long field_14;
-	unsigned long field_18;
-	unsigned long field_1c;
+	unsigned long vertices_data;
+	unsigned long vertex_count;
+	unsigned long vertices_capacity_flags;
+	unsigned long planes_data;
+	unsigned long planes_size;
+	unsigned long planes_capacity_flags;
 
 	s_havok_default_hull_info()
 	{
-		field_8 = 0;
-		field_c = 0;
-		field_10 = 0x80000000;
-		field_14 = 0;
-		field_18 = 0;
-		field_1c = 0x80000000;
+		vertices_data = 0;
+		vertex_count = 0;
+		vertices_capacity_flags = 0x80000000;
+		planes_data = 0;
+		planes_size = 0;
+		planes_capacity_flags = 0x80000000;
 	}
 };
 

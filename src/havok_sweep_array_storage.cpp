@@ -15,7 +15,7 @@ inline s_havok_sweep_index_array::~s_havok_sweep_index_array()
 #include "sweep_short_storage.h"
 #include "contact_array_storage.h"
 #include "physics_allocator.h"
-#include "axis_sweep_2e1090.h"
+#include "havok_axis_sweep.h"
 
 // Holds the sorted endpoints of all boxes on one axis.
 // @retail 0x2e1800 destructor c_contact_id_storage

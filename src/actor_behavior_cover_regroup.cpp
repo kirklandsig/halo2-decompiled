@@ -14,17 +14,17 @@ short actor_cover_get_remaining_ticks(long actor_index);
 struct s_prop_view_36
 {
 	byte unknown00[0x2a];
-	bool unknown2a;
+	bool is_recent_attacker;
 };
 
 struct s_slot_36
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool is_awaiting_replies;
 	byte unknown0d[3];
 	long element_index;
 	byte unknown14[0x1c - 0x14];
-	short unknown1c;
+	short regroup_wait_ticks;
 	byte unknown1e[0x40 - 0x1e];
 };
 
@@ -91,18 +91,18 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	s_slot_entry_iterator iterator;
 
 	iterator.actor_index = actor_index;
-	iterator.reference.unknown2 = 0x36;
-	iterator.reference.unknown0 = NONE;
+	iterator.reference.block_or_type = 0x36;
+	iterator.reference.entry_index = NONE;
 	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 	{
 		if (result == NONE)
 		{
-			if (joint_accept_invitation(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
-				result = entry->unknown4;
+			if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
+				result = entry->joint_index;
 		}
 		else
 		{
-			joint_decline(actor_index, iterator.reference.unknown0);
+			joint_decline(actor_index, iterator.reference.entry_index);
 		}
 	}
 	if (result == NONE)
@@ -111,7 +111,7 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 
 		if (element_index != NONE)
 		{
-			state->unknown0c = true;
+			state->is_awaiting_replies = true;
 			state->element_index = element_index;
 		}
 		result = element_index;
@@ -139,11 +139,11 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
 
-		if (node->unknown27 < 1 && (!view || !((s_prop_view_36 *)view)->unknown2a))
+		if (node->visibility < 1 && (!view || !((s_prop_view_36 *)view)->is_recent_attacker))
 		{
-			if (state->unknown1c > 0)
+			if (state->regroup_wait_ticks > 0)
 			{
-				if (--state->unknown1c <= 0)
+				if (--state->regroup_wait_ticks <= 0)
 					return g_actor_behavior_result_none;
 			}
 			else
@@ -174,11 +174,11 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 				if (accepted == 0)
 				{
 					short result = g_actor_behavior_result_continue;
-					real seconds = g_game_time_globals->field_2_3 * 1.5f;
+					real seconds = g_game_time_globals->ticks_per_second * 1.5f;
 					long ticks;
 
 					ticks = real_to_long(seconds);
-					state->unknown1c = (short)ticks;
+					state->regroup_wait_ticks = (short)ticks;
 					if (declined > 1)
 						ai_dialogue_request_actor_line(0x86, actor_index, NULL, NONE, NONE);
 					return result;
@@ -206,10 +206,10 @@ short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leade
 	s_actor_view *actor = actor_get(actor_index);
 	long count = 0;
 
-	if (actor->unknown07c != NONE)
+	if (actor->clump_object_index != NONE)
 	{
 		s_clump_member_iterator iterator;
-		iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
+		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 		s_actor_view *other;
 		while ((other = element_502420_member_next(&iterator)) != NULL)
 		{
@@ -235,19 +235,19 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 	// port would end there.
 	if (actor->prop_index == NONE)
 	{
-		actor->unknown41c = 3;
-		actor->unknown420 = 2;
-		actor->unknown4a1 = true;
+		actor->aiming_mode = 3;
+		actor->aiming_direction_type = 2;
+		actor->wants_weapon_lowered = true;
 		return;
 	}
 #endif
 	s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
 
-	if (view->unknown8c <= 0 && !view->unknown88)
+	if (view->last_position_sight <= 0 && !view->is_last_position_checked)
 	{
-		actor->unknown41c = 3;
-		actor->unknown420 = 2;
-		actor->unknown4a1 = true;
+		actor->aiming_mode = 3;
+		actor->aiming_direction_type = 2;
+		actor->wants_weapon_lowered = true;
 		return;
 	}
 
@@ -259,16 +259,16 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 		long other_index = list->entries[i].actor_index;
 
 		if (other_index != NONE && other_index != actor_index)
-			target = actor_get(other_index)->unknown018;
+			target = actor_get(other_index)->unit_index;
 	}
 	if (target != NONE)
 	{
-		actor->unknown430 = 2;
-		actor->unknown434 = 6;
-		actor->unknown438.object_index = target;
+		actor->looking_mode = 2;
+		actor->looking_direction_type = 6;
+		actor->looking_target.object_index = target;
 		actor->unknown444 = NONE;
 	}
-	actor->unknown4a1 = true;
+	actor->wants_weapon_lowered = true;
 }
 
 long g_actor_behavior_cover_regroup_mask = 0x7f8;
@@ -287,4 +287,4 @@ s_slot_handler_2x g_actor_behavior_cover_regroup =
 	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_release_true, slot_release_nothing, actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_invite,
 	2, 3, 4.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47eda8(g_actor_behavior_cover_regroup.base.head.mask, g_actor_behavior_cover_regroup_mask);
+static c_slot_mask_initializer actor_cover_regroup_initialize_mask(g_actor_behavior_cover_regroup.base.head.mask, g_actor_behavior_cover_regroup_mask);

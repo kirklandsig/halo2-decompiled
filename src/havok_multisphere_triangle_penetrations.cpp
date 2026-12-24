@@ -3,9 +3,9 @@
 // triangle: the triangle's corners and the spheres' centres taken out of
 // their frames, and the pair passed on as soon as one sphere comes within
 // the triangle's radius.
-#include "triangle_terms_2f7b20.h"
-#include "pair_agents_2eab70.h"
-#include "point_triangle_308d90.h"
+#include "havok_multisphere_triangle.h"
+#include "havok_agent_queries.h"
+#include "havok_triangle_distance.h"
 
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 

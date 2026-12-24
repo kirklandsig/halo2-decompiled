@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): an object holding two arrays of
 // vectors: its destructor, which gives back the storage each array owns.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
 struct s_havok_hull_vector_array

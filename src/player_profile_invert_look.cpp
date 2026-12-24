@@ -7,23 +7,23 @@ struct s_player_profile;
 struct s_player_profile_controller_view
 {
 	byte field_0[0x24];
-	long field_24;
+	long controller_index;
 	byte field_28[0x21c - 0x28];
 };
 
 struct __declspec(align(8)) s_player_profile_look_settings
 {
 	byte field_0[0xfc];
-	dword field_fc;
+	dword controller_flags;
 	byte field_100[0x1e0 - 0x100];
 };
 
 struct s_player_slot_profile_view
 {
-	dword field_0;
+	dword flags;
 	byte field_4[0x18 - 4];
-	byte field_18[0x1e0];
-	long field_1f8;
+	byte profile[0x1e0];
+	long profile_index;
 	byte field_1fc[0xc70 - 0x1fc];
 };
 
@@ -50,15 +50,15 @@ void __stdcall player_profile_set_invert_look(bool arg_0)
 	if (local_1 != NONE)
 	{
 		long local_3 = g_local_player_assignments->entries[local_1];
-		long local_4 = ((s_player_profile_controller_view *)g_player_records->data)[local_3 & 0xffff].field_24;
+		long local_4 = ((s_player_profile_controller_view *)g_player_records->data)[local_3 & 0xffff].controller_index;
 		if (local_4 != NONE)
 		{
 			s_player_slot_profile_view *local_5 = (s_player_slot_profile_view *)g_player_slots + local_4;
 			long local_6;
-			if (local_5 && (local_5->field_0 & 0x10))
+			if (local_5 && (local_5->flags & 0x10))
 			{
-				memcpy(&local_0, local_5->field_18, 0x1e0);
-				local_6 = local_5->field_1f8;
+				memcpy(&local_0, local_5->profile, 0x1e0);
+				local_6 = local_5->profile_index;
 			}
 			else
 			{
@@ -66,9 +66,9 @@ void __stdcall player_profile_set_invert_look(bool arg_0)
 				local_6 = NONE;
 			}
 			if (arg_0)
-				local_0.field_fc |= 1;
+				local_0.controller_flags |= 1;
 			else
-				local_0.field_fc &= ~1;
+				local_0.controller_flags &= ~1;
 			player_slot_change_profile(local_4, (s_player_profile *)&local_0, local_6);
 			main_request_profile_save();
 		}

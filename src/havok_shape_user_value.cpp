@@ -2,11 +2,11 @@
 // Havok (third-party physics library): a constructor that clears its only
 // field, the address of a static object, and a setter and getter of the
 // field at offset 8.
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 
 struct s_havok_shape_description
 {
-    long field_0;
+    long user_value;
 
     s_havok_shape_description();
 };
@@ -15,7 +15,7 @@ struct s_havok_shape_description
 // @retail 0x2df1e0
 s_havok_shape_description::s_havok_shape_description()
 {
-    field_0 = 0;
+    user_value = 0;
 }
 
 extern c_havok_type_descriptor g_havok_base_type_descriptor;
@@ -32,7 +32,7 @@ s_havok_shape_base_type g_havok_shape_base_type = {
 struct c_havok_shape_user_value
 {
     char unknown0[8];
-    long field_8;
+    long user_value;
 
     s_havok_shape_base_type *havok_shape_get_base_type();
     void havok_shape_set_user_value(long const *value);
@@ -50,12 +50,12 @@ s_havok_shape_base_type *c_havok_shape_user_value::havok_shape_get_base_type()
 // @retail 0x2df200
 void c_havok_shape_user_value::havok_shape_set_user_value(long const *value)
 {
-    field_8 = *value;
+    user_value = *value;
 }
 
 // Copies the user value of a shape into its description.
 // @retail 0x2df210
 void c_havok_shape_user_value::havok_shape_get_user_value(long *value) const
 {
-    *value = field_8;
+    *value = user_value;
 }

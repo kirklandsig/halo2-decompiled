@@ -19,10 +19,10 @@ struct s_slot_5d
 	byte unknown14[0x1c - 0x14];
 	short flags;
 	byte unknown1e[2];
-	long unknown20;
-	short unknown24;
+	long vehicle_index;
+	short place_index;
 	byte unknown26[0x38 - 0x26];
-	long unknown38;
+	long sector_index;
 	byte unknown3c[0x40 - 0x3c];
 };
 
@@ -37,22 +37,22 @@ point3f *object_get_world_position(long object_index, point3f *result);
 struct s_5d_element
 {
 	short unknown00;
-	short unknown02;
+	short state;
 	byte unknown04[0x7c - 0x4];
-	short unknown7c;
+	short participant_count;
 	byte unknown7e[2];
 	long object_index;
-	short unknown84;
-	short unknown86;
+	short ready_count;
+	short required_count;
 	byte unknown88[0x94 - 0x88];
-	short unknown94;
+	short next_place_index;
 };
 
 /* the tag of the object a slot 0x5d joint is about */
 struct s_5d_object_tag
 {
 	byte unknown000[0x244];
-	short unknown244;
+	short vehicle_class;
 };
 
 __declspec(noinline) bool vehicle_is_overturned(long object_index);
@@ -144,16 +144,16 @@ struct s_vehicle_flip_place
         struct
         {
             word : 4;
-            word flag4 : 1;
+            word has_push_position : 1;
             word : 11;
         };
     };
     byte field_2[2];
-    long field_4;
-    word field_8;
+    long vehicle_index;
+    word place_index;
     byte field_a[2];
-    s_path_node_position field_c;
-    long field_1c;
+    s_path_node_position approach_goal;
+    long sector_index;
 };
 
 typedef char assert_1bd610_size[(sizeof(s_vehicle_flip_place) == 0x20) ? 1 : -1];
@@ -161,8 +161,8 @@ typedef char assert_1bd610_size[(sizeof(s_vehicle_flip_place) == 0x20) ? 1 : -1]
 struct s_vehicle_flip_side
 {
     byte field_0[6];
-    short field_6;
-    vector3f field_8;
+    short required_count;
+    vector3f push_direction;
 };
 
 long actor_resolve_object_prop(long object_index, long actor_index, bool create);
@@ -173,8 +173,8 @@ void __stdcall prop_update_path_location(long arg_0);
 bool vehicle_flip_choose_side(s_vehicle_flip_place *arg_0, long arg_1, s_vehicle_flip_side *arg_2)
 {
     bool local_0 = false;
-    s_slot_object_view *local_1 = object_get(arg_0->field_4);
-    long local_2 = actor_resolve_object_prop(arg_0->field_4, arg_1, false);
+    s_slot_object_view *local_1 = object_get(arg_0->vehicle_index);
+    long local_2 = actor_resolve_object_prop(arg_0->vehicle_index, arg_1, false);
     if (local_2 != NONE)
     {
         s_prop_state_view *local_3 = prop_node_state(prop_node_get(local_2));
@@ -191,35 +191,35 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *arg_0, long arg_1, s_vehicle
                 local_5.j = local_1->forward.i * local_4->k - local_1->forward.k * local_4->i;
                 local_5.k = local_1->forward.j * local_4->i - local_1->forward.i * local_4->j;
             }
-            path_node_vector_from_world(local_3->unknown48.output_index, &local_5, &local_5);
+            path_node_vector_from_world(local_3->location.output_index, &local_5, &local_5);
             s_path_node_position local_6;
             long local_7;
-            local_0 = vehicle_flip_trace_position(arg_0->field_4, arg_1, &local_3->unknown48,
-                *(long *)((byte *)local_3 + 0x44), &local_5, arg_0->field_8,
-                arg_2->field_6 > 1, &local_6, &local_7);
+            local_0 = vehicle_flip_trace_position(arg_0->vehicle_index, arg_1, &local_3->location,
+                *(long *)((byte *)local_3 + 0x44), &local_5, arg_0->place_index,
+                arg_2->required_count > 1, &local_6, &local_7);
             if (!local_0)
             {
                 local_5.i = local_5.i * -1.0f;
                 local_5.j = local_5.j * -1.0f;
                 local_5.k = local_5.k * -1.0f;
-                local_0 = vehicle_flip_trace_position(arg_0->field_4, arg_1, &local_3->unknown48,
-                    *(long *)((byte *)local_3 + 0x44), &local_5, arg_0->field_8,
-                    arg_2->field_6 > 1, &local_6, &local_7);
+                local_0 = vehicle_flip_trace_position(arg_0->vehicle_index, arg_1, &local_3->location,
+                    *(long *)((byte *)local_3 + 0x44), &local_5, arg_0->place_index,
+                    arg_2->required_count > 1, &local_6, &local_7);
             }
             if (local_0)
             {
-                arg_0->field_c = local_6;
-                arg_0->field_1c = local_7;
-                arg_2->field_8.i = local_5.i * -1.0f;
-                arg_2->field_8.j = local_5.j * -1.0f;
-                arg_2->field_8.k = local_5.k * -1.0f;
+                arg_0->approach_goal = local_6;
+                arg_0->sector_index = local_7;
+                arg_2->push_direction.i = local_5.i * -1.0f;
+                arg_2->push_direction.j = local_5.j * -1.0f;
+                arg_2->push_direction.k = local_5.k * -1.0f;
             }
         }
     }
     if (local_0)
-        arg_0->flag4 = true;
+        arg_0->has_push_position = true;
     else
-        arg_0->flag4 = false;
+        arg_0->has_push_position = false;
     return local_0;
 }
 
@@ -231,8 +231,8 @@ short __stdcall actor_behavior_vehicle_flip_priority(long actor_index)
 	short result = 0;
 
 	iterator.actor_index = actor_index;
-	iterator.reference.unknown2 = 0x5d;
-	iterator.reference.unknown0 = NONE;
+	iterator.reference.block_or_type = 0x5d;
+	iterator.reference.entry_index = NONE;
 	if (joint_next_unexpired_invitation(&iterator))
 		result = 3;
 	return result;
@@ -248,21 +248,21 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 	long object_index = NONE;
 
 	if (state->flags & 1)
-		object_index = state->unknown20;
+		object_index = state->vehicle_index;
 	if (actor->prop_index != NONE && prop_node_view(prop_node_get(actor->prop_index)))
 	{
 		s_slot_entry_iterator iterator;
 		s_slot_memory_entry *entry;
 
 		iterator.actor_index = actor_index;
-		iterator.reference.unknown2 = 0x5d;
-		iterator.reference.unknown0 = NONE;
+		iterator.reference.block_or_type = 0x5d;
+		iterator.reference.entry_index = NONE;
 		for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 		{
-			if ((object_index == NONE || ((s_5d_element *)element_502424_get(entry->unknown4))->object_index == object_index) &&
-				joint_accept_invitation(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+			if ((object_index == NONE || ((s_5d_element *)element_502424_get(entry->joint_index))->object_index == object_index) &&
+				joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
 			{
-				result = entry->unknown4;
+				result = entry->joint_index;
 				break;
 			}
 		}
@@ -285,13 +285,13 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 			if (state->active)
 			{
 				element->object_index = object_index;
-				element->unknown84 = 0;
-				element->unknown94 = 0;
-				element->unknown86 = (((s_5d_object_tag *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes)->unknown244 > 0) ? 3 : 1;
+				element->ready_count = 0;
+				element->next_place_index = 0;
+				element->required_count = (((s_5d_object_tag *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes)->vehicle_class > 0) ? 3 : 1;
 			}
 			state->flags = (state->flags & ~0x1e) | 1;
-			state->unknown20 = element->object_index;
-			state->unknown24 = NONE;
+			state->vehicle_index = element->object_index;
+			state->place_index = NONE;
 		}
 	}
 done:
@@ -305,10 +305,10 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 	s_slot_5d *state = (s_slot_5d *)slot;
 	s_5d_element *element = (s_5d_element *)element_502424_get(state->element_index);
 
-	if (!(element->object_index != NONE && state->unknown20 != NONE && element->unknown7c >= element->unknown86 &&
+	if (!(element->object_index != NONE && state->vehicle_index != NONE && element->participant_count >= element->required_count &&
 		vehicle_is_overturned(element->object_index)))
 	{
-		element->unknown02 = 2;
+		element->state = 2;
 		result = g_actor_behavior_result_none;
 	}
 	return result;
@@ -339,17 +339,17 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 	s_vehicle_flip_place *movement = (s_vehicle_flip_place *)((byte *)slot + 0x1c);
 	long object_index = target->object_index;
 
-	if (object_index == NONE || ((s_slot_5d *)slot)->unknown20 == NONE)
+	if (object_index == NONE || ((s_slot_5d *)slot)->vehicle_index == NONE)
 	{
 		result = false;
 		goto done;
 	}
 	{
-	if ((short)movement->field_8 == NONE)
+	if ((short)movement->place_index == NONE)
 	{
-		if (element->unknown02 == 1)
-			movement->field_8 = target->next_id++;
-		if ((short)movement->field_8 == NONE)
+		if (element->state == 1)
+			movement->place_index = target->next_id++;
+		if ((short)movement->place_index == NONE)
 			goto done;
 	}
 	{
@@ -362,8 +362,8 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 				if (!((*(short *)movement) & 2))
 				{
 					long prop_index = actor_resolve_object_prop(object_index, actor_index, false);
-					real distance = path_point_distance((s_path_node_position const *)&actor->unknown27c,
-						&movement->field_c);
+					real distance = path_point_distance((s_path_node_position const *)&actor->location,
+						&movement->approach_goal);
 					if (prop_index != NONE && *(short *)((byte *)prop_node_get(prop_index) + 0x1c) == 0 && distance < 0.4f)
 						(*(short *)movement) |= 0xa;
 					if (!((*(short *)movement) & 2) && ((*(short *)movement) & 8) && distance < 0.4f)
@@ -375,8 +375,8 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 						(*(short *)movement) |= 0xa;
 				}
 				vector3f const *direction = &target->direction;
-				if (((*(short *)movement) & 2) && actor->unknown290.k * direction->k +
-					actor->unknown290.j * direction->j + actor->unknown290.i * direction->i > 0.95f && !((*(short *)movement) & 4))
+				if (((*(short *)movement) & 2) && actor->forward.k * direction->k +
+					actor->forward.j * direction->j + actor->forward.i * direction->i > 0.95f && !((*(short *)movement) & 4))
 				{
 					target->count++;
 					(*(short *)movement) |= 4;
@@ -391,12 +391,12 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 					(*(short *)movement) &= ~4;
 				}
 			}
-			if (target->count == element->unknown7c)
+			if (target->count == element->participant_count)
 			{
 				s_unit_request request;
 				request.type = 0x21;
-				*(long *)request.arguments = actor->unknown018;
-				unit_request_dispatch(movement->field_4, &request);
+				*(long *)request.arguments = actor->unit_index;
+				unit_request_dispatch(movement->vehicle_index, &request);
 			}
 		}
 		else
@@ -408,7 +408,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 			}
 			(*(short *)movement) &= ~0x12;
 		}
-		if (actor->unknown040 && stationary && !((*(short *)movement) & 2))
+		if (actor->can_update_path && stationary && !((*(short *)movement) & 2))
 		{
 			if (!vehicle_flip_choose_side(movement, actor_index,
 				(s_vehicle_flip_side *)target))
@@ -420,13 +420,13 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 			s_path_node_position destination;
 			long node_index;
 			bool alternate = false;
-			path_point_get_world_position(&movement->field_c, &world);
-			if (vehicle_find_approach_point(actor_index, movement->field_4, &world, &destination, &node_index, false, &alternate))
+			path_point_get_world_position(&movement->approach_goal, &world);
+			if (vehicle_find_approach_point(actor_index, movement->vehicle_index, &world, &destination, &node_index, false, &alternate))
 			{
-				result = actor_set_point_goal(actor_index, &movement->field_c, movement->field_1c,
-					alternate ? NONE : movement->field_4, false);
+				result = actor_set_point_goal(actor_index, &movement->approach_goal, movement->sector_index,
+					alternate ? NONE : movement->vehicle_index, false);
 				if (!result)
-					actor_get(actor_index)->unknown040 = false;
+					actor_get(actor_index)->can_update_path = false;
 			}
 		}
 	}	}
@@ -445,28 +445,28 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 
 	if (list->count == 0)
 	{
-		actor->unknown41c = 2;
-		actor->unknown420 = 2;
-		if (actor->unknown086 >= 7)
+		actor->aiming_mode = 2;
+		actor->aiming_direction_type = 2;
+		if (actor->alert_state >= 7)
 		{
-			actor->unknown488 = true;
-			actor->unknown41c = 3;
-			actor->unknown420 = 2;
+			actor->wants_to_fire = true;
+			actor->aiming_mode = 3;
+			actor->aiming_direction_type = 2;
 		}
 	}
 	else if ((state->flags & 2) && (state->flags & 0x10))
 	{
-		actor->unknown41c = 3;
-		actor->unknown420 = 4;
-		actor->unknown424.point = target->point;
-		actor->unknown44d = true;
-		actor->unknown4cc = 0.2f;
+		actor->aiming_mode = 3;
+		actor->aiming_direction_type = 4;
+		actor->aiming_target.point = target->point;
+		actor->requests_precise_facing = true;
+		actor->arrival_radius_override = 0.2f;
 	}
 	else
 	{
-		actor->unknown430 = 2;
-		actor->unknown434 = 6;
-		actor->unknown438.object_index = state->unknown20;
+		actor->looking_mode = 2;
+		actor->looking_direction_type = 6;
+		actor->looking_target.object_index = state->vehicle_index;
 		actor->unknown444 = NONE;
 	}
 }
@@ -495,7 +495,7 @@ short __stdcall actor_behavior_vehicle_flip_invite(long actor_index, long joint_
 	{
 		s_clump_member_iterator iterator;
 		s_actor_view *other;
-		iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
+		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 		iterator.index = NONE;
 
 		while ((other = element_502420_member_next(&iterator)) != 0)
@@ -520,11 +520,11 @@ void __stdcall actor_behavior_vehicle_flip_release(long actor_index, s_slot *slo
 	s_slot_5d *state = (s_slot_5d *)slot;
 	s_actor_joint_state *element = element_502424_get(state->element_index);
 
-	if ((state->flags & 1) && state->unknown20 == index || element->target.unknown0 == index)
+	if ((state->flags & 1) && state->vehicle_index == index || element->target.object_or_leader_index == index)
 	{
-		state->unknown20 = NONE;
+		state->vehicle_index = NONE;
 		state->flags &= ~0x11;
-		element->target.unknown0 = NONE;
+		element->target.object_or_leader_index = NONE;
 	}
 }
 
@@ -535,7 +535,7 @@ void __stdcall actor_behavior_vehicle_flip_reset(long actor_index, s_slot *slot)
 	s_slot_5d *state = (s_slot_5d *)slot;
 
 	state->flags &= ~0x10;
-	state->unknown38 = 0;
+	state->sector_index = 0;
 }
 
 long g_actor_behavior_vehicle_flip_mask = 0x7fc;
@@ -554,4 +554,4 @@ s_slot_handler_2x g_actor_behavior_vehicle_flip =
 	(t_slot_proc)actor_behavior_vehicle_flip_join, 0, (t_slot_release)actor_behavior_vehicle_flip_move, slot_release_nothing, actor_behavior_vehicle_flip_control, (t_slot_proc4)actor_behavior_vehicle_flip_invite,
 	1, 3, 0.2f, 0
 };
-static c_slot_mask_initializer initialize_mask_47ec48(g_actor_behavior_vehicle_flip.base.head.mask, g_actor_behavior_vehicle_flip_mask);
+static c_slot_mask_initializer actor_vehicle_flip_initialize_mask(g_actor_behavior_vehicle_flip.base.head.mask, g_actor_behavior_vehicle_flip_mask);

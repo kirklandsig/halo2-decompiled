@@ -3,7 +3,7 @@
 // shapes: the second's frame against the first's, and the pair's search
 // state started from it, with the triangle's own start when the second shape
 // is a triangle.
-#include "convex_pair_2ee2e0.h"
+#include "havok_convex_pair.h"
 
 // Retains the search state, separating direction, distance and up to four contacts for two convex shapes.
 // @retail 0x2ee2e0
@@ -22,9 +22,9 @@ c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_sid
 	{
 		state.start((c_havok_pair_support_shape const *)first_shape, (c_havok_pair_support_shape const *)second_shape, &transform);
 	}
-	long &field_18_ref = field_18;
+	long &field_18_ref = contact_count;
 	field_18_ref = 0;
-	field_2c = -1.0f;
+	separation_distance = -1.0f;
 }
 
 void c_havok_convex_pair_agent::cast_pair(void const *a, void const *b, void const *input, void *collector, void *second_collector)

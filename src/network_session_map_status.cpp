@@ -48,9 +48,9 @@ struct s_session_interface_globals
 	long unknown84;
 	long unknown88;
 	long unknown8c;
-	long unknown90;
-	long unknown94;
-	long unknown98;
+	long map_load_status;
+	long map_load_percent;
+	long matchmaking_list_index;
 	s_session_interface_user users[4];
 	long update3dc[3];
 	long unknown3e8[3];
@@ -143,12 +143,12 @@ void network_session_interface_update_map_status(void)
 		}
 		long session_variant = NONE;
 		if (SESSION_STATE_IS_LIVE(session->state))
-			session_variant = session->value49c8;
+			session_variant = session->matchmaking_list_index;
 		variant_index = session_variant;
 	}
-	g_network_session_interface_globals.unknown90 = status;
-	g_network_session_interface_globals.unknown94 = (long)(progress * 100.0f);
-	g_network_session_interface_globals.unknown98 = variant_index;
+	g_network_session_interface_globals.map_load_status = status;
+	g_network_session_interface_globals.map_load_percent = (long)(progress * 100.0f);
+	g_network_session_interface_globals.matchmaking_list_index = variant_index;
 	for (long i = 0; i < 4; i++)
 	{
 		if (g_network_session_interface_globals.users[i].valid)

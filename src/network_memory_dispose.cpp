@@ -12,15 +12,15 @@
 struct s_simulation_distribution_dispatchers
 {
 	byte unknown00[0x2098];
-	void *vtable2098;
+	void *entity_table_vtable;
 	byte unknown209c[0xa0ac - 0x209c];
-	void *vtable_a0ac;
+	void *event_dispatcher_vtable;
 };
 
 struct s_flagged
 {
 	byte unknown00[0x29];
-	bool field29;
+	bool is_valid;
 };
 
 #if !GAME_BUILD // stand-ins for two tables, which the whole game has from their classes
@@ -52,22 +52,22 @@ void network_memory_dispose(void)
 	if (g_simulation_distribution)
 	{
 #if GAME_BUILD // the real tables: a call through the checker's empty stand-ins would jump nowhere
-		new (&g_simulation_distribution->vtable_a0ac) c_simulation_event_dispatcher();
-		new (&g_simulation_distribution->vtable2098) c_entry_table();
+		new (&g_simulation_distribution->event_dispatcher_vtable) c_simulation_event_dispatcher();
+		new (&g_simulation_distribution->entity_table_vtable) c_entry_table();
 #else
-		g_simulation_distribution->vtable_a0ac = g_simulation_event_dispatcher_stub_table;
-		g_simulation_distribution->vtable2098 = g_simulation_entity_stub_table;
+		g_simulation_distribution->event_dispatcher_vtable = g_simulation_event_dispatcher_stub_table;
+		g_simulation_distribution->entity_table_vtable = g_simulation_entity_stub_table;
 #endif
 		g_simulation_distribution = 0;
 	}
 	if (g_simulation_distributed_views)
 	{
-		g_simulation_distributed_views->field29 = false;
+		g_simulation_distributed_views->is_valid = false;
 		g_simulation_distributed_views = 0;
 	}
 	if (g_simulation_views)
 	{
-		g_simulation_views->field29 = false;
+		g_simulation_views->is_valid = false;
 		g_simulation_views = 0;
 	}
 	if (g_link_connections)
@@ -112,7 +112,7 @@ static __forceinline void simulation_view_construct_allocated(s_simulation_view_
 #pragma inline_depth(8)
 // Allocates a view and, when replication is in use, its replication data; its index or -1.
 // @retail 0x821c0
-long simulation_view_allocate(void **arg_f0f1ad, c_replication_view_storage **out_storage)
+long simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage)
 {
 	s_record_pool *views = (s_record_pool *)g_simulation_views;
 	void *view = 0;
@@ -132,7 +132,7 @@ long simulation_view_allocate(void **arg_f0f1ad, c_replication_view_storage **ou
 				new (storage) c_replication_view_storage;
 		}
 	}
-	*arg_f0f1ad = view;
+	*allocated_view = view;
 	*out_storage = storage;
 	return index;
 }

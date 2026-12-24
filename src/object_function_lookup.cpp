@@ -16,12 +16,12 @@ struct s_object
 {
 	byte unknown00[4];
 	dword : 26;
-	dword flag26 : 1;
+	dword is_variant_child : 1;
 	dword : 5;
 	byte unknown08[0xc];
 	long parent_index;
 	byte unknown18[0xc0 - 0x18];
-    word flags_c0;
+    word physics_and_script_flags;
     byte unknownc2[0x124 - 0xc2];
 	short markers_size;
 	short markers_offset;
@@ -70,7 +70,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
     *value = 0.0f;
     s_object_header const *headers = (s_object_header const *)g_object_headers->data;
     s_object *object = headers[object_index & 0xffff].object;
-    if ((bool)(((dword)object->flags_c0 >> 9) & 1) && object_interpolated_value_get(object_index, name, value, &index))
+    if ((bool)(((dword)object->physics_and_script_flags >> 9) & 1) && object_interpolated_value_get(object_index, name, value, &index))
         return true;
     // found: the value came from the object itself (or there is none) and `enabled` is returned;
     // otherwise the value is a constant and `result` is returned
@@ -105,7 +105,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
             }
             if (!found)
             {
-                if (TEST_FIELD_BIT(object->flag26) && object->parent_index != NONE)
+                if (TEST_FIELD_BIT(object->is_variant_child) && object->parent_index != NONE)
                 {
                     enabled = object_find_named_value(object->parent_index, name, value);
                     return enabled;

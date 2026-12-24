@@ -36,8 +36,8 @@ public:
 class c_valued_reference : public c_reference_object
 {
 public:
-    c_valued_reference() : field_8(0) {}
-    long field_8;
+    c_valued_reference() : user_value(0) {}
+    long user_value;
 };
 
 /* a capsule between two points; destroying one runs only the reference

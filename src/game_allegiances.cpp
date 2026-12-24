@@ -264,7 +264,7 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
 				s_game_time_globals *game_time = g_game_time_globals;
 				long local_3 = game_time->game_time;
 				short delta = 0;
-				real seconds = game_time->field_2_3 * 0.2f;
+				real seconds = game_time->ticks_per_second * 0.2f;
 				long ticks;
 
 				__asm
@@ -443,12 +443,12 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 			if (prop->team != other_team)
 				continue;
 			if (!removed)
-				prop->unknown24 = true;
-			prop->unknown23 = broken;
-			prop->unknown3c = true;
+				prop->has_been_friendly = true;
+			prop->is_hostile = broken;
+			prop->is_allegiance_announcement_pending = true;
 			if (!broken && !removed)
 				vocalization_request(0xc4, prop->object_index, NONE, NONE, NONE, NULL);
-			if (prop->unknown23)
+			if (prop->is_hostile)
 			{
 				s_iterator nodes;
 				nodes.next = prop_get(props.index)->first_node_index;
@@ -457,8 +457,8 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 				{
 					s_prop_tracking *tracking = node->tracking_index == NONE ? NULL : tracking_get(node->tracking_index);
 					s_prop_tracking_view *view = tracking ? &tracking->view : NULL;
-					if (view && prop->unknown23)
-						view->unknown3c = actor_score_target(node->actor_index, nodes.index);
+					if (view && prop->is_hostile)
+						view->target_score = actor_score_target(node->actor_index, nodes.index);
 				}
 			}
 		}

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-#include "reference_counted_2d88a0.h"
-#include "string_block_2d8e50.h"
+#include "havok_referenced_objects.h"
+#include "havok_string_block.h"
 
 struct s_havok_pointer_array
 {

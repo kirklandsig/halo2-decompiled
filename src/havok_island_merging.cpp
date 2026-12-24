@@ -4,8 +4,8 @@
 // the two islands' lists of pairs (sorted by the ids of their two bodies)
 // merged with the pairs both held kept once, and the second island taken out
 // of the world's active list and deleted.
-#include "growable_array_2d91d0.h"
-#include "stack_array_30d740.h"
+#include "havok_growable_array.h"
+#include "havok_stack_arrays.h"
 
 // a body of a pair, as the pair lists sort it
 struct s_havok_pair_body_id
@@ -178,25 +178,25 @@ public:
 	virtual void destroy(unsigned int flags) {}
 
 	long unknown4;
-	long field_8;
-	long field_c;
-	long field_10;
-	long field_14;
-	long field_18;
+	long maximum_term_bytes;
+	long term_bytes;
+	long operation_bytes;
+	long body_bytes;
+	long result_count;
 	char unknown1c[0x24 - 0x1c];
 	long index;
-	char field_28;
+	char needs_split;
 	bool active;
 	char unknown2a[0x3c - 0x2a];
 	s_havok_merged_bodies bodies;
 	char unknown48[0x4c - 0x48];
-	s_havok_merged_actions entries_4c;
-	s_havok_merged_constraints entries_58;
+	s_havok_merged_actions actions;
+	s_havok_merged_constraints constraints;
 	char unknown64[0x68 - 0x64];
 	s_havok_sorted_collision_pairs pairs;
 	s_havok_deferred_pairs values;
 	char unknown80[0xae - 0x80];
-	bool field_ae;
+	bool needs_recovery;
 };
 
 ELEMENTS_2D91D0(s_havok_active_island_list, c_havok_body_group *);
@@ -245,28 +245,28 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 			other->bodies.data[i]->index = index;
 		}
 
-		int const first_4c = island->entries_4c.size;
-		island->entries_4c.resize(first_4c + other->entries_4c.size);
-		for (int i = 0; i < other->entries_4c.size; i++)
+		int const first_4c = island->actions.size;
+		island->actions.resize(first_4c + other->actions.size);
+		for (int i = 0; i < other->actions.size; i++)
 		{
-			island->entries_4c.data[first_4c + i] = other->entries_4c.data[i];
-			other->entries_4c.data[i]->island = island;
+			island->actions.data[first_4c + i] = other->actions.data[i];
+			other->actions.data[i]->island = island;
 		}
 
-		int const first_58 = island->entries_58.size;
-		island->entries_58.resize(first_58 + other->entries_58.size);
-		for (int i = 0; i < other->entries_58.size; i++)
+		int const first_58 = island->constraints.size;
+		island->constraints.resize(first_58 + other->constraints.size);
+		for (int i = 0; i < other->constraints.size; i++)
 		{
-			s_havok_merged_constraint *entry = other->entries_58.data[i];
-			island->entries_58.data[first_58 + i] = entry;
+			s_havok_merged_constraint *entry = other->constraints.data[i];
+			island->constraints.data[first_58 + i] = entry;
 			entry->island = island;
 		}
 
-		island->field_8 = island->field_8 > other->field_8 ? island->field_8 : other->field_8;
-		island->field_c += other->field_c;
-		island->field_10 += other->field_10;
-		island->field_18 += other->field_18;
-		island->field_14 += other->field_14;
+		island->maximum_term_bytes = island->maximum_term_bytes > other->maximum_term_bytes ? island->maximum_term_bytes : other->maximum_term_bytes;
+		island->term_bytes += other->term_bytes;
+		island->operation_bytes += other->operation_bytes;
+		island->result_count += other->result_count;
+		island->body_bytes += other->body_bytes;
 
 		int const first_value = island->values.size;
 		island->values.resize(first_value + other->values.size);
@@ -280,10 +280,10 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		active_islands.data[other->index]->index = other->index;
 		active_islands.size--;
 
-		island->field_28 = island->field_28 || other->field_28;
-		if (other->field_ae)
+		island->needs_split = island->needs_split || other->needs_split;
+		if (other->needs_recovery)
 		{
-			island->field_ae = true;
+			island->needs_recovery = true;
 		}
 		other->destroy(1);
 	}

@@ -263,7 +263,7 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 		{
 			s_effect_particle_system_definition *effect = &definition->particle_effects[j];
 
-			if (effect->tag_index == NONE || !particle_object_for_tag(effect->tag_index) || effect->unknown30 <= 0)
+			if (effect->tag_index == NONE || !particle_object_for_tag(effect->tag_index) || effect->emitter_count <= 0)
 				continue;
 			long system_index = particle_system_create(effect, NONE, material->breakable_surface_tag_index, (short)j, NONE);
 

@@ -74,15 +74,15 @@ bool c_damage_section_response_event_definition::v11(long arg_0, long const *arg
 
 struct s_surface_break_parameters
 {
-    long field_0;
+    long definition_index;
     byte field_4[0x18];
-    long field_1c;
-    long field_20;
+    long leaf_index;
+    long cluster_and_bsp;
     byte field_24[0xc];
-    vector3f field_30;
-    vector3f field_3c;
+    vector3f position;
+    vector3f direction;
     byte field_48[0x34];
-    short field_7c;
+    short material_index;
     byte field_7e[10];
 };
 
@@ -95,13 +95,13 @@ bool c_breakable_surface_damage_event_definition::v11(long arg_0, long const *ar
         s_surface_break_parameters local_1;
         memset((byte *)&local_1 + 4, 0, 0x78);
         memset(local_1.field_7e, 0, sizeof(local_1.field_7e));
-        local_1.field_1c = *(long const *)(local_0 + 0xc);
-        local_1.field_20 = *(long const *)(local_0 + 0x10);
-        local_1.field_30 = *(vector3f const *)(local_0 + 0x24);
-        local_1.field_7c = -1;
-        local_1.field_0 = *(long const *)(local_0 + 0x30);
-        local_1.field_3c = *(vector3f const *)(local_0 + 0x18);
-        if (*g_breakable_surface_state && local_1.field_0 != NONE)
+        local_1.leaf_index = *(long const *)(local_0 + 0xc);
+        local_1.cluster_and_bsp = *(long const *)(local_0 + 0x10);
+        local_1.position = *(vector3f const *)(local_0 + 0x24);
+        local_1.material_index = -1;
+        local_1.definition_index = *(long const *)(local_0 + 0x30);
+        local_1.direction = *(vector3f const *)(local_0 + 0x18);
+        if (*g_breakable_surface_state && local_1.definition_index != NONE)
             breakable_surface_play_effects(*(long const *)local_0, *(long const *)(local_0 + 4), (s_surface_shatter_event const *)&local_1, *(long const *)(local_0 + 8));
     }
     return false;
@@ -109,14 +109,14 @@ bool c_breakable_surface_damage_event_definition::v11(long arg_0, long const *ar
 
 struct s_melee_event_hit
 {
-    long field_0;
-    long field_4;
-    long field_8;
-    long field_c;
-    short field_10;
+    long object_index;
+    long breakable_index;
+    long instance_index;
+    long bsp_surface_index;
+    short material_index;
     byte field_12[2];
-    real field_14;
-    byte field_18;
+    real scale;
+    byte damage_kind;
 };
 struct s_melee_attacker_view
 {
@@ -125,9 +125,9 @@ struct s_melee_attacker_view
     {
         word field_0 : 1;
         word field_1 : 1;
-        word field_2 : 1;
+        word is_body_depleted : 1;
         word field_3 : 13;
-    } field_10a;
+    } vitality_state;
 };
 
 struct s_unit_melee_hit;
@@ -153,28 +153,28 @@ bool c_unit_melee_damage_event_definition::v11(long arg_0, long const *arg_1, lo
     byte local_6 = local_2[0x18];
     if ((local_6 & 0x3f) >= 0x2a)
         local_6 &= 0xc0;
-    struct s_melee_material_index { signed short field_0 : 16; };
+    struct s_melee_material_index { signed short material_index : 16; };
     s_melee_material_index local_7;
-    local_7.field_0 = *(short const *)(local_2 + 0x10);
+    local_7.material_index = *(short const *)(local_2 + 0x10);
     byte *local_8 = 0;
-    if (local_7.field_0 != -1 && local_7.field_0 >= 0 && local_7.field_0 < *(long *)((byte *)g_globals_tag + 0x150))
-        local_8 = *(byte **)((byte *)g_globals_tag + 0x154) + local_7.field_0 * 0xb4;
+    if (local_7.material_index != -1 && local_7.material_index >= 0 && local_7.material_index < *(long *)((byte *)g_globals_tag + 0x150))
+        local_8 = *(byte **)((byte *)g_globals_tag + 0x154) + local_7.material_index * 0xb4;
     if (!local_8)
-        local_7.field_0 = g_surface_material_none;
+        local_7.material_index = g_surface_material_none;
     if (local_0 != NONE)
     {
         byte *local_9 = (byte *)((s_object_header *)g_object_headers->data)[local_0 & 0xffff].object;
-        if (local_9[0xaa] == 0 && !TEST_FIELD_BIT(((s_melee_attacker_view *)local_9)->field_10a.field_2) &&
+        if (local_9[0xaa] == 0 && !TEST_FIELD_BIT(((s_melee_attacker_view *)local_9)->vitality_state.is_body_depleted) &&
             (local_1 != NONE || local_3 != NONE) && cache_tag_get_in_group(0x6a707421, *(long const *)local_2))
         {
             s_melee_event_hit local_10;
-            local_10.field_0 = local_1;
-            local_10.field_4 = local_3;
-            local_10.field_8 = local_4;
-            local_10.field_c = local_5;
-            local_10.field_10 = local_7.field_0;
-            local_10.field_14 = *(real const *)(local_2 + 0x14);
-            local_10.field_18 = local_6;
+            local_10.object_index = local_1;
+            local_10.breakable_index = local_3;
+            local_10.instance_index = local_4;
+            local_10.bsp_surface_index = local_5;
+            local_10.material_index = local_7.material_index;
+            local_10.scale = *(real const *)(local_2 + 0x14);
+            local_10.damage_kind = local_6;
             unit_apply_melee_damage(local_0, *(long const *)local_2, (s_unit_melee_hit const *)&local_10);
         }
     }
@@ -189,45 +189,45 @@ void __stdcall biped_on_death(long arg_1, long arg_2, point3f const *arg_0, bool
 
 struct s_damage_aftermath_report
 {
-    byte field_0;
+    byte damage_kind;
     byte field_1[3];
-    dword field_4;
-    long field_8;
-    long field_c;
-    long field_10;
-    short field_14;
+    dword flags;
+    long definition_index;
+    long attacker_index;
+    long owner_object_index;
+    short owner_team;
     byte field_16[2];
-    vector3f field_18;
-    point3f field_24;
+    vector3f direction;
+    point3f origin;
     real field_30;
-    real field_34;
-    real field_38;
-    long field_3c;
-    short field_40;
+    real scale;
+    real feedback_scale;
+    long reaction_animation_index;
+    short node_index;
     byte field_42[2];
-    real field_44;
-    real field_48;
-    real field_4c;
-    dword field_50;
+    real body_damage;
+    real shield_damage;
+    real distance;
+    dword reaction_type;
 };
 
 struct s_damage_aftermath_payload
 {
-    long field_0;
+    long definition_index;
     byte field_4[4];
-    short field_8;
-    byte field_a;
+    short attacker_slot_index;
+    byte has_direction;
     byte field_b;
-    vector3f field_c;
-    real field_18;
-    real field_1c;
-    dword field_20;
-    real field_24;
-    real field_28;
-    short field_2c;
-    short field_2e;
-    dword field_30;
-    byte field_34;
+    vector3f direction;
+    real scale;
+    real feedback_scale;
+    dword flags;
+    real shield_damage;
+    real body_damage;
+    short reaction_animation_index;
+    short node_index;
+    dword reaction_type;
+    byte damage_kind;
 };
 
 // @retail 0x9c610
@@ -241,7 +241,7 @@ bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, lon
         s_damage_aftermath_payload const *input = (s_damage_aftermath_payload const *)arg_3;
         long local_4 = NONE;
         long local_5 = NONE;
-        short local_6 = input->field_8;
+        short local_6 = input->attacker_slot_index;
         if (local_6 != -1)
         {
             long local_7 = local_6;
@@ -256,34 +256,34 @@ bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, lon
                 }
             }
         }
-        if (cache_tag_get_in_group(0x6a707421, input->field_0))
+        if (cache_tag_get_in_group(0x6a707421, input->definition_index))
         {
             short local_11 = (short)local_5;
             s_damage_aftermath_report local_10;
             memset(&local_10, 0, sizeof(local_10));
-            local_10.field_10 = local_2;
-            local_10.field_c = local_4;
-            local_10.field_14 = local_11;
-            local_10.field_8 = input->field_0;
-            if (input->field_a)
-                local_10.field_18 = input->field_c;
-            local_10.field_4 = input->field_20;
-            local_10.field_34 = input->field_18;
-            local_10.field_38 = input->field_1c;
-            local_10.field_50 = input->field_30;
-            local_10.field_3c = input->field_2c;
-            local_10.field_44 = input->field_28;
-            local_10.field_40 = input->field_2e;
-            local_10.field_48 = input->field_24;
-            local_10.field_0 = input->field_34;
+            local_10.owner_object_index = local_2;
+            local_10.attacker_index = local_4;
+            local_10.owner_team = local_11;
+            local_10.definition_index = input->definition_index;
+            if (input->has_direction)
+                local_10.direction = input->direction;
+            local_10.flags = input->flags;
+            local_10.scale = input->scale;
+            local_10.feedback_scale = input->feedback_scale;
+            local_10.reaction_type = input->reaction_type;
+            local_10.reaction_animation_index = input->reaction_animation_index;
+            local_10.body_damage = input->body_damage;
+            local_10.node_index = input->node_index;
+            local_10.shield_damage = input->shield_damage;
+            local_10.damage_kind = input->damage_kind;
             local_10.field_30 = 0.0f;
-            object_get_world_position(local_1, &local_10.field_24);
-            local_10.field_4c = 0.0f;
-            if (input->field_20 & 2)
+            object_get_world_position(local_1, &local_10.origin);
+            local_10.distance = 0.0f;
+            if (input->flags & 2)
                 object_mark_shield_depleted(local_1);
             damage_apply_aftermath((s_damage_report const *)&local_10, local_1);
-            if (g_object_headers->data[(local_1 & 0xffff) * 12 + 3] == 0 && (input->field_20 & 0x80))
-                biped_on_death(local_1, input->field_2e, (point3f const *)&input->field_c, false);
+            if (g_object_headers->data[(local_1 & 0xffff) * 12 + 3] == 0 && (input->flags & 0x80))
+                biped_on_death(local_1, input->node_index, (point3f const *)&input->direction, false);
         }
         local_0 = true;
     }

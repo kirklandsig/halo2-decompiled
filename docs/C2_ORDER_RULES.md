@@ -49,7 +49,7 @@ rank is `(max + 2*min + 0x30) & 0xffff`, which wraps.
   code.
 - Spellings that exist only to shift a temp id are not proposed here; the review rules already exclude them.
 - Members referenced inside a shared inline helper take ids the caller cannot steer without changing the helper for
-  every user. This is the remaining block for 0x297d30 (`rotate_vector_146320`) and for 0xc1d90 (`cross3f_staged`,
+  every user. This is the remaining block for 0x297d30 (`vector3d_apply_axis_rotation`) and for 0xc1d90 (`cross3f_staged`,
   `normalize3d`).
 
 ## 2. Register colouring ties

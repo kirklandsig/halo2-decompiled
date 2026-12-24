@@ -28,8 +28,8 @@ struct s_message_parameters_update_player
 {
 	bool present;
 	bool flag;
-	short count0;
-	long count1;
+	short local_user_index;
+	long controller_index;
 	byte address[6];
 	byte key[12];
 	byte unknown1a[2];
@@ -39,8 +39,8 @@ struct s_message_parameters_update_player
 struct s_message_parameters_update
 {
 	byte nonce[8];
-	dword value08;
-	long value0c;
+	dword update_count;
+	long baseline_update_count;
 	bool has_a;
 	bool a_flag;
 	byte unknown12[2];
@@ -142,15 +142,15 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 	long i;
 
 	bitstream_write_buffer(stream, message->nonce, 64);
-	bitstream_write_number(stream, message->value08, 32);
-	if (message->value0c == NONE)
+	bitstream_write_number(stream, message->update_count, 32);
+	if (message->baseline_update_count == NONE)
 	{
 		stream_write_bit(stream, true);
 	}
 	else
 	{
 		stream_write_bit(stream, false);
-		bitstream_write_number(stream, message->value0c, 32);
+		bitstream_write_number(stream, message->baseline_update_count, 32);
 	}
 
 	stream_write_bit(stream, message->has_a);
@@ -309,8 +309,8 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 					if (!entry->flag)
 					{
 						bitstream_write_buffer(stream, entry->address, 48);
-						stream_write_checked(stream, entry->count0, 2);
-						stream_write_checked(stream, entry->count1, 2);
+						stream_write_checked(stream, entry->local_user_index, 2);
+						stream_write_checked(stream, entry->controller_index, 2);
 					}
 					bitstream_write_buffer(stream, entry->key, 96);
 					player_properties_encode(stream, entry->data);
@@ -355,113 +355,113 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 /* the decoder's view of the same entries */
 struct s_message_parameters_received_player
 {
-	bool flag0;
-	bool flag1;
-	short value1;
-	dword value2;
+	bool is_present;
+	bool has_left;
+	short local_user_index;
+	dword controller_index;
 	byte address[6];
-	byte unknown0e[12];
+	byte user_identity[12];
 	byte unknown1a[2];
-	byte unknown1c[0xc8];
+	byte player_properties[0xc8];
 };
 
 struct s_message_parameters_update_received
 {
 	s_message_header header;
-	long value1;
-	long value2;
-	bool flag10;
-	bool flag11;
+	long update_count;
+	long baseline_update_count;
+	bool has_mode_update;
+	bool requires_mode_acknowledgement;
 	byte unknown12[2];
-	long value14;
-	long value18;
-	bool flag1c;
+	long lifecycle_state;
+	long mode_change_count;
+	bool has_language;
 	byte unknown1d[3];
-	long value20;
-	bool flag24;
+	long language;
+	bool has_privacy;
 	byte unknown25[3];
-	long value28;
-	bool flag2c;
+	long privacy;
+	bool has_capacity_limits;
 	byte unknown2d[3];
-	long value30;
-	long value34;
-	bool flag38;
-	bool flag39;
-	byte data3a[8];
-	bool flag42;
+	long maximum_member_count;
+	long player_capacity;
+	bool has_listing_update;
+	bool has_listing_id;
+	byte listing_id[8];
+	bool has_lobby_type;
 	byte unknown43;
-	long value44;
-	bool flag48;
-	bool flag49;
-	bool flag4a;
+	long lobby_type;
+	bool has_end_request_update;
+	bool game_end_requested;
+	bool has_hopper_update;
 	byte unknown4b;
-	long value4c;
-	bool flag50;
-	bool flag51;
-	bool flag52;
+	long playlist_selection;
+	bool has_stop_request_update;
+	bool matchmaking_stop_requested;
+	bool has_matchmaking_progress;
 	byte unknown53;
-	long value54;
-	long value58;
-	long value5c;
-	long value60;
-	long value64;
-	long value68;
-	long value6c;
-	bool flag70;
+	long progress_kind;
+	long search_step;
+	long search_step_limit;
+	long search_result_count;
+	long filled_public_slot_count;
+	long gathering_time;
+	long start_delay_time;
+	bool has_matchmaking_result;
 	byte unknown71[3];
-	long value74;
-	bool flag78;
-	bool flag79;
+	long lobby_status;
+	bool has_round_update;
+	bool has_round_id;
 	byte unknown7a[6];
-	byte data80[8];
-	bool flag88;
-	bool flag89;
+	byte arbitration_key[8];
+	bool has_summary_update;
+	bool has_summary;
 	byte unknown8a[2];
-	byte data8c[0x308];
-	bool flag394;
+	byte session_summary[0x308];
+	bool has_map_update;
 	byte unknown395[3];
-	long value398;
-	long value39c;
+	long campaign_id;
+	long map_id;
 	byte string[0x80];
-	bool flag420;
+	bool has_game_id;
 	byte unknown421[7];
-	byte data428[8];
-	bool flag430;
+	byte match_identifier[8];
+	bool has_random_seed;
 	byte unknown431[3];
-	long value434;
-	bool flag438;
+	long initial_random_state;
+	bool has_session_kind;
 	byte unknown439[3];
-	long value43c;
-	bool flag440;
+	long session_kind;
+	bool has_game_variant;
 	byte unknown441[3];
-	byte data444[0x130];
-	bool flag574;
+	byte multiplayer_rules[0x130];
+	bool has_name;
 	byte unknown575;
 	word words[32];
-	bool flag5b6;
-	bool flag5b7;
+	bool has_roster_update;
+	bool has_game_roster;
 	dword mask;
 	byte addresses[16][6];
 	byte unknown61c[8];
 	s_message_parameters_received_player entries[16];
-	bool flag1464;
-	bool flag1465;
-	bool flag1466;
+	bool has_editing_status;
+	bool leader_is_editing;
+	bool has_difficulty_update;
 	byte unknown1467;
-	short value1468;
-	bool flag146a;
-	bool flag146b;
-	long value146c;
-	long value1470;
-	long value1474;
-	byte data1478[12];
-	bool flag1484;
-	bool flag1485;
+	short difficulty_index;
+	bool has_countdown_update;
+	bool countdown_active;
+	long countdown_time;
+	long countdown_mode;
+	long countdown_delay_time;
+	byte delaying_player_id[12];
+	bool has_destination_update;
+	bool has_destination;
 	byte unknown1486[2];
-	s_parameters_part data1488;
-	bool flag14cc;
+	s_parameters_part destination;
+	bool has_voice_relay_update;
 	byte unknown14cd[3];
-	long value14d0;
+	long voice_relay_member_index;
 };
 
 // Reads a parameters update message and tells whether all its fields are in range and its players differ.
@@ -470,109 +470,109 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long unused
 {
 	bool valid = true;
 	bitstream_read_buffer(stream, message, 0x40);
-	message->value1 = bitstream_read_number(stream, 0x20);
+	message->update_count = bitstream_read_number(stream, 0x20);
 	if (bitstream_read_flag(stream))
-		message->value2 = NONE;
+		message->baseline_update_count = NONE;
 	else
-		message->value2 = bitstream_read_number(stream, 0x20);
-	message->flag10 = bitstream_read_flag(stream);
-	if (message->flag10)
+		message->baseline_update_count = bitstream_read_number(stream, 0x20);
+	message->has_mode_update = bitstream_read_flag(stream);
+	if (message->has_mode_update)
 	{
-		message->flag11 = bitstream_read_flag(stream);
-		message->value18 = bitstream_read_number(stream, 0x20);
-		message->value14 = bitstream_read_number(stream, 5);
+		message->requires_mode_acknowledgement = bitstream_read_flag(stream);
+		message->mode_change_count = bitstream_read_number(stream, 0x20);
+		message->lifecycle_state = bitstream_read_number(stream, 5);
 	}
-	message->flag1c = bitstream_read_flag(stream);
-	if (message->flag1c)
-		message->value20 = bitstream_read_number(stream, 4);
-	message->flag24 = bitstream_read_flag(stream);
-	if (message->flag24)
-		message->value28 = bitstream_read_number(stream, 2);
-	message->flag38 = bitstream_read_flag(stream);
-	if (message->flag38)
+	message->has_language = bitstream_read_flag(stream);
+	if (message->has_language)
+		message->language = bitstream_read_number(stream, 4);
+	message->has_privacy = bitstream_read_flag(stream);
+	if (message->has_privacy)
+		message->privacy = bitstream_read_number(stream, 2);
+	message->has_listing_update = bitstream_read_flag(stream);
+	if (message->has_listing_update)
 	{
-		message->flag39 = bitstream_read_flag(stream);
-		if (message->flag39)
-			bitstream_read_buffer(stream, message->data3a, 0x40);
+		message->has_listing_id = bitstream_read_flag(stream);
+		if (message->has_listing_id)
+			bitstream_read_buffer(stream, message->listing_id, 0x40);
 	}
-	message->flag2c = bitstream_read_flag(stream);
-	if (message->flag2c)
+	message->has_capacity_limits = bitstream_read_flag(stream);
+	if (message->has_capacity_limits)
 	{
-		message->value30 = bitstream_read_number(stream, 4) + 1;
-		message->value34 = bitstream_read_number(stream, 4) + 1;
+		message->maximum_member_count = bitstream_read_number(stream, 4) + 1;
+		message->player_capacity = bitstream_read_number(stream, 4) + 1;
 	}
-	message->flag42 = bitstream_read_flag(stream);
-	if (message->flag42)
-		message->value44 = bitstream_read_number(stream, 2);
-	message->flag48 = bitstream_read_flag(stream);
-	if (message->flag48)
-		message->flag49 = bitstream_read_flag(stream);
-	message->flag4a = bitstream_read_flag(stream);
-	if (message->flag4a)
-		message->value4c = bitstream_read_number(stream, 5) - 1;
-	message->flag50 = bitstream_read_flag(stream);
-	if (message->flag50)
-		message->flag51 = bitstream_read_flag(stream);
-	message->flag52 = bitstream_read_flag(stream);
-	if (message->flag52)
+	message->has_lobby_type = bitstream_read_flag(stream);
+	if (message->has_lobby_type)
+		message->lobby_type = bitstream_read_number(stream, 2);
+	message->has_end_request_update = bitstream_read_flag(stream);
+	if (message->has_end_request_update)
+		message->game_end_requested = bitstream_read_flag(stream);
+	message->has_hopper_update = bitstream_read_flag(stream);
+	if (message->has_hopper_update)
+		message->playlist_selection = bitstream_read_number(stream, 5) - 1;
+	message->has_stop_request_update = bitstream_read_flag(stream);
+	if (message->has_stop_request_update)
+		message->matchmaking_stop_requested = bitstream_read_flag(stream);
+	message->has_matchmaking_progress = bitstream_read_flag(stream);
+	if (message->has_matchmaking_progress)
 	{
-		message->value54 = bitstream_read_number(stream, 3);
-		if (message->value54 == 1)
+		message->progress_kind = bitstream_read_number(stream, 3);
+		if (message->progress_kind == 1)
 		{
-			message->value58 = bitstream_read_number(stream, 4);
-			message->value5c = bitstream_read_number(stream, 4);
-			message->value60 = bitstream_read_number(stream, 6);
-			message->value64 = bitstream_read_number(stream, 10);
+			message->search_step = bitstream_read_number(stream, 4);
+			message->search_step_limit = bitstream_read_number(stream, 4);
+			message->search_result_count = bitstream_read_number(stream, 6);
+			message->filled_public_slot_count = bitstream_read_number(stream, 10);
 		}
-		else if (message->value54 == 2)
-			message->value68 = bitstream_read_number(stream, 10);
-		else if (message->value54 == 3)
-			message->value6c = bitstream_read_number(stream, 10);
+		else if (message->progress_kind == 2)
+			message->gathering_time = bitstream_read_number(stream, 10);
+		else if (message->progress_kind == 3)
+			message->start_delay_time = bitstream_read_number(stream, 10);
 	}
-	message->flag70 = bitstream_read_flag(stream);
-	if (message->flag70)
-		message->value74 = bitstream_read_number(stream, 5);
-	message->flag88 = bitstream_read_flag(stream);
-	if (message->flag88)
+	message->has_matchmaking_result = bitstream_read_flag(stream);
+	if (message->has_matchmaking_result)
+		message->lobby_status = bitstream_read_number(stream, 5);
+	message->has_summary_update = bitstream_read_flag(stream);
+	if (message->has_summary_update)
 	{
-		message->flag89 = bitstream_read_flag(stream);
-		if (message->flag89)
-			valid = session_summary_decode(stream, message->data8c);
+		message->has_summary = bitstream_read_flag(stream);
+		if (message->has_summary)
+			valid = session_summary_decode(stream, message->session_summary);
 	}
-	message->flag78 = bitstream_read_flag(stream);
-	if (message->flag78)
+	message->has_round_update = bitstream_read_flag(stream);
+	if (message->has_round_update)
 	{
-		message->flag79 = bitstream_read_flag(stream);
-		if (message->flag79)
-			bitstream_read_buffer(stream, message->data80, 0x40);
+		message->has_round_id = bitstream_read_flag(stream);
+		if (message->has_round_id)
+			bitstream_read_buffer(stream, message->arbitration_key, 0x40);
 	}
-	message->flag394 = bitstream_read_flag(stream);
-	if (message->flag394)
+	message->has_map_update = bitstream_read_flag(stream);
+	if (message->has_map_update)
 	{
-		message->value398 = bitstream_read_number(stream, 0x20);
-		message->value39c = bitstream_read_number(stream, 0x20);
+		message->campaign_id = bitstream_read_number(stream, 0x20);
+		message->map_id = bitstream_read_number(stream, 0x20);
 		read_byte_string(stream, message->string, 0x80);
 	}
-	message->flag420 = bitstream_read_flag(stream);
-	if (message->flag420)
-		bitstream_read_buffer(stream, message->data428, 0x40);
-	message->flag430 = bitstream_read_flag(stream);
-	if (message->flag430)
-		message->value434 = bitstream_read_number(stream, 0x20);
-	message->flag438 = bitstream_read_flag(stream);
-	if (message->flag438)
-		message->value43c = bitstream_read_number(stream, 2);
-	message->flag440 = bitstream_read_flag(stream);
-	if (message->flag440)
-		valid = valid && game_variant_decode(stream, message->data444);
-	message->flag574 = bitstream_read_flag(stream);
-	if (message->flag574)
+	message->has_game_id = bitstream_read_flag(stream);
+	if (message->has_game_id)
+		bitstream_read_buffer(stream, message->match_identifier, 0x40);
+	message->has_random_seed = bitstream_read_flag(stream);
+	if (message->has_random_seed)
+		message->initial_random_state = bitstream_read_number(stream, 0x20);
+	message->has_session_kind = bitstream_read_flag(stream);
+	if (message->has_session_kind)
+		message->session_kind = bitstream_read_number(stream, 2);
+	message->has_game_variant = bitstream_read_flag(stream);
+	if (message->has_game_variant)
+		valid = valid && game_variant_decode(stream, message->multiplayer_rules);
+	message->has_name = bitstream_read_flag(stream);
+	if (message->has_name)
 		bitstream_read_wide_string(stream, message->words, 0x20);
-	message->flag5b6 = bitstream_read_flag(stream);
-	if (message->flag5b6)
+	message->has_roster_update = bitstream_read_flag(stream);
+	if (message->has_roster_update)
 	{
-		message->flag5b7 = bitstream_read_flag(stream);
-		if (message->flag5b7)
+		message->has_game_roster = bitstream_read_flag(stream);
+		if (message->has_game_roster)
 		{
 			message->mask = bitstream_read_number(stream, 0x10);
 			for (long address_index = 0; address_index < 16; address_index++)
@@ -590,28 +590,28 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long unused
 			}
 			for (long entry_index = 0; entry_index < 16; entry_index++)
 			{
-				message->entries[entry_index].flag0 = stream_read_bit(stream);
-				if (message->entries[entry_index].flag0)
+				message->entries[entry_index].is_present = stream_read_bit(stream);
+				if (message->entries[entry_index].is_present)
 				{
-					message->entries[entry_index].flag1 = stream_read_bit(stream);
-					if (message->entries[entry_index].flag1)
+					message->entries[entry_index].has_left = stream_read_bit(stream);
+					if (message->entries[entry_index].has_left)
 					{
-						message->entries[entry_index].value1 = NONE;
-						message->entries[entry_index].value2 = NONE;
+						message->entries[entry_index].local_user_index = NONE;
+						message->entries[entry_index].controller_index = NONE;
 					}
 					else
 					{
 						bitstream_read_buffer(stream, message->entries[entry_index].address, 0x30);
-						message->entries[entry_index].value1 = (word)bitstream_read_number(stream, 2);
-						message->entries[entry_index].value2 = bitstream_read_number(stream, 2);
+						message->entries[entry_index].local_user_index = (word)bitstream_read_number(stream, 2);
+						message->entries[entry_index].controller_index = bitstream_read_number(stream, 2);
 					}
-					bitstream_read_buffer(stream, message->entries[entry_index].unknown0e, 0x60);
-					byte entry_valid = player_properties_decode(stream, message->entries[entry_index].unknown1c);
+					bitstream_read_buffer(stream, message->entries[entry_index].user_identity, 0x60);
+					byte entry_valid = player_properties_decode(stream, message->entries[entry_index].player_properties);
 					valid = valid && entry_valid;
 					if (valid)
 					{
 						long j;
-						if (!message->entries[entry_index].flag1)
+						if (!message->entries[entry_index].has_left)
 						{
 							long found = NONE;
 							for (j = 0; j < 16; j++)
@@ -623,13 +623,13 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long unused
 						}
 						for (j = 0; j < entry_index; j++)
 						{
-							if (message->entries[j].flag0)
+							if (message->entries[j].is_present)
 							{
-								valid = valid && memcmp(message->entries[entry_index].unknown0e, message->entries[j].unknown0e, 12) != 0;
-								if (!message->entries[entry_index].flag1)
+								valid = valid && memcmp(message->entries[entry_index].user_identity, message->entries[j].user_identity, 12) != 0;
+								if (!message->entries[entry_index].has_left)
 								{
 									if (memcmp(message->entries[entry_index].address, message->entries[j].address, 6) == 0)
-										valid = valid && message->entries[entry_index].value1 != message->entries[j].value1 && message->entries[entry_index].value2 != message->entries[j].value2;
+										valid = valid && message->entries[entry_index].local_user_index != message->entries[j].local_user_index && message->entries[entry_index].controller_index != message->entries[j].controller_index;
 								}
 							}
 						}
@@ -638,77 +638,77 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long unused
 			}
 		}
 	}
-	message->flag1464 = stream_read_bit(stream);
-	if (message->flag1464)
-		message->flag1465 = stream_read_bit(stream);
-	message->flag1466 = stream_read_bit(stream);
-	if (message->flag1466)
+	message->has_editing_status = stream_read_bit(stream);
+	if (message->has_editing_status)
+		message->leader_is_editing = stream_read_bit(stream);
+	message->has_difficulty_update = stream_read_bit(stream);
+	if (message->has_difficulty_update)
 	{
-		message->value1468 = (short)(bitstream_read_number(stream, 3) - 1);
-		if (valid && (message->value1468 == NONE || (message->value1468 >= 0 && message->value1468 < 4)))
+		message->difficulty_index = (short)(bitstream_read_number(stream, 3) - 1);
+		if (valid && (message->difficulty_index == NONE || (message->difficulty_index >= 0 && message->difficulty_index < 4)))
 			valid = true;
 		else
 			valid = false;
 	}
-	message->flag146a = stream_read_bit(stream);
-	if (message->flag146a)
+	message->has_countdown_update = stream_read_bit(stream);
+	if (message->has_countdown_update)
 	{
-		message->flag146b = stream_read_bit(stream);
-		message->value146c = bitstream_read_number(stream, 12);
-		message->value1470 = bitstream_read_number(stream, 2);
-		if (message->value1470 == 1 || message->value1470 == 2)
-			message->value1474 = bitstream_read_number(stream, 12);
+		message->countdown_active = stream_read_bit(stream);
+		message->countdown_time = bitstream_read_number(stream, 12);
+		message->countdown_mode = bitstream_read_number(stream, 2);
+		if (message->countdown_mode == 1 || message->countdown_mode == 2)
+			message->countdown_delay_time = bitstream_read_number(stream, 12);
 		else
-			message->value1474 = NONE;
-		if (message->value1470 == 1)
-			bitstream_read_buffer(stream, message->data1478, 0x60);
+			message->countdown_delay_time = NONE;
+		if (message->countdown_mode == 1)
+			bitstream_read_buffer(stream, message->delaying_player_id, 0x60);
 	}
-	message->flag1484 = stream_read_bit(stream);
-	if (message->flag1484)
+	message->has_destination_update = stream_read_bit(stream);
+	if (message->has_destination_update)
 	{
-		message->flag1485 = stream_read_bit(stream);
-		if (message->flag1485)
+		message->has_destination = stream_read_bit(stream);
+		if (message->has_destination)
         {
-            bool decoded = session_destination_decode(stream, &message->data1488);
+            bool decoded = session_destination_decode(stream, &message->destination);
             valid = valid && decoded;
         }
 	}
-	message->flag14cc = stream_read_bit(stream);
-	if (message->flag14cc)
-		message->value14d0 = bitstream_read_number(stream, 5) - 1;
-	valid = valid && !stream_overflowed(stream) && (message->value2 == NONE || message->value2 < message->value1);
-	if (message->flag10)
-		valid = valid && message->value14 > 0 && message->value14 < 19 && message->value18 >= 0;
-	if (message->flag1c)
-		valid = valid && message->value20 >= 0 && message->value20 < 9;
-	if (message->flag24)
-		valid = valid && message->value28 >= 0 && message->value28 < 3;
-	if (message->flag2c)
-		valid = valid && message->value30 > 0 && message->value30 <= 16 && message->value34 > 0 && message->value34 <= 16;
-	if (message->flag42)
-		valid = valid && message->value44 >= 0 && message->value44 < 3;
-	if (message->flag4a)
-		valid = valid && (message->value4c == NONE || (message->value4c >= 0 && message->value4c < 16));
-	if (message->flag52)
+	message->has_voice_relay_update = stream_read_bit(stream);
+	if (message->has_voice_relay_update)
+		message->voice_relay_member_index = bitstream_read_number(stream, 5) - 1;
+	valid = valid && !stream_overflowed(stream) && (message->baseline_update_count == NONE || message->baseline_update_count < message->update_count);
+	if (message->has_mode_update)
+		valid = valid && message->lifecycle_state > 0 && message->lifecycle_state < 19 && message->mode_change_count >= 0;
+	if (message->has_language)
+		valid = valid && message->language >= 0 && message->language < 9;
+	if (message->has_privacy)
+		valid = valid && message->privacy >= 0 && message->privacy < 3;
+	if (message->has_capacity_limits)
+		valid = valid && message->maximum_member_count > 0 && message->maximum_member_count <= 16 && message->player_capacity > 0 && message->player_capacity <= 16;
+	if (message->has_lobby_type)
+		valid = valid && message->lobby_type >= 0 && message->lobby_type < 3;
+	if (message->has_hopper_update)
+		valid = valid && (message->playlist_selection == NONE || (message->playlist_selection >= 0 && message->playlist_selection < 16));
+	if (message->has_matchmaking_progress)
 	{
-		valid = valid && message->value54 >= 0 && message->value54 < 5;
-		if (message->value54 == 1)
-			valid = valid && message->value58 >= 0 && message->value58 <= 15 && message->value5c >= 0 && message->value5c <= 15 && message->value60 >= 0 && message->value60 <= 63 && message->value64 >= 0 && message->value64 <= 1023;
+		valid = valid && message->progress_kind >= 0 && message->progress_kind < 5;
+		if (message->progress_kind == 1)
+			valid = valid && message->search_step >= 0 && message->search_step <= 15 && message->search_step_limit >= 0 && message->search_step_limit <= 15 && message->search_result_count >= 0 && message->search_result_count <= 63 && message->filled_public_slot_count >= 0 && message->filled_public_slot_count <= 1023;
 	}
-	if (message->flag70)
-		valid = valid && message->value74 >= 0 && message->value74 < 20;
-	if (message->flag438)
-		valid = valid && message->value43c >= 0 && message->value43c < 3;
-	if (message->flag146a)
+	if (message->has_matchmaking_result)
+		valid = valid && message->lobby_status >= 0 && message->lobby_status < 20;
+	if (message->has_session_kind)
+		valid = valid && message->session_kind >= 0 && message->session_kind < 3;
+	if (message->has_countdown_update)
 	{
-		valid = valid && message->value146c >= 0 && message->value1470 >= 0 && message->value1470 < 3;
-		if (message->value1470 == 1 || message->value1470 == 2)
-			valid = valid && message->value1474 >= 0;
+		valid = valid && message->countdown_time >= 0 && message->countdown_mode >= 0 && message->countdown_mode < 3;
+		if (message->countdown_mode == 1 || message->countdown_mode == 2)
+			valid = valid && message->countdown_delay_time >= 0;
 		else
-			valid = valid && message->value1474 == NONE;
+			valid = valid && message->countdown_delay_time == NONE;
 	}
-	if (message->flag14cc)
-		valid = valid && (PIN(message->value14d0, 0, 15) == message->value14d0 || message->value14d0 == NONE);
+	if (message->has_voice_relay_update)
+		valid = valid && (PIN(message->voice_relay_member_index, 0, 15) == message->voice_relay_member_index || message->voice_relay_member_index == NONE);
 	return valid;
 }
 
@@ -718,21 +718,21 @@ struct s_message_parameters_request
 {
 	s_message_header header;
 	bool has_value0;
-	long value0;
+	long requested_state;
 	bool has_value1;
-	long value1;
+	long language;
 	bool has_value2;
-	long value2;
+	long privacy;
 	bool has_value3;
-	long value3;
+	long lobby_type;
 	bool has_flag4;
-	bool flag4;
+	bool game_end_requested;
 	bool has_value5;
-	long value5;
+	long playlist_selection;
 	bool has_flag6;
-	bool flag6;
+	bool matchmaking_stop_requested;
 	bool has_value7;
-	long value7;
+	long lobby_notice;
 	bool has_part8;
 	bool part8_valid;
 	dword part8[0xc2];
@@ -741,15 +741,15 @@ struct s_message_parameters_request
 	dword name_value1;
 	byte name[0x80];
 	bool has_value10;
-	long value10;
+	long session_kind;
 	bool has_part11;
 	dword part11[0x4c];
 	bool has_words;
 	word words[0x20];
 	bool has_flag13;
-	bool flag13;
+	bool leader_is_editing;
 	bool has_value14;
-	short value14;
+	short mission_challenge_level;
 	bool has_part15;
 	bool part15_valid;
 	s_parameters_part part15;
@@ -764,28 +764,28 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_bit(stream, message->has_value0);
 	if (message->has_value0)
-		stream_write_checked(stream, message->value0, 5);
+		stream_write_checked(stream, message->requested_state, 5);
 	stream_write_bit(stream, message->has_value1);
 	if (message->has_value1)
-		stream_write_checked(stream, message->value1, 4);
+		stream_write_checked(stream, message->language, 4);
 	stream_write_bit(stream, message->has_value2);
 	if (message->has_value2)
-		stream_write_checked(stream, message->value2, 2);
+		stream_write_checked(stream, message->privacy, 2);
 	stream_write_bit(stream, message->has_value3);
 	if (message->has_value3)
-		stream_write_checked(stream, message->value3, 2);
+		stream_write_checked(stream, message->lobby_type, 2);
 	stream_write_bit(stream, message->has_flag4);
 	if (message->has_flag4)
-		stream_write_bit(stream, message->flag4);
+		stream_write_bit(stream, message->game_end_requested);
 	stream_write_bit(stream, message->has_value5);
 	if (message->has_value5)
-		stream_write_checked(stream, message->value5 + 1, 5);
+		stream_write_checked(stream, message->playlist_selection + 1, 5);
 	stream_write_bit(stream, message->has_flag6);
 	if (message->has_flag6)
-		stream_write_bit(stream, message->flag6);
+		stream_write_bit(stream, message->matchmaking_stop_requested);
 	stream_write_bit(stream, message->has_value7);
 	if (message->has_value7)
-		stream_write_checked(stream, message->value7, 5);
+		stream_write_checked(stream, message->lobby_notice, 5);
 	stream_write_bit(stream, message->has_part8);
 	if (message->has_part8)
 	{
@@ -808,7 +808,7 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	}
 	stream_write_bit(stream, message->has_value10);
 	if (message->has_value10)
-		stream_write_checked(stream, message->value10, 2);
+		stream_write_checked(stream, message->session_kind, 2);
 	stream_write_bit(stream, message->has_part11);
 	if (message->has_part11)
 		game_variant_encode(stream, message->part11);
@@ -825,10 +825,10 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	}
 	stream_write_bit(stream, message->has_flag13);
 	if (message->has_flag13)
-		stream_write_bit(stream, message->flag13);
+		stream_write_bit(stream, message->leader_is_editing);
 	stream_write_bit(stream, message->has_value14);
 	if (message->has_value14)
-		stream_write_checked(stream, message->value14 + 1, 3);
+		stream_write_checked(stream, message->mission_challenge_level + 1, 3);
 	stream_write_bit(stream, message->has_part15);
 	if (message->has_part15)
 	{
@@ -848,28 +848,28 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	bitstream_read_buffer(stream, message, 0x40);
 	message->has_value0 = bitstream_read_flag(stream);
 	if (message->has_value0)
-		message->value0 = bitstream_read_number(stream, 5);
+		message->requested_state = bitstream_read_number(stream, 5);
 	message->has_value1 = bitstream_read_flag(stream);
 	if (message->has_value1)
-		message->value1 = bitstream_read_number(stream, 4);
+		message->language = bitstream_read_number(stream, 4);
 	message->has_value2 = bitstream_read_flag(stream);
 	if (message->has_value2)
-		message->value2 = bitstream_read_number(stream, 2);
+		message->privacy = bitstream_read_number(stream, 2);
 	message->has_value3 = bitstream_read_flag(stream);
 	if (message->has_value3)
-		message->value3 = bitstream_read_number(stream, 2);
+		message->lobby_type = bitstream_read_number(stream, 2);
 	message->has_flag4 = bitstream_read_flag(stream);
 	if (message->has_flag4)
-		message->flag4 = bitstream_read_flag(stream);
+		message->game_end_requested = bitstream_read_flag(stream);
 	message->has_value5 = bitstream_read_flag(stream);
 	if (message->has_value5)
-		message->value5 = bitstream_read_number(stream, 5) - 1;
+		message->playlist_selection = bitstream_read_number(stream, 5) - 1;
 	message->has_flag6 = bitstream_read_flag(stream);
 	if (message->has_flag6)
-		message->flag6 = bitstream_read_flag(stream);
+		message->matchmaking_stop_requested = bitstream_read_flag(stream);
 	message->has_value7 = bitstream_read_flag(stream);
 	if (message->has_value7)
-		message->value7 = bitstream_read_number(stream, 5);
+		message->lobby_notice = bitstream_read_number(stream, 5);
 	message->has_part8 = bitstream_read_flag(stream);
 	if (message->has_part8)
 	{
@@ -889,7 +889,7 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	}
 	message->has_value10 = bitstream_read_flag(stream);
 	if (message->has_value10)
-		message->value10 = bitstream_read_number(stream, 2);
+		message->session_kind = bitstream_read_number(stream, 2);
 	message->has_part11 = bitstream_read_flag(stream);
 	if (message->has_part11)
 		valid = valid && game_variant_decode(stream, message->part11);
@@ -898,12 +898,12 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 		bitstream_read_wide_string(stream, message->words, 0x20);
 	message->has_flag13 = bitstream_read_flag(stream);
 	if (message->has_flag13)
-		message->flag13 = bitstream_read_flag(stream);
+		message->leader_is_editing = bitstream_read_flag(stream);
 	message->has_value14 = bitstream_read_flag(stream);
 	if (message->has_value14)
 	{
-		message->value14 = (short)(bitstream_read_number(stream, 3) - 1);
-		valid = valid && (message->value14 == -1 || (message->value14 >= 0 && message->value14 < 4));
+		message->mission_challenge_level = (short)(bitstream_read_number(stream, 3) - 1);
+		valid = valid && (message->mission_challenge_level == -1 || (message->mission_challenge_level >= 0 && message->mission_challenge_level < 4));
 	}
 	message->has_part15 = bitstream_read_flag(stream);
 	if (message->has_part15)
@@ -917,19 +917,19 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	}
 	bool result = valid && !stream_overflowed(stream);
 	if (message->has_value0)
-		result = result && message->value0 > 0 && message->value0 < 0x13;
+		result = result && message->requested_state > 0 && message->requested_state < 0x13;
 	if (message->has_value1)
-		result = result && message->value1 >= 0 && message->value1 < 9;
+		result = result && message->language >= 0 && message->language < 9;
 	if (message->has_value2)
-		result = result && message->value2 >= 0 && message->value2 < 3;
+		result = result && message->privacy >= 0 && message->privacy < 3;
 	if (message->has_value3)
-		result = result && message->value3 >= 0 && message->value3 < 3;
+		result = result && message->lobby_type >= 0 && message->lobby_type < 3;
 	if (message->has_value5)
-		result = result && (message->value5 == NONE || (message->value5 >= 0 && message->value5 < 0x10));
+		result = result && (message->playlist_selection == NONE || (message->playlist_selection >= 0 && message->playlist_selection < 0x10));
 	if (message->has_value7)
-		result = result && message->value7 >= 0 && message->value7 < 0x14;
+		result = result && message->lobby_notice >= 0 && message->lobby_notice < 0x14;
 	if (message->has_value10)
-		result = result && message->value10 >= 0 && message->value10 < 3;
+		result = result && message->session_kind >= 0 && message->session_kind < 3;
 	return result;
 }
 
@@ -1020,23 +1020,23 @@ void network_message_types_register_session_parameters(c_network_message_type_ta
 // @retail 0xb2330
 void session_destination_encode(s_parameters_part *part, s_bitstream *stream)
 {
-	stream_write_checked(stream, part->unknown00, 1);
-	bitstream_write_buffer(stream, part->unknown04, 0x40);
-	bitstream_write_buffer(stream, part->unknown0c, 0x80);
-	bitstream_write_buffer(stream, part->unknown1c, 0x120);
-	stream_write_checked(stream, part->unknown40, 2);
+	stream_write_checked(stream, part->uses_local_key, 1);
+	bitstream_write_buffer(stream, part->session_id, 0x40);
+	bitstream_write_buffer(stream, part->session_key, 0x80);
+	bitstream_write_buffer(stream, part->host_address, 0x120);
+	stream_write_checked(stream, part->network_mode, 2);
 }
 
 // Reads the kind, id, key and address of the session to move to, and tells whether they are in range.
 // @retail 0xb23d0
 bool session_destination_decode(s_bitstream *stream, s_parameters_part *part)
 {
-	part->unknown00 = bitstream_read_number(stream, 1);
-	bitstream_read_buffer(stream, part->unknown04, 0x40);
-	bitstream_read_buffer(stream, part->unknown0c, 0x80);
-	bitstream_read_buffer(stream, part->unknown1c, 0x120);
-	part->unknown40 = bitstream_read_number(stream, 2);
-	if (part->unknown00 >= 0 && part->unknown00 < 2 && part->unknown40 >= 0 && part->unknown40 < 3)
+	part->uses_local_key = bitstream_read_number(stream, 1);
+	bitstream_read_buffer(stream, part->session_id, 0x40);
+	bitstream_read_buffer(stream, part->session_key, 0x80);
+	bitstream_read_buffer(stream, part->host_address, 0x120);
+	part->network_mode = bitstream_read_number(stream, 2);
+	if (part->uses_local_key >= 0 && part->uses_local_key < 2 && part->network_mode >= 0 && part->network_mode < 3)
 		return true;
 	return false;
 }

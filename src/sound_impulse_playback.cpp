@@ -69,12 +69,12 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			if (object_index == NONE && !positioned)
 			{
 				s_sound_request request;
-				request.location.unknown02 = 0;
+				request.location.distance_mode = 0;
 				request.location.flags = 0x400;
 				request.location.audible = 0;
 				request.location.requested_audible = 0;
 				request.location.scale = scale;
-				request.location.unknown08 = 0;
+				request.location.gain = 0;
 				request.object_index = NONE;
 				request.platform_playback = sound_platform_playback_from_label(label);
 				request.variant = (char const *)&slot->permutation;
@@ -88,10 +88,10 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 				description.flags = 0;
 				if (object_index != NONE)
 				{
-					s_object_marker local_4f80fe;
-					object_find_markers(object_index, 0x4000095, &local_4f80fe, 1, false);
-					sound_marker_initialize(local_4f80fe.node_index, &local_4f80fe.node_matrix.position,
-						&local_4f80fe.node_matrix.forward, tag_index, object_index, &description);
+					s_object_marker impulse_attachment;
+					object_find_markers(object_index, 0x4000095, &impulse_attachment, 1, false);
+					sound_marker_initialize(impulse_attachment.node_index, &impulse_attachment.node_matrix.position,
+						&impulse_attachment.node_matrix.forward, tag_index, object_index, &description);
 				}
 				if (spatialization)
 					description.flags |= 1;

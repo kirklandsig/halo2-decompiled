@@ -30,10 +30,10 @@ struct s_bitmap_data
 	byte unknown18[4];
 	long data_offsets[3];
 	long block_indices[3];
-	long field_34[3];
-	long unknown40[4];
+	long level_sizes[3];
+	long level_addresses[4];
 	D3DTexture *texture;
-	long unknown54;
+	long base_address;
 	real minimum_scale;
 	/* the hardware texture header, built in place over the bitmap's
 	   description of it (an offset into the shared pixel data, its format
@@ -59,7 +59,7 @@ struct s_bitmap_data
 			short depth;
 		};
 	};
-	long unknown70;
+	long last_valid_frame;
 };
 
 /* an entry of the texture cache (0x28 bytes) */
@@ -69,7 +69,7 @@ struct s_texture_cache_entry
 	byte flags;
 	bool resident;
 	long pending;
-	byte unknown08[4];
+	byte read_priority[4];
 	long hardware_format;
 	s_bitmap_data *bitmap;
 	D3DResource resource;
@@ -287,9 +287,9 @@ void texture_cache_forget_recent_textures(void)
 		{
 			if (entry->bitmap)
 			{
-				entry->bitmap->unknown54 = 0;
+				entry->bitmap->base_address = 0;
 				entry->bitmap->texture = NULL;
-				entry->bitmap->unknown70 = 0;
+				entry->bitmap->last_valid_frame = 0;
 			}
 		}
 	}
@@ -344,12 +344,12 @@ void __stdcall texture_cache_block_delete(long datum_index)
 			}
 		}
 		entry->bitmap->block_indices[entry->pending] = NONE;
-		entry->bitmap->unknown40[entry->pending] = 0;
+		entry->bitmap->level_addresses[entry->pending] = 0;
 		if (entry->pending == 0)
 		{
-			entry->bitmap->unknown54 = 0;
+			entry->bitmap->base_address = 0;
 			entry->bitmap->texture = NULL;
-			entry->bitmap->unknown70 = 0;
+			entry->bitmap->last_valid_frame = 0;
 		}
 	}
 	record_pool_release(g_texture_cache_entries, datum_index);
@@ -459,7 +459,7 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 		}
 		while (--count);
 		bitmap->flags &= ~0x600;
-		bitmap->unknown54 = 0;
+		bitmap->base_address = 0;
 	}
 }
 
@@ -745,13 +745,13 @@ D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags,
 				result = (D3DTexture *)&entry->resource;
 				if (!level)
 				{
-					bitmap->unknown70 = g_texture_cache_frame_index + 2;
+					bitmap->last_valid_frame = g_texture_cache_frame_index + 2;
 					bitmap->texture = result;
 				}
 			}
 		}
 	}
-	if (bitmap->unknown70 >= g_texture_cache_frame_index && bitmap->texture)
+	if (bitmap->last_valid_frame >= g_texture_cache_frame_index && bitmap->texture)
 	{
 		return bitmap->texture;
 	}
@@ -769,7 +769,7 @@ long texture_cache_bitmap_level(s_bitmap_data const *bitmap, real scale)
 	{
 		if (bitmap->data_offsets[i] != NONE)
 		{
-			long size = bitmap->field_34[i];
+			long size = bitmap->level_sizes[i];
 
 			if (size && (!i || size > 0x400))
 			{
@@ -939,7 +939,7 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_texture_view const *bi
 bool texture_cache_level_begin_load(s_bitmap_data *arg_0, long arg_1, bool arg_2, bool arg_3, long arg_4)
 {
 	bool local_5 = arg_2 || arg_3;
-	long local_6 = arg_0->field_34[arg_1];
+	long local_6 = arg_0->level_sizes[arg_1];
 	long local_0 = physical_memory_allocator_reserve(g_texture_cache_physical_memory, local_6, local_5 ? 2 : 5);
 	if (arg_2 && !arg_3)
 		arg_4 = 7;
@@ -954,17 +954,17 @@ bool texture_cache_level_begin_load(s_bitmap_data *arg_0, long arg_1, bool arg_2
 		local_2->bitmap = arg_0;
 		memset(&local_2->resource, 0, sizeof(D3DTexture));
 		arg_0->block_indices[arg_1] = local_0;
-		arg_0->unknown40[arg_1] = local_1;
+		arg_0->level_addresses[arg_1] = local_1;
 		if (!arg_1)
-			arg_0->unknown54 = local_1;
+			arg_0->base_address = local_1;
 		texture_cache_level_build_texture((s_bitmap_texture_view *)arg_0, arg_1, (D3DTexture *)&local_2->resource);
-		long local_3 = arg_0->field_34[arg_1];
+		long local_3 = arg_0->level_sizes[arg_1];
 		if (local_3 & 0x1ff)
 			local_3 = (local_3 | 0x1ff) + 1;
 		long local_7 = arg_0->data_offsets[arg_1];
-		volatile long local_4 = arg_0->unknown40[3];
+		volatile long local_4 = arg_0->level_addresses[3];
 		local_2->hardware_format = cache_file_queue_location_read(local_7, local_3, (void *)local_1, NULL, &local_2->resident, 3, arg_4);
-		*(long *)local_2->unknown08 = arg_4;
+		*(long *)local_2->read_priority = arg_4;
 		g_texture_cache_frame_load_count++;
 		return true;
 	}
@@ -982,7 +982,7 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *arg_0, long arg_1, 
 	bool local_1 = async_globals.tasks_added > 25 || g_texture_cache_frame_load_count >= 10;
 	if (arg_2 && (arg_3 || arg_5 > 2 || !local_1))
 	{
-		if (arg_0->data_offsets[arg_1] != NONE && arg_0->field_34[arg_1] && (!arg_1 || arg_0->field_34[arg_1] > 0x400))
+		if (arg_0->data_offsets[arg_1] != NONE && arg_0->level_sizes[arg_1] && (!arg_1 || arg_0->level_sizes[arg_1] > 0x400))
 		{
 			if (arg_0->block_indices[arg_1] == NONE)
 			{
@@ -1001,9 +1001,9 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *arg_0, long arg_1, 
 						async_task_set_priority(local_3->hardware_format, 7);
 						async_wait_until_done(&local_3->resident, true);
 					}
-					else if (arg_5 > *(long *)local_3->unknown08)
+					else if (arg_5 > *(long *)local_3->read_priority)
 					{
-						*(long *)local_3->unknown08 = arg_5;
+						*(long *)local_3->read_priority = arg_5;
 						async_task_set_priority(local_3->hardware_format, arg_5);
 					}
 				}
@@ -1030,7 +1030,7 @@ bool texture_cache_bitmap_load_and_pin(s_bitmap_data *arg_0)
 	bool local_0 = true;
 	for (long local_1 = 0; local_1 < 3; local_1++)
 	{
-		if (arg_0->data_offsets[local_1] != NONE && arg_0->field_34[local_1] && (!local_1 || arg_0->field_34[local_1] > 0x400))
+		if (arg_0->data_offsets[local_1] != NONE && arg_0->level_sizes[local_1] && (!local_1 || arg_0->level_sizes[local_1] > 0x400))
 		{
 			bool local_2;
 			bool local_3;
@@ -1065,7 +1065,7 @@ void texture_cache_load_predicted_bitmaps(void)
 		while ((local_1.request = (s_texture_cache_request *)data_iterator_next_calling(&local_1.iterator)) != NULL && local_0 < 5)
 		{
 			s_bitmap_data *local_3 = local_1.request->bitmap;
-			if (local_3->unknown70 <= g_texture_cache_frame_index || !local_3->texture)
+			if (local_3->last_valid_frame <= g_texture_cache_frame_index || !local_3->texture)
 			{
 				_mm_prefetch((char const *)&local_3->flags, _MM_HINT_T0);
 				_mm_prefetch((char const *)&local_3->block_indices[0], _MM_HINT_T0);

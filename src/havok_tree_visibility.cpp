@@ -23,21 +23,21 @@ struct s_havok_tree_header
 // the nodes still to visit
 struct s_havok_tree_walk_state
 {
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	long field_10;
-	long field_14;
+	long node_offset;
+	long command_value;
+	long corner_x;
+	long corner_y;
+	long corner_z;
+	long coordinate_shift;
 
 	s_havok_tree_walk_state()
 	{
-		field_8 = 0;
-		field_c = 0;
-		field_10 = 0;
-		field_14 = 0x10;
-		field_0 = 0;
-		field_4 = 0;
+		corner_x = 0;
+		corner_y = 0;
+		corner_z = 0;
+		coordinate_shift = 0x10;
+		node_offset = 0;
+		command_value = 0;
 	}
 };
 
@@ -82,7 +82,7 @@ struct s_visibility_plane_query
 };
 
 // a vector's four lanes
-static inline void set_lanes_2dd930(__m128 &vector, float a, float b, float c, float e)
+static inline void havok_tree_pack_plane_terms(__m128 &vector, float a, float b, float c, float e)
 {
 	vector.m128_f32[0] = a;
 	vector.m128_f32[1] = b;
@@ -101,14 +101,14 @@ struct s_havok_plane_quad
 	// the four planes' terms, one plane to a lane
 	void set(s_havok_visibility_plane const *a, s_havok_visibility_plane const *b, s_havok_visibility_plane const *c, s_havok_visibility_plane const *e)
 	{
-		set_lanes_2dd930(x, a->x, b->x, c->x, e->x);
-		set_lanes_2dd930(y, a->y, b->y, c->y, e->y);
-		set_lanes_2dd930(z, a->z, b->z, c->z, e->z);
-		set_lanes_2dd930(d, a->d, b->d, c->d, e->d);
+		havok_tree_pack_plane_terms(x, a->x, b->x, c->x, e->x);
+		havok_tree_pack_plane_terms(y, a->y, b->y, c->y, e->y);
+		havok_tree_pack_plane_terms(z, a->z, b->z, c->z, e->z);
+		havok_tree_pack_plane_terms(d, a->d, b->d, c->d, e->d);
 	}
 };
 
-static __declspec(align(16)) const unsigned long abs_mask_2dd930[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long normal_magnitude_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 // the tree's fixed-point coordinates: an offset, then a scale
 struct s_havok_tree_node_box
@@ -143,9 +143,9 @@ public:
 		--group;
 		for (; group >= groups; --group, --magnitude)
 		{
-			magnitude->x = _mm_and_ps(group->x, *(__m128 const *)abs_mask_2dd930);
-			magnitude->y = _mm_and_ps(group->y, *(__m128 const *)abs_mask_2dd930);
-			magnitude->z = _mm_and_ps(group->z, *(__m128 const *)abs_mask_2dd930);
+			magnitude->x = _mm_and_ps(group->x, *(__m128 const *)normal_magnitude_mask);
+			magnitude->y = _mm_and_ps(group->y, *(__m128 const *)normal_magnitude_mask);
+			magnitude->z = _mm_and_ps(group->z, *(__m128 const *)normal_magnitude_mask);
 			magnitude->d = _mm_setzero_ps();
 			__m128 const origin = tree->origin;
 			_mm_store_ps(group->d.m128_f32, _mm_add_ps(group->d, _mm_add_ps(_mm_add_ps(

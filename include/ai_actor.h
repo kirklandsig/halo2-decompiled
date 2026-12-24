@@ -16,21 +16,21 @@ struct s_ai_object
 {
 	long definition_index;
 	byte unknown004[0x19 - 0x4];
-	byte flags19;
+	byte attack_restrictions;
 	byte unknown01a[0x30 - 0x1a];
 	point3f position;
 	byte unknown03c[0x88 - 0x3c];
 	vector3f velocity;
 	byte unknown094[0x134 - 0x94];
-	dword flags134;
+	dword unit_flags;
 	byte unknown138[0x212 - 0x138];
 	char current_weapon;
 	byte unknown213[0x218 - 0x213];
 	long weapons[4];
 	byte unknown228[0x23c - 0x228];
-	char unknown23c;
+	char selected_grenade_type;
 	byte unknown23d[0x34c - 0x23d];
-	byte unknown34c;
+	byte airborne_ticks;
 	byte unknown34d[0x350 - 0x34d];
 };
 
@@ -51,10 +51,10 @@ struct s_slot_type_bits
 {
 	dword word0;
 	dword : 12;
-	dword type2c : 1;
+	dword can_peek : 1;
 	dword : 19;
 	dword : 19;
-	dword type53 : 1;
+	dword can_ram : 1;
 	dword : 12;
 };
 

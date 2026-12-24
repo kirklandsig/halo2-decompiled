@@ -88,10 +88,10 @@ typedef char assert_y_menu_profile_voice_state[(offsetof(s_y_menu_profile_view, 
 struct s_y_menu_record_view
 {
 	wchar_t gamertag[0x20];
-	dword value40[4];
+	dword appearance[4];
 	word second_name[0x10];
 	byte unknown70[0x7f - 0x70];
-	char value7f;
+	char highest_level;
 	byte unknown80[0x90 - 0x80];
 };
 typedef char assert_y_menu_record_view_size[(sizeof(s_y_menu_record_view) == 0x90) ? 1 : -1];
@@ -145,8 +145,8 @@ void c_y_menu_tab_screen::v3()
 
 	player_slot_get_profile(get_controller_index(), (s_player_profile *)&profile, &profile_index);
 	player_slot_get_session_record(get_controller_index(), NULL, (s_profile_record *)&record);
-	widget_item_set_value_range(record.value7f, &item);
-	memcpy(item.value48, record.value40, sizeof(item.value48));
+	widget_item_set_value_range(record.highest_level, &item);
+	memcpy(item.appearance, record.appearance, sizeof(item.appearance));
 	item.flags |= 2;
 	if (shows_online_status && player_slot_get_online_status(get_controller_index(), (s_player_slot_blockb82 *)&status))
 	{
@@ -167,18 +167,18 @@ void c_y_menu_tab_screen::v3()
 		name_buffer_set((s_name_buffer *)text.text, record.gamertag);
 	}
 	item.flags |= 1;
-	item.value4 = (long)text.text;
+	item.display_text = (long)text.text;
 	widget_populate_item_groups(&item, this, 1);
 	if (voice_bitmap)
 	{
 		if (profile.voice_state == 1)
 		{
-			voice_bitmap->value6e = true;
+			voice_bitmap->is_visible = true;
 			bitmap_widget_set_frame((s_picture_widget_view *)voice_bitmap, 5);
 		}
 		else if (voice_port_can_talk(get_controller_index()))
 		{
-			voice_bitmap->value6e = true;
+			voice_bitmap->is_visible = true;
 			if (profile.voice_state == 3)
 			{
 				bitmap_widget_set_frame((s_picture_widget_view *)voice_bitmap, 3);
@@ -190,23 +190,23 @@ void c_y_menu_tab_screen::v3()
 		}
 		else
 		{
-			voice_bitmap->value6e = false;
+			voice_bitmap->is_visible = false;
 		}
 	}
 	if (bitmap4)
 	{
-		bitmap4->value6e = false;
+		bitmap4->is_visible = false;
 	}
 	if (muted_bitmap)
 	{
 		if (profile.voice_muted)
 		{
-			muted_bitmap->value6e = false;
+			muted_bitmap->is_visible = false;
 		}
 		else
 		{
 			bitmap_widget_set_frame((s_picture_widget_view *)muted_bitmap, 0);
-			muted_bitmap->value6e = true;
+			muted_bitmap->is_visible = true;
 		}
 	}
 }
@@ -365,7 +365,7 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 
 	if (screen)
 	{
-		screen->m6c = true;
+		screen->is_heap_allocated = true;
 		screen->screen_queue_in_window(parameters);
 	}
 	return screen;
@@ -433,11 +433,11 @@ void online_y_menu_delete_strangers_messages(s_entry *messages, long count, c_on
 	{
 		XUID const *xuid = 0;
 		if (messages)
-			xuid = (XUID const *)&messages->unknown0;
+			xuid = (XUID const *)&messages->sender_xuid_low;
 
 		if ((messages->flags & 0x10000) && !friends_list_contains(xuid) && !players_list_contains(xuid))
 		{
-			online_message_delete(screen->controller_index, messages->unknown20, false);
+			online_message_delete(screen->controller_index, messages->message_id, false);
 		}
 	}
 }
@@ -522,24 +522,24 @@ void c_online_y_menu_screen::v18(void *parameters)
 		long controller = controller_index;
 		tab->controller_index = controller;
 		c_y_menu_friends_list *list = &tab->list;
-		list->value88 = controller;
-		list->user_flags = (word)(one << list->value88);
+		list->controller_index = controller;
+		list->user_flags = (word)(one << list->controller_index);
 	}
 	{
 		c_y_menu_players_screen *tab = &players;
 		long controller = controller_index;
 		tab->controller_index = controller;
 		c_y_menu_players_list *list = &tab->list;
-		list->value88 = controller;
-		list->user_flags = (word)(one << list->value88);
+		list->controller_index = controller;
+		list->user_flags = (word)(one << list->controller_index);
 	}
 	{
 		c_y_menu_recent_players_screen *tab = &recent_players;
 		long controller = controller_index;
 		tab->controller_index = controller;
 		c_y_menu_recent_players_list *list = &tab->list;
-		list->value88 = controller;
-		list->user_flags = (word)(one << list->value88);
+		list->controller_index = controller;
+		list->user_flags = (word)(one << list->controller_index);
 	}
 	/* Preserve the write before the layout reuses this parameter slot. */
 	*(void *volatile *)&parameters = (void *)ui_definition_get_screen_tag(screen_id);

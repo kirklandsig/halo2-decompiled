@@ -11,8 +11,8 @@ void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out);
 /* a DXT1 block: two 565 colors and 2 bit indices */
 struct S3TCBlockRGB
 {
-	word color0;
-	word color1;
+	word first_endpoint;
+	word second_endpoint;
 	long indices;
 };
 
@@ -45,10 +45,10 @@ void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x,
 		return;
 	}
 
-	s3tc_expand_rgb565(&block->color0, &colors[0]);
-	s3tc_expand_rgb565(&block->color1, &colors[1]);
+	s3tc_expand_rgb565(&block->first_endpoint, &colors[0]);
+	s3tc_expand_rgb565(&block->second_endpoint, &colors[1]);
 	colors[0].a = colors[1].a = colors[2].a = 0xff;
-	if (block->color0 > block->color1)
+	if (block->first_endpoint > block->second_endpoint)
 	{
 		for (i = 0; i < 3; i++)
 		{

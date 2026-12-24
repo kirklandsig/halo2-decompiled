@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): appends a pair of words to an object's
 // list.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_removed_collision_pair
 {

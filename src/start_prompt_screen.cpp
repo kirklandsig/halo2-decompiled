@@ -72,7 +72,7 @@ extern dword g_window_manager_time_ms;
 struct s_name_request
 {
 	long type;
-	XONLINE_FRIEND field_xb3bdcf;
+	XONLINE_FRIEND target_friend;
 	byte unknown[0x78 - 4 - sizeof(XONLINE_FRIEND)];
 };
 
@@ -144,7 +144,7 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 
 	parameters->type_bit2 = true;
 	screen = new c_press_start_screen(parameters->a, parameters->b, parameters->user_flags);
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -272,8 +272,8 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 			s_name_request request;
 
 			request.type = 2;
-			request.field_xb3bdcf = invite.InvitingFriend;
-			request.field_xb3bdcf.gameinviteTime = invite.InviteAcceptTime;
+			request.target_friend = invite.InvitingFriend;
+			request.target_friend.gameinviteTime = invite.InviteAcceptTime;
 			window_manager_set_target_player(&request, 1);
 			dialog_choice_show(3, 0x7d, 4, 1 << (*controller)->controller_index, (dialog_choice_callback)press_start_join_invite_confirmed, 0, 0);
 			return;

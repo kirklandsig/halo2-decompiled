@@ -45,26 +45,26 @@ bool __stdcall firing_position_score_access(long actor_index, s_firing_position_
 struct s_actor_firing_view
 {
 	byte unknown000[0x18];
-	long unknown018;
+	long unit_index;
 	byte unknown01c[0x24 - 0x1c];
-	short unknown024;
+	short team;
 	byte unknown026[0x30 - 0x26];
-	long unknown030;
+	long squad_index;
 	byte unknown034[0x54 - 0x34];
-	long unknown054;
+	long character_index;
 	byte unknown058[0x238 - 0x58];
 	point3f position;
 	byte unknown244[0x26c - 0x244];
-	long unknown26c;
+	long vehicle_index;
 	byte unknown270[0x36c - 0x270];
-	real unknown36c;
-	point3f unknown370;
+	real hazard_radius;
+	point3f hazard_position;
 	byte unknown37c[0x388 - 0x37c];
-	point3f unknown388;
-	real unknown394;
-	real unknown398;
-	real unknown39c;
-	point3f unknown3a0;
+	point3f predicted_hazard_position;
+	real hazard_distance;
+	real hazard_midpoint_distance_squared;
+	real hazard_bounds_radius;
+	point3f hazard_midpoint;
 	byte unknown3ac[0x888 - 0x3ac];
 };
 
@@ -91,7 +91,7 @@ struct s_firing_zone_view
 	byte unknown00[0x24];
 	dword flags;
 	byte unknown28[0x4e - 0x28];
-	short unknown4e;
+	short linked_squad_index;
 	byte unknown50[0x7c - 0x50];
 };
 
@@ -163,9 +163,9 @@ struct s_unit_actor_view
 struct s_firing_style_view
 {
 	byte unknown00[0x24];
-	short unknown24;
+	short default_index;
 	byte unknown26[0x31 - 0x26];
-	char unknown31;
+	char weapon_range_override;
 };
 real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
 real segment_to_segment_distance_squared(point3f const *a, vector3f const *da, point3f const *b, vector3f const *db);
@@ -200,59 +200,59 @@ void __stdcall firing_position_apply_common_scores(
 	{
 		s_firing_position_candidate *position = &positions[position_index];
 
-		if (!position->unknown4c)
+		if (!position->is_valid)
 		{
 			continue;
 		}
 
 		if (firing_position_is_in_history(actor_index, position->reference))
 		{
-			position->unknown4d = true;
-			if (!context->unknown14)
+			position->is_flagged = true;
+			if (!context->allows_flagged_positions)
 			{
-				position->unknown4c = false;
+				position->is_valid = false;
 				continue;
 			}
 		}
 
-		if (context->unknown51)
+		if (context->checks_hazards)
 		{
 			vector3f segment;
 			vector3f offset;
 			real reach;
 
-			vector3d_from_points3d(&actor->unknown370, &actor->unknown388, &segment);
-			vector3d_from_points3d(&actor->unknown3a0, &position->position, &offset);
-			reach = actor->unknown39c + 2.5f;
+			vector3d_from_points3d(&actor->hazard_position, &actor->predicted_hazard_position, &segment);
+			vector3d_from_points3d(&actor->hazard_midpoint, &position->position, &offset);
+			reach = actor->hazard_bounds_radius + 2.5f;
 			if (length_sq3f(&offset) < reach * reach)
 			{
 				real distance;
 
 				if ((real)sqrt(length_sq3f(&segment)) > 0.f)
 				{
-					distance = point_to_segment_distance_squared(&position->position, &actor->unknown370, &segment);
+					distance = point_to_segment_distance_squared(&position->position, &actor->hazard_position, &segment);
 				}
 				else
 				{
 					vector3f delta;
 
-					vector3d_from_points3d(&position->position, &actor->unknown370, &delta);
+					vector3d_from_points3d(&position->position, &actor->hazard_position, &delta);
 					distance = (real)sqrt(length_sq3f(&delta));
 				}
 
 				real bonus = 0.f;
-				if (actor->unknown36c * actor->unknown36c > distance)
+				if (actor->hazard_radius * actor->hazard_radius > distance)
 				{
-					position->unknown4d = true;
-					if (!context->unknown14)
+					position->is_flagged = true;
+					if (!context->allows_flagged_positions)
 					{
-						position->unknown4c = false;
+						position->is_valid = false;
 						continue;
 					}
 				}
-				else if ((actor->unknown36c + 2.5f) * (actor->unknown36c + 2.5f) > distance)
+				else if ((actor->hazard_radius + 2.5f) * (actor->hazard_radius + 2.5f) > distance)
 				{
-					bonus = ((real)sqrt(distance) - actor->unknown36c) * 8.f;
+					bonus = ((real)sqrt(distance) - actor->hazard_radius) * 8.f;
 				}
 				else
 				{
@@ -261,27 +261,27 @@ void __stdcall firing_position_apply_common_scores(
 				position->score += bonus;
 			}
 
-			reach = actor->unknown39c + 3.f;
-			if (reach * reach > actor->unknown398 && actor->unknown394 > actor->unknown36c)
+			reach = actor->hazard_bounds_radius + 3.f;
+			if (reach * reach > actor->hazard_midpoint_distance_squared && actor->hazard_distance > actor->hazard_radius)
 			{
-				real radius = actor->unknown36c;
+				real radius = actor->hazard_radius;
 
-				if (point_to_segment_distance_squared(&actor->position, &actor->unknown370, &segment) > radius * radius)
+				if (point_to_segment_distance_squared(&actor->position, &actor->hazard_position, &segment) > radius * radius)
 				{
 					vector3f movement;
 
-					vector3f_scale(&position->unknown1c, 3.f, &movement);
+					vector3f_scale(&position->initial_travel_direction, 3.f, &movement);
 					if (length_sq3f(&movement) > 0.0001f)
 					{
-						real movement_radius = actor->unknown36c;
+						real movement_radius = actor->hazard_radius;
 
-						if (segment_to_segment_distance_squared(&actor->position, &movement, &actor->unknown370, &segment) <
+						if (segment_to_segment_distance_squared(&actor->position, &movement, &actor->hazard_position, &segment) <
 							movement_radius * movement_radius)
 						{
-							position->unknown4d = true;
-							if (!context->unknown14)
+							position->is_flagged = true;
+							if (!context->allows_flagged_positions)
 							{
-								position->unknown4c = false;
+								position->is_valid = false;
 								continue;
 							}
 						}
@@ -322,41 +322,41 @@ void __stdcall firing_position_apply_common_scores(
 	{
 		s_firing_position_candidate *position = &positions[position_index_1];
 
-		if (position->unknown4c)
+		if (position->is_valid)
 		{
-			if (context->unknown698 &&
-				(context->unknown69a & position->definition->flags0e) == position->definition->flags0e)
+			if (context->scores_position_flags &&
+				(context->preferred_flags & position->definition->usage_flags) == position->definition->usage_flags)
 			{
 				position->score += 4.f;
 			}
-			if (position->unknown5a && actor->unknown26c == NONE)
+			if (position->has_on_foot_bonus && actor->vehicle_index == NONE)
 			{
 				position->score += 4.f;
 			}
 		}
 	}
 
-	if (context->unknown5b)
+	if (context->favors_forward_movement)
 	{
 		s_slot_object_view *object;
 
-		if (actor->unknown26c != NONE)
+		if (actor->vehicle_index != NONE)
 		{
-			object = object_get(actor->unknown26c);
+			object = object_get(actor->vehicle_index);
 		}
 		else
 		{
-			object = object_get(actor->unknown018);
+			object = object_get(actor->unit_index);
 		}
 
 		point3f origin;
 
-		object_get_world_position(actor->unknown018, &origin);
+		object_get_world_position(actor->unit_index, &origin);
 		for (short position_index_2 = 0; position_index_2 < count; position_index_2++)
 		{
 			s_firing_position_candidate *position = &positions[position_index_2];
 
-			if (position->unknown4c)
+			if (position->is_valid)
 			{
 				vector3f delta;
 				real distance_squared;
@@ -367,20 +367,20 @@ void __stdcall firing_position_apply_common_scores(
 				{
 					real cosine = dot3f(&delta, &object->forward) / (real)sqrt(distance_squared);
 
-					if ((context->unknown5c ||
+					if ((context->requires_forward_approach ||
 						object->velocity.j * object->velocity.j + object->velocity.k * object->velocity.k +
 						object->velocity.i * object->velocity.i > 6.25f) &&
 						64.f > distance_squared && cosine < 0.70710677f)
 					{
-						position->unknown4d = true;
-						if (!context->unknown14)
+						position->is_flagged = true;
+						if (!context->allows_flagged_positions)
 						{
-							position->unknown4c = false;
+							position->is_valid = false;
 							continue;
 						}
 					}
 
-					real scale = context->unknown60 > 0.f ? context->unknown60 * 0.5f : 5.f;
+					real scale = context->forward_score_weight > 0.f ? context->forward_score_weight * 0.5f : 5.f;
 					real bonus = scale;
 
 					if (0.f > cosine)
@@ -397,13 +397,13 @@ void __stdcall firing_position_apply_common_scores(
 		}
 	}
 
-	if (context->unknown692)
+	if (context->has_preferred_position)
 	{
 		for (short position_index_3 = 0; count > position_index_3; position_index_3++)
 		{
 			s_firing_position_candidate *position = &positions[position_index_3];
 
-			if (*(long *)&position->reference == context->unknown694 && position->unknown4c)
+			if (*(long *)&position->reference == context->preferred_reference && position->is_valid)
 			{
 				position->score += 10.f;
 			}
@@ -415,29 +415,29 @@ void __stdcall firing_position_apply_common_scores(
 static __forceinline bool firing_position_cover_side(s_firing_position_search_context *context, s_firing_position_candidate *position,
 	point3f *point, vector3f *normal, char *side)
 {
-	s_firing_cover_view *covers = (s_firing_cover_view *)context->unknown64;
+	s_firing_cover_view *covers = (s_firing_cover_view *)context->cover_markers;
 
 	if (!covers)
 	{
 		return false;
 	}
 
-	short cover_index = position->reference.unknown0;
+	short cover_index = position->reference.entry_index;
 
 	*normal = covers[cover_index].normal;
-	if (dot3f(&position->unknown40, normal) > 0.70710677f)
+	if (dot3f(&position->direct_target_direction, normal) > 0.70710677f)
 	{
-		if (!path_node_point_from_world(position->definition->unknown0c, &covers[cover_index].point, point) ||
-			!path_node_vector_from_world(position->definition->unknown0c, normal, normal))
+		if (!path_node_point_from_world(position->definition->output_index, &covers[cover_index].point, point) ||
+			!path_node_vector_from_world(position->definition->output_index, normal, normal))
 		{
 			return false;
 		}
-		*side = (char)position->unknown5c;
+		*side = (char)position->cover_side;
 		return true;
 	}
 	else
 	{
-		position->unknown5c = 0;
+		position->cover_side = 0;
 		return false;
 	}
 }
@@ -450,7 +450,7 @@ void __stdcall firing_position_score_cover_edges(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	if (!context->unknown55)
+	if (!context->uses_direct_target_direction)
 	{
 		return;
 	}
@@ -462,12 +462,12 @@ void __stdcall firing_position_score_cover_edges(
 		vector3f normal;
 		char side;
 
-		if (!position->unknown4c || !(position->definition->flags & 0x10))
+		if (!position->is_valid || !(position->definition->flags & 0x10))
 		{
 			continue;
 		}
 
-		if (!(position->reference.unknown2 & 0x8000))
+		if (!(position->reference.block_or_type & 0x8000))
 		{
 			s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
 			vector3f direction;
@@ -478,20 +478,20 @@ void __stdcall firing_position_score_cover_edges(
 				continue;
 			}
 
-			direction.i = position->unknown40.i * -1.f;
-			direction.j = position->unknown40.j * -1.f;
-			direction.k = position->unknown40.k * -1.f;
-			if (!path_trace_sectors(position->definition->unknown14, (point3f *)position->definition, &trace, pathfinding,
+			direction.i = position->direct_target_direction.i * -1.f;
+			direction.j = position->direct_target_direction.j * -1.f;
+			direction.k = position->direct_target_direction.k * -1.f;
+			if (!path_trace_sectors(position->definition->sector_index, (point3f *)position->definition, &trace, pathfinding,
 					(point3f *)position->definition, NONE, &direction, 0.35f, 0) ||
-				!*(bool *)&trace.unknown00 || *(long *)&trace.unknown10[4] == 0xffff ||
-				!(((s_pathfinding_faces_view *)pathfinding)->faces[*(long *)&trace.unknown10[4]].flags & 8))
+				!*(bool *)&trace.blocked || *(long *)&trace.sector_and_edge_indices[4] == 0xffff ||
+				!(((s_pathfinding_faces_view *)pathfinding)->faces[*(long *)&trace.sector_and_edge_indices[4]].flags & 8))
 			{
 				continue;
 			}
 
 			s_firing_position_source_record *definition = position->definition;
 
-			if (!firing_position_find_cover_corner(*(long *)&trace.unknown10[4], pathfinding, definition, &direction, &point, &normal, &side))
+			if (!firing_position_find_cover_corner(*(long *)&trace.sector_and_edge_indices[4], pathfinding, definition, &direction, &point, &normal, &side))
 			{
 				continue;
 			}
@@ -506,11 +506,11 @@ void __stdcall firing_position_score_cover_edges(
 			continue;
 		}
 
-		position->unknown5c = side;
-		position->unknown60 = point;
-		position->unknown6c = normal;
+		position->cover_side = side;
+		position->cover_point = point;
+		position->cover_normal = normal;
 		position->score += 4.f;
-		if (!(position->reference.unknown2 & 0x8000) && context->unknown618 &&
+		if (!(position->reference.block_or_type & 0x8000) && context->has_point &&
 			(*(short *)context == 0 || *(short *)context == 3) && (side == 1 || side == 2))
 		{
 			point3f target;
@@ -535,7 +535,7 @@ void __stdcall firing_position_score_cover_edges(
 				target.z += perpendicular.k * 0.25f;
 				break;
 			}
-			path_node_point_to_world(position->definition->unknown0c, &target, &position->position);
+			path_node_point_to_world(position->definition->output_index, &target, &position->position);
 		}
 	}
 }
@@ -552,20 +552,20 @@ void __stdcall firing_position_score_inspection_range(
 	{
 		s_firing_position_candidate *position = &positions[i];
 
-		if (position->unknown4c &&
-			!((real)context->unknown684 > position->unknown28) &&
-			!((real)context->unknown684 > position->unknown2c))
+		if (position->is_valid &&
+			!((real)context->minimum_inspection_distance > position->target_path_distance) &&
+			!((real)context->minimum_inspection_distance > position->path_clearance))
 		{
 			real value = 0.f;
-			real time = (real)context->unknown688;
+			real time = (real)context->preferred_inspection_distance;
 
-			if (time <= 0.f || time > position->unknown28)
+			if (time <= 0.f || time > position->target_path_distance)
 			{
 				value = 20.f;
 			}
 			else
 			{
-				real difference = time + 20.f - position->unknown28;
+				real difference = time + 20.f - position->target_path_distance;
 				if (difference > 0.f)
 				{
 					value = difference;
@@ -592,15 +592,15 @@ void __stdcall firing_position_score_search_area(
 	bool use_normal = false;
 	bool use_facing = false;
 
-	if (context->unknown668 && length_sq3f(&context->unknown66c) > 0.f)
+	if (context->has_preferred_direction && length_sq3f(&context->preferred_direction) > 0.f)
 	{
-		use_normal = context->unknown55;
-		use_facing = context->unknown54;
+		use_normal = context->uses_direct_target_direction;
+		use_facing = context->uses_target_path_direction;
 	}
 
-	if (context->unknown04)
+	if (context->checks_visited_areas)
 	{
-		prop_index = context->unknown08;
+		prop_index = context->search_prop_index;
 	}
 
 	for (short i = 0; i < count; i++)
@@ -609,7 +609,7 @@ void __stdcall firing_position_score_search_area(
 
 		if (prop_index != NONE)
 		{
-			short sector = position->reference.unknown2;
+			short sector = position->reference.block_or_type;
 			bool blocked = true;
 
 			if (!(sector & 0x8000))
@@ -619,12 +619,12 @@ void __stdcall firing_position_score_search_area(
 				s_firing_position_definition_view *result = firing_position_resolve_reference(reference);
 				if (result)
 				{
-					area = result->unknown10;
+					area = result->area_index;
 				}
 
 				if (sector != cached_sector || area != cached_area)
 				{
-					cached_result = prop_search_has_visited_area(prop_node_get(prop_index)->unknown08, sector, area);
+					cached_result = prop_search_has_visited_area(prop_node_get(prop_index)->prop_index, sector, area);
 					cached_sector = sector;
 					cached_area = area;
 				}
@@ -633,28 +633,28 @@ void __stdcall firing_position_score_search_area(
 
 			if (blocked)
 			{
-				position->unknown4d = true;
-				if (!context->unknown14)
+				position->is_flagged = true;
+				if (!context->allows_flagged_positions)
 				{
-					position->unknown4c = false;
+					position->is_valid = false;
 					continue;
 				}
 			}
 		}
 
-		if (position->unknown4c)
+		if (position->is_valid)
 		{
 			real value = 5.f;
-			if (context->unknown11)
+			if (context->is_following_leader)
 			{
 				value = 1.f;
 			}
 
-			if (!(context->unknown18 * 0.5f > position->unknown18))
+			if (!(context->travel_score_range * 0.5f > position->approach_length))
 			{
-				if (context->unknown18 > position->unknown18)
+				if (context->travel_score_range > position->approach_length)
 				{
-					value = (context->unknown18 - position->unknown18) * (1.f / (context->unknown18 * 0.5f)) * value;
+					value = (context->travel_score_range - position->approach_length) * (1.f / (context->travel_score_range * 0.5f)) * value;
 				}
 				else
 				{
@@ -663,33 +663,33 @@ void __stdcall firing_position_score_search_area(
 			}
 			position->score += value;
 
-			if (context->unknown618)
+			if (context->has_point)
 			{
-				if (20.f > position->unknown28)
+				if (20.f > position->target_path_distance)
 				{
-					position->score = (20.f - position->unknown28) * 0.25f + position->score;
+					position->score = (20.f - position->target_path_distance) * 0.25f + position->score;
 				}
-				else if (!context->unknown11)
+				else if (!context->is_following_leader)
 				{
-					position->unknown4d = true;
-					if (!context->unknown14)
+					position->is_flagged = true;
+					if (!context->allows_flagged_positions)
 					{
-						position->unknown4c = false;
+						position->is_valid = false;
 						continue;
 					}
 				}
 
 				if (use_facing)
 				{
-					real dot = dot3f(&position->unknown34, &context->unknown66c);
+					real dot = dot3f(&position->target_path_direction, &context->preferred_direction);
 					real facing = 0.f;
 
 					if (0.f > dot)
 					{
-						position->unknown4d = true;
-						if (!context->unknown14)
+						position->is_flagged = true;
+						if (!context->allows_flagged_positions)
 						{
-							position->unknown4c = false;
+							position->is_valid = false;
 							continue;
 						}
 					}
@@ -707,14 +707,14 @@ void __stdcall firing_position_score_search_area(
 
 				if (use_normal)
 				{
-					real dot = dot3f(&position->unknown40, &context->unknown66c);
+					real dot = dot3f(&position->direct_target_direction, &context->preferred_direction);
 
 					if (0.f > dot)
 					{
-						position->unknown4d = true;
-						if (!context->unknown14)
+						position->is_flagged = true;
+						if (!context->allows_flagged_positions)
 						{
-							position->unknown4c = false;
+							position->is_valid = false;
 						}
 					}
 					else
@@ -748,29 +748,29 @@ void __stdcall firing_position_weight_alignment(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	if (context->unknown618 && context->unknown54 && context->unknown668)
+	if (context->has_point && context->uses_target_path_direction && context->has_preferred_direction)
 	{
 		for (short i = 0; i < count; i++)
 		{
 			s_firing_position_candidate *position = &positions[i];
 
-			if (position->unknown4c)
+			if (position->is_valid)
 			{
-				position->score *= (real)fabs(vector3d_dot_product_double(&context->unknown66c, &position->unknown34));
+				position->score *= (real)fabs(vector3d_dot_product_double(&context->preferred_direction, &position->target_path_direction));
 			}
 		}
 	}
 }
 
-static inline real range_score_25eb70(s_firing_position_search_context const *context, s_firing_position_candidate const *position)
+static inline real firing_position_travel_bonus(s_firing_position_search_context const *context, s_firing_position_candidate const *position)
 {
 	real value = 0.f;
-	if (context->range08 > position->unknown18)
+	if (context->range08 > position->approach_length)
 		return value;
-	if (context->range08 * 2.f > position->unknown18)
-		value = (position->unknown18 - context->range08) / context->range08 * 8.f;
-	else if (context->range18 > position->unknown18)
-		value = (context->range18 - position->unknown18) * 8.f / (context->range18 - context->range08 * 2.f);
+	if (context->range08 * 2.f > position->approach_length)
+		value = (position->approach_length - context->range08) / context->range08 * 8.f;
+	else if (context->range18 > position->approach_length)
+		value = (context->range18 - position->approach_length) * 8.f / (context->range18 - context->range08 * 2.f);
 	return value;
 }
 
@@ -786,21 +786,21 @@ void __stdcall firing_position_score_reposition_distance(
 	{
 		s_firing_position_candidate *position = &positions[i];
 
-		if (position->unknown4c)
+		if (position->is_valid)
 		{
-			position->score += range_score_25eb70(context, position);
+			position->score += firing_position_travel_bonus(context, position);
 
-			if (context->unknown618)
+			if (context->has_point)
 			{
 				real distance_value;
 
-				if (context->range0c * context->range0c > position->unknown30)
+				if (context->range0c * context->range0c > position->target_distance_squared)
 				{
 					distance_value = 0.f;
 				}
-				else if (context->range10 * context->range10 > position->unknown30)
+				else if (context->range10 * context->range10 > position->target_distance_squared)
 				{
-					distance_value = (real)((sqrt(position->unknown30) - context->range0c) * 10.f / (context->range10 - context->range0c));
+					distance_value = (real)((sqrt(position->target_distance_squared) - context->range0c) * 10.f / (context->range10 - context->range0c));
 				}
 				else
 				{
@@ -820,15 +820,15 @@ void __stdcall firing_position_score_area_proximity(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	if (context->unknown18 > 0.f)
+	if (context->travel_score_range > 0.f)
 	{
 		for (short i = 0; i < count; i++)
 		{
 			s_firing_position_candidate *position = &positions[i];
 
-			if (position->unknown4c)
+			if (position->is_valid)
 			{
-				real value = (1.f - position->unknown18 / context->unknown18) * 8.f;
+				real value = (1.f - position->approach_length / context->travel_score_range) * 8.f;
 				if (0.f > value)
 				{
 					value = 0.f;
@@ -838,22 +838,22 @@ void __stdcall firing_position_score_area_proximity(
 		}
 	}
 
-	if (context->unknown68c)
+	if (context->restricts_to_area)
 	{
 		for (short j = 0; j < count; j++)
 		{
 			s_firing_position_candidate *position = &positions[j];
 
-			if (position->unknown4c)
+			if (position->is_valid)
 			{
-				if ((position->reference.unknown2 & 0x8000) ||
-					position->reference.unknown2 != context->unknown68e ||
-					position->definition->unknown10 != context->unknown690)
+				if ((position->reference.block_or_type & 0x8000) ||
+					position->reference.block_or_type != context->required_zone_index ||
+					position->definition->area_index != context->required_area_index)
 				{
-					position->unknown4d = true;
-					if (!context->unknown14)
+					position->is_flagged = true;
+					if (!context->allows_flagged_positions)
 					{
-						position->unknown4c = false;
+						position->is_valid = false;
 					}
 				}
 			}
@@ -873,9 +873,9 @@ void __stdcall firing_position_score_target_proximity(
 	{
 		s_firing_position_candidate *position = &positions[i];
 
-		if (position->unknown4c)
+		if (position->is_valid)
 		{
-			real value = position->unknown28 * 0.05f;
+			real value = position->target_path_distance * 0.05f;
 			value = (1.f - value) * 8.f;
 			if (0.f > value)
 			{
@@ -894,26 +894,26 @@ void __stdcall firing_position_score_threat_clearance(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	if (context->unknown618 && context->unknown61c > 0.f)
+	if (context->has_point && context->target_distance > 0.f)
 	{
 		for (short i = 0; i < count; i++)
 		{
 			s_firing_position_candidate *position = &positions[i];
 
-			if (position->unknown4c)
+			if (position->is_valid)
 			{
 				real value;
 
-				if (position->unknown2c < 3.4028235e38f)
-					value = position->unknown2c / (context->unknown61c * 0.8f);
+				if (position->path_clearance < 3.4028235e38f)
+					value = position->path_clearance / (context->target_distance * 0.8f);
 				else
 					value = 1.f;
 				if (0.5f > value)
 				{
-					position->unknown4d = true;
-					if (!context->unknown14)
+					position->is_flagged = true;
+					if (!context->allows_flagged_positions)
 					{
-						position->unknown4c = false;
+						position->is_valid = false;
 						continue;
 					}
 				}
@@ -942,12 +942,12 @@ void __stdcall firing_position_score_weapon_range(
 		s_actor_firing_view *actor = (s_actor_firing_view *)actor_get(actor_index);
 		s_object_child_iterator iterator;
 
-		if (actor->unknown26c == NONE)
+		if (actor->vehicle_index == NONE)
 		{
 			return;
 		}
 
-		unit_rider_iterator_begin(&iterator, actor->unknown26c);
+		unit_rider_iterator_begin(&iterator, actor->vehicle_index);
 		while (unit_rider_iterator_next(&iterator))
 		{
 			long unit_index = iterator.child_index;
@@ -964,7 +964,7 @@ void __stdcall firing_position_score_weapon_range(
 					s_character_weapon *candidate = (s_character_weapon *)actor_get_character_weapon_settings(owner_index != NONE ? owner_index : actor_index,
 						tag_index);
 
-					if (candidate && (!weapon || weapon->unknown0c > candidate->unknown0c))
+					if (candidate && (!weapon || weapon->maximum_firing_range > candidate->maximum_firing_range))
 					{
 						weapon = candidate;
 					}
@@ -979,22 +979,22 @@ void __stdcall firing_position_score_weapon_range(
 	}
 
 	s_firing_style_view *style = (s_firing_style_view *)actor_get_character_variant(actor_index);
-	real maximum_range = weapon->unknown18;
-	real minimum_range = weapon->unknown14;
+	real maximum_range = weapon->default_maximum_range;
+	real minimum_range = weapon->default_minimum_range;
 
 	if (style)
 	{
-		short mode = style->unknown31 <= 0 ? style->unknown24 : style->unknown31 - 1;
+		short mode = style->weapon_range_override <= 0 ? style->default_index : style->weapon_range_override - 1;
 
 		switch (mode)
 		{
 		case 1:
-			maximum_range = weapon->unknown28;
-			minimum_range = weapon->unknown24;
+			maximum_range = weapon->first_override_maximum_range;
+			minimum_range = weapon->first_override_minimum_range;
 			break;
 		case 2:
-			maximum_range = weapon->unknown30;
-			minimum_range = weapon->unknown2c;
+			maximum_range = weapon->second_override_maximum_range;
+			minimum_range = weapon->second_override_minimum_range;
 			break;
 		}
 	}
@@ -1003,18 +1003,18 @@ void __stdcall firing_position_score_weapon_range(
 	{
 		s_firing_position_candidate *position = &positions[i];
 
-		if (!position->unknown4c)
+		if (!position->is_valid)
 		{
 			continue;
 		}
 
-		if (context->unknown618)
+		if (context->has_point)
 		{
-			real distance = (real)sqrt(position->unknown30);
+			real distance = (real)sqrt(position->target_distance_squared);
 
-			if (weapon->unknown0c > 0.f)
+			if (weapon->maximum_firing_range > 0.f)
 			{
-				real range = weapon->unknown0c * 0.8f;
+				real range = weapon->maximum_firing_range * 0.8f;
 
 				position->score += range > distance ? 10.f : 10.f * (range / distance);
 			}
@@ -1023,9 +1023,9 @@ void __stdcall firing_position_score_weapon_range(
 			{
 				real margin;
 
-				if (!(minimum_range > context->unknown678))
+				if (!(minimum_range > context->minimum_target_distance))
 				{
-					minimum_range = context->unknown678;
+					minimum_range = context->minimum_target_distance;
 				}
 				margin = maximum_range - distance;
 				if (minimum_range > 0.f && margin > distance - minimum_range)
@@ -1044,13 +1044,13 @@ void __stdcall firing_position_score_weapon_range(
 				position->score += bonus;
 			}
 
-			if (position->definition->unknown0c == context->unknown65c)
+			if (position->definition->output_index == context->target_output_index)
 			{
 				position->score += 20.f;
 			}
 		}
 
-		if (context->unknown278 > 0)
+		if (context->clearance_line_count > 0)
 		{
 			real nearest = 3.4028235e38f;
 
@@ -1105,14 +1105,14 @@ void __stdcall firing_position_score_squad_spacing(
 	short i;
 	bool scored = false;
 
-	if (context->unknown5b)
+	if (context->favors_forward_movement)
 	{
 		return;
 	}
 
 	real weight = 12.f;
 
-	if (context->unknown618)
+	if (context->has_point)
 	{
 #pragma inline_depth(0)
 		s_character_weapon *weapon = (s_character_weapon *)actor_get_current_weapon_settings(actor_index);
@@ -1120,11 +1120,11 @@ void __stdcall firing_position_score_squad_spacing(
 
 		if (weapon)
 		{
-			if (!(context->unknown61c > weapon->unknown0c * 1.5f))
+			if (!(context->target_distance > weapon->maximum_firing_range * 1.5f))
 			{
-				if (context->unknown61c > weapon->unknown0c)
+				if (context->target_distance > weapon->maximum_firing_range)
 				{
-					weight = (1.f - (context->unknown61c - weapon->unknown0c) * weapon->unknown0c * 2.f) * weight;
+					weight = (1.f - (context->target_distance - weapon->maximum_firing_range) * weapon->maximum_firing_range * 2.f) * weight;
 				}
 			}
 			else
@@ -1144,23 +1144,23 @@ void __stdcall firing_position_score_squad_spacing(
 		{
 			s_firing_position_geometry *geometry = &positions[i].geometry;
 
-			if (positions[i].unknown4c && context->unknown18 > geometry->unknown18)
+			if (positions[i].is_valid && context->travel_score_range > geometry->approach_length)
 			{
-				real fraction = geometry->unknown18 / context->unknown18;
+				real fraction = geometry->approach_length / context->travel_score_range;
 
 				positions[i].score += MAX(0.f, 1.f - fraction) * weight;
 			}
 		}
 	}
 
-	if (actor->unknown030 != NONE)
+	if (actor->squad_index != NONE)
 	{
-		s_squad_firing_view *squad = (s_squad_firing_view *)(g_squads->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_firing_view));
+		s_squad_firing_view *squad = (s_squad_firing_view *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_firing_view));
 		s_firing_zone_view *zone = squad->zone_index != NONE ? &((s_scenario_zone_view *)g_scenario)->zones[squad->zone_index] : NULL;
 
-		if (zone && ((zone->flags & 0x10) || ((zone->flags & 0x20) && zone->unknown4e != NONE)) &&
+		if (zone && ((zone->flags & 0x10) || ((zone->flags & 0x20) && zone->linked_squad_index != NONE)) &&
 			squad->leader_index != NONE &&
-			!game_is_team_hostile(actor->unknown024, object_get(squad->leader_index)->team))
+			!game_is_team_hostile(actor->team, object_get(squad->leader_index)->team))
 		{
 			long leader_index = squad->leader_index;
 			real inner_squared;
@@ -1175,7 +1175,7 @@ void __stdcall firing_position_score_squad_spacing(
 			{
 				s_firing_position_geometry *geometry = &positions[i].geometry;
 
-				if (positions[i].unknown4c)
+				if (positions[i].is_valid)
 				{
 					vector3f delta;
 					real distance;
@@ -1194,7 +1194,7 @@ void __stdcall firing_position_score_squad_spacing(
 		}
 	}
 
-	if (context->unknown276 > 0)
+	if (context->firing_line_count > 0)
 	{
 		for (i = 0; i < count; i++)
 		{
@@ -1204,7 +1204,7 @@ void __stdcall firing_position_score_squad_spacing(
 			short exposed = 0;
 			short moving = 0;
 
-			if (!position->unknown4c)
+			if (!position->is_valid)
 			{
 				continue;
 			}
@@ -1239,9 +1239,9 @@ void __stdcall firing_position_score_squad_spacing(
 						}
 					}
 
-					if (result == 0 && context->unknown55)
+					if (result == 0 && context->uses_direct_target_direction)
 					{
-						result = ai_rate_firing_line_proximity(&context->lines[j].point, &geometry->unknown40, &geometry->position, NULL, 0);
+						result = ai_rate_firing_line_proximity(&context->lines[j].point, &geometry->direct_target_direction, &geometry->position, NULL, 0);
 						if (moving <= result)
 						{
 							moving = result;
@@ -1255,7 +1255,7 @@ void __stdcall firing_position_score_squad_spacing(
 
 			if (!scored)
 			{
-				long tag_index = actor->unknown054;
+				long tag_index = actor->character_index;
 
 				while (tag_index != NONE)
 				{
@@ -1294,26 +1294,26 @@ bool __stdcall firing_position_score_access(long actor_index, s_firing_position_
 {
 	s_actor_view *actor = firing_position_get_actor(actor_index);
 
-	if (context->unknown56 ||
-		(context->unknown5a && (!position || position->unknown58)) ||
-		(context->unknown58 && (!position || position->unknown59)))
+	if (context->uses_flight_paths ||
+		(context->flies_to_perches && (!position || position->is_perch)) ||
+		(context->flies_to_nonlanding_points && (!position || position->skips_landing)))
 	{
 		if (!position)
 		{
-			context->unknown680 += 15.f;
+			context->remaining_score_bonus += 15.f;
 		}
-		else if (position->unknown4c)
+		else if (position->is_valid)
 		{
-			if (firing_position_has_flight_access(context->unknown60c, actor->unknown26c, position->definition, position->reference, &context->unknown6a0))
+			if (firing_position_has_flight_access(context->flight_origin, actor->vehicle_index, position->definition, position->reference, &context->flight_point_cache))
 			{
 				position->score += 15.f;
 			}
 			else
 			{
-				position->unknown4d = true;
-				if (!context->unknown14)
+				position->is_flagged = true;
+				if (!context->allows_flagged_positions)
 				{
-					position->unknown4c = false;
+					position->is_valid = false;
 				}
 			}
 		}
@@ -1321,7 +1321,7 @@ bool __stdcall firing_position_score_access(long actor_index, s_firing_position_
 	bool local_0 = true;
 	if (position)
 	{
-		local_0 = position->unknown4c;
+		local_0 = position->is_valid;
 	}
 	return local_0;
 }
@@ -1336,7 +1336,7 @@ bool __stdcall firing_position_score_search_visibility(
 	bool local_0;
 	if (position)
 	{
-		if (!context->unknown11)
+		if (!context->is_following_leader)
 		{
 			long time = g_game_time_globals->game_time;
 			short x = 0;
@@ -1344,14 +1344,14 @@ bool __stdcall firing_position_score_search_visibility(
 			s_game_time_globals *globals = g_game_time_globals;
 			bool flag = true;
 
-			if (position->type == 0 && position->unknown18 < 6.f)
+			if (position->type == 0 && position->approach_length < 6.f)
 			{
 				start = time;
 				x = 7;
 				flag = false;
 			}
 
-			if (context->unknown10)
+			if (context->allows_visible_points)
 			{
 				if (flag)
 				{
@@ -1360,21 +1360,21 @@ bool __stdcall firing_position_score_search_visibility(
 			}
 			else if (!flag)
 			{
-				position->unknown4d = true;
-				if (!context->unknown14)
+				position->is_flagged = true;
+				if (!context->allows_flagged_positions)
 				{
-					position->unknown4c = false;
+					position->is_valid = false;
 				}
 			}
 
-			if (position->unknown4c)
+			if (position->is_valid)
 			{
 				real local_1 = 10.f;
 				real a = 0.f;
 
 				if (start != NONE)
 				{
-					long rounded = real_to_long(globals->field_2_3 * local_1);
+					long rounded = real_to_long(globals->ticks_per_second * local_1);
 
 					if (start + rounded < time)
 						goto use_full;
@@ -1397,7 +1397,7 @@ use_full:
 			}
 		}
 
-		local_0 = position->unknown4c;
+		local_0 = position->is_valid;
 	}
 	else
 	{
@@ -1414,17 +1414,17 @@ bool __stdcall firing_position_score_concealment(
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
-	if (context->unknown618)
+	if (context->has_point)
 	{
 		if (!position)
 		{
-			context->unknown680 += 15.f;
+			context->remaining_score_bonus += 15.f;
 		}
 		else
 		{
 			real value = 0.f;
 
-			if (position->unknown58)
+			if (position->is_perch)
 			{
 				switch (position->type)
 				{
@@ -1462,10 +1462,10 @@ bool __stdcall firing_position_score_concealment(
 						break;
 					}
 				case 0:
-					position->unknown4d = true;
-					if (!context->unknown14)
+					position->is_flagged = true;
+					if (!context->allows_flagged_positions)
 					{
-						position->unknown4c = false;
+						position->is_valid = false;
 					}
 					break;
 				}
@@ -1480,7 +1480,7 @@ bool __stdcall firing_position_score_concealment(
 		return true;
 	}
 
-	return position->unknown4c;
+	return position->is_valid;
 }
 
 // Adds ten points for a clear view and two for partial sight or full obstruction when repositioning.
@@ -1490,11 +1490,11 @@ bool __stdcall firing_position_score_reposition_visibility(
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
-	if (context->unknown618)
+	if (context->has_point)
 	{
 		if (!position)
 		{
-			context->unknown680 += 10.f;
+			context->remaining_score_bonus += 10.f;
 		}
 		else
 		{
@@ -1524,7 +1524,7 @@ bool __stdcall firing_position_score_reposition_visibility(
 		return true;
 	}
 
-	return position->unknown4c;
+	return position->is_valid;
 }
 
 // Favors clear views of the suspected location and flags blocked points unless they move the actor much closer.
@@ -1534,11 +1534,11 @@ bool __stdcall firing_position_score_inspection_visibility(
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
-	if (context->unknown618)
+	if (context->has_point)
 	{
 		if (!position)
 		{
-			context->unknown680 += 20.f;
+			context->remaining_score_bonus += 20.f;
 		}
 		else
 		{
@@ -1555,13 +1555,13 @@ bool __stdcall firing_position_score_inspection_visibility(
 				break;
 			default:
 				{
-					real d = context->unknown61c - 7.5f;
-					if (d < 0.f || position->unknown30 > d * d)
+					real d = context->target_distance - 7.5f;
+					if (d < 0.f || position->target_distance_squared > d * d)
 					{
-						position->unknown4d = true;
-						if (!context->unknown14)
+						position->is_flagged = true;
+						if (!context->allows_flagged_positions)
 						{
-							position->unknown4c = false;
+							position->is_valid = false;
 						}
 					}
 				}
@@ -1577,7 +1577,7 @@ bool __stdcall firing_position_score_inspection_visibility(
 		return true;
 	}
 
-	return position->unknown4c;
+	return position->is_valid;
 }
 
 // Rewards clear shots and can reject blocked views, relaxing the requirement when avoiding a threat.
@@ -1587,11 +1587,11 @@ bool __stdcall firing_position_score_combat_visibility(
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
-	if (context->unknown618)
+	if (context->has_point)
 	{
 		if (!position)
 		{
-			context->unknown680 += context->unknown644 ? 6.f : 15.f;
+			context->remaining_score_bonus += context->allows_blocked_views ? 6.f : 15.f;
 		}
 		else
 		{
@@ -1600,20 +1600,20 @@ bool __stdcall firing_position_score_combat_visibility(
 			switch (position->type)
 			{
 			default:
-				if (!context->unknown644)
+				if (!context->allows_blocked_views)
 				{
-					position->unknown4d = true;
-					if (!context->unknown14)
+					position->is_flagged = true;
+					if (!context->allows_flagged_positions)
 					{
-						position->unknown4c = false;
+						position->is_valid = false;
 					}
 				}
 				break;
 			case 1:
-				value = context->unknown644 ? 2.5f : 5.f;
+				value = context->allows_blocked_views ? 2.5f : 5.f;
 				break;
 			case 0:
-				value = context->unknown644 ? 6.f : 15.f;
+				value = context->allows_blocked_views ? 6.f : 15.f;
 				break;
 			}
 
@@ -1626,7 +1626,7 @@ bool __stdcall firing_position_score_combat_visibility(
 		return true;
 	}
 
-	return position->unknown4c;
+	return position->is_valid;
 }
 // Runs the scoring and filtering rules for the requested behavior across all candidates before sorting.
 // @retail 0x260060
@@ -1675,13 +1675,13 @@ bool __stdcall firing_position_is_ranked_lower(
 	s_firing_position_candidate *pa = &g_firing_position_candidate_table[a];
 	s_firing_position_candidate *pb = &g_firing_position_candidate_table[b];
 
-	if (pa->unknown4c != pb->unknown4c)
+	if (pa->is_valid != pb->is_valid)
 	{
-		return (pa->unknown4c ? -1 : 1) > 0;
+		return (pa->is_valid ? -1 : 1) > 0;
 	}
-	if (pa->unknown4d != pb->unknown4d)
+	if (pa->is_flagged != pb->is_flagged)
 	{
-		return (pa->unknown4d ? 1 : -1) > 0;
+		return (pa->is_flagged ? 1 : -1) > 0;
 	}
 	if (pa->score > pb->score)
 	{
@@ -1736,7 +1736,7 @@ struct s_firing_position_sight_hit
 	real t;
 	point3f point;
 	byte unknown14[0x24 - 0x14];
-	short unknown24;
+	short material_type;
 	byte unknown26[0x5c - 0x26];
 };
 
@@ -1746,10 +1746,10 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 	point3f const *target, bool parented)
 {
 	short type;
-	if (clusters_visible_11c010(origin_cluster, target_cluster))
+	if (structure_cluster_is_potentially_visible(origin_cluster, target_cluster))
 	{
 		s_firing_position_sight_hit collision;
-		collision.unknown24 = NONE;
+		collision.material_type = NONE;
 		long flags = 0x15808c2f;
 		if (parented)
 			flags = 0x15808c0f;
@@ -1786,19 +1786,19 @@ void __stdcall firing_position_classify_visibility(long arg_0, s_firing_position
 {
 	s_actor_view *local_0 = actor_get(arg_0);
 	short local_1 = *(short *)arg_1;
-	if (local_1 == 5 && !arg_1->unknown11)
+	if (local_1 == 5 && !arg_1->is_following_leader)
 	{
-		if (arg_2->unknown18 < 6.f)
+		if (arg_2->approach_length < 6.f)
 		{
 			point3f local_2;
-			actor_predict_aim_origin(local_0->unknown018, 1, &arg_2->position, NULL, NULL, &local_2);
+			actor_predict_aim_origin(local_0->unit_index, 1, &arg_2->position, NULL, NULL, &local_2);
 			long local_3;
 			if (arg_2->definition->flags & 8)
 				local_3 = structure_find_cluster_above_point(g_loaded_level_section, &arg_2->position);
 			else
-				local_3 = arg_2->definition->unknown12;
+				local_3 = arg_2->definition->cluster_index;
 			arg_2->type = target_sight_type((point3f *)((byte *)local_0 + 0x22c), *(short *)((byte *)local_0 + 0x254),
-				(short)local_3, &local_2, local_0->unknown26c != NONE);
+				(short)local_3, &local_2, local_0->vehicle_index != NONE);
 		}
 		else
 		{
@@ -1829,7 +1829,7 @@ void __stdcall firing_position_classify_visibility(long arg_0, s_firing_position
 				local_16 = &local_17;
 			}
 			else
-				local_16 = &local_0->unknown290;
+				local_16 = &local_0->forward;
 		}
 		else
 		{
@@ -1841,8 +1841,8 @@ void __stdcall firing_position_classify_visibility(long arg_0, s_firing_position
 		if (local_20 && (*local_20 & 2))
 			local_18 = 2;
 		point3f local_21;
-		actor_predict_aim_origin(local_0->unknown018, local_18, &arg_2->position, local_16, local_15, &local_21);
-		if ((short)local_18 == 2 && arg_2->unknown5c == 3)
+		actor_predict_aim_origin(local_0->unit_index, local_18, &arg_2->position, local_16, local_15, &local_21);
+		if ((short)local_18 == 2 && arg_2->cover_side == 3)
 			local_21.z -= 0.1f;
 		switch (*(short *)arg_1)
 		{
@@ -1861,9 +1861,9 @@ void __stdcall firing_position_classify_visibility(long arg_0, s_firing_position
 		if (arg_2->definition->flags & 8)
 			local_23 = structure_find_cluster_above_point(g_loaded_level_section, &local_21);
 		else
-			local_23 = arg_2->definition->unknown12;
+			local_23 = arg_2->definition->cluster_index;
 		arg_2->type = ai_rate_line_of_sight(local_23, &local_21, (point3f const *)((byte *)arg_1 + 0x638),
 			*(short *)((byte *)arg_1 + 0x660), *(long *)((byte *)arg_1 + 0x648),
-			local_14, true, local_0->unknown26c != NONE, local_22, NULL);
+			local_14, true, local_0->vehicle_index != NONE, local_22, NULL);
 	}
 }

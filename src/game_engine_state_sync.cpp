@@ -59,9 +59,9 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 		{
 			stream_write_checked(stream, update->team_mapping0, 8);
 			stream_write_checked(stream, update->team_mask, 9);
-			stream_write_checked(stream, update->team_mapping4, 8);
-			stream_write_checked(stream, update->team_mapping6, 8);
-			stream_write_checked(stream, update->team_mapping8, 8);
+			stream_write_checked(stream, update->selectable_teams, 8);
+			stream_write_checked(stream, update->playing_teams, 8);
+			stream_write_checked(stream, update->teams_ever_present, 8);
 			for (long i = 0; i < 9; i++)
 			{
 				if (update->team_mask & (1 << i))
@@ -70,7 +70,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 1, "current-state-exists"))
-			stream_write_checked(stream, update->field_c_4, 2);
+			stream_write_checked(stream, update->round_state, 2);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 2, "game-finished-exists"))
 			stream_write_bit(stream, update->game_finished);
@@ -97,12 +97,12 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	{
 		update->team_mapping0 = (word)bitstream_read_number(stream, 8);
 		update->team_mask = (word)bitstream_read_number(stream, 9);
-		update->team_mapping4 = (word)bitstream_read_number(stream, 8);
-		update->team_mapping6 = (word)bitstream_read_number(stream, 8);
-		update->team_mapping8 = (word)bitstream_read_number(stream, 8);
-		if (!(update->team_mapping4 & ~update->team_mapping0) &&
-			!(update->team_mapping8 & ~update->team_mapping4) &&
-			!(update->team_mapping6 & ~update->team_mapping8))
+		update->selectable_teams = (word)bitstream_read_number(stream, 8);
+		update->playing_teams = (word)bitstream_read_number(stream, 8);
+		update->teams_ever_present = (word)bitstream_read_number(stream, 8);
+		if (!(update->selectable_teams & ~update->team_mapping0) &&
+			!(update->teams_ever_present & ~update->selectable_teams) &&
+			!(update->playing_teams & ~update->teams_ever_present))
 		{
 			valid = true;
 		}
@@ -129,7 +129,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	}
 	if (stream_read_bit(stream))
 	{
-		update->field_c_4 = (byte)bitstream_read_number(stream, 2);
+		update->round_state = (byte)bitstream_read_number(stream, 2);
 		mask |= 2;
 	}
 	long end = stream->size_in_bytes << 3;

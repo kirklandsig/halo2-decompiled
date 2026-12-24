@@ -79,7 +79,7 @@ bool unit_animation_control_channel_playing(long unit_index)
 	bool result = false;
 
 	if (control->channels[2].graph_tag_index != NONE && control->channels[2].animation_id.index != NONE &&
-		(control->channels[2].flags & 1) && !(control->channels[2].unknown11 & 9) && TEST_FIELD_BIT(control->flag7))
+		(control->channels[2].flags & 1) && !(control->channels[2].status_flags & 9) && TEST_FIELD_BIT(control->is_playing_hit_reaction))
 		result = true;
 	return result;
 }
@@ -95,7 +95,7 @@ long unit_animation_get_overlay_name(long unit_index)
 	long name = NONE;
 
 	if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
-		name = channel->unknown08;
+		name = channel->set_id;
 	return name;
 }
 
@@ -271,7 +271,7 @@ byte unit_animation_has_overlay(long unit_index, long mode, long set)
 
 	if (mode == 0x7000101)
 	{
-		mode = state->unknown70;
+		mode = state->active_stance;
 		if (mode == NONE)
 			mode = 0x6000086;
 	}
@@ -279,7 +279,7 @@ byte unit_animation_has_overlay(long unit_index, long mode, long set)
 	{
 		mode = 0x6000086;
 	}
-	c_animation_in_graph animation_id = ANIMATION_GRAPH_OF(state->graph_tag_index)->overlay_get(mode, state->unknown74, state->unknown78,
+	c_animation_in_graph animation_id = ANIMATION_GRAPH_OF(state->graph_tag_index)->overlay_get(mode, state->current_weapon_class, state->current_weapon_type,
 		set, NULL, NULL, NULL);
 	return animation_id.index != NONE;
 }
@@ -343,7 +343,7 @@ bool animation_channel_is_stopped(c_animation_channel const *channel);
 /* whether a channel has stopped playing (0xe6800, inlined) */
 PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 {
-	long playing = (channel->flags & 1) && !(channel->unknown11 & 9);
+	long playing = (channel->flags & 1) && !(channel->status_flags & 9);
 
 	return !(byte)playing;
 }
@@ -375,7 +375,7 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance)
 {
 	bool result = false;
-	if (unit_index == NONE || ANIMATED_UNIT_GET(unit_index)->value_b3 <= 0)
+	if (unit_index == NONE || ANIMATED_UNIT_GET(unit_index)->awake_countdown <= 0)
 	{
 		s_animated_unit *unit = ANIMATED_UNIT_GET(unit_index);
 		s_animation_state *state = UNIT_ANIMATION_STATE(unit);
@@ -406,11 +406,11 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 			animation_measure_travel_distances(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id, distance, event_distance);
 			if (event_frame != NONE)
 			{
-				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / 30.0f)) * g_game_time_globals->field_2_3);
+				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / 30.0f)) * g_game_time_globals->ticks_per_second);
 			}
 			else
 				*event_ticks = NONE;
-			*duration_ticks = (short)real_to_long((real)(frames * (1.0f / 30.0f)) * g_game_time_globals->field_2_3);
+			*duration_ticks = (short)real_to_long((real)(frames * (1.0f / 30.0f)) * g_game_time_globals->ticks_per_second);
 			result = true;
 		}
 	}

@@ -7,7 +7,7 @@
 struct s_cache_file
 {
 	void *handle;
-	byte unknown04[0x800];
+	byte header[0x800];
 };
 
 #include <stddef.h>
@@ -133,7 +133,7 @@ bool cache_header_verify(s_cache_header const *header);
 
 __forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 {
-	return (s_cache_header *)file->unknown04;
+	return (s_cache_header *)file->header;
 }
 
 // @retail 0x2149c0

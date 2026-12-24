@@ -67,10 +67,10 @@ struct s_object_replicated_fields_view
 	short selector_b;
 	short selector_a;
 	byte unknown108[2];
-	byte flags10a;
+	byte vitality_status;
 	byte unknown10b[0xd];
-	short count118;
-	short offset11a;
+	short regions_size;
+	short regions_offset;
 };
 
 struct s_object_state_definition_view
@@ -117,7 +117,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 
 	if (flags & 0x1)
 	{
-		bool value = (object->flags10a >> 2) & 1;
+		bool value = (object->vitality_status >> 2) & 1;
 		if (state->flag != value)
 		{
 			state->flag = value;
@@ -212,8 +212,8 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	if (flags & 0x100)
 	{
 		s_object_replicated_fields_view *current = OBJECT(object_index);
-		signed char *entry = (signed char *)current + *(short volatile *)&current->offset11a;
-		long count = current->count118 / 10;
+		signed char *entry = (signed char *)current + *(short volatile *)&current->regions_offset;
+		long count = current->regions_size / 10;
 		if (state->count == count && count > 0)
 		{
 			byte *bytes = state->bytes;

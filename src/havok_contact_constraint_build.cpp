@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /GL-
 #include "havok_constraint_dependencies.h"
-#include "contact_constraint_315510.h"
-#include "contact_modifiers_315340.h"
+#include "havok_contact_constraints.h"
+#include "havok_contact_modifiers.h"
 #include <string.h>
 
 // @retail 0x31bdf0

@@ -111,12 +111,12 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 						switch (observer->type)
 						{
 						case 0:
-							threshold = g_network_configuration.realca8;
-							facing_relevance = g_network_configuration.realcb0;
+							threshold = g_network_configuration.first_zoom_facing_cosine;
+							facing_relevance = g_network_configuration.first_zoom_relevance;
 							break;
 						case 1:
 							threshold = g_network_configuration.realcac;
-							facing_relevance = g_network_configuration.realcb4;
+							facing_relevance = g_network_configuration.second_zoom_relevance;
 							break;
 						}
 						if (dot3f(&observer->forward, &direction) >= threshold)
@@ -266,9 +266,9 @@ real simulation_position_get_relevance(s_relevance_observers const *observers, p
   if (distance < g_network_configuration.realccc)
    return 1.0f;
   real facing = dot3f(&observer->forward, &direction);
-  if (facing > g_network_configuration.realcd0)
+  if (facing > g_network_configuration.full_relevance_cosine)
    return 1.0f;
-  if ((facing >= g_network_configuration.realcd4 && distance < maximum_distance) || distance < g_network_configuration.realcd8)
+  if ((facing >= g_network_configuration.minimum_facing_cosine && distance < maximum_distance) || distance < g_network_configuration.nearby_relevance_radius)
   {
    real candidate = (maximum_distance - distance) / maximum_distance;
    result = result > candidate ? result : candidate;

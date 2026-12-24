@@ -16,7 +16,7 @@ void object_set_region_states(long index, byte const *states);
 void __stdcall damage_apply_constraint_changes(long index, short first, short second);
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
-PRIVATE byte *update_object_0a6430(long index)
+PRIVATE byte *simulation_object_get_update_target(long index)
 {
 	return *(byte **)(g_object_headers->data + (index & 0xffff) * 12 + 8);
 }
@@ -66,7 +66,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	if (mask & 0x40)
 	{
 		short value = state[0x44] == 0;
-		byte *object = update_object_0a6430(object_index);
+		byte *object = simulation_object_get_update_target(object_index);
 		*(long *)(object + 0xec) = *(long *)(state + 0x40);
 		*(short *)(object + 0x106) = value;
 	}
@@ -82,14 +82,14 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	}
 	if (mask & 0x200)
 	{
-		byte *object = update_object_0a6430(object_index);
+		byte *object = simulation_object_get_update_target(object_index);
 		s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
 		long count = 0;
 		if (definition->model_tag_index != NONE)
 		{
-			byte *local_0f244f = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-			if (*(long *)(local_0f244f + 0x60) > 0)
-				count = *(long *)(*(byte **)(local_0f244f + 0x64) + 0xe0);
+			byte *model_tag_bytes = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+			if (*(long *)(model_tag_bytes + 0x60) > 0)
+				count = *(long *)(*(byte **)(model_tag_bytes + 0x64) + 0xe0);
 		}
 		if (state[0x61] == count)
 		{

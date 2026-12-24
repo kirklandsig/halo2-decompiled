@@ -11,7 +11,7 @@
 struct s_player_request_state
 {
 	byte unknown000[0x80];
-	long unknown080;
+	long current_hint_index;
 	byte unknown084[0x190 - 0x84];
 	long profile_index;              /* the profile its request flags are saved to */
 	byte unknown194[0x1b0 - 0x194];
@@ -22,9 +22,9 @@ typedef char assert_player_request_state_size[(sizeof(s_player_request_state) ==
 struct s_player_request_globals
 {
 	s_player_request_state signed_in_players[4];
-	long unknown6c0;
-	byte unknown6c4;
-	byte unknown6c5;
+	long scripted_hint_string_id;
+	byte is_hint_overridden;
+	byte hints_enabled;
 	byte unknown6c6[2];
 };
 typedef char assert_unknown_1e6a40_size[(sizeof(s_player_request_globals) == 0x6c8) ? 1 : -1];
@@ -45,14 +45,14 @@ void player_request_state_initialize_for_new_map(void)
 	s_player_request_globals *state = g_player_request_globals;
 
 	memset(state, 0, sizeof(*state));
-	state->unknown6c5 = 1;
+	state->hints_enabled = 1;
 	for (long i = 0; i < 4; i++)
 	{
-		state->signed_in_players[i].unknown080 = NONE;
+		state->signed_in_players[i].current_hint_index = NONE;
 		state->signed_in_players[i].profile_index = NONE;
 	}
-	state->unknown6c0 = 0;
-	state->unknown6c4 = 0;
+	state->scripted_hint_string_id = 0;
+	state->is_hint_overridden = 0;
 }
 
 void __stdcall player_request_state_save_profiles(dword flush);

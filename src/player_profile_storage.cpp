@@ -85,10 +85,10 @@ void player_profile_clear_to_defaults(s_player_profile *profile)
 	profile->appearance.emblem_foreground = 0;
 	profile->appearance.emblem_background = 0;
 	bit_vector_set(&profile->flags, 0, true);
-	profile->value102 = 3;
+	profile->look_sensitivity = 3;
 	profile->type_flags = 0;
-	profile->value100 = 0;
-	profile->value101 = 0;
+	profile->button_layout = 0;
+	profile->thumbstick_layout = 0;
 }
 
 /* clears a profile to the defaults of a type (0 or 1) and names it "Guest" */
@@ -106,17 +106,17 @@ void player_profile_initialize(s_player_profile *profile, long type)
 	profile->appearance.emblem_background = 0;
 	dword *flags = &profile->flags;
 	*flags |= 1;
-	profile->value102 = 3;
+	profile->look_sensitivity = 3;
 	profile->type_flags = 0;
 	switch (type)
 	{
 	case 0:
-		profile->value100 = 0;
-		profile->value101 = 0;
+		profile->button_layout = 0;
+		profile->thumbstick_layout = 0;
 		break;
 	case 1:
-		profile->value100 = 0;
-		profile->value101 = 0;
+		profile->button_layout = 0;
+		profile->thumbstick_layout = 0;
 		{
 			dword *type_flags = &profile->type_flags;
 			*type_flags |= 1;
@@ -146,8 +146,8 @@ bool player_profile_fetch(long file_index, s_player_profile *profile)
 		*profile = file_profile;
 	wchar_t *name = profile->name;
 	name[31] = 0;
-	if (profile->value151 >= 3)
-		profile->value151 = 0;
+	if (profile->subtitles >= 3)
+		profile->subtitles = 0;
 	if (!player_appearance_is_valid((s_player_appearance *)&profile->appearance))
 		memset(&profile->appearance, 0, sizeof(profile->appearance));
 	return result;

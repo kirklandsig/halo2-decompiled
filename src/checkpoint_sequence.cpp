@@ -24,7 +24,7 @@ struct s_checkpoint_cutscene_view
 struct s_checkpoint_players_globals_view
 {
 	byte unknown00[5];
-	bool flag5;
+	bool any_player_dead;
 };
 
 /* the players (g_player_records) as seen here: the unit */
@@ -39,14 +39,14 @@ struct s_checkpoint_unit_view
 	byte unknown000[0xec];
 	real vitality;
 	byte unknown0f0[0x106 - 0xf0];
-	short unknown106;
+	short body_stun_ticks;
 };
 
 /* the actors (g_actors) as seen here */
 struct s_checkpoint_actor_view
 {
 	byte unknown000[0x18];
-	long unknown18;
+	long unit_index;
 	byte unknown01c[0x888 - 0x1c];
 };
 
@@ -66,7 +66,7 @@ void main_request_checkpoint_save(void);
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks = g_game_time_globals->field_2_3 * seconds;
+	real ticks = g_game_time_globals->ticks_per_second * seconds;
 	long result;
 
 	__asm
@@ -140,7 +140,7 @@ void checkpoint_restore_player_vitality(void)
 			if (unit && 1.0f > unit->vitality)
 			{
 				unit->vitality = 1.0f;
-				unit->unknown106 = 0;
+				unit->body_stun_ticks = 0;
 			}
 		}
 	}
@@ -152,7 +152,7 @@ bool checkpoint_can_save(void)
 {
 	bool result = true;
 
-	g_checkpoint_sequence_globals.unknown10 = NONE;
+	g_checkpoint_sequence_globals.blocking_object_index = NONE;
 	if (checkpoint_cooldown_is_active())
 	{
 		result = false;
@@ -163,28 +163,28 @@ bool checkpoint_can_save(void)
 
 		if (actor_index != NONE)
 		{
-			g_checkpoint_sequence_globals.unknown10 = ((s_checkpoint_actor_view *)g_actors->data)[actor_index & 0xffff].unknown18;
+			g_checkpoint_sequence_globals.blocking_object_index = ((s_checkpoint_actor_view *)g_actors->data)[actor_index & 0xffff].unit_index;
 			result = false;
 		}
-		else if (projectile_find_first(&g_checkpoint_sequence_globals.unknown10))
+		else if (projectile_find_first(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
-		else if (items_find_detonating(&g_checkpoint_sequence_globals.unknown10))
+		else if (items_find_detonating(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
 		else if (effects_any_near_player())
 			result = false;
-		else if (units_find_attacking_or_dying(&g_checkpoint_sequence_globals.unknown10))
+		else if (units_find_attacking_or_dying(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
-		else if (players_find_ungrounded_unit(&g_checkpoint_sequence_globals.unknown10))
+		else if (players_find_ungrounded_unit(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
-		else if (players_find_shield_depleted_unit(&g_checkpoint_sequence_globals.unknown10))
+		else if (players_find_shield_depleted_unit(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
-		else if (((s_checkpoint_players_globals_view *)g_local_player_assignments)->flag5)
+		else if (((s_checkpoint_players_globals_view *)g_local_player_assignments)->any_player_dead)
 			result = false;
-		else if (g_current_game_options->flag1121)
+		else if (g_current_game_options->is_reverting)
 			result = false;
-		else if (vehicle_find_moving_near_player(&g_checkpoint_sequence_globals.unknown10))
+		else if (vehicle_find_moving_near_player(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
-		else if (vehicle_find_wreck_pending_damage(&g_checkpoint_sequence_globals.unknown10))
+		else if (vehicle_find_wreck_pending_damage(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
 	}
 	return result;
@@ -200,7 +200,7 @@ void checkpoint_sequence_update(void)
 	{
 		if (g_checkpoint_sequence_globals.stage == 4)
 		{
-			if (g_current_game_options->flag1121)
+			if (g_current_game_options->is_reverting)
 			{
 				g_checkpoint_sequence_globals.stage = 0;
 			}
@@ -218,7 +218,7 @@ void checkpoint_sequence_update(void)
 
 		if (g_checkpoint_sequence_globals.stage >= 3)
 		{
-			if (g_current_game_options->flag1121)
+			if (g_current_game_options->is_reverting)
 			{
 				g_checkpoint_sequence_globals.stage = 0;
 			}
@@ -229,22 +229,22 @@ void checkpoint_sequence_update(void)
 		}
 		else
 		{
-			if (g_checkpoint_sequence_globals.unknown4 > 0)
+			if (g_checkpoint_sequence_globals.retry_delay_ticks > 0)
 			{
-				g_checkpoint_sequence_globals.unknown4--;
+				g_checkpoint_sequence_globals.retry_delay_ticks--;
 			}
 			else
 			{
 				if (checkpoint_can_save())
 				{
-					if (++g_checkpoint_sequence_globals.unknownc >= 3)
+					if (++g_checkpoint_sequence_globals.safe_check_count >= 3)
 						save = true;
 				}
 				else
 				{
-					g_checkpoint_sequence_globals.unknownc = 0;
+					g_checkpoint_sequence_globals.safe_check_count = 0;
 				}
-				g_checkpoint_sequence_globals.unknown4 = real_to_long(game_time->field_2_3 * 0.33f);
+				g_checkpoint_sequence_globals.retry_delay_ticks = real_to_long(game_time->ticks_per_second * 0.33f);
 			}
 		}
 

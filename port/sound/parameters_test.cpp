@@ -45,9 +45,9 @@ void program_voice_room(LPDIRECTSOUNDBUFFER buffer)
     driver.volume_a = .5f;
     driver.volume_b = .75f;
     driver.volume_c = .25f;
-    driver.voices[0].unknown2c = .5f;
-    driver.voices[0].unknown30 = .75f;
-    g_sound_driver_effect_parameters.unknown84 = 2400;
-    g_sound_driver_effect_parameters.unknown88 = 6;
+    driver.voices[0].occlusion = .5f;
+    driver.voices[0].obstruction = .75f;
+    g_sound_driver_effect_parameters.filter_cutoff = 2400;
+    g_sound_driver_effect_parameters.filter_gain = 6;
     sound_driver_voice_environment_set(0, s_decibels(-6.f));
 }

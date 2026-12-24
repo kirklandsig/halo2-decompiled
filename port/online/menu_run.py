@@ -488,7 +488,7 @@ PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_profile_mode_
 WIDGET_PARENT = 0x10              # c_ui_widget::parent
 WIDGET_CHILD = 0x14               # c_ui_widget::child: the list's first item widget
 WIDGET_NEXT = 0x18                # c_ui_widget::next
-ITEM_DATUM = 0x70                 # c_ui_list_entry::value70: the item's datum in the list's pool, or NONE
+ITEM_DATUM = 0x70                 # c_ui_list_entry::datum_index: the item's datum in the list's pool, or NONE
 LIST_POOL = 0x70                  # c_ui_item_list::data: the list's record pool (profile_list_rebuild fills it)
 POOL_SIZE = 0x24                  # s_record_pool::size: one datum's bytes
 POOL_COUNT = 0x3c                 # s_record_pool::actual_count: the data in use
@@ -725,7 +725,7 @@ DIALOG_QUIT = (0x07, 0x37, 0xa1, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xba, 0xbb,
 DIALOG_LEAVE = 0x98               # c_postgame_statistics_screen::handle_back's, for a machine that does not lead:
                                   # its first choice leaves the game (postgame_on_leave_confirmed: session_lobby_leave_both)
 RESULTS_SCREEN = "c_postgame_statistics_screen"   # the post-game statistics; B there takes the leader's session back to the lobby
-RESULTS_REVIEW = 0x5ef0           # c_postgame_statistics_screen::value5ef0: the screen is the lobby's review of the last
+RESULTS_REVIEW = 0x5ef0           # c_postgame_statistics_screen::is_saved_film: the screen is the lobby's review of the last
                                   # game (screen 0xb9, postgame_lobby_show_last_game_results), where B only closes it
 LOBBY_SCREEN = "c_session_lobby_screen"
 
@@ -881,7 +881,7 @@ SESSION_STATE = 4                 # s_session_states::state
 SESSION_OBJECT = 0x34             # s_session_states::session_a
 SESSION_LIVE = 0x741c             # c_network_game_session::state
 SESSION_MEMBER = 0x72d8           # c_network_game_session::current_member
-SESSION_LEADER = 0x50             # c_network_game_session::value50
+SESSION_LEADER = 0x50             # c_network_game_session::leader_index
 SESSION_LEADS = "=leads"
 # the session's machines, players and game variant (c_network_game_session's
 # member_count, player_count and data4db0, the variant's type at +0x44 and its

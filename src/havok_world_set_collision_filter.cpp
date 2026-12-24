@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): replacing the world's listener object
 // (a new default one when none is given), and refreshing what points at it.
-#include "query_filter_30d1b0.h"
+#include "havok_default_filter.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
@@ -9,7 +9,7 @@ class c_havok_collision_group_filter;
 
 struct s_havok_world_option
 {
-	byte field_0;
+	byte is_enabled;
 };
 
 class c_havok_filter_disposer
@@ -73,7 +73,7 @@ void c_havok_world::havok_world_set_collision_filter(c_havok_collision_group_fil
 	listeners = replacement;
 	holder->listener = replacement;
 	listener = listeners;
-	if (arg_1.field_0)
+	if (arg_1.is_enabled)
 	{
 		((c_havok_world_pair_refresher *)this)->havok_world_refresh_collision_pairs();
 	}

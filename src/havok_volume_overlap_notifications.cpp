@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): telling every listener, from the
 // last, about an event.
-#include "description_312430.h"
+#include "havok_world_object_descriptions.h"
 #include <xmmintrin.h>
 
 class c_havok_volume_overlap_list;
@@ -67,16 +67,16 @@ void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long value, s
 struct s_havok_bounds_volume_description : s_havok_world_object_description
 {
 	char unknown18[0x20 - 0x18];
-	__m128 field_20;
-	__m128 field_30;
+	__m128 minimum;
+	__m128 maximum;
 };
 
 class c_havok_bounds_volume_snapshot : public c_havok_object_property_view
 {
 public:
 	char unknown3c[0x60 - 0x3c];
-	__m128 field_60;
-	__m128 field_70;
+	__m128 minimum;
+	__m128 maximum;
 
 	void havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const;
 };
@@ -86,6 +86,6 @@ public:
 void c_havok_bounds_volume_snapshot::havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const
 {
 	havok_world_object_get_description(description);
-	description->field_20 = field_60;
-	description->field_30 = field_70;
+	description->minimum = minimum;
+	description->maximum = maximum;
 }

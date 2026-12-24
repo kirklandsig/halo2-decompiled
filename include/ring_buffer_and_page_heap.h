@@ -27,7 +27,7 @@ public:
 	__forceinline c_page_heap(long size, long *counter)
 	{
 		base = (byte *)this + 0x1000;
-		unknown08 = (long)((byte *)this + size);
+		end = (long)((byte *)this + size);
 		used_pages = counter;
 		memset(bits, 0, sizeof(bits));
 		page_count = size / 0x1000 - 1;
@@ -36,7 +36,7 @@ public:
 
 private:
 	byte *base;
-	long unknown08;
+	long end;
 	long page_count;
 	dword bits[1019];
 	long *used_pages;

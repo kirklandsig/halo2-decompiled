@@ -30,7 +30,7 @@ void c_shape_first_vector::get_first_vertex(__m128 *out) const
 // @retail 0x2fe420
 void c_box_shape::get_bounds(void const *query, float tolerance, s_havok_convex_shape_bounds *out) const
 {
-	havok_box_compute_transformed_bounds(query, &half_extents, tolerance + *(const float *)&field_c, out);
+	havok_box_compute_transformed_bounds(query, &half_extents, tolerance + *(const float *)&collision_radius, out);
 }
 
 // @retail 0x2fe450
@@ -59,7 +59,7 @@ void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) con
 __m128 *c_box_shape::get_vertices(__m128 *out) const
 {
 	__m128 extents = half_extents;
-	extents.m128_f32[3] = *(const float *)&field_c;
+	extents.m128_f32[3] = *(const float *)&collision_radius;
 	__m128 *odd = out + 1;
 	int i = 0;
 	for (int count = 4; count != 0; count--)

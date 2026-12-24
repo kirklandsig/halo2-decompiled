@@ -17,7 +17,7 @@ struct hkRotation
 
 struct s_havok_rotation_matrix
 {
-	hkRotation field_0;
+	hkRotation columns;
 	void havok_rotation_multiply(hkRotation const *arg_0, hkRotation const *arg_1);
 	void havok_rotation_multiply_by_transpose(hkRotation const *arg_0, hkRotation const *arg_1);
 	void havok_tensor_turn_by_rotation(hkRotation const *arg_0);
@@ -28,6 +28,6 @@ struct s_havok_rotation_matrix
 void s_havok_rotation_matrix::havok_tensor_turn_by_rotation(hkRotation const *arg_0)
 {
 	s_havok_rotation_matrix temporary;
-	temporary.havok_rotation_multiply_by_transpose(&field_0, arg_0);
-	havok_rotation_multiply(arg_0, &temporary.field_0);
+	temporary.havok_rotation_multiply_by_transpose(&columns, arg_0);
+	havok_rotation_multiply(arg_0, &temporary.columns);
 }

@@ -31,33 +31,33 @@ struct s_session_player_id
 struct s_session_player
 {
 	byte active;
-	byte flag1;
+	byte has_left_game;
 	short index;
 	long controller;
 	s_session_machine machine;
 	s_session_player_id id;
 	byte unknown1a[2];
 	wchar_t name[32];
-	byte unknown5c[16];
+	byte appearance[16];
 	byte unknown6c[0x98 - 0x6c];
-	byte flag98;
+	byte team_index;
 	byte unknown99[0xe4 - 0x99];
 };
 
 struct s_session_options
 {
 	long type;
-	char unknown4;
-	byte unknown5;
-	short unknown6;
+	char simulation_mode;
+	byte network_type;
+	short updates_per_second;
 	byte unknown8[0x1c - 0x8];
 	char name[0x104];
-	short unknown120;
+	short starting_bsp_index;
 	byte unknown122[0x12a - 0x122];
-	short unknown12a;
-	byte unknown12c;
-	byte unknown12d[0x134 - 0x12d];
-	byte unknown134[0x130];
+	short selected_difficulty;
+	byte is_cooperative;
+	byte is_solo_start[0x134 - 0x12d];
+	byte multiplayer_rules[0x130];
 	byte unknown264[4];
 	long machine_mask;
 	s_session_machine machines[MAXIMUM_PLAYERS_PER_SESSION];
@@ -78,14 +78,14 @@ struct s_session_parameters
 {
 	wchar_t name[16];
 	wchar_t description[32];
-	long unknown60;
-	long unknown64;
-	long unknown68;
-	long unknown6c;
-	long unknown70;
-	byte unknown74[16];
-	long unknown84[16];
-	long unknownc4;
+	long map_load_status;
+	long map_load_percent;
+	long downstream_bandwidth;
+	long estimated_bandwidth;
+	long address_translation_mode;
+	byte member_latency[16];
+	long hopper_map_status[16];
+	long online_round_status;
 };
 
 /* the update that carries the session parameters that changed */
@@ -97,20 +97,20 @@ struct s_session_parameters_update
 	wchar_t description[32];
 	bool unknown60_changed;
 	byte unknown63;
-	long unknown60;
-	long unknown64;
+	long map_load_status;
+	long map_load_percent;
 	bool unknown68_changed;
 	byte unknown6d[3];
-	long unknown68;
-	long unknown6c;
-	long unknown70;
-	byte unknown74[16];
+	long downstream_bandwidth;
+	long estimated_bandwidth;
+	long address_translation_mode;
+	byte member_latency[16];
 	bool unknown84_changed;
 	byte unknown8d[3];
-	byte unknown84[0x40];
+	byte hopper_map_status[0x40];
 	bool unknownc4_changed;
 	byte unknownd1[3];
-	long unknownc4;
+	long online_round_status;
 };
 
 /* one of the session's 0x10c-byte member records */
@@ -122,10 +122,10 @@ struct s_session_member
 		struct
 		{
 			byte unknown24[0x88 - 0x24];
-			long unknown88;
+			long map_status;
 			long unknown8c;
 			long unknown90;
-			long unknown94;
+			long bandwidth_estimate;
 			byte unknown98[0xf0 - 0x98];
 		};
 		struct
@@ -160,20 +160,20 @@ struct s_unknown_3648
 struct s_player_properties
 {
 	wchar_t name[32];
-	long unknown40[4];
-	byte unknown50[32];
-	long unknown70[3];
+	long appearance[4];
+	byte group_title[32];
+	long clan_id[3];
 	char team;
-	byte unknown7d;
-	byte unknown7e;
-	byte unknown7f;
-	byte unknown80;
-	byte unknown81;
+	byte handicap;
+	byte displayed_level;
+	byte highest_level;
+	byte has_reached_betrayal_limit;
+	byte access_level;
 	byte unknown82[2];
-	long unknown84;
-	short unknown88;
-	short unknown8a;
-	long unknown8c;
+	long matchmaking_list_index;
+	short adjusted_level;
+	short hopper_level;
+	long hopper_rating;
 };
 
 #pragma pack(push, 1)
@@ -184,23 +184,23 @@ struct s_network_session_player
 	dword user_flags;
 	long member_index;
 	long slot;
-	long unknown14;
-	byte properties18[0x90];
-	byte propertiesa8[0x90];
-	long unknown138;
+	long controller_index;
+	byte requested_properties[0x90];
+	byte assigned_properties[0x90];
+	long voice_flags;
 };
 
 /* the per-member state at +0x72dc (0x14 bytes) */
 struct s_network_session_member_state
 {
-	byte unknown00;
-	bool flag1;
-	bool flag2;
-	bool flag3;
-	long unknown04;
-	long unknown08;
-	long unknown0c;
-	long unknown10;
+	byte is_initialized;
+	bool has_channel;
+	bool owes_mode_ack;
+	bool needs_reestablishment;
+	long channel_index;
+	long last_membership_version;
+	long last_parameters_version;
+	long join_time;
 };
 
 /* a reserved place in the session (0x24 bytes; network_session_reservation_find.cpp) */
@@ -225,69 +225,69 @@ public:
 	void channel_connection_changed(long channel_index, long remote_index, bool connected);
 	long find_member_by_channel(long channel_index);
 
-	void *unknown04;
+	void *out_of_band_sender;
 	struct s_network_observer *observer;
-	byte unknown0c[4];
-	long value10;
-	long value14;
-	long value18;
-	long unknown1c;
-	long unknown20;
-	byte flag24;
-	byte data25[16];
+	byte session_list[4];
+	long owner_index;
+	long session_kind;
+	long network_type;
+	long session_id_low;
+	long session_id_high;
+	byte has_session_key;
+	byte session_key[16];
 	byte unknown35[3];
-	long value38;
-	long value3c;
+	long key_index;
+	long uses_local_addresses;
 	long member_index;
-	long value44;
-	bool flag48;
+	long pending_host_index;
+	bool has_membership_error;
 	byte unknown49[3];
-	long value4c;
-	long value50;
+	long membership_version;
+	long leader_index;
 	long member_count;
 	s_session_member members[16];
 	long player_count;
 	dword player_mask;
 	s_network_session_player players[16];
-	long value24e0;
+	long baseline_membership_version;
 	byte data24e4[0x4974 - 0x24e4];
 	byte unknown4974[4];
 	long update_count;
-	long value497c;
+	long mode_change_count;
 	long type;
-	long time4984;
-	long value4988;
-	long value498c;
-	long value4990;
-	long value4994;
-	byte flag4998;
-	s_long_pair data4999;
-	byte data49a1[3];
-	long value49a4;
-	bool flag49a8;
+	long mode_start_time;
+	long language;
+	long privacy;
+	long max_member_count;
+	long max_player_count;
+	byte has_listing_id;
+	s_long_pair listing_id;
+	byte leader_is_editing[3];
+	long lobby_mode;
+	bool is_countdown_active;
 	byte unknown49a9[3];
-	long value49ac;
-	long value49b0;
-	long value49b4;
-	byte data49b8[12];
-	byte value49c4;
+	long countdown_time;
+	long countdown_mode;
+	long delay_start_time;
+	byte delaying_player_id[12];
+	byte is_end_requested;
 	byte unknown49c5[3];
-	long value49c8;
-	dword data49cc[7];
-	bool flag49e8;
+	long matchmaking_list_index;
+	dword matchmaking_progress[7];
+	bool has_round_id;
 	byte unknown49e9[7];
-	long value49f0;
-	long value49f4;
-	long value49f8;
-	bool flag49fc;
-	byte flag49fd;
+	long round_id_low;
+	long round_id_high;
+	long lobby_status_code;
+	bool is_matchmaking_stop_requested;
+	byte has_roster_summary;
 	byte unknown49fe[2];
-	byte data4a00[0x308];
-	long value4d08;
-	long value4d0c;
+	byte roster_summary[0x308];
+	long campaign_id;
+	long map_id;
 	union
 	{
-		byte flag4d10;
+		byte scenario_path_start;
 		char string4d10[0x80];
 	};
 	byte unknown4d90[0x4da0 - 0x4d90];
@@ -296,57 +296,57 @@ public:
 		__int64 value4da0_pair;
 		struct
 		{
-			long value4da0;
-			long value4da4;
+			long game_id_low;
+			long game_id_high;
 		};
 	};
-	long value4da8;
-	long value4dac;
-	byte data4db0[0x130];
-	wchar_t name4ee0[32];
-	byte flag4f20;
+	long initial_random_state;
+	long simulation_kind;
+	byte multiplayer_rules[0x130];
+	wchar_t replicated_name[32];
+	byte has_game_roster;
 	byte unknown4f21[3];
-	s_unknown_108 data4f24;
-	s_unknown_3648 data4f90;
-	short value5dd0;
+	s_unknown_108 game_machines;
+	s_unknown_3648 game_players;
+	short selected_difficulty;
 	byte unknown5dd2[6];
-	bool flag5dd8;
+	bool has_join_destination;
 	byte unknown5dd9[3];
-	dword data5ddc[0x11];
-	long value5e20;
+	dword join_destination[0x11];
+	long voice_relay_index;
 	byte unknown5e24[4];
-	long value5e28;
+	long baseline_parameters_version;
 	byte data5e2c[0x72d8 - 0x5e2c];
 	long current_member;
 	s_network_session_member_state member_states[16];
 	long state;
 	union
 	{
-		bool flag7420;
-		long value7420;
+		bool is_leaving_after_handoff;
+		long state_payload;
 	};
-	dword mask7424;
-	long time7428;
-	long index742c;
-	bool flag7430;
+	dword host_candidate_mask;
+	long host_search_time;
+	long selected_host_index;
+	bool is_handoff_proposed;
 	byte unknown7431[0x743c - 0x7431];
-	bool flag743c;
+	bool is_handoff_committed;
 	byte unknown743d[0x7618 - 0x743d];
-	long update7618;
-	byte data761c[0x34];
-	long update7650;
-	long value7654;
-	long value7658;
-	bool flag765c;
+	long membership_change_count;
+	byte refused_players[0x34];
+	long user_reset_count;
+	long last_sync_reply_time;
+	long last_sync_request_time;
+	bool is_awaiting_mode_acks;
 	byte unknown765d[3];
 	long value7660;
-	long time7664;
+	long mode_ack_start_time;
 	s_network_session_reservation reservations[16];
 	class c_network_session_listener *listener;
-	bool flag78ac;
+	bool has_clock_offset;
 	byte unknown78ad[3];
-	long time78b0;
-	long time78b4;
+	long clock_offset_ticks;
+	long creation_time;
 
 	/* getters (network_session_parameters_get.cpp) */
 	byte get_value_49c4();
@@ -385,8 +385,8 @@ struct s_session_member_identity
 /* enters a session state: clears the state block and copies in the new state's data */
 static inline void network_session_enter_state_with_data(c_network_game_session *session, long state, void const *data, long size)
 {
-	memset(&session->value7420, 0, SESSION_STATE_DATA_SIZE);
-	memcpy(&session->value7420, data, size);
+	memset(&session->state_payload, 0, SESSION_STATE_DATA_SIZE);
+	memcpy(&session->state_payload, data, size);
 	session->state = state;
 }
 

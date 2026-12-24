@@ -4,7 +4,7 @@
 // it, the four points as its first vertices, and the starting tetrahedron's
 // faces built over them.
 #include <xmmintrin.h>
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 struct s_havok_penetration_hull_face;
 

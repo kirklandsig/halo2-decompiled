@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): the name of a file without the
 // folders in its path, whichever separator they use.
-#include "string_helpers_2d8c90.h"
-#include "stream_holder_2d8e70.h"
-#include "error_handler_2d8030.h"
+#include "havok_string_operations.h"
+#include "havok_text_stream.h"
+#include "havok_default_error_handler.h"
 
 struct c_havok_flushed_text_stream;
 c_havok_flushed_text_stream *__cdecl havok_text_stream_flush_and_return(c_havok_flushed_text_stream *writer);
@@ -19,7 +19,7 @@ public:
 	virtual c_havok_text_stream *slot_2() = 0;
 };
 
-#include "service_streams_2d8780.h"
+#include "havok_stream_services.h"
 
 // @retail 0x2d7f70
 char const *c_havok_default_error_handler::file_name(char const *path) const

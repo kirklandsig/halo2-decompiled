@@ -2,7 +2,7 @@
 // Havok (third-party physics library): tells each side of a new or removed
 // pair about the other, when that side is of the kind that listens (2).
 
-#include "pair_notifications_315e70.h"
+#include "havok_volume_notifications.h"
 
 // @retail 0x315e70
 void c_havok_volume_pair_notifier::slot_1(void const *value)

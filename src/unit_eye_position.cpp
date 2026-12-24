@@ -22,24 +22,24 @@ struct s_unit_eye_object
 	byte unknownb8[0x10a - 0xb8];
 	word flags10a_0 : 1;
 	word flags10a_1 : 1;
-	word flags10a_2 : 1;
+	word body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x168 - 0x10c];
 	vector3f forward;
 	byte unknown174[0x1fc - 0x174];
 	short seat_index;
 	byte unknown1fe[0x24c - 0x1fe];
-	long unknown24c;
+	long gunner_index;
 	byte unknown250[0x2c4 - 0x250];
 	real crouch;
 	byte unknown2c8[0x348 - 0x2c8];
 	word : 13;
-	word flags348_13 : 1;
+	word is_lunge_crouched : 1;
 	word : 2;
 	byte unknown34a[0x3dc - 0x34a];
-	byte unknown3dc;
+	byte physics_mode;
 	byte unknown3dd[0x3f8 - 0x3dd];
-	bool unknown3f8;
+	bool is_melee_lunging;
 };
 
 struct s_unit_eye_object_header
@@ -108,7 +108,7 @@ bool biped_is_grabbing(long unit_index)
 	s_unit_eye_object *unit = EYE_OBJECT(unit_index);
 	bool result = false;
 
-	if (unit->unknown3dc == 6 && unit->unknown3f8 && TEST_FIELD_BIT(unit->flags348_13))
+	if (unit->physics_mode == 6 && unit->is_melee_lunging && TEST_FIELD_BIT(unit->is_lunge_crouched))
 	{
 		result = true;
 	}
@@ -116,7 +116,7 @@ bool biped_is_grabbing(long unit_index)
 }
 
 /* the attachment's selected element, or NONE */
-static __forceinline short attachment_element_index_b9ef0(s_unit_eye_attachment const *attachment)
+static __forceinline short havok_component_primary_body_index(s_unit_eye_attachment const *attachment)
 {
 	if (attachment->index >= 0 && attachment->index < attachment->element_count)
 		return attachment->index;
@@ -124,7 +124,7 @@ static __forceinline short attachment_element_index_b9ef0(s_unit_eye_attachment 
 }
 
 /* the outermost parent of an object */
-static __forceinline long root_object_index_b9ef0(long object_index)
+static __forceinline long object_find_root_index(long object_index)
 {
 	long root_index = NONE;
 	long index = object_index;
@@ -141,7 +141,7 @@ static __forceinline long root_object_index_b9ef0(long object_index)
 // @retail 0xb9ef0
 point3f *object_get_center_of_mass(long object_index, point3f *result)
 {
-	long root_index = root_object_index_b9ef0(object_index);
+	long root_index = object_find_root_index(object_index);
 	long attachment_index;
 
 	s_unit_eye_object *root_object = EYE_OBJECT(root_index);
@@ -150,7 +150,7 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	if (attachment_index != NONE)
 	{
 		s_unit_eye_attachment *attachment = &((s_unit_eye_attachment *)g_havok_components->data)[attachment_index & 0xffff];
-		long element_index = attachment_element_index_b9ef0(attachment);
+		long element_index = havok_component_primary_body_index(attachment);
 
 		if (element_index != NONE)
 		{
@@ -174,9 +174,9 @@ void unit_get_eye_position(long unit_index, point3f *position)
 	s_unit_eye_object *unit = objects[unit_index & 0xffff].object;
 	s_unit_eye_definition *definition = EYE_DEFINITION(objects[unit_index & 0xffff].object->definition_index);
 
-	if (unit->parent_index == NONE && !TEST_FIELD_BIT(unit->flags10a_2) && !unit->type)
+	if (unit->parent_index == NONE && !TEST_FIELD_BIT(unit->body_depleted) && !unit->type)
 	{
-		s_unit_eye_definition *local_98b918 = EYE_DEFINITION(unit->definition_index);
+		s_unit_eye_definition *unit_tag = EYE_DEFINITION(unit->definition_index);
 		real crouch;
 		point3f origin;
 		vector3f forward;
@@ -185,12 +185,12 @@ void unit_get_eye_position(long unit_index, point3f *position)
 
 		object_get_world_position(unit_index, position);
 		crouch = biped_is_grabbing(unit_index) ? 0.0f : unit->crouch;
-		real standing_height = (1.0f - crouch) * local_98b918->standing_height;
-		real crouching_height = local_98b918->crouching_height * crouch;
+		real standing_height = (1.0f - crouch) * unit_tag->standing_height;
+		real crouching_height = unit_tag->crouching_height * crouch;
 		position->z += (standing_height + crouching_height) * unit->scale;
 		_ReadWriteBarrier();
 		origin = *position;
-		collision.unknown24 = NONE;
+		collision.surface_type_index = NONE;
 		forward = unit->forward;
 		{
 			vector3f up;
@@ -208,7 +208,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 			vector3f_assign(&forward, offset.i * -0.25f, offset.j * -0.25f, offset.k * -0.25f);
 			if (collision_trace_line(0x4808c2d, position, &forward, NONE, NONE, &collision))
 			{
-				real t = *(real *)&collision.unknown00[4] * 0.9f;
+				real t = *(real *)&collision.type_and_fraction[4] * 0.9f;
 
 				point.x = forward.i * t + position->x;
 				point.y = forward.j * t + position->y;
@@ -240,9 +240,9 @@ void unit_get_eye_position(long unit_index, point3f *position)
 	{
 		s_object_marker marker;
 
-		if (unit->unknown24c != NONE)
+		if (unit->gunner_index != NONE)
 		{
-			s_unit_eye_object *seated = objects[unit->unknown24c & 0xffff].object;
+			s_unit_eye_object *seated = objects[unit->gunner_index & 0xffff].object;
 
 			if (seated->seat_index != NONE)
 			{

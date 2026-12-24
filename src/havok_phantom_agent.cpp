@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): a pair that tells both sides about
 // each other, and calls passed on to a listener.
-#include "reference_counted_2d88a0.h"
-#include "agent_table_2e5d50.h"
+#include "havok_referenced_objects.h"
+#include "havok_agent_table.h"
 
 class c_havok_phantom_overlap_listener
 {
@@ -28,8 +28,8 @@ public:
 
 	long field_4;
 	long field_8;
-	long field_c;
-	long field_10;
+	long root_a;
+	long root_b;
 	c_havok_phantom_overlap_listener *side_a;
 	c_havok_phantom_overlap_listener *side_b;
 	long type_a;
@@ -44,11 +44,11 @@ void c_havok_phantom_agent_view::havok_phantom_agent_cleanup()
 {
 	if (type_a == 0x16)
 	{
-		side_a->slot11(field_c, field_10);
+		side_a->slot11(root_a, root_b);
 	}
 	if (type_b == 0x16)
 	{
-		side_b->slot11(field_10, field_c);
+		side_b->slot11(root_b, root_a);
 	}
 	slot0(1);
 }
@@ -131,11 +131,11 @@ struct s_havok_collidable_view
 class c_havok_phantom_agent_base
 {
 public:
-	c_havok_phantom_agent_base(long value) : field_8(value) {}
+	c_havok_phantom_agent_base(long value) : contact_manager(value) {}
 	virtual ~c_havok_phantom_agent_base() {}
 
 	long field_4;
-	long field_8;
+	long contact_manager;
 };
 
 class c_havok_phantom_agent : public c_havok_phantom_agent_base
@@ -241,8 +241,8 @@ static void __cdecl havok_phantom_ignore_linear_cast(void)
 void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_phantom_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_phantom_query_penetrations;
+	handlers.handler[0] = (s_havok_agent_callback)havok_phantom_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_phantom_query_penetrations;
 	handlers.handler[2] = havok_phantom_ignore_closest_points;
 	handlers.handler[3] = havok_phantom_ignore_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 22, -1);

@@ -39,8 +39,8 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
     byte *object = *(byte **)((byte *)g_object_headers->data + (component->object_index & 0xffff) * 12 + 8);
     byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
     bool enabled = (bool)((object[0x348] >> 2) & 1);
-    component->unknown1c = (byte)havok_component_build_from_model(component, enabled, false, true);
-    char index = component->unknown18;
+    component->maximum_body_level = (byte)havok_component_build_from_model(component, enabled, false, true);
+    char index = component->main_rigid_body_index;
     if (index >= 0 && index < component->rigid_bodies.size)
     {
         short const &converted_index = (short)index;
@@ -80,7 +80,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
                     info.lower.set(bounds[0], bounds[2], bounds[4]);
                     info.upper.set(bounds[1], bounds[3], bounds[5]);
                     info.filter = ((component->object_index + 1) << 16) | 0xc;
-                    component->unknown9c = (long)new c_contact_query_bounds_volume(&info);
+                    component->query_bounds_volume = (long)new c_contact_query_bounds_volume(&info);
                 }
             }
         }

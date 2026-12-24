@@ -44,8 +44,8 @@ struct s_sound_driver_volumes
 	real volume_b;
 	real volume_c;
 	real volume_d;
-	long unknown10;
-	real unknown14;
+	long filter_cutoff;
+	real filter_gain;
 };
 
 s_sound_effect_parameters g_sound_driver_effect_parameters =
@@ -466,7 +466,7 @@ bool sound_driver_voice_create_buffer(
 		mixbins.dwMixBinCount = 5;
 		mixbins.lpMixBinVolumePairs = pairs;
 		IDirectSoundBuffer_SetMixBins(voice->buffer, &mixbins);
-		voice->unknown00 = 0x1f;
+		voice->input_mixbin = 0x1f;
 		IDirectSoundBuffer_SetMaxDistance(voice->buffer, FLT_MAX, DS3D_DEFERRED);
 		IDirectSoundBuffer_SetMinDistance(voice->buffer, FLT_MAX, DS3D_DEFERRED);
 		IDirectSoundBuffer_SetRolloffFactor(voice->buffer, 0.0f, DS3D_DEFERRED);
@@ -553,7 +553,7 @@ short sound_driver_voice_new(
 				mixbins.lpMixBinVolumePairs = buffer_pairs;
 				mixbins.dwMixBinCount = 5;
 				IDirectSoundBuffer_SetMixBins(voice.buffer, &mixbins);
-				voice.unknown00 = input_mixbin;
+				voice.input_mixbin = input_mixbin;
 				IDirectSoundBuffer_SetMaxDistance(voice.buffer, FLT_MAX, DS3D_DEFERRED);
 				IDirectSoundBuffer_SetMinDistance(voice.buffer, FLT_MAX, DS3D_DEFERRED);
 				if (play)
@@ -586,19 +586,19 @@ void sound_driver_set_volumes(
 	globals->volume_b = PIN(volumes->volume_b, 0.0f, 1.0f);
 	globals->volume_c = PIN(volumes->volume_c, 0.0f, 1.0f);
 	globals->volume_d = PIN(volumes->volume_d, 0.0f, 1.0f);
-	globals->unknown2acc = volumes->unknown10;
-	globals->unknown2ad0 = volumes->unknown14;
+	globals->filter_cutoff = volumes->filter_cutoff;
+	globals->filter_gain = volumes->filter_gain;
 	g_sound_driver_effect_parameters.room = sound_gain_to_volume(globals->volume_a);
 	g_sound_driver_effect_parameters.room_hf = sound_gain_to_volume(globals->volume_b);
-	g_sound_driver_effect_parameters.unknown70 = 0.0f;
-	g_sound_driver_effect_parameters.unknown78 = 0.0f;
-	g_sound_driver_effect_parameters.unknown80 = 0.25f;
+	g_sound_driver_effect_parameters.room_rolloff = 0.0f;
+	g_sound_driver_effect_parameters.obstruction_lf_ratio = 0.0f;
+	g_sound_driver_effect_parameters.occlusion_lf_ratio = 0.25f;
 	volume = sound_gain_to_volume(globals->volume_c);
 	volume = PIN(volume, -10000, 0);
 	g_sound_driver_effect_parameters.direct = volume;
 	g_sound_driver_effect_parameters.direct_hf = volume;
-	g_sound_driver_effect_parameters.unknown84 = globals->unknown2acc;
-	g_sound_driver_effect_parameters.unknown88 = globals->unknown2ad0;
+	g_sound_driver_effect_parameters.filter_cutoff = globals->filter_cutoff;
+	g_sound_driver_effect_parameters.filter_gain = globals->filter_gain;
 	for (i = 0; i < globals->voice_count; i++)
 		globals->voices[i].flags &= ~2;
 	g_sound_driver_effect_parameters.dirty = true;
@@ -632,13 +632,13 @@ void sound_driver_voice_environment_set(
 	long room = sound_gain_to_volume(globals->volume_c) - (long)(6400.0f - attenuation * 6400.0f);
 	parameters.lRoom = PIN(room, -10000, 0);
 	parameters.lRoomHF = parameters.lRoom;
-	parameters.Obstruction.lHFLevel = sound_gain_to_volume(1.0f - voice->unknown30);
-	parameters.Occlusion.lHFLevel = sound_gain_to_volume(1.0f - voice->unknown2c);
+	parameters.Obstruction.lHFLevel = sound_gain_to_volume(1.0f - voice->obstruction);
+	parameters.Occlusion.lHFLevel = sound_gain_to_volume(1.0f - voice->occlusion);
 	IDirectSoundBuffer_SetI3DL2Source(voice->buffer, &parameters, DS3D_DEFERRED);
 	filter.dwMode = DSFILTER_MODE_DLS2;
 	filter.dwQCoefficient = 0;
-	filter.adwCoefficients[0] = sound_filter_frequency_coefficient((real)g_sound_driver_effect_parameters.unknown84);
-	filter.adwCoefficients[1] = sound_filter_gain_coefficient(g_sound_driver_effect_parameters.unknown88);
+	filter.adwCoefficients[0] = sound_filter_frequency_coefficient((real)g_sound_driver_effect_parameters.filter_cutoff);
+	filter.adwCoefficients[1] = sound_filter_gain_coefficient(g_sound_driver_effect_parameters.filter_gain);
 	filter.adwCoefficients[2] = 0;
 	filter.adwCoefficients[3] = 0;
 	IDirectSoundBuffer_SetFilter(voice->buffer, &filter);
@@ -660,7 +660,7 @@ struct s_sound_driver_voice_parameters
 /* the voice's flag byte as 0x220e00 writes it */
 struct s_sound_voice_listener_flags
 {
-	byte bit0 : 1;
+	byte was_submerged : 1;
 	byte unknown_1 : 7;
 };
 
@@ -677,7 +677,7 @@ void sound_driver_voice_update(
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 	s_sound_driver_voice *voice = &globals->voices[voice_index];
-	bool force = !(voice->flags & 2) || !globals->unknown0000;
+	bool force = !(voice->flags & 2) || !globals->is_initialized;
 	byte flag = parameters->flags & 1;
 	real occlusion = parameters->obstruction;
 	real obstruction = parameters->occlusion;
@@ -691,8 +691,8 @@ void sound_driver_voice_update(
 		IDirectSoundBuffer_SetPosition(voice->buffer, parameters->position.x, parameters->position.z, parameters->position.y, DS3D_DEFERRED);
 		voice->position = parameters->position;
 	}
-	if (!force && fabs(occlusion - voice->unknown2c) < 0.001f &&
-		fabs(obstruction - voice->unknown30) < 0.001f &&
+	if (!force && fabs(occlusion - voice->occlusion) < 0.001f &&
+		fabs(obstruction - voice->obstruction) < 0.001f &&
 		(voice->flags & 1) == flag)
 	{
 		goto local_0;
@@ -700,22 +700,22 @@ void sound_driver_voice_update(
 	if (!force && (voice->flags & 1) == flag && !(0.0f >= parameters->obstruction_rate))
 	{
 		real rate = parameters->obstruction_rate;
-		real *value = &voice->unknown30;
+		real *value = &voice->obstruction;
 		*value += PIN(obstruction - *value, -rate, rate);
 	}
 	else
 	{
-		voice->unknown30 = obstruction;
+		voice->obstruction = obstruction;
 	}
 	if (!force && (voice->flags & 1) == flag && !(0.0f >= parameters->occlusion_rate))
 	{
-		voice->unknown2c += sound_voice_limit_occlusion_change(occlusion - voice->unknown2c, parameters->occlusion_rate);
+		voice->occlusion += sound_voice_limit_occlusion_change(occlusion - voice->occlusion, parameters->occlusion_rate);
 	}
 	else
 	{
-		voice->unknown2c = occlusion;
+		voice->occlusion = occlusion;
 	}
-	((s_sound_voice_listener_flags *)&voice->flags)->bit0 = flag;
+	((s_sound_voice_listener_flags *)&voice->flags)->was_submerged = flag;
 	sound_driver_voice_environment_set(voice_index, parameters->decibels);
 local_0:
 	voice->flags |= 2;

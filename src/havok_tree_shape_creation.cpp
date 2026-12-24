@@ -4,7 +4,7 @@
 // cleared object; and copying an object's description out, as a free
 // function.
 #include <new>
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 #include "havok_reference.h"
 
 struct c_havok_tree_reference
@@ -69,9 +69,9 @@ struct s_havok_empty_shape_pair : s_havok_shape_description
 
 struct s_havok_empty_tree_description : s_havok_empty_shape_pair
 {
-	long field_8;
+	long tree_code;
 
-	s_havok_empty_tree_description() : field_8(0) {}
+	s_havok_empty_tree_description() : tree_code(0) {}
 };
 
 // Constructs an empty tree shape description in the supplied storage.

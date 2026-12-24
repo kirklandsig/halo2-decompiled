@@ -2,7 +2,7 @@
 // Havok (third-party physics library): three methods that report success
 // through their first argument; the other arguments are unused.
 
-#include "query_filter_30d1b0.h"
+#include "havok_default_filter.h"
 
 // Allows any body to collide with any child shape in a collection.
 // @retail 0x30d200

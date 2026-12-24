@@ -1,0 +1,41 @@
+#ifndef HAVOK_SPHERE_CAST_H
+#define HAVOK_SPHERE_CAST_H
+#include <stddef.h>
+#include <xmmintrin.h>
+
+// The one-byte cast answer, returned through a hidden result pointer.
+struct s_havok_sphere_cast_answer
+{
+	char value;
+	s_havok_sphere_cast_answer(bool value_) : value((char)value_) {}
+};
+
+struct s_havok_sphere_cast_segment
+{
+	__m128 start;
+	__m128 end;
+};
+
+struct s_havok_sphere_ray_hit
+{
+	__m128 normal;
+	long part;
+	float fraction;
+};
+
+// The public cast entry point's sphere prefix. Constructor and virtual
+// interfaces keep their existing public models; this view does not emit
+// a replacement vtable or redefine their classes.
+class c_havok_sphere_cast_view
+{
+public:
+	char unknown0[0xc];
+	float radius;
+
+	s_havok_sphere_cast_answer havok_sphere_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const;
+};
+
+typedef char sphere_2deda0_size_check[sizeof(c_havok_sphere_cast_view) == 0x10 ? 1 : -1];
+typedef char sphere_2deda0_radius_check[offsetof(c_havok_sphere_cast_view, radius) == 0xc ? 1 : -1];
+
+#endif

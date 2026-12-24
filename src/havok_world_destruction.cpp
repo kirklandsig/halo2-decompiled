@@ -4,8 +4,8 @@
 // for removal, the bodies' groups the step kept and the world's other counted
 // objects are let go, the owned helpers are freed, and then the arrays.
 #include "havok_components.h"
-#include "world_3101c0.h"
-#include "growable_array_2d91d0.h"
+#include "havok_world.h"
+#include "havok_growable_array.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
@@ -48,7 +48,7 @@ inline void havok_world_release_reference(c_havok_referenced_object *counted)
 	}
 }
 
-#include "slot_table_372a40.h"
+#include "havok_pair_dispatch.h"
 
 // Owns the simulation islands, fixed body, collision dispatcher, broad phase, filters and listeners.
 // @retail 0x310a70
@@ -98,20 +98,20 @@ c_havok_world::~c_havok_world()
 	}
 	released.size = 0;
 	havok_world_notify_destruction((s_havok_contact_event_world *)this);
-	havok_world_release_reference(counted_c4);
-	counted_c4 = 0;
-	havok_world_release_reference(counted_c8);
-	counted_c8 = 0;
-	havok_world_release_reference(counted_250);
+	havok_world_release_reference(axis_sweep_reference);
+	axis_sweep_reference = 0;
+	havok_world_release_reference(dispatcher_reference);
+	dispatcher_reference = 0;
+	havok_world_release_reference(pair_filter_reference);
 	delete helper;
 	if (owned_13c != 0)
 	{
 		owned_13c->destroy(1);
 	}
-	havok_world_release_reference(counted_d0);
+	havok_world_release_reference(collision_filter_reference);
 	void *settings_block = settings->block;
 	g_havok_block_allocator->release_block(settings_block, 0x20, 0x1a);
-	settings_310a70 *settings_itself = settings;
+	s_havok_world_query_settings *settings_itself = settings;
 	g_havok_block_allocator->release_block(settings_itself, 0x10, 0x1a);
 	if (owned_254 != 0)
 	{

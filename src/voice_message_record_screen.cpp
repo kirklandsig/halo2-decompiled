@@ -160,7 +160,7 @@ void c_voice_message_record_button::v8()
 	c_ui_widget *widget = next_wrapped();
 	while (widget)
 	{
-		if (widget->has_valid_type() && widget->value6e)
+		if (widget->has_valid_type() && widget->is_visible)
 		{
 			function_22ecb4_2(false);
 			widget->function_22ecb4_2(true);
@@ -176,7 +176,7 @@ void c_voice_message_record_button::v9()
 	c_ui_widget *widget = previous_wrapped();
 	while (widget)
 	{
-		if (widget->has_valid_type() && widget->value6e)
+		if (widget->has_valid_type() && widget->is_visible)
 		{
 			function_22ecb4_2(false);
 			widget->function_22ecb4_2(true);
@@ -198,7 +198,7 @@ c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *par
 {
 	c_voice_message_record_screen *screen = new c_voice_message_record_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -368,7 +368,7 @@ void c_voice_message_record_screen::update_progress()
 		{
 			fraction = 1.0f;
 		}
-		bar->value84 = fraction;
+		bar->fill_fraction = fraction;
 	}
 }
 
@@ -524,46 +524,46 @@ void c_voice_message_record_screen::update_buttons()
 	{
 	case _voice_record_state_none:
 	case _voice_record_state_recorded:
-		record_button.value6e = true;
-		stop_button.value6e = false;
+		record_button.is_visible = true;
+		stop_button.is_visible = false;
 		if (stop_button.is_in_window())
 		{
 			record_button.function_22ecb4_2(true);
 		}
-		play_button.value6e = true;
-		stop_playing_button.value6e = false;
+		play_button.is_visible = true;
+		stop_playing_button.is_visible = false;
 		if (stop_playing_button.is_in_window())
 		{
 			play_button.function_22ecb4_2(true);
 		}
 		break;
 	case _voice_record_state_recording:
-		record_button.value6e = false;
+		record_button.is_visible = false;
 		if (record_button.is_in_window())
 		{
 			stop_button.function_22ecb4_2(true);
 		}
-		stop_button.value6e = true;
-		play_button.value6e = true;
-		stop_playing_button.value6e = false;
+		stop_button.is_visible = true;
+		play_button.is_visible = true;
+		stop_playing_button.is_visible = false;
 		if (stop_playing_button.is_in_window())
 		{
 			play_button.function_22ecb4_2(true);
 		}
 		break;
 	case _voice_record_state_playing:
-		record_button.value6e = true;
-		stop_button.value6e = false;
+		record_button.is_visible = true;
+		stop_button.is_visible = false;
 		if (stop_button.is_in_window())
 		{
-			record_button.value6e = true;
+			record_button.is_visible = true;
 		}
-		play_button.value6e = false;
+		play_button.is_visible = false;
 		if (play_button.is_in_window())
 		{
 			stop_playing_button.function_22ecb4_2(true);
 		}
-		stop_playing_button.value6e = true;
+		stop_playing_button.is_visible = true;
 		break;
 	}
 }

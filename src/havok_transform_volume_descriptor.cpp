@@ -2,7 +2,7 @@
 // Havok (third-party physics library): returns the address of a static
 // object in .data.
 #include "descriptor_callbacks.h"
-#include "contact_volume_30bb50.h"
+#include "havok_transform_query_volume.h"
 
 extern descriptor_callback const g_havok_transform_volume_callback_table[6];
 struct s_havok_object_class_descriptor;

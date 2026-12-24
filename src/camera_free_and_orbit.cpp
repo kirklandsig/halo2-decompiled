@@ -74,7 +74,7 @@ struct s_camera_director_state
 	real roll;
 };
 
-PRIVATE __forceinline void orbit_direction_23d790(s_camera_director_state const *state, vector3f *direction)
+PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state const *state, vector3f *direction)
 {
 #if GAME_BUILD
 	double cosine = cos(state->pitch); /* unrounded, as on retail's float unit */
@@ -109,7 +109,7 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 	values->distance = distance > 0.6f ? distance : 0.6f;
 	if (camera.unit_index != NONE)
 	{
-		orbit_direction_23d790(values, &command->forward);
+		camera_director_get_forward(values, &command->forward);
 		vector3f_get_up_for_forward(&command->forward, &command->up);
 		object_root_read_velocities(camera.unit_index, &command->velocity, 0);
 		command->flags = 1;
@@ -152,7 +152,7 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 			camera->roll = 0.f;
 	}
 	command->timer = 0.3f;
-	orbit_direction_23d790(camera, &command->forward);
+	camera_director_get_forward(camera, &command->forward);
 	vector3f *forward = &command->forward;
 	vector3f side;
 	side.k = 0.f;

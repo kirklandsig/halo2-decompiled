@@ -14,7 +14,7 @@ struct s_havok_hull_face_mark
 struct s_havok_hull_vertex_mark
 {
 	char unknown0[0x10];
-	long field_10;
+	long horizon_edge;
 	char unknown14[0xc];
 };
 
@@ -80,7 +80,7 @@ void c_havok_penetration_hull::clear_marks()
 	}
 	for (i = 0; i < item_count; i++)
 	{
-		items[i].field_10 = 0;
+		items[i].horizon_edge = 0;
 	}
 }
 

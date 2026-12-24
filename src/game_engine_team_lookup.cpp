@@ -18,7 +18,7 @@ struct s_team_entry
 struct s_team_globals
 {
 	byte unknown00[0xc];
-	word field_c_2;
+	word playing_teams;
 	byte unknown0e[0xc14 - 0xe];
 	long engine_index;
 	long team_count;
@@ -31,7 +31,7 @@ static inline bool game_has_teams()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_current_game_options->flags184.bit0;
+		result = g_current_game_options->variant_flags.bit0;
 
 	return result;
 }
@@ -65,7 +65,7 @@ bool game_engine_team_has_players(long team)
 	bool result = false;
 
 	if (game_has_teams() && team >= 0 && team < 8)
-		result = (((s_team_globals *)g_multiplayer_match_state)->field_c_2 & (1 << team)) != 0;
+		result = (((s_team_globals *)g_multiplayer_match_state)->playing_teams & (1 << team)) != 0;
 
 	return result;
 }
@@ -81,7 +81,7 @@ long game_engine_next_playing_team(long team)
 		team++;
 		if (team == 8)
 			team = 0;
-		if (((s_team_globals *)g_multiplayer_match_state)->field_c_2 & (1 << team))
+		if (((s_team_globals *)g_multiplayer_match_state)->playing_teams & (1 << team))
 		{
 			result = team;
 			break;

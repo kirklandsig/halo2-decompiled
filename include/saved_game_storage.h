@@ -110,7 +110,7 @@ struct s_saved_game_cached_profile
 {
 	/* a profile file a slot was signed in with */
 	void *file_index;
-	byte unknown04[0x40];
+	byte location[0x40];
 };
 /* the count and the entries are one structure: 0x2172a0 reads the count
    again after copying an entry */
@@ -140,19 +140,19 @@ struct s_saved_game_storage_globals
 	/* no code reads these first 0x11c bytes */
 	byte reserved[0x11c];
 	/* g_saved_game_storage_idle: the flag the subsystem's dispose waits on */
-	bool unknown11c;
+	bool is_idle;
 	/* g_saved_game_storage_initialized: set while the subsystem is initialized */
-	bool unknown11d;
-	byte unknown11e;
-	byte unknown11f;
+	bool is_initialized;
+	byte is_memory_active;
+	byte has_retained_locations;
 	/* g_saved_game_storage_refresh_flags, bit 0: the hard disk's files need listing again */
-	long unknown120;
+	long refresh_flags;
 	/* g_saved_game_storage_last_error: the last error */
-	long unknown124;
+	long last_error;
 	/* g_saved_game_type_name_strings: the string list that holds the types' names, NONE when there is none */
-	long unknown128;
+	long type_names_index;
 	/* g_saved_game_cache_next_generation: the generation the next cache gets */
-	long unknown12c;
+	long next_cache_generation;
 	s_saved_game_profile_cache table;
 	s_saved_game_file_lock file_lock;
 	/* g_saved_game_name_language: the language new files' names are in */
@@ -164,14 +164,14 @@ typedef char assert_saved_game_storage_globals_file_lock[(offsetof(s_saved_game_
 extern s_saved_game_storage_globals g_saved_game_storage_globals;
 
 /* the state's members by their retail addresses */
-#define g_saved_game_storage_idle g_saved_game_storage_globals.unknown11c
-#define g_saved_game_storage_initialized g_saved_game_storage_globals.unknown11d
-#define g_saved_game_memory_active g_saved_game_storage_globals.unknown11e
-#define g_saved_game_profile_locations_retained g_saved_game_storage_globals.unknown11f
-#define g_saved_game_storage_refresh_flags g_saved_game_storage_globals.unknown120
-#define g_saved_game_storage_last_error g_saved_game_storage_globals.unknown124
-#define g_saved_game_type_name_strings g_saved_game_storage_globals.unknown128
-#define g_saved_game_cache_next_generation g_saved_game_storage_globals.unknown12c
+#define g_saved_game_storage_idle g_saved_game_storage_globals.is_idle
+#define g_saved_game_storage_initialized g_saved_game_storage_globals.is_initialized
+#define g_saved_game_memory_active g_saved_game_storage_globals.is_memory_active
+#define g_saved_game_profile_locations_retained g_saved_game_storage_globals.has_retained_locations
+#define g_saved_game_storage_refresh_flags g_saved_game_storage_globals.refresh_flags
+#define g_saved_game_storage_last_error g_saved_game_storage_globals.last_error
+#define g_saved_game_type_name_strings g_saved_game_storage_globals.type_names_index
+#define g_saved_game_cache_next_generation g_saved_game_storage_globals.next_cache_generation
 #define g_saved_game_retained_profile_table g_saved_game_storage_globals.table
 #define g_saved_game_file_lock g_saved_game_storage_globals.file_lock
 #define g_saved_game_name_language g_saved_game_storage_globals.language
@@ -181,7 +181,7 @@ extern s_saved_game_storage_globals g_saved_game_storage_globals;
 struct s_saved_game_initialization_state
 {
 	dword field_0;
-	bool field_4;
+	bool is_initialized;
 };
 extern s_saved_game_initialization_state g_saved_game_storage_initialization;
 

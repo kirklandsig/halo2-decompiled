@@ -130,20 +130,20 @@ struct s_actor_move_command
 	short mode;             /* 2: move to destination */
 	bool mode_changed;
 	byte unknown03;
-	real value04;
-	real value08;
+	real arrival_speed;
+	real speed_scale;
 	s_path_node_position destination;
 	long path_index;
-	real value20;
-	real value24;
-	bool flag28;
-	bool flag29;
+	real arrival_radius;
+	real target_radius;
+	bool uses_arrival_plane;
+	bool has_arrival_facing;
 	byte unknown2a[0x38 - 0x2a];
-	long index38;
-	bool flag3c;
+	long target_object_index;
+	bool is_cover_goal;
 };
 typedef char assert_actor_move_command_destination[(offsetof(s_actor_move_command, destination) == 0xc) ? 1 : -1];
 typedef char assert_actor_move_command_path_index[(offsetof(s_actor_move_command, path_index) == 0x1c) ? 1 : -1];
-typedef char assert_actor_move_command_index38[(offsetof(s_actor_move_command, index38) == 0x38) ? 1 : -1];
+typedef char assert_actor_move_command_index38[(offsetof(s_actor_move_command, target_object_index) == 0x38) ? 1 : -1];
 
 #endif

@@ -37,11 +37,11 @@ class c_part
 {
 public:
 	virtual ~c_part() {}
-	c_part() : value08(0) {}
-	c_part(void *element) : value08((long)element) {}
+	c_part() : user_value(0) {}
+	c_part(void *element) : user_value((long)element) {}
 	byte unknown04[2];
-	word value06;
-	long value08;
+	word reference_count;
+	long user_value;
 };
 
 class __declspec(novtable) c_part_registry : public c_part
@@ -77,8 +77,8 @@ class c_part_a : public c_radius_part
 {
 public:
 	virtual ~c_part_a();
-	c_part_a() { value06 = 0x80; }
-	c_part_a(void *element) : c_radius_part(element) { value06 = 0x80; }
+	c_part_a() { reference_count = 0x80; }
+	c_part_a(void *element) : c_radius_part(element) { reference_count = 0x80; }
 
 	virtual void *v3();
 	virtual long shape_kind() const { return 4; }
@@ -107,8 +107,8 @@ class c_part_b : public c_part_linked
 {
 public:
 	virtual ~c_part_b();
-	c_part_b() { value06 = 0x80; }
-	c_part_b(c_part *a) : c_part_linked(a) { value06 = 0x80; }
+	c_part_b() { reference_count = 0x80; }
+	c_part_b(c_part *a) : c_part_linked(a) { reference_count = 0x80; }
 
 	__m128 transform[4];
 
@@ -125,12 +125,12 @@ class c_part_c : public c_radius_part
 {
 public:
 	virtual ~c_part_c();
-	c_part_c() { value06 = 0x80; }
-	c_part_c(void *element) : c_radius_part(element) { value06 = 0x80; }
+	c_part_c() { reference_count = 0x80; }
+	c_part_c(void *element) : c_radius_part(element) { reference_count = 0x80; }
 	union
 	{
 		__m128 ends[2];
-		struct { __m128 field_10, field_20; };
+		struct { __m128 endpoint_a, endpoint_b; };
 	};
 
 	virtual void *v3();

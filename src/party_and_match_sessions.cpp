@@ -124,8 +124,8 @@ static inline void session_tracking_changed(void)
 {
 	if (g_online_round_state.state)
 	{
-		g_online_round_state.unknown_51051c = true;
-		g_online_round_state.unknown_51051d = true;
+		g_online_round_state.should_end_early = true;
+		g_online_round_state.should_skip_statistics = true;
 	}
 }
 
@@ -154,19 +154,19 @@ PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_se
 	if (!local_0)
 		*arg_1 = true;
 	else if (local_0 > 2 && local_0 <= 8)
-		*arg_1 = arg_0->current_member == arg_0->value50;
+		*arg_1 = arg_0->current_member == arg_0->leader_index;
 }
 
 // @retail 0x59280
 void network_session_manager_check_joining_leader(void)
 {
-	if (g_session_lifecycle_state.initialized && g_session_lifecycle_state.state == 5 && !g_session_lifecycle_state.state_joining.unknown104)
+	if (g_session_lifecycle_state.initialized && g_session_lifecycle_state.state == 5 && !g_session_lifecycle_state.state_joining.join_result)
 	{
 		c_network_game_session *session = g_session_lifecycle_state.state_joining.owner->session_a;
 		bool local_0 = false;
 		network_session_can_lead_join(session, &local_0);
 		if (local_0)
-			g_session_lifecycle_state.state_joining.flage9 = true;
+			g_session_lifecycle_state.state_joining.is_cancel_requested = true;
 	}
 }
 
@@ -215,12 +215,12 @@ void network_session_manager_update(void)
 		((c_helper_a *)&g_session_searches.search_b)->c_helper_a::v2();
 		session_listing_store_id((c_helper_a *)&g_session_searches.search_b);
 		if (g_online_round_state.state && !network_session_manager_find_session(
-			(s_network_session_list *)g_session_lifecycle_state.unknown30, &g_online_round_state.session_id))
+			(s_network_session_list *)g_session_lifecycle_state.session_list, &g_online_round_state.session_id))
 		{
 			if (g_online_round_state.state)
 			{
-				g_online_round_state.unknown_51051c = true;
-				g_online_round_state.unknown_51051d = false;
+				g_online_round_state.should_end_early = true;
+				g_online_round_state.should_skip_statistics = false;
 			}
 		}
 	}
@@ -271,8 +271,8 @@ void network_session_manager_reset(void)
 		network_session_close(session_a);
 	}
 	long state = g_session_lifecycle_state.state;
-	g_session_lifecycle_state.unknown4d = false;
-	g_session_lifecycle_state.unknown4c = true;
+	g_session_lifecycle_state.is_updating_state = false;
+	g_session_lifecycle_state.is_changing_state = true;
 	if (state)
 	{
 		c_session_state *previous = g_session_lifecycle_state.states[state];
@@ -281,14 +281,14 @@ void network_session_manager_reset(void)
 		g_session_lifecycle_state.state = 0;
 		next->enter((long)previous, 0, 0);
 	}
-	g_session_lifecycle_state.unknown4c = false;
+	g_session_lifecycle_state.is_changing_state = false;
 }
 
 // @retail 0x59470
 bool network_session_manager_session_a_established(void)
 {
 	c_network_game_session *session = session_manager_session_a();
-	if (session_state_is_live(session) && !session->value18)
+	if (session_state_is_live(session) && !session->network_type)
 		return true;
 	return false;
 }
@@ -306,7 +306,7 @@ static inline long session_get_value49f8(c_network_game_session *session)
 {
 	long result = 0;
 	if (session_state_is_live(session))
-		result = session->value49f8;
+		result = session->lobby_status_code;
 	return result;
 }
 
@@ -331,8 +331,8 @@ void network_session_manager_set_value49f8(long value)
 static inline long session_get_value49ac(c_network_game_session *session)
 {
 	long result = NONE;
-	if (session_state_is_live(session) && session->flag49a8)
-		result = session->value49ac;
+	if (session_state_is_live(session) && session->is_countdown_active)
+		result = session->countdown_time;
 	return result;
 }
 
@@ -454,7 +454,7 @@ bool network_session_manager_get_hosted_session(c_network_game_session **session
 	if (g_session_lifecycle_state.initialized)
 	{
 		c_network_game_session *current = session_manager_session_a();
-		if (current->is_session_host() && current->value18 == 1)
+		if (current->is_session_host() && current->network_type == 1)
 		{
 			if (session)
 				*session = current;
@@ -469,65 +469,65 @@ bool network_session_manager_get_hosted_session(c_network_game_session **session
 struct s_session_property_value
 {
 	long kind;
-	long value04;
-	long value08;
-	long value0c;
-	long value10;
-	long value14;
-	long value18;
+	long search_step;
+	long maximum_search_step;
+	long valid_result_count;
+	long public_player_count;
+	long remaining_gather_time;
+	long remaining_start_time;
 };
 
 // @retail 0x599b0
 void session_property_value_set_kind2(s_session_property_value *value, long value14)
 {
-	value->value04 = 0;
-	value->value08 = 0;
-	value->value0c = 0;
-	value->value10 = 0;
-	value->value14 = 0;
-	value->value18 = 0;
+	value->search_step = 0;
+	value->maximum_search_step = 0;
+	value->valid_result_count = 0;
+	value->public_player_count = 0;
+	value->remaining_gather_time = 0;
+	value->remaining_start_time = 0;
 	value->kind = 2;
-	value->value14 = PIN(value14, 0, 1023);
+	value->remaining_gather_time = PIN(value14, 0, 1023);
 }
 
 // @retail 0x599f0
 void session_property_value_set_kind3(s_session_property_value *value, long value18)
 {
-	value->value04 = 0;
-	value->value08 = 0;
-	value->value0c = 0;
-	value->value10 = 0;
-	value->value14 = 0;
-	value->value18 = 0;
+	value->search_step = 0;
+	value->maximum_search_step = 0;
+	value->valid_result_count = 0;
+	value->public_player_count = 0;
+	value->remaining_gather_time = 0;
+	value->remaining_start_time = 0;
 	value->kind = 3;
-	value->value18 = PIN(value18, 0, 1023);
+	value->remaining_start_time = PIN(value18, 0, 1023);
 }
 
 // @retail 0x59a30
 void session_property_value_set_kind1(s_session_property_value *value, long value04, long value08, long value0c, long value10)
 {
-	value->value04 = 0;
-	value->value08 = 0;
-	value->value0c = 0;
-	value->value10 = 0;
-	value->value14 = 0;
-	value->value18 = 0;
+	value->search_step = 0;
+	value->maximum_search_step = 0;
+	value->valid_result_count = 0;
+	value->public_player_count = 0;
+	value->remaining_gather_time = 0;
+	value->remaining_start_time = 0;
 	value->kind = 1;
-	value->value04 = PIN(value04, 0, 15);
-	value->value08 = PIN(value08, 0, 15);
-	value->value0c = PIN(value0c, 0, 63);
-	value->value10 = PIN(value10, 0, 1023);
+	value->search_step = PIN(value04, 0, 15);
+	value->maximum_search_step = PIN(value08, 0, 15);
+	value->valid_result_count = PIN(value0c, 0, 63);
+	value->public_player_count = PIN(value10, 0, 1023);
 }
 
 // @retail 0x59ab0
 void session_property_value_set_kind4(s_session_property_value *value)
 {
-	value->value04 = 0;
-	value->value08 = 0;
-	value->value0c = 0;
-	value->value10 = 0;
-	value->value14 = 0;
-	value->value18 = 0;
+	value->search_step = 0;
+	value->maximum_search_step = 0;
+	value->valid_result_count = 0;
+	value->public_player_count = 0;
+	value->remaining_gather_time = 0;
+	value->remaining_start_time = 0;
 	value->kind = 4;
 }
 
@@ -550,7 +550,7 @@ bool network_session_manager_initialize(long unknown40, long unknown44, void *un
 	s_session_owner_view *owner = (s_session_owner_view *)SESSION_OWNER;
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_none), owner, 0, false, false);
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_pre_game), owner, 1, true, false);
-	SESSION_STATE(g_session_lifecycle_state.state_pre_game)->unknown10 = &g_session_lifecycle_state.state_matchmaking;
+	SESSION_STATE(g_session_lifecycle_state.state_pre_game)->match_search_controller = &g_session_lifecycle_state.state_matchmaking;
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_start_game), owner, 2, true, false);
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_in_game), owner, 3, true, false);
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_post_game), owner, 4, true, false);
@@ -577,8 +577,8 @@ void network_session_manager_dispose(void)
 	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_post_game));
 	g_session_lifecycle_state.state_joining.session_state_joining_clean_up();
 	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_joining));
-	if (g_session_lifecycle_state.state_matchmaking.flag97c)
-		session_search_stop(&g_session_lifecycle_state.state_matchmaking.flag97c);
+	if (g_session_lifecycle_state.state_matchmaking.is_search_active)
+		session_search_stop(&g_session_lifecycle_state.state_matchmaking.is_search_active);
 	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_matchmaking));
 	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_start_match));
 	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_in_match));

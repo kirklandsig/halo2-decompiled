@@ -106,7 +106,7 @@ PRIVATE inline real contact_effective_impulse(s_havok_component const *component
 void havok_component_apply_collision_damage(long component_index)
 {
 	s_havok_component *component = havok_component_get(component_index);
-	long contact_count = component->unknown88.size;
+	long contact_count = component->contacts.size;
 
 	if (contact_count == 0)
 	{
@@ -157,7 +157,7 @@ void havok_component_apply_collision_damage(long component_index)
 
 		if (recent)
 		{
-			real speed_bonus = component->unknown14;
+			real speed_bonus = component->recent_impact_speed;
 
 			speed += speed_bonus;
 		}
@@ -176,9 +176,9 @@ void havok_component_apply_collision_damage(long component_index)
 		real object_impulse = 0.0f;
 		long other_index = NONE;
 
-		for (i = 0; i < component->unknown88.size; i++)
+		for (i = 0; i < component->contacts.size; i++)
 		{
-			s_havok_component_element48 *contacts = component->unknown88.data;
+			s_havok_component_element48 *contacts = component->contacts.data;
 			s_havok_component_element48 *contact = &contacts[i];
 			long other_object_index = contact->object_index_b;
 			s_havok_component *other_component =
@@ -214,7 +214,7 @@ void havok_component_apply_collision_damage(long component_index)
 				other_index = other_object_index;
 			}
 
-			bool damage = (contact->flags44 & 8) && entry_count < sizeof(entries) / sizeof(entries[0]);
+			bool damage = (contact->surface_flags & 8) && entry_count < sizeof(entries) / sizeof(entries[0]);
 
 			if (damage && havok_collision_build_surface_damage(havok_component_object_index_get(component), i, &entries[entry_count]))
 			{
@@ -231,12 +231,12 @@ void havok_component_apply_collision_damage(long component_index)
 
 				if (havok_component_unknown10_recent(component))
 				{
-					speed_a += component->unknown14;
-					speed_b += component->unknown14;
+					speed_a += component->recent_impact_speed;
+					speed_b += component->recent_impact_speed;
 				}
-				for (j = 0, contact_count = component->unknown88.size; j < contact_count; j++)
+				for (j = 0, contact_count = component->contacts.size; j < contact_count; j++)
 				{
-					s_havok_component_element48 *other_contact = &component->unknown88.data[j];
+					s_havok_component_element48 *other_contact = &component->contacts.data[j];
 					real contact_impulse = contact_effective_impulse(component, other_contact, total_mass);
 
 					if (other_contact->object_index_b == other_object_index && contact_impulse > best_impulse)
@@ -246,7 +246,7 @@ void havok_component_apply_collision_damage(long component_index)
 					}
 				}
 
-				world_collisions[world_collision_count].position = component->unknown88.data[best_index].position;
+				world_collisions[world_collision_count].position = component->contacts.data[best_index].position;
 				world_collisions[world_collision_count].other_object_index = other_object_index;
 				world_collisions[world_collision_count].impulse = 0.0f;
 				world_collisions[world_collision_count].velocity = *g_real_math_zero_vector3d;
@@ -267,7 +267,7 @@ void havok_component_apply_collision_damage(long component_index)
 
 				if (havok_component_unknown10_recent(other_component))
 				{
-					other_speed += other_component->unknown14;
+					other_speed += other_component->recent_impact_speed;
 				}
 				if (other_speed > speed)
 				{
@@ -291,12 +291,12 @@ void havok_component_apply_collision_damage(long component_index)
 
 			if (havok_component_unknown10_recent(component))
 			{
-				world_impulse += component->unknown14;
-				object_impulse += component->unknown14;
+				world_impulse += component->recent_impact_speed;
+				object_impulse += component->recent_impact_speed;
 			}
-			for (i = 0; i < component->unknown88.size; i++)
+			for (i = 0; i < component->contacts.size; i++)
 			{
-				s_havok_component_element48 *contact = &component->unknown88.data[i];
+				s_havok_component_element48 *contact = &component->contacts.data[i];
 				real impulse = contact_effective_impulse(component, contact, total_mass);
 
 				if (impulse > best_impulse)
@@ -312,9 +312,9 @@ void havok_component_apply_collision_damage(long component_index)
 			}
 			if ((other_index == NONE || object_contact_index != NONE) && contact_index != NONE)
 			{
-				point3f position = component->unknown88.data[contact_index].position;
+				point3f position = component->contacts.data[contact_index].position;
 				bool use_owner = other_index != NONE &&
-					havok_collision_apply_transferred_damage(&component->unknown88.data[object_contact_index].position,
+					havok_collision_apply_transferred_damage(&component->contacts.data[object_contact_index].position,
 						havok_component_object_index_get(component), speed, other_index, object_impulse, world_impulse);
 
 				havok_collision_apply_speed_damage(havok_component_object_index_get(component), &position, world_impulse, object_impulse, speed,

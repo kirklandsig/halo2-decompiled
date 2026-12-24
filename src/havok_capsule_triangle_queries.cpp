@@ -8,10 +8,10 @@
 // outside an edge at both ends, the edges are taken as segments of a capsule.
 // The queries are marked in the timing stream.
 // The cached and uncached queries share the same endpoint and edge tests.
-#include "pair_agents_2eab70.h"
-#include "timer_mark_2ebc80.h"
-#include "growable_array_2d91d0.h"
-#include "triangle_agent_2f42f0.h"
+#include "havok_agent_queries.h"
+#include "havok_timer_marks.h"
+#include "havok_growable_array.h"
+#include "havok_capsule_triangle.h"
 #include <math.h>
 #include <xmmintrin.h>
 
@@ -545,7 +545,7 @@ struct s_havok_capsule_triangle_agent_layout
 // @retail 0x2f4440
 void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtCapsuleTri");
+	havok_timer_try_append("TtCapsuleTri");
 	s_havok_capsule_triangle_agent_layout *agent = (s_havok_capsule_triangle_agent_layout *)this;
 	s_havok_capsule_triangle_candidate points[3];
 	havok_capsule_triangle_find_contacts(a, b, input, &agent->weights, 1, points);
@@ -572,7 +572,7 @@ void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void c
 			agent->ids[i] = 0xffff;
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // takes the contacts a query finds
@@ -633,7 +633,7 @@ __forceinline void havok_capsule_triangle_report_pair(s_havok_capsule_triangle_c
 // @retail 0x2f4f00
 void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtCapsuleTriangle");
+	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_capsule_triangle_contact out;
 	out.a = a;
 	out.b = b;
@@ -641,7 +641,7 @@ void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(voi
 	{
 		((c_havok_capsule_triangle_collector *)collector)->add_contact(&out);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // The closer contact, computing the triangle weights for this query.
@@ -653,7 +653,7 @@ void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(voi
 // @retail 0x2f5960
 void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtCapsuleTriangle");
+	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_triangle_measures measures;
 	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)b)->shape->points, &measures);
 	s_havok_capsule_triangle_contact out;
@@ -663,7 +663,7 @@ void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b,
 	{
 		((c_havok_capsule_triangle_collector *)collector)->add_contact(&out);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // the overlap query both entry points share: the contacts found with the
@@ -680,10 +680,10 @@ __forceinline void havok_capsule_triangle_report_overlap(void const *a, void con
 // @retail 0x2f63d0
 void c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtCapsuleTriangle");
+	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_capsule_triangle_body const *capsule_side = (s_havok_capsule_triangle_body const *)a;
 	havok_capsule_triangle_report_overlap(capsule_side, b, input, &((s_havok_capsule_triangle_weights_view const *)this)->weights, collector);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // The pair passed to the collector when the capsule and the triangle overlap,
@@ -691,10 +691,10 @@ void c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations
 // @retail 0x2f6db0
 void __cdecl havok_capsule_triangle_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtCapsuleTriangle");
+	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_triangle_measures measures;
 	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)b)->shape->points, &measures);
 	s_havok_capsule_triangle_body const *capsule_side = (s_havok_capsule_triangle_body const *)a;
 	havok_capsule_triangle_report_overlap(capsule_side, b, input, (s_havok_triangle_plane_weights const *)&measures, collector);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

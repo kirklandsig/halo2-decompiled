@@ -67,36 +67,36 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		s_game_variant &result = defaults.value;
 		wcsncpy(result.name, name, 0x1f);
 		result.name[0x1f] = 0;
-		result.field_xcb8724 = 2;
-		result.unknown03 = -1;
-		result.flags48 &= ~1;
-		result.flags48 = (result.flags48 & 0xffff8f9b) | 0xf9a;
-		result.unknown4c = 0;
-		result.unknown50 = 0x19;
-		result.unknown54 = 0x1e0;
+		result.engine_type = 2;
+		result.preset_text_index = -1;
+		result.rule_flags &= ~1;
+		result.rule_flags = (result.rule_flags & 0xffff8f9b) | 0xf9a;
+		result.round_limit = 0;
+		result.score_limit = 0x19;
+		result.round_time_limit = 0x1e0;
 		result.unknown58 = 0;
 		result.unknown74 = 0x10;
-		result.unknown78 = 0x10;
-		result.unknown7c = 0;
-		result.unknown80 = 5;
-		result.unknown84 = 5;
-		result.unknown88 = 0;
-		result.unknowna4 = 0;
-		result.unknowna8 = 2;
-		result.unknownac = 10;
+		result.living_player_limit = 0x10;
+		result.starting_lives = 0;
+		result.respawn_time = 5;
+		result.suicide_penalty_time = 5;
+		result.shield_mode = 0;
+		result.team_scoring = 0;
+		result.team_respawn_mode = 2;
+		result.betrayal_penalty_time = 10;
 		result.unknownb0 = 0;
-		result.unknowncc = 0;
-		result.unknowncd = 0;
-		result.unknownce = 0;
-		result.unknowncf = 0;
-		result.unknownd0 = 0;
-		result.unknownd1 = 0;
-		result.unknownd2 = 0;
-		result.unknownd3 = 0;
-		result.unknownd4 = 0;
-		result.unknownd5 = 0;
-		result.unknownd6 = 0;
-		result.unknownd7 = 0;
+		result.vehicle_respawn_rate = 0;
+		result.first_vehicle_choice = 0;
+		result.second_vehicle_choice = 0;
+		result.third_vehicle_choice = 0;
+		result.fourth_vehicle_choice = 0;
+		result.fifth_vehicle_choice = 0;
+		result.sixth_vehicle_choice = 0;
+		result.seventh_vehicle_choice = 0;
+		result.map_pickup_palette = 0;
+		result.weapon_respawn_rate = 0;
+		result.primary_starting_weapon = 0;
+		result.secondary_starting_weapon = 0;
 		result.engine_flags = (result.engine_flags & ~5) | 2;
 		*(s_game_variant *)buffer = result;
 		return NONE;
@@ -153,7 +153,7 @@ void global_preferences_set_playlist(long value)
 {
 	if (value != NONE)
 	{
-		global_preferences_globals.current.unknown170 = value;
+		global_preferences_globals.current.last_playlist_selection = value;
 		global_preferences_globals.dirty = true;
 	}
 }
@@ -163,12 +163,12 @@ void global_preferences_set_playlist(long value)
 void global_preferences_set_solo_difficulty(long value)
 {
 	if (value < 0)
-		global_preferences_globals.current.unknown174 = 0;
+		global_preferences_globals.current.solo_difficulty = 0;
 	else
 	{
-		global_preferences_globals.current.unknown174 = 3;
+		global_preferences_globals.current.solo_difficulty = 3;
 		if (!(value > 3))
-			global_preferences_globals.current.unknown174 = value;
+			global_preferences_globals.current.solo_difficulty = value;
 	}
 	global_preferences_globals.dirty = true;
 }
@@ -177,8 +177,8 @@ void global_preferences_set_solo_difficulty(long value)
 // @retail 0x1210a0
 void global_preferences_get_solo_difficulty(long *value)
 {
-	*value = global_preferences_globals.current.unknown174 < 0 ? 0 :
-		(global_preferences_globals.current.unknown174 > 3 ? 3 : global_preferences_globals.current.unknown174);
+	*value = global_preferences_globals.current.solo_difficulty < 0 ? 0 :
+		(global_preferences_globals.current.solo_difficulty > 3 ? 3 : global_preferences_globals.current.solo_difficulty);
 }
 
 // Remembers the campaign difficulty chosen in the lobby, kept between 0 and 3.
@@ -186,12 +186,12 @@ void global_preferences_get_solo_difficulty(long *value)
 void global_preferences_set_lobby_difficulty(long value)
 {
 	if (value < 0)
-		global_preferences_globals.current.unknown178 = 0;
+		global_preferences_globals.current.lobby_difficulty = 0;
 	else
 	{
-		global_preferences_globals.current.unknown178 = 3;
+		global_preferences_globals.current.lobby_difficulty = 3;
 		if (!(value > 3))
-			global_preferences_globals.current.unknown178 = value;
+			global_preferences_globals.current.lobby_difficulty = value;
 	}
 	global_preferences_globals.dirty = true;
 }
@@ -200,8 +200,8 @@ void global_preferences_set_lobby_difficulty(long value)
 // @retail 0x121100
 void global_preferences_get_lobby_difficulty(long *value)
 {
-	*value = global_preferences_globals.current.unknown178 < 0 ? 0 :
-		(global_preferences_globals.current.unknown178 > 3 ? 3 : global_preferences_globals.current.unknown178);
+	*value = global_preferences_globals.current.lobby_difficulty < 0 ? 0 :
+		(global_preferences_globals.current.lobby_difficulty > 3 ? 3 : global_preferences_globals.current.lobby_difficulty);
 }
 
 // Signs the preferences and starts writing them to their file when they have changed.
@@ -240,12 +240,12 @@ void global_preferences_write_if_changed(void)
 void global_preferences_set_defaults(void)
 {
 	memset(&global_preferences_globals.current, 0, sizeof(global_preferences_globals.current));
-	global_preferences_globals.current.unknown18 = NONE;
-	global_preferences_globals.current.unknown1c = NONE;
+	global_preferences_globals.current.map_cache_language = NONE;
+	global_preferences_globals.current.font_cache_language = NONE;
 	global_preferences_globals.current.version = k_preferences_version;
-	global_preferences_globals.current.unknown1e8 = 0;
-	global_preferences_globals.current.unknown174 = 1;
-	global_preferences_globals.current.unknown178 = 1;
+	global_preferences_globals.current.map_cache_version = 0;
+	global_preferences_globals.current.solo_difficulty = 1;
+	global_preferences_globals.current.lobby_difficulty = 1;
 	memset(PREFERENCES_DATA(&global_preferences_globals.saved), 0, k_preferences_data_size);
 	global_preferences_globals.dirty = true;
 }
@@ -257,17 +257,17 @@ void global_preferences_verify(s_global_preferences *preferences)
 	for (long i = 0; i < 4; i++)
 		global_preferences_globals.current.names[i][31] = 0;
 
-	if (preferences->unknown18 < 0 || preferences->unknown18 >= 9)
-		preferences->unknown18 = NONE;
-	if (preferences->unknown1c < 0 || preferences->unknown1c >= 9)
-		preferences->unknown1c = NONE;
-	preferences->unknown170 = preferences->unknown170 < 0 ? 0 : (preferences->unknown170 > 15 ? 15 : preferences->unknown170);
-	preferences->unknown174 = preferences->unknown174 < 0 ? 0 : (preferences->unknown174 > 3 ? 3 : preferences->unknown174);
-	preferences->unknown178 = preferences->unknown178 < 0 ? 0 : (preferences->unknown178 > 3 ? 3 : preferences->unknown178);
-	if (preferences->unknown17c[0] < 0 || (dword)preferences->unknown17c[0] > 8 ||
-		preferences->unknown1a0[0] < 0 || (dword)preferences->unknown1a0[0] > 8)
+	if (preferences->map_cache_language < 0 || preferences->map_cache_language >= 9)
+		preferences->map_cache_language = NONE;
+	if (preferences->font_cache_language < 0 || preferences->font_cache_language >= 9)
+		preferences->font_cache_language = NONE;
+	preferences->last_playlist_selection = preferences->last_playlist_selection < 0 ? 0 : (preferences->last_playlist_selection > 15 ? 15 : preferences->last_playlist_selection);
+	preferences->solo_difficulty = preferences->solo_difficulty < 0 ? 0 : (preferences->solo_difficulty > 3 ? 3 : preferences->solo_difficulty);
+	preferences->lobby_difficulty = preferences->lobby_difficulty < 0 ? 0 : (preferences->lobby_difficulty > 3 ? 3 : preferences->lobby_difficulty);
+	if (preferences->probe_samples[0] < 0 || (dword)preferences->probe_samples[0] > 8 ||
+		preferences->session_bandwidth_samples[0] < 0 || (dword)preferences->session_bandwidth_samples[0] > 8)
 	{
-		memset(preferences->unknown17c, 0, sizeof(preferences->unknown17c) + sizeof(preferences->unknown1a0));
+		memset(preferences->probe_samples, 0, sizeof(preferences->probe_samples) + sizeof(preferences->session_bandwidth_samples));
 	}
 }
 

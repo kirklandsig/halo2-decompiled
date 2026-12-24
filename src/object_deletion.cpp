@@ -10,10 +10,10 @@
 /* the four bytes after a long and a short at +0xa4 */
 struct s_object_hide_identifier
 {
-	long field_0;
-	short field_4;
+	long unique_id;
+	short origin_bsp;
 	byte field_6;
-	char field_7;
+	char placement_source;
 };
 
 struct s_object_hide_view
@@ -21,7 +21,7 @@ struct s_object_hide_view
 	byte unknown00[0xa4];
 	s_object_hide_identifier identifier;
 	byte unknownac[0xaf - 0xac];
-	char field_af;
+	char map_item_index;
 };
 
 struct s_object_hide_header
@@ -46,9 +46,9 @@ void object_interpolated_values_clear_all(long object_index);
 
 static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 {
-	identifier->field_7 = -1;
-	identifier->field_4 = -1;
-	identifier->field_0 = -1;
+	identifier->placement_source = -1;
+	identifier->origin_bsp = -1;
+	identifier->unique_id = -1;
 }
 
 // Hides an object, marks it to be deleted and releases its name, identifier and network entity.
@@ -66,8 +66,8 @@ void __stdcall object_request_deletion(long object_index)
 		scenery_unregister(object_index);
 	object_release_scenario_name(object_index);
 	object_identifier_clear(&object->identifier);
-	if (object->field_af != -1)
-		game_engine_release_map_item(object_index, object->field_af);
+	if (object->map_item_index != -1)
+		game_engine_release_map_item(object_index, object->map_item_index);
 	object_list_erase(object_index);
 	object_list_update(object_index, false, -1);
 	simulation_object_release_entity(object_index);

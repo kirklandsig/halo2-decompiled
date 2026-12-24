@@ -241,7 +241,7 @@ struct s_sound_timer_flags
 {
     byte unknown00[0xa];
     word unused : 5;
-    word timed : 1;
+    word uses_replay_timer : 1;
     word remaining : 10;
 };
 
@@ -249,7 +249,7 @@ struct s_sound_timer_flags
 // @retail 0x20b660
 void sound_update_cooldowns(void)
 {
-    long period = real_to_long(g_game_time_globals->field_2_3 * 56.25f);
+    long period = real_to_long(g_game_time_globals->ticks_per_second * 56.25f);
     if (g_current_game_options->state == 1 && g_game_time_globals->game_time % (short)period == 0)
     {
         s_tag_iterator iterator;
@@ -263,7 +263,7 @@ void sound_update_cooldowns(void)
             byte *sound_globals = *(long *)(globals + 0xc0) ? *(byte **)(globals + 0xc4) : NULL;
             byte *tag = g_tag_instances[*(long *)(sound_globals + 4) & 0xffff].bytes;
             byte *category = *(byte **)(tag + 4) + (signed char)definition[2] * 0x5c;
-            if (TEST_FIELD_BIT(((s_sound_timer_flags *)category)->timed) && definition[0xa] == 1)
+            if (TEST_FIELD_BIT(((s_sound_timer_flags *)category)->uses_replay_timer) && definition[0xa] == 1)
             {
                 s_permutation_set *set = &g_sound_globals_definition->sets[*(short *)(definition + 8)];
                 long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);

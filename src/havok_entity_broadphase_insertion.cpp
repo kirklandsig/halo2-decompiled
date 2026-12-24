@@ -4,8 +4,8 @@
 // group hands them to its group, and a fixed member has the dispatcher run
 // them with a handler that notes the groups they reach, each of which then
 // takes its own pending pairs.
-#include "placed_shape_312800.h"
-#include "holder_30dc80.h"
+#include "placed_query_shape.h"
+#include "pair_island_recorder.h"
 
 // a shape: its seventh slot gives its bounds under a transform, grown by a
 // tolerance
@@ -83,7 +83,7 @@ public:
 	void havok_broadphase_insert_entity(s_havok_world_entity *member);
 };
 
-static inline void set_handler_30df80(c_havok_overlap_dispatcher *dispatcher, s_havok_pair_callback_interface *handler)
+static inline void havok_broadphase_set_pair_callback(c_havok_overlap_dispatcher *dispatcher, s_havok_pair_callback_interface *handler)
 {
 	dispatcher->handler = handler;
 }
@@ -98,7 +98,7 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 	{
 		return;
 	}
-	s_havok_stack_pair_array added(pair_capacity_234);
+	s_havok_stack_pair_array added(broadphase_pair_capacity);
 	s_havok_query_volume_bounds bounds;
 	c_havok_broadphase_insertion_shape *const shape = collidable->get_shape();
 	float const tolerance_value = tolerance->value;
@@ -109,9 +109,9 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 		if (member->immovable())
 		{
 			c_havok_pair_island_recorder recorder(collidable);
-			set_handler_30df80(dispatcher, (s_havok_pair_callback_interface *)&recorder);
+			havok_broadphase_set_pair_callback(dispatcher, (s_havok_pair_callback_interface *)&recorder);
 			dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_listener);
-			set_handler_30df80(dispatcher, &dispatcher->own_handler);
+			havok_broadphase_set_pair_callback(dispatcher, &dispatcher->own_handler);
 			for (int i = 0; i < recorder.values.size; i++)
 			{
 				s_havok_island_pending_additions *group = recorder.values.data[i];

@@ -27,7 +27,7 @@ struct s_havok_tree_cast_answer
 	bool hit;
 };
 
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 struct c_shape_reference_base : c_a
 {
 	c_shape_reference_base() : c_a(1)
@@ -42,7 +42,7 @@ struct c_shape_reference_base : c_a
 	union
 	{
 		long field_8_long;
-		byte field_8[4];
+		byte user_data[4];
 	};
 };
 
@@ -93,7 +93,7 @@ struct c_shape_library_base_a : c_shape_reference
 	union
 	{
 		long handle;
-		c_havok_counted_tree *counted;
+		c_havok_counted_tree *tree_reference;
 		void const *tree;
 	};
 	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);

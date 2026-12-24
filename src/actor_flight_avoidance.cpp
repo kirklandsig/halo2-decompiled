@@ -10,18 +10,18 @@
 struct s_actor_flight_avoidance_settings
 {
 	byte field_0[0x14];
-	real field_14;
+	real clearance_radius;
 	byte field_18[0x18];
-	real field_30;
+	real maximum_turn_angle;
 	byte field_34[0x14];
-	real field_48;
+	real lookahead_distance;
 };
 struct s_collision_test_result
 {
 	long field_0;
-	real field_4;
+	real hit_fraction;
 	byte field_8[0x24 - 8];
-	short field_24;
+	short hit_material_index;
 	byte field_26[0x4c - 0x26];
 	long field_4c[3];
 	byte field_58[2];
@@ -71,9 +71,9 @@ bool __stdcall actor_flight_avoid_obstacles(long arg_0, long arg_1, vector3f *ar
 	*arg_5 = 0.0f;
 	bool local_5[4] = { false, false, false, false };
 	point3f local_13[4];
-	if (local_2->field_48 > 0.0f)
+	if (local_2->lookahead_distance > 0.0f)
 	{
-		real local_6 = local_2->field_48;
+		real local_6 = local_2->lookahead_distance;
 		arg_3->i = 0.0f;
 		arg_3->j = 0.0f;
 		arg_3->k = 0.0f;
@@ -99,17 +99,17 @@ bool __stdcall actor_flight_avoid_obstacles(long arg_0, long arg_1, vector3f *ar
 			local_10 = &local_7;
 			local_11 = &local_8;
 		}
-		point3f local_12 = local_1->unknown030;
+		point3f local_12 = local_1->bounds_center;
 		*arg_4 = 1.0f;
-		vector3f_add_scaled((vector3f const *)&local_12, local_11, local_2->field_14, (vector3f *)&local_13[0]);
-		vector3f_add_scaled((vector3f const *)&local_12, &local_9, local_2->field_14, (vector3f *)&local_13[1]);
-		vector3f_add_scaled((vector3f const *)&local_12, local_11, -local_2->field_14, (vector3f *)&local_13[2]);
-		vector3f_add_scaled((vector3f const *)&local_12, &local_9, -local_2->field_14, (vector3f *)&local_13[3]);
-		real ray_length = local_2->field_14 + local_6;
+		vector3f_add_scaled((vector3f const *)&local_12, local_11, local_2->clearance_radius, (vector3f *)&local_13[0]);
+		vector3f_add_scaled((vector3f const *)&local_12, &local_9, local_2->clearance_radius, (vector3f *)&local_13[1]);
+		vector3f_add_scaled((vector3f const *)&local_12, local_11, -local_2->clearance_radius, (vector3f *)&local_13[2]);
+		vector3f_add_scaled((vector3f const *)&local_12, &local_9, -local_2->clearance_radius, (vector3f *)&local_13[3]);
+		real ray_length = local_2->clearance_radius + local_6;
 		real local_14[4] = { ray_length, ray_length, ray_length, ray_length };
 		real local_15[4];
 		s_collision_test_result local_16;
-		local_16.field_24 = NONE;
+		local_16.hit_material_index = NONE;
 		real hit_distance;
 		long local_17 = 0;
 		long remaining = 4;
@@ -119,7 +119,7 @@ bool __stdcall actor_flight_avoid_obstacles(long arg_0, long arg_1, vector3f *ar
 			vector3f_scale(local_10, local_14[local_17], &local_18);
 			if (collision_trace_line(0x1808c2d, &local_13[local_17], &local_18, arg_1, NONE, &local_16))
 			{
-				hit_distance = local_14[local_17] * local_16.field_4 - local_2->field_14;
+				hit_distance = local_14[local_17] * local_16.hit_fraction - local_2->clearance_radius;
 				if (0.1f > hit_distance / local_6)
 				{
 					hit_distance = local_6 * 0.1f;
@@ -135,7 +135,7 @@ bool __stdcall actor_flight_avoid_obstacles(long arg_0, long arg_1, vector3f *ar
 		{
 			real local_18 = 0.0f;
 			real local_17 = 0.0f;
-			real local_19 = local_2->field_30 > 0.0f ? local_2->field_30 * 0.01745329238474369f : 1.5707963705062866f;
+			real local_19 = local_2->maximum_turn_angle > 0.0f ? local_2->maximum_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
 			if (g_44aed4 > local_4)
 			{
 				real ratio = local_4 / local_6;

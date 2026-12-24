@@ -4,16 +4,16 @@
 struct s_unit_melee_hit
 {
 	long object_index;
-	long unknown04;
-	long unknown08;
-	long unknown0c;
+	long shatter_bit_slot;
+	long level_instance_slot;
+	long bsp_surface_index;
 	short material_index;
 	byte unknown12[2];
-	real unknown14;
+	real damage_scale;
 #if GAME_BUILD
-	byte unknown18; /* a kind of damage, which goes to the damage data's byte at +0x84 (src/damage.cpp) */
+	byte damage_reporting_type; /* a kind of damage, which goes to the damage data's byte at +0x84 (src/damage.cpp) */
 #else
-	bool unknown18;
+	bool damage_reporting_type;
 #endif
 };
 

@@ -13,11 +13,11 @@ extern real const g_45dc0c;
 
 struct s_shader_player_values
 {
-    s_color_bits field_0;
-    point3f field_c;
+    s_color_bits marker_color;
+    point3f secondary_marker_color;
     real value18;
-    real value1c;
-    real value20;
+    real marker_opacity;
+    real icon_timer_fraction;
     real value24;
     byte unknown28[0x70 - 0x28];
     real user_values[4];
@@ -128,11 +128,11 @@ void new_hud_warning_icons_draw(long arg_0)
         local_27[2].y = local_14.y + local_25;
         local_27[3].x = local_14.x - local_24;
         local_27[3].y = local_14.y + local_25;
-        g_interface_draw_inputs.field_0 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-        g_interface_draw_inputs.field_c = *g_color_rgb_green;
+        g_interface_draw_inputs.marker_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+        g_interface_draw_inputs.secondary_marker_color = *g_color_rgb_green;
         g_interface_draw_inputs.value18 = 0.0f;
-        g_interface_draw_inputs.value20 = (real)local_22->delay * g_game_time_globals->rate * g_45dc0c;
-        g_interface_draw_inputs.value1c = new_hud_icon_pulse_fraction(local_22, false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
+        g_interface_draw_inputs.icon_timer_fraction = (real)local_22->delay * g_game_time_globals->rate * g_45dc0c;
+        g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(local_22, false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
         interface_render_textured_widget((s_widget_quad const *)local_27, &local_19,
             *(long *)(local_16 + 4), bitmap_index, *(long *)(local_16 + 0xc));
         local_14.x += local_24 * local_23;

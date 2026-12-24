@@ -5,8 +5,8 @@
 // child against the other side, and passes every query on to it with the
 // wrapped side replaced by its child at the same key and placement.
 #include "havok_multisphere_agents.h"
-#include "agent_table_2e5d50.h"
-#include "pair_query_2f4380.h"
+#include "havok_agent_table.h"
+#include "pair_agent_base.h"
 
 // The wrapper pairs share 0x2f4380. It tears down the reference before
 // releasing the sized block with tag 0x1a. Their constructors name this

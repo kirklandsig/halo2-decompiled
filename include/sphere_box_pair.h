@@ -1,7 +1,7 @@
 #ifndef SPHERE_BOX_PAIR_H
 #define SPHERE_BOX_PAIR_H
 #include "single_contact_pair.h"
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 
 struct s_havok_sphere_box_body;
 class c_havok_sphere_box_overlap_collector;

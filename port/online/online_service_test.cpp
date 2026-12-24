@@ -179,7 +179,7 @@ static void start_up(void)
 	async_queue_start();
 	game_state_allocate_storage();
 	for (int i = 0; i < 24; i++)
-		g_game_subsystem_callback_table[i].field_0();
+		g_game_subsystem_callback_table[i].initialize();
 }
 
 static void frame(void)

@@ -16,7 +16,7 @@ struct s_render_target
 	void *data;                                 /* +0x88 */
 	byte unknown8c[8];
 	bool flag94;
-	byte flag95;
+	byte is_pending_release;
 	byte unknown96[2];
 };
 

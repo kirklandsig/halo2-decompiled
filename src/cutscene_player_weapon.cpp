@@ -16,9 +16,9 @@ long player_get_index(long local_player_index);
 struct s_object_pool_entry_view
 {
     byte field_0[3];
-    byte field_3;
+    byte object_type;
     byte field_4[4];
-    byte *field_8;
+    byte *instance;
 };
 
 struct s_object_flag_bits_view
@@ -26,13 +26,13 @@ struct s_object_flag_bits_view
     byte field_0[0x10a];
     word field_10a0 : 1;
     word field_10a1 : 1;
-    word field_10a2 : 1;
+    word body_depleted : 1;
     word field_10a3 : 13;
 };
 
 __forceinline byte *object_pool_get_object(s_record_pool *arg_1, long arg_2)
 {
-    return ((s_object_pool_entry_view *)arg_1->data)[arg_2 & 0xffff].field_8;
+    return ((s_object_pool_entry_view *)arg_1->data)[arg_2 & 0xffff].instance;
 }
 
 struct s_player_controlled_unit
@@ -44,7 +44,7 @@ struct s_player_controlled_unit
 
 __forceinline bool object_flag_bits_is_dead(s_object_flag_bits_view const *arg_1)
 {
-    return TEST_FIELD_BIT(arg_1->field_10a2);
+    return TEST_FIELD_BIT(arg_1->body_depleted);
 }
 
 /* the tags an effect may be chosen from, at most four */
@@ -117,9 +117,9 @@ void __stdcall object_attach_player_weapon(long arg_1, long arg_2, long arg_3)
             if (candidates.count == 0)
             {
                 s_object_pool_entry_view *local_18 = &((s_object_pool_entry_view *)g_object_headers->data)[arg_1 & 0xffff];
-                if (local_18->field_3 == 0)
+                if (local_18->object_type == 0)
                 {
-                    byte *local_19 = (byte *)g_tag_instances[*(long *)local_18->field_8 & 0xffff].bytes;
+                    byte *local_19 = (byte *)g_tag_instances[*(long *)local_18->instance & 0xffff].bytes;
                     long local_20 = *(long *)(local_19 + 0x1c0);
                     for (long local_21 = 0; local_21 < local_20; local_21++)
                     {

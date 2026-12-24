@@ -18,7 +18,7 @@ struct s_footstep_biped
 	byte unknown094[0x12a - 0x94];
 	short animation_state_offset;
 	byte unknown12c[0x348 - 0x12c];
-	word flags_348;
+	word state_flags;
 	byte unknown34a[0x39f - 0x34a];
 	byte footstep_scale;
 };
@@ -40,7 +40,7 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 	return PIN(fraction, 0.0f, 1.0f);
 }
 
-void __stdcall biped_play_footstep_effect(long arg_159e6d, long type, real scale, long marker);
+void __stdcall biped_play_footstep_effect(long biped_object_index, long type, real scale, long marker);
 
 /* plays the footstep of a frame event: types 2 and 3 are the feet (markers
    0 and 1), 9 and 10 other footsteps at marker 2. A slow biped (moving at
@@ -67,7 +67,7 @@ void __stdcall biped_on_footstep_event(long arg_159e6d_4, s_animation_frame_even
 
 		if (state->channels[1].graph_tag_index != NONE && state->channels[1].animation_id.index != NONE)
 		{
-			scale = 1.0f - footstep_blend_fraction(state->unknown80);
+			scale = 1.0f - footstep_blend_fraction(state->movement_blend);
 			scale = PIN(scale, 0.0f, 1.0f);
 			if (scale < 0.5f)
 			{
@@ -78,7 +78,7 @@ void __stdcall biped_on_footstep_event(long arg_159e6d_4, s_animation_frame_even
 		biped->footstep_scale = (byte)PIN(value, 0, 0x7f);
 		if (!slow)
 		{
-			kind = TEST_FIELD_BIT((biped->flags_348 >> 4) & 1) ? 6 : 1;
+			kind = TEST_FIELD_BIT((biped->state_flags >> 4) & 1) ? 6 : 1;
 		}
 		else
 		{

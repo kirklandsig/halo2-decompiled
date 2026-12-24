@@ -1,8 +1,8 @@
 #ifndef BOUNDED_PAIR_QUERIES_H
 #define BOUNDED_PAIR_QUERIES_H
-#include "bounded_2e9530.h"
+#include "havok_bounded_pair_agent.h"
 #include "pair_symmetry.h"
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 #include <stddef.h>
 
 // The list used by the collision methods starts at +0xc in the bounded agent.

@@ -84,20 +84,20 @@ long c_replication_event_channel::v1(long a1, long max_count, void *entries)
 						count++;
 						entry_pointer++;
 						size += 7;
-						if (node->unknown10 != NONE)
+						if (node->first_entity_index != NONE)
 							size += 14;
 						size++;
-						long local_0 = node->unknown14;
+						long local_0 = node->second_entity_index;
 						*(volatile long *)&entries = size;
 						if (local_0 != NONE)
 						{
 							size += 14;
 							*(volatile long *)&entries = size;
 						}
-						entry->unknown00 = unknown04;
-						entry->unknown04 = fraction;
+						entry->channel_index = child_index;
+						entry->priority = fraction;
 						entry->node = node;
-						entry->unknown0c = NONE;
+						entry->entity_operation = NONE;
 						entry->size = size;
 					}
 					else
@@ -130,7 +130,7 @@ static __forceinline void sender_write_type(s_bitstream *stream, dword type)
 static __forceinline void replication_node_write_data(c_replication_event_channel *arg_0, s_replication_event_node *arg_1, s_bitstream *arg_2)
 {
     s_replication_event_queue *local_0 = arg_0->owner;
-    local_0->manager->v2(arg_1->unknown04, arg_1->size, arg_1->data, arg_2);
+    local_0->manager->v2(arg_1->definition_index, arg_1->size, arg_1->data, arg_2);
 }
 
 static __forceinline void replication_node_link_free(s_replication_packet_event_link *arg_0)
@@ -150,7 +150,7 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long a2, lo
 	long const *items;
 	if (requests != 0 && requests->key == key)
 		request = requests;
-	if (!unknown09 && !request)
+	if (!has_allocation_error && !request)
 	{
 		s_replication_packet_events *block = (s_replication_packet_events *)network_heap_allocate(sizeof(s_replication_packet_events));
 		if (block)
@@ -168,10 +168,10 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long a2, lo
 		else
 		{
 			request = 0;
-			unknown09 = 1;
+			has_allocation_error = 1;
 		}
 	}
-	if (!unknown09 && request)
+	if (!has_allocation_error && request)
 	{
 		s_replication_packet_event_link *link = (s_replication_packet_event_link *)network_heap_allocate(sizeof(s_replication_packet_event_link));
 		if (link)
@@ -181,8 +181,8 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long a2, lo
 			stream->checkpoints[stream->checkpoint_count] = stream->bit_position;
 			stream->checkpoint_count++;
 			stream_write_bit(stream, true);
-			sender_write_type(stream, node->unknown04);
-			items = &node->unknown10;
+			sender_write_type(stream, node->definition_index);
+			items = &node->first_entity_index;
 			long remaining = 2;
 			do
 			{
@@ -201,7 +201,7 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long a2, lo
 				request->links = link;
 				link->node = node;
 				pending--;
-				unknown24++;
+				in_flight_event_count++;
 				node->done_mask |= 1 << player;
 			}
 			else
@@ -211,7 +211,7 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long a2, lo
 			}
 		}
 		else
-			unknown09 = 1;
+			has_allocation_error = 1;
 	}
 }
 
@@ -226,7 +226,7 @@ long c_replication_event_channel::v5(dword a1, s_bitstream *stream, long max_blo
 {
 	long count = 0;
 	long error = 0;
-	if (unknown09)
+	if (has_allocation_error)
 		error = 2;
 	else
 	{
@@ -273,12 +273,12 @@ long c_replication_event_channel::v5(dword a1, s_bitstream *stream, long max_blo
 			long produced = *local_1;
 			(*(long volatile *)&count)++;
 			block->index = NONE;
-			block->unknown00 = type;
+			block->definition_index = type;
 			block->count = produced;
 			if (produced > 0)
 				memcpy(block->data, data, produced * 8);
-			*(dword *)&block->unknown08[0] = items[0];
-			*(dword *)&block->unknown08[4] = items[1];
+			*(dword *)&block->event_references[0] = items[0];
+			*(dword *)&block->event_references[4] = items[1];
 		}
 	}
 	*count_out = count;
@@ -289,7 +289,7 @@ void c_replication_event_channel::v6(s_replication_receive_block *block)
 {
 	s_replication_receive_block *volatile *local_0 = &block;
 	s_replication_receive_block *local_1 = *local_0;
-	owner->manager->v1(local_1->unknown00, (dword *)&local_1->unknown08[0], local_1->count, (dword *)local_1->data);
+	owner->manager->v1(local_1->definition_index, (dword *)&local_1->event_references[0], local_1->count, (dword *)local_1->data);
 }
 
 PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_events *arg_0)
@@ -322,12 +322,12 @@ void c_replication_event_channel::settle_packet_events(long key, bool flag)
 		s_replication_event_node *node = current->node;
 		s_replication_packet_event_link *next = current->next;
 		node->done_mask &= ~(1 << player);
-		unknown24--;
+		in_flight_event_count--;
 		if (!flag)
 			pending++;
 		else
 		{
-			unknown1c++;
+			delivered_event_count++;
 			s_replication_event_queue *current_owner = owner;
 			node->active_mask &= ~(1 << player);
 			if (node->active_mask == 0)
@@ -367,15 +367,15 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 {
 	s_replication_relevance_view *state = world;
 	s_replication_machine_address key = state->key;
-	void *table = state->unknown0c;
+	void *table = state->world;
 	sub.owner = this;
 	sub.count = 0;
 	if (((1 << state->kind) & 0x14) != 0)
 	{
-		sub.flag = state->unknown78 == 0;
-		sub.value = state->unknown7c;
+		sub.flag = state->is_synchronized == 0;
+		sub.value = state->player_mask;
 		s_game_options_view *options = g_current_game_options;
-		if (options != 0 && options->flag1120 != 0)
+		if (options != 0 && options->is_running != 0)
 		{
 			s_record_pool *local_1 = g_object_headers;
 			for (long i = 0; i < 4; i++)
@@ -383,21 +383,21 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 				s_replication_world_player *match = simulation_world_find_player_by_controller(table, &key, i);
 				if (match != 0)
 				{
-					long player_index = match->unknown04 & 0xffff;
+					long player_index = match->player_record_index & 0xffff;
 					s_relevance_player_view *player = &((s_relevance_player_view *)g_player_records->data)[player_index];
-					long handle = player->unknown2c;
+					long handle = player->unit_index;
 					if (handle == NONE)
 					{
-						handle = player->unknown30;
+						handle = player->fallback_object_index;
 						if (handle == NONE)
 							continue;
 					}
 					s_relevance_object_view *object = ((s_relevance_object_header *)local_1->data)[handle & 0xffff].object;
-					sub.entries[sub.count].unknown04 = object->unknownd4;
-					sub.entries[sub.count].unknown08 = object->unknown64;
-					sub.entries[sub.count].unknown14 = object->unknown15c;
-					sub.entries[sub.count].unknown20 = object->unknown241;
-					sub.entries[sub.count].unknown00 = player_index;
+					sub.entries[sub.count].replicated_object_index = object->replicated_object_index;
+					sub.entries[sub.count].position = object->position;
+					sub.entries[sub.count].aim_goal = object->aim_goal;
+					sub.entries[sub.count].desired_zoom_level = object->desired_zoom_level;
+					sub.entries[sub.count].player_index = player_index;
 					sub.count++;
 				}
 			}
@@ -416,7 +416,7 @@ void c_replication_relevance_source::v1(long a1, long a2, real *a3, long *a4)
 {
 	*a3 = 0.0f;
 	*a4 = 0;
-	long handle = simulation_world_get_controlled_unit(world->unknown0c, a1);
+	long handle = simulation_world_get_controlled_unit(world->world, a1);
 	if (handle != NONE)
 		simulation_object_get_update_interval(handle, (s_relevance_observers const *)a2, a3, a4);
 }
@@ -454,5 +454,5 @@ bool c_replication_packet_client::v2(bool *a1)
 // @retail 0x97a70
 long c_replication_packet_client::v3(long a1, long a2)
 {
-	return unknown24;
+	return total_reserved_bits;
 }

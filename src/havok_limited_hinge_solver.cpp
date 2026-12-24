@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "joint_builders_312e00.h"
+#include "havok_joint_solver.h"
 
 // @retail 0x313810
 void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)

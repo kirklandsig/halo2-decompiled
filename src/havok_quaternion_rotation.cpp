@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-#define sign_mask_2db630 g_havok_vector_sign_mask
+#define havok_quaternion_sign_mask g_havok_vector_sign_mask
 
 // a vector of four copies of a float
 inline __m128 havok_vector_from_one_number(float value)
@@ -62,7 +62,7 @@ void s_havok_quaternion::havok_quaternion_get_axis(s_havok_quaternion &out) cons
 	out.v = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), out.v);
 	if (v.m128_f32[3] < 0.0f)
 	{
-		out.v = _mm_xor_ps(out.v, *(__m128 const *)sign_mask_2db630);
+		out.v = _mm_xor_ps(out.v, *(__m128 const *)havok_quaternion_sign_mask);
 	}
 }
 

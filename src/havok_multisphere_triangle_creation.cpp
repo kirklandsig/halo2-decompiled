@@ -4,9 +4,9 @@
 // point's weights in the triangle's plane and four unset indices, either way
 // round.
 #include <xmmintrin.h>
-#include "pair_agent_2ed170.h"
+#include "havok_transform_agent.h"
 
-#include "triangle_terms_2f7b20.h"
+#include "havok_multisphere_triangle.h"
 
 // a triangle against another shape: the terms that solve for a point's
 // weights in the triangle's plane, and eight indices that start unset

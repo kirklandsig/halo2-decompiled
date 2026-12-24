@@ -13,7 +13,7 @@ struct s_simulation_player_datum
 {
 	short salt;
 	word flag0 : 1;
-	word field_2_2 : 1;
+	word has_left : 1;
 	word unknown02 : 14;
 	dword key[3];
 	long time;
@@ -21,9 +21,9 @@ struct s_simulation_player_datum
 	short machine_index;
 	short controller_index;
 	byte unknown1e[2];
-	long unknown20;
-	long value24;
-	short index28;
+	long owner_gamepad_index;
+	long local_controller_index;
+	short user_index;
 	byte unknown2a[0xd4 - 0x2a];
 	dword configuration[0x24];
 	byte unknown164[0x21c - 0x164];
@@ -58,7 +58,7 @@ bool simulation_player_remove_if_left(const s_simulation_player_identity *identi
 	bool result = false;
 	if (player)
 	{
-		if (memcmp(player->key, identity->key, sizeof(player->key)) == 0 && player->field_2_2)
+		if (memcmp(player->key, identity->key, sizeof(player->key)) == 0 && player->has_left)
 		{
 			player_release_slot(data_datum_index(g_player_records, index));
 			result = true;
@@ -74,9 +74,9 @@ void simulation_player_collection_clear(s_simulation_player_collection *collecti
 	for (long i = 0; i < 16; i++)
 	{
 		s_simulation_owner_player *player = &collection->players[i];
-		player->flag0c = false;
+		player->has_left_game = false;
 		player->time = NONE;
-		player->unknown20 = NONE;
+		player->gamepad_index = NONE;
 		player->controller_index = NONE;
 	}
 }
@@ -119,20 +119,20 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 
 		collection->player_mask |= 1 << player_index;
 		memcpy(player->key, datum->key, sizeof(player->key));
-		if (datum->field_2_2)
+		if (datum->has_left)
 		{
-			player->flag0c = true;
+			player->has_left_game = true;
 			player->time = datum->time;
 			memset(&player->machine, 0, sizeof(player->machine));
-			player->unknown20 = NONE;
+			player->gamepad_index = NONE;
 			player->controller_index = NONE;
 		}
 		else
 		{
-			player->flag0c = false;
+			player->has_left_game = false;
 			player->time = NONE;
 			player->machine = datum->machine;
-			player->unknown20 = datum->unknown20;
+			player->gamepad_index = datum->owner_gamepad_index;
 			player->controller_index = datum->controller_index;
 			memcpy(player->configuration, datum->configuration, sizeof(player->configuration));
 		}
@@ -147,19 +147,19 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 	switch (update->type)
 	{
 	case 0:
-		player->flag0c = true;
+		player->has_left_game = true;
 		player->time = g_game_time_globals->game_time;
 		memset(&player->machine, 0, sizeof(player->machine));
 		player->controller_index = NONE;
-		player->unknown20 = NONE;
+		player->gamepad_index = NONE;
 		break;
 	case 1:
 	{
 		long other_index = update->other_player_index;
 		s_simulation_owner_player *other = &collection->players[other_index];
 		bool player_present = (collection->player_mask & (1 << update->player_index)) != 0;
-		bool player_left = player->flag0c;
-		bool other_left = other->flag0c;
+		bool player_left = player->has_left_game;
+		bool other_left = other->has_left_game;
 		long player_time = player->time;
 		long other_time = other->time;
 
@@ -168,7 +168,7 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 		else
 			collection->player_mask &= ~(1 << update->player_index);
 		memcpy(player->key, update->other_key, sizeof(player->key));
-		player->flag0c = other_left;
+		player->has_left_game = other_left;
 		player->time = other_time;
 
 		if (player_present)
@@ -176,35 +176,35 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 		else
 			collection->player_mask &= ~(1 << update->other_player_index);
 		memcpy(other->key, update->key, sizeof(other->key));
-		other->flag0c = player_left;
+		other->has_left_game = player_left;
 		other->time = player_time;
 		break;
 	}
 	case 2:
 		collection->player_mask &= ~(1 << update->player_index);
 		memset(player->key, 0, sizeof(player->key));
-		player->flag0c = false;
+		player->has_left_game = false;
 		player->time = NONE;
 		break;
 	case 3:
 		if (collection->player_mask & (1 << update->player_index))
 		{
-			player->flag0c = false;
+			player->has_left_game = false;
 			player->time = NONE;
 		}
 		else
 		{
 			collection->player_mask |= 1 << update->player_index;
 			memcpy(player->key, update->key, sizeof(player->key));
-			if (update->field_2_2)
+			if (update->has_left_game)
 			{
-				player->flag0c = true;
+				player->has_left_game = true;
 				player->time = g_game_time_globals->game_time;
 			}
 		}
 		player->machine = update->machine;
 		player->controller_index = update->controller_index;
-		player->unknown20 = update->unknown20;
+		player->gamepad_index = update->gamepad_index;
 	case 4:
 		memcpy(player->configuration, update->configuration, sizeof(player->configuration));
 		break;
@@ -240,7 +240,7 @@ dword simulation_player_collection_get_active_mask(const s_simulation_player_col
 	{
 		if (collection->player_mask & (1 << i))
 		{
-			if (!collection->players[i].flag0c)
+			if (!collection->players[i].has_left_game)
 				mask |= 1 << i;
 			else
 				mask &= ~(1 << i);
@@ -261,7 +261,7 @@ bool simulation_player_leave_if_present(const s_simulation_player_identity *iden
 	bool result = false;
 	if (player)
 	{
-		if (memcmp(player->key, identity->key, sizeof(player->key)) == 0 && !player->field_2_2)
+		if (memcmp(player->key, identity->key, sizeof(player->key)) == 0 && !player->has_left)
 		{
 			player_leave_game(data_datum_index(g_player_records, index));
 			result = true;
@@ -329,9 +329,9 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 struct s_player_creation_record
 {
  bool active;
- bool field_2_2;
+ bool has_left;
  short controller_index;
- long value04;
+ long gamepad_index;
  s_machine_address machine;
  dword key[3];
  byte unknown1a[2];
@@ -357,7 +357,7 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
  char value = *team;
  if (value == NONE)
   return;
- if (g_current_game_options->flags184.bit0)
+ if (g_current_game_options->variant_flags.bit0)
  {
   if (value < 0)
   {
@@ -386,11 +386,11 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
  s_simulation_player_datum *existing = simulation_player_at_index(data, index);
  volatile bool result = false;
  long machine_index = NONE;
- if (!update->field_2_2 &&
+ if (!update->has_left_game &&
   (update->controller_index < 0 || update->controller_index >= 4 ||
-   update->unknown20 < 0 || update->unknown20 >= 4))
+   update->gamepad_index < 0 || update->gamepad_index >= 4))
   return result;
- if (!update->field_2_2)
+ if (!update->has_left_game)
  {
   const s_player_machine_table *table = (const s_player_machine_table *)g_local_player_assignments;
   dword mask = table->mask;
@@ -415,32 +415,32 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
    !memcmp(player->key, update->key, sizeof(player->key)))
    return result;
  }
- if (!update->field_2_2)
+ if (!update->has_left_game)
  {
   iterator.data = g_player_records;
   iterator.index = NONE;
   while ((player = (s_simulation_player_datum *)data_iterator_next_inlined(&iterator)) != 0)
   {
    if (player->machine_index == machine_index && (short)iterator.datum_index != index &&
-    (player->index28 == update->controller_index || player->value24 == update->unknown20))
+    (player->user_index == update->controller_index || player->local_controller_index == update->gamepad_index))
     return result;
   }
  }
  s_player_creation_record record;
  memset(&record, 0, sizeof(record));
- bool special = update->field_2_2;
+ bool special = update->has_left_game;
  record.active = true;
- record.field_2_2 = special;
+ record.has_left = special;
  if (!special)
  {
   record.machine = update->machine;
   record.controller_index = (short)update->controller_index;
-  record.value04 = update->unknown20;
+  record.gamepad_index = update->gamepad_index;
  }
  else
  {
   record.controller_index = NONE;
-  record.value04 = NONE;
+  record.gamepad_index = NONE;
  }
  memcpy(record.key, update->key, sizeof(record.key));
  memcpy(record.configuration, update->configuration, sizeof(record.configuration));
@@ -450,7 +450,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
   if (player_create(index, &record) != NONE)
    result = true;
  }
- else if (!memcmp(existing->key, record.key, sizeof(record.key)) && existing->field_2_2)
+ else if (!memcmp(existing->key, record.key, sizeof(record.key)) && existing->has_left)
  {
   long datum = NONE;
   if (index != NONE)

@@ -2,8 +2,8 @@
 // Havok (third-party physics library): a second copy of 0x2f9950's query: a
 // shape holding a tree of parts against the child of a wrapping shape, into
 // a collector of the nearest result; and a second copy of 0x2f99d0's query.
-#include "child_query_2f9950.h"
-#include "swapped_query_2ed2a0.h"
+#include "havok_wrapped_shape_queries.h"
+#include "havok_reversed_cast.h"
 #include "havok_flip_collectors.h"
 
 void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
@@ -26,12 +26,12 @@ void __cdecl havok_sphere_welder_reverse_cast(void const *a, void const *b, void
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
-	swap_query_2ed2a0(&swapped, query);
-	swapped_collector_2ed2a0 first(query->direction, collector);
+	havok_pair_reverse_cast_query(&swapped, query);
+	c_havok_reversed_cast_collector first(query->direction, collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
 	if (second_collector)
 	{
-		swapped_collector_2ed2a0 second(query->direction, second_collector);
+		c_havok_reversed_cast_collector second(query->direction, second_collector);
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 		havok_tree_query_linear_cast(b, &child, &swapped, &first, &second);
 	}

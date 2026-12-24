@@ -10,7 +10,7 @@
 struct s_player_appearance
 {
 	char colors[4];
-	byte unknown04[0x10 - 0x04];
+	byte model_and_emblem[0x10 - 0x04];
 };
 
 color3f team_get_color(short team_index);

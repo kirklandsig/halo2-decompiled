@@ -12,9 +12,9 @@ struct s_havok_shape_description
 
 struct s_havok_empty_wrapper_info : s_havok_shape_description
 {
-	long field_4;
+	long child;
 
-	s_havok_empty_wrapper_info() : field_4(0) {}
+	s_havok_empty_wrapper_info() : child(0) {}
 };
 
 // Constructs a child wrapper description with a zero user value and a null child.

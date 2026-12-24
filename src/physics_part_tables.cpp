@@ -11,7 +11,7 @@
 #include "globals.h"
 #include "physics_part_tables.h"
 #include "convex_shape_queries.h"
-#include "sphere_2deda0.h"
+#include "havok_sphere_cast.h"
 #include <new>
 
 /* the destructors are never called: the objects live in tag data */
@@ -217,8 +217,8 @@ public:
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
-typedef char assert_segment_first_end[(offsetof(c_part_c, field_10) == offsetof(c_havok_capsule_cast_view, vertices)) ? 1 : -1];
-typedef char assert_segment_last_end[(offsetof(c_part_c, field_20) == 0x20) ? 1 : -1];
+typedef char assert_segment_first_end[(offsetof(c_part_c, endpoint_a) == offsetof(c_havok_capsule_cast_view, vertices)) ? 1 : -1];
+typedef char assert_segment_last_end[(offsetof(c_part_c, endpoint_b) == 0x20) ? 1 : -1];
 typedef char assert_segment_size[(sizeof(c_part_c) == sizeof(c_havok_capsule_cast_view)) ? 1 : -1];
 
 void *c_part_c::v3()
@@ -261,7 +261,7 @@ class c_havok_transform_shape_view
 public:
 	char field_0[0xc];
 	c_havok_bounded_child *target;
-	__m128 field_10;
+	__m128 rotation_x;
 	__m128 field_20;
 	__m128 field_30;
 	__m128 field_40;
@@ -273,7 +273,7 @@ public:
 typedef char assert_transform_query_child[
 	(offsetof(c_havok_transform_shape_view, target) == offsetof(c_part_b, owner)) ? 1 : -1];
 typedef char assert_transform_query_matrix[
-	(offsetof(c_havok_transform_shape_view, field_10) == offsetof(c_part_b, transform)) ? 1 : -1];
+	(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_part_b, transform)) ? 1 : -1];
 
 void *c_part_b::v3()
 {

@@ -10,8 +10,8 @@
 struct s_online_presence_source
 {
 	long state;
-	long unknown04;
-	long unknown08;
+	long lobby_privacy;
+	long multiplayer_mode;
 	short minutes_a;
 	short minutes_b;
 };
@@ -27,8 +27,8 @@ union s_online_presence
 	struct
 	{
 		dword unused : 28;
-		dword unknown04 : 2;
-		dword unknown08 : 2;
+		dword lobby_privacy : 2;
+		dword multiplayer_mode : 2;
 	};
 };
 

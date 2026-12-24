@@ -3,8 +3,8 @@
 // owner's flag at +0x12c set, then put back as it was; and adding a member
 // with the constraints that come with it, noting the pairs of members that
 // the member's constraints and actions now tie together.
-#include "growable_array_2d91d0.h"
-#include "stack_array_30d740.h"
+#include "havok_growable_array.h"
+#include "havok_stack_arrays.h"
 
 struct s_havok_world_entity;
 class c_havok_constraint_owner;
@@ -67,7 +67,7 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	virtual void members(array_longs_30d740 *out) {}
+	virtual void members(action_member_array *out) {}
 
 	char unknown4[0x10 - 4];
 	c_havok_constraint_owner *owner;
@@ -117,7 +117,7 @@ public:
 	s_havok_island_merge_queue pairs;
 	c_havok_constraint_owner *fixed_island;
 	char unknown30[0x12c - 0x30];
-	char flag_12c;
+	char locked;
 
 	void havok_world_assign_entity_island(s_havok_world_entity *member);
 	void havok_broadphase_insert_entity(s_havok_world_entity *member);
@@ -139,11 +139,11 @@ public:
 // @retail 0x30f340
 void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *member)
 {
-	int flag = flag_12c;
-	flag_12c = 1;
+	int flag = locked;
+	locked = 1;
 	havok_world_assign_entity_island(member);
 	havok_broadphase_insert_entity(member);
-	flag_12c = flag;
+	locked = flag;
 }
 
 // adds the member, gives its island the constraints added with it, and notes

@@ -67,18 +67,18 @@ char *__stdcall player_identity_to_string(byte const *address)
 struct s_profile_record
 {
 	byte unknown00[0x40];
-	dword value40[4];
+	dword appearance[4];
 	byte unknown50[0x70 - 0x50];
-	dword value70[3];
-	bool flag7c;
-	bool flag7d;
-	char value7e;
-	char value7f;
+	dword group_identity[3];
+	bool team_index;
+	bool strength_penalty;
+	char lobby_level;
+	char highest_level;
 	byte unknown80[4];
-	long value84;
-	short value88;
-	short value8a;
-	long value8c;
+	long rated_playlist_index;
+	short adjusted_level;
+	short matchmaking_level;
+	long matchmaking_rating;
 };
 
 // Clears the settings of a player and marks the choices not made yet with -1.
@@ -86,16 +86,16 @@ struct s_profile_record
 void player_configuration_reset(s_profile_record *record)
 {
 	memset(record, 0, sizeof(*record));
-	memset(record->value40, 0, sizeof(record->value40));
-	memset(record->value70, 0, sizeof(record->value70));
-	record->flag7c = false;
-	record->value7e = NONE;
-	record->value7f = NONE;
-	record->value84 = NONE;
-	record->value8c = NONE;
-	record->value88 = NONE;
-	record->value8a = NONE;
-	record->flag7d = false;
+	memset(record->appearance, 0, sizeof(record->appearance));
+	memset(record->group_identity, 0, sizeof(record->group_identity));
+	record->team_index = false;
+	record->lobby_level = NONE;
+	record->highest_level = NONE;
+	record->rated_playlist_index = NONE;
+	record->matchmaking_rating = NONE;
+	record->adjusted_level = NONE;
+	record->matchmaking_level = NONE;
+	record->strength_penalty = false;
 }
 
 // Tells whether a player model is -1 or one of the four models.

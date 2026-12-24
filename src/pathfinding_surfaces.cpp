@@ -319,7 +319,7 @@ struct s_character_flight_recovery
 // @retail 0x1faf30
 void character_physics_start_flight_recovery(s_character_flight_recovery *timer)
 {
-	timer->ticks = real_to_long((real)g_game_time_globals->field_2_3 * 1.5f);
+	timer->ticks = real_to_long((real)g_game_time_globals->ticks_per_second * 1.5f);
 	timer->vector = *g_real_math_zero_vector3d;
 }
 
@@ -472,7 +472,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
         object->velocity.k * object->velocity.k;
     real limit_squared = g_character_physics_flight_rest_turn_rate * g_character_physics_flight_rest_turn_rate;
     if (speed_squared < 0.25f &&
-        ((vector3f *)object->unknown094)->i * ((vector3f *)object->unknown094)->i + ((vector3f *)object->unknown094)->j * ((vector3f *)object->unknown094)->j + ((vector3f *)object->unknown094)->k * ((vector3f *)object->unknown094)->k < limit_squared &&
+        ((vector3f *)object->angular_velocity)->i * ((vector3f *)object->angular_velocity)->i + ((vector3f *)object->angular_velocity)->j * ((vector3f *)object->angular_velocity)->j + ((vector3f *)object->angular_velocity)->k * ((vector3f *)object->angular_velocity)->k < limit_squared &&
         control->i * control->i + control->j * control->j + control->k * control->k < 0.0001f &&
         object->forward.k * facing->k + object->forward.j * facing->j + object->forward.i * facing->i > threshold)
         desired = object->forward;
@@ -509,7 +509,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     }
     else
         fraction = 0.0f;
-    real duration = ((1.0f - fraction) * settings[2] + settings[1] * fraction) * (real)g_game_time_globals->field_2_3;
+    real duration = ((1.0f - fraction) * settings[2] + settings[1] * fraction) * (real)g_game_time_globals->ticks_per_second;
     if (duration > 0.0f)
         target = (target - *turn) / duration + *turn;
     *turn = target;
@@ -517,7 +517,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     if (settings[9] == 0.0f)
         *forward = desired;
     else
-        unit_turn_direction_within_limits(NULL, forward, &desired, g_game_time_globals->rate, (vector3f *)object->unknown094, limits, settings[8], settings[9]);
+        unit_turn_direction_within_limits(NULL, forward, &desired, g_game_time_globals->rate, (vector3f *)object->angular_velocity, limits, settings[8], settings[9]);
     return true;
 }
 

@@ -34,8 +34,8 @@ bool __stdcall structure_change(short bsp_index, bool arg_1)
             return true;
         for (dword local_2 = 0; local_2 < 68; local_2++)
         {
-            if (g_game_subsystem_callback_table[local_2].field_18)
-                g_game_subsystem_callback_table[local_2].field_18(requested_index);
+            if (g_game_subsystem_callback_table[local_2].before_bsp_change)
+                g_game_subsystem_callback_table[local_2].before_bsp_change(requested_index);
         }
         if (local_0 != NONE && local_0 != requested_index)
         {

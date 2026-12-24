@@ -6,19 +6,19 @@
 
 struct s_ai_projectile_event
 {
- short field_0;
- short field_2;
- short field_4;
+ short stimulus_kind;
+ short sound_type;
+ short sample_count;
  short field_6;
- point3f field_8;
- long field_14;
+ point3f position;
+ long creation_time;
 };
 struct s_ai_projectile_event_history
 {
  byte field_0[0x3c];
- short field_3c;
- short field_3e;
- s_ai_projectile_event field_40[32];
+ short head_index;
+ short tail_index;
+ s_ai_projectile_event events[32];
 };
 long game_time_clock_tick_count();
 long game_time_seconds_to_ticks(real seconds);
@@ -28,20 +28,20 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 struct s_ai_projectile_event_search
 {
  byte field_0[0xc];
- real field_c;
- real field_10;
+ real old_position_weight;
+ real new_position_weight;
  byte field_14[2];
- bool field_16;
- bool field_17;
- long field_18;
- short field_1c;
+ bool is_nearby_match;
+ bool can_notify;
+ long alert_cutoff_time;
+ short slot_index;
  short field_1e;
- long field_20;
- s_ai_projectile_event *field_24;
- short field_28;
+ long averaging_cutoff_time;
+ s_ai_projectile_event *selected_entry;
+ short reusable_slot_index;
  short field_2a;
- long field_2c;
- long field_30;
+ long expiration_cutoff_time;
+ long current_time;
 };
 
 // Groups nearby impacts or blasts by type and suppresses repeat alerts within one second of the first.
@@ -51,74 +51,74 @@ void __stdcall ai_report_projectile_event(long arg_0, void const *arg_1, short a
  s_ai_projectile_event_search local_11;
  if (g_ai_shared_state->active)
  {
-  local_11.field_30 = game_time_clock_tick_count();
+  local_11.current_time = game_time_clock_tick_count();
   do {} while (false);
   do {} while (false);
   do {} while (false);
   if ((short)arg_3 > 0)
   {
-   local_11.field_18 = local_11.field_30 - game_time_seconds_to_ticks(1.0f);
-   local_11.field_20 = local_11.field_30 - game_time_seconds_to_ticks(1.0f);
-   local_11.field_2c = local_11.field_20 - game_time_seconds_to_ticks(3.0f);
-   local_11.field_24 = NULL;
-   local_11.field_17 = true;
-   local_11.field_28 = NONE;
-   local_11.field_1c = ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c;
-   for (; local_11.field_1c != ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e; local_11.field_1c = (local_11.field_1c + 1) & 31)
+   local_11.alert_cutoff_time = local_11.current_time - game_time_seconds_to_ticks(1.0f);
+   local_11.averaging_cutoff_time = local_11.current_time - game_time_seconds_to_ticks(1.0f);
+   local_11.expiration_cutoff_time = local_11.averaging_cutoff_time - game_time_seconds_to_ticks(3.0f);
+   local_11.selected_entry = NULL;
+   local_11.can_notify = true;
+   local_11.reusable_slot_index = NONE;
+   local_11.slot_index = ((s_ai_projectile_event_history *)g_ai_shared_state)->head_index;
+   for (; local_11.slot_index != ((s_ai_projectile_event_history *)g_ai_shared_state)->tail_index; local_11.slot_index = (local_11.slot_index + 1) & 31)
    {
-    local_11.field_16 = false;
-    if ((short)arg_2 == ((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c].field_0 &&
-        distance_sq3f(&((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c].field_8, (point3f const *)arg_1) < 1.0f)
-     local_11.field_16 = true;
-    if (((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c].field_14 <= local_11.field_2c)
+    local_11.is_nearby_match = false;
+    if ((short)arg_2 == ((s_ai_projectile_event_history *)g_ai_shared_state)->events[local_11.slot_index].stimulus_kind &&
+        distance_sq3f(&((s_ai_projectile_event_history *)g_ai_shared_state)->events[local_11.slot_index].position, (point3f const *)arg_1) < 1.0f)
+     local_11.is_nearby_match = true;
+    if (((s_ai_projectile_event_history *)g_ai_shared_state)->events[local_11.slot_index].creation_time <= local_11.expiration_cutoff_time)
     {
-     ((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c].field_0 = NONE;
-     if (local_11.field_1c == ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c)
-      ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c = (local_11.field_1c + 1) & 31;
+     ((s_ai_projectile_event_history *)g_ai_shared_state)->events[local_11.slot_index].stimulus_kind = NONE;
+     if (local_11.slot_index == ((s_ai_projectile_event_history *)g_ai_shared_state)->head_index)
+      ((s_ai_projectile_event_history *)g_ai_shared_state)->head_index = (local_11.slot_index + 1) & 31;
      else
-      local_11.field_28 = local_11.field_1c;
+      local_11.reusable_slot_index = local_11.slot_index;
     }
-    else if (local_11.field_16)
+    else if (local_11.is_nearby_match)
     {
-     local_11.field_24 = &((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c];
-     local_11.field_24->field_4 = (short)(local_11.field_24->field_4 + 1);
-     local_11.field_17 = local_11.field_24->field_14 < local_11.field_18;
-     if (local_11.field_24->field_14 < local_11.field_20)
+     local_11.selected_entry = &((s_ai_projectile_event_history *)g_ai_shared_state)->events[local_11.slot_index];
+     local_11.selected_entry->sample_count = (short)(local_11.selected_entry->sample_count + 1);
+     local_11.can_notify = local_11.selected_entry->creation_time < local_11.alert_cutoff_time;
+     if (local_11.selected_entry->creation_time < local_11.averaging_cutoff_time)
      {
-      local_11.field_24->field_8 = *(point3f const *)arg_1;
+      local_11.selected_entry->position = *(point3f const *)arg_1;
       do {} while (false);
      }
      else
      {
-      local_11.field_10 = 1.0f / local_11.field_24->field_4;
-      local_11.field_c = 1.0f - local_11.field_10;
-      local_11.field_24->field_8.x = local_11.field_c * local_11.field_24->field_8.x + local_11.field_10 * ((point3f const *)arg_1)->x;
-      local_11.field_24->field_8.y = local_11.field_c * local_11.field_24->field_8.y + local_11.field_10 * ((point3f const *)arg_1)->y;
-      local_11.field_24->field_8.z = local_11.field_c * local_11.field_24->field_8.z + local_11.field_10 * ((point3f const *)arg_1)->z;
+      local_11.new_position_weight = 1.0f / local_11.selected_entry->sample_count;
+      local_11.old_position_weight = 1.0f - local_11.new_position_weight;
+      local_11.selected_entry->position.x = local_11.old_position_weight * local_11.selected_entry->position.x + local_11.new_position_weight * ((point3f const *)arg_1)->x;
+      local_11.selected_entry->position.y = local_11.old_position_weight * local_11.selected_entry->position.y + local_11.new_position_weight * ((point3f const *)arg_1)->y;
+      local_11.selected_entry->position.z = local_11.old_position_weight * local_11.selected_entry->position.z + local_11.new_position_weight * ((point3f const *)arg_1)->z;
      }
      break;
     }
    }
-   if (!local_11.field_24)
+   if (!local_11.selected_entry)
    {
-    if (local_11.field_28 == NONE)
+    if (local_11.reusable_slot_index == NONE)
     {
-     local_11.field_1c = ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e;
-     ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e = (((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e + 1) & 31;
-     if (((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e == ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c)
-      ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c = (((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c + 1) & 31;
+     local_11.slot_index = ((s_ai_projectile_event_history *)g_ai_shared_state)->tail_index;
+     ((s_ai_projectile_event_history *)g_ai_shared_state)->tail_index = (((s_ai_projectile_event_history *)g_ai_shared_state)->tail_index + 1) & 31;
+     if (((s_ai_projectile_event_history *)g_ai_shared_state)->tail_index == ((s_ai_projectile_event_history *)g_ai_shared_state)->head_index)
+      ((s_ai_projectile_event_history *)g_ai_shared_state)->head_index = (((s_ai_projectile_event_history *)g_ai_shared_state)->head_index + 1) & 31;
     }
     else
-     local_11.field_1c = local_11.field_28;
-    local_11.field_24 = &((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c];
-    local_11.field_24->field_0 = (short)arg_2;
-    local_11.field_24->field_2 = (short)arg_3;
-    local_11.field_24->field_4 = 1;
-    local_11.field_24->field_8 = *(point3f const *)arg_1;
-    local_11.field_24->field_14 = local_11.field_30;
+     local_11.slot_index = local_11.reusable_slot_index;
+    local_11.selected_entry = &((s_ai_projectile_event_history *)g_ai_shared_state)->events[local_11.slot_index];
+    local_11.selected_entry->stimulus_kind = (short)arg_2;
+    local_11.selected_entry->sound_type = (short)arg_3;
+    local_11.selected_entry->sample_count = 1;
+    local_11.selected_entry->position = *(point3f const *)arg_1;
+    local_11.selected_entry->creation_time = local_11.current_time;
    }
-   if (local_11.field_17)
-    ai_event_dispatch(NONE, arg_0, 3, 1, (s_ai_unit_event *)local_11.field_24);
+   if (local_11.can_notify)
+    ai_event_dispatch(NONE, arg_0, 3, 1, (s_ai_unit_event *)local_11.selected_entry);
   }
  }
 }

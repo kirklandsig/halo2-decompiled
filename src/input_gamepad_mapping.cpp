@@ -8,25 +8,25 @@ struct s_gamepad_preferences
     real look_sensitivity_horizontal;
     real look_sensitivity_vertical;
     char button_map[16];
-    short unknown18;
-    bool unknown1a;
-    bool unknown1b;
+    short stick_layout;
+    bool is_look_inverted;
+    bool is_flight_look_inverted;
 };
 
 struct s_mapped_gamepad_state
 {
-    byte field_0[16];
-    word field_10[16];
-    real field_30;
-    real field_34;
-    real field_38;
-    real field_3c;
-    real field_40;
-    real field_44;
-    real field_48;
-    byte field_4c;
-    byte field_4d;
-    bool field_4e;
+    byte button_frames_down[16];
+    word button_msec_down[16];
+    real left_trigger;
+    real right_trigger;
+    real move_forward;
+    real move_left;
+    real look_yaw;
+    real look_pitch;
+    real uninverted_look_pitch;
+    byte dual_fire_button_index;
+    byte b_button_action_index;
+    bool are_triggers_swapped;
     byte field_4f;
 };
 
@@ -94,37 +94,37 @@ void input_apply_layouts(void)
             for (long local_22 = 0; local_22 < 16; local_22++)
             {
                 long local_23 = (byte)local_20->button_map[local_22];
-                local_21->field_0[local_22] = local_1->values[local_23];
-                local_21->field_10[local_22] = *(word *)((byte *)local_1 + local_23 * 2 + 0x20);
+                local_21->button_frames_down[local_22] = local_1->values[local_23];
+                local_21->button_msec_down[local_22] = *(word *)((byte *)local_1 + local_23 * 2 + 0x20);
             }
-            local_21->field_30 = local_1->analog_buttons[6] * 0.003921568859368563f;
-            local_21->field_34 = local_1->analog_buttons[7] * 0.003921568859368563f;
-            local_21->field_4e = false;
+            local_21->left_trigger = local_1->analog_buttons[6] * 0.003921568859368563f;
+            local_21->right_trigger = local_1->analog_buttons[7] * 0.003921568859368563f;
+            local_21->are_triggers_swapped = false;
             long local_24 = 6;
             if (local_20->button_map[7] == 6)
             {
                 local_24 = 7;
-                local_21->field_4e = true;
+                local_21->are_triggers_swapped = true;
             }
-            local_21->field_4c = 6;
+            local_21->dual_fire_button_index = 6;
             for (long local_25 = 0; local_25 < 16; local_25++)
             {
                 if ((byte)local_20->button_map[local_25] == local_24)
                 {
-                    local_21->field_4c = (byte)local_25;
+                    local_21->dual_fire_button_index = (byte)local_25;
                     break;
                 }
             }
-            local_21->field_4d = 4;
+            local_21->b_button_action_index = 4;
             for (long local_26 = 0; local_26 < 16; local_26++)
             {
                 if (local_20->button_map[local_26] == 1)
                 {
-                    local_21->field_4d = (byte)local_26;
+                    local_21->b_button_action_index = (byte)local_26;
                     break;
                 }
             }
-            short local_27 = local_20->unknown18;
+            short local_27 = local_20->stick_layout;
             if (local_27 == 2 || local_27 == 3)
             {
                 short first_quadrant = (first_axes.x < 0.0f ? 1 : 0) | (first_axes.y < 0.0f ? 2 : 0);
@@ -186,45 +186,45 @@ void input_apply_layouts(void)
                 second_axes.x = input_clamp_stick_axis(second_axes.x);
                 second_axes.y = input_clamp_stick_axis(second_axes.y);
             }
-            bool local_28 = local_20->unknown1a;
-            if (!local_28 && local_20->unknown1b)
+            bool local_28 = local_20->is_look_inverted;
+            if (!local_28 && local_20->is_flight_look_inverted)
                 local_28 = input_is_using_flight_controls(local_0);
             switch (local_27)
             {
             case 0:
-                local_21->field_3c = 0.0f - first_axes.x;
-                local_21->field_38 = first_axes.y;
-                local_21->field_40 = 0.0f - second_axes.x;
-                local_21->field_48 = second_axes.y;
-                local_21->field_44 = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
+                local_21->move_left = 0.0f - first_axes.x;
+                local_21->move_forward = first_axes.y;
+                local_21->look_yaw = 0.0f - second_axes.x;
+                local_21->uninverted_look_pitch = second_axes.y;
+                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             case 1:
-                local_21->field_40 = 0.0f - first_axes.x;
-                local_21->field_48 = first_axes.y;
-                local_21->field_44 = (local_28 ? -k_stick_limit : k_stick_limit) * first_axes.y;
-                local_21->field_3c = 0.0f - second_axes.x;
-                local_21->field_38 = second_axes.y;
+                local_21->look_yaw = 0.0f - first_axes.x;
+                local_21->uninverted_look_pitch = first_axes.y;
+                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * first_axes.y;
+                local_21->move_left = 0.0f - second_axes.x;
+                local_21->move_forward = second_axes.y;
                 break;
             case 2:
-                local_21->field_40 = 0.0f - first_axes.x;
-                local_21->field_38 = first_axes.y;
-                local_21->field_3c = 0.0f - second_axes.x;
-                local_21->field_48 = second_axes.y;
-                local_21->field_44 = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
+                local_21->look_yaw = 0.0f - first_axes.x;
+                local_21->move_forward = first_axes.y;
+                local_21->move_left = 0.0f - second_axes.x;
+                local_21->uninverted_look_pitch = second_axes.y;
+                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             case 3:
-                local_21->field_3c = 0.0f - first_axes.x;
-                local_21->field_48 = first_axes.y;
-                local_21->field_44 = (local_28 ? -k_stick_limit : k_stick_limit) * first_axes.y;
-                local_21->field_40 = 0.0f - second_axes.x;
-                local_21->field_38 = second_axes.y;
+                local_21->move_left = 0.0f - first_axes.x;
+                local_21->uninverted_look_pitch = first_axes.y;
+                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * first_axes.y;
+                local_21->look_yaw = 0.0f - second_axes.x;
+                local_21->move_forward = second_axes.y;
                 break;
             default:
-                local_21->field_3c = 0.0f - first_axes.x;
-                local_21->field_38 = first_axes.y;
-                local_21->field_40 = 0.0f - second_axes.x;
-                local_21->field_48 = second_axes.y;
-                local_21->field_44 = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
+                local_21->move_left = 0.0f - first_axes.x;
+                local_21->move_forward = first_axes.y;
+                local_21->look_yaw = 0.0f - second_axes.x;
+                local_21->uninverted_look_pitch = second_axes.y;
+                local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             }
             if (!g_input_gamepad_connected[local_0])

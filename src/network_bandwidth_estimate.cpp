@@ -107,10 +107,10 @@ struct s_estimate_configuration
 	long minimum_samples;
 	long reserve;
 	long minimum;
-	long unknown10;
-	long unknown14;
+	long minimum_measurement_time;
+	long maximum_over_threshold_fraction;
 	long threshold;
-	long unknown1c;
+	long probe_growth_margin;
 	long step;
 };
 
@@ -144,7 +144,7 @@ void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
 	g_bandwidth_estimate_samples[1 + g_bandwidth_estimate_samples[0]] = sample->value;
 	g_bandwidth_estimate_samples[0]++;
 	bandwidth_estimate_recalculate();
-	if (g_bandwidth_estimate_measured && sample->value > g_bandwidth_estimate_rate + ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->unknown1c)
+	if (g_bandwidth_estimate_measured && sample->value > g_bandwidth_estimate_rate + ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->probe_growth_margin)
 	{
 		g_bandwidth_estimate_samples[26]++;
 		bandwidth_estimate_recalculate();
@@ -168,8 +168,8 @@ void bandwidth_estimate_end_measurement(void)
 		{
 			long last = g_bandwidth_estimate_measurement_start_time;
 			long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
-			bool elapsed = now - last >= ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->unknown10;
-			bool acceptable = ratio < *(real *)&((s_estimate_configuration *)g_bandwidth_estimate_configuration)->unknown14;
+			bool elapsed = now - last >= ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->minimum_measurement_time;
+			bool acceptable = ratio < *(real *)&((s_estimate_configuration *)g_bandwidth_estimate_configuration)->maximum_over_threshold_fraction;
 			if (!g_bandwidth_estimate_samples_loaded)
 			{
 				memcpy(g_bandwidth_estimate_samples, global_preferences_globals.current.bandwidth_samples, sizeof(g_bandwidth_estimate_samples));
@@ -202,7 +202,7 @@ void bandwidth_estimate_end_measurement(void)
 // @retail 0x7f070
 void bandwidth_estimate_update(void)
 {
-	if (g_bandwidth_estimate_enabled && g_current_game_options && g_current_game_options->flag1120)
+	if (g_bandwidth_estimate_enabled && g_current_game_options && g_current_game_options->is_running)
 	{
 		long mode = g_current_game_options->mode;
 		if (mode >= 4 && mode <= 5)
@@ -230,14 +230,14 @@ static inline void observer_pin_rate(s_network_observer *observer, long bandwidt
 {
 	if (bandwidth == NONE)
 	{
-		observer->value4e04 = 0x100000;
-		observer->unknown4e01[0] = true;
+		observer->estimated_bandwidth = 0x100000;
+		observer->estimate_is_reliable[0] = true;
 	}
 	else
 	{
 		long minimum = *(long *)((byte *)observer->configuration + 0x114);
-		observer->value4e04 = bandwidth < minimum ? minimum : (bandwidth > 0x100000 ? 0x100000 : bandwidth);
-		observer->unknown4e01[0] = reliable;
+		observer->estimated_bandwidth = bandwidth < minimum ? minimum : (bandwidth > 0x100000 ? 0x100000 : bandwidth);
+		observer->estimate_is_reliable[0] = reliable;
 	}
 	network_observer_reset_bandwidth(observer);
 	network_observer_set_voice_capacities(observer);
@@ -293,7 +293,7 @@ void bandwidth_estimate_recalculate(void)
 			level = 0;
 			for (long i = 16; i > 0; i--)
 			{
-				if (estimate >= g_network_configuration.value40[i])
+				if (estimate >= g_network_configuration.player_bandwidth_thresholds[i])
 				{
 					level = i;
 					break;

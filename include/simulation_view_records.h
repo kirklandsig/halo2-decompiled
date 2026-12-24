@@ -26,9 +26,9 @@ struct s_network_observer;
 struct s_simulation_view_baseline
 {
 	c_simulation_view *view;
-	bool unknown04;
+	bool is_stale;
 	bool active;
-	bool unknown06;
+	bool is_receiving_results;
 	byte unknown07;
 	long sequence;
 	s_input_record state;
@@ -41,11 +41,11 @@ struct s_simulation_view_data
 {
 	byte unknown00[0x30];
 	byte handles[8];	/* a c_replication_entity_channel (replication_entity_channel.h) */
-	byte unknown38;
-	bool unknown39;
-	bool unknown3a;
+	byte is_entity_channel_initialized;
+	bool can_send_entities;
+	bool has_entity_allocation_error;
 	byte unknown3b[0x5079 - 0x3b];
-	bool unknown5079;
+	bool has_event_allocation_error;
 	byte unknown507a[0x6060 - 0x507a];
 	s_simulation_view_baseline baseline;
 };
@@ -57,13 +57,13 @@ class c_simulation_view
 public:
 	word unknown00;
 	short type;
-	long unknown04;
+	long datum_index;
 	s_simulation_view_data *data;
 	c_simulation_world_state *world;
 	long world_index;
 	s_machine_address address;
 	byte unknown1a[2];
-	long unknown1c;
+	long machine_index;
 	s_network_observer *observer;
 	long channel_index;
 	long failure_reason;
@@ -71,27 +71,27 @@ public:
 	long state_id;
 	long remote_state;
 	long remote_id;
-	long unknown3c;
-	long unknown40;
-	byte unknown44[0x75 - 0x44];
-	byte flag75;
+	long connection_index;
+	long local_sequence;
+	byte connection_callback[0x75 - 0x44];
+	byte is_established;
 	byte unknown76[2];
-	bool flag78;
+	bool is_synchronized;
 	byte unknown79[3];
 	dword player_mask;
-	long unknown80;
-	long unknown84;
-	bool unknown88;
+	long last_action_sequence;
+	long last_acknowledged_update;
+	bool is_stalling;
 	byte unknown89[3];
-	long time8c;
-	long unknown90;
+	long stall_start_time;
+	long state_send_attempt_count;
 	byte *buffer;
-	long unknown98;
-	long unknown9c;
-	long unknowna0;
+	long buffer_size;
+	long ring_capacity;
+	long ring_storage;
 	byte unknowna4[0xac - 0xa4];
-	long unknownac;
-	long unknownb0;
+	long queued_chunk_count;
+	long next_action_sequence;
 
 	void initialize(long unknown04, short type, s_simulation_view_data *data, const s_machine_address *address, long unknown1c);
 	bool channel_ready(void);
@@ -114,7 +114,7 @@ public:
 
 	bool established(void) const
 	{
-		return unknown3c != NONE && flag75;
+		return connection_index != NONE && is_established;
 	}
 };
 
@@ -128,13 +128,13 @@ struct s_simulation_player_state
 struct s_simulation_world_player
 {
 	long player_index;
-	long unknown04;
-	long unknown08;
+	long datum_index;
+	long control_mode;
 	dword key[3];
-	byte unknown18[0x20 - 0x18];
-	long unknown20;
-	bool flag24;
-	bool flag25;
+	byte machine[0x20 - 0x18];
+	long world;
+	bool is_invalidated;
+	bool is_confirmed;
 	byte unknown26[2];
 	long state_time;
 	s_simulation_player_state state;
@@ -144,8 +144,8 @@ struct s_simulation_world_player
 struct s_simulation_world_actor
 {
 	long actor_index;
-	long unknown04;
-	long unknown08;
+	long unit_index;
+	long world;
 	byte unknown0c[4];
 	long time;
 	dword state[0x1f];
@@ -168,13 +168,13 @@ struct s_simulation_block
 struct s_simulation_owner_player
 {
 	dword key[3];
-	bool flag0c;			/* left the game */
+	bool has_left_game;			/* left the game */
 	byte unknown0d[3];
 	long time;			/* the game time it left */
 	s_machine_address machine;
 	byte unknown1a[2];
 	long controller_index;
-	long unknown20;
+	long gamepad_index;
 	dword configuration[0x24];
 };
 
@@ -195,8 +195,8 @@ struct s_simulation_player_update
 	s_machine_address machine;
 	byte unknown1a[2];
 	long controller_index;
-	long unknown20;
-	bool field_2_2;
+	long gamepad_index;
+	bool has_left_game;
 	byte unknown25[3];
 	dword configuration[0x24];
 	long other_player_index;
@@ -212,20 +212,20 @@ struct s_simulation_world_owner
 {
 	byte unknown00[4];
 	c_simulation_world_state *world;
-	byte unknown08[4];
+	byte observer[4];
 	c_network_game_session *session;
-	long unknown10;
+	long machine_update_number;
 	long unknown14;
-	long unknown18;
-	long unknown1c;
-	long unknown20;
-	dword unknown24[0x18];
-	bool unknown84;
+	long player_update_number;
+	long machine_mask;
+	long local_member_index;
+	dword machine_addresses[0x18];
+	bool has_machine_changes;
 	byte unknown85[3];
 	s_simulation_player_collection players;
 	long unknownbcc;
 	dword unknownbd0[0x18];
-	bool unknownc30;
+	bool needs_player_acknowledgment;
 };
 
 void simulation_player_collection_apply_update(s_simulation_player_collection *collection, const s_simulation_player_update *update);
@@ -285,8 +285,8 @@ struct s_simulation_entity_database
 struct s_simulation_distribution
 {
 	byte peers[0x2048];
-	byte unknown2048[0x2098 - 0x2048];
-	s_simulation_entity_database field_2098;
+	byte event_senders[0x2098 - 0x2048];
+	s_simulation_entity_database replicated_entries;
 };
 
 class c_simulation_world_state
@@ -296,34 +296,34 @@ public:
 	s_simulation_world_owner *owner;
 	s_simulation_distribution *distribution;
 	long state;
-	byte unknown0c;
+	byte has_local_address;
 	s_machine_address local_address;
-	byte unknown13[0x18 - 0x13];
-	long unknown18;
-	long unknown1c;
-	long unknown20;
-	bool flag24;
-	bool flag25;
+	byte local_member_index[0x18 - 0x13];
+	long connection_state;
+	long connection_state_time;
+	long joining_machine_mask;
+	bool can_run_ticks;
+	bool is_catching_up;
 	byte unknown26[2];
-	long unknown28;
-	bool flag2c;
+	long expected_tick_sequence;
+	bool is_out_of_sync;
 	byte unknown2d;
-	byte flag2e;
-	byte unknown2f;
-	long unknown30;
-	long time34;
-	long unknown38;
+	byte save_sync_pending;
+	byte can_create_views;
+	long failed_join_count;
+	long recovery_start_time;
+	long next_state_id;
 	long view_count;
 	c_simulation_view *views[15];
 	s_simulation_world_player players[16];
 	s_simulation_world_actor actors[16];
-	byte flag11fc;
+	byte is_join_state_prepared;
 	byte unknown11fd[3];
 	long buffer_size;
 	byte *buffer;
-	byte unknown1208[4];
-	long unknown120c;
-	long unknown1210;
+	byte last_send_failure_time[4];
+	long first_queued_update;
+	long last_queued_update;
 	long block_count;
 	s_simulation_block *first_block;
 	s_simulation_block *last_block;

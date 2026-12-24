@@ -12,10 +12,10 @@
 struct s_mp_pause_session_view
 {
 	byte unknown00[0x48];
-	dword flag0 : 1;
+	dword teams_enabled : 1;
 	dword flags1 : 4;
-	dword flag5 : 1;
-	dword flag6 : 1;
+	dword allows_no_team : 1;
+	dword allows_team_switching : 1;
 };
 typedef char assert_mp_pause_session_view_size[(sizeof(s_mp_pause_session_view) == 0x4c) ? 1 : -1];
 

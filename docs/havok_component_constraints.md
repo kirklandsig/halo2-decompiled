@@ -145,17 +145,17 @@ reloads it from `L+0x3c` (`0x1d7cfb`).
 checked against retail):
 1. It takes the component in `ecx` and the owner in `edi`. `edi` is read at
    `0x1d6aff` without being set.
-2. It sets `unknown18` and `unknown19` to NONE (`0x1d6ada`, `0x1d6ade`). The
+2. It sets `main_rigid_body_index` and `main_body_node_index` to NONE (`0x1d6ada`, `0x1d6ade`). The
    slot of its first push holds the smallest node so far, from `0x7fffffff`
    (`0x1d6ae2`).
 3. For each rigid body with `node_count` above 0, it takes the `node` of the
    physics model's `bodies[nodes[0]]`:
-   - **NONE:** the body becomes `unknown18`, `unknown19` gets NONE, and the
+   - **NONE:** the body becomes `main_rigid_body_index`, `main_body_node_index` gets NONE, and the
      scan stops (`0x1d6b37`–`0x1d6b3c`).
-   - **Below the smallest so far:** the body becomes `unknown18`, and the
-     node becomes the new smallest and `unknown19` (`0x1d6b14`–`0x1d6b27`).
+   - **Below the smallest so far:** the body becomes `main_rigid_body_index`, and the
+     node becomes the new smallest and `main_body_node_index` (`0x1d6b14`–`0x1d6b27`).
 4. It sets `flag9` when the component has exactly one rigid body and
-   `unknown19` is still NONE, and clears it otherwise (`0x1d6b40`–`0x1d6b4b`).
+   `main_body_node_index` is still NONE, and clears it otherwise (`0x1d6b40`–`0x1d6b4b`).
 - `0x1d6ad0` is called only by `0x1d5940` (`todo`, a draft in
   `src/havok_component_model_bodies.cpp`). It passes the component in `ecx` and the owner in
   `edi` (`0x1d5bb1`–`0x1d5bb7`).
@@ -170,9 +170,9 @@ The image-wide scan finds no other reference to `0x1d77d0` or `0x1d6ad0`.
 
 | Offset | Name | Use here |
 | --- | --- | --- |
-| `+0x04` | `unknown04` (`flag9`, `flag10`, …) | `flag10` (bit 10) is cleared before the final loop (`0x1d7e4d`) and set when a constraint holds the world's body (`0x1d7ec4`) |
+| `+0x04` | `flags` (`flag9`, `flag10`, …) | `flag10` (bit 10) is cleared before the final loop (`0x1d7e4d`) and set when a constraint holds the world's body (`0x1d7ec4`) |
 | `+0x08` | `object_index` | Passed to `havok_component_map_node_bodies` (`0x1d77e1`) and `damage_constraint_is_broken` (`0x1d7859`) |
-| `+0x18`, `+0x19` | `unknown18`, `unknown19` (char) | `unknown18` is read as a body index (`0x1d7e96`); both are set to NONE (`0x1d7ebc`, `0x1d7ec0`) |
+| `+0x18`, `+0x19` | `main_rigid_body_index`, `main_body_node_index` (char) | `main_rigid_body_index` is read as a body index (`0x1d7e96`); both are set to NONE (`0x1d7ebc`, `0x1d7ec0`) |
 | `+0x70` | `rigid_bodies` (`s_havok_array60`) | `data[i].rigid_body` (`+0x40` of a 0x60-byte `s_havok_component_rigid_body`) is read at `0x1d78d4` and `0x1d7eac` |
 | `+0x7c` | `unknown7c` (`s_havok_array0c`) | `havok_component_add_constraint` appends to it. The final loop reads `data` (`+0x7c`) and `size` (`+0x80`). Each 12-byte element (`s_havok_component_element0c`) holds the type in `unknown00`, the index in `unknown02`, and the constraint in `contact` (`+8`) |
 
@@ -438,9 +438,9 @@ That appends `{type, index, NONE, constraint}` to the component's
    `entity_b` (`+0x10`, `0x1d7e70`) with `havok_world_get_fixed_body(g_physics_simulation_world)`
    (`0x1d7e73`).
 4. If none matches, it returns with `flag10` clear (`0x1d7e93`).
-5. On the first match, it checks `unknown18`. If that is not NONE, and
-   `rigid_bodies.data[unknown18].rigid_body` equals the constraint's
-   `entity_a` (`+0xc`), it sets `unknown18` and `unknown19` to NONE
+5. On the first match, it checks `main_rigid_body_index`. If that is not NONE, and
+   `rigid_bodies.data[main_rigid_body_index].rigid_body` equals the constraint's
+   `entity_a` (`+0xc`), it sets `main_rigid_body_index` and `main_body_node_index` to NONE
    (`0x1d7e96`–`0x1d7ec0`).
 6. Either way it sets `flag10` (`0x1d7ec4`) and returns (`0x1d7ed1`).
 

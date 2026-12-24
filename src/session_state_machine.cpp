@@ -16,7 +16,7 @@ void session_owner_update(s_session_owner_view *owner);
 // @retail 0x6dec0
 void session_owner_update(s_session_owner_view *owner)
 {
-	session_client_update_requests(owner->unknown3c);
+	session_client_update_requests(owner->client);
 	for (;;)
 	{
 		if (owner->failed)
@@ -28,7 +28,7 @@ void session_owner_update(s_session_owner_view *owner)
 			long next = owner->error_code;
 			long current = owner->mode;
 
-			owner->unknown48 = true;
+			owner->is_changing_state = true;
 			if (current != next)
 			{
 				c_session_state *from = owner->states[current];
@@ -38,15 +38,15 @@ void session_owner_update(s_session_owner_view *owner)
 				owner->mode = next;
 				to->enter((long)from, data_size, (long)data);
 			}
-			owner->unknown48 = false;
+			owner->is_changing_state = false;
 		}
 		else
 		{
-			owner->unknown49 = true;
+			owner->is_updating_state = true;
 
 			bool busy = owner->states[owner->mode]->update();
 
-			owner->unknown49 = false;
+			owner->is_updating_state = false;
 			if (!busy && !owner->failed)
 				break;
 		}

@@ -15,9 +15,9 @@ real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 struct s_actor_vehicle_yaw_limits
 {
 	byte field_0[0x30];
-	real field_30;
-	real field_34;
-	real field_38;
+	real maximum_yaw;
+	real maximum_yaw_change;
+	real yaw_scale;
 };
 
 __forceinline real actor_vehicle_clamp_input(real arg_0)
@@ -50,17 +50,17 @@ void actor_vehicle_turn_toward(long arg_0, long arg_1, real arg_4, point2f const
 	s_actor_vehicle_yaw_limits const *local_1 = (s_actor_vehicle_yaw_limits const *)actor_get_character_vehicle_entry(arg_0, *(long *)object_get(arg_1));
 	real local_3 = vector2f_signed_angle_between((vector2f const *)arg_2, (vector2f const *)arg_3);
 	local_3 += arg_4;
-	if (local_1->field_38 > 0.0f)
-		local_3 *= local_1->field_38;
-	real local_4 = local_1->field_30 > 0.0f ? local_1->field_30 * 0.01745329238474369f : 1.5707963705062866f;
+	if (local_1->yaw_scale > 0.0f)
+		local_3 *= local_1->yaw_scale;
+	real local_4 = local_1->maximum_yaw > 0.0f ? local_1->maximum_yaw * 0.01745329238474369f : 1.5707963705062866f;
 	if (-local_4 > local_3)
 		local_3 = -local_4;
 	else if (local_3 > local_4)
 		local_3 = local_4;
 	arg_4 = local_3 - *(real *)((byte *)local_0 + 0x654);
 	local_4 = 6.2831854820251465f;
-	if (local_1->field_34 > 0.0f)
-		local_4 = local_1->field_34 * 0.01745329238474369f;
+	if (local_1->maximum_yaw_change > 0.0f)
+		local_4 = local_1->maximum_yaw_change * 0.01745329238474369f;
 	if (-local_4 > arg_4)
 		arg_4 = -local_4;
 	else if (arg_4 > local_4)
@@ -95,15 +95,15 @@ struct s_actor_vehicle_turn_settings;
 struct s_vehicle_turn_obstacles;
 struct s_actor_vehicle_turn
 {
-	byte field_0;
-	bool field_1;
+	byte uses_left_circle;
+	bool ends_moving_away;
 	byte field_2[2];
-	real field_4;
-	real field_8;
+	real arc_angle;
+	real score;
 	point2f field_c;
 	byte field_14[4];
 	short field_18;
-	byte field_1a[0xe];
+	byte steering_state[0xe];
 };
 
 point3f *object_get_world_position(long arg_0, point3f *arg_1);
@@ -281,15 +281,15 @@ void actor_update_strafing_vehicle(long arg_0, long arg_1, vector3f const *arg_2
 					s_actor_vehicle_turn local_24;
 					real local_angle = vector2f_angle_between((vector2f *)&local_8, (vector2f *)&local_9);
 					real side = dot_product2d((vector2f const *)&local_13, (vector2f const *)&local_9);
-					local_24.field_0 = side > 0.0f;
-					local_24.field_4 = local_angle;
-					local_24.field_1 = false;
-					local_24.field_8 = 1.0f;
-					local_24.field_1a[10] = true;
+					local_24.uses_left_circle = side > 0.0f;
+					local_24.arc_angle = local_angle;
+					local_24.ends_moving_away = false;
+					local_24.score = 1.0f;
+					local_24.steering_state[10] = true;
 					real turn_radius = *(real *)(local_2 + 0x20);
 					actor_vehicle_is_turn_clear(arg_0, &local_24, (s_actor_vehicle_turn_settings const *)local_2, &local_7, &local_8, &local_13,
 						turn_radius, (s_vehicle_turn_obstacles const *)local_22);
-					if (0.9f > local_24.field_8)
+					if (0.9f > local_24.score)
 					{
 						local_17 = 0;
 						planar_vector_in_forward_frame(&local_9, &local_8, &movement);

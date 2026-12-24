@@ -3,15 +3,15 @@
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_bsp_rigid_body.h"
-#include "word_holder_2df1f0.h"
+#include "shape_user_value.h"
 #include "shape_contact_listener.h"
 
 // @flags /O2 /Gr
 
 struct c_shape_user_base : c_shape_counted_base
 {
-	dword unknown08;
-	c_shape_user_base() : unknown08(0) {}
+	dword user_value;
+	c_shape_user_base() : user_value(0) {}
 };
 
 /* ---- c_d: a 12-byte object with a virtual destructor ---- */
@@ -61,9 +61,9 @@ void c_d::v8(byte *a, long, long)
 struct s_tag_ref_data
 {
 	byte unknown00[0xc];
-	long ref0c;
+	long bsp_tag_index;
 	byte unknown10[0x38 - 0x10];
-	long ref38;
+	long model_index;
 };
 
 struct s_tag_instance_view
@@ -77,9 +77,9 @@ struct s_object_view
 {
 	long tag_index;
 	byte unknown04[0x116 - 4];
-	short offset116;
+	short node_matrices_offset;
 	byte unknown118[2];
-	short offset11a;
+	short region_permutations_offset;
 };
 
 struct s_object_header_view
@@ -97,16 +97,16 @@ bool s_lookup::initialize(long object_handle)
 	s_tag_ref_data *definition = tags[object->tag_index & 0xffff].data;
 	bool result = false;
 
-	if (definition->ref38 != NONE)
+	if (definition->model_index != NONE)
 	{
-		s_tag_ref_data *a = tags[definition->ref38 & 0xffff].data;
+		s_tag_ref_data *a = tags[definition->model_index & 0xffff].data;
 
-		if (a->ref0c != NONE)
+		if (a->bsp_tag_index != NONE)
 		{
-			s_tag_ref_data *b = tags[a->ref0c & 0xffff].data;
+			s_tag_ref_data *b = tags[a->bsp_tag_index & 0xffff].data;
 
-			void *pa = (byte *)object + *(short volatile const *)&object->offset11a;
-			void *pb = (byte *)object + object->offset116;
+			void *pa = (byte *)object + *(short volatile const *)&object->region_permutations_offset;
+			void *pb = (byte *)object + object->node_matrices_offset;
 
 			pointer_a = pa;
 			handle = object_handle;
@@ -438,7 +438,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 					long region = surface_index & 31;
 					__assume(region < 32);
 					s_object_view *object = header->object;
-					signed char *values = (signed char *)object + object->offset11a;
+					signed char *values = (signed char *)object + object->region_permutations_offset;
 					__assume(values != NULL);
 					if (values[region] != ((surface_index >> 5) & 0xff))
 						result = false;
@@ -488,7 +488,7 @@ struct s_physics_node_matrices
 {
  byte unknown00[8];
  transform4x3f root_matrix;
- byte unknown3c[0x48 - 0x3c];
+ byte model_references[0x48 - 0x3c];
  short *node_indices;
  byte unknown4c[4];
  transform4x3f *field_50;
@@ -549,7 +549,7 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
  {
   s_physics_node_matrices info;
   object_model_bind_transforms(&info, object_index);
-  s_model_regions *model = *(s_model_regions **)&info.unknown3c[8];
+  s_model_regions *model = *(s_model_regions **)&info.model_references[8];
   byte *physics = (byte *)info.node_indices;
   for (; result == NONE && region_index < model->count; ++region_index)
   {

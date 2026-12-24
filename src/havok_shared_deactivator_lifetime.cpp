@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the shared object of kind 1, built
 // with one reference and destroyed as its base is.
 // The global instance and allocated instances use the same lifetime interface.
-#include "kind_object_3192b0.h"
+#include "havok_shared_deactivator.h"
 #include <new>
 
 // Provides the reference base shared by the entity deactivator and class descriptors.

@@ -19,12 +19,12 @@ void __stdcall simulation_object_get_update_interval(long object_index, s_releva
 {
 	point3f position;
 	object_get_world_position(object_index, &position);
-	real result = simulation_position_get_relevance(observers, &position, g_network_configuration.realcb8);
+	real result = simulation_position_get_relevance(observers, &position, g_network_configuration.control_relevance_distance);
 	*relevance = result;
 	real upper = g_network_configuration.realcbc;
-	long near_value = g_network_configuration.valuecc8;
-	long far_value = g_network_configuration.valuecc4;
-	real lower = g_network_configuration.realcc0;
+	long near_value = g_network_configuration.maximum_control_update_time;
+	long far_value = g_network_configuration.minimum_control_update_time;
+	real lower = g_network_configuration.slow_update_relevance;
 	if (result >= upper)
 	{
 		*value = far_value;

@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): makes a new list of child objects for
 // a pair of shapes given the other way round.
-#include "child_list_2edd00.h"
-#include "agent_table_2e5d50.h"
+#include "havok_shape_list_agent.h"
+#include "havok_agent_table.h"
 #include "pair_symmetry.h"
 #include <stddef.h>
 
@@ -97,14 +97,14 @@ void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query
 void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_shape_list_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_collection_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_collection_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_collection_query_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_shape_list_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_collection_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_collection_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_collection_query_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 10, -1);
-	handlers.handler[0] = (handler_2e5d50)havok_shape_list_agent_create_swapped;
-	handlers.handler[1] = (handler_2e5d50)havok_collection_query_penetrations_swapped;
-	handlers.handler[2] = (handler_2e5d50)havok_collection_query_closest_points_swapped;
-	handlers.handler[3] = (handler_2e5d50)havok_collection_query_linear_cast_swapped;
+	handlers.handler[0] = (s_havok_agent_callback)havok_shape_list_agent_create_swapped;
+	handlers.handler[1] = (s_havok_agent_callback)havok_collection_query_penetrations_swapped;
+	handlers.handler[2] = (s_havok_agent_callback)havok_collection_query_closest_points_swapped;
+	handlers.handler[3] = (s_havok_agent_callback)havok_collection_query_linear_cast_swapped;
 	table->havok_agent_table_register_pair(&handlers, -1, 10);
 }

@@ -9,12 +9,12 @@
 struct s_slot_20
 {
 	s_slot_header header;
-	bool unknown0c;
-	bool unknown0d;
+	bool has_leapt;
+	bool was_airborne;
 	byte unknown0e[2];
-	long unknown10;
-	long unknown14;
-	s_location_view unknown18;
+	long blocker_index;
+	long sector_index;
+	s_location_view ground_location;
 	byte unknown2c[0x40 - 0x2c];
 };
 
@@ -30,7 +30,7 @@ void actor_reset_movement_goal(long index);
 struct s_character_a50
 {
 	byte unknown00[4];
-	real unknown4;
+	real radius;
 };
 
 long character_movement_settings_get(long index);
@@ -51,21 +51,21 @@ short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 	struct { point3f origin; point3f point; } geometry;
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
-	if (actor->prop_index != NONE && actor->unknown348 != NONE)
+	if (actor->prop_index != NONE && actor->sight_blocker_index != NONE)
 	{
-		if (object_get(actor->unknown018)->type == 0)
+		if (object_get(actor->unit_index)->type == 0)
 		{
-			object_get_world_position(actor->unknown348, &geometry.point);
+			object_get_world_position(actor->sight_blocker_index, &geometry.point);
 			real x = actor->position.x - geometry.point.x;
 			real y = actor->position.y - geometry.point.y;
 			real z = actor->position.z - geometry.point.z;
 			real distance = z * z;
 			distance += x * x;
 			distance += y * y;
-			if (distance < 16.0f && actor_find_leap_point(&geometry.point, actor_index, actor->unknown348))
+			if (distance < 16.0f && actor_find_leap_point(&geometry.point, actor_index, actor->sight_blocker_index))
 			{
 				geometry.origin = geometry.point;
-				geometry.origin.x -= object_get(actor->unknown348)->unknown03c;
+				geometry.origin.x -= object_get(actor->sight_blocker_index)->bounds_radius;
 				geometry.origin.z = actor->position.z;
 				if (actor_can_jump_to_point(actor_index, &geometry.origin, &geometry.point))
 				{
@@ -86,15 +86,15 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 	s_slot_20 *state = (s_slot_20 *)slot_state_get(slot);
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_index != NONE && state->unknown10 != NONE &&
-		(actor->unknown348 == state->unknown10 || state->unknown0d))
+	if (actor->prop_index != NONE && state->blocker_index != NONE &&
+		(actor->sight_blocker_index == state->blocker_index || state->was_airborne))
 	{
-		vector3f const *velocity = &object_get(state->unknown10)->velocity;
-		if (state->unknown0c || velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k < 0.1f * 0.1f)
+		vector3f const *velocity = &object_get(state->blocker_index)->velocity;
+		if (state->has_leapt || velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k < 0.1f * 0.1f)
 		{
 			result = g_actor_behavior_result_continue;
-			s_slot_object_view *unit = object_get(actor->unknown018);
-			if (unit->type == 0 && state->unknown0d && !biped_is_airborne(actor->unknown018) &&
+			s_slot_object_view *unit = object_get(actor->unit_index);
+			if (unit->type == 0 && state->was_airborne && !biped_is_airborne(actor->unit_index) &&
 				*(short *)((byte *)unit + 0x34c) == NONE)
 			{
 				point3f const *point = &prop_state_get_by_index(actor->prop_index)->position;
@@ -116,15 +116,15 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 {
 	s_slot_object_view *object = object_get(object_index);
 	real distance = 0.2f;
-	s_character_a50 *character = (s_character_a50 *)character_movement_settings_get(actor_get(actor_index)->unknown054);
+	s_character_a50 *character = (s_character_a50 *)character_movement_settings_get(actor_get(actor_index)->character_index);
 	byte path[0x70];
 
 	if (character)
-		distance = character->unknown4;
+		distance = character->radius;
 	if (!path_choose_leap_marker(actor_index, object_index, distance, path, point))
 	{
-		*point = object->unknown030;
-		point->z += object->unknown03c;
+		*point = object->bounds_center;
+		point->z += object->bounds_radius;
 	}
 	return true;
 }
@@ -136,14 +136,14 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE && actor->unknown348 != NONE)
+	if (actor->prop_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		s_slot_20 *state = (s_slot_20 *)slot;
 
-		path_find_root_ground_point(actor->unknown348, &state->unknown14, &state->unknown18);
-		if (state->unknown14 != NONE)
+		path_find_root_ground_point(actor->sight_blocker_index, &state->sector_index, &state->ground_location);
+		if (state->sector_index != NONE)
 		{
-			state->unknown10 = actor->unknown348;
+			state->blocker_index = actor->sight_blocker_index;
 			actor_reset_movement_goal(actor_index);
 			result = true;
 		}
@@ -155,7 +155,7 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 // @retail 0x1be6b0
 void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->unknown228 = false;
+	actor_get(actor_index)->is_perception_suppressed = false;
 }
 
 // Moves the actor toward the object, or notes that it is in the air once it has leapt.
@@ -166,18 +166,18 @@ bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_20 *state = (s_slot_20 *)slot;
 
-	if (state->unknown10 == NONE)
+	if (state->blocker_index == NONE)
 		result = false;
-	else if (actor->unknown348 == state->unknown10 || state->unknown0d)
+	else if (actor->sight_blocker_index == state->blocker_index || state->was_airborne)
 	{
-		if (state->unknown0c)
+		if (state->has_leapt)
 		{
-			if (object_get(actor->unknown018)->type != 0)
+			if (object_get(actor->unit_index)->type != 0)
 				result = false;
-			else if (biped_is_airborne(actor->unknown018))
-				state->unknown0d = true;
+			else if (biped_is_airborne(actor->unit_index))
+				state->was_airborne = true;
 		}
-		else if (!actor_set_point_goal(actor_index, &state->unknown18.point, state->unknown14, state->unknown10, false))
+		else if (!actor_set_point_goal(actor_index, &state->ground_location.point, state->sector_index, state->blocker_index, false))
 			result = false;
 	}
 	return result;
@@ -189,7 +189,7 @@ void __stdcall actor_behavior_blocker_leap_reset(long actor_index, s_slot *slot)
 {
 	s_slot_20 *state = (s_slot_20 *)slot;
 
-	state->unknown10 = NONE;
+	state->blocker_index = NONE;
 }
 
 long g_actor_behavior_blocker_leap_mask = 0x1ff8;
@@ -204,7 +204,7 @@ s_slot_handler_2 g_actor_behavior_blocker_leap =
 	},
 	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
 };
-static c_slot_mask_initializer initialize_mask_47ed58(g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);
+static c_slot_mask_initializer actor_blocker_leap_initialize_mask(g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);
 
 bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f const *target, bool force);
 
@@ -213,24 +213,24 @@ bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f
 void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot)
 {
     s_actor_view *actor = actor_get(actor_index);
-    s_slot_object_view *unit = object_get(actor->unknown018);
+    s_slot_object_view *unit = object_get(actor->unit_index);
     s_slot_20 *state = (s_slot_20 *)slot;
-    if ((actor->unknown348 == state->unknown10 || state->unknown0d) && !state->unknown0c &&
-        unit->type == 0 && state->unknown10 != NONE)
+    if ((actor->sight_blocker_index == state->blocker_index || state->was_airborne) && !state->has_leapt &&
+        unit->type == 0 && state->blocker_index != NONE)
     {
-        actor->unknown41c = 3;
-        actor->unknown420 = 6;
-        *(long *)&actor->unknown424 = state->unknown10;
+        actor->aiming_mode = 3;
+        actor->aiming_direction_type = 6;
+        *(long *)&actor->aiming_target = state->blocker_index;
         point3f point;
-        if (actor_find_leap_point(&point, actor_index, state->unknown10) && actor_try_jump_to_point(actor_index, NULL, &point, false))
+        if (actor_find_leap_point(&point, actor_index, state->blocker_index) && actor_try_jump_to_point(actor_index, NULL, &point, false))
         {
-            actor->unknown228 = true;
-            state->unknown0c = true;
+            actor->is_perception_suppressed = true;
+            state->has_leapt = true;
         }
     }
     else
     {
-        actor->unknown41c = 3;
-        actor->unknown420 = 2;
+        actor->aiming_mode = 3;
+        actor->aiming_direction_type = 2;
     }
 }

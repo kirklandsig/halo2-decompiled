@@ -51,7 +51,7 @@ long __stdcall multiplayer_weapon_from_setting(long default_weapon, char type, l
 	{
 		do
 		{
-			result = multiplayer_weapon_from_setting(default_weapon, (char)(random_index(&g_random_seeds->unknown0, 16) + 3), excluded);
+			result = multiplayer_weapon_from_setting(default_weapon, (char)(random_index(&g_random_seeds->deterministic_seed, 16) + 3), excluded);
 		} while (result == excluded && excluded != NONE || result == NONE);
 		break;
 	}
@@ -151,7 +151,7 @@ long weighted_choice_random(long tag_index, long *extra)
 
 	if (count > 1)
 	{
-		real value = (real)random_index(&g_random_seeds->unknown0, (short)(long)total);
+		real value = (real)random_index(&g_random_seeds->deterministic_seed, (short)(long)total);
 
 		for (long i = 0; i < count; i++)
 		{
@@ -189,7 +189,7 @@ long weighted_vehicle_choice_random(long tag_index, long *extra)
 
 	if (count > 1)
 	{
-		real value = (real)random_index(&g_random_seeds->unknown0, (short)(long)total);
+		real value = (real)random_index(&g_random_seeds->deterministic_seed, (short)(long)total);
 
 		for (long i = 0; i < count; i++)
 		{
@@ -458,7 +458,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         real repetitions = perimeter / (height * 1.2f);
         long rounded = polygon_round_19f(repetitions);
         real texture_scale = (real)(rounded < 2 ? 2 : polygon_round_19f(repetitions)) / perimeter;
-        long period = g_game_time_globals->field_2_3 * 2;
+        long period = g_game_time_globals->ticks_per_second * 2;
         real texture_position = (real)(g_game_time_globals->game_time % period) / (real)period;
         for (long step = 0; step <= count; ++step)
         {

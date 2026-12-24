@@ -3,8 +3,8 @@
 // parts: every part (or every part a filter on the ray accepts) is cast
 // against, and each hit records the part's key; bracketed by two marks in the
 // timing stream.
-#include "timer_mark_2ebc80.h"
-#include "shape_collection_2fbcc0.h"
+#include "havok_timer_marks.h"
+#include "havok_shape_collection.h"
 
 // what a cast fills in; the key of the part hit at +0x10
 struct s_havok_collection_ray_hit
@@ -15,9 +15,9 @@ struct s_havok_collection_ray_hit
 
 // Casts a ray against eligible children and records the key of the child that updates the hit.
 // @retail 0x2fbb70
-c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const
+c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
-	timer_add_2ebc80("TthkShapeCollection::castRay");
+	havok_timer_try_append("TthkShapeCollection::castRay");
 	__declspec(align(16)) char buffer[0x100];
 	c_havok_ray_test_result result;
 	result.value = 0;
@@ -46,6 +46,6 @@ c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(ray_
 			}
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 	return result;
 }

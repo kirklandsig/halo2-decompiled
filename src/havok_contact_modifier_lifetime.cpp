@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL- /GX
-#include "contact_constraint_315510.h"
+#include "havok_contact_constraints.h"
 #include <stddef.h>
 
 typedef char contact_ids_offset[offsetof(c_havok_contact_constraint, ids) == 0x20 ? 1 : -1];

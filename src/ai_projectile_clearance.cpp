@@ -7,7 +7,7 @@ struct s_ai_capsule_view
  byte active;
  byte unknown01[3];
  point3f center;
- real value10;
+ real axis_x;
  real value14;
  real height;
  long value1c;
@@ -20,7 +20,7 @@ struct s_collision_test_result
  real field_4;
  point3f field_8;
  byte field_14[0x24 - 0x14];
- short field_24;
+ short hit_material_index;
  byte field_26[0x40 - 0x26];
  long field_40;
  byte field_44[0x5c - 0x44];
@@ -65,7 +65,7 @@ bool ai_projectile_path_is_clear(long arg_0, point3f const *arg_1, vector3f cons
  do
  {
   s_collision_test_result local_11;
-  local_11.field_24 = NONE;
+  local_11.hit_material_index = NONE;
   point3f local_9;
   ai_projectile_predict_position(&local_3, &local_4, local_5 - local_6, arg_4, &local_9);
   vector3f local_10;
@@ -77,7 +77,7 @@ bool ai_projectile_path_is_clear(long arg_0, point3f const *arg_1, vector3f cons
   vector3d_from_points3d(&local_3, &local_9, &local_13);
   for (short local_12 = 0; local_12 < local_1; ++local_12)
    if ((char)segments_are_within_radius(&local_3, &local_13, &local_0[local_12].center,
-       (vector3f *)&local_0[local_12].value10, local_0[local_12].radius))
+       (vector3f *)&local_0[local_12].axis_x, local_0[local_12].radius))
     return false;
   local_4.k += (local_5 - local_6) * arg_4;
   local_3 = local_9;

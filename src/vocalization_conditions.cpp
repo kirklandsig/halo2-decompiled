@@ -120,10 +120,10 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             result = actor != NULL;
             break;
         case 3:
-            result = object[0xaa] == 0 && !TEST_FIELD_BIT(((s_object_view *)object)->flag2);
+            result = object[0xaa] == 0 && !TEST_FIELD_BIT(((s_object_view *)object)->is_body_depleted);
             break;
         case 4:
-            result = object[0xaa] == 0 && TEST_FIELD_BIT(((s_object_view *)object)->flag2);
+            result = object[0xaa] == 0 && TEST_FIELD_BIT(((s_object_view *)object)->is_body_depleted);
             break;
         case 5:
             result = object[0xaa] == 1 && !vocalization_is_turret(object_index);

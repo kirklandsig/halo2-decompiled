@@ -8,10 +8,10 @@
 struct s_object_vitality_floor_view
 {
 	byte unknown00[0xec];
-	real valueec;
+	real body_vitality;
 	byte unknownf0[0x10a - 0xf0];
 	word unknown10a : 14;
-	word flag10a_14 : 1;
+	word is_death_protected : 1;
 	word unknown10a_15 : 1;
 };
 
@@ -25,7 +25,7 @@ struct s_vitality_object_header
 struct s_damage_protection_definition
 {
 	byte unknown0 : 7;
-	byte flag7 : 1;
+	byte prevents_death : 1;
 };
 
 long object_get_damage_info(long object_index);
@@ -41,9 +41,9 @@ bool object_is_at_vitality_floor(long object_index)
 		s_object_vitality_floor_view *object = ((s_vitality_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		s_damage_protection_definition *definition = (s_damage_protection_definition *)object_get_damage_info(object_index);
 
-		if (TEST_FIELD_BIT(object->flag10a_14) || (definition && TEST_FIELD_BIT(definition->flag7)))
+		if (TEST_FIELD_BIT(object->is_death_protected) || (definition && TEST_FIELD_BIT(definition->prevents_death)))
 		{
-			if (0.0002f >= object->valueec)
+			if (0.0002f >= object->body_vitality)
 				result = true;
 		}
 	}

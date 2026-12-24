@@ -1,5 +1,5 @@
 /* Exercise native start-up with synthetic fixtures and an optional game run. */
-#include "solver_dispatch_31c940.h"
+#include "havok_solver_dispatch.h"
 
 extern long g_415440;
 extern char g_415444[4], g_415448[64], g_415460[120], g_4154d8[64];

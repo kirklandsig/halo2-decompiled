@@ -6,8 +6,8 @@
 struct s_havok_shape_description_header;
 struct s_shape_query_range
 {
-	long field_0;
-	long field_4;
+	long key;
+	long placement;
 };
 
 struct s_shape_query_body
@@ -21,19 +21,19 @@ struct s_shape_query_body
 class c_shape_query_base : public c_a
 {
 public:
-	long field_8;
+	long user_value;
 	c_shape_query_base() {}
 	struct tag_storage {};
-	explicit c_shape_query_base(tag_storage) : field_8(0) {}
+	explicit c_shape_query_base(tag_storage) : user_value(0) {}
 	explicit c_shape_query_base(word references) : c_a(references) {}
-	c_shape_query_base(word references, long value) : c_a(references), field_8(value) {}
+	c_shape_query_base(word references, long value) : c_a(references), user_value(value) {}
 	explicit c_shape_query_base(s_havok_shape_description_header const &info);
 
 	virtual void *v3();
 	virtual long shape_kind() const = 0;
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const = 0;
 	virtual float reach(__m128 const &direction) const;
-	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const = 0;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const = 0;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const = 0;
 	static void operator delete(void *block)
 	{

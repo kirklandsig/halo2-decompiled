@@ -323,7 +323,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			target->tag = choice->tag;
 			target->decibels = choice->decibels;
 			target->gain = gain;
-			target->audible = i == 0 && (!g_cutscene_globals || !((byte *)g_cutscene_globals)[5] || g_object_looping_sound_globals->flag240);
+			target->audible = i == 0 && (!g_cutscene_globals || !((byte *)g_cutscene_globals)[5] || g_object_looping_sound_globals->allows_cutscene_loops);
 			target->cluster = choice->cluster;
 			target->priority = i;
 			target->source = choice->source;
@@ -394,14 +394,14 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		{
 			s_loop_path_datum *sounds = (s_loop_path_datum *)g_object_looping_sounds->data;
 			real current = loop_path_linear(sounds[index & 0xffff].decibels);
-			approach_126660(&current, loop_path_linear(targets.elements[i].decibels) - current, targets.elements[i].step);
+			sound_apply_limited_delta(&current, loop_path_linear(targets.elements[i].decibels) - current, targets.elements[i].step);
 			sounds[index & 0xffff].decibels = loop_path_logarithmic(current);
 			word_flags_set(&sounds[index & 0xffff].flags, 9, true);
 			word_flags_set(&sounds[index & 0xffff].flags, 7, !targets.elements[i].audible);
 			word_flags_set(&sounds[index & 0xffff].flags, 4, targets.elements[i].muted);
 			sounds[index & 0xffff].listener = (char)g_scenario_loaded_structure;
 			sounds[index & 0xffff].cluster = (short)targets.elements[i].cluster;
-			approach_126660(&sounds[index & 0xffff].gain, targets.elements[i].gain - sounds[index & 0xffff].gain, targets.elements[i].step);
+			sound_apply_limited_delta(&sounds[index & 0xffff].gain, targets.elements[i].gain - sounds[index & 0xffff].gain, targets.elements[i].step);
 			sounds[index & 0xffff].source = (char)targets.elements[i].source;
 		}
 	}
@@ -416,8 +416,8 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			real step = elapsed / loop_path_fade_time(source);
 			real gain = loop_path_linear(sound->decibels);
 			real delta = 0.0f - gain;
-			approach_126660(&gain, delta, step);
-			approach_126660(&sound->gain, 0.0f - sound->gain, step);
+			sound_apply_limited_delta(&gain, delta, step);
+			sound_apply_limited_delta(&sound->gain, 0.0f - sound->gain, step);
 			if (fabs(gain) < 0.0001f) loop_path_get(g_object_looping_sounds, iterator.datum_index)->flags |= 2;
 			else sound->decibels = loop_path_logarithmic(gain);
 		}
@@ -499,12 +499,12 @@ struct s_sound_environment_cues
 PRIVATE __forceinline void sound_environment_play_cue(long tag)
 {
 	s_sound_request request;
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
 	request.location.audible = 0;
 	request.location.requested_audible = 0;
 	request.location.scale = 1.0f;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = NONE;
 	request.marker = NULL;

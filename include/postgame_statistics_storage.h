@@ -8,27 +8,27 @@ struct s_postgame_player
 	s_postgame_player();
 	word name[0x20];
 	word team_name[0x10];
-	long value60;
-	long value64;
-	long value68;
-	long value6c;
-	short value70;
-	short value72;
-	bool value74;
+	long kills;
+	long times_killed;
+	long assisted_kills;
+	long self_kills;
+	short standing;
+	short team_index;
+	bool has_no_team;
 	byte unknown75[3];
-	long value78;
+	long level;
 	long medal_count;
 	dword medals;
 	long count;
 	long value;
-	long value2;
+	long head_hits;
 	/* the kills of each player */
 	long values[0x10];
-	dword valued0[4];
-	word texte0[0x10];
+	dword appearance[4];
+	word standing_text[0x10];
 	s_id_triplet id;
-	long value10c;
-	long value110;
+	long primary_mode_statistic;
+	long secondary_mode_statistic;
 };
 
 struct s_postgame_team
@@ -36,7 +36,7 @@ struct s_postgame_team
 	s_postgame_team();
 	word name[0x20];
 	word score[0x10];
-	short unknown60;
+	short standing;
 	short color_index;
 	word place[0x10];
 };

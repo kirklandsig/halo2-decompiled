@@ -28,7 +28,7 @@ struct s_query_batch_result
 	vector3f normal;
 	long index;
 	long other_index;
-	bool flag2c;
+	bool has_surface_velocity;
 	byte unknown2d[3];
 	vector3f surface_vector;
 };

@@ -12,7 +12,7 @@
 struct s_player_datum
 {
 	byte unknown00[0x24];
-	long index24;
+	long controller_index;
 	byte unknown28[4];
 	long unit_index;
 	byte unknown30[0x21c - 0x30];
@@ -21,7 +21,7 @@ struct s_player_datum
 struct s_player_record
 {
 	byte unknown00[0x1a];
-	bool flag1a;
+	bool is_look_inverted;
 	byte unknown1b;
 };
 
@@ -55,12 +55,12 @@ bool player_control_is_look_inverted(void)
 	{
 		long player_index = g_local_player_assignments->entries[index];
 		long const &kept = player_index;
-		long record_index = player_get(kept)->index24;
+		long record_index = player_get(kept)->controller_index;
 		if (record_index != NONE)
 		{
 			s_player_record record;
 			record = ((s_player_record *)g_input_gamepad_globals)[record_index];
-			result = record.flag1a;
+			result = record.is_look_inverted;
 		}
 	}
 	return result;
@@ -179,9 +179,9 @@ s_globals_element *global_material_get_by_index(c_surface_material_index index)
 struct s_seat_animation_entry
 {
 	byte unknown00[4];
-	long value04;
+	long primary_tag_index;
 	byte unknown08[4];
-	long value0c;
+	long secondary_tag_index;
 	byte unknown10[4];
 	short element_index;
 	byte type;
@@ -443,8 +443,8 @@ void material_effects_select_tags(long tag_index, bool ignore_distance, point3f 
 					first = element->first_values[variant].value;
 				}
 			}
-			first04 = first_entry->value04;
-			first0c = first_entry->value0c;
+			first04 = first_entry->primary_tag_index;
+			first0c = first_entry->secondary_tag_index;
 		}
 		if (second_entry)
 		{
@@ -467,8 +467,8 @@ void material_effects_select_tags(long tag_index, bool ignore_distance, point3f 
 					second = element->second_values[variant].value;
 				}
 			}
-			second04 = second_entry->value04;
-			second0c = second_entry->value0c;
+			second04 = second_entry->primary_tag_index;
+			second0c = second_entry->secondary_tag_index;
 		}
 	}
 
@@ -554,7 +554,7 @@ struct s_unit_material_object
 	byte unknown04[0x10a - 4];
 	word flag0 : 1;
 	word flag1 : 1;
-	word flag2 : 1;
+	word is_body_depleted : 1;
 	word unknown10a : 13;
 };
 
@@ -588,23 +588,23 @@ struct s_unit_material_model
 // @retail 0x1886d0
 short *object_resolve_damage_material(long object_index, short *material_type)
 {
-	struct s_object_material_index { signed short field_0 : 16; };
+	struct s_object_material_index { signed short material_index : 16; };
 	s_object_material_index local_1;
-	local_1.field_0 = g_surface_material_none;
+	local_1.material_index = g_surface_material_none;
 	s_unit_material_object *object = ((s_unit_material_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_unit_material_definition *definition = (s_unit_material_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 
 	if (object_try_get(object_index, 1))
 	{
-		if (TEST_FIELD_BIT(object->flag2))
+		if (TEST_FIELD_BIT(object->is_body_depleted))
 		{
-			local_1.field_0 = definition->alternate_material_type;
+			local_1.material_index = definition->alternate_material_type;
 		}
 		else
 		{
-			local_1.field_0 = definition->material_type;
+			local_1.material_index = definition->material_type;
 		}
-		if (local_1.field_0 != g_surface_material_none)
+		if (local_1.material_index != g_surface_material_none)
 		{
 			goto local_0;
 		}
@@ -614,10 +614,10 @@ short *object_resolve_damage_material(long object_index, short *material_type)
 		s_unit_material_model *model = (s_unit_material_model *)g_tag_instances[definition->model_index & 0xffff].bytes;
 		if (model->count)
 		{
-			local_1.field_0 = model->entries->material_type;
+			local_1.material_index = model->entries->material_type;
 		}
 	}
 local_0:
-	*material_type = local_1.field_0;
+	*material_type = local_1.material_index;
 	return material_type;
 }

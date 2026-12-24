@@ -37,7 +37,7 @@ void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_m
 struct s_bsp_collision_tree;
 struct s_bsp_trace_result
 {
- real field_0;
+ real fraction;
  plane3f const *field_4;
  long field_8;
  long field_c;
@@ -45,22 +45,22 @@ struct s_bsp_trace_result
  byte field_14;
  byte field_15;
  short field_16;
- long field_18;
+ long leaf_count;
  long field_1c[256];
 };
 
 struct s_bsp_trace_context
 {
- dword field_0;
- s_bsp_collision_tree const *field_4;
- short field_8;
- dword const *field_c;
- point3f const *field_10;
- vector3f const *field_14;
- s_bsp_trace_result *field_18;
- long field_1c;
- byte field_20;
- long field_24;
+ dword flags;
+ s_bsp_collision_tree const *geometry;
+ short breakable_surface_count;
+ dword const *breakable_surface_mask;
+ point3f const *origin;
+ vector3f const *direction;
+ s_bsp_trace_result *hit_output;
+ long previous_leaf_index;
+ byte previous_leaf_state;
+ long crossing_plane_index;
 };
 
 struct s_lookup_ray_result
@@ -116,7 +116,7 @@ bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *
  s_bsp_trace_result *hit = &result->hit;
  bool found = false;
  s_iterator iterator;
- hit->field_0 = FLT_MAX;
+ hit->fraction = FLT_MAX;
  collision_model_bsp_iterator_initialize((dword)lookup->tag_b, (s_mix_output *)&iterator,
   (s_mix_source *)lookup->tag_a, (signed char *)lookup->pointer_a);
  while (iterator.advance())
@@ -130,19 +130,19 @@ bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *
   vector3f local_direction;
   transform4x3f_apply_vector(&inverse, direction, &local_direction);
   s_bsp_trace_context query;
-  query.field_0 = flags;
-  query.field_4 = (s_bsp_collision_tree const *)iterator.current;
-  query.field_8 = 0;
-  query.field_c = NULL;
-  query.field_10 = &local_point;
-  query.field_14 = &local_direction;
-  query.field_18 = hit;
-  real fraction = hit->field_0;
-  hit->field_0 = fraction < 0.0f ? 0.0f : fraction;
-  hit->field_18 = 0;
-  query.field_1c = NONE;
-  query.field_20 = 0;
-  query.field_24 = NONE;
+  query.flags = flags;
+  query.geometry = (s_bsp_collision_tree const *)iterator.current;
+  query.breakable_surface_count = 0;
+  query.breakable_surface_mask = NULL;
+  query.origin = &local_point;
+  query.direction = &local_direction;
+  query.hit_output = hit;
+  real fraction = hit->fraction;
+  hit->fraction = fraction < 0.0f ? 0.0f : fraction;
+  hit->leaf_count = 0;
+  query.previous_leaf_index = NONE;
+  query.previous_leaf_state = 0;
+  query.crossing_plane_index = NONE;
   if (collision_bsp_trace_node(&query, 0, 0.0f, fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction))
   {
    result->position = position;

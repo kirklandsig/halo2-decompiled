@@ -6,7 +6,7 @@ struct s_firing_position_definition_view
 {
 	byte unknown00[0xe];
 	word flags;
-	short unknown10;
+	short area_index;
 	short cluster_index;
 	byte unknown14[0x20 - 0x14];
 };

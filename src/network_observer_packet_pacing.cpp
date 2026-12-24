@@ -18,31 +18,31 @@ bool link_connection_owner_active(s_link_connection *arg_0);
 
 struct s_channel_send_clock
 {
-	long field_470;
+	long last_send_time;
 	byte field_474[4];
-	__int64 field_478;
-	inline bool is_behind(long step, __int64 limit) const { return field_478 + step <= limit; }
+	__int64 last_send_vblank_count;
+	inline bool is_behind(long step, __int64 limit) const { return last_send_vblank_count + step <= limit; }
 };
 
 struct s_channel_send_limits_view
 {
 	byte field_0[0x470];
 	s_channel_send_clock counter;
-	long field_480;
-	real field_484;
-	long field_488;
-	bool field_48c;
-	bool field_48d;
-	bool field_48e;
+	long base_budget;
+	real base_rate;
+	long base_burst;
+	bool active;
+	bool wanted;
+	bool has_callback;
 	byte field_48f[5];
-	long field_494;
-	long field_498;
-	real field_49c;
+	long budget;
+	long burst;
+	real rate;
 	bool field_4a0;
-	bool field_4a1;
-	bool field_4a2;
+	bool budget_limited;
+	bool burst_limited;
 	byte field_4a3[0x4dc - 0x4a3];
-	long field_4dc;
+	long probe_state;
 };
 
 static __forceinline long nearest_long_from_real(real arg_0)
@@ -99,19 +99,19 @@ bool s_network_observer::connection_v05(long arg_1,
 		__int64 counter_snapshot = *(__int64 *)&g_main_time_last_frame_vblank_count;
 		long local_13 = NONE;
 		bool local_14 = (local_3->callback || local_10) && !local_8;
-		bool local_15 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_48c;
+		bool local_15 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->active;
 		bool local_16 = false;
 		real local_17 = -1.0f;
 		long local_18 = NONE;
 		long local_5 = NONE;
 		if (local_15 && !local_8)
 		{
-			if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_48d && ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_4dc == 2)
+			if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->wanted && ((s_channel_send_limits_view *)&arg_0->channels[local_0])->probe_state == 2)
 			{
 				local_16 = true;
 				local_14 = true;
 			}
-			else if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_48e)
+			else if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->has_callback)
 				local_16 = true;
 		}
 		if (!local_8)
@@ -119,11 +119,11 @@ bool s_network_observer::connection_v05(long arg_1,
 			if (local_14)
 			{
 				if (local_15)
-					local_17 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_49c;
+					local_17 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->rate;
 				else if (local_3->callback)
-					local_17 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_484;
+					local_17 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->base_rate;
 				else
-					local_17 = g_network_configuration.real1590;
+					local_17 = g_network_configuration.voice_packet_rate;
 			}
 			else if (!arg_2)
 				local_17 = arg_3 ? 4.0f : 0.0f;
@@ -147,18 +147,18 @@ bool s_network_observer::connection_v05(long arg_1,
 		}
 		if (local_14)
 		{
-			local_18 = local_15 ? ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_494 : ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_480;
-			local_5 = local_15 ? ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_498 : ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_488;
+			local_18 = local_15 ? ((s_channel_send_limits_view *)&arg_0->channels[local_0])->budget : ((s_channel_send_limits_view *)&arg_0->channels[local_0])->base_budget;
+			local_5 = local_15 ? ((s_channel_send_limits_view *)&arg_0->channels[local_0])->burst : ((s_channel_send_limits_view *)&arg_0->channels[local_0])->base_burst;
 			arg_4 = true;
 		}
-		long local_23 = g_main_time_last_frame_vblank_count.low - (long)counter->field_478;
+		long local_23 = g_main_time_last_frame_vblank_count.low - (long)counter->last_send_vblank_count;
 		long local_24 = g_video_refresh_rate;
 		if (local_24 <= 0)
 			local_24 = 60;
 		if (local_23 < 0)
 		{
-			counter->field_478 = *(__int64 *)&g_main_time_last_frame_vblank_count;
-			counter->field_470 = local_11;
+			counter->last_send_vblank_count = *(__int64 *)&g_main_time_last_frame_vblank_count;
+			counter->last_send_time = local_11;
 			local_23 = 0;
 		}
 		bool can_send = true;
@@ -180,10 +180,10 @@ bool s_network_observer::connection_v05(long arg_1,
 		{
 			if (local_13 >= 0)
 			{
-				counter->field_470 = local_11;
-				counter->field_478 += local_13;
+				counter->last_send_time = local_11;
+				counter->last_send_vblank_count += local_13;
 				if (counter->is_behind(local_13, counter_snapshot))
-					counter->field_478 = counter_snapshot;
+					counter->last_send_vblank_count = counter_snapshot;
 			}
 			local_2 = true;
 			if (local_16)
@@ -202,8 +202,8 @@ bool s_network_observer::connection_v05(long arg_1,
 						local_2 = false;
 					else
 						local_6 = headroom;
-					if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_48c)
-						((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_4a2 = true;
+					if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->active)
+						((s_channel_send_limits_view *)&arg_0->channels[local_0])->burst_limited = true;
 				}
 			}
 			if (local_2)
@@ -227,8 +227,8 @@ bool s_network_observer::connection_v05(long arg_1,
 					long local_32 = local_6 >= 0 ? nearest_long_from_real((real)local_6 * local_31) : 512;
 					if (local_32 > arg_9)
 						local_32 = arg_9;
-					if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_48c && local_32 < local_9)
-						((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_4a1 = true;
+					if (((s_channel_send_limits_view *)&arg_0->channels[local_0])->active && local_32 < local_9)
+						((s_channel_send_limits_view *)&arg_0->channels[local_0])->budget_limited = true;
 					local_30 = network_observer_channel_write_voice(local_0, local_32, arg_10);
 				}
 				else

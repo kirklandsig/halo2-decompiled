@@ -12,19 +12,19 @@ s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iter
 {
 	s_slot_memory_entry *result = NULL;
 
-	if (iterator->reference.unknown0 < 4)
+	if (iterator->reference.entry_index < 4)
 	{
-		if (iterator->reference.unknown0 == NONE)
-			iterator->reference.unknown0 = 0;
+		if (iterator->reference.entry_index == NONE)
+			iterator->reference.entry_index = 0;
 		else
-			iterator->reference.unknown0++;
+			iterator->reference.entry_index++;
 
 		s_actor_view *actor = actor_get(iterator->actor_index);
 
-		for (; iterator->reference.unknown0 < 4; iterator->reference.unknown0++)
+		for (; iterator->reference.entry_index < 4; iterator->reference.entry_index++)
 		{
-			s_slot_memory_entry *entry = &actor->memory[iterator->reference.unknown0];
-			if (entry->type == iterator->reference.unknown2 && entry->time > g_game_time_globals->game_time)
+			s_slot_memory_entry *entry = &actor->memory[iterator->reference.entry_index];
+			if (entry->type == iterator->reference.block_or_type && entry->time > g_game_time_globals->game_time)
 			{
 				result = entry;
 				break;

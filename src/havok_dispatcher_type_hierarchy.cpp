@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): destroying the collision dispatcher,
 // and recording the shape types handled as other ones.
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 
 // Selects collision routines by shape pair and tracks response objects, fallback types and registrations.
 // @retail 0x2e6160 deleting

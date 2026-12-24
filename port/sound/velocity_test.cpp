@@ -13,10 +13,10 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     static s_sound_driver_globals driver;
     s_bink_sound_settings *saved_driver = g_sound_driver_globals;
     g_sound_driver_globals = (s_bink_sound_settings *)&driver;
-    driver.unknown0000 = true;
+    driver.is_initialized = true;
     driver.channels[0].stream = stream;
-    driver.channels[0].unknown03_0 = 1;
-    driver.channels[0].unknown08 = 32767;
+    driver.channels[0].is_initialized = 1;
+    driver.channels[0].pitch = 32767;
     s_looping_channel_properties input;
     memset(&input, 0, sizeof(input)); /* its levels' own constructor sets nothing */
     input.voice_index = NONE;

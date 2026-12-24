@@ -19,15 +19,15 @@ struct c_havok_shape_user_value
 
 struct s_havok_rounded_shape_values
 {
-	long field_0;
-	long field_4;
+	long user_value;
+	long radius;
 };
 
 class c_havok_rounded_shape_view
 {
 public:
 	char field_0[0xc];
-	long field_c;
+	long radius;
 
 	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
@@ -36,13 +36,13 @@ public:
 // @retail 0x2fc4e0
 void c_havok_rounded_shape_view::havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const
 {
-	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->field_0);
-	out->field_4 = field_c;
+	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
+	out->radius = radius;
 }
 
 struct s_havok_empty_shape_pair : s_havok_shape_description
 {
-	long field_4;
+	long wrapped_target;
 
 	s_havok_empty_shape_pair();
 };
@@ -51,5 +51,5 @@ struct s_havok_empty_shape_pair : s_havok_shape_description
 // @retail 0x2fc500
 s_havok_empty_shape_pair::s_havok_empty_shape_pair()
 {
-	field_4 = 0;
+	wrapped_target = 0;
 }

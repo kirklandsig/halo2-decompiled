@@ -29,6 +29,6 @@ struct c_shape_owner : c_shape_library_base_a
 	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
-typedef char assert_shape_owner_child[offsetof(c_shape_owner, field_8) + 4 == 0xc ? 1 : -1];
+typedef char assert_shape_owner_child[offsetof(c_shape_owner, user_data) + 4 == 0xc ? 1 : -1];
 typedef char assert_shape_owner_reference[offsetof(c_shape_owner, object) == 0x14 ? 1 : -1];
 #endif

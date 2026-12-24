@@ -3,8 +3,8 @@
 // waiting to be removed: each one still in an island is removed, and the list
 // drops its reference to each; and the collision and integration parts of a
 // world's step.
-#include "growable_array_2d91d0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_growable_array.h"
+#include "havok_timer_marks.h"
 
 class hkBool
 {
@@ -105,7 +105,7 @@ void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *worl
 struct s_havok_step_timing
 {
 	float delta;
-	float field_4;
+	float inverse_delta_time;
 };
 
 struct s_havok_solver_timing;
@@ -114,9 +114,9 @@ struct s_havok_solver_timing;
 struct s_havok_solver_step_times
 {
 	float scaled_delta;
-	float scaled_field_4;
-	float field_8;
-	float field_c;
+	float inverse_substep_time;
+	float full_step_time;
+	float inverse_full_step_time;
 
 	inline void set_from(s_havok_solver_timing const *terms);
 };
@@ -125,17 +125,17 @@ struct s_havok_solver_step_times
 struct s_havok_solver_timing
 {
 	float scaled_delta;
-	float scaled_field_4;
+	float inverse_substep_time;
 	char unknown8[0xc - 8];
-	long field_c;
-	float field_10;
+	long solver_iteration_count;
+	float iteration_time_fraction;
 	char unknown14[0x28 - 0x14];
 	s_havok_solver_step_times products;
 
 	void scale_by(s_havok_step_timing const *description)
 	{
-		scaled_delta = description->delta * field_10;
-		scaled_field_4 = field_c * description->field_4;
+		scaled_delta = description->delta * iteration_time_fraction;
+		inverse_substep_time = solver_iteration_count * description->inverse_delta_time;
 		products.set_from(this);
 	}
 };
@@ -145,9 +145,9 @@ struct s_havok_solver_timing
 inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *terms)
 {
 	scaled_delta = terms->scaled_delta;
-	scaled_field_4 = terms->scaled_field_4;
-	field_8 = terms->field_c * terms->scaled_delta;
-	field_c = terms->field_10 * terms->scaled_field_4;
+	inverse_substep_time = terms->inverse_substep_time;
+	full_step_time = terms->solver_iteration_count * terms->scaled_delta;
+	inverse_full_step_time = terms->iteration_time_fraction * terms->inverse_substep_time;
 }
 struct s_havok_step_collision_input
 {
@@ -163,8 +163,8 @@ struct s_havok_collision_step_times
 	float scaled_delta;
 	float scaled_field_4;
 	char unknown20[4];
-	long field_24;
-	float field_28;
+	long solver_iteration_count;
+	float iteration_time_fraction;
 	char unknown2c[0x14];
 	s_havok_solver_step_times products;
 };
@@ -175,7 +175,7 @@ struct s_havok_collision_step_state : s_havok_step_collision_input
 	s_havok_collision_step_times terms;
 };
 
-typedef char assert_step_state_30fcb0[(sizeof(s_havok_collision_step_state) == 0x68) ? 1 : -1];
+typedef char assert_step_size[(sizeof(s_havok_collision_step_state) == 0x68) ? 1 : -1];
 
 // an object the world holds a reference to until the step's end
 class c_havok_step_reference
@@ -191,7 +191,7 @@ public:
 struct s_havok_island_integration_state
 {
 	char unknown0[0x30];
-	bool field_30;
+	bool has_completed_broadphase;
 };
 
 struct s_havok_deactivation_vote
@@ -222,8 +222,8 @@ public:
 };
 
 struct s_havok_saved_motion_slot;
-struct event_318700;
-void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, event_318700 *event);
+struct s_havok_post_simulation_event;
+void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event);
 void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *first, void *second);
 void callback_empty();
 
@@ -270,9 +270,9 @@ public:
 		};
 	};
 	char unknown1a8[0x23c - 0x1a8];
-	bool flag_23c;
+	bool uses_separate_islands;
 	// islands may be discarded after integrating
-	bool flag_23d;
+	bool can_deactivate_islands;
 
 	void function_30fcb0(s_havok_step_timing const *description);
 	void havok_world_integrate_islands(s_havok_step_timing const *description);
@@ -286,19 +286,19 @@ public:
 // @retail 0x30fcb0
 void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *description_)
 {
-	timer_add_2ebc80("LtSimulate");
+	havok_timer_try_append("LtSimulate");
 	{
 		state.description = *description_;
 		s_havok_step_collision_input &base = state;
 		base = *info;
 		s_havok_collision_step_times &terms = state.terms;
-		terms.scaled_delta = description_->delta * terms.field_28;
-		terms.scaled_field_4 = description_->field_4 * terms.field_24;
+		terms.scaled_delta = description_->delta * terms.iteration_time_fraction;
+		terms.scaled_field_4 = description_->inverse_delta_time * terms.solver_iteration_count;
 		s_havok_solver_step_times &products = terms.products;
 		products.scaled_delta = terms.scaled_delta;
-		products.scaled_field_4 = terms.scaled_field_4;
-		products.field_8 = terms.scaled_delta * terms.field_24;
-		products.field_c = terms.scaled_field_4 * terms.field_28;
+		products.inverse_substep_time = terms.scaled_field_4;
+		products.full_step_time = terms.scaled_delta * terms.solver_iteration_count;
+		products.inverse_full_step_time = terms.scaled_field_4 * terms.iteration_time_fraction;
 	}
 	stepping = true;
 	if (pending_count > 0)
@@ -311,11 +311,11 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 		islands[i]->havok_island_detect_collisions(step, &input);
 		if (island_listener != 0)
 		{
-			timer_add_2ebc80("TtIslandPostCollideCb");
+			havok_timer_try_append("TtIslandPostCollideCb");
 			collision_pass_running = false;
 			havok_island_notify_post_collision((s_havok_island_event_world *)this, islands[i], (void *)description_);
 			collision_pass_running = true;
-			timer_add_2ebc80("Et");
+			havok_timer_try_append("Et");
 		}
 	}
 	collision_pass_running = false;
@@ -336,9 +336,9 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 	{
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
 	}
-	timer_add_2ebc80("StPostCollideCB");
+	havok_timer_try_append("StPostCollideCB");
 	havok_world_notify_post_collision((s_havok_post_collision_world *)this, (void *)description_);
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }
 
 // runs the integration part of a world's step: the step's terms set from the
@@ -349,7 +349,7 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 // @retail 0x30fef0
 void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing const *description_)
 {
-	timer_add_2ebc80("LtSimulate");
+	havok_timer_try_append("LtSimulate");
 	description = *description_;
 	terms.scale_by(description_);
 	callback_empty();
@@ -366,10 +366,10 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	for (int i = island_count - 1; i >= 0; i--)
 	{
 		c_havok_island_narrow_phase *island = islands[i];
-		if (!(flag_23d && ((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta).value))
+		if (!(can_deactivate_islands && ((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta).value))
 		{
 			((c_havok_island_integrator *)island)->havok_island_integrate((s_havok_island_step_input *)&input);
-			((s_havok_island_integration_state *)island)->field_30 = false;
+			((s_havok_island_integration_state *)island)->has_completed_broadphase = false;
 		}
 		else
 		{
@@ -377,12 +377,12 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 		}
 		if (integrate_listener != 0)
 		{
-			timer_add_2ebc80("TtPostIntegrateCb");
+			havok_timer_try_append("TtPostIntegrateCb");
 			havok_island_notify_post_integration((s_havok_island_event_world *)this, island, (void *)description_);
-			timer_add_2ebc80("Et");
+			havok_timer_try_append("Et");
 		}
 	}
-	if (flag_23c)
+	if (uses_separate_islands)
 	{
 		havok_world_split_disconnected_islands();
 	}
@@ -413,8 +413,8 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 		}
 	}
 	released_count = 0;
-	timer_add_2ebc80("lt");
-	timer_add_2ebc80("TtPostSimulateCb");
-	havok_world_notify_post_simulation((s_havok_saved_motion_slot *)this, (event_318700 *)description_);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("lt");
+	havok_timer_try_append("TtPostSimulateCb");
+	havok_world_notify_post_simulation((s_havok_saved_motion_slot *)this, (s_havok_post_simulation_event *)description_);
+	havok_timer_try_append("Et");
 }

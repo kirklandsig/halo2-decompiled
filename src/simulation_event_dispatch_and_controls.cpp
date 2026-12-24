@@ -26,17 +26,17 @@ void c_control_replicator::v3(s_replication_event_node *node, long a2, long a3, 
 	stream_write_checked(stream, index, 5);
 	stream_write_bit(stream, (active_mask & (1 << index)) != 0);
 	if (active_mask & (1 << index))
-		simulation_write_player_control(stream, (const s_z_input_packet *)&data18[index]);
-	stream_write_bit(stream, (unknown718 & (1 << index)) != 0);
-	if (unknown718 & (1 << index))
-		simulation_write_player_motion(stream, (const s_z_transform_state *)&data720[index]);
+		simulation_write_player_control(stream, (const s_z_input_packet *)&controls[index]);
+	stream_write_bit(stream, (pending_motion_mask & (1 << index)) != 0);
+	if (pending_motion_mask & (1 << index))
+		simulation_write_player_motion(stream, (const s_z_transform_state *)&motion_states[index]);
 	if ((stream->size_in_bytes << 3) - stream->bit_position < reserved_bits)
 		stream->bitstream_pop_saved_position(true);
 	else
 	{
 		stream->checkpoint_count--;
 		active_mask &= ~(1 << index);
-		unknown718 &= ~(1 << index);
+		pending_motion_mask &= ~(1 << index);
 		times[index] = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }
@@ -205,17 +205,17 @@ void c_simulation_event_dispatcher::v4(s_simulation_event_header *a1, s_simulati
 		handler->v6(a1, a2, a4);
 		s_simulation_event_configuration *definition = &g_simulation_event_configuration_table[a1->type];
 		real value;
-		if (definition->unknown00 > 0.0f)
+		if (definition->fixed_priority > 0.0f)
 		{
-			value = definition->unknown00;
+			value = definition->fixed_priority;
 		}
 		else
 		{
-			real difference = definition->unknown10 - definition->unknown0c;
+			real difference = definition->maximum_priority - definition->minimum_priority;
 			real fraction = 0.0f;
 			if (difference > 0.0f)
-				fraction = handler->v7(a1, a2, definition->unknown08);
-			value = fraction * difference + definition->unknown0c;
+				fraction = handler->v7(a1, a2, definition->maximum_distance);
+			value = fraction * difference + definition->minimum_priority;
 		}
 		*a3 = value;
 		return;
@@ -233,14 +233,14 @@ void c_simulation_event_dispatcher::v3(s_simulation_event_header *a1)
 		long handle = a1->handles[0];
 		if (handle != NONE)
 		{
-			s_simulation_event_entity *datum = datum_try_get_450cb8(datums, handle);
+			s_simulation_event_entity *datum = simulation_event_entity_try_get(datums, handle);
 			if (datum != 0)
 				datum->counter--;
 		}
 		handle = a1->handles[1];
 		if (handle != NONE)
 		{
-			s_simulation_event_entity *datum = datum_try_get_450cb8(datums, handle);
+			s_simulation_event_entity *datum = simulation_event_entity_try_get(datums, handle);
 			if (datum != 0)
 				datum->counter--;
 		}
@@ -252,13 +252,13 @@ void c_simulation_event_dispatcher::v5(s_simulation_event_header *a1, long a2, l
 {
 	c_simulation_event_definition *handler = handlers->handlers[a1->type];
 	long index = handler->v0();
-	handler->v8(a1, a2, g_simulation_event_configuration_table[index].unknown08, a3, a4);
+	handler->v8(a1, a2, g_simulation_event_configuration_table[index].maximum_distance, a3, a4);
 }
 
 // @retail 0x8b870
 bool c_control_replicator::v0()
 {
-	return active_mask != 0 || unknown718 != 0;
+	return active_mask != 0 || pending_motion_mask != 0;
 }
 
 // @retail 0x8b890
@@ -274,7 +274,7 @@ long c_control_replicator::v1(long a1, long max_count, void *entries)
 			break;
 
 		bool flag_a = (active_mask & (1 << i)) != 0;
-		bool flag_b = (unknown718 & (1 << i)) != 0;
+		bool flag_b = (pending_motion_mask & (1 << i)) != 0;
 		if (flag_a || flag_b)
 		{
 			s_replication_update_candidate *entry = entry_pointer;
@@ -289,8 +289,8 @@ long c_control_replicator::v1(long a1, long max_count, void *entries)
 			if (flag_b)
 				size += 0x71;
 
-			entry->unknown00 = unknown04;
-			real value = g_network_configuration.real1438;
+			entry->channel_index = child_index;
+			real value = g_network_configuration.motion_only_priority;
 			if (flag_a)
 			{
 				real x;
@@ -298,17 +298,17 @@ long c_control_replicator::v1(long a1, long max_count, void *entries)
 				source->v1(i, a1, &x, &y);
 				long start = *time_pointer;
 				long elapsed = time_now() - start;
-				if (elapsed >= g_network_configuration.value143c)
-					value = g_network_configuration.real1440;
+				if (elapsed >= g_network_configuration.control_staleness_time)
+					value = g_network_configuration.stale_control_priority;
 				else if (elapsed >= y)
-					value = g_network_configuration.real1448 * x + g_network_configuration.real1444;
+					value = g_network_configuration.due_control_scale * x + g_network_configuration.due_control_base;
 				else
-					value = g_network_configuration.real1450 * x + g_network_configuration.real144c;
+					value = g_network_configuration.early_control_scale * x + g_network_configuration.early_control_base;
 			}
 			entry->size = size;
-			entry->unknown04 = value;
+			entry->priority = value;
 			entry->index = i;
-			entry->unknown0c = NONE;
+			entry->entity_operation = NONE;
 		}
 	}
 	return count;
@@ -320,13 +320,13 @@ void c_control_replicator::v6(s_replication_receive_block *block)
 	long index = block->index;
 	if (block->data[1] != 0)
 	{
-		data18[index] = *(s_dword34 *)block->data[1];
-		mask14 |= 1 << index;
+		controls[index] = *(s_dword34 *)block->data[1];
+		received_control_mask |= 1 << index;
 	}
 	if (block->data[3] != 0)
 	{
-		data720[index] = *(s_dword40 *)block->data[3];
-		mask71c |= 1 << index;
+		motion_states[index] = *(s_dword40 *)block->data[3];
+		received_motion_mask |= 1 << index;
 	}
 }
 
@@ -348,9 +348,9 @@ void c_control_replicator::reset(c_control_relevance_source *new_source)
 	source = new_source;
 	initialized = true;
 	active_mask = 0;
-	mask14 = 0;
-	unknown718 = 0;
-	mask71c = 0;
+	received_control_mask = 0;
+	pending_motion_mask = 0;
+	received_motion_mask = 0;
 	for (long i = 0; i < 32; i++)
 		times[i] = 0;
 }
@@ -360,10 +360,10 @@ bool c_control_replicator::take_data18(long index, s_dword34 *data)
 {
 	bool result = false;
 	dword bit = 1 << index;
-	if (mask14 & bit)
+	if (received_control_mask & bit)
 	{
-		*data = data18[index];
-		mask14 &= ~bit;
+		*data = controls[index];
+		received_control_mask &= ~bit;
 		result = true;
 	}
 	return result;
@@ -372,8 +372,8 @@ bool c_control_replicator::take_data18(long index, s_dword34 *data)
 // @retail 0x8b830
 void c_control_replicator::set_data720(long index, s_dword40 const *data)
 {
-	data720[index] = *data;
-	unknown718 |= 1 << index;
+	motion_states[index] = *data;
+	pending_motion_mask |= 1 << index;
 }
 
 bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state);
@@ -436,7 +436,7 @@ long c_control_replicator::v5(dword a1, s_bitstream *stream, long max_blocks, s_
    block->index = index;
    ((s_replication_payload_item *)block->data)[0].size = input ? 0x34 : 0;
    ((s_replication_payload_item *)block->data)[0].data = input;
-   block->unknown00 = NONE;
+   block->definition_index = NONE;
    block->count = 2;
    ((s_replication_payload_item *)block->data)[0].type = 9;
    ((s_replication_payload_item *)block->data)[1].type = 10;
@@ -500,7 +500,7 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
  s_simulation_world_actor *const *actor_reference = &actor;
  c_simulation_view *view = 0;
  s_view_iterator iterator = { 0xa, 0 };
- world_next_view((c_simulation_world_state *)(*actor_reference)->unknown08, &iterator, &view);
+ world_next_view((c_simulation_world_state *)(*actor_reference)->world, &iterator, &view);
  if (view)
  {
   c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
@@ -508,10 +508,10 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
   {
    long index = actor->actor_index + 16;
    dword bit = 1 << index;
-   if (source->mask14 & bit)
+   if (source->received_control_mask & bit)
    {
-    s_dword34 activity = source->data18[index];
-    source->mask14 &= ~bit;
+    s_dword34 activity = source->controls[index];
+    source->received_control_mask &= ~bit;
     dword state[0x1f];
     simulation_control_to_actor_state((const s_weapon_activity_result *)&activity, (s_unit_control_input *)state);
     memcpy(actor->state, state, sizeof(state));
@@ -522,7 +522,7 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
  if (actor->time != NONE &&
   (g_game_time_globals->game_time - actor->time) * g_game_time_globals->rate < g_simulation_control_timeout)
  {
-  *object_index = actor->unknown04;
+  *object_index = actor->unit_index;
   memcpy(output, actor->state, sizeof(actor->state));
   result = true;
  }

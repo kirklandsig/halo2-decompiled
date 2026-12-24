@@ -106,10 +106,10 @@ struct s_object_common_datum
 		struct
 		{
 			word : 1;
-			word flag1 : 1;
+			word was_carried_by_platform : 1;
 			word carried_by_platform : 1;
 			word : 3;
-			word flag6 : 1;
+			word physics_active : 1;
 			word : 9;
 		};
 		struct

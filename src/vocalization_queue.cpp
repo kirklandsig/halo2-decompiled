@@ -23,7 +23,7 @@ struct s_audio_queue
 	long first;
 	short count;
 	byte unknown7d6[2];
-	long unknown7d8;
+	long filter_object_index;
 };
 
 struct s_audio_linked_object
@@ -81,7 +81,7 @@ void vocalization_queues_initialize_for_map(void)
 	{
 		g_vocalization_queues[i].first = NONE;
 		g_vocalization_queues[i].count = 0;
-		g_vocalization_queues[i].unknown7d8 = NONE;
+		g_vocalization_queues[i].filter_object_index = NONE;
 		i++;
 	}
 	while (i < 2);
@@ -158,12 +158,12 @@ void vocalization_queue_remove_record(long object_index, long node_index)
 // @retail 0x210180
 void __stdcall vocalization_on_player_death(long value)
 {
-	bool update = g_current_game_options->flag1121;
+	bool update = g_current_game_options->is_reverting;
 	for (short i = 0; i < 2; i++)
 	{
 		vocalization_queue_clear(i);
 		if (update)
-			g_vocalization_queues[i].unknown7d8 = value;
+			g_vocalization_queues[i].filter_object_index = value;
 	}
 }
 

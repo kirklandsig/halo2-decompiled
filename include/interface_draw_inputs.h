@@ -10,13 +10,13 @@
 
 struct s_shader_player_values
 {
-	color3f field_0;
-	point3f field_c;
-	real value18, value1c, value20, value24;
+	color3f marker_color;
+	point3f secondary_marker_color;
+	real value18, marker_opacity, icon_timer_fraction, marker_fill_fraction;
 	long bitmap_tag;	/* set by 0x22a664 and 0x22b8e2, read by 0x19530 */
 	long bitmap_index;
 	byte unknown30[0x3c - 0x30];
-	real value3c;
+	real widget_blue;
 	byte unknown40[0x70 - 0x40];
 	real user_values[4];
 };

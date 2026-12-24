@@ -55,10 +55,10 @@ void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radiu
 	{
 		if (radius > 0.0f)
 		{
-			g_cluster_marks_storage.field_4++;
-			g_cluster_marks_storage.field_1 = true;
+			g_cluster_marks_storage.current_cluster_stamp++;
+			g_cluster_marks_storage.is_cluster_walk_active = true;
 			count = structure_flood_from_sphere(query->cluster_index, &query->point, radius, 0x200, clusters);
-			g_cluster_marks_storage.field_1 = false;
+			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 		else
 		{

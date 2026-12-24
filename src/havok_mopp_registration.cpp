@@ -3,12 +3,12 @@
 // two kinds of bounded object by comparing a value reached through each of
 // its first two arguments.
 #include "bounded_pair_queries.h"
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 
 struct s_havok_mopp_order_value
 {
 	char unknown0[0x20];
-	long field_20;
+	long code_size;
 };
 
 struct s_havok_mopp_shape_view
@@ -33,8 +33,8 @@ c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(s_havok_mopp_sh
 	s_havok_mopp_order_value *second_info = second_holder->info;
 	s_havok_mopp_order_value *first_info = first_holder->info;
 	// the values compared: each info's field_20 less 0x30
-	long first = first_info->field_20 - 0x30;
-	long second = second_info->field_20 - 0x30;
+	long first = first_info->code_size - 0x30;
+	long second = second_info->code_size - 0x30;
 	if (first < second)
 	{
 		return new c_havok_mopp_pair_agent(value);
@@ -63,19 +63,19 @@ c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(s_havok_mopp_sh
 void __cdecl havok_mopp_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_tree_agent_create_swapped;
-	handlers.handler[1] = (handler_2e5d50)havok_mopp_query_penetrations_swapped;
-	handlers.handler[2] = (handler_2e5d50)havok_mopp_query_closest_points_swapped;
-	handlers.handler[3] = (handler_2e5d50)havok_mopp_query_linear_cast_swapped;
+	handlers.handler[0] = (s_havok_agent_callback)havok_tree_agent_create_swapped;
+	handlers.handler[1] = (s_havok_agent_callback)havok_mopp_query_penetrations_swapped;
+	handlers.handler[2] = (s_havok_agent_callback)havok_mopp_query_closest_points_swapped;
+	handlers.handler[3] = (s_havok_agent_callback)havok_mopp_query_linear_cast_swapped;
 	table->havok_agent_table_register_pair(&handlers, 19, -1);
-	handlers.handler[0] = (handler_2e5d50)havok_tree_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_tree_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_tree_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_mopp_query_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_tree_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_tree_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_tree_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_mopp_query_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, -1, 19);
-	handlers.handler[0] = (handler_2e5d50)havok_mopp_pair_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_tree_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_tree_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_mopp_query_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_mopp_pair_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_tree_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_tree_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_mopp_query_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 19, 19);
 }

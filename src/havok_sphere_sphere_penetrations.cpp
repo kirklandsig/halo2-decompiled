@@ -2,10 +2,10 @@
 // Havok (third-party physics library): two spheres reported as a pair when
 // their centres are closer than the sum of their radii, as a method and as a
 // free function, each bracketed by two marks in the timing stream.
-#include "sphere_pair_2ef970.h"
-#include "timer_mark_2ebc80.h"
+#include "sphere_pair_agent.h"
+#include "havok_timer_marks.h"
 #include <xmmintrin.h>
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 
 struct s_havok_sphere_overlap_shape
 {
@@ -50,24 +50,24 @@ __forceinline bool havok_spheres_overlap(s_havok_sphere_overlap_body const *a, s
 // @retail 0x2efc80
 void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector)
 {
-	timer_add_2ebc80("TtSphereSphere");
+	havok_timer_try_append("TtSphereSphere");
 	if (havok_spheres_overlap(a, b))
 	{
 		collector->add_pair(a, b);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // Reports two spheres whose centers are closer than the sum of their radii.
 // @retail 0x2efd50
 void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector)
 {
-	timer_add_2ebc80("TtSphereSphere");
+	havok_timer_try_append("TtSphereSphere");
 	if (havok_spheres_overlap(a, b))
 	{
 		collector->add_pair(a, b);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 struct s_havok_sphere_contact_body;
@@ -87,9 +87,9 @@ void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *in
 void __cdecl havok_sphere_sphere_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_sphere_sphere_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_sphere_sphere_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_sphere_sphere_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_pair_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_sphere_sphere_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_sphere_sphere_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_sphere_sphere_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_pair_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 4, 4);
 }

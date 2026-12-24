@@ -46,7 +46,7 @@ void __stdcall biped_mark_airborne(long object_index)
 	byte *biped = E57E0_BIPED_GET(object_index);
 
 	*(word *)(biped + 0x348) |= 1;
-	biped[0x399] = (byte)e57e0_round(g_game_time_globals->field_2_3 * 0.18f);
+	biped[0x399] = (byte)e57e0_round(g_game_time_globals->ticks_per_second * 0.18f);
 	object_set_physics_at_rest(object_index, false);
 }
 

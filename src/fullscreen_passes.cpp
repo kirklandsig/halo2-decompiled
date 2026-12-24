@@ -27,27 +27,27 @@
 
 struct s_interface_function_values
 {
-    vector3f field_10;
-    vector3f field_1c;
-    real field_28, field_2c;
-    vector3f field_30;
-    vector3f field_3c;
-    vector3f field_48;
-    vector3f field_54;
+    vector3f ambient_color;
+    vector3f shadow_direction;
+    real light_vector_length, shadow_intensity;
+    vector3f primary_light_color;
+    vector3f primary_light_direction;
+    vector3f secondary_light_color;
+    vector3f fill_light_axis;
 };
 
 struct s_interface_function_context
 {
     long index;
     real (__stdcall *evaluate)(long context, long name);
-    long field_8;
+    long node_matrices_index;
     byte unknown0c[4];
     s_interface_function_values values;
     short field_60;
     byte unknown62[0x12];
-    bool field_74;
+    bool available_tint_count;
     byte unknown75;
-    bool field_76, field_77;
+    bool transparency_amount, overlay_amount;
 };
 
 // Resets the context a model is drawn with: no object, no function source, a default light from above.
@@ -56,31 +56,31 @@ void render_context_initialize(s_interface_function_context *context)
 {
     s_interface_function_values *values = &context->values;
     context->index = NONE;
-    context->field_8 = NONE;
-    context->field_74 = false;
+    context->node_matrices_index = NONE;
+    context->available_tint_count = false;
     context->evaluate = NULL;
-    context->field_77 = false;
-    context->field_76 = false;
-    values->field_10.i = 0.09f;
-    values->field_30.i = 0.12f;
-    values->field_48.i = 0.09f;
-    values->field_10.j = 0.09f;
-    values->field_30.j = 0.12f;
-    values->field_48.j = 0.09f;
-    values->field_10.k = 0.09f;
-    values->field_30.k = 0.12f;
-    values->field_48.k = 0.09f;
-    context->values.field_28 = 0.4f;
-    context->values.field_2c = 0.4f;
-    values->field_3c.i = (real)(cos(0.0) * cos(-1.2566370964050293));
-    values->field_3c.j = (real)(sin(0.0) * cos(-1.2566370964050293));
-    values->field_3c.k = (real)sin(-1.2566370964050293);
-    vector3f const *direction = &values->field_3c;
-    vector3f *negative = &values->field_54;
+    context->overlay_amount = false;
+    context->transparency_amount = false;
+    values->ambient_color.i = 0.09f;
+    values->primary_light_color.i = 0.12f;
+    values->secondary_light_color.i = 0.09f;
+    values->ambient_color.j = 0.09f;
+    values->primary_light_color.j = 0.12f;
+    values->secondary_light_color.j = 0.09f;
+    values->ambient_color.k = 0.09f;
+    values->primary_light_color.k = 0.12f;
+    values->secondary_light_color.k = 0.09f;
+    context->values.light_vector_length = 0.4f;
+    context->values.shadow_intensity = 0.4f;
+    values->primary_light_direction.i = (real)(cos(0.0) * cos(-1.2566370964050293));
+    values->primary_light_direction.j = (real)(sin(0.0) * cos(-1.2566370964050293));
+    values->primary_light_direction.k = (real)sin(-1.2566370964050293);
+    vector3f const *direction = &values->primary_light_direction;
+    vector3f *negative = &values->fill_light_axis;
     negative->i = 0.0f - direction->i;
     negative->j = 0.0f - direction->j;
     negative->k = 0.0f - direction->k;
-    values->field_1c = values->field_3c;
+    values->shadow_direction = values->primary_light_direction;
     context->field_60 = NONE;
 }
 
@@ -278,7 +278,7 @@ struct s_bucket_source
 struct s_table_entry
 {
 	long key;
-	long unknown4;
+	long detail_level;
 	long data_handle;
 	long data_offset[16];
 	byte data_count[16];
@@ -342,7 +342,7 @@ void light_samples_update(void)
     {
         s_table_entry *entry = &g_light_transfer_objects[entry_index];
         entry->data_handle = NONE;
-        *(short *)&entry->unknown4 = NONE;
+        *(short *)&entry->detail_level = NONE;
         entry->key = NONE;
         memset(entry->data_offset, 0, sizeof(entry->data_offset));
         memset(entry->data_count, 0, sizeof(entry->data_count));
@@ -438,7 +438,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	parameters.mode = mode;
 	parameters.time = g_render_time;
 	frame_apply_parameters(&parameters);
-	*(long *)g_window_manager.unknown00 = NONE;
+	*(long *)g_window_manager.render_window_index = NONE;
 	for (long i = 0; i < count; i++)
 	{
 		s_render_player_view *view = (s_render_player_view *)source + i;
@@ -698,21 +698,21 @@ bool __stdcall fog_layers_vertex(long mode, real const *bounds, real const *t, r
 		break;
 	case 2:
 		{
-			real span = g_frame_storage.field_17c - g_frame_storage.field_178;
+			real span = g_frame_storage.first_layer_end - g_frame_storage.first_layer_start;
 			real scale = 1.0f / (0.0001f > span ? 0.0001f : span);
 			out[0] = g_frame_storage.camera.far_distance * scale;
 			out[1] = 0.0f;
-			out[2] = 0.0f - g_frame_storage.field_178 * scale;
+			out[2] = 0.0f - g_frame_storage.first_layer_start * scale;
 			out[3] = 0.0f;
 			break;
 		}
 	case 3:
 		{
-			real span = g_frame_storage.field_194 - g_frame_storage.field_190;
+			real span = g_frame_storage.second_layer_end - g_frame_storage.second_layer_start;
 			real scale = 1.0f / (0.0001f > span ? 0.0001f : span);
 			out[0] = g_frame_storage.camera.far_distance * scale;
 			out[1] = 0.0f;
-			out[2] = 0.0f - g_frame_storage.field_190 * scale;
+			out[2] = 0.0f - g_frame_storage.second_layer_start * scale;
 			out[3] = 0.0f;
 			break;
 		}
@@ -848,7 +848,7 @@ void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *de
 	long index = find_table_entry(key);
 	if (index == NONE)
 		return NULL;
-	long level = (short)g_light_transfer_objects[index].unknown4;
+	long level = (short)g_light_transfer_objects[index].detail_level;
 	long group = MIN(5 - level, definition->count - 1);
 	s_light_transfer_level *block = &definition->groups[group];
 	for (long i = 0; i < block->count; i++)
@@ -1141,7 +1141,7 @@ struct s_render_target
     void *data;
     byte unknown8c[8];
     bool flag94;
-    byte flag95;
+    byte is_pending_release;
     byte unknown96[2];
 };
 extern s_render_target g_render_targets[39];
@@ -1155,7 +1155,7 @@ void __cdecl exposure_histogram_read_back(s_histogram_state *state)
     XSaveFloatingPointStateForDpc();
     s_render_target *entry = g_render_targets + 14;
     D3DPixelContainer *texture = NULL;
-    if (entry->data && !entry->flag95)
+    if (entry->data && !entry->is_pending_release)
         texture = (D3DPixelContainer *)entry->sub_header;
     byte *bits;
     dword pitch, width, height, slice;
@@ -1185,7 +1185,7 @@ bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const
         out[3] = 1.0f;
         return true;
     case 2:
-        if (g_filter_kernel_storage.field_128)
+        if (g_filter_kernel_storage.cuts_sheets_separately)
         {
             real end = g_frame_storage.bounds.hi;
             real begin = g_frame_storage.bounds.lo;
@@ -1444,7 +1444,7 @@ bool __stdcall fog_sheets_composite_begin(void *context)
     g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
     g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x8200000;
     g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
-    g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_color3f(&g_frame_storage.field_1bc);
+    g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_color3f(&g_frame_storage.sheet_color);
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1c010000;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
     pixel_shader_apply(&g_render_pixel_shader_definition);
@@ -1745,9 +1745,9 @@ void screen_quad_draw(t_34770_begin begin, real const *bounds,
     if (!bounds)
     {
         long target = NONE;
-        if (g_render_targets[20].data && !g_render_targets[20].flag95)
+        if (g_render_targets[20].data && !g_render_targets[20].is_pending_release)
             target = 20;
-        else if (g_render_targets[18].data && !g_render_targets[18].flag95)
+        else if (g_render_targets[18].data && !g_render_targets[18].is_pending_release)
             target = 18;
         if (g_render_main_target_index == target && g_frame_storage.scaled)
         {
@@ -1880,9 +1880,9 @@ void fog_layers_draw(void)
 {
     if (!g_transparent_objects_rendering)
     {
-        if (g_frame_storage.field_14c == 1 || g_frame_storage.field_14c == 4 || g_frame_storage.field_14c == 5 || g_frame_storage.field_260)
+        if (g_frame_storage.fog_mode == 1 || g_frame_storage.fog_mode == 4 || g_frame_storage.fog_mode == 5 || g_frame_storage.draws_layers_with_plane)
             screen_quad_draw((t_34770_begin)fog_layers_begin, NULL, fog_layers_vertex, NULL, 0);
-        else if (g_frame_storage.field_14c == 2 || g_frame_storage.field_14c == 3)
+        else if (g_frame_storage.fog_mode == 2 || g_frame_storage.fog_mode == 3)
             screen_quad_draw((t_34770_begin)fog_flat_begin, NULL, fog_layers_vertex, NULL, 0);
         g_render_state_depth_clip_control = 0;
         D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
@@ -1939,7 +1939,7 @@ bool __stdcall fog_sheets_blend_begin(void *context)
     device_state_write_cached(D3DRS_ZBIAS, 0);
     memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
     g_render_pixel_shader_definition.PSTextureModes = 0x8421;
-    if (!g_filter_kernel_storage.field_128)
+    if (!g_filter_kernel_storage.cuts_sheets_separately)
     {
         g_render_pixel_shader_definition.PSCombinerCount = 0x11004;
         g_render_pixel_shader_definition.PSConstant0[0] = pack_color3f(&((s_filter_rows const *)&g_filter_kernel_storage.rows)->first.color);
@@ -1996,7 +1996,7 @@ static __forceinline void *surface_texture_get(long index)
 {
     s_render_target *entry = &g_render_targets[index];
     void *result = NULL;
-    if (entry->data && !entry->flag95)
+    if (entry->data && !entry->is_pending_release)
         result = entry->sub_header;
     return result;
 }
@@ -2375,7 +2375,7 @@ dword __cdecl pack_alpha(real alpha);
 // Draws a bitmap in the screen transition with a color and strength, on the screen or one of its targets.
 // @retail 0x2a8d0
 void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real const *source,
-    real const *destination, long arg_af5a49, color3f const *color,
+    real const *destination, long center_shift_y, color3f const *color,
     real strength, bool blend, bool inverse, bool alternate_target,
     bool screen_target, bool simple, bool preserve_alpha)
 {
@@ -2473,9 +2473,9 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
     default_source[1] = size.x;
     default_source[3] = size.y;
     default_destination[0] = 320.0f - (size.x * 0.5f);
-    default_destination[2] = 240.0f - (size.y * 0.5f) + arg_af5a49;
+    default_destination[2] = 240.0f - (size.y * 0.5f) + center_shift_y;
     default_destination[1] = 320.0f + (size.x * 0.5f);
-    default_destination[3] = arg_af5a49 + (size.y * 0.5f) + 240.0f;
+    default_destination[3] = center_shift_y + (size.y * 0.5f) + 240.0f;
     if (!source) source = default_source;
     if (!destination) destination = default_destination;
     D3DDevice_Begin(D3DPT_TRIANGLEFAN);
@@ -2534,7 +2534,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
             if (g_light_transfer_objects[i].key == object_index) found = true;
         if (found || g_light_transfer_entry_count >= 24) goto done;
         g_light_transfer_objects[g_light_transfer_entry_count].key = object_index;
-        *(short *)&g_light_transfer_objects[g_light_transfer_entry_count].unknown4 = order;
+        *(short *)&g_light_transfer_objects[g_light_transfer_entry_count].detail_level = order;
         bool use_samples = false;
         if (structure_has_matching_samples()) use_samples = true;
         real red[16], green[16], blue[16];
@@ -2816,9 +2816,9 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
                 real local_62a74a_2 = (real)*(short *)(bitmap + 4);
                 width = 1.0f;
                 if (!(local_62a74a_2 < 1.0f)) width = local_62a74a_2;
-                real local_98083a = (real)*(short *)(bitmap + 6);
+                real raw_height = (real)*(short *)(bitmap + 6);
                 height = 1.0f;
-                if (!(local_98083a < 1.0f)) height = local_98083a;
+                if (!(raw_height < 1.0f)) height = raw_height;
             }
             long count = *(long *)(g_tag_instances[definition_index].bytes + 0x44);
             byte *selected;
@@ -3293,9 +3293,9 @@ dword __cdecl pack_color4f(color4f const *color);
 // @retail 0x25e50
 bool __stdcall fog_layers_begin(void *context)
 {
-    if (g_frame_storage.field_18c == 0.0f)
+    if (g_frame_storage.second_layer_amount == 0.0f)
     {
-        if (depth_ramp_set_pixel_shader((byte const *)&g_frame_storage.field_14c, g_frame_storage.field_178, g_frame_storage.field_17c, 1,
+        if (depth_ramp_set_pixel_shader((byte const *)&g_frame_storage.fog_mode, g_frame_storage.first_layer_start, g_frame_storage.first_layer_end, 1,
                 false, false, false, false, &g_fullscreen_pass_depth))
             return true;
     }
@@ -3334,13 +3334,13 @@ bool __stdcall fog_layers_begin(void *context)
     g_render_state_alpha_test_enabled = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
     g_render_state_cull_mode = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
     g_render_state_stencil_enabled = 0; D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
-    g_render_state_depth_mode = g_frame_storage.field_15d ? 0 : 2; D3DDevice_SetRenderState(D3DRS_ZENABLE, g_render_state_depth_mode);
+    g_render_state_depth_mode = g_frame_storage.covers_sky ? 0 : 2; D3DDevice_SetRenderState(D3DRS_ZENABLE, g_render_state_depth_mode);
 #pragma inline_depth(0)
     device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
-    device_state_write_cached(D3DRS_ZFUNC, g_frame_storage.field_15d ? 0x207 : 0x204);
+    device_state_write_cached(D3DRS_ZFUNC, g_frame_storage.covers_sky ? 0x207 : 0x204);
 #pragma inline_depth(255)
     g_render_state_depth_bias = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-    byte const *settings = (byte const *)&g_frame_storage.field_14c;
+    byte const *settings = (byte const *)&g_frame_storage.fog_mode;
     vector3f const &first_color = *(vector3f const *)(settings + 0x1c);
     real const &second_scale = *(real const *)(settings + 0x40);
     real const &first_scale = *(real const *)(settings + 0x28);
@@ -3404,13 +3404,13 @@ dword __cdecl pack_color4f(color4f const *color);
 bool __stdcall fog_sheets_depth_begin(void *context)
 {
     bool separate = !g_fog_sheets_draw_to_screen;
-    if (!g_filter_kernel_storage.field_128)
+    if (!g_filter_kernel_storage.cuts_sheets_separately)
     {
         byte configuration[0x18];
         memset(configuration, 0, sizeof(configuration));
-        *(real *)(configuration + 0) = g_frame_storage.field_1d4;
-        *(real *)(configuration + 4) = g_frame_storage.field_1d8;
-        *(color3f *)(configuration + 8) = g_frame_storage.field_1bc;
+        *(real *)(configuration + 0) = g_frame_storage.minimum_sheet_amount;
+        *(real *)(configuration + 4) = g_frame_storage.maximum_sheet_amount;
+        *(color3f *)(configuration + 8) = g_frame_storage.sheet_color;
         configuration[0x14] = separate;
         bool filtered = depth_ramp_set_pixel_shader(configuration, g_frame_storage.bounds.lo, g_frame_storage.bounds.hi, 2,
             false, false, true, false, &g_fullscreen_pass_depth);
@@ -3490,14 +3490,14 @@ bool __stdcall fog_sheets_depth_begin(void *context)
     first.red = g_filter_kernel_storage.rows[2][5] < 0.0f ? 0.0f : (g_filter_kernel_storage.rows[2][5] > 1.0f ? 1.0f : g_filter_kernel_storage.rows[2][5]);
     first.green = g_filter_kernel_storage.rows[3][5] < 0.0f ? 0.0f : (g_filter_kernel_storage.rows[3][5] > 1.0f ? 1.0f : g_filter_kernel_storage.rows[3][5]);
     first.blue = g_filter_kernel_storage.rows[4][5] < 0.0f ? 0.0f : (g_filter_kernel_storage.rows[4][5] > 1.0f ? 1.0f : g_filter_kernel_storage.rows[4][5]);
-    second.alpha = g_frame_storage.field_1d4 < 0.0f ? 0.0f : (g_frame_storage.field_1d4 > 1.0f ? 1.0f : g_frame_storage.field_1d4);
-    second.red = g_frame_storage.field_1d4 < 0.0f ? 0.0f : (g_frame_storage.field_1d4 > 1.0f ? 1.0f : g_frame_storage.field_1d4);
-    second.green = g_frame_storage.field_1d4 < 0.0f ? 0.0f : (g_frame_storage.field_1d4 > 1.0f ? 1.0f : g_frame_storage.field_1d4);
-    second.blue = g_frame_storage.field_1d4 < 0.0f ? 0.0f : (g_frame_storage.field_1d4 > 1.0f ? 1.0f : g_frame_storage.field_1d4);
-    third.alpha = g_frame_storage.field_1d8 < 0.0f ? 0.0f : (g_frame_storage.field_1d8 > 1.0f ? 1.0f : g_frame_storage.field_1d8);
-    third.red = g_frame_storage.field_1d8 < 0.0f ? 0.0f : (g_frame_storage.field_1d8 > 1.0f ? 1.0f : g_frame_storage.field_1d8);
-    third.green = g_frame_storage.field_1d8 < 0.0f ? 0.0f : (g_frame_storage.field_1d8 > 1.0f ? 1.0f : g_frame_storage.field_1d8);
-    third.blue = g_frame_storage.field_1d8 < 0.0f ? 0.0f : (g_frame_storage.field_1d8 > 1.0f ? 1.0f : g_frame_storage.field_1d8);
+    second.alpha = g_frame_storage.minimum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.minimum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.minimum_sheet_amount);
+    second.red = g_frame_storage.minimum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.minimum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.minimum_sheet_amount);
+    second.green = g_frame_storage.minimum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.minimum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.minimum_sheet_amount);
+    second.blue = g_frame_storage.minimum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.minimum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.minimum_sheet_amount);
+    third.alpha = g_frame_storage.maximum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.maximum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.maximum_sheet_amount);
+    third.red = g_frame_storage.maximum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.maximum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.maximum_sheet_amount);
+    third.green = g_frame_storage.maximum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.maximum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.maximum_sheet_amount);
+    third.blue = g_frame_storage.maximum_sheet_amount < 0.0f ? 0.0f : (g_frame_storage.maximum_sheet_amount > 1.0f ? 1.0f : g_frame_storage.maximum_sheet_amount);
     memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
     dword *fields = (dword *)&g_render_pixel_shader_definition;
     fields[0xd8 / 4] = 0xa621;
@@ -3535,7 +3535,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
     }
     else
     {
-        fields[0xac / 4] = pack_color3f(&g_frame_storage.field_1bc);
+        fields[0xac / 4] = pack_color3f(&g_frame_storage.sheet_color);
         fields[0x20 / 4] = 0xc010000;
         fields[0x24 / 4] = 0xc00;
     }
@@ -3587,7 +3587,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
     g_render_view_storage.view_context.kind = kind;
     g_render_view_storage.view_context.sky_index = sky_index;
     memcpy(&g_render_view_storage.view_context.mode, geometry, 0x120);
-    *(byte *)&g_render_view_storage.field_270 = 0; /* address-taken in retail: see above */
+    *(byte *)&g_render_view_storage.is_interface_scene = 0; /* address-taken in retail: see above */
     memcpy(&g_render_view_storage.camera.position, view, 0x74);
     view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera.position, (box2f const *)sky_color, (byte *)&g_render_view_storage.projection.camera);
     first_person_render_models_update();
@@ -3605,10 +3605,10 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
     frame.scaled = enabled;
     frame.location = 2;
     memcpy(frame.records, g_render_view_storage.view_context.frame_records, sizeof(frame.records));
-    frame.unknown26c[0] = 1;
-    memcpy(frame.unknown26c + 4, speed, 24);
-    *(byte const **)(frame.unknown26c + 0x24) = lighting;
-    frame.unknown26c[0x28] = (byte)unknown3;
+    frame.view_effects[0] = 1;
+    memcpy(frame.view_effects + 4, speed, 24);
+    *(byte const **)(frame.view_effects + 0x24) = lighting;
+    frame.view_effects[0x28] = (byte)unknown3;
     long saved_index = ++g_render_view_stack_top;
     g_saved_frames_storage.frames[saved_index] = frame;
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);

@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): puts one object in a whole row and a
 // whole column of an 8x8 table of reference-counted objects.
-#include "dispatcher_views_2e5990.h"
-#include "agent_table_2e5d50.h"
+#include "havok_dispatcher_views.h"
+#include "havok_agent_table.h"
 
-static inline void assign_2e5a20(c_havok_referenced_object *&slot, c_havok_referenced_object *object)
+static inline void havok_contact_factory_replace_reference(c_havok_referenced_object *&slot, c_havok_referenced_object *object)
 {
 	object->reference_count++;
 	c_havok_referenced_object *old = slot;
@@ -20,13 +20,13 @@ void c_havok_contact_factory_table::set_all(c_havok_referenced_object *object, l
 {
 	for (int i = 0; i < 8; i++)
 	{
-		assign_2e5a20(entry[i][index], object);
-		assign_2e5a20(entry[index][i], object);
+		havok_contact_factory_replace_reference(entry[i][index], object);
+		havok_contact_factory_replace_reference(entry[index][i], object);
 	}
 }
 
-#include "agent_table_2e5d50.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_agent_table.h"
+#include "havok_string_operations.h"
 
 char const *__cdecl havok_shape_type_get_name(long type);
 
@@ -37,7 +37,7 @@ char const *__cdecl havok_shape_type_get_name(long type);
 void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type,
 	long first_type_again, long second_type_again, long level)
 {
-	field_4d8c = 1;
+	has_installed_agents = 1;
 	for (long index = 0; index < alternate_types.size; ++index)
 	{
 		s_havok_alternate_shape_type const &alternate = alternate_types.data[index];
@@ -73,7 +73,7 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 			for (long slot = 0; slot < 4; ++slot)
 				handler_tables[slot][first][second] = handlers->handler[slot];
 			s_havok_agent_pair_record &record = pair_records[first][second];
-			if (field_4d8d && registration_level > record.level)
+			if (checks_overrides && registration_level > record.level)
 			{
 				char buffer[1024];
 				char const *old_first = havok_shape_type_get_name(record.first_type);

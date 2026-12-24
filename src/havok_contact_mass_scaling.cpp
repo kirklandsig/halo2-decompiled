@@ -40,12 +40,12 @@ struct s_scale_owner
 struct s_havok_motion_mass_view
 {
 	byte field_0[0x2c];
-	real field_2c;
+	real inverse_mass;
 };
 
 PRIVATE __forceinline real havok_body_get_mass(s_scale_owner const *arg_0)
 {
-	real local_0 = ((s_havok_motion_mass_view const *)arg_0->definition)->field_2c;
+	real local_0 = ((s_havok_motion_mass_view const *)arg_0->definition)->inverse_mass;
 	real local_1;
 	if (local_0 == 0.0f)
 		local_1 = 0.0f;

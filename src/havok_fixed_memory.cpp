@@ -103,7 +103,7 @@ struct s_fixed_memory_statistics
 	long allocated_size;
 	long unknown08;
 	long allocation_count;
-	long unknown10;
+	long debug_size;
 };
 
 struct s_fixed_memory_statistics_16
@@ -111,7 +111,7 @@ struct s_fixed_memory_statistics_16
 	long header_size;
 	long allocated_size;
 	long allocation_count;
-	long unknown0c;
+	long debug_size;
 };
 
 // @retail 0x22cbd0
@@ -128,7 +128,7 @@ void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_st
 
 			statistics->allocated_size += entries[-1 - i].size;
 		}
-		statistics->unknown10 = 0;
+		statistics->debug_size = 0;
 	}
 	else
 	{
@@ -151,7 +151,7 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 			statistics->allocated_size += entries[-1 - i].size;
 		}
 		statistics->allocation_count = memory->m_count;
-		statistics->unknown0c = 0;
+		statistics->debug_size = 0;
 	}
 	else
 	{
@@ -232,7 +232,7 @@ void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fix
         s_fixed_memory_entry *entries = (s_fixed_memory_entry *)((byte *)storage->m_buffer + storage->m_size);
         statistics->allocated_size += entries[-1 - i].size;
     }
-    statistics->unknown0c = 0;
+    statistics->debug_size = 0;
 }
 
 /* the size class of an allocation: 1 to 16, or NONE past 0x2000 */
@@ -276,14 +276,14 @@ static __forceinline long pool_size_class(long size)
 // @retail 0x22c3e0
 c_havok_page_pool_allocator::c_havok_page_pool_allocator()
 {
-    unknown18 = 0;
-    unknown1c = 0;
-    unknown20 = 0;
+    current_page = 0;
+    current_page_end = 0;
+    current_page_cursor = 0;
     page_count = 0;
-    memset(unknownf0344, 0, sizeof(unknownf0344));
-    memset(unknownf0388, 0, sizeof(unknownf0388));
+    memset(total_block_counts, 0, sizeof(total_block_counts));
+    memset(free_block_counts, 0, sizeof(free_block_counts));
     for (long i = 16; i >= 0; i--)
-        unknown24[i] = 0;
+        free_lists[i] = 0;
     for (long size = 0; size <= 0x200; size++)
     {
         long size_class = pool_size_class(size);
@@ -297,12 +297,12 @@ c_havok_page_pool_allocator::c_havok_page_pool_allocator()
         large_classes[i] = size_class;
         class_sizes[size_class] = size;
     }
-    unknown2d0[0] = 0;
-    unknown2d0[1] = 0;
-    unknown2d0[2] = 0;
-    unknown2d0[3] = 0;
+    pool_statistics[0] = 0;
+    pool_statistics[1] = 0;
+    pool_statistics[2] = 0;
+    pool_statistics[3] = 0;
     page_size = 0x2000;
-    unknown2e4 = 0x40;
+    page_overhead = 0x40;
     havok_allocator_set_stack_buffer((void *)(((dword)pages + 0xf) & ~0xf), 0x4000);
 }
 
@@ -318,16 +318,16 @@ struct s_physics_pool_statistics
 struct s_havok_page_pool_view
 {
     byte unknown00[0x1c];
-    long field_1c;
-    long field_20;
+    long current_page_end;
+    long current_page_cursor;
     byte unknown24[0x6c - 0x24];
-    long field_6c[16];
+    long class_block_sizes[16];
     byte unknownac[0xf0340 - 0xac];
-    long field_f0340;
+    long used_page_count;
     byte unknownf0344[4];
-    long field_f0348[16];
+    long class_block_counts[16];
     byte unknownf0388[4];
-    long field_f038c[16];
+    long class_free_counts[16];
 };
 
 // Reports the runtime pool capacity, used pages, remaining space in the current page and fraction in use.
@@ -337,13 +337,13 @@ void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_phy
     s_havok_page_pool_view *storage = (s_havok_page_pool_view *)memory;
     statistics->allocated = 0xf03d0;
     statistics->pages = 0x76;
-    statistics->used_pages = storage->field_f0340;
+    statistics->used_pages = storage->used_page_count;
     statistics->page_size = 0x2000;
-    statistics->free_size = storage->field_1c - storage->field_20 + 1;
+    statistics->free_size = storage->current_page_end - storage->current_page_cursor + 1;
     long used = 0;
     for (long i = 15; i >= 0; --i)
     {
-        used += (storage->field_f0348[i] - storage->field_f038c[i]) * storage->field_6c[i];
+        used += (storage->class_block_counts[i] - storage->class_free_counts[i]) * storage->class_block_sizes[i];
     }
     statistics->used_fraction = (real)used * (1.0f / 966656.0f);
     statistics->entry_count = 16;
@@ -359,7 +359,7 @@ real c_havok_page_pool_allocator::get_used_fraction(void)
     long used = 0;
     for (long i = 15; i >= 0; --i)
     {
-        used += (storage->field_f0348[i] - storage->field_f038c[i]) * storage->field_6c[i];
+        used += (storage->class_block_counts[i] - storage->class_free_counts[i]) * storage->class_block_sizes[i];
     }
     return (real)used * (1.0f / 966656.0f);
 }

@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL- /GX
-#include "joint_descriptions_312920.h"
+#include "havok_joint_descriptions.h"
 #include <stddef.h>
 
 typedef char limited_hinge_runtime_size[sizeof(c_havok_limited_hinge) == 0xe0 ? 1 : -1];

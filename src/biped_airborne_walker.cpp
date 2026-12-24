@@ -6,7 +6,7 @@
 struct s_biped_physics_mode_view
 {
     byte unknown00[0x3dc];
-    byte state_3dc;
+    byte physics_mode;
 };
 
 struct s_biped_mode_header
@@ -26,7 +26,7 @@ bool biped_walker_is_airborne(long object_index)
 
     bool result = false;
 
-    if (object->state_3dc == 1)
+    if (object->physics_mode == 1)
         result = biped_is_airborne(object_index);
     return result;
 }

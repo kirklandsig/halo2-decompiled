@@ -13,7 +13,7 @@ struct __declspec(align(16)) s_havok_sweep_box_slots
 	__m64 &z() { return *(__m64 *)&words[4]; }
 };
 
-#include "quantized_boxes_2dfcc0.h"
+#include "sweep_index_updater.h"
 
 // each corner word gets one added for each limit it passes: the limit less
 // one and the limit less two

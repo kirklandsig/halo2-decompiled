@@ -27,14 +27,14 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 	if (local_6 && *(long *)(model + 0x24) != NONE &&
 		(object[0x34b] == 1 || (bool)((definition->biped.flags >> 11) & 1)))
 	{
-		component->unknown1c = havok_component_build_from_model(component, 0, 0, 1);
+		component->maximum_body_level = havok_component_build_from_model(component, 0, 0, 1);
 		if (!component->rigid_bodies.size)
 		{
 			havok_component_release_bodies(component);
 			havok_component_add_character_body(component, &definition->biped.physics, state, 9, 10, local_4, local_6);
 		}
 		else
-			component->unknown04 |= 0x40000;
+			component->flags |= 0x40000;
 	}
 	else
 		havok_component_add_character_body(component, &definition->biped.physics, state, 9, 10 + (object[0x34b] == 2), local_4, local_6);

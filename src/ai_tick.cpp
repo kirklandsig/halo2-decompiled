@@ -19,20 +19,20 @@ void ai_run_tick()
   if (g_ai_shared_state->enabled)
   {
    ai_players_update_vehicles();
-   short local_0 = g_ai_shared_state->unknown22;
+   short local_0 = g_ai_shared_state->vocalization_silence_ticks;
    if (local_0 > 0)
-    g_ai_shared_state->unknown22 = local_0 - 1;
+    g_ai_shared_state->vocalization_silence_ticks = local_0 - 1;
    squad_update_all();
    clump_update_all();
    actor_update_all();
    vocalization_queues_update();
    flock_update_all();
-   g_ai_shared_state->unknown02 = true;
+   g_ai_shared_state->was_enabled = true;
   }
-  else if (g_ai_shared_state->unknown02)
+  else if (g_ai_shared_state->was_enabled)
   {
    actor_on_ai_disabled();
-   g_ai_shared_state->unknown02 = false;
+   g_ai_shared_state->was_enabled = false;
   }
  }
 }

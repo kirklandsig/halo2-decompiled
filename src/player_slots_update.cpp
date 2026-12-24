@@ -14,7 +14,7 @@ struct s_slot_update_view
 	union
 	{
 		dword flags;
-		struct { dword field_0_0 : 5; dword field_0_5 : 1; };
+		struct { dword field_0_0 : 5; dword is_online : 1; };
 	};
 	byte field_4[0x470 - 4];
 	XONLINE_USER user;
@@ -104,7 +104,7 @@ void player_slots_update()
 			else slot->flags &= ~8;
 		}
 		else slot->flags &= ~14;
-		if (TEST_FIELD_BIT(slot_update_get(index)->field_0_5)) player_slot_update_friends_status(index);
+		if (TEST_FIELD_BIT(slot_update_get(index)->is_online)) player_slot_update_friends_status(index);
 		if (slot->team_task != NONE)
 		{
 			long status = online_task_poll(slot->team_task);

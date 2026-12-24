@@ -301,7 +301,7 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 				if (state)
 				{
 					if (handler->kind == 1)
-						state->unknown4 = -1;
+						state->child_index = -1;
 					*slot = *state;
 				}
 				else
@@ -348,11 +348,11 @@ bool actor_behavior_queue_request(long actor_index, short type, short field8, lo
 	{
 		s_slot_entry *entry = &owner->entries[chosen];
 		entry->type = type;
-		entry->field8 = field8;
-		entry->field4 = field4;
+		entry->remaining_ticks = field8;
+		entry->group_index = field4;
 		entry->priority = (short)priority;
-		entry->field6 = field6;
-		entry->field2 = field2;
+		entry->reference_behavior_type = field6;
+		entry->insertion_mode = field2;
 		result = true;
 	}
 	return result;
@@ -366,8 +366,8 @@ void actor_behavior_current_update44(long actor_index)
 	s_slot *slot = &owner->slots[owner->current];
 	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_actor_behavior_handler_table[slot->type];
 
-	if (handler->head.kind == 2 && handler->update44)
-		handler->update44(actor_index, slot);
+	if (handler->head.kind == 2 && handler->on_behavior_tick)
+		handler->on_behavior_tick(actor_index, slot);
 }
 
 /* runs the current behavior's update48, if it has one */
@@ -378,8 +378,8 @@ void actor_behavior_current_update48(long actor_index)
 	s_slot *slot = &owner->slots[owner->current];
 	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_actor_behavior_handler_table[slot->type];
 
-	if (handler->head.kind == 2 && handler->update48)
-		handler->update48(actor_index, slot);
+	if (handler->head.kind == 2 && handler->on_control_update)
+		handler->on_control_update(actor_index, slot);
 }
 
 /* the priority of behaviors that may always run */
@@ -393,7 +393,7 @@ short __stdcall actor_behavior_priority_minimum(long)
 // @retail 0x1a8380
 bool __stdcall actor_behavior_default_start(long actor_index, s_slot *)
 {
-	ACTOR_BEHAVIOR_OWNER(actor_index)->unknown84 = 4;
+	ACTOR_BEHAVIOR_OWNER(actor_index)->readiness_mode = 4;
 	return true;
 }
 
@@ -429,31 +429,31 @@ void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_behavior_3a_data *state = (s_actor_behavior_3a_data *)slot;
 
-	actor->unknown41c = 4;
-	actor->unknown420 = 0;
-	actor->unknown489[1] = true;
-	actor->unknown44b[0] = true;
-	actor->unknown449 = true;
+	actor->aiming_mode = 4;
+	actor->aiming_direction_type = 0;
+	actor->firing_override_flags[1] = true;
+	actor->animation_mode_flags[0] = true;
+	actor->should_crouch_at_rest = true;
 	actor->unknown446[2] = true;
-	actor->unknown481 = true;
+	actor->should_weave = true;
 	s_reference reference = state->reference;
 
 	if (REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
 		actor_hold_position(actor_index);
 	}
-	else if (actor->unknown040)
+	else if (actor->can_update_path)
 	{
 		if (actor_set_firing_position_goal(actor_index, 4, reference, NULL, false))
 		{
 			actor_claim_firing_position(actor_index, state->reference);
-			actor->unknown3f0 = state->reference_flag;
+			actor->can_reuse_firing_position = state->reference_flag;
 		}
-		else if (actor->unknown5b4 > 4 || team_is_enemy(actor->unknown024, 1))
+		else if (actor->path_exclusion_mask > 4 || team_is_enemy(actor->team, 1))
 		{
-			if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none))
+			if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 			{
-				actor_remember_firing_position(actor_index, actor->unknown418, false);
+				actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 				actor_hold_position(actor_index);
 				actor_claim_firing_position(actor_index, g_firing_position_none);
 			}
@@ -517,22 +517,22 @@ void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot)
 				state->vocalized = true;
 			}
 			state->arrived = true;
-			actor->unknown41c = 3;
-			actor->unknown420 = 1;
-			actor->unknown424.object_index = state->prop_index;
-			actor->unknown430 = 2;
-			actor->unknown434 = 1;
-			actor->unknown438.object_index = state->prop_index;
+			actor->aiming_mode = 3;
+			actor->aiming_direction_type = 1;
+			actor->aiming_target.object_index = state->prop_index;
+			actor->looking_mode = 2;
+			actor->looking_direction_type = 1;
+			actor->looking_target.object_index = state->prop_index;
 			actor->unknown444 = NONE;
-			actor->unknown449 = true;
-			actor->unknown44a = false;
-			actor->unknown488 = false;
+			actor->should_crouch_at_rest = true;
+			actor->should_crouch_while_moving = false;
+			actor->wants_to_fire = false;
 		}
 		else
 		{
-			actor->unknown41c = 2;
-			actor->unknown420 = 2;
-			actor->unknown488 = false;
+			actor->aiming_mode = 2;
+			actor->aiming_direction_type = 2;
+			actor->wants_to_fire = false;
 		}
 	}
 }
@@ -553,7 +553,7 @@ bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot)
 	s_unit_request request;
 
 	memset(&request, 0, sizeof(request));
-	long unit_index = actor_get(actor_index)->unknown018;
+	long unit_index = actor_get(actor_index)->unit_index;
 	request.type = 0x2c;
 	unit_request_dispatch(unit_index, &request);
 	((s_counter_behavior_state *)slot)->counter = 0;
@@ -566,7 +566,7 @@ bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot)
 // @retail 0x1bcf90
 short __stdcall actor_behavior_6c_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	if (actor_get(actor_index)->unknown504 == 2)
+	if (actor_get(actor_index)->route_status == 2)
 	{
 		s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
 
@@ -582,9 +582,9 @@ void __stdcall actor_behavior_6c_update48(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	actor->unknown41c = 4;
-	actor->unknown420 = 4;
-	actor->unknown424.vector = *g_real_math_forward3d;
+	actor->aiming_mode = 4;
+	actor->aiming_direction_type = 4;
+	actor->aiming_target.vector = *g_real_math_forward3d;
 }
 
 /* behavior group 7's evaluate: it finishes when its ticks run out */
@@ -610,8 +610,8 @@ short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot
 	actor_hold_position(actor_index);
 	if (actor->prop_index != NONE)
 	{
-		actor->unknown41c = 4;
-		actor->unknown420 = 2;
+		actor->aiming_mode = 4;
+		actor->aiming_direction_type = 2;
 	}
 	return result;
 }
@@ -652,16 +652,16 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
 
-	if (actor->unknown328 < 12)
+	if (actor->threat_level < 12)
 	{
 		s_character_wait_range *range = (s_character_wait_range *)actor_get_character_wait_range(actor_index);
 
 		if (range && range->upper > 0.0f)
 		{
-			state->counter = (short)real_to_long(random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, range->lower, range->upper) * g_game_time_globals->field_2_3);
+			state->counter = (short)real_to_long(random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, range->lower, range->upper) * g_game_time_globals->ticks_per_second);
 			if (state->counter > 0)
 			{
-				if (actor->unknown328 >= 10)
+				if (actor->threat_level >= 10)
 					state->counter /= 2;
 				result = true;
 			}
@@ -680,14 +680,14 @@ PRIVATE __forceinline void actor_move_command_clear(s_actor_move_command *comman
 {
 	command->mode = 0;
 	command->mode_changed = false;
-	command->value04 = 0.0f;
-	command->value08 = 0.0f;
-	command->value20 = 0.0f;
-	command->value24 = 0.0f;
-	command->flag28 = false;
-	command->flag29 = false;
-	command->index38 = NONE;
-	command->flag3c = false;
+	command->arrival_speed = 0.0f;
+	command->speed_scale = 0.0f;
+	command->arrival_radius = 0.0f;
+	command->target_radius = 0.0f;
+	command->uses_arrival_plane = false;
+	command->has_arrival_facing = false;
+	command->target_object_index = NONE;
+	command->is_cover_goal = false;
 }
 
 /* orders the actor to move to the point, unless it already moves to within
@@ -695,28 +695,28 @@ PRIVATE __forceinline void actor_move_command_clear(s_actor_move_command *comman
 PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_path_node_position const *destination)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (!actor->unknown229)
+	if (!actor->is_flying)
 		actor_reset_movement_goal(actor_index);
 	else
 	{
 		actor_claim_firing_position(actor_index, g_firing_position_none);
-		if (actor->unknown4ac == 2 && actor->unknown4c8 == NONE &&
-			!(path_point_distance_squared(destination, &actor->unknown4b8) > 0.1f * 0.1f))
+		if (actor->goal_type == 2 && actor->goal_sector_index == NONE &&
+			!(path_point_distance_squared(destination, &actor->goal_target) > 0.1f * 0.1f))
 		{
-			if (actor->unknown040 && !actor->unknown506)
+			if (actor->can_update_path && !actor->has_attempted_path_search)
 				actor_plan_path(actor_index, 0);
 		}
 		else
 		{
 			actor_reset_movement_goal(actor_index);
-			actor_move_command_clear((s_actor_move_command *)&actor->unknown4ac);
-			actor->unknown4b8 = *destination;
-			actor->unknown4ac = 2;
-			actor->unknown4ae = true;
-			actor->unknown4c8 = NONE;
-			actor->unknown4e4 = NONE;
-			if (actor->unknown229)
-				actor->unknown656 = 0;
+			actor_move_command_clear((s_actor_move_command *)&actor->goal_type);
+			actor->goal_target = *destination;
+			actor->goal_type = 2;
+			actor->can_pass_through = true;
+			actor->goal_sector_index = NONE;
+			actor->target_object_index = NONE;
+			if (actor->is_flying)
+				actor->flight_steering_mode = 0;
 			actor_plan_path(actor_index, 0);
 		}
 	}
@@ -728,12 +728,12 @@ PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_path_node
 bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (!actor->unknown50c || actor->unknown504 != 1)
+	if (!actor->has_valid_path || actor->route_status != 1)
 	{
 		s_firing_position_request request;
 		s_firing_position_candidate_view points[512];
 		memset(&request, 0, sizeof(request));
-		request.unknown056 = true;
+		request.uses_flight_paths = true;
 		short point_count = firing_position_collect_candidates(actor_index, points, 512, &request);
 		if (point_count > 0)
 		{
@@ -742,7 +742,7 @@ bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot)
 				state->counter = 0;
 			point3f position;
 			s_path_node_position destination;
-			path_point_get_world_position(*(s_path_node_position const **)points[state->counter].unknown00, &position);
+			path_point_get_world_position(*(s_path_node_position const **)points[state->counter].location, &position);
 			destination.point = position;
 			destination.output_index = NONE;
 			actor_walk_toward_point(actor_index, &destination);
@@ -762,9 +762,9 @@ void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot)
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
-		actor->unknown41c = 4;
-		actor->unknown420 = 4;
-		actor->unknown424.point = state->look_point;
+		actor->aiming_mode = 4;
+		actor->aiming_direction_type = 4;
+		actor->aiming_target.point = state->look_point;
 	}
 }
 
@@ -783,7 +783,7 @@ void actor_behavior_record_deployed_weapon(long actor_index, long value)
 	{
 		((s_actor_behavior_82_data *)&actor->slots[level])->value = value;
 	}
-	actor->unknown22a = false;
+	actor->has_deployable_weapon = false;
 }
 
 /* behavior 0x15's priority: 3 while the actor's flag at +0x223 is set */
@@ -792,7 +792,7 @@ short __stdcall actor_behavior_15_priority(long actor_index)
 {
 	short result = 0;
 
-	if (actor_get(actor_index)->unknown223)
+	if (actor_get(actor_index)->is_close_approach_enabled)
 	{
 		result = 3;
 	}
@@ -810,7 +810,7 @@ bool __stdcall actor_behavior_15_start(long actor_index, s_slot *slot)
 	actor_reset_state(actor_index);
 	state->repositioned = false;
 	state->prop_index = actor->prop_index;
-	actor->unknown354 = true;
+	actor->reduces_target_bonus = true;
 	actor_refresh_target_scores(actor_index);
 	return true;
 }
@@ -819,7 +819,7 @@ bool __stdcall actor_behavior_15_start(long actor_index, s_slot *slot)
 // @retail 0x1c1640
 void __stdcall actor_behavior_15_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->unknown354 = false;
+	actor_get(actor_index)->reduces_target_bonus = false;
 }
 
 /* behavior 0x15's evaluate: it finishes when the actor's flag at +0x223
@@ -834,7 +834,7 @@ short __stdcall actor_behavior_15_evaluate(long actor_index, s_slot *slot, bool 
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop;
 
-	if (!actor->unknown223)
+	if (!actor->is_close_approach_enabled)
 	{
 		result = g_actor_behavior_result_none;
 	}
@@ -850,14 +850,14 @@ short __stdcall actor_behavior_15_evaluate(long actor_index, s_slot *slot, bool 
 	}
 	if (state->repositioned)
 	{
-		if (prop->unknown28 > 3.75f)
+		if (prop->distance > 3.75f)
 		{
 			actor_reset_movement_goal(actor_index);
 			state->repositioned = false;
 			state->settled = false;
 		}
 	}
-	else if (2.5f > prop->unknown28)
+	else if (2.5f > prop->distance)
 	{
 		actor_reset_movement_goal(actor_index);
 	}
@@ -887,18 +887,18 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 	s_actor_behavior_15_data *state = (s_actor_behavior_15_data *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown040)
+	if (actor->can_update_path)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_index);
 
-		if (prop->unknown28 > 5.0f)
+		if (prop->distance > 5.0f)
 		{
 			if (actor_set_prop_goal(actor_index, actor->prop_index, 0.0f, 0))
 			{
-				actor->unknown4cc = 2.5f;
+				actor->arrival_radius_override = 2.5f;
 			}
 		}
-		else if (state->repositioned || 1.75f > prop->unknown28)
+		else if (state->repositioned || 1.75f > prop->distance)
 		{
 			byte *buffer = ai_scratch_buffer_get();
 			s_prop_search search;
@@ -945,21 +945,21 @@ void __stdcall actor_behavior_15_update48(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop = prop_node_get(actor->prop_index);
 
-	actor->unknown41c = 4;
-	actor->unknown420 = 2;
-	if (!state->settled && (!state->repositioned || !(1.25f > prop->unknown28)))
+	actor->aiming_mode = 4;
+	actor->aiming_direction_type = 2;
+	if (!state->settled && (!state->repositioned || !(1.25f > prop->distance)))
 	{
-		if (2.5f > prop->unknown28)
+		if (2.5f > prop->distance)
 		{
-			actor->unknown44a = true;
+			actor->should_crouch_while_moving = true;
 		}
-		actor->unknown483 = true;
-		actor->unknown449 = true;
+		actor->uses_half_throttle = true;
+		actor->should_crouch_at_rest = true;
 	}
 	else
 	{
 		state->settled = true;
-		actor->unknown449 = true;
+		actor->should_crouch_at_rest = true;
 	}
 }
 

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a description with a transform, and
 // one built in place in the memory it is given.
 #include <new>
-#include "placed_shape_312800.h"
+#include "placed_query_shape.h"
 
 // @retail 0x30b6a0
 c_contact_query_transform_info::c_contact_query_transform_info()

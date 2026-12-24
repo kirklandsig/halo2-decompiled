@@ -23,17 +23,17 @@ struct s_friend_request_globals
 {
 	s_friend_request_data request;
 	bool valid;
-	bool unknown6a3;
+	bool is_clan_list_ready;
 };
 
 struct s_online_player_data_globals
 {
 	long controller_index;
-	s_record_pool *field_4_4;
-	s_record_pool *field_8_2;
+	s_record_pool *friends_list;
+	s_record_pool *clan_members_list;
 	s_record_pool *clan_member_reference_data;
-	s_record_pool *field_10_3;
-	s_record_pool *field_14;
+	s_record_pool *player_clan_map;
+	s_record_pool *clan_display_names;
 	long presence_task_index;
 	long friends_task_index;
 	long clan_members_task_index;

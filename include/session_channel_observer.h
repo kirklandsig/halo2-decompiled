@@ -39,8 +39,8 @@ struct s_network_observer_channel
 {
 	s_network_observer_channel()
 	{
-		*(long *)samples250 = 0;
-		*(long *)samples360 = 0;
+		*(long *)loss_samples = 0;
+		*(long *)congestion_samples = 0;
 	}
 
 	long state;
@@ -49,7 +49,7 @@ struct s_network_observer_channel
 	byte owner_mask;
 	short attempts;
 	long connection_index;
-	long unknown10;
+	long local_sequence;
 	dword remote_id[9];
 	dword owner_flags;
 	long owner_index;
@@ -58,22 +58,22 @@ struct s_network_observer_channel
 	XNKEY key;
 	s_network_address_and_port address;
 	long qos_handle;
-	s_qos_result field_x31a738;
-	long time94;
-	long time98;
-	long time9c;
+	s_qos_result probe_metrics;
+	long activity_start_time;
+	long idle_start_time;
+	long blocked_start_time;
 	s_network_statistics statistics_sent;
 	s_network_statistics statistics_received;
-	byte samples250[0x110];
-	byte samples360[0x110];
+	byte loss_samples[0x110];
+	byte congestion_samples[0x110];
 	byte unknown470[0x48c - 0x470];
-	bool flag48c;
+	bool active;
 	byte unknown48d;
 	bool has_callback;
 	byte unknown48f[0x4a1 - 0x48f];
-	bool flag4a1;
+	bool budget_limited;
 	byte unknown4a2[2];
-	long value4a4;
+	long sent_bytes;
 	byte unknown4a8[0x4b0 - 0x4a8];
 	long smoothed_delay;
 	long smoothed_interval;
@@ -95,12 +95,12 @@ struct s_network_observer_channel
 struct s_network_observer_configuration
 {
 	byte unknown00[0x70];
-	long timeout70;
-	long timeout74;
-	long timeout78;
-	long timeout7c;
-	long timeout80;
-	long timeout84;
+	long host_send_idle_time;
+	long recent_send_time;
+	long reliable_send_recency_time;
+	long acknowledgement_wait_time;
+	long sustained_send_time;
+	long receive_silence_time;
 	long timeout88;
 	long timeout8c;
 	byte unknown90[0x9c - 0x90];
@@ -108,16 +108,16 @@ struct s_network_observer_configuration
 	real rates[(0xf8 - 0xa0) / 4];
 	long statistics_interval;
 	byte unknownfc[0x108 - 0xfc];
-	long value108;
-	long value10c;
-	real real110;
+	long standard_payload_bytes;
+	long callback_payload_bytes;
+	real target_frame_fraction;
 	byte unknown114[0x134 - 0x114];
-	long value134;
-	long value138;
+	long initial_budget_reserve;
+	long minimum_shared_budget;
 	byte unknown13c[0x1ac - 0x13c];
-	real real1ac;
-	long time1b0;
-	long shift1b4;
+	real qualifying_channel_fraction;
+	long measurement_hold_time;
+	long bandwidth_smoothing_shift;
 };
 
 /* what the connections report their traffic to (the observer, vtable
@@ -144,52 +144,52 @@ struct s_network_observer : public c_link_connection_listener
 	void packet_received(long connection_index, long size, long delay);
 	void connection_v03(long connection_index, bool received, bool flag);
 	bool connection_v05(long arg_1, bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6, long *arg_7, long *arg_8, long arg_9, byte *arg_10);
-	void *unknown04;
+	void *packet_link;
 	void *link;
-	void *unknown0c;
+	void *protocol_registry;
 	s_network_observer_configuration *configuration;
 	s_network_observer_owner owners[MAXIMUM_OBSERVER_OWNERS];
 	byte unknowna4[4];
 	s_network_observer_channel channels[MAXIMUM_OBSERVER_CHANNELS];
-	byte flag4e00;
-	byte unknown4e01[3];
-	long value4e04;
-	long value4e08;
-	long value4e0c;
-	long value4e10;
-	byte flag4e14;
+	byte bandwidth_control_enabled;
+	byte estimate_is_reliable[3];
+	long estimated_bandwidth;
+	long peak_bandwidth;
+	long smoothed_bandwidth;
+	long period_start_time;
+	byte is_unconstrained;
 	byte unknown4e15[3];
 	union
 	{
 		struct
 		{
-			long value4e18;
-			long value4e1c;
+			long constrained_period_count;
+			long unconstrained_period_count;
 		};
 		long counts4e18[2];
 	};
-	long value4e20;
-	long value4e24;
-	long value4e28;
+	long budget_floor;
+	long budget_ceiling;
+	long total_budget;
 	byte unknown4e2c[4];
 	s_network_statistics statistics_sent;
-	long time4f08;
-	long time4f0c;
-	long value4f10;
-	long value4f14;
-	bool flag4f18;
+	long budget_update_time;
+	long budget_reduction_time;
+	long clear_tick_count;
+	long congested_tick_count;
+	bool is_rate_limited;
 	byte unknown4f19[3];
-	long value4f1c;
-	long value4f20;
-	real real4f24;
-	real real4f28;
-	long time4f2c;
-	long time4f30;
-	long time4f34;
-	long value4f38;
-	bool flag4f3c;
-	bool flag4f3d;
-	bool flag4f3e;
+	long budget_channel_count;
+	long channel_budget;
+	real active_channel_rate;
+	real inactive_channel_rate;
+	long bandwidth_reset_time;
+	long probe_update_time;
+	long busiest_reduction_time;
+	long cycle_start_time;
+	bool cycle_reset_pending;
+	bool undo_probes_pending;
+	bool should_sample_ceiling;
 };
 
 long network_clock_now(void);

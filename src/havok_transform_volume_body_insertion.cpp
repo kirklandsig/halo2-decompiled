@@ -1,14 +1,14 @@
 // @flags /O2 /GL-
-#include "contact_volume_30bb50.h"
+#include "havok_transform_query_volume.h"
 // Havok (third-party physics library): adds an item to an object's list,
 // unless the item is empty, a listener objects or (when asked to check) it is
 // there already.
-#include "growable_array_2d91d0.h"
-#include "listeners_30af20.h"
+#include "havok_growable_array.h"
+#include "havok_overlap_listeners.h"
 
 struct s_havok_entering_volume_body
 {
-	long field_0;
+	long geometry;
 };
 
 ELEMENTS_2D91D0(s_havok_transform_volume_bodies, s_havok_entering_volume_body *);
@@ -26,7 +26,7 @@ public:
 // @retail 0x30bab0
 void c_havok_transform_volume_admission::havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check)
 {
-	if (item->field_0 != 0)
+	if (item->geometry != 0)
 	{
 		s_havok_prior_overlap_flag found;
 		found.value = false;

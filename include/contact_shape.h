@@ -15,7 +15,7 @@ struct s_shape_material
 	real friction;
 	real restitution;
 	byte unknown14[0x1e - 0x14];
-	byte unknown1e;
+	byte contact_exclusion_code;
 	byte flags;
 };
 
@@ -75,7 +75,7 @@ struct s_contact_body_view
 	s_contact_body_view const *parent;
 	byte unknown10[8];
 	long type;
-	long unknown1c;
+	long filter_key;
 	hkEntity *entity;
 };
 
@@ -91,7 +91,7 @@ static __forceinline bool contact_shape_has_material(s_contact_body_view const *
 		body->get_shape()->user_data().value > 16 ? 16 : body->get_shape()->user_data().value) ==
 		body->get_shape()->user_data().value)
 		return false;
-	return body->get_shape()->user_data().material->unknown1e != 0xff;
+	return body->get_shape()->user_data().material->contact_exclusion_code != 0xff;
 }
 
 #endif

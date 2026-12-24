@@ -5,9 +5,9 @@
 // entity leaves the world's lists, its listeners and the world's are told,
 // and the world lets go of it.
 #include "havok_components.h"
-#include "growable_array_2d91d0.h"
-#include "listener_world_315d20.h"
-#include "entity_listeners_315c00.h"
+#include "havok_growable_array.h"
+#include "havok_event_listeners.h"
+#include "havok_entity_lifetime_events.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 void __cdecl havok_world_notify_entity_removed(s_havok_event_listener_groups *world, void *event);

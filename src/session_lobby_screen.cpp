@@ -43,7 +43,7 @@ screen_load_proc c_session_lobby_screen::get_load_proc()
 c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters)
 {
 	c_session_lobby_screen *screen = new c_session_lobby_screen(parameters->a, parameters->b, parameters->user_flags);
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -53,10 +53,10 @@ c_session_lobby_screen::c_session_lobby_screen(long a, long b, word user_flags) 
 	c_ui_screen(0xe, a, b, user_flags),
 	button0(0, user_flags),
 	button1(1, user_flags),
-	value810(true),
-	value811(true),
-	value812(0),
-	value813(false),
+	leader_buttons_enabled(true),
+	was_start_button_focused(true),
+	was_team_game(0),
+	closed_settings_screens(false),
 	countdown_stage(NONE),
 	countdown_time(0),
 	mode(0),
@@ -293,9 +293,9 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		text->widget_text_set_from_screen(string_handle);
 		c_ui_text_base *text_object = text->widget_get_text_buffer();
 		if (session_state_text_is_pulsing(state))
-			text_object->value14 |= 1;
+			text_object->flags |= 1;
 		else
-			text_object->value14 &= ~1;
+			text_object->flags &= ~1;
 	}
 }
 

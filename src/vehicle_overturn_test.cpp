@@ -9,7 +9,7 @@
 struct s_vehicle_tilt_view
 {
 	byte unknown00[0x84];
-	real value84;
+	real up_z;
 };
 
 struct s_vehicle_tilt_header
@@ -38,7 +38,7 @@ bool vehicle_is_overturned(long object_index)
 {
 	s_vehicle_tilt_view *object = ((s_vehicle_tilt_header *)g_object_headers->data)[object_index & 0xffff].object;
 
-	if (object->value84 < cos(1.5707964f - ((s_vehicle_flip_globals *)g_globals_tag)->settings->angle))
+	if (object->up_z < cos(1.5707964f - ((s_vehicle_flip_globals *)g_globals_tag)->settings->angle))
 		return true;
 	return false;
 }

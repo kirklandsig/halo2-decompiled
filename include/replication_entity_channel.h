@@ -99,14 +99,14 @@ struct s_handle_peer
 		struct
 		{
 			byte flag0 : 1;
-			byte flag1 : 1;
-			byte flag2 : 1;
+			byte is_marked_for_deletion : 1;
+			byte is_locally_owned : 1;
 			byte flag3 : 5;
 		};
 	};
-	byte unknown01;
+	byte sequence;
 	word mask;
-	dword unknown04;
+	dword next_entity_index;
 };
 
 class c_replication_entity_channel;
@@ -125,11 +125,11 @@ struct s_handle_peers
 struct s_handle_entry
 {
 	long handle;
-	dword unknown04;
+	dword dirty_fields;
 	word state;
-	short unknown0a;
-	dword unknown0c;
-	word unknown10;
+	short next_active_index;
+	dword last_send_time;
+	word was_creation_sent;
 	word unknown12;
 };
 
@@ -177,7 +177,7 @@ public:
 class c_replication_entity_channel
 {
 public:
-	c_replication_entity_channel() : unknown08(0) {}
+	c_replication_entity_channel() : is_initialized(0) {}
 	~c_replication_entity_channel();
 	virtual bool v0();
 	virtual long v1(long a1, long max_count, void *entries);
@@ -194,10 +194,10 @@ public:
 	void release_all_entities();
 	void mark_entity_changed(long handle, dword mask);
 
-	byte unknown04[4];
-	byte unknown08;
-	byte unknown09;
-	byte unknown0a;
+	byte child_index[4];
+	byte is_initialized;
+	byte can_send;
+	byte has_allocation_error;
 	byte unknown0b;
 	long shift;
 	long bit;
@@ -206,13 +206,13 @@ public:
 	s_handle_node *node;	/* 0x1c */
 	long unknown20;
 	s_handle_entry entries[1024];
-	long unknown5024;
-	long unknown5028;
-	long unknown502c;
-	long unknown5030;
-	long unknown5034;
-	long unknown5038;
-	long unknown503c;
+	long first_active_index;
+	long acknowledged_creation_count;
+	long pending_creation_count;
+	long acknowledged_update_count;
+	long pending_update_count;
+	long completed_deletion_count;
+	long pending_deletion_count;
 };
 
 c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long index, long new_state);

@@ -17,31 +17,31 @@ struct s_flock
 {
 	short salt;
 	short definition_index;
-	long unknown04;
-	short unknown08;
-	short unknown0a;
-	bool unknown0c;
+	long first_member_index;
+	short member_count;
+	short spawn_delay_ticks;
+	bool has_activity;
 	byte unknown0d;
-	bool unknown0e;
+	bool can_spawn;
 	byte unknown0f[0x12 - 0xf];
 	word nearby_player_mask;
-	point3f position14;
-	real value20;
-	short unknown24;
+	point3f disturbance_position;
+	real disturbance_scale;
+	short disturbance_ticks;
 	byte unknown26[0x28 - 0x26];
 };
 
 /* the scenario's flocks (0x84 bytes each), named at +0x80 */
 struct s_scenario_flock
 {
-	short field_0_3;
+	short bsp_index;
 	byte unknown02[2];
 	short trigger_volume_index;
 	byte flags;
 	byte unknown07;
 	real boundary_distance;
 	byte unknown0c[0x2c - 0xc];
-	long unknown2c;
+	long creature_tag_index;
 	byte unknown30[0x6c - 0x30];
 	real proximity_radius;
 	byte unknown70[0x80 - 0x70];
@@ -67,13 +67,13 @@ long flock_new(short definition_index)
 	if (flock_index != NONE)
 	{
 		s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
-		flock->unknown04 = NONE;
-		flock->unknown0a = NONE;
-		flock->unknown08 = 0;
+		flock->first_member_index = NONE;
+		flock->spawn_delay_ticks = NONE;
+		flock->member_count = 0;
 		flock->definition_index = definition_index;
-		flock->unknown24 = 0;
-		flock->unknown0c = false;
-		flock->unknown0e = true;
+		flock->disturbance_ticks = 0;
+		flock->has_activity = false;
+		flock->can_spawn = true;
 	}
 	return flock_index;
 }
@@ -88,10 +88,10 @@ bool flock_add_member(long flock_index, long object_index)
 	s_flock_member *member = flock_object_get_member(object);
 	if (member)
 	{
-		member->next_object_index = flock->unknown04;
+		member->next_object_index = flock->first_member_index;
 		member->flock_index = flock_index;
-		flock->unknown08++;
-		flock->unknown04 = object_index;
+		flock->member_count++;
+		flock->first_member_index = object_index;
 		result = true;
 	}
 	return result;
@@ -103,7 +103,7 @@ bool flock_remove_member(long flock_index, long object_index)
 {
 	bool result = false;
 	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
-	long *link = &flock->unknown04;
+	long *link = &flock->first_member_index;
 	while (*link != NONE)
 	{
 		long current_index = *link;
@@ -113,7 +113,7 @@ bool flock_remove_member(long flock_index, long object_index)
 		{
 			*link = member->next_object_index;
 			member->flock_index = NONE;
-			flock->unknown08--;
+			flock->member_count--;
 			result = true;
 			break;
 		}
@@ -138,11 +138,11 @@ void flock_on_member_death(long object_index)
 		if (flock_remove_member(flock_index, object_index))
 		{
 			s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
-			if (flock->unknown24 <= 0)
+			if (flock->disturbance_ticks <= 0)
 			{
-				flock->unknown24 = (short)real_to_long((real)g_game_time_globals->field_2_3 * 3.0f);
-				flock->position14 = position;
-				flock->value20 = 1.0f;
+				flock->disturbance_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f);
+				flock->disturbance_position = position;
+				flock->disturbance_scale = 1.0f;
 			}
 		}
 	}
@@ -184,7 +184,7 @@ void __stdcall object_request_deletion(long object_index);
 void flock_destroy_with_members(long flock_index)
 {
 	s_flock_member_iterator local_0;
-	local_0.next_object_index = ((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].unknown04;
+	local_0.next_object_index = ((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
 	local_0.object_index = NONE;
 	s_flock_object *local_1;
 	while ((local_1 = flock_member_iterator_next_inlined(&local_0)) != NULL)
@@ -207,13 +207,13 @@ bool flock_create_from_definition(long definition_index)
 	if (definition_index >= 0 && definition_index < scenario->flock_count)
 	{
 		s_scenario_flock *definition = &scenario->flocks[definition_index];
-		if (definition->unknown2c != NONE)
+		if (definition->creature_tag_index != NONE)
 		{
 			long flock_index = flock_new((short)definition_index);
 			if (flock_index != NONE)
 			{
 				if (definition->flags & 2)
-					((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].unknown0e = false;
+					((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].can_spawn = false;
 				result = true;
 			}
 		}
@@ -228,7 +228,7 @@ void flock_create_for_current_bsp(void)
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	for (short i = 0; i < scenario->flock_count; i++)
 	{
-		if (scenario->flocks[i].field_0_3 == g_scenario_loaded_structure)
+		if (scenario->flocks[i].bsp_index == g_scenario_loaded_structure)
 			flock_create_from_definition(i);
 	}
 }
@@ -451,8 +451,8 @@ void flock_update_nearby_players(long flock_index)
 			}
 			player_number++;
 		}
-		if (flock->unknown24 > 0)
-			flock->unknown24--;
+		if (flock->disturbance_ticks > 0)
+			flock->disturbance_ticks--;
 	}
 }
 
@@ -497,7 +497,7 @@ void flock_on_nearby_event(point3f const *point)
 	s_flock *flock;
 	while ((flock = flock_datum_walk_next(&flocks, g_ai_shared_state->active)) != NULL)
 	{
-		if (flock->unknown0c && flock->definition_index >= 0 &&
+		if (flock->has_activity && flock->definition_index >= 0 &&
 			flock->definition_index < ((s_scenario_flocks_view *)g_scenario)->flock_count)
 		{
 			s_scenario_flock *definition = &((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index];
@@ -506,10 +506,10 @@ void flock_on_nearby_event(point3f const *point)
 				radius = definition->proximity_radius;
 			if (flock_point_is_in_volume(flocks.flock_index, point, radius + 1.0f))
 			{
-				long ticks = real_to_long((real)g_game_time_globals->field_2_3 * 3.0f);
-				flock->unknown24 = (short)ticks;
-				flock->position14 = *point;
-				flock->value20 = 2.0f;
+				long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f);
+				flock->disturbance_ticks = (short)ticks;
+				flock->disturbance_position = *point;
+				flock->disturbance_scale = 2.0f;
 			}
 		}
 	}
@@ -548,7 +548,7 @@ struct s_ai_wander_state
 
 __forceinline real ai_wander_random_real(real lower, real upper)
 {
-	dword *seed = &g_random_seeds->unknown0;
+	dword *seed = &g_random_seeds->deterministic_seed;
 	*seed = 1664525 * *seed + 1013904223;
 	real fraction = (real)(*seed >> 16) * (1.f / 65535.f);
 	return fraction * (upper - lower) + lower;
@@ -571,8 +571,8 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 		else
 			state->current.k = ai_wander_random_real(-magnitude, magnitude);
 		real time = ai_wander_random_real(minimum_time, maximum_time);
-		state->duration = (short)(real_to_long(g_game_time_globals->field_2_3 * time) < 1 ? 1 :
-			real_to_long(g_game_time_globals->field_2_3 * time));
+		state->duration = (short)(real_to_long(g_game_time_globals->ticks_per_second * time) < 1 ? 1 :
+			real_to_long(g_game_time_globals->ticks_per_second * time));
 		state->elapsed = 0;
 	}
 	if (state->duration > 0)
@@ -598,7 +598,7 @@ bool flock_update_activity(long arg_0)
 	s_flock *local_1 = &((s_flock *)g_ai_flock_pool->data)[arg_0 & 0xffff];
 	bool local_0 = false;
 	s_flock_member_iterator local_2;
-	local_2.next_object_index = local_1->unknown04;
+	local_2.next_object_index = local_1->first_member_index;
 	local_2.object_index = NONE;
 	s_flock_object *local_5;
 	while ((local_5 = flock_member_iterator_next_inlined(&local_2)) != NULL)
@@ -610,7 +610,7 @@ bool flock_update_activity(long arg_0)
 		if (local_6)
 			*((bool *)local_6 + 0xe) = local_7;
 	}
-	if (local_1->unknown0e)
+	if (local_1->can_spawn)
 	{
 		*(word *)((byte *)local_1 + 0x10) = 0;
 		if (local_1->definition_index >= 0 && local_1->definition_index < ((s_scenario_flocks_view *)g_scenario)->flock_count)
@@ -629,6 +629,6 @@ bool flock_update_activity(long arg_0)
 			}
 		}
 	}
-	local_1->unknown0c = local_0;
+	local_1->has_activity = local_0;
 	return local_0;
 }

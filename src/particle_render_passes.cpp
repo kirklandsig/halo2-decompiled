@@ -15,31 +15,31 @@ struct s_draw_sprite_seed;
 struct s_draw_value_cache;
 struct s_draw_sprite_context;
 
-typedef void (__stdcall *particle_callback_175610)(s_particle_motion_view *, s_particle_value_cache *,
+typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_value_cache *,
 	point3f const *, vector3f const *, real, color4f const *, void *);
 
 struct s_interface_function_context
 {
-	s_particle_system_datum const *field_0;
-	real (__stdcall *field_4)(s_particle_system_datum const *, long);
+	s_particle_system_datum const *particle_system;
+	real (__stdcall *get_shader_input)(s_particle_system_datum const *, long);
 	byte field_8[0x70];
 };
 
 struct s_particle_sprite_draw_context
 {
-	s_interface_definition const *field_0;
-	byte const *field_4;
-	byte const *field_8;
-	real field_c;
+	s_interface_definition const *sprite_definition;
+	byte const *bitmap;
+	byte const *sequence;
+	real aspect_ratio;
 };
 
 struct s_particle_input_cache
 {
-	real field_0[17];
-	dword field_44;
-	void *field_48;
-	void *field_4c;
-	void const *field_50;
+	real values[17];
+	dword mask;
+	void *system;
+	void *location;
+	void const *particle;
 };
 
 s_interface_function_context g_particle_sprite_shader_context;
@@ -52,7 +52,7 @@ real __stdcall particle_system_get_shader_input(s_particle_system_datum const *,
 bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass);
 void __stdcall particle_evaluate_inputs(dword, void *, void *, void const *, real *);
 void particle_location_visit_particles(s_particle_value_cache *, s_particle_system_datum *, s_particle_location_datum *,
-	particle_callback_175610, void *);
+	t_particle_draw_callback, void *);
 void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *, s_particle_value_cache *,
 	point3f *, point3f *, real, color4f const *, s_draw_sprite_context *);
 
@@ -67,58 +67,58 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *arg_0, long a
 	if (*(long const *)(local_2 + 0x8c) > 0)
 	{
 		render_context_initialize(&g_particle_sprite_shader_context);
-		g_particle_sprite_shader_context.field_0 = (s_particle_system_datum const *)arg_1;
-		g_particle_sprite_shader_context.field_4 = particle_system_get_shader_input;
+		g_particle_sprite_shader_context.particle_system = (s_particle_system_datum const *)arg_1;
+		g_particle_sprite_shader_context.get_shader_input = particle_system_get_shader_input;
 		shader_inputs_set_context(&g_particle_sprite_shader_context);
 		if (particle_sprite_bind_shader_pass(arg_3, g_real_math_identity_matrix4x3, *(word const *)(local_2 + 4), arg_4, arg_5))
 		{
 			byte const *local_3 = *(byte const *const *)(local_2 + 0x90);
-			local_1.field_44 = 0;
-			local_1.field_48 = 0;
-			local_1.field_4c = 0;
-			local_1.field_50 = 0;
-			local_0.field_0 = arg_0;
-			local_0.field_c = 1.0f;
-			local_0.field_4 = 0;
-			local_0.field_8 = 0;
+			local_1.mask = 0;
+			local_1.system = 0;
+			local_1.location = 0;
+			local_1.particle = 0;
+			local_0.sprite_definition = arg_0;
+			local_0.aspect_ratio = 1.0f;
+			local_0.bitmap = 0;
+			local_0.sequence = 0;
 			long local_4 = **(short const *const *)(local_3 + 0x60);
 			if (local_4 != NONE)
 			{
 				long local_5 = *(long const *)(*(byte const *const *)(local_3 + 8) + local_4 * 12);
 				if (local_5 != NONE)
 				{
-					local_0.field_4 = g_tag_instances[local_5 & 0xffff].bytes;
-					long local_6 = *(long const *)(local_0.field_4 + 0x3c);
+					local_0.bitmap = g_tag_instances[local_5 & 0xffff].bytes;
+					long local_6 = *(long const *)(local_0.bitmap + 0x3c);
 					if (local_6 > 0)
-						local_0.field_8 = *(byte const *const *)(local_0.field_4 + 0x40) +
+						local_0.sequence = *(byte const *const *)(local_0.bitmap + 0x40) +
 							(*(short const *)(local_2 + 8) % local_6) * 0x3c;
-					if (*(long const *)(local_0.field_4 + 0x44) <= 0)
+					if (*(long const *)(local_0.bitmap + 0x44) <= 0)
 						goto local_7;
-					byte const *local_8 = *(byte const *const *)(local_0.field_4 + 0x48);
+					byte const *local_8 = *(byte const *const *)(local_0.bitmap + 0x48);
 					short local_9 = *(short const *)(local_8 + 4);
 					short local_10 = *(short const *)(local_8 + 6);
 					if (local_9 != local_10)
-						local_0.field_c = (real)local_9 / (real)local_10;
+						local_0.aspect_ratio = (real)local_9 / (real)local_10;
 				}
 			}
 			{
 			if (arg_1)
 			{
-				local_1.field_48 = (void *)arg_1;
-				local_1.field_44 = 0;
+				local_1.system = (void *)arg_1;
+				local_1.mask = 0;
 			}
 			if (arg_2)
 			{
-				local_1.field_4c = (void *)arg_2;
-				local_1.field_44 = 0;
+				local_1.location = (void *)arg_2;
+				local_1.mask = 0;
 			}
 			dword local_11 = *(dword const *)(local_2 + 0x98) & 0x107f0;
-			particle_evaluate_inputs(local_11, local_1.field_48, local_1.field_4c,
-				local_1.field_50, local_1.field_0);
-			local_1.field_44 |= local_11;
+			particle_evaluate_inputs(local_11, local_1.system, local_1.location,
+				local_1.particle, local_1.values);
+			local_1.mask |= local_11;
 			particle_location_visit_particles((s_particle_value_cache *)&local_1,
 				(s_particle_system_datum *)arg_1, (s_particle_location_datum *)arg_2,
-				(particle_callback_175610)particle_on_sprite_draw, &local_0);
+				(t_particle_draw_callback)particle_on_sprite_draw, &local_0);
 			}
 		local_7:
 			g_particle_sprite_pass_active = false;
@@ -128,8 +128,8 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *arg_0, long a
 
 struct s_particle_model_draw_context
 {
-	s_interface_definition const *field_0;
-	long field_4;
+	s_interface_definition const *mesh_settings;
+	long constant_index;
 };
 
 struct s_shader_cache;
@@ -180,7 +180,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *arg_0, long ar
 	byte *local_2 = (byte *)arg_0;
 	long const local_tag = *(long const *)(local_2 + 0x1c);
 	lookup.instance = &g_tag_instances[(short)*(long const *)(local_2 + 0x1c)];
-	dword group = *(dword const *)lookup.instance->unknown00;
+	dword group = *(dword const *)lookup.instance->group_and_index;
 	if (group == 0x5052544d || group == 0x70727433)
 		lookup.parameters = particle_get_tag_interface(local_tag)->particle_get_material_parameters();
 	else
@@ -200,10 +200,10 @@ void __stdcall particle_render_model_pass(s_interface_definition *arg_0, long ar
 	lookup.record = *(byte const *const *)(lookup.records + 4) + 0x132;
 	lookup.program_data = g_tag_instances[*(long const *)(lookup.record + 0x100) & 0xffff].bytes;
 	byte const *local_11 = *(byte const *const *)(lookup.program_data + 8) + 0x1c;
-	local_1.field_44 = 0;
-	local_1.field_48 = 0;
-	local_1.field_4c = 0;
-	local_1.field_50 = 0;
+	local_1.mask = 0;
+	local_1.system = 0;
+	local_1.location = 0;
+	local_1.particle = 0;
 	if (geometry_cache_block_acquire((s_geometry_block_info *)(local_2 + 0xa0), 3))
 	{
 		lookup.program = *(long const *)(lookup.record + 0x100);
@@ -216,28 +216,28 @@ void __stdcall particle_render_model_pass(s_interface_definition *arg_0, long ar
 		vertex_shader_apply(g_shader_storage.data);
 		vertex_compression_set_constants(0, 0);
 		render_context_initialize(&g_particle_model_shader_context);
-		g_particle_model_shader_context.field_4 = particle_system_get_shader_input;
-		g_particle_model_shader_context.field_0 = (s_particle_system_datum const *)arg_1;
+		g_particle_model_shader_context.get_shader_input = particle_system_get_shader_input;
+		g_particle_model_shader_context.particle_system = (s_particle_system_datum const *)arg_1;
 		shader_inputs_set_context(&g_particle_model_shader_context);
 		shader_pass_set(*(long const *)(local_2 + 0x1c), 0, arg_3, arg_4, 1, 10000.0f);
-		local_0.field_0 = arg_0;
-		local_0.field_4 = vertex_input_index(local_11, 14);
-		if ((void *)arg_1 != local_1.field_48)
+		local_0.mesh_settings = arg_0;
+		local_0.constant_index = vertex_input_index(local_11, 14);
+		if ((void *)arg_1 != local_1.system)
 		{
-			local_1.field_48 = (void *)arg_1;
-			local_1.field_44 &= 0xfffff98f;
+			local_1.system = (void *)arg_1;
+			local_1.mask &= 0xfffff98f;
 		}
-		if ((void *)arg_2 != local_1.field_4c)
+		if ((void *)arg_2 != local_1.location)
 		{
-			local_1.field_4c = (void *)arg_2;
-			local_1.field_44 &= 0xfffecf7f;
+			local_1.location = (void *)arg_2;
+			local_1.mask &= 0xfffecf7f;
 		}
 		dword local_16 = *(dword const *)(local_2 + 0xd8) & 0x107f0;
-		particle_evaluate_inputs(~local_1.field_44 & local_16, local_1.field_48, local_1.field_4c,
-			local_1.field_50, local_1.field_0);
-		local_1.field_44 |= local_16;
+		particle_evaluate_inputs(~local_1.mask & local_16, local_1.system, local_1.location,
+			local_1.particle, local_1.values);
+		local_1.mask |= local_16;
 		particle_location_visit_particles((s_particle_value_cache *)&local_1,
 			(s_particle_system_datum *)arg_1, (s_particle_location_datum *)arg_2,
-			(particle_callback_175610)particle_on_model_draw, &local_0);
+			(t_particle_draw_callback)particle_on_model_draw, &local_0);
 	}
 }

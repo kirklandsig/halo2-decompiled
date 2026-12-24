@@ -19,7 +19,7 @@ PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_s
 	bool local_0 = false;
 	long local_1 = arg_0->state;
 	if (local_1 && SESSION_STATE_IS_LIVE(local_1))
-		local_0 = arg_0->current_member == arg_0->value50;
+		local_0 = arg_0->current_member == arg_0->leader_index;
 	return local_0;
 }
 
@@ -45,5 +45,5 @@ s_network_session_membership *network_session_get_membership_block(c_network_gam
 	{
 		*member_index = session->member_index;
 	}
-	return (s_network_session_membership *)&session->value4c;
+	return (s_network_session_membership *)&session->membership_version;
 }

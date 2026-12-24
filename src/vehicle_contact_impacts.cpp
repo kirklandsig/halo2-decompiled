@@ -33,7 +33,7 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 	if (index == NONE)
 	{
 		real strength = impact_distance_squared_to_nearest_player(&data->position, 1);
-		vehicle_release_contact_impacts(object_index, data->type, data->unknown38);
+		vehicle_release_contact_impacts(object_index, data->type, data->is_shared_sound);
 		if (!havok_component_impact_make_room(NONE, component, strength))
 			goto local_0;
 		index = impact_new(data, 1);
@@ -41,7 +41,7 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 		havok_component_impact_add(component, index);
 		impact->count++;
 	}
-	if (index != NONE && !data->unknown38)
+	if (index != NONE && !data->is_shared_sound)
 	{
 		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[index & 0xffff];
 		impact_set_contact((s_impact *)impact, data, vector, scale, flag);

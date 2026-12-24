@@ -6,11 +6,11 @@
 // the tolerance. The contact keeps an id the owner hands out once; a miss
 // hands the id back.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
-#include "pair_agents_2eab70.h"
-#include "point_triangle_308d90.h"
-#include "timer_mark_2ebc80.h"
-#include "triangle_terms_2f0e70.h"
+#include "havok_growable_array.h"
+#include "havok_agent_queries.h"
+#include "havok_triangle_distance.h"
+#include "havok_timer_marks.h"
+#include "havok_sphere_triangle.h"
 
 // a shape with a radius: a sphere, or a triangle whose corners follow
 struct s_havok_sphere_triangle_update_shape
@@ -87,7 +87,7 @@ struct s_havok_sphere_triangle_update_point
 // @retail 0x2f1080
 void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_swapped_contact_collector *collector)
 {
-	timer_add_2ebc80("TtSphereTriangle");
+	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_update_body const *a = (s_havok_sphere_triangle_update_body const *)a_;
 	s_havok_sphere_triangle_update_body const *b = (s_havok_sphere_triangle_update_body const *)b_;
 	s_havok_sphere_triangle_update_input const *input = (s_havok_sphere_triangle_update_input const *)input_;
@@ -154,5 +154,5 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const 
 			id = 0xffff;
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

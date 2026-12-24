@@ -7,16 +7,16 @@ void game_state_restore_last_save(dword arg_0);
 // @retail 0x12ba30
 void main_perform_revert(void)
 {
-	dword local_0 = main_globals.unknown74 != 0;
-	if (main_globals.unknown75) local_0 |= 2;
+	dword local_0 = main_globals.preserves_revert_sounds != 0;
+	if (main_globals.preserves_cinematic_music) local_0 |= 2;
 	else local_0 &= ~2;
 	if (main_globals.switch_structure_bsp)
 	{
 		main_globals.switch_structure_bsp = false;
-		main_globals.field_0_3 = NONE;
+		main_globals.requested_bsp_index = NONE;
 	}
 	game_state_restore_last_save(local_0);
-	main_globals.unknown74 = false;
-	main_globals.unknown75 = false;
-	main_globals.unknown6f = false;
+	main_globals.preserves_revert_sounds = false;
+	main_globals.preserves_cinematic_music = false;
+	main_globals.revert_pending = false;
 }

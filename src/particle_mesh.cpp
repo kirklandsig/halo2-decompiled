@@ -21,10 +21,10 @@ struct s_particle_property
 struct s_draw_value_cache
 {
 	real values[17];
-	dword field_44;
-	void *field_48;
-	void *field_4c;
-	void const *field_50;
+	dword mask;
+	void *system;
+	void *location;
+	void const *particle;
 };
 struct s_draw_index_span
 {
@@ -43,12 +43,12 @@ struct s_draw_mesh_definition
 	byte field_88[0x94-0x88];
 	word *indices;
 	byte field_98[0xd8-0x98];
-	dword field_d8;
+	dword input_mask;
 };
 struct s_draw_mesh_context { s_draw_mesh_definition const *definition; long constant_index; };
-struct s_draw_mesh_seed { byte field_0[0x1a]; word field_1a; };
+struct s_draw_mesh_seed { byte field_0[0x1a]; word mesh_seed; };
 
-typedef char check_draw_mesh_mask[offsetof(s_draw_mesh_definition, field_d8)==0xd8?1:-1];
+typedef char check_draw_mesh_mask[offsetof(s_draw_mesh_definition, input_mask)==0xd8?1:-1];
 
 void __stdcall particle_evaluate_inputs(dword mask, void *a, void *b, void const *c, real *values);
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
@@ -92,10 +92,10 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 	s_draw_mesh_context const *context)
 {
 	s_draw_mesh_definition const *definition=context->definition;
-	s_draw_index_span const *span=&definition->spans[seed->field_1a%definition->span_count];
-	dword mask=definition->field_d8&0xf80f;
-	particle_evaluate_inputs(~values->field_44&mask,values->field_48,values->field_4c,values->field_50,values->values);
-	values->field_44|=mask;
+	s_draw_index_span const *span=&definition->spans[seed->mesh_seed%definition->span_count];
+	dword mask=definition->input_mask&0xf80f;
+	particle_evaluate_inputs(~values->mask&mask,values->system,values->location,values->particle,values->values);
+	values->mask|=mask;
 	real angle=particle_evaluate_scalar_property(&definition->angle,values->values)*6.2831854820251465f;
 	real sine=(real)sin(angle), cosine=(real)cos(angle);
 	real scale_i=particle_evaluate_scalar_property(&definition->scale_x,values->values)*scale;
