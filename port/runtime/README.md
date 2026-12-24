@@ -219,6 +219,7 @@ drives, the gamepads and everything else are in [port/README.md](../README.md),
 | `HALO2_PORT_GAME_REGION` | 1, 2, 4 or 0x80000000 | 1, North America |
 | `HALO2_PORT_LAUNCH_DATA` | the text a title is launched with | none |
 | `HALO2_PORT_AUTO_LOGON` | 1: sign in automatically | 0 |
+| `HALO2_PORT_KEEP_COPIES` | `1`: the copy of the menu's map stays from start to start ("Console paths"); for test runs | off |
 | `HALO2_PORT_LOG` | `0`: no log of a start with no terminal, and no message windows | on |
 | `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB; `0`: no limit | 8 |
 | `HALO2_PORT_WINDOW_NEEDED` | `1`: with no window the program ends with status 4; `0`: it goes on | `1` where nobody reads its lines; `play.sh` sets `1` |
@@ -270,6 +271,10 @@ all three together.
 - A drive's folder is made the first time a path on it is used, but for two: one
   that `HALO2_PORT_DRIVE_D` names, which is the player's own copy of the game, and
   one that was there while the program ran and has gone (its disk was pulled out).
+- **Each start begins without the copy of the menu's map** (`n:\cache002.map`, `port_menu_copy_remove`), as a real console's opening
+  shows: with no copy the game copies the map behind the opening film and opens it afterwards, so menu and music fade in after the
+  film (`function_163890`); with a copy both run unseen behind it (`main_play_intro_movie`). The copies of the levels stay, so a
+  level played before loads faster; whether a console's start finds them is not known.
 
 ## Saved games
 

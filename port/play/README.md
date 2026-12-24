@@ -262,7 +262,9 @@ Before a lobby starts its game, the game copies the maps it needs from `d:`
 into its cache drives, 1 MB in two passes of its main loop. A map is several
 hundred MB, so at one frame a second a lobby waits most of an hour. With
 `--cache NAME` the copies stay from run to run, and the wait is gone from the
-second run on.
+second run on: the run sets `HALO2_PORT_KEEP_COPIES`, without which each start of
+the game makes the copy of the menu's map again. The opening film then has the menu and its
+music behind it.
 
 The game keeps the copies only as long as its preferences file on `z:` has the
 language and version it stored there, and it writes that file as each game

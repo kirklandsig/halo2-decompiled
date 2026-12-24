@@ -665,6 +665,7 @@ DRIVES_LINES = {
     "second-saves": [("shared", "another copy of the game runs with ", ": two would write over each other's maps ")],
     "second-maps": [("shared", "another copy of the game runs with ", ": two would write over each other's maps ")],
     "one-folder": [],
+    "keep": [],
     "ending": [],
     "look": [("forbidden", "the game may not write in ", ", so it can keep no profile and no saved game, ")],
 }
@@ -695,6 +696,7 @@ DRIVES_RUNS = [
     ("a second copy with the first one's maps", {"HALO2_PORT_TEST_MODE": "second-maps", "HALO2_PORT_DRIVE_N": "ROOT/shared"}),
     ("every drive in one folder", {"HALO2_PORT_TEST_MODE": "one-folder", "HALO2_PORT_DRIVE_Z": "ROOT/shared",
                                    "HALO2_PORT_DRIVE_N": "ROOT/shared", "HALO2_PORT_DRIVE_U": "ROOT/shared/."}),
+    ("the copies of an earlier start kept", {"HALO2_PORT_TEST_MODE": "keep", "HALO2_PORT_KEEP_COPIES": "1"}),
     ("a second copy while the first is still ending", {"HALO2_PORT_TEST_MODE": "ending"}),
     ("the look before the game", {"HALO2_PORT_TEST_MODE": "look", "HALO2_PORT_DATA_CHECK": "1",
                                   "HALO2_PORT_DRIVE_U": "ROOT/forbidden", "HALO2_PORT_DRIVE_Z": "ROOT/failing"}),

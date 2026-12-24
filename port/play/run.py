@@ -1598,6 +1598,8 @@ def run_environment(args):
         # folder, and link.py never deletes such a folder after a run
         for letter in CACHE_DRIVES:
             env["HALO2_PORT_DRIVE_" + letter.upper()] = os.path.join(folder, letter)
+        # a start of the game otherwise takes its copies off n:, as the console's does
+        env["HALO2_PORT_KEEP_COPIES"] = "1"
     if not getattr(args, "keep_display", False):
         for name in DISPLAY_SETTINGS:
             env.pop(name, None)
