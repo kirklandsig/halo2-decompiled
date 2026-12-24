@@ -294,7 +294,8 @@ below, each switched off by a `#` in front. To change one, open the file with an
 | **The network (`online/`)** | | |
 | `PORT_ONLINE_ADDRESS` | the one address of this PC that system link uses, such as `192.0.2.7`: for a PC on several networks at once (a VPN, two network cards, a virtual machine) that does not find the others, the one it has on their network; `off`: none; unset: all of its networks |  |
 | `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router keeps back what is sent to everybody: only these are asked then; unset: everybody on the network |  |
-| **The keys and the gamepads (`window/`, `runtime/`)** | | |
+| **The mouse, the keys and the gamepads (`window/`, `runtime/`)** | | |
+| `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100: a higher number turns faster. The look sensitivity in the game's own menu counts on top | `1` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys, as a line (`window/README.md` has its form) or as a file of such lines |  |
 | `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's; unset: the keyboard is player one and the first gamepad player two |  |
@@ -680,8 +681,7 @@ changes. The log names each one that is set. The folder in brackets has a README
 | **The sound (`sound/`)** | | |
 | `HALO2_PORT_SOUND_CHANNELS` | `6`: six speakers; `2`: two; `auto`: as many as the PC says it has when the game starts. A change while it plays counts from the next start on | `auto` |
 | `HALO2_PORT_SOUND_QUEUE_MS` | how much sound waits ahead, 40 to 10,000 milliseconds; more keeps it whole on a busy PC, and later | `200` |
-| **The mouse and the walk key (`window/`)** | | |
-| `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100; the look sensitivity in the game's own menu counts on top | `1` |
+| **The pointer and the walk key (`window/`)** | | |
 | `HALO2_PORT_WINDOW_CAPTURE` | `0`: the pointer is never held by the window | `1` |
 | `HALO2_PORT_WINDOW_WALK` | the walk key's part of the stick's way, above 0 and up to 1 | `0.5` |
 | **The network, but for a build with --no-online-native (`online/`)** | | |
