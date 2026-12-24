@@ -480,8 +480,8 @@ yet.
 - *Shortcuts.* Five presses of Shift in a row bring the system's question about sticky keys,
   and control with escape its start menu. While the window has the focus the three keyboard
   helps' shortcuts are off, for a player who uses none of them, and put back as the focus goes
-  or the program ends; an escape with control held is the game's (not with
-  `HALO2_PORT_WINDOW_THREAD=0`). The system's own key and Alt+Tab do what they always do.
+  or the program ends. Escape with control held opens the system's menu, and the game gets start
+  with it, so it pauses. The system's own key and Alt+Tab do what they always do.
 - *The mouse.* One that reports places and not motion (a remote desktop, a virtual machine)
   turns the view by the way between them. The parts of a notch from a fine wheel add up. A
   button let go outside the window is not lost.
@@ -795,7 +795,7 @@ instead, and keep `log.txt`.
 | 3 | In the level: turn steadily with the mouse; tap W shortly; hold W and left Shift | The view turns evenly, with no line across the picture. The tap is a step, Shift makes it a walk. The pointer never leaves the window |
 | 4 | F11, then Alt+Enter, then F11 twice | Full screen at the display's own resolution, and back to the same size and place each time. Enter does nothing in the game |
 | 5 | Hold the title bar with the mouse for ten seconds, W held as you begin | Picture and sound go on meanwhile. Afterwards no key is held |
-| 6 | Shift five times; control with Escape; Alt alone; F10 | No question of Windows's and no start menu; the picture does not freeze |
+| 6 | Shift five times; control with Escape; Alt alone; F10 | No question of Windows's; control with Escape opens the start menu and the game pauses behind it; the picture does not freeze |
 | 7 | Alt+Tab to another program, then click back into the game | The pointer is free there and the sound goes on. The click fires nothing, and the mouse turns the view again |
 | 8 | Minimise the window for half a minute, bring it back | The sound went on, and the picture is whole at once |
 | 9 | Put the PC to sleep in the level, wake it | The level goes on where it was, at its own pace, with picture, sound and mouse |

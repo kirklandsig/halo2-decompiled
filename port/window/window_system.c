@@ -174,13 +174,6 @@ struct port_system_help
 	uint32_t size, flags, times[4];
 };
 
-/* a key as the system tells it before any window has it */
-struct port_system_key_event
-{
-	uint32_t key, scan, flags, time;
-	uintptr_t extra;
-};
-
 struct port_system_raw_input
 {
 	uint32_t type, size;
@@ -215,9 +208,6 @@ struct port_system_raw_input
 #define PORT_SYSTEM_HELP_ON 1u                  /* a help's flags: the player uses it; its shortcut works; it asks first */
 #define PORT_SYSTEM_HELP_SHORTCUT 4u
 #define PORT_SYSTEM_HELP_ASKS 8u
-#define PORT_SYSTEM_EVERY_KEY 13                /* the routine called with each key before any window has it */
-#define PORT_SYSTEM_EVENT_ALT 0x20u             /* its flags: alt is down; the key goes up */
-#define PORT_SYSTEM_EVENT_UP 0x80u
 #define PORT_SYSTEM_REMOVE 1                   /* take a message off the queue */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
 #define PORT_SYSTEM_SIZE_ONLY 0x16u              /* keep the place, the order and the activation */
@@ -245,7 +235,7 @@ enum
 {
 	PORT_SYSTEM_MOUSE_LEFT = 1, PORT_SYSTEM_MOUSE_RIGHT = 2, PORT_SYSTEM_PAUSE_KEY = 0x13, PORT_SYSTEM_ALT = 0x12,
 	PORT_SYSTEM_LEFT_SHIFT = 0xa0, PORT_SYSTEM_RIGHT_SHIFT = 0xa1, PORT_SYSTEM_TEXT_KEY = 0xe7,
-	PORT_SYSTEM_CONTROL = 0x11, PORT_SYSTEM_ESCAPE = 0x1b
+	PORT_SYSTEM_OWN_KEY = 0x5b /* the left one; the right one comes next */
 };
 #define PORT_SYSTEM_COPY 0x00cc0020u
 #define PORT_SYSTEM_COLOUR_ON_COLOUR 3
@@ -310,6 +300,7 @@ static void port_system_on_size(uintptr_t kind);
    press on its frame, whose hold of the pointer waits for the release */
 static uint32_t port_system_asked_at, port_system_hold_seen, port_system_message_time;
 static int port_system_shifts[2], port_system_wheel_part;
+static int port_system_controls[2]; /* the left and the right control key are down, by the window's own messages */
 static unsigned port_system_buttons;
 static int64_t port_system_place_x, port_system_place_y;
 static int port_system_place_known, port_system_place_desktop;
@@ -420,10 +411,6 @@ static void *(PORT_SYSTEM_CALL *port_system_take_mouse)(void *window);
 static int (PORT_SYSTEM_CALL *port_system_leave_mouse)(void);
 static void (PORT_SYSTEM_CALL *port_system_no_ghost)(void);
 static int (PORT_SYSTEM_CALL *port_system_no_editor)(uint32_t thread);
-/* optional: the routine called with each key before any window has it */
-static void *(PORT_SYSTEM_CALL *port_system_hook)(int kind, void *routine, void *module, uint32_t thread);
-static int (PORT_SYSTEM_CALL *port_system_unhook)(void *hook);
-static intptr_t (PORT_SYSTEM_CALL *port_system_next_hook)(void *hook, int code, uintptr_t message, intptr_t event);
 
 /* the calls the display's place and the free room are read with, which a
    test may hand to stand-ins of its own (port_window_system_stand_in), so
@@ -462,7 +449,6 @@ static struct
 	{"GetTickCount", (void **)&port_system_ticks, NULL},
 	{"DefWindowProcA", (void **)&port_system_default, NULL},
 	{"PeekMessageA", (void **)&port_system_peek, NULL},
-	{"SetWindowsHookExA", (void **)&port_system_hook, NULL},
 };
 #define PORT_SYSTEM_DISPLAY_CALLS (sizeof(port_system_display_calls) / sizeof(port_system_display_calls[0]))
 
@@ -631,6 +617,8 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 	port_window_on_key(key, down);
 	if (key == 225 || key == 229)
 		port_system_shifts[key == 229] = down;
+	if (key == 224 || key == 228)
+		port_system_controls[key == 228] = down;
 }
 
 /* The system's own shortcuts on keys the default map gives the game. Five
@@ -679,35 +667,19 @@ static void port_system_put_helps_away(void)
 		at_exit = atexit(port_system_put_helps_back) == 0;
 }
 
-/* Control with escape opens the system's start menu before any window
-   hears of the escape: start pressed while crouched left the game
-   running, without the player. While the window has the focus the system
-   asks this routine first, on the window's own thread (without that
-   thread there is none: a routine the game's loading keeps waiting would
-   hold up every key of the desktop), and such an escape is the game's
-   alone, until it is let go. Every other key goes its way untouched. */
-static void *port_system_hooked;
-static int port_system_escape_ours;
-
-static intptr_t PORT_SYSTEM_CALL port_system_before_window(int code, uintptr_t message, intptr_t lparam)
+/* Control with escape opens the system's start menu, and no window hears
+   of the escape: start pressed while crouched would leave the game
+   running, without the player. What the window does see is that its focus
+   goes while the control key is held. The game then gets the press of
+   start that the system kept, and pauses behind the menu. Not with alt or
+   the system's own key down: the player goes to another program. (No
+   routine is asked for with every key of the desktop for this: a virus
+   scanner may take a program that has one for a thief of passwords.) */
+static int port_system_start_kept(void)
 {
-	const struct port_system_key_event *event = (const struct port_system_key_event *)lparam;
-	if (code == 0 && event->key == PORT_SYSTEM_ESCAPE)
-	{
-		int down = !(event->flags & PORT_SYSTEM_EVENT_UP);
-		if (port_system_escape_ours || (down && !port_system_looping && !(event->flags & PORT_SYSTEM_EVENT_ALT) &&
-				port_system_is_down(PORT_SYSTEM_CONTROL)))
-		{
-			if (down != port_system_escape_ours)
-			{
-				port_system_escape_ours = down;
-				port_window_on_event();
-				port_window_on_key(41, down);
-			}
-			return 1;
-		}
-	}
-	return port_system_next_hook(NULL, code, message, lparam);
+	return (port_system_controls[0] || port_system_controls[1]) && !port_system_looping &&
+		!port_system_is_down(PORT_SYSTEM_ALT) && !port_system_is_down(PORT_SYSTEM_OWN_KEY) &&
+		!port_system_is_down(PORT_SYSTEM_OWN_KEY + 1);
 }
 
 /* the shortcuts out of the game's way with the focus, back without it */
@@ -717,16 +689,6 @@ static void port_system_shortcuts(int ours)
 		port_system_put_helps_away();
 	else
 		port_system_put_helps_back();
-	if (ours && !port_system_hooked && port_system_threaded == 1 && port_system_hook && port_system_unhook &&
-		port_system_next_hook)
-		port_system_hooked = port_system_hook(PORT_SYSTEM_EVERY_KEY, (void *)port_system_before_window,
-			port_system_module(NULL), 0);
-	else if (!ours && port_system_hooked)
-	{
-		port_system_unhook(port_system_hooked);
-		port_system_hooked = NULL;
-	}
-	port_system_escape_ours = 0;
 }
 
 /* The display kept on while the window is open (a gamepad's input does not
@@ -928,6 +890,8 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		return 0;
 	case PORT_SYSTEM_SET_FOCUS:
 	case PORT_SYSTEM_KILL_FOCUS:
+	{
+		const int start = message == PORT_SYSTEM_KILL_FOCUS && port_system_start_kept();
 		port_window_on_event();
 		if (message == PORT_SYSTEM_KILL_FOCUS)
 			port_system_let_input_go();
@@ -935,7 +899,14 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 			port_system_shifts_now();
 		port_system_shortcuts(message == PORT_SYSTEM_SET_FOCUS);
 		port_window_on_focus(message == PORT_SYSTEM_SET_FOCUS);
+		port_system_controls[0] = port_system_controls[1] = 0;
+		if (start)
+		{
+			port_window_on_key(41, 1);
+			port_window_on_key(41, 0);
+		}
 		return 0;
+	}
 	case PORT_SYSTEM_MOUSE_ACTIVATE:
 		/* a press on the title bar or the frame: the pointer is the
 		   player's until the release (the window's inside is hit test 1) */
@@ -1302,9 +1273,6 @@ static int port_system_open_here(char *why, size_t room)
 	*(void **)&port_system_take_mouse = dlsym(port_system_user, "SetCapture");
 	*(void **)&port_system_leave_mouse = dlsym(port_system_user, "ReleaseCapture");
 	*(void **)&port_system_no_ghost = dlsym(port_system_user, "DisableProcessWindowsGhosting");
-	*(void **)&port_system_hook = dlsym(port_system_user, "SetWindowsHookExA");
-	*(void **)&port_system_unhook = dlsym(port_system_user, "UnhookWindowsHookEx");
-	*(void **)&port_system_next_hook = dlsym(port_system_user, "CallNextHookEx");
 	port_system_take_stand_ins();
 	/* aware of each display's own density where the system can (Windows
 	   10 from 2017), else of the main display's: a window on a second

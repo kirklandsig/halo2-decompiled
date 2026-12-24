@@ -91,8 +91,6 @@ static struct
 	int shifts[2]; /* the left and the right shift key are down */
 	int second;    /* the second display is there */
 	uint32_t display_kept;
-	intptr_t (PORT_SYSTEM_CALL *hook)(int code, uintptr_t message, intptr_t event);
-	unsigned long hooks;
 } made_up;
 /* held for as long as made_up is read or written, never while the
    backend's procedure is called */
@@ -109,7 +107,6 @@ struct sent
 	struct sent *next;
 };
 #define QUEUE_ROOM 256
-#define CALL_HOOK 0xffffffffu /* no message: the system's call of the keys' routine on its thread */
 static struct
 {
 	pthread_mutex_t lock;
@@ -132,8 +129,7 @@ static void run_sent(void)
 		if (!queue.sent)
 			queue.sent_end = NULL;
 		pthread_mutex_unlock(&queue.lock);
-		one->answer = one->message == CALL_HOOK ? made_up.hook ? made_up.hook(0, one->wparam, one->lparam) : 0 :
-			made_up.procedure(THE_WINDOW, one->message, one->wparam, one->lparam);
+		one->answer = made_up.procedure(THE_WINDOW, one->message, one->wparam, one->lparam);
 		pthread_mutex_lock(&queue.lock);
 		one->done = 1;
 		pthread_cond_broadcast(&queue.told);
@@ -503,25 +499,6 @@ static uint32_t PORT_SYSTEM_CALL my_execution_state(uint32_t state)
 	pthread_mutex_unlock(&made_up_lock);
 	return before;
 }
-/* a routine the system calls with each key of the keyboard before any
-   window has it, on the thread that asked for it */
-static void *PORT_SYSTEM_CALL my_hook(int kind, void *routine, void *module, uint32_t thread)
-{
-	if (kind != 13 || thread || made_up.hook || port_host_thread_id() != queue.owner)
-		return NULL;
-	made_up.hooks++;
-	*(void **)&made_up.hook = routine;
-	return (void *)(uintptr_t)4;
-}
-static int PORT_SYSTEM_CALL my_unhook(void *hook)
-{
-	made_up.hook = NULL;
-	return hook == (void *)(uintptr_t)4;
-}
-static intptr_t PORT_SYSTEM_CALL my_next_hook(void *hook, int code, uintptr_t message, intptr_t event)
-{
-	return 0;
-}
 static void *PORT_SYSTEM_CALL my_desktop(void)
 {
 	return (void *)(uintptr_t)2;
@@ -638,9 +615,7 @@ static void *made_up_call(void *library, const char *name)
 		{"GetWindowPlacement", (void *)my_get_placement}, {"SetWindowPlacement", (void *)my_set_placement},
 		{"GetMessageA", (void *)my_wait}, {"PostMessageA", (void *)my_post}, {"SendMessageTimeoutA", (void *)my_send},
 		{"SetTimer", (void *)my_timer}, {"GetAsyncKeyState", (void *)my_key_now},
-		{"SetWindowTextA", (void *)my_title}, {"SetThreadExecutionState", (void *)my_execution_state},
-		{"SetWindowsHookExA", (void *)my_hook}, {"UnhookWindowsHookEx", (void *)my_unhook},
-		{"CallNextHookEx", (void *)my_next_hook}};
+		{"SetWindowTextA", (void *)my_title}, {"SetThreadExecutionState", (void *)my_execution_state}};
 	size_t i;
 	for (i = 0; i < 2; i++)
 		if (made_up.lacks[i] && strcmp(made_up.lacks[i], name) == 0)
@@ -777,24 +752,13 @@ static void go(int back)
 	tell(back ? PORT_SYSTEM_SET_FOCUS : PORT_SYSTEM_KILL_FOCUS, 0, 0);
 }
 
-/* A key of the player's, as the system hands it on: first the routine
-   asked for with each key, which may keep it; then the system's own
+/* A key of the player's, as the system hands it on: first the system's own
    shortcuts, whatever window has the focus (control with escape opens the
    start menu; five presses of a shift key in a row bring the question of
    the sticky keys, while their shortcut works); then the window. */
 static void key(uint32_t virtual_key, unsigned scan, int down)
 {
-	struct
-	{
-		uint32_t key, scan, flags, time;
-		uintptr_t extra;
-	} event = {virtual_key, scan, down ? 0 : 0x80, 0, 0};
-	uintptr_t kept = 0;
 	const int window_has_it = made_up.focus, right = scan == 0x36;
-	if (made_up.hook)
-		my_send(THE_WINDOW, CALL_HOOK, down ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, (intptr_t)&event, 0, 2000, &kept);
-	if (kept)
-		return;
 	pthread_mutex_lock(&made_up_lock);
 	if (virtual_key == 0x11)
 		made_up.control_held = down;
@@ -858,39 +822,43 @@ static void shortcut_checks(void)
 	check("shortcuts", "and has them after the game too", memcmp(made_up.helps, used, sizeof(used)) == 0);
 	memcpy(made_up.helps, usual, sizeof(usual));
 
-	/* start pressed while crouched */
-	if (strcmp(thread_word, "1") != 0)
-	{
-		printf("the start menu's key is the window's own thread's to keep: not looked at here\n");
-		return;
-	}
+	/* start pressed while crouched: the system keeps the escape and opens its
+	   menu; the game gets start all the same, and pauses */
 	go(1);
 	downs = key_downs[41];
 	ups = key_ups[41];
 	key(0x11, 0x1d, 1);
 	key(0x1b, 1, 1);
-	key(0x1b, 1, 1); /* held: the keyboard's repeats */
-	key(0x1b, 1, 1);
 	key(0x11, 0x1d, 0);
 	key(0x1b, 1, 0);
 	later();
-	check("shortcuts", "escape pressed while crouched (left control held) opens no start menu, and the game keeps the "
-		"focus", !made_up.start_menus && made_up.focus);
-	check("shortcuts", "and reaches the game, pressed once and let go", key_downs[41] == downs + 1 && key_ups[41] == ups + 1);
+	check("shortcuts", "escape pressed while crouched (left control held) opens the system's start menu",
+		made_up.start_menus == 1 && !made_up.focus);
+	check("shortcuts", "and start reaches the game, pressed once and let go", key_downs[41] == downs + 1 &&
+		key_ups[41] == ups + 1);
 	made_up.start_menus = made_up.control_held = 0;
-	if (!made_up.focus)
-		go(1);
+	go(1);
+	downs = key_downs[41];
 	key(0x1b, 1, 1);
 	key(0x1b, 1, 0);
-	check("shortcuts", "escape alone is the window's as before", key_downs[41] >= downs + 1 && key_ups[41] >= ups + 1 &&
-		made_up.focus);
+	check("shortcuts", "escape alone is the window's as before", key_downs[41] == downs + 1 && made_up.focus);
+	downs = key_downs[41];
 	go(0);
-	check("shortcuts", "no routine is left with the system's keys once the focus is gone", !made_up.hook);
+	later();
+	check("shortcuts", "the focus gone with no control key held: no start", key_downs[41] == downs);
+	go(1);
+	key(0x11, 0x1d, 1);
+	key(0x11, 0x1d, 0);
+	go(0);
+	later();
+	check("shortcuts", "nor with one let go before", key_downs[41] == downs);
 	key(0x11, 0x1d, 1);
 	key(0x1b, 1, 1);
 	key(0x1b, 1, 0);
 	key(0x11, 0x1d, 0);
-	check("shortcuts", "and in another program control with escape opens the start menu", made_up.start_menus == 1);
+	later();
+	check("shortcuts", "and in another program control with escape is none of the game's", made_up.start_menus == 1 &&
+		key_downs[41] == downs);
 	made_up.start_menus = 0;
 }
 
