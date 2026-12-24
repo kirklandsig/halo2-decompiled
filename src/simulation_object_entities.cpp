@@ -1141,8 +1141,8 @@ struct s_z_weapon_update_object
  long definition_index;
  byte unknown004[0x16c - 4];
  word flag0 : 1;
- word flag1 : 1;
- word flag2 : 1;
+ word is_overheated : 1;
+ word has_started_overheat_recovery : 1;
  word flag3 : 1;
  word flag4 : 1;
  word flag5 : 1;

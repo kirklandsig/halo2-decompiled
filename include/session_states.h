@@ -11,7 +11,7 @@
    the match in session_b and the session being joined in session_c. */
 struct s_session_owner
 {
-	void session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b, void *unknown3c);
+	void session_owner_initialize(long out_of_band_sender, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b, void *unknown3c);
 
 	byte unknown00[0x30];
 	c_network_game_session *session_a;

@@ -101,7 +101,7 @@ struct s_weapon_barrel_definition
 	byte unknown34[0x90 - 0x34];
 	long projectile_definition_index;
 	byte unknown94[0x9c - 0x94];
-	real value_9c;
+	real shot_pulse_setting;
 	byte unknowna0[0xa8 - 0xa0];
 	real heat_per_shot;
 	byte unknownac[0xe4 - 0xac];
@@ -292,8 +292,8 @@ struct s_weapon
 		struct
 		{
 			word status_flag0 : 1;
-			word status_flag1 : 1;
-			word status_flag2 : 1;
+			word is_overheated : 1;
+			word has_started_overheat_recovery : 1;
 			word status_flag3 : 1;
 			word status_flag4 : 1;
 			word status_flag5 : 1;
@@ -905,14 +905,14 @@ void weapon_on_chambering_frame_event(long weapon_index)
 	case 3:
 	{
 		s_weapon_barrel_definition *barrel_definition = &WEAPON_DEFINITION(weapon)->barrels[0];
-		if (barrel_definition->value_9c > 0.0f && TEST_FIELD_BIT(barrel_definition->pulses_on_chambering))
+		if (barrel_definition->shot_pulse_setting > 0.0f && TEST_FIELD_BIT(barrel_definition->pulses_on_chambering))
 			weapon->barrels[0].shot_pulse = 1.0f;
 		break;
 	}
 	case 4:
 	{
 		s_weapon_barrel_definition *barrel_definition = &WEAPON_DEFINITION(weapon)->barrels[1];
-		if (barrel_definition->value_9c > 0.0f && TEST_FIELD_BIT(barrel_definition->pulses_on_chambering))
+		if (barrel_definition->shot_pulse_setting > 0.0f && TEST_FIELD_BIT(barrel_definition->pulses_on_chambering))
 			weapon->barrels[1].shot_pulse = 1.0f;
 		break;
 	}
@@ -3350,7 +3350,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         s_weapon *updated = WEAPON_GET(weapon_index);
         s_record_pool *objects = g_object_headers;
         s_weapon_barrel_definition *updated_definition = &WEAPON_DEFINITION(updated)->barrels[barrel_index];
-        if (updated_definition->value_9c > 0.0f && !TEST_FIELD_BIT(updated_definition->pulses_on_chambering))
+        if (updated_definition->shot_pulse_setting > 0.0f && !TEST_FIELD_BIT(updated_definition->pulses_on_chambering))
             ((s_weapon_barrel *)((byte *)updated->barrels + barrel_offset))->shot_pulse = 1.0f;
         if (WEAPON_REAL_AT(barrel_definition, 0xa0) > 0.0f) WEAPON_REAL_AT(barrel, 0x18) = 1.0f;
         if (g_current_game_options->state == 2)
@@ -3549,7 +3549,7 @@ bool __stdcall weapon_tick(long weapon_index)
     /* overheating starts at the definition's value at 0x154 and ends below the one at 0x150 */
     if (WEAPON_REAL_AT(weapon, 0x180) > 0.0f)
     {
-        if (WEAPON_REAL_AT(weapon, 0x180) >= WEAPON_REAL_AT(definition, 0x154) && !TEST_FIELD_BIT(weapon->status_flag1))
+        if (WEAPON_REAL_AT(weapon, 0x180) >= WEAPON_REAL_AT(definition, 0x154) && !TEST_FIELD_BIT(weapon->is_overheated))
         {
             word *flags = &weapon->status_flags;
             *flags |= 2;

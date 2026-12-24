@@ -399,7 +399,7 @@ FILE *port_fopen(const char *name, const char *mode)
 	if (port_host_fopen)
 		return port_host_fopen(name, mode);
 #endif
-#if defined(__aarch64__) && !defined(__APPLE__)
+#if defined(__aarch64__) && !defined(__APPLE__) && !defined(PORT_APP)
 	/* A stream stays opaque. Even so, the game must be able to give
 	   the whole address back to libc. (Not on a Mac, where every stream
 	   lies above 4 GB and the game is given a number for it:
@@ -547,6 +547,11 @@ void port_qsort(void *base, size_t count, size_t size, port_compare compare)
 	char *block = NULL;
 	if (count < 2 || !size)
 		return;
+#ifdef PORT_APP
+	/* The comparator receives interior addresses from these two ranges. */
+	PORT_APP_WORD(base);
+	PORT_APP_WORD((size_t)base + count * size - 1);
+#endif
 	if (count <= PORT_SORT_FEW) {
 		port_sort_few((char *)base, count, size, compare);
 		return;
@@ -559,6 +564,10 @@ void port_qsort(void *base, size_t count, size_t size, port_compare compare)
 		}
 		room = (char *)(((size_t)block + 15) & ~(size_t)15);
 	}
+#ifdef PORT_APP
+	PORT_APP_WORD(room);
+	PORT_APP_WORD((size_t)room + (count / 2) * size - 1);
+#endif
 	port_sort_merge((char *)base, count, size, compare, room);
 	free(block);
 }
@@ -1324,6 +1333,10 @@ int port_values_fscanf(FILE *file, const char *format, port_values values)
 			places++;
 	for (i = 0; i < places; i++)
 		to[i] = (void *)(size_t)at[i];
+#ifdef PORT_APP
+	/* The game's stream is a low record with a native FILE first. */
+	file = *(FILE **)file;
+#endif
 	return fscanf(file, format, to[0], to[1], to[2], to[3], to[4], to[5], to[6], to[7]);
 }
 #endif

@@ -3497,3 +3497,12 @@ static void port_target_present_timed(void)
 	port_window_frame(&target);
 	port_time_leave();
 }
+
+#ifdef PORT_APP
+void port_app_drain(void)
+{
+	port_raster_wait(PORT_STEP_FRAME);
+	if (port_frame_writer > 0)
+		port_frame_writer_finish();
+}
+#endif

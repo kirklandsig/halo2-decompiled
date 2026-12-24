@@ -57,21 +57,21 @@ void visibility_build_for_camera(s_planar_camera_source const *source, byte cons
 		{
 			long maximum;
 			word count;
-			short *shorts_b;
-			long *longs_a;
+			short *entry_flags;
+			long *item_indices;
 			long *longs_c;
-			short *shorts_d;
+			short *cluster_mask_indices;
 		};
 		s_entry_list_view *list = (s_entry_list_view *)data->lists[2];
 		bool found = false;
 		for (long i = 0; i < (short)list->count && !found; ++i)
-			found = list->longs_a[(short)i] == object_index;
+			found = list->item_indices[(short)i] == object_index;
 		if (!found && list->count < list->maximum - 1)
 		{
-			list->longs_a[list->count] = object_index;
-			list->shorts_b[list->count] = 0;
+			list->item_indices[list->count] = object_index;
+			list->entry_flags[list->count] = 0;
 			list->longs_c[list->count] = 0;
-			list->shorts_d[list->count] = NONE;
+			list->cluster_mask_indices[list->count] = NONE;
 			++list->count;
 		}
 	}

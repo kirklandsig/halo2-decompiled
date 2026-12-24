@@ -22,6 +22,9 @@ MOST_RENAME_CALLS = 120 # and a new name for one about sixty
 ROWS = 3                # the ends in a new name are tried in rows beside each other
 HOSTS = {"plain": "at each host call of a save",
          "first": "at each host call of a campaign's first save",
+         "power": "with the PC's power at each host call of a save, what was not flushed lost",
+         "first power": "with the PC's power at each host call of a campaign's first save",
+         "power names": "with the PC's power at each host call of a save, the names not flushed lost too",
          "refused": "at each host call of a save whose name another program holds",
          "server": "at each host call of a save in a server's folder that replaces no file",
          "full": "at each host call of a save on a full disk",
@@ -105,7 +108,7 @@ def cut(host):
                       set(tally.get("profile", [])) == {"whole"}, "WriteFile",
                       "ended %s (%d; in the write itself: %d): only such an end costs one, and the next works (%s)" % (
                           HOSTS[host], calls, in_place, said(tally)))
-        elif host == "first":
+        elif host.startswith("first"):
             part.note(good and set(tally.get("campaign", [])) == {"NONE", "whole"} and set(tally.get("profile", [])) == {"whole"},
                       "WriteFile", "ended %s (%d): it is whole or not there (%s)" % (HOSTS[host], calls, said(tally)))
         else:
@@ -115,8 +118,9 @@ def cut(host):
 
 
 def new_name(host, row):
-    """A save gets another name again and again: the program ended at a host call of it, each in its turn (HOST "plain"), or the disk
-    full from that call on ("filled"). Every start must find one save in the list, and that one whole."""
+    """A save gets another name again and again: the program ended at a host call of it, each in its turn (HOST "plain"), the PC's
+    power gone there ("power"), or the disk full from that call on ("filled"). Every start must find one save in the list, and that
+    one whole."""
     def run(part):
         part.start("rename", "end")         # the save itself
         step, part.calls, part.listed, part.answers = row + 1, None, [], []
@@ -138,6 +142,7 @@ def new_name(host, row):
 
 def new_name_checks(made):
     for host, words in (("plain", "a save given a new name, the program ended at each host call of it"),
+                        ("power", "a save given a new name, the PC's power gone at each host call of it"),
                         ("filled", "a save given a new name, the disk full from each host call of it on")):
         rows, tally = [part for part in made if getattr(part, "renames", None) == host], {}
         for part in rows:
@@ -175,8 +180,10 @@ def checks(command, env, folder, mark, prefix="", kills=None):
     """The checks, each (state, call, what), and the program's lines. mark: puts test.py's mark into a folder made here; prefix: goes
     before a folder's name for the program (Wine's drive)."""
     kills = KILLS if kills is None else kills
-    parts = [("steps", steps), ("broken", lambda part: steps(part, "broken"))] + [(host, cut(host)) for host in HOSTS] + [("pair", pair)]
-    parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "filled") for row in range(ROWS)]
+    parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("pair", pair)]
+    # (Windows has no flush of a folder's names)
+    parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]
+    parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "power", "filled") for row in range(ROWS)]
     parts += [("kill%d" % i, kill(range(i + 1, kills + 1, SERIES))) for i in range(min(kills, SERIES))]
     made = [Part(name, command, env, folder, prefix, mark) for name, _ in parts]
     try:

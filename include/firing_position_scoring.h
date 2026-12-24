@@ -79,7 +79,7 @@ struct s_firing_position_candidate
 	bool is_valid;
 	bool is_flagged;
 	byte unknown4e[2];
-	real unknown50;
+	real score_before_finalization;
 	real score;
 	bool is_perch;
 	bool skips_landing;

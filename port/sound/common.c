@@ -1,6 +1,7 @@
 /* Host clock, serialization and the formats and mix lists shared by voices. */
 #define _GNU_SOURCE
 #include "state.h"
+#include "waits.h"
 #include <pthread.h>
 #include <time.h>
 
@@ -15,6 +16,7 @@ void sound_lock(void)
 
 void sound_pump(void)
 {
+    sound_waits_here();
     pthread_mutex_lock(&mutex);
     sound_mix_update(1);
     pthread_mutex_unlock(&mutex);

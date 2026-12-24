@@ -224,7 +224,7 @@ void sound_effects_reload_image(void)
 		if (g_voice_globals.initialized && g_voice_xhv.initialized)
 		{
 			voice_xhv_dispose(&g_voice_xhv);
-			g_voice_globals.unknownEE = 0;
+			g_voice_globals.voice_enabled_mask = 0;
 		}
 		XAudioDownloadEffectsImage("DSPImage", &location, XAUDIO_DOWNLOADFX_XBESECTION, &g_sound_effects_image->description);
 		voice_start_engine();

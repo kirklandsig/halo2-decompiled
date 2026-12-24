@@ -1,0 +1,118 @@
+/* The game's thread in long and in short waits for the graphics driver
+   (waits.c), with a stand-in for the game's routine and the ticks made
+   here, so nothing depends on the machine's load. Prints CHECK lines for
+   test.py, then DONE. */
+#define _GNU_SOURCE
+#include "waits.h"
+#include <pthread.h>
+#include <stdio.h>
+#include <time.h>
+
+static int calls, inside, together, playing = 1;
+static int slow, came_back, work_call_inside;
+
+void sound_game_update_waiting(void)
+{
+    __atomic_store_n(&inside, 1, __ATOMIC_SEQ_CST);
+    ++calls;
+    if (work_call_inside)
+        sound_waits_here(); /* the game's routine makes the work call as well */
+    if (slow) {
+        const struct timespec moment = {0, 60000000};
+        nanosleep(&moment, NULL);
+        together |= __atomic_load_n(&came_back, __ATOMIC_SEQ_CST);
+    }
+    together |= __atomic_load_n(&playing, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&inside, 0, __ATOMIC_SEQ_CST);
+}
+
+static void check(const char *name, int good)
+{
+    printf("CHECK %s %s (%d calls)\n", good ? "ok" : "FAIL", name, calls);
+}
+
+static int ticks(int count)
+{
+    int before = calls;
+    while (count--)
+        sound_waits_tick(10);
+    return calls - before;
+}
+
+static void wait_for_driver(void) { __atomic_store_n(&playing, 0, __ATOMIC_SEQ_CST); sound_game_waits(); }
+static void back(void) { sound_game_back(); __atomic_store_n(&playing, 1, __ATOMIC_SEQ_CST); }
+
+static void *other_thread(void *made)
+{
+    if (made) { /* the clock's thread: so many ticks */
+        ticks(*(int *)made);
+        return NULL;
+    }
+    sound_game_waits();
+    sound_game_waits();
+    sound_game_back();
+    return NULL;
+}
+
+int main(void)
+{
+    pthread_t thread;
+    wait_for_driver();
+    check("nothing before the first work call", ticks(20) == 0);
+    back();
+    sound_waits_here();
+    check("a game that plays is left alone", ticks(20) == 0);
+    int short_ones = 0;
+    for (int i = 0; i < 100; ++i) {
+        wait_for_driver();
+        short_ones += ticks(1);
+        back();
+        wait_for_driver();
+        back();
+    }
+    check("many short waits are no long one", !short_ones);
+    ticks(1);
+    wait_for_driver();
+    int early = ticks(6), then = ticks(1), after = ticks(10);
+    back();
+    check("a long one is kept company from its 60th millisecond on", !early && then == 1 && after == 10);
+    check("and no more once the game is back", ticks(20) == 0);
+    wait_for_driver();
+    sound_game_waits();
+    ticks(10);
+    sound_game_back();
+    int still = ticks(1);
+    back();
+    check("pairs in one another count as one", still == 1 && ticks(20) == 0);
+    pthread_create(&thread, NULL, other_thread, NULL);
+    pthread_join(thread, NULL);
+    check("a wait of another thread's is none of the game's", ticks(20) == 0);
+    int ten = 10, one = 1;
+    wait_for_driver();
+    work_call_inside = 1;
+    pthread_create(&thread, NULL, other_thread, &ten);
+    pthread_join(thread, NULL);
+    work_call_inside = 0;
+    back();
+    int alone = ticks(20);
+    wait_for_driver();
+    int again = ticks(10);
+    back();
+    check("the routine's own work call, on the clock's thread, does not make that the game's", !alone && again > 0);
+    /* the game comes back while the routine is at work */
+    wait_for_driver();
+    ticks(10);
+    slow = 1;
+    pthread_create(&thread, NULL, other_thread, &one);
+    while (!__atomic_load_n(&inside, __ATOMIC_SEQ_CST))
+        ;
+    sound_game_back();
+    __atomic_store_n(&came_back, 1, __ATOMIC_SEQ_CST);
+    int waited = !__atomic_load_n(&inside, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&playing, 1, __ATOMIC_SEQ_CST);
+    pthread_join(thread, NULL);
+    check("the game's thread waits for the routine's end, the two never run together", waited && !together);
+    check("each call is counted", sound_waits_kept() == (unsigned long)calls);
+    printf("DONE\n");
+    return 0;
+}

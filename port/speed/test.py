@@ -12,6 +12,7 @@ no game data, no Wine. Exit 0 when every check passes. Everything it
 writes goes under build/speed/test/.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -856,6 +857,8 @@ def test_kill():
     forms = [("as set", {}, "0", "0"), ("other draws", {}, "3", "0"),
              ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}, "0", "0"),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}, "0", "0"),
+             ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}, "0", "0"),
+             ("by halves, each band both ways", {"HALO2_PORT_PIXEL_WIDE": "checkhalves"}, "0", "0"),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}, "0", "0"),
              ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}, "0", "0"),
              ("turned off", {"HALO2_PORT_PIXEL_KILL": "0"}, "0", "0"),
@@ -867,15 +870,15 @@ def test_kill():
         return
     # draws, side by side, pixels shaded, wrong
     words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
-    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms[:7], ended, words)
+    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms[:9], ended, words)
            if code != 0 or len(w) != 4 or w[0] != 2000 or w[3]]
-    check("the pixels an alpha of 0 leaves out: colour, depth and counts as a pixel at a time, in seven forms", not bad,
+    check("the pixels an alpha of 0 leaves out: colour, depth and counts as a pixel at a time, in nine forms", not bad,
           "; ".join(bad))
     check("the pixels an alpha of 0 leaves out: most draws side by side, none with the setting off, over a million pixels",
-          all(len(w) == 4 for w in words) and all(w[1] > 1000 and w[2] > 1000000 for w in words[:6]) and
-          words[6][1] == 0, str(words))
+          all(len(w) == 4 for w in words) and all(w[1] > 1000 and w[2] > 1000000 for w in words[:8]) and
+          words[8][1] == 0, str(words))
     check("the pixels an alpha of 0 leaves out: each fault put in on purpose is told",
-          all(len(w) == 4 and w[3] > 20 for w in words[7:]), str(ended[7:]))
+          all(len(w) == 4 and w[3] > 20 for w in words[9:]), str(ended[9:]))
 
 
 def test_dark():
@@ -889,6 +892,8 @@ def test_dark():
     forms = [("as set", {}, "0", "0"), ("other draws", {}, "3", "0"),
              ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}, "0", "0"),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}, "0", "0"),
+             ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}, "0", "0"),
+             ("by halves, each band both ways", {"HALO2_PORT_PIXEL_WIDE": "checkhalves"}, "0", "0"),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}, "0", "0"),
              ("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}, "0", "0"),
              ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"}, "0", "0"),
@@ -901,15 +906,39 @@ def test_dark():
         return
     # draws, with such a texel, pixels shaded, left as they were, wrong
     words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
-    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms[:7], ended, words)
+    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms[:9], ended, words)
            if code != 0 or len(w) != 5 or w[0] != 3000 or w[4]]
-    check("the pixels a draw leaves as they were: colour, depth and counts as with every span worked out, in seven forms",
+    check("the pixels a draw leaves as they were: colour, depth and counts as with every span worked out, in nine forms",
           not bad, "; ".join(bad))
     check("the pixels a draw leaves as they were: hundreds of such draws, none with the setting off",
-          all(len(w) == 5 for w in words) and all(w[1] > 500 and w[3] > 500000 for w in words[:6]) and words[6][1] == 0,
+          all(len(w) == 5 for w in words) and all(w[1] > 500 and w[3] > 500000 for w in words[:8]) and words[8][1] == 0,
           str(words))
     check("the pixels a draw leaves as they were: each fault put in on purpose is told",
-          all(len(w) == 5 and w[4] > 2 for w in words[7:]), str(ended[7:]))
+          all(len(w) == 5 and w[4] > 2 for w in words[9:]), str(ended[9:]))
+
+
+def test_colours():
+    """The colour program's code for eight pixels, written in AVX2's steps
+    and in SSE4.1's (graphics_pixel.c's port_mix_make), against the plan's
+    own steps on random programs and registers: the C test
+    host/program_test.c, which takes the pixel stage in whole."""
+    forms = [("as the processor has it", "0", {}), ("other programs", "3", {}),
+             ("SSE4.1's steps", "0", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+             ("SSE4.1's steps, other programs", "5", {"HALO2_PORT_PIXEL_WIDE": "halves"})]
+    failed, ended = host_test("program", "program_test.c", ["graphics_raster.c"],
+                              [(["40000", row], environment) for _, row, environment in forms])
+    if failed:
+        check("the colour programs' code: the test builds", False, failed)
+        return
+    if ended[0][1].startswith("program: 0 programs"):
+        return   # (a processor without SSE4.1 has none)
+    # programs, choosing by the highest bit, by the lowest, lanes, wrong
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms, ended, words)
+           if code != 0 or len(w) != 5 or w[4]]
+    check("the colour programs' code: every lane as the plan's own steps give it, in four runs", not bad, "; ".join(bad))
+    check("the colour programs' code: tens of thousands, many that choose between two sums",
+          all(len(w) == 5 and w[0] > 30000 and w[1] > 10000 and w[2] > 10000 for w in words), str(words))
 
 
 def test_levels():
@@ -931,6 +960,8 @@ def test_levels():
         return
     # a cube map's stage too, side by side
     cubes = subprocess.Popen([exe, "40000", "cubes"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    halves = [subprocess.Popen([exe, "40000"] + more, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               env=dict(os.environ, HALO2_PORT_PIXEL_WIDE="halves")) for more in ([], ["cubes"])]
     p = subprocess.run([exe, "40000"], capture_output=True, text=True)
     line = p.stdout.strip()
     words = line.split()
@@ -942,21 +973,26 @@ def test_levels():
     check("the levels' bound: a cube map's stage, each case at the bound's edge",
           cubes.returncode == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") and
           int(words[3]) > 30000 and int(words[7]) > 2500, line)
+    lines = [(p.communicate()[0].strip(), p.returncode) for p in halves]
+    check("the levels' bound: the same with the eight done by halves",
+          all(code == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") for line, code in lines),
+          str(lines))
     shutil.rmtree(base, ignore_errors=True)
 
 
-def host_test(name, source, stages, runs):
+def host_test(name, source, stages, runs, words=()):
     """A host C test of the stage files: SOURCE compiled as the port is
     (32-bit, -O1), linked with STAGES (names of graphics/ files, none for a
-    test that takes one in whole), all at once, then each of RUNS (the
-    arguments and the environment of one run) side by side; the built
-    program's error text, or None, and each run's (exit code, last line)."""
-    base = os.path.join(OUT, name)
+    test that takes one in whole), all at once and with the compiler's WORDS,
+    then each of RUNS (the arguments and the environment of one run) side by
+    side; the built program's error text, or None, and each run's (exit code,
+    last line)."""
+    base = os.path.join(OUT, name + "".join(words).replace("=", "-"))
     shutil.rmtree(base, ignore_errors=True)
     os.makedirs(base)
     cc = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse", "-w",
           "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections", "-fdata-sections",
-          "-I" + os.path.join(ROOT, "port", "platform")]
+          "-I" + os.path.join(ROOT, "port", "platform")] + list(words)
     sources = [os.path.join(HERE, "host", source)] + [os.path.join(ROOT, "port", "graphics", x) for x in stages]
     objects = [os.path.join(base, os.path.basename(x)[:-2] + ".o") for x in sources]
     exe = os.path.join(base, name)
@@ -978,30 +1014,34 @@ def host_test(name, source, stages, runs):
     return None, ended
 
 
-def test_reads():
+def test_reads(halves=False):
     """A stage's eight reads of one level at once
     (graphics_pixel.c's port_wide8_flat) against the reads that take any
     lanes, on random textures some of whose bytes change between draws;
     volumes with their borders against the plain read of each pixel;
     and the levels kept worked out, which must have the memory's
     bytes at every draw: the C test host/reads_test.c, which takes the
-    pixel stage in whole, in four parts of their own random draws."""
-    failed, ended = host_test("reads", "reads_test.c", [], [(["5000", str(k)], {}) for k in range(4)])
+    pixel stage in whole, in four parts of their own random draws. With
+    HALVES the eight are done with registers of four."""
+    failed, ended = host_test("reads", "reads_test.c", [], [
+        (["5000", str(k)], {"HALO2_PORT_PIXEL_WIDE": "halves"} if halves else {}) for k in range(4)],
+        ["-DTEST_HALVES"] if halves else [])
+    how = " by halves" if halves else ""
     if failed:
-        check("the eight reads at once: the test builds", False, failed)
+        check("the eight reads at once" + how + ": the test builds", False, failed)
         return
     lines = [line for _, line in ended]
     here = lines[0] != "reads: no eight lanes here"
     # draws, spans, in blocks, swizzled, in rows, of cube maps, of kept levels, worked out again, stale, of volumes, past a border, wrong
     numbers = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for line in lines] if here else []
     total = [sum(x) for x in zip(*numbers)] if here else []
-    check("the eight reads at once: the same bits and counts as the reads that take any lanes",
+    check("the eight reads at once" + how + ": the same bits and counts as the reads that take any lanes",
           all(code == 0 for code, _ in ended) and (not here or (total[0] == 20000 and total[-1] == 0)), str(lines))
-    check("the eight reads at once: blocks, swizzled texels, rows and cube maps each taken often",
+    check("the eight reads at once" + how + ": blocks, swizzled texels, rows and cube maps each taken often",
           not here or min(total[2:6]) > 3000, str(total))
-    check("the eight reads at once: volumes in every address mode, many of their pixels past a border",
+    check("the eight reads at once" + how + ": volumes in every address mode, many of their pixels past a border",
           not here or (len(total) == 12 and total[9] > 100000 and total[10] > 500000), str(total))
-    check("the kept levels: read often, worked out again when their bytes changed, never stale",
+    check("the kept levels" + how + ": read often, worked out again when their bytes changed, never stale",
           not here or (total[6] > 50000 and total[7] > 200 and total[8] == 0), str(total))
 
 
@@ -1011,7 +1051,8 @@ def test_stipple():
     at once and queued, in each form of the band walk: the C test
     host/stipple_test.c, linked with the two stage files alone."""
     forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
-             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+             ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
     failed, ended = host_test("stipple", "stipple_test.c", ["graphics_raster.c", "graphics_pixel.c"],
@@ -1022,7 +1063,7 @@ def test_stipple():
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("stipple: 100 draws at once, ") or not line.endswith("; 0 wrong")]
     check("the stipple pattern: a hole keeps the target, the depth and the stencil, every other pixel is "
-          "the draw's, in six forms", not bad, "; ".join(bad))
+          "the draw's, in seven forms", not bad, "; ".join(bad))
     words = [int(x) for x in ended[0][1].replace(",", "").replace(";", "").split() if x.isdigit()]
     check("the stipple pattern: pixels and holes many, at once and queued",
           len(words) == 7 and min(words[1:3] + words[4:6]) > 50000, ended[0][1])
@@ -1044,7 +1085,8 @@ def test_half():
              ("the band's check", ["whole"], {"HALO2_PORT_RASTER_BAND": "check"}),
              ("columns too", ["columns"], {}), ("columns too, four at a time", ["columns"], {"HALO2_PORT_PIXEL_WIDE": "4"}),
              ("columns too, no queue", ["count", "columns"], {"HALO2_PORT_RASTER_QUEUE": "0"}),
-             ("columns too, each band both ways", ["whole", "columns"], {"HALO2_PORT_PIXEL_WIDE": "check"})]
+             ("columns too, each band both ways", ["whole", "columns"], {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("eight by halves", [], {"HALO2_PORT_PIXEL_WIDE": "halves"}), ("columns too, by halves", ["columns"], {"HALO2_PORT_PIXEL_WIDE": "halves"})]
     failed, ended = host_test("half", "half_test.c", ["graphics_pixel.c"],
                               [(["240"] + more, environment) for _, more, environment in forms])
     if failed:
@@ -1053,10 +1095,10 @@ def test_half():
     bad = ["%s: %s" % (name, line) for (name, _, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("half: 240 draws, ") or not line.endswith(", 0 wrong")]
     check("every second row: the even rows as they were, each odd one as the row above, other draws whole, "
-          "in seven forms; every second column too, in four", not bad, "; ".join(bad))
+          "in eight forms; every second column too, in five", not bad, "; ".join(bad))
     halves = [int(line.split()[3]) if line.startswith("half: ") else -1 for _, line in ended]
     check("every second row: many draws where the setting reaches, none where it does not",
-          min(halves[:4] + halves[7:10]) > 100 and halves[4:7] + halves[10:] == [0, 0, 0, 0], str(halves))
+          min(halves[:4] + halves[7:10] + halves[11:]) > 100 and halves[4:7] + halves[10:11] == [0, 0, 0, 0], str(halves))
 
 
 def test_water():
@@ -1064,9 +1106,10 @@ def test_water():
     bytes in the software path, against the rule worked out in double and
     in another way, each draw keeping the numbers it was queued with: the
     C test host/water_test.c, which takes the pixel stage in whole and
-    links with the raster stage, in six forms."""
+    links with the raster stage, in seven forms."""
     forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
-             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+             ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
     failed, ended = host_test("water", "water_test.c", ["graphics_raster.c"],
@@ -1076,7 +1119,7 @@ def test_water():
         return
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("water: 300 draws, ") or not line.endswith(", 0 wrong")]
-    check("the water: texture mode 6 and the pairs of bytes, every pixel by the rule, in six forms",
+    check("the water: texture mode 6 and the pairs of bytes, every pixel by the rule, in seven forms",
           not bad, "; ".join(bad))
     words = [int(x) for x in ended[0][1].replace(",", "").split() if x.isdigit()]
     check("the water: signed pairs, and stages fed by one of the same mode, both many",
@@ -1087,9 +1130,10 @@ def test_shadow():
     """The reads of the lights' depth maps through the shadow compare
     against the rule worked out in double and in another way, and the wild
     places the rule says nothing of the same in every way of drawing: the C
-    test host/shadow_test.c, in seven forms that must print one line."""
+    test host/shadow_test.c, in eight forms that must print one line."""
     forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
-             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+             ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("no plan", {"HALO2_PORT_PIXEL_PLAN": "0"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"})]
@@ -1100,7 +1144,7 @@ def test_shadow():
         return
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("shadow: 400 draws, ") or " 0 wrong, " not in line]
-    check("the lights' depth maps: every compare, filter and edge, every pixel by the rule, in seven forms",
+    check("the lights' depth maps: every compare, filter and edge, every pixel by the rule, in eight forms",
           not bad, "; ".join(bad))
     check("the lights' depth maps: the same bits and the same number of reads in every form, wild places too",
           len(set(line for _, line in ended)) == 1, "; ".join(sorted(set(line for _, line in ended))))
@@ -1114,10 +1158,11 @@ def test_spread():
     (the anisotropic filter the maps' materials ask for) and the alpha
     state of a stage of mode 6, against the rule worked out in double and
     in another way, over whole triangles and meshes of small ones: the C
-    test host/spread_test.c, in nine forms that must give the same bits.
+    test host/spread_test.c, in ten forms that must give the same bits.
     One read a pixel (the setting for a comparison) must not pass."""
     forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
-             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+             ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("no plan", {"HALO2_PORT_PIXEL_PLAN": "0"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
@@ -1132,7 +1177,7 @@ def test_spread():
     single = ended.pop()
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("spread: 210 draws, ") or " 0 wrong, " not in line]
-    check("several reads a pixel and a moved stage's alpha state: every pixel by the rule, in nine forms",
+    check("several reads a pixel and a moved stage's alpha state: every pixel by the rule, in ten forms",
           not bad, "; ".join(bad))
     check("several reads a pixel: the same bits in every form", len(set(line for _, line in ended)) == 1)
     words = [int(x) for x in ended[0][1].replace(",", "").split() if x.isdigit()]
@@ -1147,9 +1192,10 @@ def test_hidden():
     are walked: scenes of draws on one memory, with every depth function,
     depth writes on and off, the stencil, and the depth set by hand between
     two draws, against the same scenes with the short way off, and with its
-    check: the C test host/hidden_test.c, in seven forms (one pixel at a
+    check: the C test host/hidden_test.c, in eight forms (one pixel at a
     time has no short way)."""
-    forms = [("eight or four columns at a time", {}), ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+    forms = [("eight or four columns at a time", {}), ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+            
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}),
              ("every second row and column", {"HALO2_PORT_RASTER_HALF": "2"}),
@@ -1161,7 +1207,7 @@ def test_hidden():
         return
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("hidden: 300 scenes, ") or not line.endswith(", 0 wrong")]
-    check("hidden blocks of a triangle left out: the same colours, depths and stencils in seven forms",
+    check("hidden blocks of a triangle left out: the same colours, depths and stencils in eight forms",
           not bad, "; ".join(bad))
     words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
     check("hidden blocks: thousands of triangles made smaller or left out, each of their pixels through the test itself",
@@ -1172,9 +1218,10 @@ def test_joined():
     """Small draws of one state joined in the drawing queue:
     rows of small draws with one thing changed or something come between
     now and then (a clear, a copy, new texels, a wait), against the same
-    with every draw apart: the C test host/joined_test.c, in eight forms
+    with every draw apart: the C test host/joined_test.c, in nine forms
     (without the queue, and under its check, nothing is joined)."""
-    forms = [("as set", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+    forms = [("as set", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+            
              ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}), ("clears at once", {"HALO2_PORT_RASTER_CLEAR": "0"}),
              ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("the queue's check", {"HALO2_PORT_RASTER_QUEUE": "check"})]
@@ -1185,11 +1232,44 @@ def test_joined():
         return
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("joined: 60 scenes, 24000 draws, ") or not line.endswith(", 0 wrong")]
-    check("small draws joined in the queue: the same colours, depths and copies as apart, in eight forms",
+    check("small draws joined in the queue: the same colours, depths and copies as apart, in nine forms",
           not bad, "; ".join(bad))
     joined = [int(line.split(", ")[2].split()[0]) if line.count(", ") > 2 else -1 for _, line in ended]
     check("small draws: over half of them joined, the same ones each time; none without the queue or under its check",
-          min(joined[:6]) > 12000 and len(set(joined[:5])) == 1 and joined[6:] == [0, 0], str(joined))
+          min(joined[:7]) > 12000 and len(set(joined[:6])) == 1 and joined[7:] == [0, 0], str(joined))
+
+
+def test_list():
+    """Draws that wait for an earlier one, handed to their bands all the
+    same: rows of draws, clears, copies and the game's own writes over
+    pictures that overlap in one memory, drawn at once and through the queue
+    with the waiting bands and with the hand-over that waits: the C test
+    host/list_test.c, under eleven forms of the threads' settings."""
+    forms = [("two threads", "20", {"HALO2_PORT_RASTER_THREADS": "2"}),
+             ("three, asleep at once", "20", {"HALO2_PORT_RASTER_THREADS": "3", "HALO2_PORT_RASTER_PIPE_SPIN": "0"}),
+             ("four", "20", {"HALO2_PORT_RASTER_THREADS": "4"}),
+             ("eight, a draw a band", "20", {"HALO2_PORT_RASTER_THREADS": "8", "HALO2_PORT_RASTER_PIPE_TAKE": "1"}),
+             ("a count that changes", "20", {"HALO2_PORT_RASTER_FOLLOW": "shake"}),
+             ("eight draws in flight", "20", {"HALO2_PORT_RASTER_THREADS": "6", "HALO2_PORT_RASTER_FLIGHT": "8"}),
+             ("128 in flight", "20", {"HALO2_PORT_RASTER_THREADS": "6", "HALO2_PORT_RASTER_FLIGHT": "128"}),
+             ("bands held back", "4", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_DELAY": "4"}),
+             ("none set up ahead", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_AHEAD": "0"}),
+             ("whole draws waited for", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PASSES": "0"}),
+             ("the bands' check", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PIPE": "check"})]
+    failed, ended = host_test("list", "list_test.c", ["graphics_pixel.c"],
+                              [([scenes], environment) for _, scenes, environment in forms])
+    if failed:
+        check("the bands that wait: the test builds", False, failed)
+        return
+    # scenes, draws, behind an earlier one, behind some rows, opened, sleeps, called, the second thread's waits, wrong
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms, ended, words)
+           if code != 0 or len(w) != 9 or w[0] != int(form[1]) or w[8]]
+    check("the bands that wait: the same memory, copies and all, as with each draw at once, in eleven forms", not bad,
+          "; ".join(bad))
+    check("the bands that wait: draws behind an earlier one and behind some rows in every form, and bands opened after",
+          all(len(w) == 9 and w[2] > 10 * w[0] and w[4] > 50 * w[0] and w[7] > w[0] for w in words) and
+          [len(w) == 9 and w[3] == 0 for w in words] == [False] * 9 + [True] * 2, str(words))
 
 
 def test_list():
@@ -1229,9 +1309,11 @@ def test_still():
     """Triangles of one colour, worked out once: panels,
     triangles and slivers under every blend, mask, alpha test and rounding,
     some with a part that differs, against every pixel's own colour: the C
-    test host/still_test.c, in eight forms, whose pixels are the same ones
+    test host/still_test.c, in ten forms, whose pixels are the same ones
     (one column at a time has no short way)."""
-    forms = [("as set", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+    forms = [("as set", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+             ("by halves, each band both ways", {"HALO2_PORT_PIXEL_WIDE": "checkhalves"}),
+            
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}), ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}), ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"})]
@@ -1243,7 +1325,7 @@ def test_still():
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("still: 60 scenes, 2400 draws, ") or not line.endswith(", 0 wrong")]
     sums = set(line.split("sum ")[-1].split(",")[0] for _, line in ended)
-    check("one colour a triangle: the same colours and depths as each pixel's own, in eight forms",
+    check("one colour a triangle: the same colours and depths as each pixel's own, in ten forms",
           not bad and len(sums) == 1, "; ".join(bad) or str(sums))
     runs = [[int(x) for x in line.replace(",", "").split() if x.isdigit()][2:4] for _, line in ended]
     check("one colour a triangle: over a hundred thousand pixels in runs and as many groups another way, but one column at a time",
@@ -1258,8 +1340,10 @@ def test_even():
     places millions of texels away are read with the others of their span:
     every pixel as the way without any of these draws it, on random passes
     and meshes: the C test host/even_test.c, which takes the pixel stage in
-    whole and links with the raster stage, in eight forms."""
-    forms = [("as set", {}), ("other draws", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+    whole and links with the raster stage, in ten forms."""
+    forms = [("as set", {}), ("other draws", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+             ("by halves, each band both ways", {"HALO2_PORT_PIXEL_WIDE": "checkhalves"}),
+            
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}),
              ("both turned off", {"HALO2_PORT_PIXEL_EVEN": "0", "HALO2_PORT_PIXEL_ALIKE": "0"})]
@@ -1270,18 +1354,18 @@ def test_even():
         return
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("even: 10000 draws, ") or not line.endswith(", 0 wrong")]
-    check("the simple reads: by rows, of one colour and far away, every pixel as its own reads give it, in eight forms",
+    check("the simple reads: by rows, of one colour and far away, every pixel as its own reads give it, in ten forms",
           not bad, "; ".join(bad))
     # draws, by rows, of these larger or smaller, off the grid, with a moved read, of one colour, far away, pixels, wrong
     words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
     if bad:
         return
-    eight = "avx2" in open("/proc/cpuinfo").read().split()
+    eight = "sse4_1" in open("/proc/cpuinfo").read().split()
     check("the simple reads: each way taken often, and none where it is turned off",
-          (not eight or min(words[0][1], words[1][1]) > 150 and min(words[0][2], words[1][2]) > 100 and
-           min(words[0][3], words[1][3]) > 150 and min(words[0][4], words[1][4]) > 70) and
-          min(words[0][5], words[1][5], words[2][5]) > 150 and
-          min(words[0][6], words[1][6]) > 100 and words[7][1:6] == [0, 0, 0, 0, 0], str(words))
+          (not eight or min(words[0][1], words[1][1], words[3][1]) > 150 and min(words[0][2], words[1][2], words[3][2]) > 100 and
+           min(words[0][3], words[1][3], words[3][3]) > 150 and min(words[0][4], words[1][4], words[3][4]) > 70) and
+          min(words[0][5], words[1][5], words[2][5], words[3][5]) > 150 and
+          min(words[0][6], words[1][6]) > 100 and words[9][1:6] == [0, 0, 0, 0, 0], str(words))
 
 
 def test_queue_counts():
@@ -2041,7 +2125,30 @@ def test_sampler_end():
     check("its last samples reach the file", last >= 5, "%d of %d samples" % (last, len(rows)))
 
 
+def graphics_with(settings):
+    """port/graphics/test.py with SETTINGS (NAME=VALUE, the drawing's) in
+    every program it runs: by itself it takes a caller's settings away, so
+    that nobody's own change its frames. Its answer"""
+    given = dict(x.partition("=")[::2] for x in settings)
+    wrong = [n for n in given if not n.startswith(("HALO2_PORT_PIXEL_", "HALO2_PORT_RASTER_"))]
+    if wrong:
+        raise SystemExit("speed test: no setting of the drawing's: %s" % ", ".join(wrong))
+    folder = os.path.join(ROOT, "port", "graphics")
+    sys.path.insert(0, folder)
+    spec = importlib.util.spec_from_file_location("graphics_test", os.path.join(folder, "test.py"))
+    suite = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(suite)
+    plain = test_settings.without
+    test_settings.without = lambda *a, **k: dict(plain(*a, **k), **given)
+    suite.KEPT_SETTINGS = tuple(suite.KEPT_SETTINGS) + tuple(given)
+    os.environ.update(given)
+    sys.argv = ["test.py"]
+    return suite.main()
+
+
 def main():
+    if sys.argv[1:2] == ["--graphics"]:
+        return graphics_with(sys.argv[2:])
     os.makedirs(OUT, exist_ok=True)
     test_settings.own(os.path.join(OUT, "root"))
     missing = [t for t in ("clang", "nm", "addr2line") if not have(t)]
@@ -2054,11 +2161,13 @@ def main():
         test_named()
         test_kill()
         test_dark()
+        test_colours()
         test_quiet_card()
         test_quiet_card_windows()
         test_bytes()
         test_levels()
         test_reads()
+        test_reads(True)
         test_stipple()
         test_water()
         test_shadow()

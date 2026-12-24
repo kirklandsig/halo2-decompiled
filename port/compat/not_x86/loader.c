@@ -15,6 +15,11 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#ifdef PORT_APP
+#include "app_internal.h"
+static int mapped;
+#endif
+
 extern const unsigned char port_image[], port_image_end[];
 static const Elf64_Ehdr *header;
 static const Elf64_Shdr *sections;
@@ -27,10 +32,14 @@ static unsigned imports, words, pointers;
 #define CEILING(a) FLOOR((a) + PAGE - 1)
 #define FIRST_ALLOC 0x10000000ul /* runtime/memory.c */
 
-static void fail(const char *why)
+static _Noreturn void fail(const char *why)
 {
 	fprintf(stderr, "port loader: %s\n", why);
+#ifdef PORT_APP
+	port_load_failed(why);
+#else
 	exit(125);
+#endif
 }
 
 static const void *inside(size_t offset, size_t size)
@@ -90,7 +99,7 @@ static void bind_name(const Elf64_Shdr *table, const Elf64_Rela *rel)
 	if (!value && ELF64_ST_BIND(symbol->st_info) != STB_WEAK)
 	{
 		fprintf(stderr, "port loader: missing %s\n", name);
-		exit(125);
+		fail("missing import");
 	}
 	*(uintptr_t *)low(rel->r_offset, 8) = (uintptr_t)value + rel->r_addend;
 	imports++;
@@ -154,7 +163,7 @@ static void relocate(const Elf64_Shdr *section)
 			break;
 		default:
 			fprintf(stderr, "port loader: unknown relocation %u at %#lx\n", kind, rel->r_offset);
-			exit(125);
+			fail("unknown relocation");
 		}
 	}
 }
@@ -166,7 +175,7 @@ static void protect(const Elf64_Phdr *part, int mode)
 	if (mprotect(where, end - first, mode))
 	{
 		perror("port loader: mprotect");
-		exit(125);
+		fail("cannot protect segment");
 	}
 }
 
@@ -201,14 +210,19 @@ static void map_image(void)
 	}
 	if (!base || limit <= base)
 		fail("no low image");
+#ifndef PORT_APP
 	if (getenv("HALO2_PORT_TEST_OCCUPY") && !reserve(base, PAGE))
 		fail("cannot occupy the first page for the test");
+#endif
 	while (!reserve(base + slide, limit - base))
 	{
 		slide += 0x100000;
 		if (limit + slide > FIRST_ALLOC)
 			fail("no low address range for the image");
 	}
+#ifdef PORT_APP
+	mapped = 1;
+#endif
 	/* Only the segments become writable. Their tails start zeroed
 	   and the gaps keep the reservation's PROT_NONE. */
 	for (i = 0; i < header->e_phnum; i++)
@@ -266,6 +280,26 @@ static const Elf64_Shdr *prepare_image(void)
 	return starts;
 }
 
+#ifdef PORT_APP
+port_entry port_load(port_init **starts, size_t *count)
+{
+	base = limit = slide = imports = words = pointers = 0;
+	map_image();
+	const Elf64_Shdr *list = prepare_image();
+	*starts = low(list->sh_addr, list->sh_size);
+	*count = list->sh_size / sizeof(port_init);
+	fprintf(stderr, "port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
+		port_image, base + slide, limit + slide, slide, imports);
+	return low(header->e_entry, 1);
+}
+
+void port_unload(void)
+{
+	if (mapped)
+		munmap((void *)(base + slide), limit - base);
+	mapped = 0;
+}
+#else
 int main(int count, char **args)
 {
 	unsigned i;
@@ -281,3 +315,4 @@ int main(int count, char **args)
 		init[i](count, args, environ);
 	return start(count, args);
 }
+#endif

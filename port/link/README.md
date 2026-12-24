@@ -38,9 +38,8 @@ leaves its films out. On Linux the films need the music's library; on Windows a 
 | the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, up to about 1 GB in play |
 | the folder for a player, for both systems | 2 to 3 minutes | 70 MB, and 7 MB in each folder |
 
-About 1.5 GB of free space is enough for all of it, beside the tools and your copy of the data. A machine with
-fewer threads builds longer. A player who gives the game a disc image needs about 4.5 GB more, for the files that are
-copied out of it.
+About 1.5 GB of free space is enough, beside the tools and your copy of the data. A player who gives the game a disc
+image needs about 4.5 GB more, for the files copied out of it.
 
 ### On Linux
 
@@ -74,27 +73,22 @@ copied out of it.
 
    `/path/to/copy` is the folder that holds `maps`, with `default.xbe` and `bink` beside `maps`.
 
-**What you see.** The command first looks at the host (the 32-bit libraries, the tools) and at your copy of the
-data, and says what to install or to copy when something is missing. The first start then builds the game: the
-terminal counts the files, and the window opens when the program is linked. The terminal prints the controls and
-the first steps in the game above the line "the window is open", and at the end how the game ended.
+**What you see.** The command first says what the PC or your copy of the data lacks. The first start then builds the
+game: the terminal counts the files, and the window opens when the program is linked. The terminal prints the controls
+and the first steps in the game, and at the end how it ended.
 
-- With the films in the copy the game begins with one, about 19 seconds long. A press ends it.
-- The title waits for the start button (Escape on the keyboard, or the gamepad's own).
-- A campaign level begins with an opening scene. A (the space bar, Enter or the gamepad's A) skips it, start does
-  not, and only once the game has copied the next level to its cache: 47 seconds to 3.5 minutes at the first
-  start of a level, at once later.
-- The main menu has no line that ends the program: close the window, or press Ctrl+C in the terminal. Either way
-  the program closes the sound and the graphics first; a second Ctrl+C ends it at once.
+- With the films in the copy the game begins with one, about 19 seconds long. A press ends it. The title then waits for
+  the start button (Escape on the keyboard).
+- The opening scene of a campaign level is skipped with A (the space bar or Enter), but only once the game has copied the
+  next level to its cache: up to 3.5 minutes at a level's first start, at once later.
+- The main menu has no line that ends the program: close the window, or press Ctrl+C in the terminal (twice: at once).
 - Your saves, profile and settings are in `build/port/window-drives` and stay for the next start.
 
 `port/window/README.md` ("One command: the game in a window") has the command's options and the keys.
 
-**A later start** builds nothing when nothing has changed: the program starts at once and the window is there in
-about two seconds. When a source file, a header, a tool or an option is another one than at the last start, the
-command compiles and links what it must, and then starts. It does not matter how a file came to be another: edited,
-put back from a copy, or unpacked from an archive over the old ones. An update of the compiler builds everything
-once more.
+**A later start** builds nothing when nothing has changed, and the window is there in about two seconds. When a source
+file, a header, a tool or an option is another one than at the last start, however it came to be so, the command first
+compiles and links what it must. An update of the compiler builds everything once more.
 
 **By hand**, for a build of your own (take one way or the other; each keeps a whole build):
 
@@ -215,15 +209,9 @@ desktop.
 
 **The first start** asks for the player's copy of the game (next part). Every later one starts at once.
 
-**The saves** and everything else the game writes are the user's, not the folder's: in `%LOCALAPPDATA%\halo2-port`
-on Windows and in `~/.local/share/halo2-port` on Linux. So **a newer version** is a new folder, unpacked anywhere: it
-finds the copy of the game and the saved games, and the old folder can be deleted. The first test version for
-Windows kept them in a folder `drives` beside its `play.cmd`; a newer one that is unpacked near it copies them at its
-first start, once, when the user has none yet.
-
-**Two games at once on one PC** need a folder for the saves each, since a second game in the same one says so and
-ends. An empty folder named `drives` beside the start file makes that copy keep its saves there; `HALO2_PORT_ROOT`
-names any other place.
+**The saves** and everything else the game writes are the user's, not the folder's. So **a newer version** is a new
+folder, unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be deleted.
+`port/README.md`, "Where the saves are", has the places, and what two games at once on one PC need.
 
 **After a game** `log.txt` beside the start file has what it said and `log-before.txt` what the game before it said. On
 Linux these are links: the files are with the saves, since the folder may be one that nobody can write to, and then
@@ -238,11 +226,8 @@ lack it, and `play.cmd` says what to add.
 
 By hand, for Windows, `port/link.py --compiler clang --tag play --windows --jobs 8 --game-opt 2 --port-opt 3` builds
 `build/port/play/windows/image-msvcrt.exe` and `image-ucrtbase.exe`, the same game against either C library of
-Windows; each needs that library, `kernel32.dll`, `ntdll.dll` and `winmm.dll` and nothing else. In a command prompt,
-`set` the same settings as on Linux, with `HALO2_PORT_SOUND_OUTPUT=windows`, and start it.
-
-The Windows program runs under Wine as the Linux program does, from the same data and on the same drives. Nobody
-has yet run it on a Windows PC, or built it inside the Windows Subsystem for Linux ("What the link needs next").
+Windows. In a command prompt, `set` the same settings as on Linux, with `HALO2_PORT_SOUND_OUTPUT=windows`, and start it.
+It has run under Wine only, from the same data and on the same drives as the Linux program ("What the link needs next").
 
 ### The first start: the player's copy of the game
 
@@ -269,9 +254,11 @@ copy, before anything else of the program wants it:
   its films gets them when the same image is chosen again.
 - **A player who gives none** ends the program, with status 6.
 
-An image is one file with the disc's own list of files in it, either of the game's part alone or of the whole disc. The
-program reads the list, looks at everything it will take, and only then copies. What is wrong with an image is said
-in a sentence, with what to do:
+`first_start_test.py` answers the system's own windows under Wine at each run, on a desktop that no display shows.
+`zenity`'s own were answered on GNOME's compositor with a made-up monitor; `kdialog` is tried with a stand-in only.
+
+An image is one file with the disc's own list of files in it, of the game's part alone or of the whole disc. The program
+reads the list, looks at everything it will take, and only then copies. What is wrong is said with what to do:
 
 | The image | What the sentence says |
 | --- | --- |
@@ -321,9 +308,8 @@ program by itself. The same line says what belongs into the folder: `maps`, and 
 
 The game loads build 02.09.27.09809 of the maps and no other. The look reads each map's header and its last 4 KB,
 takes 2 to 5 milliseconds for a whole copy, and ends after 20 seconds: a synced folder may fetch a file whole when
-its first byte is read. Eight files are named, then only counted. The case of the letters in a name does not
-matter, for the executable neither. The look changes nothing, and a whole folder gets no line. It says nothing of missing
-films.
+its first byte is read. Eight files are named, then only counted. The case of the letters in a name does not matter. A
+whole folder gets no line, and neither do missing films.
 
 **A map that is damaged inside** has its line once the game has met it. The look does not read 4 GB, but the game reads
 each map whole: it plays from a copy on its own drive and holds the copy to the checksum in the map's header. After three
@@ -342,7 +328,9 @@ level is played, so its line comes before the level ends.
 | has nothing wrong with it | nothing: its copy could not be written, and the runtime has said why (`port/runtime/README.md`, "When a drive fails") |
 
 With `HALO2_PORT_DATA_CHECK=1` the program looks, writes its lines and ends, with status 1 when there was one and 0
-when there was none; `play.cmd` starts it so first. A player who started the game with no terminal gets the first
+when there was none; `play.cmd` starts it so first. With any other status the game would not start either, and
+`play.cmd` says why and ends: a copy of the disc's files that was broken off, memory another program holds, a library
+that is missing, a program that Windows did not let run. A player who started the game with no terminal gets the first
 line in a message window, and all of them are in the game's log. Under link.py, and so under the one command, the
 lines are printed as they come and again after the game; they are also `data` rows in `run.txt`.
 
@@ -491,9 +479,8 @@ Each command has `-mstackrealign`, since the game's code calls the port's with a
 
 ### The program's size and its start
 
-The player's program is 7 MB, 5.6 MB of it code. Its debug information (the port's C files are compiled with it)
-goes to a file beside it, which the program names for a debugger. The 60 MB of memory that starts as zero costs
-nothing until it is used.
+The player's program is 7 MB, 5.6 MB of it code. Its debug information goes to a file beside it, which the program names
+for a debugger. The 60 MB of memory that starts as zero costs nothing until it is used.
 
 The program asks the system for the C library and its mathematical part only. The C++ library and the compiler's
 support library are linked into it, so it runs on a system that has neither in 32 bits. No part of it asks for an
@@ -600,10 +587,10 @@ A save is taken only when the build's name, the state's address and the sum over
 (`game_state_header_fits_build`). Otherwise the level begins from its start without a word. All three are the same on Linux
 and Windows. A change that makes a table of the state larger would cost every player the campaign.
 
-Tried so: campaigns saved by the port's programs of 22 and 24 December 2026, loaded on Linux and by the Windows program at
-another place in memory, and the Windows program's saves of three levels loaded on Linux. The level stands at the save,
-goes on, saves, goes back to that save and is left. (`port/README.md`, "Where the saves are", has the oldest save tried.)
-A Windows program has also joined a Linux host's match while it went on.
+Tried so: campaigns saved by the port's programs of 22 and 24 December 2026, loaded by later ones on Linux and on Windows
+at another place in memory, and the Windows program's saves of three levels loaded on Linux. The level goes on from the
+save, saves, goes back to that save and is left. A Windows program has also joined a Linux host's match while it went on.
+A cooperative game is never saved, as on the console.
 
 ### Alignment, stand-ins and lists
 
@@ -712,7 +699,7 @@ afterwards. It is the port makers' way to run: a player's program is started by 
 
 The run ends at its time limit through `exit`, as at Ctrl+C: the sound and the graphics are closed, then `run.txt` and
 the lists are written. A second Ctrl+C ends the program at once. The limit goes by a clock nobody sets, so a PC whose
-time is put right while the game plays goes on.
+time is put right while the game plays goes on. When link.py itself is killed, a game with no window ends with it.
 
 One link.py at a time works in a tag's folder. A second one is told so and stops with status 1, until the first and the
 game it started have ended; another `--tag` has a folder of its own.
@@ -770,16 +757,13 @@ With the game's data the program goes from the title through the menus into the 
 until it is ended; no stand-in and no missing function is met. `port/play/README.md` says how far each level has been
 played.
 
-Texts in other folders name some earlier stops by number. All of them are answered: stop 8 was the physics solver's
-work block (`g_484b38`, made at start-up by the game source), stop 9 the start-up values of the physics library, now
-read from the player's executable, stops 10 to 12 globals and tables the source now declares as they are, and stop 13 a
-picture the graphics backend wrote back over memory the game had handed on.
+Texts in other folders name earlier stops by number. All are answered: 8, the physics solver's work block, is made by the
+game's source now, and 9, the physics library's start-up values, is read from the player's executable.
 
 ### Stand-ins a run asks for
 
 `--stand-in NAME` gives a global that nothing in the source sets a value before the game's main runs. The names come from
-`stand_ins.cpp`, which offers none now. A script that still names `g_484b38` is told that the game fills it itself, and
-the option is left out. A new one is a block in that file: the global, the value, and a line that says so in the run.
+`stand_ins.cpp`, which offers none now. A new one is a block there: the global, the value, and a line for the run.
 
 ## The settings
 
@@ -840,7 +824,7 @@ image and every game file in the others is made up by the test itself.
 | Test | What it holds | Time |
 | --- | --- | --- |
 | `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks, the scripted gamepad | seconds |
-| `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine | 15 seconds |
+| `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine, there at the system's own windows too | under a minute |
 | `python3 port/link/player_folder_test.py` | the folder a player gets, by parts that can also be named and run side by side: `folders`, what is in it and what must not be; `linux` and `windows`, both start files from the double click to the game (Windows's under Wine; `--no-wine`); `shells`, `play.sh` in each shell with its settings and its log; `pc`, the check on 50 made-up PCs that each lack something; `other`, a click on the menu's entry on a system of another family. The last two need `bwrap`, and `other` flatpak's GNOME or KDE platform with its 32-bit part; without them they are left out and say so | 1 minute |
 | `python3 port/link/player_folder_test.py game --program FILE --data COPY` | the game itself on such PCs, each library missing in its turn, and from the menu on the other system. The one test here that needs the game's files; `--xbe FILE` where the executable is not in COPY, `--only NAME,NAME` for some | 1 minute each |
 | `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game with and without a hole, with and without the network, and two that are another game on each system | 1 minute |

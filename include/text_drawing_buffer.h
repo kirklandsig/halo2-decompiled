@@ -26,7 +26,7 @@ struct name \
 	s_short_rectangle text_bounds; \
 	color4f color_a; \
 	color4f color_b; \
-	byte unknown34[4]; \
+	byte icon_player_index[4]; \
 	word text[count]; \
 	byte valid; \
 \

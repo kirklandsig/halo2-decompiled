@@ -241,7 +241,7 @@ void qos_attempts_release_all(void)
    The game type determines how to read the settings in the final union. */
 struct s_session_packet
 {
-	word flag0;
+	word flags;
 	byte unknown2;
 	char preset_text_index;
 	word name[32];
@@ -298,7 +298,7 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 	stream_write_checked(stream, packet->type, 4);
 	if (packet->type)
 	{
-		stream_write_checked(stream, packet->flag0, 1);
+		stream_write_checked(stream, packet->flags, 1);
 		i = 0;
 		for (; i < 32; i++)
 		{
@@ -826,7 +826,7 @@ bool game_variant_decode(s_bitstream *stream, void *part)
 	packet->type = bitstream_read_number(stream, 4);
 	if (packet->type)
 	{
-		packet->flag0 = (word)bitstream_read_number(stream, 1);
+		packet->flags = (word)bitstream_read_number(stream, 1);
 		bitstream_read_wide_string(stream, packet->name, 32);
 		packet->preset_text_index = (char)(bitstream_read_number(stream, 7) - 1);
 		packet->variant_flags = (dword)bitstream_read_number(stream, 15);

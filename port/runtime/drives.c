@@ -709,3 +709,10 @@ static void __attribute__((constructor(205))) port_drives_check(void)
 	}
 	errno = saved;
 }
+
+#ifdef PORT_APP
+void port_app_drives_close(void)
+{
+	port_drives_let_go();
+}
+#endif

@@ -68,7 +68,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	{
 		actor_claim_firing_position(actor_index, reference);
 		actor->can_reuse_firing_position = !unknown2;
-		actor->unknown3f1 = false;
+		actor->has_evaded = false;
 	}
 
 	if (unknown3)
@@ -113,7 +113,7 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 			{
 				not_found = false;
 				if (!unknown)
-					entries[i].unknown0 = unknown;
+					entries[i].is_marked = unknown;
 			}
 			i++;
 		}
@@ -122,7 +122,7 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 		if (not_found)
 		{
 			actor->position_history_index = (actor->position_history_index + 1) % 4;
-			entries[actor->position_history_index].unknown0 = unknown;
+			entries[actor->position_history_index].is_marked = unknown;
 			entries[actor->position_history_index].reference = reference;
 		}
 	}

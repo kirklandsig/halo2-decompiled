@@ -70,13 +70,13 @@ struct s_particle_position_bounds
 class c_particle_rest_policy
 {
 public:
-    virtual void function_24714a() = 0;
-    virtual void function_24714b() = 0;
-    virtual void function_24714c() = 0;
+    virtual void particle_impact_effect_group() = 0;
+    virtual void particle_impact_effect_index() = 0;
+    virtual void particle_death_effect_group() = 0;
     virtual void particle_get_expiry_tag() = 0;
     virtual void particle_spawn_response_type() = 0;
     virtual void particle_birth_effect_index() = 0;
-    virtual void function_247150() = 0;
+    virtual void particle_child_system_count() = 0;
     virtual void particle_get_child_system() = 0;
     virtual void particle_attachment_name_count() = 0;
     virtual void particle_location_string_ids() = 0;

@@ -28,7 +28,7 @@ long session_active_find_xuid(XUID const *xuid);
 long voice_find_player(long controller);
 bool voice_port_flag0_only(long port);
 bool voice_port_flag1(long port);
-bool voice_test_unknownF0(long port, long bit);
+bool voice_test_mute_mask(long port, long bit);
 bool network_session_manager_session_unready();
 bool session_party_has_xuid(XUID const *xuid);
 long session_party_find_xuid(XUID const *xuid);
@@ -172,7 +172,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         long local = voice_find_player(list->controller_index);
         voice_available = player != NONE ? voice_port_flag0_only(player) : false;
         voice_disabled = !voice_available || (player != NONE ? voice_port_flag1(player) : false);
-        muted = player != NONE && local != NONE ? voice_test_unknownF0(local, player) : false;
+        muted = player != NONE && local != NONE ? voice_test_mute_mask(local, player) : false;
         long active_player = y_menu_find_party_player(xuid, &active);
         joinable = active_player != NONE && active && session_leader_has_player(active_player);
         bool allowed = friends ? !outgoing && !pending : !player_outgoing && !player_pending;

@@ -5,7 +5,11 @@
 
 #if defined(__aarch64__)
 #define PORT_ADDRESS(type) unsigned int
+#ifdef PORT_APP
+#define PORT_STORE(pointer) PORT_APP_WORD(pointer)
+#else
 #define PORT_STORE(pointer) ((unsigned int)(__UINTPTR_TYPE__)(pointer))
+#endif
 #if defined(__APPLE__)
 /* The Mac keeps the game's memory at a base above 4 GB (port/macos/pass). The
    host's own pointers into it carry the base, so a loaded address must too, or

@@ -45,8 +45,8 @@ struct s_weapon_flags_view
 {
 	byte unknown000[0x16c];
 	word unknown_bit0 : 1;
-	word unknown_bit1 : 1;
-	word unknown_bit2 : 1;
+	word is_overheated : 1;
+	word has_started_overheat_recovery : 1;
 	word unknown_bits3 : 13;
 };
 
@@ -73,7 +73,7 @@ bool unit_weapon_is_awaiting_recovery(long unit_index, long equipped_slot_index)
 			/* The data field of the pool is read again to match the original's code. */
 			s_weapon_flags_view *weapon = ((s_weapon_flags_header *)((s_record_pool volatile *)g_object_headers)->data)[weapon_object_index & 0xffff].weapon;
 
-			result = TEST_FIELD_BIT(weapon->unknown_bit1) && !TEST_FIELD_BIT(weapon->unknown_bit2);
+			result = TEST_FIELD_BIT(weapon->is_overheated) && !TEST_FIELD_BIT(weapon->has_started_overheat_recovery);
 		}
 	}
 	return result;

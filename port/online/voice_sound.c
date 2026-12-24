@@ -584,7 +584,14 @@ static void *server_play_thread(void *unused)
 		pthread_mutex_lock(&port_voice_sound_lock);
 		earpiece_block(samples);
 		pthread_mutex_unlock(&port_voice_sound_lock);
+#ifdef PORT_APP
+		port_app_output_begin();
+		int result = port_voice_device_write(port_voice_server_out.stream, samples, BLOCK);
+		port_app_output_end();
+		if (result < 0)
+#else
 		if (port_voice_device_write(port_voice_server_out.stream, samples, BLOCK) < 0)
+#endif
 			break;
 	}
 	return NULL;
@@ -638,6 +645,11 @@ static int host_name(const char *name)
 /* what the end of the program leaves: a whole file */
 static void port_voice_sound_end(void)
 {
+#ifdef PORT_APP
+	server_close(&port_voice_server_in);
+	server_close(&port_voice_server_out);
+	file_microphone_close();
+#endif
 	if (!pthread_mutex_trylock(&port_voice_sound_lock))
 	{
 		file_earpiece_close();
@@ -706,7 +718,11 @@ int port_voice_sound_settings(void)
 			fprintf(stderr, "voice: %s cannot be written, the earpiece is silent. Name another file in PORT_ONLINE_HEADSET_EARPIECE, "
 				"or host for the PC's own sound\n", out);
 	}
+#ifdef PORT_APP
+	if ((in || out) && !ending)
+#else
 	if (port_voice_out_kind == port_voice_sound_file && !ending)
+#endif
 		ending = !atexit(port_voice_sound_end);
 	port_voice_sound_on = in || out;
 	pthread_mutex_unlock(&port_voice_sound_lock);

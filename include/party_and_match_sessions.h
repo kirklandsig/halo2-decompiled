@@ -41,7 +41,7 @@ struct s_session_owner_view
 	c_network_game_session *session_c;
 	c_network_game_session *session_b;
 	void *client;
-	long unknown40;
+	long out_of_band_sender;
 	long channel_monitor;
 	bool is_changing_state;
 	bool is_updating_state;

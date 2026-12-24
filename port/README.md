@@ -145,9 +145,9 @@ change them). The keyboard is player one and the first gamepad player two, unles
 `HALO2_PORT_WINDOW_PLAYER=first` gives both to one player. A fourth gamepad shares player one with
 the keyboard.
 
-**To leave**, open the menu in the level, take its last line, and close the window in the main
-menu, which has no line that ends the program. Ctrl+C in the terminal does the same as the
-window's close. A save under way is finished first.
+**To leave**, open the menu in the level: its last line in the campaign, its first in a game of
+several players. Close the window in the main menu, which has no line that ends the program. Ctrl+C
+in the terminal does the same as the window's close. A save under way is finished first.
 
 ### System link
 
@@ -294,7 +294,8 @@ below, each switched off by a `#` in front. To change one, open the file with an
 | **The network (`online/`)** | | |
 | `PORT_ONLINE_ADDRESS` | the one address of this PC that system link uses, such as `192.0.2.7`: for a PC on several networks at once (a VPN, two network cards, a virtual machine) that does not find the others, the one it has on their network; `off`: none; unset: all of its networks |  |
 | `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router keeps back what is sent to everybody: only these are asked then; unset: everybody on the network |  |
-| **The keys and the gamepads (`window/`, `runtime/`)** | | |
+| **The mouse, the keys and the gamepads (`window/`, `runtime/`)** | | |
+| `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100: a higher number turns faster. The look sensitivity in the game's own menu counts on top | `1` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys, as a line (`window/README.md` has its form) or as a file of such lines |  |
 | `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's; unset: the keyboard is player one and the first gamepad player two |  |
@@ -565,7 +566,7 @@ Of 1,833 game files (2026-12-24):
 | clang 18, Microsoft's layout, for Windows and for Linux | 1,833, all to objects | |
 | clang 18, the host's layout | 1,829 | four size checks: a pointer to a member function takes 8 bytes |
 | GCC 13, `__asm` blocks taken out | 1,824 | the same four; three explicit constructor calls; one declaration with `wchar_t`; one `ui64` number |
-| GCC 13 | 337 | `__asm` blocks |
+| GCC 13 | 336 | `__asm` blocks |
 | clang 18, 32-bit ARM | 1,833 | with C calls in the place of the `__asm` blocks ("Another processor: ARM"); 1,447 without (`--as-written`) |
 | clang 18, 64-bit ARM with addresses of 4 bytes | 1,833 | `--target arm64-32`, the same C calls |
 
@@ -590,6 +591,7 @@ The game's source relies on these. clang with Microsoft's layout and the flags a
 The [ARM build](compat/README.md#another-processor-arm) keeps Microsoft's layout for member
 pointers and session states. In an emulator the game runs on ARM Linux, 32-bit and
 [64-bit with four-byte addresses](compat/not_x86/README.md), from the menus into the first level.
+A Mac with Apple Silicon has a start of its own in [macos](macos/README.md); the whole game is not in it yet.
 
 ## `__assume(0)`: places the game says it never reaches
 
@@ -679,8 +681,7 @@ changes. The log names each one that is set. The folder in brackets has a README
 | **The sound (`sound/`)** | | |
 | `HALO2_PORT_SOUND_CHANNELS` | `6`: six speakers; `2`: two; `auto`: as many as the PC says it has when the game starts. A change while it plays counts from the next start on | `auto` |
 | `HALO2_PORT_SOUND_QUEUE_MS` | how much sound waits ahead, 40 to 10,000 milliseconds; more keeps it whole on a busy PC, and later | `200` |
-| **The mouse and the walk key (`window/`)** | | |
-| `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100; the look sensitivity in the game's own menu counts on top | `1` |
+| **The pointer and the walk key (`window/`)** | | |
 | `HALO2_PORT_WINDOW_CAPTURE` | `0`: the pointer is never held by the window | `1` |
 | `HALO2_PORT_WINDOW_WALK` | the walk key's part of the stick's way, above 0 and up to 1 | `0.5` |
 | **The network, but for a build with --no-online-native (`online/`)** | | |
@@ -827,7 +828,7 @@ This writes `check-pc.exe`, `by-hand.txt`, `make-report.cmd` and `version.txt`. 
 | 6. Keeping time | 200 waits of a millisecond, also behind a hidden window; the battery and its saver |
 | 8. Ctrl+C | whether it ends a program that puts its things away first |
 | 9. A gamepad | count, motor requests and low batteries for library pads, PlayStation pads and possible duplicates, other pads with or without button maps |
-| 10. A synced folder | whether the files are local and open, the `maps` folder and `default.xbe`, the films and whether their decoder loads |
+| 10. A synced folder | whether the files are local and open, the `maps` folder and `default.xbe`, the game's own look at them all (a file cut short, a map of another build), the films and whether their decoder loads |
 | 11, 12. The sound device | whether one opens and plays silence at the right pace |
 | 13. The microphone | whether Windows lets programs use one. It is not opened |
 | 14, 15. The network inside the PC | a packet to nobody, a port asked for twice, the game's seven ports and the ones it takes when they are held, the firewall's rule for the game |

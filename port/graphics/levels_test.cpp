@@ -51,6 +51,9 @@
              that the draws of the same materials make then
      away    the program ends on one thread, as when a window is closed,
              while another draws and pipelines are being made
+     trails  a level with a trail of every kind (what a rocket or a spark
+             leaves behind it, which no material names), each drawn as the
+             game draws it: the shapes made at the draws, and a line "hash"
      damage  a level's tables with one word after another changed: the walk
              through them ends every time, with the device's states as they
              were */
@@ -1023,12 +1026,15 @@ static DWORD next(void)
 	return seed;
 }
 
-static unsigned told, told_chance, told_early;
+static unsigned told, told_chance, told_early, told_far;
 static int __cdecl count_pass(level_pass const *pass, void *)
 {
-	/* (round 378: the likeliest first) */
-	told_early += told && pass->chance > told_chance;
+	/* (the likeliest first; and after all of them the ways that
+	   are four steps and more from the likeliest, in the same order) */
+	unsigned const far = pass->rank >= 4;
+	told_early += told && (far < told_far || (far == told_far && pass->chance > told_chance));
 	told_chance = pass->chance;
+	told_far = far;
 	told += pass->layer < 512;
 	return 1;
 }
@@ -1047,11 +1053,11 @@ static void damage_part(int tries)
 	port_level_passes(count_pass, NULL);
 	sound = told;
 	/* as many as the materials have ways: seventeen of one, four of the
-	   stages' parts with two, three with the stencil on, off, and on
-	   with the stipple */
-	TEST_CHECK("damage", "every way of every material is told of", sound == 17 + 4 * 2 + 3 * 3);
-	/* (the last are the first layer's with the stipple, which no run drew) */
-	TEST_CHECK("damage", "the passes come in the order of how likely a draw is", told_early == 0 && told_chance == 0);
+	   stages' parts with two, and each of those with the stipple too (as an
+	   object fades); three with the stencil on, off, and on with the
+	   stipple */
+	TEST_CHECK("damage", "every way of every material is told of", sound == (17 + 4 * 2) * 2 + 3 * 3);
+	TEST_CHECK("damage", "the passes come in the order of how likely a draw is", told_early == 0 && told_far);
 	memcpy(render, D3D__RenderState, sizeof(render));
 	memcpy(stages, D3D__TextureState, sizeof(stages));
 	for (int i = 0; i < tries; i++)
@@ -1097,6 +1103,138 @@ static void damage_part(int tries)
 		&& !memcmp(stages, D3D__TextureState, sizeof(stages)));
 }
 
+/* ---- trails ---- */
+
+/* trail T: its blend mode, whether its picture is doubled, and how its
+   bitmap is read (1 the nearest texel, 2 clamped across, 4 down) */
+enum { TRAILS = 20 };
+static int trail_blend(int t) { return t % 10; }
+static bool trail_twice(int t) { return t >= 10; }
+static int trail_reads(int t) { return t * 3 % 8; }
+
+/* the level's own trails after its other tags */
+static DWORD trails_build(void)
+{
+	DWORD const old = build(0), tags = take((TAG_MATERIALS + 3 * MATERIALS + TRAILS + 1) * 16);
+	int const first = TAG_MATERIALS + 3 * MATERIALS;
+	memcpy(place(tags), place(old), first * 16);
+	for (int t = 0; t < TRAILS; t++)
+	{
+		DWORD const one = take(0xf0);
+		dword_at(one + 0x34, handle_of(TAG_BITMAP + t % 2));
+		word_at(one + 0x60, 1);
+		word_at(one + 0x64, trail_twice(t) ? 2 : 0);
+		word_at(one + 0x66, trail_blend(t));
+		word_at(one + 0x6a, trail_reads(t));
+		tag_at(tags, first + t, 0x636f6e74, one);
+	}
+	return tags;
+}
+
+/* contrail_set_shader's states and program, and a quad */
+static void trail_draw(int t, int small)
+{
+	static DWORD const blends[10][3] = { { 0x302, 0x303, 0x8006 }, { 0x306, 0, 0x8006 }, { 0x306, 0x300, 0x8006 }, { 1, 1, 0x8006 },
+		{ 1, 1, 0x800b }, { 1, 1, 0x8007 }, { 1, 1, 0x8008 }, { 1, 0x303, 0x8006 }, { 0x8001, 0x8002, 0x8006 },
+		{ 0x8002, 0x8001, 0x8006 } };
+	int const mode = trail_blend(t), reads = trail_reads(t);
+	DWORD const filter = reads & 1 ? 1 : 2;
+	float const x = (float)(t % 8 * 80), y = (float)(t / 8 * 120);
+	float const xs[4] = { x, x + 72, x + 72, x }, ys[4] = { y, y, y + 112, y + 112 };
+	D3DPIXELSHADERDEF p;
+	int n = 1;
+	memset(&p, 0, sizeof(p));
+	p.PSTextureModes = 1;
+	p.PSAlphaInputs[0] = 0x18202015;
+	p.PSAlphaOutputs[0] = 0xc4;
+	p.PSRGBOutputs[0] = 0xc0;
+	p.PSRGBInputs[0] = 0x08050000;
+	if (trail_twice(t))
+	{
+		p.PSRGBInputs[0] = 0x08080000;
+		p.PSRGBInputs[1] = 0x0c0c0000;
+		p.PSRGBOutputs[1] = 0xc0;
+		p.PSRGBInputs[2] = 0x250c0508;
+		p.PSRGBOutputs[2] = 0xc00;
+		n = 3;
+	}
+	if (mode == 0 || mode == 7)
+		p.PSAlphaInputs[n] = 0x1c140000, p.PSAlphaOutputs[n] = 0xc00;
+	if (mode == 1 || mode == 5)
+		p.PSRGBInputs[n] = 0x0c142034, p.PSRGBOutputs[n] = 0xc00;
+	if (mode == 2)
+		p.PSRGBInputs[n] = 0x0c14a034, p.PSRGBOutputs[n] = 0xc00;
+	if (mode == 3 || mode == 4 || mode == 6 || mode == 7)
+		p.PSRGBInputs[n] = 0x0c140000, p.PSRGBOutputs[n] = 0xc00;
+	p.PSCombinerCount = n + 1;
+	p.PSFinalCombinerInputsABCD = 0xc;
+	p.PSFinalCombinerInputsEFG = 0x1c00;
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, blends[mode][0]);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, blends[mode][1]);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, blends[mode][2]);
+	D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, 0x80604020);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
+	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_SetTexture(0, pictures[t % 2 ? (small ? 2 : 1) : 0]);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, reads & 2 ? 3 : 1);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, reads & 4 ? 3 : 1);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, filter);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, filter);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, filter);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
+	D3DDevice_SetPixelShaderProgram(&p);
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		D3DDevice_SetVertexData4f(2, i == 1 || i == 2 ? 1.5f : -0.5f, i >= 2 ? 1.5f : -0.5f, 0.0f, 1.0f);
+		D3DDevice_SetVertexDataColor(9, i & 1 ? 0xffc08050 : 0x8040a0f0);
+		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, 0.5f, 1.0f);
+	}
+	D3DDevice_End();
+}
+
+static void trails_part(void)
+{
+	level_counts counts;
+	level_there(0);
+	for (int i = 0; i < 40; i++)
+	{
+		clear_all(0xff000000 | i * 0x020202);
+		D3DDevice_Swap(0);
+	}
+	level_there(trails_build());
+	for (int small = 1; small >= 0; small--)
+	{
+		DWORD hash = 2166136261u;
+		for (int i = 0; i < 4; i++)
+		{
+			clear_all(0xff203040);
+			for (int t = 0; t < TRAILS; t++)
+				trail_draw(t, small);
+			if (i == 3)
+				port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+			D3DDevice_Swap(0);
+		}
+		for (DWORD i = 0; i < WIDTH * HEIGHT; i++)
+			hash = (hash ^ (g_pixels[i] & 0xffffff)) * 16777619u;
+		printf("hash trails %08lx\n", hash);
+	}
+	port_vulkan_level_counts(&counts);
+	printf("trails %lu made at a draw, %lu drawn with one made ahead\n", counts.own, counts.taken + counts.stood);
+	level_there(0);
+}
+
 int main(int count, char **words)
 {
 	char const *part = count > 1 ? words[1] : "";
@@ -1132,6 +1270,8 @@ int main(int count, char **words)
 		kept_part(count > 2 ? atoi(words[2]) : 10, count > 3 ? atoi(words[3]) : 20, count > 4 ? atoi(words[4]) : 1);
 	else if (!strcmp(part, "away"))
 		away_part(count > 2 ? atoi(words[2]) : 300);
+	else if (!strcmp(part, "trails"))
+		trails_part();
 	else if (!strcmp(part, "damage"))
 		damage_part(count > 2 ? atoi(words[2]) : 3000);
 	else

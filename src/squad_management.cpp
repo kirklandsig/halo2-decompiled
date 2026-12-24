@@ -1436,9 +1436,9 @@ void squad_suspend_members(long squad_index)
 struct s_squad_difficulty_values
 {
 	long unknown00;
-	real values_a[4];
-	real values_b[4];
-	real values_c[4];
+	real mode_one_substitution_chances[4];
+	real default_substitution_chances[4];
+	real mode_two_substitution_chances[4];
 };
 
 long character_get_difficulty_values(long index);
@@ -1458,7 +1458,7 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 		switch (mode)
 		{
 		case 4:
-			if (data->values_c[difficulty] > 0.0f)
+			if (data->mode_two_substitution_chances[difficulty] > 0.0f)
 			{
 				*enabled = false;
 				*forced = true;
@@ -1471,11 +1471,11 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 			break;
 		case 1:
 			*enabled = true;
-			*value = data->values_a[difficulty];
+			*value = data->mode_one_substitution_chances[difficulty];
 			break;
 		case 2:
 			*enabled = true;
-			*value = data->values_c[difficulty];
+			*value = data->mode_two_substitution_chances[difficulty];
 			break;
 		case 3:
 			*enabled = false;
@@ -1483,7 +1483,7 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 			break;
 		default:
 			*enabled = true;
-			*value = data->values_b[difficulty];
+			*value = data->default_substitution_chances[difficulty];
 			break;
 		}
 	}

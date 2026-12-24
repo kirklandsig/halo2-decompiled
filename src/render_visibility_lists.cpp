@@ -178,10 +178,10 @@ public:
 private:
 	long maximum_count;
 	word count;
-	short *shorts_b;
-	long *longs_a;
+	short *entry_flags;
+	long *item_indices;
 	long *longs_c;
-	short *shorts_d;
+	short *cluster_mask_indices;
 };
 
 struct s_parent_render_object

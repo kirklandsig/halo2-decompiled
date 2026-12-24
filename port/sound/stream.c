@@ -38,6 +38,15 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
     }
 }
 
+#ifdef PORT_APP
+static void port_notify(void *argument)
+{
+	struct sound_packet *p = argument;
+	PORT_APP_WORD(p->context);
+	p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
+}
+#endif
+
 void sound_stream_notify(void)
 {
     while (notifications) {
@@ -45,7 +54,11 @@ void sound_stream_notify(void)
         notifications = p->next;
         if (!notifications)
             notification_tail = &notifications;
+#ifdef PORT_APP
+		port_app_callback(port_notify, p);
+#else
         p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
+#endif
         free(p);
     }
 }

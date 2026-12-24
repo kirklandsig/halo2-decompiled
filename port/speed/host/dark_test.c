@@ -413,6 +413,21 @@ static void test_draw(void)
 			test_next(2) ? __builtin_nanf("") : 1.0e30f;
 }
 
+/* the bands' registers hold no numbers when a draw begins: a part that its
+   way reads and nothing filled shows in the picture */
+static void test_registers(void)
+{
+	unsigned band, k;
+	for (band = 0; band < PORT_PLAN_BANDS; band++)
+	{
+		float *eight = (float *)(void *)port_wide_registers[band].s, *four = (float *)(void *)port_plan_bands[band].s;
+		for (k = 0; k < sizeof(port_wide_registers[band].s) / sizeof(float); k++)
+			eight[k] = __builtin_nanf("");
+		for (k = 0; k < sizeof(port_plan_bands[band].s) / sizeof(float); k++)
+			four[k] = __builtin_nanf("");
+	}
+}
+
 static void test_make(void)
 {
 	struct port_target target;
@@ -422,6 +437,7 @@ static void test_make(void)
 	target.height = TEST_HEIGHT;
 	target.pitch = TEST_WIDTH * 4;
 	target.format = 0x12;
+	test_registers();
 	port_raster(&target, test_triangles, TEST_TRIANGLES, 0, 0, TEST_WIDTH, TEST_HEIGHT, test_mask, &test_pixel);
 	port_raster_finish();
 }

@@ -26,7 +26,7 @@ struct s_timed_effect_globals
 	real depth_split_distance;
 	real near_blur_strength;
 	real far_blur_strength;
-	real unknown4c;
+	real color_parameter;
 	real color_scales[4];
 	real scaled_colors[4][3];
 	real unknown90;
@@ -59,7 +59,7 @@ struct s_timed_effect_globals
 	real far_blur_start_time;
 	real far_blur_end_time;
 	real initial_color_parameter;
-	real unknown100;
+	real target_color_parameter;
 	real initial_first_color_scale;
 	real target_first_color_scale;
 	real initial_second_color_scale;

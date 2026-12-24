@@ -17,7 +17,7 @@ enum { kernel_playback = 0, kernel_no_wait = 1, kernel_s16le = 2, kernel_interle
 struct kernel_stream;
 typedef void (*kernel_message)(const char *file, int line, const char *function, int error, const char *format, ...);
 
-/* The device is asked for 50 ms of buffer (sound_host_reserve), so a write
+/* The device is asked for 100 ms of buffer (sound_host_reserve), so a write
    waits at most that. */
 enum { kernel_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 };
 

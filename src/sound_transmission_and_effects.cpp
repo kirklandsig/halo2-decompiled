@@ -648,7 +648,7 @@ struct s_sound_voice_obstruction_test
 	point3f position;
 	real obstruction, portal_attenuation, occlusion;
 	long cluster_index, leaf_index;
-	bool is_non_spatial, has_hit, field_46, skip_raycast;
+	bool is_non_spatial, has_hit, ignores_obstruction, skip_raycast;
 };
 
 struct s_sound_obstruction_trace_result
@@ -766,7 +766,7 @@ struct s_voice_position_entry
 	point3f position;
 	vector3f result;
 	long index, object;
-	bool flag44, flag45, flag46, flag47;
+	bool flag44, flag45, ignores_obstruction, flag47;
 };
 
 struct s_voice_position_batch

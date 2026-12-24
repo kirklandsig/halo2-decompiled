@@ -300,7 +300,7 @@ struct s_particle_system_datum
 	word flag1 : 1;
 	word flag2 : 1;
 	word simulates_particles : 1;
-	word flag4 : 1;
+	word stops_on_first_expiry : 1;
 	word persists_offscreen : 1;
 	word recycles_particles : 1;
 	word flag7 : 1;
@@ -458,12 +458,12 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 }
 
 /* For one step of effect_emit_particle_system, scale gives the time since the event began at the start
-   of the step and unknown gives the step length, both in seconds. location_index selects the next particle
+   of the step and step_seconds gives the step length, both in seconds. location_index selects the next particle
    location to use. */
 struct s_particle_system_spawn
 {
 	real scale;
-	real unknown;
+	real step_seconds;
 	long location_index;
 };
 

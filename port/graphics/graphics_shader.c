@@ -1269,13 +1269,36 @@ static uint32_t port_four_texel_ids(struct port_fragment *f, DWORD stage, uint32
    port_over_63, port_over_31 and port_over_15 hold those single-precision
    quotients): times the divisor's inverse in two parts, as an image of
    fours' bytes are (above), since what one stage reads may place the next
-   one's read. over: the two parts for the four channels (port_overs_ids) */
-static uint32_t port_tap_bytes_ids(struct port_fragment *f, uint32_t texel, uint32_t const over[2])
+   one's read. over: the two parts for the four channels (port_overs_ids).
+   signs: the parts under the stage's colour sign (graphics_pixel.c's
+   port_texel_signs), the alpha's bit the lowest, then the red's, the
+   green's and the blue's: the byte as a signed number, twice it over 255.
+   Twice a signed byte is an even whole number of 256 at most, whose product
+   with the first part is exact too, so the sum rounds as the software
+   path's division does */
+static uint32_t port_tap_bytes_ids(struct port_fragment *f, uint32_t texel, uint32_t const over[2], unsigned signs)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t whole = port_id(s);
 	PORT_OP(s, &s->code, OP_EXT, s->t_vec4, whole, s->glsl, GLSL_FLOOR,
 		port_vbin(s, OP_FADD, port_vscale(s, texel, port_f(s, 255.0f)), f->half4));
+	if (signs)
+	{
+		uint32_t part[4];
+		int c;
+		for (c = 0; c < 4; c++)
+		{
+			part[c] = port_extract(s, whole, c);
+			if (signs & (c == 3 ? 1u : 2u << c))
+			{
+				part[c] = port_select(s, port_cmp(s, OP_FGREATEREQUAL, part[c], port_f(s, 128.0f)),
+					port_sub(s, part[c], port_f(s, 256.0f)), part[c]);
+				part[c] = port_add(s, part[c], part[c]);
+			}
+		}
+		whole = port_id(s);
+		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, whole, part[0], part[1], part[2], part[3]);
+	}
 	return port_vbin(s, OP_FADD, port_vbin(s, OP_FMUL, whole, over[0]), port_vbin(s, OP_FMUL, whole, over[1]));
 }
 
@@ -1559,7 +1582,7 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 		port_overs_ids(f, divisor, over);
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
-				converted[j][i] = port_tap_bytes_ids(f, raw[j][i], over);
+				converted[j][i] = port_tap_bytes_ids(f, raw[j][i], over, f->key->signs >> 4 * stage & 15);
 		PORT_OP(s, &s->code, OP_BRANCH, converted_done);
 		PORT_OP(s, &s->code, OP_LABEL, converted_done);
 		*block = converted_done;

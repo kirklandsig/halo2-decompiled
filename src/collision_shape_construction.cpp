@@ -18,11 +18,11 @@
 struct s_collision_face_prism
 {
 	long object_index;
-	long field_04;
-	long field_08;
-	byte field_0c;
-	byte field_0d;
-	short field_0e;
+	long bsp_key;
+	long surface_index;
+	byte surface_flags;
+	byte breakable_index;
+	short material_index;
 	plane3f plane;
 	real thickness;
 	short dominant_axis;
@@ -59,19 +59,19 @@ PRIVATE inline void collision_project_prism_vertex(point3f const *point, short a
    plane, and in the flattened polygon the coordinate that comes from z. Nothing is added to a full
    collection. local_points is there to match the original's code. */
 PRIVATE __forceinline void collision_store_projected_face(real thickness, short count, point3f const *points, plane3f const *plane,
-	real height, long field_00, long field_04, long field_08, byte field_0c,
-	byte field_0d, short field_0e, s_collision_shape_buffer *collection)
+	real height, long field_00, long bsp_key, long surface_index, byte surface_flags,
+	byte breakable_index, short material_index, s_collision_shape_buffer *collection)
 {
 	point3f const *const *local_points = &points;
 	if (collection->prism_count < 256)
 	{
 		s_collision_face_prism *prism = &collection->prisms[collection->prism_count++];
 		prism->object_index = field_00;
-		prism->field_04 = field_04;
-		prism->field_08 = field_08;
-		prism->field_0c = field_0c;
-		prism->field_0d = field_0d;
-		prism->field_0e = field_0e;
+		prism->bsp_key = bsp_key;
+		prism->surface_index = surface_index;
+		prism->surface_flags = surface_flags;
+		prism->breakable_index = breakable_index;
+		prism->material_index = material_index;
 		prism->plane = *plane;
 		prism->thickness = thickness;
 		prism->dominant_axis = vector3f_get_dominant_axis(&prism->plane.n);
@@ -98,22 +98,22 @@ PRIVATE __forceinline void collision_store_projected_face(real thickness, short 
 // the surface, its flags, its breakable surface number and its material.
 // @retail 0x245270
 void collision_add_polygon_prism(real thickness, short count, point3f const *points, plane3f const *plane,
-	real height, long field_00, long field_04, long field_08, byte field_0c,
-	byte field_0d, short field_0e, s_collision_shape_buffer *collection)
+	real height, long field_00, long bsp_key, long surface_index, byte surface_flags,
+	byte breakable_index, short material_index, s_collision_shape_buffer *collection)
 {
-	collision_store_projected_face(thickness, count, points, plane, height, field_00, field_04,
-		field_08, field_0c, field_0d, field_0e, collection);
+	collision_store_projected_face(thickness, count, points, plane, height, field_00, bsp_key,
+		surface_index, surface_flags, breakable_index, material_index, collection);
 }
 
 /* an edge as a cylinder: a start, the way to the end, and a radius */
 struct s_collision_edge_cylinder
 {
 	long object_index;
-	long field_04;
-	long field_08;
-	byte field_0c;
-	byte field_0d;
-	short field_0e;
+	long bsp_key;
+	long surface_index;
+	byte surface_flags;
+	byte breakable_index;
+	short material_index;
 	point3f origin;
 	vector3f axis_vector;
 	real radius;
@@ -121,18 +121,18 @@ struct s_collision_edge_cylinder
 
 /* The same as collision_store_projected_face, with the plane given as four numbers. */
 PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count, point3f const *points, real normal_i, real normal_j, real normal_k, real plane_distance,
-	real height, long field_00, long field_04, long field_08, byte field_0c,
-	byte field_0d, short field_0e, s_collision_shape_buffer *collection)
+	real height, long field_00, long bsp_key, long surface_index, byte surface_flags,
+	byte breakable_index, short material_index, s_collision_shape_buffer *collection)
 {
 	if (collection->prism_count < 256)
 	{
 		s_collision_face_prism *prism = &collection->prisms[collection->prism_count++];
 		prism->object_index = field_00;
-		prism->field_04 = field_04;
-		prism->field_08 = field_08;
-		prism->field_0c = field_0c;
-		prism->field_0d = field_0d;
-		prism->field_0e = field_0e;
+		prism->bsp_key = bsp_key;
+		prism->surface_index = surface_index;
+		prism->surface_flags = surface_flags;
+		prism->breakable_index = breakable_index;
+		prism->material_index = material_index;
 		vector3f *normal = &prism->plane.n;
 		normal->i = normal_i;
 		normal->j = normal_j;
@@ -177,11 +177,11 @@ void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vect
 	{
 		s_collision_edge_cylinder *cylinder = &((s_collision_edge_cylinder *)((byte *)collection + 0x2008))[collection->cylinder_count++];
 		cylinder->object_index = owner_object_index;
-		cylinder->field_04 = bsp_position;
-		cylinder->field_08 = surface_index;
-		cylinder->field_0c = surface_flags;
-		cylinder->field_0d = breakable_index;
-		cylinder->field_0e = material_index;
+		cylinder->bsp_key = bsp_position;
+		cylinder->surface_index = surface_index;
+		cylinder->surface_flags = surface_flags;
+		cylinder->breakable_index = breakable_index;
+		cylinder->material_index = material_index;
 		cylinder->origin = *start;
 		cylinder->axis_vector = *edge_vector;
 		cylinder->radius = edge_radius;
@@ -192,11 +192,11 @@ void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vect
 		{
 			s_collision_edge_cylinder *cylinder = &((s_collision_edge_cylinder *)((byte *)collection + 0x2008))[collection->cylinder_count++];
 			cylinder->object_index = owner_object_index;
-			cylinder->field_04 = bsp_position;
-			cylinder->field_08 = surface_index;
-			cylinder->field_0c = surface_flags;
-			cylinder->field_0d = breakable_index;
-			cylinder->field_0e = material_index;
+			cylinder->bsp_key = bsp_position;
+			cylinder->surface_index = surface_index;
+			cylinder->surface_flags = surface_flags;
+			cylinder->breakable_index = breakable_index;
+			cylinder->material_index = material_index;
 			real_point3d_set(&cylinder->origin, start->x, start->y, start->z - height);
 			cylinder->axis_vector = *edge_vector;
 			cylinder->radius = edge_radius;
@@ -287,11 +287,11 @@ PRIVATE inline point3f *collision_transform_vertex(transform4x3f const *matrix,
 
 // Adds a vertex of the BSP as a sphere or, with a height, as an upright capsule that reaches down from it.
 // matrix places the BSP in the world, or is null if it is there already. The surface properties are those of
-// the first edge's forward surface. field_00 is the object and field_04 the packed key of the BSP.
+// the first edge's forward surface. field_00 is the object and bsp_key the packed key of the BSP.
 // @retail 0x245400
 void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, long index,
 	transform4x3f const *matrix, real height, real radius, long field_00,
-	long field_04, s_line_list *list)
+	long bsp_key, s_line_list *list)
 {
 	s_collision_bsp_vertex const *vertex = &source->vertices[index];
 	s_collision_bsp_edge const *surface = &source->edges[vertex->first_edge_index];
@@ -299,7 +299,7 @@ void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, 
 	point3f transformed;
 	point3f const *point = matrix ?
 		collision_transform_vertex(matrix, &vertex->point, &transformed) : &vertex->point;
-	collision_add_vertical_capsule(height, radius, list, field_00, field_04, surface->forward_surface_index,
+	collision_add_vertical_capsule(height, radius, list, field_00, bsp_key, surface->forward_surface_index,
 		material->flags, material->breakable_number, point, material->material_index);
 }
 

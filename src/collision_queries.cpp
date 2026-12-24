@@ -241,15 +241,15 @@ word collision_object_flags(long object_index)
 	return result;
 }
 
-/* The collision model of an object: tag_a is its model, tag_b the collision model, pointer_a the permutation
-   of each region and pointer_b the transforms of the nodes. */
+/* The collision model of an object: tag_a is its model, tag_b the collision model, region_permutations the permutation
+   of each region and matrices_by_node the transforms of the nodes. */
 struct s_lookup
 {
 	long handle;
 	void *tag_a;
 	void *tag_b;
-	void *pointer_a;
-	void *pointer_b;
+	void *region_permutations;
+	void *matrices_by_node;
 
 	bool initialize(long object_handle);
 };
@@ -692,7 +692,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool a, dword fla
 				*(dword *)(result->hit_region_index + 4) = hit.position;
 				result->struck_object_index = object_index;
 				collision_result_set_surface((s_collision_result_surface_view *)result, (s_collision_surface_hit const *)&hit.hit,
-					(transform4x3f const *)lookup.pointer_b + hit.node);
+					(transform4x3f const *)lookup.matrices_by_node + hit.node);
 				found = true;
 				if (flags & 0x10000000) goto done;
 			}
@@ -1569,11 +1569,11 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 struct s_shape_header
 {
 	long unknown00;
-	long unknown04;
-	long unknown08;
-	byte unknown0c;
-	byte unknown0d;
-	short unknown0e;
+	long bsp_key;
+	long surface_index;
+	byte surface_flags;
+	byte breakable_index;
+	short material_index;
 };
 struct s_prism
 {

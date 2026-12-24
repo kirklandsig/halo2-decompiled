@@ -157,6 +157,13 @@ static void __cdecl interrupt_heard(int signal_number)
 	_exit(signal_number == TEST_SIGINT ? 7 : 8);
 }
 
+/* the handler of a program whose end never finishes: it returns, and nothing
+   ends the child */
+static void __cdecl interrupt_kept(int signal_number)
+{
+	(void)signal_number;
+}
+
 /* ---- a stack overflow (Linux) ---- */
 
 /* the C library's alternate signal stack (stack_t: the stack, the flags,
@@ -1301,6 +1308,34 @@ int main()
 	{
 		static const char *const ways[4] = {"default", "ignored", "handler", "blocked"};
 		int statuses[4];
+		/* an end that never finishes, begun first: it takes 15 s */
+		fflush(NULL);
+		DWORD kept_from = GetTickCount();
+		int kept = fork();
+		if (kept == 0)
+		{
+			prctl(TEST_PR_SET_DUMPABLE, 0);
+			test_action action;
+			test_fill(&action, 0, sizeof(action));
+			action.call = (void (__cdecl *)(int, void *, void *))interrupt_kept;
+			sigaction(TEST_SIGINT, &action, NULL);
+			port_host_interrupt();
+			port_host_interrupt();
+			for (int i = 0; i < 600; i++)
+				Sleep(100);
+			_exit(4);
+		}
+		/* and one that was to end with a status of its own */
+		int kept_exit = fork();
+		if (kept_exit == 0)
+		{
+			prctl(TEST_PR_SET_DUMPABLE, 0);
+			port_host_end_limit(6);
+			port_host_end_limit(9);
+			for (int i = 0; i < 600; i++)
+				Sleep(100);
+			_exit(4);
+		}
 		for (int way = 0; way < 4; way++)
 		{
 			fflush(NULL);
@@ -1342,6 +1377,17 @@ int main()
 			statuses[2] == 0x700);
 		TEST_CHECK("port_host_interrupt", "the signal blocked on the calling thread still ends the process",
 			statuses[3] != -1 && (statuses[3] & 0x7f) == TEST_SIGINT);
+		int kept_status = 0;
+		if (kept <= 0 || waitpid(kept, &kept_status, 0) != kept)
+			kept_status = -1;
+		DWORD kept_for = GetTickCount() - kept_from;
+		printf("NOTE an end that never finishes: status 0x%x after %lu ms\n", kept_status, (unsigned long)kept_for);
+		TEST_CHECK("port_host_interrupt", "an end that never finishes is ended by the interrupt signal after 15 s",
+			kept_status != -1 && (kept_status & 0x7f) == TEST_SIGINT && kept_for >= 14900 && kept_for < 45000);
+		if (kept_exit <= 0 || waitpid(kept_exit, &kept_status, 0) != kept_exit)
+			kept_status = -1;
+		TEST_CHECK("port_host_end_limit", "an end by exit that never finishes ends with its own status, the first one given",
+			kept_status == 0x600);
 	}
 #endif
 

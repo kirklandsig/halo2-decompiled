@@ -24,7 +24,8 @@ linux    a Linux player: play.sh with a desktop's windows stood in for: the firs
          answer, a question in a terminal, and a program that does not start
 windows  a Windows player, under Wine where there is one: play.cmd the same way, a name dropped on it, one with the
          interpreter's own signs in it, a newer version beside the first one with its saves, and what it says when no
-         copy is given
+         copy is given, or when the program ends before its look at the copy has: a copy broken off, a place in memory
+         that is taken, a program Windows did not let run
 shells   play.sh with a script in the game's place, in each shell of SHELLS that is here: the settings it chooses, all
          of them named for the player's settings file and none where the player has made one; an empty environment, a
          folder that cannot be written to; the log with and without a reader, the one before it, a second game at once,
@@ -476,7 +477,13 @@ def check_windows(check):
     first.make_image(iso, files)
     first.make_image(cut, files)
     os.truncate(cut, 60 * first.SECTOR)
-    start = maker.windows_start(maker.demo_module(), maker.WINDOWS_SETTINGS).replace("\n", "\r\n").encode("ascii")
+    start, named = (maker.windows_start(maker.demo_module(), maker.WINDOWS_SETTINGS, build).replace("\n", "\r\n").encode("ascii")
+                    for build in (None, "test build 7"))
+    # a start file that knows its build's name, and a program that ends before it has said its own, with this status and line
+    ends = {"broken off": "1 port link: disc image: half is copied",
+            "broken off by hand": "-1073741510 port link: disc image: half is copied",
+            "taken": "2 port runtime: a place is taken: the game cannot run without it", "blocked": "-1073741790 nothing",
+            "whole, then a fault": "3 port link: disc image: all files are copied, and whole", "another build": None}
     # name; the folder's case ("same": that case's folder and saves again); what is behind the start file; the player's
     # answers; the settings; how it is started
     cases = [("first", None, None, [w(iso)], {}, "call"), ("next", "first", None, [], {}, "call"),
@@ -487,13 +494,14 @@ def check_windows(check):
              ("own place", None, w(iso), [], {"HALO2_PORT_ROOT": ""}, "call"),
              ("update", None, w(whole), [], {"HALO2_PORT_ROOT": ""}, "call"),
              ("dropped", None, w(iso), [], {}, "drop"), ("dropped signs", None, w(signs), [], {}, "drop")]
+    cases += [(name, None, w(whole), [], {"PORT_TEST_ENDS": how} if how else {}, "call") for name, how in ends.items()]
     for name, same, _, _, _, _ in cases:
         folder = base / (same or name) / "halo2 (new)"
         if not same:
             folder.mkdir(parents=True)
             shutil.copyfile(exe, folder / "halo2-port.exe")
             shutil.copyfile(OUT / "windows" / "ask-test.dll", folder / "ask-test.dll")
-            (folder / "play.cmd").write_bytes(start)
+            (folder / "play.cmd").write_bytes(named if name in ends else start)
     first.make_folder(base / "beside" / "halo2 (new)", files)
     (base / "drives" / "halo2 (new)" / "drives").mkdir()
     first.make_folder(base / "update" / "halo2 (old)", {"play.cmd": b"", "drives/u/a profile/name": b"mine", "drives/z/x": b"cache"})
@@ -562,6 +570,19 @@ def check_windows(check):
           saves.get("u/a profile/name") == b"mine" and "z/x" not in saves, results["update"], sorted(saves))
     check("play.cmd: an image dropped on it", went("dropped", results["dropped"][4] / "saves" / "d"), results["dropped"])
     check("play.cmd: a name with the interpreter's signs", went("dropped signs", signs), results["dropped signs"])
+    # what is said of a look that did not come to its end: the true reason, and never another build's program
+    other, off = "is not the one of test build 7", "was broken off before its end"
+    for name, status, said, unsaid in (
+            ("broken off", "1", [off, "choose the same image"], [other, "ended with status"]),
+            ("broken off by hand", "-1073741510", [off], [other, "ended with status"]),
+            ("taken", "2", ["The game cannot run on this PC as it is now", "a place is taken"], [other, off, "another copy of it runs"]),
+            ("blocked", "-1073741790", ["Windows or a virus scanner did not let it run", "To ask for help"], [other, off]),
+            ("whole, then a fault", "3", ["The game stopped at a fault", "To ask for help"], [other, off]),
+            ("another build", "2", [other], [off])):
+        got, folder = results[name], results[name][4] / "halo2 (new)"
+        check("play.cmd: a look that ended early: " + name, got[0] == status and not got[3] and all(x in got[1] for x in said) and
+              not any(x in got[1] for x in unsaid) and (folder / "log-look.txt").exists() == (off in said or other in said),
+              got, os.listdir(folder))
     return "%d starts" % len(cases)
 
 

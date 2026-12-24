@@ -116,7 +116,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 							facing_relevance = g_network_configuration.first_zoom_relevance;
 							break;
 						case 1:
-							threshold = g_network_configuration.realcac;
+							threshold = g_network_configuration.second_zoom_facing_cosine;
 							facing_relevance = g_network_configuration.second_zoom_relevance;
 							break;
 						}
@@ -263,7 +263,7 @@ static inline real z_relevance_normalize(vector3f *v)
 	return 0.f;
 }
 
-// Rates from 0 to 1 how relevant a position is to the observers. It is 1 within the distance realccc of an
+// Rates from 0 to 1 how relevant a position is to the observers. It is 1 within the distance full_relevance_radius of an
 // observer or almost straight ahead of one. Otherwise it falls with the distance to 0 at maximum_distance,
 // and a position too far to the side counts only within nearby_relevance_radius.
 // @retail 0xaa7c0
@@ -276,7 +276,7 @@ real simulation_position_get_relevance(s_relevance_observers const *observers, p
   vector3f direction;
   vector3d_from_points3d(&observer->position, position, &direction);
   real distance = normalize3d(&direction);
-  if (distance < g_network_configuration.realccc)
+  if (distance < g_network_configuration.full_relevance_radius)
    return 1.0f;
   real facing = dot3f(&observer->forward, &direction);
   if (facing > g_network_configuration.full_relevance_cosine)

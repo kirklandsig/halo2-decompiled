@@ -2058,6 +2058,20 @@ static void *port_evdev_thread(void *unused)
 		pthread_mutex_unlock(&port_evdev_lock);
 		if (rumble)
 			port_evdev_send_rumble();
+#ifdef PORT_APP
+		/* The watch and wake pipe normally live until process exit. */
+		if (port_app_finishing())
+		{
+			if (watch >= 0)
+				close(watch);
+			close(port_evdev_wake[0]);
+			close(port_evdev_wake[1]);
+			for (i = 0; i < PORT_EVDEV_MAX; i++)
+				if (port_evdev_pads[i].fd >= 0)
+					close(port_evdev_pads[i].fd);
+			break;
+		}
+#endif
 		if (poll(fds, (nfds_t)count, rumble ? PORT_EVDEV_RUMBLE_TICK_MS : looked_at ? PORT_EVDEV_COPY_TICK_MS : PORT_EVDEV_IDLE_TICK_MS) <= 0)
 			continue;
 		if (fds[0].revents)

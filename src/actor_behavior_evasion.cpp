@@ -480,7 +480,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
                 {
                     actor->smoothed_threat = 0.0f;
                     actor->times[10] = g_game_time_globals->game_time;
-                    actor->unknown3f1 = true;
+                    actor->has_evaded = true;
                     ai_dialogue_request_actor_line(0x25, actor_index, NULL, NONE, NONE);
                 }
             }

@@ -200,3 +200,18 @@ BOOL WINAPI port_CloseHandle(HANDLE object)
 {
 	return port_handle_close(object);
 }
+
+#ifdef PORT_APP
+/* Only after joining all the users. Drop the searches and files still
+   open when the host stopped the game at a frame boundary. */
+void port_app_files_close(void)
+{
+	for (int i = 0; i < PORT_HANDLE_COUNT; i++)
+	{
+		struct port_handle_entry *entry = &port_handles[i];
+		if (entry->kind == PORT_HANDLE_FILE || entry->kind == PORT_HANDLE_FIND ||
+			entry->kind == PORT_HANDLE_SAVE_FIND || entry->kind == PORT_HANDLE_CONTENT_FIND)
+			entry->close(entry->object);
+	}
+}
+#endif

@@ -184,11 +184,14 @@ queue between the two: the mixer copies its frames in, and one thread hands them
 to the system in pieces of 10 ms. The first frames wait until half the queue is
 full, 100 ms, so the mixer or the card can be held up that long and nothing is
 lost. When the card runs dry the queue fills to half again before it goes on. When
-the queue is full the oldest frames give way. The Linux libraries are asked to
-hold 50 ms of that, Windows 100. At the end of a run one line gives the dry spells
-and the frames that gave way, if there were any (`sound: NAME output: N underruns,
-M frames dropped`). In a run that a script drives or samples they come from the
-program being stopped to be read, not from the port.
+the queue is full the oldest frames give way. The system's library is asked to hold
+the whole 100 ms: what still waits in the queue is no help while the thread that hands
+it on is held up, as happens on a PC whose processors all draw. A sound is heard no
+later for it: through a real sound server, 119 to 131 ms after it was mixed, with 50 ms
+at the server as with 100. At the end of a run one line gives the dry spells and the
+frames that gave way, if there were any (`sound: NAME output: N underruns, M frames
+dropped`). In a run that a script drives or samples they come from the program being
+stopped to be read, not from the port.
 
 **How far behind.** `sound_output_behind` says how many frames after the mixer the
 card plays: what waits in the queue and what the card still holds. On a clock of
@@ -257,9 +260,35 @@ it is reported like any other fault.
 On Windows both go before the program's other threads (`urgent.h`): there, threads of
 one priority take turns on a busy processor, for some tens of milliseconds each, and
 drawing or shader threads could so hold the sound up for longer than the card has.
-As it comes, Linux lets no player's program raise a thread, and lets one that slept
-go first anyway: with three busy threads to a processor one like these woke 12 ms
-late at most, and was done 34 ms late at most.
+As it comes, Linux lets no player's program raise a thread. It mostly lets one that
+slept go first, but not always: in a game drawn by four processors that had other
+work too, the thread that feeds the card was held up four times in nine minutes, for
+52 to 144 ms. The card's 100 ms cover the two shorter ones and leave 47 ms of silence
+in the others; 50 ms left 197.
+
+**While the graphics driver holds the game up.** The game hands on its music, its
+speech and its longer effects piece by piece, once a picture, and is two pieces ahead
+at most: 0.74 s for the music. On the console no picture is late by more than a
+moment. Here the driver can hold a draw for seconds while it makes a shader for the
+first time. For waits of its own, such as a map being read, the game has a routine that
+keeps its sounds going (`sound_system_update_while_waiting`). So the graphics folder
+says when the game's thread goes into the driver and when it is back (`waits.h`). From
+the 60th millisecond on, the clock's thread calls the game's routine in its place. The
+two never run at once: the game's thread goes on only when no such call is under way.
+In a cutscene the sounds stop with the picture instead, so that the words stay with the
+lips. A sound that was asked for just before the driver held the game up begins when it
+is back.
+
+This needs the two calls in the graphics folder (`port_stop_begin`, `port_stop_end`);
+without them the sounds stop with the game. Measured on two processors that had other
+work, with no shader kept from an earlier start and one picture in 30 drawn, from the
+title to the first level (3 minutes):
+
+| | Gaps in the menus' music | The longest time in which no sound was handed on |
+| --- | --- | --- |
+| without, on a very busy machine | 18, 51.5 s in all | 23 s |
+| without, on a quieter one | 4, 7.5 s | 6.5 s |
+| with, on the quieter one, Linux; the Windows program under Wine | none; none | 0.15 s; 0.13 s |
 
 ## Six speakers
 
@@ -562,7 +591,10 @@ talks of 57 s each, say what that costs:
 - The campaign's pause screen lets every sound of the level fall within 0.25 s, as
   the game asks, and nothing is heard until the player goes on. Then the game hands
   each stream its packet again, from the place it has counted itself, with a rise of
-  0.1 s (for sounds of one channel it counts wrong, see [Not done](#not-done)).
+  0.1 s. `sound_format_duration_to_bytes` reads its tables by the wrong one of its two
+  numbers, so in the port `sound_voice_restart_stream` hands them over the other way
+  round. Before that a voice went on up to 1.6 s too far and in the middle of a block,
+  which is a loud noise.
 - The game asks for the speakers once, when it starts. It has no screen for them, so
   the PC's own setting decides, and a change counts from the next start.
 
@@ -580,6 +612,7 @@ device are given back only by the game's own shutdown.
 | `device.c`, `common.c`, `state.h` | the device, its lock and its records |
 | `buffer.c`, `stream.c`, `decoder.c`, `effects.c` | the game's calls on buffers, streams, the music's decoder object and the rooms |
 | `mixer.c` | the clock, and the mix from the voices to 16 bits |
+| `waits.c`, `waits_game.cpp` | the sounds kept going while the graphics driver holds the game's thread |
 | `samples.c`, `modulation.c`, `filter.c`, `environment.c`, `routing.c` | a voice: its samples, oscillators and envelope, filters, place, and way to the speakers |
 | `reverb.c` | the rooms |
 | `output.c`, `host_output.c`, `pulse.c`, `alsa.c`, `output_windows.c` | the outputs and their queue |
@@ -614,18 +647,13 @@ summary and its wave files are in `build/port/sound/`.
 | the rooms' echo | level, delays, decay, and no copy that stands out |
 | the game's numbers | each number over the range the game uses, against what it stands for |
 | music, voice source, sound threads | the container and the decoder; the talkers, their start, their queues when the voice comes late, their levels and how those move; a stack overflow on each thread, and its priority on Windows |
+| the game's waits | when the clock's thread steps in for the game, for which thread, and that the two never run at once |
 
 ## Not done
 
 - Nobody has compared the port with a console, by ear or by a recording. A recording
   of the opening scene from a console would settle the cut at full scale, the lowest
   tones, the rooms, the rear speakers and what two speakers get of them.
-- After the campaign's pause screen a sound of one channel goes on up to 1.6 s
-  further than it had played to; one of two channels goes on within 0.02 s of its
-  place. The place comes from the game's own source: `sound_format_duration_to_bytes`
-  (`src/sound_permutation_timing.cpp`) reads its tables by the wrong one of two numbers, which
-  the console does not. The check for it is in `port/compat/console_data_test.cpp`
-  and is not run until that is mended.
 - The console's own effects program is not run (see [Rooms](#rooms)).
 - The outputs were tried with a real sound server, but not at a real sound card, a
   wireless headset or six speakers.

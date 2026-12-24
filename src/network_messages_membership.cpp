@@ -24,8 +24,8 @@ struct s_message_player
 	byte has_valid_properties;
 	byte unknown2a[2];
 	byte has_names;
-	word words1[16];
-	word words2[32];
+	word name[16];
+	word description[32];
 	byte has_map_status;
 	long map_load_status;
 	long map_load_percent;
@@ -78,8 +78,8 @@ typedef char assert_message_membership_update_size[(sizeof(s_message_membership_
 struct s_message_peer_properties
 {
 	s_message_header header;
-	word words1[16];
-	word words2[32];
+	word name[16];
+	word description[32];
 	long map_load_status;
 	long map_load_percent;
 	dword downstream_bandwidth;
@@ -184,14 +184,14 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 			{
 				long j;
 				word *words;
-				for (j = 0, words = player->words1; j < 16; j++, words++)
+				for (j = 0, words = player->name; j < 16; j++, words++)
 				{
 					word value = *words;
 					bitstream_write_number(stream, value, 16);
 					if (value == 0)
 						break;
 				}
-				for (j = 0, words = player->words2; j < 32; j++, words++)
+				for (j = 0, words = player->description; j < 32; j++, words++)
 				{
 					word value = *words;
 					bitstream_write_number(stream, value, 16);
@@ -308,8 +308,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				player->has_names = bitstream_read_flag(stream);
 				if (player->has_names)
 				{
-					bitstream_read_wide_string(stream, player->words1, 16);
-					bitstream_read_wide_string(stream, player->words2, 32);
+					bitstream_read_wide_string(stream, player->name, 16);
+					bitstream_read_wide_string(stream, player->description, 32);
 				}
 				player->has_map_status = bitstream_read_flag(stream);
 				if (player->has_map_status)
@@ -416,14 +416,14 @@ void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_
 	long i;
 	bitstream_write_buffer(stream, message, 0x40);
 	word *words;
-	for (i = 0, words = message->words1; i < 16; i++, words++)
+	for (i = 0, words = message->name; i < 16; i++, words++)
 	{
 		word wide_char_unit = *words;
 		bitstream_write_number(stream, wide_char_unit, 16);
 		if (wide_char_unit == 0)
 			break;
 	}
-	for (i = 0, words = message->words2; i < 32; i++, words++)
+	for (i = 0, words = message->description; i < 32; i++, words++)
 	{
 		word wide_char_unit = *words;
 		bitstream_write_number(stream, wide_char_unit, 16);
@@ -451,8 +451,8 @@ bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_
 {
 	long i;
 	bitstream_read_buffer(stream, message, 0x40);
-	read_word_string(stream, message->words1, 16);
-	read_word_string(stream, message->words2, 32);
+	read_word_string(stream, message->name, 16);
+	read_word_string(stream, message->description, 32);
 	message->map_load_status = bitstream_read_number(stream, 3);
 	message->map_load_percent = bitstream_read_number(stream, 7);
 	bitstream_read_buffer(stream, &message->downstream_bandwidth, 0x20);

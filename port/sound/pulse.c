@@ -24,7 +24,7 @@ struct pulse_buffer { uint32_t largest, target, start, request, fragment; };
 struct pa_channel_map { uint8_t channels; int map[32]; };
 struct pa_simple;
 
-/* The server is asked to hold the outputs' 50 ms (sound_host_reserve), so
+/* The server is asked to hold the outputs' 100 ms (sound_host_reserve), so
    a write waits at most that long and the queue's own idle time tells when
    the server ran dry. */
 

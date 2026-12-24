@@ -183,7 +183,7 @@ static void wait_for_files(const char *directory, const char *what, long from, l
    that all copies share, since the game's own starts over on a copy that
    joins a new host's world. */
 bool voice_player_is_alive(long player_index);
-long voice_get_unknownEE(void);
+long voice_read_enabled_mask(void);
 
 enum
 {
@@ -261,7 +261,7 @@ static void house_frames_until(unsigned int clock)
 /* who has a headset now; the mask of them all */
 static dword house_find_talkers(void)
 {
-	dword talkers = (dword)voice_get_unknownEE() & voice_get_player_mask();
+	dword talkers = (dword)voice_read_enabled_mask() & voice_get_player_mask();
 	house_talker_count = 0;
 	house_own_talker = NONE;
 	for (long i = 0; i < PLAYERS; i++)

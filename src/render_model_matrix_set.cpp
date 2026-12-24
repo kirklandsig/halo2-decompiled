@@ -31,11 +31,11 @@ struct s_render_model_matrix_view
 };
 
 /* The base matrices precede the copies for individual regions. Each entry in region_matrix_ranges
-   gives the first matrix index and the count for one region. The region count is in field_2. */
+   gives the first matrix index and the count for one region. */
 struct s_render_model_matrix_set
 {
 	short base_matrix_count;
-	short field_2;
+	short region_count;
 	short region_matrix_ranges[16][2];
 	s_node_matrix transforms[256];
 };
@@ -51,7 +51,7 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 {
 	__declspec(align(16)) s_node_matrix scratch_matrices[255];
 	s_node_matrix *matrices = (model->flags & 4) ? scratch_matrices : matrix_set->transforms;
-	matrix_set->field_2 = (short)model->region_count;
+	matrix_set->region_count = (short)model->region_count;
 	long matrix_count = render_model_build_vertex_matrices(model_index, matrices, nodes);
 	byte *blend_group = model->blend_groups + blend_group_index * 12;
 	for (long blend_index = 0; blend_index < *(long *)(blend_group + 4); blend_index++)

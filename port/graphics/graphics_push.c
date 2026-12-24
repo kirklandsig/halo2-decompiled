@@ -224,6 +224,19 @@ void WINAPI port_D3DDevice_FlushVertexCache(void)
    This device has reached it at once, so the callback runs now, on the
    caller's thread, with the context it was given. */
 PORT_GFX_EXPORT(D3DDevice_InsertCallback, "_D3DDevice_InsertCallback@12");
+#ifdef PORT_APP
+struct port_insert
+{
+	D3DCALLBACK callback;
+	DWORD context;
+};
+
+static void port_app_insert(void *argument)
+{
+	struct port_insert *call = argument;
+	call->callback(call->context);
+}
+#endif
 void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK callback, DWORD context)
 {
 	(void)type;
@@ -232,7 +245,12 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 		/* round 354: the callback reads what the draws before it drew */
 		port_raster_wait(PORT_STEP_CALLBACK);
 		port_graphics.callbacks++;
+#ifdef PORT_APP
+		struct port_insert call = {callback, context};
+		port_app_callback(port_app_insert, &call);
+#else
 		callback(context);
+#endif
 		/* round 357: the callback may have written the memory (graphics.h) */
 		port_memory_changes();
 	}

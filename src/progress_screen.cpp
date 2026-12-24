@@ -20,14 +20,14 @@ public:
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	void configure(long field_210, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context);
+	void configure(long string_handle, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context);
 
 	void *context;
 	real fraction;
 	bool finished;
 	progress_screen_poll poll;
 	progress_screen_cleanup cleanup;
-	long field_210;
+	long string_handle;
 	long description;
 };
 
@@ -64,7 +64,7 @@ c_progress_screen::c_progress_screen(long a, long b, word user_flags) :
 	finished(false),
 	poll(NULL),
 	cleanup(NULL),
-	field_210(0),
+	string_handle(0),
 	description(0)
 {
 }
@@ -81,9 +81,9 @@ c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters)
 }
 
 // @retail 0x2acba0
-void c_progress_screen::configure(long field_210, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context)
+void c_progress_screen::configure(long string_handle, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context)
 {
-	this->field_210 = field_210;
+	this->string_handle = string_handle;
 	this->poll = poll;
 	this->cleanup = cleanup;
 	this->context = context;

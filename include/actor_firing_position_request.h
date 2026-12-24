@@ -42,7 +42,7 @@ struct s_firing_position_request
 	byte unknown047;
 	real pull_weight;
 	real attractor_radius;
-	bool unknown050;
+	bool allows_traversing_attractor;
 	bool checks_hazard_clearance;
 	byte unknown052;
 	bool needs_target_path;

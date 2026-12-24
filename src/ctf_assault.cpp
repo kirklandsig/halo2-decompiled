@@ -1486,7 +1486,7 @@ struct s_damage_event
 	long definition_index;
 	dword flags;
 	s_damage_owner owner;
-	long field_14;
+	long owner_object_index;
 	long field_18;
 	s_location location;
 	point3f position;

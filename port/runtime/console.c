@@ -49,6 +49,12 @@
 #include "runtime.h"
 #include "host_settings.h"
 
+#ifdef __linux__
+#include "host_faults.h" /* port_host_end_limit */
+/* null in a program without sse_fixup.c (the ARM hosts') */
+#pragma weak port_host_end_limit
+#endif
+
 #define PORT_PATH_SIZE 1024
 
 /* ---- settings ---- */
@@ -240,6 +246,11 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 		dashboard ? (unsigned long)dashboard->dwParameter2 : 0ul, port_dashboard_page(reason));
 	port_dashboard_say(dashboard);
 	fflush(NULL);
+#ifdef __linux__
+	/* after the message, which stays until the player has read it */
+	if (port_host_end_limit)
+		port_host_end_limit(0);
+#endif
 	exit(0);
 }
 

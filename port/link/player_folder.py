@@ -141,8 +141,33 @@ echo once, which takes some minutes: this window says how far it is.'''),
      r'''set "STATUS=%errorlevel%"
 set "HALO2_PORT_DATA_CHECK="
 if "%STATUS%"=="6" goto nocopy
+rem A copy of the disc's files that did not come to its end: the program was ended in
+rem the middle of it, by the player or by a fault
+"%SystemRoot%\System32\find.exe" "port link: disc image:" < "%HERE%\log.txt" > nul
+if errorlevel 1 goto copied
+"%SystemRoot%\System32\find.exe" "port link: disc image: all files are copied" < "%HERE%\log.txt" > nul
+if not errorlevel 1 goto copied
+echo The copy of your disc's files was broken off before its end, so the game did not
+echo start. Start this file again and choose the same image: what is there and whole is
+echo kept, and the copy goes on behind it.
+if "%STATUS%"=="1" goto done
+if "%STATUS%"=="-1073741510" goto done
+goto stopped
+:copied
+rem 0 and 1 are the look's own ends. After any other the game would not start either,
+rem and what is said of a game that ended says why
+if "%STATUS%"=="0" goto looked
+if "%STATUS%"=="1" goto looked
+:stopped
+if exist "%HERE%\log-look.txt" del "%HERE%\log-look.txt"
+chcp 65001 > nul
+goto ended
+:looked
 rem the game has the copy's place written down now
 if defined ASKED set "HALO2_PORT_DRIVE_D=ask"'''),
+    (('if "%STATUS%"=="0" echo The game ended by itself.',) * 2,
+     r''':ended
+if "%STATUS%"=="0" echo The game ended by itself.'''),
     ((":nodata", "goto done"),
      r''':nocopy
 echo The game needs your copy of its files, so it did not start. Start this file again
@@ -454,10 +479,14 @@ play.cmd: then they are used where they are.
 when Windows asks at the first start, allow private networks.
 """,
     "SETTINGS": """\
-in a command prompt in this folder, for a full screen,
+they are in the file settings.txt, which the first start makes beside your saves
+("Where things are" names the folder). Open it in a text editor. It says what each
+line does: take the # away from the front of a line, put your value behind the =,
+save the file and start the game again. When the mouse is too slow, for example:
 
-    set HALO2_PORT_WINDOW_FULLSCREEN=1
-    play.cmd
+    HALO2_PORT_WINDOW_MOUSE = 2
+
+F11 or Alt and Enter switch to the full screen and back.
 """}
 LINUX_PAGE = {
     "SYSTEM": "Linux", "START": "halo2-port",
@@ -524,9 +553,14 @@ where one is on, type one of these in a terminal:
     sudo firewall-cmd --add-port=31000-31006/udp
 """,
     "SETTINGS": """\
-in a terminal in this folder, for a full screen,
+they are in the file settings.txt, which the first start makes beside your saves
+("Where things are" names the folder). Open it in a text editor. It says what each
+line does: take the # away from the front of a line, put your value behind the =,
+save the file and start the game again. When the mouse is too slow, for example:
 
-    HALO2_PORT_WINDOW_FULLSCREEN=1 sh play.sh
+    HALO2_PORT_WINDOW_MOUSE = 2
+
+F11 or Alt and Enter switch to the full screen and back.
 """}
 
 

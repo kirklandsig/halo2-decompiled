@@ -12,8 +12,7 @@ import sys
 sys.dont_write_bytecode = True
 import game_build_blocks_test
 
-# part 1, "where a sound's data goes on", is not run yet: the mend it checks waits for the answer of the file's author
-TESTS = ((2, "the physics library's services"),)
+TESTS = ((1, "where a sound goes on after a pause"), (2, "the physics library's services"))
 
 if __name__ == "__main__":
     sys.exit(game_build_blocks_test.main(TESTS, "port/compat/console_data_test.cpp", "PORT_DATA_TEST",

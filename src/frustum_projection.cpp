@@ -41,10 +41,10 @@ void score_row_draw_icon(s_text_widget_a const *widget)
 		bounds.bottom += g_render_view_storage.camera.top;
 		if (widget->text[0] == 0)
 			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(data + 0x54c),
-				*(long *)(data + 0x554), 0, *(long *)widget->unknown34, widget->color_b.alpha);
+				*(long *)(data + 0x554), 0, *(long *)widget->icon_player_index, widget->color_b.alpha);
 		else if (widget->text[0] == 1)
 			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(data + 0x55c),
-				*(long *)(data + 0x564), 0, *(long *)widget->unknown34, widget->color_b.alpha);
+				*(long *)(data + 0x564), 0, *(long *)widget->icon_player_index, widget->color_b.alpha);
 	}
 }
 
@@ -181,8 +181,8 @@ char *campaign_get_next_map_path()
 	return result;
 }
 
-/* A list of items of the visibility query, each with four values in arrays of their own. longs_a holds the
-   index of the item, by which find looks it up. One place of the list always stays free. */
+/* A list of items of the visibility query, each with four values in arrays of their own. find uses the
+   index stored in item_indices. One place of the list always stays free. */
 class c_entry_list
 {
 public:
@@ -194,21 +194,21 @@ public:
 private:
 	long maximum_count;
 	word count;
-	short *shorts_b;
-	long *longs_a;
+	short *entry_flags;
+	long *item_indices;
 	long *longs_c;
-	short *shorts_d;
+	short *cluster_mask_indices;
 };
 
 // The count is not set here; the visibility query clears it before it fills the list.
 // @retail 0x163c40
 c_entry_list::c_entry_list(long maximum_count)
 {
-	longs_a = new long[maximum_count];
-	shorts_b = new short[maximum_count];
+	item_indices = new long[maximum_count];
+	entry_flags = new short[maximum_count];
 	this->maximum_count = maximum_count;
 	longs_c = new long[maximum_count];
-	shorts_d = new short[maximum_count];
+	cluster_mask_indices = new short[maximum_count];
 }
 
 // Returns false if the list is full.
@@ -219,10 +219,10 @@ bool c_entry_list::add(long a, short b, long c, short d)
 
 	if (count < maximum_count - 1)
 	{
-		longs_a[count] = a;
-		shorts_b[count] = b;
+		item_indices[count] = a;
+		entry_flags[count] = b;
 		longs_c[count] = c;
-		shorts_d[count] = d;
+		cluster_mask_indices[count] = d;
 		count++;
 		result = true;
 	}
@@ -234,7 +234,7 @@ short c_entry_list::find(long a)
 {
 	for (long i = 0; i < count; i++)
 	{
-		if (longs_a[i] == a)
+		if (item_indices[i] == a)
 			return (short)i;
 	}
 	return NONE;
@@ -243,18 +243,18 @@ short c_entry_list::find(long a)
 // @retail 0x163d50
 void c_entry_list::swap(short index0, short index1)
 {
-	long a = longs_a[index0];
-	longs_a[index0] = longs_a[index1];
-	longs_a[index1] = a;
-	short b = shorts_b[index0];
-	shorts_b[index0] = shorts_b[index1];
-	shorts_b[index1] = b;
+	long a = item_indices[index0];
+	item_indices[index0] = item_indices[index1];
+	item_indices[index1] = a;
+	short b = entry_flags[index0];
+	entry_flags[index0] = entry_flags[index1];
+	entry_flags[index1] = b;
 	long c = longs_c[index0];
 	longs_c[index0] = longs_c[index1];
 	longs_c[index1] = c;
-	short d = shorts_d[index0];
-	shorts_d[index0] = shorts_d[index1];
-	shorts_d[index1] = d;
+	short d = cluster_mask_indices[index0];
+	cluster_mask_indices[index0] = cluster_mask_indices[index1];
+	cluster_mask_indices[index1] = d;
 }
 
 /* A camera as the projection reads it. matrix goes from the world to the camera, which looks down its

@@ -17,7 +17,7 @@ struct s_file_search
 {
 	dword flags;
 	short depth;
-	short unknown06;
+	short location;
 	char path[256];
 	char root[256];
 	HANDLE handles[16];
@@ -30,7 +30,7 @@ struct file_reference_data
 {
 	dword signature;
 	word flags;
-	word unknown06;
+	word location;
 	char path[256];
 	byte unknown108[8];
 };
@@ -91,7 +91,7 @@ void file_search_begin(s_file_search *find, dword flags, file_reference_data *di
 	}
 	find->flags = flags;
 	find->depth = 0;
-	find->unknown06 = directory->unknown06;
+	find->location = directory->location;
 	csstrncpy(find->path, directory->path, MAXIMUM_PATH_SIZE);
 	csstrncpy(find->root, root, MAXIMUM_PATH_SIZE);
 }
@@ -162,10 +162,10 @@ bool file_search_next(s_file_search *find, file_reference_data *file, s_file_tim
 			}
 			if (find->flags & 6)
 			{
-				word unknown06 = find->unknown06;
+				word location = find->location;
 				memset(file, 0, sizeof(*file));
 				file->signature = 'filo';
-				file->unknown06 = unknown06;
+				file->location = location;
 				file_path_append_name(file->path, path);
 				if (!descended)
 				{
@@ -182,10 +182,10 @@ bool file_search_next(s_file_search *find, file_reference_data *file, s_file_tim
 		}
 		else if ((find->flags & 4) || !(find->flags & 2))
 		{
-			word unknown06 = find->unknown06;
+			word location = find->location;
 			memset(file, 0, sizeof(*file));
 			file->signature = 'filo';
-			file->unknown06 = unknown06;
+			file->location = location;
 			file_path_append_name(file->path, path);
 			// The flags are already clear. This test matches the original's code.
 			if (file->flags & 1)

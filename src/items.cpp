@@ -1251,7 +1251,7 @@ struct s_damage_event
 		dword flags;
 	};
 	s_damage_owner owner;
-	long unknown14;
+	long owner_object_index;
 	long unknown18;
 	long leaf_index;
 	short unknown20;

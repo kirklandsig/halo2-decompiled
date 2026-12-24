@@ -57,6 +57,8 @@ static bool host_same_path(const char *a, const char *b)
    in the runtime's way) */
 static int g_flushes;
 static bool g_fail_flush;
+static int g_flush_ms = -1; /* what a flush takes, in place of the host's own, */
+static int g_megabyte_ms, g_megabytes; /* and more for each one written since the last */
 enum { HOST_FAILS = 5 }; /* EIO on both */
 #ifdef __ELF__
 #define HOST_FLUSH(prefix) prefix##fsync
@@ -74,6 +76,13 @@ extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
 extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 {
 	g_flushes++;
+	if (!g_fail_flush && g_flush_ms >= 0)
+	{
+		if (g_flush_ms + g_megabyte_ms * g_megabytes)
+			Sleep(g_flush_ms + g_megabyte_ms * g_megabytes);
+		g_megabytes = 0;
+		return 0;
+	}
 	if (!g_fail_flush)
 		return HOST_FLUSH(__real_)(file);
 	host_fails();
@@ -234,38 +243,65 @@ int main()
 
 	/* a map's copy: opened unbuffered, written 1 MB at a time and flushed at
 	   its end. On the console the bytes are on the disk as they are
-	   written; here at most 8 MB wait for a flush, and a flush that fails is
-	   the write's own failure. A file opened the usual way is flushed when
-	   the game asks, and not before */
+	   written; here at most 8 MB wait for a flush, on a slow disk fewer, and a
+	   flush that fails is the write's own failure. A file opened the usual
+	   way is flushed when the game asks, and not before */
 	{
 		static unsigned char piece[1 << 20];
-		const DWORD ways[2] = {FILE_FLAG_NO_BUFFERING, FILE_FLAG_SEQUENTIAL_SCAN};
-		int flushes[2], last[2];
+		/* a quick disk, any other file, a slow disk, and one that another program keeps busy */
+		enum { QUICK, OTHER, SLOW, BUSY, WAYS };
+		const DWORD ways[WAYS] = {FILE_FLAG_NO_BUFFERING, FILE_FLAG_SEQUENTIAL_SCAN, FILE_FLAG_NO_BUFFERING, FILE_FLAG_NO_BUFFERING};
+		int flushes[WAYS], last[WAYS], apart[WAYS];
 		bool wrote = true;
-		for (int way = 0; way < 2; way++)
+		for (int way = 0; way < WAYS; way++)
 		{
 			file = create("z:\\test\\copy.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, ways[way]);
-			g_flushes = 0;
-			for (int i = 0; i < 20; i++)
+			g_flushes = apart[way] = g_megabytes = 0;
+			g_flush_ms = way == BUSY ? 170 : 0;
+			g_megabyte_ms = way == SLOW ? 100 : 0;
+			for (int i = 0, since = 0, before; i < 30; i++)
+			{
+				before = g_flushes;
+				g_megabytes++;
 				wrote = WriteFile(file, piece, sizeof(piece), &count, NULL) && count == sizeof(piece) && wrote;
+				since = g_flushes == before ? since + 1 : 0;
+				if (since > apart[way])
+					apart[way] = since;
+			}
 			flushes[way] = g_flushes;
 			FlushFileBuffers(file);
 			last[way] = g_flushes - flushes[way];
-			if (way == 0)
+			g_flush_ms = -1;
+			g_megabyte_ms = 0;
+			if (way == QUICK)
 			{
 				g_fail_flush = true;
 				bool failed = false;
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < 8 && !failed; i++)
 					failed = !WriteFile(file, piece, sizeof(piece), &count, NULL);
 				g_fail_flush = false;
 				TEST_CHECK("WriteFile", "an unbuffered file: the write whose flush fails is the one that fails", failed);
 			}
+			/* the header that calls a map's copy whole comes after a flush
+			   the game does not ask the result of */
+			g_fail_flush = true;
+			FlushFileBuffers(file);
+			g_fail_flush = false;
+			const bool first = WriteFile(file, piece, 0x800, &count, NULL) && count == 0x800;
+			const bool second = WriteFile(file, piece, 0x800, &count, NULL) && count == 0x800;
+			if (way <= OTHER)
+				TEST_CHECK("WriteFile", way == QUICK ? "an unbuffered file: after a flush that failed the next write fails, and the one after it does not"
+					: "any other file: a flush that failed fails no later write", first == (way == OTHER) && second);
 			CloseHandle(file);
 			DeleteFileA("z:\\test\\copy.bin");
 		}
-		TEST_CHECK("WriteFile", "20 MB into an unbuffered file: flushed after 8 and 16 MB, and once more when the game asks",
-			wrote && flushes[0] == 2 && last[0] == 1);
-		TEST_CHECK("WriteFile", "20 MB into any other file: flushed when the game asks alone", wrote && flushes[1] == 0 && last[1] == 1);
+		printf("     30 MB: %d flushes on a quick disk, %d on a slow one, %d on a busy one\n", flushes[QUICK], flushes[SLOW], flushes[BUSY]);
+		/* (a slow moment of the PC's makes some of the quick ones slow) */
+		TEST_CHECK("WriteFile", "30 MB into an unbuffered file: flushed on the way, less often on a quick disk, and once more when the game asks",
+			wrote && flushes[QUICK] >= 5 && flushes[QUICK] < 20 && apart[QUICK] < 8 && last[QUICK] == 1);
+		TEST_CHECK("WriteFile", "on a slow disk: after every 1 MB, and now and then after 2", flushes[SLOW] >= 20 && flushes[SLOW] < 30 && apart[SLOW] == 1);
+		TEST_CHECK("WriteFile", "on a disk that is slow whatever a flush is for: no more often than on a quick one", flushes[BUSY] >= 5 && flushes[BUSY] < 20);
+		TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone", flushes[OTHER] == 0 && last[OTHER] == 1);
 	}
 
 	/* names that differ only in case */

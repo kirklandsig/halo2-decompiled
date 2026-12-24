@@ -764,7 +764,7 @@ dword actor_behavior_get_state_mask(long owner_index)
 		shift = 2;
 	else if (owner->is_driver)
 		shift = 1;
-	return (1 << owner->unknown086_byte) | ((1 << (byte)shift) << 10);
+	return (1 << owner->alert_state_low_byte) | ((1 << (byte)shift) << 10);
 }
 
 // Starts with the command script's style override, the squad's allowed types or all types, in that order.

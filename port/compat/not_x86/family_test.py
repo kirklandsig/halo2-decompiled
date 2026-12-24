@@ -3,12 +3,14 @@
 
     python3 port/compat/not_x86/family_test.py [--tag arm64] [FAMILY ...]
     python3 port/compat/not_x86/family_test.py --loader
+    python3 port/compat/not_x86/family_test.py --app
 
 Each C++ fixture is a game object. Use the objects of link_arm.py --arm64
 for the port. No graphics driver, window system or sound output is needed.
 """
 
 import argparse
+import hashlib
 import os
 import re
 import subprocess
@@ -17,7 +19,7 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from link_arm import GAME_COPY, HERE, ROOT, load, tool
+from link_arm import GAME_COPY, IMAGE_PAGES, HERE, ROOT, load, tool
 
 FAMILIES = {
     "window": ["room"],
@@ -33,14 +35,16 @@ FAMILIES = {
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tag")
-    ap.add_argument("--loader", action="store_true", help="start the PIE at both addresses")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--app", action="store_true", help="compare a dlopen start on both page sizes with the fixed link")
+    mode.add_argument("--loader", action="store_true", help="start the PIE at both addresses")
     ap.add_argument("families", nargs="*", metavar="FAMILY")
     args = ap.parse_args()
-    if args.loader:
+    if args.loader or args.app:
         if args.families and args.families != ["link"]:
-            ap.error("--loader checks the full link alone")
+            ap.error("--loader or --app checks the full link alone")
         args.families = ["link"]
-    args.tag = args.tag or ("arm64-loader" if args.loader else "arm64")
+    args.tag = args.tag or ("arm64-app" if args.app else "arm64-loader" if args.loader else "arm64")
     os.chdir(ROOT)
     base = ROOT / "build/port" / args.tag
     out = base / "tests"
@@ -109,6 +113,26 @@ def main():
                         sound.startup_constants([], None)]
         return objects
 
+    def app_driver(test):
+        # One ordinary PIE with no port objects and a small link exercising
+        # the image's own callback, stream and pointer checks.
+        if test == "memory":
+            program = out / "app-memory"
+            run(["clang"] + cc + flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-no-pie", HERE + "/app_memory_test.c",
+                *own("app_image"), *own("app_threads"), *own("low_memory"), "-pthread", "-lgcc_s", "-o", program])
+            log = ""
+            for pages in ([], ["-p", "16384"]):
+                log += run(start + pages + [program])
+            return log
+        driver = out / "app-test"
+        run(["clang"] + cc + flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie", HERE + "/app_test.c",
+                                     "-pthread", "-ldl", "-o", driver])
+        exports = run([tool("llvm-nm"), "-D", "--defined-only", base / "libgame.so"])
+        if {row.split()[-1] for row in exports.splitlines()} != {"port_" + n for n in
+                ("start", "status", "pause", "resume", "stop", "last")}:
+            raise RuntimeError("unexpected exports\n" + exports)
+        return driver
+
     def start_game(test):
         # A fresh drive makes this check independent of the player's files.
         # The game keeps drawing the error screen until stopped.
@@ -120,37 +144,54 @@ def main():
             settings = dict(env, HOME=folder, HALO2_PORT_ROOT=folder, HALO2_PORT_DRIVE_D=str(root / "d"),
                             HALO2_PORT_INPUT_DIR=str(root / "input"), HALO2_PORT_FRAME_FILE=str(frame))
             command = start.copy()
-            if args.loader:
+            if args.loader or args.app:
                 # Keep both runs on the same small set of drawing threads.
                 settings.update(HALO2_PORT_RASTER_THREADS="4", PORT_ONLINE_ADDRESS="off", PORT_ONLINE_PORT_BASE="30000")
             if test == "moved":
                 settings["HALO2_PORT_TEST_OCCUPY"] = "1"
                 command += ["-p", "16384"]
-            program = "game-pie.elf" if args.loader else "game-arm.elf"
-            cmd = ["timeout", "-k", "3", "60"] + command + [base / program]
+            app = args.app and test != "plain"
+            if app:
+                settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
+                cmd = command + [app_driver(test), base / "libgame.so"] + [k + "=" + v for k, v in settings.items()]
+                settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
+            else:
+                program = base / ("game-pie.elf" if args.loader else "game-arm.elf")
+                if args.app:
+                    program = base.parent / "arm64/game-arm.elf"
+                cmd = ["timeout", "-k", "3", "60"] + command + [program]
             done = subprocess.run(cmd, cwd=root, env=settings, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  text=True, errors="replace")
+                                  text=True, errors="replace", timeout=120)
             text = done.stdout + "status %d\n" % done.returncode
-            for name in ("mainmenu", "shared", "single_player_shared"):
+            # The error picture can precede the last background map
+            # request. Compare the pixels themselves on the short runs.
+            names = ("mainmenu",) if app else ("mainmenu", "shared", "single_player_shared")
+            for name in names:
                 if "there is no %s.map " % name not in text:
                     raise RuntimeError(text + "missing request for %s.map" % name)
-            if done.returncode != 124 or "the game crashed" in text or not frame.is_file():
-                raise RuntimeError(text + "expected a frame and a timeout")
+            if done.returncode != (0 if app else 124) or "the game crashed" in text or not frame.is_file():
+                raise RuntimeError(text + "missing frame, crash or unexpected status")
             notes = root / "frame.bmp.txt"
             if not notes.is_file() or "backend\theadless" not in notes.read_text():
                 raise RuntimeError(text + "missing headless frame notes")
-            if args.loader:
+            if args.loader or app:
                 slide = re.search(r"port loader: .* slide (0x[0-9a-f]+|0),", text)
                 if not slide or (test == "moved" and int(slide[1], 0) == 0):
                     raise RuntimeError(text + "missing loader handoff or relocation")
+            if app:
+                if frame.read_bytes() != (out / "link-plain.bmp").read_bytes():
+                    raise RuntimeError(text + "different from the fixed link's picture")
+                text += "PASS same BMP sha256 " + hashlib.sha256(frame.read_bytes()).hexdigest() + "\n"
             frame.replace(out / ("link-" + test + ".bmp"))
             notes.replace(out / ("link-" + test + ".bmp.txt"))
-            return text + "PASS empty drive, headless frame and three map requests\n"
+            return text + "PASS empty drive, headless frame and missing map diagnostic\n"
 
     def check(folder, test):
         if folder == "qos":
             folder = "online"
         if folder == "link":
+            if args.app and test == "memory":
+                return app_driver(test)
             return start_game(test)
         binary = out / (folder + "-" + test)
         runner = start.copy()
@@ -183,7 +224,8 @@ def main():
                     wraps.append(page_delete)
                 objects += [build("src/" + name + ".cpp") for name in sources]
             else:
-                objects += own("port__" + folder + "__*")
+                # waits_game.cpp calls the whole game; waits.c does without it
+                objects += [path for path in own("port__" + folder + "__*") if "waits_game" not in str(path)]
                 if folder == "graphics":
                     # Match the shared software draws of graphics/test.py on
                     # machines of any size. Leave the whole game's choice alone.
@@ -224,7 +266,10 @@ def main():
             graphics.OUT = out
             if not graphics.write_game_program():
                 sys.exit("the game's vertex program was not found")
-        for test in (["start", "moved"] if args.loader else FAMILIES[folder]):
+        tests = ["start", "moved"] if args.loader else FAMILIES[folder]
+        if args.app:
+            tests = ["memory", "plain", "start", "moved"]
+        for test in tests:
             name = folder + "-" + test
             try:
                 text = check(folder, test)

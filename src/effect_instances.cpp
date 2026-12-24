@@ -1926,10 +1926,10 @@ static inline bool effect_location_in_zone(s_location const *location, point3f c
 static inline s_effect_location_datum *effect_particle_system_location_next(s_effect_datum *effect, long *location_index, s_effect_particle_system_definition const *definition);
 
 // Passes the effect's cluster and colors to a particle system and emits from it at each location that suits
-// its placement. unknown is the length of the step and scale the time in the event before it, both in
+// its placement. step_seconds is the length of the step and scale the time in the event before it, both in
 // seconds.
 // @retail 0x178c80
-void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
+void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real step_seconds, bool field_b4)
 {
 	long definition_location_index = definition->location_index;
 	long location_index = effect->location_indices[definition_location_index];
@@ -1942,7 +1942,7 @@ void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_
 	dword color_a = effect->color_a;
 	dword color_b = effect->color_b;
 	spawn.scale = scale;
-	spawn.unknown = unknown;
+	spawn.step_seconds = step_seconds;
 	spawn.location_index = particle_system->location_index;
 	{
 		s_effect_particle_system_definition *owning_definition = particle_system->particle_system_lookup_source_block();

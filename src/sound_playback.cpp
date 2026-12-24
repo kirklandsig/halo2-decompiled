@@ -1020,7 +1020,13 @@ void sound_voice_restart_stream(short voice_index)
 		{
 			s_sound_playback *sound = SOUND_PLAYBACK_GET(voice->sound_index);
 			s_sound_definition *definition = sound_definition_get(sound->definition_index);
+#if GAME_BUILD
+			/* The function reads its two tables of the channels by its first number and its two tables of the
+			   packing by its second. The console's code has it the other way round, with the same bytes. */
+			long offset = sound_format_duration_to_bytes((char)definition->type, (char)definition->format, (char)definition->sample_rate_index, voice->playback_time);
+#else
 			long offset = sound_format_duration_to_bytes((char)definition->format, (char)definition->type, (char)definition->sample_rate_index, voice->playback_time);
+#endif
 
 			offset -= sound_permutation_chunks_size(voice->chunk_index, voice->permutation);
 			sound_driver_reset_channel(voice->channel_index, offset);
@@ -2947,7 +2953,7 @@ struct s_voice_position_entry
 	long object;
 	bool uses_cluster_gain;
 	bool has_obstruction_hits;
-	bool flag46;
+	bool ignores_obstruction;
 	bool skips_collision_traces;
 };
 
@@ -3016,7 +3022,7 @@ void sound_voices_gather_obstruction_tests(s_voice_position_batch *batch, vector
 			entry->index = *(short *)((byte *)sound + 0x44);
 			entry->object = *(long *)((byte *)sound + 0x40);
 			entry->uses_cluster_gain = false;
-			entry->flag46 = TEST_FIELD_BIT(location_flags->ignores_obstruction);
+			entry->ignores_obstruction = TEST_FIELD_BIT(location_flags->ignores_obstruction);
 			entry->has_obstruction_hits = false;
 			entry->skips_collision_traces = TEST_FIELD_BIT(((s_sound_class_obstruction_view *)sound_class_by_index(definition->promotion_index))->skips_collision_traces) || (definition->flags & 0x20);
 			entry->result.i = 0.0f;
@@ -3032,7 +3038,7 @@ void sound_voices_gather_obstruction_tests(s_voice_position_batch *batch, vector
 			entry->index = *(short *)((byte *)sound + 0x44);
 			entry->object = NONE;
 			entry->uses_cluster_gain = true;
-			entry->flag46 = true;
+			entry->ignores_obstruction = true;
 			entry->has_obstruction_hits = false;
 			entry->skips_collision_traces = true;
 			entry->result.i = 0.0f;

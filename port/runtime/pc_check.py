@@ -409,6 +409,10 @@ CASES = [
      ["The folder given for the game's files holds no maps folder."], ["data", "executable", "films"]),
     ("a file given for the folder, and a lock that keeps nobody out", {"data": "a file", "PORT_PC_CHECK_PC": "no-lock"},
      ["What was given as the folder with the game's files is a file.", "Two copies held the saves at once."], ["data", "executable", "films", "lock"]),
+    ("the disc's image dropped on the check of a player's folder", {"layout": "player", "data": "a file"},
+     ["What was given as the folder with the game's files is a file. The image of your disc is for play.cmd: drop it there"],
+     ["data", "executable", "films", "left"]),
+    ("default.xbe given for the folder it is in", {"data": "default.xbe"}, [], []),
     ("the folder around the right one, on a PC with much to do", {"data": "one further out", "PORT_PC_CHECK_PC": "busy"},
      ["holds no maps folder, but a folder in it does. Give that one.", "not checked:Whether two copies on one folder take turns was not seen"],
      ["data", "executable", "films", "lock"]),
@@ -417,6 +421,17 @@ CASES = [
     ("no fonts folder", {"folder": "no fonts"}, ["The fonts folder is missing from the maps folder"], []),
     ("no executable of the game beside the maps folder", {"folder": "no executable"},
      ["(default.xbe) is not beside the maps folder. The menus work without it"], ["executable"]),
+    ("a copy with a map cut short", {"PORT_PC_CHECK_PC": "game-map", "aloud": ["the file @DATA@\\maps\\one.map is cut short: 5 of its 9"]},
+     ["Something is wrong with your copy of the game's files. What it is stands at the end of this window"], []),
+    ("a copy with another program's default.xbe", {"PORT_PC_CHECK_PC": "game-xbe"},
+     ["(default.xbe) is not one that the game can use: it must be the console game's own"], ["executable"]),
+    ("a copy with a default.xbe that may not be opened", {"PORT_PC_CHECK_PC": "game-shut"},
+     ["(default.xbe) may not be opened by your account."], ["executable"]),
+    ("a player's folder, the copy it used last cut short", {
+        "layout": "player", "data": None, "last copy": "whole", "PORT_PC_CHECK_PC": "game-map game-xbe",
+        "aloud": ["the file @DATA@\\maps\\one.map is cut short: 5 of its 9"]},
+     ["Something is wrong with your copy of the game's files. What it is stands at the end of this window",
+      "(default.xbe) is not one that the game can use"], ["executable"]),
     ("a copy without films", {"folder": "no films"}, ["to know:Your copy has no films"], ["films"]),
     ("no decoder of the films", {"decoder": ()}, ["to know:Your copy has the game's films, and the game's folder has no decoder"],
      ["films"]),
@@ -661,7 +676,8 @@ def make_case(folder, images, changes, starts):
         own.chmod(0o555)
     given = changes.get("data", "whole")
     given = {"whole": data, "gone": folder / (FOLDER_WORD + " gone"), "maps itself": data / "maps",
-             "a file": data / "default.xbe", "one further out": folder, None: None}[given]
+             "a file": data / "maps" / (FILE_WORD + "a.map"), "default.xbe": data / "default.xbe", "one further out": folder,
+             None: None}[given]
     return own, given
 
 
@@ -819,6 +835,13 @@ def run_case(case, images, wine, out, before_start, starts, first_port=FIRST_POR
             len(raw), max(map(len, text.splitlines()), default=0)))
     if not screen.startswith(text):
         problems.append("the screen and the text file differ")
+    # what the program itself says of the copy: at the end of the window alone, with the folders' names whole
+    screen, _, aloud = screen.partition("What is wrong with your copy of the game's files (this part is not in pc-check.txt):\n")
+    wanted_aloud = [words.replace("@DATA@", windows_path(folder / (FOLDER_WORD + ("data" if by_batch(changes) else " data"))))
+                    for words in changes.get("aloud", ())]
+    if bool(aloud) != bool(wanted_aloud) or not all(words in " ".join(aloud.split()) for words in wanted_aloud) or \
+            any(len(line) > 96 for line in aloud.splitlines() if FOLDER_WORD not in line):
+        problems.append("the words on the copy at the window's end: %r" % aloud)
     # what to do next, where play.cmd is
     next_steps = ["drag the folder that holds the game's own maps folder onto play.cmd", "double-click play.cmd"]
     said = [words in screen for words in next_steps]
