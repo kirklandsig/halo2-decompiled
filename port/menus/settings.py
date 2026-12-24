@@ -44,8 +44,13 @@ import math
 import os
 import re
 import struct
+import sys
 
-PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places|puts) [a-z0-9-]+))\}")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places|puts) [a-z0-9-]+(?: [0-9a-f]+-[0-9a-f]+)*|"
+                      r"game (?:ends|holds|near) [a-z0-9-]+|game (?:dies|kills|spares|hits|fires|runs) \d+|page [1-6]|"
+                      r"campaign [a-z]+(?: [0-3])?))\}")
+TICKLESS = ("variant ", "page ", "game ends", "game near over")   # what is read with no level running, too
 KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
 PROBE_MOST = 240.0          # seconds a measurement may take before the step is made without it
 VIEWS_LEAST = 12            # new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
@@ -166,7 +171,7 @@ def probe_name(note):
 
 def finished(got):
     """Whether a measurement was read to its end."""
-    return "motors" in got or "bytes" in got
+    return "motors" in got or "bytes" in got or "said" in got
 
 
 def block(mem, at, size):
@@ -263,8 +268,9 @@ class Probe:
     script the game follows, ADDRESS gives a global's place and SESSION the
     session's in the memory given; PUT writes bytes at an address."""
 
-    def __init__(self, add, address, session, pad=0, put=None):
+    def __init__(self, add, address, session, pad=0, put=None, page=None):
         self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
+        self.page, self.rules, self.kept = page, games.Rules(address), {}
         self.name = self.steps = self.wait = None
         self.addresses, self.results, self.finished = {}, [], set()
         self.mem = self.tick = None
@@ -281,22 +287,34 @@ class Probe:
             return True
         if self.steps is None:
             self.name, self.wait, self.pad = name, None, pad
-            self.steps = self.read_variant() if name.startswith("variant ") else self.measure()
+            self.steps = self.read_variant() if name.startswith("variant ") else \
+                games.steps(self, name) if " " in name else self.measure()
         return False
+
+    def leave(self, name):
+        """The step that asked for NAME was made: a later step that asks for
+        the same is measured anew, and one not over by now is given up."""
+        self.finished.discard(name)
+        if self.steps is not None and self.name == name:
+            self.steps = self.wait = self.others = None
 
     def look(self, mem, tick, now):
         """One look: goes on with the measurement when what it waits for came."""
         self.mem, self.tick, self.now = mem, tick, now
         if self.others is not None:
             self.watch_others()
-        if self.steps is None or (self.wait is not None and not self.wait()) or (
-                tick is None and not self.name.startswith("variant ")):
-            return
+        if self.steps is None or (tick is None and not self.name.startswith(TICKLESS)) or (
+                self.wait is not None and not self.wait()):
+            return      # (between two levels there is no tick, and no wait is over)
         try:
             self.wait = next(self.steps)
         except StopIteration:
             self.finished.add(self.name)
             self.steps = self.wait = None
+
+    def said(self, verdicts, **more):
+        """Ends a measurement of games.py's: its verdicts, as judge gives them."""
+        self.results.append(dict(more, name=self.name, tick=self.tick, pad=self.pad + 1, said=[list(v) for v in verdicts]))
 
     # what the measurement reads
 
@@ -370,7 +388,7 @@ class Probe:
         def over():
             if each:
                 each()
-            return self.tick < start or self.tick - start >= count
+            return self.tick is not None and (start is None or self.tick < start or self.tick - start >= count)
         return over
 
     def seconds(self, count, each):
@@ -401,8 +419,9 @@ class Probe:
             self.pad_line("stick %s 0 0" % look[0])
             yield self.ticks(6)
 
-    def pad_line(self, text):
-        self.add("+0 %s%s\n" % ("pad %d " % (self.pad + 1) if self.pad else "", text))
+    def pad_line(self, text, pad=None):
+        pad = self.pad if pad is None else pad
+        self.add("+0 %s%s\n" % ("pad %d " % (pad + 1) if pad else "", text))
 
     def measure(self):
         """The measurement, a generator: each yield is what it waits for."""
@@ -426,6 +445,7 @@ class Probe:
         likely = wanted["across"] * sum((got["quickest"] or [[1.0, 1.0]])[0]) / 2
         look = AXIS_STEPS[names.index("look")][0], -1 if wanted["inverted"] else 1
         for (stick, x, y), drives in zip(AXIS_STEPS, names):
+            sweeps = []
             for _ in range(SWEEPS_MOST):
                 # (the whole way up for the look, from below: its sweep is short)
                 yield from self.aim(look, -70.0 * look[1] if drives == "look" else 0.0)
@@ -441,13 +461,16 @@ class Probe:
                 # (the turn goes on for longer, past its run-up; the look comes to its limit)
                 yield self.seconds(3.0 if drives == "turn" else 1.5, sample)
                 self.pad_line("stick %s 0 0" % stick)
-                # (a busy machine may draw too few views for a speed: the sweep is made again, whatever it gave)
+                sweeps.append((round(speed(path, 1, likely), 1), round(speed(path, 2, 0.0), 1)))
+                # (a busy machine may draw too few views for a speed: the sweep is made
+                # again, and if none has enough of them the middle one of all counts)
                 if drives not in ("turn", "look") or len(path) >= VIEWS_LEAST:
+                    sweeps = sweeps[-1:]
                     break
                 yield self.ticks(6)
+            turn, look_speed = (sorted(way)[len(sweeps) // 2] for way in zip(*sweeps))
             got["axes"].append({"stick": stick, "x": x, "y": y, "views": len(path),
-                                "turn": round(speed(path, 1, likely), 1),
-                                "look": round(speed(path, 2, 0.0), 1), "ahead": round(moves[0], 2),
+                                "turn": turn, "look": look_speed, "ahead": round(moves[0], 2),
                                 "side": round(moves[1], 2)})
             yield self.ticks(6)
         # a look up, then a walk with no hand on the look
@@ -601,7 +624,7 @@ class Probe:
 
     def read_variant(self):
         """The variant under edit, or the running game's; no hand on the pad."""
-        _, what, name = self.name.split()
+        _, what, name = self.name.split()[:3]
         yield lambda: True
         if what == "places":
             yield from self.watch_places()
@@ -612,21 +635,28 @@ class Probe:
         else:
             at = self.at(MANAGER)
             at = at and at + EDITED_AT
-        put = None
-        if what == "puts":
-            setting, value = (int(x, 16) for x in name.split("-"))
+        puts = []
+        for pair in self.name.split()[2:] if what == "puts" else []:
+            setting, value = (int(x, 16) for x in pair.split("-"))
             size, field = FIELDS[setting][:2]
-            field, size = at and at + field, {"byte": 1, "word": 2, "long": 4}[size]
-            put = [setting, value, int.from_bytes(block(self.mem, field, size) or b"", "little")]
-            self.put(field, value.to_bytes(size, "little"))
-            put.append(int.from_bytes(block(self.mem, field, size) or b"", "little"))
+            field, size = at and at + field, {"byte": 1, "word": 2, "long": 4, "bit": 4}[size]
+            before = after = int.from_bytes(block(self.mem, field, size) or b"", "little")
+            if len(FIELDS[setting]) > 2:            # (one bit of a word of them)
+                bit = 1 << FIELDS[setting][2]
+                self.put(field, (before | bit if value else before & ~bit).to_bytes(size, "little"))
+                after = int.from_bytes(block(self.mem, field, size) or b"", "little")
+                before, after = bool(before & bit), bool(after & bit)
+            else:
+                self.put(field, value.to_bytes(size, "little"))
+                after = int.from_bytes(block(self.mem, field, size) or b"", "little")
+            puts.append([setting, value, int(before), int(after)])
         raw = block(self.mem, at, VARIANT_SIZE)
         census = self.census() if what == "plays" else None
         if raw:
             self.results.append({"level": census, "name": self.name, "tick": self.tick, "what": what, "variant": name,
                                  "bytes": raw[ENGINE_AT:].hex()})
-            if put:
-                self.results[-1]["put"] = put
+            if puts:
+                self.results[-1]["puts"] = puts
 
     def read_rest(self, got, profile):
         """What needs no hand on the gamepad."""
@@ -729,14 +759,13 @@ def judge_variant(got, results):
     if got["what"] == "places":
         return judge_places(got)
     if got["what"] == "puts":
-        setting, value, before, after = got["put"]
         return [("game variant", "setting 0x%x at %d, put there by the runner" % (setting, value),
-                 "%d, where the menus had %d" % (after, before), after == value)]
+                 "%d, where the menus had %d" % (after, before), after == value) for setting, value, before, after in got["puts"]]
     now = values_of(got["bytes"])
     if got["what"] == "begins":
         return []
     first = [r for r in results if r.get("variant") == got["variant"] and
-             r.get("what") == {"kept": "begins", "plays": "kept"}[got["what"]]]
+             r.get("what") in {"kept": ("begins",), "plays": ("kept", "puts")}[got["what"]]]
     before = values_of(first[-1]["bytes"]) if first else None if got["what"] == "kept" else got.get("before")
     if before is None:
         return [("game variant", "a reading before", "none", False)]
@@ -852,7 +881,7 @@ def keep(path, results, new):
 def verdicts(results):
     """[(measurement, its verdicts)] of a run's measurements."""
     results = list(results or [])
-    return [(g, judge_variant(g, results) if "bytes" in g else judge(g)) for g in results]
+    return [(g, g["said"] if "said" in g else judge_variant(g, results) if "bytes" in g else judge(g)) for g in results]
 
 
 def lines(results):
@@ -877,3 +906,6 @@ def wrongs(results):
     """What the measurements found wrong, a line each."""
     return ["%s, measured (%s): asked %s; %s" % (what, got["name"], asks, shows)
             for got, said in verdicts(results) for what, asks, shows, right in said if not right]
+
+
+import games                                                                                    # noqa: E402 (it reads this file's names)

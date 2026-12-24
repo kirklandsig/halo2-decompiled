@@ -1,0 +1,74 @@
+# port/menus/scripts/campaign-one.txt: a scripted gamepad (port/runtime's
+# format) for the campaign's own menus with one player: a new campaign on the
+# third of the four difficulties, past the opening scene into the second level,
+# the pause screen's five entries (resume, back to the last save, restart with
+# its dialog, the settings, save and quit with its dialog), then the main
+# menu's saved game, which goes on from that save, and the options' entry for a
+# new campaign, its level list and its difficulties once more, back out of
+# them. Each step's comment names the screen the press is meant for and, in
+# brackets, the screen id the game source gives it, with the row in focus; what
+# stands in braces is a reading the runner makes before the step
+# (port/menus/README.md). Needs the player's executable for the physics
+# library's start-up values.
+# menus: --seconds 2400 --game-start --campaign --cache menus-campaign
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+197   press a-button 8        # main menu [0x6 1/5]: A on the campaign
+222   press a-button 8        # campaign options [0xda 1/2]: A on a new campaign (no saved game yet: two entries)
+247   press a-button 8        # select level [0xb 1/?]: A on the only level offered (the first)
+272   tap dpad-down           # choose difficulty [0xc 2/4]: focus to the third
+284   press a-button 8        # choose difficulty [0xc 3/4]: A on it: the level loads
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap dpad-up             # in the level [any]: a press the level has no use for {campaign plays 2}
++60   tap dpad-up             # in the opening scene [any]: a press the scene has no use for; its first spoken lines {campaign subtitles}
++60   tap dpad-up             # in the opening scene [any]: the runner's A presses go past it, to the second level {campaign skips}
++60   tap start-button        # in the level [any]: start opens the pause screen {campaign plays 2}
++15   tap a-button            # pause screen [0x12 1/5]: A on resume closes it
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign saved}
++15   tap dpad-down           # pause screen [0x12 1/5]: focus to the second entry (back to the last save)
++5    tap a-button            # pause screen [0x12 2/5]: A: the level goes back to its last save
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign reverted}
++15   tap dpad-down           # pause screen [0x12 1/5]: focus to the second entry
++5    tap dpad-down           # pause screen [0x12 2/5]: focus to the third entry (restart the level)
++5    tap a-button            # pause screen [0x12 3/5]: A: its dialog
++15   tap a-button            # dialog, restart the level [0x7 2/2]: A on the second choice (it opens there): the level goes on
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign plays 2}
++15   tap dpad-down           # pause screen [0x12 1/5]: focus to the second entry
++5    tap dpad-down           # pause screen [0x12 2/5]: focus to the third entry (restart the level)
++5    tap a-button            # pause screen [0x12 3/5]: A: its dialog
++15   tap dpad-up             # dialog, restart the level [0x7 2/2]: focus to the first choice
++5    tap a-button            # dialog, restart the level [0x7 1/2]: A restarts it
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign restarted}
++5    tap dpad-down           # pause screen [0x12 1/5]: focus to row 2
++5    tap dpad-down           # pause screen [0x12 2/5]: focus to row 3
++5    tap dpad-down           # pause screen [0x12 3/5]: focus to row 4
++5    tap a-button            # pause screen [0x12 4/5]: A opens the settings
++15   tap b-button            # controller settings [any]: B closes them
++15   tap b-button            # pause screen [0x12 4/5]: B closes it
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign saved}
++15   tap dpad-up             # pause screen [0x12 1/5]: up from the first entry wraps to the last (save and quit)
++5    tap a-button            # pause screen [0x12 5/5]: A on save and quit: its dialog
++15   tap dpad-up             # dialog, save and quit [0x7 2/2]: focus to the first choice (it opens on the second)
++5    tap a-button            # dialog, save and quit [0x7 1/2]: A saves and quits
++60   tap a-button            # main menu [0x6 1/5]: A on the campaign
++15   tap a-button            # campaign options [0xda 1/3]: A on the saved game (three entries now)
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign resumed}
++15   tap a-button            # pause screen [0x12 1/5]: A on resume closes it
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign saved}
++15   tap dpad-down           # pause screen [0x12 1/5]: focus to the second entry (back to the last save)
++5    tap a-button            # pause screen [0x12 2/5]: A: the level goes back to the save it was begun from
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign reverted}
++15   tap dpad-up             # pause screen [0x12 1/5]: up from the first entry wraps to the last (save and quit)
++5    tap a-button            # pause screen [0x12 5/5]: A on save and quit: its dialog
++15   tap dpad-up             # dialog, save and quit [0x7 2/2]: focus to the first choice (it opens on the second)
++5    tap a-button            # dialog, save and quit [0x7 1/2]: A saves and quits
++60   tap a-button            # main menu [0x6 1/5]: A on the campaign
++15   tap dpad-down           # campaign options [0xda 1/3]: focus to the second entry (a new campaign)
++5    tap a-button            # campaign options [0xda 2/3]: A on it
++15   tap dpad-down           # select level [0xb ?/?]: focus down the list of levels
++15   tap a-button            # select level [0xb ?/?]: A on a level
++15   tap dpad-up             # choose difficulty [0xc 3/4]: it opens on the one last played; focus to the second
++5    tap b-button            # choose difficulty [0xc 2/4]: B back to the levels
++15   tap b-button            # select level [0xb ?/?]: B back
++25   tap dpad-up             # main menu [0x6 1/5]: the menu still answers (focus moves up)

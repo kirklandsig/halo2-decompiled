@@ -9,7 +9,8 @@ folder plays its menus the way a person with a gamepad would, and checks what th
 one script for each path a player can take from the main menu: the settings and every page of a
 profile, making, editing and deleting a game variant, split screen, system link, the lobbies and
 their settings, two or three copies of the game joining one another, one to four players on one
-screen, a game started from a lobby with its pause menu and its end, and the way back out.
+screen, a game started from a lobby with its pause menu, every way it can end and every page of its
+results, the campaign's menus, and the way back out.
 
 `run.py` starts the game through the run harness (port/play for Linux, port/winplay for Windows),
 sends it the script's presses, and reads the running game's memory while it plays: which screen is
@@ -18,8 +19,8 @@ says of every press whether it came to the screen and the row the script names, 
 whole path went as written. Nothing here changes the port, and only one measurement puts anything
 into the running game (`{variant puts ...}`, below).
 
-The campaign is not here: port/play plays it. A run that lands on a campaign screen is stopped at
-once.
+The campaign's menus are here, its levels are not: port/play plays those. A run of any other path
+that lands on a campaign screen is stopped at once.
 
 | File | What it is for |
 | --- | --- |
@@ -29,6 +30,7 @@ once.
 | `windows.py` | what `run.py --windows` needs to play a path on the Windows program |
 | `frames.py` | what `run.py --times` reads: the frames between a press and its finished screen |
 | `settings.py` | measures in a level what each setting of a profile and of a variant does |
+| `games.py` | says how a game ended, whether it kept to its variant's rules, and what the campaign's menus did |
 | `saves.py` | judges the player's saves a run left, and copies or damages saves for a test |
 | `disk_test_library.c` | goes into a run of the Linux program and notes, keeps or stops each step on the saves' drive |
 | `pictures.py` | compares the pictures two runs kept of the same screens |
@@ -56,7 +58,7 @@ about two.
 
     python3 port/menus/set.py                       # every path, on the Linux program
     python3 port/menus/set.py --windows             # every path, on the Windows program
-    python3 port/menus/set.py --part menus --part lobbies   # parts: menus, lobbies, games, link-games
+    python3 port/menus/set.py --part menus --part lobbies   # parts: menus, lobbies, games, campaign, link-games
     python3 port/menus/set.py settings 'game-team-*'   # by name or pattern, each with its partners
     python3 port/menus/set.py --resume              # go on where the last set was stopped
 
@@ -106,12 +108,13 @@ with `# menus:`; the script's value goes before the command line's.
 | `--tag TAG` | run.py, script | the build the run uses (`menus`); two runs at once need two |
 | `--online-loopback BASE[,OTHER...]` | script | turns the port's own network on, on this machine's loopback address, with this copy's port base first and the other copies' after it |
 | `--game-start` | script | the script starts a game from a lobby on purpose |
+| `--campaign` | script | with `--game-start`: the path goes through the campaign's menus on purpose |
 | `--saves NAME`, `--saves-new NAME` | script | starts on the saves another path left; keeps this path's saves for one, empty at first |
 | `--saves-harm KIND` | script | with `--saves`: starts on a copy with the newest save damaged (`cut`, `empty`, `zero`, `bit`, `gone`, `unnamed`) |
 | `--ends SCREEN` | script | the screen the path ends on, when it is not the main menu; `any`, or `dashboard:REASON` for one that leaves the game |
 | `--env NAME=VALUE`, `--link-arg`, `--graphics`, `--port-opt`, `--sample`, `--every` | script | handed on to port/play/run.py (`--sample` and `--every` on run.py too) |
 | `--copies N` | set.py (3) | copies of the game at once |
-| `--part PART` | set.py | a part of the set: `menus`, `lobbies`, `games`, `link-games` |
+| `--part PART` | set.py | a part of the set: `menus`, `lobbies`, `games`, `campaign`, `link-games` |
 | `--resume`, `--table`, `--list` | set.py | go on with the last set; its table; the groups |
 | `--keep-cache` | set.py | leaves the map copies for the next set |
 | `--no-guard` | run.py | does not stop a run at a campaign screen or a game start |
@@ -228,7 +231,7 @@ test.py holds every script to these rules:
 - **A screen change gets 25 s** before the next press.
 - **Never A or start on the main menu's first entry**: it is the campaign. The menu's entries are
   the campaign, the online entry, split screen, system link, the settings. Lists wrap, so the
-  settings are one move up and system link two.
+  settings are one move up and system link two. Only a script with `--campaign` takes the first.
 - **Never start a game from a lobby** without `--game-start`. A lobby opens with its start entry
   focused; its two entries lie side by side, and one move right reaches the second (the squad
   settings). A may follow only that move, or a map or variant that was just picked, which leaves the
@@ -249,8 +252,8 @@ test.py holds every script to these rules:
   and each names the others' bases, its own first. The bases in use are 51300 for one copy alone
   (tag `menus-online`), and 51500, 51600, 51700, 51800 and 51900 for the tags `menus-c` to
   `menus-g`. Paths that share a base cannot play at the same time.
-- **A step can ask for a measurement** with `{probe NAME}` or `{variant ...}` in its comment; see "A
-  player's settings".
+- **A step can ask for a measurement** in braces in its comment: `{probe NAME}` or `{variant ...}`
+  (see "A player's settings"), `{game ...}`, `{page N}` or `{campaign ...}` (see "How a game ends").
 - Opening comments say what the path does and which scripts play with it. Name a map by a letter.
 
 A new script is in the set by being in `scripts/`.
@@ -270,6 +273,9 @@ it. With `--ready` the runner makes the steps itself:
 - the first step in a level waits until 5 s after its 60th frame, and any step until 5 s after the
   last black picture. A start in a game waits until a level has begun and no screen is left: the
   joining screen (0xe7) stays for 1 to 23 s, and a dialog that is still closing takes the press;
+- while a film plays in front of the screens (one opens as the program starts) no step is made and no
+  wait counts. The runner ends it with a tap of its own where the game takes a button for that; it
+  takes none for a film that began while a map was still being copied, so that one plays to its end;
 - the main menu opens on the last run's choice when the run keeps its preferences; the runner brings
   the focus to the row the script begins on;
 - 12 s after the last step the runner ends the run, once the last screen is up.
@@ -372,6 +378,19 @@ they stay under `build/`; delete them once you have looked.
 | `settings-default`, `settings-changed`, `settings-kept` | a new profile measured in a level; every setting changed; the program started again on it |
 | `variant-kept-a`, `variant-kept-b` | a game on each kept variant |
 | `variant-vehicles`, `variant-vehicles-half` | the seven settings that need a map with vehicles; vehicles that come back in half the time |
+| `end-one`, `end-two`, `end-three`, `end-four` | every way a game ends, with one to four players on one screen; each time every page of the results, the lobby and the next game |
+| `rules-two` | three variants that between them turn every shared setting another way, held to the running game |
+| `rules-weapons` | six choices of the weapons on the map and of those a life begins with |
+| `rules-teams` | two players on one team: friendly fire on, with the wait for a betrayal, and off |
+| `rules-hits` | two players and three variants: what one shot takes of the other's shields, plain, with more damage, with damage resistance |
+| `rules-types-a`, `rules-types-b` | a game of each of the other six types, held to its variant and ended by its time |
+
+### The campaign's menus (`--part campaign`)
+
+| Script | What it plays |
+| --- | --- |
+| `campaign-one` | a new campaign, its difficulty, the pause screen's five entries, save and quit, the saved game, the list of levels |
+| `campaign-two` | two players: the cooperative game's sign-in, its lobby with level and difficulty, each player's pause screen, save and quit |
 
 ### Two and three copies, a game (`--part link-games`)
 
@@ -579,11 +598,68 @@ most; a wait longer than 150 s is judged by what is left of it.
 **A value that no menu offers** is put in with `{variant puts SETTING-VALUE}`, both in hexadecimal:
 `{variant puts 4b-2}` in the comment of the B that saves a variant writes 2 into setting 0x4b of the
 variant under edit, right before that press. The game then saves, signs and plays it as any other.
+It keeps a value only inside the setting's range (`function_19d650`): one value outside, and the
+whole variant is saved with the game's defaults. The tests hold every script to those ranges.
 `variant-vehicles-half` does that.
 
 **Kept saves.** `--saves-new NAME` keeps the two drives the game saves on in
 `build/menus/saves/NAME`, empty at first; `--saves NAME` starts a run on them. The Windows program
 has its own. set.py deletes them at the end.
+
+## How a game ends
+
+    python3 port/menus/set.py 'end-*' 'rules-*' 'campaign-*'
+
+`games.py` looks at the running game ten times a second and keeps, for each game that is played, its
+rounds, its scores, each death with its wait and the next life, and its end. A step's comment asks
+for a verdict, given before the press is made:
+
+| In the comment | What is said |
+| --- | --- |
+| `{game ends WHY}` | on the results: why the game ended (`time`, `score`, `left`: too few players or teams, `menu`: the pause screen's end game), and whether its rounds, its clock, the waits and the lives went by its variant |
+| `{game holds NAME}` | in the game: whether it shows what its variant sets; with the name of a variant the path made, whether it is that one, value for value |
+| `{game dies N}` | the runner has the step's player end N of its own lives, with grenades at its feet; it is given up once those are gone |
+| `{game kills N}` | the runner walks the step's player and the nearest other to each other, straight on and round what is in the way, and the first ends N lives of others (an open map serves best: row 9 of the maps) |
+| `{game spares N}` | the same with friendly fire off: N seconds of fire do a player of its own team no harm |
+| `{game fires N}` | the step's player fires for N seconds or until its weapon is loaded again: what is left over goes down by that; a juggernaut's with setting 0x46 until it is loaded with nothing left over |
+| `{game runs N}` | the step's player runs for N seconds; the first one asked is the measure for a juggernaut's speed after it |
+| `{game hits N}` | the same until N shots have taken something of the other's shields: how much one takes, against the first time it was asked |
+| `{game near N}`, `{game near over}` | nothing: the step waits until the round has N seconds left, or until the game is over |
+| `{page N}` | the results show their page N |
+| `{campaign WHAT}` | `plays N`: a level runs at difficulty N; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
+
+What `{game holds NAME}` reads, and what the game's code asks for:
+
+| Setting | Asked by | What is read |
+| --- | --- | --- |
+| teams 0x5b, lives 0x10, time 0xa | the type, `function_15be20` | the players' teams, the lives left, the round's clock against the level's ticks |
+| shields 0x13 and the handicap | `function_1588b0` | each player's shields as its life begins: 1, none or 3 of them, times 1, 0.75, 0.5 or 0.25 |
+| motion sensor 0x14 | `function_15fef0` | what each player's display is told to show |
+| camouflage 0x15 | `function_24dda0` | how far each player is hidden |
+| starting weapons 0x59 0x5e, grenades 0x58 | `function_19eda0`, `function_19ef40` | what each player carries |
+| weapons on the map 0x53, their wait 0x57 | `function_15a640`, `function_15ae70` | what stands at each of the map's places, against the source's own table of 18 choices |
+| grenades, overshields, camouflage on the map 0x56 0x54 0x55 | `function_15a5b0` | whether the places that name one of them are full or empty (what else a place names always stands) |
+| team scoring 0x17 | `function_15b650` | each team's score against its players': the sum, the least or the most of them |
+| the first type's points for a death 0x1d 0x1e | its own code | the score of a player that ended its own lives |
+| reset the map 0xb | `function_159e20` | whether the things at the map's places are the same ones after a round as before it |
+| damage 0x68, damage resistance 0x69 | `function_15dec0` | what one shot takes of the other's shields: 1.5 times as much, half as much |
+| balls 0x2b; flags 0x32; bombs 0x3b | `function_15e410`, `function_243a80` | how many are in the level, and whose: each side's, one side's or nobody's |
+| a juggernaut's speed 0x60 and ammunition 0x46 | `function_1924c0`, `function_159dd0` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
+| hills 0x28; territories 0x4a 0x62 0x63; a juggernaut's own 0x47 0x48 0x49 | each type's own code | the hill's time and how long each hill stood; the territories' counts; the juggernaut's shields, camouflage and motion sensor |
+
+- **The results** (0x10) have six pages, and the d-pad's left and right go through them and round.
+  The first is the teams' and is left out of a game without teams, which opens on the second.
+- **The campaign.** The main menu's first entry opens 0xda. Without a saved game it lists a new
+  campaign and the cooperative game, with one the saved game first. A new campaign goes through the
+  list of levels (0xb, only those reached so far) and the difficulty (0xc, which opens on the one
+  played last) to the level. The cooperative game goes through the sign-in (0x1e) to a lobby whose
+  squad settings are the level, the difficulty and the way back to a multiplayer lobby. The pause
+  screen (0x12) has five entries: resume, back to the last save, restart, the settings, save and
+  quit; the third and the last ask first. The game's ticks stand still under it. A level keeps its
+  first save at a place its script names; until then "back to the last save" begins the level again
+  (`function_123f60`), and "save and quit" keeps the moment the pause was asked for
+  (`function_1241b0`), from which the saved game goes on. Its way out leads to the main menu, and
+  to the title after a cooperative game (`function_12bbd0` gives the menus another reason then).
 
 ## The player's saves
 
@@ -596,7 +672,10 @@ the rest. The game lists every save that has a name and takes only one whose sig
 A program can end in the middle of a save. `disk_test_library.c` goes into a run of the Linux
 program, notes every step on the saves' drive, and can keep the state before each, end the program
 at one, or make the disk full from one on; `saves.py` then says which saves are whole and which
-steps lose one. It prints a letter for each save, never its name.
+steps lose one. It prints a letter for each save, never its name. Of the files a runtime may keep
+beside a save it takes `NAME.port-whole` as the save, passes over `NAME.port-new-NUMBER` and
+`port~saves.room`, and counts a save whose name was put away for another (`savename.old-FOLDER`)
+until that other one is whole.
 
     python3 port/menus/saves.py library          # builds the library and says how to use it
     python3 port/menus/saves.py steps KEEP LOG   # every step, and what a program ended before it leaves
@@ -606,10 +685,10 @@ steps lose one. It prints a letter for each save, never its name.
     python3 port/menus/saves.py harm FROM TO cut    # a copy whose newest save is damaged (the kinds of --saves-harm)
 
 The game renames a save by making a new one, deleting the old one and only then writing the new
-one's file, and it edits one by writing over its file, the signature last. A program that ends in
-those few milliseconds loses that save: the port's runtime makes the game's steps as they come. That
-is the game's own order, the same on the console. Making a save and deleting one put no other at
-risk.
+one's file, and it edits one by writing over its file, the signature last. On the console a program
+that ends in those few milliseconds loses that save. The port's runtime keeps the old one until the
+new one is whole (`port/runtime/README.md`, "Saved games"): none of the 565 steps these paths make on
+the saves' drive loses a save to a program that ends there.
 
 | Case | What the player sees | The saves |
 | --- | --- | --- |
@@ -619,7 +698,7 @@ risk.
 | names in letters outside English | listed, sign in, edited, renamed; the English game shows Japanese and Cyrillic letters as boxes | whole |
 | the folder is read-only | a new profile ends in dialog 0xc; a rename and an edit change nothing and say nothing | whole |
 | the disk is full at the start | start opens dialog 0x20: its first choice asks for the dashboard and ends the program, its second plays without room | whole |
-| the disk fills up during a rename | nothing, until the save is picked: dialog 0x77 | the renamed one is lost |
+| the disk fills up during a rename | nothing: the save keeps its old name; asked again, dialog 0x4e (no room) opens instead of the keyboard; an edit is still kept | whole |
 | a file cut in half, emptied, all zeros or with one wrong bit | listed; picking it opens dialog 0x77 (a profile) or 0x79 (a variant), whose first choice deletes it | the others whole |
 | the file gone, the name left | not in the sign-in list | the others whole |
 
@@ -664,13 +743,12 @@ threads for the renderer, one run at a time.)
 
 ## The screens no path opens
 
-The source gives 77 screen ids a name; the scripts name 51 of them (test.py holds the list below to
+The source gives 77 screen ids a name; the scripts name 55 of them (test.py holds the list below to
 that). Of the rest:
 
-- 0x5 is the empty screen behind every menu; 0xb6, 0xcc, 0xe7 and 0xee come and go by themselves (a
-  task; the games list's search; the joining screen; the progress of an edited save, up for about a
-  tenth of a second) and are in the tables;
-- the campaign's: 0xb, 0xc, 0x12, 0xd1 and 0xda;
+- 0x5 is the empty screen behind every menu; 0xb6, 0xcc, 0xd1, 0xe7 and 0xee come and go by themselves
+  (a task; the games list's search; a saved game that is loading; the joining screen; the progress of
+  an edited save, up for about a tenth of a second) and are in the tables;
 - those that need a user signed in to the online service, which the port answers as unreachable:
   0x15, 0x1b, 0x1f, 0x22, 0x24, 0xba, 0xc0, 0xd2, 0xd3, 0xd7, 0xd8, 0xd9, 0xe6, 0xec;
 - two that nothing in this build opens: 0xcb, the legal notice (its flag is only ever cleared), and

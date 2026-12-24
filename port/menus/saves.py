@@ -34,6 +34,7 @@ ended at some step would lose one.
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,9 +46,14 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 LIBRARY = os.path.join(HERE, "disk_test_library.c")
 BUILT = os.path.join(ROOT, "build", "menus", "disk.so")
 NAME_FILE = "savename.port"
-# a copy that has not taken its file's place yet is not the save's: no program
-# reads it as the save, whatever it holds
-COPIES = (".new", ".port-new")
+# the runtime writes a save's file beside the old one (port/runtime/README.md,
+# "Saved games"): NAME.port-new-NUMBER is not the save yet, whatever it holds,
+# and NAME.port-whole is, before the file NAME itself
+COPIES = re.compile(r"\.new$|\.port-new(-[0-9a-f]+)?$", re.I)
+WHOLE = ".port-whole"
+# a save that gets another name keeps its own as this and the number of the
+# folder that is to take its place, until the save there is whole
+OLD_NAME = re.compile(r"savename\.old-([0-9a-f]{8})$", re.I)
 # the runtime's signature (port/runtime/console.c): SHA-1 over its own prefix,
 # a byte that is 0 for a save the player may take along, and the file's bytes
 SIGNATURE_PREFIX = b"port save signature\0\0"
@@ -84,22 +90,41 @@ def drive_of(folder):
     return inner if os.path.isdir(inner) else folder
 
 
+def files_of(at):
+    """The names of the files that are the save in the folder AT: those that
+    wait to take a file's place in front, in that file's stead."""
+    names = [n for n in sorted(os.listdir(at)) if not n.startswith("savename.") and not COPIES.search(n)]
+    waiting = [n for n in names if n.endswith(WHOLE)]
+    return waiting + [n for n in names if n not in waiting and n + WHOLE not in waiting]
+
+
 def saves_in(folder):
     """{folder name: (state, name, contents)} of the saves' folders in FOLDER:
     the state "whole", "damaged" (its name is there, so the game lists it, but
     its file is not right), "no file" or "no name"; the name's and the file's
-    bytes as short hashes."""
-    drive, found = drive_of(folder), {}
+    bytes as short hashes. What is no folder there is the runtime's own (the
+    room it keeps for a full disk). A save whose name was put away for another
+    has it back at the next start when the other is not whole, so it counts;
+    one with no other (00000000) is being deleted and does not."""
+    drive, found, away = drive_of(folder), {}, {}
     for entry in sorted(os.listdir(drive)):
         at = os.path.join(drive, entry)
         if not os.path.isdir(at):
             continue
         name = read(os.path.join(at, NAME_FILE))
-        files = [read(os.path.join(at, n)) for n in sorted(os.listdir(at)) if n != NAME_FILE and not n.endswith(COPIES)]
+        if not name:
+            for n in os.listdir(at):
+                other = OLD_NAME.match(n)
+                if other and int(other.group(1), 16):
+                    name, away[entry] = read(os.path.join(at, n)), other.group(1).upper()
+        files = [read(os.path.join(at, n)) for n in files_of(at)]
         good = [d for d in files if d and signed(d)]
         state = "no name" if not name else "no file" if not files else "whole" if good else "damaged"
         found[entry] = (state, hashlib.sha1(name).hexdigest()[:12] if name else None,
                         hashlib.sha1(good[0]).hexdigest()[:12] if good else None)
+    for entry, other in away.items():
+        if found.get(other, ("",))[0] == "whole" and found[entry][0] != "no name":
+            found[entry] = ("no name", None, found[entry][2])
     return found
 
 
