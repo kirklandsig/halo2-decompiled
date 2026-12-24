@@ -9,13 +9,13 @@ DWORD g_dwDirectSoundDeltaPanicCount;
 
 /* sound_driver_initialize asks for the default device and tests the signed result. */
 ENTRY(DirectSoundCreate, 12);
-HRESULT WINAPI DirectSoundCreate(void *device, LPDIRECTSOUND *sound, void *outer)
+HRESULT WINAPI DirectSoundCreate(void *device, PORT_ADDRESS(LPDIRECTSOUND) *sound, void *outer)
 {
     if (!sound)
         return E_FAIL;
     sound_lock();
     sound_mix_start();
-    *sound = &sound_device;
+    *sound = PORT_STORE(&sound_device);
     ++sound_device.references;
     sound_unlock();
     return S_OK;

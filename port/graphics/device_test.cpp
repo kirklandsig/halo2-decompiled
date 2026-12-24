@@ -48,9 +48,15 @@ static volatile DWORD g_vblank_changes;
    thread at its first call: 1 it has one, 0 none, -1 not asked yet */
 struct test_signal_stack
 {
+#ifdef PORT_ARM64_32
+	unsigned long long start;
+	int flags;
+	unsigned long long size;
+#else
 	void *start;
 	int flags;
 	unsigned long size;
+#endif
 };
 extern "C" int __cdecl sigaltstack(const test_signal_stack *stack, test_signal_stack *old);
 static volatile long g_vblank_alternate = -1;

@@ -23,18 +23,18 @@ extern "C" int __cdecl symlink(const char *target, const char *path);
 extern "C" long __cdecl readlink(const char *path, char *buffer, unsigned long size);
 extern "C" int __cdecl snprintf(char *buffer, unsigned long size, const char *format, ...);
 extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
-extern "C" int __cdecl clock_gettime(int clock, long time[2]);
+#ifdef PORT_ARM64_32
+typedef long long host_time;
+#else
+typedef long host_time;
+#endif
+extern "C" int __cdecl clock_gettime(int clock, host_time time[2]);
 extern "C" int __cdecl unlockpt(int fd);
 extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 
 enum { EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, BTN_A = 0x130, BTN_B = 0x131, ABS_X = 0, ABS_HAT0Y = 0x11, WAITS = -2 };
 
-struct host_input_event
-{
-	unsigned long seconds, microseconds;
-	unsigned short type, code;
-	long value;
-};
+#include "test_event.h"
 
 /* a stand-in: a socket's end, or the pty its descriptor names */
 struct stand_in
@@ -117,7 +117,7 @@ static int plug(stand_in *pad)
 /* the steady clock in milliseconds */
 static long now(void)
 {
-	long time[2];
+	host_time time[2];
 	clock_gettime(1, time);
 	return time[0] * 1000 + time[1] / 1000000;
 }

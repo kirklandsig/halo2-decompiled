@@ -64,7 +64,14 @@ struct film_stream_calls {
     void (FILM_METHOD *discontinuity)(LPDIRECTSOUNDSTREAM);
     void (FILM_METHOD *flush)(LPDIRECTSOUNDSTREAM);
 };
-#define film_stream_calls(stream) (*(const struct film_stream_calls *const *)(stream))
+#ifdef __aarch64__
+/* The stream and its table both begin with four-byte addresses. */
+#define film_stream_call(stream, member) \
+	PORT_LOAD(__typeof__(((struct film_stream_calls *)0)->member), \
+		PORT_LOAD(const DWORD *, *(const DWORD *)(stream))[offsetof(struct film_stream_calls, member) / sizeof(void *)])
+#else
+#define film_stream_call(stream, member) ((*(const struct film_stream_calls *const *)(stream))->member)
+#endif
 
 /* What the game reads at a film's handle: seven numbers and no other.
    The pictures are counted from 1; NUMBER is the one the next step
@@ -257,7 +264,7 @@ static void film_sound_collect(struct film *film)
 static void film_sound_ask(struct film *film)
 {
     DWORD status;
-    film_stream_calls(film->stream)->status(film->stream, &status);
+    film_stream_call(film->stream, status)(film->stream, &status);
 }
 
 /* The feeder's: the slot it has filled goes to the device. 0 when the
@@ -270,11 +277,11 @@ static int film_sound_send(struct film *film)
     memset(&packet, 0, sizeof(packet));
     pthread_mutex_lock(&film->lock);
     slot = (film->first + film->pending) % film_slots;
-    packet.pvBuffer = film->filling;
+    packet.pvBuffer = PORT_STORE(film->filling);
     packet.dwMaxSize = film->filled * film->channels * 2;
-    packet.pdwStatus = &film->status[slot];
+    packet.pdwStatus = PORT_STORE(&film->status[slot]);
     __atomic_store_n(&film->status[slot], XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
-    taken = film_stream_calls(film->stream)->submit(film->stream, &packet, NULL);
+    taken = film_stream_call(film->stream, submit)(film->stream, &packet, NULL);
     if (taken == S_OK) {
         film->slot_frames[slot] = film->filled;
         ++film->pending;
@@ -400,7 +407,7 @@ static void film_sound_stop(struct film *film)
         pthread_join(film->feeder, NULL);
         film->feeding = 0;
     }
-    film_stream_calls(film->stream)->flush(film->stream);
+    film_stream_call(film->stream, flush)(film->stream);
     film_library.restart(film->sounds.context);
 }
 
@@ -426,6 +433,9 @@ static void film_sound_make(struct film *film, size_t *rooms)
 {
     WAVEFORMATEX format;
     DSSTREAMDESC description;
+#ifdef __aarch64__
+    DWORD stream = 0;
+#endif
     DSMIXBINS outputs;
     const char *why = NULL;
     film->channels = film->file.track_flags & film_track_stereo ? 2 : 1;
@@ -442,12 +452,17 @@ static void film_sound_make(struct film *film, size_t *rooms)
     format.wBitsPerSample = 16;
     memset(&description, 0, sizeof(description));
     description.dwMaxAttachedPackets = film_slots;
-    description.lpwfxFormat = &format;
+    description.lpwfxFormat = PORT_STORE(&format);
     if (!film_sound_open(&film->sounds, film->file.tag, film->file.track_rate, film->channels,
                          film->file.track_flags & film_track_cosine))
         why = "the decoder does not take its sound: the film is silent";
+#ifdef __aarch64__
+    else if (IDirectSound_CreateSoundStream((LPDIRECTSOUND)film_sound_device, &description, &stream, NULL) != S_OK ||
+             !stream)
+#else
     else if (IDirectSound_CreateSoundStream((LPDIRECTSOUND)film_sound_device, &description, &film->stream, NULL) != S_OK ||
              !film->stream)
+#endif
         why = "the sound device does not take its sound: the film is silent";
     if (why) {
         film->stream = NULL;
@@ -455,12 +470,15 @@ static void film_sound_make(struct film *film, size_t *rooms)
         film_say(film->name, why);
         return;
     }
+#ifdef __aarch64__
+    film->stream = PORT_LOAD(LPDIRECTSOUNDSTREAM, stream);
+#endif
     /* the two front speakers at full level until the game says otherwise */
     film->outputs[0].dwMixBin = 0;
     film->outputs[1].dwMixBin = 1;
     film->output_count = 2;
     outputs.dwMixBinCount = film->output_count;
-    outputs.lpMixBinVolumePairs = film->outputs;
+    outputs.lpMixBinVolumePairs = PORT_STORE(film->outputs);
     IDirectSoundStream_SetMixBins(film->stream, &outputs);
     *rooms += (size_t)film_slots * film_slot_frames * film->channels * sizeof(int16_t);
 }
@@ -602,7 +620,7 @@ static void film_end(struct film *film)
 {
     film_sound_stop(film);
     if (film->stream)
-        film_stream_calls(film->stream)->release(film->stream);
+        film_stream_call(film->stream, release)(film->stream);
     film_decoder_close(&film->sounds);
     film_decoder_close(&film->pictures);
     film_file_close(&film->file);
@@ -726,9 +744,9 @@ bad:
 
 /* The outputs of a film's sound track: the device's mix bins it plays
    to, each at full level. The films have one track, the first. */
-int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, unsigned long *bins, unsigned long count)
+int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, DWORD *bins, unsigned long count)
     __asm__("?bink_track_set_mix_bins@@Y" PORT_CC("G") "HPAXKPAKK@Z");
-int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, unsigned long *bins, unsigned long count)
+int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, DWORD *bins, unsigned long count)
 {
     struct film *film = film_of(movie);
     DSMIXBINS outputs;
@@ -743,7 +761,7 @@ int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, unsigned
     }
     film->output_count = (unsigned)count;
     outputs.dwMixBinCount = film->output_count;
-    outputs.lpMixBinVolumePairs = film->outputs;
+    outputs.lpMixBinVolumePairs = PORT_STORE(film->outputs);
     IDirectSoundStream_SetMixBins(film->stream, &outputs);
     return 1;
 }
@@ -752,11 +770,11 @@ int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, unsigned
    sets them once, as it opens a film; a change while the film plays is
    taken as well, and the device carries the sound over to the new level
    without a step. */
-int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, unsigned long *bins,
-                              long *volumes, unsigned long count)
+int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, DWORD *bins,
+                              LONG *volumes, unsigned long count)
     __asm__("?bink_track_set_bin_volumes@@Y" PORT_CC("G") "HPAXKPAKPAJK@Z");
-int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, unsigned long *bins,
-                              long *volumes, unsigned long count)
+int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, DWORD *bins,
+                              LONG *volumes, unsigned long count)
 {
     struct film *film = film_of(movie);
     DSMIXBINS outputs;
@@ -769,7 +787,7 @@ int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, unsig
             if (film->outputs[j].dwMixBin == bins[i])
                 film->outputs[j].lVolume = film_level(volumes[i]);
     outputs.dwMixBinCount = film->output_count;
-    outputs.lpMixBinVolumePairs = film->outputs;
+    outputs.lpMixBinVolumePairs = PORT_STORE(film->outputs);
     IDirectSoundStream_SetMixBinVolumes(film->stream, &outputs);
     return 1;
 }
@@ -858,11 +876,11 @@ void __stdcall bink_advance_movie_frame(void *movie)
    column X and row Y, nothing outside the surface's HEIGHT rows or past a
    row's end. 1 when the picture is there. A film that ended early leaves
    its last picture where it is, or black where it had none. */
-int __stdcall bink_copy_decoded_frame(void *movie, void *destination, long pitch, long height,
-                              long x, long y, unsigned long flags)
+int __stdcall bink_copy_decoded_frame(void *movie, void *destination, LONG pitch, LONG height,
+                              LONG x, LONG y, DWORD flags)
     __asm__("?bink_copy_decoded_frame@@Y" PORT_CC("G") "HPAX0JJJJK@Z");
-int __stdcall bink_copy_decoded_frame(void *movie, void *destination, long pitch, long height,
-                              long x, long y, unsigned long flags)
+int __stdcall bink_copy_decoded_frame(void *movie, void *destination, LONG pitch, LONG height,
+                              LONG x, LONG y, DWORD flags)
 {
     struct film *film = film_of(movie);
     long row, first, last, fit;

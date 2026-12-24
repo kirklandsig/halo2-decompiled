@@ -171,7 +171,7 @@ static void port_record_flush(void)
 	DWORD *end;
 	if (!device || !port_record.block || !port_graphics.push_start)
 		return;
-	end = device->push;
+	end = PORT_LOAD(DWORD *, device->push);
 	if (end > port_record.block && end <= port_graphics.push_start + port_graphics.push_words)
 		port_record_read(port_record.writer, port_record.block, end);
 	port_record.block = end;
@@ -197,11 +197,11 @@ DWORD *port_record_reserve(void *writer, DWORD words)
 		port_graphics.push_start = bigger;
 		port_graphics.push_words = need;
 	}
-	device->push = port_graphics.push_start + PORT_RECORD_HEADROOM_WORDS;
-	device->push_limit = port_graphics.push_start;
-	port_record.block = device->push;
+	device->push = PORT_STORE(port_graphics.push_start + PORT_RECORD_HEADROOM_WORDS);
+	device->push_limit = PORT_STORE(port_graphics.push_start);
+	port_record.block = PORT_LOAD(DWORD *, device->push);
 	port_record.writer = (uintptr_t)writer;
-	return device->push;
+	return PORT_LOAD(DWORD *, device->push);
 }
 
 /* the push buffer has just been made: the first block starts at the
@@ -211,9 +211,9 @@ void port_record_start(void)
 	struct port_device_words *device = port_device_words();
 	if (!port_record.active || !device || !port_graphics.push_start)
 		return;
-	device->push = port_graphics.push_start + PORT_RECORD_HEADROOM_WORDS;
-	device->push_limit = port_graphics.push_start;
-	port_record.block = device->push;
+	device->push = PORT_STORE(port_graphics.push_start + PORT_RECORD_HEADROOM_WORDS);
+	device->push_limit = PORT_STORE(port_graphics.push_start);
+	port_record.block = PORT_LOAD(DWORD *, device->push);
 	port_record.writer = 0;
 }
 

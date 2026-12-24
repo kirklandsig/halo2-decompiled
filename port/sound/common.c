@@ -63,12 +63,12 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
 {
     sound_lock();
     voice->routed = bins != NULL;
-    voice->count = bins && bins->lpMixBinVolumePairs ? bins->dwMixBinCount : 0;
+    voice->count = bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs) ? bins->dwMixBinCount : 0;
     if (voice->count > 8)
         voice->count = 8;
     memset(voice->pairs, 0, sizeof(voice->pairs));
     if (voice->count)
-        memcpy(voice->pairs, bins->lpMixBinVolumePairs, voice->count * sizeof(voice->pairs[0]));
+        memcpy(voice->pairs, PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs), voice->count * sizeof(voice->pairs[0]));
     set_levels(voice);
     sound_unlock();
 }
@@ -78,9 +78,9 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
 void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
 {
     sound_lock();
-    if (bins && bins->lpMixBinVolumePairs) {
+    if (bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)) {
         for (DWORD i = 0; i < bins->dwMixBinCount; ++i) {
-            const DSMIXBINVOLUMEPAIR *pair = &bins->lpMixBinVolumePairs[i];
+            const DSMIXBINVOLUMEPAIR *pair = &PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)[i];
             for (DWORD j = 0; j < voice->count; ++j)
                 if (voice->pairs[j].dwMixBin == pair->dwMixBin)
                     voice->pairs[j].lVolume = pair->lVolume;

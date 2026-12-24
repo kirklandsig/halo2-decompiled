@@ -33,14 +33,6 @@
 #include "../compat/symbol_names.h"
 #define PORT_EXPORT(name, symbol) __typeof__(name) port_##name PORT_SYMBOL(name, symbol)
 
-/* an address as the game's own variables hold it: 4 bytes in 64-bit ARM
-   code too, where one of C has 8 (compat/not_x86/README.md) */
-#if defined(__aarch64__)
-typedef uint32_t port_game_address;
-#else
-typedef unsigned char *port_game_address;
-#endif
-
 /* calls the game declares itself (with its own types), not the platform
    headers: havok_processor_clock.cpp (the performance counter) and
    c_havok_debug_writer.cpp (debug output) */

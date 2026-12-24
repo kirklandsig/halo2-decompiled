@@ -262,7 +262,7 @@ static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD 
 		return NULL;
 	r->header.surface.Format = (format << 8) | 0x10029;
 	r->header.surface.Size = port_linear_size_word(width, height, pitch);
-	r->header.surface.Parent = NULL;
+	r->header.surface.Parent = PORT_STORE(NULL);
 	return r;
 }
 
@@ -326,7 +326,7 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
    without a release gives the same device, its frame buffers made again. */
 PORT_GFX_EXPORT(Direct3D_CreateDevice, "_Direct3D_CreateDevice@24");
 void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void *window, DWORD flags,
-	D3DPRESENT_PARAMETERS *parameters, struct D3DDevice **device)
+	D3DPRESENT_PARAMETERS *parameters, PORT_ADDRESS(struct D3DDevice *) *device)
 {
 	(void)adapter;
 	(void)type;
@@ -334,7 +334,7 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 	(void)flags;
 	if (!device)
 		return;
-	*device = NULL;
+	*device = PORT_STORE(NULL);
 	if (!parameters)
 		return;
 	if (port_graphics.exists)
@@ -343,7 +343,7 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 		port_graphics.parameters = *parameters;
 		if (!port_frame_buffers_create(parameters))
 			return;
-		*device = (struct D3DDevice *)port_graphics.device;
+		*device = PORT_STORE((struct D3DDevice *)port_graphics.device);
 		return;
 	}
 	if (!port_graphics.device)
@@ -365,8 +365,8 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 	   the game sets the mask itself before its passes that want fewer */
 	if (!D3D__RenderState[D3DRS_COLORWRITEENABLE])
 		D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x1010101u;
-	D3D__pDevice = port_graphics.device;
-	*device = (struct D3DDevice *)port_graphics.device;
+	D3D__pDevice = PORT_STORE(port_graphics.device);
+	*device = PORT_STORE((struct D3DDevice *)port_graphics.device);
 	/* the drawing backend, when the switch asks for it, starts with the
 	   first device (and says so once) */
 	port_vulkan_on();
@@ -466,7 +466,7 @@ void WINAPI port_D3DDevice_Release(void)
 	port_frame_buffers_free();
 	port_push_destroy();
 	port_graphics.exists = 0;
-	D3D__pDevice = NULL;
+	D3D__pDevice = PORT_STORE(NULL);
 	memset(port_graphics.device, 0, PORT_DEVICE_SIZE);
 }
 
@@ -648,13 +648,13 @@ static struct port_resource *port_frame_buffer_at(int index)
    back buffer's description and locks it. The game releases each one it
    got (frame_buffers_release, back_buffer_swap), so each gets a reference. */
 PORT_GFX_EXPORT(D3DDevice_GetBackBuffer, "_D3DDevice_GetBackBuffer@12");
-void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, struct D3DSurface **out)
+void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(struct D3DSurface *) *out)
 {
 	struct port_resource *r = port_frame_buffer_at(index);
 	(void)type;
 	if (!out)
 		return;
-	*out = r ? &r->header.surface : NULL;
+	*out = PORT_STORE(r ? &r->header.surface : NULL);
 	if (r)
 		r->header.surface.Common++;
 }
@@ -664,21 +664,21 @@ void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, struct D3DSurfac
 PORT_GFX_EXPORT(D3DDevice_GetBackBuffer2, "_D3DDevice_GetBackBuffer2@4");
 struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 {
-	struct D3DSurface *surface = NULL;
+	PORT_ADDRESS(struct D3DSurface *) surface = 0;
 	port_D3DDevice_GetBackBuffer(index, 0, &surface);
-	return surface;
+	return PORT_LOAD(struct D3DSurface *, surface);
 }
 
 /* D3DDevice_GetDepthStencilSurface(out): frame_buffers_create into g_frame_buffer_depth_surface
    (tested for null, its data word copied into three views) and
    back_buffer_swap; both release it. */
 PORT_GFX_EXPORT(D3DDevice_GetDepthStencilSurface, "_D3DDevice_GetDepthStencilSurface@4");
-void WINAPI port_D3DDevice_GetDepthStencilSurface(struct D3DSurface **out)
+void WINAPI port_D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface *) *out)
 {
 	struct port_resource *r = port_graphics.exists ? port_graphics.depth_buffer : NULL;
 	if (!out)
 		return;
-	*out = r ? &r->header.surface : NULL;
+	*out = PORT_STORE(r ? &r->header.surface : NULL);
 	if (r)
 		r->header.surface.Common++;
 }

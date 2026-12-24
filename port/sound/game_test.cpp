@@ -1,5 +1,6 @@
 /* The game's driver startup, impulse writer, codecs, frame pump and shutdown. */
 #include "checks.h"
+#include "../compat/symbol_names.h"
 #include "pool_storage.h"
 #include "globals.h"
 #include "sound_driver.h"
@@ -49,7 +50,7 @@ long cache_file_queue_location_read(dword, long, void *, dword *, bool *, long, 
 
 /* The frame pump may restart network voice after a processor reset. The
    native device holds the reset counter at zero. Fail if that path runs. */
-extern "C" void __cdecl unexpected_reset() __asm__("__wrap_?sound_effects_reload_image@@YIXXZ");
+extern "C" void __cdecl unexpected_reset() __asm__("__wrap_?sound_effects_reload_image@@Y" PORT_CC("I") "XXZ");
 extern "C" void __cdecl unexpected_reset() { __builtin_trap(); }
 
 static void cache_setup()

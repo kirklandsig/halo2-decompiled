@@ -612,6 +612,7 @@ int main()
 			!host_can_map(0x83144000));
 	}
 
+#ifndef __arm__
 	/* memory for instructions written at run time (host_memory.h): what
 	   the graphics folder's writers of a draw's and a vertex program's
 	   steps rely on */
@@ -802,6 +803,7 @@ int main()
 		}
 	}
 
+#endif
 	/* the memory status */
 	{
 		MEMORYSTATUS status;

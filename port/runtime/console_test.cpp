@@ -247,6 +247,15 @@ extern "C" int __cdecl _close(int file);
    Wine's reads pass over such a lock; the runtime's lines are the same) */
 #ifdef __ELF__
 static int read_error;
+#ifdef PORT_ARM64_32
+/* The test replaces Linux read itself. Both the vector and a negative
+   return value have to reach the host at their full width. */
+struct read_piece { unsigned long long data, size; };
+extern "C" long long __cdecl readv(int file, const read_piece *pieces, int count);
+extern "C" long long __cdecl read(int file, void *data, unsigned long long size)
+{
+	read_piece piece = {(unsigned long)data, size};
+#else
 struct read_piece
 {
 	void *data;
@@ -256,6 +265,7 @@ extern "C" long __cdecl readv(int file, const read_piece *pieces, int count);
 extern "C" long __cdecl read(int file, void *data, unsigned long size)
 {
 	read_piece piece = {data, size};
+#endif
 	if (read_error)
 	{
 		*__errno_location() = read_error;

@@ -47,11 +47,11 @@
    game's own definitions take their place, and in a program without the
    game there is no level. A game built with names of another form leaves
    them null, and its shapes are made at their draws. */
-unsigned char *volatile port_level_tags __asm__("?g_tag_instances@@3PAUs_tag_instance@@A") __attribute__((weak)) = NULL;
-unsigned char *volatile port_level_lightmap __asm__("?g_level_baked_lighting@@3PAUs_structure_bsp_globals@@A") __attribute__((weak)) = NULL;
-unsigned char *volatile port_level_structure __asm__("?g_loaded_level_section@@3PAUs_match_globals@@A") __attribute__((weak)) = NULL;
-unsigned char *volatile port_level_scenario __asm__("?g_scenario@@3PAUs_palette_source_globals@@A") __attribute__((weak)) = NULL;
-unsigned char *volatile port_level_globals __asm__("?g_render_globals_definition@@3PAEA") __attribute__((weak)) = NULL;
+volatile port_game_address port_level_tags __asm__("?g_tag_instances@@3PAUs_tag_instance@@A") __attribute__((weak)) = 0;
+volatile port_game_address port_level_lightmap __asm__("?g_level_baked_lighting@@3PAUs_structure_bsp_globals@@A") __attribute__((weak)) = 0;
+volatile port_game_address port_level_structure __asm__("?g_loaded_level_section@@3PAUs_match_globals@@A") __attribute__((weak)) = 0;
+volatile port_game_address port_level_scenario __asm__("?g_scenario@@3PAUs_palette_source_globals@@A") __attribute__((weak)) = 0;
+volatile port_game_address port_level_globals __asm__("?g_render_globals_definition@@3PAEA") __attribute__((weak)) = 0;
 
 #define PORT_LEVEL_TAGS 32768            /* the most tags gone through */
 #define PORT_LEVEL_ENTRIES 8192          /* the most different passes kept */
@@ -821,15 +821,15 @@ int port_level_menus(void)
 
 int port_level_arrived(void)
 {
-	static unsigned char *had[3];
-	unsigned char *now[3];
+	static port_game_address had[3];
+	port_game_address now[3];
 	now[0] = port_level_tags;
 	now[1] = port_level_structure;
 	now[2] = port_level_scenario;
 	/* (between two levels the game has none of the three) */
 	if (!now[0] || !now[1] || !now[2])
 	{
-		had[0] = NULL;
+		had[0] = 0;
 		return 0;
 	}
 	if (had[0] == now[0] && had[1] == now[1] && had[2] == now[2])

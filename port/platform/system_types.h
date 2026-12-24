@@ -8,6 +8,7 @@
 #define PORT_SYSTEM_TYPES_H
 
 #include <stddef.h>
+#include "game_address.h"
 
 /* calling-convention words the game writes on its own declarations */
 #ifndef WINAPI
@@ -30,17 +31,26 @@ typedef int BOOL;                     /* tested as a whole register (test eax, e
 typedef unsigned char BYTE;           /* mixed with the game's own byte */
 typedef BYTE *PBYTE;
 typedef unsigned short WORD;          /* mixed with the game's own word */
+/* Linux on 64-bit ARM has eight bytes in a long. These words belong to
+   the game, including when the host reads them through a pointer. */
+#if defined(__aarch64__)
+typedef unsigned int DWORD;
+typedef int LONG;
+typedef unsigned int SIZE_T;
+typedef int HRESULT;
+#else
 typedef unsigned long DWORD;          /* the game passes its dword * where DWORD * is taken */
 typedef long LONG;
+typedef unsigned long SIZE_T;
+typedef long HRESULT;
+#endif
 typedef unsigned int UINT;
 typedef unsigned long long ULONGLONG; /* 8 bytes: the game compares it with 64-bit user ids */
-typedef unsigned long SIZE_T;         /* the game's own XMemAlloc-style wrappers take it as unsigned long */
 typedef void *PVOID;
 typedef void *LPVOID;
 typedef void *HANDLE;                 /* the game stores handles in void * fields */
 typedef unsigned short WCHAR;         /* the game passes its word strings where WCHAR ones are
                                          taken (saved-game names), as its own compiler allowed */
-typedef long HRESULT;                 /* signed: SUCCEEDED compiles to a sign test */
 
 /* as three of the game's own files define them where they use them without
    this header; FALSE is also CreateMutexA's initial owner in async_queue_start */

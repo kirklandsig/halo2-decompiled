@@ -59,12 +59,17 @@ static inline void test_copy(char *destination, const char *source)
    reach (its first word is the current limit, the second the most it may
    be; 7: open files); Windows's C library has a table of a fixed length */
 #ifdef __ELF__
-extern "C" int __cdecl getrlimit(int which, unsigned long *limits);
-extern "C" int __cdecl setrlimit(int which, const unsigned long *limits);
+#ifdef PORT_ARM64_32
+typedef unsigned long long host_limit;
+#else
+typedef unsigned long host_limit;
+#endif
+extern "C" int __cdecl getrlimit(int which, host_limit *limits);
+extern "C" int __cdecl setrlimit(int which, const host_limit *limits);
 static inline void test_few_files(bool few)
 {
-	static unsigned long before[2];
-	unsigned long limits[2];
+	static host_limit before[2];
+	host_limit limits[2];
 	if (few)
 		getrlimit(7, before);
 	limits[0] = few ? 64 : before[0];

@@ -36,7 +36,7 @@ extern struct port_xdevice_type port_xdevice_voice_headphone;
    many of it to prepare for (8 bytes) */
 typedef struct port_device_prealloc
 {
-	struct port_xdevice_type *port_type;
+	PORT_ADDRESS(struct port_xdevice_type *) port_type;
 	DWORD port_count;
 } XDEVICE_PREALLOC_TYPE;
 

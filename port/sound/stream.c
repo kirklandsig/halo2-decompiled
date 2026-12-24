@@ -24,11 +24,11 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
         s->last = NULL;
     --s->count;
     p->result = result;
-    if (p->packet.pdwCompletedSize)
-        *p->packet.pdwCompletedSize = bytes;
+    if (PORT_LOAD(DWORD *, p->packet.pdwCompletedSize))
+        *PORT_LOAD(DWORD *, p->packet.pdwCompletedSize) = bytes;
     /* A film reuses the packet's samples as soon as it sees completion. */
-    if (p->packet.pdwStatus)
-        __atomic_store_n(p->packet.pdwStatus, result, __ATOMIC_RELEASE);
+    if (PORT_LOAD(DWORD *, p->packet.pdwStatus))
+        __atomic_store_n(PORT_LOAD(DWORD *, p->packet.pdwStatus), result, __ATOMIC_RELEASE);
     if (p->callback) {
         p->next = NULL;
         *notification_tail = p;
@@ -45,7 +45,7 @@ void sound_stream_notify(void)
         notifications = p->next;
         if (!notifications)
             notification_tail = &notifications;
-        p->callback(p->context, p->packet.hCompletionEvent, p->result);
+        p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
         free(p);
     }
 }
@@ -203,10 +203,10 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
    and optional completion words. Only accepted packets become pending. */
 static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACKET *out)
 {
-    if (!in || out || !in->pvBuffer || !in->dwMaxSize)
+    if (!in || out || !PORT_LOAD(LPVOID, in->pvBuffer) || !in->dwMaxSize)
         return E_FAIL;
     sound_lock();
-    struct sound_span samples = sound_span(&s->format, in->pvBuffer, in->dwMaxSize);
+    struct sound_span samples = sound_span(&s->format, PORT_LOAD(LPVOID, in->pvBuffer), in->dwMaxSize);
     if (s->closing || s->flushing || s->count >= s->capacity || !samples.frames) {
         sound_unlock();
         return E_FAIL;
@@ -220,10 +220,10 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     p->samples = samples;
     p->context = s->context;
     p->callback = s->callback;
-    if (in->pdwCompletedSize)
-        *in->pdwCompletedSize = 0;
-    if (in->pdwStatus)
-        __atomic_store_n(in->pdwStatus, XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
+    if (PORT_LOAD(DWORD *, in->pdwCompletedSize))
+        *PORT_LOAD(DWORD *, in->pdwCompletedSize) = 0;
+    if (PORT_LOAD(DWORD *, in->pdwStatus))
+        __atomic_store_n(PORT_LOAD(DWORD *, in->pdwStatus), XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
     if (s->last)
         s->last->next = p;
     else {
@@ -264,6 +264,7 @@ static void METHOD flush(LPDIRECTSOUNDSTREAM s)
 
 /* The compiled callers put the receiver in ecx and the other arguments on
    the stack. Slots zero and two have no caller. */
+#ifndef __aarch64__
 struct stream_methods {
     void *unused0;
     void (METHOD *release)(LPDIRECTSOUNDSTREAM);
@@ -274,23 +275,35 @@ struct stream_methods {
     void (METHOD *flush)(LPDIRECTSOUNDSTREAM);
 };
 static const struct stream_methods methods = {NULL, release, NULL, status, submit, discontinuity, flush};
+#endif
 
 /* sound_driver_create_channel gives the channel index, completion function, two queue
    slots and a stack format. sound_stream_create checks the signed result. */
 ENTRY(IDirectSound_CreateSoundStream, 16);
 HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREAMDESC *desc,
-                                              LPDIRECTSOUNDSTREAM *out, void *outer)
+                                              PORT_ADDRESS(LPDIRECTSOUNDSTREAM) *out, void *outer)
 {
     if (!out)
         return E_FAIL;
-    *out = NULL;
-    if (!sound || !desc || !desc->lpwfxFormat || !desc->dwMaxAttachedPackets)
+    *out = PORT_STORE(NULL);
+    if (!sound || !desc || !PORT_LOAD(LPWAVEFORMATEX, desc->lpwfxFormat) || !desc->dwMaxAttachedPackets)
         return E_FAIL;
     LPDIRECTSOUNDSTREAM s = calloc(1, sizeof(*s));
     if (!s)
         return E_FAIL;
+#ifdef __aarch64__
+	/* The game reads four bytes per slot. Make the table before
+	   publishing the object so another thread can call it at once. */
+	s->methods = PORT_STORE(s->slots);
+	s->slots[1] = PORT_STORE(release);
+	s->slots[3] = PORT_STORE(status);
+	s->slots[4] = PORT_STORE(submit);
+	s->slots[5] = PORT_STORE(discontinuity);
+	s->slots[6] = PORT_STORE(flush);
+#else
     s->methods = &methods;
-    sound_copy_format(&s->format, desc->lpwfxFormat);
+#endif
+    sound_copy_format(&s->format, PORT_LOAD(LPWAVEFORMATEX, desc->lpwfxFormat));
     if (!sound_format_supported(&s->format)) {
         free(s);
         return E_FAIL;
@@ -298,15 +311,15 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     s->pitch = sound_format_pitch(&s->format);
     s->player.step = sound_rate(s->pitch);
     s->amplitude = 1;
-    s->callback = desc->lpfnCallback;
-    s->context = desc->lpvContext;
+    s->callback = PORT_LOAD(port_dsstream_callback, desc->lpfnCallback);
+    s->context = PORT_LOAD(LPVOID, desc->lpvContext);
     s->flags = desc->dwFlags;
     s->capacity = desc->dwMaxAttachedPackets;
     s->end_of_segment = 1;
     sound_lock();
     s->next = sound->streams;
     sound->streams = s;
-    *out = s;
+    *out = PORT_STORE(s);
     sound_unlock();
     return S_OK;
 }

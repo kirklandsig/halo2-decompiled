@@ -48,11 +48,11 @@ void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned fra
     }
 }
 
-static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, LPDIRECTSOUNDBUFFER *out)
+static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *out)
 {
     if (!out)
         return E_FAIL;
-    *out = NULL;
+    *out = PORT_STORE(NULL);
     if (!sound || !desc)
         return E_FAIL;
     LPDIRECTSOUNDBUFFER b = calloc(1, sizeof(*b));
@@ -67,15 +67,15 @@ static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, LPDI
     }
     b->flags = desc->dwFlags;
     b->input_bin = desc->dwInputMixBin;
-    sound_copy_format(&b->format, desc->lpwfxFormat);
+    sound_copy_format(&b->format, PORT_LOAD(LPWAVEFORMATEX, desc->lpwfxFormat));
     b->samples = sound_span(&b->format, b->allocation, desc->dwBufferBytes);
     b->player.step = sound_rate(sound_format_pitch(&b->format));
-    sound_set_bins(&b->voice, desc->lpMixBins);
+    sound_set_bins(&b->voice, PORT_LOAD(DSMIXBINS *, desc->lpMixBins));
     sound_lock();
     sound_mix_start();
     b->next = sound->buffers;
     sound->buffers = b;
-    *out = b;
+    *out = PORT_STORE(b);
     sound_unlock();
     return S_OK;
 }
@@ -83,14 +83,14 @@ static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, LPDI
 /* sound_driver_initialize creates submixes with zero bytes and no format. */
 ENTRY(IDirectSound_CreateSoundBuffer, 16);
 HRESULT WINAPI IDirectSound_CreateSoundBuffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc,
-                                              LPDIRECTSOUNDBUFFER *out, void *outer)
+                                              PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *out, void *outer)
 {
     return create_buffer(sound, desc, out);
 }
 
 /* sound_driver_create_impulse_buffer creates a formatted empty buffer, then attaches its own sample memory. */
 ENTRY(DirectSoundCreateBuffer, 8);
-void WINAPI DirectSoundCreateBuffer(const DSBUFFERDESC *desc, LPDIRECTSOUNDBUFFER *out)
+void WINAPI DirectSoundCreateBuffer(const DSBUFFERDESC *desc, PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *out)
 {
     create_buffer(&sound_device, desc, out);
 }
@@ -121,7 +121,7 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
    The two ranges point into the same allocation for its entire lifetime. */
 ENTRY(IDirectSoundBuffer_Lock, 32);
 void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD count,
-                                    void **first, DWORD *first_size, void **second, DWORD *second_size, DWORD flags)
+                                    PORT_ADDRESS(void *) *first, DWORD *first_size, PORT_ADDRESS(void *) *second, DWORD *second_size, DWORD flags)
 {
     sound_lock();
     DWORD size = b ? b->samples.bytes : 0;
@@ -130,9 +130,9 @@ void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD c
     DWORD span = available < count ? available : count;
     DWORD wrap = available && count > span ? (count < size ? count : size) - span : 0;
     if (span) b->player.block.data = NULL;
-    if (first) *first = span ? data + offset : NULL;
+    if (first) *first = PORT_STORE(span ? data + offset : NULL);
     if (first_size) *first_size = span;
-    if (second) *second = wrap ? data : NULL;
+    if (second) *second = PORT_STORE(wrap ? data : NULL);
     if (second_size) *second_size = wrap;
     sound_unlock();
 }

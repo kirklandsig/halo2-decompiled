@@ -889,7 +889,13 @@ void PORT_TEST_CALL port_test_remove(const char *name)
 #include "../runtime/host_faults.h"
 #endif
 
-int PORT_TEST_CALL port_test_thread_stacks(const char *name, unsigned long *recording, unsigned long *playing)
+#ifdef __aarch64__
+typedef unsigned int port_test_size;
+#else
+typedef unsigned long port_test_size;
+#endif
+
+int PORT_TEST_CALL port_test_thread_stacks(const char *name, port_test_size *recording, port_test_size *playing)
 {
 #ifdef _WIN32
 	(void)name;

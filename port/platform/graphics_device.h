@@ -217,7 +217,7 @@ struct D3DVolumeTexture : D3DBaseTexture
    six of g_render_shadow_map_color_surface; the game only ever stores null there) */
 struct D3DSurface : D3DPixelContainer
 {
-	void *Parent;
+	PORT_ADDRESS(void *) Parent;
 };
 
 struct D3DPalette : D3DResource
@@ -234,7 +234,7 @@ struct D3DBaseTexture { PORT_D3DPIXELCONTAINER_WORDS };
 struct D3DTexture { PORT_D3DPIXELCONTAINER_WORDS };
 struct D3DCubeTexture { PORT_D3DPIXELCONTAINER_WORDS };
 struct D3DVolumeTexture { PORT_D3DPIXELCONTAINER_WORDS };
-struct D3DSurface { PORT_D3DPIXELCONTAINER_WORDS void *Parent; };
+struct D3DSurface { PORT_D3DPIXELCONTAINER_WORDS PORT_ADDRESS(void *) Parent; };
 struct D3DPalette { DWORD Common; DWORD Data; DWORD Lock; };
 #undef PORT_D3DPIXELCONTAINER_WORDS
 
@@ -249,7 +249,7 @@ typedef struct D3DBaseTexture IDirect3DBaseTexture8;
    frame keeps the bits word just below the pitch word, the order used here */
 typedef struct port_d3dlocked_rect
 {
-	void *pBits;
+	PORT_ADDRESS(void *) pBits;
 	int Pitch;
 } D3DLOCKED_RECT;
 
@@ -382,7 +382,7 @@ struct D3DDevice
 	static void SetPixelShaderProgram(D3DPIXELSHADERDEF const *program) { D3DDevice_SetPixelShaderProgram(program); }
 	/* defined in graphics_setup.h, beside the calls they forward to (the
 	   game also calls Release through its device pointer, render_device_show_blank_frame) */
-	static void GetBackBuffer(int index, DWORD type, struct D3DSurface **out);
+	static void GetBackBuffer(int index, DWORD type, PORT_ADDRESS(struct D3DSurface *) *out);
 	static void Release();
 };
 

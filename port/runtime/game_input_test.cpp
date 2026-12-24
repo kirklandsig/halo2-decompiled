@@ -44,15 +44,8 @@ s_player_slots_storage g_player_slots;
 static s_game_options_view g_options;
 static s_game_time_globals g_time;
 
-/* the kernel's input event on a 32-bit host and the codes used */
-struct host_input_event
-{
-	unsigned long seconds;
-	unsigned long microseconds;
-	unsigned short type;
-	unsigned short code;
-	long value;
-};
+/* the kernel's input event and the codes used */
+#include "test_event.h"
 
 static void send_event(int fd, unsigned short type, unsigned short code, long value)
 {

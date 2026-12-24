@@ -33,16 +33,9 @@ extern "C" int __cdecl symlink(const char *target, const char *path);
 extern "C" int __cdecl creat(const char *path, unsigned int mode);
 extern "C" int __cdecl access(const char *path, int mode);
 
-/* the kernel's input event on a 32-bit host (16 bytes) and the codes the
+/* the kernel's input event and the codes the
    backend reads (the host's linux/input-event-codes.h) */
-struct host_input_event
-{
-	unsigned long seconds;
-	unsigned long microseconds;
-	unsigned short type;
-	unsigned short code;
-	long value;
-};
+#include "test_event.h"
 
 enum
 {

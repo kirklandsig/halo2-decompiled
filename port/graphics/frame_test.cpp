@@ -302,10 +302,15 @@ static counts read_counts(void)
    with (_control87(0x9001f, 0xfffff), game_loop.cpp), 0x300 the host's 64 */
 static void x87_precision(unsigned short bits)
 {
+#ifdef PORT_ARM64_32
+	/* ARM double operations already have 53 bits of precision. */
+	(void)bits;
+#else
 	unsigned short word;
 	__asm__ __volatile__("fnstcw %0" : "=m"(word));
 	word = (unsigned short)((word & ~0x300) | bits);
 	__asm__ __volatile__("fldcw %0" : : "m"(word));
+#endif
 }
 
 /* a fixed pseudo-random sequence (the same in every run) */

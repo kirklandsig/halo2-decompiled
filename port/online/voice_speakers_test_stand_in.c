@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "online_host.h"
+#include "../platform/game_address.h"
 #include "../sound/voice_source.h"
 
 /* what the native test reads (online_native_test.cpp has the same
@@ -22,7 +23,7 @@ struct port_test_speakers
 {
 	unsigned int routes;             /* sound_voice_route calls */
 	unsigned int route_talker;       /* the last one's talker */
-	const void *route_bins;          /* and its bins */
+	PORT_ADDRESS(const void *) route_bins;          /* and its bins */
 	unsigned int enables;            /* sound_voice_enable calls */
 	int on[sound_voice_talkers];     /* each talker on (1) or off (0) */
 	unsigned int fed[sound_voice_talkers];    /* samples fed to each talker */
@@ -52,7 +53,7 @@ void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmix
 {
 	port_test_speakers_seen.routes++;
 	port_test_speakers_seen.route_talker = talker;
-	port_test_speakers_seen.route_bins = bins;
+	port_test_speakers_seen.route_bins = PORT_STORE(bins);
 }
 
 void SOUND_VOICE_CALL sound_voice_enable(unsigned talker, int on)

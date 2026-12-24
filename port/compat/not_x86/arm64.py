@@ -182,7 +182,7 @@ def tool(name):
     sys.exit("arm64.py: no %s found (Debian and Ubuntu: the package llvm)" % name)
 
 
-def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=None):
+def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=None, sections=False):
     """OBJ from the first step's text. Returns the exit code and the messages of the step that failed, or of the last.
     keep: a file for the assembly text"""
     env = dict(env or os.environ, LC_ALL="C")
@@ -190,8 +190,15 @@ def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=
     steps = [[tool("opt"), "-passes=default<O%s>" % level] + OPT_FLAGS + ["-o", "-", "-"],
              [tool("llc"), "-O" + level] + LLC_FLAGS + ["-o", "-", "-"],
              OBJECT + ["-o", str(obj), "-"]]
+    if sections:
+        steps[1][1:1] = ["-function-sections", "-data-sections"]
     data, messages = text.encode("utf-8", "surrogateescape"), ""
     for step in steps:
+        # An optional (extern_weak) name may be zero. LLVM still reads
+        # it from the GOT even with dso_local. The Linux linker's slots
+        # and their relocations are eight bytes, also for a low address.
+        if step is steps[-1] and b":got_lo12:" in data:
+            data = re.sub(rb"(\bldr\s+)w(\d+,\s*\[x\d+,\s*:got_lo12:)", rb"\1x\2", data)
         if keep and step is steps[-1]:
             Path(keep).write_bytes(data)
         done = subprocess.run(step, input=data, capture_output=True, env=env)

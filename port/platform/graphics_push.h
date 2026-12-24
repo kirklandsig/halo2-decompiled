@@ -39,7 +39,7 @@ extern "C" {
    its flag word +8 as dwords (immediate_primitive_end, immediate_draw_line_strip), and casts
    it to its own view of the device (push_buffer_reserve); kept untyped here,
    since game files declare that view differently */
-extern void *D3D__pDevice;
+extern PORT_ADDRESS(void *) D3D__pDevice;
 
 /* the state tables' sizes, so that the port's definitions and any
    stand-in for them have one size: room for every render state the game

@@ -12,6 +12,8 @@
 #include <string.h>
 
 #include "window.h"
+#include "../platform/game_address.h"
+#include "../compat/symbol_names.h"
 #include "window_backend.h"
 
 #ifdef _WIN32
@@ -23,11 +25,11 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 
 /* the game's own: its options (what is played at 8) and the main loop's requests */
 static unsigned char options[64];
-unsigned char *volatile test_options __asm__("?g_current_game_options@@3PAUs_game_options_view@@A") = options;
+volatile port_game_address test_options __asm__("?g_current_game_options@@3PAUs_game_options_view@@A");
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 /* and its time: a level is there, it stands still, and at +8 its updates */
 static unsigned char time_record[16];
-unsigned char *volatile test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
+volatile port_game_address test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
 #define QUIT test_requests[0x49]
 
 /* its sessions with other machines: the manager's record, the two sessions
@@ -37,9 +39,9 @@ unsigned char test_sessions[0x4000] __asm__("?g_session_lifecycle_state@@3Us_ses
 static struct { unsigned char rest[0x741c]; int state; } session_a, session_b;
 static int machines, left, left_at_once;
 static double leave_takes = 1.0, left_at;
-int __attribute__((fastcall)) test_machines(void) __asm__("?session_party_machine_count@@YIJXZ");
+int __attribute__((fastcall)) test_machines(void) __asm__("?session_party_machine_count@@Y" PORT_CC("I") "JXZ");
 int __attribute__((fastcall)) test_machines(void) { return machines; }
-void __attribute__((fastcall)) test_leave(_Bool at_once) __asm__("?session_lobby_leave_both@@YIX_N@Z");
+void __attribute__((fastcall)) test_leave(_Bool at_once) __asm__("?session_lobby_leave_both@@Y" PORT_CC("I") "X_N@Z");
 
 static int failed, closes, says, notes;
 static char said[600];
@@ -70,7 +72,7 @@ void __attribute__((fastcall)) test_leave(_Bool at_once)
 /* the session the player is in, with so many machines */
 static void join(int state, int count)
 {
-	void *a = &session_a, *b = &session_b;
+	port_game_address a = PORT_STORE((unsigned char *)&session_a), b = PORT_STORE((unsigned char *)&session_b);
 	test_sessions[0] = 1;
 	memcpy(test_sessions + 0x34, &a, sizeof(a));
 	memcpy(test_sessions + 0x3c, &b, sizeof(b));
@@ -138,13 +140,14 @@ static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
 int main(int count, char **words)
 {
 	const char *mode = count > 1 ? words[1] : "";
+	test_options = PORT_STORE(options);
 	play(1);
 	frames(5);
 	if (!strcmp(mode, "ticks"))
 	{
 		unsigned seen = 7, at = 0x01020304;
 		check(!port_window_level_ticks(&seen) && seen == 7, "without the game there is no time");
-		test_level_time = time_record;
+		test_level_time = PORT_STORE(time_record);
 		check(!port_window_level_ticks(&seen), "nor with no map");
 		time_record[0] = 1;
 		memcpy(time_record + 8, &at, sizeof(at));

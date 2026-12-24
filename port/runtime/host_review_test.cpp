@@ -631,8 +631,6 @@ static bool make(const char *path)
 }
 
 #ifdef __ELF__
-extern "C" int __cdecl getrlimit(int which, unsigned long limits[2]);
-extern "C" int __cdecl setrlimit(int which, const unsigned long limits[2]);
 #define HOST_RLIMIT_NOFILE 7
 
 /* a host that can open nothing more cannot list a folder either, so a name
@@ -640,7 +638,7 @@ extern "C" int __cdecl setrlimit(int which, const unsigned long limits[2]);
    not that the file (a save, say) is not there */
 static void names_with_no_descriptor()
 {
-	unsigned long limits[2], none[2];
+	host_limit limits[2], none[2];
 	bool set = getrlimit(HOST_RLIMIT_NOFILE, limits) == 0;
 	none[0] = 0;
 	none[1] = limits[1];
