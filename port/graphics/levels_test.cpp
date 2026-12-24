@@ -582,12 +582,18 @@ static void levels_part(int levels, int whole, int from)
 		}
 		port_vulkan_level_counts(&counts);
 		at_once = counts.standing;
-		/* until each shape has a pipeline of its own, and both frames again */
+		/* until each shape has a pipeline of its own, and both frames again.
+		   Each of these frames is read back before the next one is drawn, so
+		   the host device has finished it. The driver that draws on the
+		   processor makes a pipeline under the lock it draws under, and frames
+		   handed over one behind the other, faster than it draws them, left
+		   the thread that makes the shapes that lock by chance alone: a
+		   level's shapes then took from 190 to more than 2000 of these frames,
+		   alone on a quiet computer, and the level's row said that some still
+		   stood. Read back, they take about 50 */
 		for (int i = 0; i < 2000 && counts.standing; i++)
 		{
-			clear_all(0xff203040);
-			level_draw(level, i & 1 && !whole);
-			D3DDevice_Swap(0);
+			frame(level, i & 1 && !whole);
 			usleep(5000);
 			port_vulkan_level_counts(&counts);
 		}

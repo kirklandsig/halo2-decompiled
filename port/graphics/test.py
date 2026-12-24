@@ -146,6 +146,23 @@ STIPPLE_MODES = ("headless", "vulkan", "vulkan-check")
 STIPPLE_CHECKS = {"headless": 5, "vulkan": 6, "vulkan-check": 5}   # a draw with no pixel stage: the backend's run alone
 STIPPLE_FRAMES = 60     # presented in the run with the check, at least
 
+# passes that ask for an equal depth (depth_test.cpp): on the headless
+# device; on the backend with the 24-bit depth and with the floating-point
+# one; and on each of those with the shaders' divisions made as a card with
+# no divider makes them, in every program or in one of two. Every run must
+# leave no pixel undrawn by its equal pass, and the same depth words as the
+# headless run where the mode's divisions leave them the same (DEPTH_SAME)
+DEPTH_TEST = "depth_test.cpp"
+DEPTH_FLOAT = {"HALO2_PORT_VULKAN_DEPTH_FLOAT": "1"}
+DEPTH_MODES = (("headless", None), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT),
+               ("vulkan-reciprocal", {"HALO2_PORT_VULKAN_DIVISION": "reciprocal"}),
+               ("vulkan-float-reciprocal", dict(DEPTH_FLOAT, HALO2_PORT_VULKAN_DIVISION="reciprocal")),
+               ("vulkan-some", {"HALO2_PORT_VULKAN_DIVISION": "reciprocal-some"}),
+               ("vulkan-float-some", dict(DEPTH_FLOAT, HALO2_PORT_VULKAN_DIVISION="reciprocal-some")),
+               ("vulkan-float-check", dict(DEPTH_FLOAT, HALO2_PORT_GRAPHICS_CHECK="1")))
+DEPTH_CHECKS = 4
+DEPTH_FRAMES = 6        # presented in the run with the check
+
 # round 376: the game's water (water_test.cpp): texture mode 6 and the
 # textures of pairs of bytes, on the headless device, on the backend and
 # there with its check; every path makes the same pictures. A software path
@@ -173,6 +190,12 @@ HOST_TEST_LINES["host/shapes_test.c"] = ("shapes", "random runs ", "the shapes k
 # the driver's finished code in the port's own folder (graphics_code.c)
 HOST_TESTS.append("host/code_test.c")
 HOST_TEST_LINES["host/code_test.c"] = ("code", "code tries ", "the driver's code kept from run to run")
+
+# a depth word's fraction in a depth buffer for every one of the 24-bit
+# words, and the quotient the shaders make in exact steps (graphics.h,
+# PORT_DEPTH_STEP; graphics_shader.c, port_divided_ids)
+HOST_TESTS.append("host/fraction_test.c")
+HOST_TEST_LINES["host/fraction_test.c"] = ("fraction", "fraction words ", "a depth word's fraction and the exact quotient")
 
 # round 371: draws next to each other with the same state made as one
 # (merge_test.cpp), on the backend and there with its check
@@ -524,6 +547,12 @@ HASH_MODE = "vulkan-hash"
 # draws on w, less or equal and equal, among them): some in the runs on
 # Vulkan with it, none without
 EARLY_OFF_MODE = "vulkan-no-early-depth"
+# the Vulkan backend on the floating-point depth buffer, which the software
+# driver has beside the 24-bit one it is given otherwise, in pixel_test.cpp:
+# the depths read as colours, the shadow maps and the depths carried under
+# another target are then made from floats, by the compute shader's other
+# half. Its frames and depth words must be the headless device's
+FLOAT_DEPTH_MODE = "vulkan-float-depth"
 # round 357 (lane 2's request 7 of its round 242): the textures' bytes are
 # compared with their kept copies once in each of the memory's epochs
 # (graphics.h's port_memory_epoch), not at every draw. This run of
@@ -1236,7 +1265,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
         by_drawn = []
         modes = ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
                  DRAWN_MODE, "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (
-                     NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE,
+                     NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, FLOAT_DEPTH_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE,
                      WHOLE_OFF_MODE, BYTES_MODE, LANES_MODE, STATE_READ_MODE, FOURS_OFF_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE,
                      PRESENT_MOVE_MODE, HINT_CHECK_MODE, SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
                      RECORD_WIDE_CHECK_MODE, PLACES_CHECK_MODE, STREAM_ROWS_CHECK_MODE, CODE_CHECK_MODE, WAITS_MODE,
@@ -1249,7 +1278,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 return None
             if mode == DRAWN_MODE and not by_drawn:
                 return None
-            if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
+            if mode in (HASH_MODE, EARLY_OFF_MODE, FLOAT_DEPTH_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
                         BYTES_MODE, LANES_MODE, STATE_READ_MODE, FOURS_OFF_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE, PRESENT_MOVE_MODE,
                         HINT_CHECK_MODE, SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
                         RECORD_WIDE_CHECK_MODE, PLACES_CHECK_MODE, WAITS_MODE, SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE,
@@ -1280,6 +1309,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_FRAME_NOTES", "HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_REUSE", "HALO2_PORT_VERTEX_FOUR",
                          "HALO2_PORT_VULKAN_WIDE_INTEGERS", "HALO2_PORT_VULKAN_DEPTH_COLOUR",
                          "HALO2_PORT_VULKAN_TEXTURE_COMPARE", "HALO2_PORT_VULKAN_DEPTH_READ",
+                         "HALO2_PORT_VULKAN_DEPTH_FLOAT", "HALO2_PORT_VULKAN_DIVISION",
                          "HALO2_PORT_VULKAN_TEXTURE_EPOCH", "HALO2_PORT_STREAM_PLAN", "HALO2_PORT_STREAM_ROWS",
                          "HALO2_PORT_VERTEX_CODE", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_VERTEX_INDEXED",
                          "HALO2_PORT_RASTER_CLEAR", "HALO2_PORT_RASTER_VISIBILITY", "HALO2_PORT_RASTER_DELAY",
@@ -1354,6 +1384,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_VULKAN_TEXTURE_COMPARE"] = "0"
             if mode == EARLY_OFF_MODE:
                 env["HALO2_PORT_VULKAN_DEPTH_READ"] = "0"
+            if mode == FLOAT_DEPTH_MODE:
+                env["HALO2_PORT_VULKAN_DEPTH_FLOAT"] = "1"
             if mode == EPOCH_CHECK_MODE:
                 env["HALO2_PORT_VULKAN_TEXTURE_EPOCH"] = "check"
             if mode == FLAT_LODS_CHECK_MODE:
@@ -1786,6 +1818,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 (", a ring's part used up every few triangles" if mode == TURNS_MODE else "") +
                 (", the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else "") +
                 (", without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else "") +
+                (", on the floating-point depth buffer" if mode == FLOAT_DEPTH_MODE else "") +
                 (", the textures compared at every draw with the epoch's check" if mode == EPOCH_CHECK_MODE else "") +
                 (", the levels of detail worked out both ways and compared" if mode == FLAT_LODS_CHECK_MODE else "") +
                 (", the shaders' whole numbers by the host device's conversion (as before round 359)"
@@ -1832,6 +1865,10 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     report.append("%s (%s): stopped early or failed (exit %s)" % (test, mode, result["status"]))
             if frame_file.exists():
                 files[mode] = frame_file
+            if mode == FLOAT_DEPTH_MODE and backend.startswith("vulkan") and \
+                    "depth buffer: 32-bit float depth" not in result["output"]:
+                report.append("  FAIL %s, %s: not on the floating-point depth buffer" % (test, mode))
+                status = 1
             if mode in ("vulkan", "vulkan-check", EARLY_OFF_MODE) and stem == "pixel_test" and \
                     backend.startswith("vulkan"):
                 # round 355: the shapes with the early depth test, as the test
@@ -2482,6 +2519,58 @@ OWN_RUNS = (("headless", 1, None), ("first", 0, {"HALO2_PORT_VULKAN_PIPELINES": 
             ("check", 1, {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_GRAPHICS_CHECK": "1"}))
 OWN_ROOM = 120          # room for all of them, and for some of the file's OWN_FILED
 OWN_FILED = 147
+
+
+def run_depth_test(objs, log, report):
+    """depth_test.cpp in each of DEPTH_MODES; returns 0 when every run's checks pass, the runs asked to draw on the
+    floating-point depth did, and every run left the headless run's counts and depth words"""
+    status = 0
+    first = None
+    for mode, settings in DEPTH_MODES:
+        env = test_settings.fresh()
+        env["HALO2_PORT_RASTER_THREADS"] = "4"
+        if settings is not None:
+            env["HALO2_PORT_GRAPHICS"] = "vulkan"
+            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+            env.update(settings)
+        result = run_test(DEPTH_TEST, objs, log, env=env, tag=mode)
+        if result is None:
+            report.append("%s: did not build" % DEPTH_TEST)
+            return 1
+        lines = result["output"].splitlines()
+        backend = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
+        if settings is not None and not backend.startswith("vulkan"):
+            report.append("equal-depth passes (%s, %s): NOT RUN: no Vulkan here" % (DEPTH_TEST, mode))
+            continue
+        checks = result["calls"].get("depth", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        told = [line[len("depth "):] for line in lines if line.startswith("depth ")]
+        if first is None:
+            first = told
+        compared = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines
+                         if line.startswith("frames checked ")), [0, 0])
+        on_float = any("32-bit float depth" in line for line in lines)
+        wrong = []
+        if good != len(checks) or len(checks) != DEPTH_CHECKS:
+            wrong.append("%d of %d checks pass" % (good, DEPTH_CHECKS))
+        if told != first:
+            wrong.append("not the headless run's counts and depth words")
+        if settings is not None and on_float != ("HALO2_PORT_VULKAN_DEPTH_FLOAT" in settings):
+            wrong.append("not on the depth format asked for")
+        if settings and "HALO2_PORT_GRAPHICS_CHECK" in settings and not (compared[0] >= DEPTH_FRAMES and compared[1] == 0):
+            wrong.append("frames compared %d, different %d" % tuple(compared))
+        if result["status"] != 0 or not result["done"]:
+            wrong.append("stopped early or failed (exit %s)" % result["status"])
+        report.append("equal-depth passes (%s, %s): %d checks pass, %d fail%s" % (
+            DEPTH_TEST, mode, good, len(checks) - good, "; FAIL " + "; ".join(wrong) if wrong else ""))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL depth: %s" % what)
+        if wrong:
+            status = 1
+            for line in told:
+                report.append("    " + line)
+    return status
 
 
 def run_stipple_test(objs, log, report):
@@ -3943,6 +4032,7 @@ def run_names(modes):
               "with a ring's part used up every few triangles" if mode == TURNS_MODE else
               "with the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else
               "without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else
+              "on the floating-point depth buffer" if mode == FLOAT_DEPTH_MODE else
               "with the textures compared at every draw and the epoch's check" if mode == EPOCH_CHECK_MODE else
               "with the levels of detail worked out both ways and compared" if mode == FLAT_LODS_CHECK_MODE else
               "with the shaders' whole numbers by the host device's conversion (as before round 359)"
@@ -4106,6 +4196,8 @@ def main():
     if run_behind_test(objs, log, report):
         status = 1
     if run_stipple_test(objs, log, report):
+        status = 1
+    if run_depth_test(objs, log, report):
         status = 1
     if run_sides_test(objs, log, report):
         status = 1

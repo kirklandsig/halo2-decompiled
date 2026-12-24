@@ -1255,6 +1255,31 @@ static inline DWORD port_sampler_spread(struct port_sampler const *s)
 #define PORT_DEPTH_WORD(depth, stencil) (((DWORD)(depth) << 8) | ((DWORD)(stencil) & 0xffu))
 /* the 24-bit depth of a clear's depth value (0 to 1, the nearest step) */
 DWORD port_depth_of(float z);
+/* a depth word's 24 bits as the fraction a depth buffer of the host
+   device holds (graphics_vulkan.c, graphics_shader.c). The shaders, the
+   clear and the copies from and to the game's memory must make the same
+   fraction of the same word, bit for bit, or a pass that asks for an
+   equal depth misses. The interface lets a card round a division two and
+   a half steps of the last place off, and many multiply by a reciprocal,
+   so no fraction is made by a division: a floating-point depth buffer
+   holds the word times PORT_DEPTH_STEP (2 to the power -24: exact in
+   every float arithmetic, and the word comes back by the same power); a
+   24-bit one is handed the nearest float to the word over the largest
+   word, which is that product plus the product times PORT_DEPTH_REST
+   (the nearest float to one over the largest word), two exact products
+   and one sum (host/fraction_test.c holds both against the division for
+   every word) */
+#define PORT_DEPTH_STEP 0x1p-24f
+#define PORT_DEPTH_REST 0x1.000002p-24f
+/* what the processor puts into a depth buffer for a word: a clear's
+   value, and a floating-point buffer's copy from the memory */
+float port_vulkan_depth_fraction(DWORD depth, int float_depth);
+/* a floating-point depth buffer's fraction back to its word: the nearest
+   (0 for less than nothing and for no number, the largest from 1 on) */
+DWORD port_vulkan_depth_word(float fraction);
+/* graphics_shader.c is told the kind of the host device's depth buffer,
+   before the first shader is made for it: 1 a floating-point one */
+void port_shader_depth_float(int on);
 
 /* the target a surface header describes; 0 when the device cannot work on
    it (another format, or memory that is not the device's) */
