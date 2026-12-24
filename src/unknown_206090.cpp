@@ -1,16 +1,6 @@
 // @flags /O2 /Oi /arch:SSE /Gr
 /* UNKNOWN_206090.CPP: a vehicle's physics step: the forces of its anti-gravity points and its friction points */
 
-// score 877 (was 1387)
-// AC r807 on andrewnakas's body. Scale radius and height in place, reuse bank and tip,
-// read the component index in place and use physics_gravity_get and component_time_step.
-// vector3f_split_by_normal gives the unpowered slip and rolling components at 877 (896 without it).
-// The frame is 0x58c and the length is 6222 of 6238 bytes. The first reversed product is at 0x206524.
-// NOT kept at 197 in isolation. Changing shared vector math adds 179 parameter and local instances
-// on expansion. Four orders still differ at 0x206c03, 0x206d19, 0x2071bc and 0x207627.
-// NOT kept at 78 despite 565 matching instructions from entry. It changes shared math and writes
-// out the three velocity change products in place of a scale.
-
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "game_time_step.h"
@@ -24,7 +14,7 @@
 #include "vehicle_ray.h"
 #include "normalize3d.h"
 #include "vector_products.h"
-#include "vector_split.h"
+#include "vector2f_products.h"
 #include "interpolate_linear.h"
 #include <math.h>
 
@@ -126,7 +116,7 @@ struct s_friction_point
 	s_physics_point base;
 	bool surface_moving;
 	byte unknown71[3];
-	vector3f surface_velocity;
+	vector3f ground_velocity;
 	bool touching;
 	bool sliding;
 	bool braking;
@@ -152,7 +142,7 @@ struct s_vehicle_physics_state
 	s_hover_definition *definition;
 	transform4x3f matrix;
 	byte unknown3c[0x60 - 0x3c];
-	point3f center_of_mass;
+	point3f mass_center;
 	real mass;
 	real wheel_speed;
 	real throttle;
@@ -243,6 +233,109 @@ static inline real dot3f_kj_i(vector3f const *a, vector3f const *b)
 	return (a->k * b->k + a->j * b->j) + a->i * b->i;
 }
 
+/* The vector helpers of this file. They do what the shared ones of unknown_0259d0.h, normalize3d.h, vector_products.h
+   and vector_split.h do; retail's order of the products here is the one of these texts, and other files match with the
+   shared texts, so the two stay apart */
+
+/* the dot product a . b, summed (j + k) + i */
+static inline real contact_dot(vector3f const *a, vector3f const *b)
+{
+	real result = a->j * b->j + a->k * b->k;
+	return result + a->i * b->i;
+}
+
+/* the dot product a . b, summed (i + k) + j */
+static inline real contact_dot_ikj(vector3f const *a, vector3f const *b)
+{
+	real sum = a->i * b->i;
+	return sum + a->k * b->k + a->j * b->j;
+}
+
+/* the dot product a . b, its j and k part through the shared two-part product */
+static inline real contact_dot_split(vector3f const *a, vector3f const *b)
+{
+	real result = dot_product2d((vector2f const *)&b->j, (vector2f const *)&a->j);
+	result += a->i * b->i;
+	return result;
+}
+
+/* v scaled by s into result (v and result may be the same vector) */
+static __inline vector3f *contact_scale(vector3f const *v, real s, vector3f *result)
+{
+	real ai = v->i;
+	real i = ai * s;
+	result->i = i;
+	real aj = v->j;
+	real j = s * aj;
+	result->j = j;
+	real ak = v->k;
+	real k = s * ak;
+	result->k = k;
+	return result;
+}
+
+/* the vector from p0 to p1 */
+static inline void contact_offset(point3f const *p0, point3f const *p1, vector3f *out)
+{
+	real i = p1->x - p0->x;
+	out->i = i;
+	real j = p1->y - p0->y;
+	out->j = j;
+	real k = p1->z - p0->z;
+	out->k = k;
+}
+
+/* the cross product a x b, every component computed before the stores */
+static inline void contact_cross(vector3f const *a, vector3f const *b, vector3f *result)
+{
+	real k = a->i * b->j - a->j * b->i;
+	real j = a->k * b->i - a->i * b->k;
+	real i = a->j * b->k - a->k * b->j;
+
+	vector3f_assign(result, i, j, k);
+}
+
+/* the sum a + b; result may be either input */
+static inline void contact_add(vector3f const *a, vector3f const *b, vector3f *result)
+{
+	vector3f_add_scaled(a, b, 1.0f, result);
+}
+
+/* the part of the vector along the normal, and the rest of it */
+static inline void contact_split(vector3f const *vector, vector3f const *normal, vector3f *rest, vector3f *along)
+{
+	real distance = contact_dot_ikj(vector, normal);
+
+	contact_scale(normal, distance, along);
+	contact_offset((point3f const *)along, (point3f const *)vector, rest);
+}
+
+/* scales v to unit length and returns its old length, or 0 for a vector too short to normalize */
+static __inline real contact_normalize(vector3f *v)
+{
+#if GAME_BUILD
+	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k); /* no rounded sum: port/README.md, "Host differences" */
+#else
+	real m = (real)sqrt(contact_dot(v, v));
+#endif
+	if (!(fabs(m) < 0.0001f))
+		contact_scale(v, 1.f / m, v);
+	else
+		m = 0.f;
+	return m;
+}
+
+/* the same with the length summed as function_30bf0 sums it */
+static inline real contact_normalize_direction(vector3f *v)
+{
+	real m = (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
+	if (!(fabs(m) < 0.0001f))
+		contact_scale(v, 1.f / m, v);
+	else
+		m = 0.f;
+	return m;
+}
+
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular)
 {
@@ -259,9 +352,9 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 		s_hover_point *point = &state->points[i];
 		s_hover_point_definition *point_definition = &definition->points[i];
 
-		vector3d_from_points3d(&state->center_of_mass, &point->base.position, &point->base.offset);
-		cross3f_staged(&angular_velocity, &point->base.offset, &point->base.velocity);
-		vector3f_add(&linear_velocity, &point->base.velocity, &point->base.velocity);
+		contact_offset(&state->mass_center, &point->base.position, &point->base.offset);
+		contact_cross(&angular_velocity, &point->base.offset, &point->base.velocity);
+		contact_add(&linear_velocity, &point->base.velocity, &point->base.velocity);
 
 		/* the lift at this point. The block is there for the match: `ray` must not be in scope where point_definition gets its
 		   value, else the loads through that pointer come in another order (0x28d, 0x292) */
@@ -280,7 +373,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 			height *= scale;
 			s_vehicle_ray ray;
 
-			vector3f_scale(g_4687bc, radius + height, &ray.vector);
+			contact_scale(g_4687bc, radius + height, &ray.vector);
 			ray.point = point->base.position;
 			if (point->active)
 			{
@@ -329,7 +422,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 						if (point->wobble > 0.0f)
 						{
 							real phase = (((i + 1) / definition->point_count) * 0.10000002384185791f + 0.9f) *
-								g_510c54->game_time * component_time_step() * 0.3f + i * 42.0f;
+								function_146650() * component_time_step() * 0.3f + i * 42.0f;
 							force *= 1.0f - point->wobble * (function_17c900(8, phase) * 0.55f + 0.45f);
 						}
 						vector3f_add_scaled(&point->lift, &ray.normal, force, &point->lift);
@@ -339,10 +432,10 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 				}
 			}
 		}
-		vector3f_add(&point->base.force, &point->lift, &point->base.force);
-		cross3f_staged(&point->base.offset, &point->base.force, &point->base.torque);
-		vector3f_add(linear, &point->base.force, linear);
-		vector3f_add(angular, &point->base.torque, angular);
+		contact_add(&point->base.force, &point->lift, &point->base.force);
+		contact_cross(&point->base.offset, &point->base.force, &point->base.torque);
+		contact_add(linear, &point->base.force, linear);
+		contact_add(angular, &point->base.torque, angular);
 	}
 	long gripping_count = 0, contact_count = 0, found_count = 0;
 	bool on_surface = false;
@@ -361,24 +454,24 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 			bool powered = TEST_FIELD_BIT(contact_definition->flags.powered);
 			vector3f friction = *g_4687a4;
 			s_query_batch_result *result = &results[i];
-			vector3d_from_points3d(&state->center_of_mass, &contact->base.position, &contact->base.offset);
+			contact_offset(&state->mass_center, &contact->base.position, &contact->base.offset);
 			contact_count++;
-			cross3f_staged(&angular_velocity, &contact->base.offset, &contact->base.velocity);
-			vector3f_add(&linear_velocity, &contact->base.velocity, &contact->base.velocity);
+			contact_cross(&angular_velocity, &contact->base.offset, &contact->base.velocity);
+			contact_add(&linear_velocity, &contact->base.velocity, &contact->base.velocity);
 			function_207ab0(state, i, (s_vehicle_contact_result const *)result);
 			if (contact->surface_moving)
 			{
-				vector3d_from_points3d((point3f const *)&contact->surface_velocity, (point3f const *)&contact->base.velocity, &contact->base.velocity);
+				contact_offset((point3f const *)&contact->ground_velocity, (point3f const *)&contact->base.velocity, &contact->base.velocity);
 				on_surface = true;
 			}
 			if (contact->compression > 0.0001f)
 			{
-				real normal_speed = dot3f(&contact->base.velocity, &contact->normal);
+				real normal_speed = contact_dot(&contact->base.velocity, &contact->normal);
 				vector3f direction = *g_4687b0;
 
 				contact->load = (physics_gravity_get() / definition->ground_depth * contact->compression -
 					definition->ground_damping * normal_speed) * state->mass;
-				vector3f_scale(&contact->normal, contact->load, &contact->support);
+				contact_scale(&contact->normal, contact->load, &contact->support);
 				long component_index = result->index;
 				if (component_index != NONE && contact->load > g_45dbd8)
 				{
@@ -389,23 +482,22 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 						real push_speed = g_510c54->field_2_3 * normal_speed;
 						hkRigidBody *rigid_body = havok_component_rigid_body_get(body_index, other);
 						real body_mass = MAX(1.0f, rigid_body->m_motion->getMass());
-						real mass_minimum = state->mass * 0.0625f;
-						real mass_maximum = state->mass * 16.0f;
-						real mass = PIN(body_mass, mass_minimum, mass_maximum);
+						real mass = real_pin(body_mass, state->mass * 0.0625f, state->mass * 16.0f);
 						real push = (contact->normal.k + 1.0f) * 0.5f;
 						push = push / mass * contact->load;
 						push *= push;
 						push = MIN(push, MAX(8.0f, push_speed));
 						vector3f change;
-						vector3f_scale(&contact->normal, component_time_step() * push * -1.0f, &change);
+						push *= component_time_step();
+						contact_scale(&contact->normal, push * -1.0f, &change);
 						other->rigid_body_linear_velocity_change(body_index, &change);
 					}
 				}
 				vector3f forward;
 				vector3f projected_forward;
-				vector3f_scale(&contact->normal, dot3f(&contact->base.matrix.forward, &contact->normal), &projected_forward);
-				vector3d_from_points3d((point3f const *)&projected_forward, (point3f const *)&contact->base.matrix.forward, &forward);
-				if (normalize3d(&forward) != g_45dbd8)
+				contact_scale(&contact->normal, contact_dot_split(&contact->normal, &contact->base.matrix.forward), &projected_forward);
+				contact_offset((point3f const *)&projected_forward, (point3f const *)&contact->base.matrix.forward, &forward);
+				if (contact_normalize(&forward) != g_45dbd8)
 				{
 					vector3f slide;
 					vector3f along;
@@ -413,19 +505,21 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 
 					slide = contact->base.velocity;
 					along = contact->normal;
-					real into = dot3f(&contact->base.velocity, &contact->normal);
-					vector3f_scale(&along, into, &along);
-					vector3d_from_points3d((point3f const *)&along, (point3f const *)&contact->base.velocity, &slide);
+					real into = contact_dot_split(&contact->normal, &contact->base.velocity);
+					contact_scale(&along, into, &along);
+					contact_offset((point3f const *)&along, (point3f const *)&contact->base.velocity, &slide);
 					vector3f rolling;
 					if (powered)
 					{
-						vector3f_scale(&forward, -contact->speed, &rolling);
-						vector3f_add(&slide, &rolling, &slip);
+						contact_scale(&forward, -contact->speed, &rolling);
+						contact_add(&slide, &rolling, &slip);
 					}
 					else
 					{
-						vector3f_split_by_normal(&slide, &forward, &slip, &rolling);
-						contact->speed = (real)sqrt(length_sq3f(&rolling)) * (dot3f(&rolling, &forward) > 0.0f ? 1.0f : -1.0f);
+						real rolling_speed = dot3f_kj_i(&slide, &forward);
+						contact_scale(&forward, rolling_speed, &rolling);
+						contact_offset((point3f const *)&rolling, (point3f const *)&slide, &slip);
+						contact->speed = (real)sqrt(dot3f_kj_i(&rolling, &rolling)) * (dot3f_kj_i(&rolling, &forward) > 0.0f ? 1.0f : -1.0f);
 					}
 					real speed = magnitude3d(&slip);
 
@@ -442,12 +536,12 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 					{
 						real coefficient = (real)sqrt(sliding_friction * 0.9f);
 						vector3f heading = *motion;
-						normalize3d(&heading);
-						vector3f_scale(&heading, 0.0f - (contact_definition->mass_fraction * coefficient * grip) * contact->load, &friction);
+						contact_normalize(&heading);
+						contact_scale(&heading, 0.0f - (contact_definition->mass_fraction * coefficient * grip) * contact->load, &friction);
 					}
 					else
 					{
-						vector3f_scale(motion, -(((real)sqrt(still_friction * 0.9f) * contact_definition->mass_fraction * component_time_step() * grip) * contact->load), &friction);
+						contact_scale(motion, -(((real)sqrt(still_friction * 0.9f) * contact_definition->mass_fraction * component_time_step() * grip) * contact->load), &friction);
 					}
 					if (sliding)
 						contact->sliding = true;
@@ -459,7 +553,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 				if (contact_definition->radius > 0.0001f && contact->normal.k > definition->slope_none)
 				{
 					real strength = MAX(0.0f, contact->slip - contact_definition->sliding_speed);
-					if (normalize3d(&direction) == 0.0f)
+					if (contact_normalize_direction(&direction) == 0.0f)
 						direction = *g_4687b0;
 					point3f position;
 					point_offset_along_vector(&contact->base.position, &contact->normal, 0.0f - (contact_definition->radius - contact->compression - 0.0001f), &position);
@@ -493,20 +587,21 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 				   pads may replace it */
 				function_2079f0(&state->object_index, i, true);
 			}
-			vector3f_add(&contact->base.force, &contact->support, &contact->base.force);
-			vector3f_add(&friction, &contact->base.force, &contact->base.force);
-			cross3f_staged(&contact->base.offset, &contact->base.force, &contact->base.torque);
-			vector3f_add(linear, &contact->base.force, linear);
-			vector3f_add(angular, &contact->base.torque, angular);
+			contact_add(&contact->base.force, &contact->support, &contact->base.force);
+			contact_add(&friction, &contact->base.force, &contact->base.force);
+			contact_cross(&contact->base.offset, &contact->base.force, &contact->base.torque);
+			contact_add(linear, &contact->base.force, linear);
+			contact_add(angular, &contact->base.torque, angular);
 
 			if (powered && contact->touching)
 			{
 				vector3f side;
 				vector3f drive;
 
-				vector3f_split_by_normal(&friction, &contact->base.matrix.forward, &side, &drive);
-				real drive_force = (real)sqrt(length_sq3f(&drive));
-				if (dot3f(&contact->base.matrix.forward, &friction) > g_45dbd8)
+				contact_split(&friction, &contact->base.matrix.forward, &side, &drive);
+				real drive_force = magnitude3d(&drive);
+				bool driving = contact_dot(&contact->base.matrix.forward, &friction) > g_45dbd8;
+				if (driving)
 					state->wheel_speed -= drive_force;
 				else
 					state->wheel_speed += drive_force;
