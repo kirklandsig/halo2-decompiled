@@ -1939,8 +1939,19 @@ static int put(struct object *o, VkDeviceMemory m, VkDeviceSize at)
 		report("%s %s that does not fit in its memory", A_KIND(o->kind), what);
 	if (!o->needed)
 		report("%s %s put into memory before its requirements were asked", A_KIND(o->kind), what);
-	/* (their distance in the piece is not followed: the port gives each a
-	   piece of its own) */
+	/* (two images in one piece keep clear of each other; no image and buffer
+	   share one) */
+	if (o->kind == IMAGE && k->bound_images)
+	{
+		struct object *other;
+		for (other = followed; other; other = other->next_followed)
+			if (other != o && other->kind == IMAGE && other->memory == m && other->memory_serial == k->serial &&
+				at < other->bound_at + other->needed && other->bound_at < at + o->needed)
+			{
+				report("an image over another one in the same memory");
+				break;
+			}
+	}
 	if (o->kind == IMAGE ? k->bound_buffers : k->bound_images)
 		if (own_limits.bufferImageGranularity > 1)
 			report("an image and a buffer in one piece of memory, on a card that wants them %lu bytes apart",

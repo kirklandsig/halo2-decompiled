@@ -172,7 +172,7 @@ DEPTH_FRAMES = 10       # presented in the run with the check
 # that does not read the mode (lane 2's part) is reported and no failure
 WATER_TEST = "water_test.cpp"
 WATER_MODES = ("headless", "vulkan", "vulkan-check")
-WATER_CHECKS = 5
+WATER_CHECKS = 6
 # the backend under the graphics loader's checking layer (run_layer_test), which comes for 64-bit programs alone: some
 # of the tests above built for 64 bits, where the console's 32-bit words keep their size and the memory the tests ask
 # for stays below 4 GB, so that the game's 32-bit addresses hold. (name, test, its words, the run's settings)
@@ -201,7 +201,8 @@ LAYER_RUNS = (("pixels", "pixel_test.cpp", [], {}),
                                                             "HALO2_PORT_VULKAN_PIPELINES": "96,0"}))
 LAYER_MESSAGE = re.compile(r"^((?:VUID|SYNC|UNASSIGNED)-[\w-]+)", re.M)
 LAYER_AT_ONCE = 3
-WATER_FRAMES = 7        # the rule's and the six random ones
+WATER_FRAMES = 14       # the rule's, the six random ones, four with a texture that was drawn into, three with shared memory
+WATER_PICTURES = 9      # (the four have one picture, the three one sum and the shared memory's)
 # textures seen at a slant, read several times along it (spread_test.cpp):
 # the software path, the same with one read, the backend, and the backend
 # with its check: as it is, with the levels' numbers settled in the shaders,
@@ -373,6 +374,9 @@ HOST_TEST_LINES["host/code_test.c"] = ("code", "code tries ", "the driver's code
 # port_root_ids)
 HOST_TESTS.append("host/fraction_test.c")
 HOST_TEST_LINES["host/fraction_test.c"] = ("fraction", "fraction words ", "a depth word's fraction, the exact inverse and root")
+# the log's lines about slow frames (graphics_slow.c)
+HOST_TESTS.append("host/slow_test.c")
+HOST_TEST_LINES["host/slow_test.c"] = ("slow", "slow frames' lines", "the lines for slow frames")
 
 # round 371: draws next to each other with the same state made as one
 # (merge_test.cpp), on the backend and there with its check
@@ -467,23 +471,24 @@ WATCH_ENDS = tuple(("soon-ends-%d" % ms, ["ends", ms], {"WATCH_LOST": "9", "WATC
 WATCH_QUITS = 6
 # round 379: levels_test.cpp's parts that want a slow or refusing host device (lane 1's review, its round 280)
 WATCH_THREADS = 8                # the most threads that make a level's shapes
+LEVELS_SHAPES = 59               # the ways of a level's 24 materials
 WATCH_REFUSED = 6
 WATCH_LEVELS = (
     ("late", ["late", 150], {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_VULKAN_PIPELINES": "20,0"}),
     ("left", ["left", 2], {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_LEVEL_SHAPES": "0.15"}),
-    ("refused", ["refused"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:%d:-2" % (34 + WATCH_REFUSED), "HALO2_PORT_OWN_SHAPES": "0"}),
+    ("refused", ["refused"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:%d:-2" % (LEVELS_SHAPES + WATCH_REFUSED), "HALO2_PORT_OWN_SHAPES": "0"}),
     ("place", ["place"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-2", "HALO2_PORT_OWN_SHAPES": "0",
                           "HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_VULKAN_PIPELINES": "1,0"}),
     ("ends", ["ends"], {"WATCH_SLOW": "vkCreateGraphicsPipelines:150", "WATCH_LOST": "12", "HALO2_PORT_VULKAN_AGAIN": "0",
                         "HALO2_PORT_LEVEL_SHAPES": "0.1"}),
     # (the backend's own two and a level's open ones are made; of the draws' own, asked for after them, none is)
-    ("stood", ["stood"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:%d:1000:-2" % (3 + 34)}))
+    ("stood", ["stood"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:%d:1000:-2" % (3 + LEVELS_SHAPES)}))
 # the program ends while it draws, so many milliseconds after its first level came: the backend's end waits for the
 # drawing thread, so that no pipeline is being made and no command is out when the driver's own end comes
 WATCH_AWAY = (150, 400, 700, 1100)
 WATCH_AWAY_SLOW = {"WATCH_SLOW": "vkCreateGraphicsPipelines:60", "HALO2_PORT_LEVEL_SHAPES": "0.1"}
 # levels_test.cpp built with places for a level's shapes and 30 more, which its draws ask for one after another
-WATCH_PLACES = ["-DPORT_VK_LEVEL_ROOM=40", "-DPORT_VK_ASKED_ROOM=24", "-DPORT_VK_LEVEL_BESIDE=3", "-DPORT_VK_LEVEL_STAYED=1",
+WATCH_PLACES = ["-DPORT_VK_LEVEL_ROOM=66", "-DPORT_VK_ASKED_ROOM=24", "-DPORT_VK_LEVEL_BESIDE=3", "-DPORT_VK_LEVEL_STAYED=1",
                 "-DPORT_VK_LEVELS_SEEN=4"]
 # the same program for a level that comes again after WATCH_BACK of its materials were drawn: the most of its shapes made
 WATCH_BACK, WATCH_BACK_MOST, WATCH_BACK_FEW = 10, 32, 8
@@ -505,9 +510,11 @@ ROOM_HELP = "host/watch_ask.c"
 ROOM_CARD = {"WATCH_CARDS": "discrete"}
 ROOM_SLOW = dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:150", HALO2_PORT_LEVEL_SHAPES="0.02")
 ROOM_KINDS = {"WATCH_KINDS": "1", "WATCH_IMAGES_ANY": "1"}
+ROOM_BLOCKS = dict(ROOM_KINDS, HALO2_PORT_VULKAN_TEXTURE_BLOCKS="4")
 ROOM_HANGS = {"WATCH_HANG": "12", "HALO2_PORT_VULKAN_WAIT": "1"}
 ROOM_ASKS = 200                  # the megabytes the device has while the window asks
 WATCH_SHORT = 3
+ROOM_TOLD = 700                  # the milliseconds a shader takes in a run whose log has to name it
 ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              # (the driver keeps no code: the program ends while it still compiles what was drawn last)
              ("ahead-compiling", "ahead", {"MESA_SHADER_CACHE_DISABLE": "true"}), ("twice", "twice", ROOM_CARD),
@@ -529,12 +536,27 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("asks", "asks %d" % ROOM_ASKS, {"WATCH_HOLLOW": "1", "WATCH_MB": str(ROOM_ASKS)}), ("asks-card", "asks", ROOM_CARD),
              ("bound", "bound", {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "1024,8"}),
              ("between", "between", ROOM_CARD), ("between-software", "between", {}),
-             ("between-little", "between 50", {"HALO2_PORT_VULKAN_PIPELINES": "50"}),
+             ("between-little", "between 86", {"HALO2_PORT_VULKAN_PIPELINES": "86"}),
              ("corners", "corners 1", dict(ROOM_CARD, WATCH_KINDS="1", WATCH_SEEN="80")),
              ("corners-full", "corners 0", dict(ROOM_CARD, WATCH_KINDS="1", WATCH_SEEN="20")),
-             ("corners-none", "corners 0", dict(ROOM_CARD, WATCH_KINDS="1")))
+             ("corners-none", "corners 0", dict(ROOM_CARD, WATCH_KINDS="1")),
+             ("parts", "parts 1", dict(ROOM_CARD, HALO2_PORT_VULKAN_RING_ROOM="8192")),
+             ("parts-one", "parts 0", dict(ROOM_CARD, HALO2_PORT_VULKAN_RING_ROOM="8192", HALO2_PORT_VULKAN_RING_PARTS="0")),
+             ("parts-software", "parts 0", {"HALO2_PORT_VULKAN_RING_ROOM": "8192"}),
+             # (textures that come and go in a room for a few of them: in blocks as a card has them, in blocks so small that
+             # the larger ones have pieces of their own, and without)
+             ("blocks", "blocks 1", dict(ROOM_CARD, HALO2_PORT_VULKAN_TEXTURE_ROOM="40,8")),
+             ("blocks-little", "blocks 1", dict(ROOM_CARD, HALO2_PORT_VULKAN_TEXTURE_ROOM="40,8", HALO2_PORT_VULKAN_TEXTURE_BLOCKS="1")),
+             ("blocks-off", "blocks 0", dict(ROOM_CARD, HALO2_PORT_VULKAN_TEXTURE_ROOM="40,8", HALO2_PORT_VULKAN_TEXTURE_BLOCKS="0")),
+             ("blocks-enough", "small", ROOM_BLOCKS), ("blocks-short", "small", ROOM_BLOCKS),
+             ("addresses", "addresses", ROOM_CARD),
+             ("addresses-few", "addresses few", dict(ROOM_CARD, HALO2_PORT_VULKAN_ADDRESSES="4000")),
+             ("told", "told", dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:%d" % ROOM_TOLD, HALO2_PORT_LEVEL_SHAPES="0",
+                                   HALO2_PORT_OWN_SHAPES="0")),
+             ("told-off", "told", dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:%d" % ROOM_TOLD,
+                                       HALO2_PORT_LEVEL_SHAPES="0", HALO2_PORT_OWN_SHAPES="0", HALO2_PORT_SLOW_FRAMES="0")))
 # the runs that have room for all but WATCH_SHORT of the megabytes another took, and must draw that one's picture
-ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"))
+ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"), ("blocks-short", "blocks-enough"))
 WATCH_STOPPED = 3.0              # the seconds the slept part's program is stopped for
 WATCH_AT_ONCE = 4
 # other tests' programs, run under the watch too (their own checks pass and it reports nothing)
@@ -768,8 +790,8 @@ WHOLE_OFF_MODE = "vulkan-whole-convert"
 # round 360: the backend makes a texture's image of bytes where each of its
 # channels is a whole number over its divisor (255, 63, 31 or 15), and the
 # shaders divide each channel as the software path does
-# (HALO2_PORT_VULKAN_TEXTURE_BYTES=1; off by default, as on llvmpipe they
-# cost more than four floats). This run of pixel_test.cpp on Vulkan makes
+# (HALO2_PORT_VULKAN_TEXTURE_BYTES=1; off by default where the processor
+# draws, as on llvmpipe they cost more than four floats). This run of pixel_test.cpp on Vulkan makes
 # them (the switch at 1); its frames, drawn checksums and depth words must
 # be the headless device's, as the plain run's must; it must make images
 # of bytes, none made again of floats, and the plain run none of bytes
@@ -2707,8 +2729,7 @@ GAMMA_TEST = "gamma_test.cpp"
 GAMMA_FRAMES = (1, 2, 3, 64)
 LEVELS_TEST = "levels_test.cpp"
 LEVELS = 7
-LEVELS_SHAPES = 34      # the ways of a level's 24 materials, and those of them it draws
-LEVELS_DRAWN = 28
+LEVELS_DRAWN = 28       # the ways of a level's 24 materials that it draws (of LEVELS_SHAPES, above)
 LEVELS_OWN = 49         # the shapes its draws come to: with a small bitmap, one level alone, and with the whole one
 LEVELS_ROOM = 96        # pipelines kept, less than two levels have
 LEVELS_PLACES = 24      # a list cut short: fewer than a level's shapes,
@@ -2722,6 +2743,7 @@ LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVEL
                ("off", ["levels", LEVELS], {"HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_VULKAN_PIPELINES": "0"}),
                ("young", ["levels", 2], {"HALO2_PORT_VULKAN_PIPELINES": "%d,600" % LEVELS_ROOM}),
                ("quiet", ["quiet"], {"HALO2_PORT_VULKAN_PIPELINES": "1,0"}),
+               ("trails-headless", ["trails"], None), ("trails", ["trails"], {"HALO2_PORT_OWN_SHAPES": "0"}),
                ("few", ["few"], {"HALO2_PORT_VULKAN_PIPELINES": "20,0"}),
                # (less room than a level's shapes, some of which it drew before: just now, or longer ago than a use counts)
                ("kept", ["kept", LEVELS_AGAIN, LEVELS_KEPT, 1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,1" % LEVELS_KEPT,
@@ -2735,7 +2757,7 @@ LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVEL
 # round 378: the game's own passes (own_test.cpp): the shapes no material
 # names made before their draws, on a computer's first start and later
 OWN_TEST = "own_test.cpp"
-OWN_PASSES = 84         # all of them, and those drawn on more maps than one
+OWN_PASSES = 137        # all of them, and those drawn on more maps than one
 OWN_USUAL = 38
 # (a room as large as the list: own_test.cpp's presents fill it with other pipelines, and what no draw uses goes at once)
 OWN_RUNS = (("headless", 1, None), ("first", 0, {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_USUAL}),
@@ -2744,7 +2766,7 @@ OWN_RUNS = (("headless", 1, None), ("first", 0, {"HALO2_PORT_VULKAN_PIPELINES": 
             # (a level's shapes not wanted: these have a setting of their own)
             ("alone", 1, {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_LEVEL_SHAPES": "0"}),
             ("check", 1, {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_GRAPHICS_CHECK": "1"}))
-OWN_ROOM = 120          # room for all of them, and for some of the file's OWN_FILED
+OWN_ROOM = 173          # room for all of them, and for some of the file's OWN_FILED
 OWN_FILED = 147
 
 
@@ -3203,10 +3225,13 @@ def run_water_test(objs, log, report):
         compared = next(([int(n) for n in re.findall(r"\d+", line)][:2] for line in lines
                          if line.startswith("frames checked ")), [0, 0])
         held = compared == [WATER_FRAMES, 0] if mode == "vulkan-check" else True
-        same = len(set(pictures[mode])) == WATER_FRAMES - 1 and pictures[mode] == pictures.get("headless")
-        report.append("the water (%s, %s): %d checks pass, %d fail; %d pictures%s%s" % (
+        same = len(set(pictures[mode])) == WATER_PICTURES and pictures[mode] == pictures.get("headless")
+        # (a picture brought back from the card is a wait for all its work: none for a texture that was drawn into)
+        brought = next((int(line.split()[-1]) for line in lines if line.startswith("brought back ")), -1)
+        held = held and (brought == 0 or mode == "vulkan-check")
+        report.append("the water (%s, %s): %d checks pass, %d fail; %d pictures%s, %d brought back%s" % (
             WATER_TEST, mode, good, len(checks) - good, len(pictures[mode]), "" if mode == "headless" else
-            ", the headless device's" if same else ", NOT the headless device's",
+            ", the headless device's" if same else ", NOT the headless device's", brought,
             "; frames compared %d, different %d" % tuple(compared) if mode == "vulkan-check" else ""))
         for state, what in checks:
             if state != "PASS":
@@ -3566,7 +3591,22 @@ def run_room_test(objs, log, report):
         wrong += ["%s: %s" % (name, line) for line in result["faults"]]
         if result["status"] != 0 or not result["done"] or (name != "exit" and not checks):
             wrong.append("%s: ended with %s after %d checks" % (name, result["status"], len(checks)))
-    for names in ROOM_SMALL + (("corners", "corners-none"), ("corners-full", "corners-none")):
+    # the frame of the new material: named in the log with its cause, the longest first, and summed up at the end; or not
+    told = [line[len("stderr: "):] for line in got["told"]["output"].splitlines()
+            if line.startswith("stderr: graphics: ") and "slow frame" in line]
+    named = re.compile(r"graphics: a slow frame, \d+:\d\d into the run: \d{3,} ms, those before it \d+\. (\d+) ms the card's driver "
+                       r"made (\d+) shaders? that nothing had drawn with before")
+    if not any(m and int(m.group(1)) >= ROOM_TOLD * int(m.group(2)) for m in map(named.match, told)):
+        wrong.append("told: no line names the shader: %s" % (told or "none at all"))
+    if not told or not re.match(r"graphics: slow frames in this run: \d+ of \d+, the longest \d+ ms, .*\d+ ms shaders", told[-1]):
+        wrong.append("told: no line sums the slow frames up at the end: %s" % (told[-1:] or "none at all"))
+    if "short of addresses" not in got["addresses-few"]["output"]:
+        wrong.append("addresses-few: the log does not say why the shapes were not made")
+    if "slow frame" in got["told-off"]["output"]:
+        wrong.append("told-off: a line about a slow frame, and none was asked for")
+    for names in ROOM_SMALL + (("corners", "corners-none"), ("corners-full", "corners-none"), ("parts", "parts-one"),
+                               ("parts", "parts-software"), ("blocks", "blocks-off"), ("blocks-little", "blocks-off"),
+                               ("addresses-few", "addresses")):
         pictures = [[line for line in got[name]["output"].splitlines() if line.startswith("hash ")] for name in names]
         if not pictures[0] or pictures[0] != pictures[1]:
             wrong.append("%s: another picture than %s: %s" % (names + (pictures,)))
@@ -3914,7 +3954,9 @@ def run_watch_test(objs, log, report):
     jobs += [("soon-quits-%d" % i, ["work", 12, 12], {"MESA_SHADER_CACHE_DISABLE": "1"}) for i in range(WATCH_QUITS)]
     for seed, count in WATCH_WORK:
         jobs += [("work-%d-headless" % seed, ["work", seed, count], None), ("work-%d" % seed, ["work", seed, count], {}),
-                 ("work-%d-kinds" % seed, ["work", seed, count], {"WATCH_KINDS": "1", "WATCH_LAZY": "1"})]
+                 # (and the textures in blocks of a megabyte, so that places are taken, left and taken again)
+                 ("work-%d-kinds" % seed, ["work", seed, count], {"WATCH_KINDS": "1", "WATCH_LAZY": "1",
+                                                                  "HALO2_PORT_VULKAN_TEXTURE_BLOCKS": "1"})]
     jobs += [("work-%d" % seed, ["work", seed, count], {}) for seed, count in WATCH_ORDER]
     jobs += [(test, [test], dict(ROOM_256)) for test in WATCH_PROGRAMS]
     # round 380: with a volume of more layers than the host device takes
@@ -4300,6 +4342,12 @@ def run_levels_test(objs, log, report):
     quiet = [[int(n) for n in line.split()[1:]] for line in got["quiet"]["lines"] if line.startswith("quiet ")]
     check(len(quiet) == 2 and all(q[0] > 20 and q[1] <= 1 and q[3] == 0 for q in quiet),
           "quiet: the pipelines did not go, or the state sent last names one that did: %s" % quiet)
+    # (what leaves a trail is no material, and is found among the level's tags all the same)
+    trails = [line for line in got["trails"]["lines"] if line.startswith("trails ")]
+    check(trails and trails[0].startswith("trails 0 made at a draw, ") and " 0 drawn" not in trails[0],
+          "trails: a trail's shape not made before its draw: %s" % trails)
+    check(len(got["trails"]["hash"]) == 2 and got["trails"]["hash"] == got["trails-headless"]["hash"],
+          "trails: not the headless device's pictures: %s, %s" % (got["trails"]["hash"], got["trails-headless"]["hash"]))
     # columns of "few": made ahead for the level, of them there after presents alone with room for 20, and those though a
     # likelier one went
     few = [line.split()[1:] for line in got["few"]["lines"] if line.startswith("few ")]
@@ -4363,7 +4411,7 @@ def run_own_test(objs, log, report):
     if filled:
         filled.result()
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        jobs = [("later", 1, {"HALO2_PORT_OWN_SHAPES": "2"}, "seed"),
+        jobs = [("later", 1, {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": str(3 * OWN_PASSES)}, "seed"),
                 ("late", 1, {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}, "seed")]
         if full.exists():
             jobs += [("behind", 1, {"HALO2_PORT_VULKAN_PIPELINES": "%d,600" % OWN_ROOM, "HALO2_PORT_OWN_SHAPES": "2",

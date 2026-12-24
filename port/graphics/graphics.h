@@ -1650,6 +1650,10 @@ void port_target_places_counts(unsigned long counts[5]);
    target's own), the fillings of bytes, and the textures made again of
    four floats (a channel not a whole number over its divisor) */
 void port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+/* the blocks of the card's memory that the textures' images lie in
+   (HALO2_PORT_VULKAN_TEXTURE_BLOCKS): asked of the driver, given back,
+   images put into them, and how many there are now */
+void port_vulkan_block_counts(unsigned long counts[4]);
 /* round 372: the textures' images of fours (HALO2_PORT_VULKAN_TEXTURE_FOURS):
    the images made, their fillings */
 void port_vulkan_texture_four_counts(unsigned long long counts[2]);
@@ -1828,6 +1832,11 @@ struct port_shader_key
 	   port_pixel_state's kill, which lane 2's round 260 sets): the shader
 	   leaves out a pixel whose texel there has an alpha of 0 */
 	DWORD kill;
+	/* the colour sign of the stages that read an image of bytes, one the
+	   game has drawn into (the water's ripples), four bits each
+	   (port_sampler_signs): the shader takes those parts as signed numbers.
+	   A texture's own image holds them so already */
+	DWORD signs;
 };
 #define PORT_FIXED_SET 1u             /* the stage's numbers below are the key's */
 #define PORT_FIXED_MAG_LINEAR 2u
@@ -2200,6 +2209,8 @@ void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
 
 /* a log line on the host's standard error, at most once per message */
 void port_graphics_note(char const *message);
+/* whether the program has so many megabytes of addresses left (graphics_memory.c) */
+int port_addresses_left(unsigned megabytes);
 
 /* ---- where a frame's time goes (graphics_time.c, round 349) ----
 
@@ -2256,11 +2267,52 @@ void port_time_count(int what);
 void port_time_enter(int part);
 void port_time_leave(void);
 void port_time_frame(void);
-/* round 370: the steady clock in nanoseconds where the times are read
-   (the frame times' file or the frame file's notes asked for), else 0 */
+/* the steady clock in nanoseconds where the times are read (the frame
+   times' file, the frame file's notes, the lines for slow frames), else 0 */
 uint64_t port_time_clock(void);
 void port_time_totals_get(struct port_time_totals *out);
 char const *port_time_part_name(int part);
+
+/* ---- why a frame took long (graphics_slow.c) ----
+
+   The backend counts what it does in the rare and long steps of a frame,
+   and says before a wait for the card what the wait is for; a frame that
+   took far longer than those before it gets a line in the log. All of it
+   on the game's thread. */
+enum port_slow_counted
+{
+	PORT_SLOW_SHADERS,         /* shaders the card's driver made while the draw waited */
+	PORT_SLOW_SHADERS_IN_HAND, /* and those a thread of the port was still making */
+	PORT_SLOW_LEVELS,          /* levels that came, with their shaders made before their first picture */
+	PORT_SLOW_TEXTURES,        /* textures' images made and filled */
+	PORT_SLOW_TEXTURES_AGAIN,  /* images filled once more, as the texture's bytes had changed */
+	PORT_SLOW_TEXTURE_BYTES,   /* the bytes written for both */
+	PORT_SLOW_COUNTS
+};
+struct port_slow_why
+{
+	char const *words;
+	uint64_t ns;
+};
+struct port_slow_frame
+{
+	uint64_t frame_ns, usual_ns;         /* the frame's time, and about what those before it took */
+	uint64_t ns[PORT_TIME_PARTS];        /* its parts' times */
+	uint64_t worked_ns;                  /* what the game's thread had a processor for outside the timed parts */
+	unsigned long second;                /* since the first frame */
+	unsigned long draws, triangles;
+	int on_card;                         /* the card draws, not the software path */
+	unsigned long left_out;              /* slow frames before it that got no line */
+	unsigned long counts[PORT_SLOW_COUNTS];
+	struct port_slow_why whys[4];
+};
+uint64_t port_slow_over(void);           /* the nanoseconds a frame may take, 0 never too many */
+void port_slow_count(int what, unsigned long number);
+void port_slow_waits_for(char const *words);
+void port_slow_waited(uint64_t ns);
+int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit);
+void port_slow_text(char *out, size_t room, struct port_slow_frame const *frame);
+void port_slow_frame(struct port_slow_frame *frame);
 
 /* ---- what the game sets and the device passes over (graphics_passed.c) ----
 

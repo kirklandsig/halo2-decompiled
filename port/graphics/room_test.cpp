@@ -39,7 +39,13 @@
              with a small room no more is kept than the room has place for
      corners the buffer the corners are written to lies in the card's own
              memory where the processor sees it and there is room, else in
-             the host's: the same picture */
+             the host's: the same picture
+     parts   a frame with far more triangles than a part of their buffer
+             holds: a card is given them bit by bit and nothing waits for
+             all of it; with one part for both command buffers the game
+             does, again and again: the same picture
+     told    a shader the driver takes long for, in the middle of quick
+             frames: the log says that this frame was slow, and why */
 #define main levels_main
 #include "levels_test.cpp"
 #undef main
@@ -53,6 +59,7 @@ extern "C" void __cdecl port_vulkan_loss_counts(unsigned long counts[3]);
 extern "C" int __cdecl port_vulkan_room(int what, unsigned megabytes);
 extern "C" void __cdecl port_vulkan_room_asks(unsigned long counts[3]);
 extern "C" void __cdecl port_vulkan_level_handed(unsigned long counts[2]);
+extern "C" void __cdecl port_vulkan_block_counts(unsigned long counts[4]);
 extern "C" int __cdecl port_test_clock(int which, long long out[2]);
 extern "C" int __cdecl test_end_beside(void (__cdecl *end)(void));
 extern "C" void __cdecl test_end_answers(long answers[2]);
@@ -557,6 +564,91 @@ static void corners_part(int seen)
 	TEST_CHECK("corners", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
+/* parts: whether each command buffer has a part of the rings */
+static void parts_part(int parts)
+{
+	enum { RING = 1 };                       /* its place among the reasons for a wait */
+	port_vulkan_waits before, after;
+	level_there(0);
+	DWORD const first = frame(0, 0);
+	int wrong = 0;
+	port_vulkan_waits_of(&before);
+	for (int n = 0; n < 8; n++)
+		wrong += frame(0, 0) != first;
+	port_vulkan_waits_of(&after);
+	unsigned long const waits = after.drains[RING] - before.drains[RING];
+	printf("note waits for everything given, for \"%s\", in eight frames: %lu\nhash parts %08lx\n", after.names[RING], waits, first);
+	TEST_CHECK("parts", parts ? "a part that is used up needs no wait for all the card was given" :
+		"with one part for both buffers it does", parts ? waits == 0 : waits > 8);
+	TEST_CHECK("parts", "every picture is the same", wrong == 0 && port_vulkan_on());
+}
+
+/* textures of many sizes that come and go, with room for some of them: each
+   frame's picture, and how many pieces of memory the driver was asked for
+   (IN_BLOCKS: few, else one a texture and more) */
+static void blocks_part(int in_blocks)
+{
+	enum { TEXTURES = 32, FRAMES = 60 };
+	unsigned long counts[4];
+	DWORD hash = 2166136261u, seed = 20077;
+	long before, first, all;
+	plain_textures(TEXTURES, 64);
+	plain_frame(0, 1);
+	before = test_ask("live");
+	plain_frame(0, TEXTURES);
+	first = test_ask("live") - before;
+	for (int n = 0; n < FRAMES; n++)
+	{
+		for (int k = 0; k < 5; k++)
+		{
+			D3DLOCKED_RECT r;
+			seed = seed * 1103515245u + 12345u;
+			int const i = (int)(seed >> 16) % TEXTURES, side = 8 << (seed >> 8) % 6;
+			D3DResource_Release(plain[i]);
+			plain[i] = D3DDevice_CreateTexture2(side, side, 1, 1, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
+			D3DTexture_LockRect(plain[i], 0, &r, NULL, 0);
+			for (int at = 0; at < side * side; at++)
+				((DWORD *)r.pBits)[at] = 0xff000000u | ((seed >> 4) + (DWORD)at * 0x010203u);
+			D3DTexture_UnlockRect(plain[i], 0);
+		}
+		hash = (hash ^ plain_frame(0, TEXTURES)) * 16777619u;
+	}
+	port_vulkan_block_counts(counts);
+	all = test_ask("live") - before;
+	printf("note %ld pieces for %d textures at once, %ld at the end; %lu blocks asked for, %lu given back, %lu images put into them\n"
+		"hash blocks %08lx\n", first, TEXTURES, all, counts[0], counts[1], counts[2], hash);
+	TEST_CHECK("blocks", in_blocks ? "new textures ask the driver for a piece of memory now and then" : "without blocks each has its own",
+		in_blocks ? first <= 8 && all <= 16 && counts[2] > 5 * FRAMES / 2 : first >= TEXTURES - 1 && counts[2] == 0);
+	TEST_CHECK("blocks", "what is let go makes place for what comes", port_vulkan_on() && (!in_blocks || counts[3] <= counts[0]) &&
+		counts[0] - counts[1] == counts[3]);
+}
+
+/* a level's shapes on a card, with addresses to spare and with FEW */
+static void addresses_part(int few)
+{
+	level_counts counts;
+	load_level(0);
+	DWORD const hash = frame(0, 0);
+	port_vulkan_level_counts(&counts);
+	printf("note %lu shapes on the level's list, %lu made ahead of it\nhash addresses %08lx\n", counts.told, counts.made, hash);
+	if (few)
+		TEST_CHECK("addresses", "with few addresses left nothing is made that no draw has asked for", counts.told > 0 && counts.made == 0);
+	else
+		TEST_CHECK("addresses", "with enough of them the whole list is", counts.told > 0 && counts.made == counts.told);
+	TEST_CHECK("addresses", "and the backend draws the level", port_vulkan_on());
+}
+
+static void told_part(void)
+{
+	load_level(0);
+	some_frames(0, 0, 1, 0, 90);
+	fflush(0);
+	printf("note a new material from here on\n");
+	fflush(0);
+	some_frames(0, 1, 2, 0, 30);
+	TEST_CHECK("told", "the backend draws it", port_vulkan_on());
+}
+
 int main(int count, char **words)
 {
 	char const *part = count > 1 ? words[1] : "";
@@ -601,6 +693,14 @@ int main(int count, char **words)
 		between_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "corners"))
 		corners_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "parts"))
+		parts_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "blocks"))
+		blocks_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "addresses"))
+		addresses_part(count > 2);
+	else if (!strcmp(part, "told"))
+		told_part();
 	else
 		TEST_CHECK("room", "the program's word names a part", 0);
 	level_there(0);

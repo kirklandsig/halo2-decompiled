@@ -15,7 +15,15 @@
    and address mode, a stage fed by stage 0 or by another of mode 6; every
    fourth with the compressed texture), a frame of them after another;
    test.py runs them on the backend with its check, which holds each frame
-   against the software path's. */
+   against the software path's. Part three: the pair's texture is one that
+   was drawn into the frame before (as some of the game's are), in rows and
+   swizzled, with and without its alpha: the same picture as with the same
+   words written into the memory, and no picture brought back from the
+   drawing backend for it. Part four: such a swizzled target shares its
+   memory with a target in rows (as the sky that water mirrors does with
+   others of the frame), and each is drawn over in part by turns, so that every word of the
+   one has to be in its place in the other: nothing comes back for that
+   either. */
 
 #include "test.h"
 
@@ -369,6 +377,152 @@ static void random_draw(void)
 	quad(corners);
 }
 
+/* part three */
+enum { KINDS = 4 };
+static DWORD const drawn_formats[KINDS] = { 0x12, 0x1e, 0x06, 0x07 };
+static D3DTexture *noise, *written[KINDS], *drawn_into[KINDS];
+
+static void drawn_fill(void)
+{
+	D3DLOCKED_RECT locked;
+	static DWORD words[SIDE][SIDE];
+	seed = 0x6d2b79f5u;
+	for (int y = 0; y < SIDE; y++)
+		for (int x = 0; x < SIDE; x++)
+			words[y][x] = next();
+	for (int k = -1; k < KINDS; k++)
+	{
+		bool const rows = k < 0 || k < 2;
+		D3DTexture *t = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)(k < 0 ? 0x12 : drawn_formats[k]), D3DRTYPE_TEXTURE);
+		D3DTexture_LockRect(t, 0, &locked, NULL, 0);
+		for (int y = 0; y < SIDE; y++)
+			for (int x = 0; x < SIDE; x++)
+				*(DWORD *)((BYTE *)locked.pBits + (rows ? y * locked.Pitch + 4 * x : 4 * swizzled(x, y, SIDE))) = words[y][x];
+		D3DTexture_UnlockRect(t, 0);
+		if (k < 0)
+			noise = t;
+		else
+		{
+			written[k] = t;
+			drawn_into[k] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)drawn_formats[k], D3DRTYPE_TEXTURE);
+		}
+	}
+}
+
+/* a rectangle with one set of places on every stage: from, over the whole */
+static void plain_quad(float x, float y, float side, float whole)
+{
+	corner_of corners[4];
+	for (int i = 0; i < 4; i++)
+	{
+		corner_of &c = corners[i];
+		bool const right = i == 1 || i == 2, low = i >= 2;
+		c.x = x + (right ? side : 0.0f);
+		c.y = y + (low ? side : 0.0f);
+		c.w = 1.0f;
+		for (int set = 0; set < 4; set++)
+		{
+			c.sets[set][0] = right ? (set ? 1.0f : whole) : 0.0f;
+			c.sets[set][1] = low ? (set ? 1.0f : whole) : 0.0f;
+			c.sets[set][2] = 0.0f;
+			c.sets[set][3] = 1.0f;
+		}
+	}
+	quad(corners);
+}
+
+/* the noise drawn into each of the four, texel for texel */
+static void drawn_make(void)
+{
+	D3DVIEWPORT8 const small_view = { 0, 0, SIDE, SIDE, 0.0f, 1.0f };
+	for (int k = 0; k < KINDS; k++)
+	{
+		D3DSurface *level = D3DTexture_GetSurfaceLevel2(drawn_into[k], 0);
+		D3DDevice_SetTexture(0, NULL);
+		D3DDevice_SetRenderTarget(level, NULL);
+		D3DDevice_SetViewport(&small_view);
+		D3DDevice_Clear(0, NULL, 0xf0, 0xff112233, 1.0f, 0);
+		D3DDevice_SetTexture(0, noise);
+		sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, 3, 3);
+		use_pixel_program(0, 0, 0, 0);
+		plain_quad(0.0f, 0.0f, (float)SIDE, (float)SIDE);
+		D3DDevice_SetTexture(0, NULL);
+		D3DResource_Release(level);
+	}
+}
+
+/* every way the four parts can be signed, each texture's own texel and what
+   it pushes, near and between the texels */
+static void drawn_read(D3DTexture *const textures[KINDS])
+{
+	float const m[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
+	for (int k = 0; k < KINDS; k++)
+		for (DWORD is_signed = 0; is_signed < 16; is_signed++)
+			for (int shown = 0; shown < 2; shown++)
+			{
+				DWORD const filter = (is_signed ^ k) & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+				D3DDevice_SetTexture(0, textures[k]);
+				D3DDevice_SetTexture(1, shown ? colors[0] : NULL);
+				sampler_states(0, filter, D3DTEXF_NONE, 3, 3);
+				sampler_states(1, D3DTEXF_POINT, D3DTEXF_NONE, 1, 1);
+				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, is_signed << 28);
+				push_numbers(1, m);
+				use_pixel_program(shown ? 2 : 0, 0, 0, shown);
+				plain_quad(is_signed * 40.0f, (k * 2 + shown) * 40.0f, 37.0f, k < 2 ? (float)SIDE : 1.0f);
+			}
+	D3DDevice_SetTexture(0, NULL);
+	D3DDevice_SetTexture(1, NULL);
+}
+
+/* part four */
+enum { SHAPES = 4 };
+static WORD const shared_sizes[SHAPES][2] = { { 128, 64 }, { 64, 128 }, { 64, 64 }, { 32, 16 } };
+static D3DTexture *shared[SHAPES];
+static D3DSurface *shared_level[SHAPES], shared_rows[SHAPES];
+
+static void shared_make(void)
+{
+	for (int k = 0; k < SHAPES; k++)
+	{
+		DWORD const bytes = shared_sizes[k][0] * shared_sizes[k][1] * 4u;
+		shared[k] = D3DDevice_CreateTexture2(shared_sizes[k][0], shared_sizes[k][1], 1, 1, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
+		shared_level[k] = D3DTexture_GetSurfaceLevel2(shared[k], 0);
+		/* 80 pixels a row */
+		shared_rows[k].Common = 0x50001;
+		shared_rows[k].Data = shared[k]->Data;
+		shared_rows[k].Format = 0x11229;
+		shared_rows[k].Size = ((320u / 64 - 1) << 24) | ((bytes / 320 - 1) << 12) | 79u;
+	}
+}
+
+static void shared_target(D3DSurface *target, DWORD width, DWORD height)
+{
+	D3DVIEWPORT8 const view = { 0, 0, width, height, 0.0f, 1.0f };
+	D3DDevice_SetTexture(0, NULL);
+	D3DDevice_SetRenderTarget(target, NULL);
+	D3DDevice_SetViewport(&view);
+	D3DDevice_SetTexture(0, noise);
+	sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, 1, 1);
+	use_pixel_program(0, 0, 0, 0);
+}
+
+/* the target in rows drawn over in part, then the swizzled one, FIRST the
+   whole of that before */
+static void shared_draw(int k, int first, int frame)
+{
+	DWORD const width = shared_sizes[k][0], height = shared_sizes[k][1], rows = width * height * 4 / 320;
+	if (first)
+	{
+		shared_target(shared_level[k], width, height);
+		plain_quad(0.0f, 0.0f, (float)(width > height ? width : height), 100.0f);
+	}
+	shared_target(&shared_rows[k], 80, rows);
+	plain_quad(10.0f + frame, 1.0f, rows / 2.0f, 40.0f);
+	shared_target(shared_level[k], width, height);
+	plain_quad(width / 4.0f, height / 4.0f + frame, height / 4.0f, 30.0f + frame);
+	D3DDevice_SetTexture(0, NULL);
+}
+
 static DWORD checksum(D3DSurface *surface)
 {
 	D3DLOCKED_RECT locked;
@@ -388,6 +542,7 @@ int main()
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
 	int right[3] = { 0, 0, 0 }, others[2] = { 0, 0 };
+	unsigned long brought = 0;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
 	if (!device)
@@ -435,6 +590,73 @@ int main()
 		printf("water %d %08lx\n", frame, (unsigned long)sum);
 		D3DDevice_Swap(0);
 		D3DResource_Release(back);
+	}
+	drawn_fill();
+	{
+		DWORD sums[2] = { 0, 0 };
+		unsigned long before[8], after[8];
+		bool same = true;
+		/* (twice: the second time each is drawn into again after it was
+		   read) */
+		for (int frame = 0; frame < 4; frame++)
+		{
+			D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+			port_backend_counts(before);
+			if (!(frame & 1))
+				drawn_make();
+			D3DDevice_SetRenderTarget(back, depth);
+			D3DDevice_SetViewport(&viewport);
+			D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+			drawn_read(frame & 1 ? written : drawn_into);
+			port_backend_counts(after);
+			brought += after[4] - before[4];
+			sums[frame & 1] = checksum(back);
+			if (frame & 1)
+				same = same && sums[0] == sums[1];
+			D3DDevice_Swap(0);
+			D3DResource_Release(back);
+		}
+		printf("water %d %08lx\n", FRAMES, (unsigned long)sums[0]);
+		TEST_CHECK("water", "a texture that was drawn into gives, under each of the 16 colour signs, in rows and "
+			"swizzled, with and without its alpha, what the same words in the memory give", same);
+	}
+	shared_make();
+	{
+		DWORD sum = 2166136261u, words = 2166136261u;
+		unsigned long before[8], after[8];
+		for (int frame = 0; frame < 3; frame++)
+		{
+			D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+			port_backend_counts(before);
+			for (int k = 0; k < SHAPES; k++)
+				shared_draw(k, frame == 0, frame);
+			D3DDevice_SetRenderTarget(back, depth);
+			D3DDevice_SetViewport(&viewport);
+			D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+			for (int k = 0; k < SHAPES; k++)
+			{
+				D3DDevice_SetTexture(0, shared[k]);
+				sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, 3, 3);
+				use_pixel_program(0, 0, 0, 0);
+				plain_quad(k * 140.0f, 0.0f, 128.0f, 1.0f);
+			}
+			D3DDevice_SetTexture(0, NULL);
+			port_backend_counts(after);
+			brought += after[4] - before[4];
+			sum = (sum ^ checksum(back)) * 16777619u;
+			D3DDevice_Swap(0);
+			D3DResource_Release(back);
+		}
+		for (int k = 0; k < SHAPES; k++)
+		{
+			D3DLOCKED_RECT locked;
+			D3DTexture_LockRect(shared[k], 0, &locked, NULL, 0);
+			for (int i = 0; i < shared_sizes[k][0] * shared_sizes[k][1]; i++)
+				words = (words ^ ((DWORD const *)locked.pBits)[i]) * 16777619u;
+			D3DTexture_UnlockRect(shared[k], 0);
+		}
+		printf("water %d %08lx\nwater %d %08lx\nbrought back %lu\n", FRAMES + 1, (unsigned long)sum, FRAMES + 2,
+			(unsigned long)words, brought);
 	}
 	{
 		unsigned long counts[8];

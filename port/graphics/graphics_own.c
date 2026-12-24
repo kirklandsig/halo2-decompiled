@@ -79,6 +79,7 @@ struct port_own_row
 	unsigned char program, when, rank;
 	struct port_own_states states;
 	struct port_own_stage stages[PORT_TEXTURE_STAGES];
+	unsigned char formats;               /* 1: its bitmap comes from the level's data, in any colour format (port_own_formats) */
 };
 
 #define OWN_RGB 0x10101u
@@ -91,11 +92,11 @@ struct port_own_row
 enum
 {
 	P_PICTURE, P_MASKS_THREE, P_MASKS_FOUR, P_GATHER_SHIFT, P_GATHER_SHIFT_ALPHA, P_GATHER_HALF, P_GATHER, P_GATHER_FOUR,
-	P_GATHER_TINT, P_GATHER_TINT_HALF, P_GATHER_COLOR, P_SPREAD, P_SPREAD_ALPHA, P_COPY, P_COPY_COLOR, P_COPY_ALL,
+	P_GATHER_TINT, P_GATHER_TINT_HALF, P_GATHER_COLOR, P_SPREAD, P_SPREAD_ALPHA, P_COPY, P_COPY_COLOR, P_COPY_ALL, P_NEAR,
 	P_FOG_FLAT, P_FOG_TABLES, P_FOG_TABLE, P_FOG_DEPTH, P_SUN, P_TINTED, P_TINTED_PUSHED, P_SCOPE, P_SCOPE_INVERSE,
 	P_SCOPE_BLEND, P_SCOPE_TWO, P_SCOPE_SIMPLE, P_SCOPE_KEPT, P_SCOPE_LINES, P_FADE, P_FADE_COLOR, P_GLYPH, P_GLYPH_DARK,
-	P_GLYPH_ALL, P_GLYPH_FADE, P_PLAIN, P_NOTHING, P_FLARE, P_STREAK, P_BEAM, P_MARK, P_MARK_TEXTURE,
-	P_RAY_CLEAR, P_RAY_SEEN, P_RAY_SHAPE, P_RAY_SPREAD, P_RAY, P_SHADE,
+	P_GLYPH_ALL, P_GLYPH_FADE, P_PLAIN, P_NOTHING, P_FLARE, P_STREAK, P_BEAM, P_MARK, P_MARK_TEXTURE, P_MARK_LINES,
+	P_MARK_ON_WALL, P_MARK_DOUBLED, P_MARK_LIT, P_RAY_CLEAR, P_RAY_SEEN, P_RAY_SHAPE, P_RAY_SPREAD, P_RAY, P_SHADE,
 	P_COUNT
 };
 
@@ -145,6 +146,8 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_COPY] = {0x11001, 0x1, 0, 0x8, 0x1800},
 	[P_COPY_COLOR] = {0x11001, 0x1, 0, 0x8, 0},
 	[P_COPY_ALL] = {0x11001, 0x1, 0, 0xc, 0x1c00, {0x8200000}, {0xc0}, {0x18200000}, {0xc0}},
+	/* render_filter_depth_of_field: where something near stands, alone in the alpha */
+	[P_NEAR] = {0x11001, 0, 0, 0, 0x2000},
 	/* fog_flat_begin: the fog of the sky; fog_layers_begin and
 	   fog_sheets_depth_begin: the fog by a table (its depth read as a colour, stages
 	   1 and 2), of the air and of the patches; fog_sheets_composite_begin: by the depth
@@ -192,10 +195,18 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	   beams (4) */
 	[P_STREAK] = {0x11001, 0x1, 0, 0xf150000, 0xc1c1c00, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
 	[P_BEAM] = {0x11001, 0x1, 0, 0xc1c0000, 0, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
+	/* decal_layer_set_render_state's other kinds: what a shot or an explosion
+	   leaves on a wall (modes 3, 2 and 5) */
+	[P_MARK_ON_WALL] = {0x11002, 0x1, 0, 0xc, 0, {0, 0x81c203c}, {0, 0xc00}, {0x18140000}, {0xc0}},
+	[P_MARK_DOUBLED] = {0x11002, 0x1, 0, 0xc, 0, {0, 0x81ca03c}, {0, 0xc00}, {0x18140000}, {0xc0}},
+	[P_MARK_LIT] = {0x11002, 0x1, 0, 0xf140000, 0xc0d1c00, {0x8040501, 0x182b200b}, {0xcd, 0xd00},
+		{0x38140000, 0x1c0d0000}, {0xc0, 0xc0}},
 	/* water_draw_visibility_quad and weather_particles_set_shader: a player seen through a wall:
 	   where they are marked, then their shape */
 	[P_MARK] = {0x11101, 0, 0, 0, 0, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
 	[P_MARK_TEXTURE] = {0x11101, 0x8000, 0, 0xc200000, 0x1c80, {0xc4cb0000}, {0xc0}, {0xd4db1010}, {0xc0}},
+	/* weather_particles_set_shader's other one: the weather as lines */
+	[P_MARK_LINES] = {0x11101, 0, 0, 0xc200000, 0x1c80, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
 	/* lens_flare_draw_glow: the rays of a light the player looks towards: the
 	   alpha cleared around it, then written where the light is seen; that
 	   times its bitmap into a small target (lens_flare_capture_mask), spread there
@@ -248,6 +259,8 @@ static struct port_own_row const port_own_rows[] = {
 	{P_COPY, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_NONE}, S_NEAREST(OWN_SURFACE)},
 	{P_COPY, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_NONE}, S_LINEAR(OWN_SURFACE)},
 	{P_COPY, PORT_OWN_ALWAYS, 1, {OWN_RGBA, 0x8003, 0x8004, OWN_ADD}, S_LINEAR(OWN_SURFACE)},
+	{P_COPY, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_LAID}, S_NEAREST(OWN_SURFACE)},
+	{P_NEAR, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE, 2, 0x04}},
 	{P_COPY_ALL, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_NONE}, S_LINEAR(OWN_SURFACE)},
 	{P_GATHER_FOUR, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_GATHER_SHIFT_ALPHA, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
@@ -262,23 +275,33 @@ static struct port_own_row const port_own_rows[] = {
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEFORE},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
+	/* (fog_layers_begin draws behind the fog's plane where the eye is not in it) */
+	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, 2, 0x04},
+		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
+	{P_FOG_TABLES, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, 2, 0x04},
+		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}}},
 	{P_MASKS_FOUR, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR_WRAPPED(OWN_BITMAP)},
 	{P_FOG_DEPTH, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_FOG}, S_NEAREST(OWN_SURFACE)},
 	/* the sparks, the beams, the lights, the letters over the game */
-	{P_SUN, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID, Z_BEFORE}, S_WRAPPED(OWN_BITMAP)},
+	{P_SUN, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID, Z_BEFORE}, S_WRAPPED(OWN_BITMAP), 1},
 	{P_NOTHING, PORT_OWN_LEVELS, 0, {0, B_NONE, Z_BEFORE}},
 	{P_FLARE, PORT_OWN_LEVELS, 0, {OWN_RGB, 0x302, 1, OWN_ADD}, S_WRAPPED(OWN_BITMAP)},
+	{P_FLARE, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x302, 1, OWN_ADD, Z_BEFORE}, S_WRAPPED(OWN_BITMAP)},
 	{P_GLYPH, PORT_OWN_LEVELS, 0, {OWN_RGB, 1, 0x302, OWN_ADD}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
 	{P_GLYPH_DARK, PORT_OWN_LEVELS, 0, {OWN_RGB, 0, 0x302, OWN_ADD}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
 	{P_GLYPH_ALL, PORT_OWN_LEVELS, 0, {OWN_RGB, B_ADDED}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
 	{P_GLYPH_FADE, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID, 2, 0x07}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
 	{P_GLYPH_FADE, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
 	{P_PLAIN, PORT_OWN_LEVELS, 0, {OWN_RGB, B_OVER}},
-	{P_STREAK, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP)},
-	{P_BEAM, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 1, 0x8008, Z_BEFORE}, S_LINEAR(OWN_BITMAP)},
+	{P_STREAK, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_BEAM, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 1, 0x8008, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_MARK_ON_WALL, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x306, 0, OWN_ADD, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_MARK_DOUBLED, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x306, 0x300, OWN_ADD, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_MARK_LIT, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
 	{P_MARK, PORT_OWN_LEVELS, 1, {0, B_NONE, Z_BEFORE, 1}},
 	{P_MARK_TEXTURE, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, 0x06},
 		{{OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP}}},
+	{P_MARK_LINES, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, 0x06}},
 	{P_RAY_CLEAR, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE}},
 	{P_RAY_SEEN, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE, Z_BEFORE}, S_LINEAR(OWN_BITMAP)},
 	{P_RAY_SHAPE, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE},
@@ -316,7 +339,10 @@ static struct port_own_row const port_own_rows[] = {
    distances, by doubling it as often as the ramp is steep: a program for
    each number of doublings. form 1 is the air's fog (its mode 1, at most 6
    doublings), 2 that of the patches (mode 2, at most 7), which has a near
-   form as well */
+   form as well, 3 the weather's drifting layers (weather_layer_draw, mode
+   3, at most 7) and 4 the sprites that fade out where they come near what
+   stands behind them (sprite_strip_draw, mode 0, at most 9, with a near
+   form) */
 struct port_own_ramp
 {
 	unsigned char form, doublings, near_form, depth, rank;
@@ -328,7 +354,12 @@ static struct port_own_ramp const port_own_ramps[] = {
 	{1, 5, 0, 1, 0}, {1, 4, 0, 1, 1}, {1, 5, 0, 0, 1}, {1, 6, 0, 1, 1}, {1, 6, 0, 0, 1}, {1, 3, 0, 1, 1}, {1, 2, 0, 1, 1},
 	{1, 1, 0, 1, 1}, {1, 4, 0, 0, 1}, {1, 3, 0, 0, 1}, {1, 2, 0, 0, 1}, {1, 1, 0, 0, 1},
 	{2, 4, 0, 1, 1}, {2, 5, 0, 1, 1}, {2, 6, 0, 1, 1}, {2, 7, 0, 1, 1}, {2, 3, 0, 1, 1}, {2, 2, 0, 1, 1},
-	{2, 1, 1, 0, 1}, {2, 2, 1, 0, 1}, {2, 3, 1, 0, 1}, {2, 4, 1, 0, 1}
+	{2, 1, 1, 0, 1}, {2, 2, 1, 0, 1}, {2, 3, 1, 0, 1}, {2, 4, 1, 0, 1},
+	{3, 0, 0, 1, 1}, {3, 1, 0, 1, 1}, {3, 2, 0, 1, 1}, {3, 3, 0, 1, 1}, {3, 4, 0, 1, 1}, {3, 5, 0, 1, 1}, {3, 6, 0, 1, 1},
+	{3, 7, 0, 1, 1}, {3, 0, 0, 0, 1}, {3, 1, 0, 0, 1}, {3, 2, 0, 0, 1}, {3, 3, 0, 0, 1}, {3, 4, 0, 0, 1}, {3, 5, 0, 0, 1},
+	{3, 6, 0, 0, 1}, {3, 7, 0, 0, 1},
+	{4, 9, 0, 1, 1}, {4, 8, 0, 1, 1}, {4, 7, 0, 1, 1}, {4, 6, 0, 1, 1}, {4, 5, 0, 1, 1},
+	{4, 0, 1, 1, 1}, {4, 1, 1, 1, 1}, {4, 2, 1, 1, 1}, {4, 3, 1, 1, 1}, {4, 4, 1, 1, 1}
 };
 
 #define OWN_RAMPS (sizeof(port_own_ramps) / sizeof(port_own_ramps[0]))
@@ -345,7 +376,7 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 	DWORD input = r->near_form ? 5 : 4;
 	memset(p, 0, sizeof(*p));
 	p->count = 0x11108;
-	p->modes = r->form == 1 ? 0x1 : 0x21;
+	p->modes = r->form == 1 ? 0x1 : r->form == 3 ? 0x8421 : 0x21;
 	p->color_in[0] = 0x8010802;
 	p->color_out[0] = 0x3045;
 	p->color_in[1] = PS_COMBINERINPUTS(input, 0x20, 0x11, 0x40);
@@ -378,6 +409,50 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 		p->efg = 0x1d041c00;
 		return;
 	}
+	if (r->form == 3)
+	{
+		p->color_in[4] = PS_COMBINERINPUTS(0x19, 0x01, 0x1a, 0x02);
+		p->color_out[4] = 0x3045;
+		p->alpha_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
+		p->alpha_out[4] = port_own_shift(r->doublings, 1);
+		p->color_in[5] = PS_COMBINERINPUTS(0x24, 0x25, 0x1b, 0x01);
+		p->color_out[5] = 0x1045;
+		p->alpha_in[5] = 0x1d201d00 | (r->doublings > 6 ? 0x20 : 0);
+		p->alpha_out[5] = port_own_shift(r->doublings, 4);
+		p->color_in[6] = 0x4250000;
+		p->color_out[6] = 0xd0;
+		p->alpha_in[6] = 0x1d120c02;
+		p->alpha_out[6] = r->doublings > 0 ? 0x10d00 : 0xd00;
+		p->alpha_in[7] = 0x1d2d0000;
+		p->alpha_out[7] = 0xd0;
+		p->abcd = 0x1d010000;
+		p->efg = 0x1d00;
+		return;
+	}
+	if (r->form == 4)
+	{
+		p->alpha_in[0] = 0x19140000;
+		p->alpha_out[0] = 0x90;
+		p->color_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
+		p->color_out[4] = port_own_shift(r->doublings, 1);
+		p->alpha_in[4] = 0xdd201120;
+		p->alpha_out[4] = 0xc00;
+		p->color_in[5] = 0x2020;
+		p->color_out[5] = 0x4400;
+		p->alpha_in[5] = 0xd200d00 | (r->doublings > 6 ? 0x20 : 0);
+		p->alpha_out[5] = port_own_shift(r->doublings, 4);
+		p->color_in[6] = 0x1d201220;
+		p->color_out[6] = port_own_shift(r->doublings, 7);
+		p->alpha_in[6] = 0x18201120;
+		p->alpha_out[6] = 0xc00;
+		p->color_in[7] = PS_COMBINERINPUTS(0, 0, r->near_form ? 0x20 : 0, 0x20);
+		p->color_out[7] = 0x4500;
+		p->alpha_in[7] = 0xd120c02;
+		p->alpha_out[7] = r->doublings > 0 ? 0x10d00 : 0xd00;
+		p->abcd = 0x41d1105;
+		p->efg = 25u << 8;
+		return;
+	}
 	p->color_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
 	p->color_out[4] = port_own_shift(r->doublings, 1);
 	p->alpha_in[4] = 0x18011120;
@@ -398,8 +473,12 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 
 /* a stage's picture as a header, its size a few texels: a shape holds of it
    whether it is linear, whether its sides are powers of two and the whole
-   numbers its channels are out of (graphics_level.c has more on it) */
-static void port_own_header(int kind, struct D3DPixelContainer *header)
+   numbers its channels are out of (graphics_level.c has more on it), so a
+   bitmap in any format is one of OWN_FORMATS */
+#define OWN_FORMATS 4
+static unsigned char const port_own_formats[OWN_FORMATS] = {0x06, 0x05, 0x04, 0x02};   /* 8-8-8-8 and the blocks, 5-6-5, 4-4-4-4, 1-5-5-5 */
+
+static void port_own_header(int kind, int format, struct D3DPixelContainer *header)
 {
 	DWORD linear = 0x10029u, side = kind == OWN_WORDS_SQUARE || kind == OWN_WORDS_FOUR || kind == OWN_SURFACE_SQUARE ? 63 : 59;
 	header->Common = 0x40001;
@@ -412,7 +491,8 @@ static void port_own_header(int kind, struct D3DPixelContainer *header)
 		break;
 	case OWN_SURFACE_SWIZZLED:
 	case OWN_BITMAP:
-		header->Format = 5u << 24 | 5u << 20 | 1u << 16 | 0x06u << 8 | 0x29u;
+		header->Format = 5u << 24 | 5u << 20 | 1u << 16 |
+			(kind == OWN_BITMAP ? (DWORD)port_own_formats[format] : 0x06u) << 8 | 0x29u;
 		header->Size = 0;
 		break;
 	default:
@@ -422,7 +502,7 @@ static void port_own_header(int kind, struct D3DPixelContainer *header)
 }
 
 static void port_own_set(struct port_own_program const *p, struct port_own_states const *states,
-	struct port_own_stage const stages[PORT_TEXTURE_STAGES], struct D3DBaseTexture *headers)
+	struct port_own_stage const stages[PORT_TEXTURE_STAGES], int format, struct D3DBaseTexture *headers)
 {
 	D3DPIXELSHADERDEF *program = &port_graphics.pixel_shader_program;
 	int i;
@@ -470,7 +550,7 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 		s[D3DTSS_COLORSIGN] = 0;
 		if (stages[i].kind == OWN_NONE)
 			continue;
-		port_own_header(stages[i].kind, (struct D3DPixelContainer *)&headers[i]);
+		port_own_header(stages[i].kind, format, (struct D3DPixelContainer *)&headers[i]);
 		port_graphics.textures[i] = &headers[i];
 		s[D3DTSS_ADDRESSU] = s[D3DTSS_ADDRESSV] = s[D3DTSS_ADDRESSW] = mode;
 		s[D3DTSS_MAGFILTER] = s[D3DTSS_MINFILTER] = filter;
@@ -483,13 +563,44 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 
 /* ---- the call ---- */
 
+/* the passes in one row of numbers: the table's, the ramps, and then the
+   table's once more for each of the other formats their bitmaps may have
+   (of rank 1, as few of a level's bitmaps are in one). The row and the
+   format of number I; 0 past the last */
+static int port_own_pass_at(size_t i, size_t *row, int *format)
+{
+	size_t k;
+	*format = 0;
+	*row = i;
+	if (i < OWN_ROWS + OWN_RAMPS)
+		return 1;
+	i -= OWN_ROWS + OWN_RAMPS;
+	for (k = 0; k < OWN_ROWS; k++)
+		if (port_own_rows[k].formats)
+		{
+			if (i < OWN_FORMATS - 1)
+			{
+				*row = k;
+				*format = (int)i + 1;
+				return 1;
+			}
+			i -= OWN_FORMATS - 1;
+		}
+	return 0;
+}
+
+static int port_own_rank_of(size_t row, int format)
+{
+	return format ? 1 : row < OWN_ROWS ? port_own_rows[row].rank : port_own_ramps[row - OWN_ROWS].rank;
+}
+
 /* how many passes of at most this rank there are */
 int port_own_count(int most_rank)
 {
-	int count = 0;
-	size_t i;
-	for (i = 0; i < OWN_ROWS + OWN_RAMPS; i++)
-		count += (i < OWN_ROWS ? port_own_rows[i].rank : port_own_ramps[i - OWN_ROWS].rank) <= most_rank;
+	int count = 0, format;
+	size_t i, row;
+	for (i = 0; port_own_pass_at(i, &row, &format); i++)
+		count += port_own_rank_of(row, format) <= most_rank;
 	return count;
 }
 
@@ -497,24 +608,26 @@ int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass 
 {
 	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];
 	static struct port_level_saved saved;
-	int count = 0, rank, go_on = 1;
-	size_t i;
+	int count = 0, rank, format, go_on = 1;
+	size_t i, at;
 	port_level_save(&saved);
 	for (rank = 0; rank <= most_rank && go_on; rank++)
-		for (i = 0; i < OWN_ROWS + OWN_RAMPS && go_on; i++)
+		for (i = 0; go_on && port_own_pass_at(i, &at, &format); i++)
 		{
 			struct port_level_pass told;
 			struct port_own_program made;
+			if (port_own_rank_of(at, format) != rank)
+				continue;
 			memset(&told, 0, sizeof(told));
 			told.layer = PORT_LEVEL_OWN;
 			told.rank = (unsigned)rank;
-			if (i < OWN_ROWS)
+			if (at < OWN_ROWS)
 			{
-				struct port_own_row const *row = &port_own_rows[i];
+				struct port_own_row const *row = &port_own_rows[at];
 				int stage;
-				if (row->rank != rank || !(row->when & when))
+				if (!(row->when & when))
 					continue;
-				port_own_set(&port_own_programs[row->program], &row->states, row->stages, headers);
+				port_own_set(&port_own_programs[row->program], &row->states, row->stages, format, headers);
 				for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 					if (row->stages[stage].kind >= OWN_SURFACE && row->stages[stage].kind <= OWN_SURFACE_SWIZZLED)
 						told.surfaces |= 1u << stage;
@@ -526,16 +639,22 @@ int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass 
 			else
 			{
 				static struct port_own_states const fog[2] = {{OWN_RGBA, B_FOG}, {OWN_RGBA, B_FOG, Z_BEFORE}};
-				static struct port_own_stage const read[PORT_TEXTURE_STAGES] =
-					{{OWN_SURFACE, OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}};
-				static struct port_own_stage const read_one[PORT_TEXTURE_STAGES] = {{OWN_SURFACE, OWN_CLAMP}};
-				struct port_own_ramp const *ramp = &port_own_ramps[i - OWN_ROWS];
-				if (ramp->rank != rank || !(when & PORT_OWN_LEVELS))
+				static struct port_own_states const drift[2] = {{OWN_RGB, B_LAID, 0, 0, 0, 4}, {OWN_RGB, B_LAID, Z_BEFORE, 0, 4}};
+				static struct port_own_states const sprite = {OWN_RGBA, 0x302, 1, OWN_ADD, Z_BEFORE};
+				static struct port_own_stage const read[5][PORT_TEXTURE_STAGES] = {{{0}},
+					{{OWN_SURFACE, OWN_CLAMP}},
+					{{OWN_SURFACE, OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}},
+					{{OWN_SURFACE, OWN_CLAMP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP},
+						{OWN_BITMAP, OWN_LINEAR | OWN_WRAP}},
+					{{OWN_SURFACE, OWN_CLAMP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP}}};
+				struct port_own_ramp const *ramp = &port_own_ramps[at - OWN_ROWS];
+				if (!(when & PORT_OWN_LEVELS))
 					continue;
 				port_own_ramp_program(ramp, &made);
-				port_own_set(&made, &fog[ramp->depth != 0], ramp->form == 1 ? read_one : read, headers);
-				told.surfaces = ramp->form == 1 ? 1u : 3u;
-				told.one_level = 1;
+				port_own_set(&made, ramp->form == 4 ? &sprite : &(ramp->form == 3 ? drift : fog)[ramp->depth != 0], read[ramp->form],
+					0, headers);
+				told.surfaces = ramp->form == 2 ? 3u : 1u;
+				told.one_level = ramp->form < 3;
 			}
 			count++;
 			go_on = pass(&told, context);
