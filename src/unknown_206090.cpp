@@ -235,7 +235,9 @@ static inline real dot3f_kj_i(vector3f const *a, vector3f const *b)
 
 /* The vector helpers of this file. They do what the shared ones of unknown_0259d0.h, normalize3d.h, vector_products.h
    and vector_split.h do; retail's order of the products here is the one of these texts, and other files match with the
-   shared texts, so the two stay apart */
+   shared texts, so the two stay apart.
+   Which call takes which of the copies was found by a search over the compiler's numbering of values,
+   so neither the copies nor their names say anything about how the original was written */
 
 /* the dot product a . b, summed (j + k) + i */
 static inline real contact_dot(vector3f const *a, vector3f const *b)
