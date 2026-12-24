@@ -517,6 +517,29 @@ static int port_vulkan_load(void)
 	return 1;
 }
 
+/* why the backend did not start, where the loader or the driver said so by
+   a number: what that number means to a player, and the number. A line "no
+   Vulkan instance" alone sent a player with a card to look for a fault of
+   the game: the usual reason is the first one, a card whose driver the
+   loader cannot use (none installed, one from before Vulkan, or on Linux
+   the 64-bit part alone, which a 32-bit program cannot load) */
+static char const *port_vk_refused(char const *what, VkResult result)
+{
+	static char line[320];
+	char const *means =
+		result == -9 ? "the loader found no driver it can use: the graphics card's driver is missing, too old for "
+			"Vulkan, or has no part for 32-bit programs" :
+		result == -3 ? "the driver could not start" :
+		result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "no memory for it" :
+		result == VK_ERROR_DEVICE_LOST ? "the graphics card was lost" :
+		result == -6 ? "a layer the system adds to every Vulkan program is not there" :
+		result == -7 ? "the driver lacks an extension it named itself" :
+		result == -8 ? "the driver lacks a feature it named itself" :
+		result == -10 ? "the driver has too many devices open" : "the driver refused";
+	snprintf(line, sizeof(line), "%s: %s (the loader's result %d)", what, means, (int)result);
+	return line;
+}
+
 /* a host device, as far as the backend tells one from another (round 379) */
 struct port_vk_card
 {
@@ -555,6 +578,8 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 	VkPhysicalDevice *out, struct port_vk_card *card, int *left, char const **why)
 {
 	VkPhysicalDevice devices[16];
+	static struct port_vk_card all[16];      /* (the start's alone: one thread) */
+	static int told;
 	uint32_t count = 0, i;
 	int best = -1, place = -1, others = 0, software = 0;
 	char const *wanted = getenv("HALO2_PORT_VULKAN_DEVICE");
@@ -583,6 +608,8 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 		one.device = properties.deviceID;
 		one.type = properties.deviceType;
 		snprintf(one.name, sizeof(one.name), "%s", properties.deviceName);
+		if (take == PORT_VK_TAKE_ANY)
+			all[i] = one;
 		if (wanted && !strstr(one.name, wanted))
 			continue;
 		/* a card of its own before one that shares the processor's memory,
@@ -613,6 +640,30 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 	*why = others ? "only another graphics device is there" : software ? "only the processor's own graphics driver is there" :
 		wanted ? "no Vulkan device has the name HALO2_PORT_VULKAN_DEVICE asks for" : "the host has no Vulkan device";
 	*left -= best > 0 && *left > 0;
+	/* a PC with two cards (a laptop's own and the one in its processor), or
+	   a name asked for that no device has: the log says once, at the start,
+	   which devices there are, which is taken and what chooses another.
+	   Without it the log named the one taken alone, and a name that fitted
+	   none left the player to guess the names */
+	if (take == PORT_VK_TAKE_ANY && !told && (count > 1 || (wanted && place < 0)))
+	{
+		char list[1024];
+		size_t used = 0;
+		told = 1;
+		list[0] = 0;
+		for (i = 0; i < count && used < sizeof(list) - 1; i++)
+			used += (size_t)snprintf(list + used, sizeof(list) - used, "%s%s (%s)", i ? ", " : "", all[i].name,
+				all[i].type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? "a card of its own" :
+				all[i].type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? "a card in the processor" :
+				all[i].type == VK_PHYSICAL_DEVICE_TYPE_CPU ? "the processor's own driver, no card" : "of another kind");
+		if (place < 0)
+			fprintf(stderr, "graphics: %u Vulkan device%s: %s; none has the name HALO2_PORT_VULKAN_DEVICE asks for (%s)\n",
+				(unsigned)count, count == 1 ? "" : "s", list, wanted);
+		else
+			fprintf(stderr, "graphics: %u Vulkan devices: %s; taken: %s%s\n", (unsigned)count, list, all[place].name,
+				wanted ? ", the first that HALO2_PORT_VULKAN_DEVICE names" :
+				" (HALO2_PORT_VULKAN_DEVICE with a part of a name takes another)");
+	}
 	return place;
 }
 
@@ -875,8 +926,11 @@ static int port_vulkan_start_one(void)
 		instance_info.enabledExtensionCount = 1;
 		instance_info.ppEnabledExtensionNames = &instance_extension;
 	}
-	if (vkCreateInstance(&instance_info, NULL, &port_vk_instance) != VK_SUCCESS)
-		return port_vulkan_fail("no Vulkan instance");
+	{
+		VkResult const made = vkCreateInstance(&instance_info, NULL, &port_vk_instance);
+		if (made != VK_SUCCESS)
+			return port_vulkan_fail(port_vk_refused("no Vulkan instance", made));
+	}
 	if (!port_vulkan_pick())
 		return 0;
 	memset(&queue_info, 0, sizeof(queue_info));
@@ -948,8 +1002,12 @@ static int port_vulkan_start_one(void)
 		device_info.enabledExtensionCount = 0;
 		device_info.ppEnabledExtensionNames = NULL;
 	}
-	if (!port_vk_blend_reads && vkCreateDevice(port_vk_physical, &device_info, NULL, &port_vk_device) != VK_SUCCESS)
-		return port_vulkan_fail("the Vulkan device could not be opened");
+	if (!port_vk_blend_reads)
+	{
+		VkResult const opened = vkCreateDevice(port_vk_physical, &device_info, NULL, &port_vk_device);
+		if (opened != VK_SUCCESS)
+			return port_vulkan_fail(port_vk_refused("the Vulkan device could not be opened", opened));
+	}
 	vkGetDeviceQueue(port_vk_device, port_vk_queue_family, 0, &port_vk_queue);
 	port_vk_code_open();
 	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &port_vk_memory);
@@ -1024,20 +1082,24 @@ static int port_vulkan_start_one(void)
 	   both parts; with neither the depth buffer stays in memory */
 	{
 		VkFormatProperties properties;
-		memset(&properties, 0, sizeof(properties));
-		vkGetPhysicalDeviceFormatProperties(port_vk_physical, VK_FORMAT_D24_UNORM_S8_UINT, &properties);
-		if (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
-			port_vk_depth_format = VK_FORMAT_D24_UNORM_S8_UINT;
-		else
+		/* HALO2_PORT_VULKAN_DEPTH_FLOAT=1: the floating-point depth where
+		   the card has both, so that a card with the 24-bit one (and the
+		   tests on the software driver) can draw as a card without it
+		   does */
+		char const *asked = getenv("HALO2_PORT_VULKAN_DEPTH_FLOAT");
+		int turn;
+		for (turn = asked && asked[0] == '1' && !asked[1] ? 1 : 0; !port_vk_depth_format && turn < 3; turn++)
 		{
+			uint32_t const format = turn == 1 ? VK_FORMAT_D32_SFLOAT_S8_UINT : VK_FORMAT_D24_UNORM_S8_UINT;
 			memset(&properties, 0, sizeof(properties));
-			vkGetPhysicalDeviceFormatProperties(port_vk_physical, VK_FORMAT_D32_SFLOAT_S8_UINT, &properties);
+			vkGetPhysicalDeviceFormatProperties(port_vk_physical, format, &properties);
 			if (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
 			{
-				port_vk_depth_format = VK_FORMAT_D32_SFLOAT_S8_UINT;
-				port_vk_depth_float = 1;
+				port_vk_depth_format = format;
+				port_vk_depth_float = turn == 1;
 			}
 		}
+		port_shader_depth_float(port_vk_depth_float);
 	}
 	if (port_vk_depth_format)
 	{
@@ -2424,6 +2486,25 @@ static uint32_t port_vk_copy_regions(struct port_vulkan_image const *image, VkBu
 	return 2;
 }
 
+/* (graphics.h) the clear's value divides on the processor, exactly; the
+   floating-point buffer's fraction is a product with a power of two */
+float port_vulkan_depth_fraction(DWORD depth, int float_depth)
+{
+	depth &= PORT_DEPTH_MAX;
+	return float_depth ? (float)depth * PORT_DEPTH_STEP : (float)((double)depth / PORT_DEPTH_MAX);
+}
+
+DWORD port_vulkan_depth_word(float fraction)
+{
+	double steps;
+	if (!(fraction > 0.0f))
+		return 0;
+	if (fraction >= 1.0f)
+		return PORT_DEPTH_MAX;
+	steps = (double)fraction * 16777216.0 + 0.5;
+	return steps >= (double)PORT_DEPTH_MAX ? PORT_DEPTH_MAX : (DWORD)steps;
+}
+
 /* the depth buffer's words (rows of line_stride bytes) to its two parts
    in the buffer, and back */
 static void port_vk_depth_to_staging(struct port_vulkan_image *image, unsigned char const *rows, size_t line_stride)
@@ -2439,7 +2520,7 @@ static void port_vk_depth_to_staging(struct port_vulkan_image *image, unsigned c
 			size_t at = (size_t)row * image->width + column;
 			if (port_vk_depth_float)
 			{
-				float f = (float)((double)(words[column] >> 8) / PORT_DEPTH_MAX);
+				float f = port_vulkan_depth_fraction(words[column] >> 8, 1);
 				memcpy(&depths[at], &f, 4);
 			}
 			else
@@ -2465,7 +2546,7 @@ static void port_vk_depth_from_staging(struct port_vulkan_image const *image, un
 			{
 				float f;
 				memcpy(&f, &depths[at], 4);
-				depth = port_depth_of(f);
+				depth = port_vulkan_depth_word(f);
 			}
 			else
 				depth = depths[at] & PORT_DEPTH_MAX;
@@ -3376,12 +3457,14 @@ int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, 
 			pass.framebuffer = image->framebuffer;
 			pass.renderArea.extent.width = image->width;
 			pass.renderArea.extent.height = image->height;
-			/* the word's 24-bit depth as the fraction it stands for, and
-			   its stencil byte; each part alone keeps the other */
+			/* the word's 24-bit depth as the fraction the depth buffer
+			   holds for it (port_vulkan_depth_fraction: the shaders' own
+			   for the word), and its stencil byte; each part alone keeps
+			   the other */
 			memset(&attachment, 0, sizeof(attachment));
 			attachment.aspectMask = ((aspects & 1) ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
 				((aspects & 2) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
-			attachment.clearValue.depthStencil.depth = (float)((double)(word >> 8) / PORT_DEPTH_MAX);
+			attachment.clearValue.depthStencil.depth = port_vulkan_depth_fraction(word >> 8, port_vk_depth_float);
 			attachment.clearValue.depthStencil.stencil = word & 0xffu;
 			memset(&rectangle, 0, sizeof(rectangle));
 			rectangle.rect.offset.x = (int32_t)x;
@@ -5340,8 +5423,9 @@ static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler c
    buffer of the backend's (as for a copy back to the memory,
    port_vk_copy_regions), a compute shader puts each pixel's word
    together (port_spirv_depth_words, below) as port_vk_depth_from_staging
-   does on the host (a float depth to 24 bits as port_depth_of rounds it,
-   in whole numbers: checked against it for every float), and the words
+   does on the host (a float depth to 24 bits as port_vulkan_depth_word,
+   in whole numbers: host/fraction_test.c holds the two against each
+   other), and the words
    are copied into a colour image kept for it (one for each size and
    format), which the draw reads: the same bytes the memory would hand
    it, and no wait. HALO2_PORT_VULKAN_DEPTH_COLOUR=0 keeps the way through
@@ -5356,12 +5440,14 @@ static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler c
    a floating-point depth, push constant 2 the pixels' count (where the
    stencils start). A pixel i writes word out + i = (depth << 8) | stencil,
    the depth the low 24 bits of a whole-number depth, or a float's as
-   port_depth_of has it: 0 for no more than zero (and not a number), the
-   largest for 1 and above, else (m + c) >> s, with m the float's 24-bit
-   mantissa, s = 126 - its exponent (no more than 24, else 0) and c the
-   rounding's carry (2^(s - 1) - 1; 0 where s is 1; -1 where s is 0 and m
-   is above 2^23). The group's last pixels past the count read and write
-   the buffer's padding. */
+   port_vulkan_depth_word has it (the float is the word times 2 to the
+   power -24, graphics.h's PORT_DEPTH_STEP): 0 for no more than zero (and
+   not a number), the largest for 1 and above, else (m + c) >> s, with m
+   the float's 24-bit mantissa, s = 126 - its exponent (no more than 24,
+   else 0) and c the rounding's half, 2^(s - 1) (nothing where s is 0: a
+   word's own float has no bit below its step, so it comes back whole).
+   The group's last pixels past the count read and write the buffer's
+   padding. */
 enum
 {
 	PORT_DC_VOID = 1, PORT_DC_FN, PORT_DC_UINT, PORT_DC_BOOL, PORT_DC_V3, PORT_DC_PTR_IN_V3, PORT_DC_ARRAY,
@@ -5372,7 +5458,7 @@ enum
 	PORT_DC_G, PORT_DC_I, PORT_DC_POUT, PORT_DC_OUT, PORT_DC_PFLOAT, PORT_DC_FLOAT, PORT_DC_PCOUNT, PORT_DC_COUNT,
 	PORT_DC_PD, PORT_DC_BITS, PORT_DC_IQ, PORT_DC_SI, PORT_DC_PS, PORT_DC_SW, PORT_DC_ILO, PORT_DC_SH, PORT_DC_SWS,
 	PORT_DC_ST, PORT_DC_DI, PORT_DC_E0, PORT_DC_E, PORT_DC_MAN, PORT_DC_M, PORT_DC_S2, PORT_DC_LE24, PORT_DC_S2C,
-	PORT_DC_PW0, PORT_DC_PW, PORT_DC_CHIB, PORT_DC_S2Z, PORT_DC_MLE, PORT_DC_BOTH, PORT_DC_CHI, PORT_DC_SUM,
+	PORT_DC_PW0, PORT_DC_PW, PORT_DC_SUM,
 	PORT_DC_DF0, PORT_DC_DF1, PORT_DC_GE1, PORT_DC_DF2, PORT_DC_ZERO, PORT_DC_NAN, PORT_DC_BAD, PORT_DC_DF,
 	PORT_DC_ISF, PORT_DC_DEPTH, PORT_DC_DSH, PORT_DC_WORD, PORT_DC_OI, PORT_DC_PO,
 	/* round 353: the raw depths (a float word a pixel) for a shadow map */
@@ -5445,7 +5531,7 @@ static uint32_t const port_spirv_depth_words[] = {
 	/* a whole-number depth: its low 24 bits */
 	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_DI, PORT_DC_BITS, PORT_DC_CFFFFFF),
 	/* a float's: exponent e, mantissa m, s = 126 - e (24 at most, else 31
-	   and the result 0), c, (m + c) >> s */
+	   and the result 0), the half 2^(s - 1), (m + the half) >> s */
 	PORT_DC_BINARY(194, PORT_DC_UINT, PORT_DC_E0, PORT_DC_BITS, PORT_DC_C23),
 	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_E, PORT_DC_E0, PORT_DC_C255),
 	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_MAN, PORT_DC_BITS, PORT_DC_C7FFFFF),
@@ -5455,12 +5541,7 @@ static uint32_t const port_spirv_depth_words[] = {
 	PORT_DC_SELECT(PORT_DC_S2C, PORT_DC_LE24, PORT_DC_S2, PORT_DC_C31),
 	PORT_DC_BINARY(196, PORT_DC_UINT, PORT_DC_PW0, PORT_DC_C1, PORT_DC_S2C),
 	PORT_DC_BINARY(194, PORT_DC_UINT, PORT_DC_PW, PORT_DC_PW0, PORT_DC_C1),
-	PORT_DC_BINARY(130, PORT_DC_UINT, PORT_DC_CHIB, PORT_DC_PW, PORT_DC_C1),
-	PORT_DC_BINARY(170, PORT_DC_BOOL, PORT_DC_S2Z, PORT_DC_S2C, PORT_DC_C0),
-	PORT_DC_BINARY(178, PORT_DC_BOOL, PORT_DC_MLE, PORT_DC_M, PORT_DC_C800000),
-	PORT_DC_BINARY(167, PORT_DC_BOOL, PORT_DC_BOTH, PORT_DC_S2Z, PORT_DC_MLE),
-	PORT_DC_SELECT(PORT_DC_CHI, PORT_DC_BOTH, PORT_DC_C0, PORT_DC_CHIB),
-	PORT_DC_BINARY(128, PORT_DC_UINT, PORT_DC_SUM, PORT_DC_M, PORT_DC_CHI),
+	PORT_DC_BINARY(128, PORT_DC_UINT, PORT_DC_SUM, PORT_DC_M, PORT_DC_PW),
 	PORT_DC_BINARY(194, PORT_DC_UINT, PORT_DC_DF0, PORT_DC_SUM, PORT_DC_S2C),
 	PORT_DC_SELECT(PORT_DC_DF1, PORT_DC_LE24, PORT_DC_DF0, PORT_DC_C0),
 	PORT_DC_BINARY(174, PORT_DC_BOOL, PORT_DC_GE1, PORT_DC_E, PORT_DC_C127),

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 372" width="760" height="372" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">
+<title>Sets picked by the model matched 7 to 33 times in a hundred</title>
+<rect width="760" height="372" rx="8" fill="#ffffff"/>
+<text x="24.0" y="30.0" fill="#1f2328" font-weight="600" font-size="15">Sets picked by the model matched 7 to 33 times in a hundred</text>
+<text x="24.0" y="50.0" fill="#59636e">Share of the compiled versions that matched. Grey: search. Blue: picked by the model</text>
+<path d="M220.0 68.0L220.0 350.0" stroke="#b5b4ab" stroke-width="1" fill="none"/>
+<text x="210.0" y="90.0" fill="#1f2328" text-anchor="end" font-size="12.5">Random small edits</text>
+<text x="210.0" y="105.0" fill="#59636e" text-anchor="end" font-size="11">many functions, November</text>
+<rect x="220.0" y="80.0" width="1.0" height="26.0" fill="#c0bfb5" rx="2"/>
+<text x="231.0" y="97.0" fill="#1f2328" font-size="12.5">0.04%</text>
+<text x="275.0" y="97.0" fill="#59636e" font-size="12.5">1 of 2,231</text>
+<text x="210.0" y="136.0" fill="#1f2328" text-anchor="end" font-size="12.5">Edits learned from matches</text>
+<text x="210.0" y="151.0" fill="#59636e" text-anchor="end" font-size="11">312 functions, November</text>
+<rect x="220.0" y="126.0" width="1.0" height="26.0" fill="#c0bfb5" rx="2"/>
+<text x="231.0" y="143.0" fill="#1f2328" font-size="12.5">0.05%</text>
+<text x="275.0" y="143.0" fill="#59636e" font-size="12.5">2 of 4,154</text>
+<text x="210.0" y="182.0" fill="#1f2328" text-anchor="end" font-size="12.5">Random sets of good edits</text>
+<text x="210.0" y="197.0" fill="#59636e" text-anchor="end" font-size="11">0x2c0d60, December</text>
+<rect x="220.0" y="172.0" width="1.0" height="26.0" fill="#c0bfb5" rx="2"/>
+<text x="231.0" y="189.0" fill="#1f2328" font-size="12.5">0%</text>
+<text x="263.0" y="189.0" fill="#59636e" font-size="12.5">0 of 480</text>
+<text x="210.0" y="228.0" fill="#1f2328" text-anchor="end" font-size="12.5">Sets the model picked</text>
+<text x="210.0" y="243.0" fill="#59636e" text-anchor="end" font-size="11">0x2c0d60, December</text>
+<rect x="220.0" y="218.0" width="79.9" height="26.0" fill="#2a78d6" rx="2"/>
+<text x="309.9" y="235.0" fill="#1f2328" font-weight="600" font-size="12.5">6.6%</text>
+<text x="353.9" y="235.0" fill="#59636e" font-size="12.5">6 of 91</text>
+<text x="210.0" y="274.0" fill="#1f2328" text-anchor="end" font-size="12.5">Sets the model picked</text>
+<text x="210.0" y="289.0" fill="#59636e" text-anchor="end" font-size="11">0x206090, December</text>
+<rect x="220.0" y="264.0" width="141.4" height="26.0" fill="#2a78d6" rx="2"/>
+<text x="371.4" y="281.0" fill="#1f2328" font-weight="600" font-size="12.5">12%</text>
+<text x="403.4" y="281.0" fill="#59636e" font-size="12.5">14 of 120</text>
+<text x="210.0" y="320.0" fill="#1f2328" text-anchor="end" font-size="12.5">Sets the model picked</text>
+<text x="210.0" y="335.0" fill="#59636e" text-anchor="end" font-size="11">0x10b850, December</text>
+<rect x="220.0" y="310.0" width="400.0" height="26.0" fill="#2a78d6" rx="2"/>
+<text x="630.0" y="327.0" fill="#1f2328" font-weight="600" font-size="12.5">33%</text>
+<text x="662.0" y="327.0" fill="#59636e" font-size="12.5">33 of 100</text>
+</svg>
