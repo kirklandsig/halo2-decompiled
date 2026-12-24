@@ -1201,6 +1201,12 @@ void havok_trim_crowded_islands()
 void havok_entity_request_late_update(hkEntity const *entity)
 {
 	long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+#if GAME_BUILD
+	// A body at rest can lose its component in the same step, when the physics makes room in its full
+	// memory. The console's code then reads the record of index NONE, far behind the table.
+	if (component_index == NONE)
+		return;
+#endif
 	s_havok_component *component = havok_component_get(component_index);
 	if (TEST_FIELD_BIT(component->is_in_world))
 		object_request_late_update(component->object_index);
