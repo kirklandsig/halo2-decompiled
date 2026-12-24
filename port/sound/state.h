@@ -49,10 +49,11 @@ struct voice_settings {
 #include <stdint.h>
 #include <string.h>
 #include "output.h"
+#include "../compat/symbol_names.h"
 
 /* The object files from the eight sound callers supply the suffix on each
    export. Redeclaring the header's type also checks the C definition. */
-#define ENTRY(name, bytes) __typeof__(name) name __asm__("_" #name "@" #bytes)
+#define ENTRY(name, bytes) __typeof__(name) name PORT_SYMBOL(name, "_" #name "@" #bytes)
 #define METHOD __attribute__((thiscall))
 
 struct sound_format {

@@ -7,8 +7,8 @@
    console's own library code is not read: the tests measure the host, and
    the README says what a player could notice.
 
-   The game no longer meets the first: its qsort is the port's own stable
-   sort on every host (port_qsort in msvc_runtime.c, which the runtime test
+   The game no longer meets the first: its qsort is the port's own sort on
+   every host (port_qsort in msvc_runtime.c, which the runtime test
    checks). The sort test stays as the record of what a host's own qsort
    does, which is why the port has its own. The other two are left as the
    host has them.
@@ -45,8 +45,8 @@ static double port_uniform(double low, double high)
    lobby's and matchmaking's team compares), and two return 1 or -1 for
    equal priorities whichever comes first, so with a library's qsort equal
    elements end up wherever that library's algorithm leaves them. (The
-   game's calls now go to the port's own sort, which keeps them in their
-   first order on every host.) */
+   game's calls go to the port's own sort, which gives them one order on
+   every host.) */
 
 struct port_player {
 	int index; /* join order */

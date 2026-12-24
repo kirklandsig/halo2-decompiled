@@ -1162,9 +1162,11 @@ bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoin
             double endpoint_first_x = (double)first->x - endpoint->x, endpoint_first_y = (double)first->y - endpoint->y;
             double first_distance = sqrt(target_first_y * target_first_y + target_first_x * target_first_x) +
                 sqrt(endpoint_first_y * endpoint_first_y + endpoint_first_x * endpoint_first_x);
+            real target_second_x = PORT_ROUNDED(target_second.x), target_second_y = PORT_ROUNDED(target_second.y);
+            real endpoint_second_x = PORT_ROUNDED(endpoint_second.x), endpoint_second_y = PORT_ROUNDED(endpoint_second.y);
             double second_distance =
-                sqrt((double)target_second.y * target_second.y + (double)target_second.x * target_second.x) +
-                sqrt((double)endpoint_second.y * endpoint_second.y + (double)endpoint_second.x * endpoint_second.x);
+                sqrt((double)target_second_y * target_second_y + (double)target_second_x * target_second_x) +
+                sqrt((double)endpoint_second_y * endpoint_second_y + (double)endpoint_second_x * endpoint_second_x);
             result = first_distance < second_distance;
 #else
             real first_distance = (real)sqrt(length_sq2f(&target_first)) + (real)sqrt(length_sq2f(&endpoint_first));

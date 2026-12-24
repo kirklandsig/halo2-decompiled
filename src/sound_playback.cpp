@@ -1457,7 +1457,7 @@ real sound_get_position_gain(s_sound const *sound, vector3f const *offset, long 
 #if GAME_BUILD
 	/* The original rounds this sum at each step and takes the root of the rounded value. Other lengths add
 	   their products unrounded, so the PC version keeps the sum in a variable here. */
-	real offset_length_squared = length_sq3f(offset);
+	real offset_length_squared = PORT_ROUNDED(length_sq3f(offset));
 	real distance_gain = sound_get_distance_gain(definition_index, sound, (real)sqrt(offset_length_squared));
 #else
 	real distance_gain = sound_get_distance_gain(definition_index, sound, (real)sqrt(length_sq3f(offset)));

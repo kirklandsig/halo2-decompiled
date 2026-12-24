@@ -18,12 +18,13 @@
 
 #include "system_types.h"
 #include "graphics_device.h"
+#include "../compat/symbol_names.h"
 
 /* PORT_GFX_EXPORT(Name, "_Name@N"): the game's objects (Microsoft ABI)
    call a standard-call C function by its Microsoft name; the host's
    linker sees that spelling as an ordinary symbol, so the device's
    function takes it as its assembler name */
-#define PORT_GFX_EXPORT(name, symbol) __typeof__(name) port_##name __asm__(symbol)
+#define PORT_GFX_EXPORT(name, symbol) __typeof__(name) port_##name PORT_SYMBOL(name, symbol)
 
 /* ---- calls the game declares itself ---- */
 
@@ -31,20 +32,20 @@
    render_filters_and_visibility.cpp, render_device.cpp, fullscreen_passes.cpp): C++
    names, so each is defined under its Microsoft name directly */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
-	__asm__("?MakeRequestedSpace@D3D@@YGPCKKK@Z");
-DWORD __stdcall port_SetFence(DWORD flags) __asm__("?SetFence@D3D@@YGKK@Z");
-void __thiscall port_LazySetStateVB(void *device, DWORD value) __asm__("?LazySetStateVB@CDevice@D3D@@QAEXK@Z");
+	__asm__("?MakeRequestedSpace@D3D@@Y" PORT_CC("G") "PCKKK@Z");
+DWORD __stdcall port_SetFence(DWORD flags) __asm__("?SetFence@D3D@@Y" PORT_CC("G") "KK@Z");
+void __thiscall port_LazySetStateVB(void *device, DWORD value) __asm__("?LazySetStateVB@CDevice@D3D@@QA" PORT_CC("E") "XK@Z");
 void __stdcall port_BlockOnResource(struct D3DResource *resource)
-	__asm__("?BlockOnResource@D3D@@YGXPAUD3DResource@@@Z");
+	__asm__("?BlockOnResource@D3D@@Y" PORT_CC("G") "XPAUD3DResource@@@Z");
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
 	BYTE **bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
-	__asm__("?FindSurfaceWithinTexture@PixelJar@D3D@@YGXPAUD3DPixelContainer@@KIPAPAEPAK222@Z");
+	__asm__("?FindSurfaceWithinTexture@PixelJar@D3D@@Y" PORT_CC("G") "XPAUD3DPixelContainer@@KIPAPAEPAK222@Z");
 /* the push segment size the game reads (static member of D3D::CDevice) */
 extern DWORD port_push_segment_size __asm__("?m_PushSegmentSize@CDevice@D3D@@2KA");
 
 /* texture_creation.cpp: extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT) */
 void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *palette, UINT data)
-	__asm__("_XGSetPaletteHeader@12");
+	PORT_SYMBOL(XGSetPaletteHeader, "_XGSetPaletteHeader@12");
 
 /* ---- the device object ---- */
 

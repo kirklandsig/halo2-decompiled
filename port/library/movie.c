@@ -18,6 +18,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include "../compat/symbol_names.h"
 #include "../platform/sound_device.h"
 #include "../runtime/host_faults.h"
 #include "../sound/output.h"
@@ -41,7 +42,7 @@
 #define FILM_OPTIONAL
 #define film_has(call) 1
 #endif
-#define FILM_DEVICE_CALL(name, bytes) extern __typeof__(name) name __asm__("_" #name "@" #bytes) FILM_OPTIONAL
+#define FILM_DEVICE_CALL(name, bytes) extern __typeof__(name) name PORT_SYMBOL(name, "_" #name "@" #bytes) FILM_OPTIONAL
 FILM_DEVICE_CALL(IDirectSound_CreateSoundStream, 16);
 FILM_DEVICE_CALL(IDirectSoundStream_Pause, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBins, 8);
@@ -416,7 +417,7 @@ static LONG film_level(long volume)
     return level < -10000.0 ? -10000 : (LONG)(level - 0.5);
 }
 
-void *__stdcall bink_on_direct_sound_open(void *device) __asm__("?bink_on_direct_sound_open@@YGPAXPAX@Z");
+void *__stdcall bink_on_direct_sound_open(void *device) __asm__("?bink_on_direct_sound_open@@Y" PORT_CC("G") "PAXPAX@Z");
 
 /* The film's sound made ready on the device the game chose: its decoder
    and the stream, and what the slots need added to *ROOMS. Without one of
@@ -550,8 +551,8 @@ static int film_decode_next(struct film *film)
     /* what the decoder held of the last picture is gone with its refusal */
     film->have_picture = 0;
     film->ended = 1;
-    film_say(film->name, film->decoded >= film->file.whole ? "the file is cut off: the film ends early"
-                                                           : "the file is damaged: the film ends early");
+    film_say(film->name, film->decoded >= film->file.whole ? "the file is cut off: the film ends early. Copy the bink folder of your copy of the game again"
+                                                           : "the file is damaged: the film ends early. Copy the bink folder of your copy of the game again");
     return 0;
 }
 
@@ -627,7 +628,7 @@ static void film_end(struct film *film)
    sound's slots come from it. What the decoding libraries take for
    themselves they take from the host, as they have no call for another. */
 int __stdcall BinkSetMemory(film_allocate allocate, film_release release)
-    __asm__("?BinkSetMemory@@YGHP6GPAXK@ZP6GXPAX@Z@Z");
+    __asm__("?BinkSetMemory@@Y" PORT_CC("G") "HP6" PORT_CC("G") "PAXK@ZP6" PORT_CC("G") "XPAX@Z@Z");
 int __stdcall BinkSetMemory(film_allocate allocate, film_release release)
 {
     film_take = allocate;
@@ -636,7 +637,7 @@ int __stdcall BinkSetMemory(film_allocate allocate, film_release release)
 }
 
 /* The game names its sound device and the call below as the way to it. */
-void __stdcall bink_register_sound_opener(void *open, void *device) __asm__("?bink_register_sound_opener@@YGXPAX0@Z");
+void __stdcall bink_register_sound_opener(void *open, void *device) __asm__("?bink_register_sound_opener@@Y" PORT_CC("G") "XPAX0@Z");
 void __stdcall bink_register_sound_opener(void *open, void *device)
 {
     film_sound_opener = open;
@@ -652,7 +653,7 @@ void *__stdcall bink_on_direct_sound_open(void *device)
 }
 
 void *__stdcall bink_open_movie(const char *name, unsigned long flags)
-    __asm__("?bink_open_movie@@YGPAXPBDK@Z");
+    __asm__("?bink_open_movie@@Y" PORT_CC("G") "PAXPBDK@Z");
 void *__stdcall bink_open_movie(const char *name, unsigned long flags)
 {
     struct film_file file;
@@ -726,7 +727,7 @@ bad:
 /* The outputs of a film's sound track: the device's mix bins it plays
    to, each at full level. The films have one track, the first. */
 int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, unsigned long *bins, unsigned long count)
-    __asm__("?bink_track_set_mix_bins@@YGHPAXKPAKK@Z");
+    __asm__("?bink_track_set_mix_bins@@Y" PORT_CC("G") "HPAXKPAKK@Z");
 int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, unsigned long *bins, unsigned long count)
 {
     struct film *film = film_of(movie);
@@ -753,7 +754,7 @@ int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, unsigned
    without a step. */
 int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, unsigned long *bins,
                               long *volumes, unsigned long count)
-    __asm__("?bink_track_set_bin_volumes@@YGHPAXKPAKPAJK@Z");
+    __asm__("?bink_track_set_bin_volumes@@Y" PORT_CC("G") "HPAXKPAKPAJK@Z");
 int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, unsigned long *bins,
                               long *volumes, unsigned long count)
 {
@@ -777,7 +778,7 @@ int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, unsig
    picture's time has come. Picture N is due N - 1 pictures' time after
    the clock started. The call sleeps a moment while there is time, so
    the game's asking does not keep a processor busy. */
-int __stdcall bink_is_frame_pending(void *movie) __asm__("?bink_is_frame_pending@@YGHPAX@Z");
+int __stdcall bink_is_frame_pending(void *movie) __asm__("?bink_is_frame_pending@@Y" PORT_CC("G") "HPAX@Z");
 int __stdcall bink_is_frame_pending(void *movie)
 {
     static const struct timespec moment = {0, 1000000};
@@ -799,7 +800,7 @@ int __stdcall bink_is_frame_pending(void *movie)
    clock passes over the pictures whose time has gone, but never over the
    last, which the game has to see to end the film. 1 when pictures were
    passed over. */
-int __stdcall bink_decode_current_frame(void *movie) __asm__("?bink_decode_current_frame@@YGHPAX@Z");
+int __stdcall bink_decode_current_frame(void *movie) __asm__("?bink_decode_current_frame@@Y" PORT_CC("G") "HPAX@Z");
 int __stdcall bink_decode_current_frame(void *movie)
 {
     struct film *film = film_of(movie);
@@ -832,7 +833,7 @@ int __stdcall bink_decode_current_frame(void *movie)
    begins again at 1, as the game's own loop expects; the film's start is
    read again only if the game then asks for a picture. A film that ended
    early says it is at its last picture, which ends it for the game. */
-void __stdcall bink_advance_movie_frame(void *movie) __asm__("?bink_advance_movie_frame@@YGXPAX@Z");
+void __stdcall bink_advance_movie_frame(void *movie) __asm__("?bink_advance_movie_frame@@Y" PORT_CC("G") "XPAX@Z");
 void __stdcall bink_advance_movie_frame(void *movie)
 {
     struct film *film = film_of(movie);
@@ -859,7 +860,7 @@ void __stdcall bink_advance_movie_frame(void *movie)
    its last picture where it is, or black where it had none. */
 int __stdcall bink_copy_decoded_frame(void *movie, void *destination, long pitch, long height,
                               long x, long y, unsigned long flags)
-    __asm__("?bink_copy_decoded_frame@@YGHPAX0JJJJK@Z");
+    __asm__("?bink_copy_decoded_frame@@Y" PORT_CC("G") "HPAX0JJJJK@Z");
 int __stdcall bink_copy_decoded_frame(void *movie, void *destination, long pitch, long height,
                               long x, long y, unsigned long flags)
 {
@@ -897,7 +898,7 @@ int __stdcall bink_copy_decoded_frame(void *movie, void *destination, long pitch
     return film->have_picture;
 }
 
-void __stdcall bink_close_decoder(void *movie) __asm__("?bink_close_decoder@@YGXPAX@Z");
+void __stdcall bink_close_decoder(void *movie) __asm__("?bink_close_decoder@@Y" PORT_CC("G") "XPAX@Z");
 void __stdcall bink_close_decoder(void *movie)
 {
     if (movie && film_listed(movie, NULL)) {

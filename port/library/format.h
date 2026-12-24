@@ -2,15 +2,17 @@
 #ifndef PORT_LIBRARY_FORMAT_H
 #define PORT_LIBRARY_FORMAT_H
 
+#include "../compat/symbol_names.h"
+
 typedef unsigned char byte;
 typedef unsigned long dword;
 typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
 typedef dword (__stdcall *block_checksum)(dword, const byte *, dword);
 
-dword __stdcall zlib_output_checksum_update(dword, const byte *, dword) __asm__("?zlib_output_checksum_update@@YGKKPBEK@Z");
+dword __stdcall zlib_output_checksum_update(dword, const byte *, dword) __asm__("?zlib_output_checksum_update@@Y" PORT_CC("G") "KKPBEK@Z");
 long __stdcall zlib_pack_buffer(byte *, long *, const byte *, long, long, block_allocate, block_free, void *)
-    __asm__("?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z");
+    __asm__("?zlib_pack_buffer@@Y" PORT_CC("G") "JPAEPAJPBEJJP6" PORT_CC("G") "PAXPAXJJ@ZP6" PORT_CC("G") "X33@Z3@Z");
 
 struct code_range {
     unsigned short first;

@@ -166,6 +166,58 @@ extern "C" void __cdecl port_checks_promise(const char *file, int line, const ch
 #endif
 #endif
 
+/* the name a function of the port's own C code has in its object file, whatever
+   the target makes of a name in C++ */
+#if defined(__cplusplus) && defined(__USER_LABEL_PREFIX__)
+#define PORT_C_LABEL(name) __asm__(PORT_ASSUME_PREFIX(__USER_LABEL_PREFIX__) name)
+#elif defined(__cplusplus)
+#define PORT_C_LABEL(name) __asm__(name)
+#endif
+
+/* The game's assembly blocks. Beside each one the source has a call of a plain
+   C body, for a whole-game build whose compiler does not say _M_IX86, the name
+   by which Microsoft's compiler tells that it builds for x86. clang says it
+   for a Windows target only, and reads the blocks on every x86 one.
+   PORT_X86_IN_C, for measuring only, makes an x86 build with the C bodies, to
+   run a game with them beside one with the blocks. */
+#if defined(PORT_X86_IN_C) && defined(__cplusplus)
+#undef _M_IX86
+#include "x86_in_c.h"
+#elif defined(__clang__) && defined(__i386__)
+#ifndef _M_IX86
+#define _M_IX86 600
+#endif
+#elif defined(__cplusplus)
+#include "x86_in_c.h"
+#endif
+
+/* The processor's time stamp counter. The game reads it with the instruction,
+   in ten places of its source, and takes it to run at the console's rate,
+   733,333,333 a second. A PC's runs several times as fast. So every rdtsc of
+   the game's is followed by a call that turns the count into the console's
+   (port/runtime/clock_threads.c). The instruction stays in front of it: the
+   compiler reads from it that EDX and EAX change, and the call changes nothing
+   else. A new __asm begins the next instruction on the same line, in a block
+   with braces too, and a macro's own name in its text is not replaced again. */
+#if defined(__cplusplus) && defined(__clang__) && defined(__i386__)
+extern "C" void __cdecl port_time_stamp_scale(void) PORT_C_LABEL("port_time_stamp_scale");
+#define rdtsc rdtsc __asm call port_time_stamp_scale
+#endif
+
+/* The barrier the game puts between two accesses that another thread watches.
+   On an x86 it holds back the compiler alone, and clang has it built in: the
+   processor shows other threads one thread's reads in their order and its
+   writes in theirs. ARM's does not, so there the barrier is an instruction
+   too. The game files that declare it themselves then name this one. */
+#if defined(__cplusplus) && defined(__arm__)
+extern "C" {
+static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("dmb ish" : : : "memory"); }
+}
+/* The processor's word for "this thread only waits", by the name that the
+   port's own C++ files know it by */
+#define __builtin_ia32_pause() __asm__ __volatile__("yield")
+#endif
+
 /* Functions that wait for another thread by reading plain memory again and
    again. The console's code reads it on every turn; clang's optimiser, which
    may take memory that is not volatile to stay as it is where the loop
@@ -241,26 +293,6 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #define PORT_RCPSS_XMM0_FROM(real_in_memory) push dword ptr real_in_memory __asm call port_rcpss_xmm0_from __asm movaps xmm0, xmm0
 #endif
 
-/* The processor's time stamp counter. The game turns it into seconds with
-   the console's rate as a plain number, 733,333,333 a second
-   (timing_ticks_to_seconds, src/timing_counters_and_fixups.cpp), and waits by
-   it for memory that a late picture still holds: up to a tenth of a second or
-   a second (include/texture_cache_allocation_retry.h). A PC's counter goes
-   several times as fast (four times at 3 GHz), so each of these waits would
-   end that much too soon. The instruction therefore becomes a call of a
-   routine of runtime/clock_threads.c that gives the time at the console's
-   rate, in edx and eax as the instruction does, and keeps every other
-   register and the flags. The two moves tell the compiler which registers the
-   block writes, as above. The game writes the instruction in assembly blocks
-   only. */
-#if defined(__clang__) && defined(__i386__)
-#ifdef __cplusplus
-extern "C"
-#endif
-void __cdecl port_time_stamp(void);
-#define rdtsc call port_time_stamp __asm mov eax, eax __asm mov edx, edx
-#endif
-
 /* The console's headers give every game file the two-argument min and max
    macros, and the game source calls them (min in src/render_device.cpp).
    The host's headers have no such macros, so the port gives them here, in the
@@ -270,6 +302,27 @@ void __cdecl port_time_stamp(void);
 #endif
 #ifndef max
 #define max(a, b) (((a) > (b)) ? (a) : (b))
+#endif
+
+/* Which floats the console rounds where, and how it divides, is settled in the
+   compiled code by compat/float_unit.py. It has to know the arithmetic of the
+   game's own lines from the vector calls' of compat/xmmintrin.h, whose steps
+   are single instructions on the console. This pragma marks it: allowed to
+   contract a product and a sum into one step, which this processor does not
+   have, so nothing else changes. The vector header switches the mark off for
+   itself.
+   PORT_ROUNDED(x) is x rounded to a float, for the places where the console
+   stored a value that it could have kept on its float unit. */
+#if defined(__clang__) && defined(__i386__)
+#pragma clang fp contract(fast)
+#endif
+#ifdef __cplusplus
+static inline float port_rounded(float x)
+{
+	__asm__("" : "+m"(x));
+	return x;
+}
+#define PORT_ROUNDED(x) port_rounded(x)
 #endif
 
 #endif /* PORT_MSVC_H */
