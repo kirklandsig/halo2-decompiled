@@ -379,7 +379,7 @@ def check_link(jobs):
               right, q.returncode, made, last, q.stderr[-500:])
         if case == "a whole game":
             rows = [r.split("\t") for r in (tree / "build/port/small/doubled.tsv").read_text().splitlines()[1:]]
-            check("link: the block writer is the port's in both programs", [(r[2], r[9]) for r in rows if "2cb510" in r[1]] ==
+            check("link: the block writer is the port's in both programs", [(r[2], r[9]) for r in rows if "zlib_pack_buffer" in r[1]] ==
                   [("port", "port/library/encode.c" if windows else "")] and "WRONG" not in q.stdout, rows)
             lacks = {(r.split("\t")[0], r.split("\t")[2], r.split("\t")[3]) for r in
                      (tree / "build/port/small/missing.tsv").read_text().splitlines()[1:]}
