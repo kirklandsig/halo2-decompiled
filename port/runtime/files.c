@@ -167,8 +167,12 @@ int PORT_HOST_CALL port_host_saves_rest(void)
 
 /* ---- open files ---- */
 
-/* the bytes of an unbuffered file that may wait in the PC's memory */
-#define PORT_UNBUFFERED_BEHIND (8u << 20)
+/* the bytes of an unbuffered file that may wait in the PC's memory
+   (port_behind_next) */
+#define PORT_BEHIND_LEAST (1u << 20)
+#define PORT_BEHIND_MOST (8u << 20)
+#define PORT_FLUSH_SLOW_MS 160
+#define PORT_BEHIND_REST 16
 
 struct port_file
 {
@@ -179,7 +183,11 @@ struct port_file
 	int saved;       /* a file of a save (below): on the disk before its close is done */
 	int failed;      /* a write did not work */
 	int unbuffered;  /* FILE_FLAG_NO_BUFFERING: never far ahead of the disk (port_WriteFile) */
-	DWORD behind;    /* of such a file: the bytes written since its last flush */
+	DWORD behind;    /* of such a file: the bytes written since its last flush, */
+	DWORD behind_most; /* how many there may be, */
+	int behind_rest; /* for how many flushes that is not tried with more, */
+	int64_t behind_took; /* and the milliseconds a flush of half as many took */
+	int owed;        /* and the errno of a flush that failed, for the next write to give */
 	char *save_path; /* the file a side file takes the place of; NULL without one */
 	char *place;     /* a save's file: its host path */
 	enum { PORT_WAS_WHOLE, PORT_WAS_NOTHING, PORT_WAS_ABSENT } before; /* what was there before one written in place */
@@ -383,6 +391,28 @@ static int port_file_copy(int from, int to)
 static int port_file_flush(int descriptor)
 {
 	return fsync(descriptor) != 0 && errno != EINVAL && errno != EBADF ? errno : 0;
+}
+
+/* how many bytes the next flush of an unbuffered file is for, after one that
+   TOOK so many milliseconds. A flush holds up the game's reads, so on a slow
+   disk it is for few bytes. But each also moves the disk's head, and beside
+   another program's work it is slow whatever its size, so it is for as many
+   as do not make it longer: twice as many are tried, and given up for a while
+   where that flush is a slow one and half as long again as the last */
+static void port_behind_next(struct port_file *file, int64_t took)
+{
+	if (took > PORT_FLUSH_SLOW_MS && took > file->behind_took + file->behind_took / 2 && file->behind_most > PORT_BEHIND_LEAST)
+	{
+		file->behind_most /= 2;
+		file->behind_rest = PORT_BEHIND_REST;
+	}
+	else if (file->behind_rest)
+		file->behind_rest--;
+	else if (file->behind_most < PORT_BEHIND_MOST)
+	{
+		file->behind_took = took;
+		file->behind_most *= 2;
+	}
 }
 
 /* the folder's own entry on the disk (Windows keeps its names in a journal
@@ -849,6 +879,7 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 		file->descriptor = -1;
 		file->drive = port_path_drive(path);
 		file->unbuffered = (flags & FILE_FLAG_NO_BUFFERING) != 0;
+		file->behind_most = PORT_BEHIND_LEAST;
 	}
 	if (!file || ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path))))
 	{
@@ -968,7 +999,13 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 		return FALSE;
 	if (!file->written)
 		port_writing_begin(0);
-	if (file->gathered)
+	if (file->owed)
+	{
+		port_set_error(port_error_from_errno(file->owed, 1));
+		file->owed = 0;
+		result = FALSE;
+	}
+	if (result && file->gathered)
 	{
 		const int done = port_save_gathered_write(file, buffer, size);
 		if (done > 0)
@@ -1004,10 +1041,12 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 	   disk, and the game's one thread for files would read nothing in that
 	   time: the menus' letters and textures would come late. So such a file
 	   is flushed on the way. */
-	if (result && file->unbuffered && (file->behind += total) >= PORT_UNBUFFERED_BEHIND)
+	if (result && file->unbuffered && (file->behind += total) >= file->behind_most)
 	{
+		const int64_t begun = port_writing_now();
 		const int e = port_file_flush(file->descriptor);
 		file->behind = 0;
+		port_behind_next(file, port_writing_now() - begun);
 		if (e)
 		{
 			port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
@@ -1150,6 +1189,12 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 		{
 			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
 			port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
+			/* The game does not ask how a flush went. After a map's copy
+			   it writes the header that calls the copy whole. On the
+			   console the write of the lost piece would have failed; here
+			   that next write does, so the game copies the map again. */
+			if (file->unbuffered)
+				file->owed = e;
 		}
 		port_handle_drop(handle);
 	}

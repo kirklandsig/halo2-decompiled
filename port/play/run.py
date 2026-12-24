@@ -1906,6 +1906,7 @@ def main(argv=None):
             if way and not asked and args.menus == "screens":
                 copy, cut = menu_cut(copy)      # (the driver ends a film itself: Driver.pass_film)
                 films = False
+                way += "-kept" if way == "shared" and args.saves_from else ""       # (two players who are there already)
                 args.drive_opt = list(args.drive_opt) + ["menus=" + way + (":" + args.difficulty if args.difficulty else "")]
             if films:
                 copy = with_film(copy)

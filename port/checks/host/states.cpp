@@ -4,7 +4,7 @@
    states.py gives this file to port/link.py in the place of the port's
    start-up, which it includes as it is; nothing here is in the port's own
    program, and with HALO2_PORT_CHECKS_STATES unset nothing here does
-   anything. The linker puts four functions of this file in front of the
+   anything. The linker puts these functions of this file in front of the
    game's (states.py has their names):
 
    - the one that takes the memory of the game's state, for its address;
@@ -18,6 +18,10 @@
      are drawn. A game of several players draws its starting places from the
      number the game itself gets by chance, which is set to one number too;
    - the one that ends a tick. After it the line is written.
+   - three by which the clock would reach the play all the same: the one that
+     reads the gamepads, with the clock it asks; the one that begins an
+     object's part of a tick; and the one that chooses which of its recordings
+     a sound is. What each of them holds still is said where it stands below.
 
    A line holds the tick, the random seed the game draws from, and for each
    table of records in the state how many records are taken and a sum of
@@ -46,6 +50,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "input_gamepads.h"
 
 #include <string.h>
 
@@ -58,6 +63,7 @@ int __cdecl states_write(int file, const void *data, unsigned int size) __asm__(
 int __cdecl states_close(int file) __asm__("close");
 int __cdecl states_format(char *out, unsigned int size, const char *format, ...) __asm__("snprintf");
 int __cdecl states_number(const char *text) __asm__("atoi");
+unsigned long __cdecl states_thread(void) __asm__("pthread_self");
 /* port/runtime/host_input.h: a keyboard's place beside a gamepad, which this file takes for its own */
 void __cdecl states_pad(int port, unsigned short buttons, const unsigned char analog[8], short left_x, short left_y,
 	short right_x, short right_y) __asm__("port_gamepad_beside");
@@ -73,6 +79,7 @@ static int states_file = -2;		/* -2: the setting is not read yet; -1: nothing is
 static s_record_pool *states_pools[STATES_POOLS];
 static long states_pool_count;
 static bool states_first_tick;		/* a map has its options and has not run a tick */
+static long states_key = -1;		/* the first column of the last line */
 static char states_line[16384];
 static int states_used;
 
@@ -84,6 +91,17 @@ void states_real_options(const void *options) __asm__("__real_?game_options_appl
 void states_options(const void *options) __asm__("__wrap_?game_options_apply@@YIXPBUs_game_options@@@Z");
 void states_real_tick_end(void) __asm__("__real_?resource_loading_start_requested_waits@@YIXXZ");
 void states_tick_end(void) __asm__("__wrap_?resource_loading_start_requested_waits@@YIXXZ");
+void states_real_input(void) __asm__("__real_?input_update_all@@YIXXZ");
+void states_input(void) __asm__("__wrap_?input_update_all@@YIXXZ");
+dword __stdcall states_real_clock(void) __asm__("__real__GetTickCount@0");
+dword __stdcall states_clock(void) __asm__("__wrap__GetTickCount@0");
+bool __stdcall states_real_object(long object_index) __asm__("__real_?object_tick_before_physics@@YG_NJ@Z");
+bool __stdcall states_object(long object_index) __asm__("__wrap_?object_tick_before_physics@@YG_NJ@Z");
+struct s_sound_permutation_reference;
+void states_real_recording(long sound, s_sound_permutation_reference *chosen, bool *all_used) __asm__("__real_?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z");
+void states_recording(long sound, s_sound_permutation_reference *chosen, bool *all_used) __asm__("__wrap_?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z");
+void states_real_run_ticks(long count, real *elapsed) __asm__("__real_?game_loop_run_ticks@@YIXJPAM@Z");
+void states_run_ticks(long count, real *elapsed) __asm__("__wrap_?game_loop_run_ticks@@YIXJPAM@Z");
 
 static bool states_wanted(void)
 {
@@ -132,6 +150,66 @@ void states_options(const void *options)
 		states_seeds();
 		states_first_tick = true;
 	}
+}
+
+/* How long a button is held the game counts in the clock's milliseconds, a frame at a time, and a held button does its
+   work (another weapon taken, a seat) at a number of them. Here a frame is always as long as a tick: while the frame's
+   gamepads are read, its clock stands still for the thread that reads them, one tick after the last reading. */
+enum { STATES_FRAME_MS = 33 };
+static bool states_reading;
+static unsigned long states_reader;
+static dword states_reading_time;
+
+dword __stdcall states_clock(void)
+{
+	return states_reading && states_thread() == states_reader ? states_reading_time : states_real_clock();
+}
+
+void states_input(void)
+{
+	if (states_wanted())
+	{
+		states_reader = states_thread();
+		states_reading_time = states_real_clock();
+		g_input_globals.update_time = states_reading_time - STATES_FRAME_MS;
+		states_reading = true;
+	}
+	states_real_input();
+	states_reading = false;
+}
+
+/* The second seed is meant for what is only seen and heard. Pictures draw from it, as many times as the clock lets
+   them, and so do the ticks: for the particles, for which of several like animations a unit plays, and for which of its
+   recordings a line of speech is. A line's length is what the actors wait for, so left alone it takes two runs of a
+   campaign level apart. It is set from the tick before each tick runs; again for each object, since the draws before
+   an object's own are as many as there are particles; and for the choice of a recording, which leaves it as it was. */
+static bool states_seed(dword part)
+{
+	if (states_key < 0 || !states_wanted())
+		return false;
+	g_random_seeds->seed = states_second_seed((unsigned)states_key, part);
+	return true;
+}
+
+void states_run_ticks(long count, real *elapsed)
+{
+	states_seed(0);
+	states_real_run_ticks(count, elapsed);
+}
+
+bool __stdcall states_object(long object_index)
+{
+	states_seed((dword)object_index);
+	return states_real_object(object_index);
+}
+
+void states_recording(long sound, s_sound_permutation_reference *chosen, bool *all_used)
+{
+	dword before = g_random_seeds->seed;
+	bool set = states_seed((dword)sound);
+	states_real_recording(sound, chosen, all_used);
+	if (set)
+		g_random_seeds->seed = before;
 }
 
 static dword states_sum(dword sum, const void *data, long size)
@@ -241,7 +319,7 @@ void states_tick_end(void)
 		places = states_sum(places, object + STATES_PLACE, sizeof(point3f));
 		objects = states_sum(objects, object, STATES_OBJECT);
 	}
-	long key = beginnings * STATES_BEGINNING + tick;
+	long key = states_key = beginnings * STATES_BEGINNING + tick;
 	states_format(text, sizeof(text), "%ld\t%lx\t%ld:%lx\t%lx", key, (unsigned long)g_random_seeds->deterministic_seed, count,
 		(unsigned long)objects, (unsigned long)places);
 	states_put(text);

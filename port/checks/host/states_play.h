@@ -1,4 +1,5 @@
-/* port/checks/host/states_play.h: what a gamepad holds on a tick when nobody plays (states.cpp, states.py's --play).
+/* port/checks/host/states_play.h: what a tick brings from outside, the same in every run: what a gamepad holds when
+   nobody plays (states.cpp, states.py's --play), and the second random seed.
 
    It is worked out from the tick and the gamepad's number and from nothing else, so that every run and every build has
    the same buttons on the same ticks. A piece of play is 24 ticks long, and a number made of the piece's and the
@@ -17,6 +18,14 @@ struct states_held
 };
 
 enum { STATES_PIECE = 24, STATES_CROUCH = 0x40, STATES_ZOOM = 0x80 };
+
+/* The game's second random seed for one part of a tick (0: its beginning, else an object's number or a sound's):
+   another number for each tick and each part. */
+static unsigned states_second_seed(unsigned tick, unsigned part)
+{
+	unsigned seed = tick * 2654435761u + part * 2246822519u;
+	return seed ^ seed >> 15 ^ 0x9abcdef0u;
+}
 
 static struct states_held states_hold(unsigned tick, unsigned port)
 {

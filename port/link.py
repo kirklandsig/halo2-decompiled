@@ -7430,14 +7430,46 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
 
 def started_image(cmd, cwd, env, first=None):
     """The started process of a run image, which ignores the terminal's
-    interrupt (run_image); first: called in it before the image."""
+    interrupt (run_image) and ends when link.py is gone (ends_with_link);
+    first: called in it before the image."""
     held = hold_interrupt()
+    env = dict(ENV, **(env or {}))
     try:
         return subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                env=dict(ENV, **(env or {})), stdin=subprocess.DEVNULL, preexec_fn=first,
+                                env=env, stdin=subprocess.DEVNULL, preexec_fn=ends_with_link(env, first),
                                 pass_fds=tuple(_TAG_HELD))
     finally:
         release_interrupt(held)
+
+
+# prctl's option that names the signal a process gets when its parent ends
+PR_SET_PDEATHSIG = 1
+
+
+def ends_with_link(env, first):
+    """What a run's program does before it starts (Popen's preexec_fn): it
+    asks the system for TIME_SIGNAL, which ends it as its time limit does,
+    for the moment link.py is gone; then FIRST. A link.py that is killed, by
+    a test's own limit or by hand, would else leave a game behind that
+    nobody sees and that runs for ever. A game in a window is left alone:
+    there a closed terminal ends link.py and the game with one signal each,
+    and a second one would stop the game before its save is written."""
+    if env.get("HALO2_PORT_WINDOW", "0") not in ("", "0"):
+        return first
+    try:
+        import ctypes
+        prctl = ctypes.CDLL(None).prctl
+    except (ImportError, OSError, AttributeError):
+        return first
+    link = os.getpid()
+
+    def begin():
+        prctl(PR_SET_PDEATHSIG, TIME_SIGNAL, 0, 0, 0)
+        if os.getppid() != link:         # gone already
+            os.kill(os.getpid(), signal.SIGKILL)
+        if first:
+            first()
+    return begin
 
 
 class InterruptNotes(object):

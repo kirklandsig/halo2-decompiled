@@ -65,7 +65,7 @@
    at work only while the host has processors for them. */
 
 #define _GNU_SOURCE
-/* this file includes itself twice at its end, with PORT_WIDE_LANES the
+/* this file includes itself three times at its end, with PORT_WIDE_LANES the
    width of the part after the #else there (the band walk's rows that many
    columns at a time); this is the file itself */
 #ifndef PORT_WIDE_LANES
@@ -85,7 +85,9 @@
 #include <emmintrin.h>   /* the list copy's streaming stores */
 #if defined(__i386__) || defined(__x86_64__)
 #include <immintrin.h>   /* the band walk eight columns at a time */
-#include <avxintrin.h>   /* (on Windows clang's immintrin.h leaves these two out) */
+#include <tmmintrin.h>   /* (on Windows clang's immintrin.h leaves these four out) */
+#include <smmintrin.h>
+#include <avxintrin.h>
 #include <avx2intrin.h>
 #define PORT_WIDE_EIGHT 1
 #else
@@ -3241,6 +3243,7 @@ static __attribute__((noinline)) void port_raster_part_planes_other(int mode, st
    and the counts compared (the counts on the error output: "graphics:
    raster wide check: ..."); check4, the same four columns at a time. */
 int port_pixel_wide_mode(void);
+int port_pixel_wide_halves(void);
 int port_pixel_wide_lanes(void);
 unsigned port_pixel_plan_wide(struct port_pixel_plan const *plan);
 void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state const *state, DWORD mask);
@@ -3254,7 +3257,8 @@ int port_wide4_levels(struct port_pixel_plan const *plan, struct port_pixel_stat
 int port_wide8_levels(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, int const *columns, int const *rows, void *levels);
 #if PORT_WIDE_EIGHT
-static void port_raster_even_places(void const *of, long column, long row, void *inputs);
+static void port_wide8_even_places(void const *of, long column, long row, void *inputs);
+static void port_wideh_even_places(void const *of, long column, long row, void *inputs);
 #endif
 void port_wide4_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	void const *inputs, void const *levels, void *colours);
@@ -3271,6 +3275,19 @@ int port_wide8_even_begin(struct port_pixel_plan const *plan, unsigned band, str
 	float fx, float fy, long left, long right, long *least, long *most,
 	void (*places)(void const *of, long column, long row, void *inputs), void const *of);
 int port_wide8_even_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state, long column, long row,
+	void const *inputs, void *colours);
+/* the same by halves */
+int port_wideh_levels(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
+	struct port_lod_planes const *planes, int const *columns, int const *rows, void *levels);
+void port_wideh_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
+	void const *inputs, void const *levels, void *colours);
+void port_wideh_span(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
+	struct port_lod_planes const *planes, int const *columns, int const *rows, void const *inputs, void *colours);
+int port_wideh_even_begin(struct port_pixel_plan const *plan, unsigned band, struct port_pixel_state const *state,
+	struct port_lod_planes const *planes, float const (*corner)[4], float const (*across)[4], float const (*down)[4],
+	float fx, float fy, long left, long right, long *least, long *most,
+	void (*places)(void const *of, long column, long row, void *inputs), void const *of);
+int port_wideh_even_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state, long column, long row,
 	void const *inputs, void *colours);
 
 /* a pixel's alpha where its texel's alpha of 0 leaves it out
@@ -3427,6 +3444,9 @@ static unsigned port_wide4_covered(struct port_raster_corners const *c, int half
 static unsigned long port_wide8_rows(struct port_raster_wide const *w);
 static unsigned long port_wide8_carry_out(struct port_raster_wide const *w);
 static unsigned port_wide8_covered(struct port_raster_corners const *c, int half);
+static unsigned long port_wideh_rows(struct port_raster_wide const *w);
+static unsigned long port_wideh_carry_out(struct port_raster_wide const *w);
+static unsigned port_wideh_covered(struct port_raster_corners const *c, int half);
 #endif
 
 static unsigned long port_raster_carry_out(struct port_raster_wide const *w)
@@ -3435,7 +3455,7 @@ static unsigned long port_raster_carry_out(struct port_raster_wide const *w)
 		return 0;
 #if PORT_WIDE_EIGHT
 	if (port_pixel_wide_lanes() == 8)
-		return port_wide8_carry_out(w);
+		return port_pixel_wide_halves() ? port_wideh_carry_out(w) : port_wide8_carry_out(w);
 #endif
 	return port_wide4_carry_out(w);
 }
@@ -3757,9 +3777,9 @@ static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide
 	/* stages that step a texel a pixel, or another power of two */
 	if (!w->perspective && w->right - w->left >= PORT_RASTER_EVEN_COLUMNS && w->bottom - w->top >= PORT_RASTER_EVEN_ROWS &&
 		port_pixel_wide_lanes() == 8)
-		w->even = port_wide8_even_begin(w->plan, band, pixel, w->planes, triangle->texture[0],
+		w->even = (port_pixel_wide_halves() ? port_wideh_even_begin : port_wide8_even_begin)(w->plan, band, pixel, w->planes, triangle->texture[0],
 			(float const (*)[4])&w->part_dx[4], (float const (*)[4])&w->part_dy[4], w->fx, w->fy, w->left, w->right,
-			&w->even_least, &w->even_most, port_raster_even_places, w);
+			&w->even_least, &w->even_most, port_pixel_wide_halves() ? port_wideh_even_places : port_wide8_even_places, w);
 #endif
 }
 
@@ -4391,7 +4411,7 @@ static unsigned long port_raster_band_walk(struct port_target const *target, str
 #if PORT_WIDE_EIGHT
 			if (port_pixel_wide_lanes() == 8)
 			{
-				written += port_wide8_rows(&w);
+				written += port_pixel_wide_halves() ? port_wideh_rows(&w) : port_wide8_rows(&w);
 				continue;
 			}
 #endif
@@ -5107,7 +5127,8 @@ static unsigned long long port_raster_list_bands(struct port_raster_corners *lis
 	   there is out too */
 	int small = !port_close_map && bands > 1, counted = 0, stage;
 #if PORT_WIDE_EIGHT
-	int eight = port_pixel_wide_lanes() == 8;
+	unsigned (*covers)(struct port_raster_corners const *, int) = port_pixel_wide_lanes() != 8 ? port_wide4_covered :
+		port_pixel_wide_halves() ? port_wideh_covered : port_wide8_covered;
 #endif
 	if (pixel && port_raster_counts())
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
@@ -5121,7 +5142,7 @@ static unsigned long long port_raster_list_bands(struct port_raster_corners *lis
 			unsigned rows = ~0u;
 			if (small && c->right - c->left < 8 && c->bottom - c->top < PORT_RASTER_COVERED_ROWS)
 #if PORT_WIDE_EIGHT
-				rows = eight ? port_wide8_covered(c, half) : port_wide4_covered(c, half);
+				rows = covers(c, half);
 #else
 				rows = port_wide4_covered(c, half);
 #endif
@@ -9629,7 +9650,7 @@ void port_raster_lists_bytes(unsigned long bytes[2])
 	bytes[1] = port_raster_lists_longest * sizeof(struct port_triangle);
 }
 
-/* the band walk's rows at the two widths */
+/* the band walk's rows in each form */
 #define PORT_WIDE_LANES 4
 #include "graphics_raster.c"
 #undef PORT_WIDE_LANES
@@ -9639,33 +9660,50 @@ void port_raster_lists_bytes(unsigned long bytes[2])
 #include "graphics_raster.c"
 #undef PORT_WIDE_LANES
 #pragma clang attribute pop
+#define PORT_WIDE_STEPS
+#include "graphics_pixel.c"
+#pragma clang attribute push(__attribute__((target("sse4.1"))), apply_to = function)
+#define PORT_WIDE_LANES 8
+#define PORT_WIDE_HALVES
+#include "graphics_raster.c"
+#undef PORT_WIDE_HALVES
+#undef PORT_WIDE_LANES
+#pragma clang attribute pop
 #endif
 
 #else
 
-/* ---- the part written once for both widths ----
+/* ---- the part written once for every form ----
 
-   This file includes itself twice at its end, with PORT_WIDE_LANES 4 (any
-   x86 processor) and 8 (one with AVX2, compiled for it): the band walk's
-   rows that many columns at a time (the part headed "the band walk four or
-   eight columns at a time" above says what each lane does). */
+   This file includes itself at its end, with PORT_WIDE_LANES 4 (any x86
+   processor), 8 (one with AVX2, compiled for it) and 8 with
+   PORT_WIDE_HALVES (one with SSE4.1: graphics_pixel.c, "eight lanes by
+   halves"): the band walk's rows that many columns at a time (the part
+   headed "the band walk four or eight columns at a time" above says what
+   each lane does). */
 
-#if PORT_WIDE_LANES == 8
+#ifdef PORT_WIDE_HALVES
+#define PORT_W(name) port_wideh_##name
+#define PORT_M(name) port_halves_##name
+#elif PORT_WIDE_LANES == 8
 #define PORT_W(name) port_wide8_##name
+#define PORT_M(name) _mm256_##name
+#endif
+#if PORT_WIDE_LANES == 8
 #define PORT_W_ALL 255
-#define port_w_splat(x) ((PORT_W(vec))_mm256_set1_ps(x))
-#define port_w_splati(x) ((PORT_W(ivec))_mm256_set1_epi32((int)(x)))
-#define port_w_whole(v) ((PORT_W(ivec))_mm256_cvttps_epi32((__m256)(v)))
-#define port_w_nearest(v) ((PORT_W(ivec))_mm256_cvtps_epi32((__m256)(v)))
-#define port_w_float(v) ((PORT_W(vec))_mm256_cvtepi32_ps((__m256i)(v)))
-#define port_w_bits(v) _mm256_movemask_ps((__m256)(v))
-#define port_w_least(a, b) ((PORT_W(vec))_mm256_min_ps((__m256)(a), (__m256)(b)))
-#define port_w_most(a, b) ((PORT_W(vec))_mm256_max_ps((__m256)(a), (__m256)(b)))
-#define port_w_down(v, n) ((PORT_W(ivec))_mm256_srli_epi32((__m256i)(v), (n)))
-#define port_w_up(v, n) ((PORT_W(ivec))_mm256_slli_epi32((__m256i)(v), (n)))
-#define port_w_load(p) ((PORT_W(ivec))_mm256_loadu_si256((__m256i const *)(void const *)(p)))
-#define port_w_store(p, v) _mm256_storeu_si256((__m256i *)(void *)(p), (__m256i)(v))
-#define port_w_select(take, a, b) ((PORT_W(vec))_mm256_blendv_ps((__m256)(b), (__m256)(a), (__m256)(take)))
+#define port_w_splat(x) ((PORT_W(vec))PORT_M(set1_ps)(x))
+#define port_w_splati(x) ((PORT_W(ivec))PORT_M(set1_epi32)((int)(x)))
+#define port_w_whole(v) ((PORT_W(ivec))PORT_M(cvttps_epi32)((__m256)(v)))
+#define port_w_nearest(v) ((PORT_W(ivec))PORT_M(cvtps_epi32)((__m256)(v)))
+#define port_w_float(v) ((PORT_W(vec))PORT_M(cvtepi32_ps)((__m256i)(v)))
+#define port_w_bits(v) PORT_M(movemask_ps)((__m256)(v))
+#define port_w_least(a, b) ((PORT_W(vec))PORT_M(min_ps)((__m256)(a), (__m256)(b)))
+#define port_w_most(a, b) ((PORT_W(vec))PORT_M(max_ps)((__m256)(a), (__m256)(b)))
+#define port_w_down(v, n) ((PORT_W(ivec))PORT_M(srli_epi32)((__m256i)(v), (n)))
+#define port_w_up(v, n) ((PORT_W(ivec))PORT_M(slli_epi32)((__m256i)(v), (n)))
+#define port_w_load(p) ((PORT_W(ivec))PORT_M(loadu_si256)((__m256i const *)(void const *)(p)))
+#define port_w_store(p, v) PORT_M(storeu_si256)((__m256i *)(void *)(p), (__m256i)(v))
+#define port_w_select(take, a, b) ((PORT_W(vec))PORT_M(blendv_ps)((__m256)(b), (__m256)(a), (__m256)(take)))
 #else
 #define PORT_W(name) port_wide4_##name
 #define PORT_W_ALL 15
@@ -10121,7 +10159,7 @@ static __attribute__((noinline)) unsigned long PORT_W(out_apart)(struct port_ras
 /* the inputs of the eight pixels from COLUMN of ROW on (OF: the triangle's
    numbers) as every way that weighs them has them, for the places of a pass's
    columns and rows (graphics_pixel.c's port_even_places) */
-static void port_raster_even_places(void const *of, long column, long row, void *inputs)
+static void PORT_W(even_places)(void const *of, long column, long row, void *inputs)
 {
 	struct port_raster_wide const *w = (struct port_raster_wide const *)of;
 	struct PORT_W(waiting) at;
@@ -10138,7 +10176,7 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
 	wide_vec in[25], out[4];
 	/* (and the coordinates of the stages a moved read needs) */
 	PORT_W(inputs_of)(w, p, in, 0x1e & ~w->even);
-	if (!port_wide8_even_shade(w->plan, w->band, w->pixel, p->column[0], p->row[0], in, out))
+	if (!PORT_W(even_shade)(w->plan, w->band, w->pixel, p->column[0], p->row[0], in, out))
 		return PORT_W(out)(w, p, PORT_WIDE_LANES, 1);
 	return PORT_W(finish)(w, p->column, p->row, p->depth, PORT_WIDE_LANES, 1, out);
 }
@@ -10164,7 +10202,7 @@ static __attribute__((noinline)) unsigned long PORT_W(even_run)(struct port_rast
 		*(wide_ivec *)at.column = port_w_splati(column) + PORT_W(count)();
 		if (weighs)
 			PORT_W(inputs_of)(w, &at, in, 0x1e & ~w->even);
-		if (port_wide8_even_shade(w->plan, w->band, w->pixel, column, row, in, out))
+		if (PORT_W(even_shade)(w->plan, w->band, w->pixel, column, row, in, out))
 			written += PORT_W(finish)(w, at.column, at.row, at.depth, PORT_WIDE_LANES, 1, out);
 		else
 			written += PORT_W(out)(w, &at, PORT_WIDE_LANES, 1);
@@ -10398,13 +10436,13 @@ PORT_W_INLINE unsigned PORT_W(wait)(struct PORT_W(waiting) *p, unsigned pending,
 {
 	int i;
 #if PORT_WIDE_LANES == 8
-	__m256i left = _mm256_cvtepu8_epi32(_mm_loadl_epi64((__m128i const *)(void const *)port_wide_left[bits]));
-	_mm256_storeu_si256((__m256i *)(void *)(p->column + pending), _mm256_permutevar8x32_epi32((__m256i)column, left));
-	_mm256_storeu_si256((__m256i *)(void *)(p->row + pending), (__m256i)row);
-	_mm256_storeu_si256((__m256i *)(void *)(p->depth + pending), _mm256_permutevar8x32_epi32((__m256i)depth, left));
+	__m256i left = PORT_M(cvtepu8_epi32)(_mm_loadl_epi64((__m128i const *)(void const *)port_wide_left[bits]));
+	PORT_M(storeu_si256)((__m256i *)(void *)(p->column + pending), PORT_M(permutevar8x32_epi32)((__m256i)column, left));
+	PORT_M(storeu_si256)((__m256i *)(void *)(p->row + pending), (__m256i)row);
+	PORT_M(storeu_si256)((__m256i *)(void *)(p->depth + pending), PORT_M(permutevar8x32_epi32)((__m256i)depth, left));
 	if (perspective)
 		for (i = 0; i < 3; i++)
-			_mm256_storeu_ps(p->edge[i] + pending, _mm256_permutevar8x32_ps((__m256)edge[i], left));
+			PORT_M(storeu_ps)(p->edge[i] + pending, PORT_M(permutevar8x32_ps)((__m256)edge[i], left));
 	return pending + (unsigned)__builtin_popcount((unsigned)bits);
 #else
 	int __attribute__((aligned(16))) own[2][4];
@@ -10684,9 +10722,9 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 					{
 						double from = (double)row_edge[i], by = (double)edge_step[i] * apart;
 #if PORT_WIDE_LANES == 8
-						low[i] = _mm256_setr_pd(from, from - by, from - 2.0 * by, from - 3.0 * by);
-						high[i] = _mm256_setr_pd(from - 4.0 * by, from - 5.0 * by, from - 6.0 * by, from - 7.0 * by);
-						over[i] = _mm256_set1_pd(8.0 * by);
+						low[i] = PORT_M(setr_pd)(from, from - by, from - 2.0 * by, from - 3.0 * by);
+						high[i] = PORT_M(setr_pd)(from - 4.0 * by, from - 5.0 * by, from - 6.0 * by, from - 7.0 * by);
+						over[i] = PORT_M(set1_pd)(8.0 * by);
 #else
 						low[i] = _mm_setr_pd(from, from - by);
 						high[i] = _mm_setr_pd(from - 2.0 * by, from - 3.0 * by);
@@ -10849,8 +10887,8 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 				if (perspective)
 					for (i = 0; i < 3; i++)
 #if PORT_WIDE_LANES == 8
-						edge[i] = narrow ? port_w_float(at[i]) : (wide_vec)_mm256_insertf128_ps(
-							_mm256_castps128_ps256(_mm256_cvtpd_ps(low[i])), _mm256_cvtpd_ps(high[i]), 1);
+						edge[i] = narrow ? port_w_float(at[i]) : (wide_vec)PORT_M(insertf128_ps)(
+							PORT_M(castps128_ps256)(PORT_M(cvtpd_ps)(low[i])), PORT_M(cvtpd_ps)(high[i]), 1);
 #else
 						edge[i] = narrow ? port_w_float(at[i]) :
 							(wide_vec)_mm_movelh_ps(_mm_cvtpd_ps(low[i]), _mm_cvtpd_ps(high[i]));
@@ -10999,6 +11037,7 @@ static __attribute__((noinline)) unsigned long PORT_W(rows)(struct port_raster_w
 }
 
 #undef PORT_W
+#undef PORT_M
 #undef PORT_W_ALL
 #undef port_w_splat
 #undef port_w_splati

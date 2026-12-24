@@ -1,0 +1,109 @@
+/* port/speed/host/program_test.c: the colour program's code for eight pixels
+   (graphics_pixel.c's port_mix_make), in whichever processor's steps
+   HALO2_PORT_PIXEL_WIDE asks for, against the plan's own steps one after
+   another (port_span_combine). It takes the pixel stage in whole, with
+   host/dark_test.c's random programs and draws; here most programs also
+   choose between two sums, by the highest or the lowest bit of R0's alpha, which
+   the drawn tests have seldom. The registers get random numbers, now and
+   then 0, 1 or a half, and hold no number where the program is said to read
+   nothing.
+
+   Prints "program: <programs> programs, <high> that choose by the highest bit,
+   <low> by the lowest, <lanes> lanes compared, <wrong> wrong". A second number
+   adds to where the random ones begin. */
+
+#define main test_dark_main
+#include "dark_test.c"
+#undef main
+
+static float test_number(void)
+{
+	static float const plain[] = { 0.0f, 1.0f, 0.5f, 1.0f / 255.0f, 254.0f / 255.0f };
+	return test_next(5) ? (float)test_next(256) / 255.0f : plain[test_next(5)];
+}
+
+/* the registers as a span's textures and colours fill them: what the plan
+   says is held, no number elsewhere */
+static void test_fill(struct port_pixel_plan const *plan, port_wide8_vec (*s)[4])
+{
+	int slot, part, lane, stage;
+	for (slot = 0; slot < 16; slot++)
+		for (part = 0; part < 4; part++)
+			for (lane = 0; lane < 8; lane++)
+				((float *)&s[slot][part])[lane] = __builtin_nanf("");
+	for (part = 0; part < 4; part++)
+		for (lane = 0; lane < 8; lane++)
+		{
+			if (plan->wide_reads & PORT_WIDE_READS_V0)
+				((float *)&s[PORT_REG_V0][part])[lane] = test_number();
+			if (plan->wide_reads & PORT_WIDE_READS_V1)
+				((float *)&s[PORT_REG_V1][part])[lane] = test_number();
+			if (part == 3 && plan->fog)
+				((float *)&s[PORT_REG_FOG][3])[lane] = test_number();
+		}
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		struct port_plan_texture const *t = &plan->textures[stage];
+		slot = PORT_REG_T0 + stage;
+		for (part = 0; part < 4; part++)
+			for (lane = 0; lane < 8; lane++)
+				if (plan->alike >> stage & 1)
+					((float *)&s[slot][part])[lane] = plan->alike_value[stage][part];
+				else if (part == 3 && t->alpha_one)
+					((float *)&s[slot][part])[lane] = 1.0f;
+				else if (part && part < t->grey)
+					((float *)&s[slot][part])[lane] = ((float *)&s[slot][0])[lane];
+				else if (t->held >> part & 1)
+					((float *)&s[slot][part])[lane] = test_number();
+	}
+}
+
+__attribute__((target("sse4.1"))) int main(int argc, char **argv)
+{
+	static struct port_pixel_plan plan;
+	static struct port_wide_register __attribute__((aligned(64))) registers;
+	port_wide8_vec (*s)[4] = (port_wide8_vec (*)[4])(void *)registers.s;
+	unsigned long programs = argc > 1 ? strtoul(argv[1], NULL, 0) : 20000, d, made = 0, high = 0, low = 0, lanes = 0, wrong = 0;
+	unsigned k;
+	for (k = 0; argc > 2 && k < 1000u * (unsigned)atoi(argv[2]); k++)
+		test_next(2);
+	for (k = 0; k < TEST_TEXTURES; k++)
+		test_texture(k);
+	test_pixel.counts = &test_counts;
+	for (d = 0; d < programs; d++)
+	{
+		float __attribute__((aligned(32))) got[4][8], right[4][8];
+		unsigned i, sign = test_next(2), chooses = 0, part, lane;
+		test_draw();
+		test_pixel.definition.PSCombinerCount |= sign << 8;
+		for (i = 0; i < (test_pixel.definition.PSCombinerCount & 15); i++)
+		{
+			/* a sum into R0 or R1 chosen by R0's alpha */
+			if (test_next(2))
+				test_pixel.definition.PSRGBOutputs[i] = (test_pixel.definition.PSRGBOutputs[i] & ~0xf00u) | (12 + test_next(2)) << 8 | 1u << 14;
+			if (test_next(2))
+				test_pixel.definition.PSAlphaOutputs[i] = (test_pixel.definition.PSAlphaOutputs[i] & ~0xf00u) | (12 + test_next(2)) << 8 | 1u << 14;
+			chooses |= (test_pixel.definition.PSRGBOutputs[i] | test_pixel.definition.PSAlphaOutputs[i]) >> 14 & 1;
+		}
+		plan.busy = 0;
+		if (!port_plan_begin_in(&plan, &test_pixel) || !plan.code_eight)
+			continue;
+		made++;
+		high += chooses && sign;
+		low += chooses && !sign;
+		test_fill(&plan, s);
+		plan.code_eight(s, got);
+		if (port_pixel_wide_halves())   /* (it does four) */
+			plan.code_eight((port_vec *)(void *)s + 1, (port_vec *)(void *)got + 1);
+		/* (the plain steps read the draw's constants from the band's registers) */
+		port_pixel_plan_band(&plan, 0, &test_pixel);
+		plan.code = NULL;
+		port_wideh_combine(&plan, 0, (port_wideh_vec (*)[4])(void *)s, (port_wideh_vec *)(void *)right);
+		for (part = 0; part < 4; part++)
+			for (lane = 0; lane < 8; lane++, lanes++)
+				wrong += !(got[part][lane] == right[part][lane] || (got[part][lane] != got[part][lane] && right[part][lane] != right[part][lane]));
+	}
+	printf("program: %lu programs, %lu that choose by the highest bit, %lu by the lowest, %lu lanes compared, "
+		"%lu wrong\n", made, high, low, lanes, wrong);
+	return wrong != 0;
+}

@@ -475,9 +475,20 @@ static enum answer ask(const char *text, char *name, size_t size)
    reads held back: a closed window is an answer, not an end of the program */
 static void progress_begin(const char *text)
 {
-	const char *const words[] = {"zenity", "--progress", "--auto-close", "--no-markup", "--width=520", "--title=" TITLE,
-		"--percentage=0", "--text", text, NULL};
-	const char *display = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY");
+	static char marked[5 * TEXT];
+	const char *const words[] = {"zenity", "--progress", "--auto-close", "--width=520", "--title=" TITLE,
+		"--percentage=0", "--text", marked, NULL};
+	const char *display = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY"), *part;
+	char one[2] = "";
+	size_t used = 0;
+	/* This window of zenity's takes its text as markup, whatever --no-markup says, and a backslash as the start of a
+	   sign: with a name such as "A & B.iso" it would show "Running..." and none of the text. */
+	for (; *text && used < sizeof(marked) - 8; text++, used += strlen(part))
+	{
+		one[0] = *text;
+		part = *text == '&' ? "&amp;" : *text == '<' ? "&lt;" : *text == '\\' ? "\\\\" : one;
+		strcpy(marked + used, part);
+	}
 	if (((display && *display) || (wayland && *wayland)) && is_there("zenity"))
 		progress_pipe = start(words, 1, &progress_program);
 }
@@ -761,6 +772,9 @@ static void __attribute__((constructor(150))) first_start(void)
 	static char given[NAME], folder[NAME], last[NAME], why[NAME + PORT_DISC_WHY], text[TEXT];
 	const char *setting = getenv(DATA_SETTING);
 	int saved = errno, asks, answer;
+#ifdef _WIN32
+	char *mark;
+#endif
 	if (!setting || !*setting)
 		return;
 	asks = strncmp(setting, ASK, sizeof(ASK) - 1) == 0 && (setting[sizeof(ASK) - 1] == 0 || setting[sizeof(ASK) - 1] == ':');
@@ -772,6 +786,9 @@ static void __attribute__((constructor(150))) first_start(void)
 	if (port_root_folder(root, sizeof(root)) != 0)
 		return;
 #ifdef _WIN32
+	/* the player reads this name, and may copy it into the file manager's address line */
+	for (mark = root; (mark = strchr(mark, '/')) != NULL;)
+		*mark = '\\';
 	snprintf(disc_folder, sizeof(disc_folder), "%s\\d", root);
 #else
 	snprintf(disc_folder, sizeof(disc_folder), "%s/d", root);

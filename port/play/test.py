@@ -2358,6 +2358,21 @@ def later_levels_lists():
         reached = {a for _, a, _ in lv["switches"]} | {b for _, _, b in lv["switches"]}
         assert all(0 <= v < count and a != b for v, a, b in lv["switches"]) and len(reached) > 1, count
         assert all(isinstance(g, int) and g in lv["goals"] for g in lv.get("at once", ())), count
+    # at the edge of a hole the first of two waits for the second, for so long at the most; one alone goes in at once
+    for way, own, most in (("shared", (6.0, 0.0, 0.0), 300), ("shared", (1.0, 0.0, 0.0), 0), ("shared", (1.0, 0.0, -4.0), 0), ("shared", None, 0), ("new", (6.0, 0.0, 0.0), 0)):
+        d = drive.Driver(lambda lines: None, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=" + way]))
+        d.beside_me().own = own
+        waited = next(t for t in range(0, 900, 4) if not d.for_other(1000 + t, (0.0, 0.0, 0.0), ("down10a", 2)))
+        assert waited == most, (way, own, waited)
+    # whoever stands near is a rock to the planner, but not in every third plan for a goal that has held the unit
+    asked = []
+    for held in range(6):
+        d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)
+        d.later_begin(1.0, 100, 112, (0.0, 0.0, 0.0), 6031)
+        d.s.update(planner=type("P", (), {"volumes": 112, "ask": lambda self, **q: asked.append(q["held"]) or 1, "got": lambda self, n: None, "close": lambda self: None})(),
+                   actors=[(1, 0, 2, (2.0, 0.0, 0.0))], later_blocks={6031: held})
+        d.later_go(5.0, 200, {}, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), 6031, {"point": (5.0, 0.0, 0.0), "near": 0.5})
+    assert [len(h) for h in asked] == [1, 1, 0, 1, 1, 0], asked
     # a volume whose scene takes the unit away counts as soon as it is in there, any other after so many ticks
     for goal, ticks in ((8017, 0), (8015, 0), (8014, later.INSIDE)):
         d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)
@@ -6715,12 +6730,12 @@ def driver_menus_for_two():
     """The way to a campaign for two on made-up screens: the second gamepad's own presses, the lobby switched to the campaign before
     its difficulty and its start, whichever press gets lost, at a slow frame rate too, and no press on a screen it is not meant for."""
     drive = load_drive()
-    TITLE, LIST, KEYS, MAIN, SIGN, EDIT, LOBBY, SETUP, HARD, ASKS = 0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, 0x17, 0xc, 0x7
+    TITLE, LIST, KEYS, MAIN, SIGN, EDIT, LOBBY, SETUP, HARD, ASKS, LEVELS = 0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, 0x17, 0xc, 0x7, 0xb
 
     class Two(object):
-        def __init__(self, way, lose=(), frame=0.0, made=False, asks=False):
-            self.asks = asks
-            self.d = drive.Driver(self.take, lambda: "", self.log, opts=drive.parse_opts(["menus=" + way]))
+        def __init__(self, way, lose=(), frame=0.0, made=False, asks=False, more=()):
+            self.asks, self.order, self.way = asks, 0, way
+            self.d = drive.Driver(self.take, lambda: "", self.log, opts=drive.parse_opts(["menus=" + way] + list(more)))
             self.d.memory, self.logs, self.wrong, self.sent, self.n = self.memory, [], [], [], 0
             self.lose, self.frame, self.made, self.waits, self.lines = lose, frame, made, [], 0
             self.screen, self.row, self.who, self.sec, self.up = TITLE, None, 1, 0.0, 0.0
@@ -6748,13 +6763,16 @@ def driver_menus_for_two():
             if self.sec < self.up:
                 self.wrong.append((l, "too early", s))
             elif button in ("dpad-up", "dpad-down") and self.row is not None and pad == self.who and s != LOBBY:
-                self.row = (self.row + (1 if button == "dpad-down" else -1)) % (6 if s == MAIN else 4)
+                self.row = (self.row + (1 if button == "dpad-down" else -1)) % (6 if s == MAIN else 13 if s == LEVELS else 4)
             elif s == LOBBY and button in ("dpad-left", "dpad-right") and pad == 1:
                 self.row = 1 - self.row
             elif (s, button) == (TITLE, "start-button"):
                 self.to(LIST, 0)
             elif s == LIST and button == "a-button" and pad == self.who and self.row == 0:
                 self.to(KEYS, None, pad)
+            elif s == LIST and button == "a-button" and pad == self.who and self.row == 1 and "kept" in self.way:
+                self.players.add(pad)
+                self.to(MAIN, 0) if pad == 1 else self.to(SIGN)
             elif s == KEYS and button == "start-button" and pad == self.who:
                 self.players.add(pad)
                 self.to(EDIT, 0, 2) if pad == 2 else self.to(ASKS, 0) if self.asks else self.to(MAIN, 0)
@@ -6772,6 +6790,11 @@ def driver_menus_for_two():
                 self.to(SETUP, 0)
             elif (s, button, self.row) == (SETUP, "a-button", 3) and not self.campaign:
                 self.campaign = True
+                self.to(LOBBY, 1)
+            elif (s, button, self.row) == (SETUP, "a-button", 0) and self.campaign:
+                self.to(LEVELS, 2)
+            elif (s, button) == (LEVELS, "a-button"):
+                self.order = self.row
                 self.to(LOBBY, 1)
             elif (s, button, self.row) == (SETUP, "a-button", 1) and self.campaign:
                 self.to(HARD, 1)
@@ -6814,6 +6837,23 @@ def driver_menus_for_two():
     for lost in range(1, count + 1):        # (each press lost once: it is made again)
         m = Two("shared:legendary", lose=(lost,)).play()
         assert m.d.s.get("menus_done") and not m.wrong and m.level == 3, (lost, m.wrong, m.sent[-6:], m.level)
+    # another level than the first, by the lobby's own list: the one of the goal the run is to begin with
+    for goal, order, way in ((1079, 1, "shared:easy"), (drive.GOALS7[0], 4, "shared"), (6011, 6, "shared:easy"), ("down10a", 7, "shared"), (12048, 12, "shared:easy")):
+        m = Two(way, more=["resume=%s" % goal]).play()
+        assert m.d.s.get("menus_done") and not m.wrong and m.order == order and m.level == (0 if "easy" in way else 1), (goal, m.order, m.wrong, m.sent)
+        many = len(m.sent)
+    for lost in range(10, many + 1):
+        m = Two("shared:easy", lose=(lost,), more=["resume=12048"]).play()
+        assert m.d.s.get("menus_done") and not m.wrong and (m.order, m.level) == (12, 0), (lost, m.order, m.wrong, m.sent[-8:])
+    # two kept profiles: each the list's second row, no name keyboard, none of the new profile's screens
+    for more, order in (([], 0), (["resume=6011"], 6)):
+        m = Two("shared-kept:easy", more=more).play()
+        assert m.d.s.get("menus_done") and not m.wrong and (m.order, m.level) == (order, 0) and m.players == {1, 2}, (m.wrong, m.sent)
+        assert not {KEYS, EDIT} & {s for s, _, _ in m.sent}, m.sent
+        for lost in range(1, len(m.sent) + 1):
+            again = Two("shared-kept:easy", lose=(lost,), more=more).play()
+            assert again.d.s.get("menus_done") and not again.wrong and again.order == order, (lost, again.wrong, again.sent[-6:])
+    assert [drive.shared_row(g) for g in (-1, 28, 5008, "over15")] == [None, 0, 5, 12]
     m = Two("shared:easy", lose=(4,), asks=True).play()      # (its first press lost)
     assert m.d.s.get("menus_done") and not m.wrong and m.level == 0 and [s for s, _, _ in m.sent].count(ASKS) == 2, (m.wrong, m.sent)
     m = Two("shared:easy", frame=2.6, made=True).play()
@@ -6913,6 +6953,10 @@ def second_player_walks_after_the_first():
         assert least <= math.dist(two.own, two.first) <= most and (stick == (0.0, 0.0) or ends > 600), (ends, two.own, two.first, stick)
     two, _, _, stick = world(600, lambda t: (min(0.03 * t, 12.0), 0.0, 0.0), close=False)
     assert 1.8 <= math.dist(two.own, two.first) <= second.NEAR + 0.6 and stick == (0.0, 0.0), "in the way of one that searches"
+    # (and out of its way where it had come right up to it before, with a wall behind it too)
+    for wall in (lambda a, b: False, lambda a, b: b[0] < -0.5):
+        two, _, _, stick = world(600, lambda t: (0.6, 0.0, 0.0), wall=wall, close=False)
+        assert second.ROOM <= math.dist(two.own, two.first) <= second.NEAR and stick == (0.0, 0.0), (two.own, stick)
     # a post in the straight line, which no hop gets it over: round it by steps to the sides, whichever side it is wider on
     for low, high in ((-0.4, 2.0), (-2.0, 0.4)):
         post = lambda a, b: 3.0 < b[0] < 3.6 and low < b[1] < high
@@ -6944,16 +6988,111 @@ def second_player_walks_after_the_first():
     drive = load_drive()
     assert all(w in drive.WATCHES for w in second.READS)
     # the driver lets it come close but where the first one searches, and there too in the volumes that wait for both
-    assert set(drive.FOR_BOTH) - {23} <= set(drive.GOALS)
+    assert set(g for g in drive.FOR_BOTH if g < 1000) - {23} <= set(drive.GOALS)
     d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=shared"]))
     asked = []
     d.memory, d.play, d.moving = lambda address, size: None, lambda *more: None, lambda *more: None
     d.other = argparse.Namespace(look=lambda *more, **how: asked.append(how["close"]), words=lambda: "")
-    for n, (goal, search) in enumerate(((13, None), (13, {"goal": 13}), (26, {"goal": 26}), (22, None))):
-        d.s.update(lvl=1.0, play=1.0, goal=drive.GOALS.index(goal), passed=[], search=search)     # (the menus are forgotten at a level's start)
+    for n, (goal, search, room) in enumerate(((13, None, -1000), (13, {"goal": 13}, -1000), (26, {"goal": 26}, -1000), (22, None, -1000), (13, None, 3115), (13, None, 3000))):
+        d.s.update(lvl=1.0, play=1.0, goal=drive.GOALS.index(goal), passed=[], search=search, needs_room=room)     # (the menus are forgotten at a level's start)
         d.sample(100.0 + n, 3000 + 30 * n, {drive.VOLUMES: drive.VOLUMES3, drive.PLACE: struct.pack("<3f", 60.5, -9.2, 7.0), drive.SCENE: 0,
                                            drive.FACING: struct.pack("<3f", 1.0, 0.0, 0.0), drive.GAME_STATE: drive.CAMPAIGN_STATE})
-    assert asked == [True, False, True, True], asked
+    assert asked == [True, False, True, True, False, True], asked
+
+
+@check
+def second_player_rides_and_waits_with_the_first():
+    """The second player on a made-up floor takes a seat beside the first one, whichever side of the vehicle has it, gives a vehicle
+    without one up, gets out when it is left behind in it, and goes right into a volume that waits for both; the first one stands
+    there until it is in, and in its vehicle until it sits."""
+    import second
+    drive = load_drive()
+
+    def ride(door, at=(-5.0, 1.0, 0.0), leaves=None, steps=3000, seats=None, view=0.0):
+        """The vehicle 2.0 round stands at (3, 0), its front along x; its seat is offered within 40 degrees of the side door, to one that
+        looks so far beside its middle."""
+        sent, logs, stick, face, sits, held, turning = [], [], (0.0, 0.0), 90.0, None, None, 0.0
+        two = second.Second(sent.append, logs.append)
+        car = {"handle": 0x50007, "seat": 0, "place": (3.0, 0.0, 0.0), "forward": (1.0, 0.0, 0.0), "seats": seats}
+        for t in range(0, steps, 4):
+            here = at if sits is None else (0.1, 0.4, 0.2)
+            reads = {second.INDEX: 5, second.PLACE: struct.pack("<3f", *here), second.FACING: struct.pack("<3f", math.cos(math.radians(face)), math.sin(math.radians(face)), 0.0),
+                     second.RIDE: 0xffffffff if sits is None else car["handle"], second.SEAT: 0xffff if sits is None else sits, second.RIDE_PLACE: struct.pack("<3f", *car["place"])}
+            way, looks = math.degrees(math.atan2(at[1], at[0] - 3.0)), (math.degrees(math.atan2(-at[1], 3.0 - at[0])) - face + 180.0) % 360.0 - 180.0
+            offered = sits is None and door is not None and abs((way - door + 180.0) % 360.0 - 180.0) < 40.0 and abs(looks - view) < 25.0 and math.dist(at[:2], (3.0, 0.0)) < 1.5
+            reads[second.OFFER] = 1 << 16 | 5 if offered else 0
+            del sent[:]
+            off = leaves is not None and t >= leaves
+            two.look(t / 30.0, t, reads, car["place"] if not off else (9.0, 0.0, 0.0), car=None if off else car, turn=lambda side, up: ("+0 pad 2 stick right %.3f 0" % side, 4))
+            for l in [l for lines in sent for l in lines]:
+                w = l.split()
+                assert w[1:3] == ["pad", "2"], l
+                if w[3:5] == ["stick", "left"]:
+                    stick = float(w[5]), float(w[6])
+                elif w[3:5] == ["stick", "right"] and w[0] == "+0":
+                    face += float(w[5])
+                elif w[3:5] == ["press", "x-button"]:
+                    if sits is not None:
+                        sits, at = None, (3.0, 1.6, 0.0)
+                        continue
+                    assert offered, (t, "pressed for nothing")
+                    sits = 1
+            if sits is None:
+                f = math.cos(math.radians(face)), math.sin(math.radians(face))
+                to = (at[0] + 0.26 * (f[1] * stick[0] + f[0] * stick[1]), at[1] + 0.26 * (-f[0] * stick[0] + f[1] * stick[1]), 0.0)
+                free = lambda q: math.dist(q[:2], (3.0, 0.0)) >= 1.0
+                at = next((q for q in (to, (to[0], at[1], 0.0), (at[0], to[1], 0.0)) if free(q)), at)
+        return two, logs, sits, at
+    for door in (90, -90, 180, 0):
+        two, logs, sits, _ = ride(door)
+        assert sits == 1 and two.sits[:2] == (0x50007, 1) and any("sits in seat 1 of the first one's vehicle" in l for l in logs), (door, logs)
+        assert not two.comes(0x50007, (3.0, 0.0, 0.0)) and "in seat 1 at" in two.words()
+    for view in (50.0, -50.0):          # (the seat's marker lies beside the middle)
+        two, logs, sits, _ = ride(-90, view=view)
+        assert sits == 1, (view, logs)
+    two, logs, sits, _ = ride(90, seats=1)          # (one with one seat is not gone to at all)
+    assert sits is None and two.refused == [0x50007] and [l for l in logs if "one seat" in l] and not [l for l in logs if "goes to" in l], logs
+    two, logs, sits, _ = ride(None)
+    assert sits is None and two.refused == [0x50007] and not two.comes(0x50007, (3.0, 0.0, 0.0)) and sum("no seat" in l for l in logs) == 1, logs
+    two, logs, sits, at = ride(90, leaves=2000)
+    assert sits is None and any("is out of its seat" in l for l in logs) and math.dist(at, (9.0, 0.0, 0.0)) < second.NEAR + 0.5, (logs, at)
+    # a vehicle's seats: those to board it from and those that no player may take are not a comrade's (flags as three of the game's have them)
+    d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None)
+    for flags, seats in (((0x48014, 0x1070, 0x800, 0x800), 2), ((0x8801c, 0x10270, 0x10270, 0x800), 1), ((0x8014, 0x801), 1)):
+        d.memory = lambda at, size: b"".join(struct.pack("<I", f) + bytes(drive.SEAT_SIZE - 4) for f in flags) if (at, size) == (0x9000, drive.SEAT_SIZE * len(flags)) else None
+        assert d.seats_for_players({drive.RIDE_ROOM[1]: len(flags), drive.RIDE_ROOM[2]: 0x9000}) == seats, flags
+    assert d.seats_for_players({}) is None
+    # a volume 1.0 long that the first one stands at the near end of: the second goes into it beside it, not up to its back
+    two, stick, at = second.Second(lambda lines: sent.extend(lines), lambda text: None), (0.0, 0.0), (0.0, 0.0, 0.0)
+    b = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (4.9, -2.0, -1.0), (1.0, 4.0, 3.0)
+    for t in range(0, 900, 4):
+        sent = []
+        two.look(t / 30.0, t, {second.INDEX: 5, second.PLACE: struct.pack("<3f", *at), second.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}, (5.0, 0.0, 0.0), into=b)
+        for l in sent:
+            stick = (float(l.split()[5]), float(l.split()[6])) if "stick left" in l else stick
+        to = at[0] + 0.26 * stick[1], at[1] - 0.26 * stick[0], 0.0
+        at = next((q for q in (to, (to[0], at[1], 0.0), (at[0], to[1], 0.0)) if math.dist(q, (5.0, 0.0, 0.0)) >= 0.6), at)
+    assert drive.inside(at, b), at
+    # the first one in it: it stands until the second has been in for some ticks, once; or for so long at the most, and not alone
+    n = 6000 + 27
+    reads = dict((drive.box_spec(27, f), struct.pack("<3f", *v)) for f, v in zip(drive.BOX_FIELDS, ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (4.9, -2.0, -1.0), (1.0, 4.0, 3.0))))
+    assert n in drive.FOR_BOTH and drive.box(reads, 27) is not None
+    for comes, most in ((300, 300 + drive.BOTH_FOR + 8), (10 ** 6, drive.BOTH_MOST + 8)):
+        logs = []
+        d = drive.Driver(lambda lines: 1, lambda: "", logs.append, opts=drive.parse_opts(["menus=shared"]))
+        d.s["later"], two = 112, d.beside_me()
+        assert not d.both(1.0, 1000, reads, (0.0, 0.0, 0.0))
+        t = 0
+        while t < 4000:
+            two.own = (0.0, 0.0, 0.0) if t < comes else (5.2, 1.0, 0.0)
+            if not d.both(t / 30.0, 1000 + t, reads, (5.0, 0.0, 0.0)):
+                break
+            assert d.s["both_now"] is not None
+            t += 4
+        assert most - 16 <= t <= most and not d.both(200.0, 9000, reads, (5.0, 0.0, 0.0)) and d.s["both_now"] is None, (t, logs)
+    d.o["menus"] = "new:easy"
+    d.s.pop("both_seen")
+    assert not d.both(1.0, 1000, reads, (5.0, 0.0, 0.0)), "one player waits for nobody"
 
 
 @check

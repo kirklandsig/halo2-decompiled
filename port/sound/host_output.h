@@ -29,11 +29,15 @@ struct sound_host {
 };
 #define sound_host_unknown (~0u)
 
-/* Ten milliseconds: the most one host write takes. Fifty: the buffer the
-   server's and the kernel library's outputs ask their hosts for (the
-   server's target fill, the library's latency); the wave output keeps ten
-   blocks of ten. */
-enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 20 };
+/* Ten milliseconds: the most one host write takes. A hundred: the buffer
+   the server's and the kernel library's outputs ask their hosts for (the
+   server's target fill, the library's latency), as the wave output's ten
+   blocks of ten. That is the default queue's whole lead: what waits in the
+   queue does not help while the thread that hands it on is held up, and a
+   sound is heard as soon as with less in the host's part of the lead. On a
+   PC whose processors all draw, that thread was held up for 50 to 145 ms
+   now and then. */
+enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 10 };
 
 /* Makes a call into a host's library on the queue's thread, with NAME, and
    waits for it, five seconds at most: 1 when it came back. A library can

@@ -33,7 +33,7 @@
                 by then */
 #include "test.h"
 
-enum { WIDTH = 640, HEIGHT = 480, MOST = 128, SIDE = 60 };
+enum { WIDTH = 640, HEIGHT = 480, MOST = 192, SIDE = 60 };
 
 extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl atoi(const char *text);
@@ -111,7 +111,8 @@ static int __cdecl keep(level_pass const *told, void *)
 
 /* ---- the pictures the stages read ---- */
 
-enum { SURFACE, SURFACE_SQUARE, SURFACE_SWIZZLED, WORDS, WORDS_SQUARE, WORDS_FOUR, BITMAP, PICTURES };
+enum { SURFACE, SURFACE_SQUARE, SURFACE_SWIZZLED, WORDS, WORDS_SQUARE, WORDS_FOUR, BITMAP, BITMAP_565, BITMAP_4444, BITMAP_1555,
+	PICTURES };
 static D3DTexture linear[PICTURES], *swizzled[PICTURES];
 static D3DSurface targets[PICTURES], *level;
 
@@ -127,7 +128,8 @@ static int picture_of(kept const &k, int stage)
 	bool const drawn = (k.told.surfaces >> stage & 1) != 0, square = (k.size[stage] & 0xfff) == 63;
 	DWORD const format = k.format[stage] >> 8 & 0xff;
 	if (!k.size[stage])
-		return drawn ? SURFACE_SWIZZLED : BITMAP;
+		return drawn ? SURFACE_SWIZZLED : format == 0x05 ? BITMAP_565 : format == 0x04 ? BITMAP_4444 : format == 0x02 ? BITMAP_1555 :
+			BITMAP;
 	if (format == 0x1d)
 		return WORDS_FOUR;
 	return drawn ? (square ? SURFACE_SQUARE : SURFACE) : square ? WORDS_SQUARE : WORDS;
@@ -261,6 +263,19 @@ static void pictures(void)
 			((DWORD *)r.pBits)[k] = (DWORD)(k + 1) * 2246822519u ^ i * 0x00283c50u;
 		D3DTexture_UnlockRect(swizzled[BITMAP], i);
 	}
+	for (int which = BITMAP_565; which <= BITMAP_1555; which++)
+	{
+		swizzled[which] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, (D3DFORMAT)(which == BITMAP_565 ? 0x05 : which == BITMAP_4444 ?
+			0x04 : 0x02), D3DRTYPE_TEXTURE);
+		for (int i = 0; i < 6; i++)
+		{
+			D3DLOCKED_RECT r;
+			D3DTexture_LockRect(swizzled[which], i, &r, NULL, 0);
+			for (int k = 0; k < (32 >> i) * (32 >> i); k++)
+				((WORD *)r.pBits)[k] = (WORD)((DWORD)(k + 1) * 2246822519u >> 16 ^ i * 0x2851u);
+			D3DTexture_UnlockRect(swizzled[which], i);
+		}
+	}
 	/* the three the game draws into */
 	for (int i = 0; i < 3; i++)
 	{
@@ -294,7 +309,7 @@ static void pass_draw(kept const &k, float x, float y)
 		for (int i = 0; i < STAGE_STATES; i++)
 			D3DDevice_SetTextureStageState(s, (D3DTEXTURESTAGESTATETYPE)stage_states[i], k.stage[s][i]);
 		D3DDevice_SetTextureStageState(s, D3DTSS_BORDERCOLOR, 0);
-		sides[s] = which == SURFACE_SWIZZLED || which == BITMAP ? 1.0f : which == SURFACE || which == WORDS ? (float)SIDE : 64.0f;
+		sides[s] = which == SURFACE_SWIZZLED || which >= BITMAP ? 1.0f : which == SURFACE || which == WORDS ? (float)SIDE : 64.0f;
 	}
 	/* (the constants are the draw's own: some that leave a picture) */
 	for (int i = 0; i < 8; i++)
@@ -347,9 +362,9 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 	return at_draws;
 }
 
-/* presents enough for a pipeline to count as unused. Each has the same 104
+/* presents enough for a pipeline to count as unused. Each has the same 156
    small draws of shapes no pass has (parts of a colour written, blended in
-   eight ways; none with "few"), so that a room as large as the list is too
+   twelve ways; none with "few"), so that a room as large as the list is too
    small, and the ones in use are never the ones to go */
 static int few;
 static void quiet(int presents)
@@ -363,7 +378,7 @@ static void quiet(int presents)
 	{
 		plain_states();
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-		for (int k = 0; k < 104 && !few; k++)
+		for (int k = 0; k < 156 && !few; k++)
 		{
 			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, parts[k % 13]);
 			D3DDevice_SetRenderState(D3DRS_SRCBLEND, blends[k / 52]);

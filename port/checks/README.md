@@ -203,34 +203,41 @@ states part. What the language leaves open, a compiler may answer another way wh
 The game is built with `host/states.cpp` beside its start-up, which writes a line after every tick: the random seed,
 and for each table of the game's state the number of its records and a sum of their bytes. Every frame runs one tick
 whatever the clock says, and until a map's first tick has ended the random seeds are set, and with them the number the
-game gets by chance and draws the starting places of several players from: two runs draw the same numbers. The play is
-the campaign's opening with nothing pressed, up to the second map. The usual build plays it twice: what differs between
-those two runs is the clock's or the machine's doing and is left out. What differs between the two builds alone is
-named with its first tick. Each run also writes its whole state once, at the tick `--whole` names, and the fields that
-differ there are named by their table, record and place; where a table parts earlier than that, the three are played
-once more with the whole state written at that tick. Those files hold what the game made of the player's data and are
-deleted. The exit status is 1 when the builds differ. `build/checks/states/` keeps the lines and `summary.txt`.
+game gets by chance and draws the starting places of several players from: two runs draw the same numbers. The second
+seed, for what is only seen and heard, is set again before each tick, for each object and for the choice of a sound's
+recording, since pictures and particles draw from it too, as many times as the clock lets them; and while a frame's
+gamepads are read the clock says one tick after the last reading. The play is the campaign's opening with nothing
+pressed, up to the second map. The usual build plays it twice: what differs between those two runs is the clock's or
+the machine's doing and is left out. What differs between the two builds alone is named with its first tick. Each run
+also writes its whole state once, at the tick `--whole` names, and the fields that differ there are named by their
+table, record and place; where a table parts earlier than that, the three are played once more with the whole state
+written at that tick. Those files hold what the game made of the player's data and are deleted. The exit status is 1
+when the builds differ. `build/checks/states/` keeps the lines and `summary.txt`.
 
 The second command compares the usual build with one in which every variable that a function makes and does not set is
 cleared: what differs then was made from whatever the stack held.
 
 What it shows today, the usual build against `-O2`: the first map's opening, 5,732 ticks, is the same on both in every
-table that is the same in two runs of one build. So is a split-screen game that two gamepads play for 10,846 ticks, but
-for crates that settle on each other: three of its 129 objects lie up to 0.08 units apart, and the player who touched
-one. On the second map such crates part at the third tick. All of it has one cause: `havok_weld_entry_append`
-(`src/havok_weld_entry_append.cpp`) makes a contact block of which it sets two flags and nothing else, and `havok_convex_welder_update_contacts`
-reads the block's distance also for a part that has no contact, to order the contacts and to choose which kept ones
-stay. The number is whatever the stack held, and which build it moves changes with the source around it. With that one
-block cleared no table of the split-screen game differs between the two builds. The console's code is the same, and its
-functions' frames say what its stack holds there: the call just before is the pair's own search, and in the game's
-(`c_havok_swept_pair_agent::find_contact`) the word is its count of sides that move by themselves, 0 to 3, which read as a
-distance is 0. The cleared block is therefore the console's answer for such a pair. The game's source does not clear it
-yet.
+table that is the same in two runs of one build. So is a split-screen game that two gamepads play for 10,846 ticks,
+but for crates that settle on each other: three of its 129 objects lie up to 0.08 units apart, and the player who
+touched one. On the campaign's second map such crates part at the third tick of play, and on its third, fifth and
+eighth level, played by two gamepads, objects do within five seconds. All of it has one cause:
+`havok_weld_entry_append` (`src/havok_weld_entry_append.cpp`) makes a contact block of which it sets two flags and
+nothing else, and `havok_convex_welder_update_contacts` reads the block's distance also for a part that has no
+contact, to order the contacts and to choose which kept ones stay. The number is whatever the stack held, and which
+build it moves changes with the source around it. With that one block cleared in both builds no table of the
+split-screen game differs between them, and on those campaign levels every object is at the same place to the last
+bit. The console's code is the same, and its functions' frames say what its stack holds there: the call just before is
+the pair's own search, and in the game's (`c_havok_swept_pair_agent::find_contact`) the word is its count of sides
+that move by themselves, 0 to 3, which read as a distance is 0. The cleared block is therefore the console's answer
+for such a pair. The game's source does not clear it yet.
 
-A campaign's opening scene draws random numbers by the clock, so two runs of one build part in it, and `--play` tells
-nothing about a campaign level that begins with one.
+In a campaign level the clock reaches the play, and the programs hold that still. Which of its recordings a line of
+speech is comes from the second seed, and the actors wait for as long as that recording lasts: with that seed left
+alone, two runs of one build go apart within two minutes of play. A held button takes a weapon or a seat after a number
+of the clock's milliseconds; that is read from the source, and no pair of runs has shown it.
 
-On that map the actors' table parts too, at the eleventh tick, in the two bytes behind the last number of a path's
+On the second map the actors' table parts too, at the eleventh tick, in the two bytes behind the last number of a path's
 points: a point is copied whole, with two bytes that nobody sets, and nothing reads them.
 
 Two runs of one build can agree by chance where the clock decides: the points of the trails did, and looked like the
@@ -265,20 +272,21 @@ and each fault that was mended, from the game's own file. It needs no game data.
 - The menus draw 5 to 8 frames a second in a run, where a d-pad press held a second or more is several moves of a
   menu's focus: a script for these runs makes each move a tap, and begins on a cache no run has used (on a used
   one the main menu was seen to open on another entry than the first).
-- Played under both checkers: the menus; the first of the game's films, to its end; the campaign from its first map's
+- Played under both checkers: the menus; the game's three films, each to its end; the campaign from its first map's
   opening to its last map, each map's start, a checkpoint, and the change to the next, with the player's unit put from
   trigger volume to trigger volume by a test's hand; stretches of the third to the fifteenth level along their own way,
   walked, driven and fought by the driver of `play/` with a unit that nothing harms, so that their scripts, fights,
   lifts, doors and checkpoints run as in play, and of five of them with one that can be killed, four on the hardest
-  difficulty; the campaign with two players on one screen, who are killed one at a time and together and come back
-  beside each other or at the last checkpoint; a saved game loaded and saved again; a split-screen game; system link
+  difficulty; the campaign with two players on one screen, stretches of every level that two can choose (the third to
+  the fifteenth), who are killed one at a time and together and come back beside each other or at the last checkpoint,
+  and who go on from the level they had come to in a later sitting; a saved game loaded and saved again; a split-screen game; system link
   games of two and three copies on twelve multiplayer maps in the seven kinds of game: fire on foot with both weapons,
   grenades and blows, a third player who joins a game in progress, a host that vanishes and one that leaves by its
   pause list, a game that ends by its score, by its time limit and by its host, the results, and a second game after
   it; and vehicles in split screen and over system link: a driver with a gunner, with a passenger and with both,
   driven, fired from and blown up with all aboard, and a vehicle whose driver, gunner or passenger is thrown out by
-  another player, who may be thrown out in turn. Never played: the other two films, and the parts of the levels between
-  those stretches, where only the places a test's hand put the unit have run.
+  another player, who may be thrown out in turn. Never played: the parts of the levels between those stretches, where
+  only the places a test's hand put the unit have run.
 - Checked copies on a loaded machine can be too slow for one check of the online part's test, that a client has the
   players where the host has them: it fails in some runs and passes when the same game is played again. The checkers
   found nothing in either.

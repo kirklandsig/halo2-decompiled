@@ -111,6 +111,8 @@ ORDER = {
 # what the game's program says of a wrong copy (port/link/data_folder.c), a folder's name in it
 WRONG_COPY = "there is no maps folder in /made/up folder. Start the game with play.sh\nport link: game data: "
 NO_EXECUTABLE = "the game's executable, default.xbe, is not beside the maps folder. The menus work"
+BAD_EXECUTABLE = "the game's executable, default.xbe, is not one this program can read"
+SHUT_EXECUTABLE = "the game's executable, default.xbe, cannot be opened"
 FIXED = "\nThis system keeps its own part read-only, so it may refuse that, and its next update may take\n" \
     "the packages away again. Its own guide says how it takes packages."
 NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
@@ -279,6 +281,10 @@ CASES = [
         ("DID NOT PASS", "Something is wrong with the folder of your copy")], None),
     ("no executable beside the maps", {"program": "no executable", "copy": ("maps",)}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
+    ("an executable beside the maps that is not the game's", {"program": "other executable"}, [
+        ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not one that the game can use")], None),
+    ("an executable beside the maps that may not be opened", {"program": "shut executable"}, [
+        ("DID NOT PASS", "Your copy of the game's executable (default.xbe) may not be opened by your account")], None),
     ("no films in the copy", {"films": False}, [("to know", "Your copy has no films")], None),
     ("a double click", {"started": "a double click"}, [], None),
     ("a double click, a user with no home", {"started": "a double click", "home": "none"}, [], None),
@@ -425,6 +431,8 @@ def make_pc(folder, pc):
     if pc["program"] != "nothing":
         ends = {"starts": "exit 0", "no mark": "exit 0", "no programs": "exit 0", "data": "echo 'port build: 5' >&2; echo \"port link: game data: %s%s\" >&2; exit 1" % (WRONG_COPY, NO_EXECUTABLE),
                 "no executable": "echo \"port link: game data: %s\" >&2; exit 1" % NO_EXECUTABLE,
+                "other executable": "echo \"port link: game data: %s\" >&2; exit 1" % BAD_EXECUTABLE,
+                "shut executable": "echo \"port link: game data: %s\" >&2; exit 1" % SHUT_EXECUTABLE,
                 "memory": "exit 2",
                 # a kernel that refuses the program makes a shell try it as a script
                 "refused": "exit 2",
@@ -531,7 +539,7 @@ def problems(case, run, order):
         wrong.append("on the standard error: %r" % run["errors"][:300])
     # what the program says of a wrong copy names folders: it is for the eye, and not for the file
     seen, words = run["window"] if pc["window"] else run["screen"], WRONG_COPY.split("\n")[0]
-    if (words in seen) != (pc["program"] == "data") or "/made/up" in run["text"] or NO_EXECUTABLE in seen:
+    if (words in seen) != (pc["program"] == "data") or "/made/up" in run["text"] or NO_EXECUTABLE in seen or BAD_EXECUTABLE in seen or SHUT_EXECUTABLE in seen:
         wrong.append("the program's own words on the copy")
     if pc["window"]:
         if run["text"] not in run["window"] or "--text-info" not in run["window"]:

@@ -22,7 +22,7 @@ and the list itself: each row names a function that is in the file it names.
 
 The two builds compared. states.py's comparison of two runs' lines and of two
 whole states, on made-up ones, what it gives the two builds, and the gamepads
-that play by the tick (states_play_test.cpp).
+that play and the second random seed, both by the tick (states_play_test.cpp).
 
 The source's promises. A small program with promises kept and broken
 (promises_test.cpp), built as a checked game file is: a report for each broken
@@ -317,8 +317,11 @@ def test_play(log):
     program = OUT / "states_play_test"
     must(HOST_CC[:1] + ["-O1", "-Wall", "-Werror", "-o", program, CHECKS / "states_play_test.cpp"], log)
     p = run([program], log, timeout=60)
-    lines = p.stdout.splitlines()
-    check(p.returncode == 0 and len(lines) == 6 and all(l.startswith("right ") for l in lines),
+    seed = [l for l in p.stdout.splitlines() if "second seed" in l]
+    lines = [l for l in p.stdout.splitlines() if l not in seed]
+    check(len(seed) == 1 and seed[0].startswith("right "),
+          "states: the seed that pictures draw from too is a tick's own when the tick begins", "; ".join(seed))
+    check(len(lines) == 6 and all(l.startswith("right ") for l in lines),
           "states: the gamepads that play hold the same on a tick in every run, press no list open and let go of every button",
           "exit %d, %s" % (p.returncode, "; ".join(l for l in lines if not l.startswith("right "))))
 
@@ -571,6 +574,9 @@ def test_states(states):
     check(not any("STATES_PLAY" in w for w in usual), "states: nothing is pressed in a level unless --play asks for it")
     played = [states.run_command(argparse.Namespace(**dict(vars(args), play=2)), "first", which, [])[0] for which in (False, True)]
     check(all("HALO2_PORT_CHECKS_STATES_PLAY=2" in cmd for cmd in played), "states: --play gives both builds the same gamepads")
+    played = [states.run_command(argparse.Namespace(**dict(vars(args), play=2)), name, name == "other", [])[0] for name, _ in states.RUNS]
+    check(len({cmd[cmd.index("--cache") + 1] for cmd in played}) == 3 and "--cache states" in " ".join(usual),
+          "states: with --play each play has a map cache of its own, which a script's timed presses need")
     check("--link-arg=--game-opt" not in usual and "--link-arg=--game-opt" in other and
           usual[usual.index("--tag") + 1] != other[other.index("--tag") + 1] and usual[-2:] == ["--seconds", "9"],
           "states: the two builds have a folder each, and what is asked for the play comes last")

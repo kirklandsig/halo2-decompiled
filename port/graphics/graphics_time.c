@@ -22,13 +22,16 @@
    finish one by one). Measuring costs two clock reads per part entered,
    a few per draw.
 
-   Round 357 (lane 2's request 6 of its round 242): the parts are timed
-   only when something reads their times, the frame times' file
-   (HALO2_PORT_GRAPHICS_TIMES) or the frame file's notes
-   (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). With
-   neither, entering and leaving a part read no clock (they were 4% of
-   the Vulkan path's main thread in the first level), and the notes'
-   other counts (passes, layout changes, copies) are kept as before. */
+   Two clock reads for each part of each draw are 4% of the Vulkan path's
+   main thread, so all parts are timed only when something reads their
+   times: the frame times' file or the frame file's notes
+   (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). Else only
+   the rare and long steps are (port_time_rare: a shader made, a texture
+   made ready, a wait for the card), some tens of clock reads in a frame,
+   for the log's lines about slow frames (graphics_slow.c); the other
+   parts' time is then the game's. With HALO2_PORT_SLOW_FRAMES=0 too no
+   clock is read. The notes' other counts (passes, layout changes, copies)
+   are kept in any case. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -79,6 +82,8 @@ static int port_time_stack[PORT_TIME_DEPTH];
 static uint64_t port_time_since[PORT_TIME_DEPTH];
 static int port_time_depth;
 static uint64_t port_time_last, port_time_frame_start;
+static uint64_t port_time_last_worked, port_time_game_worked;
+static uint64_t port_time_first;
 
 static struct port_time_totals port_time_all;
 static struct port_time_totals port_time_at_frame;
@@ -90,9 +95,8 @@ static uint64_t port_time_now(void)
 	return (uint64_t)now.tv_sec * 1000000000ull + (uint64_t)now.tv_nsec;
 }
 
-/* round 357: whether the times are read at all (the times' file or the
-   frame file's notes), asked once; -1 until then. Two threads asking at
-   once both find the same answer */
+/* which parts are timed: 0 none, 1 the rare ones, 2 all; -1 until asked.
+   Two threads asking at once both find the same answer */
 static int volatile port_time_wanted = -1;
 
 static int port_time_asked(void)
@@ -101,15 +105,58 @@ static int port_time_asked(void)
 	{
 		char const *times = getenv("HALO2_PORT_GRAPHICS_TIMES");
 		char const *frames = getenv("HALO2_PORT_FRAME_FILE");
-		port_time_wanted = (times && *times) || (frames && *frames);
+		port_time_wanted = (times && *times) || (frames && *frames) ? 2 : port_slow_over() != 0;
 	}
 	return port_time_wanted;
 }
 
-/* round 370: the clock in nanoseconds where the times are read, else 0 */
+/* the parts that come some tens of times in a frame at most, and may be
+   long */
+static unsigned const port_time_rare = 1u << PORT_TIME_TEXTURE | 1u << PORT_TIME_PIPELINE | 1u << PORT_TIME_MEMORY |
+	1u << PORT_TIME_WAIT | 1u << PORT_TIME_PRESENT | 1u << PORT_TIME_CHECK | 1u << PORT_TIME_FILE | 1u << PORT_TIME_PACE;
+#define PORT_TIME_UNTIMED (-1)           /* on the stack: a part entered and not timed */
+
+/* the clock in nanoseconds where any times are read, else 0 */
 uint64_t port_time_clock(void)
 {
 	return port_time_asked() ? port_time_now() : 0;
+}
+
+/* the measured thread's processor time, 0 where the host does not count it.
+   (Windows counts it in steps of about 16 ms, so it is a rough number of one
+   frame there) */
+static uint64_t port_time_worked(void)
+{
+#ifdef CLOCK_THREAD_CPUTIME_ID
+	struct timespec own;
+	if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &own) == 0)
+		return (uint64_t)own.tv_sec * 1000000000ull + (uint64_t)own.tv_nsec;
+#endif
+	return 0;
+}
+
+/* the part the time belongs to now: the innermost timed one, else the
+   game's */
+static int port_time_part_now(void)
+{
+	int i = port_time_depth < PORT_TIME_DEPTH ? port_time_depth : PORT_TIME_DEPTH;
+	while (i > 0 && port_time_stack[i - 1] == PORT_TIME_UNTIMED)
+		i--;
+	return i ? port_time_stack[i - 1] : PORT_TIME_GAME;
+}
+
+/* the time since the last look at the clock to the part it belongs to; the
+   thread's processor time of what is the game's own beside it */
+static uint64_t port_time_look(void)
+{
+	uint64_t const now = port_time_now(), worked = port_time_wanted == 1 ? port_time_worked() : 0;
+	int const part = port_time_part_now();
+	port_time_all.ns[part] += now - port_time_last;
+	if (part == PORT_TIME_GAME)
+		port_time_game_worked += worked - port_time_last_worked;
+	port_time_last = now;
+	port_time_last_worked = worked;
+	return now;
 }
 
 /* whether this thread is the measured one (the first to ask is; none
@@ -125,7 +172,8 @@ static int port_time_measured(void)
 	if (__sync_bool_compare_and_swap(&port_time_claimed, 0, 1))
 	{
 		port_time_owner = port_time_this_thread();
-		port_time_last = port_time_frame_start = port_time_now();
+		port_time_first = port_time_last = port_time_frame_start = port_time_now();
+		port_time_last_worked = port_time_wanted == 1 ? port_time_worked() : 0;
 		__sync_synchronize();
 		port_time_claimed = 2;
 		return 1;
@@ -135,7 +183,7 @@ static int port_time_measured(void)
 
 void port_time_enter(int part)
 {
-	uint64_t now;
+	uint64_t now = 0;
 	if (!port_time_wanted)
 		return;
 	if (!port_time_measured())
@@ -143,9 +191,10 @@ void port_time_enter(int part)
 		port_time_other_threads++;
 		return;
 	}
-	now = port_time_now();
-	port_time_all.ns[port_time_depth ? port_time_stack[port_time_depth - 1] : PORT_TIME_GAME] += now - port_time_last;
-	port_time_last = now;
+	if (port_time_wanted == 1 && !(port_time_rare >> part & 1))
+		part = PORT_TIME_UNTIMED;
+	else
+		now = port_time_look();
 	if (port_time_depth < PORT_TIME_DEPTH)
 	{
 		port_time_stack[port_time_depth] = part;
@@ -161,19 +210,25 @@ void port_time_leave(void)
 	if (port_time_claimed != 2 || !port_time_same_thread(port_time_owner, port_time_this_thread())
 		|| port_time_depth <= 0)
 		return;
-	now = port_time_now();
-	port_time_depth--;
-	if (port_time_depth >= PORT_TIME_DEPTH)
+	if (port_time_depth <= PORT_TIME_DEPTH && port_time_stack[port_time_depth - 1] == PORT_TIME_UNTIMED)
+	{
+		port_time_depth--;
 		return;
-	part = port_time_stack[port_time_depth];
-	port_time_all.ns[part] += now - port_time_last;
-	port_time_last = now;
+	}
+	if (port_time_depth > PORT_TIME_DEPTH)
+	{
+		port_time_depth--;
+		return;
+	}
+	now = port_time_look();
+	part = port_time_stack[--port_time_depth];
 	/* a wait for the host device, by the part that asked for it */
 	if (part == PORT_TIME_WAIT)
 	{
-		asker = port_time_depth ? port_time_stack[port_time_depth - 1] : PORT_TIME_GAME;
+		asker = port_time_part_now();
 		port_time_all.wait_ns[asker] += now - port_time_since[port_time_depth];
 		port_time_all.waits[asker]++;
+		port_slow_waited(now - port_time_since[port_time_depth]);
 	}
 }
 
@@ -187,9 +242,7 @@ void port_time_frame(void)
 	int i;
 	if (!port_time_measured())
 		return;
-	now = port_time_now();
-	port_time_all.ns[port_time_depth ? port_time_stack[port_time_depth - 1] : PORT_TIME_GAME] += now - port_time_last;
-	port_time_last = now;
+	now = port_time_look();
 	frame = now - port_time_frame_start;
 	port_time_frame_start = now;
 	port_time_all.frames++;
@@ -203,6 +256,22 @@ void port_time_frame(void)
 	}
 	draws = port_target_counts.backend_draws + port_target_counts.software_draws;
 	triangles = port_target_counts.triangles;
+	if (port_slow_over())
+	{
+		struct port_slow_frame slow;
+		memset(&slow, 0, sizeof(slow));
+		slow.frame_ns = frame;
+		memcpy(slow.ns, ns, sizeof(slow.ns));
+		/* (with every part timed the game's thread is not looked at: its
+		   work is then all the time in no part) */
+		slow.worked_ns = port_time_wanted == 1 && port_time_last_worked ? port_time_game_worked : frame;
+		slow.second = (unsigned long)((now - port_time_first) / 1000000000u);
+		slow.draws = draws - port_time_at_frame.draws;
+		slow.triangles = triangles - port_time_at_frame.triangles;
+		slow.on_card = port_vulkan_on();
+		port_slow_frame(&slow);
+	}
+	port_time_game_worked = 0;
 	if (!port_time_file_asked)
 	{
 		char const *path = getenv("HALO2_PORT_GRAPHICS_TIMES");

@@ -57,6 +57,8 @@ volatile port_game_address port_level_globals __asm__("?g_render_globals_definit
 #define PORT_LEVEL_ENTRIES 8192          /* the most different passes kept */
 #define PORT_LEVEL_SLOTS 16384           /* the table they are found by */
 #define PORT_LEVEL_NONE 0xffffffffu
+#define PORT_LEVEL_FAR 4                 /* the steps from the likeliest way of drawing a pass that few draws are off it */
+#define PORT_LEVEL_FARTHEST 8            /* and those that none seen was */
 
 /* one different pass: what its shape is made of */
 struct port_level_entry
@@ -272,6 +274,39 @@ static int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 	return levels == 1 || levels == 2 ? 2 : 1;
 }
 
+/* A particle shows one bitmap of its set after the other, and a set may
+   hold some of 5-6-5 or 1-5-5-5 beside others in blocks or words: the
+   first of the set whose channels are out of other whole numbers than
+   INDEX's, PORT_LEVEL_NONE where all are alike */
+static int port_level_steps(unsigned char const *b)
+{
+	switch ((short)port_level_word(b + 0xc))
+	{
+	case 6: return 1;                    /* 5-6-5 */
+	case 8: return 2;                    /* 1-5-5-5 */
+	case 9: return 3;                    /* 4-4-4-4 */
+	default: return 0;
+	}
+}
+
+static DWORD port_level_other(DWORD tag, DWORD index)
+{
+	DWORD data, i;
+	unsigned char const *entry = port_level_tag(tag, &data), *b;
+	struct port_level_table bitmaps;
+	int steps;
+	if (!entry || !(entry = port_level_at(data, 0x4c)))
+		return PORT_LEVEL_NONE;
+	bitmaps = port_level_table_of(entry + 0x44);
+	if (!(b = port_level_entry_of(bitmaps, index, 0x74)))
+		return PORT_LEVEL_NONE;
+	steps = port_level_steps(b);
+	for (i = 0; i < bitmaps.count && i < 256 && (b = port_level_entry_of(bitmaps, i, 0x74)); i++)
+		if (port_level_steps(b) != steps)
+			return i;
+	return PORT_LEVEL_NONE;
+}
+
 /* a bitmap of the globals' (a handle at some place in them) */
 static int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size)
 {
@@ -282,7 +317,7 @@ static int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size)
 /* the texture the game sets itself for a stage (texture_stage_set_engine_source's modes,
    and 11, the structure's own light map): 2 where it is one the game has
    drawn into. way: which of the kinds of picture an interface's stage may
-   have (0 to 2) */
+   have (0 to 3), or a target of the game's (5: a swizzled one) */
 static int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 {
 	unsigned char const *at;
@@ -309,7 +344,7 @@ static int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 		return port_level_global(0x64, 0, header, size);
 	case 16:
 		/* the interface's own pictures: linear words mostly */
-		port_level_header_linear(way == 1 ? 0x1d : 0x12, 0, header, size);
+		port_level_header_linear(way == 1 || way == 3 ? 0x1d : 0x12, way == 3, header, size);
 		if (way == 2)
 			port_level_header(0x1a, 0, 1, header, size);
 		return 1;
@@ -320,13 +355,19 @@ static int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 		port_level_header_linear(0x12, 1, header, size);
 		return 2;
 	case 13:
-		/* the light's depths, read through the shadow compare */
-		port_level_header_linear(PORT_SHADOW_FORMAT, 1, header, size);
+		/* the light's depths, read through the shadow compare: a square one's,
+		   or those of a target as large as the picture */
+		port_level_header_linear(PORT_SHADOW_FORMAT, way != 5, header, size);
 		return 1;
 	case 4:
 		return 0;
 	default:
-		port_level_header_linear(0x12, 0, header, size);
+		/* (a few of its targets are swizzled, with sides that are powers of
+		   two: the water's own picture) */
+		if (way == 5)
+			port_level_header(0x06, 0, 1, header, size);
+		else
+			port_level_header_linear(0x12, 0, header, size);
 		return 2;
 	}
 }
@@ -434,19 +475,43 @@ static void port_level_implementation(struct port_level_table bitmaps, struct po
 				}
 				else if (found == 2)
 					more |= 8;
+				if (found)
+				{
+					DWORD const other = port_level_other(port_level_dword(bitmap), port_level_dword(bitmap + 4));
+					if (other != PORT_LEVEL_NONE && way == 4)
+						port_level_bitmap(port_level_dword(bitmap), other, &e.format[stage], &e.size[stage]);
+					else if (other != PORT_LEVEL_NONE)
+						more |= 16;
+				}
 			}
 		}
 		else if (b[1])
 		{
 			if (port_level_own((signed char)b[1], way, &e.format[stage], &e.size[stage]) == 2)
+			{
 				e.surfaces |= (unsigned char)(1u << stage);
+				more |= 32;
+			}
 			if (b[1] == 16)
-				more |= 6;
+				more |= 14;
+			if (b[1] == 13)
+				more |= 32;
 		}
 	}
-	for (i = 1; i < 4 && !way; i++)
+	/* a letter is drawn with a material whose one bitmap is the game's own
+	   picture of the letters it has made so far: linear words of four bits a
+	   channel, its sides powers of two */
+	if (e.flat && e.format[0] && !e.format[1] && !e.format[2] && !e.format[3] && !e.surfaces)
+	{
+		if (way == 6)
+			port_level_header_linear(0x1d, 1, &e.format[0], &e.size[0]);
+		else if (!way)
+			more |= 64;
+	}
+	for (i = 1; i < 7 && !way; i++)
 		if (more & 1u << i)
-			port_level_implementation(bitmaps, layout, places, tables, record_at, kind, layer, rank + 1, (int)i, kinds);
+			port_level_implementation(bitmaps, layout, places, tables, record_at, kind, layer,
+				rank + (i != 5 ? 1 : PORT_LEVEL_FAR), (int)i, kinds);
 	/* the program: whole in the record, or put together from parts, each
 	   of which has several ways; the material names two of them, and the
 	   rest are the lights' and the objects' (shader_external_index_get) */
@@ -698,7 +763,7 @@ struct port_level_way
 static int port_level_ways(int layer, struct port_level_way out[4])
 {
 	static struct port_level_way const solid[3] = {{1, 0, 0, 0}, {0, 0, 0, 1}, {1, 1, 0, 2}};
-	static struct port_level_way const clear[3] = {{0, 0, 0, 0}, {1, 0, 0, 1}, {0, 0, 1, 2}};
+	static struct port_level_way const clear[4] = {{0, 0, 0, 0}, {1, 0, 0, 1}, {0, 0, 1, 2}, {0, 1, 0, PORT_LEVEL_FAR}};
 	static struct port_level_way const casters[2] = {{0, 0, 0, 0}, {0, 0, 1, 2}};
 	if (layer == 1 || layer == 3)
 	{
@@ -710,8 +775,13 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 		memcpy(out, casters, sizeof(casters));
 		return 2;
 	}
+	/* (an object that fades in or out takes its stipple to every layer it is
+	   drawn in, though few are ever seen so) */
 	memcpy(out, clear, sizeof(clear));
-	return layer == 15 ? 3 : 1;
+	if (layer == 15)
+		return 4;
+	out[1] = clear[3];
+	return 2;
 }
 
 /* Which passes a draw is likely for (round 378). Of all a level's shapes
@@ -763,6 +833,130 @@ static unsigned port_level_chance(struct port_level_entry const *e, struct port_
 	}
 }
 
+/* ---- the trails ---- */
+
+/* What leaves a trail behind it, a rocket, a grenade, a spark of an
+   explosion, has a definition of the trail among the level's tags. The
+   game draws it with a program of its own code and the definition's blend,
+   filter and bitmap (contrail_set_shader), so no material tells of it */
+#define PORT_LEVEL_TRAIL 0x636f6e74u     /* the tags' group */
+#define PORT_LEVEL_TRAILS 64             /* the most different ones kept */
+struct port_level_trail
+{
+	DWORD format, size;                  /* the texture's header */
+	unsigned char blend, twice, clamped, nearest;   /* clamped: a bit for u and one for v */
+};
+static struct port_level_trail port_level_trails[PORT_LEVEL_TRAILS];
+static int port_level_trail_count;
+
+static void port_level_trail_keep(DWORD data)
+{
+	unsigned char const *t = port_level_at(data, 0xf0);
+	struct port_level_trail one;
+	int other;
+	if (!t || port_level_word(t + 0x60) != 1 || port_level_word(t + 0x66) > 9)
+		return;
+	memset(&one, 0, sizeof(one));
+	one.blend = (unsigned char)port_level_word(t + 0x66);
+	one.twice = (t[0x64] & 2) != 0;
+	one.clamped = t[0x6a] >> 1 & 3;
+	one.nearest = t[0x6a] & 1;
+	for (other = 0; other < 2; other++)
+	{
+		DWORD const tag = port_level_dword(t + 0x34), index = other ? port_level_other(tag, 0) : 0;
+		int i;
+		if (index == PORT_LEVEL_NONE || !port_level_bitmap(tag, index, &one.format, &one.size))
+			continue;
+		for (i = 0; i < port_level_trail_count && memcmp(&port_level_trails[i], &one, sizeof(one)); i++)
+		{
+		}
+		if (i == port_level_trail_count && i < PORT_LEVEL_TRAILS)
+			port_level_trails[port_level_trail_count++] = one;
+	}
+}
+
+/* the device's states as contrail_set_shader sets them */
+static void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseTexture *headers)
+{
+	/* render_state_set_blend_mode's first ten */
+	static DWORD const blends[10][3] = {{0x302, 0x303, 0x8006}, {0x306, 0, 0x8006}, {0x306, 0x300, 0x8006}, {1, 1, 0x8006},
+		{1, 1, 0x800b}, {1, 1, 0x8007}, {1, 1, 0x8008}, {1, 0x303, 0x8006}, {0x8001, 0x8002, 0x8006}, {0x8002, 0x8001, 0x8006}};
+	D3DPIXELSHADERDEF *p = &port_graphics.pixel_shader_program;
+	struct D3DPixelContainer *header = (struct D3DPixelContainer *)&headers[0];
+	int n = one->twice ? 3 : 1, i;
+	DWORD *s = D3D__TextureState[0];
+	D3D__RenderState[D3DRS_ZENABLE] = 2;
+	D3D__RenderState[D3DRS_ZFUNC] = 0x203;
+	D3D__RenderState[D3DRS_ZWRITEENABLE] = 0;
+	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
+	D3D__RenderState[D3DRS_ALPHABLENDENABLE] = 1;
+	D3D__RenderState[D3DRS_SRCBLEND] = blends[one->blend][0];
+	D3D__RenderState[D3DRS_DESTBLEND] = blends[one->blend][1];
+	D3D__RenderState[D3DRS_BLENDOP] = blends[one->blend][2];
+	D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x10101u;
+	D3D__RenderState[D3DRS_FOGENABLE] = 0;
+	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;
+	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
+	memset(p, 0, sizeof(*p));
+	p->PSTextureModes = 1;
+	p->PSAlphaInputs[0] = 0x18202015;
+	p->PSAlphaOutputs[0] = 0xc4;
+	p->PSRGBInputs[0] = one->twice ? 0x08080000 : 0x08050000;
+	p->PSRGBOutputs[0] = 0xc0;
+	if (one->twice)
+	{
+		p->PSRGBInputs[1] = 0x0c0c0000;
+		p->PSRGBOutputs[1] = 0xc0;
+		p->PSRGBInputs[2] = 0x250c0508;
+		p->PSRGBOutputs[2] = 0xc00;
+	}
+	switch (one->blend)
+	{
+	case 0: case 7:
+		p->PSAlphaInputs[n] = 0x1c140000;
+		p->PSAlphaOutputs[n] = 0xc00;
+		if (!one->blend)
+			break;
+		/* fall through */
+	case 3: case 4: case 6:
+		p->PSRGBInputs[n] = 0x0c140000;
+		p->PSRGBOutputs[n] = 0xc00;
+		break;
+	case 1: case 5:
+		p->PSRGBInputs[n] = 0x0c142034;
+		p->PSRGBOutputs[n] = 0xc00;
+		break;
+	case 2:
+		p->PSRGBInputs[n] = 0x0c14a034;
+		p->PSRGBOutputs[n] = 0xc00;
+		break;
+	default:
+		break;
+	}
+	p->PSCombinerCount = (DWORD)n + 1;
+	p->PSFinalCombinerInputsABCD = 0xc;
+	p->PSFinalCombinerInputsEFG = 0x1c00;
+	port_graphics.has_pixel_shader_program = 1;
+	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
+	{
+		memset(&headers[i], 0, sizeof(headers[i]));
+		port_graphics.textures[i] = NULL;
+		D3D__TextureState[i][D3DTSS_ALPHAKILL] = 0;
+	}
+	header->Common = 0x40001;
+	header->Data = 0x61000u;             /* (a place that is there: nothing of it is read) */
+	header->Format = one->format;
+	header->Size = one->size;
+	port_graphics.textures[0] = &headers[0];
+	s[D3DTSS_ADDRESSU] = one->clamped & 1 ? 3 : 1;
+	s[D3DTSS_ADDRESSV] = one->clamped & 2 ? 3 : 1;
+	s[D3DTSS_MAGFILTER] = s[D3DTSS_MINFILTER] = s[D3DTSS_MIPFILTER] = one->nearest ? 1 : 2;
+	s[D3DTSS_MIPMAPLODBIAS] = 0;
+	s[D3DTSS_MAXMIPLEVEL] = 0;
+	s[D3DTSS_MAXANISOTROPY] = 0;
+	s[D3DTSS_COLORSIGN] = 0;
+}
+
 struct port_level_turn
 {
 	unsigned entry;
@@ -774,6 +968,10 @@ struct port_level_turn
 static int port_level_turns(void const *a, void const *b)
 {
 	struct port_level_turn const *x = a, *y = b;
+	/* (what is far from the likeliest way comes after all the rest,
+	   whatever its layer: a backend that stops at some number has none) */
+	if ((x->way.rank >= PORT_LEVEL_FAR) != (y->way.rank >= PORT_LEVEL_FAR))
+		return x->way.rank < y->way.rank ? -1 : 1;
 	if (x->chance != y->chance)
 		return x->chance > y->chance ? -1 : 1;
 	if (x->way.rank != y->way.rank)
@@ -844,11 +1042,13 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 	struct port_level_turn *turns = NULL;
 	struct port_level_saved *saved;
 	unsigned count = 0, i, k;
+	int go_on = 1;
 	memset(&port_level_told, 0, sizeof(port_level_told));
 	saved = malloc(sizeof(*saved));
 	port_level_entries = calloc(PORT_LEVEL_ENTRIES, sizeof(*port_level_entries));
 	port_level_slots = calloc(PORT_LEVEL_SLOTS, sizeof(*port_level_slots));
 	port_level_count = 0;
+	port_level_trail_count = 0;
 	if (!saved || !port_level_entries || !port_level_slots)
 		goto out;
 	for (i = 0; i < PORT_LEVEL_TAGS; i++)
@@ -874,6 +1074,8 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 		}
 		else if (group == 0x70727433u)
 			port_level_material(data + 0x10, kinds);   /* a particle's own material */
+		else if (group == PORT_LEVEL_TRAIL)
+			port_level_trail_keep(data);
 	}
 	turns = malloc((size_t)(port_level_count ? port_level_count : 1) * 4 * sizeof(*turns));
 	if (!turns)
@@ -891,12 +1093,24 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 			turns[count].chance = port_level_chance(&port_level_entries[i], &ways[k]);
 			turns[count].way.rank = (unsigned char)(ways[k].rank + port_level_entries[i].rank);
 			/* (further from the likeliest way than any draw seen) */
-			count += turns[count].way.rank < 4;
+			count += turns[count].way.rank < PORT_LEVEL_FARTHEST;
 		}
 	}
 	qsort(turns, count, sizeof(*turns), port_level_turns);
 	port_level_save(saved);
-	for (i = 0; i < count; i++)
+	/* the trails first: they are few, and every fight has some */
+	for (i = 0; i < (unsigned)port_level_trail_count && go_on; i++)
+	{
+		struct port_level_pass told;
+		port_level_trail_states(&port_level_trails[i], headers);
+		memset(&told, 0, sizeof(told));
+		told.layer = PORT_LEVEL_OWN;
+		told.uses = 1;
+		told.chance = 35;
+		port_level_told.told++;
+		go_on = pass(&told, context);
+	}
+	for (i = 0; i < count && go_on; i++)
 	{
 		struct port_level_entry const *e = &port_level_entries[turns[i].entry];
 		struct port_level_pass told;

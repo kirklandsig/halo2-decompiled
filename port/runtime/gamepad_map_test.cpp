@@ -311,6 +311,19 @@ static int attach(stand_in *pad, int *other)
 	return port_evdev_attach(pair[0]);
 }
 
+/* A alone is down on the pad, within a second: what a new pad holds is read
+   just after the pad is told of, which an emulator can make milliseconds */
+static bool a_alone_comes(HANDLE pad)
+{
+	for (long i = 0; i < 1000; i++)
+	{
+		if (SUCCEEDED(XInputGetState(pad, &g_state)) && analog_only(0xff, 0, 0, 0, 0, 0, 0, 0))
+			return true;
+		Sleep(1);
+	}
+	return false;
+}
+
 /* plugs a stand-in into port 3 with the key of bit 'held' down, reads
    whether the game's A is down (the line bound 'a' to that button), and
    takes it out again */
@@ -472,11 +485,8 @@ static int run_lines(const char *mode)
 	else
 	{
 		HANDLE first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
-		/* Claiming the port reports its insertion. Reading the held keys
-		   and publishing the first state follow, under another lock. */
-		DWORD counter = 0;
 		TEST_CHECK("XGetDeviceChanges", wide ? "a file of lines in 16-bit letters is read" : "a file of lines with a mark in front is read",
-			changed && insertions == 1 && first && next_state(first, &counter) && analog_only(0xff, 0, 0, 0, 0, 0, 0, 0));
+			changed && insertions == 1 && first && a_alone_comes(first));
 		XInputClose(first);
 	}
 	printf("done %s\n", test_failures ? "with failures" : "ok");

@@ -3136,6 +3136,49 @@ def check_exit(link, compile_cmd, out, drv, rename):
     return 0
 
 
+def check_link_killed(link, out):
+    """A run without a window ends when link.py is killed: a program that
+    starts a waiting one as link.py starts a game is killed, and the waiting
+    one has to be gone at once, by the signal of the time limit. In a game
+    with a window it stays (the control; the check ends it). The number of
+    failures (0 or 1)."""
+    starter = out / "killed-starter.py"
+    starter.write_text("import importlib.util, os, sys, time\n"
+                       "spec = importlib.util.spec_from_file_location('port_link_killed', sys.argv[1])\n"
+                       "link = importlib.util.module_from_spec(spec)\n"
+                       "spec.loader.exec_module(link)\n"
+                       "proc = link.started_image(['/bin/sleep', '60'], '.', {'HALO2_PORT_WINDOW': sys.argv[2]})\n"
+                       "print(proc.pid, flush=True)\n"
+                       "time.sleep(60)\n")
+
+    def there(pid):
+        try:
+            return (Path("/proc") / pid / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except OSError:
+            return False
+    got = {}
+    for window in ("", "1"):
+        p = subprocess.Popen([sys.executable, "-B", str(starter), str(ROOT / "port" / "link.py"), window], cwd=str(ROOT),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+        pid = p.stdout.readline().strip()
+        began = pid.isdigit() and there(pid)
+        p.kill()
+        p.wait()
+        until = time.monotonic() + (10 if not window else 1)
+        while began and there(pid) and time.monotonic() < until:
+            time.sleep(0.05)
+        got[window] = (began, began and there(pid))
+        if got[window][1]:
+            os.kill(int(pid), signal.SIGKILL)
+        p.stdout.close()
+    if got != {"": (True, False), "1": (True, True)}:
+        print("FAIL killed: (started, still there after link.py was killed) without a window %s, with one %s; expected "
+              "(True, False) and (True, True)" % (got[""], got["1"]))
+        return 1
+    print("ok   killed: when link.py is killed, a run without a window ends with it; a game in a window goes on")
+    return 0
+
+
 def check_time_end(link, compile_cmd, out, drv, asm, compiler, rename):
     """The end of a run at the time limit (port/link/time_limit.c): a game
     file whose main registers an exit-time function and then spins, or
@@ -10973,6 +11016,7 @@ def main():
     failures += check_stack_limit(link, out)
     # exit: the end of a run skips the game's exit-time destructors (port/link/start.cpp)
     failures += check_exit(link, compile_cmd, out, drv, ms_names and not args.no_rename)
+    failures += check_link_killed(link, out)
     # timeend: a run at the time limit ends through exit (port/link/time_limit.c)
     failures += check_time_end(link, compile_cmd, out, drv, asm, args.compiler, ms_names and not args.no_rename)
     # threadstack: host code's threads get the runtime's alternate signal stack (port/link/thread_start.c),

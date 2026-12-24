@@ -72,8 +72,8 @@
    for the process to end, as the port's Windows start-up has it
    (port/runtime/windows/start.c). A signal from outside that comes while
    the run ends by itself is kept: the run ends by it once the exit-time
-   functions have run. An exit-time function that never finishes is left to
-   link.py's kill and to the second Ctrl+C. port/link/start.cpp's
+   functions have run. An exit-time function that never finishes ends with
+   the process after 15 seconds (port_host_end_limit, port/runtime). port/link/start.cpp's
    main calls exit instead of returning, so a return from the game's main
    comes here too.
 
@@ -100,6 +100,7 @@
 /* weak: an image without the port runtime (port/link/link_test.py's small
    links) starts the thread without one */
 #pragma weak port_host_fault_stack
+#pragma weak port_host_end_limit
 
 /* the graphics backend's end (port/graphics), where there is one */
 void port_vulkan_end(void);
@@ -163,6 +164,10 @@ __attribute__((noreturn)) void exit(int status)
 	if (first != 0 && first != self)
 		for (;;)
 			pause();
+	/* a library whose exit-time function never returns would keep the
+	   program, unseen, and with it its folders: an end has 15 seconds */
+	if (port_host_end_limit && first == 0)
+		port_host_end_limit(status);
 	/* the graphics backend first, before any exit-time function: a driver
 	   may have registered its own later than the backend did (its compiler
 	   does at the first shader of a kind), and what is registered later

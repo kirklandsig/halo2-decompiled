@@ -46,6 +46,13 @@ int main(void)
 		if (i != 4 && !pressed[i])
 			break;
 	answer(i == 10 && !pressed[4], "every button of play comes, and none beside them");
+	for (tick = 0, same = 1, apart = 0; tick < TICKS; tick++)
+	{
+		same &= states_second_seed(tick, 7) == states_second_seed(tick, 7);
+		apart += states_second_seed(tick, 7) != states_second_seed(tick + 1, 7) && states_second_seed(tick, 7) != states_second_seed(tick, 8) &&
+			states_second_seed(tick, 7) != states_second_seed(tick + 100000, 7);
+	}
+	answer(same && apart == TICKS, "a part of a tick has the same second seed whenever it is asked, and another one than the ticks and parts round it");
 	answer(walked > stood && stood > 0, "a gamepad walks more than it stands");
 	return wrong;
 }

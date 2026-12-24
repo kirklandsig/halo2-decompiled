@@ -121,6 +121,16 @@ itself, about 1 ms.
 On four processors that scene ran at 15.6, 21.8 and 25.2 frames a second with
 the setting unset, at 1 and at 2.
 
+**An older or a cheaper processor** has no AVX2: Intel's Core before 2013, its
+Pentium and Celeron until about 2020, AMD's before 2015. Its pixels go eight at
+a time by halves ("the forms", below). Single frames of the game drawn again
+and again in each form, on this host, which has AVX2; all threads' work:
+
+| Frames | AVX2 | without it | without SSE4.1 |
+| --- | --- | --- | --- |
+| twelve of three campaign levels, 110 to 1,610 draws | 207 ms (96 to 524) | 265 ms (108 to 743) | 503 ms (183 to 1,229) |
+| eight of two multiplayer maps, four players, 100 to 620 draws | 82 ms (19 to 165) | 101 ms (26 to 209) | 177 ms (41 to 346) |
+
 **On a small PC.** The game held to a few processors of this host
 (`few.py`, below), with other programs taking part of them, and a frame late
 when it comes past 41.7 ms. Each number is one run (the menus: four), Linux
@@ -158,7 +168,7 @@ when one thread draws the same frame again and again and nothing disturbs it,
 and 142 to 153 under load. The heaviest place found is in the fifth level, 158
 ms counted that way.
 
-**Split screen.** One run went through the thirteen multiplayer maps, each
+**Split screen.** One run went through the twelve multiplayer maps, each
 player walking and firing for 40 s a map, on processors that other programs
 had half of or more:
 
@@ -168,7 +178,7 @@ had half of or more:
 | the same | 2 | 4 (eight maps) | 19 to 36 ms, 31 in the middle | 7 to 29 | 410 to 1430 |
 | software drawing | 4 | 4 | 26 to 70 ms; 115 to 315 of all threads | 3 to 23 | 420 to 1210 |
 
-The twelve levels of the campaign, walked by one player the same way on two
+Twelve of the campaign's fifteen levels, walked by one player the same way on two
 processors, need 5 to 30 ms of that thread a frame, 13 in the middle (9 to 30
 frames a second, 67 to 590 draws, 229 MB at most).
 
@@ -194,7 +204,7 @@ between two blanks shows fewer frames and loads more slowly.
 on the Vulkan path (88,000 frames, `--graphics quiet`, so a real driver's own
 memory comes on top): 181 MB after five minutes, 180 MB at the end, never more
 in between, in 463 MB of addresses. The software drawing holds up to 200 MB
-more, 128 of them for textures worked out once: 290 to 344 MB over the thirteen
+more, 128 of them for textures worked out once: 290 to 344 MB over the twelve
 multiplayer maps with four players, going up and down with the map.
 
 ## How a frame is drawn
@@ -209,7 +219,7 @@ multiplayer maps with four players, going up and down with the map.
 | band | a set of rows: a target's rows are dealt out in blocks of 16, round and round, to at most 64 bands |
 | drawing thread | a thread that draws whichever band has work waiting |
 | plan | what is worked out once a draw, so that no pixel has to |
-| span, group | pixels of one row worked side by side: eight on a processor with AVX2 and FMA, else four |
+| span, group | pixels of one row worked side by side: eight, or four on a processor without SSE4.1 ("the forms", below) |
 | level of detail | which of a texture's smaller copies (*levels*) a pixel reads |
 | work a frame | the processor time of all threads together for one frame, in milliseconds |
 
@@ -324,6 +334,15 @@ pixels", "the band walk four or eight columns at a time"):
    triangles have none.
 6. Pixels that passed go to the pixel stage in groups of eight. Those too few
    for a group wait for the triangle's next row, or the next triangle's.
+
+*The forms.* The steps of a group are written once and built three times: with
+registers of eight numbers (AVX2 and FMA: most processors since 2013), with
+eight numbers in two registers of four ("eight lanes by halves" in
+`graphics_pixel.c`; SSE4.1, since about 2008), and with four. The second
+decides as seldom as the first what is the same for a group (the level, a
+texture's place in memory, the passes below), has the same machine code for
+the colours, run on one half after the other, and needs about half the work
+of the last.
 
 ### A pixel's colour
 
@@ -540,7 +559,7 @@ the run.
 
 | Setting | Unset | Values |
 | --- | --- | --- |
-| `HALO2_PORT_PIXEL_WIDE` | eight pixels side by side, four without AVX2 | `0`: one at a time; `4`: four; `check`, `check4`: every band both ways |
+| `HALO2_PORT_PIXEL_WIDE` | eight pixels side by side, by halves without AVX2, four without SSE4.1 | `0`: one at a time; `4`: four; `halves`: eight by halves; `check`, `check4`, `checkhalves`: every band both ways |
 | `HALO2_PORT_PIXEL_PLAN` | the plan | `0`: the interpreter; `check`: both, at every pixel |
 | `HALO2_PORT_PIXEL_CODE` | the program as machine code | `0`: in C; `check`: both |
 | `HALO2_PORT_PIXEL_KEPT` | levels kept worked out | `0`: read from the memory; `check`: compared before each draw's first use |
@@ -575,12 +594,18 @@ Both print a line a check and end with the count; both exit with 1 when one
 fails. `port/graphics/test.py` needs the host's Vulkan device (its `--help`
 says how to go without), and draws 11 kinds of frame whose checksums are
 written in it. Any change to the two stage files has to leave those checksums
-as they are, by default and with each of these set in turn:
+as they are, by default and with each of these in turn:
 
     HALO2_PORT_PIXEL_WIDE=check      HALO2_PORT_RASTER_BAND=check
-    HALO2_PORT_PIXEL_PLAN=check      HALO2_PORT_RASTER_CULL=check
-    HALO2_PORT_RASTER_COARSE=check   HALO2_PORT_RASTER_SETUP=check
-    HALO2_PORT_RASTER_JOIN=0         HALO2_PORT_PIXEL_KEPT=check
+    HALO2_PORT_PIXEL_WIDE=halves     HALO2_PORT_RASTER_CULL=check
+    HALO2_PORT_PIXEL_PLAN=check      HALO2_PORT_RASTER_SETUP=check
+    HALO2_PORT_RASTER_COARSE=check   HALO2_PORT_PIXEL_KEPT=check
+    HALO2_PORT_RASTER_JOIN=0
+
+That suite takes the settings of whoever starts it away, so setting one before
+it does nothing. This hands it on to the programs the suite runs:
+
+    python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check
 
 A test that runs the port's programs writes under `HALO2_PORT_ROOT`: point it
 at a folder of your own under `build/`, and two of them can run side by side
@@ -601,6 +626,7 @@ too, as a test that never meets its case proves nothing.
 | `host/spread_test.c` | several reads a pixel, and a texel's alpha that leaves the pixel out, against the rule worked out again in double precision |
 | `host/kill_test.c` | random draws that drop pixels by a texel's alpha, eight at once against a pixel at a time: colour, depth and every count |
 | `host/dark_test.c` | random programs, blends and textures with black parts, with and without the groups that add 0 left out: the same colours, depths and counts; and each band against the walk that takes a pixel at a time |
+| `host/program_test.c` | the colour program's machine code in AVX2's steps and in SSE4.1's, on random programs and registers, against the plan's own steps |
 | `host/named_test.c` | triangles put together from corners that carry their number against the plain way, over random lists, strips, fans and strips of quads; and the plain way with the triangles before the near plane left out against all of them put together |
 | `host/water_test.c` | the water's pairs of signed bytes and its moved reads, against the rule in double; a queued draw keeps the numbers it was queued with |
 | `host/shadow_test.c` | the lights' depth maps: every compare, format, address mode and border, places far outside the map and places that are no numbers, and a draw that reads its own depth buffer, against the rule in double |
@@ -619,6 +645,10 @@ finished until its test has caught several wrong forms of it.
 program whose work is known (three parts to one between two functions, a
 thread that starts with its signals blocked, a program that restarts itself),
 and every table against made-up run files.
+
+Most of the host tests run in each of the three forms, whatever the processor
+has. Their bands' registers hold no numbers when a draw begins, so a part
+that is read and was never filled shows in the picture.
 
 **In the whole game** the same checks are switched on for a run, which goes
 through draws no made-up test thinks of:
@@ -826,14 +856,9 @@ addresses into functions and lines.
 - *Walls and floors.* The draw that gives a surface its colour reads up to
   four textures: 110 to 190 ns a pixel, and it is the largest item of most
   frames. A read is texels loaded, weighed, and their places worked out, about
-  a third each. The places cannot be shared between textures: counted over
-  280 million groups of eight pixels of the first level, no group read two
-  textures at a slant (one in seventeen read one), and of the textures read
-  once a pixel 2 to 3 in a hundred lie on their wall just as an earlier one of
-  the draw does (13 in a hundred in the pass that lays light over walls, about
-  0.3% of a frame's work). Most textures of a wall repeat at sizes of their
-  own. (Stepping a place along the row would round otherwise, so it is no
-  way.)
+  a third each. The places cannot be shared between textures: of those read
+  once a pixel, 2 to 3 in a hundred lie on their wall just as an earlier one of
+  the draw does. Stepping a place along the row would round otherwise.
 - *Light through fog and glass.* Draws that read several slanted textures cost
   80 to 170 ns a pixel, and the slowest places of the levels lay many of them
   over each other. Groups that add exactly nothing are left out; those that
@@ -844,14 +869,14 @@ addresses into functions and lines.
 - *The game's main thread.* It puts triangles together and copies draws
   into the queue, 16 to 20 ms a frame in the levels with the game's own work,
   and nothing else can share it. The queue keeps whole triangles; keeping
-  vertices, each once, would copy less. The triangles' assembly can already
-  copy from corners that carry their number, but the device does not hand it
-  any yet. A second thread could write the corners' record for the card.
+  vertices, each once, would copy less. A fifth of the vertices that a level
+  runs, and more than a third in some scenes, belong to draws of which nothing
+  reaches the screen: a look at a draw's box first would save them. A second
+  thread could write the corners' record for the card.
 - *Waits for a whole draw.* About three draws in a hundred read what an
-  earlier one wrote in a way that no table of rows covers. Their bands wait until its last band
-  is done, and on a few processors a thread or two may find nothing else to do
-  meanwhile. The threads' looking, sleeping and waking takes about 3 ms a
-  frame of all threads on four processors, and telling which draws meet
+  earlier one wrote in a way that no table of rows covers, and their bands wait
+  for its last band. The threads' looking, sleeping and waking takes about 3 ms
+  a frame of all threads on four processors, and telling which draws meet
   another 1 to 2.
 - *One picture that moves another.* 21 to 24 ns a pixel, 7 ms for the whole
   screen; the two products and the moved read are what is left of it.
@@ -859,17 +884,16 @@ addresses into functions and lines.
   a time.
 
 **Tried, with no gain, and left out:** meshes that follow the bands of the
-draw before them (`HALO2_PORT_RASTER_PASSES=w`), and the processor's own
+draw before them (`HALO2_PORT_RASTER_PASSES=w`); the processor's own
 instruction for eight reads at once (gather), which was slower than eight
-plain loads on the processor tried. A pass that draws the scene's depth alone
+plain loads on the processor tried; the form by halves in AVX's steps for
+processors that have AVX and not AVX2. A pass that draws the scene's depth alone
 first is not worth building either: the pixels still hidden behind others
-belong to small triangles and are 4 to 6% of the bands' walk. A draw that
-stops looking for groups that add nothing when its first 512 have none was no
-cheaper in a menu and no better in a level.
+are 4 to 6% of the bands' walk.
 
 **Never tried:** a processor with exactly eight free threads and nothing else
-to do; the speed of the four-lane form on a processor without AVX2 (the tests
-hold its pixels, nothing measures its time).
+to do; a real processor without AVX2 (its form was drawn and timed on this
+one, and its tests ran on emulated models of six older ones).
 
 **Not known:** the console's own rules under [Choices](#choices), and how the
 water looks near a shore: its rule is tested against numbers worked out from

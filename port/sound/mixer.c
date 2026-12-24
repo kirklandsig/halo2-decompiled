@@ -6,6 +6,7 @@
 #include "music.h"
 #include "urgent.h"
 #include "voice_source.h"
+#include "waits.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 #include <math.h>
 #include <pthread.h>
@@ -26,7 +27,8 @@ static uint64_t last_ns, clock_fraction;
    the game's calls), which renders the time since the last call, as any
    of the game's calls does first. It delivers no completion callbacks:
    those stay on the game's own thread, at its work call, which delivers
-   every completion seen since its last call. A wave file or no output
+   every completion seen since its last call (but where that thread waits
+   for the graphics driver: waits.h). A wave file or no output
    has no clock thread, so the mixer's pace there is the game's. The
    thread starts with the first host output and stays for the rest of the
    process, waiting while none plays (under Wine a process that ends while
@@ -57,6 +59,7 @@ static void *tick_thread(void *unused)
             pthread_mutex_unlock(&tick_lock);
             sound_lock();
             sound_unlock();
+            sound_waits_tick((unsigned)pause.tv_sec * 1000 + (unsigned)(pause.tv_nsec / 1000000));
             pthread_mutex_lock(&tick_lock);
         }
     }

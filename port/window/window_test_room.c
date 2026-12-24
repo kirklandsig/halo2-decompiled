@@ -24,7 +24,7 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 #endif
 
 /* the game's own: its options (what is played at 8) and the main loop's requests */
-static unsigned char options[64];
+static unsigned char options[0x200];
 volatile port_game_address test_options __asm__("?g_current_game_options@@3PAUs_game_options_view@@A");
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 /* and its time: a level is there, it stands still, and at +8 its updates */
@@ -307,6 +307,10 @@ int main(int count, char **words)
 		check(port_window_close_waits(now) == 0, "in the menus a close ends the game at once");
 		play(2);
 		check(port_window_close_waits(now) == 0, "in a split screen game too: there is nothing to save");
+		play(1);
+		options[0x134] = 1;
+		check(port_window_close_waits(now) == 0, "and in a campaign level that two play, which the game never saves");
+		options[0x134] = 0;
 		play(0);
 		check(port_window_close_waits(now) == 0, "and before the game has begun");
 		frames(2);

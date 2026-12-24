@@ -4,31 +4,33 @@
 # the campaign (the fourth row of its settings), and the campaign begun. The
 # first level offered there is the third of the list, the first one that two
 # can play. The second gamepad is plugged in by its first press. With --drive
-# the driver makes these presses as the screens come, and walks the second
-# player after the first (drive.py's SHARED, second.py).
-# The second gamepad's profile is a new one, and its keyboard leads to that
-# profile's own screen, which B leaves. Times are seconds after the game's
-# input start-up; a tap is down for one read of the game, however slow.
-30    tap start-button           # title screen: start
-50    tap a-button               # choose profile: A on the new profile (the first entry)
-65    tap start-button           # profile name keyboard: start (ends it with the offered name)
-85    tap dpad-down              # main menu: down one entry (to the second)
-90    tap dpad-down              # main menu: down one more (to the third, split screen)
-95    tap a-button               # main menu: A on the third entry
-115   pad 2 tap a-button         # sign-in screen: the second player's A
-130   pad 2 tap a-button         # choose profile: the second player's A on the new profile (the first entry)
-145   pad 2 tap start-button     # profile name keyboard: the second player's start
-160   pad 2 tap b-button         # the new profile: B, back to the sign-in screen
-175   tap a-button               # sign-in screen: A (both players go to the lobby)
-195   tap dpad-right             # lobby: to its second entry, the settings
-200   tap a-button               # lobby: A on the settings
-215   tap dpad-down              # lobby's settings: down one row
-219   tap dpad-down              # lobby's settings: down one more
-223   tap dpad-down              # lobby's settings: down to the fourth row, the campaign for two
-228   tap a-button               # lobby's settings: A on it; the lobby comes back
-245   tap a-button               # lobby: A on the settings again (the focus stayed there)
-260   tap dpad-down              # lobby's settings: down to the second row, the difficulty
-265   tap a-button               # lobby's settings: A on it
-280   tap a-button               # choose difficulty: A on the entry offered (the second of four)
-300   tap dpad-left              # lobby: to its first entry, the start
-305   tap a-button               # lobby: A on the start; the level follows after a count of some seconds
+# the driver makes these presses, and walks the second player after the first
+# (drive.py's SHARED, second.py).
+# Each press waits for its screen, and a list's focus is moved to the row
+# meant first. The lobby's two entries stand side by side and are no list. The
+# second gamepad's profile is a new one, and its keyboard leads to that
+# profile's own screen, which B leaves.
+screen:0x9     tap start-button           # title screen: start
+screen:0xa     focus 1                    # choose profile: to the new profile (the first entry)
+screen:0xa:1   tap a-button               # choose profile: A on it
+screen:0xa7    tap start-button           # profile name keyboard: start (ends it with the offered name)
+maybe:0x14     tap a-button               # online sign-in offer (a build with the network has it): A on the first option (no sign-in)
+screen:0x6     focus 3                    # main menu: to its third entry (split screen)
+screen:0x6:3   tap a-button               # main menu: A on it
+screen:0x1e    pad 2 tap a-button         # sign-in screen: the second player's A
+screen:0xa     pad 2 focus 1              # choose profile: the second player to the new profile (the first entry)
+screen:0xa:1   pad 2 tap a-button         # choose profile: the second player's A on it
+screen:0xa7    pad 2 tap start-button     # profile name keyboard: the second player's start
+screen:0x26    pad 2 tap b-button         # the new profile: the second player's B, back to the sign-in screen
+screen:0x1e    tap a-button               # sign-in screen: A (both players go to the lobby)
+screen:0xe     tap dpad-right             # lobby: to its second entry, the settings
+screen:0xe     tap a-button               # lobby: A on the settings
+screen:0x17    focus 4                    # lobby's settings: to the fourth row, the campaign for two
+screen:0x17:4  tap a-button               # lobby's settings: A on it; the lobby comes back
+screen:0xe     tap a-button               # lobby: A on the settings again (the focus stayed there)
+screen:0x17    focus 2                    # lobby's settings: to the second row, the difficulty
+screen:0x17:2  tap a-button               # lobby's settings: A on it
+screen:0xc     focus 2                    # choose difficulty: to the second of four (normal)
+screen:0xc:2   tap a-button               # choose difficulty: A on it
+screen:0xe     tap dpad-left              # lobby: to its first entry, the start
+screen:0xe     tap a-button               # lobby: A on the start; the level follows after a count of some seconds

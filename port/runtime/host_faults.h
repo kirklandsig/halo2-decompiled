@@ -1,8 +1,9 @@
 /* port/runtime/host_faults.h: the runtime's fix-up of SSE instructions at
    unaligned addresses (sse_fixup.c), a thread's alternate signal stack for a stack overflow's
-   report (port_host_fault_stack), and the program's own way to end a run
-   as Ctrl+C does (port_host_interrupt), as plain C calls for the port's
-   host code and tests.
+   report (port_host_fault_stack), the program's own way to end a run as
+   Ctrl+C does (port_host_interrupt) and the time an end may take
+   (port_host_end_limit), as plain C calls for the port's host code and
+   tests.
 
    The runtime puts the fix-up in place by itself when the program starts
    (a constructor in sse_fixup.c), on Linux and on Windows, so a program
@@ -72,7 +73,8 @@ int PORT_HOST_CALL port_host_fault_stack(void);
      but only once a save that is being written is whole (files.c,
      port_files_finish; three seconds at most);
      an "ignore" action is set back to the default first. With a handler
-     the program has set, that handler runs and the call returns;
+     the program has set, that handler runs and the call returns; the end
+     it makes has the time of port_host_end_limit;
    - on Windows (the start-up, windows/start.c), the start-up's own way for
      Ctrl+C: a thread of the program's calls exit with the status the
      system's default gives (0xc000013a), so the exit-time functions run;
@@ -83,6 +85,18 @@ int PORT_HOST_CALL port_host_fault_stack(void);
    Any thread may call it, but not a signal handler or an exit-time
    function. */
 void PORT_HOST_CALL port_host_interrupt(void);
+
+/* Linux (sse_fixup.c): gives the end of the program, which the caller is
+   about to begin with exit, 15 seconds from now. A library whose exit-time
+   function never returns would otherwise keep the program, unseen, and
+   with it the lock on its folders. After them one line on the standard
+   error, and the process ends at once with `status`; -1: by the interrupt
+   signal. The first call counts. Not from a signal handler. On Windows the
+   start-up's own exit has the same limit (windows/start.c), and there is
+   no such call. */
+#ifdef __ELF__ /* Linux: a test for the game's msvc-elf target has no __linux__ */
+void PORT_HOST_CALL port_host_end_limit(int status);
+#endif
 
 #ifdef __cplusplus
 }

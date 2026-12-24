@@ -32,6 +32,17 @@
 #include "graphics.h"
 #include "../runtime/host_memory.h"
 
+#ifdef _WIN32
+/* what the system says of the program's memory (kernel32's; its plain
+   sister is the runtime's own there, for the game) */
+struct port_system_memory
+{
+	uint32_t length, load;
+	uint64_t physical, physical_free, paged, paged_free, addresses, addresses_free, extended_free;
+};
+__declspec(dllimport) int __stdcall GlobalMemoryStatusEx(struct port_system_memory *memory);
+#endif
+
 /* ---- the window ---- */
 
 #define PORT_VIDEO_LENGTH (PORT_VIDEO_PHYSICAL_END - PORT_VIDEO_PHYSICAL_START)
@@ -453,6 +464,29 @@ void port_resource_free(struct port_resource *resource)
 
 /* the kinds of messages kept (the device has about 60) */
 #define PORT_NOTES_MOST 128
+
+/* Whether the program has so many megabytes of addresses left, as the system
+   counts them. (Taking them to see would leave a driver without, for a moment,
+   just where there are few.) A 32-bit program on Linux has 4 GB, its stack at
+   their end, or 3 where the system itself is a 32-bit one; 1 where nothing can
+   be told */
+int port_addresses_left(unsigned megabytes)
+{
+#ifdef _WIN32
+	struct port_system_memory memory;
+	memset(&memory, 0, sizeof(memory));
+	memory.length = sizeof(memory);
+	return !GlobalMemoryStatusEx(&memory) || memory.addresses_free >> 20 >= megabytes;
+#else
+	unsigned long pages = 0;
+	FILE *counts = sizeof(void *) == 4 ? fopen("/proc/self/statm", "r") : NULL;
+	int const read = counts && fscanf(counts, "%lu", &pages) == 1;
+	unsigned const all = (uintptr_t)&pages > 0xc0000000u ? 4096 : 3072;
+	if (counts)
+		fclose(counts);
+	return !read || (pages >> 8) + megabytes <= all;
+#endif
+}
 
 void port_graphics_note(char const *message)
 {

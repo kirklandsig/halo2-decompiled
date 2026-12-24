@@ -33,6 +33,15 @@
 
 #include "../../graphics/graphics_pixel.c"
 
+/* the form of eight lanes under test: AVX2's, or (TEST_HALVES) by halves */
+#ifdef TEST_HALVES
+#define TEST_W(name) port_wideh_##name
+#define TEST_STEPS __attribute__((target("sse4.1")))
+#else
+#define TEST_W(name) port_wide8_##name
+#define TEST_STEPS __attribute__((target("avx2,fma")))
+#endif
+
 /* the other files' parts (no machine code is written here: the reads come
    before the combiners) */
 DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
@@ -410,7 +419,7 @@ static unsigned long test_beats(void)
    own and of any colour; eight lanes at once and four. Half of the spans
    lie well outside, where the border is all there is. The parts are asked
    for as a program does, all of them or some. The spans that went wrong */
-__attribute__((target("avx2,fma"))) static unsigned long test_volumes(unsigned long *spans, unsigned long *bordered)
+TEST_STEPS static unsigned long test_volumes(unsigned long *spans, unsigned long *bordered)
 {
 	static int const kinds[] = { PORT_TEXEL_AY8, PORT_TEXEL_AY8, PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8, PORT_TEXEL_A8,
 		PORT_TEXEL_A8Y8, PORT_TEXEL_P8, PORT_TEXEL_ARGB4444 };
@@ -471,7 +480,7 @@ __attribute__((target("avx2,fma"))) static unsigned long test_volumes(unsigned l
 		t->own = port_wide_own(t);
 		for (span = 0; span < 12; span++)
 		{
-			port_wide8_vec in[25], lods[PORT_TEXTURE_STAGES], got[16][4];
+			TEST_W(vec) in[25], lods[PORT_TEXTURE_STAGES], got[16][4];
 			port_wide4_vec in4[25], lods4[PORT_TEXTURE_STAGES], got4[2][16][4];
 			float from[3], step[3], out = test_next(2) ? 1.0f : 3.0f;
 			unsigned past = 0, bad = 0;
@@ -493,7 +502,7 @@ __attribute__((target("avx2,fma"))) static unsigned long test_volumes(unsigned l
 				((float *)&lods[0])[lane] = s->mip_reads && test_next(3) ? 1.1f * (float)s->mip_levels * test_part() : 0.0f;
 			}
 			test_pixel.counts = &test_counts[0];
-			port_wide8_texture(&test_plan, &test_pixel, in, lods, 255, 0, 0, 2, got);
+			TEST_W(texture)(&test_plan, &test_pixel, in, lods, 255, 0, 0, 2, got);
 			test_pixel.counts = &test_counts[1];
 			for (k = 0; k < 2; k++)
 			{
@@ -529,7 +538,7 @@ __attribute__((target("avx2,fma"))) static unsigned long test_volumes(unsigned l
 	return wrong;
 }
 
-__attribute__((target("avx2,fma"))) static unsigned long test_draws(unsigned long draws)
+TEST_STEPS static unsigned long test_draws(unsigned long draws)
 {
 	unsigned long d, spans = 0, taken[4] = { 0 }, kept = 0, stale = 0, slices = 0, bordered = 0, wrong = test_marks() + test_notices();
 	unsigned i;
@@ -571,7 +580,7 @@ __attribute__((target("avx2,fma"))) static unsigned long test_draws(unsigned lon
 		lod = test_next(3) ? 0.0f : 8.0f * test_part();
 		for (span = 0; span < count; span++, spans++)
 		{
-			port_wide8_vec in[25], lods[PORT_TEXTURE_STAGES], got[3][16][4];
+			TEST_W(vec) in[25], lods[PORT_TEXTURE_STAGES], got[3][16][4];
 			unsigned lane, part, way;
 			int whole = test_next(8) == 0;
 			if (!(span & 7) || test_next(16) == 0)
@@ -615,21 +624,21 @@ __attribute__((target("avx2,fma"))) static unsigned long test_draws(unsigned lon
 				t->flat = way ? 0 : flat;
 				if (way)
 					test_kept(t, way == 2);
-				port_wide8_texture(&test_plan, &test_pixel, in, lods, 255, way, 0, test_pixel.texture_modes[0], got[way]);
+				TEST_W(texture)(&test_plan, &test_pixel, in, lods, 255, way, 0, test_pixel.texture_modes[0], got[way]);
 			}
 			t->flat = flat;
 			for (part = 0; part < 4; part++)
-				if (memcmp(&got[0][PORT_REG_T0][part], &got[1][PORT_REG_T0][part], sizeof(port_wide8_vec)) != 0)
+				if (memcmp(&got[0][PORT_REG_T0][part], &got[1][PORT_REG_T0][part], sizeof(TEST_W(vec))) != 0)
 					break;
 			wrong += part < 4 || memcmp(&test_counts[0], &test_counts[1], sizeof(test_counts[0])) != 0;
 			for (part = 0; part < 4; part++)
-				if (memcmp(&got[2][PORT_REG_T0][part], &got[1][PORT_REG_T0][part], sizeof(port_wide8_vec)) != 0)
+				if (memcmp(&got[2][PORT_REG_T0][part], &got[1][PORT_REG_T0][part], sizeof(TEST_W(vec))) != 0)
 					break;
 			wrong += part < 4 || memcmp(&test_counts[2], &test_counts[1], sizeof(test_counts[0])) != 0;
 			if (flat && s->cube)
 				taken[3]++;
 			else if (flat)
-				taken[flat - 1] += port_wide8_flat(&test_pixel, t, s, t->level, in[8], in[9], &lods[0], 255, 0, 0, got[0][0]) != 0;
+				taken[flat - 1] += TEST_W(flat)(&test_pixel, t, s, t->level, in[8], in[9], &lods[0], 255, 0, 0, got[0][0]) != 0;
 			if (flat && !s->cube)
 				kept += t->level[(int)((float *)&lods[0])[0]].kept && t->level[(int)((float *)&lods[0])[0]].kept->texels;
 		}
@@ -650,7 +659,12 @@ __attribute__((target("avx2,fma"))) static unsigned long test_draws(unsigned lon
 
 int main(int argc, char **argv)
 {
-	if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma") || port_pixel_wide_lanes() != 8)
+#ifdef TEST_HALVES
+	int const here = port_pixel_wide_halves();
+#else
+	int const here = port_pixel_wide_lanes() == 8 && !port_pixel_wide_halves();
+#endif
+	if (!here)
 	{
 		printf("reads: no eight lanes here\n");
 		return 0;

@@ -15,6 +15,7 @@
 #include <time.h>
 
 #include "graphics.h"
+#include "../sound/waits.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 
 struct port_graphics_state port_graphics;
@@ -73,13 +74,22 @@ static int port_stop_depth;                  /* calls of the device the game is 
 static unsigned long port_stop_given;        /* blanks given inside them since the last present */
 static struct port_stop_counts port_stop_counted;
 
+/* the sound goes on meanwhile (port/sound/waits.h); the tests of this
+   folder have none */
+extern __typeof__(sound_game_waits) sound_game_waits __attribute__((weak));
+extern __typeof__(sound_game_back) sound_game_back __attribute__((weak));
+
 void port_stop_begin(void)
 {
 	__atomic_add_fetch(&port_stop_depth, 1, __ATOMIC_RELAXED);
+	if (sound_game_waits)
+		sound_game_waits();
 }
 
 void port_stop_end(void)
 {
+	if (sound_game_back)
+		sound_game_back();
 	__atomic_sub_fetch(&port_stop_depth, 1, __ATOMIC_RELAXED);
 }
 
@@ -741,9 +751,12 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 	port_vulkan_level();
 	/* round 349: the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);
+	/* (a clear can be the first thing that waits for the driver's shaders) */
+	port_stop_begin();
 	if (port_passed_asked())
 		port_passed_clear(flags);
 	port_target_clear(flags, color, z, stencil);
+	port_stop_end();
 	port_time_leave();
 	port_graphics.clears++;
 }
