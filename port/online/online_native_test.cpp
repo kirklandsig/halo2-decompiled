@@ -671,11 +671,10 @@ static void qos(void)
 	/* the QoS port is the game's 1002 plus the base, so not base 0 */
 	unsigned base = 0;
 	check(port_test_free_base(&base) == 0, "QoS: a base with game ports 1000 and 1002 free");
-#ifdef PORT_ARM64_32
-	/* The emulator may have let the last start bind port 1002.
-	   A second start keeps that socket even when the base changes. */
+	/* The last start had port 1002 itself where a program may take it (as
+	   root, or in the emulator), and a second start keeps that socket even
+	   when the base changes. */
 	XNetCleanup();
-#endif
 	set_base(base);
 	XNKID kid, stranger;
 	XNKEY key;
@@ -907,10 +906,8 @@ static void peers(void)
 		host_base != client_base && (host_base > client_base ? host_base - client_base : client_base - host_base) > 2,
 		"two bases with free ports");
 	unsigned short host_port = (unsigned short)(host_base + 1000u);
-#ifdef PORT_ARM64_32
 	/* Release the preceding check's port before starting the host. */
 	XNetCleanup();
-#endif
 	set_base(host_base);
 	XNADDR host;
 	XNetGetTitleXnAddr(&host);
