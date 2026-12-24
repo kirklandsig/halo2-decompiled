@@ -1966,7 +1966,11 @@ static void port_setup_last_report(void)
 static inline int port_raster_both_nearest(void)
 {
 	unsigned short control;
+#if defined(__i386__) || defined(__x86_64__)
 	__asm__ __volatile__("fnstcw %0" : "=m"(control));
+#else
+	control = port_x87_control_word();   /* port/compat/not_x86 */
+#endif
 	return !(control & 0x0c00u) && !(_mm_getcsr() & 0x6000u);
 }
 
@@ -3163,7 +3167,11 @@ static inline __attribute__((always_inline)) void port_raster_part_planes(struct
 		   the same number when the unit rounds to the nearest or towards
 		   0 but not when it rounds up or down, as the one-at-a-time code
 		   does not */
+#if defined(__i386__) || defined(__x86_64__)
 		__asm__("" : "+x"(across), "+x"(down));
+#else
+		__asm__("" : "+m"(across), "+m"(down));   /* (four floats have no register of their own there) */
+#endif
 		px = (da01 * vdy20 - across) * vinverse;
 		py = (da20 * vdx01 - down) * vinverse;
 		memcpy(&dpdx[4 * g], &px, sizeof(px));
@@ -8892,7 +8900,11 @@ static void port_raster_held_out(void)
 static unsigned short port_raster_x87_control(void)
 {
 	unsigned short word;
+#if defined(__i386__) || defined(__x86_64__)
 	__asm__ __volatile__("fnstcw %0" : "=m"(word));
+#else
+	word = port_x87_control_word();
+#endif
 	return word;
 }
 
@@ -9017,7 +9029,11 @@ static __attribute__((noinline)) void port_raster_list_copy(struct port_triangle
 		_mm_sfence();
 		return;
 	}
+#if defined(__i386__) || defined(__x86_64__)
 	__asm__ __volatile__("rep movsl" : "+D"(to), "+S"(from), "+c"(words) : : "memory");
+#else
+	memcpy(to, from, words * 4);
+#endif
 }
 
 /* The queue's slot does not take the caller's list in place of a copy of

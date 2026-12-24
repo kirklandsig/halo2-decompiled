@@ -6,8 +6,8 @@
 
 `port/window/` puts the game's frames in a window on the host's display and
 takes the keyboard and mouse as a gamepad. It is **off by default**: without
-`HALO2_PORT_WINDOW=1` nothing of it is loaded, and the frames go to the frame
-file alone (`port/graphics/README.md`).
+`HALO2_PORT_WINDOW=1` no window opens and no window library is loaded, and the frames
+go to the frame file alone (`port/graphics/README.md`).
 
 Contents: what a player starts ("One command", "Whether the window opened",
 "Which graphics card draws", "Kept between runs", "On a Windows PC"), plays with
@@ -117,6 +117,9 @@ leaves the kept folder alone; to start over for good, delete the folder.
 - A Windows program run under Wine from here uses the same folder.
 
 ## On a Windows PC
+
+The folder for a player is `port/link/player_folder.py`'s (`port/link/README.md`), which takes its start file from here.
+For work on the window
 
     python3 port/window/demo.py --windows-folder DIR
 
@@ -249,7 +252,7 @@ A word a setting does not know gets one line, and the default counts.
 | `HALO2_PORT_WINDOW_CLOSE=now` | a closed window ends the game at once everywhere |
 | `HALO2_PORT_WINDOW_NEEDED` | the runtime's: `1`, no window ends the game (status 4); `0`, it goes on; unset, by whether somebody reads its lines |
 | `HALO2_PORT_WINDOW_ROOM=FITS[,HELD]` | the watch on the addresses, in MB (default 48,48); `0` turns it off |
-| `HALO2_PORT_WINDOW_LIBRARY` | the window library's file; on Windows `system` takes the system's own calls |
+| `HALO2_PORT_WINDOW_LIBRARY` | Linux: another file for the window library |
 | `HALO2_PORT_WINDOW_DRIVER` | the library's video driver by its own name |
 | `HALO2_PORT_WINDOW_THREAD` | Windows's own calls: `1` (default), the window has a thread of its own; `0`, the game's thread takes its messages |
 | `HALO2_PORT_WINDOW_TITLE_RATE=1` | the frame rate in the title |
@@ -353,7 +356,7 @@ own). The surface and Windows's own calls blend on the processor, 6 to 8 ms a fr
 
 ## Two ways to draw
 
-With the window library a frame reaches the window one of two ways, chosen as it opens:
+On Linux a frame reaches the window one of two ways, chosen as it opens:
 
 - **the library's 2-D renderer** (`auto` where the library makes an accelerated one;
   `accelerated`; `software`): the frame goes into a texture at its own size and the
@@ -482,8 +485,6 @@ then says yes with an address of all bits set.
   handler the program sets for the interrupt is run by the close as Ctrl+C would run it.
 - **One read of each gamepad.** Only the library's video part is started, never its gamepad
   part: the runtime reads gamepads, through its own backends, in ports of their own.
-- **A library of the wrong kind** on Windows (a 64-bit `SDL2.dll` beside the game) gets one
-  line, and Windows's own calls open the window.
 
 ## What a real Windows PC does
 
@@ -537,8 +538,7 @@ which opens it, takes its messages and does nothing else.
 With `HALO2_PORT_WINDOW_THREAD=0`, or where no thread can be started (one line says so), the
 game's thread does it all, and a hold stops the game. The window library wants its window and
 its drawing on one thread: on Linux nothing is lost by it, since the desktop moves windows
-itself, and on Windows with `SDL2.dll` beside the game a hold stops the game (delete the file,
-or `HALO2_PORT_WINDOW_LIBRARY=system`).
+itself.
 
 ## Answered within a long frame
 
@@ -694,8 +694,8 @@ last call for the pointer was, and read the room only where the hold had taken e
 | `window.h` | the calls for the graphics device and other host code |
 | `window.c` | what every host shares: settings, map, gamepad, key script, the close, the picture's fit and its drawing on the processor, the counts |
 | `window_backend.h` | what `window.c` and the backends say to each other |
-| `window_library.c` | the backend on the SDL library, version 2, loaded at run time (`libSDL2-2.0.so.0`, `SDL2.dll`) |
-| `window_system.c` | the backend on Windows's own window calls, loaded at run time, where no `SDL2.dll` is found |
+| `window_library.c` | Linux: the backend on the SDL library, version 2, loaded at run time (`libSDL2-2.0.so.0`) |
+| `window_system.c` | Windows: the backend on the system's own window calls |
 | `window_room.c` | the watch on the addresses and the closes that save a level or leave a session |
 | `demo.py` | the one command, and the folder for a Windows PC |
 | `host/vulkan_devices.c` | the list of graphics devices for `demo.py`; no part of the game |
@@ -720,10 +720,18 @@ own symbols, weakly. A program without the game has nothing to save and nobody t
 are the game's: a frame counts for one second at most, so sleep uses none of them up.
 
 **The link.** `port/link.py` takes every `.c` file of the folder except the tests' (by their names:
-`_test_`). No object
-imports a call of the window library or of Windows's window parts: all are looked up by name, so
-a PC without them still starts the program. Every name the window defines begins with
-`port_window_` or, in `window_room.c`, `port_room_`.
+`_test_`). On Linux the window library's calls are looked up by name, so a PC without it still
+starts the program. Windows's own are imported, as a program with a window has them, but for four
+of Windows 10's that tell a display's density: an older Windows would not start a program that
+imports them. Every name the window defines begins with `port_window_` or, in `window_room.c`,
+`port_room_`.
+
+**What a virus scanner may stop at.** A scanner that does not know a program guesses by what it
+could do, so the window keeps to what any window does. No call is looked up that could be
+imported, and no file is looked for that does not come with the game or with Windows. A key is
+the game's only if the system sent it to this window, and whether one is held is asked of this
+window's own thread, never of the whole desktop. The mouse's motion comes only while the window
+has the focus. No other window is looked for or written to.
 
 ## The calls
 
@@ -793,17 +801,15 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 | `fullscreen-display`, `display-fail`, `display-none`, `cut` | "Full screen and the display's size": each reading made to fail, a size cut to nothing |
 | `pc`, `pc-old`, `pc-refused`, `session-end` | "What a real Windows PC does", on today's Windows, one without the newer calls and one whose calls refuse |
 | `held`, `held-pc`, `held-old`, `close-held` | "Held by its title bar", in the system's real loops and in a PC's |
-| `wrong-library`, `windows-room` | a 64-bit library file; the watch and the closes in a Windows program |
+| `windows-room` | the watch and the closes in a Windows program |
 
 Most run twice, with the window's thread (`+own`) and without. Two such runs in one Wine prefix
 disturb each other (the display reads no size while a program starts), so give each a prefix of its
 own that needs no update. A mode that failed while its log shows such a moment is run again, three
 times at most. Nothing of Wine is ever stopped; the programs end themselves.
-`--windows-library FILE` runs `keys` once more through your own copy of the library's DLL.
 
 **Not reached by any test:** a real display, and so the pointer's hold, tearing, the hand-over's time
-and a drag by hand; a graphics card; a Windows PC; the window library on Windows, since there is no
-copy of its DLL here. `port/longrun/README.md` has the runs of the whole game with the window closed
+and a drag by hand; a graphics card; a Windows PC. `port/longrun/README.md` has the runs of the whole game with the window closed
 on every screen, the PC put to sleep and the sound card pulled out.
 
 ## Ten minutes at a real PC

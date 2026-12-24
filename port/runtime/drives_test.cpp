@@ -54,7 +54,11 @@ static bool other_copy_takes(const char *drive, int *lock)
 	char folder[1100];
 	port_host_path(drive, folder, sizeof(folder));
 #ifdef __ELF__
+#ifdef __arm__
+	*lock = open(folder, 0x4000 /* a folder */);
+#else
 	*lock = open(folder, 0x10000 /* a folder */);
+#endif
 	if (*lock >= 0 && flock(*lock, 2 | 4 /* alone, no wait */) == 0)
 		return true;
 	close(*lock);
@@ -352,7 +356,13 @@ int main()
 		TEST_CHECK("XMountSecondaryUtilityDrive", "waits for a copy that is still ending", GetTickCount() - from >= 900);
 	}
 	else if (test_same(mode, "look"))
+	{
+		char folder[1024];
+		/* (as port/link/data_folder.c asks for the maps when no copy is named) */
+		TEST_CHECK("XMountSecondaryUtilityDrive", "a program that only looks makes no folder for a drive",
+			port_host_path("d:\\maps", folder, sizeof(folder)) == 0 && !is_there("p:\\d"));
 		TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free", other_copy_takes("z:\\", &lock));
+	}
 	else
 	{
 		const bool keep = test_same(mode, "keep"), after_another = keep || test_same(mode, "");

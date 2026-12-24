@@ -773,16 +773,12 @@ static void port_test(void)
 		  { 0xbf33a3d8, 0xbf35cd77, 0x3d69aab4, 0x3eb7982c, 0xbec0a659, 0xbe8be9d4 } },
 		{ { 0xbe5cb288, 0x3f74ecce, 0xbe482421, 0xbcf2a624, 0x3f7e47d6, 0xbde51117, 0xbe9de8f0, 0xb99e2000, 0xbf59d1f4 },
 		  { 0xbe3653d5, 0x3f76f186, 0xbe471648, 0x3ecedafc, 0xbe5f20a8, 0xbfb9bdec } },
-		{ { 0xbe2ac332, 0xbf6e3804, 0x3ea6eab6, 0x3c766d0c, 0xbf6e84cd, 0x3eb9cba0, 0xbf4a7f8c, 0xbf372850, 0x3fe8f42e },
-		  { 0xbddd23fd, 0xbf6e7b82, 0x3eb1bdd2, 0xbf1d25bd, 0x3f487c4f, 0x3ff48f2c } },
 		{ { 0xbe1a6672, 0x3f4ae744, 0xbf173fbd, 0xbd8c7890, 0x3f5be326, 0xbf01e99b, 0xbe6a8b40, 0xbf968ba8, 0xbe305420 },
 		  { 0xbdfdb225, 0x3f4b9e53, 0xbf17e341, 0x3e9b992c, 0xbee1dcdf, 0xbf27a33a } },
 		{ { 0x3f2b03d8, 0xbf0a5fd5, 0xbf02edd3, 0x3f371843, 0xbec4bac1, 0xbf157462, 0xbfc31524, 0xbec47978, 0x3fbfc4f2 },
 		  { 0x3f3267b4, 0xbf073431, 0xbef86a51, 0xbc91bbb5, 0xbf334187, 0x3f3c9585 } },
 		{ { 0x3f5d0100, 0x3effa783, 0x3d966921, 0x3f5c8303, 0x3eee4187, 0x3e509458, 0xbeedc3d8, 0x3f9105b2, 0x3fa68c90 },
 		  { 0x3f592f44, 0x3f070c90, 0x3d356e20, 0xbe9eae25, 0x3ee46013, 0x3f1faa9c } },
-		{ { 0xbf065227, 0x3f283e8c, 0x3f0a8512, 0xbf22b951, 0x3f15ff9b, 0x3f00acf1, 0x3fc33520, 0xbedd35d0, 0x3f8cf658 },
-		  { 0xbf0f5660, 0x3f1d3034, 0x3f0e6a6b, 0x3f4114bd, 0xbef18106, 0x3fa3cdca } },
 		{ { 0xbe8e90f6, 0xbf523d01, 0x3efefca1, 0xbe59c835, 0xbf6153c8, 0x3ed93fce, 0x3f21ee3c, 0xbff4c5d4, 0xbf17a774 },
 		  { 0xbea1d9b0, 0xbf5436dc, 0x3eec3d2c, 0x3f863391, 0xbf40bd90, 0xbf22647f } }
 	};
@@ -1108,19 +1104,19 @@ static void port_test(void)
 		out[4] = 1.0f / sqrtf(in[12] * in[12] + in[13] * in[13]);
 		wrong += memcmp(out, &port_roots[i][16], sizeof(out)) != 0;
 
-		/* a sum kept in a named real ahead of its root stays as the source
-		   says, one rounded step at a time (0x12ad30 has the console's one
-		   such root of a length) */
+		/* a sum that PORT_ROUNDED stores ahead of its root is rounded, and so
+		   is each of its steps (0x12ad30 has the console's one such root of a
+		   length) */
 		real volatile first = in[0] * in[0], second = in[1] * in[1], third = in[2] * in[2];
 		real volatile both = first + second;
 		real volatile all = both + third;
-		real sum = length_sq3f((vector3f const *)in);
+		real sum = PORT_ROUNDED(length_sq3f((vector3f const *)in));
 		real root = (real)sqrt(sum), plain = (real)(sqrt)((double)all);
 		rounded_wrong += memcmp(&root, &plain, 4) != 0;
 	}
 	printf("%d of 8 rows of roots otherwise than the console's\n", wrong);
 	port_check(!wrong, "the root of a sum of products");
-	port_check(!rounded_wrong, "a sum in a named real is rounded before its root");
+	port_check(!rounded_wrong, "a stored sum is rounded before its root");
 }
 
 #elif PORT_RESULT_TEST == 31

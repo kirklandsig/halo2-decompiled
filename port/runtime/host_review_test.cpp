@@ -497,13 +497,18 @@ static bool bytes_are(const char *bytes, long count, char value)
 }
 
 #ifdef __ELF__
+#ifdef __arm__
+#define ROOM_WORD 16
+#else
+#define ROOM_WORD 14
+#endif
 /* the bytes a new file has on the disk once its length is set, nothing written */
 static long room_of_length(long length)
 {
-	long status[32]; /* the host's struct: its count of 512-byte blocks at +0x38 */
+	long status[32]; /* the host's struct: its count of 512-byte blocks at +0x38, on ARM at +0x40 */
 	HANDLE file = create("z:\\length.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	bool set = SetFilePointer(file, length, NULL, FILE_BEGIN) == (DWORD)length && SetEndOfFile(file) && GetFileSize(file, NULL) == (DWORD)length;
-	long room = set && stat64(host("z/length.bin"), status) == 0 ? status[14] * 512 : -1;
+	long room = set && stat64(host("z/length.bin"), status) == 0 ? status[ROOM_WORD] * 512 : -1;
 	CloseHandle(file);
 	DeleteFileA("z:\\length.bin");
 	return room;

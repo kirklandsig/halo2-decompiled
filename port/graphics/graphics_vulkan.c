@@ -91,7 +91,8 @@ enum { PORT_WINDOW_ROOM_FITS, PORT_WINDOW_ROOM_HOLD, PORT_WINDOW_ROOM_LET_GO };
    layer reads each structure there.) */
 #if defined(__x86_64__)
 #define PORT_VULKAN_SIZE(type, bytes, windows_bytes)
-#elif defined(_WIN32)
+#elif defined(_WIN32) || defined(__arm__)
+/* (32-bit ARM puts a 64-bit number on 8 bytes, as Windows does) */
 #define PORT_VULKAN_SIZE(type, bytes, windows_bytes) \
 	typedef char port_vulkan_size_of_##type[sizeof(type) == (windows_bytes) ? 1 : -1];
 #else
@@ -9377,7 +9378,11 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 	/* the wide form's conversion to steps is lrintf's where both units
 	   round to the nearest (graphics_raster.c's port_raster_both_nearest,
 	   the start-up's rounding, which the game keeps) */
+#if defined(__i386__) || defined(__x86_64__)
 	__asm__ __volatile__("fnstcw %0" : "=m"(control));
+#else
+	control = port_x87_control_word();   /* port/compat/not_x86 */
+#endif
 	draw->wide = draw->planes_mode == 1 && port_vk_flat_lods_on() == 0 && !(control & 0x0c00u) &&
 		!(_mm_getcsr() & 0x6000u) ? wide : 0;
 	if (!draw->wide)

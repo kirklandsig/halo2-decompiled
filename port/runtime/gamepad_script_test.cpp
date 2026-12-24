@@ -51,12 +51,25 @@
    the third read, "now+3t" at the third tick, and "now mark" with "level"
    after it at the next level's start, all of them long before the line
    above them.
+   Then the steps that wait for a screen: the test keeps a window manager of
+   the game's in its own memory, with screens and a list, and a count of
+   players. A tap waits while no screen is there, while its screen opens and
+   while a film plays, and is made at the first read after; a focus step
+   waits for its row to come, taps the direction pad up and down until the
+   focus is there, and the next line comes at that row; a line for a screen
+   that did not come (maybe) is passed over, and made when it did; a dialog
+   in front, or a screen on its way there, keeps the one behind it from
+   counting; and a line waits for the second player. The offsets the script
+   reads by (game_screens.h) are held against the game's own headers.
    Steps in seconds are 0.4 s apart, so a busy host has 0.2 s either side;
    after a tap's read the test waits 0.2 s for its release. */
 
 #include "test.h"
 #include "test_root.h"
 #include "host_input.h"
+#include "game_screens.h"
+#include "window_channels.h"
+#include "data_array.h"
 
 /* the host's own calls: POSIX's on Linux (ELF); on Windows the C
    library's (msvcrt.dll), whose open flags differ (and need binary mode);
@@ -85,20 +98,65 @@ extern "C" unsigned __cdecl port_gamepad_script_ports(void);
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 
-/* the game's time globals as the game lays them out (include/globals.h):
-   the script reads the first byte (a level runs) and the tick count at +8,
-   through the game's own name for the pointer to them */
-struct s_game_time_globals
-{
-	bool active;
-	unsigned char unknown01;
-	short ticks_per_second;
-	float rate;
-	long game_time;
-	float rest[6];
-};
+/* the game's time globals (include/globals.h): the script reads the first
+   byte (a level runs) and the tick count at +8, through the game's own name
+   for the pointer to them */
 s_game_time_globals *g_game_time_globals;
 static s_game_time_globals g_time;
+
+/* game_screens.h against the game's own headers */
+#define HOLDS(name, what) typedef char holds_##name[(what) ? 1 : -1];
+#define X(offset, member) && offsetof(c_window_manager, member) == offset
+HOLDS(windows, sizeof(c_window_channel) + offsetof(c_window_manager, window_2) == PORT_GAME_WINDOWS_SIZE PORT_GAME_WINDOWS(X))
+#undef X
+HOLDS(window, offsetof(c_window_channel, current) == PORT_GAME_WINDOW_SCREEN && offsetof(c_window_channel, next) == PORT_GAME_WINDOW_NEXT &&
+	offsetof(c_window_channel, focus) == PORT_GAME_WINDOW_FOCUS)
+HOLDS(widget, offsetof(c_ui_widget, type) == PORT_GAME_WIDGET_TYPE && offsetof(c_ui_widget, parent) == PORT_GAME_WIDGET_PARENT &&
+	offsetof(c_ui_widget, child) == PORT_GAME_WIDGET_CHILD && offsetof(c_ui_widget, next) == PORT_GAME_WIDGET_NEXT)
+HOLDS(moves, offsetof(c_ui_widget, animation) + offsetof(s_ui_transition_state, flags) == PORT_GAME_WIDGET_MOVES &&
+	offsetof(c_ui_screen, screen_id) == PORT_GAME_SCREEN_ID)
+HOLDS(list, offsetof(c_ui_item_list, data) == PORT_GAME_LIST_ROWS && offsetof(c_ui_list_entry, datum_index) == PORT_GAME_ITEM_ROW)
+HOLDS(rows, offsetof(s_record_pool, maximum_count) == PORT_GAME_ROWS_ROOM && offsetof(s_record_pool, high_water_index) == PORT_GAME_ROWS_END &&
+	offsetof(s_record_pool, bitmap) == PORT_GAME_ROWS_USED)
+
+/* the test's own screens: the window manager by the game's name for it, and
+   the game's count of the players in its session */
+unsigned char g_windows[PORT_GAME_WINDOWS_SIZE] __asm__("?g_window_manager@@3Vc_window_manager@@A");
+static long g_players;
+long session_party_player_count(void)
+{
+	return g_players;
+}
+struct s_test_widget
+{
+	unsigned char bytes[0x80];
+	void put(unsigned offset, unsigned value) { *(unsigned *)(bytes + offset) = value; }
+};
+static s_test_widget g_screen, g_dialog, g_list, g_item, g_pool;
+static unsigned g_used;
+enum { WINDOW_SHARED = 0x194, WINDOW_FRONT = 0x404 }; /* windows_5[4], where the menus are, and window_0 */
+
+/* a screen in one of the windows, opening or open; its focus on row ROW of
+   ROWS of a list of records, or on none */
+static void show(unsigned window, s_test_widget *screen, unsigned number, bool opening, unsigned row, unsigned rows)
+{
+	*(unsigned *)(g_windows + window + PORT_GAME_WINDOW_SCREEN) = number ? (unsigned)screen : 0;
+	*(unsigned *)(g_windows + window + PORT_GAME_WINDOW_FOCUS) = !number ? 0 : row ? (unsigned)&g_item : (unsigned)screen;
+	screen->put(PORT_GAME_SCREEN_ID, number);
+	screen->put(PORT_GAME_WIDGET_MOVES & ~3u, opening ? 2u << 16 : 0);
+	g_list.put(PORT_GAME_WIDGET_PARENT, (unsigned)screen);
+	g_list.put(PORT_GAME_LIST_ROWS, (unsigned)&g_pool);
+	g_item.put(PORT_GAME_WIDGET_PARENT, (unsigned)&g_list);
+	g_item.put(PORT_GAME_WIDGET_TYPE, PORT_GAME_TYPE_ITEM);
+	/* the records in use are every second one, from 1 */
+	g_item.put(PORT_GAME_ITEM_ROW, 0xabcd0000u | (2 * row - 1));
+	g_used = 0;
+	for (unsigned i = 0; i < rows; i++)
+		g_used |= 2u << (2 * i);
+	g_pool.put(PORT_GAME_ROWS_ROOM, 32);
+	g_pool.put(PORT_GAME_ROWS_END, 2 * rows);
+	g_pool.put(PORT_GAME_ROWS_USED, (unsigned)&g_used);
+}
 
 /* a folder's path and a name (the root is far shorter than the buffers) */
 static void join(char *path, const char *folder, const char *name)
@@ -190,8 +248,9 @@ static const char g_script[] =
 	"+2r   up dpad-left           # two reads after that\n"
 	"900   pad 2 mark             # names pad 2, so a claim skips its port (never made)\n";
 
-/* a script with lines it cannot read: 14 good lines (17 steps), times in
-   reads, ticks and levels, from the line's own read, and pads among them */
+/* a script with lines it cannot read: 16 good lines (19 steps), times in
+   reads, ticks and levels, from the line's own read, pads and screens among
+   them */
 static const char g_bad_script[] =
 	"1 press a-button\n"
 	"2 press a-buton\n"
@@ -230,7 +289,81 @@ static const char g_bad_script[] =
 	"now+2.5r mark\n"
 	"now+level mark\n"
 	"nowhere mark\n"
-	"now+2r plug\n";
+	"now+2r plug\n"
+	"maybe:9:3 tap a-button\n"
+	"screen:0x9 focus 4\n"
+	"screen:0x9 focus 0\n"
+	"screen:0x9 focus\n"
+	"screen: mark\n"
+	"screen:0x mark\n"
+	"screen:9:0 mark\n"
+	"screen:9:x mark\n"
+	"title:9 mark\n"
+	"players:0 mark\n"
+	"players:2:1 mark\n";
+
+/* the steps that wait for a screen (a function of its own: main's frame is
+   near the size that would call _chkstk) */
+#define NOTHING (read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0))
+#define BUTTON(index) (read_state(pad) && state_is(0, index, 255, 0, 0, 0, 0))
+#define DIGITAL(bit) (read_state(pad) && state_is(bit, -1, 0, 0, 0, 0, 0))
+static __declspec(noinline) void screen_steps(const char *path, HANDLE pad)
+{
+	/* (a weak name that is no longer the game's would link too, and see no screen ever; volatile, since the compiler takes
+	   two names for two places) */
+	void *volatile game = (void *)&g_window_manager;
+	TEST_CHECK("port_gamepad_script_check", "the script's window manager is the game's by its name of today", game == (void *)g_windows);
+	const int up = 0x01, down = 0x02, start = 0x10;
+	double added = now();
+	append_file(path, "screen:0x9 tap start-button\nscreen:0xa focus 2\nscreen:0xa:2 tap a-button\nmaybe:0x14 tap b-button\n"
+		"screen:6 press x-button 2r\nplayers:2 tap y-button\n");
+	wait_until(added + 0.3);
+	TEST_CHECK("XInputGetState", "a tap for a screen: not while no screen is there", NOTHING);
+	show(WINDOW_SHARED, &g_screen, 9, true, 0, 0);
+	TEST_CHECK("XInputGetState", "nor while the screen opens", NOTHING);
+	show(WINDOW_SHARED, &g_screen, 9, false, 0, 0);
+	port_gamepad_film(1);
+	TEST_CHECK("XInputGetState", "nor while a film plays in front of it", NOTHING);
+	port_gamepad_film(0);
+	TEST_CHECK("XInputGetState", "at the first read after: start down (0x10)", DIGITAL(start));
+	TEST_CHECK("XInputGetState", "then up", NOTHING);
+	show(WINDOW_SHARED, &g_screen, 0xa, false, 1, 1);
+	TEST_CHECK("XInputGetState", "a focus on row 2 of a list of one: nothing, the row is not there", NOTHING && NOTHING);
+	show(WINDOW_SHARED, &g_screen, 0xa, false, 3, 3);
+	TEST_CHECK("XInputGetState", "from row 3 of 3: the direction pad up", DIGITAL(up));
+	show(WINDOW_SHARED, &g_screen, 0xa, false, 1, 3);
+	TEST_CHECK("XInputGetState", "then its release", NOTHING);
+	TEST_CHECK("XInputGetState", "from row 1, where the game put it: down", DIGITAL(down));
+	show(WINDOW_SHARED, &g_screen, 0xa, false, 2, 3);
+	TEST_CHECK("XInputGetState", "and its release", NOTHING);
+	TEST_CHECK("XInputGetState", "row 2 has the focus: the next line's A", BUTTON(0));
+	TEST_CHECK("XInputGetState", "then up", NOTHING);
+	show(WINDOW_SHARED, &g_screen, 6, false, 0, 0);
+	bool waited = BUTTON(2) && BUTTON(2);
+	TEST_CHECK("XInputGetState", "screen 6 with no screen 0x14 before it: that line's B passed over, X down for two reads", waited);
+	TEST_CHECK("XInputGetState", "then up", NOTHING);
+	g_players = 1;
+	TEST_CHECK("XInputGetState", "a line for two players, one there: nothing", NOTHING && NOTHING);
+	g_players = 2;
+	TEST_CHECK("XInputGetState", "the second comes: Y", BUTTON(3));
+	TEST_CHECK("XInputGetState", "then up", NOTHING);
+	show(WINDOW_SHARED, &g_screen, 0x14, false, 0, 0);
+	added = now();
+	append_file(path, "maybe:0x14 tap b-button\nscreen:0x6 tap x-button\n+2r mark\nscreen:0x6 tap a-button\n");
+	wait_until(added + 0.3);
+	TEST_CHECK("XInputGetState", "screen 0x14 there this time: its B", BUTTON(1));
+	TEST_CHECK("XInputGetState", "then up, and nothing more on that screen", NOTHING && NOTHING);
+	show(WINDOW_SHARED, &g_screen, 6, false, 0, 0);
+	TEST_CHECK("XInputGetState", "and X on the next", BUTTON(2));
+	show(WINDOW_FRONT, &g_dialog, 7, false, 0, 0);
+	TEST_CHECK("XInputGetState", "a dialog in front of a screen: the screen's line waits", NOTHING && NOTHING && NOTHING);
+	show(WINDOW_FRONT, &g_dialog, 0, false, 0, 0);
+	*(unsigned *)(g_windows + WINDOW_FRONT + PORT_GAME_WINDOW_NEXT) = (unsigned)&g_dialog;
+	TEST_CHECK("XInputGetState", "and while another is on its way there", NOTHING);
+	*(unsigned *)(g_windows + WINDOW_FRONT + PORT_GAME_WINDOW_NEXT) = 0;
+	TEST_CHECK("XInputGetState", "with nothing in front of it: A", BUTTON(0));
+	TEST_CHECK("XInputGetState", "then up", NOTHING);
+}
 
 int main()
 {
@@ -250,8 +383,9 @@ int main()
 	TEST_CHECK("port_gamepad_script_check", "leaves out the lines it cannot read (bad button, time, action, stick, words; "
 		"reads not a whole number, a hold of 0 reads, plug in reads; a pad not 1 to 4 or with no number, level0, "
 		"+level, ticks not a whole number, the first pad's plug in reads, a mark with more words; now+ with nothing, "
-		"a time below 0 or half a read after it, now-1, now+level, a longer word)",
-		port_gamepad_script_check(bad_path) == 17);
+		"a time below 0 or half a read after it, now-1, now+level, a longer word; a screen with no number, row 0 or a "
+		"row that is none, a focus on row 0 or on none, no players, and a word before the : that says nothing)",
+		port_gamepad_script_check(bad_path) == 19);
 	TEST_CHECK("port_gamepad_script_check", "a file that cannot be read gives -1", port_gamepad_script_check(missing) == -1);
 
 	/* the replay, started by the game's own XInitDevices */
@@ -593,6 +727,7 @@ int main()
 	TEST_CHECK("XInputGetState", "now mark, then level: B at the next level's start", waited && read_state(pad) &&
 		state_is(0, 1, 255, 0, 0, 0, 0));
 	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	screen_steps(path, pad);
 	XInputClose(pad);
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");

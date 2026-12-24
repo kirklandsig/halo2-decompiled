@@ -269,7 +269,7 @@ static void say_closed(const char *path, int error)
 		SAY("%s may not be opened: your account has no right to read it. Give it that right, or make a copy "
 			"of your own.\n", path);
 	else
-		SAY("%s cannot be opened: %s.\n", path, strerror(error));
+		SAY("%s cannot be opened: %s. Plug its disk in again if it was taken out; else copy it again.\n", path, strerror(error));
 }
 
 static int ends_with(const char *name, const char *end)

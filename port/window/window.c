@@ -1,11 +1,11 @@
 /* port/window/window.c: the port's window, the part both hosts share. The
    graphics device hands each presented frame to port_window_present
    (window.h); with HALO2_PORT_WINDOW=1 the first frame opens a window of
-   its size (times HALO2_PORT_WINDOW_SCALE) through one of the backends
-   (window_library.c: the host's window library, loaded at run time;
-   window_system.c: Windows's own window calls), and the keyboard and
-   mouse are plugged into the game as a gamepad through the runtime's
-   slots (port/runtime/host_input.h). Without the switch nothing is
+   its size (times HALO2_PORT_WINDOW_SCALE) through the host's backend
+   (Linux, window_library.c: the window library, loaded at run time;
+   Windows, window_system.c: the system's own window calls), and the
+   keyboard and mouse are plugged into the game as a gamepad through the
+   runtime's slots (port/runtime/host_input.h). Without the switch nothing is
    loaded and the call returns at once; without the library or without a
    display one line on the standard error says so and the run goes on as
    before. Either way the window's state at the first frame also goes to
@@ -2553,8 +2553,6 @@ int PORT_WINDOW_CALL port_window_wanted(void)
 	return wanted;
 }
 
-/* the backend to try: the window library; on Windows without its DLL (or
-   with HALO2_PORT_WINDOW_LIBRARY=system) the system's own calls */
 /* the largest scale up to the one asked for that keeps the window's
    natural size for this frame within 8192 pixels each way */
 static void port_window_limit_scale(unsigned width, unsigned height)
@@ -2633,28 +2631,20 @@ static int port_window_open(unsigned width, unsigned height)
 	int seen = 1;
 	unsigned window_width, window_height;
 	const char *library = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
-	int opened = 0;
+	int system = library && strcmp(library, "system") == 0, opened = 0;
 	port_window.opening_width = width;
 	port_window.opening_height = height;
 	why[0] = 0;
-	if (!(library && strcmp(library, "system") == 0))
+#ifdef _WIN32
+	if (library && !system)
+		port_window_note("HALO2_PORT_WINDOW_LIBRARY is for Linux; here Windows's own calls open the window");
+	port_window.backend = &port_window_system_backend;
+	opened = port_window.backend->open(why, sizeof(why));
+#else
+	if (!system)
 	{
 		port_window.backend = &port_window_library_backend;
 		opened = port_window.backend->open(why, sizeof(why));
-	}
-#ifdef _WIN32
-	if (!opened)
-	{
-		char first[200];
-		memcpy(first, why, sizeof(first));
-		port_window.backend = &port_window_system_backend;
-		opened = port_window.backend->open(why, sizeof(why));
-		if (!opened && first[0])
-		{
-			snprintf(text, sizeof(text), "%s; %s", first, why);
-			memcpy(why, text, sizeof(why));
-			why[sizeof(why) - 1] = 0;
-		}
 	}
 #endif
 	if (!opened)
@@ -2670,7 +2660,8 @@ static int port_window_open(unsigned width, unsigned height)
 			port_host_player_no_window(why[0] ? why : "no reason given");
 		return 0;
 	}
-	if (port_window.backend == &port_window_library_backend && port_host_player_no_window && port_window_library_unseen())
+#ifndef _WIN32
+	if (port_host_player_no_window && port_window_library_unseen())
 	{
 		/* a window nobody can see is none to a player; a test's run goes on */
 		snprintf(why, sizeof(why), "no display: the window library can only draw unseen here (its driver \"%s\")",
@@ -2680,6 +2671,7 @@ static int port_window_open(unsigned width, unsigned height)
 		seen = 0;
 		port_host_player_no_window(why);
 	}
+#endif
 	/* from here on with the lock: another thread may read the status, or
 	   the window's port as soon as that is taken */
 	pthread_mutex_lock(&port_window_lock);

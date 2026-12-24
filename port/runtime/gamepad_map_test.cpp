@@ -426,9 +426,69 @@ static const char *join(char *buffer, const char *folder, const char *name)
 	return buffer;
 }
 
+/* a pad with no BTN_A and the lines a player gives it; what the program says
+   of them is test.py's to check. "editors" and "editors-16": in a file as
+   editors of Windows save one, with a mark in front or 16 bits a letter;
+   "no-line": nothing in them is for it */
+static int run_lines(const char *mode)
+{
+	static const char line[] = "03000000777700000100000000000000,Pad \xc3\xa9,a:b1,b:b0,platform:Linux,\r\n";
+	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
+	DWORD insertions = 0, removals = 0;
+	char path[512], text[512];
+	int length = 0;
+	const bool wide = test_same(mode, "editors-16"), none = test_same(mode, "no-line");
+	stand_in *pad = new_pad("/dev/ptmx", 0x7777, 0x0001, 0, "Pad"), *mouse = new_pad("/dev/null", 0x7777, 0x0002, 0, "Mouse");
+	for (int code = BTN_TRIGGER; code <= BTN_TOP; code++)
+		add_key(pad, code);
+	add_axis(pad, ABS_X, 0, 255, 0);
+	add_axis(pad, ABS_Y, 0, 255, 0);
+	set_bit(pad->held, BTN_THUMB, true);
+	add_key(mouse, 0x110);
+	add_axis(mouse, ABS_X, 0, 255, 0);
+	add_axis(mouse, ABS_Y, 0, 255, 0);
+	symlink("/dev/ptmx", join(path, getenv("HALO2_PORT_INPUT_DIR"), "event0"));
+	symlink("/dev/null", join(path, getenv("HALO2_PORT_INPUT_DIR"), "event1"));
+	for (const char *mark = wide ? "\xff\xfe" : "\xef\xbb\xbf"; *mark; mark++)
+		text[length++] = *mark;
+	for (const char *letter = line; *letter; letter++)
+	{
+		text[length++] = *letter;
+		if (wide)
+			text[length++] = 0;
+	}
+	join(path, getenv("HALO2_PORT_ROOT"), "maps.txt");
+	if (!none)
+	{
+		int file = open(path, HOST_O_WRONLY | HOST_O_CREAT | HOST_O_TRUNC, 0644);
+		write(file, text, (unsigned int)length);
+		close(file);
+		setenv("HALO2_PORT_GAMEPAD_MAP_FILE", path, 1);
+	}
+	XInitDevices(1, device_types);
+	bool changed = device_change(&insertions, &removals);
+	if (none)
+	{
+		Sleep(2500); /* two more searches */
+		TEST_CHECK("XGetDeviceChanges", "a pad with no BTN_A and no line is in no port", !changed);
+	}
+	else
+	{
+		HANDLE first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+		TEST_CHECK("XGetDeviceChanges", wide ? "a file of lines in 16-bit letters is read" : "a file of lines with a mark in front is read",
+			changed && insertions == 1 && first && SUCCEEDED(XInputGetState(first, &g_state)) && analog_only(0xff, 0, 0, 0, 0, 0, 0, 0));
+		XInputClose(first);
+	}
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
 int main()
 {
 	test_own_root();
+	const char *mode = getenv("HALO2_PORT_TEST_MODE");
+	if (mode && *mode)
+		return run_lines(mode);
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions, removals, counter = 0;
 	char path[512];

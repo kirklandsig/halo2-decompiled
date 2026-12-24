@@ -62,6 +62,21 @@ int PORT_HOST_CALL port_host_code_memory_free(void *address)
 	return 0;
 }
 
+void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
+{
+	(void)length;
+	(void)name;
+	return NULL;
+}
+
+int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
+{
+	(void)at;
+	(void)length;
+	(void)run;
+	return -1;
+}
+
 /* the textures' memory, at this physical address */
 #define TEST_PHYSICAL 0x100000u
 #define TEST_ROOM (4u * 65536u)      /* a draw's four textures */

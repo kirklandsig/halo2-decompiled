@@ -841,6 +841,18 @@ def difficulty_lines(lines, name):
                      % DIFFICULTY_LINE)
 
 
+def timed_script(play, script):
+    """SCRIPT, or the timed one beside it (NAME-timed.txt) when its lines wait for the game's screens: the harness
+    moves and holds a script's presses by their seconds, and puts other steps after them, so it needs seconds."""
+    if not script or not any(s.get("wait") for s in play.read_script(script)[0]):
+        return script
+    timed = re.sub(r"\.txt$", "", script) + "-timed.txt"
+    if not os.path.isfile(timed):
+        raise SystemExit("run.py: %s waits for the game's screens and has no seconds, which this harness goes by "
+                         "(and there is no %s)" % (os.path.basename(script), os.path.basename(timed)))
+    return timed
+
+
 def delayed_script(script, delay, out, hold=0.0, then=None, difficulty=None):
     """A copy of a gamepad script with every step DELAY seconds later (the
     times counted from the script's start move; a +SECONDS time, counted
@@ -16360,7 +16372,7 @@ def main(argv=None):
             raise SystemExit("run.py: --saves-from %s: no such kept saves (--keep-saves makes them)" % args.saves_from)
         if not args.script:
             args.script = RESUME_SCRIPT
-    script = play.find_script(args.script)
+    script = timed_script(play, play.find_script(args.script))
     steps, problems = play.read_script(script) if script else ([], [])
     if problems:
         raise SystemExit("run.py: %s: %s" % (os.path.relpath(script, ROOT), "; ".join(

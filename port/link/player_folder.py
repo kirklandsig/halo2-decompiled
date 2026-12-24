@@ -28,11 +28,20 @@ byte for byte, wherever the tree lies: the files' dates are the commit's.
 
 The start files are those of port/window/demo.py (play.cmd) and
 port/runtime/linux/play.sh, with the part that finds the copy of the game
-left to the program (WINDOWS_CHANGES, LINUX_CHANGES). Where one of the two
+left to the program (WINDOWS_CHANGES, LINUX_CHANGES). What they choose for the
+player they name in HALO2_PORT_FILE_FIRST: a player's own settings file goes
+before those, as the environment does. play.sh also gets a last step that
+keeps what the game says in a log beside it (LOGGED). Where one of the two
 files has changed so that a part is not found, this says which.
 
     --set NAME=VALUE   a setting (port/README.md, "Settings") that the start
                        file gives the game where the player has set none
+    --build-name TEXT  this build's name, such as "test build 5": the window's
+                       title, the first line of log.txt, the page and
+                       built-from.txt say it. The start file checks it too.
+    --film-decoder DIR the decoder of the game's films for a Windows PC, as
+                       port/library/film_decoder_build.sh left it in DIR (a
+                       Linux PC has its own)
     --jobs N           compiles at once (all processors without it)
     --built DIR        takes the programs of build/port/DIR as they are
     -- OPTION ...      more options for port/link.py
@@ -67,12 +76,13 @@ BUILT_OF, NOT_BUILT = ("port", "src", "include"), re.compile(r"\.md$|_test[._]|(
 PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
 WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
 WINDOWS_PROGRAM, LINUX_PROGRAM = "halo2-port.exe", "halo2-port"
-WINDOWS_CHECK, WINDOWS_LIST = "check-pc.exe", "by-hand.txt"
+WINDOWS_CHECK, BY_HAND = "check-pc.exe", "by-hand.txt"
 # what a Linux program may be linked with: both are of the C library's package, whose version is 2.35 on Ubuntu 22.04 and
 # 2.36 on Debian 12
 LINUX_LIBRARIES, LINUX_VERSION = {"libc.so.6", "libm.so.6"}, 35
 # what a player wants and the program does not do by itself (play.sh sets
-# its own)
+# more of its own): the largest window that fits the display among them
+LINUX_SETTINGS = {"HALO2_PORT_WINDOW_COUNTS": "100", "HALO2_PORT_WINDOW_SCALE": "auto"}
 WINDOWS_SETTINGS = {"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_WINDOW_COUNTS": "100",
                     "HALO2_PORT_WINDOW_SCALE": "auto", "HALO2_PORT_WINDOW_TITLE_RATE": "1"}
 
@@ -83,7 +93,8 @@ class Refused(Exception):
 
 # ---- the start files ----
 
-# (what is found, from its first line to its last; what stands there then)
+# (what is found, from its first line to its last, or several such pairs, of
+# which the first that is there counts; what stands there then)
 WINDOWS_CHANGES = [
     (("rem The game in its window on this PC: made by port/window/demo.py --windows-folder.", "rem is left as it is."),
      r'''rem The game in its window on this PC: made by port/link/player_folder.py.
@@ -96,6 +107,7 @@ rem A setting made before this file is started is left as it is.'''),
 if defined DATA goto named
 if defined HALO2_PORT_DRIVE_D goto known
 if not exist "%HERE%\maps" goto ask
+set "HALO2_PORT_FILE_FIRST=%HALO2_PORT_FILE_FIRST% HALO2_PORT_DRIVE_D"
 set "DATA=%HERE%"
 :named
 rem a name typed with quotation marks may have them in it
@@ -111,12 +123,15 @@ set "HALO2_PORT_DRIVE_D=ask:%DATA%"
 goto known
 :ask
 set "ASKED=1"
+rem this file's own choices are named here: a settings file of yours goes before them
+set "HALO2_PORT_FILE_FIRST=%HALO2_PORT_FILE_FIRST% HALO2_PORT_DRIVE_D"
 set "HALO2_PORT_DRIVE_D=ask"
 :known'''),
     (('if not defined HALO2_PORT_ROOT set "HALO2_PORT_ROOT=%HERE%\\drives"',) * 2,
      r'''rem The saves are the user's, in the folder for programs' data, so a newer version
 rem finds them. With a folder named drives beside this file they are in that one:
 rem two copies of the game that run at once on one PC need one each
+if not defined HALO2_PORT_ROOT if exist "%HERE%\drives" set "HALO2_PORT_FILE_FIRST=%HALO2_PORT_FILE_FIRST% HALO2_PORT_ROOT"
 if not defined HALO2_PORT_ROOT if exist "%HERE%\drives" set "HALO2_PORT_ROOT=%HERE%\drives"'''),
     (("echo Looking at your copy of the game's files; this takes a few seconds.",) * 2,
      r'''echo Looking at your copy of the game's files; this takes a few seconds. The first
@@ -144,14 +159,17 @@ def changed(text, changes, name):
     """a start file's text with its changes made. Every part must be there
     once, or be as it is to be already; what a change takes out may be gone"""
     lines = text.split("\n")
-    for (first, last), new in changes:
+    for places, new in changes:
         new = new.split("\n") if new else []
         if new and any(lines[i:i + len(new)] == new for i in range(len(lines))):
             continue
-        at = [i for i, line in enumerate(lines) if line == first]
+        for first, last in [places] if isinstance(places[0], str) else places:
+            at = [i for i, line in enumerate(lines) if line == first]
+            end = next((i for i in range(at[0], len(lines)) if lines[i] == last), None) if len(at) == 1 else None
+            if end is not None:
+                break
         if not at and not new:
             continue
-        end = next((i for i in range(at[0], len(lines)) if lines[i] == last), None) if len(at) == 1 else None
         if end is None:
             raise Refused("%s has changed: the lines from \"%s\" to \"%s\" are not in it once, so the start file cannot be "
                           "made. Bring the list of changes in port/link/player_folder.py up to it." % (name, first, last))
@@ -166,22 +184,117 @@ def demo_module():
     return demo
 
 
-def windows_start(demo, settings):
-    text = demo.windows_texts(settings)[0].replace("\r\n", "\n")
+# in play.cmd's words on a program that is another build's: the saves are the user's here
+DRIVES_THERE = ("echo profile and saves are in the folder \"drives\": move it there.\n",
+                "echo profile and saves stay where they are.\n")
+
+# in play.cmd's words on the way out of a game: the last line is the campaign's alone
+WAY_OUT = ("echo In a game, press Escape first and leave by the last line of the menu that opens.\n",
+           "echo In a game, press Escape first and leave by the menu that opens: by its last line in\n"
+           "echo the campaign, by its first in a game of several players.\n")
+
+
+def windows_start(demo, settings, build=None):
+    text = demo.windows_texts(settings, build)[0].replace("\r\n", "\n")
+    if build and DRIVES_THERE[0] not in text:
+        raise Refused("The start file in port/window/demo.py has changed: its words on another build's program are not those "
+                      "port/link/player_folder.py knows.")
+    text = text.replace(*DRIVES_THERE).replace(*WAY_OUT)
     text = changed(text, WINDOWS_CHANGES, "The start file in port/window/demo.py")
     return text.replace(demo.WINDOWS_GUIDE + " has all the controls", PAGE + " has all the controls")
 
 
-def linux_start(settings):
+LINUX_RUN = '"$program"\nstatus=$?\n'
+# Without a reader the game keeps the log itself. With one, give the game
+# the foreground and its own exit status, and drain its lines even after
+# the log is full or the reader has gone away.
+LOGGED = r'''play()
+{
+	"$program"
+	status=$?
+}
+
+logged()
+{
+	# A game started from the desktop locks the file itself (player.c).
+	# Keep the new file locked too after moving the last game's log.
+	if ! flock -n 9
+	then
+		log=$saves/log-second.txt
+	elif [ -z "$1" ] && [ -s "$log" ] && mv -f "$log" "$saves/log-before.txt"
+	then
+		logged new 9>> "$log" || play
+		return
+	fi
+	pipe=$(mktemp -d "$saves/.log.XXXXXXXX") || { play; return; }
+	if [ ! -x /usr/bin/tee ] || ! mkfifo "$pipe/lines" "$pipe/log"
+	then
+		rm -f "$pipe/lines" "$pipe/log"
+		rmdir "$pipe"
+		play
+		return
+	fi
+	# Ctrl+C goes to the game. Keep its last lines while it shuts down.
+	trap ':' INT
+	( trap '' INT
+	  # Only the copy has a size limit. tee keeps writing to the
+	  # terminal or file after the copy reaches it.
+	  ( trap '' XFSZ; ulimit -f 16384; cat 2> /dev/null > "$log" ) < "$pipe/log" &
+	  /usr/bin/tee -p "$pipe/log" < "$pipe/lines" >&2
+	  wait
+	) &
+	reader=$!
+	"$program" 2> "$pipe/lines"
+	status=$?
+	wait "$reader"
+	trap - INT
+	rm -f "$pipe/lines" "$pipe/log"
+	rmdir "$pipe"
+	return 0
+}
+
+keep=$HALO2_PORT_LOG
+[ "$keep" ] || keep=$(in_file HALO2_PORT_LOG)
+if [ "$keep" = 0 ] || ! mkdir -p "$saves" 2> /dev/null || [ ! -w "$saves" ] || ! saves=$(readlink -f "$saves")
+then
+	play
+else
+	for name in log.txt log-before.txt
+	do
+		[ "$saves" = "$here" ] && break
+		if [ -L "$here/$name" ] || [ ! -e "$here/$name" ]
+		then
+			ln -sfn "$saves/$name" "$here/$name" 2> /dev/null
+		fi
+	done
+	if read_by_somebody
+	then
+		log=$saves/log.txt
+		logged 9>> "$log" || play
+	else
+		play
+	fi
+fi
+'''
+
+
+def linux_start(settings, build=None):
     text = (ROOT / "port" / "runtime" / "linux" / "play.sh").read_text()
+    if build:
+        if text.count("\nbuild=\n") != 1:
+            raise Refused("port/runtime/linux/play.sh has changed: --build-name does not know where to put the name in it.")
+        text = text.replace("\nbuild=\n", "\nbuild='%s'\n" % build)
     text = changed(text, LINUX_CHANGES, "port/runtime/linux/play.sh")
+    if text.count(LINUX_RUN) != 1 or "\nchoose()\n" not in text or "\nsaves=" not in text:
+        raise Refused("port/runtime/linux/play.sh has changed: the settings or the step that keeps the log cannot be found.")
     more = "".join("choose %s '%s'\n" % row for row in sorted(settings.items()))
     if more:
-        mark = "\nif [ ! -e \"$program\" ]\n"
+        # choose keeps the first value, so the folder's settings precede play.sh's defaults.
+        mark = "\nchoose HALO2_PORT_WINDOW 1\n"
         if text.count(mark) != 1:
             raise Refused("port/runtime/linux/play.sh has changed: --set does not know where to put a setting in it.")
         text = text.replace(mark, "\n# the settings this folder was made with\n" + more + mark)
-    return text
+    return text.replace(LINUX_RUN, LOGGED)
 
 
 # ---- the page for the player ----
@@ -195,7 +308,8 @@ game's data is in it: you need your own copy of Halo 2 for the Xbox, as one of
 these:
 
 - the image of your disc: one file, whose name mostly ends in .iso
-- a folder with the disc's files: the file default.xbe and the folder maps
+- a folder with the disc's files: the file default.xbe, the folder maps, and the
+  folder bink, which has the films
 
 To play
 
@@ -204,19 +318,26 @@ To play
 3. The first time, a window asks for your copy. Choose the disc's image, or the
    file default.xbe in the folder of the disc's files. The game looks at it and
    says in plain words when something is missing, cut short or of another game.
-   From an image it copies its files once, about 4 GB, in some minutes. (You can
-   delete the image after that.) A folder is used where it is, and only read.
+   From an image it copies its files once, 4 to 5 GB, in some minutes. (You can
+   delete the image after that.) A folder is used where it is, and only read. The
+   game's own copies and your saves take 2 GB beside that.
 4. The next time the game starts at once.
 
-At the game's title press Escape. Then the arrow keys move, Enter chooses and
-Backspace goes back. A new profile's name is picked on the screen's own keyboard,
-not typed; Escape there takes the name offered.
+The game begins with a film of about 19 seconds. A key that is a button of the
+gamepad ends it (Escape, Enter), once the menu behind it is loaded. At the title,
+when its words are there, press Escape. Then the arrow keys move, Enter chooses
+and Backspace goes back. A new profile's name is picked on the screen's own
+keyboard, not typed; Escape there takes the name offered. When the game then asks
+about an account for online play, take the first line, "Don't Sign In": Enter.
 
 @OPENING@
 
-To leave a game press Escape, go down to the last line of the menu that opens and
-press Enter. The game asks once more, with the way back chosen: up, then Enter.
+To leave a level of the campaign press Escape, go down to the last line of the menu
+that opens, which saves, and press Enter. In a game of several players the line that
+leaves is the first. Both ask once more, with the way back chosen: up, then Enter.
 The main menu has no line that ends the program: close the game's window there.
+Closed in a level of the campaign, the game first saves it at its last checkpoint and
+is gone some seconds later.
 @LEAVE@
 If it does not start
 
@@ -245,7 +366,8 @@ knows the settings can give HALO2_PORT_ROOT another folder instead.)
 Playing with others at home
 
 System Link in the main menu finds other PCs on the same network that play this
-version of the port. The firewall has to let the UDP ports 31000 to 31006 through:
+version of the port. The firewall has to let the UDP ports 31000 to 31006 through
+(and 31100 to 31106 for a second game on the same PC):
 @FIREWALL@
 The controls
 
@@ -264,7 +386,10 @@ port/README.md in the source has the list.
 The source
 
 The port is free software under the GNU General Public License, version 3, which
-is in LICENSE.txt. built-from.txt names the source it was made from.
+is in LICENSE.txt. built-from.txt names the source it was made from. Faults and
+questions can be told at @SOURCE@/issues
+Whoever wants to help to try the port: by-hand.txt lists what only a person at a
+real PC can see.
 """
 
 WINDOWS_PAGE = {
@@ -280,13 +405,28 @@ would end at once.
 """,
     "CHECK": """\
 Double-click check-pc.exe. In half a minute it says what this PC lacks and what to
-do about it, and leaves the same in pc-check.txt. When the game ends with a fault,
-log.txt beside play.cmd says why, and log-before.txt is the game before that one.
-You can send these files to whoever helps you. The logs can hold names of folders
-on this PC: look before you send one.""",
+do about it, and leaves the same in pc-check.txt.
+
+To ask for help, double-click make-report.cmd and send the file it leaves here,
+report.txt: which build this is, the settings you changed, what the last two games
+said, and the check's answer. Your name, your folders and network addresses are
+left out of it, and so is everything of the game's own files. Read it before you
+send it. Make it before you play twice more: the words of two games are kept.
+
+If a virus scanner takes the program away: this is a new program that few PCs
+have, so a scanner may guess. Leave the scanner on. Before you take anything back
+from its list, compare the ZIP file with the release page. In a command prompt
+
+    certutil -hashfile "%USERPROFILE%\\Downloads\\NAME.zip" SHA256
+
+shows its checksum (give the file's own name and place). If the release page has
+another one, or none, delete the ZIP file and this folder. If it is the same, the
+file is the one that was put there; that is no promise that it is safe, and the
+choice is yours. The list is in Windows Security, under Protection history.""",
     "MUSIC": """\
 The music needs a decoder that the editions of Windows with an N in their name do
 not have: add the Media Feature Pack, one of Windows's optional features.
+@FILMS@
 """,
     "PLACES": """\
 Your profiles, your saved games, the files copied from an image and the game's
@@ -296,8 +436,9 @@ cache are in the folder
 
 (type that into the address line of the file manager). In it, u has the profiles
 and saved games: the folder to keep a copy of. d has the files copied from your
-disc's image. z, up to 1.5 GB, is made again when you delete it. To remove
-everything, delete that folder and this one.
+disc's image. When you need room: the files cache000 to cache005 in z and n, 1.5 GB
+together, are made again when you delete them. To remove everything, delete that
+folder and this one.
 
 To play from another copy of the game, drop its image or its folder on play.cmd,
 or delete data-folder.txt in that folder, and you are asked again.
@@ -329,8 +470,10 @@ LINUX_PAGE = {
     "CHECK": """\
 Right-click check-pc.sh and choose "Run as a Program", or type sh check-pc.sh in a
 terminal in this folder. It says what this PC lacks and leaves the same in
-pc-check.txt, which you can send to whoever helps you. When it ends with a command
-to install something:
+pc-check.txt, which you can send to whoever helps you. After a game that ended with
+a fault log.txt, the link beside play.sh, says why: that helps too, but it can hold
+names of folders on this PC, so look before you send it. When the check ends with a
+command to install something:
 
 1. Open the program named Terminal (on some desktops Konsole or Console).
 2. Copy one line of the command at a time. In a terminal, paste is
@@ -338,19 +481,33 @@ to install something:
 3. It asks for the password you log in with. Nothing shows while you type it, not
    even dots: type it and press Enter.
 4. When it asks whether to go on, answer y and press Enter.
-5. Start the game again.""",
-    "MUSIC": "",
+5. Start the game again.
+
+To ask for help, right-click make-report.sh and choose "Run as a Program", and
+send the file it leaves here, report.txt: which build this is, the settings you
+changed, what the last two games said, and the check's answer. Your name, your
+folders and network addresses are left out of it, and so is everything of the
+game's own files. Read it before you send it. Make it before you play twice more:
+the words of two games are kept.""",
+    "MUSIC": """\
+The music and the films need the system's decoder for them, libavcodec, in its
+32-bit form. Without it the game plays, silent where the music is, and passes the
+films over.
+""",
     "PLACES": """\
 Your profiles, your saved games, the files copied from an image, the game's cache
 and log.txt, what the game said the last time, are in a hidden folder of your home
-folder:
+folder. Beside play.sh is a link to log.txt, and one to log-before.txt, the game
+before that.
 
     .local/share/halo2-port
 
 (in the file manager press Ctrl+H to see hidden folders). In it, u has the
 profiles and saved games: the folder to keep a copy of. d has the files copied
-from your disc's image. z, up to 1.5 GB, is made again when you delete it. To
-remove everything, delete that folder and this one.
+from your disc's image. When you need room: the files cache000 to cache005 in z and
+n, 1.5 GB together, are made again when you delete them. To remove everything,
+delete that folder and this one, and the entry in the desktop's menu, if you made
+one: .local/share/applications/halo2-port.desktop
 
 To play from another copy of the game, delete data-folder.txt in that folder, and
 you are asked again.
@@ -373,9 +530,16 @@ in a terminal in this folder, for a full screen,
 """}
 
 
+# what a Windows folder's page says of the films, by whether their decoder is in it
+FILMS = {True: """\
+The films play with the decoder beside the game: the two files whose names begin
+with av. film-decoder.txt says what they are made from.""", False: """\
+This folder has no decoder for the game's films, so the game passes them over."""}
+
+
 def page(words, demo):
     text = PAGE_TEXT
-    for name, value in dict(words, LINE="=" * len(text.split("\n")[0].replace("@SYSTEM@", words["SYSTEM"])), OPENING="\n".join(demo.OPENING_SCENE), CONTROLS="\n".join(
+    for name, value in dict(words, SOURCE=SOURCE, LINE="=" * len(text.split("\n")[0].replace("@SYSTEM@", words["SYSTEM"])), OPENING="\n".join(demo.OPENING_SCENE), CONTROLS="\n".join(
             "    " + line for line in demo.controls_table()).replace("(--walk for", "(HALO2_PORT_WINDOW_WALK for")).items():
         text = text.replace("@%s@" % name, value)
     left = re.search(r"@[A-Z_]+@", text)
@@ -529,22 +693,54 @@ def machine_in(files, places, names, known=in_the_source):
     return sorted(found)
 
 
-def windows_files(program, check, listed, settings, commit, command):
+def report_files(folder):
+    """what makes the one file to send on Windows, from the program that makes the check of the PC"""
+    return {name: (folder / name).read_bytes() for name in ("make-report.cmd",)}
+
+
+def version_file(commit):
+    """version.txt, with which that file begins (port/runtime/build_version.py)"""
+    spec = importlib.util.spec_from_file_location("port_build_version", ROOT / "port" / "runtime" / "build_version.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.NAME, module.text(commit.time)
+
+
+def films_of(demo, folder):
+    """the files of the films' decoder, which lie beside the Windows program: {name: (bytes, False)}"""
+    files, wrong = demo.film_decoder_files(folder) if folder else ([], None)
+    if wrong:
+        raise Refused("--film-decoder names the folder port/library/film_decoder_build.sh made for Windows: %s." % wrong)
+    return {file.name: (file.read_bytes(), False) for file in files}
+
+
+def named(text, build):
+    """a page's text with the build's name under its first line"""
+    head, line, rest = text.split("\n", 2)
+    return "\n".join([head, line, "", "This is " + build + ".\n", rest.lstrip("\n")]) if build else text
+
+
+def windows_files(program, check, listed, settings, commit, command, films=None, build=None, report=None):
     """{name: (bytes, whether it is a program)} of a Windows PC's folder"""
     demo = demo_module()
     programs = [(WINDOWS_PROGRAM, stamped(program, commit.time)), (WINDOWS_CHECK, stamped(check, commit.time))]
-    texts = {demo.WINDOWS_START: windows_start(demo, dict(WINDOWS_SETTINGS, **settings)), PAGE: page(WINDOWS_PAGE, demo),
-             LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"), BUILT_FROM: built_from(commit, command, programs)}
+    music = WINDOWS_PAGE["MUSIC"].replace("@FILMS@", FILMS[bool(films)])
+    texts = {demo.WINDOWS_START: windows_start(demo, dict(WINDOWS_SETTINGS, **settings), build),
+             PAGE: named(page(dict(WINDOWS_PAGE, MUSIC=music), demo), build),
+             LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"), BUILT_FROM: named(built_from(commit, command, programs), build)}
+    texts.update([version_file(commit)])
     files = {name: (text.replace("\n", "\r\n").encode("utf-8"), False) for name, text in texts.items()}
-    files[WINDOWS_LIST] = (listed, False)
+    files[BY_HAND] = (listed, False)
+    files.update((file, (data, False)) for file, data in (report or {}).items())
     launcher = getattr(demo, "WINDOWS_LAUNCHER", None)           # the folder as RecompLauncher installs it (port/window/README.md)
     if launcher is not None and launcher.is_file():
         files[launcher.name] = (launcher.read_bytes(), False)
     files.update((name, (data, True)) for name, data in programs)
+    files.update(films or {})
     return files
 
 
-def linux_files(program, settings, commit, command):
+def linux_files(program, settings, commit, command, build=None):
     program = settled(program)
     libraries, version = linux_needs(program)
     more = sorted(libraries - LINUX_LIBRARIES)
@@ -553,11 +749,13 @@ def linux_files(program, settings, commit, command):
                       "with %s. (port/link/README.md, \"What the folders need\")" % (
                           ", ".join(more) if more else "version 2.%d of it, and 2.%d is the newest that Ubuntu 22.04 and Debian 12 "
                           "both have" % (version, LINUX_VERSION)))
-    texts = {PAGE: page(LINUX_PAGE, demo_module()), LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"),
-             BUILT_FROM: built_from(commit, command, [(LINUX_PROGRAM, program)])}
+    texts = {PAGE: named(page(LINUX_PAGE, demo_module()), build), LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"),
+             BUILT_FROM: named(built_from(commit, command, [(LINUX_PROGRAM, program)]), build)}
+    texts.update([version_file(commit)])
     files = {name: (text.encode("utf-8"), False) for name, text in texts.items()}
-    files["play.sh"] = (linux_start(settings).encode("utf-8"), True)
-    files["check-pc.sh"] = ((ROOT / "port" / "runtime" / "linux" / "check-pc.sh").read_bytes(), True)
+    files["play.sh"] = (linux_start(dict(LINUX_SETTINGS, **settings), build).encode("utf-8"), True)
+    for name, runs in (("check-pc.sh", True), ("make-report.sh", True), (BY_HAND, False)):
+        files[name] = ((ROOT / "port" / "runtime" / "linux" / name).read_bytes(), runs)
     files[LINUX_PROGRAM] = (program, True)
     return files
 
@@ -607,7 +805,14 @@ def pc_check(folder):
     if q.returncode:
         raise Refused("The check of the PC was not made (port/runtime/pc_check.py ended with status %d): %s" % (
             q.returncode, (q.stdout + q.stderr).strip()[-1500:]))
-    return (folder / WINDOWS_CHECK).read_bytes(), (folder / WINDOWS_LIST).read_bytes()
+    return (folder / WINDOWS_CHECK).read_bytes(), (folder / BY_HAND).read_bytes()
+
+
+def build_name_of(name):
+    """the build's name, as port/window/demo.py takes it"""
+    if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
+        raise Refused("--build-name is up to 40 letters, digits, spaces, points and hyphens.")
+    return name
 
 
 def settings_of(words):
@@ -628,6 +833,8 @@ def main():
     ap.add_argument("--windows", metavar="DIR", help="the folder for a Windows PC; DIR.zip is the same as one file")
     ap.add_argument("--linux", metavar="DIR", help="the folder for a Linux PC; DIR.tar.gz is the same as one file")
     ap.add_argument("--set", metavar="NAME=VALUE", action="append", default=[], help="a setting the start file gives the game")
+    ap.add_argument("--build-name", metavar="TEXT", help="this build's name, such as \"test build 5\"")
+    ap.add_argument("--film-decoder", metavar="DIR", help="for --windows: the films' decoder, from port/library/film_decoder_build.sh")
     ap.add_argument("--jobs", type=int, default=0, help="compiles at once (0: as many as the PC has processors)")
     ap.add_argument("--built", metavar="TAG", help="no build: the programs that lie in build/port/TAG")
     ap.add_argument("--dry-run", action="store_true", help="says what would be done")
@@ -636,21 +843,29 @@ def main():
              (("windows", args.windows), ("linux", args.linux)) if folder]
     if not asked or len({folder for _, folder in asked}) != len(asked):
         ap.error("--windows DIR, --linux DIR or both, each with a folder of its own")
+    if args.film_decoder and not args.windows:
+        ap.error("--film-decoder goes with --windows: a Linux PC has a decoder of its own")
     if args.built and more:
         ap.error("--built takes the programs as they are, so it goes with no option for port/link.py")
+    try:
+        build = build_name_of(args.build_name)
+    except Refused as e:
+        ap.error(str(e))
     systems = [system for system, _ in asked]
     out = ROOT / "build" / "port" / (args.built or TAG)
     link = [sys.executable, "port/link.py", "--tag", TAG, "--jobs", str(args.jobs)] + LINK + \
-        (WINDOWS_LINK if "windows" in systems else []) + more
+        (WINDOWS_LINK if "windows" in systems else []) + (["--define", 'PORT_BUILD_NAME="%s"' % build] if build else []) + more
     try:
         settings = settings_of(args.set)
         commit = Commit()
         # the same command again: without the folder's place on this machine
         command = " ".join(["python3 port/link/player_folder.py"] + ["--%s FOLDER%s" % (s, "-" + s if len(asked) > 1 else "")
                                                                       for s in systems] +
-                           ["--set '%s=%s'" % pair for pair in sorted(settings.items())] + (["--"] + more if more else []))
+                           ["--set '%s=%s'" % pair for pair in sorted(settings.items())] + ["--film-decoder DECODER"] * bool(args.film_decoder) +
+                           ["--build-name '%s'" % build] * bool(build) + (["--"] + more if more else []))
         demo = demo_module()
-        windows_start(demo, settings), linux_start(settings)  # a changed start file is said before the build
+        windows_start(demo, settings, build), linux_start(settings, build)  # a changed start file is said before the build
+        films = films_of(demo, args.film_decoder)
         for system, folder in asked:
             print("player folder: for %s, %s and %s" % (system.capitalize(), folder, archive_name(folder, system).name))
         if not args.built:
@@ -666,9 +881,9 @@ def main():
             try:
                 if system == "windows":
                     files = windows_files((out / "windows" / WINDOWS_IMAGE).read_bytes(), *pc_check(out / "pc-check"),
-                                          settings, commit, command)
+                                          settings, commit, command, films, build, report_files(out / "pc-check"))
                 else:
-                    files = linux_files((out / "image-run.elf").read_bytes(), settings, commit, command)
+                    files = linux_files((out / "image-run.elf").read_bytes(), settings, commit, command, build)
             except FileNotFoundError as e:
                 raise Refused("The build has not made %s, so no folder was made." % e.filename)
             # (the folder's own name is in every name of the file to hand on)

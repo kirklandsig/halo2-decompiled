@@ -39,6 +39,8 @@
 #include <xmmintrin.h>
 #endif
 #include <new>
+
+#include "../../src/array_sort.cpp" /* the game's own sort, against which the port's is held */
 #if !defined(__ELF__)
 extern "C" double __cdecl exp2(double power);
 #endif
@@ -188,6 +190,16 @@ static int __cdecl sort_by_first_byte(const void *a, const void *b)
 	return x < y ? -1 : x > y;
 }
 
+/* the game's own sort, made after the console's library's
+   (src/array_sort.cpp): of up to eight elements it leaves the order that
+   the library does. Its compare function says whether one goes after
+   another, so the test's function goes along as the sort's context */
+typedef int (__cdecl *sort_compare)(const void *, const void *);
+static bool __stdcall sort_goes_after(const void *a, const void *b, const void *context)
+{
+	return ((sort_compare)context)(a, b) > 0;
+}
+
 /* the array under test lies between two guard zones, which no sort may
    touch */
 #define SORT_MOST 2000
@@ -242,15 +254,40 @@ static long sort_count(long round)
 static void sort_checks(void)
 {
 	/* the lobby's case: players 0 to 7 in join order on teams 1 0 1 0 0 1
-	   1 0, sorted by team, stay in join order within each team */
+	   1 0, sorted by team; and the first four of them, two on each side */
 	{
-		long players[8] = {0, 1, 2, 3, 4, 5, 6, 7};
-		static const long sorted[8] = {1, 3, 4, 7, 0, 2, 5, 6};
+		long players[8] = {0, 1, 2, 3, 4, 5, 6, 7}, four[4] = {0, 1, 2, 3};
+		static const long sorted[8] = {1, 4, 3, 7, 5, 6, 2, 0}, sorted_four[4] = {1, 3, 2, 0};
 		qsort(players, 8, sizeof(long), sort_by_team);
 		CHECK(!memcmp(players, sorted, sizeof(sorted)));
+		qsort(four, 4, sizeof(long), sort_by_team);
+		CHECK(!memcmp(four, sorted_four, sizeof(sorted_four)));
 	}
-	/* random arrays with few keys: sorted, equal elements in their first
-	   order, every element there once, nothing outside the array written */
+	/* up to eight elements: the order the game's own sort leaves, with every
+	   kind of compare function the game has, one without any order among
+	   them */
+	{
+		static const sort_compare compares[4] = {sort_by_key, sort_equal_as_less, sort_equal_as_greater, sort_at_random};
+		static sort_item theirs[8];
+		for (int kind = 0; kind < 4; kind++) {
+			long same = 0, rounds = 7000;
+			for (long round = 0; round < rounds; round++) {
+				long count = 2 + round % 7;
+				unsigned long seed;
+				sort_fill(count, 4);
+				memcpy(theirs, sort_array, count * sizeof(sort_item));
+				seed = sort_seed;
+				array_quicksort(theirs, count, sizeof(sort_item), sort_goes_after, (const void *)compares[kind]);
+				sort_seed = seed;
+				qsort(sort_array, count, sizeof(sort_item), compares[kind]);
+				same += !memcmp(theirs, sort_array, count * sizeof(sort_item)) && sort_guards_whole(count);
+			}
+			CHECK(same == rounds);
+		}
+	}
+	/* random arrays with few keys: sorted, equal elements of more than eight
+	   in their first order, every element there once, nothing outside the
+	   array written */
 	{
 		long sorted = 0, stable = 0, whole = 0, rounds = 10000;
 		for (long round = 0; round < rounds; round++) {
@@ -261,7 +298,7 @@ static void sort_checks(void)
 			for (long i = 1; i < count; i++) {
 				if (sort_array[i - 1].key > sort_array[i].key)
 					in_order = 0;
-				if (sort_array[i - 1].key == sort_array[i].key &&
+				if (count > 8 && sort_array[i - 1].key == sort_array[i].key &&
 				    sort_array[i - 1].order > sort_array[i].order)
 					kept = 0;
 			}
@@ -273,13 +310,13 @@ static void sort_checks(void)
 		CHECK(stable == rounds);
 		CHECK(whole == rounds);
 	}
-	/* a compare that answers -1 for equal elements keeps their first
-	   order, and one that answers 1 reverses it exactly: the compare
-	   function gets the earlier element first, on every host */
+	/* more than eight: a compare that answers -1 for equal elements keeps
+	   their first order, and one that answers 1 reverses it exactly: the
+	   compare function gets the earlier element first, on every host */
 	{
 		long kept = 0, reversed = 0, rounds = 10000;
 		for (long round = 0; round < rounds; round++) {
-			long count = sort_count(round);
+			long count = 9 + sort_count(round) % (SORT_MOST - 9);
 			int first_order = 1, last_order = 1;
 			sort_fill(count, 4);
 			qsort(sort_array, count, sizeof(sort_item), sort_equal_as_less);
@@ -353,21 +390,30 @@ static void sort_checks(void)
 		}
 		CHECK(right == rounds);
 	}
-	/* elements of an odd size (3 bytes: a key and a 16-bit place) */
+	/* elements of an odd size (3 bytes: a key and a 16-bit place): up to eight
+	   as the game's own sort leaves them, more in a stable order */
 	{
 		long right = 0, rounds = 1000;
 		for (long round = 0; round < rounds; round++) {
 			long count = 2 + (long)(sort_random() % 299);
-			unsigned char *bytes = sort_bytes + 8;
+			unsigned char *bytes = sort_bytes + 8, theirs[24];
 			int ok = 1;
+			if (round < 70)
+				count = 2 + round % 7;
 			memset(sort_bytes, 0x5a, sizeof(sort_bytes));
 			for (long i = 0; i < count; i++) {
 				bytes[i * 3] = (unsigned char)(sort_random() % 5);
 				bytes[i * 3 + 1] = (unsigned char)i;
 				bytes[i * 3 + 2] = (unsigned char)(i >> 8);
 			}
+			if (count <= 8) {
+				memcpy(theirs, bytes, count * 3);
+				array_quicksort(theirs, count, 3, sort_goes_after, (const void *)sort_by_first_byte);
+			}
 			qsort(bytes, count, 3, sort_by_first_byte);
-			for (long i = 1; i < count; i++) {
+			if (count <= 8)
+				ok = !memcmp(theirs, bytes, count * 3);
+			for (long i = 1; i < count && count > 8; i++) {
 				long before = bytes[i * 3 - 2] | bytes[i * 3 - 1] << 8;
 				long after = bytes[i * 3 + 1] | bytes[i * 3 + 2] << 8;
 				if (bytes[i * 3 - 3] > bytes[i * 3] || (bytes[i * 3 - 3] == bytes[i * 3] && before > after))
@@ -382,6 +428,7 @@ static void sort_checks(void)
 	}
 }
 
+#if defined(__i386__) /* no other processor has this unit */
 static unsigned short x87_control_word(void)
 {
 	unsigned short word;
@@ -395,6 +442,7 @@ static void x87_divide_by_zero(void)
 	static double zero = 0.0;
 	__asm__ __volatile__("fld1\n\tfdivl %0\n\tfstp %%st(0)" : : "m"(zero) : "st");
 }
+#endif
 
 /* a frame over 4 KB: on the msvc targets clang probes it with _chkstk,
    which must keep the register arguments */
@@ -917,10 +965,12 @@ int main()
 	CHECK((result & 0x8001f) == 0x8001f);
 	result = (int)_control87(0x9001f, 0xfffff);
 	CHECK(result == 0x9001f);
+#if defined(__i386__)
 	CHECK((x87_control_word() & 0x1f3f) == 0x023f);
 	x87_divide_by_zero();
 	CHECK(_clearfp() & 0x08);
 	CHECK(_clearfp() == 0);
+#endif
 	_control87(saved, 0xfffff);
 
 	/* compiler support */

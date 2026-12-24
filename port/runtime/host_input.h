@@ -201,4 +201,10 @@ int PORT_HOST_CALL port_gamepad_script_port(void);
 }
 #endif
 
+/* the digits of a map line's GUID that have a pad's maker and model, as the
+   log names them for a player who looks for the line in a list */
+#define PORT_MAP_DIGITS "%02x%02x0000%02x%02x"
+#define PORT_MAP_DIGITS_OF(maker, model) (unsigned)(maker) & 0xff, (unsigned)(maker) >> 8 & 0xff, (unsigned)(model) & 0xff, \
+	(unsigned)(model) >> 8 & 0xff
+
 #endif

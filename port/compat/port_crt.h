@@ -71,7 +71,7 @@
    - qsort, for one order of equal elements: the C standard leaves it to
      the library, and the libraries differ (this host's keeps their first
      order, a Windows C library that was tried does not), so port_qsort is
-     the port's own stable sort (see stdlib.h).
+     the port's own sort (see stdlib.h).
 
    The label starts with the target's own prefix for C names (an
    underscore on 32-bit Windows, none on ELF), so that the game's call

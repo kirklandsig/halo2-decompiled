@@ -2273,7 +2273,7 @@ static int TEST_SYSTEM_CALL pc_metric(int index)
 		index == 79 ? 1080 : system_metric(index);
 }
 
-static uint32_t TEST_SYSTEM_CALL pc_ticks(void)
+static uint64_t TEST_SYSTEM_CALL pc_ticks(void)
 {
 	return system_ticks() + pc.later;
 }
@@ -2301,11 +2301,11 @@ static void pc_stand_ins(int old)
 		{"SetProcessDpiAwarenessContext", (void *)pc_context, 1}, {"GetDpiForWindow", (void *)pc_window_density, 1},
 		{"GetDpiForSystem", (void *)pc_first_density, 1}, {"AdjustWindowRectExForDpi", (void *)pc_adjust, 1},
 		{"SetProcessDPIAware", (void *)pc_aware, 0}, {"GetRawInputData", (void *)pc_raw, 0},
-		{"MapVirtualKeyA", (void *)pc_map_key, 0}, {"GetAsyncKeyState", (void *)pc_key_now, 0},
+		{"MapVirtualKeyA", (void *)pc_map_key, 0}, {"GetKeyState", (void *)pc_key_now, 0},
 		{"ClipCursor", (void *)pc_clip, 0},
 		{"GetClipCursor", (void *)pc_clip_now, 0}, {"SetCapture", (void *)pc_take, 0},
 		{"ReleaseCapture", (void *)pc_leave, 0}, {"DisableProcessWindowsGhosting", (void *)pc_no_ghost, 0},
-		{"GetTickCount", (void *)pc_ticks, 0}, {"DefWindowProcA", (void *)pc_default, 0},
+		{"GetTickCount64", (void *)pc_ticks, 0}, {"DefWindowProcA", (void *)pc_default, 0},
 		{"PeekMessageA", (void *)pc_peek, 0}, {"GetSystemMetrics", (void *)pc_metric, 0},
 	};
 	void *user = dlopen("user32.dll", RTLD_NOW);
@@ -2811,7 +2811,7 @@ static void mode_pc_old(void)
 	pc_mouse(1);
 	pc_pointer();
 	/* calls missing altogether, from now on */
-	port_window_system_stand_in("GetAsyncKeyState", PORT_WINDOW_SYSTEM_LACKS);
+	port_window_system_stand_in("GetKeyState", PORT_WINDOW_SYSTEM_LACKS);
 	port_window_system_stand_in("GetClipCursor", PORT_WINDOW_SYSTEM_LACKS);
 	port_window_system_stand_in("SetCapture", PORT_WINDOW_SYSTEM_LACKS);
 	port_window_system_stand_in("ReleaseCapture", PORT_WINDOW_SYSTEM_LACKS);

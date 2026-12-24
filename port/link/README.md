@@ -122,6 +122,9 @@ game and makes such a folder, for one system or for both:
     python3 port/link/player_folder.py --linux DIR
     python3 port/link/player_folder.py --windows DIR --linux OTHER
 
+This is the one way to make a folder that is handed on. (`port/window/demo.py --windows-folder` makes a plainer one, for
+work on the window: it starts with the folder of the game's files dropped onto it.)
+
 It needs the tools above, and for Windows a folder of 32-bit Windows DLLs, of which only the lists of exported names
 are read: Wine's (`sudo apt install libwine:i386`). Beside the folder it writes the same as one file to hand on,
 `DIR.zip` for Windows and `DIR.tar.gz` for Linux, which keeps the marks of programs.
@@ -132,8 +135,10 @@ are read: Wine's (`sudo apt install libwine:i386`). Beside the folder it writes 
 | `halo2-port.exe` | the game's program on Windows, which `play.cmd` starts |
 | `READ ME FIRST.txt` | the page for the player: the first start, the keys, the way out, where the saves are, a newer version, two games at once, System Link |
 | `check-pc.exe`; `check-pc.sh` | says in plain words what the PC lacks and leaves the same in `pc-check.txt` |
-| `by-hand.txt` | on Windows: what to look at by eye |
+| `make-report.cmd`; `make-report.sh`; `version.txt` | make the one file to send for help, `report.txt`; which commit the folder is of |
+| `by-hand.txt` | what to try by hand on each system, from the Windows checklist or `port/runtime/linux/by-hand.txt` |
 | `recomplauncher.json` | on Windows: how RecompLauncher installs and starts the folder (`port/window/README.md`) |
+| `avcodec-N.dll`, `avutil-M.dll`, `film-decoder-licence.txt`, `film-decoder.txt` | on Windows, with `--film-decoder DIR`: the decoder of the game's films, which `port/library/film_decoder_build.sh` left in DIR. A Linux PC has its own |
 | `LICENSE.txt` | the GNU General Public License |
 | `built-from.txt` | the source's address, the commit, the command that makes the same folder again, and each program's SHA-256 |
 
@@ -144,26 +149,69 @@ are read: Wine's (`sudo apt install libwine:i386`). Beside the folder it writes 
 - **The same bytes.** Two builds of one commit with the same tools are the same file, wherever the source lies: the
   files' dates and the Windows programs' own are the commit's. With changes in the tree that are in no commit
   `built-from.txt` names the changed files and says that the build is one to try, not one to hand on.
+- **Its name.** `--build-name "test build 5"` puts that into the window's title, the first line of `log.txt`, the page and
+  `built-from.txt`, so a tester's words can be held to one build. On Windows `play.cmd` then starts no other build's program.
 - **The networking is in it**, as in every program of the link's. System Link works without a further option.
-- **The settings** a player wants (the window, the graphics card, the sound) are in the start files, each only where
-  the player has set none. `--set NAME=VALUE` adds one, `--jobs N` limits the compiles at once, and what stands behind
-  `--` goes to `port/link.py`.
+- **Settings.** The start files choose the largest window that fits, graphics and sound.
+  `--set NAME=VALUE` adds a default. The scripts list defaults they supply in `HALO2_PORT_FILE_FIRST`,
+  including the game and save folders when the scripts choose them. For settings the player's file
+  accepts, an explicit environment value comes first, then `settings.txt`, then the script's default.
+- `--jobs N` limits simultaneous compiles. Arguments after `--` go to `port/link.py`.
+  `--built TAG` packages existing programs from `build/port/TAG` and takes no link arguments.
 
-**What the folders need.** The Linux program is linked with the 32-bit C library and nothing else (`libc.so.6` and
-`libm.so.6`, version 2.34 or newer: Ubuntu 22.04, Debian 12 and everything later). The folder maker refuses a program
-that needs more. All else is opened by name as the game runs, so its lack never stops the start, and where a window is
+**What the folders need.** The Linux folder maker accepts only `libc.so.6` and `libm.so.6` as linked libraries,
+with names through glibc 2.35 (Ubuntu 22.04). The runtime test checks a stricter limit of 2.34.
+All else is opened by name as the game runs, so its lack never stops the start, and where a window is
 wanted and cannot be had the start file shows what `check-pc.sh` says. A 64-bit system brings none of these by itself:
 
-| For | Debian and Ubuntu | Fedora | Arch (with multilib on) |
-| --- | --- | --- | --- |
-| the start | `libc6:i386` | `glibc.i686` | `lib32-glibc` |
-| the window | `libsdl2-2.0-0:i386` | `libSDL2-2.0.so.0` | `lib32-sdl2` |
-| the graphics card | `libvulkan1:i386`, `mesa-vulkan-drivers:i386` or NVIDIA's own | `vulkan-loader.i686`, `mesa-vulkan-drivers.i686` | `lib32-vulkan-icd-loader`, `lib32-vulkan-radeon`, `-intel` or `lib32-nvidia-utils` |
-| the sound | `libpulse0:i386` | `pulseaudio-libs.i686` | `lib32-libpulse` |
-| the music | `libavcodec` 58 to 62 with `:i386`, by release | `libavcodec-free.i686` | `lib32-ffmpeg`, from the AUR |
+| For | Debian and Ubuntu | Fedora | Arch (with multilib on) | openSUSE Tumbleweed |
+| --- | --- | --- | --- | --- |
+| the start | `libc6:i386` | `glibc.i686` | `lib32-glibc` | `glibc-32bit` |
+| the window | `libsdl2-2.0-0:i386` | `libSDL2-2.0.so.0` | `lib32-sdl2-compat`, from the AUR | `libSDL2-2_0-0-32bit` and `libSDL3-0-32bit` |
+| the graphics card | `libvulkan1:i386`, `mesa-vulkan-drivers:i386` or NVIDIA's own | `vulkan-loader.i686`, `mesa-vulkan-drivers.i686` | `lib32-vulkan-icd-loader`, `lib32-vulkan-radeon`, `-intel` or `lib32-nvidia-utils` | `libvulkan1-32bit`, `libvulkan_radeon-32bit` or `_intel-32bit` |
+| the sound | `libpulse0:i386` | `pulseaudio-libs.i686` | `lib32-libpulse` | `libpulse0-32bit` |
+| the music and the films | `libavcodec` 58 to 63 with `:i386`, by release | `libavcodec-free.i686` | `lib32-ffmpeg`, from the AUR | `libavcodec62-32bit` |
+
+- **SDL 2 made on SDL 3.** On Fedora, Arch and Tumbleweed SDL 2 is a thin layer that opens SDL 3 by its name. Where
+  SDL 3 is missing, the layer ends the whole program at once (status 99, "Failed loading SDL3 library"). Tumbleweed's
+  package does not ask for it. `check-pc.sh` looks for it, and `play.sh` shows the check after such an end.
+- **Releases without 32-bit libraries.** Red Hat's 10 and its like (AlmaLinux, Rocky) have none at all, openSUSE Leap 16
+  has the C library's and no window library, graphics loader or desktop's sound. The game does not run there, and
+  `check-pc.sh` says so in place of a command. Red Hat 9's like has all but the music's decoder.
+
+What the game does without each:
+
+| Without | The game |
+| --- | --- |
+| the C library, or its mathematical part | does not start (status 127); `play.sh` shows the check |
+| the window's library, or one that it needs | says so and ends, status 4; `play.sh` shows the check |
+| the graphics loader, or every driver | is drawn by the processor: the menus run, a level is too slow to play |
+| the desktop's sound library | plays through the sound card's (`libasound.so.2`) |
+| both sound libraries | is silent. Where the window's library is itself linked with the sound card's, as on Ubuntu, there is no window either |
+| the music's decoder | plays without its music, and says so |
+
+It does not start on Ubuntu 20.04 and Debian 11 (version 2.31), on the systems of Red Hat's version 8 (2.28), or where
+there is another C library (Alpine). Of the 246 names the program asks the C library for, 37 are newer than 2.31. Each
+has an older form or the kernel's own call behind it, so an older system could be reached; the port does not do it.
 
 `check-pc.sh` runs on a system with no 32-bit part at all, looks for each and ends with the one command that installs
 what lacks there. The Windows program needs only libraries every Windows has.
+
+**Where the Linux folder has run,** always without a display and drawn by the processor:
+
+- on Ubuntu 24.04, where it is built;
+- on each of these as its makers publish it, with the packages that `check-pc.sh` names there: Ubuntu 22.04 and 26.04,
+  Debian 12 and 13, Fedora 44, openSUSE Tumbleweed and Leap 15.6, AlmaLinux 9. The window library there is SDL 2 itself
+  or the layer over SDL 3. On Arch the start and the graphics are tried, the window library is not: it comes from the AUR;
+- on flatpak's system (C library 2.42, no packages of its own), started from the desktop's menu by the rules of GNOME and
+  by those of KDE.
+
+On Fedora 44 the first level was begun from it, up to the opening scene. Two folders on one PC, the second with a folder
+`drives` in it, found each other by themselves and played a System Link match together.
+
+Debian 12's software driver for Vulkan (Mesa 22.3) stops the game at its first picture. It is only used on a PC without
+a graphics card's driver; `HALO2_PORT_GRAPHICS=software` plays there. No hand has yet clicked on the folder on a real
+desktop.
 
 **The first start** asks for the player's copy of the game (next part). Every later one starts at once.
 
@@ -177,8 +225,14 @@ first start, once, when the user has none yet.
 ends. An empty folder named `drives` beside the start file makes that copy keep its saves there; `HALO2_PORT_ROOT`
 names any other place.
 
-**On Windows,** after a game, `log.txt` beside `play.cmd` has what it said and `log-before.txt` what the game before it
-said; on Linux both are with the saves. The text window belongs to the game: closed first, it ends the game at once.
+**After a game** `log.txt` beside the start file has what it said and `log-before.txt` what the game before it said. On
+Linux these are links: the files are with the saves, since the folder may be one that nobody can write to, and then
+there are no links. A start from a menu or by a double click has nobody who reads the program's lines, so the program
+keeps them itself (`port/runtime/README.md`, "On a Linux desktop"). In a terminal `play.sh` stands between the two: the
+lines go to the terminal and into the log, 32 MB at most, Ctrl+C stays the game's, and the game's status comes back.
+`HALO2_PORT_LOG=0` keeps no log.
+
+**On Windows** the text window belongs to the game: closed first, it ends the game at once.
 The music needs the decoder that comes with Windows; the editions sold without the media player (an N in their name)
 lack it, and `play.cmd` says what to add.
 
@@ -204,7 +258,8 @@ copy, before anything else of the program wants it:
 
 - **What the player is asked for** is one file: the image of the disc, or `default.xbe` in the folder that has the
   disc's files. The question says what the game needs, what was wrong with the last answer, and where the files go. It
-  comes in Windows's own windows, on Linux in the desktop's (`zenity` or `kdialog`), without a desktop in the terminal.
+  comes in Windows's own windows, on Linux in the desktop's (`zenity` or `kdialog`), without a desktop in the terminal,
+  also where `play.sh` reads the program's lines there for the log.
   With nobody to ask, the program says how to give the name.
 - **Of an image** the `maps` folder, `default.xbe` and the films in `bink` are copied, about 4.5 GB, to the folder `d` with
   the saves. An image without films is taken as it is. Lines in the text window, or a window on a Linux desktop, say how
@@ -779,14 +834,15 @@ the same text is not. A tag can begin from a copy of another tag's `obj/`.
 
 ## The tests
 
-Run from the repository's root. None needs the game's data, and none opens a window: every disc image and every game
-file in them is made up by the test itself.
+Run from the repository's root. None opens a window, and none but the one that says so needs the game's data: every disc
+image and every game file in the others is made up by the test itself.
 
 | Test | What it holds | Time |
 | --- | --- | --- |
 | `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks, the scripted gamepad | seconds |
 | `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine | 15 seconds |
-| `python3 port/link/player_folder_test.py` | the folder a player gets, what must not be in it, what a PC lacks for it, and both start files from the double click to the game, on Linux and under Wine | half a minute |
+| `python3 port/link/player_folder_test.py` | the folder a player gets, by parts that can also be named and run side by side: `folders`, what is in it and what must not be; `linux` and `windows`, both start files from the double click to the game (Windows's under Wine; `--no-wine`); `shells`, `play.sh` in each shell with its settings and its log; `pc`, the check on 50 made-up PCs that each lack something; `other`, a click on the menu's entry on a system of another family. The last two need `bwrap`, and `other` flatpak's GNOME or KDE platform with its 32-bit part; without them they are left out and say so | 1 minute |
+| `python3 port/link/player_folder_test.py game --program FILE --data COPY` | the game itself on such PCs, each library missing in its turn, and from the menu on the other system. The one test here that needs the game's files; `--xbe FILE` where the executable is not in COPY, `--only NAME,NAME` for some | 1 minute each |
 | `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game with and without a hole, with and without the network, and two that are another game on each system | 1 minute |
 | `python3 port/link/same_objects_test.py` | that a change leaves every game object as it was, against the last commit ("A change that must change nothing") | seconds; 2 minutes when a header that every file reads is another one |
 | `python3 port/link/link_test.py` | link.py and every file here, with the port's compiler | 2 to 5 minutes |

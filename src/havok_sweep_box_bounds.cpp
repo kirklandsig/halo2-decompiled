@@ -3,6 +3,9 @@
 // needed for the non-cell entries.
 
 #include "havok_axis_sweep.h"
+#if GAME_BUILD
+#include "float_rounding.h"
+#endif
 
 // The maximum size for havok_sweep_collect_endpoints includes 36 bytes for three list headers.
 // Each non-cell box accounts for six 4-byte endpoints, including the sentinel box.
@@ -27,7 +30,12 @@ void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *ele
 	corner.m128_f32[0] = axes[0].data[element->slots[4]].value * inverse_x;
 	s_havok_sweep_inverse_scale inverse_y = (s_havok_sweep_inverse_scale)1.0f / scale.m128_f32[1];
 	corner.m128_f32[1] = axes[1].data[element->slots[0]].value * inverse_y;
+#if GAME_BUILD
+	/* The original stores the third reciprocal. */
+	float inverse_z = PORT_ROUNDED(1.0f / scale.m128_f32[2]);
+#else
 	float inverse_z = 1.0f / scale.m128_f32[2];
+#endif
 	corner.m128_f32[2] = axes[2].data[element->slots[1]].value * inverse_z;
 	corner.m128_f32[3] = 0.0f;
 	__m128 lower = _mm_sub_ps(corner, lower_offset);

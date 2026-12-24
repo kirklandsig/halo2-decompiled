@@ -1,23 +1,21 @@
 # port/play/scripts/campaign.txt: a scripted gamepad (port/runtime's format)
 # that takes the game from start-up through the menus to the first campaign
-# level, for a run with the Vulkan backend, the port's C files at -O3 and no
-# file trace (run.py's defaults with --no-trace): each screen shows 3 to 8 s
-# after its press there, so the presses are 25 s apart. Times are seconds
-# after the game's input start-up; each line's comment names the screen the
-# press is meant for, and run.py's report shows it beside the second the
-# press reached the game. A press only moves forward (start or A).
-# Each press is held 8 s: start and A act only on the first read of the
-# gamepad that sees them down, so a long hold is safe, and a shorter one can
-# fall between two reads of a slow frame and be lost. The first press is at
-# 30 s, since a press before the title screen is lost: the title comes 10 s
-# into a run on a quiet machine and up to 31 s into one on a very busy one.
-30    press start-button 8    # title screen: start
-55    press a-button 8        # choose profile: A on the new profile (the first entry)
-80    press start-button 8    # profile name keyboard: start (ends it with the offered name)
-105   press a-button 8        # main menu: A on its first entry (campaign)
-130   press a-button 8        # campaign options: A on the first entry (a new campaign)
-155   press a-button 8        # select level: A on the only level offered (the first)
-180   press a-button 8        # choose difficulty: A on the entry offered (the second of four)
-205   press a-button 8        # spare: moves on a screen that came late (the load ignores it)
-230   press a-button 8        # spare: as above
-255   press a-button 8        # spare: as above
+# level. Each press waits for its own screen and is made as soon as the game
+# takes a button there, so the opening film, a slow computer or the wait for
+# a level's files make it come later and never on another screen
+# (the lines' forms are in port/runtime/README.md, the screens' numbers in
+# port/menus/README.md). A list opens on the row the player had last, so the
+# focus is moved to the row meant first. Each line's comment names its screen,
+# and run.py's report shows it beside the second the press reached the game.
+screen:0x9     tap start-button     # title screen: start
+screen:0xa     focus 1              # choose profile: to the new profile (the first entry)
+screen:0xa:1   tap a-button         # choose profile: A on it
+screen:0xa7    tap start-button     # profile name keyboard: start (ends it with the offered name)
+maybe:0x14     tap a-button         # online sign-in offer (a build with the network has it): A on the first option (no sign-in)
+screen:0x6     focus 1              # main menu: to its first entry (campaign)
+screen:0x6:1   tap a-button         # main menu: A on it
+screen:0xda    focus 1              # campaign options: to the first entry (a new campaign)
+screen:0xda:1  tap a-button         # campaign options: A on it
+screen:0xb     tap a-button         # select level: A on the only level offered (the first)
+screen:0xc     focus 2              # choose difficulty: to the second of four (normal)
+screen:0xc:2   tap a-button         # choose difficulty: A on it

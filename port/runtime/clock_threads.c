@@ -27,6 +27,7 @@
 #else
 #define _GNU_SOURCE
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
@@ -35,6 +36,10 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+#endif
+
+#if defined(__i386__)
+#include <cpuid.h>
 #endif
 
 #include "runtime.h"
@@ -71,63 +76,225 @@ DWORD WINAPI port_GetTickCount(void)
    choice of rate, given by the frequency) */
 #define PORT_COUNTER_FREQUENCY 1000000000LL
 
-int __stdcall port_QueryPerformanceCounter(long long *count) __asm__("_QueryPerformanceCounter@4");
+int __stdcall port_QueryPerformanceCounter(long long *count) PORT_SYMBOL(QueryPerformanceCounter, "_QueryPerformanceCounter@4");
 int __stdcall port_QueryPerformanceCounter(long long *count)
 {
 	*count = (long long)port_monotonic_ns();
 	return TRUE;
 }
 
-int __stdcall port_QueryPerformanceFrequency(long long *frequency) __asm__("_QueryPerformanceFrequency@4");
+int __stdcall port_QueryPerformanceFrequency(long long *frequency) PORT_SYMBOL(QueryPerformanceFrequency, "_QueryPerformanceFrequency@4");
 int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 {
 	*frequency = PORT_COUNTER_FREQUENCY;
 	return TRUE;
 }
 
-/* the processor's time stamp counter as the console has it: 733,333,333 a
-   second, 11 for every 15 nanoseconds. compat/msvc.h puts a call of
-   port_time_stamp where the game's assembly blocks read the counter; the game
-   counts seconds with the console's rate as a number, and a PC's counter goes
-   several times as fast. */
-__attribute__((used)) uint64_t port_time_stamp_count(void)
+/* ---- the processor's time stamp counter ----
+
+   The game reads it with the instruction itself (rdtsc) and takes it to run at
+   the console's rate, 733,333,333 a second (0x223bb0): the waits for memory
+   from the texture cache give up after a tenth of a second or a whole one of
+   it (include/texture_cache_allocation_retry.h, 0x12d400, 0x1940d0, 0x199560). A PC's counter
+   runs at a rate of its own, two to five billion a second, by which those waits
+   would end several times too soon. So the game can call port_time_stamp to read and
+   scale the counter, or call port_time_stamp_scale after the instruction: it is given
+   the processor's count in EDX:EAX, where the instruction leaves it, and gives
+   back the console's there. It is called from inside an assembly block, so it
+   changes no other register.
+
+   The console's count is the steady clock's nanoseconds, 11 for every 15. To
+   read that clock takes several times as long as the instruction, so the
+   processor's count is used as soon as its rate is known: a multiplication and
+   a sum more than the instruction alone. The rate is measured between the
+   first reading and the first one that is PORT_COUNTER_MEASURE later; until
+   then the clock answers. The sum's second part makes the count go on from the
+   clock's. Where the processor's counter is no clock (it stops or changes its
+   rate with the processor's, or the system does not trust it), the steady
+   clock answers for good. */
+static uint64_t port_console_ticks(uint64_t ns)
 {
-	uint64_t now = port_monotonic_ns();
-	return now / 15u * 11u + now % 15u * 11u / 15u;
+	return ns / 15 * 11 + ns % 15 * 11 / 15;
 }
 
 #if defined(__i386__)
-#define PORT_STAMP_TEXT_(x) #x
-#define PORT_STAMP_TEXT(x) PORT_STAMP_TEXT_(x)
-#define PORT_STAMP_NAME(name) PORT_STAMP_TEXT(__USER_LABEL_PREFIX__) #name
-/* in the instruction's place: the count in edx and eax, everything else as it
-   was (the compiler takes the block to write these two alone). The C function
-   runs with an emptied float unit and a stack on a multiple of 16. */
+#define PORT_COUNTER_MEASURE 20000000u /* 20 ms: the rate is then right to about ten parts in a million */
+
+/* the console's ticks in 2^32 of the processor's, 0 while the clock answers;
+   and what to add to them, written before the first is */
+__attribute__((used)) static uint32_t port_counter_scale;
+__attribute__((used)) static uint64_t port_counter_start;
+
+static enum { PORT_COUNTER_NEW, PORT_COUNTER_MEASURED_FROM, PORT_COUNTER_CLOCK } port_counter_state;
+static int port_counter_busy;
+static uint64_t port_counter_first, port_counter_first_ns;
+
+/* whether the processor's counter runs at one rate, whatever the processor
+   does, and Linux, which compares the processors' counters with each other,
+   keeps its own time by it */
+static int port_counter_steady(void)
+{
+	unsigned int a, b, c, d;
+	if (!__get_cpuid(0x80000007u, &a, &b, &c, &d) || !(d & 1u << 8))
+		return 0;
+#ifndef _WIN32
+	{
+		char name[16] = "";
+		const int file = open("/sys/devices/system/clocksource/clocksource0/current_clocksource", O_RDONLY | O_CLOEXEC);
+		if (file >= 0)
+		{
+			const ssize_t length = read(file, name, sizeof(name) - 1);
+			close(file);
+			if (length > 0 && strncmp(name, "tsc", 3) != 0)
+				return 0;
+		}
+	}
+#endif
+	return 1;
+}
+
+/* the processor's counter and the clock at one moment: of several readings the
+   one whose two sides lie closest together, so that a thread that is held up
+   between them does no harm */
+static void port_counter_pair(uint64_t *count, uint64_t *ns)
+{
+	uint64_t closest = ~(uint64_t)0;
+	int i;
+	for (i = 0; i < 8; i++)
+	{
+		const uint64_t before = __builtin_ia32_rdtsc();
+		const uint64_t now = port_monotonic_ns();
+		const uint64_t apart = __builtin_ia32_rdtsc() - before;
+		if (apart < closest)
+		{
+			closest = apart;
+			*count = before + apart / 2;
+			*ns = now;
+		}
+	}
+}
+
+static uint64_t port_counter_scaled(uint64_t count, uint32_t scale)
+{
+	return (count >> 32) * scale + ((count & 0xffffffffu) * scale >> 32);
+}
+
+/* the console's count from the clock, and the rate's measurement on the way:
+   by one thread, while the others go on with the clock. Never part of its
+   caller, which has to keep the registers before anything here uses them */
+static __attribute__((used, noinline)) uint64_t port_counter_from_clock(void)
+{
+	const uint64_t ns = port_monotonic_ns();
+	if (__atomic_load_n(&port_counter_state, __ATOMIC_ACQUIRE) == PORT_COUNTER_CLOCK ||
+		__atomic_exchange_n(&port_counter_busy, 1, __ATOMIC_ACQUIRE))
+		return port_console_ticks(ns);
+	if (__atomic_load_n(&port_counter_state, __ATOMIC_RELAXED) == PORT_COUNTER_NEW)
+	{
+		if (port_counter_steady())
+		{
+			port_counter_pair(&port_counter_first, &port_counter_first_ns);
+			__atomic_store_n(&port_counter_state, PORT_COUNTER_MEASURED_FROM, __ATOMIC_RELAXED);
+		}
+		else
+			__atomic_store_n(&port_counter_state, PORT_COUNTER_CLOCK, __ATOMIC_RELEASE);
+	}
+	else if (__atomic_load_n(&port_counter_state, __ATOMIC_RELAXED) == PORT_COUNTER_MEASURED_FROM && !port_counter_scale &&
+		ns - port_counter_first_ns >= PORT_COUNTER_MEASURE && ns > port_counter_first_ns)
+	{
+		uint64_t count, then, ticks, counted, scale = 0;
+		port_counter_pair(&count, &then);
+		ticks = port_console_ticks(then - port_counter_first_ns);
+		counted = count - port_counter_first;
+		while (ticks >> 32)
+			ticks >>= 1, counted >>= 1;
+		if (counted)
+			scale = (ticks << 32) / counted;
+		if (scale && !(scale >> 32))
+		{
+			port_counter_start = port_console_ticks(then) - port_counter_scaled(count, (uint32_t)scale);
+			__atomic_store_n(&port_counter_scale, (uint32_t)scale, __ATOMIC_RELEASE);
+		}
+		else /* slower than the console's, or it stood still */
+			__atomic_store_n(&port_counter_state, PORT_COUNTER_CLOCK, __ATOMIC_RELEASE);
+	}
+	__atomic_store_n(&port_counter_busy, 0, __ATOMIC_RELEASE);
+	return port_console_ticks(ns);
+}
+
+/* port_time_stamp_scale: the count times the scale, without its low 32 bits,
+   and the sum. In assembly, since no C function keeps ECX */
+#define PORT_TEXT_OF(x) #x
+#define PORT_TEXT(x) PORT_TEXT_OF(x)
+#define PORT_C_NAME(name) PORT_TEXT(__USER_LABEL_PREFIX__) name
 __asm__(
 	".text\n"
-	".globl " PORT_STAMP_NAME(port_time_stamp) "\n"
-	PORT_STAMP_NAME(port_time_stamp) ":\n"
-	"\tpushfl\n"
-	"\tpushl %ecx\n"
-	"\tpushl %ebp\n"
-	"\tmovl %esp, %ebp\n"
-	"\tsubl $512, %esp\n"
-	"\tandl $-16, %esp\n"
-	"\tfxsave (%esp)\n"
-	"\tfninit\n"
-	"\tcld\n"
-	"\tcall " PORT_STAMP_NAME(port_time_stamp_count) "\n"
-	"\tfxrstor (%esp)\n"
-	"\tmovl %ebp, %esp\n"
-	"\tpopl %ebp\n"
-	"\tpopl %ecx\n"
-	"\tpopfl\n"
-	"\tret\n");
+	".p2align 4\n"
+	".globl " PORT_C_NAME("port_time_stamp") "\n"
+	PORT_C_NAME("port_time_stamp") ":\n"
+	"	rdtsc\n"
+	".globl " PORT_C_NAME("port_time_stamp_scale") "\n"
+#ifdef __ELF__
+	".type port_time_stamp_scale, @function\n"
+#endif
+	PORT_C_NAME("port_time_stamp_scale") ":\n"
+	"	pushfl\n"
+	"	pushl %ecx\n"
+	"	movl " PORT_C_NAME("port_counter_scale") ", %ecx\n"
+	"	testl %ecx, %ecx\n"
+	"	jz 1f\n"
+	"	pushl %ebx\n"
+	"	movl %edx, %ebx\n"
+	"	mull %ecx\n"
+	"	movl %ebx, %eax\n"
+	"	movl %edx, %ebx\n"
+	"	mull %ecx\n"
+	"	addl %ebx, %eax\n"
+	"	adcl $0, %edx\n"
+	"	addl " PORT_C_NAME("port_counter_start") ", %eax\n"
+	"	adcl " PORT_C_NAME("port_counter_start") "+4, %edx\n"
+	"	popl %ebx\n"
+	"	jmp 2f\n"
+	/* The clock may use the game's float and vector registers. Give it an
+	   empty float stack and the alignment the C library expects. */
+	"1:	pushl %ebp\n"
+	"	movl %esp, %ebp\n"
+	"	subl $512, %esp\n"
+	"	andl $-16, %esp\n"
+	"	fxsave (%esp)\n"
+	"	fninit\n"
+	"	cld\n"
+	"	call " PORT_C_NAME("port_counter_from_clock") "\n"
+	"	fxrstor (%esp)\n"
+	"	movl %ebp, %esp\n"
+	"	popl %ebp\n"
+	"2:	popl %ecx\n"
+	"	popfl\n"
+	"	ret\n"
+#ifdef __ELF__
+	".size port_time_stamp_scale, . - port_time_stamp_scale\n"
+#endif
+);
+
+void port_time_stamp_test(int by_clock)
+{
+	port_counter_scale = 0;
+	port_counter_state = by_clock ? PORT_COUNTER_CLOCK : PORT_COUNTER_NEW;
+}
+#else
+void port_time_stamp_test(int by_clock)
+{
+	(void)by_clock; /* the clock always answers */
+}
+
+unsigned long long port_time_stamp(void)
+{
+	return port_console_ticks(port_monotonic_ns());
+}
 #endif
 
 /* debug output (c_havok_debug_writer.cpp passes whole lines): the host's
    standard error (the port's choice) */
-void __stdcall port_OutputDebugStringA(char const *text) __asm__("_OutputDebugStringA@4");
+void __stdcall port_OutputDebugStringA(char const *text) PORT_SYMBOL(OutputDebugStringA, "_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)
 {
 	if (text)

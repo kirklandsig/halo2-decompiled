@@ -227,8 +227,13 @@ fi
 "$program"
 status=$?
 case $status in
-4 | 126 | 127)
-	if [ -r "$here/check-pc.sh" ]
+4 | 99 | 126 | 127)
+	# (99 is a fault, which the log has. One of them the check knows more of:
+	# a window library that is made on SDL 3 ends the program where that lacks)
+	if [ $status = 99 ] && ! grep -qs 'Failed loading SDL3 library' "$saves/log.txt"
+	then
+		:
+	elif [ -r "$here/check-pc.sh" ]
 	then
 		# (it knows the copy of last time by itself)
 		case $HALO2_PORT_DRIVE_D in ask*) HALO2_PORT_DRIVE_D= ;; esac

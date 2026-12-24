@@ -292,7 +292,11 @@ static float port_rcc(float x)
 static inline float port_word_mul(float a, float b)
 {
 	float product = a;
+#if defined(__i386__) || defined(__x86_64__)
 	__asm__("mulss %1, %0" : "+x"(product) : "x"(b));
+#else
+	product = port_mul_ordered(a, b);   /* port/compat/not_x86 */
+#endif
 	/* lane 7's round 348: nothing times anything is nothing in the
 	   graphics unit's multiplies, an infinity and a NaN too, as the public
 	   descriptions of its vertex programs give it; the host's answer to
@@ -307,7 +311,11 @@ static inline float port_word_mul(float a, float b)
 
 static inline float port_word_add(float a, float b)
 {
+#if defined(__i386__) || defined(__x86_64__)
 	__asm__("addss %1, %0" : "+x"(a) : "x"(b));
+#else
+	a = port_add_ordered(a, b);
+#endif
 	return a;
 }
 
@@ -1004,7 +1012,11 @@ static void port_four_scalar_wide(DWORD scalar_op, __m128 const c[4], __m128 sca
 static inline __m128 port_row_mul(__m128 a, __m128 b)
 {
 	__m128 product = a;
+#if defined(__i386__) || defined(__x86_64__)
 	__asm__("mulps %1, %0" : "+x"(product) : "x"(b));
+#else
+	product = port_mul4_ordered(a, b);
+#endif
 	if (__builtin_expect(_mm_movemask_ps(_mm_cmpunord_ps(product, product)), 0))
 	{
 		__m128 const none = _mm_setzero_ps(), odd = _mm_cmpunord_ps(product, product);
@@ -1015,7 +1027,11 @@ static inline __m128 port_row_mul(__m128 a, __m128 b)
 
 static inline __m128 port_row_add(__m128 a, __m128 b)
 {
+#if defined(__i386__) || defined(__x86_64__)
 	__asm__("addps %1, %0" : "+x"(a) : "x"(b));
+#else
+	a = port_add4_ordered(a, b);
+#endif
 	return a;
 }
 
@@ -2532,6 +2548,8 @@ static int port_row_code_find(void)
 	DWORD const count = port_program_four_steps, *words = port_program_memory[port_program_start];
 	DWORD hash = count * 0x9e3779b1u, i;
 	struct port_row_kept *kept;
+	unsigned char *at;
+	size_t room;
 	unsigned slot;
 	static int failed;
 	for (i = 0; i < 4 * count; i++)
@@ -2554,7 +2572,7 @@ static int port_row_code_find(void)
 		/* (the name is the mapping's in the Linux process's map, for a
 		   profile; NULL where the host gives no memory that can run: the
 		   loops then run every program) */
-		void *mapped = port_host_code_memory(PORT_ROW_CODE_BYTES, "port vertex code");
+		void *mapped = port_host_code_pages(PORT_ROW_CODE_BYTES, "port vertex code");
 		if (!mapped)
 		{
 			failed = 1;
@@ -2573,6 +2591,15 @@ static int port_row_code_find(void)
 	}
 	port_program_plan_rows();
 	port_row_steps_planned = 1;
+	/* the pages it goes into may be written now, and run after it (only
+	   this thread runs the code) */
+	room = 16 * (size_t)count + PORT_ROW_CODE_STEP * ((size_t)count + 1);
+	at = port_row_code_next;
+	if (port_host_code_pages_run(at, room, 0))
+	{
+		failed = 1;
+		return 0;
+	}
 	kept = &port_row_kept[port_row_kept_count++];
 	port_row_kept_at[slot] = (unsigned short)port_row_kept_count;
 	kept->hash = hash;
@@ -2594,6 +2621,13 @@ static int port_row_code_find(void)
 			kept->code = NULL;
 			port_row_code_counted[3]++;
 		}
+	}
+	if (port_host_code_pages_run(at, room, 1))
+	{
+		/* no page of it runs: the loops do, from now on */
+		memset(port_row_kept_at, 0, sizeof(port_row_kept_at));
+		failed = 1;
+		return 0;
 	}
 	port_row_code = kept->code;
 	return kept->code != NULL;

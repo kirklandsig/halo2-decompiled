@@ -52,11 +52,11 @@ class Pads:
         near, far = pty.openpty()
         tty.setraw(far)
         os.set_blocking(near, False)
-        name = os.ttyname(far)
+        name, made = os.ttyname(far), os.fstat(far).st_ctime_ns
         os.close(far)
         self.count += 1             # a pad put back is another device to the host, with its old address
         with open(os.path.join(self.folder, "who-%s" % os.path.basename(name)), "w") as f:
-            f.write("stand-in:%d" % pad)
+            f.write("stand-in:%d\n%d %d\n" % (pad, made // 10**9, made % 10**9))
         link = os.path.join(self.folder, "event%d" % (100 + self.count))
         os.symlink(name, link)
         self.near[pad], self.links[pad] = near, link

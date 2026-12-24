@@ -122,6 +122,8 @@ gamepad script. `plugs` wants its first gamepad to be player one, so give it no 
 before the game asks for its gamepads, and its keyboard then has the first port, whatever is plugged in.
 These gamepads hold a button for 0.9 seconds: the game reads a gamepad once a frame, so a press that
 begins and ends within one long frame is not seen.
+Each answers only on the terminal it was made with. The system gives a closed terminal's number out again,
+and a game that read another program's terminal would take a part of what is written there.
 
 **The test** (`python3 port/longrun/evening_test.py`; no data, no window) checks
 
@@ -327,11 +329,12 @@ player's own records are read from the game's memory before, during and after it
 | Case | Where | Keys and what must come of them |
 | --- | --- | --- |
 | `keys-campaign` | a campaign level that begins with two weapons and four grenades; the profile is given the levels for that, and the player two grenades of the second kind | the ways, the walk and the crouch at less than full speed; the view with the mouse and with keys; the jump; the shot, the reload with R and with E; the other weapon with 1 and both ways of the wheel; the zoom; the strike; the throw, and the other kind of grenade; the light on and off; the pause screen, its rows, both ways out of it |
-| `keys-shared` | a split screen game of one player | the lobby's settings opened and left with the arrow keys, Enter and Backspace; the list of scores while Tab is held; a weapon off the ground into the left hand with 1 held, a shot from each hand, the left one put down, the one on the ground taken with E held; the pause screen and its rows |
+| `keys-shared` | a split screen game of one player | the lobby's settings opened and left with the arrow keys, Enter and Backspace; the list of scores while Tab is held; a weapon off the ground into the left hand with 1 held, a shot from each hand, the left one put down, R to reload, then E held for 1.2 s to change the weapon in the right hand; the pause screen and its rows |
 
-The next press waits until the window has said that it made the one before and 2.5 seconds of the game's own
-time have gone by, so that no two overlap on a slow machine. The script ends with 1 when a key did not do its
-work. Its options and its way of starting the game are those of `trouble.py`.
+For each press in play the script waits up to 40 s for the window to report it, then allows up to
+40 s for 75 game ticks (2.5 s), stopping the tick wait when paused. A failed check ends the script
+with status 1. In particular, `keys-shared` fails if the right hand still holds the same weapon after
+E. The options and start are those of `trouble.py`.
 
 What it cannot tell is whether a press feels right, and whether the picture shows it. The rules read numbers:
 that the light is on, and not that the wall ahead gets brighter.

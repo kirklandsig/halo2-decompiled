@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""port/compat/not_x86/same_answers.py: the game's own functions on ARM beside a PC, answer by answer.
+
+    python3 port/compat/not_x86/same_answers.py [--kinds arm,arm64-32] [--trials 10] [--jobs 6] [--only TEXT]
+    python3 port/compat/not_x86/same_answers.py --show NAME TRIAL      # one call in every program, with what it changed
+
+Every function of the game whose values are numbers and addresses is called with the same made-up values in a program for
+a PC and in one for each kind of ARM (same_answers.c says how), and what it returns and what it writes through its
+pointers are compared bit for bit. No game data and no platform layer: a function that needs one of those, or a variable
+that only a running game fills, ends in a crash, in every program at the same place, and counts as "no answer".
+
+For arm64-32 the calls come from ordinary 64-bit C code, so each is also a call from the port's side to the game's.
+
+The summary counts the functions that gave an answer to one trial at least, and of them:
+  equal            every answer is the PC's, bit for bit
+  last places      all that differs is floats, by at most 16 steps of a float
+  sign of no number  all that differs is the sign or the bits of a "not a number"
+  division by zero  a PC stops there, and ARM's answer is 0
+  made up          two programs for a PC, one optimised and one not, with the files in another order, do not agree on the
+                   call either: the values led it past a table's end, to a variable that nobody has set or to a bool that is
+                   neither 0 nor 1
+  other            anything else, and a call that crashes in one program alone: to be looked at one by one
+All that are not equal are in build/port/same-answers/differ-KIND.tsv.
+
+Needs what README.md beside this file names. The programs run in the emulators there, --jobs of them at once, about a
+minute for each kind. The exit status is 0 when no function is in "other"."""
+
+import argparse
+import collections
+import concurrent.futures
+import importlib.util
+import os
+import re
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+HERE = "port/compat/not_x86"
+OUT = ROOT / "build" / "port" / "same-answers"
+sys.dont_write_bytecode = True
+ENV = dict(os.environ, LC_ALL="C", LANG="C")
+KEPT = 200  # as in same_answers.c
+ARM64_ROOT, ARM_ROOT = "/usr/aarch64-linux-gnu", "/usr/arm-linux-gnueabihf"
+
+
+def cross(triple, gcc="13"):
+    """clang's words for a program of another processor with Debian's and Ubuntu's cross libraries"""
+    return ["-fuse-ld=lld", "-B/usr/lib/gcc-cross/%s/%s" % (triple, gcc), "-L/usr/lib/gcc-cross/%s/%s" % (triple, gcc),
+            "-L/usr/%s/lib" % triple]
+
+
+# the probe's target; the port's own C files; what a link needs more; what starts the program
+PC = ("msvc-elf", ["--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-mstackrealign"], ["-fuse-ld=lld"], [])
+KINDS = {
+    "pc": PC,
+    "pc-other": PC,
+    "arm": ("arm", ["--target=arm-linux-gnueabihf", "-mfpu=vfpv3", "-fsigned-char", "-isystem", ARM_ROOT + "/include"],
+            cross("arm-linux-gnueabihf"), ["qemu-arm", "-L", ARM_ROOT]),
+    "arm64-32": ("arm64-32", ["--target=aarch64-linux-gnu", "-fsigned-char", "-isystem", ARM64_ROOT + "/include"],
+                 cross("aarch64-linux-gnu"), ["qemu-aarch64", "-L", ARM64_ROOT]),
+}
+# the C functions that a call may reach: they work on their values alone. Every other one is missing in these programs
+C_LIBRARY = set("""acos asin atan atan2 atoi calloc ceil ceilf cos exp exp2 fabs fabsf floor floorf fmod free log log10
+malloc memchr memcmp memcpy memmove memset bcmp pow realloc sin sqrt strcat strchr strcmp strcpy strlen strncat strncmp
+strncpy strpbrk strrchr strspn strstr tan""".split())
+# a function of the port's C runtime that is missing too: with a made-up name it would make a file
+REACHES_OUT = {"port_fopen"}
+# what the compiler itself calls, a division on 32-bit ARM for one
+COMPILER = re.compile(r"__(?:aeabi_\w+|\w*(?:div|mod|mul|shl|shr|float|fix)\w*[sdt][if][34]?)$")
+# a value's type in a C++ name: its letter, and how the calls spell it
+TYPES = {"float": "f", "double": "d", "__int64": "l", "unsigned __int64": "l", "bool": "1", "char": "c", "signed char": "c",
+         "unsigned char": "b", "short": "s", "unsigned short": "h", "wchar_t": "h", "int": "i", "unsigned int": "i",
+         "long": "i", "unsigned long": "i", "void": "v"}
+SPELLED = {"f": "float", "d": "double", "l": "long long", "1": "bool", "c": "signed char", "b": "unsigned char", "s": "short",
+           "h": "unsigned short", "i": "int", "p": "void *", "v": "void"}
+CONVENTIONS = re.compile(r"\b__(?:fastcall|cdecl|thiscall|stdcall|vectorcall)\b ?")
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def parts(text):
+    """the types of a list, split at the commas outside brackets"""
+    out, depth, start = [], 0, 0
+    for at, c in enumerate(text):
+        depth += (c in "(<") - (c in ")>")
+        if c == "," and depth == 0:
+            out.append(text[start:at])
+            start = at + 1
+    return [part.strip() for part in out + [text[start:]]]
+
+
+def letter(kind):
+    kind = re.sub(r"\b(?:const|volatile) ?", "", kind).strip()
+    kind = re.sub(r" ?\bconst\b", "", kind).strip()
+    if kind.endswith(("*", "&")) or "(__" in kind or "(*" in kind:
+        return "p"
+    if kind.startswith("enum "):
+        return "i"
+    return TYPES.get(kind)
+
+
+def signature(text):
+    """(convention, result, values, name) of a function from its C++ name's plain form, or None when a record goes by value,
+    the number of values is open, or it is no plain function"""
+    m = re.match(r"(?:\[thunk\]: )?(?:(public|private|protected): )?(static |virtual )?(.*?)\b__(fastcall|cdecl|thiscall|stdcall) "
+                 r"(.*)$", text)
+    if not m or text.startswith("[thunk]") or "`" in text:
+        return None
+    _, how, result, convention, rest = m.groups()
+    # the values are the last list of brackets of the line
+    rest = re.sub(r"\)(?: const| volatile)*$", ")", rest)
+    if not rest.endswith(")"):
+        return None
+    depth = 0
+    for at in range(len(rest) - 1, -1, -1):
+        depth += (rest[at] == ")") - (rest[at] == "(")
+        if depth == 0:
+            break
+    name, values = rest[:at], rest[at + 1:-1]
+    if "(" in name or "operator new" in name or "operator delete" in name:
+        return None
+    member = convention == "thiscall" or (m.group(1) and (how or "").strip() != "static")
+    kinds = [] if values == "void" else [letter(value) for value in parts(values)]
+    last = name.split("::")
+    result = result.strip()
+    if not result:  # a constructor hands its object back; what a destructor leaves is nothing to read
+        kind = "v"
+        if not (len(last) > 1):
+            return None
+    else:
+        kind = letter(result)
+    if kind is None or None in kinds or "v" in kinds or len(kinds) > 14:
+        return None
+    return convention, kind, ["p"] * bool(member) + kinds, name
+
+
+def plain_names(names, undname):
+    """{the linker's name: its plain form} of C++ names"""
+    done = subprocess.run([undname], input="\n".join(names) + "\n", capture_output=True, text=True, env=ENV)
+    lines = [line for line in done.stdout.split("\n") if line]
+    out, at = {}, 0
+    for name in names:
+        while at < len(lines) and lines[at] != name:
+            at += 1
+        if at + 1 < len(lines) and lines[at + 1] != "error: Invalid mangled name":
+            out[name] = lines[at + 1]
+    return out
+
+
+class Program:
+    def __init__(self, kind, args, link):
+        self.kind, self.args, self.link = kind, args, link
+        self.target, self.cc, self.link_words, self.start = KINDS[kind]
+        # clang joins a product and a sum in one instruction where the processor has it, and that rounds once
+        self.cc = self.cc + ["-ffp-contract=off"]
+        self.out = OUT / kind
+        for name in ("objects", "answers", "empty"):
+            (self.out / name).mkdir(parents=True, exist_ok=True)
+
+    def run(self, cmd):
+        done = subprocess.run([str(word) for word in cmd], cwd=ROOT, env=ENV, capture_output=True, text=True)
+        if done.returncode:
+            sys.exit("%s:\n%s" % (" ".join(map(str, cmd))[:300], (done.stdout + done.stderr)[-3000:]))
+        return done.stdout
+
+    def objects(self):
+        """the game's objects of a probe run, made now unless --objects names one"""
+        tag = self.args.objects.get(self.kind)
+        if not tag:
+            tag = "same-answers-" + self.kind
+            print(self.run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", self.target, "--objects",
+                            "--opt", "0" if self.kind == "pc-other" else "2", "--tag", tag, "--jobs", self.args.jobs] +
+                           # (the console's rounding, port/compat/float_unit.py, is not in the ARM builds yet)
+                           ["--plain-floats"] * (self.target == "msvc-elf")).split("\n")[0])
+        self.files = sorted((ROOT / "build" / "port" / tag / "obj").glob("*.o"))
+        if not self.files:
+            sys.exit("no objects in build/port/%s" % tag)
+        if self.kind == "pc-other":
+            self.files.reverse()  # other neighbours for each variable: a read past a table's end finds something else
+
+    def names(self, pool):
+        nm = self.link.tool("llvm-nm")
+        self.own = OUT / self.kind / "runtime.o"
+        self.run(["clang"] + self.cc + ["-std=gnu99", "-O1", "-w", "-c", "port/compat/msvc_runtime.c", "-o", self.own])
+        chunks = [self.files[i::16] for i in range(16)]
+
+        def read(files):
+            found, one = {}, None
+            for line in self.run([nm, "-P", "-A"] + files).splitlines():
+                path, rest = line.split(": ", 1)
+                word = rest.split()
+                found.setdefault(path, []).append((word[0], word[1]))
+            return found
+        self.table = {}
+        for found in pool.map(read, chunks):
+            self.table.update(found)
+        self.runtime = {line.split()[0] for line in self.run([nm, "-P", "--defined-only", self.own]).splitlines()}
+        self.table[str(self.own)] = [(name, "T") for name in self.runtime if "@" in name]
+        self.defined = {name for names in self.table.values() for name, kind in names if kind in "TDBRVWC"} | self.runtime
+        self.used = {name for names in self.table.values() for name, kind in names if kind == "U"}
+        self.functions = [name for name in sorted({name for names in self.table.values() for name, kind in names
+                                                   if kind in "TW" and name.startswith("?")})]
+
+    def new_name(self, name):
+        if name not in REACHES_OUT and (name in self.defined or name in C_LIBRARY or COMPILER.match(name)):
+            return name.replace("@", "~")
+        return "missing~" + name.replace("@", "~")
+
+    def copies(self, pool):
+        """the objects under names that a linker takes, the missing ones apart from the C library's own, and what runs
+        before main under a name that the program finds itself"""
+        objcopy = self.link.tool("llvm-objcopy")
+
+        def copy(path):
+            names = self.table.get(str(path), [])
+            pairs = self.out / "objects" / (path.stem + ".names")
+            pairs.write_text("".join("%s %s\n" % (name, self.new_name(name)) for name in sorted({n for n, _ in names})
+                                     if self.new_name(name) != name))
+            new = self.out / "objects" / path.name
+            self.run([objcopy, "--redefine-syms=%s" % pairs, "--rename-section=.init_array=game_starts",
+                      "--rename-section=.ctors=game_starts", path, new])
+            pairs.unlink()
+            return new
+        return list(pool.map(copy, self.files + [self.own]))
+
+    def calls(self, rows, pool):
+        """the table and its calls: ordinary C++ code of this kind's own compiler"""
+        convention = (lambda word: "__" + word + " ") if self.target == "msvc-elf" else (lambda word: "")
+        cc = ["clang++"] + (["--target=i686-pc-windows-msvc-elf", "-msse2"] if self.target == "msvc-elf" else self.cc)
+        size, jobs = 1500, []
+        for first in range(0, len(rows), size):
+            lines = []
+            for number, (names, (how, result, kinds, _)) in enumerate(rows[first:first + size], first):
+                spelled = ", ".join(SPELLED[k] for k in kinds) or "void"
+                lines.append('extern "C" %s %sg%d(%s) __asm__("%s");' % (
+                    SPELLED[result], convention(how), number, spelled, self.new_name(names[self.kind])))
+                at, values = 0, []
+                for k in kinds:
+                    if k in "dl":
+                        values.append("%s(in + %d)" % ({"d": "real8", "l": "whole8"}[k], at))
+                        at += 2
+                        continue
+                    values.append({"f": "real4(in[%d])", "p": "address(in[%d])"}.get(k, "(%s)in[%%d]" % SPELLED[k]) % at)
+                    at += 1
+                call = "g%d(%s)" % (number, ", ".join(values))
+                lines.append('extern "C" void c%d(const unsigned *in, unsigned *out) { %s }' % (number, {
+                    "v": call + ";", "f": "union { float f; unsigned u; } v; v.f = %s; out[0] = v.u;" % call,
+                    "d": "union { double d; unsigned u[2]; } v; v.d = %s; out[0] = v.u[0]; out[1] = v.u[1];" % call,
+                    "l": "unsigned long long v = %s; out[0] = (unsigned)v; out[1] = (unsigned)(v >> 32);" % call,
+                    "p": "out[0] = (unsigned)(__UINTPTR_TYPE__)%s;" % call}.get(result, "out[0] = (unsigned)%s;" % call)))
+            jobs.append((self.out / ("calls%d" % (first // size)), lines))
+        head = """typedef __UINTPTR_TYPE__ whole;
+static inline void *address(unsigned u) { return (void *)(whole)u; }
+static inline float real4(unsigned u) { union { unsigned u; float f; } v; v.u = u; return v.f; }
+static inline double real8(const unsigned *u) { union { unsigned u[2]; double d; } v; v.u[0] = u[0]; v.u[1] = u[1]; return v.d; }
+static inline long long whole8(const unsigned *u) { return (long long)((unsigned long long)u[1] << 32 | u[0]); }
+"""
+
+        def build(job):
+            path, lines = job
+            path.with_suffix(".cpp").write_text(head + "\n".join(lines) + "\n")
+            self.run(cc + ["-O1", "-w", "-c", path.with_suffix(".cpp"), "-o", path.with_suffix(".o")])
+            return path.with_suffix(".o")
+        built = list(pool.map(build, jobs))
+        table = self.out / "table.c"
+        table.write_text("#include <stdint.h>\nstruct row { void (*call)(const uint32_t *, uint32_t *); const char *kinds; };\n" + "".join(
+            "extern void c%d(const uint32_t *, uint32_t *);\n" % n for n in range(len(rows))) +
+            "const struct row rows[] = {\n" + "".join('\t{ c%d, "%s" },\n' % (n, "".join(row[1][2])) for n, row in enumerate(rows)) +
+            "};\nconst int row_count = %d;\n" % len(rows))
+        # what is missing: a call of it stops, a variable of that name is zeros
+        lines = []
+        for name in sorted(self.used - (self.defined - REACHES_OUT) - C_LIBRARY):
+            if COMPILER.match(name):
+                continue
+            data = re.match(r"\?[^@]+(?:@[^@]+)*@@[0-3]", name) or re.match(r"\?\?_[7C8R]", name)
+            lines.append('.globl "%s"\n.set "%s", missing_%s' % (self.new_name(name), self.new_name(name), "data" if data else "code"))
+        stop = {"msvc-elf": "ud2", "arm": "udf #0", "arm64-32": "brk #1"}[self.target]
+        (self.out / "missing.s").write_text(".text\n.balign 16\nmissing_code: %s\n.bss\n.balign 16\nmissing_data: .zero 65536\n%s\n" % (
+            stop, "\n".join(lines)))
+        c = ["clang"] + self.cc + ["-std=gnu99", "-O1", "-w", "-c"]
+        for source, name in ((HERE + "/same_answers.c", "caller.o"), (table, "table.o"), (self.out / "missing.s", "missing.o")):
+            self.run(([w for w in c if not w.startswith("-std")] if name == "missing.o" else c) + [source, "-o", self.out / name])
+            built.append(self.out / name)
+        return built
+
+    def build(self, rows, pool):
+        built = self.copies(pool) + self.calls(rows, pool)
+        (self.out / "objects.rsp").write_text("\n".join(map(str, built)) + "\n")
+        self.program = self.out / "same-answers"
+        self.run(["clang"] + [w for w in self.cc if w.startswith("--target") or w.startswith("-mfpu")] + self.link_words +
+                 ["-no-pie", "-pthread", "-Wl,--image-base=0x50000000", "-Wl,-z,separate-code", "-Wl,--allow-multiple-definition",
+                  "-Wl,--no-demangle", "-Wl,--error-limit=20", "@%s" % (self.out / "objects.rsp"), "-lm", "-o", self.program])
+
+    def play(self, pool):
+        env = dict(ENV, HALO2_PORT_RECIPROCAL="table")
+        jobs = self.args.jobs
+
+        def one(shard):
+            out = self.out / "answers" / ("%d" % shard)
+            done = subprocess.run(["timeout", "-k", "5", "300"] + self.start + [str(self.program), str(out), str(shard), str(jobs),
+                                   str(self.args.trials)], env=env, cwd=self.out / "empty", capture_output=True, text=True)
+            if done.returncode:
+                sys.exit("%s, part %d: status %d\n%s" % (self.kind, shard, done.returncode, done.stderr[-800:]))
+            return done.stderr
+        for old in (self.out / "answers").iterdir():
+            old.unlink()
+        began = time.monotonic()
+        said = list(pool.map(one, range(jobs)))[0]
+        said = " ".join(line for line in said.splitlines() if "starting values" in line)
+        print("%s: %s, %d s" % (self.kind, said, time.monotonic() - began), flush=True)
+
+    def answers(self):
+        """{(function, trial): what the program wrote down of it}"""
+        answers = {}
+        for part in (self.out / "answers").iterdir():
+            data, at = part.read_bytes(), 0
+            while at < len(data):
+                row, trial, status, r0, r1, changed, total = struct.unpack_from("<7I", data, at)
+                kept = min(changed, KEPT)
+                words = struct.unpack_from("<%dI" % (3 * kept), data, at + 28)
+                at += 28 + 12 * kept
+                answers[row, trial] = (status, (r0, r1), changed, total, dict(zip(words[::3], words[1::3])),
+                                       dict(zip(words[::3], words[2::3])))
+        return answers
+
+
+def steps(a, b):
+    """how many floats lie between two, or None when one is no number, or so small that it is a whole number's bits"""
+    def place(u):
+        return -(u & 0x7fffffff) if u >> 31 else u
+    if not all(0x00800000 <= u & 0x7fffffff <= 0x7f800000 for u in (a, b)):
+        return None
+    return abs(place(a) - place(b))
+
+
+def no_number(u):
+    return (u & 0x7fffffff) > 0x7f800000
+
+
+def kind_of_difference(pc, arm, result):
+    """what two answers of one call differ in"""
+    if pc[0] != arm[0]:
+        return "division by zero" if pc[0] == 8 else "other"
+    if max(pc[2], arm[2]) > KEPT:
+        return "other"  # past the words written down one by one
+    old = {**pc[5], **arm[5]}  # a word that one side left as it was
+    values = [(pc[4].get(w, old[w]), arm[4].get(w, old[w])) for w in sorted(old)]
+    values = [pair for pair in values if pair[0] != pair[1]]
+    if pc[1] != arm[1]:
+        if result == "f":
+            values.append((pc[1][0], arm[1][0]))
+        elif result == "d":
+            a, b = (struct.unpack("<d", struct.pack("<II", *side[1]))[0] for side in (pc, arm))
+            if a != a and b != b:
+                values.append((0x7fc00000, 0xffc00000))
+            elif a == a and b == b and abs(a - b) <= 1e-6 * max(abs(a), abs(b)):
+                values.append((0x3f800000, 0x3f800001))
+            else:
+                return "other"
+        else:
+            return "other"
+    kinds = set()
+    for a, b in values:
+        if no_number(a) and no_number(b):
+            kinds.add("sign of no number")
+        elif steps(a, b) is not None and steps(a, b) <= 16:
+            kinds.add("last places")
+        else:
+            return "other"
+    return "last places" if "last places" in kinds else "sign of no number"
+
+
+def compare(kinds, programs, names, trials):
+    """the summary and the lists; 1 when a function is in "other\""""
+    answers = {program.kind: program.answers() for program in programs}
+    results = [row.split("\t")[2] for row in (OUT / "rows.tsv").read_text().splitlines()]
+    bad = 0
+    for kind in kinds[2:]:
+        count, calls, listed = collections.Counter(), collections.Counter(), []
+        order = ("equal", "sign of no number", "last places", "division by zero", "made up", "other")
+        for number, key in enumerate(names):
+            worst, first, any_answer = "equal", None, False
+            for trial in range(trials):
+                pc, arm, control = (answers[k].get((number, trial)) for k in ("pc", kind, "pc-other"))
+                slow = 26  # SIGVTALRM: the time was up, which says nothing
+                if pc is None or arm is None or slow in (pc[0], arm[0]) or (pc[0] and arm[0]):
+                    continue
+                any_answer = True
+                same = "equal" if pc[:4] == arm[:4] else kind_of_difference(pc, arm, results[number])
+                if same == "other" and (control is None or control[:4] != pc[:4]):
+                    same = "made up"
+                calls[same] += 1
+                if order.index(same) > order.index(worst):
+                    worst, first = same, trial
+            if any_answer:
+                count[worst] += 1
+                if worst != "equal":
+                    listed.append("%s\t%d\t%s\t%s\n" % (worst, first, names[number], "crash" if any(
+                        (answers["pc"].get((number, t)) or (0,))[0] != (answers[kind].get((number, t)) or (0,))[0]
+                        for t in range(trials)) else ""))
+        (OUT / ("differ-%s.tsv" % kind)).write_text("".join(sorted(listed)))
+        total = sum(count.values())
+        print("%s: %d of %d functions answer, %d calls: %s" % (kind, total, len(names), sum(calls.values()), ", ".join(
+            "%s %d" % (word, count[word]) for word in order)))
+        bad += count["other"]
+    return 1 if bad else 0
+
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--kinds", default="arm,arm64-32", help="the kinds of ARM, with commas (arm,arm64-32)")
+    ap.add_argument("--trials", type=int, default=10, help="calls of each function (10; 250 at most)")
+    ap.add_argument("--jobs", type=int, default=6, help="files compiled and parts run at once (6)")
+    ap.add_argument("--objects", action="append", default=[], metavar="KIND=TAG", help="the objects of a probe run that is there "
+                    "already: at -O2 for pc, arm and arm64-32, at -O0 for pc-other")
+    ap.add_argument("--only", metavar="TEXT", help="only functions whose plain name has TEXT in it")
+    ap.add_argument("--again", action="store_true", help="only compare the answers of the last run once more")
+    ap.add_argument("--show", nargs=2, metavar=("NAME", "TRIAL"), help="one call in each program built last")
+    args = ap.parse_args()
+    args.objects = dict(pair.split("=", 1) for pair in args.objects)
+    os.chdir(ROOT)
+    kinds = ["pc", "pc-other"] + args.kinds.split(",")
+    link = load("link_arm", HERE + "/link_arm.py")
+    if args.show:
+        rows = (OUT / "rows.tsv").read_text().splitlines()
+        number = next((n for n, row in enumerate(rows) if row.split("\t")[0] == args.show[0]), None)
+        if number is None:
+            sys.exit("no such function in build/port/same-answers/rows.tsv")
+        for kind in kinds:
+            program = str(OUT / kind / "same-answers")
+            done = subprocess.run(KINDS[kind][3] + [program, "-", "0", "1", "1", str(number), args.show[1]], capture_output=True,
+                                  text=True, env=dict(ENV, HALO2_PORT_RECIPROCAL="table"), timeout=60,
+                                  cwd=OUT / kind / "empty")
+            print("== %s\n%s" % (kind, done.stdout), end="")
+            stop = re.search(r"stopped at (\w+), called from (\w+)", done.stdout)
+            if stop:
+                table = sorted((int(word[2], 16), word[0]) for word in (line.split() for line in subprocess.run(
+                    [link.tool("llvm-nm"), "-P", program], capture_output=True, text=True).stdout.splitlines()) if len(word) > 2)
+                for place in stop.groups():
+                    name = [row for row in table if row[0] <= int(place, 16)][-1:]
+                    print("  %s: %s" % (place, name and "%s+%x" % (name[0][1], int(place, 16) - name[0][0]) or "?"))
+        return 0
+    programs = [Program(kind, args, link) for kind in kinds]
+    if args.again:
+        names = [row.split("\t")[1] for row in (OUT / "rows.tsv").read_text().splitlines()]
+        return compare(kinds, programs, names, args.trials)
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        keys = {}
+        for program in programs:
+            program.objects()
+            program.names(pool)
+            for name, text in plain_names(program.functions, link.tool("llvm-undname")).items():
+                keys.setdefault(program.kind, {})[CONVENTIONS.sub("", text)] = (name, text)
+        shared = sorted(set.intersection(*(set(keys[kind]) for kind in kinds)))
+        rows, names = [], []
+        for key in shared:
+            how = signature(keys["pc"][key][1])
+            if how and (not args.only or args.only in key):
+                rows.append(({kind: keys[kind][key][0] for kind in kinds}, how))
+                names.append(key)
+        print("%d functions that every program has; %d can be called with numbers and addresses" % (len(shared), len(rows)))
+        (OUT / "rows.tsv").write_text("".join("%s\t%s\t%s\n" % (how[3], key, how[1]) for (_, how), key in zip(rows, names)))
+        for program in programs:
+            program.build(rows, pool)
+        for program in programs:
+            program.play(pool)
+    return compare(kinds, programs, names, args.trials)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

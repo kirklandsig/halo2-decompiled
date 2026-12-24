@@ -1,9 +1,9 @@
 /* port/window/window_backend.h: what the window's common part
    (window.c: settings, the keyboard and mouse map, the gamepad, the close)
    and its two ways of making a window share. window_library.c drives the
-   host's window library, loaded at run time (Linux, and Windows when the
-   library's DLL is there); window_system.c drives Windows's own window
-   calls, also loaded at run time (Windows only). Each backend turns its
+   host's window library, loaded at run time (Linux only); window_system.c
+   drives Windows's own window calls, which the program imports (Windows
+   only). Each backend turns its
    events into the calls at the end of this file. Keys are numbered by the
    USB HID keyboard usage table (the public standard: 4 is the letter A,
    44 the space bar, 224 the left control key), which the window library

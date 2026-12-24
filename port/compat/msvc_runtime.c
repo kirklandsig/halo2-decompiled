@@ -15,9 +15,10 @@
      sequence and range) and memcpy (overlapping blocks copied as memmove
      does), ELF host only; and fopen (the console's drive paths, through the
      platform layer's mapping when it is linked), every host.
-   - qsort, under the name port_qsort, every host: one stable sort, so that
+   - qsort, under the name port_qsort, every host: one sort, so that
      elements that compare equal come out in the same order on every host
-     and with every C library version.
+     and with every C library version; up to eight of them as Microsoft's
+     library leaves them.
    - What the game's __assume(0) becomes (msvc.h): port_assume_reached,
      which reports the place once and returns. Every host.
    - What clang's checks of a bool's value, of a call's type, of a float
@@ -64,6 +65,13 @@
 
 /* a character of the game's wide text */
 typedef unsigned short port_wchar;
+
+/* the processor's word for "this thread only waits" */
+#if defined(__i386__) || defined(__x86_64__)
+#define PORT_SPIN_PAUSE() __asm__ __volatile__("pause")
+#else
+#define PORT_SPIN_PAUSE() __asm__ __volatile__("yield")
+#endif
 
 /* ------------------------------------------------------------------------
    x87 control. Microsoft's _control87 takes and returns the control word in
@@ -161,7 +169,24 @@ static unsigned int port_x87_get_status_and_clear(void)
 	return word;
 }
 #else
-#error "the port's runtime controls the x87 unit, which only x86 has"
+/* another processor has no x87 unit: the game's C bodies round to nearest and
+   carry 53 bits, which is what the game sets here, and no exception stops a
+   program there. The word is kept and read back, one for each thread. */
+static __thread unsigned int port_x87_word = 0x27f; /* 53 bits, all masked */
+static unsigned int port_x87_get_control(void)
+{
+	return port_x87_word;
+}
+
+static void port_x87_set_control(unsigned int value)
+{
+	port_x87_word = value;
+}
+
+static unsigned int port_x87_get_status_and_clear(void)
+{
+	return 0;
+}
 #endif
 
 unsigned int _control87(unsigned int value, unsigned int mask)
@@ -384,18 +409,31 @@ FILE *port_fopen(const char *name, const char *mode)
    first order, a Windows C library that was tried does not, and either
    may change with a library version (port/README.md, "The sort"). Several
    of the game's sorts have equal elements and show their order to the
-   player (a team's players in the lobby lists, the HUD's messages), so the
-   port sorts with one algorithm on every host. It is a stable sort:
-   elements that compare equal keep the order they had in the array. The
-   original console's order for equal elements is not reproduced: its
-   library's sort is not read (libraries are replaced, never decompiled).
+   player (a team's players in the lobby lists, a screen's parts that lie
+   over one another), so the port sorts with one algorithm on every host.
+
+   Up to PORT_SORT_FEW elements: the order the console leaves them in. The
+   console's library is not read (libraries are replaced, never
+   decompiled), but the game has a sort of its own made after it
+   (src/array_sort.cpp), which takes a list of up to eight by selection: it
+   looks for the element that goes last, from the front, takes a later one
+   only where the compare function puts it behind (a result above 0), and
+   swaps it to the end. Windows's two C libraries, as Wine has them, leave
+   a list of up to eight just so too, for each kind of compare function the
+   game has. Nobody has held it against a console yet.
+
+   More elements: a stable sort, in which elements that compare equal keep
+   the order they had. The console's order for those is not known. The
+   game's copy halves a longer list at its middle element, and those two
+   libraries do it another way; which of the two the console's library did
+   cannot be told from the game.
 
    The algorithm is a merge sort. Runs of up to PORT_SORT_RUN elements are
    sorted by insertion; two sorted halves are merged by copying the left
    half aside and taking the left element at each step unless the compare
-   function says the right one comes first (a result above 0). The compare
-   function is always called with the element that was earlier in the
-   array first. So a compare function that never returns 0 decides the
+   function says the right one comes first (a result above 0). There the
+   compare function is always called with the element that was earlier in
+   the array first. So a compare function that never returns 0 decides the
    order of equal elements itself, the same way on every host: one that
    answers -1 for them keeps their order, one that answers 1 reverses it.
 
@@ -415,6 +453,7 @@ FILE *port_fopen(const char *name, const char *mode)
    is aligned to 16 bytes, so an element is aligned there as it is in the
    array. */
 
+#define PORT_SORT_FEW 8
 #define PORT_SORT_RUN 8
 #define PORT_SORT_STACK 2048
 
@@ -426,6 +465,20 @@ static void port_sort_swap(char *a, char *b, size_t size)
 		char t = *a;
 		*a++ = *b;
 		*b++ = t;
+	}
+}
+
+/* the console's way for a few elements: the one that goes last, to the end */
+static void port_sort_few(char *base, size_t count, size_t size, port_compare compare)
+{
+	size_t i, last;
+	for (; count > 1; count--) {
+		last = 0;
+		for (i = 1; i < count; i++)
+			if (compare(base + i * size, base + last * size) > 0)
+				last = i;
+		if (last != count - 1)
+			port_sort_swap(base + last * size, base + (count - 1) * size, size);
 	}
 }
 
@@ -472,7 +525,11 @@ void port_qsort(void *base, size_t count, size_t size, port_compare compare)
 	char *block = NULL;
 	if (count < 2 || !size)
 		return;
-	if (count > PORT_SORT_RUN && (count / 2) * size > sizeof(stack_room)) {
+	if (count <= PORT_SORT_FEW) {
+		port_sort_few((char *)base, count, size, compare);
+		return;
+	}
+	if ((count / 2) * size > sizeof(stack_room)) {
 		block = (char *)malloc((count / 2) * size + 16);
 		if (!block) {
 			port_sort_insertion((char *)base, count, size, compare);
@@ -993,7 +1050,28 @@ static int port_format_number(const void *format, int wide, size_t *i)
 	return value;
 }
 
-static int port_format(void *buffer, int wide, size_t count, const void *format, va_list arguments)
+/* The values that a text is made of. The game hands them over as a plain
+   pointer to 4 bytes for each and 8 for a double or a 64-bit number, at a
+   multiple of 8. That is va_list on a 32-bit processor. A 64-bit one has
+   another list of its own, and there the pointer is a number of 4 bytes, as
+   are the addresses among the values (not_x86/arm64.py). */
+#if defined(__aarch64__)
+typedef unsigned int port_values;
+static void *port_value(port_values *values, unsigned int size)
+{
+	unsigned int at = (*values + size - 1) & -size;
+	*values = at + size;
+	return (void *)(size_t)at;
+}
+#define PORT_VALUE(values, type) (*(type *)port_value(&(values), sizeof(type)))
+#define PORT_ADDRESS(values, type) ((type *)(size_t)PORT_VALUE(values, unsigned int))
+#else
+typedef va_list port_values;
+#define PORT_VALUE(values, type) va_arg(values, type)
+#define PORT_ADDRESS(values, type) va_arg(values, type *)
+#endif
+
+static int port_format(void *buffer, int wide, size_t count, const void *format, port_values arguments)
 {
 	struct port_output out;
 	size_t i = 0;
@@ -1029,7 +1107,7 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 			i++;
 		}
 		if (port_format_unit(format, wide, i) == '*') {
-			spec.width = va_arg(arguments, int);
+			spec.width = PORT_VALUE(arguments, int);
 			if (spec.width < 0) {
 				spec.width = spec.width < -PORT_MOST_WIDTH ? PORT_MOST_WIDTH : -spec.width;
 				if (n < (int)sizeof(spec.flags) - 1 && !strchr(spec.flags, '-'))
@@ -1043,7 +1121,7 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 		if (port_format_unit(format, wide, i) == '.') {
 			i++;
 			if (port_format_unit(format, wide, i) == '*') {
-				spec.precision = port_most_width(va_arg(arguments, int));
+				spec.precision = port_most_width(PORT_VALUE(arguments, int));
 				i++;
 			} else {
 				spec.precision = port_format_number(format, wide, &i);
@@ -1087,7 +1165,7 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 		case 'C': {
 			/* the function's own kind for %c, the other for %C */
 			int wide_char = spec.size == 'h' ? 0 : spec.size == 'l' ? 1 : (c == 'c') == (wide != 0);
-			unsigned int value = (unsigned int)va_arg(arguments, int);
+			unsigned int value = (unsigned int)PORT_VALUE(arguments, int);
 			port_wchar one[2];
 			one[0] = (port_wchar)(wide_char ? value & 0xffff : value & 0xff);
 			one[1] = 0;
@@ -1108,7 +1186,7 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 		case 's':
 		case 'S': {
 			int wide_text = spec.size == 'h' ? 0 : spec.size == 'l' ? 1 : (c == 's') == (wide != 0);
-			port_put_string(&out, &spec, va_arg(arguments, const void *), wide_text);
+			port_put_string(&out, &spec, PORT_ADDRESS(arguments, const void), wide_text);
 			break;
 		}
 		case 'd':
@@ -1122,13 +1200,13 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 			long long value;
 			unsigned long long magnitude;
 			if (spec.size == '6')
-				value = va_arg(arguments, long long);
+				value = PORT_VALUE(arguments, long long);
 			else if (spec.size == 'h')
-				value = is_signed ? (long long)(short)va_arg(arguments, int)
-				                  : (long long)(unsigned short)va_arg(arguments, int);
+				value = is_signed ? (long long)(short)PORT_VALUE(arguments, int)
+				                  : (long long)(unsigned short)PORT_VALUE(arguments, int);
 			else
-				value = is_signed ? (long long)va_arg(arguments, int)
-				                  : (long long)va_arg(arguments, unsigned int);
+				value = is_signed ? (long long)PORT_VALUE(arguments, int)
+				                  : (long long)PORT_VALUE(arguments, unsigned int);
 			magnitude = is_signed && value < 0 ? 0 - (unsigned long long)value
 			                                   : (unsigned long long)value;
 			port_put_integer(&out, &spec, c, magnitude, is_signed && value < 0);
@@ -1140,7 +1218,7 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 		case 'g':
 		case 'G':
 			/* Microsoft's digits and layout; the width is applied here */
-			text = port_format_float(va_arg(arguments, double), &spec);
+			text = port_format_float(PORT_VALUE(arguments, double), &spec);
 			if (text) {
 				port_put_float(&out, &spec, text);
 				free(text);
@@ -1151,13 +1229,13 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 			   format gives one) */
 			if (spec.precision < 0)
 				spec.precision = 8;
-			port_put_integer(&out, &spec, 'X', (unsigned long)(size_t)va_arg(arguments, void *), 0);
+			port_put_integer(&out, &spec, 'X', (unsigned long)(size_t)PORT_ADDRESS(arguments, void), 0);
 			break;
 		case 'n':
 			if (spec.size == 'h')
-				*va_arg(arguments, short *) = (short)out.length;
+				*PORT_ADDRESS(arguments, short) = (short)out.length;
 			else
-				*va_arg(arguments, int *) = (int)out.length;
+				*PORT_ADDRESS(arguments, int) = (int)out.length;
 			break;
 		default:
 			/* not a conversion: the character itself */
@@ -1175,15 +1253,58 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 	return -1;
 }
 
-int _vsnprintf(char *buffer, size_t count, const char *format, va_list arguments)
+int _vsnprintf(char *buffer, size_t count, const char *format, port_values arguments)
 {
 	return port_format(buffer, 0, count, format, arguments);
 }
 
-int _vsnwprintf(port_wchar *buffer, size_t count, const port_wchar *format, va_list arguments)
+int _vsnwprintf(port_wchar *buffer, size_t count, const port_wchar *format, port_values arguments)
 {
 	return port_format(buffer, 1, count, format, arguments);
 }
+
+#if defined(__aarch64__)
+/* The host's functions of any number of values that the game calls. In 64-bit
+   code its call reaches them with the values' address (not_x86/arm64.py gives
+   the call the name), and the host's own would look for registers. */
+int port_values_sprintf(char *buffer, const char *format, port_values values)
+{
+	return port_format(buffer, 0, (size_t)0x7fffffff, format, values);
+}
+
+int port_values_printf(const char *format, port_values values)
+{
+	size_t room = 1024;
+	char *text = malloc(room);
+	int length = -1;
+	/* port_format says -1 as long as the text does not fit */
+	while (text && (length = port_format(text, 0, room, format, values)) < 0 && room < 0x4000000) {
+		free(text);
+		room *= 4;
+		text = malloc(room);
+	}
+	if (length > 0)
+		length = (int)fwrite(text, 1, (size_t)length, stdout);
+	free(text);
+	return length;
+}
+
+/* what is read goes to addresses alone, so the values are that many
+   addresses. The host's function looks at no more of them than the format
+   has places for */
+int port_values_fscanf(FILE *file, const char *format, port_values values)
+{
+	const unsigned int *at = (const unsigned int *)(size_t)values;
+	void *to[8] = {0};
+	int places = 0, i;
+	for (i = 0; format[i]; i++)
+		if (format[i] == '%' && (format[i + 1] == '%' ? !++i : format[i + 1] != '*') && places < 8)
+			places++;
+	for (i = 0; i < places; i++)
+		to[i] = (void *)(size_t)at[i];
+	return fscanf(file, format, to[0], to[1], to[2], to[3], to[4], to[5], to[6], to[7]);
+}
+#endif
 
 /* ------------------------------------------------------------------------
    Compiler support for the msvc targets.
@@ -1450,7 +1571,7 @@ void port_assume_reached(const char *file, int line, const char *function)
 	unsigned int value = line > 0 ? (unsigned int)line : 0;
 	while (__sync_lock_test_and_set(&port_assume_lock, 1))
 		while (port_assume_lock)
-			__asm__ __volatile__("pause");
+			PORT_SPIN_PAUSE();
 	for (i = 0; i < port_assume_count && !known; i++)
 		known = port_assume_lines[i] == line && !strcmp(port_assume_files[i], file);
 	if (!known && port_assume_count < PORT_ASSUME_PLACES) {
@@ -1584,7 +1705,7 @@ void __ubsan_handle_function_type_mismatch(struct port_type_place *place, unsign
 	int known = 0;
 	while (__sync_lock_test_and_set(&port_call_lock, 1))
 		while (port_call_lock)
-			__asm__ __volatile__("pause");
+			PORT_SPIN_PAUSE();
 	while (port_call_pairs[slot].place && !known) {
 		known = port_call_pairs[slot].place == place && port_call_pairs[slot].function == function;
 		slot = (slot + 1) % PORT_CALL_PAIRS;
@@ -1638,7 +1759,11 @@ static int port_print(char *text, size_t size, const char *format, ...)
 	va_list arguments;
 	int length;
 	va_start(arguments, format);
+#if defined(__aarch64__)
+	length = vsnprintf(text, size, format, arguments);
+#else
 	length = port_format(text, 0, size - 1, format, arguments);
+#endif
 	va_end(arguments);
 	text[size - 1] = 0;
 	return length;
@@ -1799,7 +1924,7 @@ static void port_heap_enter(void)
 {
 	while (__sync_lock_test_and_set(&port_heap_lock, 1))
 		while (port_heap_lock)
-			__asm__ __volatile__("pause");
+			PORT_SPIN_PAUSE();
 }
 
 static void port_heap_leave(void)

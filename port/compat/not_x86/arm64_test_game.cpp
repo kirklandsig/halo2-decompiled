@@ -1,0 +1,111 @@
+/* port/compat/not_x86/arm64_test_game.cpp: the game's side of arm64_test.py, compiled as the game's files are: 64-bit ARM
+   code with 4-byte pointers and Microsoft's layout. arm64_test.c is the other side. */
+#include "arm64_test.h"
+
+extern "C" int printf(const char *format, ...);
+
+static void keep(test_values *out, TEST_VALUES)
+{
+	out->narrow[0] = a;
+	out->narrow[1] = b;
+	out->real4 = c;
+	out->narrow[2] = d;
+	out->narrow[3] = e;
+	out->whole8 = f;
+	out->narrow[4] = g;
+	out->real8 = h;
+	out->whole = i;
+	out->count = j;
+	out->address = k;
+	out->before_last = l;
+	out->last = m;
+}
+
+SIDE int game_pointer_size() { return sizeof(void *) + 16 * sizeof(test_record); }
+SIDE void game_take(test_values *out, TEST_VALUES) { keep(out, a, b, c, d, e, f, g, h, i, j, k, l, m); }
+
+/* the same values the other way, straight and through a pointer that the C side gave */
+SIDE void c_take(test_values *out, TEST_VALUES);
+typedef void (*take_function)(test_values *out, TEST_VALUES);
+SIDE void game_hand_on(test_values *out, take_function to, const test_values *v)
+{
+	(to ? to : c_take)(out, v->narrow[0] != 0, (signed char)v->narrow[1], v->real4, (unsigned char)v->narrow[2], (short)v->narrow[3],
+		v->whole8, (unsigned short)v->narrow[4], v->real8, v->whole, v->count, v->address, v->before_last, v->last);
+}
+SIDE take_function game_take_address() { return game_take; }
+
+/* narrow results of functions that leave the register's other bits as they come */
+SIDE bool c_dirty_bool(int value);
+SIDE short c_dirty_short(int value);
+SIDE unsigned char c_dirty_byte(int value);
+SIDE int game_narrow_results(int value) { return c_dirty_bool(value) + 2 * (c_dirty_short(value) == (short)value) + 4 * c_dirty_byte(value); }
+SIDE int game_index(const int *numbers, int index, bool twice) { return numbers[index] * (twice ? 2 : 1); }
+
+/* records in the 4 GB: a list that the C side made, and one of the game's own */
+SIDE int game_sum(const test_record *record)
+{
+	int sum = 0;
+	for (; record; record = record->next)
+		sum += record->key + record->text[0];
+	return sum;
+}
+static test_record g_last = { 3, 0, "c" };
+static test_record g_first = { 1, &g_last, "a" };
+SIDE test_record *game_records() { return &g_first; }
+SIDE int c_sum(const test_record *record);
+SIDE int game_sum_of_own_stack()
+{
+	test_record second = { 20, &g_last, "x" }, first = { 10, &second, "y" };
+	return c_sum(&first);
+}
+
+/* records by value: floats alone go in the float registers on both sides. Others are words to the game's code */
+SIDE test_three game_three(test_three a, float by) { test_three r = { a.x * by, a.y * by, a.z * by }; return r; }
+SIDE int game_two(test_two a, int b) { return a.a * 100 + a.b * 10 + b; }
+SIDE test_ten game_ten(int first) { test_ten r; for (int i = 0; i < 10; i++) r.a[i] = first + i; return r; }
+
+/* any number of values */
+SIDE int game_values(const char *kinds, ...)
+{
+	char *at;
+	double sum = 0;
+	__builtin_va_start(at, kinds);
+	for (; *kinds; kinds++)
+		sum = sum * 3 + (*kinds == 'i' ? __builtin_va_arg(at, int) : *kinds == 'd' ? __builtin_va_arg(at, double) :
+			*kinds == 'l' ? (double)__builtin_va_arg(at, long long) : *__builtin_va_arg(at, const char *));
+	__builtin_va_end(at);
+	return (int)sum;
+}
+SIDE int game_values_call() { return game_values("idlpid", 1, 2.0, 3LL, "A", 5, 6.0); }
+SIDE int game_print(const char *text, const void *address) { return printf("%s %d %.3f %lld %p|\n", text, -7, 2.5, 1LL << 40, address); }
+
+/* a class: its table of functions holds 4-byte addresses, and an object starts with the table's */
+class c_test
+{
+public:
+	c_test(int v) : value(v) {}
+	virtual int get(int add) { return value + add; }
+	virtual ~c_test() {}
+	int value;
+};
+class c_test_more : public c_test
+{
+public:
+	c_test_more(int v) : c_test(v * 2) {}
+	virtual int get(int add) { return c_test::get(add) + 1; }
+};
+static c_test_more g_object(21); /* made before main */
+static int g_order = c_dirty_byte(200);
+SIDE c_test *game_object() { return &g_object; }
+SIDE int game_order() { return g_order; }
+
+/* what C++ leaves open and a PC answers */
+SIDE int game_shift(int value, int count) { return (value << count) ^ (value >> count); }
+SIDE int game_float_to_int(float value) { return (int)value; }
+SIDE unsigned int game_float_to_unsigned(float value) { return (unsigned int)value; }
+SIDE int game_odd_volatile(char *at)
+{
+	*(volatile int *)(at + 1) = 0x12345678;
+	*(volatile short *)(at + 7) = 0x55;
+	return *(volatile int *)(at + 1) + *(volatile short *)(at + 7);
+}

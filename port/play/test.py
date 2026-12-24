@@ -116,17 +116,54 @@ def scripts_read():
         assert all(ord(c) < 128 for c in open(path).read()), "%s is not plain ASCII" % name
 
 
+def waiting_steps(name):
+    """A script whose lines wait for their screens, as [(screen, row, action, words)], a line for players as ("players", N, ...):
+    none of them has a second, and what a line does to a row it waited for or moved to."""
+    steps, problems = run.read_script(os.path.join(run.SCRIPTS, name + ".txt"))
+    assert not problems, (name, problems)
+    out = []
+    for s in steps:
+        assert s["wait"] and s["time"] is None and s["action"] in ("tap", "focus", "mark"), (name, s)
+        words = s["wait"].split(":")
+        out.append((words[0], int(words[1], 0), int(words[2]) if len(words) > 2 else None, s["action"], s["words"]))
+    for a, b in zip(out, out[1:]):
+        if a[3] == "focus":
+            assert b[:4] == ("screen", a[1], int(a[4][0]), "tap"), "%s: a focus on a row, and no press there: %s" % (name, a)
+        elif b[0] != "players" and a[3] == "tap":
+            assert a[1] != b[1], "%s: a press on the screen the press before it leaves: %s" % (name, b)
+    return out
+
+
+# start-up to the main menu: start on the title, A on the new profile, start on its name, A on the offer of a build with
+# the network
+TO_MAIN_MENU = [("screen", 0x9, None, "tap", ["start-button"]), ("screen", 0xa, None, "focus", ["1"]),
+                ("screen", 0xa, 1, "tap", ["a-button"]), ("screen", 0xa7, None, "tap", ["start-button"]),
+                ("maybe", 0x14, None, "tap", ["a-button"])]
+
+
+@check
+def scripts_that_wait():
+    """The campaign script and the system link pair wait for their screens: the same way to the main menu; then the
+    campaign's screens to the level's load, or both copies to the list of games. The host makes a new game and starts it when
+    a second player is there, the other copy joins the second game of its list."""
+    def row(screen, n):
+        return [("screen", screen, None, "focus", [str(n)]), ("screen", screen, n, "tap", ["a-button"])]
+    a = ("screen", 0xb, None, "tap", ["a-button"])
+    assert waiting_steps("campaign") == TO_MAIN_MENU + row(0x6, 1) + row(0xda, 1) + [a] + row(0xc, 2)
+    both = TO_MAIN_MENU + row(0x6, 4) + [("screen", 0x1e, None, "tap", ["a-button"])]
+    assert waiting_steps("system-link-host") == both + row(0xd, 1) + [("players", 2, None, "mark", [])] + row(0xe, 1)
+    assert waiting_steps("system-link-join") == both + row(0xd, 2)
+
+
 @check
 def scripts_campaign_order():
-    """The campaign script presses start on the title screen first, then
-    moves only forward: start on the title and on the name keyboard, A on
+    """The timed campaign scripts press start on the title screen first, then
+    move only forward: start on the title and on the name keyboard, A on
     every other screen, at least 20 s apart (a menu frame takes up to a
     second in software and a press during a screen's change is lost), and
     nothing that goes back (B or back)."""
-    paths = [p for p in scripts() if os.path.basename(p).startswith("campaign")]
-    assert any(p.endswith("campaign.txt") for p in paths)
-    for path in paths:
-        campaign_order(path)
+    for name in ("campaign-timed", "campaign-slow"):
+        campaign_order(os.path.join(run.SCRIPTS, name + ".txt"))
 
 
 def campaign_order(path):
@@ -199,7 +236,7 @@ def scripts_level_list():
 
 @check
 def scripts_tutorial():
-    """tutorial.txt has campaign.txt's presses at its times first, and
+    """tutorial.txt has campaign-timed.txt's presses at its times first, and
     nothing in the second level before 600 s. Then, in the file's order:
 
     - the look tests: four pushes, up, down, up and down, pitch only, full,
@@ -227,7 +264,7 @@ def scripts_tutorial():
       end, nothing else pressed;
     - one `level5 mark` (the next level's play is the fifth level the
       runtime counts), and that level's steps counted from it."""
-    menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
+    menu = run.read_script(os.path.join(run.SCRIPTS, "campaign-timed.txt"))[0]
     path = os.path.join(run.SCRIPTS, "tutorial.txt")
     steps, problems = run.read_script(path)
     assert not problems, problems
@@ -240,7 +277,7 @@ def scripts_tutorial():
         assert s["clock"] == clock and text.startswith("+") and text.endswith(clock[0]), (s["line"], text)
         return int(text[1:-1])
     key = [(s["time"], s["action"], s["words"]) for s in steps[:len(menu)]]
-    assert key == [(s["time"], s["action"], s["words"]) for s in menu], "the menus' presses differ from campaign.txt"
+    assert key == [(s["time"], s["action"], s["words"]) for s in menu], "the menus' presses differ from campaign-timed.txt"
     level = steps[len(menu):]
     assert level and level[0]["time"] is not None and level[0]["time"] >= 600, \
         "a push in the second level before its look tests begin"
@@ -413,6 +450,9 @@ def scripts_end_the_film():
     for name in names:
         with open(os.path.join(run.SCRIPTS, name), encoding="ascii") as f:
             kept = f.read()
+        if run.script_steps(kept.split("\n"))[0][0]["wait"]:     # (one that waits for the title itself lets the film play)
+            assert run.with_film(kept) == kept, name
+            continue
         old, (new, problems) = run.script_steps(kept.split("\n"))[0], run.script_steps(run.with_film(kept).split("\n"))
         assert not problems and not any(s["words"] == ["x-button"] for s in old[:4]), (name, problems)
         film, rest = new[:3], new[3:]
@@ -478,57 +518,12 @@ def scripts_lobbies():
 
 
 @check
-def scripts_two_copies():
-    """The two-copy system link scripts: the same steps, at the same times,
-    up to the system-link profile choice (start, A, start, A on the native
-    build's sign-in offer, then the main menu's move: two short presses up,
-    since its list wraps round from the first entry to the last, each held
-    under 1 s so that no more than two of the game's reads see it, then A on
-    system link and A on its profile choice). Then the host makes a new game
-    (A on the list's first entry) and starts it from the lobby only after
-    the joining copy has pressed A on its game, which one push of the left
-    stick down, under 250 ms, has focused on the list (the new-game entry
-    is first, the games found after it; the menus repeat a stick's move
-    only after 250 ms). Presses 20 s apart or more."""
-    host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host.txt"))
-    join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))
-    for steps, problems in (host, join):
-        assert not problems, problems
-        assert all(s["action"] in ("press", "stick") for s in steps)
-        presses = [s for s in steps if s["action"] == "press" or s["words"][1:] != ["0", "0"]]
-        for a, b in zip(presses, presses[1:]):
-            assert b["time"] - a["time"] >= 20, (a["time"], b["time"])
-    host, join = host[0], join[0]
-
-    def key(s):
-        return (s["time"], s["words"])
-    shared = [key(s) for s in host[:8]]
-    assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
-    assert [w[0] for _, w in shared] == ["start-button", "a-button", "start-button", "a-button",
-                                         "dpad-up", "dpad-up", "a-button", "a-button"], shared
-    assert "sign-in" in host[3]["note"]
-    for s in host[4:6]:
-        assert 0.3 <= float(s["words"][1]) < 1, "one move: one or two of the game's reads, not three"
-    assert "system link" in host[6]["note"]
-    # the host: A on the list's first entry (a new game), then the start in the lobby
-    assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
-    assert "new game" in host[8]["note"] and "pregame lobby" in host[9]["note"]
-    # the joining copy: the left stick down and back under 250 ms, then A on the game found
-    assert [(s["action"], s["words"]) for s in join[8:10]] == [("stick", ["left", "0", "-1"]),
-                                                              ("stick", ["left", "0", "0"])]
-    assert 0 < join[9]["time"] - join[8]["time"] < 0.25, "a longer push can move the focus twice"
-    assert join[10]["action"] == "press" and join[10]["words"][0] == "a-button" and "join" in join[10]["note"]
-    assert len(join) == 11
-    assert join[8]["time"] - host[8]["time"] >= 60, "the host's game needs time to answer the list's search"
-    assert host[9]["time"] - join[10]["time"] >= 60, "the host starts once the joining copy is in the lobby"
-
-
-@check
 def scripts_two_copies_slow():
-    """The two-copy scripts paced for main's graphics device
-    (menu frames of 1 to 4 s with two copies at once): the same screens and
-    presses as the faster pair, the same steps at the same times to the
-    system-link profile choice, the first press at 55 s or later (after the
+    """The timed two-copy scripts
+    (for menu frames of 1 to 4 s with two copies at once): start, A, start, A on the native
+    build's sign-in offer, then the main menu's move, two presses up,
+    since its list wraps round from the first entry to the last, then A on system
+    link and A on its profile choice, at the same times in both; the first press at 55 s or later (after the
     title on that device), presses 40 s apart or more, start and A held 6 s
     or more, each of the main menu's two moves up a d-pad press of 2 to 4 s
     (one or two of the game's reads at that pace), the joining copy's list
@@ -540,7 +535,6 @@ def scripts_two_copies_slow():
     joining copy's A."""
     host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host-slow.txt"))
     join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join-slow.txt"))
-    fast = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))[0]
     for steps, problems in (host, join):
         assert not problems, problems
         assert all(s["action"] == "press" for s in steps)
@@ -560,8 +554,10 @@ def scripts_two_copies_slow():
         return (s["time"], s["words"])
     shared = [key(s) for s in host[:8]]
     assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
-    assert [w[0] for _, w in shared] == [s["words"][0] for s in fast[:8]], "not the faster pair's screens"
-    assert [s["note"] for s in host[:8]] == [s["note"] for s in fast[:8]]
+    assert [w[0] for _, w in shared] == ["start-button", "a-button", "start-button", "a-button",
+                                         "dpad-up", "dpad-up", "a-button", "a-button"], shared
+    assert "sign-in" in host[3]["note"] and "system link" in host[6]["note"]
+    assert [s["note"] for s in host[:8]] == [s["note"] for s in join[:8]]
     for s in host[4:6]:
         assert 2 <= float(s["words"][1]) <= 4, "one move: one or two of the game's reads at 1 to 4 s a frame"
     assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
@@ -670,6 +666,10 @@ def scripts_runtime_reader():
             with open(pads, "w") as f:
                 f.write(PAD_FORMS_GOOD)
             paths.append(pads)
+        waits = os.path.join(work, "waits.txt")
+        with open(waits, "w") as f:
+            f.write(WAIT_FORMS_GOOD + WAIT_FORMS_BAD)
+        paths.append(waits)
         p = subprocess.run([exe] + paths, capture_output=True, text=True)
         counts = [int(x) for x in p.stdout.split()]
         for path, count in zip(paths, counts):
@@ -785,6 +785,49 @@ PAD_FORMS_BAD = textwrap.dedent("""\
     43r pad 1 plug
     44 pad 2
     """)
+
+
+# lines that wait for a screen or for players, and the ones both readers refuse
+WAIT_FORMS_GOOD = textwrap.dedent("""\
+    screen:0x9 tap start-button # a screen, by its number
+    screen:10 pad 2 focus 3     # in decimal; the row the focus is brought to
+    screen:0xa:3 press a-button 2r
+    +4r tap b-button            # reads after it: known only in the run
+    maybe:0x14:1 tap a-button
+    players:2 mark
+    """)
+WAIT_FORMS_BAD = textwrap.dedent("""\
+    screen: mark
+    screen:0x mark
+    screen:title mark
+    screen:9:0 mark
+    screen:9: mark
+    maybe:9:2:1 mark
+    players:0 mark
+    players:2:1 mark
+    window:9 mark
+    1 focus
+    1 focus 0
+    1 focus 2 3
+    """)
+
+
+@check
+def reader_waits():
+    """The lines that wait for a screen, for a row of its list or for players: no time before the run, the word they
+    wait by kept; a screen with no number, row 0, no players and a focus on no row are refused."""
+    path = os.path.join(scratch(), "waits.txt")
+    with open(path, "w") as f:
+        f.write(WAIT_FORMS_GOOD + WAIT_FORMS_BAD)
+    steps, problems = run.read_script(path)
+    assert [(s["clock"], s["time"], s["wait"]) for s in steps] == [
+        ("screens", None, "screen:0x9"), ("screens", None, "screen:10"), ("screens", None, "screen:0xa:3"), ("reads", None, None),
+        ("screens", None, "maybe:0x14:1"), ("players", None, "players:2")], steps
+    assert [(s["pad"], s["action"], s["words"]) for s in steps[:3]] == [
+        (1, "tap", ["start-button"]), (2, "focus", ["3"]), (1, "press", ["a-button", "2r"])], steps
+    assert [n for n, _ in problems] == list(range(7, 19)), problems
+    m = run.PAD_RE.match("61.20 s (line 7, read 912, screen 0x6): a-button tap (down for one read of the game) (at 63.4 s of the run)")
+    assert m and (m.group("line"), m.group("read"), m.group("run_time")) == ("7", "912", "63.4")
 
 
 @check
@@ -6518,8 +6561,8 @@ def driver_menus_by_their_screens():
         cut, n = run.menu_cut(text)
         assert n >= 5 and cut.count("\n") == text.count("\n") and way in drive.MENU_WAYS, name
         for a, b in zip(text.split("\n"), cut.split("\n")):
-            assert a == b or b == "# by its screen: " + a and a[:1].isdigit(), (name, a, b)
-        assert not any(re.match(r"\d+ +(press|tap) .*(screen|menu|profile|options|level|difficulty|spare)", l)
+            assert a == b or b == "# by its screen: " + a and re.match(r"\d|screen:|maybe:", a), (name, a, b)
+        assert not any(re.match(r"[^#\s]\S* +(press|tap|focus) .*(screen|menu|profile|options|level|difficulty|spare)", l)
                        for l in cut.split("\n")), name
     assert run.menu_cut("+4 tap a-button  # main menu\n5 stick left 0 1 # spare\n") == (
         "+4 tap a-button  # main menu\n5 stick left 0 1 # spare\n", 0)
@@ -7081,7 +7124,14 @@ def driver_dry_run_and_beside():
     assert logged.count("the driver failed at") == 5 and side.failures == 7, logged[-2000:]
     assert "the run's watches are now this file's %d; not to be read: 1\n" % len(mod.WATCHES) in logged, logged
     # --difficulty: taps of the direction pad before the difficulty screen's press, normal none
-    for name in ("campaign", "campaign-slow", "tutorial"):
+    kept = open(os.path.join(HERE, "scripts", "campaign.txt"), encoding="ascii").read()
+    for goal, diff in enumerate(run.DIFFICULTIES):
+        for opens in range(4):          # (a script that waits moves the focus itself, wherever the screen opens)
+            got = run.with_difficulty(kept, diff, opens)
+            own = [l.split()[:3] for l in got.split("\n") if run.DIFFICULTY_LINE in l.partition("#")[2]]
+            assert own == [["screen:0xc", "focus", str(goal + 1)], ["screen:0xc:%d" % (goal + 1), "tap", "a-button"]], own
+            assert (got == kept) == (diff == "normal") and got.count("\n") == kept.count("\n"), diff
+    for name in ("campaign-timed", "campaign-slow", "tutorial"):
         with open(os.path.join(HERE, "scripts", name + ".txt")) as f:
             kept = f.read()
         assert run.with_difficulty(kept, "normal") == kept

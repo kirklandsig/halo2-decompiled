@@ -2,6 +2,9 @@
 // Iterative constraint solving, residual updates, and result writeback.
 #include "havok_solver_dispatch.h"
 #include <math.h>
+#if GAME_BUILD
+#include "float_rounding.h"  // PORT_ROUNDED marks the values that the original stores, and so rounds.
+#endif
 
 // Keep the SSE reduction in a scalar result object before x87 arithmetic.
 struct s_havok_solver_scalar { float value; };
@@ -262,10 +265,17 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 						float velocity_1 = lin_vel_axes(normal_axes[-2], normal_axes - 1, a, b);
 						float error_0 = target_0 * step->error_scale - velocity_0 * step->velocity_scale;
 						error_1 = normal_axes[-2].m128_f32[3] * step->error_scale - velocity_1 * step->velocity_scale;
+#if GAME_BUILD
+						error_0 = PORT_ROUNDED(error_0);
+#endif
 						float mass_0 = normal_axes[-3].m128_f32[3];
 						impulse_0 = mass_0 * error_0 + error_1 * operation_float(op, 4);
 						mass_1 = normal_axes[0].m128_f32[3];
 						impulse_1 = mass_1 * error_1 + error_0 * operation_float(op, 4);
+#if GAME_BUILD
+						impulse_0 = PORT_ROUNDED(impulse_0);
+						impulse_1 = PORT_ROUNDED(impulse_1);
+#endif
 						if (impulse_0 > 0.0f)
 						{
 							if (impulse_1 > 0.0f)
@@ -302,10 +312,17 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 						float velocity_1 = lin_vel(row + 1, a, b);
 						float error_0 = row[0].linear.m128_f32[3] * step->error_scale - velocity_0 * step->velocity_scale;
 						float error_1 = row[1].linear.m128_f32[3] * step->error_scale - velocity_1 * step->velocity_scale;
+#if GAME_BUILD
+						error_0 = PORT_ROUNDED(error_0);
+#endif
 						float mass_0 = row[0].b.m128_f32[3];
 						float impulse_0 = mass_0 * error_0 + error_1 * operation_float(op, 4);
 						float mass_1 = row[1].b.m128_f32[3];
 						float impulse_1 = mass_1 * error_1 + error_0 * operation_float(op, 4);
+#if GAME_BUILD
+						impulse_0 = PORT_ROUNDED(impulse_0);
+						impulse_1 = PORT_ROUNDED(impulse_1);
+#endif
 						if (impulse_0 > 0.0f)
 						{
 							if (impulse_1 > 0.0f)
@@ -351,6 +368,11 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 				float spin_impulse = (spin_target * step->friction_scale - ang_vel(spin, a, b) * step->velocity_scale) * spin_mass;
 				float error_0 = row[0].linear.m128_f32[3] * step->friction_scale - velocity_0 * step->velocity_scale;
 				float error_1 = row[1].linear.m128_f32[3] * step->friction_scale - velocity_1 * step->velocity_scale;
+#if GAME_BUILD
+				spin_impulse = PORT_ROUNDED(spin_impulse);
+				error_0 = PORT_ROUNDED(error_0);
+				error_1 = PORT_ROUNDED(error_1);
+#endif
 				spin_limit = operation_float(op, 12);
 				impulse_0 = error_0 * row[0].b.m128_f32[3] + error_1 * operation_float(op, 8);
 				impulse_1 = error_1 * row[1].b.m128_f32[3] + error_0 * operation_float(op, 8);
@@ -366,6 +388,9 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 					spin->b.m128_f32[3] *= factor;
 				}
 				spin_impulse *= operation_float(op, 20);
+#if GAME_BUILD
+				spin_impulse = PORT_ROUNDED(spin_impulse);
+#endif
 				lin_apply(impulse_0, row, pair);
 				result[0] += impulse_0;
 				lin_apply(impulse_1, row + 1, pair);
@@ -384,8 +409,15 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 				float velocity_1 = lin_vel(row + 1, a, b);
 				float error_0 = row[0].linear.m128_f32[3] * step->friction_scale - velocity_0 * step->velocity_scale;
 				float error_1 = row[1].linear.m128_f32[3] * step->friction_scale - velocity_1 * step->velocity_scale;
+#if GAME_BUILD
+				error_0 = PORT_ROUNDED(error_0);
+				error_1 = PORT_ROUNDED(error_1);
+#endif
 				float maximum = operation_float(op, 12);
 				float maximum_squared = maximum * maximum;
+#if GAME_BUILD
+				maximum_squared = PORT_ROUNDED(maximum_squared);
+#endif
 				float mass_0 = row[0].b.m128_f32[3];
 				float impulse_0 = mass_0 * error_0 + error_1 * operation_float(op, 8);
 				float mass_1 = row[1].b.m128_f32[3];
@@ -440,6 +472,9 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 					float error = (row->b.m128_f32[3] - operation_float(op, 4)) * operation_float(op, 12) - velocity;
 					if (error > 0.0f)
 					{
+#if GAME_BUILD
+						error = PORT_ROUNDED(error);
+#endif
 						float impulse = error * row->a.m128_f32[3];
 						ang_apply(impulse, row, pair);
 						*result += impulse;

@@ -33,7 +33,7 @@ TESTS = ((1, "the Live player's name"), (2, "the clock's block"), (3, "the empty
          (13, "the fog of a model in the menus"), (14, "a sound's marker"),
          (15, "a blow's sound"))
 # what a part needs of the port's own code, built for the host
-HOST_SOURCES = {12: ["port/runtime/clock_threads.c", "port/compat/msvc_runtime.c"]}
+HOST_SOURCES = {12: ["port/runtime/clock_threads.c", "port/compat/msvc_runtime.c"], 13: ["port/compat/msvc_runtime.c"]}
 
 
 def load(name, path):

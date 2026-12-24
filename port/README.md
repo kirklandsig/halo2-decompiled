@@ -27,14 +27,14 @@ work](#first-steps-for-work) and all that follows it.
 | | |
 | --- | --- |
 | The menus | all of them, with profiles, settings, game types and the lobbies |
-| The campaign | plays from the first level on, with its opening scenes and saves. A program that plays by itself has gone from the start through the first four levels into the fifth, on easy; nobody has played the later levels to their end |
-| Split screen | up to four players on one PC, a gamepad each |
-| System link | from the lobby through a game and back: between two PCs, and with up to four copies on one PC, Linux and Windows ones together ("System link", below) |
+| The campaign | fifteen levels with scenes and saves, alone or in split screen for two. The [driver](play/README.md) finished the first seven on easy. Runs of the last eight used test settings and help with movement |
+| Split screen | up to four players on one PC, a gamepad each or the keyboard for player one |
+| System link | up to four players per copy, sixteen in all (for example, twelve on three PCs). Two Windows PCs have played together. Tests on one PC mix Linux and Windows copies ("System link", below) |
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
-| The game's films | play with their sound when their folder, `bink`, lies beside `maps` in your copy and the decoder for them is there: on Linux the system's (the last install line below), on Windows two files beside the program, which the test build has and a folder you make gets from you ("A folder for a player"). Without either a film is passed over and the game goes on |
+| The game's films | play with sound when `bink` is beside `maps` and the decoder is available. Linux uses the system's decoder. On Windows include it when building the folder (below). Otherwise the game skips the films |
 
 **How well it is tried.** People have played it on at least four Windows PCs, among them two with
 Windows 11, a GeForce RTX 3070 in one and an RTX 4090 in the other, and one with Windows 10 and a
@@ -105,18 +105,13 @@ more.
 
 ### A folder for a player, for Linux and for Windows
 
-One command on the Linux PC builds the game and puts it into a folder that needs no source and no
-tools, and starts with a double click:
+On Linux, make a standalone folder for either system with one command.
 
     python3 port/link/player_folder.py --linux ~/halo2
     python3 port/link/player_folder.py --windows ~/halo2-windows
 
-It needs the tools above, and for Windows also `sudo apt install libwine:i386` (for the lists of
-what Windows's libraries offer; Wine itself is not run). Beside the folder it leaves the same as one
-file to copy to another PC, a `.tar.gz` for Linux and a `.zip` for Windows. The game's films need a
-decoder that Windows does not have: copy the files that `port/library/film_decoder_build.sh windows
-...` makes from FFmpeg's source ([library/README.md](library/README.md), "Movies") into the Windows
-folder, beside `play.cmd`.
+For Windows add `sudo apt install libwine:i386` for the library lists. To include the film decoder
+in the Windows folder and ZIP, add `--film-decoder OUT` where OUT is the [decoder build](library/README.md#movies) folder.
 
 | | On Linux | On Windows |
 | --- | --- | --- |
@@ -124,14 +119,11 @@ folder, beside `play.cmd`.
 | 2. What the PC lacks | `check-pc.sh`, right-click, "Run as a Program" | `check-pc.exe`, a double click |
 | 3. Play | a double click on `halo2-port` | a double click on `play.cmd` |
 
-The first time a window asks for your copy: choose the disc's image, or `default.xbe` in the folder
-of the disc's files. The game looks at it, says in plain words when something is wrong with it, and
-remembers it. `READ ME FIRST.txt` in the folder has all of this, the keys and the way out.
-[link/README.md](link/README.md), "A folder for a player", says what else is in it and what each
-system needs.
+Choose the disc image or `default.xbe` at the first start. The game remembers that choice.
+See `READ ME FIRST.txt` for the controls and [the folder guide](link/README.md#a-folder-for-a-player-on-windows-and-on-linux) for requirements.
 
-- **Linux:** the program starts on Ubuntu 22.04, Debian 12, Fedora 35 and newer, by the versions it
-  asks for; it was started on Ubuntu 24.04 only. `sh play.sh --menu` puts it into the desktop's menu.
+- **Linux** needs 32-bit libraries. The runtime targets glibc 2.34. A packaged build can require 2.35.
+  Red Hat 10 and openSUSE Leap 16 lack required 32-bit packages. `sh play.sh --menu` puts the game in the desktop's menu.
 - **Windows:** it has to be a 64-bit one, with the graphics card's current driver, which brings
   Vulkan. The editions with an N in their name need the Media Feature Pack for the music.
 
@@ -185,9 +177,9 @@ The console's own drives are folders on the PC. All of them lie in one place:
 | Folder | What it holds |
 | --- | --- |
 | `u` | your profiles and saved games: the folder to keep a copy of. `port~saves.room` in it (4 MB) keeps room for a save should the disk fill up |
-| `z` | the game's copies of its maps, up to 1.5 GB. They can be deleted: the game makes them again |
-| `d` | the game's files, where they were copied out of a disc image (about 4 GB) |
-| `n`, `t` and other letters | settings, and what the game works with |
+| `z`, `n` | settings and checkpoints. Only the numbered cache files (two in `z`, four in `n`, about 1.5 GB in all) are map copies the game can make again |
+| `d` | the game's files copied from a disc image |
+| `t` and other letters | what the game works with |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
 | `settings.txt` | what the game has to be told about your PC, for you to change ("Settings") |
 | `data-folder.txt` | where your copy of the game is; delete it to be asked again |
@@ -226,7 +218,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | the game says that the disc is dirty or damaged, or that there are too many profiles | the disk is full, or the folder for the saves (`u` for the profiles) cannot be written to. The log says which |
 | the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
 | after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
-| a gamepad does nothing | the log and the check say why. On Linux your account may not read it: the package with the rules for gamepads (`steam-devices` on most systems) mends that. On Windows it plays Xbox pads and those that act as one, the DualShock 4, the DualSense and the Switch Pro Controller; for another a program that shows it to Windows as an Xbox pad helps |
+| a gamepad does nothing | Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense and Switch Pro Controller (these three without rumble). For a different layout put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
 | the voices are there and the music is not | the decoder is missing; the log has "the music is silent" |
 | no sound at all | it is off unless `--sound` was given to `demo.py`; `play.sh` turns it on |
 | the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
@@ -370,7 +362,7 @@ but for the tests (`*_test.*` and their helpers). What must stay out lies one fo
 
 The port is built by **clang with Microsoft's object layout**: `i686-pc-windows-msvc` for Windows,
 `i686-pc-windows-msvc-elf` (the same layout in ELF objects) for Linux. `probe.py` holds the
-command, and `link.py` takes it from there.
+command shared with `link.py`, including `compat/float_unit.py` for optimised game files.
 
 | Flag | Why |
 | --- | --- |
@@ -430,71 +422,44 @@ them, by a name given in the header; the port's own code keeps the host's.
 | `rand` | 0 to 32767, by the generator Microsoft publishes | Linux: another one, up to 2,147,483,647 |
 | `memcpy` | a copy of a fixed size goes forward, so a cleared first entry can be spread over a table; any other may overlap | Linux: neither is promised |
 | `fopen` | the console's paths, `d:\...` | cannot open them, on either system |
-| `qsort` | nothing it may rely on, but a player sees the order of equal entries | each library has its own |
+| `qsort` | the order of equal entries, which a player sees | each library has its own |
 
 The other calls were each held against what Microsoft publishes, for the uses the game makes of
 them.
 
 ### The sort
 
-The game sorts in 11 files, and some lists have equal entries: the players of one team in the lobby,
-messages of one rank. C leaves their order to the library, so a Linux and a Windows build would show
-a team in two orders. The port has one sort for both (`port_qsort`), a stable one, which is safe
-with the game's compare functions that contradict themselves. **The console's own order for equal
-entries is not known**, and may be another.
+All 11 files that call `qsort` use `port_qsort` on both systems. It handles inconsistent
+comparisons. For up to eight entries the runtime test compares it with the selection sort in
+`src/array_sort.cpp`. Four equal players appear second, third, fourth, first. Longer lists keep
+equal entries in their original order. The console's lobby order has yet to be checked.
 
 ### Host differences
 
-Three differences are left; `probe.py --host-differences` measures the first two.
+`probe.py --host-differences` measures two differences that could matter between Linux and
+Windows. Library functions such as `sin` can differ in the last bit of a double. At the game's
+53-bit precision Linux's `exp` and `pow` can lose more bits. The 2,400,000 samples agreed as floats.
+Both builds call `pow` for powers of two ("The compiler").
 
-- **The last bits of the mathematical functions.** For some arguments a library's `sin`, `exp` or
-  `pow` gives the neighbouring double. Rounded to the floats the game keeps, none of 2,400,000
-  results differed. The two programs also ask the same function for a source line: the one place
-  found where clang chose another on Linux, a power of two, is closed by a flag ("The compiler").
-- **The precision of the floating-point unit.** The game sets it to 53 bits, and Linux's `exp` and
-  `pow` then lose some bits of a double, again none of a float.
-- **The processor's approximate reciprocals.** The game takes `1 / sqrt(x)` and `1 / x` from two
-  instructions that give 12 bits, and not the same 12 on every maker's processor. With
-  `HALO2_PORT_RECIPROCAL=table` they come from tables instead (`compat/reciprocal.h`): one Intel
-  processor's results, the same for each of the 2^32 arguments. The setting reaches the 25 lines
-  that use the intrinsic, and the instruction where the game wrote it in an assembly block: there
-  the source, under `GAME_BUILD`, calls a routine of `compat/msvc_runtime.c` in its place, which
-  leaves every other register and flag as the instruction would. One block still asks the processor
-  (`src/view_projection_and_weather.cpp`), and what a console gives is not known.
+Approximate reciprocals and inverse roots can differ between processors. With
+`HALO2_PORT_RECIPROCAL=table`, the intrinsics and the assembly replacements in
+`compat/msvc_runtime.c` use one Intel processor's results (`compat/reciprocal.h`). One block in
+`src/view_projection_and_weather.cpp` still uses the processor. The console's results are unknown.
 
-They could matter in a network game: the first two between a Linux and a Windows PC, the third
-between processors of two makers. Games between a Linux and a Windows copy on one PC showed no sign
-of the first two.
+**Where a float is rounded.** The console's x87 unit keeps double precision until a store.
+That can change a limit test or the next tick. For optimised x86 game objects the clang build
+[models those stores](compat/README.md#where-a-float-is-rounded) throughout files built without
+SSE and around roots, sines and function results elsewhere. The probe's `--plain-floats`,
+unoptimised builds, memory checks, GCC and ARM skip that step. The float forms in `compat/math.h`
+return doubles. Without the step, some `GAME_BUILD` paths also keep named results in double.
+The source sets the order of some sums of products. The compiler header also provides
+`PORT_ROUNDED` to round a value as a store does, as in `compat/float_unit_test.cpp`.
 
-**What the console keeps on its float unit** is a fourth and larger one, answered place by place.
-The console's compiler does plain float arithmetic with SSE, one rounding a step, as the port's
-does. Around a root, a sine or a cosine it uses the x87 unit, which rounds a value only when it is
-stored: in `(float)(cos(yaw) * cos(pitch))` only the product is rounded, where a float form would
-round three times. The last bit can then differ, and that grows where a result feeds the next tick
-or is held against a limit. `compat/math.h` therefore makes the float forms (`sinf`, `powf` and
-others) of the double ones and returns doubles; with clang its `sqrt` takes its argument in double,
-the sums of `length_sq3f` and `dot3f` inside it too. Six cases no header can reach are answered in
-the game source, under `GAME_BUILD`, where they were found: a result kept in a named `real` that the
-console never stores; a product or a sum on the x87 unit with no math function near it; a function's
-`real` result, which comes back unrounded; a sum of three products added in another order than the
-source line's; two divisions by one number, done as one division and two products; a root held
-against a limit before it is rounded.
+The game also fixes values that would otherwise depend on earlier uses of the stack.
 
-One more is of another kind: the word a script function's result is stored in. A result of one or
-two bytes sets only those, and the console leaves the rest of the word as its stack had it. The
-game build stores the word by its type's size, in the one place that stores every function's
-result (`src/hs_evaluation.cpp`), so that two builds of the port give one word.
-
-Two records on the stack are read with fields that nobody ever sets. What is in them is
-then what an earlier call left there, another thing with each compiler and each build, so
-the game build sets them:
-
-- a view of a model in the menus says whether it has fog of its own. On the console
-  that field was on wherever it was looked at, so the figure is drawn clear; with 0 it
-  keeps the fog of the view drawn before it (`src/render_single_views.cpp`);
-- a sound that is tied to an object shares the voice of one already playing when the
-  two marks of their place are the same, byte for byte, unset bytes and all
-  (`src/sound_play_requests.cpp`).
+- `src/hs_evaluation.cpp` zero-extends byte results and sign-extends short results from script functions.
+- `src/render_single_views.cpp` sets the menu model's fog flag so it draws clear of earlier fog.
+- `src/sound_play_requests.cpp` fills the location marks compared byte for byte when sharing a voice.
 
 ## Linking
 
@@ -560,6 +525,7 @@ looks for the graphics driver, the sockets, the sound and the gamepads as it run
     python3 port/probe.py --compiler clang                  # the port's compiler, for Windows
     python3 port/probe.py --compiler clang --target msvc-elf    # the same, for Linux
     python3 port/probe.py --compiler clang --target linux   # the host's own layout
+    python3 port/probe.py --compiler clang --target arm     # 32-bit ARM ("Another processor")
     python3 port/probe.py --compiler clang --target msvc-elf --objects
 
 It needs GCC and clang and nothing else, builds no program and takes under a minute on a free PC.
@@ -596,6 +562,8 @@ Of 1,833 game files (2026-12-24):
 | clang 18, the host's layout | 1,829 | four size checks: a pointer to a member function takes 8 bytes |
 | GCC 13, `__asm` blocks taken out | 1,824 | the same four; three explicit constructor calls; one declaration with `wchar_t`; one `ui64` number |
 | GCC 13 | 337 | `__asm` blocks |
+| clang 18, 32-bit ARM | 1,833 | with C calls in the place of the `__asm` blocks ("Another processor: ARM"); 1,447 without (`--as-written`) |
+| clang 18, 64-bit ARM with addresses of 4 bytes | 1,833 | `--target arm64-32`, the same C calls |
 
 ## What each compiler does with Microsoft's rules
 
@@ -612,6 +580,13 @@ The game's source relies on these. clang with Microsoft's layout and the flags a
 | `wchar_t` is `unsigned short` | a type of its own; one file fails | `-fno-wchar` |
 | a parameter that carries more than its type | see below | see below; clang with Microsoft's layout has this one too |
 | `p->T::T()`; the `ui64` ending; `new (place) T[n]` | an error; an error before C++11; `compat/new` gives it | taken |
+
+## Another processor: ARM
+
+The [ARM build](compat/README.md#another-processor-arm) keeps Microsoft's layout for member
+pointers and session states. The game links and runs on 32-bit ARM Linux in an emulator.
+For [64-bit ARM with four-byte addresses](compat/not_x86/README.md) the game's files compile,
+but the port's own code and the link are unfinished.
 
 ## `__assume(0)`: places the game says it never reaches
 
@@ -630,14 +605,9 @@ go on with a number nobody set, so a new line of this kind in a log is worth a l
 
 ## The processor's clock counter
 
-The game reads the processor's own counter (`rdtsc`, in assembly blocks) and turns it
-into seconds with the console's rate as a number, 733,333,333 a second. A PC's counter
-goes several times as fast. The game waits by it, for up to a tenth of a second or a
-second, when the pictures still hold the memory it wants: for a campaign's save, a
-film, packed files, the physics. With a PC's counter of 3 GHz these waits would be given
-up after a quarter of that. `compat/msvc.h` therefore puts a call in the instruction's
-place: the runtime's clock at the console's rate (`port_time_stamp`,
-`runtime/clock_threads.c`).
+The game's waits for graphics memory assume 733,333,333 counts a second. A 3 GHz counter
+would cut them to about a quarter. The runtime [scales the processor's count](compat/README.md#the-processors-time-stamp-counter)
+to the console's rate and uses the steady clock until it has a reliable scale.
 
 ## Parameters that carry more than their type
 
@@ -802,6 +772,7 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | `python3 port/probe.py` | which game files each compiler reads |
 | `python3 port/runtime/settings_test.py` | that each setting the code reads is in a README and each one in this page's two tables is read, that the player's file has no other than a PC needs, and that the scripts and the Python programs read it alike |
 | `python3 port/compat/game_build_blocks_test.py` | fifteen places where a newer compiler or a PC would do something else with the game's source, against what the console's code does |
+| `python3 port/compat/float_unit_test.py` | 57 patterns with and without SSE, 20,000 inputs, and the cases the compiler step must leave alone |
 | `python3 port/compat/console_data_test.py` | the places where the source once named another piece of the console's data than the console's code does, or left one out: where a sound goes on after a pause, the physics library's eight services. From the game's own files, at `-O0` and at the player's `-O2`, in a few seconds |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the files' start-up code can matter: a linked Linux program is started with its own order, the other way round and mixed, stopped where `main` begins, and its variables are compared. A few seconds |
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
@@ -811,6 +782,8 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | `python3 port/compat/same_code.py COMMIT` | no test, a comparison for a clean-up of the game's source: whether every function still makes the same code for the port as COMMIT's source does |
 | `python3 port/compat/evaluation_order_test.py` | that no result of the game's source depends on which part of an expression is worked out first, which C++ leaves to the compiler |
 | `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the tables of approximate reciprocals, against the processor's own, and the routines the game's assembly blocks call; that the port's function is kept where the game has a body of the same name. `reciprocal_test.py --windows` runs the routines as Windows programs under Wine |
+| `python3 port/compat/x86_in_c_test.py` | that what stands in for x86 on ARM ("Another processor: ARM") answers like the game's `__asm` blocks and the PC's vector instructions, bit for bit, for a million inputs each; `--every` takes all 2^32 floats where a body has one input; `--arm` runs what stands in on ARM too, in an emulator |
+| `python3 port/compat/not_x86/same_answers.py`, `arm64_test.py` there | that 13,029 of the game's functions, called one by one with made-up values, answer on 32-bit and 64-bit ARM (in an emulator) as on a PC; that the game's kind of 64-bit code and ordinary C understand each other's calls |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |
 | `python3 port/graphics/test.py` | the graphics device, both ways |
 | `python3 port/sound/test.py` | the sound device and the outputs |
@@ -818,7 +791,7 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | `python3 port/online/build_test.py` | the network and the headset; `--native`, `--windows --wine` |
 | `python3 port/window/test.py` | the window; with `--wine` Windows's too |
 | `python3 port/link/link_test.py`, `whole_test.py`, `two_programs_test.py` there | the link; that no function the game comes to is missing; after a link of both, that the Linux and the Windows program ask the same functions for each source line |
-| `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | the question for your copy of the game; the folder a player gets, on both systems |
+| `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | choosing a copy of the game and testing both player folders, including simulated Linux PCs |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the program that plays an evening |
 | `python3 port/checks/test.py` | the checkers' marks on the game's pools, page caches, heaps and level data, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
@@ -831,33 +804,30 @@ status 1 means that a way did not go as its script is written.
 
 ## What only a Windows PC can show
 
-The port's own tests run the Windows program under Wine alone. Part of what a real PC could do
-differently a program can look at; the rest is a list for a person.
+The port tests Windows under Wine. Both player folders have their own `by-hand.txt`.
 
     python3 port/runtime/pc_check.py FOLDER
 
-puts both into a folder; `player_folder.py --windows` does it by itself: `check-pc.exe`, and the list
-as `by-hand.txt`; with them `make-report.cmd` and `version.txt`. The check leaves its words in
-`pc-check.txt`, with no name, address or folder in it; started again after a game, it also says how
-that game went.
+This writes `check-pc.exe`, `by-hand.txt`, `make-report.cmd` and `version.txt`. The check leaves
+`pc-check.txt` without personal names, addresses or folders.
 
 ### What the check looks at by itself
 
 | Item | What it looks at |
 | --- | --- |
-| 1. The game's fixed memory, and its start | whether Windows has 64 bits; ten starts in which the game's fixed places are asked for, and what sits there; whether the PC lets the game's program start, whether it is whole, and whether `play.cmd` is of the same build |
-| The last game | by its log: a fault, a full disk, no window, no sound device, what drew it |
+| 1. The game's fixed memory and start | 64-bit Windows, ten trials of the fixed addresses and what holds them, three starts of the program, its integrity and the build name against `play.cmd` |
+| The last game | faults, disk space, window, sound, missing music, what drew the pictures and how many it showed per second |
 | 2. A folder with other letters | a folder named in three languages, made and read |
-| 3. A protected folder | whether the folder for the saves can be written to, and what stands in the way |
+| 3. A protected folder | whether the folder for the saves and the game's own can be written to, and what stands in the way |
 | 4. A memory stick | the file system, the room left, a file replaced while it is open, files left half written |
 | 5. Virus scanners | 200 small files made, renamed and deleted; whether the check runs from inside a ZIP file |
 | 6. Keeping time | 200 waits of a millisecond, also behind a hidden window; the battery and its saver |
 | 8. Ctrl+C | whether it ends a program that puts its things away first |
-| 9. A gamepad | how many there are, whether each takes a request to its motors, a low battery; one that Windows has and its gamepad library does not know, and whether the game knows it |
-| 10. A synced folder | your copy of the game's files: whether each is there and opens, or is still on the net; the `maps` folder in its place; `default.xbe` beside it |
+| 9. A gamepad | count, motor requests and low batteries for library pads, PlayStation pads and possible duplicates, other pads with or without button maps |
+| 10. A synced folder | whether the files are local and open, the `maps` folder and `default.xbe`, the films and whether their decoder loads |
 | 11, 12. The sound device | whether one opens and plays silence at the right pace |
 | 13. The microphone | whether Windows lets programs use one. It is not opened |
-| 14, 15. The network inside the PC | a packet to nobody, a port asked for twice, the game's seven ports, the firewall's rule for the game |
+| 14, 15. The network inside the PC | a packet to nobody, a port asked for twice, the game's seven ports and the ones it takes when they are held, the firewall's rule for the game |
 | 16. A virtual machine or a tunnel | which kind of network the game would use |
 | 17, 21, 22. Displays, a remote desktop, other keyboards | how many, how large, and whether the items below apply |
 | 23. Two copies on one folder | whether the second is kept out |
@@ -900,15 +870,12 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 ## What is not done
 
 - **The online service** answers as if there were no way to it. Nothing replaces it.
-- **Films**: nobody has told of watching one; programs compared the pictures and the sound. The check
-  of a Windows PC does not look for their decoder.
-- **Much of a real PC**: nobody has told yet how it does with most kinds of gamepads, with a
-  headset, after the PC slept, or on a Linux PC with a graphics card.
+- **Films** have program comparisons of picture and sound. No viewing report is on record.
+- **Hardware** still to try includes most gamepads, a headset, sleep and Linux graphics cards.
 - **Saves of an older version** ("Where the saves are"): none from before 2026-12-19 was tried, and from
   late in a level only four levels of 2026-12-23.
 - **Without a graphics card** a level is slow, but for a processor with many cores.
-- **A system with no 32-bit programs**, and a processor that is not x86, cannot run it: the game's
-  code and data are made for 32 bits.
+- **The player folders** require 32-bit x86 support ("Another processor: ARM").
 
 ## Rules
 

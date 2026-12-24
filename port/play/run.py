@@ -58,7 +58,7 @@ LINK = os.path.join(ROOT, "port", "link.py")
 BUTTONS = ["a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
            "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
            "start-button", "back-button", "left-thumb", "right-thumb"]
-ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug", "mark", "drop")
+ACTIONS = ("press", "down", "up", "tap", "stick", "focus", "release", "unplug", "plug", "mark", "drop")
 # the gamepads a script may name (pad N before the action)
 PADS = 4
 
@@ -84,13 +84,26 @@ def read_amount(word):
     return float(word), "seconds"
 
 
+# a step that waits for a screen of the game's, or for players in its session (the runtime's screen:ID, screen:ID:ROW, the
+# same with maybe, and players:N)
+WAIT_RE = re.compile(r"^(?:(?:screen|maybe):(?P<screen>0x[0-9a-fA-F]+|\d+)(?::(?P<row>[1-9]\d*))?|players:(?P<players>[1-9]\d*))$")
+
+
 def read_when(word):
-    """A step's time word as the runtime reads it: an amount, +amount, level
+    """A step's time word as the runtime reads it: something to wait for
+    (WAIT_RE: clock "screens" or "players"), an amount, +amount, level
     (the next level after the line before) or levelN (the Nth level since
     the script started, from 1), or now and now+amount
     (from the moment the runtime reads the line). Returns
     (value, clock, relative), clock "levels" for the level words, relative
     "now" for the now ones; ValueError if none."""
+    if ":" in word:
+        m = WAIT_RE.match(word)
+        if not m:
+            raise ValueError(word)
+        if m.group("players"):
+            return int(m.group("players")), "players", "wait"
+        return int(m.group("screen"), 16 if m.group("screen")[:2] == "0x" else 10), "screens", "wait"
     if word == "now" or word.startswith("now+"):
         return read_amount("0" if word == "now" else word[4:]) + ("now",)
     if word.startswith("level"):
@@ -114,6 +127,8 @@ def read_script(path):
     is an action that changes nothing. Returns (steps, problems); each step
     is a dict with line, time, clock ("seconds", "reads", "ticks" or
     "levels"), pad (1 to 4), action, words and note (the line's comment).
+    A line that waits for a screen (clock "screens") or for players has no
+    time either, and has the word it waits by as "wait" (None for others).
     A +TIME on the other clock than the line before counts from the moment
     that line is made, which only the run knows: its time is None (and so
     is the time of each +TIME after it on the same clock), as is that of a
@@ -136,9 +151,10 @@ def script_steps(lines):
             value, clock, relative = read_when(word)
         except ValueError:
             problems.append((number, "the time is not a number (seconds, or reads or ticks with an r or a t; "
-                                     "level, or levelN from 1): %s" % word))
+                                     "level, or levelN from 1; screen:ID or maybe:ID with or without :ROW, "
+                                     "players:N): %s" % word))
             continue
-        if relative == "now":
+        if relative in ("now", "wait"):
             at = None  # the moment it is read: only the run knows it
         elif not relative:
             at = value
@@ -186,6 +202,9 @@ def script_steps(lines):
                         bad = "a stick position outside -1 to 1"
                 except ValueError:
                     bad = "a stick position that is not a number"
+        elif action == "focus":
+            if len(rest) != 1 or not re.match(r"^[1-9]\d*$", rest[0]):
+                bad = "focus takes the number of a row, from 1"
         elif rest:
             bad = "words after an action that takes none"
         elif action == "plug" and clock == "reads" and pad == 1:
@@ -195,7 +214,7 @@ def script_steps(lines):
             continue
         previous, previous_clock = at, clock
         steps.append({"line": number, "time": at, "clock": clock, "pad": pad, "action": action, "words": rest,
-                      "note": note.strip()})
+                      "note": note.strip(), "wait": word if relative == "wait" else None})
     return steps, problems
 
 
@@ -229,13 +248,22 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
     """The script's text with the moves to the difficulty screen's entry NAME before its press: taps of the
     direction pad, up or down from the entry OPENS_ON (remembered_difficulty's) where the screen opens, a second
     apart from DIFFICULTY_LEAD seconds before the first line whose comment names the screen (a time in seconds;
-    the screen is up 15 s or more before that press). None when NAME is that entry."""
+    the screen is up 15 s or more before that press); the text as it is when NAME is that entry. A script whose
+    lines wait for that screen moves the focus to a row itself, wherever the screen opens: there NAME's row is
+    put in its lines."""
     if name not in DIFFICULTIES:
         raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
+    row, waits = str(DIFFICULTIES.index(name) + 1), re.compile(r"^(screen:[^:\s]+)(?::\d+)?(\s+)(focus\s+\d+)?")
+    lines = text.split("\n")
+    own = [i for i, l in enumerate(lines) if DIFFICULTY_LINE in l.partition("#")[2] and l.startswith("screen:")]
+    if own:
+        for i in own:
+            lines[i] = waits.sub(lambda m: m.group(1) + (m.group(2) + "focus " + row if m.group(3) else ":" + row + m.group(2)),
+                                 lines[i], count=1)
+        return "\n".join(lines)
     moves = DIFFICULTIES.index(name) - opens_on
     if not moves:
         return text
-    lines = text.split("\n")
     for i, l in enumerate(lines):
         words = l.split("#")[0].split()
         if DIFFICULTY_LINE in l.partition("#")[2] and words and re.match(r"^\d+(\.\d+)?$", words[0]):
@@ -281,20 +309,20 @@ def with_film(text):
 
 # the driver's own way through the menus (drive.py's menus option): each of these kept scripts' presses before its
 # level, whose comments name their screens, are taken out of a driven run's copy, and the driver makes them as the screens come
-MENU_SCRIPTS = {"campaign": "new", "campaign-slow": "new", "tutorial": "new", "resume": "saved", "level-list": "levels",
+MENU_SCRIPTS = {"campaign": "new", "campaign-timed": "new", "campaign-slow": "new", "tutorial": "new", "resume": "saved", "level-list": "levels",
                 "split-campaign": "shared"}
-MENU_NOTES = ("title screen", "choose profile", "profile name keyboard", "main menu", "campaign options", "select level",
+MENU_NOTES = ("title screen", "choose profile", "profile name keyboard", "online sign-in offer", "main menu", "campaign options", "select level",
               "choose difficulty", "difficulty screen", "spare", "sign-in screen", "the new profile:", "lobby")
 
 
 def menu_cut(text):
-    """(the text without the presses its comments name a menu's screen for, how many they were): lines timed in seconds with
-    a press or a tap; each is kept as a comment, so that the lines' numbers stay."""
+    """(the text without the presses its comments name a menu's screen for, how many they were): lines timed in seconds, or
+    waiting for the screen, with a press, a tap or a focus; each is kept as a comment, so that the lines' numbers stay."""
     out, n = [], 0
     for l in text.split("\n"):
         step, _, note = l.partition("#")
         words = re.sub(r" pad [1-4] ", " ", step).split()
-        if len(words) >= 3 and re.match(r"^\d+(\.\d+)?$", words[0]) and words[1] in ("press", "tap") and \
+        if len(words) >= 3 and re.match(r"^\d+(\.\d+)?$|^(screen|maybe):", words[0]) and words[1] in ("press", "tap", "focus") and \
                 any(name in note for name in MENU_NOTES):
             l, n = "# by its screen: " + l, n + 1
         out.append(l)
@@ -686,7 +714,7 @@ def place(text):
 # ("(line 40, tick 525 of level 3)", "(line 39, level 3, its
 # tick 0)"), and a step of a pad other than the first names it ("pad 2: ")
 PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)"
-                    r"(?:, read (?P<read>\d+)|, tick (?P<tick>-?\d+) of level (?P<level>\d+)"
+                    r"(?:, read (?P<read>\d+)(?:, [^)]*)?|, tick (?P<tick>-?\d+) of level (?P<level>\d+)"
                     r"|, level (?P<level_at>\d+), its tick (?P<tick_at>-?\d+))?\): "
                     r"(?:pad (?P<pad>[1-4]): )?(?P<what>.*?)"
                     r"(?: \(at (?P<run_time>[\d.]+) s of the run\))?$")

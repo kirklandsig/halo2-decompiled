@@ -49,7 +49,12 @@ void ai_initialize_direction_tables(void)
 		real sample_sine = (real)sin(g_ai_cardinal_angle_table[sample_index]);
 		real sample_cosine = (real)cos(g_ai_cardinal_angle_table[sample_index]);
 		real cone_angle = g_ai_central_cone_angle * g_ai_direction_spread_scale_table[sample_index];
+#if GAME_BUILD
+		/* The original keeps the three values above on the FPU and stores this one. */
+		real cone_sine = PORT_ROUNDED((real)sin(cone_angle));
+#else
 		real cone_sine = (real)sin(cone_angle);
+#endif
 		g_ai_forward_direction_table[sample_index].field_0 = 1.0f;
 		g_ai_forward_direction_table[sample_index].lateral_offset.i = 0.0f;
 		g_ai_forward_direction_table[sample_index].lateral_offset.j = sample_cosine * g_ai_direction_offset_scale_table[sample_index] * 0.7f;

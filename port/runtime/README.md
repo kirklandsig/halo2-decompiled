@@ -1,12 +1,8 @@
 # The port's runtime: system services
 
-`port/runtime/` is native code behind the system calls the game makes: the clock, threads and waits,
-the last error, files and searches, file times, memory, the console's settings, launching, saved
-games, save signatures and input devices, with gamepad backends for Linux and Windows. It also has
-the program's start on Windows, what a player on either system starts (`play.sh`, the two PC
-checks), the log, and the layer that lets the port's other host code build for Windows. Graphics,
-sound, networking and the window are in folders of their own, and the C library is in
-`port/compat/`.
+`port/runtime/` supplies the game's system calls ("The calls, by family"), Windows start-up,
+the desktop scripts, PC checks, logs and reports. Graphics, sound, networking and the window
+have their own folders. The C library is in `port/compat/`.
 
 Each call is written from what the game's own callers pass and test (each file's opening comment
 names them); none is written from the console's library.
@@ -27,8 +23,9 @@ names them); none is written from the console's library.
     python3 port/runtime/test.py                 # every family
     python3 port/runtime/test.py --family files  # one family (its name or its file), with --windows too
     python3 port/runtime/test.py --compat DIR    # with another compiler layer
-    python3 port/runtime/test.py --windows --wine                              # as Windows programs
+    python3 port/runtime/test.py --windows --wine                              # as Windows programs (--family too)
     python3 port/runtime/test.py --windows --wine --windows-library ucrtbase   # over the other C library
+    python3 port/runtime/arm_test.py             # 32-bit ARM Linux in an emulator (see compat/not_x86)
     python3 port/runtime/settings_test.py        # the settings: the table, the code, the READMEs, the file; some seconds
     python3 port/runtime/linux/test.py           # play.sh, check-pc.sh and make-report.sh on made-up PCs
     python3 port/runtime/pc_check.py --test      # check-pc.exe with faults put in
@@ -38,24 +35,18 @@ They need Python 3 and clang and run from the repository's root; the Windows for
 
 `test.py`:
 
-1. builds every `port/runtime/*.c` for the host (`clang --target=i686-linux-gnu -std=c99 -O1
-   -mstackrealign -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64 -msse2 -mfpmath=sse -Iport/platform`), as
-   `port/link.py` does. `-mstackrealign` is needed: the game keeps its stack 4-byte aligned, as
-   Microsoft's ABI does, and host code may assume 16;
-2. checks that every `_Name@N` the runtime defines is a name the game's source uses and the symbol
-   a game object references;
+1. builds the runtime as `port/link.py` does. Linux needs `-mstackrealign` because the game
+   aligns the stack to 4 bytes and host code can expect 16. See "The compiler" in [port/README.md](../README.md).
+2. checks each exported `_Name@N` against the source and the game's object references.
 3. builds each family's test (`*_test.cpp`) the way a game object is built, links it with the
    runtime and runs it with a fresh folder of its own under `build/port/runtime/root/`, eight
    families at a time;
 4. counts, for each call, the checks that pass (`build/port/runtime/summary.txt`). A run that ends
    with the wrong status, or before its last line, fails.
 
-**Every setting has its word.** `settings_test.py`, which a run of every family includes, goes
-through the code of all of `port/` for the settings it reads. Each needs a row in
-`settings_table.h`, or a word in the README of the folder that reads it, and each row needs code
-that reads its name. Names that begin with `HALO2_PORT_TEST_` belong to the test programs and need
-neither. The names that may stand in the player's file are listed there a second time, so that no
-other gets into it by a row put into the wrong group.
+`settings_test.py` checks settings throughout `port/` against the table and folder READMEs.
+Names beginning with `HALO2_PORT_TEST_` are exempt. Only names in `PLAYERS` may enter the
+player's file ("Settings").
 
 **No test writes into a folder of the user's.** `test.py` starts each test with none of the port's
 settings from outside and none of the variables that name the user's own folders. And the first call
@@ -63,17 +54,15 @@ of every test (`test_root.h`) looks at the root and at each drive a setting maps
 not the test's own ends it with status 9 before it has written anything. To start a test by hand,
 put a file named `a test may write here.txt` into its root. Both guards are tested at each run.
 
-**The game's own code on the runtime.** `game_files_test.cpp` runs the game's file layer,
-`game_input_test.cpp` its input layer, `game_async_test.cpp` its task queue with its worker thread.
-
-**Linking the game:** build the `*.c` files as above and link their objects with the game's; leave
-the tests out. `port/link.py` does it.
+**Game code in the tests.** The file, input (with a stand-in pad) and async tests link the game's
+own layers. Without the compiler layer's `string.h`, `test.py` skips tests that need game objects.
+`port/link.py` links the game with the runtime objects, leaving out the tests.
 
 ### The tests
 
 | Test | What it tries |
 | --- | --- |
-| `clock_threads_test.cpp`, `times_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times |
+| `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
 | `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, two handles on one file, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
@@ -85,8 +74,8 @@ the tests out. `port/link.py` does it.
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
 | `input_test.cpp`, `game_input_test.cpp` | the four ports, taps between two reads, rumble; the game's input code |
-| `gamepad_test.cpp`, `gamepad_map_test.cpp` | the Linux backend with stand-in devices; maps; which port a pad gets |
-| `gamepad_windows_test.cpp` | the Windows backend with a stand-in library: every place of the sticks and the triggers; the motors on each way out; pads the library does not know, and one shown twice |
+| `gamepad_test.cpp`, `gamepad_map_test.cpp`, `gamepad_twice_test.cpp` | stand-in Linux devices, maps, ports and a pad that a program shows twice |
+| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps and PlayStation reports, including duplicate pads, stick and trigger ranges and stopping the motors |
 | `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
 | `gamepad_script_test.cpp` | the scripted gamepad |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt; a system that refuses the calls the fix-up reads memory with |
@@ -103,9 +92,9 @@ Linux desktop. Tests tell the systems apart by `__ELF__`: the game's msvc-elf ta
 
 A new check should be seen to fail: put the fault back in a scratch copy and run the test.
 
-**For Wine's sake.** Tests run with `HALO2_PORT_GAMEPADS=0` unless they are the gamepad's, their
-output goes to files, and a program should not end while a thread it started is in its first or last
-steps, or Wine may lose its exit status. The tests never stop a Wine process.
+**Under Wine** tests disable pads with `HALO2_PORT_GAMEPADS=0` except when testing them. Output
+goes to files because background services can keep a pipe open. Ending while a thread starts or
+stops can lose the exit status. Tests never stop a Wine process.
 
 `windows/run_program.py` starts one of the port's Windows programs under Wine with a time limit
 that reaches it. At the limit it asks the window to close, then sends Ctrl+C, and it names what
@@ -115,9 +104,8 @@ still runs; it kills nothing. The program is looked for in the folder it is to r
 
 ## How the game's objects find the runtime
 
-Every system call the game makes is a standard call of the Microsoft ABI, referenced as `_Name@N`:
-an underscore, the name, `@` and the bytes of arguments. The runtime's function takes that spelling
-as its assembler name:
+On x86 the game's standard calls use Microsoft's `_Name@N` spelling, with N the argument bytes.
+The runtime takes that assembler name on x86 and plain `Name` on ARM (`compat/symbol_names.h`).
 
     PORT_EXPORT(GetTickCount, "_GetTickCount@0");
     DWORD WINAPI port_GetTickCount(void) { ... }
@@ -144,11 +132,11 @@ Files with no game name of their own:
 
 | File | What it is |
 | --- | --- |
-| `gamepad_evdev.c`, `gamepad_windows.c`, `gamepad_windows_maps.c`, `gamepad_maps.h` | the gamepad backends of Linux and Windows, and their maps |
+| `gamepad_evdev.c`, `gamepad_windows.c`, `gamepad_playstation.c`, `gamepad_windows_maps.c`, `gamepad_maps.h` | the gamepad backends of Linux and Windows, and their maps |
 | `gamepad_script.c` | the scripted gamepad |
 | `drives.c` | what is wrong with the drives' folders, in words; the lock against a second copy |
 | `player.c` | Linux: a start with no terminal, the log, the message windows; both: the lines for the player, the log's length |
-| `sse_fixup.c` | SSE instructions at unaligned addresses; Linux's crash line and stack overflows |
+| `sse_fixup.c`, `arm_faults.c` | unaligned SSE moves and arithmetic on x86, Linux fault reports and signal stacks on x86 and 32- and 64-bit ARM |
 | `places_windows.c` | Windows: the new start that gets the fixed places |
 | `start_beside.c` | Linux: a double click on the program starts `play.sh` |
 | `settings_table.h`, `settings.c`, `settings.py` | every setting of the port; the settings file, for the game and for Python programs |
@@ -157,7 +145,7 @@ Files with no game name of their own:
 | `windows/start.c`, `windows/start_msvcrt.c`, `windows/start_ucrtbase.c` | the program's start on Windows, and each C library's part of it |
 | `pc_check.py`, `windows/pc_check.c` | `check-pc.exe` and its list for a person |
 | `windows/report.c`, `windows/report.h` | `report.txt`, the file for a helper, on Windows |
-| `linux/play.sh`, `linux/check-pc.sh`, `linux/make-report.sh`, `linux/folder.py` | what a player on Linux starts, and the script that makes the player's folder |
+| `linux/play.sh`, `linux/check-pc.sh`, `linux/make-report.sh`, `linux/by-hand.txt`, `linux/folder.py` | start, check, report, desktop checklist and test folder |
 | `build_version.py` | `version.txt`, which says which build a player's folder holds |
 
 ## C calls for the port's host code
@@ -348,10 +336,8 @@ Exit statuses are in [port/README.md](../README.md), "When something fails".
 
 ## When a drive fails
 
-The console's drives are always there and the game's alone, so the game has few words for one that
-fails, and on a PC they are the wrong ones. `drives.c` writes the true reason: one line that
-begins `port runtime: drives: `, on Windows in the text window too, on Linux in a message window
-where nobody reads the lines.
+The game can mistake a full disk for a bad disc. `drives.c` gives the cause on lines beginning
+`port runtime: drives: `, in the Windows terminal or a Linux message when nobody reads the log.
 
 | What happens | What the game shows | The line says |
 | --- | --- | --- |
@@ -365,17 +351,16 @@ where nobody reads the lines.
 
 Each reason is said once for the game's files (`d:`), once for the copies of the maps and the
 settings (`z:`, `n:`), and once for the rest, with what to do. A missing file is no fault.
+Reporting a failed file call leaves its result unchanged.
 
 **Room for the checkpoints.** The two files for a level's checkpoints have their room (4.2 MB each)
 from the game's start, as on the console, so a disk that fills up later costs none. The copies of
 the maps take theirs as they are written.
 
-**One copy for each folder.** From its first file until it ends, however it ends, the game has the
-folders of `z:`, `n:` and `u:` for itself: on Linux by a lock on the folder, on Windows by a
-hidden file in it, `port~saves.lock`, which goes with the program. Two copies would write over
-each other's maps and saved games. A second copy waits three seconds, since the first may still be
-ending, and then ends. To run two on one PC, give each a `HALO2_PORT_ROOT`. Where a folder cannot
-be locked (some network disks) nothing is refused.
+**One copy per folder.** To protect maps and saves the game locks `z:`, `n:` and `u:` until exit.
+Linux locks the folder, Windows a hidden `port~saves.lock` file. A second copy waits three seconds
+for the first to finish, then ends. Give each copy its own `HALO2_PORT_ROOT`. A disk without
+folder locking cannot keep a second copy out.
 
 At the start `port_drives_start` also writes a small file in each of the three and takes it away
 again. With `HALO2_PORT_DATA_CHECK` set the look is made before the one at the player's files, and
@@ -480,9 +465,9 @@ another program sent is no crash.
 
 At a **stack overflow** the kernel has no room for a handler, unless the thread has a signal stack
 of its own. `port_host_fault_stack()` gives the calling thread one until it ends, with a page below
-it that faults. The runtime calls it for the main thread, the game's threads and its own, and
-`port/link/thread_start.c` on every other thread of `port/link.py`'s images. The line is `port
-runtime: stack overflow on thread ...`, with the stack's ends and the callers.
+it that faults. Without that stack an overflow can go unreported. The runtime covers the main thread,
+the game's threads and its own. `port/link/thread_start.c` covers other threads in linked images.
+The line gives the thread, the stack's ends and the callers.
 
 ## On Windows: the runtime's own names
 
@@ -500,7 +485,7 @@ own libraries under the same names, and do something else there: they would open
 
 The same source files serve both systems: on Linux they include the POSIX headers, on Windows
 `host_windows.h`. No Windows header is used; it would clash with the platform layer's types.
-`test.py --windows` checks in the link's map that every one of the 46 is the port's, and that an
+`test.py --windows` makes import libraries from DLL export lists. It checks the link map for all 46 names and that an
 object which imports `Sleep` stops the link. Host code outside the runtime follows the same rule.
 
 ## The program's start on Windows
@@ -626,7 +611,8 @@ goes through one filter, whose rules are at the head of `windows/report.c`. `rep
 what the file must never hold (names, folders, addresses, serial numbers, the game's own files or a
 byte of them), each kind with the lines that test it on both systems. A new line of the log that
 quotes something gets its case there first. A log begins with the folder of the player's copy, for
-the filter.
+the filter. Below a known folder only the port's own folders and a plain file name can stay.
+Below the home folder nothing stays, even when the program is there too.
 
 **`linux/check-pc.sh`** is a script, since a program of the port's own would not start just where
 it is needed. It looks at the C library, 32-bit programs, each library the game needs in its
@@ -642,23 +628,22 @@ name. The script has the list by release; on Debian and its like the system's ow
 
 ## On a Linux desktop
 
-**`linux/play.sh`** is the start file. It hands the program the copy it was started with, or the
-folder it lies in when the maps folder is there; with neither the program takes the one of last time,
-or asks (`port/link/first_start.c`). It sets the window, the graphics card and the sound where the
-player has not. With a folder `drives` beside it the saves are in that one. `play.sh --menu` puts the
-game into the desktop's menu; started once from a new place, it mends an entry whose file is gone.
-When the program cannot start or has no window it starts `check-pc.sh`. A player's folder is
-`port/link/player_folder.py`'s, which makes its start file out of this one; `linux/folder.py FOLDER
-PROGRAM` puts the program, the three scripts and `version.txt` into one, for the tests.
-
-**A double click on the program** (`start_beside.c`) becomes `play.sh`, where that lies beside it.
+**`linux/play.sh`** passes on its argument, else `HALO2_PORT_DRIVE_D`, else its own folder if
+it contains `maps`. Otherwise the program uses the last copy or asks. The script sets defaults
+for window, graphics and sound and uses a neighbouring `drives` folder when present. `sh play.sh --menu`
+adds a desktop entry. A start from a new location repairs an entry whose file has gone.
+A failed start, missing window or missing SDL 3 behind SDL 2 can bring up `check-pc.sh`.
+`linux/folder.py FOLDER PROGRAM` makes a test folder. See [the player folder](../link/README.md#a-folder-for-a-player-on-windows-and-on-linux)
+for the distribution. Unless `HALO2_PORT_DRIVE_D` is set, a double click on the program runs
+the neighbouring `play.sh` (`start_beside.c`).
 
 **The log** (`player.c`). Where nobody reads the standard error (the null device, the system's own
 log, the file in which older desktops collect every program's lines), the lines go to `log.txt` in
 the folder of the saves. The game before is in `log-before.txt`, and a second copy that is refused
 writes `log-second.txt`. A terminal, a pipe or any other file has a reader and is left alone. The
 log has the names of folders in it. A closed standard stream is opened on the null device, and a
-reader that goes away does not end the game.
+reader that goes away does not end the game. The distributed `play.sh` also keeps a terminal
+run's log and links the last two logs beside the script when logging is enabled.
 
 One of its first lines, on both systems, says which settings the game was started with, and which of
 them are from `settings.txt`. Numbers and plain words are shown; of a value that could name a folder,
@@ -678,10 +663,8 @@ gets the reason in a message and the program ends with status 4. Otherwise it go
 
 ### Older Linux systems
 
-The program asks the C library for no name newer than version 2.34: Ubuntu 22.04, Debian 12, Mint
-21, Fedora 35 and later have it. `older_linux.c` defines three calls that newer headers would ask
-2.38 for. `linux/test.py` checks the version of a program with the whole runtime. Worked out from
-the names; not started on an older system.
+`older_linux.c` supplies the three names that newer headers request from glibc 2.38 for
+`strtol`, `strtoul` and `sscanf`. `linux/test.py` checks the 2.34 ceiling. The folder maker allows 2.35.
 
 ## Gamepads
 
@@ -689,19 +672,26 @@ the names; not started on an older system.
 `/dev/input`), whichever window has the focus. It starts as the game starts its devices, looks for
 a new pad as soon as the folder changes, and every second in any case. A device that reports
 `BTN_A`, or has a map's line (below), is a gamepad. The user needs the right to read it (the group
-`input`, or the desktop's access list); the log names one without it. `HALO2_PORT_GAMEPADS=0`: none.
+`input`, or the desktop's access list). The log names unreadable pads. `HALO2_PORT_GAMEPADS=0` disables both backends.
 
-**Which port a pad gets.** At the start the pads are taken in the order they were plugged in, each
-into the lowest free port. A pad that comes back gets the port it had when that is free. It is
-known by its own number and the place it is plugged in: first the port whose last pad had both,
-then the one whose last pad had the number. So two pads whose maker gave them one number keep
-their players while they stay in their sockets. Two pads with no number, or one number, that also
-report one place cannot be told apart, and may change places when both come back at once.
+**Which port a pad gets.** Linux takes pads in connection order, lowest free port first.
+A returning pad gets its old port if free, matched by number and socket, then by number alone.
+Pads with the same or no number and the same reported socket can trade places.
+
+**A pad shown twice.** While a real pad plays, a Linux pad made by a program waits for a press
+no real pad shares. It can take a silent pad's port. With no real pad it plays at once. If a
+real pad then shares twelve presses in a row with nearly constant delay, it takes the copy's
+port. The log explains the wait. The tests use stand-ins.
 
 On Windows the system's library tells nothing of a pad but its number, 1 to 4, and a pad gets the
 port its number had. One that went alone comes back under its own. Of several that are out the first
 one back may get the lowest free number, and then players have changed places: take all of them out
 and put them back in the players' order.
+
+When three pads have the other ports, a fourth can share the keyboard's (`port_gamepad_lend`).
+The game reads both and sends rumble to the pad. Losing an active pad brings up the game's
+reconnect dialog when allowed. Campaign play pauses, a shared match continues. The keyboard
+can answer for its player with the next key. After the grace period a device change can end the idle film.
 
 | Game button | Where the game reads it | Linux | Windows |
 | --- | --- | --- | --- |
@@ -716,9 +706,9 @@ and put them back in the players' order.
 
 `HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y on every pad, `0` on none.
 
-**What the game gets.** The dead zone (9000 of 32767, so the push begins at 27 % of the way), the
-stick's shaping, the look speeds, the slowing near a target, the shots drawn to it, the climb of the
-look in fire and the trigger limits are the game's own code. The port adds none, takes none away:
+**What the game gets.** The dead zone (9000 of 32767, so the push begins at 27 % of the way), the stick's
+shaping, the look speeds, the slowing near a target, the shots drawn to it, the climb of the look in fire
+and the trigger limits are the game's own code. The port adds none, takes none away:
 
 | On the pad | The number the game gets, against the console's pad at the same place |
 | --- | --- |
@@ -734,7 +724,7 @@ The backend sends the game's two motor speeds when they change, and a held one a
 seconds: on Linux as one rumble effect of the device (left is the strong motor), on Windows through
 the gamepad library. A pad that refuses them three times in a row is left without. The motors stop
 when the program ends: through `exit` by the runtime, on Windows at a crash, a time limit and a
-closed text window by the start-up, on Linux by the kernel.
+closed text window by the start-up, on Linux when the kernel closes the device file.
 
 ### A quick tap between two reads
 
@@ -752,31 +742,32 @@ the console would have:
 | two taps in one long picture, each down at a look | down, up, down, up at the next reads; of more taps two are kept |
 | pressed and let go while the game read nothing for a second or more, as when a level loads | nothing |
 
-A gamepad script, a program's presses and the window's keyboard have no such looks: each of their
-presses counts, so none is lost in a slow picture. Of many between two reads two are kept, and one
-of those made while the game read nothing for a second.
+Scripts, programs and the window's keyboard bypass these looks. Two presses between reads
+are kept, one across a gap of a second. A keyboard sharing a port tracks presses separately (`port_gamepad_beside`).
 
 While another program is in front of the game's window (`port_gamepad_away`, for the window to
 call) a pad reads as plugged in with nothing held, and its motors stand still. Back in the game a
 stick counts at once, and a button held since then when it is next pressed.
 
-A film ends at any button that is down. A press that was over before the film began, or that came and
-went while a film hid a loading, is none, as on the console (`port_gamepad_film`).
+The runtime forgets released buttons at film start (`port_gamepad_film`) and after a gap
+of over a second between reads during the film. A held button still counts when the film takes input.
 
 A trigger that reads 30 of 255 or less is let go. After each map's start the game takes any value above
 0 for a pull until the trigger was well down once, and a PC's gamepad may rest a little above 0.
 
 ### Maps for pads with another layout
 
-On Linux a pad that does not follow the kernel's layout is read through a line in the form of
-SDL's game controller mappings, whose community has lines for most pads:
+On Linux a pad that does not follow the kernel's layout is read through a line in the form of SDL's game
+controller mappings, whose community has lines for most pads:
 
     GUID,name,a:b2,b:b1,x:b3,y:b0,leftx:a0,lefty:a1,dpup:h0.1,...,platform:Linux,
 
-They are read once, from `SDL_GAMECONTROLLERCONFIG_FILE` and `HALO2_PORT_GAMEPAD_MAP_FILE`
-(files), `SDL_GAMECONTROLLERCONFIG` and `HALO2_PORT_GAMEPAD_MAP` (lines); the port's own two go
-before the others. A line rules a pad that follows the layout too. `SDL_GAMECONTROLLER_IGNORE_DEVICES`
-(`0x045e/0x028e,...`) leaves devices out, and `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` all others.
+The backend reads `SDL_GAMECONTROLLERCONFIG_FILE`, `SDL_GAMECONTROLLERCONFIG`,
+`HALO2_PORT_GAMEPAD_MAP_FILE` and `HALO2_PORT_GAMEPAD_MAP` once, in that order. A later
+equivalent line wins. A map overrides the kernel layout too.
+`SDL_GAMECONTROLLER_IGNORE_DEVICES` (`0x045e/0x028e,...`) leaves devices out, and
+`SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` all others. While no gamepad plays, the log names one that
+needs a line, with the digits to look for in the list, and says why the port's own two have none.
 
 | In a line | On the device |
 | --- | --- |
@@ -787,26 +778,30 @@ before the others. A line rules a pad that follows the layout too. `SDL_GAMECONT
 | `guide`, `misc1`, `paddle1` to `paddle4`, `touchpad` | nothing: the console's pad has none |
 
 A line fits by the bus, the vendor and the product, or the name; one with the same version goes
-first, then one with the name's check. No line for Linux ships with the port, and no real pad was
-tried with one.
+first, then one with the name's check. The log names the map used. No Linux line ships with the port.
 
 ### Gamepads on Windows
 
 `gamepad_windows.c` loads the system's gamepad library as it runs (`xinput1_4.dll`, then
 `xinput1_3.dll`, then `xinput9_1_0.dll`; `HALO2_PORT_GAMEPAD_LIBRARY` names another), since its
-two calls bear names of the game's own. Pads are read every 8 ms by one thread and again at each read
-of the game's; a second thread looks for new ones once a second, for one that was pulled out four
-times a second, and sends the motor speeds.
+two calls bear names of the game's own. One thread polls library and mapped pads every 8 ms.
+The game also polls them at each read. Another thread checks for new pads once a second,
+for returning ones four times a second, and sends motor speeds.
 
-**A pad the library does not know** is read through Windows's older joystick calls and a map
-(`gamepad_windows_maps.c`). The port has one for the DualShock 4, the DualSense and the Switch Pro
-Controller; for others a player's line works, as above but with `platform:Windows`, whose numbers are
-those calls'. Such a pad does not rumble. The maps come from the pads' public descriptions, and no
-such pad has been tried on a real Windows. One with no map is named once in the log, with what helps.
+**PlayStation 4 and 5.** `gamepad_playstation.c` reads the pad's own reports, wired or wireless.
+A pad needs a readable report to take a port. If an Xbox pad already plays, the new pad waits
+for a press of its own. If the Xbox pad comes later, the reader compares press times and sticks.
+After twelve matching presses in a row at nearly constant delay, at least four with a stick pushed,
+the Xbox copy takes over the player's port.
 
-**One pad, seen twice.** Some programs show such a pad to Windows once more, as an Xbox pad. So one
-that comes while the other kind plays waits for its first press, and gets no port when a button of the
-other kind went down within 150 ms: that was one press.
+**Other pads and custom maps.** With a mapping or ignore list set, PlayStation pads too go
+through `gamepad_windows_maps.c`. It takes `platform:Windows` lines with a GUID ending in `0000`.
+The port's map setting comes first, then its file, SDL's lines and file, then the built-in
+DualShock 4, DualSense and Switch Pro Controller maps.
+Neither this reader nor the PlayStation reader drives the motors.
+
+A new mapped pad joining library pads, or the reverse, waits for a button press. Presses within
+150 ms of the other kind count as one. A returning pad with a previous port skips this wait.
 
 ### A scripted gamepad
 
@@ -826,6 +821,8 @@ both systems; no other pads are looked for. One step a line, `#` starts a commen
     +3r   tap dpad-down            # 3 of the game's reads after the line before
     600r  press a-button 4r        # after its 600th read, down for exactly 4
     700   pad 2 tap a-button       # the second port's gamepad, plugged in here
+    screen:0x6 focus 4             # the main menu in front: its focus brought to row 4
+    screen:0x6:4 tap a-button      # and there: a press
     level mark                     # the next level's start, its tick 0
     +525t tap a-button             # that level's tick 525
     now   drop                     # at once, when this line is read
@@ -840,12 +837,19 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 | `Nr`, `+Nr` | the game's reads of the first pad, about one a frame. The step is made just before the read, so it lands there however slow the frames are |
 | `Nt`, `+Nt` | the game's ticks, 30 a second at its own pace, added up over the levels |
 | `level`, `levelN` | the next level's start after the line before; the Nth level's since the script began |
+| `screen:ID`, `screen:ID:ROW` | after the line before, the first read at which the game's screen of that number is in front and takes a button; with a row, that row of its list must have the focus. The numbers are in [port/menus/README.md](../menus/README.md) |
+| `maybe:ID`, `maybe:ID:ROW` | the same for a screen that may not come: the line is passed over when the next `screen:` line's is there |
+| `players:N` | after the line before, the first read with N players in the game's session |
 | `now`, `now+N` | from the moment the line was read, on any of the three clocks |
 
 - **Steps** run in time order on each clock. Steps at one time reach the game as one state. Each is
   written to the standard error as it is made; a line that cannot be read is reported and left out.
 - **`tap`** is down until the game has read it once, so it is never missed and never seen twice.
   Taps on one pad wait for each other.
+- **`focus ROW`** taps the direction pad up or down until the focus is on that row, waits for a row that
+  is not there yet, and goes back when the game moves the focus, until the pad's next step.
+- **A screen** counts by the game's own rule: not while it opens or closes, nor behind a dialog or a
+  film. A line that has waited for half a minute says what is in front instead.
 - **`drop`** takes away the pad's steps from earlier lines that are not made yet. The release of a
   press already made stays.
 - **`mark`** changes nothing: a time for the next line to count from.
@@ -860,41 +864,38 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 - **Its ports** are the script's from the program's start, so the window's keyboard takes the next
   one. With a file that cannot be opened no port is kept.
 
-A press that comes while a screen changes is lost, so a script with fixed seconds that works once
-may fall behind at another pace: use reads, ticks and levels.
+A film or slow frame can put timed presses on the wrong screen. Wait for a screen, read, tick or level.
 
 ## Choices where the game's code shows no value
 
 - **Tick count:** milliseconds since the runtime first read the clock, round again after 49.7 days.
-- **Performance counter:** the steady clock in nanoseconds. Waits with a limit count on it too, so
-  setting the PC's clock makes none longer. The processor's counter is the same clock at the
-  console's rate ("The processor's clock counter" in [port/README.md](../README.md)).
+- **Performance counter** and timed waits use a steady nanosecond clock. The game reads the
+  [processor counter](../compat/README.md#the-processors-time-stamp-counter) at the console's rate.
 - **Threads** get 1 MB of stack at least, and their priority from the host.
 - **Errors the game never compares:** bit 29 set, with the host's `errno` in the low bits.
-- **File sharing modes** are not enforced; files may be read, written and deleted by others.
+- **File sharing modes** are not enforced. A file's attributes are a folder's or a normal file's; setting them changes nothing.
 - **File times:** units of 100 ns from 1601-01-01 UTC, cut and never rounded up, the same on both
   systems: the game compares its font table's time exactly.
-- **Attributes:** a folder or a normal file; setting them changes nothing.
 - **The cluster size** is 0x4000, the unit the game counts saves in.
-- **Free memory:** what the system calls free, at most 1 GB. The game keeps the number and never
-  reads it.
-- **The default heap** aligns to 16 bytes. **Memory units:** none. **Sections:** a stand-in address.
+- **Free memory** is capped at 1 GB. Linux counts free RAM without reclaimable file cache.
+- The default heap aligns to 16 bytes. There are no memory units.
+- Every section name gives the same stand-in address because the whole image stays in memory.
 - **Floating-point state:** kept for each thread, up to 8 deep.
 - **Launching** a console program returns at once: the port cannot run one.
 
 ## What is not done
 
-- **The runtime's own tests ran on one Linux PC and under Wine.** Players' PCs with Windows 10 and
-  11 run the game; no other Linux PC and no gamepad with a map's line was tried.
+- **The runtime tests use Linux and Wine.** Players report games on Windows 10 and
+  11. The tests of PlayStation reports, controller maps and duplicate pads use stand-ins.
 - No power cut, stick or server's folder was tried with a save under way.
 - Two pads that report one number and one place are not told apart ("Gamepads").
-- On Windows a pad that its gamepad library does not know does not rumble.
 - A host that forbids memory which can be written and run at once leaves the graphics folder's
   faster code off.
 
 ## Rules
 
 - A setting has its line in `settings_table.h` and is read with `port_setting`.
+- Never import a name the runtime supplies to the game ("On Windows: the runtime's own names").
 - `test.py` (with `settings_test.py` in it), `linux/test.py` and `pc_check.py --test` pass before
   a change is handed on: on Linux, and as Windows programs with both C libraries.
 - A thread that host code starts calls `port_host_fault_stack()` first.

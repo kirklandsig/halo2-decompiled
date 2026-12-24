@@ -59,8 +59,9 @@
    new process whose places are held before it runs (places_windows.c).
 
    And memory the port's host code writes instructions into and runs
-   (host_memory.h, port_host_code_memory): readable, writable and runnable
-   pages from mmap on Linux and from VirtualAllocEx on Windows. */
+   (host_memory.h, port_host_code_memory and port_host_code_pages): pages
+   from mmap on Linux and from VirtualAllocEx on Windows, runnable and
+   writable at once or, for port_host_code_pages, never both. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows, and its pages */
@@ -309,13 +310,19 @@ static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
 	return port_host_shared_unmap((void *)address);
 }
 
-/* pages the program may read, write and run (PAGE_EXECUTE_READWRITE), an
-   allocation of their own; Windows has no name for them */
-static void *port_code_pages_new(size_t length, const char *name)
+/* pages for written code, an allocation of their own; Windows has no name
+   for them. At once: the program may read, write and run them
+   (PAGE_EXECUTE_READWRITE), else read and write them (PAGE_READWRITE) */
+static void *port_code_pages_new(size_t length, const char *name, int at_once)
 {
 	(void)name;
-	return port_host_virtual_alloc(NULL, length, PORT_HOST_MEM_RESERVE | PORT_HOST_MEM_COMMIT,
-		0x40 /* PAGE_EXECUTE_READWRITE */);
+	return port_host_virtual_alloc(NULL, length, PORT_HOST_MEM_RESERVE | PORT_HOST_MEM_COMMIT, at_once ? 0x40 : 0x04);
+}
+
+/* pages made runnable (PAGE_EXECUTE_READ) or writable (PAGE_READWRITE) */
+static int port_code_pages_run(void *address, size_t length, int run)
+{
+	return port_host_virtual_protect(address, length, run ? 0x20 : 0x04);
 }
 
 static int port_code_pages_free(void *address, size_t length)
@@ -504,13 +511,14 @@ static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, i
 	return result;
 }
 
-/* pages the program may read, write and run, a private mapping of their
-   own, with the name in the process's map where the kernel keeps names
-   for such mappings (it copies the name; a kernel without them, or a
-   name it does not take, leaves the mapping unnamed) */
-static void *port_code_pages_new(size_t length, const char *name)
+/* pages for written code, a private mapping of their own, with the name in
+   the process's map where the kernel keeps names for such mappings (it
+   copies the name; a kernel without them, or a name it does not take,
+   leaves the mapping unnamed). At once: the program may read, write and
+   run them, else read and write them */
+static void *port_code_pages_new(size_t length, const char *name, int at_once)
 {
-	void *result = mmap(NULL, length, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	void *result = mmap(NULL, length, PROT_READ | PROT_WRITE | (at_once ? PROT_EXEC : 0), MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	if (result == MAP_FAILED)
 		return NULL;
 	if (name && name[0])
@@ -521,6 +529,12 @@ static void *port_code_pages_new(size_t length, const char *name)
 		errno = kept;
 	}
 	return result;
+}
+
+/* pages made runnable or writable */
+static int port_code_pages_run(void *address, size_t length, int run)
+{
+	return mprotect(address, length, PROT_READ | (run ? PROT_EXEC : PROT_WRITE));
 }
 
 static int port_code_pages_free(void *address, size_t length)
@@ -1241,10 +1255,11 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 #define PORT_CODE_BLOCKS 32
 #define PORT_CODE_NAME_SIZE 80
 static struct port_region port_code_blocks[PORT_CODE_BLOCKS];
+static unsigned char port_code_apart[PORT_CODE_BLOCKS]; /* never writable and runnable at once */
 static char port_code_names[PORT_CODE_BLOCKS][PORT_CODE_NAME_SIZE];
 static pthread_mutex_t port_code_lock = PTHREAD_MUTEX_INITIALIZER;
 
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
+static void *port_code_block_new(size_t length, const char *name, int at_once)
 {
 	size_t size = port_page_round(length);
 	void *result = NULL;
@@ -1264,8 +1279,9 @@ void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
 	}
 	if (place < 0)
 		error = ENOMEM;
-	else if ((result = port_code_pages_new(size, name)) != NULL)
+	else if ((result = port_code_pages_new(size, name, at_once)) != NULL)
 	{
+		port_code_apart[place] = !at_once;
 		for (i = 0; name && name[i] && i < PORT_CODE_NAME_SIZE - 1; i++)
 			port_code_names[place][i] = name[i];
 		port_code_names[place][name ? i : 0] = 0;
@@ -1276,6 +1292,39 @@ void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
 		error = errno; /* the host's own word */
 	pthread_mutex_unlock(&port_code_lock);
 	if (!result)
+		errno = error;
+	return result;
+}
+
+void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
+{
+	return port_code_block_new(length, name, 1);
+}
+
+void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
+{
+	return port_code_block_new(length, name, 0);
+}
+
+int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
+{
+	uintptr_t first = (uintptr_t)at & ~(uintptr_t)0xfff, inside;
+	int i, result = -1, error = EINVAL;
+	pthread_mutex_lock(&port_code_lock);
+	for (i = 0; length && i < PORT_CODE_BLOCKS; i++)
+	{
+		inside = (uintptr_t)at - port_code_blocks[i].address;
+		if (port_code_blocks[i].address == 0 || inside >= port_code_blocks[i].size)
+			continue;
+		if (port_code_apart[i] && length <= port_code_blocks[i].size - inside)
+		{
+			result = port_code_pages_run((void *)first, port_page_round((uintptr_t)at + length - first), run);
+			error = errno; /* the host's, should it refuse */
+		}
+		break;
+	}
+	pthread_mutex_unlock(&port_code_lock);
+	if (result != 0)
 		errno = error;
 	return result;
 }

@@ -425,8 +425,26 @@ static enum answer ask_window(int kde, const char *text, char *name, size_t size
 	return status == 0 && *name ? ANSWER_NAME : status == 0 || status == 1 ? ANSWER_END : ANSWER_NO_WAY;
 }
 
+/* The terminal the player sits at, or NULL. In a player's folder the start
+   file reads the program's lines there, for the log, and hands them on: the
+   program's own end is a pipe then, and the question goes to the terminal by
+   its name. (Not for a file or the null device: a desktop may have been
+   started from a text screen that lies behind it, where nobody would see the
+   question) */
+static FILE *terminal(void)
+{
+	struct stat status;
+	if (!isatty(0))
+		return NULL;
+	if (isatty(2))
+		return stderr;
+	return fstat(2, &status) == 0 && S_ISFIFO(status.st_mode) ? fopen("/dev/tty", "we") : NULL;
+}
+
 static enum answer ask(const char *text, char *name, size_t size)
 {
+	FILE *screen;
+	char *given;
 	const char *display = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY"), *desktop = getenv("XDG_CURRENT_DESKTOP");
 	if ((display && *display) || (wayland && *wayland))
 	{
@@ -439,10 +457,15 @@ static enum answer ask(const char *text, char *name, size_t size)
 					return answer;
 			}
 	}
-	if (!isatty(0) || !isatty(2))
+	screen = terminal();
+	if (!screen)
 		return ANSWER_NO_WAY;
-	fprintf(stderr, "\n%s\n\nThe file's name (a file dropped into this window writes it), or nothing to end: ", text);
-	if (!fgets(name, (int)size, stdin))
+	fprintf(screen, "\n%s\n\nThe file's name (a file dropped into this window writes it), or nothing to end: ", text);
+	fflush(screen);
+	given = fgets(name, (int)size, stdin);
+	if (screen != stderr)
+		fclose(screen);
+	if (!given)
 		return ANSWER_END;
 	bare_name(name);
 	return *name ? ANSWER_NAME : ANSWER_END;

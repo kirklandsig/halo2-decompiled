@@ -94,6 +94,8 @@ import bisect
 import collections
 import concurrent.futures
 import decimal
+import hashlib
+import importlib.util
 import random
 import struct
 import glob
@@ -104,6 +106,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+import threading
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -181,7 +184,59 @@ CLANG_TARGETS = {
     # the same layout in ELF objects, which the host's linker takes
     "msvc-elf": ["--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10"],
     "linux": ["--target=i686-linux-gnu", "-fshort-wchar", "-malign-double"],
+    # 32-bit ARM with Microsoft's layout. clang has no such target that writes
+    # ELF objects, so --objects takes a second step (arm_object below). The
+    # headers are told what the objects will be: on an ELF host the game's
+    # 16-bit text and its rand go to the port's own functions (port_crt.h).
+    "arm": ["--target=thumbv7-pc-windows-msvc", "-fms-compatibility-version=13.10", "-D__ELF__=1"],
+    # 32-bit ARM as the host's own programs have it: two of its defaults are
+    # not the game's, a 32-bit wchar_t and a char without a sign
+    "arm-linux": ["--target=armv7a-linux-gnueabihf", "-fshort-wchar", "-fsigned-char"],
+    # 64-bit ARM code whose pointers have 4 bytes, as the game's structures
+    # and map files need them. The first step is the target above; the second
+    # is port/compat/not_x86/arm64.py's
+    "arm64-32": ["--target=thumbv7-pc-windows-msvc", "-fms-compatibility-version=13.10", "-D__ELF__=1",
+                 "-DPORT_ARM64_32=1"],
+    # 64-bit ARM with a 32-bit long, Microsoft's rule there. For measuring
+    # only: the game's structures hold pointers of 4 bytes
+    "arm64": ["--target=aarch64-pc-windows-msvc", "-fms-compatibility-version=13.10"],
 }
+
+# The ARM targets. The two SSE flags of CLANG_COMMON mean nothing there, and
+# neither do calling conventions: the processor has one, which clang uses
+# whatever the source names. Two flags more than on the PC's processor: a
+# product and a sum are two roundings, as in SSE (-ffp-contract=off; clang
+# would join them in one instruction where the processor has it), and a
+# volatile read or write keeps its place among the thread's others, as the
+# PC's processor keeps it by itself (-fms-volatile). And no address is taken
+# for a multiple of 4 because of its type (-fmax-type-align=1 in the place of
+# the 4 above): the game keeps the state of an object's animations, floats
+# too, at addresses that are not, and a 32-bit ARM processor's loads of floats
+# and of several words at once stop the program there. Its loads of one word
+# do not, and clang then uses those.
+ARM_TARGETS = ("arm", "arm-linux", "arm64", "arm64-32")
+ARM_FLAGS = ["-ffp-contract=off", "-fms-volatile"]
+# The step from the first target's code to an object for 32-bit ARM Linux:
+# clang's own intermediate form, with the target's two lines replaced.
+ARM_ELF_TARGET = "armv7a-linux-gnueabihf"
+# The second step's code does its arithmetic in the float unit, one number at
+# a time. The vector unit (NEON) of a 32-bit ARM processor takes a number too
+# small to be a full float for zero, which neither the console's processor nor
+# the float unit does, and some of its loads and stores need an address that
+# is a multiple of 16, which the game's vectors do not always have. The other
+# two keep every variable reachable by its name alone. The link moves some
+# names into another file's record (port/link/inside.py), and code that goes
+# round the name would still write the file's own copy, which nobody reads:
+# clang does that through a second, local name in code that may lie at any
+# address (-fno-pic: a program's code does not), and at -O3 through one block
+# for all the variables of a file (-mno-global-merge). The last is
+# port/link.py's for an optimised game (GAME_OPT_FLAGS): the optimiser runs in
+# this step, and reads a loop's plain flag from another thread once without it.
+ARM_ELF_FLAGS = ["-mfpu=vfpv3", "-fno-pic", "-mno-global-merge", "-mllvm", "-enable-load-in-loop-pre=false"]
+ARM_OWN_FEATURES = re.compile(r' "(?:target-features|target-cpu|tune-cpu)"="[^"]*"')
+ARM_ELF_LINES = (
+    (re.compile(r'^target triple = ".*"$', re.M), 'target triple = "armv7a-unknown-linux-gnueabihf"'),
+    (re.compile(r'^target datalayout = "e-m:w-', re.M), 'target datalayout = "e-m:e-'))
 
 
 def host_include_dirs():
@@ -610,8 +665,152 @@ def command(args, src, out_dir):
     if args.target.startswith("msvc"):
         for d in args.host_dirs:
             extra += ["-idirafter", d]
-    return ["clang++"] + CLANG_TARGETS[args.target] + with_std(CLANG_COMMON, args.std) + \
+    common = with_std(CLANG_COMMON, args.std)
+    if args.target in ARM_TARGETS:
+        common = ["-fmax-type-align=1" if f.startswith("-fmax-type-align=") else f
+                  for f in common if not f.startswith("-msse")] + ARM_FLAGS
+        if not getattr(args, "as_written", False):
+            extra += source_without_asm(out_dir)
+    return float_unit(args) + ["clang++"] + CLANG_TARGETS[args.target] + common + \
         includes(args) + extra + [src]
+
+
+FLOAT_UNIT = []
+
+
+def float_unit(args):
+    """The program that stands before clang and rounds the game's floats where
+    the console does (compat/float_unit.py). It goes to work on an optimised
+    object of a game file only, and runs clang as it is for anything else. A
+    mark of its own text is part of the command, so that an object it made
+    before a change is not taken for one of today."""
+    if not args.target.startswith("msvc") or not game_build(args) or getattr(args, "strip_asm", False) or \
+            getattr(args, "plain_floats", False):
+        return []
+    if not FLOAT_UNIT:
+        path = ROOT / "port" / "compat" / "float_unit.py"
+        # (the program itself comes first where it may be run: port/link/reach.py asks a command's first word for clang's opt)
+        FLOAT_UNIT[:] = ([] if os.access(path, os.X_OK) else [sys.executable]) + [
+            str(path), "--version=" + hashlib.sha1(path.read_bytes()).hexdigest()[:12]]
+    return list(FLOAT_UNIT)
+
+
+NOT_X86_SOURCE = {}  # the output folder: the compiler's options
+NOT_X86_LOCK = threading.Lock()
+
+
+def source_without_asm(out_dir):
+    """The compiler's options for a processor that is not an x86: they make it
+    read the C calls of port/compat/not_x86/source.py in the place of the
+    source's assembly blocks. The changed files are written once for each
+    output folder."""
+    with NOT_X86_LOCK:
+        if out_dir not in NOT_X86_SOURCE:
+            source = port_module("not_x86_source", "port/compat/not_x86/source.py")
+            try:
+                NOT_X86_SOURCE[out_dir] = source.write(ROOT / out_dir / "not_x86", ROOT)
+            except source.Unknown as unknown:
+                sys.exit("port/compat/not_x86/source.py:\n%s" % unknown)
+        return NOT_X86_SOURCE[out_dir]
+
+
+CAST = re.compile(r"^(\s*)(%[-\w.$]+) = fpto(s|u)i (float|double) (\S+) to i(8|16|32)(,.*)?$", re.M)
+
+
+def pc_casts(code):
+    """clang's intermediate form with the casts of floats to integers as a PC
+    does them. A number out of the integer's range has no answer in C++, and
+    each processor gives its own: a PC 0x80000000, whose low part a narrow
+    integer takes, and the low 32 bits of a whole number for an unsigned one
+    (-1 becomes 0xffffffff); ARM the nearest integer that fits (-1 becomes 0).
+    The game's code was written on the first kind."""
+    used = set()
+
+    def cast(m):
+        space, name, sign, kind, value, bits, rest = m.groups()
+        part = "%%port.%s." % name[1:].replace("-", ".")
+        short = {"float": "f32", "double": "f64"}[kind]
+        if sign == "u" and bits == "32":
+            used.add("declare i64 @llvm.fptosi.sat.i64.%s(%s)" % (short, kind))
+            return "%s%swhole = call i64 @llvm.fptosi.sat.i64.%s(%s %s)\n%s%s = trunc i64 %swhole to i32" % (
+                space, part, short, kind, value, space, name, part)
+        used.add("declare i32 @llvm.fptosi.sat.i32.%s(%s)" % (short, kind))
+        last = name if bits == "32" else part + "wide"
+        lines = ["%snear = call i32 @llvm.fptosi.sat.i32.%s(%s %s)" % (part, short, kind, value),
+                 "%sfits = fcmp olt %s %s, 0x41E0000000000000" % (part, kind, value),
+                 "%s = select i1 %sfits, i32 %snear, i32 -2147483648" % (last, part, part)]
+        if bits != "32":
+            lines.append("%s = trunc i32 %s to i%s" % (name, last, bits))
+        return "\n".join(space + line for line in lines)
+
+    code = CAST.sub(cast, code)
+    return code + "".join("\n%s\n" % line for line in sorted(used) if line.split("(")[0] not in code)
+
+
+SHIFT = re.compile(r"^(\s*)(%[-\w.$]+ = (?:shl|lshr|ashr) (?:nuw |nsw |exact )*i32 [^,\n]+, )(%[-\w.$]+)(.*)$", re.M)
+
+
+def pc_shifts(code):
+    """clang's intermediate form with the shifts of 32-bit numbers as a PC
+    does them: an x86 takes the count's lowest five bits, so a shift by 32
+    leaves the number as it is and one by -1 is one by 31. C++ gives no answer
+    for these counts. 32-bit ARM takes eight bits of the count (32 and more
+    leave nothing), and the vector unit of 64-bit ARM takes a negative count
+    for a shift the other way."""
+    number = iter(range(1 << 30))
+
+    def shift(m):
+        space, begin, count, rest = m.groups()
+        name = "%%port.count.%d" % next(number)
+        return "%s%s = and i32 %s, 31\n%s%s%s%s" % (space, name, count, space, begin, name, rest)
+
+    return SHIFT.sub(shift, code)
+
+
+def pc_numbers(code):
+    """clang's intermediate form with the answers of a PC where C++ has none"""
+    return pc_shifts(pc_casts(code))
+
+
+def port_module(name, path):
+    """a Python file of the port, loaded from its place"""
+    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def arm_object(cmd, obj, env):
+    """An object for 32-bit ARM Linux with Microsoft's layout, from a syntax
+    check's command (--target arm --objects). clang 18 lays classes out as
+    Microsoft's compiler does on ARM only for Windows objects, and its ARM
+    code generator stops with an internal error when asked for ELF ones
+    there. Its intermediate form knows no classes any more, only offsets, so
+    the first step writes that, the target's two lines are replaced, and the
+    second step makes the object for Linux. For the target arm64-32 the second
+    step is arm64.py's. Returns the compiler's exit code and messages, the
+    first step's or the second's."""
+    text = subprocess.run(cmd + ["-emit-llvm", "-S", "-Xclang", "-disable-llvm-passes", "-o", "-"], cwd=ROOT, env=env,
+                          capture_output=True, text=True, errors="surrogateescape")
+    if text.returncode != 0:
+        return text
+    code = text.stdout
+    level = [f for f in cmd if re.fullmatch(r"-O[0-3]", f)]
+    if "-DPORT_ARM64_32=1" in cmd:
+        status, messages = port_module("not_x86_arm64", "port/compat/not_x86/arm64.py").make_object(
+            code, obj, level[-1][2:] if level else "0", pc_numbers, env)
+        return subprocess.CompletedProcess(cmd, status, "", messages)
+    for pattern, line in ARM_ELF_LINES:
+        code, count = pattern.subn(line, code, count=1)
+        if count != 1:
+            sys.exit("--target arm --objects: clang's intermediate form has no line %s" % pattern.pattern)
+    # each function says which processor the first step made it for, vector
+    # unit included, and that would win over the second step's flags
+    code = ARM_OWN_FEATURES.sub("", code)
+    code = pc_numbers(code)
+    return subprocess.run(["clang", "--target=" + ARM_ELF_TARGET, "-w", "-Wno-override-module"] + ARM_ELF_FLAGS + level +
+                          ["-x", "ir", "-c", "-o", str(obj), "-"], cwd=ROOT, env=env, input=code,
+                          capture_output=True, text=True, errors="surrogateescape")
 
 
 def log_name(src):
@@ -632,6 +831,12 @@ def run_one(args, src, out_dir):
         # object code instead of a syntax check, at the --opt level
         obj = out_dir / "obj" / (stem + ".o")
         cmd = [c for c in cmd if c != "-fsyntax-only"]
+        if args.target in ("arm", "arm64-32"):
+            cmd = cmd[:-1] + ["-O" + args.opt, cmd[-1]]
+            obj.unlink(missing_ok=True)
+            p = arm_object(cmd, obj, env)
+            log_path.write_text(" ".join(cmd) + "\n" + p.stderr)
+            return src, p.returncode, p.stderr
         cmd = cmd[:-1] + ["-O" + args.opt, "-c", "-o", str(obj), cmd[-1]]
     if args.strip_asm:
         pre = [c for c in cmd if c not in ("-fsyntax-only",)]
@@ -1628,9 +1833,10 @@ WINDOWS_C_LIBRARIES = ("msvcrt", "ucrtbase")
 WINDOWS_SYSTEM_LIBRARIES = ("ntdll", "kernel32", "winmm")
 # the system DLLs whose import libraries name the standard calls with their
 # argument bytes (windows_decorated_libraries): kernel32 and ws2_32 hold the
-# game's namesakes, and the runtime and the start-up import from kernel32,
-# ntdll and winmm (the timer period)
-WINDOWS_DECORATED_LIBRARIES = ("kernel32", "ntdll", "ws2_32", "winmm")
+# game's namesakes, the runtime and the start-up import from kernel32,
+# ntdll and winmm (the timer period), and the window from user32, gdi32 and
+# imm32. A library whose calls no object asks for is not imported
+WINDOWS_DECORATED_LIBRARIES = ("kernel32", "ntdll", "ws2_32", "winmm", "user32", "gdi32", "imm32")
 # the COFF names of those helpers (their beginnings): ntdll.dll's are meant
 WINDOWS_NTDLL_HELPERS = ("__all", "__aull", "__chkstk", "__alloca_probe", "__ftol")
 
@@ -3147,7 +3353,19 @@ def main():
     ap.add_argument("--compiler", choices=("gcc", "clang"), default="gcc")
     ap.add_argument("--target", choices=tuple(CLANG_TARGETS), default="msvc",
                     help="clang's target: msvc (Microsoft's layout), msvc-elf (the same in "
-                         "ELF objects) or linux (the host's layout) (default: msvc)")
+                         "ELF objects), linux (the host's layout), arm (32-bit ARM with "
+                         "Microsoft's layout; its --objects are for ARM Linux), arm-linux "
+                         "(32-bit ARM with the host's layout), arm64-32 (64-bit ARM code with "
+                         "pointers of 4 bytes and Microsoft's layout; its --objects are for ARM "
+                         "Linux) or arm64 (pointers of 8 bytes, to measure what breaks) "
+                         "(default: msvc)")
+    ap.add_argument("--as-written", action="store_true",
+                    help="with an ARM target: read the game's source as it is, its assembly blocks too, which no "
+                         "ARM compiler takes (without it port/compat/not_x86/source.py puts calls of C bodies in "
+                         "their place)")
+    ap.add_argument("--plain-floats", action="store_true",
+                    help="with a PC target: compile without port/compat/float_unit.py, so that floats are rounded as "
+                         "the C++ rules say, as they are in the ARM targets' code")
     ap.add_argument("--std", metavar="STD",
                     help="the C++ standard (default: gnu++98 for GCC, as the probe's command "
                          "has it; gnu++11 for clang, which reads a __stdcall destructor "
@@ -3277,6 +3495,10 @@ def main():
 
     if args.std is None and args.compiler == "clang":
         args.std = "gnu++11"
+    if args.compiler == "clang" and args.target in ARM_TARGETS:
+        if args.cc == "fastcall":
+            sys.exit("--cc fastcall: an ARM processor has one calling convention")
+        args.cc = "cdecl"
     if args.cc is None:
         args.cc = "fastcall" if args.compiler == "clang" else "cdecl"
     if args.game_build and args.no_game_build:
@@ -3310,6 +3532,8 @@ def main():
             args.opt = "0"
     if args.objects and args.strip_asm:
         sys.exit("--objects and --strip-asm do not go together: stripped code means nothing")
+    if args.objects and args.compiler == "clang" and args.target == "arm64":
+        sys.exit("--objects: the arm64 target is for the syntax check only")
     out_dir = ROOT / "build" / "port" / args.tag
     out_dir.mkdir(parents=True, exist_ok=True)
     platform_notes = []

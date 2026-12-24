@@ -334,7 +334,11 @@ static bool other_copy_begins()
 	test_copy(path, getenv("HALO2_PORT_ROOT"));
 	test_copy(path + test_length(path), "/v");
 #ifdef __ELF__
+#ifdef __arm__
+	other_lock = open(path, 0x4000 /* a folder */);
+#else
 	other_lock = open(path, 0x10000 /* a folder */);
+#endif
 	return other_lock >= 0 && flock(other_lock, 2 | 4 /* alone, no wait */) == 0;
 #else
 	test_copy(path + test_length(path), "/port~saves.lock");
@@ -583,6 +587,26 @@ int main()
 	TEST_CHECK("XLoadSection", "loads a section (not NULL)", XLoadSection("DSPImage") != NULL);
 	XFreeSection("DSPImage");
 	TEST_CHECK("XFreeSection", "returns", true);
+#ifdef __arm__
+#ifdef PORT_ARM64_32 /* 64-bit code with 4-byte pointers (compat/not_x86/arm64.py) */
+#define READ_CONTROL "mrs %0, fpcr"
+#define WRITE_CONTROL "msr fpcr, %0"
+#else
+#define READ_CONTROL "vmrs %0, fpscr"
+#define WRITE_CONTROL "vmsr fpscr, %0"
+#endif
+	{
+		unsigned int word = 0, changed = 0, after = 0;
+		__asm__ __volatile__(READ_CONTROL : "=r"(word));
+		XSaveFloatingPointStateForDpc();
+		changed = word ^ 0x00c00000; /* the rounding */
+		__asm__ __volatile__(WRITE_CONTROL : : "r"(changed));
+		XRestoreFloatingPointStateForDpc();
+		__asm__ __volatile__(READ_CONTROL : "=r"(after));
+		TEST_CHECK("XSaveFloatingPointStateForDpc", "saves the float unit's control state", after == word);
+		TEST_CHECK("XRestoreFloatingPointStateForDpc", "puts it back", after == word);
+	}
+#else
 	{
 		unsigned int csr = 0, changed = 0, after = 0;
 		unsigned short control = 0, control_after = 0;
@@ -599,6 +623,7 @@ int main()
 		TEST_CHECK("XSaveFloatingPointStateForDpc", "saves the SSE and x87 control state", after == csr && control_after == control);
 		TEST_CHECK("XRestoreFloatingPointStateForDpc", "puts it back", after == csr && control_after == control);
 	}
+#endif
 
 	/* saved games */
 	{

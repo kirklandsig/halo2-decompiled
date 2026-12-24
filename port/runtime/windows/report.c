@@ -12,9 +12,9 @@
 
    - folders that are known by name (the program's, the saves', the copy of the
      game's, the user's own) are replaced by a word in brackets, "(home)";
-   - what follows the user's own folder, and every other whole path, is left
-     out with the rest of its line: nobody can say where a folder's name with
-     spaces ends. The system's own folders stay (Windows, Program Files);
+   - below them only the port's own folders and plain file names stay, below
+     home nothing. Other paths are left out with the rest of the line: nobody
+     can say where a folder's name with spaces ends. System folders stay;
    - network addresses, e-mail addresses, pages' addresses and a network
      card's own number become "(address 1)", "(address 2)": the same one has
      the same number. A long row of hexadecimal digits, a packet's bytes, is
@@ -69,6 +69,8 @@ struct wide_text
 
 static void add_wide(struct wide_text *text, const port_wide *from, size_t length)
 {
+	if (!length)
+		return;
 	if (text->length + length > text->room)
 	{
 		const size_t room = (text->length + length) * 2 + 4096;
@@ -143,15 +145,40 @@ static size_t wide_length(const port_wide *text)
 	return length;
 }
 
+static int begins(const port_wide *line, size_t length, size_t at, const port_wide *name, size_t size)
+{
+	size_t i;
+	if (at > length || length - at < size)
+		return 0;
+	for (i = 0; i < size; i++)
+		if (folded(line[at + i]) != folded(name[i]))
+			return 0;
+	return 1;
+}
+
+static int begins_words(const port_wide *line, size_t length, size_t at, const char *words)
+{
+	size_t i;
+	for (i = 0; words[i]; i++)
+		if (at + i >= length || folded(line[at + i]) != folded((unsigned char)words[i]))
+			return 0;
+	return 1;
+}
+
 /* the longest first, so that a folder goes before the one it is in */
 static void put_name(struct name *list, int *count, const port_wide *text, size_t length, const char *word, int cut)
 {
 	int i, at;
-	if (!length || length >= NAME_ROOM || *count == NAMES)
+	if (!length || length >= NAME_ROOM)
 		return;
 	for (i = 0; i < *count; i++)
-		if (list[i].length == length && memcmp(list[i].text, text, length * sizeof(*text)) == 0)
+		if (list[i].length == length && begins(text, length, 0, list[i].text, length))
+		{
+			list[i].cut |= cut;
 			return;
+		}
+	if (*count == NAMES)
+		return;
 	for (at = 0; at < *count && list[at].length >= length; at++)
 		;
 	for (i = *count; i > at; i--)
@@ -162,6 +189,23 @@ static void put_name(struct name *list, int *count, const port_wide *text, size_
 	list[at].word = word;
 	list[at].cut = cut;
 	++*count;
+}
+
+/* A whole drive or share says nothing about the folders on it. */
+static int is_folder(const port_wide *path, size_t length)
+{
+	size_t at = 0;
+	if (begins_words(path, length, 0, "\\\\?\\"))
+		at = begins_words(path, length, 4, "UNC\\") ? 8 : 4;
+	if (at == 8 || begins_words(path, length, at, "\\\\"))
+	{
+		int parts = 0;
+		for (; at < length; at++)
+			if (!is_slash(path[at]) && (!at || is_slash(path[at - 1])))
+				parts++;
+		return parts > 2;
+	}
+	return length > at + 1 && (is_slash(path[at]) || (length > at + 3 && path[at + 1] == ':' && is_slash(path[at + 2])));
 }
 
 /* a folder, by its name as it is given, its long and its short one */
@@ -185,19 +229,16 @@ static void put_folder(const port_wide *path, const char *word, int cut)
 		length = wide_length(other);
 		while (length && (is_slash(other[length - 1]) || other[length - 1] == ' '))
 			length--;
-		/* a whole path alone, and no less than a drive */
-		if (length >= 2 && (other[1] == ':' || is_slash(other[0])))
+		if (is_folder(other, length))
 			put_name(folders, &folder_count, other, length, word, cut);
+		else if (!form)
+			return;
 	}
 }
 
-/* whether a name is a word of PLAIN, or of one letter */
-static int is_plain(const port_wide *name, size_t length)
+static int one_of(const port_wide *name, size_t length, const char *at)
 {
-	const char *at = PLAIN;
 	size_t i, word;
-	if (length < 2)
-		return 1;
 	for (; *at; at += word + (at[word] == ' '))
 	{
 		word = strcspn(at, " ");
@@ -214,7 +255,7 @@ static void put_person(const port_wide *name, const char *word, int parts)
 {
 	const size_t length = wide_length(name);
 	size_t at = 0, end;
-	if (!is_plain(name, length))
+	if (length >= 2 && !one_of(name, length, PLAIN))
 		put_name(names, &name_count, name, length, word, 0);
 	while (parts && at < length)
 	{
@@ -222,7 +263,7 @@ static void put_person(const port_wide *name, const char *word, int parts)
 			at++;
 		for (end = at; end < length && is_letter(name[end]); end++)
 			;
-		if (end > at && !is_plain(name + at, end - at))
+		if (end >= at + 2 && !one_of(name + at, end - at, PLAIN))
 			put_name(names, &name_count, name + at, end - at, word, 0);
 		at = end;
 	}
@@ -350,26 +391,6 @@ static void learn_names(const char *own, const char *saves)
 
 /* ---- one line made clean ---- */
 
-static int begins(const port_wide *line, size_t length, size_t at, const port_wide *name, size_t size)
-{
-	size_t i;
-	if (length - at < size)
-		return 0;
-	for (i = 0; i < size; i++)
-		if (folded(line[at + i]) != folded(name[i]))
-			return 0;
-	return 1;
-}
-
-static int begins_words(const port_wide *line, size_t length, size_t at, const char *words)
-{
-	size_t i;
-	for (i = 0; words[i]; i++)
-		if (at + i >= length || folded(line[at + i]) != folded((unsigned char)words[i]))
-			return 0;
-	return 1;
-}
-
 /* what is told by a number of its own, the same for the same one */
 enum thing { AN_ADDRESS, A_NUMBER, A_MAP_FILE, A_FILM_FILE, THING_KINDS };
 static const char *const thing_words[THING_KINDS] = {"address", "number", "map file", "film file"};
@@ -408,7 +429,9 @@ static int all_hex(const port_wide *line, size_t length, size_t at, size_t count
 	return 1;
 }
 
-/* a letter or digit of a computer's own, and what a number's word is made of */
+/* a letter or digit of a computer's own, and what a number's word is made of.
+   Only these beside a number, an address or a folder make it a part of some
+   other word: a text in Japanese or Chinese has no spaces around them */
 static int is_plain_letter(port_wide c) { return c < 0x80 && is_letter(c); }
 static int is_of_word(port_wide c)
 {
@@ -503,7 +526,7 @@ static size_t own_number(const port_wide *line, size_t length, size_t at, size_t
 		if (end + 1 >= length || line[end] != '-' || !is_plain_letter(line[end + 1]))
 			break;
 	}
-	if (end == length || !is_letter(line[end]))
+	if (end == length || !is_plain_letter(line[end]))
 	{
 		if (hex && groups == 5 && size[0] == 8 && size[1] == 4 && size[2] == 4 && size[3] == 4 && size[4] == 12)
 			return end - at;
@@ -521,7 +544,7 @@ static size_t own_number(const port_wide *line, size_t length, size_t at, size_t
 		high |= line[end] >= 'G';
 		pairs &= is_digit(line[end]) ? end > at : end + 1 < length && is_digit(line[end + 1]);
 	}
-	return end - at >= 10 && (end == length || !is_letter(line[end])) && high && digits >= 3 && !pairs ? end - at : 0;
+	return end - at >= 10 && (end == length || !is_plain_letter(line[end])) && high && digits >= 3 && !pairs ? end - at : 0;
 }
 
 /* a row of single bytes that begins at AT: six or more with a space between
@@ -531,7 +554,7 @@ static size_t byte_row(const port_wide *line, size_t length, size_t at)
 	const size_t sign = at + 1 < length && line[at] == '0' && (line[at + 1] == 'x' || line[at + 1] == 'X') ? 2 : 0;
 	size_t end = at, next = at, count = 0;
 	while (all_hex(line, length, next + sign, 2) && (!sign || (line[next] == '0' && (line[next + 1] == 'x' || line[next + 1] == 'X'))) &&
-		(next + sign + 2 == length || !is_letter(line[next + sign + 2])))
+		(next + sign + 2 == length || !is_plain_letter(line[next + sign + 2])))
 	{
 		end = next + sign + 2;
 		count++;
@@ -548,7 +571,7 @@ static int is_of_host(port_wide c) { return is_plain_letter(c) || c == '-'; }
 /* the length of a page's address, or of a computer's name in a home network */
 static size_t name_address(const port_wide *line, size_t length, size_t at)
 {
-	size_t end = at, found;
+	size_t end = at, found, part = at, last = at;
 	while (end < length && (is_plain_letter(line[end]) || line[end] == '+' || line[end] == '.' || line[end] == '-'))
 		end++;
 	if (end > at && !is_digit(line[at]) && begins_words(line, length, end, "://") &&
@@ -558,14 +581,21 @@ static size_t name_address(const port_wide *line, size_t length, size_t at)
 			;
 		return end - at;
 	}
-	for (end = at + run_of(line, length, at, is_of_host); end > at && end < length && line[end] == '.';
-		end += 1 + run_of(line, length, end + 1, is_of_host))
+	/* The last part names the network. A lone .box or .private may
+	   just as well be a file's ending. */
+	end = at + run_of(line, length, at, is_of_host);
+	while (end > at && end + 1 < length && line[end] == '.' && is_of_host(line[end + 1]))
 	{
-		found = begins_words(line, length, end, ".local") ? 6 : begins_words(line, length, end, ".home") ? 5 :
-			begins_words(line, length, end, ".lan") ? 4 : 0;
-		if (found && (end + found == length || !(is_letter(line[end + found]) || line[end + found] == '_' || line[end + found] == '-')))
-			return end + found - at;
+		last = part;
+		part = end + 1;
+		end = part + run_of(line, length, part, is_of_host);
 	}
+	if (part == at || (end < length && line[end] == '_'))
+		return 0;
+	if (one_of(line + part, end - part, "local lan home localdomain internal intranet localnet homenet homelan homegroup router") ||
+		(last > at && (one_of(line + part, end - part, "box private") ||
+			one_of(line + last, end - last, "home.arpa mshome.net speedport.ip"))))
+		return end - at;
 	return 0;
 }
 
@@ -578,8 +608,6 @@ static size_t address_length(const port_wide *line, size_t length, size_t at, in
 	unsigned long value;
 	int twice, longest;
 	*bytes = 0;
-	if ((end = name_address(line, length, at)) != 0)
-		return end;
 	/* a mailbox: a name, the sign, a place with a dot */
 	for (end = at; end < length && (is_letter(line[end]) || line[end] == '.' || line[end] == '_' || line[end] == '%' ||
 		line[end] == '+' || line[end] == '-'); end++)
@@ -595,15 +623,17 @@ static size_t address_length(const port_wide *line, size_t length, size_t at, in
 		if (dot)
 			return i - at;
 	}
+	if ((end = name_address(line, length, at)) != 0)
+		return end;
 	for (end = at; end < length && is_hex(line[end]); end++)
 		;
-	if (end - at >= 12 && (end == length || !is_letter(line[end])))
+	if (end - at >= 12 && (end == length || !is_plain_letter(line[end])))
 	{
 		*bytes = 1;
 		return end - at;
 	}
 	if (begins_words(line, length, at, "0x") && (i = run_of(line, length, at + 2, is_hex)) >= 12 &&
-		(at + 2 + i == length || !is_letter(line[at + 2 + i])))
+		(at + 2 + i == length || !is_plain_letter(line[at + 2 + i])))
 	{
 		*bytes = 1;
 		return 2 + i;
@@ -617,7 +647,7 @@ static size_t address_length(const port_wide *line, size_t length, size_t at, in
 	   address eight, or fewer and "::" */
 	for (end = at; end < length && (is_hex(line[end]) || line[end] == ':'); end++)
 		;
-	if (end == length || !is_letter(line[end]))
+	if (end == length || !is_plain_letter(line[end]))
 	{
 		if (end > at + 1 && line[end - 1] == ':' && line[end - 2] != ':')
 			end--; /* a sentence's own */
@@ -643,7 +673,7 @@ static size_t address_length(const port_wide *line, size_t length, size_t at, in
 	}
 	for (i = 0; i < 6 && all_hex(line, length, at + i * 3, 2) && (i == 5 || (at + i * 3 + 2 < length && (line[at + i * 3 + 2] == '-' || line[at + i * 3 + 2] == '_'))); i++)
 		;
-	if (i == 6 && (at + 17 == length || !is_letter(line[at + 17])))
+	if (i == 6 && (at + 17 == length || !is_plain_letter(line[at + 17])))
 		return 17;
 	/* four numbers with dots between them */
 	for (i = at, count = 0; count < 4; count++)
@@ -655,7 +685,7 @@ static size_t address_length(const port_wide *line, size_t length, size_t at, in
 		if (count < 3 && (i >= length || line[i++] != '.'))
 			return 0;
 	}
-	return i < length && (is_letter(line[i]) || (line[i] == '.' && i + 1 < length && is_digit(line[i + 1]))) ? 0 : i - at;
+	return i < length && (is_plain_letter(line[i]) || (line[i] == '.' && i + 1 < length && is_digit(line[i + 1]))) ? 0 : i - at;
 }
 
 /* whether the folder that begins at AT is one of the system's own */
@@ -669,16 +699,18 @@ static int is_systems(const port_wide *line, size_t length, size_t at)
 	return 0;
 }
 
-/* the folders of a Linux system that Wine shows a program as they are, below
-   which every name is somebody's */
+/* Under Wine the system below may have its own paths in a log. */
 static int is_below(const port_wide *line, size_t length, size_t at)
 {
-	static const char *const places[] = {"/home/", "/media/", "/mnt/", "/run/", "/tmp/", "/Users/", "/Volumes/"};
-	size_t i;
-	for (i = 0; line[at] == '/' && i < sizeof(places) / sizeof(places[0]); i++)
-		if (begins_words(line, length, at, places[i]))
-			return 1;
-	return 0;
+	size_t end;
+	if (at + 1 >= length || line[at] != '/' || line[at + 1] == ' ' || line[at + 1] == ',' || line[at + 1] == ';')
+		return 0;
+	for (end = at + 1; end < length && ((line[end] >= 'a' && line[end] <= 'z') || is_digit(line[end])); end++)
+		;
+	if ((end == length || is_slash(line[end]) || !is_of_word(line[end])) &&
+		one_of(line + at + 1, end - at - 1, "usr lib lib32 lib64 etc dev proc sys bin sbin"))
+		return 0;
+	return 1;
 }
 
 #define LEFT_OUT "(a folder: the rest of this line is left out)"
@@ -701,7 +733,7 @@ static size_t map_name(const port_wide *line, size_t length, size_t at)
 {
 	size_t end = at + run_of(line, length, at, is_of_file);
 	for (; end > at + 4; end--)
-		if (begins_words(line, end, end - 4, ".map") && (end == length || !is_letter(line[end])))
+		if (begins_words(line, end, end - 4, ".map") && (end == length || !is_plain_letter(line[end])))
 			return end - 4 - at;
 	return 0;
 }
@@ -806,38 +838,97 @@ static size_t add_stack_words(struct wide_text *out, const port_wide *line, size
 	return at;
 }
 
+/* A stop may end the sentence or go on with another folder's name.
+   A space may be in that name too, if a slash follows in the next words. */
+static int path_end(const port_wide *line, size_t length, size_t at)
+{
+	if (at < length && line[at] == '.')
+		at++;
+	if (at == length)
+		return 1;
+	if (line[at] != ' ')
+		return line[at] < 128 && strchr("\t,\"':;)]}>", (char)line[at]);
+	for (at++; at < length && (line[at] >= 128 || !strchr("\t,\"':;]}>", (char)line[at])); at++)
+		if (is_slash(line[at]))
+			return line[at - 1] == ' ';
+	return 1;
+}
+
+static int file_letter(port_wide c) { return is_plain_letter(c) || c == '-' || c == '_'; }
+
+/* Below a known folder, only names the port gives its folders, and at
+   most one plain file. Leave the file to the usual rules for maps, etc. */
+static int may_follow(const port_wide *line, size_t length, size_t at)
+{
+	size_t end, i;
+	int j;
+	while (at < length)
+	{
+		end = at + run_of(line, length, at, file_letter);
+		if (end == at)
+			return 0;
+		if (one_of(line + at, end - at, "maps bink fonts drives d n t u z cache sgf halo2-port"))
+		{
+			if (end < length && is_slash(line[end]))
+			{
+				at = end + 1;
+				continue;
+			}
+			if (path_end(line, length, end))
+				return 1;
+		}
+		while (end < length && (line[end] == ' ' || file_letter(line[end])))
+			end++;
+		if (end + 1 >= length || line[end] != '.' || !is_plain_letter(line[end + 1]))
+			return 0;
+		end += 1 + run_of(line, length, end + 1, is_plain_letter);
+		for (i = at; i < end; i++)
+			for (j = 0; j < name_count; j++)
+				if (begins(line, end, i, names[j].text, names[j].length))
+					return 0;
+		return path_end(line, length, end);
+	}
+	return 1;
+}
+
 static void clean_line(struct wide_text *out, const port_wide *line, size_t length)
 {
 	size_t at = 0, found, keep;
 	int i, bytes;
 	while (at < length)
 	{
-		const int first = !at || !is_letter(line[at - 1]);
-		if (first && begins_words(line, length, at, "\\\\?\\"))
+		/* where a word begins, and where a thing with plain letters may */
+		const int first = !at || !is_letter(line[at - 1]), start = !at || !is_plain_letter(line[at - 1]);
+		if (start && begins_words(line, length, at, "\\\\?\\") && at + 5 < length && line[at + 5] == ':')
 		{
 			add_wide(out, line + at, 4); /* what a long path has in front */
 			at += 4;
 			continue;
 		}
 		for (i = 0; i < folder_count; i++)
-		{
-			const size_t end = at + folders[i].length;
-			if (first && begins(line, length, at, folders[i].text, folders[i].length) &&
-				(end == length || !(is_letter(line[end]) || line[end] == '_' || line[end] == '-')))
+			if (start && begins(line, length, at, folders[i].text, folders[i].length))
 				break;
-		}
 		if (i < folder_count)
 		{
 			at += folders[i].length;
-			add(out, folders[i].word);
-			if (folders[i].cut && at + 1 < length && is_slash(line[at]) && line[at + 1] != ' ')
+			if (at < length && !is_slash(line[at]) && !path_end(line, length, at))
 			{
-				add(out, "\\" LEFT_OUT);
+				add(out, LEFT_OUT); /* another folder with the same beginning */
 				return;
+			}
+			add(out, folders[i].word);
+			if (at < length && is_slash(line[at]))
+			{
+				add_wide(out, line + at++, 1);
+				if (at < length && (folders[i].cut || !may_follow(line, length, at)))
+				{
+					add(out, LEFT_OUT);
+					return;
+				}
 			}
 			continue;
 		}
-		if (first && at + 2 < length && line[at + 1] == ':' && is_letter(line[at]) && !is_digit(line[at]) && is_slash(line[at + 2]))
+		if (start && at + 2 < length && line[at + 1] == ':' && is_letter(line[at]) && !is_digit(line[at]) && is_slash(line[at + 2]))
 		{
 			if (!is_systems(line, length, at))
 			{
@@ -848,17 +939,17 @@ static void clean_line(struct wide_text *out, const port_wide *line, size_t leng
 			at += 3;
 			continue;
 		}
-		if ((!at || !is_slash(line[at - 1])) && first && at + 2 < length && line[at] == '\\' && line[at + 1] == '\\' && is_letter(line[at + 2]))
+		if (start && at + 2 < length && is_slash(line[at]) && is_slash(line[at + 1]))
 		{
 			add(out, LEFT_OUT); /* a folder on another PC */
 			return;
 		}
-		if (first && (is_below(line, length, at) || begins_words(line, length, at, "file://")))
+		if (start && (is_below(line, length, at) || begins_words(line, length, at, "file://")))
 		{
 			add(out, LEFT_OUT);
 			return;
 		}
-		if (first && (found = map_name(line, length, at)) != 0)
+		if (start && (found = map_name(line, length, at)) != 0)
 		{
 			if (is_needed(line + at, found))
 				add_wide(out, line + at, found + 4);
@@ -867,14 +958,14 @@ static void clean_line(struct wide_text *out, const port_wide *line, size_t leng
 			at += found + 4;
 			continue;
 		}
-		if (first && (found = own_number(line, length, at, &keep)) != 0)
+		if (start && (found = own_number(line, length, at, &keep)) != 0)
 		{
 			add_wide(out, line + at, keep);
 			add_thing(out, A_NUMBER, line + at + keep, found);
 			at += keep + found;
 			continue;
 		}
-		if ((first || line[at] == ':') && (found = address_length(line, length, at, &bytes)) != 0)
+		if ((start || line[at] == ':') && (found = address_length(line, length, at, &bytes)) != 0)
 		{
 			if (bytes)
 				add(out, "(bytes left out)");
@@ -912,16 +1003,21 @@ static void clean_line(struct wide_text *out, const port_wide *line, size_t leng
 			at = add_stack_words(out, line, length, at + 14);
 			continue;
 		}
-		/* (a control character says nothing to a reader) */
-		if (line[at] >= ' ' || line[at] == '\t')
-			add_wide(out, line + at, 1);
+		add_wide(out, line + at, 1);
 		at++;
 	}
 }
 
-static void clean(struct wide_text *out, const port_wide *line, size_t length)
+static void clean(struct wide_text *out, port_wide *line, size_t length)
 {
-	port_wide *shorter = hide(line, &length);
+	/* Drop controls before looking for names: it can join two halves of one. */
+	size_t i, kept = 0;
+	port_wide *shorter;
+	for (i = 0; i < length; i++)
+		if (line[i] >= ' ' || line[i] == '\t')
+			line[kept++] = line[i];
+	length = kept;
+	shorter = hide(line, &length);
 	clean_line(out, shorter ? shorter : line, length);
 	free(shorter);
 }

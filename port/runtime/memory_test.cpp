@@ -166,6 +166,10 @@ static unsigned long __stdcall run_written(void *parameter)
 
 static __declspec(align(16)) float g_rows[12];
 
+/* what the host lets the program do with a page, beside reading it */
+enum { HOST_PAGE_WRITES = 1, HOST_PAGE_RUNS = 2 };
+static int host_page_rights(DWORD address);
+
 #ifdef __ELF__
 /* Linux's map of the process: whether the mapping that holds an address
    is shown under a name, "[anon:NAME]" (1 or 0; -1 when the map could not
@@ -211,6 +215,30 @@ static bool host_hex(const char **text, DWORD *value)
 	return true;
 }
 
+static int host_page_rights(DWORD address)
+{
+	static char map[0x40000];
+	long length = 0, got;
+	int fd = open("/proc/self/maps", 0 /* O_RDONLY */);
+	if (fd < 0)
+		return -1;
+	while (length < (long)sizeof(map) - 1 && (got = read(fd, map + length, sizeof(map) - 1 - (unsigned long)length)) > 0)
+		length += got;
+	close(fd);
+	map[length] = 0;
+	/* each line: start-end, a space, "rwxp" */
+	for (const char *line = map; *line;)
+	{
+		const char *at = line;
+		DWORD first = 0, past = 0;
+		if (host_hex(&at, &first) && *at == '-' && (at++, host_hex(&at, &past)) && first <= address && address < past)
+			return (at[2] == 'w' ? HOST_PAGE_WRITES : 0) | (at[3] == 'x' ? HOST_PAGE_RUNS : 0);
+		while (*line && *line++ != '\n')
+			;
+	}
+	return -1;
+}
+
 static int host_map_shows(DWORD address, const char *name)
 {
 	static char map[0x40000];
@@ -249,6 +277,19 @@ static int host_map_shows(DWORD address, const char *name)
 		line = *end ? end + 1 : end;
 	}
 	return -1;
+}
+#endif
+
+#ifndef __ELF__
+extern "C" __declspec(dllimport) unsigned long __stdcall VirtualQueryEx(void *process, const void *address, DWORD *place, unsigned long size);
+extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
+
+static int host_page_rights(DWORD address)
+{
+	DWORD place[7]; /* its sixth word: the page's protection now */
+	if (!VirtualQueryEx(GetCurrentProcess(), (const void *)address, place, sizeof(place)))
+		return -1;
+	return (place[5] & 0xcc ? HOST_PAGE_WRITES : 0) | (place[5] & 0xf0 ? HOST_PAGE_RUNS : 0);
 }
 #endif
 
@@ -718,6 +759,46 @@ int main()
 				port_host_code_memory_free(code) == -1 && host_errno() == HOST_EINVAL);
 			if (other)
 				port_host_code_memory_free(other);
+		}
+	}
+
+	/* the same memory with its pages never writable and runnable at once */
+	{
+		const DWORD whole = 0x4000;
+		BYTE *code = (BYTE *)port_host_code_pages(whole - 0x800, "port test pages");
+		TEST_CHECK("port_host_code_pages", "gives memory on a page boundary", code != NULL && ((DWORD)code & 0xfff) == 0);
+		if (code)
+		{
+			TEST_CHECK("port_host_code_pages", "that may be written and not run at first", host_page_rights((DWORD)code) == HOST_PAGE_WRITES &&
+				host_page_rights((DWORD)code + whole - 1) == HOST_PAGE_WRITES);
+			/* a function over the edge of two pages */
+			write_number(code + 0x1ffd, 0x12345678);
+			TEST_CHECK("port_host_code_pages_run", "makes the pages a part touches runnable, and no other",
+				port_host_code_pages_run(code + 0x1ffd, 6, 1) == 0 && host_page_rights((DWORD)code) == HOST_PAGE_WRITES &&
+				host_page_rights((DWORD)code + 0x1000) == HOST_PAGE_RUNS && host_page_rights((DWORD)code + 0x2000) == HOST_PAGE_RUNS &&
+				host_page_rights((DWORD)code + 0x3000) == HOST_PAGE_WRITES);
+			TEST_CHECK("port_host_code_pages_run", "and a function written there runs", ((written_number)(code + 0x1ffd))() == 0x12345678);
+			bool each = true;
+			for (DWORD i = 0; each && i < 200; i++)
+			{
+				each = port_host_code_pages_run(code + 0x1ffd, 6, 0) == 0 && host_page_rights((DWORD)code + 0x2000) == HOST_PAGE_WRITES;
+				if (each)
+					write_number(code + 0x1ffd, i);
+				each = each && port_host_code_pages_run(code + 0x1ffd, 6, 1) == 0 && ((written_number)(code + 0x1ffd))() == (long)i;
+			}
+			TEST_CHECK("port_host_code_pages_run", "written again and run again, 200 times", each);
+			size_t offset = 0;
+			const char *name = port_host_code_memory_name(code + 0x1ffd, &offset);
+			TEST_CHECK("port_host_code_memory_name", "names such a block too", name && test_same(name, "port test pages") && offset == 0x1ffd);
+			BYTE *other = (BYTE *)port_host_code_memory(0x1000, NULL);
+			TEST_CHECK("port_host_code_pages_run", "refuses no length, a part past the block's end, one in no block, and a block of the other call's (errno EINVAL)",
+				port_host_code_pages_run(code, 0, 1) == -1 && host_errno() == HOST_EINVAL &&
+				port_host_code_pages_run(code + 0x3000, 0x1001, 1) == -1 && host_errno() == HOST_EINVAL &&
+				port_host_code_pages_run(g_rows, 16, 1) == -1 && host_errno() == HOST_EINVAL &&
+				other != NULL && port_host_code_pages_run(other, 16, 1) == -1 && host_errno() == HOST_EINVAL &&
+				host_page_rights((DWORD)other) == (HOST_PAGE_WRITES | HOST_PAGE_RUNS));
+			TEST_CHECK("port_host_code_memory_free", "frees both kinds", port_host_code_memory_free(code) == 0 &&
+				(!other || port_host_code_memory_free(other) == 0));
 		}
 	}
 

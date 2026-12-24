@@ -28,8 +28,18 @@
    standard-call C function by its Microsoft name: an underscore, the name,
    @ and the bytes of arguments. The host's linker sees that spelling as an
    ordinary symbol, so the runtime's function takes it as its assembler
-   name. */
-#define PORT_EXPORT(name, symbol) __typeof__(name) port_##name __asm__(symbol)
+   name (compat/symbol_names.h). PORT_SYMBOL is the same for a function
+   declared by hand. */
+#include "../compat/symbol_names.h"
+#define PORT_EXPORT(name, symbol) __typeof__(name) port_##name PORT_SYMBOL(name, symbol)
+
+/* an address as the game's own variables hold it: 4 bytes in 64-bit ARM
+   code too, where one of C has 8 (compat/not_x86/README.md) */
+#if defined(__aarch64__)
+typedef uint32_t port_game_address;
+#else
+typedef unsigned char *port_game_address;
+#endif
 
 /* calls the game declares itself (with its own types), not the platform
    headers: havok_processor_clock.cpp (the performance counter) and
@@ -39,6 +49,18 @@ int __stdcall QueryPerformanceFrequency(long long *frequency);
 void __stdcall OutputDebugStringA(char const *text);
 /* profile_selection_callbacks.cpp */
 unsigned long __stdcall XGetAutoLogonFlag(void);
+
+/* ---- the processor's time stamp counter at the console's rate (clock_threads.c) ---- */
+
+/* port_time_stamp_scale makes the processor's count in EDX:EAX the console's
+   and keeps every other register: no C function, so not declared here. The
+   game's assembly alone calls it, behind each reading (port/compat/msvc.h) */
+/* the same count, for C code */
+unsigned long long port_time_stamp(void);
+#if defined(__i386__)
+/* for the tests: the rate is measured anew, or the clock answers for good */
+void port_time_stamp_test(int by_clock);
+#endif
 
 /* ---- errors (errors.c) ---- */
 
@@ -310,6 +332,20 @@ void port_find_free(void *find);
    system's gamepad library on Windows */
 void port_evdev_start(void);
 void port_windows_gamepads_start(void);
+/* PlayStation gamepads on Windows, which that library does not present
+   (gamepad_playstation.c); gamepad_windows.c's searching thread calls the
+   two. A search for new ones, with LIBRARY as in port_host_other_gamepads
+   (host_windows.h); and whether gamepads of the library play, one of which
+   may be such a gamepad, shown to Windows twice */
+void port_playstation_search(void *library);
+void port_playstation_beside(int others_play);
+/* and what that file asks gamepad_windows.c: which gamepad of the library in
+   a port has had a press since a moment (the steady clock, in milliseconds)
+   and has its sticks where these four are, or -1, with the moment of its
+   last press and how many it has had in all; with no sticks, these two of
+   the gamepad SINCE; and a gamepad into another port, which is free */
+int port_windows_gamepad_like(const short stick[4], long long since, long long *when, unsigned *presses);
+void port_windows_gamepad_moves(int number, int port);
 
 /* a gamepad's state in the game's terms, for the device backends
    (input_read_gamepads, input_gamepads.cpp, reads digital button j from bit
@@ -350,6 +386,9 @@ int port_gamepad_script_start(void);
    and the pads of the lines a followed file has added; 0 with no script.
    port_gamepad_claim leaves them all free */
 unsigned port_gamepad_script_ports(void);
+/* 1 while a film is shown (port_gamepad_film): a button ends the film then,
+   and no screen of the game takes it */
+int port_gamepad_film_shown(void);
 /* 1 while a gamepad is plugged into the port (any source's) */
 int port_gamepad_connected(int port);
 /* port_gamepad_claim (host_input.h) for one port alone: that port, or -1

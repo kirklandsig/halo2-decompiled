@@ -1,0 +1,228 @@
+/* port/runtime/arm_faults.c: a crash's report on ARM Linux, 32-bit and
+   64-bit, and the calls of host_faults.h there. On an x86 sse_fixup.c has them, and this file
+   is empty.
+
+   There is nothing to mend on ARM: the moves that sse_fixup.c makes good are
+   the PC's vector unit's. What stays is the report, without which the kernel
+   ends the process and nobody knows where: one line with the signal, the
+   address and the instruction, one with the registers, and the words on the
+   stack that lie in the program's own code (the callers are among them:
+   llvm-symbolizer or addr2line names them). Then the action that was there
+   before takes the signal, or the default one ends the process as it would
+   have.
+
+   An address that is no multiple of 4 under a load or a store of a float or
+   of several words comes as a bus error: such a place is one that the
+   compiler was let take for an aligned one (port/compat/not_x86/README.md). */
+
+#define _GNU_SOURCE
+
+#if (defined(__arm__) || defined(__aarch64__)) && defined(__linux__)
+
+#include <pthread.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <ucontext.h>
+#include <unistd.h>
+
+#include "host_faults.h"
+
+#define PORT_FAULT_STACK 65536u
+
+/* the program's code, from the linker */
+extern const char __executable_start[] __attribute__((weak));
+extern const char etext[] __attribute__((weak));
+
+static const int port_fault_signals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
+enum { PORT_FAULT_SIGNALS = sizeof(port_fault_signals) / sizeof(port_fault_signals[0]) };
+static struct sigaction port_fault_before[PORT_FAULT_SIGNALS];
+
+struct port_fault_line
+{
+	char text[1024];
+	unsigned length;
+};
+
+static void port_fault_say(struct port_fault_line *line, const char *text)
+{
+	while (*text && line->length < sizeof(line->text) - 1)
+		line->text[line->length++] = *text++;
+}
+
+/* eight digits, and sixteen for a number that needs them: the program itself
+   lies below 4 GB in 64-bit code too */
+static void port_fault_hex(struct port_fault_line *line, const char *name, uint64_t value)
+{
+	char digits[] = "0x0000000000000000";
+	int last = value >> 32 ? 17 : 9, i;
+	digits[last + 1] = 0;
+	for (i = last; i > 1; i--, value >>= 4)
+		digits[i] = "0123456789abcdef"[value & 15];
+	port_fault_say(line, name);
+	port_fault_say(line, digits);
+}
+
+static void port_fault_end_line(struct port_fault_line *line)
+{
+	line->text[line->length++] = '\n';
+	if (write(2, line->text, line->length) < 0)
+		; /* nothing else to tell it to */
+	line->length = 0;
+}
+
+static void port_fault_handler(int signal, siginfo_t *info, void *context)
+{
+	const mcontext_t *at = &((const ucontext_t *)context)->uc_mcontext;
+#if defined(__arm__)
+	static const char *const names[] = {"r0 ", " r1 ", " r2 ", " r3 ", " r4 ", " r5 ", " r6 ", " r7 ", " r8 ", " r9 ",
+		" r10 ", " fp ", " ip ", " sp ", " lr ", " pc "};
+	const unsigned long *registers = &at->arm_r0;
+	uintptr_t pc = at->arm_pc, caller = at->arm_lr, sp = at->arm_sp;
+#else
+	static const char *const names[] = {"x0 ", " x1 ", " x2 ", " x3 ", " x4 ", " x5 ", " x6 ", " x7 ", " x8 ", " x9 ",
+		" x10 ", " x11 ", " x12 ", " x13 ", " x14 ", " x15 ", " x16 ", " x17 ", " x18 ", " x19 ", " x20 ", " x21 ",
+		" x22 ", " x23 ", " x24 ", " x25 ", " x26 ", " x27 ", " x28 ", " fp ", " lr ", " sp ", " pc "};
+	const unsigned long long *registers = &at->regs[0]; /* sp and pc follow the 31 */
+	uintptr_t pc = at->pc, caller = at->regs[30], sp = at->sp;
+#endif
+	const uintptr_t *stack = (const uintptr_t *)(sp & ~(sizeof(uintptr_t) - 1));
+	struct port_fault_line line = {{0}, 0};
+	int i, said = 0;
+	port_fault_say(&line, "port runtime: the game crashed: ");
+	port_fault_say(&line, signal == SIGSEGV ? "memory it has no access to" : signal == SIGBUS ? "an address the load cannot take" :
+		signal == SIGILL ? "an instruction the processor does not have" : signal == SIGFPE ? "an arithmetic fault" :
+		"its own abort");
+	port_fault_hex(&line, ", address ", (uintptr_t)info->si_addr);
+	port_fault_hex(&line, ", at ", pc);
+	port_fault_hex(&line, ", called from ", caller);
+	port_fault_end_line(&line);
+	port_fault_say(&line, "port runtime: ");
+	for (i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
+		port_fault_hex(&line, names[i], registers[i]);
+	port_fault_end_line(&line);
+	/* (a stack that cannot be read would fault again: the signal is blocked
+	   in here, so that ends the process as the first one would) */
+	port_fault_say(&line, "port runtime: on the stack:");
+	for (i = 0; i < 4096 && said < 40 && ((uintptr_t)(stack + i) & 0xfff || !i); i++)
+		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)
+			port_fault_hex(&line, " ", stack[i]), said++;
+	port_fault_end_line(&line);
+	for (i = 0; i < PORT_FAULT_SIGNALS; i++)
+		if (port_fault_signals[i] == signal)
+			sigaction(signal, &port_fault_before[i], NULL);
+	/* the instruction runs again and faults again, now without this handler;
+	   an abort goes on by itself */
+}
+
+int PORT_HOST_CALL port_sse_fixup_install(void)
+{
+	return 0;
+}
+
+unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places)
+{
+	if (places)
+		*places = 0;
+	return 0;
+}
+
+/* the calling thread's own stack for the handler, given back when it ends */
+static pthread_key_t port_fault_key;
+static pthread_once_t port_fault_once = PTHREAD_ONCE_INIT;
+
+static void port_fault_thread_ends(void *memory)
+{
+	stack_t none = {0};
+	none.ss_flags = SS_DISABLE;
+	sigaltstack(&none, NULL);
+	munmap(memory, PORT_FAULT_STACK);
+}
+
+static void port_fault_make_key(void)
+{
+	pthread_key_create(&port_fault_key, port_fault_thread_ends);
+}
+
+int PORT_HOST_CALL port_host_fault_stack(void)
+{
+	const char *setting = getenv("HALO2_PORT_FAULT_STACK");
+	stack_t stack;
+	if (setting && strcmp(setting, "0") == 0)
+		return 0;
+	if (sigaltstack(NULL, &stack) != 0)
+		return 0;
+	if (!(stack.ss_flags & SS_DISABLE))
+		return 1;
+	stack.ss_sp = mmap(NULL, PORT_FAULT_STACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (stack.ss_sp == MAP_FAILED)
+		return 0;
+	stack.ss_size = PORT_FAULT_STACK;
+	stack.ss_flags = 0;
+	if (sigaltstack(&stack, NULL) != 0)
+	{
+		munmap(stack.ss_sp, PORT_FAULT_STACK);
+		return 0;
+	}
+	pthread_once(&port_fault_once, port_fault_make_key);
+	pthread_setspecific(port_fault_key, stack.ss_sp);
+	return 1;
+}
+
+/* files.c's; a weak name, null in a program without it */
+void port_files_finish(void) __attribute__((weak));
+
+/* as sse_fixup.c's: the program ends as at Ctrl+C */
+void PORT_HOST_CALL port_host_interrupt(void)
+{
+	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "
+		"ends as at Ctrl+C (the interrupt signal)\n";
+	struct sigaction now;
+	sigset_t interrupt;
+	int handled = 0;
+	if (sigaction(SIGINT, NULL, &now) == 0)
+	{
+		if (!(now.sa_flags & SA_SIGINFO) && now.sa_handler == SIG_IGN)
+			signal(SIGINT, SIG_DFL);
+		else
+			handled = (now.sa_flags & SA_SIGINFO) || now.sa_handler != SIG_DFL;
+	}
+	if (write(2, line, sizeof(line) - 1) < 0)
+		; /* the line is a courtesy */
+	/* the signal's default action runs no exit-time function, so a saved
+	   file being written is waited for here (files.c) */
+	if (!handled && port_files_finish)
+		port_files_finish();
+	sigemptyset(&interrupt);
+	sigaddset(&interrupt, SIGINT);
+	pthread_sigmask(SIG_UNBLOCK, &interrupt, NULL);
+	kill(getpid(), SIGINT);
+	if (!handled)
+	{
+		struct timespec wait = {2, 0};
+		nanosleep(&wait, NULL);
+		_exit(128 + SIGINT);
+	}
+}
+
+__attribute__((constructor)) static void port_fault_start(void)
+{
+	struct sigaction action = {0};
+	int i;
+	port_host_fault_stack();
+	action.sa_sigaction = port_fault_handler;
+	action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+	sigemptyset(&action.sa_mask);
+	for (i = 0; i < PORT_FAULT_SIGNALS; i++)
+		sigaction(port_fault_signals[i], &action, &port_fault_before[i]);
+}
+
+#else
+
+/* an empty file is not valid C */
+typedef int port_arm_faults_not_arm;
+
+#endif

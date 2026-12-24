@@ -6731,7 +6731,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	unit_direction_from_angles(&next, next_yaw, next_pitch);
 #if GAME_BUILD
 	/* the original adds in this order; near 1 the last bit counts */
-	real dot = next.k * direction.k + next.j * direction.j + next.i * direction.i;
+	real dot = next.i * direction.i + next.k * direction.k + next.j * direction.j;
 #else
 	real dot = dot3f(&next, &direction);
 #endif

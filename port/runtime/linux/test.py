@@ -64,14 +64,23 @@ SYSTEMS = {
     "debian 11": 'ID=debian\nPRETTY_NAME="Debian GNU/Linux 11 (bullseye)"\nVERSION_ID="11"\nVERSION_CODENAME=bullseye\n',
     "debian testing": 'ID=debian\nPRETTY_NAME="Debian GNU/Linux forky/sid"\nVERSION_CODENAME=forky\n',
     "fedora": 'ID=fedora\nPRETTY_NAME="Fedora Linux 43 (Workstation Edition)"\nVERSION_ID=43\n',
-    "alma": 'ID="almalinux"\nID_LIKE="rhel centos fedora"\nPRETTY_NAME="AlmaLinux 10.1"\nVERSION_ID="10.1"\n',
+    "alma": 'ID="almalinux"\nID_LIKE="rhel centos fedora"\nPRETTY_NAME="AlmaLinux 9.9"\nVERSION_ID="9.9"\n',
+    "alma 10": 'ID="almalinux"\nID_LIKE="rhel centos fedora"\nPRETTY_NAME="AlmaLinux 10.3"\nVERSION_ID="10.3"\n',
     "leap": 'ID="opensuse-leap"\nID_LIKE="suse opensuse"\nPRETTY_NAME="openSUSE Leap 15.6"\nVERSION_ID="15.6"\n',
     "leap 16": 'ID="opensuse-leap"\nID_LIKE="suse opensuse"\nPRETTY_NAME="openSUSE Leap 16.0"\nVERSION_ID="16.0"\n',
     "arch": 'ID=arch\nPRETTY_NAME="Arch Linux"\n',
     "suse": 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\nPRETTY_NAME="openSUSE Tumbleweed"\nVERSION_ID="20261220"\n',
     "other": 'ID=slack\nPRETTY_NAME="A system of its own"\n',
 }
+# the ends of a report that has no command: on a release without 32-bit packages, and for what Arch's users keep
+GONE = ("\n\nThis release of the system has given up most libraries for 32-bit programs, and no package of\nits own brings what is missing "
+        "here. Current releases of Debian, Ubuntu, Fedora, openSUSE\nTumbleweed and Arch have them.")
+AUR = ("\n\nMissing too, and not in pacman's lists: these are in the AUR, the packages of Arch's users\n(https://aur.archlinux.org), which a "
+       "helper such as yay or paru installs:\n    ")
 DEBIAN = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
+
+# the keys an Xbox pad says it has, as a 64-bit kernel writes them
+XBOX_KEYS = "7cdb000000000000 0 0 0 0"
 
 # what a PC in order has; a case changes some of it
 ORDER = {
@@ -81,22 +90,44 @@ ORDER = {
     "x32": False,             # whether those are here in a developer's third form
     "listed": True,           # whether ldconfig lists them
     "ostree": False,          # a system whose own part is one image
+    "fixed": False,           # one that mounts its own part read-only
     "packages": (),           # the libavcodec packages the system's own list has
+    "layer": None,            # "SDL 3": the window library is a layer over it; "alone": and SDL 3 is not here
     "music": None,            # the decoder's library under another version
+    "copies": 0,              # how many of the game's six copies of its maps are there, 250 MB each here
     "cards": ("0x1002",), "nvidia": None, "drivers": ("libvulkan_radeon.so", "libvulkan_lvp.so"), "node": 0o666,
     "pads": (("event5", 0o644),), "room": 90000, "writes": True, "log": None,
     "desktop": True, "window": False,
     "started": "with words",  # or "a double click": the program and the copy found by the script itself
     "program": "starts",      # the game's program: None: not given
-    "data": True, "needs": 34,
+    "data": True, "needs": 34,  # data: whether play.sh has written down a copy of the game
     "copy": ("Maps", "Default.xbe"),  # the player's own files, in letters of any case
+    "films": True,            # and the folder of the films among them
     "xbe": False,             # whether a setting names the executable
     "file": None,             # the player's settings file; COPY in it: the copy, with the mark a Windows editor puts first
     "home": "set",            # "listed": the list of users alone has it; "none": nothing does
 }
 
+# what the game's program says of a wrong copy (port/link/data_folder.c), a folder's name in it
+WRONG_COPY = "there is no maps folder in /made/up folder. Start the game with play.sh\nport link: game data: "
+NO_EXECUTABLE = "the game's executable, default.xbe, is not beside the maps folder. The menus work"
+FIXED = "\nThis system keeps its own part read-only, so it may refuse that, and its next update may take\n" \
+    "the packages away again. Its own guide says how it takes packages."
 NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
 NO_PACKAGE = ("to know", "This check does not know the decoder's package on this release")
+
+# the last game's log: a good one, with a folder's name in it, and one in which much went wrong
+GAME_LOG = "port build: 5\nport runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan\n"
+GOOD_LOG = GAME_LOG + "graphics: Vulkan backend on (A Card), depth buffer: 24-bit depth\n" + "".join(
+    "port window: %d00 frames shown (%s a second over the last 100), 2 events\n" % row for row in enumerate(
+        ("29.97", "4.43", "26.86", "30.00", "26.10", "11.45"), 1))
+BAD_LOG = GAME_LOG + "graphics: Vulkan backend on (llvmpipe (LLVM 20.1.2, 256 bits)), depth buffer: 24-bit depth\n" \
+    "port runtime: the game's window could not be opened, so the game has ended. The reason: no display.\n" \
+    "port runtime: drives: the disk of /made/up is full: the game could not write its copy of a map\n" \
+    "port runtime: drives: the game may not write in /made/up, so it can keep no profile\n" \
+    "port runtime: drives: the folder /made/up is no longer there: its drive was unplugged, or its network is down.\n" \
+    "sound: music: the game's music is silent: the 32-bit libavcodec is not installed.\n" \
+    "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n"
 
 # a case: its name, what differs from ORDER, the lines it must give
 # (a label and the words' beginning; in place of the line of the PC in
@@ -133,6 +164,20 @@ CASES = [
     ], DEBIAN + "libc6:i386"),
     ("no window library", {"lacks": ("libSDL2-2.0.so.0",)}, [
         ("DID NOT PASS", "The window library (SDL 2) is not here in its 32-bit form.")], DEBIAN + "libsdl2-2.0-0:i386"),
+    ("no window library, Arch", {"system": "arch", "lacks": ("libSDL2-2.0.so.0",)}, [
+        ("DID NOT PASS", "The window library (SDL 2) is not here in its 32-bit form.")], "What did not pass: 1." + AUR + "lib32-sdl2-compat"),
+    ("no window library, openSUSE", {"system": "suse", "lacks": ("libSDL2-2.0.so.0",)}, [
+        ("DID NOT PASS", "The window library (SDL 2) is not here in its 32-bit form.")],
+     "    sudo zypper install libSDL2-2_0-0-32bit libSDL3-0-32bit"),
+    ("no window library, a release without such packages", {"system": "leap 16", "lacks": ("libSDL2-2.0.so.0",)}, [
+        ("DID NOT PASS", "The window library (SDL 2) is not here in its 32-bit form.")], "What did not pass: 1." + GONE),
+    ("a window library over SDL 3", {"layer": "SDL 3"}, [], None),
+] + [
+    ("such a one without SDL 3, " + system, {"system": system, "layer": "alone"}, [
+        ("DID NOT PASS", "The window library (SDL 2) is here in its 32-bit form, but not SDL 3,")], command)
+    for system, command in (("ubuntu 26", DEBIAN + "libsdl3-0:i386"), ("fedora", "    sudo dnf install SDL3.i686"),
+                            ("arch", "    sudo pacman -Syu lib32-sdl3"), ("suse", "    sudo zypper install libSDL3-0-32bit"))
+] + [
     ("half a window library", {"without": {"libSDL2-2.0.so.0": "libX11.so.6"}}, [
         ("DID NOT PASS", "The 32-bit window library (SDL 2) is here, but not what it needs in turn: libX11.so.6.")],
      DEBIAN + "libsdl2-2.0-0:i386"),
@@ -145,6 +190,11 @@ CASES = [
     ("no driver at all, Arch", {"system": "arch", "drivers": ()}, [
         ("DID NOT PASS", "No graphics card's driver is here in its 32-bit form: the processor")],
      "    sudo pacman -Syu lib32-vulkan-radeon"),
+    ("no driver, another card, openSUSE Leap 15", {"system": "leap", "cards": ("0x10de",), "drivers": ()}, [
+        ("DID NOT PASS", "No graphics card's driver is here in its 32-bit form: the processor"),
+        ("to know", "This release has no 32-bit Vulkan driver for a card that is neither AMD's nor Intel's.")], None),
+    ("no driver at all, a release without such packages", {"system": "alma 10", "drivers": ()}, [
+        ("DID NOT PASS", "No graphics card's driver is here in its 32-bit form: the processor")], "What did not pass: 1." + GONE),
     ("NVIDIA's driver, Ubuntu", {"cards": ("0x10de",), "nvidia": 580, "lacks": ("libGLX_nvidia.so.0",),
                                 "drivers": ("libGLX_nvidia.so.0", "libvulkan_lvp.so")}, [
         ("DID NOT PASS", "No graphics card's driver is here in its 32-bit form (1 in the 64-bit form alone), only")],
@@ -178,12 +228,21 @@ CASES = [
         ("ubuntu", {"packages": ("61", "-extra61")}, [], DEBIAN + "libavcodec61:i386"),
         ("fedora", {}, [], "    sudo dnf install libavcodec-free.i686"), ("alma", {}, [NO_PACKAGE], None),
         ("fedora", {"ostree": True}, [], "    sudo rpm-ostree install libavcodec-free.i686"),
+        ("arch", {"fixed": True}, [], "What did not pass: 1." + AUR + "lib32-ffmpeg\n" + FIXED),
+        ("suse", {"fixed": True}, [], "    sudo zypper install libavcodec62-32bit\n" + FIXED),
         ("suse", {}, [], "    sudo zypper install libavcodec62-32bit"), ("leap", {}, [], "    sudo zypper install libavcodec58_134-32bit"),
-        ("leap 16", {}, [NO_PACKAGE], None),
-        ("arch", {}, [("to know", "The decoder's package on this system is lib32-ffmpeg, from the AUR; pacman alone")], None),
+        ("leap 16", {}, [], "What did not pass: 1." + GONE), ("alma 10", {}, [], "What did not pass: 1." + GONE),
+        ("arch", {}, [], "What did not pass: 1." + AUR + "lib32-ffmpeg"),
         ("other", {}, [], "What is missing: the 32-bit (i386 or i686) packages of your system for\n    libavcodec, version 58 to 63"))
 ] + [
     ("no gamepad", {"pads": ()}, [("to know", "No gamepad is plugged in.")], None),
+    ("a gamepad with buttons of its own numbers", {"pads": (("event5", 0o644, "fff00000000 0 0 0 0"), ("event7", 0o644))}, [
+        ("to know", "Gamepads that number their buttons in a way of their own: 1 of 2.")], None),
+    ("a wheel with an A button too", {"pads": (("event5", 0o644, "10fff00000000 0 0 0 0"),)}, [], None),
+    ("a gamepad that Steam shows too", {"pads": (("event5", 0o644), ("event7", 0o644, "made"))}, [
+        ("to know", "A program shows 1 more")], None),
+    ("a gamepad that a program alone shows", {"pads": (("event5", 0o644, "made"),)}, [
+        ("passed", "Gamepads that a program shows: 1.")], None),
     ("a gamepad that is closed", {"pads": (("event5", 0o644), ("event7", 0))}, [
         ("DID NOT PASS", "1 of 2 gamepads may not be read by your account.")], None),
     ("a folder that takes nothing", {"writes": False}, [("DID NOT PASS", "The folder cannot be written to")], None),
@@ -192,27 +251,47 @@ CASES = [
     ("such a folder beside the program, for a user with no home", {"writes": False, "home": "none"}, [
         ("DID NOT PASS", "The folder cannot be written to")], None),
     ("little room", {"room": 300}, [("DID NOT PASS", "The folder's disk has 300 MB free.")], None),
+    ("little room beside the copies of the maps", {"room": 300, "copies": 6}, [
+        ("passed", "The folder's disk has 300 MB free beside the copies of the maps that are there.")], None),
+    ("little room beside two of them", {"room": 300, "copies": 2}, [("DID NOT PASS", "The folder's disk has 300 MB free.")], None),
+    ("half a disk before the first start", {"room": 3000, "started": "a double click", "data": False}, [
+        ("passed", "The folder's disk has room for the game's copies of its maps (3000 MB free)."),
+        ("to know", "If you play from the image of your disc, its files are copied there too, once")], None),
+    ("half a disk later", {"room": 3000, "started": "a double click"}, [
+        ("passed", "The folder's disk has room for the game's copies of its maps (3000 MB free).")], None),
     ("a crash before", {"log": "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000000, at "
                                "0x08050000; callers 0x08051234\n"}, [
         ("to know", "The last game started with no terminal ended in a crash: a bad address (signal 11).")], None),
+    ("a good game before", {"log": GOOD_LOG}, [
+        ("passed", "The last game opened its window."), ("passed", "The last game was drawn through the graphics card's driver."),
+        ("to know", "The last game showed 26 pictures a second as a rule and 4 at the slowest (the menus")], None),
+    ("a bad game before", {"log": BAD_LOG}, [
+        ("DID NOT PASS", "The last game could open no window."), ("DID NOT PASS", "The processor drew the last game"),
+        ("DID NOT PASS", "The disk ran full in the last game."), ("DID NOT PASS", "The last game could not write in the folder"),
+        ("DID NOT PASS", "In the last game a disk went away or failed"), ("DID NOT PASS", "The last game had no music."),
+        ("to know", "The last game took other network ports")], None),
+    ("a game that ended at once", {"log": GAME_LOG}, [("DID NOT PASS", "The last game ended before its window opened")], None),
     ("a program with no mark", {"program": "no mark"}, [("DID NOT PASS", "The game's program is not marked as one")], None),
     ("a disk that runs no programs", {"program": "no programs"}, [("DID NOT PASS", "This folder is on a disk that runs no programs")], None),
     ("no program there", {"program": "nothing"}, [
         ("to know", "The C library is version 2.39."), ("DID NOT PASS", "The game's program could not be opened.")], None),
     ("the wrong folder of files", {"program": "data", "copy": ()}, [
         ("DID NOT PASS", "Something is wrong with the folder of your copy")], None),
-    ("no executable beside the maps", {"copy": ("maps",)}, [
+    ("no executable beside the maps", {"program": "no executable", "copy": ("maps",)}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
+    ("no films in the copy", {"films": False}, [("to know", "Your copy has no films")], None),
     ("a double click", {"started": "a double click"}, [], None),
     ("a double click, a user with no home", {"started": "a double click", "home": "none"}, [], None),
-    ("a double click, no executable beside the maps", {"started": "a double click", "copy": ("maps",)}, [
+    ("a double click, no executable beside the maps", {"started": "a double click", "program": "no executable", "copy": ("maps",)}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
     ("a double click, the wrong folder of files", {"started": "a double click", "program": "data", "copy": ()}, [
+        ("DID NOT PASS", "Something is wrong with the folder of your copy of the game's files.")], None),
+    ("the wrong folder of files, in a window", {"window": True, "program": "data", "copy": ()}, [
         ("DID NOT PASS", "Something is wrong with the folder of your copy of the game's files.")], None),
     ("an executable that a setting names", {"copy": ("maps",), "xbe": True}, [], None),
     ("a double click, the copy named in the settings file", {"started": "a double click", "copy": ("maps",), "xbe": "in the file",
         "file": "# mine\r\nHALO2_PORT_DRIVE_D = \"COPY\"\r\nHALO2_PORT_XBE = ~/another name.xbe\r\n"}, [], None),
-    ("a settings file with nothing of the check's", {"copy": ("maps",), "file": "HALO2_PORT_XBE =\n#HALO2_PORT_XBE = x\n"}, [
+    ("a settings file with nothing of the check's", {"program": "no executable", "copy": ("maps",), "file": "HALO2_PORT_XBE =\n#HALO2_PORT_XBE = x\n"}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
     ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
@@ -222,21 +301,24 @@ CASES = [
 # case's line's beginning, the beginnings of those that go
 INSTEAD = [
     ("The C library is version", ["The C library is new enough", "The game's program starts here", "The folder of your copy"]),
-    ("Your copy of the game's exec", ["Your copy of the game's exec"]),
+    ("Your copy of the game's exec", ["Your copy of the game's exec", "The folder of your copy"]),
     ("This was not started", ["There is a desktop"]), ("This is a 32-bit", ["A 64-bit system"]), ("This PC's proc", ["A 64-bit system"]),
     ("This system's C library", ["The C library is new"]), ("The game's program was made", ["The C library is new"]),
     ("This system has no 32-bit", ["32-bit programs start"]), ("This system's kernel", ["32-bit programs start"]),
     ("The game's program does not start without", ["The library the game's"]),
     ("The game's program does not start here", ["The game's program starts here", "The folder of your copy"]),
-    ("The window library (SDL 2) is not", ["The window library"]), ("The 32-bit window library", ["The window library"]),
+    ("The window library (SDL 2) is not", ["The window library"]), ("The window library (SDL 2) is here in its 32-bit form, but", ["The window library"]), ("The 32-bit window library", ["The window library"]),
     ("The graphics drivers' loader (Vulkan) is not", ["The graphics drivers' loader"]),
     ("No graphics card's driver", ["A graphics card's driver"]), ("Your account may not", ["Your account may use"]),
     ("The game's music will", ["The music's decoder"]),
     ("The sound card's library", ["The sound library"]), ("No sound library", ["The sound library"]),
     ("The library that plays the game's music (libavcodec)", ["The library that plays the game's music is here"]),
     ("This folder is on a disk", ["The game's program starts here", "The folder of your copy"]),
-    ("No gamepad", ["Gamepads that"]), ("1 of 2 gamepads", ["Gamepads that"]),
+    ("No gamepad", ["Gamepads that"]), ("1 of 2 gamepads", ["Gamepads that"]), ("Gamepads that number", ["Gamepads that can"]),
+    ("Gamepads that a program", ["Gamepads that can"]),
     ("The folder cannot", ["The folder can be"]), ("The folder's disk has 300", ["The folder's disk has room"]),
+    ("The folder's disk has room for the game's copies of its maps (3000", ["The folder's disk has room"]),
+    ("If you play from the image", ["The folder of your copy", "Your copy of the game's exec"]),
     ("The game's program is not marked", ["The game's program starts here", "The folder of your copy"]),
     ("The game's program could", ["The game's program starts here", "The folder of your copy"]),
     ("Something is wrong", ["The folder of your copy", "Your copy of the game's exec"]),
@@ -261,16 +343,18 @@ def make_pc(folder, pc):
     if pc["ostree"]:
         (system / "run").mkdir()
         (system / "run/ostree-booted").write_bytes(b"")
+    (system / "proc/mounts").write_text("proc /proc proc rw,nosuid 0 0\n/dev/made1 / btrfs %s,relatime 0 0\n"
+                                        "/dev/made2 /boot vfat ro,relatime 0 0\n" % ("ro" if pc["fixed"] else "rw"))
     (system / "etc/os-release").write_text(SYSTEMS[pc["system"]])
     listed = ["2 libs found in cache `/etc/ld.so.cache'"]
-    for name in LIBRARIES:
+    for name in LIBRARIES + (("libSDL3.so.0",) if pc["layer"] == "SDL 3" else ()):
         for place, kind, flags in ((FOLDER_64, ELF_64, "libc6,x86-64"), (FOLDER_32, ELF_32, "libc6")):
             if kind == ELF_32 and name in pc["lacks"]:
                 continue
             if kind == ELF_32 and pc["music"] and name == "libavcodec.so.60":
                 name = pc["music"]
             (system / place[1:]).mkdir(parents=True, exist_ok=True)
-            (system / place[1:] / name).write_bytes(kind)
+            (system / place[1:] / name).write_bytes(kind + (b"\0libSDL3.so.0\0" if pc["layer"] and "SDL2" in name else b""))
             listed.append("\t%s (%s) => %s/%s" % (name, flags, place, name))
     for name in pc["lacks"] if pc["x32"] else ():
         (system / "libx32").mkdir(exist_ok=True)
@@ -286,6 +370,9 @@ def make_pc(folder, pc):
     script(tools / "getconf", "echo %s\n" % pc["library"] if pc["library"] else "exit 1\n")
     script(tools / "df", "echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\necho '/dev/made 200000000 1 %d 1%% /a'\n"
            % (pc["room"] * 1024))
+    # (it counts the files it is asked about, the disc's own among them)
+    script(tools / "du", "n=0\nfor f\ndo\n\tcase $f in */d | */halo2-port) n=9000000 ;; esac\n\t[ -f \"$f\" ] && "
+           "n=$((n + 256000))\ndone\necho \"$n total\"\n")
     script(tools / "zenity", "{ printf '%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n")
     for number, maker in enumerate(("0x15ad",) + pc["cards"]):
         card = system / "sys/bus/pci/devices" / ("0000:0%d:00.0" % number)
@@ -306,8 +393,11 @@ def make_pc(folder, pc):
     (system / "dev/dri/renderD128").write_bytes(b"")
     (system / "dev/dri/renderD128").chmod(pc["node"])
     pads = ["N: Name=\"A keyboard\"\nH: Handlers=sysrq kbd event3 leds\n"]
-    for number, (event, mode) in enumerate(pc["pads"]):
-        pads.append("N: Name=\"A gamepad\"\nH: Handlers=%s js%d\n" % (event, number))
+    for number, (event, mode, *keys) in enumerate(pc["pads"]):
+        made = keys == ["made"]
+        place = "virtual/input" if made else "pci0000:00/usb1/1-1/input"
+        pads.append("I: Bus=0003\nN: Name=\"A gamepad\"\nS: Sysfs=/devices/%s/input%d\nH: Handlers=%s js%d\nB: KEY=%s\nB: ABS=3003f\n" % (
+            place, number, event, number, keys[0] if keys and not made else XBOX_KEYS))
         (system / "dev/input" / event).write_bytes(b"")
         (system / "dev/input" / event).chmod(mode)
     (system / "proc/bus/input/devices").write_text("\n".join(pads))
@@ -318,6 +408,9 @@ def make_pc(folder, pc):
         saves.mkdir(parents=True)
     if pc["log"]:
         (saves / "log.txt").write_text(pc["log"])
+    for i in range(pc["copies"]):
+        (saves / "zn"[i > 1]).mkdir(parents=True, exist_ok=True)
+        (saves / "zn"[i > 1] / ("cache%03d.map" % i)).write_bytes(b"")
     if not pc["writes"]:
         saves.chmod(0o555)
     if not pc["program"]:
@@ -326,8 +419,12 @@ def make_pc(folder, pc):
     data.mkdir()
     for name in pc["copy"]:
         (data / name).mkdir() if name.lower() == "maps" else (data / name).write_bytes(b"")
+    if pc["films"]:
+        (data / "Bink").mkdir()
+        (data / "Bink" / "Intro.BIK").write_bytes(b"")
     if pc["program"] != "nothing":
-        ends = {"starts": "exit 0", "no mark": "exit 0", "no programs": "exit 0", "data": "echo 'port link: game data: the folder is wrong' >&2; exit 1",
+        ends = {"starts": "exit 0", "no mark": "exit 0", "no programs": "exit 0", "data": "echo 'port build: 5' >&2; echo \"port link: game data: %s%s\" >&2; exit 1" % (WRONG_COPY, NO_EXECUTABLE),
+                "no executable": "echo \"port link: game data: %s\" >&2; exit 1" % NO_EXECUTABLE,
                 "memory": "exit 2",
                 # a kernel that refuses the program makes a shell try it as a script
                 "refused": "exit 2",
@@ -376,7 +473,7 @@ def run_case(shell, number, case):
         # written down where the copy is
         saves = (place if pc["home"] == "none" else folder / "home") / ".local/share/halo2-port"
         saves.mkdir(parents=True, exist_ok=True)
-        if not pc["file"]:
+        if pc["data"] and not pc["file"]:
             (saves / "data-folder.txt").write_text(words[1] + "\n")
         shutil.copy(words[0], place / "halo2-port")
         words = []
@@ -404,6 +501,8 @@ def problems(case, run, order):
     name, differs, lines, packages = case
     pc, wrong = dict(ORDER, **differs), []
     got = said(run["text"])
+    if pc["program"] == "data":    # this stand-in has a build name in it
+        lines = lines + [("passed", "This is 5.")]
     gone = [begin for label, words in lines for start, begins in INSTEAD if words.startswith(start) for begin in begins]
     if pc["xbe"] or not pc["program"]:
         gone.append("Your copy of the game's exec")  # nothing is said of it
@@ -426,10 +525,16 @@ def problems(case, run, order):
     if packages and packages + "\n" not in run["text"] or not packages and "What is missing" in run["text"]:
         wrong.append("the packages: %r" % run["text"].split("What is missing", 1)[-1][:300] if "What is missing" in run["text"] else
                      "no packages")
+    if ("read-only" in run["text"]) != bool(pc["fixed"]):
+        wrong.append("the words on a read-only system")
     if run["errors"]:
         wrong.append("on the standard error: %r" % run["errors"][:300])
+    # what the program says of a wrong copy names folders: it is for the eye, and not for the file
+    seen, words = run["window"] if pc["window"] else run["screen"], WRONG_COPY.split("\n")[0]
+    if (words in seen) != (pc["program"] == "data") or "/made/up" in run["text"] or NO_EXECUTABLE in seen:
+        wrong.append("the program's own words on the copy")
     if pc["window"]:
-        if not run["window"].endswith(run["text"]) or "--text-info" not in run["window"]:
+        if run["text"] not in run["window"] or "--text-info" not in run["window"]:
             wrong.append("the message window's words are not the text's")
     elif not run["screen"].startswith(run["text"]) or not run["text"] or run["window"]:
         wrong.append("the screen's words are not the text's, or a window came")
@@ -629,6 +734,17 @@ def play_checks(shell):
         check("status %d: and the check does not ask for the copy" % status, "ask" not in (play.settings or {}).get("HALO2_PORT_DRIVE_D", "ask"), play)
         if report.exists():
             report.unlink()
+    log = play.home / ".local/share/halo2-port/log.txt"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    for words, what in (("Failed loading SDL3 library.", "a window library without the SDL 3 it is made on: the check says why"),
+                        ("port runtime: the game crashed: a bad address (signal 11)", "another fault is the log's alone")):
+        log.write_text("a line\n%s\n" % words)
+        play.game(99)
+        play.start()
+        check("status 99, " + what, play.status == 99 and report.exists() == ("SDL3" in words), play)
+        if report.exists():
+            report.unlink()
+    log.unlink()
     (play.folder / "halo2-port").unlink()
     check("no program beside it", play.start().refused("is not beside play.sh"), play)
     check("that is a message window with no terminal", play.start(errors=subprocess.DEVNULL).refused("--text=The game's program, halo2-port, is not"), play)
@@ -806,23 +922,28 @@ def report_checks(shell):
     def one(how):
         base = OUT / shell / ("report-" + how.replace(" ", "-"))
         own, home, copy = base / "Zyx port", base / "homes" / report_cases.USER, base / "the copy of Bob"
+        if how == "saves beside it":
+            home = own
         saves, tools, shown = own / "drives" if how == "saves beside it" else home / ".local/share/halo2-port", base / "bin", base / "shown.txt"
         for folder in (own, saves, copy, tools):
             folder.mkdir(parents=True)
         of_the_game = report_cases.put_game(copy)
         for name in ("check-pc.sh", "make-report.sh"):
             shutil.copy(SCRIPT.parent / name, own)
-        (own / "version.txt").write_text("Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n")
+        version = "Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n"
+        (own / "version.txt").write_text(report_cases.long_version(version) if how == "a long log" else version)
         script(own / "halo2-port", ("" if how == "a build with no name" else "# port build: %s\n" % (
             "test build 4" if how == "another build" else "test build 5")) + REPORT_PROGRAM % (127 if how == "no start" else 0))
         (own / "play.sh").write_text("#!/bin/sh\nbuild='test build 5'\n" if how != "a build with no name" else "#!/bin/sh\nbuild=\n")
         script(tools / "uname", "case $1 in -n) echo %s ;; *) echo x86_64 ;; esac\n" % report_cases.PC)
         script(tools / "getent", "echo '%s:x:1000:1000:%s,room 5,,:%s:/bin/sh'\n" % (report_cases.USER, report_cases.PERSON, home))
+        script(tools / "id", 'case $1 in -un) echo %s ;; *) echo 1000 ;; esac\n' % report_cases.ACCENT_USER)
+        script(base / "system/lib/ld-linux.so.2", "exit 0\n")
         script(tools / "zenity", "cat > \"$PORT_TEST_SHOWN\"\n")
         if how == "another awk":
             script(tools / "awk", "exec %s \"$@\"\n" % other)
         places = {"own": str(own), "saves": str(saves), "copy": str(copy), "home": str(home)}
-        log = "port runtime: your copy of the game: %s\n" % copy
+        log = report_cases.COPY_LINE + (report_cases.SHARE if how == "as it is" else str(copy)) + "\n"
         if how == "a long log":
             log += "".join("a line of the beginning, %d of %s\n" % (i, report_cases.USER) for i in range(30000))
         (saves / "log.txt").write_bytes((log + "\n".join(line for line, _ in report_cases.lines(False, places))).encode("utf-8", "surrogateescape"))
@@ -837,7 +958,9 @@ def report_checks(shell):
         if how == "read only":
             own.chmod(0o555)
         env = {"HOME": str(home), "PATH": "%s:/usr/bin:/bin" % tools, "USER": report_cases.USER, "LANG": "de_DE.UTF-8", "DISPLAY": ":port-test",
-               "PORT_TEST_SHOWN": str(shown)}
+               "PORT_PC_CHECK_ROOT": str(base / "system"), "PORT_TEST_SHOWN": str(shown)}
+        (base / "system/etc").mkdir(parents=True)
+        (base / "system/etc/hostname").write_text(report_cases.ACCENT_PC + "\n")
         double = how == "a double click"
         p = subprocess.run([shutil.which(shell), "make-report.sh"], env=env, cwd=str(own), stdin=subprocess.DEVNULL, text=True, errors="replace",
                            stdout=subprocess.DEVNULL if double else subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
@@ -867,8 +990,13 @@ def report_checks(shell):
         wants.append(("The build", {
             "another build": "NOT OF ONE BUILD: the program is test build 4, play.sh is test build 5\n",
             "a build with no name": "The build's name: none\n"}.get(how, "The build's name: %s\n" % "test build 5")))
+        if how == "as it is":
+            wants.append(("The last game", report_cases.COPY_LINE + report_cases.FOLDER + "\n"))
+            wants.append(("The check of this PC", "The folder of your copy of the game's files is in order."))
         if how == "a long log":
             wants.append(("The last game", " KB of this file are left out here)\n"))
+            if "Quar" in text:
+                wrong.append("part of a name from version.txt")
         for title, words in wants:
             if words not in (report_cases.section(text, title) or ""):
                 wrong.append("the part \"%s\" lacks %r: %r" % (title, words, (report_cases.section(text, title) or "")[:400]))

@@ -11,7 +11,7 @@
    let go with the focus as window.c does it. Prints "PASS <part> <what>" or
    "FAIL <part> <what>" (test.py runs it).
 
-   The words: "all", "no-placement" (the system lacks the two calls of a
+   The words: "all", "no-placement" (the system does not say a
    window's placement) or "refused" (it refuses to set one), then how the
    window takes its messages, as HALO2_PORT_WINDOW_THREAD says it (0, 1,
    wait): with a thread of its own the
@@ -41,6 +41,7 @@ static unsigned long port_host_thread_id(void)
 static void *made_up_open(const char *name, int flags);
 static void *made_up_call(void *library, const char *name);
 static int made_up_close(void *library);
+#define PORT_SYSTEM_OWN(name) made_up_call(NULL, #name)
 #define dlopen made_up_open
 #define dlsym made_up_call
 #define dlclose made_up_close
@@ -78,7 +79,7 @@ static struct
 	int minimised, cursor, no_inside;
 	unsigned long clips;
 	int clipped_to_nothing; /* a room of no size was asked for */
-	const char *lacks[2];   /* the calls the system lacks */
+	int no_placement;       /* a window's placement is not told */
 	int refuse_placement;
 	int left_held;          /* the mouse's left button is down */
 	unsigned long pictures; /* frames that reached the window */
@@ -511,7 +512,7 @@ static int PORT_SYSTEM_CALL my_iconic(void *window)
 	pthread_mutex_unlock(&made_up_lock);
 	return minimised;
 }
-static uint32_t PORT_SYSTEM_CALL my_ticks(void)
+static uint64_t PORT_SYSTEM_CALL my_ticks(void)
 {
 	static uint32_t now; /* every asking half a second later, so nothing the backend spaces out is put off */
 	return __atomic_add_fetch(&now, 500, __ATOMIC_RELAXED);
@@ -554,7 +555,7 @@ static void restore(void)
 }
 static int PORT_SYSTEM_CALL my_get_placement(void *window, struct port_system_placement *placement)
 {
-	if (placement->size != 44)
+	if (placement->size != 44 || made_up.no_placement)
 		return 0;
 	pthread_mutex_lock(&made_up_lock);
 	placement->show = made_up.minimised ? 2 : made_up.style & MAXIMISED_STYLE ? 3 : 1;
@@ -584,11 +585,26 @@ static int PORT_SYSTEM_CALL my_set_placement(void *window, const struct port_sys
 
 static void *made_up_open(const char *name, int flags)
 {
-	return strcmp(name, "imm32.dll") == 0 ? NULL : (void *)(uintptr_t)1;
+	return (void *)(uintptr_t)1;
 }
 static int made_up_close(void *library)
 {
 	return 0;
+}
+/* the calls whose answer nothing here asks for */
+static int PORT_SYSTEM_CALL my_plain_aware(void)
+{
+	return 1;
+}
+static void PORT_SYSTEM_CALL my_no_ghost(void) {}
+static int PORT_SYSTEM_CALL my_no_editor(uint32_t thread)
+{
+	return 1;
+}
+/* always something new: every frame's events are taken */
+static uint32_t PORT_SYSTEM_CALL my_queue_status(uint32_t kinds)
+{
+	return 0xffffffffu;
 }
 static void *made_up_call(void *library, const char *name)
 {
@@ -611,15 +627,14 @@ static void *made_up_call(void *library, const char *name)
 		{"GetDpiForWindow", (void *)my_density},
 		{"PatBlt", (void *)my_fill}, {"GetSystemMetrics", (void *)my_metric},
 		{"SystemParametersInfoA", (void *)my_parameter}, {"GetDesktopWindow", (void *)my_desktop},
-		{"IsIconic", (void *)my_iconic}, {"GetTickCount", (void *)my_ticks},
+		{"IsIconic", (void *)my_iconic}, {"GetTickCount64", (void *)my_ticks},
 		{"GetWindowPlacement", (void *)my_get_placement}, {"SetWindowPlacement", (void *)my_set_placement},
 		{"GetMessageA", (void *)my_wait}, {"PostMessageA", (void *)my_post}, {"SendMessageTimeoutA", (void *)my_send},
-		{"SetTimer", (void *)my_timer}, {"GetAsyncKeyState", (void *)my_key_now},
-		{"SetWindowTextA", (void *)my_title}, {"SetThreadExecutionState", (void *)my_execution_state}};
+		{"SetTimer", (void *)my_timer}, {"GetKeyState", (void *)my_key_now},
+		{"SetWindowTextA", (void *)my_title}, {"SetThreadExecutionState", (void *)my_execution_state},
+		{"GetQueueStatus", (void *)my_queue_status}, {"SetProcessDPIAware", (void *)my_plain_aware},
+		{"DisableProcessWindowsGhosting", (void *)my_no_ghost}, {"ImmDisableIME", (void *)my_no_editor}};
 	size_t i;
-	for (i = 0; i < 2; i++)
-		if (made_up.lacks[i] && strcmp(made_up.lacks[i], name) == 0)
-			return NULL;
 	for (i = 0; i < sizeof(calls) / sizeof(calls[0]); i++)
 		if (strcmp(calls[i].name, name) == 0)
 			return calls[i].call;
@@ -1035,11 +1050,7 @@ int main(int count, char **words)
 	char why[200] = "";
 	unsigned long clips;
 	thread_word = count > 2 ? words[2] : "1";
-	if (strcmp(mode, "no-placement") == 0)
-	{
-		made_up.lacks[0] = "GetWindowPlacement";
-		made_up.lacks[1] = "SetWindowPlacement";
-	}
+	made_up.no_placement = strcmp(mode, "no-placement") == 0;
 	made_up.room = display_place;
 	if (!window->open(why, sizeof(why)))
 	{

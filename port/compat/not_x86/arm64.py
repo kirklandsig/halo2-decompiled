@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""port/compat/not_x86/arm64.py: the game's code as 64-bit ARM code whose pointers have 32 bits.
+
+    python3 port/probe.py --compiler clang --target arm64-32 --objects      # calls this for every file
+    python3 port/compat/not_x86/arm64.py FILE.ll [--opt 2] [-o FILE.o]       # one file of clang's intermediate form
+
+The game's records and map files hold addresses of 4 bytes, so its code has to keep them, and a phone of today runs
+64-bit programs only. Both go together: an address below 4 GB fits in 4 bytes, and the processor's 64-bit registers take
+it with zeros above. So the game's objects are 64-bit code that keeps an address in 4 bytes wherever it lies in memory,
+and everything they can point to has to lie below 4 GB: the program, its data, the memory and the threads' stacks.
+
+clang has no such target for Linux, so an object takes four steps:
+
+1. clang writes its intermediate form for 32-bit ARM with Microsoft's layout (port/probe.py's target "arm"): sizes,
+   offsets and pointers of 4 bytes are settled there.
+2. This program gives that form the new processor's name and layout and changes the five things that the two processors
+   do in different ways (convert, below).
+3. opt and llc, LLVM's own optimiser and code writer, make assembly text of it. clang itself refuses the layout, though
+   the code writer behind it has it.
+4. clang makes an ordinary 64-bit object of the text. Straight from llc it would be an object of the 32-bit kind
+   (ELFCLASS32), which lld does not link. The text says ".word NAME" for an address in 4 bytes, and a 64-bit object has a
+   relocation for that too (R_AARCH64_ABS32), which the linker refuses if the address does not fit.
+
+What a 64-bit C function and a function of the game see of each other is in README.md beside this file."""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+TRIPLE = "aarch64-unknown-linux-gnu_ilp32"
+LAYOUT = "e-m:e-p:32:32-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128"
+# what port/probe.py's ARM_ELF_FLAGS are for the 32-bit objects: no second name for a variable that the link may move into
+# another file's record, and a loop's plain flag read again each time
+OPT_FLAGS = ["-enable-load-in-loop-pre=false"]
+LLC_FLAGS = ["-relocation-model=static", "-aarch64-enable-global-merge=false"]
+OBJECT = ["clang", "--target=aarch64-linux-gnu", "-c", "-x", "assembler"]
+
+NAME = r'(?:"[^"]*"|[-\w$.]+)'
+ATOMIC_LOAD = re.compile(r"^(\s*)(%s = )load atomic volatile (.*?) acquire, (align \d+.*)$" % ("%" + NAME), re.M)
+ATOMIC_STORE = re.compile(r"^(\s*)store atomic volatile (.*?) release, (align \d+.*)$", re.M)
+FUNCTION = re.compile(r"^define [^\n]*\{\n.*?^\}\n", re.M | re.S)
+VARIADIC_CALL = re.compile(r"^(\s*(?:%s = )?(?:tail |notail )?call [^\n]*?)\((?:([^()]*), )?\.\.\.\) ([@%%]%s)\((.*)\)([^()]*)$"
+                           % ("%" + NAME, NAME), re.M)
+VARIADIC_DECLARED = re.compile(r"^(declare [^\n]*?)(@%s)\((.*?)(?:, )?\.\.\.\)" % NAME, re.M)
+VARIADIC_C = re.compile(r"^(?:define|declare) [^@\n]*@([-\w$.]+)\([^\n]*\.\.\.\)", re.M)
+SIZES = {"i32": (4, 4), "ptr": (4, 4), "i64": (8, 8), "double": (8, 8)}
+# what begins the name of a C function of any number of values: it takes the values' address (see variadic)
+OUTSIDE = "port_values_"
+
+
+def split_values(text):
+    """the values of a call, split at the commas that stand outside brackets and names"""
+    parts, depth, quoted, start = [], 0, False, 0
+    for at, c in enumerate(text):
+        if c == '"':
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif c in "([{<":
+            depth += 1
+        elif c in ")]}>":
+            depth -= 1
+        elif c == "," and depth == 0:
+            parts.append(text[start:at].strip())
+            start = at + 1
+    return parts + [text[start:].strip()] if text.strip() else []
+
+
+def values_type(value):
+    """(type, size, place's multiple, the value itself) of one value that a variadic call hands over"""
+    m = re.match(r"(\[\d+ x i(?:32|64)\]|\w+) (.*)$", value)
+    kind, rest = m.groups()
+    array = re.match(r"\[(\d+) x i(32|64)\]", kind)
+    if array:
+        each = int(array.group(2)) // 8
+        size, place = int(array.group(1)) * each, each
+    elif kind in SIZES:
+        size, place = SIZES[kind]
+    else:
+        raise ValueError("a value of type %s in a variadic call" % kind)
+    return kind, size, place, re.sub(r"^(?:(?:noundef|nonnull|zeroext|signext|align \d+|dereferenceable(?:_or_null)?\(\d+\)) )*",
+                                     "", rest)
+
+
+def variadic(function):
+    """A function that takes any number of values finds them through one pointer that goes from value to value: 4 bytes
+    each, 8 for a double or a 64-bit number at a multiple of 8. The first step has written the game's side of that
+    already. 64-bit ARM hands such values over in registers instead, and its list is a record of five fields. So the
+    caller writes the values into its own frame in the way the first step reads them, and hands their address over as
+    one last pointer. Both sides are the game's own, or a function of the port made for it (OUTSIDE)."""
+    if "musttail call" in function:
+        # a table's stand-in for a member function: it hands all registers on as they came
+        return function
+    head, body = function.split("\n", 1)
+    if re.search(r"\.\.\.\)", head):
+        head = re.sub(r"(, )?\.\.\.\)", lambda m: (m.group(1) or "") + "ptr noundef %port.values)", head, count=1)
+        body = re.sub(r"call void @llvm\.va_start\(ptr ([^)]*)\)[^\n]*", r"store ptr %port.values, ptr \1, align 4", body)
+        body = re.sub(r"^\s*call void @llvm\.va_end\([^\n]*\n", "", body, flags=re.M)
+    places = []
+
+    def call(m):
+        begin, fixed, name, values, end = m.groups()
+        fixed = split_values(fixed or "")
+        values = split_values(values)
+        area = "%%port.values.%d" % len(places)
+        lines, at = [], 0
+        for number, value in enumerate(values[len(fixed):]):
+            kind, size, place, what = values_type(value)
+            at = (at + place - 1) & -place
+            lines.append("  %s.%d = getelementptr i8, ptr %s, i32 %d" % (area, number, area, at))
+            lines.append("  store %s %s, ptr %s.%d, align %d" % (kind, what, area, number, place))
+            at += size
+        places.append("  %s = alloca [%d x i64], align 8\n" % (area, max(1, (at + 7) // 8)))
+        return "\n".join(lines + ["%s(%s) %s(%s)%s" % (
+            begin.replace("tail call", "call").replace("nocall", "call"), ", ".join(fixed + ["ptr"]), name,
+            ", ".join(values[:len(fixed)] + ["ptr noundef " + area]), end)])
+
+    body = VARIADIC_CALL.sub(call, body)
+    return head + "\n" + "".join(places) + body
+
+
+def convert(code, numbers=lambda code: code):
+    """The first step's text for the new processor. numbers: port/probe.py's pc_numbers, a PC's answers where C++ has none
+
+    1. The names of the processor and the layout, and the first one's calling convention, which this one does not have.
+       And every name is said to lie in the program itself (dso_local): otherwise its address is read from a table of
+       the linker's, whose entries have 8 bytes in a 64-bit program.
+    2. A volatile access that keeps its place (-fms-volatile) becomes a plain access and a fence. The processor's own
+       instructions for it (ldar, stlr) stop the program at an address that is not a multiple of the value's size, and
+       the game keeps such values at such addresses.
+    3. Variable arguments (variadic, above).
+    4. A record that a function returns is written where a hidden first pointer says, as on an x86 and on 32-bit ARM.
+       64-bit ARM has a register of its own for that pointer (x8), and the game has calls that name the hidden pointer
+       as an ordinary argument, as an x86 lets them.
+    5. A narrow value, a bool or a short, arrives with nothing said about the register's other bits, as 64-bit C code
+       hands it over. So the side that receives one widens it itself; the side that hands it over still does too."""
+    for pattern, line in ((r'^target triple = ".*"$', 'target triple = "%s"' % TRIPLE),
+                          (r'^target datalayout = ".*"$', 'target datalayout = "%s"' % LAYOUT)):
+        code, count = re.subn(pattern, lambda m: line, code, count=1, flags=re.M)
+        if count != 1:
+            raise ValueError("clang's intermediate form has no line %s" % pattern)
+    code = re.sub(r' "(?:target-features|target-cpu|tune-cpu)"="[^"]*"', "", code)
+    code = re.sub(r"\barm_aapcs_vfpcc ", "", code)
+    code = re.sub(r"^(@%s = (?:external |linkonce_odr |weak_odr |extern_weak )?)(?=(?:unnamed_addr |local_unnamed_addr )?"
+                  r"(?:global|constant) )(?!dso_local )" % NAME, r"\1dso_local ", code, flags=re.M)
+    code = re.sub(r"^(?:define|declare) (?![^@]*\b(?:dso_local|internal|private) )(?:linkonce_odr |weak_odr |extern_weak )?",
+                  r"\g<0>dso_local ", code, flags=re.M)
+    code = ATOMIC_LOAD.sub(r"\1\2load volatile \3, \4\n\1fence acquire", code)
+    code = ATOMIC_STORE.sub(r"\1fence release\n\1store volatile \2, \3", code)
+    code = re.sub(r"\bsret\((?:%[-\w$.]+|%\"[^\"]*\"|[^()]*)\) ", "", code)
+    code = re.sub(r"^define [^\n]*", lambda m: narrow_parameters(m.group(0)), code, flags=re.M)
+    # (the optimiser takes a call's result for widened when the function's declaration says so, too)
+    code = re.sub(r"^declare [^@\n]*", lambda m: re.sub(r"\b(?:zeroext|signext) ", "", m.group(0)), code, flags=re.M)
+    code = re.sub(r"^(\s*(?:%s = )?(?:tail |musttail |notail )?call )((?:noundef |nonnull |zeroext |signext )+)" % ("%" + NAME),
+                  lambda m: m.group(1) + re.sub(r"(?:zeroext|signext) ", "", m.group(2)), code, flags=re.M)
+    # C functions of any number of values get a name of their own: the host's of that name look for registers. (A table's
+    # stand-in for a member function is variadic too, and nobody else sees it as one)
+    names = {m.group(1) for m in VARIADIC_C.finditer(code)}
+    code = FUNCTION.sub(lambda m: variadic(m.group(0)) if "..." in m.group(0) else m.group(0), code)
+    code = VARIADIC_DECLARED.sub(lambda m: "%s%s(%s)" % (
+        m.group(1), m.group(2), ", ".join([m.group(3)] * bool(m.group(3)) + ["ptr noundef"])), code)
+    if names:
+        code = re.sub(r"@(%s)(?![-\w$.])" % "|".join(map(re.escape, sorted(names))), r"@%s\1" % OUTSIDE, code)
+    return numbers(code)
+
+
+def narrow_parameters(line):
+    """a function's first line without what it says about the upper bits of its parameters. The result keeps its word"""
+    m = re.match(r"(define .*?@%s\()(.*)$" % NAME, line)
+    return m.group(1) + re.sub(r"\b(?:zeroext|signext) ", "", m.group(2))
+
+
+def tool(name):
+    """an LLVM tool by its plain name or with the version Debian adds"""
+    for found in [shutil.which(name)] + sorted(map(str, Path("/usr/lib").glob("llvm-*/bin/" + name)), reverse=True):
+        if found:
+            return found
+    sys.exit("arm64.py: no %s found (Debian and Ubuntu: the package llvm)" % name)
+
+
+def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=None):
+    """OBJ from the first step's text. Returns the exit code and the messages of the step that failed, or of the last.
+    keep: a file for the assembly text"""
+    env = dict(env or os.environ, LC_ALL="C")
+    text = convert(code, numbers)
+    steps = [[tool("opt"), "-passes=default<O%s>" % level] + OPT_FLAGS + ["-o", "-", "-"],
+             [tool("llc"), "-O" + level] + LLC_FLAGS + ["-o", "-", "-"],
+             OBJECT + ["-o", str(obj), "-"]]
+    data, messages = text.encode("utf-8", "surrogateescape"), ""
+    for step in steps:
+        if keep and step is steps[-1]:
+            Path(keep).write_bytes(data)
+        done = subprocess.run(step, input=data, capture_output=True, env=env)
+        messages = done.stderr.decode("utf-8", "replace")
+        if done.returncode:
+            return done.returncode, "%s: %s" % (Path(step[0]).name, messages)
+        data = done.stdout
+    return 0, messages
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("file", help="clang's intermediate form of a file, as port/probe.py's target arm has it")
+    ap.add_argument("--opt", default="2", choices=("0", "1", "2", "3"))
+    ap.add_argument("-o", dest="obj", help="the object (FILE.o)")
+    ap.add_argument("--text", help="keep the assembly text in this file")
+    args = ap.parse_args()
+    status, messages = make_object(Path(args.file).read_text(errors="surrogateescape"),
+                                   args.obj or os.path.splitext(args.file)[0] + ".o", args.opt, keep=args.text)
+    sys.stderr.write(messages)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

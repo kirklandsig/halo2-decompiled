@@ -54,6 +54,9 @@ whole=
 program=${1:-}
 data=${2:-}
 report=
+# for the screen alone, since it names folders: what the game's program says of
+# the player's copy
+said=
 failures=0
 packages=
 words=
@@ -125,6 +128,8 @@ want()
 	*) name=$1 ;;
 	esac
 	[ "$name" ] || return
+	# (a name the release does not have would stop the whole command)
+	[ "$gone" ] && unmet=1 && return
 	case " $packages " in
 	*" $name "*) ;;
 	*) packages="$packages${packages:+ }$name" ;;
@@ -152,6 +157,16 @@ then
 	*suse*) family=suse ;;
 	esac
 fi
+# The releases that have given up most 32-bit libraries, or all of them: Red
+# Hat's 10 and its like, and openSUSE Leap 16. No command brings them there
+gone=
+unmet=
+case "$family $release" in
+"fedora fedora "*) ;;
+"fedora "[a-z]*" "1[0-9]* | "suse opensuse-leap 16"*) gone=1 ;;
+esac
+# the packages that Arch's own lists do not have, but its users' (the AUR)
+aur=
 
 # a library's kind stands in its first twenty bytes: 01 for a 32-bit one, and
 # 03 for this processor's. (The x32 ones of a developer's PC have the 01 too)
@@ -254,9 +269,16 @@ opens()
 }
 
 part "The window"
-if opens libSDL2-2.0.so.0
+# On newer systems SDL 2 is a thin layer over SDL 3. It opens that by its name,
+# so the loader's list of what it needs does not have it, and where it is
+# missing the layer ends the whole program
+if opens libSDL2-2.0.so.0 && { ! grep -q 'libSDL3\.so' "$root$place" || opens libSDL3.so.0; }
 then
 	passed "The window library (SDL 2) is here in its 32-bit form."
+elif [ "$(find_32 libSDL2-2.0.so.0)" ] && [ -z "$lacks" ]
+then
+	failed "The window library (SDL 2) is here in its 32-bit form, but not SDL 3, which this system's SDL 2 is made on: the game ends as it starts (\"Failed loading SDL3 library\"). The end of this text says what to install."
+	want libSDL3.so.0 libsdl3-0:i386 SDL3.i686 lib32-sdl3 libSDL3-0-32bit
 else
 	if [ "$lacks" ]
 	then
@@ -264,7 +286,12 @@ else
 	else
 		failed "The window library (SDL 2) is not here in its 32-bit form. Without it the game runs with no window: nothing is seen of it."
 	fi
-	want libSDL2-2.0.so.0 libsdl2-2.0-0:i386 libSDL2-2.0.so.0 lib32-sdl2 libSDL2-2_0-0-32bit
+	want libSDL2-2.0.so.0 libsdl2-2.0-0:i386 libSDL2-2.0.so.0 "" libSDL2-2_0-0-32bit
+	case "$family $release" in
+	"arch "*) aur="$aur lib32-sdl2-compat" ;;
+	# (its package does not ask for the SDL 3 it is made on)
+	"suse opensuse-tumbleweed "*) want "" "" "" "" libSDL3-0-32bit ;;
+	esac
 fi
 if [ "$DISPLAY$WAYLAND_DISPLAY" ]
 then
@@ -349,7 +376,12 @@ else
 		case $card in
 		intel) want "the 32-bit Mesa Vulkan drivers" mesa-vulkan-drivers:i386 mesa-vulkan-drivers.i686 lib32-vulkan-intel libvulkan_intel-32bit ;;
 		radeon) want "the 32-bit Mesa Vulkan drivers" mesa-vulkan-drivers:i386 mesa-vulkan-drivers.i686 lib32-vulkan-radeon libvulkan_radeon-32bit ;;
-		*) want "the 32-bit Mesa Vulkan drivers" mesa-vulkan-drivers:i386 mesa-vulkan-drivers.i686 lib32-vulkan-nouveau libvulkan_nouveau-32bit ;;
+		*)
+			case $release in
+			"opensuse-leap 15"*) to_know "This release has no 32-bit Vulkan driver for a card that is neither AMD's nor Intel's. NVIDIA's own driver has one." ;;
+			*) want "the 32-bit Mesa Vulkan drivers" mesa-vulkan-drivers:i386 mesa-vulkan-drivers.i686 lib32-vulkan-nouveau libvulkan_nouveau-32bit ;;
+			esac
+			;;
 		esac
 	done
 fi
@@ -397,9 +429,9 @@ then
 else
 	if [ "$half" ]
 	then
-		failed "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in turn: $half."
+		failed "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in turn: $half. The game's films need it too."
 	else
-		failed "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form (any version from 58 to 63 does)."
+		failed "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form (any version from 58 to 63 does). The game's films need it too."
 	fi
 	# one name a system does not know stops the whole command, so a name goes
 	# into it only where it is known
@@ -425,12 +457,15 @@ else
 		"opensuse-leap 15.6 "*) package=libavcodec58_134-32bit ;;
 		esac
 		;;
-	arch) to_know "The decoder's package on this system is lib32-ffmpeg, from the AUR; pacman alone does not find it." ;;
+	arch) aur="$aur lib32-ffmpeg" ;;
 	"") package="libavcodec, version 58 to 63" ;;
 	esac
 	if [ "$package" ]
 	then
 		want "$package" "$package" "$package" "" "$package"
+	elif [ "$gone" ]
+	then
+		unmet=1
 	elif [ "$family" != arch ]
 	then
 		to_know "This check does not know the decoder's package on this release: look for a 32-bit libavcodec in the system's list of packages."
@@ -440,21 +475,57 @@ fi
 part "Gamepads"
 pads=0
 closed=0
+own_way=0
+# each with its event device, and "own" behind it where the kernel gives its
+# buttons plain numbers (from 0x120) and no A button (0x130), so that only a
+# map says which is which. The last word of KEY has the lowest numbers
+pad_list()
+{
+	awk -v bits="$(getconf LONG_BIT 2> /dev/null)" '
+		BEGIN { bits = bits == 32 ? 32 : 64 }
+		function digit(number,    word) {
+			word = count - int(number / bits)
+			return word < 1 ? "0" : substr("0000000000000000" words[word], length(words[word]) + 16 - int(number % bits / 4), 1)
+		}
+		function tell() {
+			if (event != "" && !made)
+				print event ":" (count && index("02468ace", digit(304)) && digit(288) digit(292) digit(296) digit(300) != "0000" ? "own" : "")
+			event = ""
+			made = count = 0
+		}
+		/^I:/ || /^$/ { tell() }
+		/^S: Sysfs=\/devices\/virtual\/input\// { made = 1 }
+		/^H: Handlers=.*js[0-9]/ && match($0, /event[0-9]+/) { event = substr($0, RSTART, RLENGTH) }
+		/^B: KEY=/ { count = split(substr($0, 8), words, " ") }
+		END { tell() }' "$root/proc/bus/input/devices"
+}
 if [ -r "$root/proc/bus/input/devices" ]
 then
-	for event in $(sed -n '/^H: Handlers=.*js[0-9]/s/.*\(event[0-9][0-9]*\).*/\1/p' "$root/proc/bus/input/devices")
+	for pad in $(pad_list)
 	do
 		pads=$((pads + 1))
-		[ -r "$root/dev/input/$event" ] || closed=$((closed + 1))
+		[ -r "$root/dev/input/${pad%:*}" ] || closed=$((closed + 1))
+		[ "${pad#*:}" ] && own_way=$((own_way + 1))
 	done
+	shown=$(($(grep -c '^H: Handlers=.*js[0-9]' "$root/proc/bus/input/devices") - pads))
 	if [ $closed -gt 0 ]
 	then
 		failed "$closed of $pads gamepads may not be read by your account. The package with the rules for gamepads mends that (steam-devices on most systems); plug the gamepad in again after it."
+	elif [ $own_way -gt 0 ]
+	then
+		to_know "Gamepads that number their buttons in a way of their own: $own_way of $pads. The game can use such a one only with a line for it in settings.txt, HALO2_PORT_GAMEPAD_MAP. If you have given it none, play once: the game's log says which line it needs."
 	elif [ $pads -gt 0 ]
 	then
 		passed "Gamepads that can be read: $pads."
+	elif [ $shown -gt 0 ]
+	then
+		passed "Gamepads that a program shows: $shown."
 	else
 		to_know "No gamepad is plugged in. The keyboard and the mouse play the game too."
+	fi
+	if [ $pads -gt 0 ] && [ $shown -gt 0 ]
+	then
+		to_know "A program shows $shown more, as Steam can do with a pad it looks after. The game leaves the copies out; another player's pad plays from its first button on."
 	fi
 else
 	not_checked "The system does not say which gamepads are plugged in."
@@ -554,8 +625,9 @@ then
 	not_checked "The system does not say how much room the folder's disk has."
 elif [ "$room" -lt 1700 ]
 then
-	# what earlier games left there is room the game has already
-	kept=$(du -skx "$folder" 2> /dev/null | awk '{ print int($1 / 1024) }')
+	# the copies that earlier games left there have their room already (and the
+	# disc's files in d, where an image was given, are no copies of that kind)
+	kept=$(du -skc "$folder"/[zn]/cache*.map 2> /dev/null | awk 'END { print int($1 / 1024) }')
 	if [ $((room + ${kept:-0})) -lt 1700 ]
 	then
 		failed "The folder's disk has $room MB free. The game keeps copies of its maps there, up to 1500 MB, and says that the disc is dirty or damaged when the disk is full. Make room first."
@@ -564,6 +636,8 @@ then
 	fi
 else
 	passed "The folder's disk has room for the game's copies of its maps ($room MB free)."
+	[ -z "$data" ] && [ "$room" -lt 6700 ] &&
+		to_know "If you play from the image of your disc, its files are copied there too, once: that takes about 5 GB more. A folder with the disc's files is used where it is."
 fi
 for name in log.txt log-before.txt
 do
@@ -573,6 +647,46 @@ do
 	[ $name = log-before.txt ] && when="The game before the last"
 	[ "$fault" ] && to_know "$when started with no terminal ended in a crash: $fault. Its lines are in $name, in the folder for saves."
 done
+
+# how the last game went, by the words of its log: the same as check-pc.exe's
+# (port/runtime/windows/pc_check.c). They may name folders, so only their
+# kinds are told
+log=$folder/log.txt
+told() { grep -a -q "$1" "$log"; }
+if [ -r "$log" ] && told "^port runtime: this game's settings: "
+then
+	part "The last game"
+	if told " frames shown (" || told "^port window: [0-9]* x [0-9]* ("
+	then
+		passed "The last game opened its window."
+	elif told "the game's window could not be opened"
+	then
+		failed "The last game could open no window. Look above, under \"The window\"."
+	else
+		failed "The last game ended before its window opened. Look in log.txt in the folder for saves."
+	fi
+	if told "graphics: Vulkan backend off" || told "graphics: Vulkan backend on (llvmpipe"
+	then
+		failed "The processor drew the last game, many times slower than a graphics card. Look above, under \"The graphics card\". If nothing is missing there, the card may be too old for Vulkan, or this PC has none."
+	elif told "graphics: Vulkan backend on"
+	then
+		passed "The last game was drawn through the graphics card's driver."
+	fi
+	rates=$(grep -a -o ' frames shown ([0-9]*' "$log" | sed 's/.*(//' | sort -n |
+		awk '{ rate[NR] = $1 } END { if (NR >= 5) print rate[int((NR + 1) / 2)], rate[1] }')
+	[ "$rates" ] &&
+		to_know "The last game showed ${rates% *} pictures a second as a rule and ${rates#* } at the slowest (the menus and the loading count too)."
+	told "port runtime: drives: .* is full: the " &&
+		failed "The disk ran full in the last game. The game's own words for that are a dirty or damaged disc, or a profile that cannot be saved. Make room, 1500 MB and more, on the disk of the folder for saves."
+	told "port runtime: drives: the game may not write in " &&
+		failed "The last game could not write in the folder it keeps its saves and its copies of the maps in. Give your account the right to write there."
+	{ told " is no longer there: its drive was unplugged" || told "The drive was unplugged, its network is down, or it is failing"; } &&
+		failed "In the last game a disk went away or failed: its stick was pulled out, or its network was down. Copy the game's files to a disk inside the PC."
+	told "the game's music is silent: " &&
+		failed "The last game had no music. Look above, under \"The sound\"."
+	told "^port online: another program on this PC has the ports " &&
+		to_know "The last game took other network ports than the usual ones, which another program or a second copy of the game had. That is no fault."
+fi
 
 if [ "$program" ]
 then
@@ -616,7 +730,13 @@ then
 			then
 				passed "The folder of your copy of the game's files is in order."
 			else
-				failed "Something is wrong with the folder of your copy of the game's files. Start the game: it says at once which file it is and what to do. Mostly the copy stopped half way: copy the whole maps folder again."
+				# Give the player the details, which can name folders,
+				# apart from the fault the check below already explains.
+				said=$(printf '%s\n' "$words" | sed -n 's/^port link: game data: //p' | grep -v "^the game's executable,")
+				if [ "$said" ] || ! printf '%s\n' "$words" | grep -q '^port link: game data: '
+				then
+					failed "Something is wrong with the folder of your copy of the game's files. Start the game: it says at once which file it is and what to do. Mostly the copy stopped half way: copy the whole maps folder again."
+				fi
 			fi
 			;;
 		2) failed "The game's program starts and cannot have the memory it needs at its fixed places. A program that adds itself to every other one takes them (an overlay, LD_PRELOAD): start the game without it." ;;
@@ -633,9 +753,11 @@ fi
 # folder is the wrong one, and the program has said so)
 maps=
 executable=
-for name in "$data"/[Mm][Aa][Pp][Ss] "$data"/[Dd][Ee][Ff][Aa][Uu][Ll][Tt].[Xx][Bb][Ee]
+films=
+for name in "$data"/[Mm][Aa][Pp][Ss] "$data"/[Dd][Ee][Ff][Aa][Uu][Ll][Tt].[Xx][Bb][Ee] "$data"/[Bb][Ii][Nn][Kk]/*.[Bb][Ii][Kk]
 do
 	[ -d "$name" ] && maps=$name
+	case $name in *.[Bb][Ii][Kk]) [ -f "$name" ] && films=1 && continue ;; esac
 	[ -f "$name" ] && executable=$name
 done
 if [ "$data" ] && [ "$maps" ] && [ -z "$(place HALO2_PORT_XBE)" ]
@@ -646,6 +768,10 @@ then
 	else
 		failed "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without it, and the game stops as a level or a match begins: copy it there. The game's files must be the console's, not another edition's."
 	fi
+fi
+if [ "$data" ] && [ "$maps" ] && [ -z "$films" ]
+then
+	to_know "Your copy has no films (the disc's folder bink, beside the maps folder): the game passes them over."
 fi
 
 # ---- what to do ----
@@ -691,6 +817,29 @@ then
 		;;
 	esac
 fi
+if [ "$aur" ]
+then
+	put ""
+	put "Missing too, and not in pacman's lists: these are in the AUR, the packages of Arch's users"
+	put "(https://aur.archlinux.org), which a helper such as yay or paru installs:"
+	put "   $aur"
+fi
+# a system whose own part nobody writes to, as on a handheld (Fedora's kind has
+# its own command, above)
+if [ "$packages$aur" ] && [ ! -e "$root/run/ostree-booted" ] &&
+	grep -q '^[^ ]* / [^ ]* ro[, ]' "$root/proc/mounts" 2> /dev/null
+then
+	put ""
+	put "This system keeps its own part read-only, so it may refuse that, and its next update may take"
+	put "the packages away again. Its own guide says how it takes packages."
+fi
+if [ "$unmet" ]
+then
+	put ""
+	put "This release of the system has given up most libraries for 32-bit programs, and no package of"
+	put "its own brings what is missing here. Current releases of Debian, Ubuntu, Fedora, openSUSE"
+	put "Tumbleweed and Arch have them."
+fi
 
 # ---- the file to send ----
 
@@ -713,7 +862,8 @@ name_row()
 
 folder_row()
 {
-	case $3 in /?*) ;; *) return ;; esac
+	# A leading // may be a share, even if readlink would make it a single /.
+	case $3 in /[!/]*) ;; *) return ;; esac
 	name_row "$1" "$2" "$3"
 	name_row "$1" "$2" "$(readlink -f "$3" 2> /dev/null)"
 }
@@ -743,6 +893,12 @@ learn_names()
 		name_row N "(this PC)" "$at"
 		name_row N "(this PC)" "${at%%.*}"
 	done
+	# each name in small letters and in capitals: awk changes only those of the
+	# plain alphabet, so it would not know a name with an accent again
+	[ "$(printf x | sed 's/x/\U&/')" = X ] || return
+	names="$names$(printf '%s' "$names" | LC_ALL=C.UTF-8 sed -n \
+		'/^[NP]/{h;s/\([^	]*	[^	]*	\)\(.*\)/\1\L\2/p;g;s/\([^	]*	[^	]*	\)\(.*\)/\1\U\2/p;}')
+"
 }
 
 # lines as they may be sent (report_cases.py lists what may be in none of them)
@@ -750,12 +906,20 @@ names_out()
 {
 	tr -d '\000-\010\013-\037' | PORT_REPORT_NAMES=$names PORT_REPORT_PLAIN=$plain_words awk '
 		function letter(c) { return c != "" && (index(alnum, c) > 0 || index(ascii, c) == 0) }
+		# (beside a number, an address or a folder only these make it a part of some other word: a text in Japanese or
+		# Chinese has no spaces around them)
+		function plain_letter(c) { return c != "" && index(alnum, c) > 0 }
 		function put(kind, word, text,    i, at) {
 			sub(/\/+$/, "", text)
 			gsub(/^[ \t]+|[ \t]+$/, "", text)
+			text = tolower(text)
+			if (kind == "H") {
+				home[text] = 1
+				kind = "F"
+			}
 			if (text == "" || ((kind text) in known))
 				return
-			if (kind == "N" && (length(text) < 2 || (tolower(text) in plain)))
+			if (kind == "N" && (length(text) < 2 || (text in plain)))
 				return
 			known[kind text] = 1
 			for (at = count; at > 0 && length(name[at]) < length(text); at--) {
@@ -763,7 +927,7 @@ names_out()
 			}
 			at++
 			count++
-			name[at] = tolower(text)
+			name[at] = text
 			kinds[at] = kind
 			put_in[at] = word
 			gsub(/[^\001-\177]/, "z", text) # (a letter of two bytes counts once)
@@ -805,7 +969,7 @@ names_out()
 			low = tolower(rest)
 			if (low ~ /^(serial|s\/n|sn)/) {
 				if (match(low, /^(serial|s\/n|sn)([ _-]?(number|no\.?|nr\.?))?["\047]?[ \t]*([:=#]+|is )[ \t]*["\047(]?/) ||
-					match(low, /^((serial|s\/n|sn)[ _-]?(number|no\.?|nr\.?)|s\/n|sn)[ \t]+["\047(]?/)) {
+					match(low, /^((serial|s\/n|sn)[ _-]?(number|no\.?|nr\.?)|s\/n|sn)["\047]?[ \t]+["\047(]?/)) {
 					keep = RLENGTH
 					if (match(substr(rest, keep + 1), /^[^ \t,;"\047()]+/) && substr(rest, keep + 1, RLENGTH) ~ /[0-9]/)
 						return RLENGTH
@@ -817,7 +981,7 @@ names_out()
 					return RLENGTH
 			}
 			keep = 0
-			if (match(rest, /^S-1-[0-9]+(-[0-9]+)+/))
+			if (match(low, /^s-1-[0-9]+(-[0-9]+)+/))
 				return RLENGTH
 			if (match(rest, /^[0-9A-Za-z]+(-[0-9A-Za-z]+)+/)) {
 				t = substr(rest, 1, RLENGTH)
@@ -830,7 +994,7 @@ names_out()
 					return length(t)
 			}
 			# ten or more capital letters and digits, and no name of a colour form
-			if (match(rest, /^[0-9A-Z]+/) && RLENGTH >= 10 && !letter(substr(rest, RLENGTH + 1, 1))) {
+			if (match(rest, /^[0-9A-Z]+/) && RLENGTH >= 10 && !plain_letter(substr(rest, RLENGTH + 1, 1))) {
 				t = substr(rest, 1, RLENGTH)
 				if (t ~ /[G-Z]/ && t ~ /[0-9].*[0-9].*[0-9]/ && t !~ /^([A-Z][0-9]+)+$/)
 					return RLENGTH
@@ -839,7 +1003,8 @@ names_out()
 		}
 		# the length of an address that begins REST, 0 for none, or less than 0
 		# for a row of bytes
-		function address(rest,    t, copy, marks, twice, size, part, i) {
+		# (HARD is REST with no letter where the plain alphabet has none)
+		function address(rest, hard,    t, copy, marks, twice, size, part, i) {
 			if (match(rest, /^[A-Za-z][0-9A-Za-z+.-]*:\/\/[^ \t"\047<>]+/)) {
 				t = substr(rest, 1, RLENGTH)
 				sub(/[.,;:)]+$/, "", t)
@@ -852,28 +1017,29 @@ names_out()
 					return length(t)
 				}
 			}
-			if (match(rest, /^[0-9A-Fa-f]+/) && RLENGTH >= 12 && !letter(substr(rest, RLENGTH + 1, 1)))
+			rest = hard
+			if (match(rest, /^[0-9A-Fa-f]+/) && RLENGTH >= 12 && !plain_letter(substr(rest, RLENGTH + 1, 1)))
 				return -RLENGTH
-			if (match(rest, /^0[xX][0-9A-Fa-f]+/) && RLENGTH >= 14 && !letter(substr(rest, RLENGTH + 1, 1)))
+			if (match(rest, /^0[xX][0-9A-Fa-f]+/) && RLENGTH >= 14 && !plain_letter(substr(rest, RLENGTH + 1, 1)))
 				return -RLENGTH
 			# (bytes one by one: six or more, or four with 0x)
 			if (match(rest, /^[0-9A-Fa-f][0-9A-Fa-f]( [0-9A-Fa-f][0-9A-Fa-f])+/)) {
 				size = RLENGTH
-				if (letter(substr(rest, size + 1, 1)))
+				if (plain_letter(substr(rest, size + 1, 1)))
 					size -= 3
 				if (size >= 17)
 					return -size
 			}
 			if (match(rest, /^0[xX][0-9A-Fa-f][0-9A-Fa-f](,? 0[xX][0-9A-Fa-f][0-9A-Fa-f])+/)) {
 				size = RLENGTH
-				if (letter(substr(rest, size + 1, 1)))
+				if (plain_letter(substr(rest, size + 1, 1)))
 					size -= substr(rest, size - 5, 1) == "," ? 6 : 5
 				if (size >= 19)
 					return -size
 			}
-			if (match(rest, /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*\.(local|lan|home)/) && substr(rest, RLENGTH + 1, 1) !~ /[0-9A-Za-z_-]/)
+			if (match(tolower(rest), network) && substr(rest, RLENGTH + 1) !~ /^([0-9A-Za-z_-]|\.[0-9A-Za-z-])/)
 				return RLENGTH
-			if (match(rest, /^[0-9A-Fa-f:]+/) && !letter(substr(rest, RLENGTH + 1, 1))) {
+			if (match(rest, /^[0-9A-Fa-f:]+/) && !plain_letter(substr(rest, RLENGTH + 1, 1))) {
 				t = substr(rest, 1, RLENGTH)
 				if (t ~ /[^:]:$/)
 					t = substr(t, 1, length(t) - 1)
@@ -889,7 +1055,7 @@ names_out()
 					return size
 				}
 			}
-			if (rest ~ /^[0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f]/ && !letter(substr(rest, 18, 1)))
+			if (rest ~ /^[0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f]/ && !plain_letter(substr(rest, 18, 1)))
 				return 17
 			if (match(rest, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/)) {
 				size = RLENGTH
@@ -897,13 +1063,46 @@ names_out()
 				for (i = 1; i <= 4; i++)
 					if (length(part[i]) > 3 || part[i] + 0 > 255)
 						return 0
-				if (letter(substr(rest, size + 1, 1)) || substr(rest, size + 1) ~ /^\.[0-9]/)
+				if (plain_letter(substr(rest, size + 1, 1)) || substr(rest, size + 1) ~ /^\.[0-9]/)
 					return 0
 				return size
 			}
 			return 0
 		}
+		# A dot can end a sentence or be part of a longer name. So can a
+		# space, if the next words go on with a slash.
+		function path_end(rest) {
+			sub(/^\./, "", rest)
+			if (rest !~ /^ /)
+				return rest == "" || rest ~ /^[]\t,"\047:;)}>]/
+			return !match(rest, /[]\t,"\047:;}>\/]/) || substr(rest, RSTART, 1) != "/" || substr(rest, RSTART - 1, 1) == " "
+		}
+		# Only the folders named by the port, then at most one plain file.
+		# The file still goes through the rules for maps and names.
+		function may_follow(rest,    i, file) {
+			while (match(rest, /^(maps|bink|fonts|drives|d|n|t|u|z|cache|sgf|halo2-port)/)) {
+				if (substr(rest, RLENGTH + 1, 1) != "/") {
+					if (path_end(substr(rest, RLENGTH + 1)))
+						return 1
+					break
+				}
+				rest = substr(rest, RLENGTH + 2)
+			}
+			if (rest == "")
+				return 1
+			if (!match(rest, /^[a-z0-9_-][a-z0-9_ -]*\.[a-z0-9]+/))
+				return 0
+			file = substr(rest, 1, RLENGTH)
+			for (i = 1; i <= active; i++)
+				if (kinds[use[i]] == "N" && index(file, name[use[i]]))
+					return 0
+			return path_end(substr(rest, length(file) + 1))
+		}
 		BEGIN {
+			# A lone .box or .private may be a file.
+			ending = "[.](local|lan|home|localdomain|internal|intranet|localnet|homenet|homelan|homegroup|router|" \
+				"home[.]arpa|mshome[.]net|speedport[.]ip|[a-z0-9-]+[.](box|private))"
+			network = "^[a-z0-9-]+([.][a-z0-9-]+)*" ending
 			alnum = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 			for (i = 1; i < 128; i++)
 				ascii = ascii sprintf("%c", i)
@@ -949,67 +1148,87 @@ names_out()
 				line = hide(line, " mouse map \"", "\" (", nameless)
 			}
 			low = tolower(line)
+			paths = low
+			gsub(/\\/, "/", paths)
 			active = 0
 			for (i = 1; i <= count; i++)
-				if (index(low, name[i]))
+				if (index(paths, name[i]))
 					use[++active] = i
-			if (!active && line !~ /[\/\\@\200-\377]|:[0-9A-Fa-f]*:|[0-9]\.[0-9]+\.[0-9]+\.[0-9]|[0-9A-Fa-f][0-9A-Fa-f][ _-](0x)?[0-9A-Fa-f][0-9A-Fa-f][, _-]|[0-9A-Za-z]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]|[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]|[0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]|\.(local|lan|home)/ &&
-				low !~ /serial|sn[ _:=#-]|&pid_|usb-|by-|s-1-|\.map/) {
+			if (!active && line !~ /[\/\\@\200-\377]|:[0-9A-Fa-f]*:|[0-9]\.[0-9]+\.[0-9]+\.[0-9]|[0-9A-Fa-f][0-9A-Fa-f][ _-](0x)?[0-9A-Fa-f][0-9A-Fa-f][, _-]|[0-9A-Za-z]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]|[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]|[0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]/ &&
+				low !~ ending && low !~ /serial|sn|&pid_|usb-|by-|s-1-|\.map/) {
 				print line
 				next
 			}
 			flat = line
 			gsub(/[^\001-\177]/, "z", flat)
+			strict = line
+			gsub(/[^\001-\177]/, "\177", strict)
 			# (letters of another form than the system: their word may be a name)
 			broken = line
 			gsub(/[\302-\337][\200-\277]|[\340-\357][\200-\277][\200-\277]|[\360-\364][\200-\277][\200-\277][\200-\277]/, "", broken)
 			broken = broken ~ /[\200-\377]/
 			size = length(line)
 			out = ""
-			replaced = 0
 			for (at = 1; at <= size; ) {
 				before = at > 1 ? substr(line, at - 1, 1) : ""
 				c = substr(line, at, 1)
 				first = !letter(before)
+				start = !plain_letter(before) && c !~ /[\200-\277]/ # (not in the middle of a letter of several bytes)
 				hit = 0
 				for (i = 1; i <= active && !hit; i++) {
 					which = use[i]
-					after = substr(line, at + length(name[which]), 1)
-					if (kinds[which] == "N" || substr(low, at, length(name[which])) != name[which])
-						continue
-					if ((first || c == "/") && !letter(after) && after != "_" && after != "-")
+					if (kinds[which] == "F" && substr(paths, at, length(name[which])) == name[which])
 						hit = which
 				}
 				if (hit) {
+					after = substr(paths, at + length(name[hit]))
+					if (substr(after, 1, 1) != "/" && !path_end(after)) {
+						out = out left_out
+						break
+					}
 					out = out put_in[hit]
 					at += length(name[hit])
-					replaced = at
-					if (kinds[hit] == "H" && substr(flat, at) ~ /^\/[^ ]/) {
-						out = out "/" left_out
-						break
+					if (substr(after, 1, 1) == "/") {
+						out = out substr(line, at++, 1)
+						if (at <= size && (name[hit] in home || !may_follow(substr(after, 2)))) {
+							out = out left_out
+							break
+						}
 					}
 					continue
 				}
-				rest = first || c == ":" ? substr(flat, at) : ""
-				if (first && ((at != replaced && c == "/" && before != "/" && rest ~ /^\/[^ \/,;]/ &&
-					rest !~ /^\/(usr|lib|lib32|lib64|etc|dev|proc|sys|bin|sbin)([^0-9A-Za-z_.-]|$)/) ||
-					rest ~ /^([A-Za-z]:\\[Uu]sers\\|[Ff][Ii][Ll][Ee]:\/\/)/)) {
+				rest = start || c == ":" ? substr(flat, at) : ""
+				hard = rest == "" ? "" : substr(strict, at)
+				# A path of the console itself may be in a log on Linux too.
+				drive = start && rest ~ /^[A-Za-z]:[\/\\]/
+				if (drive) {
+					after = substr(paths, at + 3)
+					if (after ~ /^(windows|program files( \(x86\))?|programdata\/microsoft)\// ||
+						(c ~ /[DdNnTtUuZz]/ && may_follow(after))) {
+						out = out substr(line, at, 3)
+						at += 3
+						continue
+					}
+				}
+				if (drive || (start && (rest ~ /^[\/\\][\/\\]./ ||
+					(rest ~ /^\/[^ \/,;]/ && rest !~ /^\/(usr|lib|lib32|lib64|etc|dev|proc|sys|bin|sbin)([^0-9A-Za-z_.-]|$)/) ||
+					rest ~ /^[Ff][Ii][Ll][Ee]:\/\//))) {
 					out = out left_out
 					break
 				}
-				if (first && match(rest, /^[^ \t\/\\"\047():,]+\.[Mm][Aa][Pp]/) && !letter(substr(rest, RLENGTH + 1, 1))) {
+				if (start && match(hard, /^[^ \t\/\\"\047():,]+\.[Mm][Aa][Pp]/) && !plain_letter(substr(hard, RLENGTH + 1, 1))) {
 					found = RLENGTH
 					text = substr(low, at, found - 4)
 					out = out (text in needed ? substr(line, at, found) : counted("map file", text))
 					at += found
 					continue
 				}
-				if (first && (found = own_number(rest)) != 0) {
+				if (start && (found = own_number(hard)) != 0) {
 					out = out substr(line, at, keep) counted("number", substr(low, at + keep, found))
 					at += keep + found
 					continue
 				}
-				if (rest != "" && (found = address(rest)) != 0) {
+				if (rest != "" && (found = address(rest, hard)) != 0) {
 					if (found < 0) {
 						found = -found
 						out = out "(bytes left out)"
@@ -1125,7 +1344,8 @@ Made on $(date '+%Y-%m-%d at %H:%M') by make-report.sh.
 	{
 		if [ -r "$own/version.txt" ]
 		then
-			head -c 2000 "$own/version.txt"
+			# A name can straddle the cut. Only pass on whole lines.
+			head -c 2000 "$own/version.txt" | awk '{ size += length + 1; if (size <= 2000) print }'
 		else
 			put_file "(version.txt is not here, so the source it was made from is not known)"
 		fi
@@ -1184,6 +1404,18 @@ then
 	printf '\nThe same words are in %s: that is the file to send.\n' "$here/$name"
 fi
 
+[ -r "$own/by-hand.txt" ] && printf 'What only a person can see is listed in by-hand.txt, a line for each.\n'
+if [ "$said" ] && [ -z "$whole" ]
+then
+	said="
+What is wrong with your copy of the game's files (this part is not in the file):
+
+$(printf '%s\n' "$said" | fold -s -w 90 | sed 's/ *$//; s/^/  /')
+"
+	printf '%s' "$said"
+	text="$text$said"
+fi
+
 # started with no terminal: a message window. (Older desktops collect every
 # program's words in one file, which nobody reads)
 read_by_somebody=
@@ -1202,14 +1434,20 @@ then
 		} | zenity --text-info --title "Halo 2 (native port)" --width 860 --height 640 > /dev/null 2>&1
 	elif command -v kdialog > /dev/null && [ "$here" ]
 	then
-		kdialog --title "Halo 2 (native port)" --textbox "$here/$name" 860 640 > /dev/null 2>&1
+		window=
+		if [ "$said" ] && [ -z "$whole" ]
+		then
+			window=$(mktemp 2> /dev/null) && printf '%s' "$text" > "$window"
+		fi
+		kdialog --title "Halo 2 (native port)" --textbox "${window:-$here/$name}" 860 640 > /dev/null 2>&1
+		[ "$window" ] && rm -f "$window"
 	elif command -v xmessage > /dev/null
 	then
 		if [ "$whole" ]
 		then
 			xmessage -center "The file to send is ${here:+$here/}$name. Open it and read it first, if you like." > /dev/null 2>&1
 		else
-			xmessage -center "$report" > /dev/null 2>&1
+			xmessage -center "$text" > /dev/null 2>&1
 		fi
 	fi
 fi

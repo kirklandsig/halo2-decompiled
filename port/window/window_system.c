@@ -1,11 +1,13 @@
-/* port/window/window_system.c: the window through Windows's own window
-   calls, for a Windows build with no window library DLL beside it (or
-   with HALO2_PORT_WINDOW_LIBRARY=system). The calls are loaded at run time
-   from the system's user and graphics libraries by name (the runtime's
-   host layer gives dlopen and dlsym over the loader), so the program
-   imports none of them; their structures and numbers are declared below
-   in the port's own words, from Windows's public documentation. On Linux
-   this file is empty.
+/* port/window/window_system.c: the window on Windows, through the
+   system's own window calls. The program imports the calls
+   from the system's user, graphics and input method libraries, as any
+   program with a window does: a program that keeps the names as text and
+   looks each one up while it runs looks to a virus scanner as if it hid
+   what it does. Four calls alone are looked up, those that came with
+   Windows 10: a program that imports a call its Windows lacks does not
+   start. Their structures and numbers are declared below in the port's
+   own words, from Windows's public documentation. On Linux this file is
+   empty.
 
    What it does: one window class and window of the frame's size (its
    first size chosen by window.c from the main display's work area, the
@@ -262,8 +264,8 @@ enum
 
 /* ---- the calls ---- */
 
-static void *port_system_user, *port_system_graphics, *port_system_kernel;
-static void *port_system_window, *port_system_editor;
+static void *port_system_user; /* the library the four newer calls are looked up in */
+static void *port_system_window;
 static int port_system_hidden, port_system_full;
 static struct port_system_rect port_system_before_full;
 /* the window was maximised when it went to full screen, and its placement */
@@ -374,11 +376,10 @@ static void *(PORT_SYSTEM_CALL *port_system_desktop)(void);
 static int (PORT_SYSTEM_CALL *port_system_iconic)(void *window);
 static int (PORT_SYSTEM_CALL *port_system_density_aware)(void);
 static uint32_t (PORT_SYSTEM_CALL *port_system_execution_state)(uint32_t state);
-static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
-static int (PORT_SYSTEM_CALL *port_system_set_text)(void *window, const char *text); /* optional: the title */
-/* for the window's own thread (without
-   one of them the window has none): the wait for a message, a message to
-   the window that is waited for or not, and a timer */
+static uint64_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
+static int (PORT_SYSTEM_CALL *port_system_set_text)(void *window, const char *text);
+/* for the window's own thread: the wait for a message, a message to the
+   window that is waited for or not, and a timer */
 static int (PORT_SYSTEM_CALL *port_system_wait_message)(struct port_system_message *message, void *window,
 	uint32_t first, uint32_t last);
 static intptr_t (PORT_SYSTEM_CALL *port_system_send)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam,
@@ -386,76 +387,130 @@ static intptr_t (PORT_SYSTEM_CALL *port_system_send)(void *window, uint32_t mess
 static int (PORT_SYSTEM_CALL *port_system_post)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
 static uintptr_t (PORT_SYSTEM_CALL *port_system_set_timer)(void *window, uintptr_t number, uint32_t milliseconds,
 	void *routine);
-/* optional: the kinds of message the thread's queue holds now */
+/* the kinds of message the thread's queue holds now */
 static uint32_t (PORT_SYSTEM_CALL *port_system_queue_status)(uint32_t kinds);
-/* optional: a window's placement (without them a maximised window comes
-   back from full screen at its size and place, but not as maximised) */
+/* a window's placement */
 static int (PORT_SYSTEM_CALL *port_system_get_placement)(void *window, struct port_system_placement *placement);
 static int (PORT_SYSTEM_CALL *port_system_set_placement)(void *window, const struct port_system_placement *placement);
-/* optional, the window does without
-   each: the process aware of each display's density (Windows 10's), the
-   density a window or the system has, and a frame's size at one; a
-   virtual key's scan code; whether a key is down now;
-   the pointer's room now; the mouse kept from a button's press to
-   its release; no picture of the system's own over a window that is slow
-   to answer; and the input method editor off for the thread */
+/* the four that came with Windows 10, each NULL on an older one, which
+   the window does without: the process aware of each display's density,
+   the density a window or the system has, and a frame's size at one */
 static int (PORT_SYSTEM_CALL *port_system_each_display)(void *context);
 static uint32_t (PORT_SYSTEM_CALL *port_system_window_density)(void *window);
 static uint32_t (PORT_SYSTEM_CALL *port_system_first_density)(void);
 static int (PORT_SYSTEM_CALL *port_system_adjust_for)(struct port_system_rect *rect, uint32_t style, int menu,
 	uint32_t extended, uint32_t density);
+/* a virtual key's scan code; whether a key is down by the keys this
+   window's thread has been given (never those of another program); the
+   pointer's room now; the mouse kept from a button's press to its
+   release; and no picture of the system's own over a window that is slow
+   to answer */
 static uint32_t (PORT_SYSTEM_CALL *port_system_map_key)(uint32_t code, uint32_t kind);
 static int16_t (PORT_SYSTEM_CALL *port_system_key_now)(int key);
 static int (PORT_SYSTEM_CALL *port_system_clip_now)(struct port_system_rect *rect);
 static void *(PORT_SYSTEM_CALL *port_system_take_mouse)(void *window);
 static int (PORT_SYSTEM_CALL *port_system_leave_mouse)(void);
 static void (PORT_SYSTEM_CALL *port_system_no_ghost)(void);
+/* the input method editor off for a thread */
 static int (PORT_SYSTEM_CALL *port_system_no_editor)(uint32_t thread);
+
+/* each pointer with the system's call it is given, imported with the
+   pointer's own type (a test that builds this file on another system says
+   first where it takes them from: PORT_SYSTEM_OWN). The time is the
+   system's wide one: the narrow one's name is also a call of the game's
+   own, which is the runtime's here. */
+#define PORT_SYSTEM_CALLS(CALL) \
+	CALL(port_system_register, RegisterClassExA) CALL(port_system_create, CreateWindowExA) \
+	CALL(port_system_show_window, ShowWindow) CALL(port_system_peek, PeekMessageA) \
+	CALL(port_system_dispatch, DispatchMessageA) CALL(port_system_default, DefWindowProcA) \
+	CALL(port_system_adjust, AdjustWindowRectEx) CALL(port_system_place, SetWindowPos) \
+	CALL(port_system_get_dc, GetDC) CALL(port_system_release_dc, ReleaseDC) \
+	CALL(port_system_load_cursor, LoadCursorA) CALL(port_system_clip, ClipCursor) \
+	CALL(port_system_client, GetClientRect) CALL(port_system_to_screen, ClientToScreen) \
+	CALL(port_system_show_cursor, ShowCursor) CALL(port_system_focus, GetFocus) \
+	CALL(port_system_register_raw, RegisterRawInputDevices) CALL(port_system_raw_data, GetRawInputData) \
+	CALL(port_system_stretch, StretchDIBits) CALL(port_system_stretch_mode, SetStretchBltMode) \
+	CALL(port_system_set_long, SetWindowLongA) CALL(port_system_window_rect, GetWindowRect) \
+	CALL(port_system_monitor_of, MonitorFromWindow) CALL(port_system_monitor_info, GetMonitorInfoA) \
+	CALL(port_system_fill, PatBlt) CALL(port_system_metric, GetSystemMetrics) \
+	CALL(port_system_parameter, SystemParametersInfoA) CALL(port_system_desktop, GetDesktopWindow) \
+	CALL(port_system_iconic, IsIconic) CALL(port_system_density_aware, SetProcessDPIAware) \
+	CALL(port_system_execution_state, SetThreadExecutionState) CALL(port_system_set_text, SetWindowTextA) \
+	CALL(port_system_wait_message, GetMessageA) CALL(port_system_send, SendMessageTimeoutA) \
+	CALL(port_system_post, PostMessageA) CALL(port_system_set_timer, SetTimer) \
+	CALL(port_system_queue_status, GetQueueStatus) CALL(port_system_get_placement, GetWindowPlacement) \
+	CALL(port_system_set_placement, SetWindowPlacement) CALL(port_system_map_key, MapVirtualKeyA) \
+	CALL(port_system_key_now, GetKeyState) CALL(port_system_clip_now, GetClipCursor) \
+	CALL(port_system_take_mouse, SetCapture) CALL(port_system_leave_mouse, ReleaseCapture) \
+	CALL(port_system_no_ghost, DisableProcessWindowsGhosting) CALL(port_system_no_editor, ImmDisableIME) \
+	CALL(port_system_module, GetModuleHandleA) \
+	CALL(port_system_ticks, GetTickCount64)
+#ifndef PORT_SYSTEM_OWN
+#define PORT_SYSTEM_OWN(name) name
+#define PORT_SYSTEM_DECLARE(pointer, name) __declspec(dllimport) __typeof__(*pointer) name;
+PORT_SYSTEM_CALLS(PORT_SYSTEM_DECLARE)
+#undef PORT_SYSTEM_DECLARE
+#endif
+
+/* the time as a message is stamped with it, in milliseconds */
+static uint32_t port_system_now(void)
+{
+	return (uint32_t)port_system_ticks();
+}
 
 /* the calls the display's place and the free room are read with, which a
    test may hand to stand-ins of its own (port_window_system_stand_in), so
    that one reading fails or gives a size of the test's; and the call that
    sets the title (a slow stand-in for the title's spacing,
    README.md "Where the events' time goes"); and the calls through which
-   a real PC does what Wine does not (above): their names in the system's
-   library, the pointers they fill, and the stand-ins given (NULL: the
-   system's own) */
+   a real PC does what Wine does not (above): their names, the pointers
+   they fill, the system's own call (from the window's opening on), and the
+   stand-ins given (NULL: the system's own) */
 static struct
 {
 	const char *name;
 	void **call;
-	void *stand_in;
+	void *own, *stand_in;
 } port_system_display_calls[] = {
-	{"MonitorFromWindow", (void **)&port_system_monitor_of, NULL},
-	{"GetMonitorInfoA", (void **)&port_system_monitor_info, NULL},
-	{"GetWindowRect", (void **)&port_system_window_rect, NULL},
-	{"GetSystemMetrics", (void **)&port_system_metric, NULL},
-	{"SystemParametersInfoA", (void **)&port_system_parameter, NULL},
-	{"SetWindowTextA", (void **)&port_system_set_text, NULL},
-	{"SetProcessDPIAware", (void **)&port_system_density_aware, NULL},
-	{"SetProcessDpiAwarenessContext", (void **)&port_system_each_display, NULL},
-	{"GetDpiForWindow", (void **)&port_system_window_density, NULL},
-	{"GetDpiForSystem", (void **)&port_system_first_density, NULL},
-	{"AdjustWindowRectExForDpi", (void **)&port_system_adjust_for, NULL},
-	{"SetWindowPos", (void **)&port_system_place, NULL},
-	{"GetRawInputData", (void **)&port_system_raw_data, NULL},
-	{"MapVirtualKeyA", (void **)&port_system_map_key, NULL},
-	{"GetAsyncKeyState", (void **)&port_system_key_now, NULL},
-	{"ClipCursor", (void **)&port_system_clip, NULL},
-	{"GetClipCursor", (void **)&port_system_clip_now, NULL},
-	{"SetCapture", (void **)&port_system_take_mouse, NULL},
-	{"ReleaseCapture", (void **)&port_system_leave_mouse, NULL},
-	{"DisableProcessWindowsGhosting", (void **)&port_system_no_ghost, NULL},
-	{"GetTickCount", (void **)&port_system_ticks, NULL},
-	{"DefWindowProcA", (void **)&port_system_default, NULL},
-	{"PeekMessageA", (void **)&port_system_peek, NULL},
+	{"MonitorFromWindow", (void **)&port_system_monitor_of, NULL, NULL},
+	{"GetMonitorInfoA", (void **)&port_system_monitor_info, NULL, NULL},
+	{"GetWindowRect", (void **)&port_system_window_rect, NULL, NULL},
+	{"GetSystemMetrics", (void **)&port_system_metric, NULL, NULL},
+	{"SystemParametersInfoA", (void **)&port_system_parameter, NULL, NULL},
+	{"SetWindowTextA", (void **)&port_system_set_text, NULL, NULL},
+	{"SetProcessDPIAware", (void **)&port_system_density_aware, NULL, NULL},
+	{"SetProcessDpiAwarenessContext", (void **)&port_system_each_display, NULL, NULL},
+	{"GetDpiForWindow", (void **)&port_system_window_density, NULL, NULL},
+	{"GetDpiForSystem", (void **)&port_system_first_density, NULL, NULL},
+	{"AdjustWindowRectExForDpi", (void **)&port_system_adjust_for, NULL, NULL},
+	{"SetWindowPos", (void **)&port_system_place, NULL, NULL},
+	{"GetRawInputData", (void **)&port_system_raw_data, NULL, NULL},
+	{"MapVirtualKeyA", (void **)&port_system_map_key, NULL, NULL},
+	{"GetKeyState", (void **)&port_system_key_now, NULL, NULL},
+	{"ClipCursor", (void **)&port_system_clip, NULL, NULL},
+	{"GetClipCursor", (void **)&port_system_clip_now, NULL, NULL},
+	{"SetCapture", (void **)&port_system_take_mouse, NULL, NULL},
+	{"ReleaseCapture", (void **)&port_system_leave_mouse, NULL, NULL},
+	{"DisableProcessWindowsGhosting", (void **)&port_system_no_ghost, NULL, NULL},
+	{"GetTickCount64", (void **)&port_system_ticks, NULL, NULL},
+	{"DefWindowProcA", (void **)&port_system_default, NULL, NULL},
+	{"PeekMessageA", (void **)&port_system_peek, NULL, NULL},
 };
 #define PORT_SYSTEM_DISPLAY_CALLS (sizeof(port_system_display_calls) / sizeof(port_system_display_calls[0]))
 
-/* the stand-ins in place of the system's calls just loaded */
-static void port_system_take_stand_ins(void)
+/* the system's calls, and the stand-ins in place of those that have one */
+static void port_system_take_calls(void)
 {
 	size_t i;
+#define PORT_SYSTEM_TAKE(pointer, name) pointer = PORT_SYSTEM_OWN(name);
+	PORT_SYSTEM_CALLS(PORT_SYSTEM_TAKE)
+#undef PORT_SYSTEM_TAKE
+	*(void **)&port_system_each_display = dlsym(port_system_user, "SetProcessDpiAwarenessContext");
+	*(void **)&port_system_window_density = dlsym(port_system_user, "GetDpiForWindow");
+	*(void **)&port_system_first_density = dlsym(port_system_user, "GetDpiForSystem");
+	*(void **)&port_system_adjust_for = dlsym(port_system_user, "AdjustWindowRectExForDpi");
+	for (i = 0; i < PORT_SYSTEM_DISPLAY_CALLS; i++)
+		port_system_display_calls[i].own = *port_system_display_calls[i].call;
 	for (i = 0; i < PORT_SYSTEM_DISPLAY_CALLS; i++)
 		if (port_system_display_calls[i].stand_in)
 			*port_system_display_calls[i].call = port_system_display_calls[i].stand_in == PORT_WINDOW_SYSTEM_LACKS ?
@@ -472,10 +527,7 @@ int port_window_system_stand_in(const char *name, void *call)
 			if (call)
 				*port_system_display_calls[i].call = call == PORT_WINDOW_SYSTEM_LACKS ? NULL : call;
 			else if (port_system_user)
-			{
-				void *own = dlsym(port_system_user, name);
-				*port_system_display_calls[i].call = own ? own : dlsym(port_system_kernel, name);
-			}
+				*port_system_display_calls[i].call = port_system_display_calls[i].own;
 			return 1;
 		}
 	return 0;
@@ -541,8 +593,9 @@ static unsigned port_system_far_key(unsigned code)
 	}
 }
 
-/* whether a key is down now, whatever the messages said (0 without the
-   system's call) */
+/* whether a key is down, by the keys the system has given this window's
+   thread: it says so also of a shift key for whose release it sends no
+   message (0 without the system's call, which only a test takes away) */
 static int port_system_is_down(int key)
 {
 	return port_system_key_now && (port_system_key_now(key) & 0x8000) != 0;
@@ -698,7 +751,7 @@ static void port_system_shortcuts(int ours)
 static void port_system_keep_display(int on)
 {
 	static int kept;
-	if (!port_system_execution_state || kept == on + 1)
+	if (kept == on + 1)
 		return;
 	kept = on + 1;
 	port_system_execution_state(on ? PORT_SYSTEM_KEEP_DISPLAY_ON : PORT_SYSTEM_DISPLAY_MAY_REST);
@@ -924,10 +977,10 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		   close and is given a while to run its exit-time functions */
 		if (wparam)
 		{
-			uint32_t from = port_system_ticks();
+			uint32_t from = port_system_now();
 			port_window_on_event();
 			port_window_end();
-			while (port_system_ticks() - from < PORT_SYSTEM_END_MS)
+			while (port_system_now() - from < PORT_SYSTEM_END_MS)
 			{
 				const struct timespec pause = {0, 50000000};
 				nanosleep(&pause, NULL);
@@ -1045,11 +1098,7 @@ static void port_system_let_go(void)
 {
 	if (port_system_user)
 		dlclose(port_system_user);
-	if (port_system_graphics)
-		dlclose(port_system_graphics);
-	if (port_system_kernel)
-		dlclose(port_system_kernel);
-	port_system_user = port_system_graphics = port_system_kernel = NULL;
+	port_system_user = NULL;
 }
 
 /* the main display's place on the desktop: the desktop window's
@@ -1195,105 +1244,24 @@ static int port_system_open_here(char *why, size_t room)
 	struct port_system_raw_device mouse;
 	void *instance;
 	port_system_user = dlopen("user32.dll", RTLD_NOW);
-	port_system_graphics = dlopen("gdi32.dll", RTLD_NOW);
-	port_system_kernel = dlopen("kernel32.dll", RTLD_NOW);
-	if (!port_system_user || !port_system_graphics || !port_system_kernel)
+	if (!port_system_user)
 	{
-		snprintf(why, room, "the system's window libraries could not be loaded");
-		port_system_let_go();
+		snprintf(why, room, "the system's window library could not be loaded");
 		return 0;
 	}
-#define PORT_SYSTEM_FIND(library, pointer, name) (*(void **)&(pointer) = dlsym(library, name)) != NULL
-	if (!(PORT_SYSTEM_FIND(port_system_kernel, port_system_module, "GetModuleHandleA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_register, "RegisterClassExA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_create, "CreateWindowExA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_show_window, "ShowWindow") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_peek, "PeekMessageA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_dispatch, "DispatchMessageA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_default, "DefWindowProcA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_adjust, "AdjustWindowRectEx") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_place, "SetWindowPos") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_get_dc, "GetDC") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_release_dc, "ReleaseDC") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_load_cursor, "LoadCursorA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_clip, "ClipCursor") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_client, "GetClientRect") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_to_screen, "ClientToScreen") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_show_cursor, "ShowCursor") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_focus, "GetFocus") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_register_raw, "RegisterRawInputDevices") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_raw_data, "GetRawInputData") &&
-			PORT_SYSTEM_FIND(port_system_graphics, port_system_stretch, "StretchDIBits") &&
-			PORT_SYSTEM_FIND(port_system_graphics, port_system_stretch_mode, "SetStretchBltMode") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_set_long, "SetWindowLongA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_window_rect, "GetWindowRect") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_monitor_of, "MonitorFromWindow") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_monitor_info, "GetMonitorInfoA") &&
-			PORT_SYSTEM_FIND(port_system_graphics, port_system_fill, "PatBlt") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_metric, "GetSystemMetrics") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_parameter, "SystemParametersInfoA") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_desktop, "GetDesktopWindow") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_iconic, "IsIconic") &&
-			PORT_SYSTEM_FIND(port_system_kernel, port_system_ticks, "GetTickCount")))
-	{
-		snprintf(why, room, "the system's window libraries lack a call the window needs");
-		port_system_let_go();
-		return 0;
-	}
-#undef PORT_SYSTEM_FIND
-	/* the call that sets the window's title, for the frame rate in it (the
-	   window does without it when the system lacks it); and the call that
-	   tells which kinds of message the queue holds (without it every
-	   frame's events are taken) */
-	*(void **)&port_system_set_text = dlsym(port_system_user, "SetWindowTextA");
-	*(void **)&port_system_queue_status = dlsym(port_system_user, "GetQueueStatus");
-	*(void **)&port_system_wait_message = dlsym(port_system_user, "GetMessageA");
-	*(void **)&port_system_send = dlsym(port_system_user, "SendMessageTimeoutA");
-	*(void **)&port_system_post = dlsym(port_system_user, "PostMessageA");
-	*(void **)&port_system_set_timer = dlsym(port_system_user, "SetTimer");
-	*(void **)&port_system_get_placement = dlsym(port_system_user, "GetWindowPlacement");
-	*(void **)&port_system_set_placement = dlsym(port_system_user, "SetWindowPlacement");
-	/* two calls the window does without when the system lacks them: the
-	   process marked aware of the display's density, before any size is
-	   read, so that sizes are the display's own pixels and the system
-	   does not enlarge and soften the picture on a scaled display; and
-	   the display kept on while the window is open (a gamepad's input
-	   does not count as the user's for the display's idle time) */
-	*(void **)&port_system_density_aware = dlsym(port_system_user, "SetProcessDPIAware");
-	*(void **)&port_system_execution_state = dlsym(port_system_kernel, "SetThreadExecutionState");
-	/* and those of a newer Windows, or for a PC that is not as plain as
-	   the test's (each optional: window_system.c's top) */
-	*(void **)&port_system_each_display = dlsym(port_system_user, "SetProcessDpiAwarenessContext");
-	*(void **)&port_system_window_density = dlsym(port_system_user, "GetDpiForWindow");
-	*(void **)&port_system_first_density = dlsym(port_system_user, "GetDpiForSystem");
-	*(void **)&port_system_adjust_for = dlsym(port_system_user, "AdjustWindowRectExForDpi");
-	*(void **)&port_system_map_key = dlsym(port_system_user, "MapVirtualKeyA");
-	*(void **)&port_system_key_now = dlsym(port_system_user, "GetAsyncKeyState");
-	*(void **)&port_system_clip_now = dlsym(port_system_user, "GetClipCursor");
-	*(void **)&port_system_take_mouse = dlsym(port_system_user, "SetCapture");
-	*(void **)&port_system_leave_mouse = dlsym(port_system_user, "ReleaseCapture");
-	*(void **)&port_system_no_ghost = dlsym(port_system_user, "DisableProcessWindowsGhosting");
-	port_system_take_stand_ins();
+	port_system_take_calls();
 	/* aware of each display's own density where the system can (Windows
 	   10 from 2017), else of the main display's: a window on a second
 	   display of another density is then not stretched by the system */
-	if (!(port_system_each_display && port_system_each_display(PORT_SYSTEM_EACH_DISPLAY)) && port_system_density_aware)
+	if (!port_system_each_display || !port_system_each_display(PORT_SYSTEM_EACH_DISPLAY))
 		port_system_density_aware();
 	/* a level's loading can keep the window from its messages for seconds;
 	   the system then puts a pale picture of its own, "not responding",
 	   over it, and full screen falls back to the desktop */
-	if (port_system_no_ghost)
-		port_system_no_ghost();
+	port_system_no_ghost();
 	/* the input method editor of some languages would take the keys the
 	   game reads and open a window of its own over it */
-	if (!port_system_editor)
-		port_system_editor = dlopen("imm32.dll", RTLD_NOW);
-	if (port_system_editor)
-	{
-		*(void **)&port_system_no_editor = dlsym(port_system_editor, "ImmDisableIME");
-		if (port_system_no_editor)
-			port_system_no_editor(0);
-	}
+	port_system_no_editor(0);
 	instance = port_system_module(NULL);
 	memset(&window_class, 0, sizeof(window_class));
 	window_class.size = sizeof(window_class);
@@ -1345,7 +1313,7 @@ static int port_system_open_here(char *why, size_t room)
 		port_system_let_go();
 		return 0;
 	}
-	port_system_asked_at = port_system_hold_seen = port_system_ticks();
+	port_system_asked_at = port_system_hold_seen = port_system_now();
 	/* a main display whose density is not the one the frame was worked out
 	   for (it was changed since the player logged on): the size again */
 	if (port_system_window_density && port_system_first_density &&
@@ -1519,7 +1487,7 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 			port_system_last.height = height;
 		}
 	}
-	port_system_last.shown_at = port_system_ticks();
+	port_system_last.shown_at = port_system_now();
 	pthread_mutex_unlock(&port_system_draw_lock);
 	return drawn;
 }
@@ -1531,7 +1499,7 @@ static void port_system_draw_last(void)
 	struct port_window_picture picture;
 	if (!port_system_threaded || pthread_mutex_trylock(&port_system_draw_lock) != 0)
 		return; /* a frame is being drawn this moment */
-	if (port_system_last.width && port_system_ticks() - port_system_last.shown_at >= PORT_SYSTEM_STILL_MS)
+	if (port_system_last.width && port_system_now() - port_system_last.shown_at >= PORT_SYSTEM_STILL_MS)
 		port_system_draw(port_system_last.pixels, port_system_last.width, port_system_last.height,
 			port_system_last.width * 4, &picture, 0);
 	pthread_mutex_unlock(&port_system_draw_lock);
@@ -1560,7 +1528,7 @@ static void port_system_keep_full(void)
 		port_system_waiting = 0;
 		return;
 	}
-	now = port_system_ticks();
+	now = port_system_now();
 	if (!changed)
 	{
 		if (!port_system_waiting || !port_system_same(&display, &port_system_waiting_rect))
@@ -1640,7 +1608,7 @@ static void port_system_turn(void)
 		port_system_ask_again();
 	port_system_check_shifts();
 	port_system_end_frame_press();
-	port_system_keep_hold(port_system_ticks());
+	port_system_keep_hold(port_system_now());
 }
 
 /* the queue's messages, each asked for, then dispatched to the window's
@@ -1651,7 +1619,7 @@ static void port_system_take_all(void)
 	struct port_system_message message;
 	int taken;
 	double asked, got;
-	port_system_asked_at = port_system_ticks();
+	port_system_asked_at = port_system_now();
 	for (taken = 0; taken < 4096; taken++)
 	{
 		int any;
@@ -1722,8 +1690,8 @@ static int port_system_has_messages(void)
 	   thread is asked, once it takes messages) */
 	if (port_system_elsewhere())
 		return port_system_threaded == 2 && (!port_system_going || port_system_call(PORT_SYSTEM_DO_WAITING, 0, 0));
-	if (!port_system_queue_status || port_system_frame_press || port_system_hold_waits ||
-		port_system_ticks() - port_system_asked_at >= PORT_SYSTEM_ASK_MS)
+	if (port_system_frame_press || port_system_hold_waits ||
+		port_system_now() - port_system_asked_at >= PORT_SYSTEM_ASK_MS)
 		return 1;
 	return (port_system_queue_status(PORT_SYSTEM_ALL_KINDS) >> 16) != 0;
 }
@@ -1885,8 +1853,7 @@ static int port_system_fullscreen(int on)
 		port_system_density_before = port_system_window_density ? port_system_window_density(port_system_window) : 0;
 		memset(&port_system_placement_before, 0, sizeof(port_system_placement_before));
 		port_system_placement_before.size = sizeof(port_system_placement_before);
-		port_system_was_maximised = port_system_get_placement && port_system_set_placement &&
-			port_system_get_placement(port_system_window, &port_system_placement_before) &&
+		port_system_was_maximised = port_system_get_placement(port_system_window, &port_system_placement_before) &&
 			port_system_placement_before.show == PORT_SYSTEM_SHOWN_MAXIMISED;
 		port_system_inside_kept();
 		port_system_full = 1;
@@ -1946,11 +1913,6 @@ static int port_system_title(const char *text)
 {
 	if (!port_system_window)
 		return 0;
-	if (!port_system_set_text)
-	{
-		port_window_note("the system has no call to set the window's title; it stays as it is");
-		return 0;
-	}
 	if (port_system_elsewhere())
 	{
 		/* left with the window's thread, not waited for */
@@ -2034,14 +1996,12 @@ static void *port_system_run(void *unused)
 	port_host_fault_stack();
 	port_system_thread = port_host_thread_id();
 	opened = port_system_open_here(port_system_why, port_system_why_room);
-	if (opened && !(port_system_wait_message && port_system_send && port_system_post && port_system_set_timer))
-		opened = -1;
 	pthread_mutex_lock(&port_system_thread_lock);
 	port_system_opened = opened;
 	port_system_open_done = 1;
 	pthread_cond_broadcast(&port_system_thread_told);
 	pthread_mutex_unlock(&port_system_thread_lock);
-	if (opened <= 0)
+	if (!opened)
 		return NULL;
 	while (port_system_wait_message(&message, NULL, PORT_SYSTEM_DO_GO, PORT_SYSTEM_DO_GO) > 0 &&
 		message.message != PORT_SYSTEM_DO_GO)
@@ -2095,14 +2055,9 @@ static int port_system_open(char *why, size_t room)
 				pthread_cond_wait(&port_system_thread_told, &port_system_thread_lock);
 			opened = port_system_opened;
 			pthread_mutex_unlock(&port_system_thread_lock);
-			if (opened >= 0)
-			{
-				if (opened)
-					port_window_on_thread();
-				return opened;
-			}
-			snprintf(why, room, "the system's window library lacks a call the window's own thread needs");
-			return 0;
+			if (opened)
+				port_window_on_thread();
+			return opened;
 		}
 		port_window_note("no thread for the window could be started; the game's thread takes its events, and stops "
 			"while the window is held by its title bar");

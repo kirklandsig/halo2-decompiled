@@ -118,7 +118,9 @@ static uint32_t port_folder_number(const char *folder)
 /* A folder that was there and has gone is not made again: its disk was
    unplugged, and one made in its place would take what the game writes from
    then on. The game's own disc is only ever read, so a folder that
-   $HALO2_PORT_DRIVE_D names is never made. */
+   $HALO2_PORT_DRIVE_D names is never made. A program that only looks
+   (HALO2_PORT_DATA_CHECK) makes none: a folder "drives" left beside a
+   player's start file would be taken for the one with the saves. */
 int port_drive_make(char drive, const char *folder)
 {
 	const uint32_t number = port_folder_number(folder);
@@ -128,7 +130,7 @@ int port_drive_make(char drive, const char *folder)
 	if (__atomic_load_n(&port_drive_found[drive - 'a'], __ATOMIC_RELAXED) == number)
 		return 0;
 	errno = 0;
-	if (!named)
+	if (!named && !port_setting("HALO2_PORT_DATA_CHECK"))
 		port_make_folders(folder);
 	e = errno;
 	if (stat(folder, &status) != 0)

@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../compat/symbol_names.h"
 
 struct c_page_allocator;
 struct page_methods {
@@ -20,13 +21,13 @@ struct c_page_allocator {
 /* The game constructs the derived page heap in an existing memory range.
    Its base has no data fields and construction immediately installs the derived table. */
 struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
-    __asm__("??0c_page_allocator@@QAE@XZ");
+    __asm__("??0c_page_allocator@@QA" PORT_CC("E") "@XZ");
 struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
 {
     return heap;
 }
 
-void __thiscall page_base_destroy(struct c_page_allocator *heap) __asm__("??1c_page_allocator@@UAE@XZ");
+void __thiscall page_base_destroy(struct c_page_allocator *heap) __asm__("??1c_page_allocator@@UA" PORT_CC("E") "@XZ");
 void __thiscall page_base_destroy(struct c_page_allocator *heap)
 {
     (void)heap;
@@ -238,7 +239,7 @@ const struct allocator_methods c_network_page_allocator __asm__("??_7c_network_p
 };
 
 struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(struct c_paged_heap_allocator *, void *, void *, long, long,
-    long, long, void *, void *, long, long, long, long, long) __asm__("??0c_paged_heap_allocator@@QAE@PAX0JJJJ00JJJJJ@Z");
+    long, long, void *, void *, long, long, long, long, long) __asm__("??0c_paged_heap_allocator@@QA" PORT_CC("E") "@PAX0JJJJ00JJJJJ@Z");
 struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(struct c_paged_heap_allocator *self, void *small, void *large,
     long a3, long a4, long split, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13)
 {

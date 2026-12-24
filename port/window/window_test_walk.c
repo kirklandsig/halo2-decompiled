@@ -31,6 +31,7 @@ static unsigned long port_host_thread_id(void)
 static void *made_up_open(const char *name, int flags);
 static void *made_up_call(void *library, const char *name);
 static int made_up_close(void *library);
+#define PORT_SYSTEM_OWN(name) made_up_call(NULL, #name)
 #define dlopen made_up_open
 #define dlsym made_up_call
 #define dlclose made_up_close
@@ -591,7 +592,7 @@ static int PORT_SYSTEM_CALL my_iconic(void *window)
 {
 	return pc.minimised;
 }
-static uint32_t PORT_SYSTEM_CALL my_ticks(void)
+static uint64_t PORT_SYSTEM_CALL my_ticks(void)
 {
 	static uint32_t now;
 	return __atomic_add_fetch(&now, 60, __ATOMIC_RELAXED);
@@ -649,11 +650,30 @@ static int PORT_SYSTEM_CALL my_set_placement(void *window, const struct port_sys
 
 static void *made_up_open(const char *name, int flags)
 {
-	return strcmp(name, "imm32.dll") == 0 ? NULL : (void *)1;
+	return (void *)1;
 }
 static int made_up_close(void *library)
 {
 	return 0;
+}
+/* the calls whose answer nothing here asks for */
+static int PORT_SYSTEM_CALL my_plain_aware(void)
+{
+	return 1;
+}
+static void PORT_SYSTEM_CALL my_no_ghost(void) {}
+static int PORT_SYSTEM_CALL my_no_editor(uint32_t thread)
+{
+	return 1;
+}
+static uint32_t PORT_SYSTEM_CALL my_execution_state(uint32_t state)
+{
+	return 1;
+}
+/* always something new: every frame's events are taken */
+static uint32_t PORT_SYSTEM_CALL my_queue_status(uint32_t kinds)
+{
+	return 0xffffffffu;
 }
 static void *made_up_call(void *library, const char *name)
 {
@@ -673,12 +693,15 @@ static void *made_up_call(void *library, const char *name)
 		{"GetWindowRect", (void *)my_window_rect}, {"MonitorFromWindow", (void *)my_monitor_of},
 		{"GetMonitorInfoA", (void *)my_monitor_info}, {"PatBlt", (void *)my_fill}, {"GetSystemMetrics", (void *)my_metric},
 		{"SystemParametersInfoA", (void *)my_parameter}, {"GetDesktopWindow", (void *)my_desktop},
-		{"IsIconic", (void *)my_iconic}, {"GetTickCount", (void *)my_ticks}, {"GetWindowPlacement", (void *)my_get_placement},
+		{"IsIconic", (void *)my_iconic}, {"GetTickCount64", (void *)my_ticks}, {"GetWindowPlacement", (void *)my_get_placement},
 		{"SetWindowPlacement", (void *)my_set_placement}, {"GetMessageA", (void *)my_wait}, {"PostMessageA", (void *)my_post},
-		{"SendMessageTimeoutA", (void *)my_send}, {"SetTimer", (void *)my_timer}, {"GetAsyncKeyState", (void *)my_key_now},
+		{"SendMessageTimeoutA", (void *)my_send}, {"SetTimer", (void *)my_timer}, {"GetKeyState", (void *)my_key_now},
 		{"SetWindowTextA", (void *)my_title},
 		{"SetProcessDpiAwarenessContext", (void *)my_aware}, {"GetDpiForWindow", (void *)my_density},
-		{"GetDpiForSystem", (void *)my_first_density}, {"AdjustWindowRectExForDpi", (void *)my_adjust_for}};
+		{"GetDpiForSystem", (void *)my_first_density}, {"AdjustWindowRectExForDpi", (void *)my_adjust_for},
+		{"GetQueueStatus", (void *)my_queue_status}, {"SetThreadExecutionState", (void *)my_execution_state},
+		{"SetProcessDPIAware", (void *)my_plain_aware}, {"DisableProcessWindowsGhosting", (void *)my_no_ghost},
+		{"ImmDisableIME", (void *)my_no_editor}};
 	size_t i;
 	for (i = 0; i < sizeof(calls) / sizeof(calls[0]); i++)
 		if (strcmp(calls[i].name, name) == 0)
@@ -746,22 +769,6 @@ void PORT_HOST_CALL port_host_interrupt(void)
 int PORT_HOST_CALL port_host_fault_stack(void)
 {
 	return 1;
-}
-
-/* no window library on this PC */
-static int no_library(char *why, size_t room)
-{
-	snprintf(why, room, "none");
-	return 0;
-}
-const struct port_window_backend port_window_library_backend = {.name = "none", .open = no_library};
-const char *port_window_library_renderer(void)
-{
-	return NULL;
-}
-const char *port_window_library_unseen(void)
-{
-	return NULL;
 }
 
 /* ---- the player ---- */
