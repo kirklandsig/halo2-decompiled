@@ -10,14 +10,21 @@
    has an alternate signal stack and its size, and prints CLOCK_THREAD or
    FEED_THREAD with "stack BYTES" (0 for none), then DONE. MODE "overflow"
    uses up that thread's stack there: the run then ends by the fault, and
-   what the runtime said is on the standard error. It builds for Linux
-   (on Windows the host layer keeps each thread's room itself). */
+   what the runtime said is on the standard error. On Windows the host layer
+   keeps each thread's room itself. There MODE is "priority", and CLOCK_THREAD
+   or FEED_THREAD come with "priority N", the thread's own (urgent.h); the
+   program is linked without voice_source.c, so the mixer's call to the
+   speakers' voice comes here. */
 #define _GNU_SOURCE
 #include "checks.h"
 #include "host_output.h"
 #include "voice_source.h"
 #include <pthread.h>
+#ifdef _WIN32
+#include <dlfcn.h>
+#else
 #include <signal.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -27,11 +34,18 @@ ENTRY(IDirectSound_Release, 4);
 
 enum { wait_ms = 10000, frame_bytes = 2048 };
 
-static pthread_t main_thread;
 static int overflow;
 static volatile int deeper = 1;
 static int entered, seen;
-static unsigned long stack_bytes;
+static long measured;
+#ifdef _WIN32
+static const char *const what = "priority";
+static unsigned long this_thread(void) { return port_host_thread_id(); }
+#else
+static const char *const what = "stack";
+static unsigned long this_thread(void) { return (unsigned long)pthread_self(); }
+#endif
+static unsigned long main_thread;
 
 /* Calls itself until the thread's stack is used up. */
 static int deep(int level)
@@ -46,21 +60,37 @@ static int deep(int level)
 /* On a thread that is not the test's own, once. */
 static void visit(void)
 {
-    if (pthread_equal(pthread_self(), main_thread) || __sync_lock_test_and_set(&entered, 1))
+    if (this_thread() == main_thread || __sync_lock_test_and_set(&entered, 1))
         return;
+#ifdef _WIN32
+    void *system = dlopen("kernel32.dll", RTLD_NOW);
+    void *(__stdcall *self)(void) = dlsym(system, "GetCurrentThread");
+    int (__stdcall *priority)(void *) = dlsym(system, "GetThreadPriority");
+    measured = self && priority ? priority(self()) : -100;
+#else
     stack_t now;
-    stack_bytes = sigaltstack(NULL, &now) == 0 && !(now.ss_flags & SS_DISABLE) ? (unsigned long)now.ss_size : 0;
+    measured = sigaltstack(NULL, &now) == 0 && !(now.ss_flags & SS_DISABLE) ? (long)now.ss_size : 0;
+#endif
     __atomic_store_n(&seen, 1, __ATOMIC_RELEASE);
     if (overflow)
         deep(0);
 }
 
+#ifdef _WIN32
+void SOUND_VOICE_CALL sound_voice_mix(struct sound_mix *mix, unsigned frames)
+{
+    (void)mix;
+    (void)frames;
+    visit();
+}
+#else
 void SOUND_VOICE_CALL __real_sound_voice_mix(struct sound_mix *mix, unsigned frames);
 void SOUND_VOICE_CALL __wrap_sound_voice_mix(struct sound_mix *mix, unsigned frames)
 {
     visit();
     __real_sound_voice_mix(mix, frames);
 }
+#endif
 
 static int play(const int16_t *samples, unsigned frames)
 {
@@ -94,7 +124,9 @@ static int waited(void)
 
 static int clock_thread(void)
 {
+#ifndef _WIN32
     test_real_clock();
+#endif
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device) {
         printf("FAIL no device\n");
@@ -104,7 +136,7 @@ static int clock_thread(void)
     fflush(stdout);
     int came = waited();
     if (came)
-        printf("CLOCK_THREAD stack %lu\n", stack_bytes);
+        printf("CLOCK_THREAD %s %ld\n", what, measured);
     else if (!overflow)
         printf("FAIL the clock thread rendered nothing\n");
     IDirectSound_Release(device);
@@ -123,7 +155,7 @@ static int feed_thread(void)
     sink->write(block, sound_host_period);
     int came = waited();
     if (came)
-        printf("FEED_THREAD stack %lu\n", stack_bytes);
+        printf("FEED_THREAD %s %ld\n", what, measured);
     else if (!overflow)
         printf("FAIL the queue's thread played nothing\n");
     sink->close();
@@ -133,11 +165,11 @@ static int feed_thread(void)
 int main(int argc, char **argv)
 {
     if (argc != 3 || (strcmp(argv[1], "clock") && strcmp(argv[1], "feed")) ||
-        (strcmp(argv[2], "stack") && strcmp(argv[2], "overflow"))) {
-        printf("usage: threads_test clock|feed stack|overflow\n");
+        (strcmp(argv[2], what) && strcmp(argv[2], "overflow"))) {
+        printf("usage: threads_test clock|feed %s|overflow\n", what);
         return 2;
     }
-    main_thread = pthread_self();
+    main_thread = this_thread();
     overflow = !strcmp(argv[2], "overflow");
     int code = strcmp(argv[1], "clock") ? feed_thread() : clock_thread();
     printf("DONE\n");

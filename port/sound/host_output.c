@@ -13,6 +13,7 @@
    the thread ended at each close), and a thread that waits does not. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
+#include "urgent.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 #include <math.h>
 #include <pthread.h>
@@ -450,7 +451,8 @@ static void serve(void)
         pthread_mutex_unlock(&lock);
         int ok = output->play(chunk, frames), first_loss = !ok && open_again && silence == never;
         if (first_loss)
-            fprintf(stderr, "sound: %s output: no sound device now, silence until one opens\n", output->name);
+            fprintf(stderr, "sound: %s output: no sound device now, silence until one opens. Plug in or switch on "
+                    "speakers or headphones: the sound comes by itself\n", output->name);
         if (ok && silence == now)
             fprintf(stderr, "sound: %s output: a sound device opened, playing on it\n", output->name);
         silence = first_loss ? now : ok && silence == now ? (stops ? over : never) : silence;
@@ -504,6 +506,7 @@ static void *feed(void *unused)
     unsigned served = 0;
     (void)unused;
     port_host_fault_stack();
+    sound_thread_first(sound_card_priority);
     pthread_mutex_lock(&lock);
     for (;;) {
         while (!call && served == outputs)

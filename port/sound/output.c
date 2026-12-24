@@ -177,11 +177,13 @@ struct output_entry {
     const char *unavailable;
 };
 #ifdef _WIN32
+#define OUTPUT_NAMES "auto or windows"
 static const struct output_entry outputs[] = {
     {"windows", &sound_windows_host, sound_windows_open, sound_windows_speakers,
-     "sound: Windows wave output unavailable, using silence\n"},
+     "sound: Windows wave output unavailable, using silence. Restart the PC, and see whether other programs play sound\n"},
 };
 #else
+#define OUTPUT_NAMES "auto, pulse or alsa"
 extern const struct sound_host sound_pulse_host __attribute__((weak));
 extern const struct sound_host sound_alsa_host __attribute__((weak));
 extern int sound_pulse_open(void) __attribute__((weak));
@@ -190,8 +192,11 @@ extern unsigned sound_pulse_speakers(void) __attribute__((weak));
 extern unsigned sound_alsa_speakers(void) __attribute__((weak));
 static const struct output_entry outputs[] = {
     {"pulse", &sound_pulse_host, sound_pulse_open, sound_pulse_speakers,
-     "sound: PulseAudio unavailable, using silence\n"},
-    {"alsa", &sound_alsa_host, sound_alsa_open, sound_alsa_speakers, "sound: ALSA unavailable, using silence\n"},
+     "sound: PulseAudio unavailable, using silence. Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: "
+     "check-pc.sh names the package\n"},
+    {"alsa", &sound_alsa_host, sound_alsa_open, sound_alsa_speakers, 
+     "sound: ALSA unavailable, using silence. Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: "
+     "check-pc.sh names the package\n"},
 };
 #endif
 
@@ -222,7 +227,8 @@ static void tell_choice(const char *choice)
 {
     static const char *told;
     if (!told || strcmp(told, choice))
-        fprintf(stderr, "sound: auto output: %s\n", choice);
+        fprintf(stderr, "sound: auto output: %s\n", strcmp(choice, "silence") ? choice :
+            "silence, as no way to the speakers opened: check-pc, beside the program, says what is missing");
     told = choice;
 }
 
@@ -285,14 +291,15 @@ const struct sound_sink *sound_host_open(const char *name)
         if (!channels)
             __atomic_store_n(&channels, 2, __ATOMIC_RELAXED);
         fputs(later ? "sound: no answer from the sound host yet, silence until it opens\n"
-                    : "sound: no answer from the sound host, using silence\n", stderr);
+                    : "sound: no answer from the sound host, using silence. Start the game again; if it stays "
+                      "silent, restart the PC\n", stderr);
         return later;
     }
     int automatic = !strcmp(name, "auto");
     if (automatic)
         tell_choice(opened ? tried->name : "silence");
     else if (!tried)
-        fprintf(stderr, "sound: no output named %s, using silence\n", name);
+        fprintf(stderr, "sound: no output named %s, using silence. HALO2_PORT_SOUND_OUTPUT takes " OUTPUT_NAMES "\n", name);
     else if (!opened)
         fputs(tried->unavailable, stderr);
     if (opened && !channels)
@@ -322,7 +329,7 @@ unsigned sound_output_behind(void)
 void sound_output_write(const int16_t *frames, unsigned count)
 {
     if (sink && !sink->write(frames, count)) {
-        fputs("sound: output stopped, using silence\n", stderr);
+        fputs("sound: output stopped, using silence. Start the game again to have sound\n", stderr);
         sound_output_close();
     }
 }
