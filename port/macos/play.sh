@@ -5,5 +5,7 @@ data=${1:?the folder with your game files}
 shift
 cd "$(dirname "$0")/../.."
 mkdir -p build/port/macos/saves
+# the graphics chip (MoltenVK); HALO2_PORT_GRAPHICS=software draws on the processor
+export HALO2_PORT_GRAPHICS="${HALO2_PORT_GRAPHICS:-vulkan}"
 HALO2_PORT_DRIVE_D="$data" HALO2_PORT_XBE="$data/default.xbe" HALO2_PORT_ROOT="$PWD/build/port/macos/saves" \
     exec build/port/macos/loader build/port/macos/game.elf "$@"
