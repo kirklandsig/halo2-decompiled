@@ -2515,6 +2515,11 @@ static void port_window_ask(void)
 	if (value && !port_window.fit_whole && strcmp(value, "any") != 0)
 		port_window_note("HALO2_PORT_WINDOW_FIT is not any or whole; the picture is as large as the window holds");
 	value = port_window_setting("HALO2_PORT_WINDOW_FILTER");
+#ifdef __ANDROID__
+	/* A phone's display is hardly ever a whole multiple of the frame. */
+	if (!value)
+		value = "sharp";
+#endif
 	port_window.filter = PORT_WINDOW_NEAREST;
 	if (value && strcmp(value, "linear") == 0)
 		port_window.filter = PORT_WINDOW_LINEAR;

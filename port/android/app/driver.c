@@ -107,7 +107,7 @@ static void describe(struct report *out, VkPhysicalDevice gpu)
 			(unsigned long long)m.memoryHeaps[type.heapIndex].size);
 	}
 	line(out, "Drawing needs coherent host memory, sampled blendable BGRA and float4 vertices and textures.\n"
-		"Presentation needs VK_KHR_swapchain, RGBA8 or BGRA8 transfer destination and host-visible memory.\n");
+		"Presentation needs VK_KHR_swapchain, a BGRA8 blit to RGBA8 or BGRA8 and host-visible memory.\n");
 	for (int input = 0; input <= 1; input++)
 	{
 		VkFlags extra = input ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0;

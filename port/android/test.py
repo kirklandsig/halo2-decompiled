@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,23 @@ sys.path.insert(0, str(ROOT / "port/compat/not_x86"))
 from link_arm import HERE, IMAGE_PAGES, load
 
 HOST = "port/android/host/"
+
+
+def headless_driver():
+    """Keep both the probe and the test off the desktop and hardware drivers."""
+    if not shutil.which("vulkaninfo"):
+        return None
+    for folder in ("/usr/share", "/usr/local/share", "/etc"):
+        for driver in Path(folder, "vulkan/icd.d").glob("lvp*.json"):
+            env = dict(PATH=os.environ["PATH"], VK_ICD_FILENAMES=str(driver))
+            probe = subprocess.run(["vulkaninfo", "--summary"], env=env, capture_output=True, text=True, timeout=30)
+            if probe.returncode or "VK_EXT_headless_surface" not in probe.stdout or "llvmpipe" not in probe.stdout:
+                continue
+            if "VK_LAYER_KHRONOS_validation" in probe.stdout:
+                env.update(VK_INSTANCE_LAYERS="VK_LAYER_KHRONOS_validation",
+                           VK_LAYER_ENABLES="VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT")
+            return env
+    return None
 
 
 def main():
@@ -29,10 +47,10 @@ def main():
     out = base / "tests"
     out.mkdir(parents=True, exist_ok=True)
 
-    def run(name, command):
+    def run(name, command, env=None):
         log = out / (name + ".log")
         with log.open("w") as stream:
-            result = subprocess.run(command, env={"PATH": os.environ["PATH"]}, stdout=stream, stderr=subprocess.STDOUT,
+            result = subprocess.run(command, env=env or {"PATH": os.environ["PATH"]}, stdout=stream, stderr=subprocess.STDOUT,
                                     timeout=120)
         lines = log.read_text(errors="replace")
         if result.returncode or "PASS " not in lines:
@@ -44,6 +62,9 @@ def main():
 
     answers = load("answers", HERE + "/same_answers.py")
     _, cc, flags, qemu = answers.KINDS["arm64-32"]
+    common = ["-O2", "-DPORT_ANDROID_TEST", "-I" + HERE, "-Iport/platform", "-fms-extensions",
+              "-Wno-ignored-attributes", "-idirafter", tools / "sysroot/usr/include", "-D__INTRODUCED_IN(x)=",
+              "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
     for name, sources in (
         ("sound", [HOST + "sound_test.c", HOST + "audio_test.c", "port/sound/android/aaudio.c",
                    "port/sound/output.c", "port/sound/wave_file.c",
@@ -51,11 +72,18 @@ def main():
         ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c",
                      HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c", "port/window/window.c"])
     ):
-        subprocess.run(["clang", *cc, *flags, "-O2", "-DPORT_ANDROID_TEST", "-I" + HERE, "-Iport/platform",
-                        "-fms-extensions", "-Wno-ignored-attributes", "-idirafter", tools / "sysroot/usr/include",
-                        "-D__INTRODUCED_IN(x)=", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                        *sources, "-pthread", "-lm", "-o", out / name], check=True)
-        run(name, qemu + [out / name])
+        subprocess.run(["clang", *cc, *flags, *common, *sources, "-pthread", "-lm", "-o", out / name], check=True)
+        run(name, answers.one_processor() + qemu + [out / name])
+    driver = headless_driver()
+    if driver:
+        subprocess.run(["clang", *common, HOST + "surface_test.c", HOST + "screen.c", HOST + "window.c",
+                        "-pthread", "-lm", "-lvulkan", "-o", out / "surface"], check=True)
+        lines = run("surface", [out / "surface"], driver)
+        if any(not line.startswith("PASS ") for line in lines.splitlines()):
+            sys.exit("unexpected output from Vulkan\n" + lines)
+        print("PASS llvmpipe headless surface,", driver.get("VK_INSTANCE_LAYERS", "validation layer unavailable"))
+    else:
+        print("SKIP Vulkan surface test (need vulkaninfo and llvmpipe with VK_EXT_headless_surface)")
     if args.devices:
         return
 

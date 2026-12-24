@@ -3,25 +3,18 @@
 #include "app_internal.h"
 #include "../../window/window_backend.h"
 
-struct frame
+static int fit(const struct port_frame *frame, unsigned width, unsigned height, unsigned *across, unsigned *down)
 {
-	const unsigned char *pixels;
-	unsigned width, height, pitch;
-	struct port_window_picture *picture;
-};
-
-static void paint(void *data, unsigned char *area, unsigned width, unsigned height)
-{
-	struct frame *frame = data;
-	port_window_fit(frame->width, frame->height, width, height, frame->picture);
-	port_window_draw(area, width * 4, frame->pixels, frame->width, frame->height, frame->pitch, frame->picture);
+	struct port_window_picture *picture = frame->picture;
+	port_window_fit(frame->width, frame->height, width, height, picture);
+	return port_window_smoothing(frame->width, frame->height, picture->width, picture->height, across, down);
 }
 
 static int show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
-	struct frame frame = {pixels, width, height, pitch, picture};
-	return session->show(paint, &frame);
+	struct port_frame frame = {pixels, width, height, pitch, picture, fit};
+	return session->show(&frame);
 }
 
 /* Android owns size, focus, events and title. The backend stays open
