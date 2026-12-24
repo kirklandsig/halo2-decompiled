@@ -33,6 +33,7 @@ from this file's place).
 """
 
 import argparse
+import glob
 import json
 import os
 import re
@@ -117,79 +118,84 @@ def read_script(path):
     that line is made, which only the run knows: its time is None (and so
     is the time of each +TIME after it on the same clock), as is that of a
     now line and of each +TIME after one."""
+    with open(path) as f:
+        return script_steps(f)
+
+
+def script_steps(lines):
+    """read_script's answer for a script's lines."""
     steps, problems = [], []
     previous, previous_clock = 0.0, "seconds"
-    with open(path) as f:
-        for number, raw in enumerate(f, 1):
-            text, _, note = raw.rstrip("\n").partition("#")
-            words = text.split()
-            if not words:
+    for number, raw in enumerate(lines, 1):
+        text, _, note = raw.rstrip("\n").partition("#")
+        words = text.split()
+        if not words:
+            continue
+        word = words[0]
+        try:
+            value, clock, relative = read_when(word)
+        except ValueError:
+            problems.append((number, "the time is not a number (seconds, or reads or ticks with an r or a t; "
+                                     "level, or levelN from 1): %s" % word))
+            continue
+        if relative == "now":
+            at = None  # the moment it is read: only the run knows it
+        elif not relative:
+            at = value
+        elif previous_clock == clock and previous is not None:
+            at = previous + value
+        elif number == 1 or not steps:
+            at = value  # the script's start: 0 on every clock
+        else:
+            at = None
+        if at is not None and at < 0:
+            problems.append((number, "a time before the script's start"))
+            continue
+        pad = 1
+        if len(words) >= 2 and words[1] == "pad":
+            # the pad word as the runtime reads it
+            if len(words) < 3 or not words[2].isdigit() or not 1 <= int(words[2]) <= PADS:
+                problems.append((number, "pad takes a number from 1 to 4"))
                 continue
-            word = words[0]
-            try:
-                value, clock, relative = read_when(word)
-            except ValueError:
-                problems.append((number, "the time is not a number (seconds, or reads or ticks with an r or a t; "
-                                         "level, or levelN from 1): %s" % word))
-                continue
-            if relative == "now":
-                at = None  # the moment it is read: only the run knows it
-            elif not relative:
-                at = value
-            elif previous_clock == clock and previous is not None:
-                at = previous + value
-            elif number == 1 or not steps:
-                at = value  # the script's start: 0 on every clock
+            pad = int(words[2])
+            words = words[:1] + words[3:]
+        if len(words) < 2 or words[1] not in ACTIONS:
+            problems.append((number, "no action this script knows"))
+            continue
+        action, rest = words[1], words[2:]
+        bad = None
+        if action in ("press", "down"):
+            if not rest or rest[0] not in BUTTONS or len(rest) > 2:
+                bad = "a button the game does not name"
+            elif len(rest) == 2:
+                try:
+                    amount = read_amount(rest[1])[0] if action == "press" else float(rest[1])
+                    if (action == "press" and amount <= 0) or (action == "down" and not 0 <= amount <= 1):
+                        bad = "a hold time or amount out of its range"
+                except ValueError:
+                    bad = "an amount that is not a number"
+        elif action in ("up", "tap"):
+            if len(rest) != 1 or rest[0] not in BUTTONS:
+                bad = "a button the game does not name"
+        elif action == "stick":
+            if len(rest) != 3 or rest[0] not in ("left", "right"):
+                bad = "a stick step needs left or right and two positions"
             else:
-                at = None
-            if at is not None and at < 0:
-                problems.append((number, "a time before the script's start"))
-                continue
-            pad = 1
-            if len(words) >= 2 and words[1] == "pad":
-                # the pad word as the runtime reads it
-                if len(words) < 3 or not words[2].isdigit() or not 1 <= int(words[2]) <= PADS:
-                    problems.append((number, "pad takes a number from 1 to 4"))
-                    continue
-                pad = int(words[2])
-                words = words[:1] + words[3:]
-            if len(words) < 2 or words[1] not in ACTIONS:
-                problems.append((number, "no action this script knows"))
-                continue
-            action, rest = words[1], words[2:]
-            bad = None
-            if action in ("press", "down"):
-                if not rest or rest[0] not in BUTTONS or len(rest) > 2:
-                    bad = "a button the game does not name"
-                elif len(rest) == 2:
-                    try:
-                        amount = read_amount(rest[1])[0] if action == "press" else float(rest[1])
-                        if (action == "press" and amount <= 0) or (action == "down" and not 0 <= amount <= 1):
-                            bad = "a hold time or amount out of its range"
-                    except ValueError:
-                        bad = "an amount that is not a number"
-            elif action in ("up", "tap"):
-                if len(rest) != 1 or rest[0] not in BUTTONS:
-                    bad = "a button the game does not name"
-            elif action == "stick":
-                if len(rest) != 3 or rest[0] not in ("left", "right"):
-                    bad = "a stick step needs left or right and two positions"
-                else:
-                    try:
-                        if any(abs(float(v)) > 1 for v in rest[1:]):
-                            bad = "a stick position outside -1 to 1"
-                    except ValueError:
-                        bad = "a stick position that is not a number"
-            elif rest:
-                bad = "words after an action that takes none"
-            elif action == "plug" and clock == "reads" and pad == 1:
-                bad = "plug takes a time in seconds (the game does not read an empty port)"
-            if bad:
-                problems.append((number, bad))
-                continue
-            previous, previous_clock = at, clock
-            steps.append({"line": number, "time": at, "clock": clock, "pad": pad, "action": action, "words": rest,
-                          "note": note.strip()})
+                try:
+                    if any(abs(float(v)) > 1 for v in rest[1:]):
+                        bad = "a stick position outside -1 to 1"
+                except ValueError:
+                    bad = "a stick position that is not a number"
+        elif rest:
+            bad = "words after an action that takes none"
+        elif action == "plug" and clock == "reads" and pad == 1:
+            bad = "plug takes a time in seconds (the game does not read an empty port)"
+        if bad:
+            problems.append((number, bad))
+            continue
+        previous, previous_clock = at, clock
+        steps.append({"line": number, "time": at, "clock": clock, "pad": pad, "action": action, "words": rest,
+                      "note": note.strip()})
     return steps, problems
 
 
@@ -240,6 +246,37 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
             return "\n".join(lines[:i] + add + lines[i:])
     raise ValueError("no line of the script names the difficulty screen (%r in its comment, a time in "
                      "seconds)" % DIFFICULTY_LINE)
+
+
+# With the player's film files the game begins with a film of 18.6 s (src/loading.cpp). It takes a button only once the game has
+# read the menus' map, and a start pressed in it ends it without reaching the title. A kept script played at its own seconds
+# gets three taps of X before its title's start, so many seconds ahead of it, in the run's copy (no screen there takes X); and
+# a script that presses start earlier than FILM_TITLE has all its times in seconds moved on, so that the title is up by then.
+FILM_FILES = os.path.join("*", "*.bik")
+FILM_LINE, FILM_TITLE, FILM_TAPS = "title screen", 30.0, (20.0, 14.0, 8.0)
+
+
+def film_files(data):
+    """Whether the player's data folder has films (in a folder beside its maps)."""
+    return bool(data and glob.glob(os.path.join(glob.escape(data), FILM_FILES)))
+
+
+def with_film(text):
+    """The script's text with those taps, or as it is when no line of it (a time in seconds) names the title screen."""
+    lines, move = text.split("\n"), None
+    for i, l in enumerate(lines):
+        step, _, note = l.partition("#")
+        m = re.match(r"^(\d+(?:\.\d+)?)(\s+)", step)
+        if m is None or move is None and FILM_LINE not in note:
+            continue
+        if move is None:
+            first, move = i, max(0.0, FILM_TITLE - float(m.group(1)))
+            start = float(m.group(1)) + move
+        if move:
+            lines[i] = ("%g" % (float(m.group(1)) + move)).ljust(len(m.group(0)) - 1) + " " + l[len(m.group(0)):]
+    if move is None:
+        return text
+    return "\n".join(lines[:first] + ["%-5g tap x-button            # run.py: ends the film before the title" % (start - t) for t in FILM_TAPS] + lines[first:])
 
 
 # the driver's own way through the menus (drive.py's menus option): each of these kept scripts' presses before its
@@ -1811,6 +1848,8 @@ def main(argv=None):
     use_frame_file = bool(args.frames or args.every or args.at)
     drive = None
     copy = None
+    # (only a script kept here: port/menus hands its own ones over, and its runner writes into some of them as the run goes)
+    films = bool(script) and os.path.dirname(os.path.abspath(script)) == os.path.abspath(SCRIPTS) and film_files(args.data)
     opens_on = remembered_difficulty(args)
     if args.drive and any(a.partition("=")[0] == "--sample-module" for a in args.link_arg):
         raise SystemExit("run.py: --drive is link.py's --sample-module already: only one can be given")
@@ -1836,8 +1875,11 @@ def main(argv=None):
             way = MENU_SCRIPTS.get(os.path.splitext(os.path.basename(script))[0])
             asked = [o for o in args.drive_opt if o.partition("=")[0] == "menus"]
             if way and not asked and args.menus == "screens":
-                copy, cut = menu_cut(copy)
+                copy, cut = menu_cut(copy)      # (the driver ends a film itself: Driver.pass_film)
+                films = False
                 args.drive_opt = list(args.drive_opt) + ["menus=" + way + (":" + args.difficulty if args.difficulty else "")]
+            if films:
+                copy = with_film(copy)
             first, held, replaced = drive_cut(copy)
         except ValueError as e:
             raise SystemExit("run.py: --drive: %s" % e)
@@ -1852,6 +1894,13 @@ def main(argv=None):
             args.sample = DRIVE_SAMPLE
         if not any(e.partition("=")[0] == "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW" for e in args.env):
             args.env = args.env + ["HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1"]
+    if films and not args.drive:
+        if copy is None:
+            with open(script) as f:
+                copy = f.read()
+        copy = with_film(copy)
+    if copy is not None:
+        steps = script_steps((drive["first"] if drive else copy).split("\n"))[0]      # (as played: a copy's lines may be moved)
     plain_copy = os.path.join(run_dir, "script.txt") if copy is not None and not drive else None
     cmd = link_command(args, tag, drive["script"] if drive else plain_copy or script, port_root, use_frame_file,
                        drive)
@@ -1863,7 +1912,7 @@ def main(argv=None):
                 "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps),
                 "cache": args.cache, "saves_from": args.saves_from, "xbe": bool(args.xbe),
                 "difficulty": args.difficulty or "normal", "difficulty_asked": args.difficulty,
-                "difficulty_opens": opens_on, "sample": args.sample}
+                "difficulty_opens": opens_on, "sample": args.sample, "film_ended": films}
     if drive:
         settings["drive"] = {"opts": drive["opts"], "held": len(drive["held_lines"]), "replaced": replaced}
     if args.saves_from and args.cache and not args.freeze_preferences:
@@ -1883,8 +1932,9 @@ def main(argv=None):
         # the report of a run already made: its own settings, not today's
         with open(os.path.join(run_dir, "settings.json")) as f:
             settings = json.load(f)
-        kept_script = os.path.join(ROOT, settings["script"]) if settings.get("script") else None
-        steps = read_script(kept_script)[0] if kept_script and os.path.exists(kept_script) else []
+        played = [os.path.join(run_dir, name) for name in ("followed.txt", "script.txt")]
+        played += [os.path.join(ROOT, settings["script"])] if settings.get("script") else []
+        steps = next((read_script(p)[0] for p in played if os.path.exists(p)), [])
     if args.dry_run:
         print("command: %s" % " ".join(cmd))
         print("run environment: %s" % ", ".join("%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D"

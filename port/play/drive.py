@@ -138,7 +138,15 @@ MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
 # seconds a screen is up before its press, and from a press that changed nothing to the next one; the title takes no start
 # before tick 215
 MENU_SHOWN, MENU_AGAIN, MENU_TITLE = 1.5, 15.0, 215
+# the profile list can be filled anew between the look at its focus and the press, on a busy machine: the press then falls on
+# its first row, a new profile, which has no saved game, and the name keyboard comes up. On the way of a kept profile that
+# keyboard gets B, back to the list, which is then left up for so many seconds before the next press
+MENU_LATE = 8.0
 DIFFICULTY = "g_4e6948->0x132:2"
+# the film in front of the screens (g_4e9188, include/globals.h: whether films can play, whether this one takes a button
+# yet, its flags, and its handle, null when none plays), and the seconds from one press that is to end it to the next
+FILM_READS = ("g_4e9188", "g_4e9188+0x8", "g_4e9188+0xc")
+FILM_AGAIN = 2.0
 # the game's tick of its last checkpoint (the saved states' record, src/game_state_memory.cpp 0x123e20): a quit writes
 # that state, and a unit killed goes back to it
 CHECKPOINT = "g_allocator_storage+0x2518"
@@ -367,7 +375,7 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
            + [HELD, GRENADES] + [w for i in range(4) for w in weapon_specs(i) + magazine_specs(i)] + RIDE_READS + [POOL, VEHICLE_TYPES, MACHINE_TYPES, BLADE_TYPE]
            + [VITALITY, STRUCTURE] + [global_spec(n) for n in sorted(GLOBALS)]
            + [FLAGS[k] for k in sorted(FLAGS)] + ["g_4e0350->0x1e0", SWITCHES]
-           + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + LOOK_READS + [GAME_STATE] + MENU_READS
+           + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + LOOK_READS + [GAME_STATE] + MENU_READS + list(FILM_READS)
            + [w for n in DEVICES_WATCHED for w in device_specs(n)]
            + [TEAM] + [w for i in range(ACTORS_WATCHED) for w in actor_specs(i)]
            + [w for i in range(ACTORS_WATCHED) for w in sight_specs(i)])
@@ -1803,6 +1811,16 @@ def under_core(x, y):
     return a <= (0.5 if y > -11.4 else 2.0)
 
 
+def read_film(reads):
+    """None, or whether a film that plays in front of the screens "may end" by a button or "goes on": the game takes one
+    only for a film opened with bit 1, and for one that hides a loading (bit 8) only once that is over (the byte at +3)."""
+    state, flags, movie = (reads.get(w) for w in FILM_READS)
+    if not isinstance(state, int) or not state & 0xff or not isinstance(movie, int) or not movie:
+        return None
+    flags = flags if isinstance(flags, int) else 0
+    return "may end" if flags & 2 and (not flags & 0x100 or state >> 24 & 0xff) else "goes on"
+
+
 def f4(v):
     return struct.unpack("<4f", v) if isinstance(v, (bytes, bytearray)) and len(v) == 16 else None
 
@@ -2936,7 +2954,7 @@ class Driver(later.Later):
             self.log("%.1f s tick %s volumes %s pos %s goal %s; the runtime's last line made %s of %d%s" % (
                 seconds, game_time, count, "(%.2f %.2f %.2f)" % pos if pos else "-",
                 self.goals[s["goal"]] if "goal" in s else "-", self.made_line, self.script().count("\n"), self.held_still()))
-        if self.o["menus"] and not s.get("menus_done"):
+        if not self.pass_film(seconds, reads) and self.o["menus"] and not s.get("menus_done"):
             self.menus(seconds, game_time, reads)
         d = reads.get(DIFFICULTY)
         if isinstance(d, int) and game_time is not None and s.get("difficulty") != d & 0xffff:
@@ -3146,6 +3164,28 @@ class Driver(later.Later):
         new = held[since:]
         return "; held still by %d samples for %.2f s, the longest %.2f" % (len(new), sum(new), max(new)) if new else ""
 
+    def pass_film(self, seconds, reads):
+        """True while a film plays in front of the screens: no menu press is made then, and a button of the driver's own
+        ends it where the game takes one. A screen under it counts as up from the film's end."""
+        s, film = self.s, read_film(reads)
+        was = s.get("film")
+        if film is None:
+            if was:
+                self.log("%.1f s: the film is over after %.1f s%s" % (
+                    seconds, seconds - was["since"], ", %d presses to end it" % was["presses"] if was["presses"] else ""))
+                s["film"] = None
+                s.setdefault("films", []).append((was["since"], seconds))
+                s.get("menu", {}).update(since=seconds, at=-1e9, row_at=-1e9)
+            return False
+        if not was or was["how"] != film:
+            was = s["film"] = {"since": was["since"] if was else seconds, "how": film, "at": -1e9, "presses": was["presses"] if was else 0}
+            self.log("%.1f s: a film plays and %s" % (seconds, "a button may end it" if film == "may end" else "no button ends it"))
+        # (only on the way through the menus: the film at the campaign's end is the player's to watch, and takes no button)
+        if film == "may end" and self.o["menus"] and not s.get("menus_done") and seconds - was["at"] >= FILM_AGAIN:
+            was["at"], was["presses"] = seconds, was["presses"] + 1
+            self.send(["+0 tap x-button"])
+        return True
+
     def menus(self, seconds, tick, reads):
         """One look at the menus on the way to a level (the menus option): the press of the screen in front once it is up, its
         list's focus on the row wanted first, one step at a time. (A run made all of its script's 14 presses at
@@ -3162,7 +3202,11 @@ class Driver(later.Later):
         if screen != m["screen"]:
             m.update(screen=screen, since=seconds, at=-1e9, tries=0, row_at=-1e9, steps=0)
         name, button, rows = MENUS.get(screen, (None, None, None))
-        if name is None or state != MENU_STATE or seconds - m["since"] < (20.0 if screen == 0xd1 else MENU_SHOWN) or \
+        past = way != "new" and screen == 0xa7
+        if past:
+            button, m["late"] = "b-button", True
+        shown = 20.0 if screen == 0xd1 else MENU_LATE if screen == 0xa and m.get("late") else MENU_SHOWN
+        if name is None or state != MENU_STATE or seconds - m["since"] < shown or \
                 screen == 0x9 and (tick or 0) < MENU_TITLE or seconds - m["at"] < MENU_AGAIN or seconds - m["row_at"] < 1.0:
             return
         want = (MENU_LEVELS.index(level) if level else None) if rows == "difficulty" else rows and rows[MENU_WAYS.index(way)]
@@ -3175,8 +3219,9 @@ class Driver(later.Later):
         if row is None and want is not None and m["steps"] < 12:
             return
         m["at"], m["tries"], m["presses"] = seconds, m["tries"] + 1, m["presses"] + 1
-        self.log("%.1f s: %s (screen 0x%x, row %s): %s%s" % (
-            seconds, name, screen, row, button, "" if m["tries"] == 1 else ", again (%d)" % m["tries"]))
+        self.log("%.1f s: %s (screen 0x%x, row %s): %s%s%s" % (
+            seconds, name, screen, row, button, "" if m["tries"] == 1 else ", again (%d)" % m["tries"],
+            ", back: the press made a new profile" if past else ""))
         self.send(["+0 tap %s" % button])       # (a tap: one press, however slow a frame is)
 
     def menu_row(self, widget):
@@ -6374,6 +6419,8 @@ class Driver(later.Later):
                 if x0 <= x <= x1 and y0 <= y <= y1 and z + START6[2] >= low:
                     return a0 <= x <= a1 and b0 <= y <= b1
             return True
+        if self.s.get("later"):
+            return self.later_footing(pos, way, reach)
         if "goal" not in self.s or self.goals[self.s["goal"]] not in EDGES:
             return True
         to = (pos[0] + 0.6 * math.cos(way), pos[1] + 0.6 * math.sin(way))
