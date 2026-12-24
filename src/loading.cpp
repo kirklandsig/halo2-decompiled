@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* LOADING.CPP: the map the game wants next and the loading screen that waits
-   for a map to be copied to the utility drive (0x163680..0x163b60; 0x163610,
+   for a map to be copied to the utility drive (0x163680..0x163b60; campaign_get_next_map_path,
    the multiplayer map named by the game options, is in frustum_projection.cpp).
    The map file states are cache_copy_requests.cpp's. */
 
@@ -186,7 +186,7 @@ bool map_load_request_get(s_map_load_request *request)
 	return result.map_name != NULL;
 }
 
-/* retail calls this out of line from both of its callers (0x12b450, 0x163890) */
+/* retail calls this out of line from both of its callers (main_loop_run_frame, map_request_and_wait) */
 __declspec(noinline) void map_load_request_update(void);
 
 // @retail 0x163820

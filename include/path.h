@@ -1,5 +1,5 @@
 /* PATH.H: the ai's path search (src/path_search_heap.cpp) and the query an
-   actor builds for it (src/actor_path_settings.cpp fills its settings, 0x1f90f0
+   actor builds for it (src/actor_path_settings.cpp fills its settings, actor_initialize_path_source
    its source). */
 
 #ifndef PATH_H
@@ -110,7 +110,7 @@ struct s_path_search_state
 	union
 	{
 		long flags;
-		/* the obstacles and searches kept between calls, or NULL (0x2c41b0) */
+		/* the obstacles and searches kept between calls, or NULL (avoidance_build_path_steps) */
 		struct s_avoidance_cache *cache;
 	};
 	byte destination_valid;

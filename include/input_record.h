@@ -7,8 +7,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the input counters' definitions (0x46ddc0, game_results_record_and_updates.cpp): a name, the
-   range of the counter's value and the bits the codecs send it in. The
+/* the input counters' definitions (g_game_results_statistic_table, game_results_record_and_updates.cpp): a
+   name, the range of the counter's value and the bits the codecs send it in. The
    groups' first counters and the counters use entries 0..44, the groups'
    entries 45..51, the pairs 52..53 and the groups' second counters 54..85 */
 struct s_counter_bits
@@ -126,8 +126,7 @@ struct s_input_update
 	s_address_update addresses[4][4];
 };
 
-/* a flag and the value it guards (g_game_results_began_at and g_game_results_ended_at, defined in
-   game_results_record_and_updates.cpp) */
+/* The start and end times each have a flag and a value. */
 struct s_flagged_value
 {
 	byte flag;
@@ -135,9 +134,9 @@ struct s_flagged_value
 	dword value;
 };
 
-/* 0x511020 and 0x511028 lie inside g_game_results_player_records, before its entries */
+/* g_game_results_began_at and g_game_results_ended_at lie inside g_game_results_player_records, before its
+   entries */
 #define g_game_results_began_at (*(s_flagged_value *)(g_game_results_player_records.match_header + 0x20))
-#define g_game_results_ended_at (*(s_flagged_value *)(g_game_results_player_records.match_header + 0x28))
 
 #include "game_results_object.h"
 

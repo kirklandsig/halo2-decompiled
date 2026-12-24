@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SWARM_SPAWN_SLOT_SETUP.CPP: placing one creature group at a slot of the table at
-   g_swarm_spawn_slots: its placement is read from an object marker (0x2907d0), the actor
+   g_swarm_spawn_slots: its placement is read from an object marker (swarm_build_spawn_placement), the actor
    is spawned through 0x1e0850 (inlined here), activated, and the slot filled. */
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +12,8 @@
 struct s_actor_position_state;
 struct s_squad_starting_location;
 
-/* the placement 0x2907d0 fills (s_actor_position_state, 0x64 bytes), read here without its constructor */
+/* the placement swarm_build_spawn_placement fills (s_actor_position_state, 0x64 bytes), read here without its
+   constructor */
 struct s_swarm_effect_placement
 {
 	long flags;

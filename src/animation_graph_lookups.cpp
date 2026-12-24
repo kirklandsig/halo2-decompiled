@@ -448,8 +448,9 @@ void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *graph,
 	}
 }
 
-/* the body of 0x1ddb90, which retail inlines into the graph's lookups through
-   0x1ddd00 and 0x1ddc70 (graph_resources_request below) */
+/* the body of animation_graph_request_weapon_type, which retail inlines into the graph's lookups through
+   animation_graph_request_weapon_resources and animation_graph_request_weapon_fallbacks
+   (graph_resources_request below) */
 PRIVATE __forceinline void graph_type_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool other)
 {
@@ -526,7 +527,8 @@ void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, lon
 	}
 }
 
-/* 0x1ddc70 and 0x1ddd00 as retail inlines them into the graph's lookups */
+/* animation_graph_request_weapon_fallbacks and animation_graph_request_weapon_resources as retail inlines them
+   into the graph's lookups */
 PRIVATE __forceinline void graph_kinds_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool other)
 {

@@ -57,10 +57,11 @@ struct s_visibility_query_workspace
 };
 
 
-/* the geometry data of a visible entry; shared by 0x458d0, 0x45a80, 0x41040 and 0x44e90 */
+/* the geometry data of a visible entry; shared by visible_geometry_mark_subparts, visible_geometry_mark_parts,
+   render_queue_add_visible_part and visible_entry_mark_parts_in_frustums */
 PRIVATE __forceinline byte *visible_entry_geometry(long index)
 {
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
 	byte *data;
 	if (entry->tag != NONE)
 	{
@@ -87,7 +88,8 @@ PRIVATE __forceinline byte *visible_entry_geometry(long index)
 }
 
 /* the geometry of an entry, as one result; entry_flags is the entry's first word,
-   which every caller has already read; shared by 0x44c90, 0x45560 and 0x4d0b0 */
+   which every caller has already read; shared by visible_entries_queue_parts,
+   visible_entry_mark_parts_in_sphere and visible_part_draw_record */
 PRIVATE __forceinline byte *visible_entry_geometry(s_visible_geometry_entry *entry, dword entry_flags)
 {
 	byte *data;

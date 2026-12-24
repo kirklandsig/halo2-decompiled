@@ -1,8 +1,10 @@
 #ifndef SELECTED_SOURCE_PASS_H
 #define SELECTED_SOURCE_PASS_H
 
-/* The start of a render mode's pass (0x44370). Retail keeps 0x44370 for the passes it calls and expands the same body,
-   with the mode's table entry folded, for the others (0x2bcd0, 0x30ed0, 0x31170, 0x3fdf0, 0x41cc0, 0x423c0). */
+/* The start of a render mode's pass (render_mode_begin_pass). Retail keeps render_mode_begin_pass for the
+   passes it calls and expands the same body, with the mode's table entry folded, for the others
+   (render_view_passes, light_render_marked_object_shadows, light_render, first_person_geometry_draw,
+   transparent_objects_render, overlay_object_render). */
 
 #include "base_definitions.h"
 #include "render_source_storage.h"
@@ -77,7 +79,7 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
     return enabled;
 }
 
-/* draws a render mode's pass where retail expands 0x44370 */
+/* draws a render mode's pass where retail expands render_mode_begin_pass */
 PRIVATE __forceinline void draw_render_mode(long mode)
 {
     if (render_mode_begin(mode)) { render_mode_draw_queue(); render_mode_end(); }

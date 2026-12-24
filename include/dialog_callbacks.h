@@ -8,7 +8,7 @@
 
 #include "base_definitions.h"
 
-/* the dashboard pages 0x2238f4 (xbox_image_launch.cpp) launches the dashboard
+/* the dashboard pages xbox_open_system_menu (xbox_image_launch.cpp) launches the dashboard
    at: the index of its XLD_LAUNCH_DASHBOARD_* reason */
 enum e_dashboard_page
 {

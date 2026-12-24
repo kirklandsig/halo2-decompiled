@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* UNIT_VIEW_SCALING.CPP: a unit's zoom magnification (units.cpp; an outside
-   function the player control code in 0x187130 and 0x185be0 needs) */
+   function the player control code in player_control_zoomed_view_angle and player_control_read_gamepad needs)
+   */
 
 #include "base_definitions.h"
 #include "globals.h"

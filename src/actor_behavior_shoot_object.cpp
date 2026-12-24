@@ -179,7 +179,7 @@ short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *
 
 long g_actor_behavior_shoot_obstacle_mask = 0x7fe;
 
-// retail sets mask at start-up (0x377d90) from the constant at 0x46fbc4
+// retail sets mask at start-up from the constant at g_actor_behavior_shoot_obstacle_mask
 s_slot_handler_2 g_actor_behavior_shoot_obstacle =
 {
 	{
@@ -193,7 +193,7 @@ static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(g_actor_beha
 
 long g_actor_behavior_shoot_blocker_mask = 0x1ff8;
 
-// retail sets mask at start-up (0x377da0) from the constant at 0x46fbc8
+// retail sets mask at start-up from the constant at g_actor_behavior_shoot_blocker_mask
 s_slot_handler_2 g_actor_behavior_shoot_blocker =
 {
 	{

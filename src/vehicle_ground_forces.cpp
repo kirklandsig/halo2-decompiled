@@ -226,8 +226,9 @@ static inline real real_pin(real value, real minimum, real maximum)
 	return value < minimum ? minimum : value > maximum ? maximum : value;
 }
 
-/* the dot product a . b; retail sums it (k + j) + i here, as shape_dot of src/character_physics_walking.cpp does for 0x1f0870 and
-   0x1f2250. The parentheses keep that grouping */
+/* the dot product a . b; retail sums it (k + j) + i here, as shape_dot of src/character_physics_walking.cpp
+   does for character_physics_compute_walking_velocity and character_physics_find_walkable_support. The
+   parentheses keep that grouping */
 static inline real dot3f_kj_i(vector3f const *a, vector3f const *b)
 {
 	return (a->k * b->k + a->j * b->j) + a->i * b->i;
@@ -586,8 +587,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			{
 				vehicle_release_contact_impacts(&state->object_index, i, false);
 				/* the second call does nothing (`preserve` is true): it is inferred from the two alignment pads that retail has behind
-				   these calls and from the other arm, which calls 0x2078f0 with false and then with true; another text that leaves both
-				   pads may replace it */
+				   these calls and from the other arm, which calls vehicle_update_contact_impact with false and
+				   then with true; another text that leaves both pads may replace it */
 				vehicle_release_contact_impacts(&state->object_index, i, true);
 			}
 			contact_add(&contact->base.force, &contact->support, &contact->base.force);
@@ -614,8 +615,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		{
 			vehicle_release_contact_impacts(&state->object_index, i, false);
 			/* the second call does nothing (`preserve` is true): it is inferred from the two alignment pads that retail has behind
-			   these calls and from the other arm, which calls 0x2078f0 with false and then with true; another text that leaves both
-			   pads may replace it */
+			   these calls and from the other arm, which calls vehicle_update_contact_impact with false and then
+			   with true; another text that leaves both pads may replace it */
 			vehicle_release_contact_impacts(&state->object_index, i, true);
 		}
 	}

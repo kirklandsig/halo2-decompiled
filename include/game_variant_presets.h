@@ -10,7 +10,7 @@
 
 /* one preset variant (0x14 bytes): the string naming it (in the tag's
    preset string list), its engine (0 to 6, turned into the game engine type
-   by 0x216ab0), the settings it changes from that engine's defaults, and a
+   by game_variant_get_file_type), the settings it changes from that engine's defaults, and a
    percentage (0 to 100) stored in the variant's byte 3 */
 struct s_game_variant_preset
 {

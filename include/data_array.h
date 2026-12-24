@@ -212,7 +212,7 @@ static inline byte *datum_get_absolute_inlined(s_record_pool *data, long index)
 }
 
 /* the inline copies of the datum index lookup and of the next used index
-   search (retail also calls 0x16bc00) that LTCG places in callers */
+   search (retail also calls record_pool_get_next_used_index) that LTCG places in callers */
 static inline long data_datum_index(s_record_pool *array, long index)
 {
 	long datum = NONE;

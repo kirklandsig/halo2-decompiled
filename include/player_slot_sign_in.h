@@ -1,4 +1,6 @@
-#pragma once
+#ifndef PLAYER_SLOT_SIGN_IN_H
+#define PLAYER_SLOT_SIGN_IN_H
+
 /* PLAYER_SLOT_SIGN_IN.H: the profile and Live user a player
    slot signs in with (player_slot_sign_in.cpp) */
 
@@ -74,3 +76,5 @@ inline long next_controller_index(long index)
 	}
 	return next;
 }
+
+#endif

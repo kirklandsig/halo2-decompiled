@@ -28,8 +28,8 @@ void surface_select_with_viewport(short index, short element, bool use_depth);
 void render_target_clear_full_screen(void);
 void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
-// Also defines g_4b893c (nothing else defines it). An earlier build of this body padded matched 0x14ac0 (LTCG stack
-// alignment: a 'push ecx' here, 0x14ac0's frame 0x30 -> 0x34); that no longer happens since tools/build.py holds
+// Also defines g_4b893c (nothing else defines it). An earlier build of this body padded matched render_target_clear_full_screen (LTCG stack
+// alignment: a 'push ecx' here, render_target_clear_full_screen's frame 0x30 -> 0x34); that no longer happens since tools/build.py holds
 // the SDK's viewport and clear calls outside the link's alignment plan (LIBRARY_OUTSIDE).
 real g_4b893c;
 

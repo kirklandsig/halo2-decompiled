@@ -1,9 +1,9 @@
 // @flags /O2 /Gr
-/* NETWORK_MEMORY_INITIALIZE.CPP: builds the network memory (released by 0x81f80): the
+/* NETWORK_MEMORY_INITIALIZE.CPP: builds the network memory (released by network_memory_dispose): the
    connections, their two kinds of stream and the pools, each taken from the
    top of the physical memory map, with the lowest and highest address and the
    total size kept in g_network_memory_start, g_network_memory_end and g_network_memory_size; then the page heap and
-   the allocator over it at g_network_heap_allocator. */
+   the allocator over it at g_network_heap.allocator. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -126,7 +126,7 @@ public:
 };
 
 /* the two dispatchers of the 0xa0c4 byte object at g_simulation_distribution (vtables
-   0x450d60 and 0x450cb8) */
+   g_simulation_entity_stub_table and g_simulation_event_dispatcher_stub_table) */
 class c_entity_table_storage : public c_entry_table
 {
 public:
@@ -159,7 +159,7 @@ struct s_simulation_distribution_storage
 	c_event_dispatcher_storage second;
 };
 
-/* library base, not decompiled (src/stubs/memory.cpp) */
+/* the library's base */
 class c_paged_heap_allocator
 {
 public:
@@ -181,7 +181,7 @@ public:
 	}
 };
 
-/* g_network_heap_allocator (s_allocator_globals, with the heap's block count after it) */
+/* g_network_heap.allocator (s_allocator_globals, with the heap's block count after it) */
 struct s_allocator_holder
 {
 	c_network_page_allocator *allocator;
@@ -320,7 +320,7 @@ void __stdcall network_memory_initialize(long stage)
 
 	g_network_heap_memory = physical_memory_malloc_fixed(g_network_heap_size, PAGE_READWRITE);
 	network_memory_track(g_network_heap_memory, g_network_heap_size);
-	g_network_heap_allocator = (s_allocator_globals *)new s_allocator_holder(g_network_heap_memory, g_network_heap_size);
+	g_network_heap.allocator = (s_allocator_globals *)new s_allocator_holder(g_network_heap_memory, g_network_heap_size);
 
 	network_observer_recreate_connections(&g_network_runtime_objects.observer);
 }

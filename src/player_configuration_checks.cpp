@@ -16,7 +16,7 @@ struct s_player_appearance
 	byte emblem_flags;
 };
 
-/* 12 bytes written as "xx:" groups by 0x1537a0, 37 bytes with the terminator. Retail's next
+/* 12 bytes written as "xx:" groups by player_identity_to_string, 37 bytes with the terminator. Retail's next
    object starts at 0x55ebb0. */
 char g_player_identity_text[0x28];
 

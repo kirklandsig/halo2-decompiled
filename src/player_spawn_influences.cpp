@@ -29,9 +29,9 @@ struct s_spawn_influence_globals
 	byte const *table;
 };
 
-/* retail's code holds no absolute address of the two words at 0x502250 and does not clear them; the weights follow
-   them. Retail addresses the type records 8 bytes below this symbol, which the compiler keeps as an integer offset
-   only within 8 bytes of it */
+/* retail's code holds no absolute address of the two words at g_spawn_influence_definitions and does not clear
+   them; the weights follow them. Retail addresses the type records 8 bytes below this symbol, which the
+   compiler keeps as an integer offset only within 8 bytes of it */
 extern dword g_spawn_influence_definitions[0x29];
 
 byte g_spawn_influence_types_table[48] =

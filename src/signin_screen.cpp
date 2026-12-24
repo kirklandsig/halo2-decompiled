@@ -314,9 +314,6 @@ bool session_lobby_set_difficulty(short index);
 void __stdcall online_message_join_invited_game(long controller_index, void *message, unsigned __int64 value);
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_campaign_resume_requested;
-#endif
 
 /* A goes on to what the screen signs the users in for; B leaves, or signs
    the user out */
@@ -346,7 +343,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 				session_lobby_initialize_game(0);
 				global_preferences_get_lobby_difficulty(&value);
 				window_manager_set_campaign_difficulty(value);
-				g_campaign_resume_requested = false;
+				g_window_manager.is_campaign_resume_requested = false;
 				session_lobby_set_difficulty((short)value);
 			}
 			break;

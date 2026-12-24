@@ -21,8 +21,8 @@ struct s_character_dive_settings
 // The radius square happens after the call to point_to_segment_distance_squared, the flag is set
 // before it and the second switch assigns the flag from the condition, as in
 // retail. Register arguments are set up right to left in declared order, so
-// retail's setup means 0x11e6f0 takes (origin, direction, center, radius) and
-// 0x1a8a10 (actor index, point, ...); with both orders this function matches.
+// retail's setup means ray_get_sphere_entry takes (origin, direction, center, radius) and
+// actor_try_dive_animation (actor index, point, ...); with both orders this function matches.
 // @retail 0x1a8c30
 short __stdcall actor_behavior_dive_trigger(long arg_0, s_slot *arg_1)
 {

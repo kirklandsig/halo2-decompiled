@@ -4,7 +4,8 @@
    velocity profile of a camera pan, cutscene camera points, animated
    cameras. The state lives at g_camera_scripting_globals (camera_lifecycle.cpp); its mode
    picks which view of the bytes at +0x40 is current. camera_scripting_view.cpp
-   holds three more functions of this file (0x16c2b0, 0x16c6f0, 0x16c740). */
+   holds three more functions of this file (camera_scripting_get_first_person_unit, object_get_root_matrix,
+   camera_scripting_set_field_of_view). */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -451,7 +452,7 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 	}
 }
 
-/* the objects' header data and the tags, as 0x16c110 reads them */
+/* the objects' header data and the tags, as camera_scripting_frame_request_resources reads them */
 struct s_camera_object
 {
 	long definition_index;

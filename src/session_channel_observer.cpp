@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SESSION_CHANNEL_OBSERVER.CPP: the network observer's owners and channels (lane D,
-   outside its regions: the session code sends through it) */
+/* SESSION_CHANNEL_OBSERVER.CPP: the network observer's owners and channels (the
+   session code sends through it) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,7 +20,7 @@ struct s_session_machine_address
 	byte data[6];
 };
 
-/* the security keys (0x7a9a0) and the transport */
+/* the security keys (transport_title_address_forget) and the transport */
 bool transport_security_find_address(long key_index, long local, word port, const XNADDR *xnaddr, s_network_address_and_port *address);
 bool transport_security_connect(const s_network_address_and_port *address);
 
@@ -1066,7 +1066,7 @@ bool network_observer_initialize(s_network_observer *observer, void *unknown04, 
 
 /* counts the periods the traffic stayed over or under the configured share
    of the bandwidth, and tracks the largest and the smoothed value; the total
-   comes before the count (0x79260 loads the count first, then the total) */
+   comes before the count (network_observer_update_bandwidth_cycle loads the count first, then the total) */
 // @retail 0x77f90
 void network_observer_update_bandwidth(s_network_observer *observer, long value, long count, long size)
 {
@@ -1382,7 +1382,7 @@ void network_observer_channel_record_outcome(s_network_observer *observer, long 
 	}
 }
 
-// The tail is the burst limit of 0x79850 again: the per-interval quotient read through a reference-bound local,
+// The tail is the burst limit of network_observer_channel_back_off again: the per-interval quotient read through a reference-bound local,
 // and the larger of the product and the configured minimum held in its own local until the store.
 // @retail 0x78e60
 void network_observer_channel_start_bandwidth(s_network_observer *observer, long index)
@@ -2065,7 +2065,8 @@ bool __stdcall probe_priority_compare(long first, long second, const void *conte
 	return values[first] < values[second];
 }
 
-/* retail inlines the two sessions' getters (0x59670, 0x596a0) into 0x78ac0 */
+/* retail inlines the two sessions' getters (network_session_manager_get_party,
+   network_session_manager_get_match) into 0x78ac0 */
 static inline bool observer_session_a_get(c_network_game_session **session)
 {
 	bool result = false;

@@ -18,7 +18,7 @@ struct s_havok_solver_scratch_buffer
 	unsigned char active;
 };
 s_havok_solver_scratch_buffer *g_484b38;
-char g_havok_solver_jacobian_count_label[16] = "MiNumJacobians"; // verified at 0x4153f4
+char g_havok_solver_jacobian_count_label[16] = "MiNumJacobians"; // verified at g_havok_solver_jacobian_count_label
 extern char *g_havok_timing_buffer_cursor;
 extern char *g_havok_timing_buffer_limit;
 

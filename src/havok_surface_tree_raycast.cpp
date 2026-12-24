@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): casting a ray over a tree stored as a
-// command stream in fixed-point coordinates (0x3009e0), and starting such a
+// command stream in fixed-point coordinates (havok_tree_walk_ray_cells), and starting such a
 // cast, either giving back whether it hit or reporting what it hits through a
-// callback (0x301720, 0x301800).
+// callback (havok_tree_cast_ray, havok_tree_collect_ray_hits).
 #include <xmmintrin.h>
 #include "havok_text_stream.h"
 

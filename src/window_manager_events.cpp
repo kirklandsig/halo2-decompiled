@@ -228,7 +228,7 @@ void window_manager_handle_main_menu_event(s_event const *event)
 	if (event->type == 5 && event->param == 3 && online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
 		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) &&
 		!window_manager_channel_in_use(0) && !window_manager_channel_in_use(1) && !window_manager_channel_in_use(3) &&
-		session_matchmaking_get_stage() != 6 && session_matchmaking_get_stage() != 7 && !g_screen_transition_active)
+		session_matchmaking_get_stage() != 6 && session_matchmaking_get_stage() != 7 && !g_filter_storage.state.changed)
 	{
 		window_manager_online_menu_open(event->controller_index);
 	}
@@ -355,7 +355,7 @@ void window_manager_reset_windows_except_channels_1_and_5(void)
 	}
 }
 
-/* starts animation 3 of channel 2's screen (0x23538b) */
+/* starts animation 3 of channel 2's screen (window_channel_close_current_screen) */
 // @retail 0x14935c
 void window_manager_window_2_start_animation(void)
 {
@@ -390,7 +390,7 @@ extern dword g_window_manager_time_ms;
 // @retail 0x14a250
 long window_manager_away_from_main_menu(void)
 {
-	if (!window_manager_main_menu_focused() && g_window_manager_time_ms - g_main_menu_last_focus_time >= 200)
+	if (!window_manager_main_menu_focused() && g_window_manager_time_ms - g_window_manager.last_menu_focus_time >= 200)
 	{
 		return true;
 	}
@@ -529,7 +529,7 @@ struct s_player_slot_player_view
 typedef char assert_player_slot_player_view_size[(sizeof(s_player_slot_player_view) == 0x8) ? 1 : -1];
 
 /* the campaign's handler of a user's event: event 12 opens the pause screen
-   (0x2320c4) for a user with a player, event 3 the user's online menu */
+   (campaign_pause_screen_create) for a user with a player, event 3 the user's online menu */
 // @retail 0x149366
 void window_manager_handle_campaign_event(s_event const *event)
 {

@@ -53,19 +53,19 @@ public:
 	virtual ~c_havok_transform_shape() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
 	virtual unsigned int v1(char *buffer, unsigned int size) { return part()->c_part_registry::v1(buffer, size); }  /* 0x2d7210 */
 	virtual void v2(char const *name) { part()->c_part_registry::v2(name); }                                        /* 0x2d7240 */
-	virtual void *v3() { return part()->c_part_b::v3(); }                                                           /* 0x2df4b0 */
-	virtual void v4(dword value) { part()->c_part_registry::v4(value); }                                            /* 0x72c70 */
-	virtual long shape_kind() const { return part()->c_part_b::shape_kind(); }                                      /* 0x2de7a0 */
-	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)                      /* 0x2de850 */
+	virtual void *v3() { return part()->c_part_b::v3(); }                                                           /* havok_transform_shape_get_type */
+	virtual void v4(dword value) { part()->c_part_registry::v4(value); }                                            /* callback_ignore_argument */
+	virtual long shape_kind() const { return part()->c_part_b::shape_kind(); }                                      /* havok_transform_shape_get_kind */
+	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)                      /* havok_transform_shape_get_bounds */
 	{
 		part()->c_part_b::get_bounds(matrix, tolerance, bounds);
 	}
-	virtual float reach(__m128 const &direction) const { return part()->c_part_b::reach(direction); }               /* 0x2de8e0 */
-	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const                                    /* 0x2de9e0 */
+	virtual float reach(__m128 const &direction) const { return part()->c_part_b::reach(direction); }               /* havok_transform_shape_get_reach */
+	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const                                    /* havok_transform_shape_cast_ray */
 	{
 		return part()->c_part_b::cast_ray(ray, hit);
 	}
-	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const          /* 0x2deb20 */
+	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const          /* havok_transform_shape_collect_hits */
 	{
 		part()->c_part_b::collect_hit(ray, body, collector);
 	}

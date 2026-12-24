@@ -46,7 +46,7 @@ extern s_cutscene_globals *g_cutscene_globals;
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair rects;
+    short_rect_pair screen_rectangles;
 };
 extern s_display_setup g_render_display_setup;
 extern long g_texture_cache_wait_frame_count, g_geometry_cache_wait_frame_count;

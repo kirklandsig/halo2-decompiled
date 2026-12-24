@@ -1,4 +1,4 @@
-/* NETWORK_LIFECYCLE.H: the network lifecycle object at 0x528000 (0x1ea7c
+/* NETWORK_LIFECYCLE.H: the network lifecycle object at g_network_runtime_objects (0x1ea7c
    bytes in the image, one global). Its constructor (0x815e0, src/network_lifecycle_object.cpp)
    builds the link, the message gateway, the observer, the three sessions, the
    simulation world, the world's watcher and the definition registry in place,
@@ -159,7 +159,7 @@ public:
 class c_lifecycle_watcher
 {
 public:
-	// 0x450da0 and 0x450da4: 0xa45d0, folded (`mov al, 1; ret 4`)
+	// 0x450da0 and 0x450da4: message_of_the_day_skip_retry, folded (`mov al, 1; ret 4`)
 	virtual bool slot0(long) { return true; }
 	virtual bool slot1(long) { return true; }
 	// 0x450da8: 0x843e0 (src/simulation_entity_table.cpp)
@@ -181,7 +181,7 @@ public:
 	byte unknown10[0xc34 - 0x10];
 };
 
-/* the simulation definition registry's two tables (filled by 0x67e30
+/* the simulation definition registry's two tables (filled by simulation_initialize
    through 0x82240) */
 struct s_simulation_definition_registry
 {

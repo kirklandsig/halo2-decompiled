@@ -33,12 +33,12 @@ extern s_slot_handler_2x g_actor_behavior_share_sightings;
 extern s_slot_handler_1 g_actor_behavior_wait;
 extern s_slot_handler_2 g_actor_behavior_keep_distance;
 extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
-long g_actor_behavior_default_mask = 0x1ffc; // verified at 0x46f38c
-long g_actor_behavior_formation_mask = 0x7ff;  // verified at 0x46f66c
-long g_actor_behavior_share_sightings_mask = 0x7fc;  // verified at 0x46fabc
-long g_actor_behavior_wait_mask = 0x17fc; // verified at 0x46fbbc
-long g_actor_behavior_prop_spacing_mask = 0x780;  // verified at 0x46fbe0
-long g_actor_behavior_smash_obstacle_mask = 0x7f8;  // verified at 0x470b48
+long g_actor_behavior_default_mask = 0x1ffc; // verified at g_actor_behavior_default_mask
+long g_actor_behavior_formation_mask = 0x7ff;  // verified at g_actor_behavior_formation_mask
+long g_actor_behavior_share_sightings_mask = 0x7fc;  // verified at g_actor_behavior_share_sightings_mask
+long g_actor_behavior_wait_mask = 0x17fc; // verified at g_actor_behavior_wait_mask
+long g_actor_behavior_prop_spacing_mask = 0x780;  // verified at g_actor_behavior_prop_spacing_mask
+long g_actor_behavior_smash_obstacle_mask = 0x7f8;  // verified at g_actor_behavior_smash_obstacle_mask
 static c_slot_mask_initializer actor_default_initialize_mask(g_actor_behavior_default.head.mask, g_actor_behavior_default_mask);      // retail 0x377990
 static c_slot_mask_initializer actor_formation_initialize_mask(g_actor_behavior_formation.base.head.mask, g_actor_behavior_formation_mask); // retail 0x377b10
 static c_slot_mask_initializer actor_share_sightings_initialize_mask(g_actor_behavior_share_sightings.base.head.mask, g_actor_behavior_share_sightings_mask); // retail 0x377c40

@@ -57,7 +57,7 @@ struct s_player_profile_settings
 	byte unknown152[0x1e0 - 0x152];
 };
 
-/* the profile being edited (0x54e5d0): its player, its datum and a copy of
+/* the profile being edited (g_profile_edit_state): its player, its datum and a copy of
    its settings */
 struct s_profile_edit
 {
@@ -65,10 +65,6 @@ struct s_profile_edit
 	long profile_index;
 	s_player_profile_settings settings;
 };
-
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern s_profile_edit g_profile_edit_state;
-#endif
 
 /* the game variant being edited (or shown when no session holds one) and
    its saved game file index (user_interface_text_parser.cpp) */
@@ -776,7 +772,7 @@ struct s_screen_layout
 };
 
 
-/* the window manager disposes of a screen (not decompiled yet) */
+/* the window manager disposes of a screen */
 void window_manager_remove_screen(c_ui_screen *screen);
 
 /* ui_widget_base.h's c_widget is a list of this family (vtable 0x4594a0)
@@ -1081,7 +1077,7 @@ public:
 	virtual void v25() {}
 };
 
-/* a widget definition item (0x74 bytes; read by 0x2afeae): its optional
+/* a widget definition item (0x74 bytes; read by widget_group_apply_item): its optional
    fields are present when their flag is set */
 struct s_widget_item
 {

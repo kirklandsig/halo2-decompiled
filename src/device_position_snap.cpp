@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
 /* DEVICE_POSITION_SNAP.CPP: the device power setter of the script functions.
-   Retail calls it out of line from its three callers (0xa3fd0, 0xcfc90 and
-   the script function 0x2a48c0), so it sits in its own /Ob1 file apart
+   Retail calls it out of line from its three callers (device_apply_network_values, unit_apply_melee_damage and
+   the script function hs_device_snap_position), so it sits in its own /Ob1 file apart
    from devices.cpp. */
 
 #include "base_definitions.h"

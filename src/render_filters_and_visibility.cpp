@@ -104,7 +104,7 @@ struct s_slot_key
 	union
 	{
 		long b;
-		real amount; /* 0x3c270 keeps its clamped amount here once the lookup is done */
+		real amount; /* water_test_visibility keeps its clamped amount here once the lookup is done */
 	};
 	long c;
 	long d;
@@ -785,7 +785,8 @@ bool render_view_is_full_screen(void)
 	return result;
 }
 
-/* inline: both retail callers (0x22850, 0x22cf0) keep the fraction in memory and reload XMM0 before every call */
+/* inline: both retail callers (light_samples_update, light_samples_evaluate_at_point) keep the fraction in
+   memory and reload XMM0 before every call */
 // @retail 0x22750
 inline void spherical_harmonics_interpolate(const real *first, const real *second, long size, real t, real *out)
 {
@@ -795,7 +796,7 @@ inline void spherical_harmonics_interpolate(const real *first, const real *secon
 		out[i] = (second[i] - first[i]) * t + first[i];
 }
 
-/* inline: retail's one caller (0x22cf0) calls it */
+/* inline: retail's one caller (light_samples_evaluate_at_point) calls it */
 // @retail 0x22c30
 inline real segment_get_point_fraction(const point3f *a, const point3f *c, const point3f *b)
 {
@@ -840,7 +841,7 @@ struct s_light_sample_source
     s_light_sample *entries;
 };
 
-/* the structure's light samples, as 0x22850 reads them */
+/* the structure's light samples, as light_samples_update reads them */
 struct s_light_sample_structure
 {
     byte unknown00[0x38];
@@ -1249,8 +1250,8 @@ bool __stdcall luminance_filter_set_states(void *context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x2000;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
@@ -1502,7 +1503,7 @@ long render_filter_blur(long source, real passes, real distortion, real falloff,
             {
                 configure_filter_textures(source);
                 /* callers pass full_surface as a bool in its dword slot;
-                   0x34a90 gets that bool as it is */
+                   screen_quad_draw_textures gets that bool as it is */
                 screen_quad_draw_textures(target, 10, 0x1010101, false, false,
                     1.0f, fraction * distortion, 1.0f, 4, *(bool const *)&full_surface, false);
                 source = target;

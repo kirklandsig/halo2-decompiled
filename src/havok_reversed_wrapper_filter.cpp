@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): bringing the objects kept for a
-// doubly wrapped collection's children up to date (0x2e9210), through a
+// doubly wrapped collection's children up to date (havok_tree_agent_update_filter), through a
 // description of the inner wrapper.
 #include "havok_bounded_pair_agent.h"
 #include "havok_tree_agent_filter.h"

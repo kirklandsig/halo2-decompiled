@@ -48,12 +48,12 @@ void main_unload_current_map(void)
         break;
     case 5:
         texture_cache_dispose_from_old_map();
-        g_nested_heap_depth--;
+        g_physical_memory_stages.heap_depth--;
         g_main_map_state = 0;
         return;
     default:
         __assume(0);
     }
-    g_nested_heap_depth--;
+    g_physical_memory_stages.heap_depth--;
     g_main_map_state = 0;
 }

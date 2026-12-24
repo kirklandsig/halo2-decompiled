@@ -117,7 +117,7 @@ void render_model_get_default_orientations(s_render_model_definition const *defi
 	}
 }
 
-/* retail calls this out of line from both of its callers (0x10f260, 0x11c380) */
+/* retail calls this out of line from both of its callers (unit_animation_reset, trigger_volume_get_matrix) */
 __declspec(noinline) long render_model_find_named_entry(long render_model_index, long name);
 
 // @retail 0x16da90

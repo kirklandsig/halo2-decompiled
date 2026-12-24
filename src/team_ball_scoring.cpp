@@ -8,7 +8,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 /* TEAM_BALL_SCORING.CPP: the game engine whose vtable is at 0x45c7a8 (the second
-   engine object at 0x47fc84): its slots 30..50, which multiplayer_mode_classes.h numbers
+   engine object at g_ball_possession_engine_object): its slots 30..50, which multiplayer_mode_classes.h numbers
    v0..v20 (its slots 0..28 are c_game_engine_derived's v22..v50 in
    game_engine_defaults.cpp), and the helpers they use. The engine keeps up to three
    marker indices in its state (g_oddball_game_state, defined by game_engine_defaults.cpp). */
@@ -33,7 +33,8 @@ long player_find_unit_item_of_type(long player_index, long type);
 bool game_engine_is_team_game();
 void game_results_add_player_counter(long player_index, bool by_team, long counter, long delta);
 
-/* the engine object (0x47fc84; the engine pointer array at 0x475af0 points at it) */
+/* the engine object (g_ball_possession_engine_object; the engine pointer array at g_kill_scoring_mode_engine
+   points at it) */
 c_ball_possession_engine g_ball_possession_engine_object;
 /* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
 c_game_engine *g_ball_possession_mode_engine = &g_ball_possession_engine_object;
@@ -211,7 +212,7 @@ struct s_oddball_team_entry
 	long player_index;
 };
 
-/* an item object, as 0x2bc990 reads it */
+/* an item object, as oddball_update_ball reads it */
 struct s_oddball_return_view
 {
 	long definition_index;

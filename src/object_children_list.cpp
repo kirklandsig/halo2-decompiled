@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* OBJECT_CHILDREN_LIST.CPP: the objects below an object in the attachment tree,
-   collected into a new object list (objects.cpp; outside functions lane A's
-   script functions need) */
+   collected into a new object list (objects.cpp), for
+   the script functions */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* HAVOK_SCENERY_MAP_SETUP.CPP: a caller optimized for speed, which has
 game_state_reserve_block inlined. /Ob1 keeps this function out of line in its
-caller havok_allocate_simulation_resources (0x1c25a0), as retail does. */
+caller havok_allocate_simulation_resources, as retail does. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"

@@ -2,7 +2,7 @@
 /* PROJECTILES.CPP: projectiles
 
 The projectile object type's callbacks (its
-definition at 0x467f28), and its flight, collision, attachment and
+definition at g_object_type_projectile), and its flight, collision, attachment and
 detonation. */
 
 #include "base_definitions.h"
@@ -850,10 +850,10 @@ PRIVATE inline void projectile_impact_parameters_reset(s_effect_parameters *para
 
 /* the effects and sounds of an effects block's effect (+0x58), three of
    each, NONE without one:
-   0x1883e0 gives sounds as its "first" values and effects as its "second"
+   material_effects_select_tags gives sounds as its "first" values and effects as its "second"
    (retail passes the effect slots it reads back, the fifth argument, ecx
-   and edx, as 0x1883e0's second_value04, second_value and second_value0c) */
-// element_index is `short`: the caller 0xfcea0 passes a 16-bit word
+   and edx, as material_effects_select_tags's second_value04, second_value and second_value0c) */
+// element_index is `short`: the caller projectile_play_material_effects passes a 16-bit word
 // @retail 0xfd740
 void projectile_get_material_effects(point3f const *point, byte const *effects, long index, short element_index,
 	long *effect0, long *effect1, long *effect2, long *sound0, long *sound1, long *sound2)
@@ -1712,7 +1712,7 @@ struct s_damage_event
 	real scale;
 	byte unknown58[0x78 - 0x58];
 	real remaining_vitality;
-	c_surface_material_index material_index; /* constructed NONE, the store retail has ahead of each 0xd6660 call */
+	c_surface_material_index material_index; /* constructed NONE, the store retail has ahead of each damage_event_initialize call */
 	short shot_identifier;
 	void const *material_response;
 	byte attack_category;
@@ -1724,7 +1724,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 	vector3f const *unknown14);
 long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
 
-/* the down probe for a surface under a detonation (0x45326c) */
+/* the down probe for a surface under a detonation (g_projectile_detonation_probe_table) */
 vector3f const g_projectile_detonation_probe_table[1] = { { 0.0f, 0.0f, -1.0f } };
 
 /* detonates a projectile: (once) its sound, contrail, direct and area
@@ -1983,9 +1983,9 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 	ai_report_projectile_event(projectile_index, &position, 3, *(word *)(definition_bytes + 0xe4), 1);
 }
 
-/* the projectile object type (0x467f28): its name, group tag, datum size,
-   its callbacks, the base object type (0x4678e8) and itself. The four slots
-   that hold 0x175f40 (an empty function folded with c_game_engine::v10) and
+/* the projectile object type (g_object_type_projectile): its name, group tag, datum size,
+   its callbacks, the base object type (g_object_type_base) and itself. The four slots
+   that hold callback_empty (an empty function folded with c_game_engine::v10) and
    the base type are left NULL. */
 void contrail_delete_points(long contrail_index);
 extern s_record_pool *g_contrails;
@@ -2367,8 +2367,9 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 
 #define COLLIDED_OBJECT_TYPE(index) (((s_projectile_header *)g_object_headers->data)[(index) & 0xffff].object_type)
 
-/* starts a sound at a position: 0x1895f0's text. Retail calls 0x1895f0 where this file starts one sound (0xfcdd0,
-   0xfc330) and expands it where the call sits in a loop, as below */
+/* starts a sound at a position: sound_play_at_position's text. Retail calls sound_play_at_position where this
+   file starts one sound (projectile_play_detonation_sound, projectile_trigger_explosion) and expands it where
+   the call sits in a loop, as below */
 PRIVATE inline long projectile_sound_start(s_sound_position const *position, real scale, long tag_index)
 {
 	s_sound_request request;

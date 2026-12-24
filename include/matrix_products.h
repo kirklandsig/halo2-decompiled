@@ -1,4 +1,4 @@
-/* MATRIX_PRODUCTS.H: matrix types used by the matrix math at 0x1428b0 */
+/* MATRIX_PRODUCTS.H: matrix types used by the matrix math at matrix4x3_unapply_plane */
 
 #ifndef MATRIX_PRODUCTS_H
 #define MATRIX_PRODUCTS_H

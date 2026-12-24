@@ -42,8 +42,8 @@ PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfindi
 	return &arg_0->edges[arg_1];
 }
 
-/* parameter order (pathfinding, index, normal) is retail's: 0x29d7b0 sets up the normal (EAX) first and the
-   pathfinding data (EDX) last, last to first in the declared order */
+/* parameter order (pathfinding, index, normal) is retail's: firing_position_find_cover_corner sets up the
+   normal (EAX) first and the pathfinding data (EDX) last, last to first in the declared order */
 // @retail 0x29d740
 bool pathfinding_get_edge_normal(s_pathfinding_data const *arg_0, long arg_1, vector3f *arg_2)
 {

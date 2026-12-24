@@ -501,7 +501,7 @@ void render_queues_dispose(void)
 	}
 }
 
-// Returns bool: its one caller (0x2bcd0) stores AL straight to a byte slot (0x2c10e) with no 0/1 normalisation.
+// Returns bool: its one caller (render_view_passes) stores AL straight to a byte slot (0x2c10e) with no 0/1 normalisation.
 // @retail 0x3ba90
 bool render_queue_stage_is_empty(long bit, s_record_sources const *data)
 {
@@ -992,7 +992,7 @@ long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data)
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     vertex_shader_select_global_variant(0, 0, 2);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     D3DPIXELSHADERDEF program;
     memset(&program, 0, sizeof(program));
@@ -1207,7 +1207,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask)
 {
-    s_visible_geometry_entry const *entry = &g_visible_geometry_entries[(short)index];
+    s_visible_geometry_entry const *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
     byte const *geometry = visible_entry_geometry((short)index);
     byte const *part = *(byte **)(geometry + 4) + part_index * 0x48;
     dword handle = (((dword)weight << 16) | index) << 8 | part_index;
@@ -1273,7 +1273,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
     s_sort_record *out = (s_sort_record *)record;
     short key = handle & 0xff;
     short index = (short)(handle >> 8);
-    s_visible_geometry_entry *source = &g_visible_geometry_entries[index];
+    s_visible_geometry_entry *source = &g_material_records_storage.visible_geometry_entries[index];
     long mode = material_stage_choose_variant(tag, stage, pass, source->tag != NONE,
         (bool)((source->render_flags >> 10) & 1));
     switch (stage)
@@ -1356,7 +1356,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         byte *section = (byte *)visible_geometry_get_section_info(index, (bool)((source->render_flags >> 12) & 1));
         byte *geometry;
         {
-            s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+            s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
             if (entry->tag != NONE)
             {
                 byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
@@ -1470,7 +1470,7 @@ bool __stdcall water_render(bool render, bool clear)
                 vertex_shader_select_variant(1, 1, shader_index);
                 vertex_constants_set_transform((real const *)g_material_constants_storage.matrix);
                 vertex_stream_add_buffer(*(s_stream_description const **)(geometry + 0x3c));
-                vertex_shader_apply(g_shader_storage.data);
+                vertex_shader_apply(g_shader_storage.binding_cache);
                 memset(g_material_shader_storage.data, 0, 0x78);
                 shader_inputs_set_context(g_material_shader_storage.data);
                 vertex_compression_set_constants(0, 0);
@@ -1624,8 +1624,8 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     }
     bool compound = (definition[0x16] & 1) != 0;
     long entry_index = index;
-    dword entry_flags = g_visible_geometry_entries[entry_index].render_flags;
-    s_visible_geometry_entry *entry = &g_visible_geometry_entries[entry_index];
+    dword entry_flags = g_material_records_storage.visible_geometry_entries[entry_index].render_flags;
+    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[entry_index];
     bool texture_applied = false;
     if ((entry_flags & 0x4000) && mode == 16) return;
     byte *geometry = visible_entry_geometry(entry, entry_flags);

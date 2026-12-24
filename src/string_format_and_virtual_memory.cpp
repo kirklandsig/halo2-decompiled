@@ -71,7 +71,7 @@ struct s_memory_callbacks
 	void (__stdcall *free)(void *);
 };
 
-// retail .rdata 0x453300
+// retail .rdata g_virtual_memory_callback_table
 extern const s_memory_callbacks g_virtual_memory_callback_table =
 {
 	callback_return_zero,

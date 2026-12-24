@@ -14,7 +14,7 @@ void sound_system_update_while_waiting(void);
 void __stdcall saved_game_file_acquire_lock(long file_index, bool **lock)
 {
 	dword thread = GetCurrentThreadId();
-	s_saved_game_file_lock volatile *waiting = &g_saved_game_file_lock;
+	s_saved_game_file_lock volatile *waiting = &g_saved_game_storage_globals.file_lock;
 	if (!waiting->free)
 	{
 		while (!waiting->free)
@@ -23,8 +23,8 @@ void __stdcall saved_game_file_acquire_lock(long file_index, bool **lock)
 			sound_system_update_while_waiting();
 		}
 	}
-	g_saved_game_file_lock.thread = thread;
-	g_saved_game_file_lock.free = false;
-	g_saved_game_file_lock.file_index = file_index;
-	*lock = &g_saved_game_file_lock.free;
+	g_saved_game_storage_globals.file_lock.thread = thread;
+	g_saved_game_storage_globals.file_lock.free = false;
+	g_saved_game_storage_globals.file_lock.file_index = file_index;
+	*lock = &g_saved_game_storage_globals.file_lock.free;
 }

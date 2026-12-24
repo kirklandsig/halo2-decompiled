@@ -130,7 +130,7 @@ typedef char assert_object_common_datum_size[(sizeof(s_object_common_datum) == 0
 struct s_object_header_datum
 {
 	short identifier;
-	byte flags;                           /* 1: in use; 0x10: set by 0xb8540 */
+	byte flags;                           /* 1: in use; 0x10: set by object_request_deletion */
 	byte type;
 	byte unknown04[4];
 	s_object_common_datum *object;

@@ -194,7 +194,7 @@ void bink_playback_shutdown(void)
 }
 
 /* takes size bytes, aligned, from the top of the permanent block (the texture
-   allocator 0x23e340 calls) */
+   allocator bink_create_frame_texture calls) */
 // @retail 0x156620
 void *__stdcall bink_texture_allocate(long size, long alignment)
 {

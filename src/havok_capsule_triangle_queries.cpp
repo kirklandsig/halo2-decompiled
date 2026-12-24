@@ -92,7 +92,7 @@ struct s_havok_capsule_triangle_contact
 };
 
 // the closest point on the first segment, the offset from the closest point
-// on the second, and the square of that offset's length (0x308590)
+// on the second, and the square of that offset's length (havok_segments_find_closest_points)
 struct s_havok_segment_closest_points
 {
 	__m128 first_point;
@@ -102,7 +102,7 @@ struct s_havok_segment_closest_points
 
 int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
-// the weight of each edge, of the normal, and of the last row (0x308c20)
+// the weight of each edge, of the normal, and of the last row (havok_triangle_build_plane_matrix)
 struct s_havok_triangle_plane_weights
 {
 	float edges[3];

@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-/* 0x98-byte entries starting at 0x4b4b58 */
+/* 0x98-byte entries starting at g_render_targets */
 struct s_render_target
 {
 	byte allocation_kind[4];
@@ -37,14 +37,14 @@ bool render_target_create_permanent(long index, long width, long height, long un
 	long const *unused_reference = &unused;
 	long ignored = *unused_reference;
 	(void)ignored;
-	long allocator_index = g_nested_heap_depth;
-	long allocation_top = g_physical_memory_stage_tops[allocator_index];
+	long allocator_index = g_physical_memory_stages.heap_depth;
+	long allocation_top = g_physical_memory_stages.stage_tops[allocator_index];
 	long size = ((((width + 63) & ~63) * height * 4) + 4095) & ~4095;
 	long address = allocation_top - size;
 	void *data = 0;
-	if (address >= g_physical_memory_stage_bottoms[allocator_index])
+	if (address >= g_physical_memory_stages.stage_bottoms[allocator_index])
 	{
-		g_physical_memory_stage_tops[allocator_index] = address;
+		g_physical_memory_stages.stage_tops[allocator_index] = address;
 		data = (void *)address;
 		if (data)
 		{

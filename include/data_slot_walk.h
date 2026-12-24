@@ -1,8 +1,8 @@
 /* DATA_SLOT_WALK.H: the walk over a data array's used slots as retail inlines
    it where the scan reads the array's high water index again at every step
-   (0x6b890, 0x123680, 0x12c530, 0x12d0a0, 0x12ddd0, 0x19c7e0, 0x1fb6f0,
-   0x1fb760); data_iterator_next_inlined (data_array.h) is the walk
-   that keeps the bound in a register */
+   (0x6b890, 0x123680, texture_cache_forget_recent_textures, texture_cache_empty_everything,
+   geometry_cache_block_unload, level_build_multiplayer_list, 0x1fb6f0, 0x1fb760); data_iterator_next_inlined
+   (data_array.h) is the walk that keeps the bound in a register */
 
 #ifndef DATA_SLOT_WALK_H
 #define DATA_SLOT_WALK_H

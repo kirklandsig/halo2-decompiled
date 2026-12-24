@@ -94,7 +94,7 @@ struct short_rect_pair
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair rects;
+    short_rect_pair screen_rectangles;
 };
 extern s_display_setup g_render_display_setup;
 
@@ -1179,7 +1179,7 @@ c_ui_screen::c_ui_screen(long screen_id, long a, long b, word user_flags) :
 	type = 0;
 	unique_id = ++next_widget_id;
 	value6d = true;
-	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.rects.b;
+	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.screen_rectangles.b;
 }
 
 // Manages a list of selectable items, their focus, skin and selection callbacks.

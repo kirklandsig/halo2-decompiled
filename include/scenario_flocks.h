@@ -1,5 +1,5 @@
 /* SCENARIO_FLOCKS.H: a flock member object's membership record and the walk over a flock's
-   members (src/scenario_flocks.cpp; 0x2955b0 is the step's out-of-line copy) */
+   members (src/scenario_flocks.cpp; flock_member_iterator_next is the step's out-of-line copy) */
 
 #ifndef SCENARIO_FLOCKS_H
 #define SCENARIO_FLOCKS_H
@@ -62,7 +62,8 @@ PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock
 	return local_1;
 }
 
-/* the dot product summed k, then j, then i, as 0x293d30 and 0x294380 sum it */
+/* the dot product summed k, then j, then i, as flock_compute_boundary_steering and flock_member_update_steering
+   sum it */
 PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *arg_0, vector3f const *arg_1)
 {
 	real local_0 = arg_0->k * arg_1->k;

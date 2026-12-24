@@ -22,7 +22,7 @@ struct s_game_results_event_words
 long game_results_get_player_team(long index)
 {
 	long result = NONE;
-	if (g_game_results_final && index != NONE && g_game_results_player_records.entries[index].active)
+	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
 		result = g_game_results_player_records.entries[index].team_index;
 	return result;
 }
@@ -31,7 +31,7 @@ long game_results_get_player_team(long index)
 // @retail 0x196d50
 void game_results_get_player_appearance(long index, s_input_vector *out)
 {
-	if (g_game_results_final && index != NONE && g_game_results_player_records.entries[index].active)
+	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
 	{
 		*out = g_game_results_player_records.entries[index].vector;
 		return;
@@ -44,7 +44,7 @@ void game_results_get_player_appearance(long index, s_input_vector *out)
 long game_results_get_player_level(long index)
 {
 	long result = NONE;
-	if (g_game_results_final && index != NONE && g_game_results_player_records.entries[index].active)
+	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
 		result = g_game_results_player_records.entries[index].matchmaking_level;
 	return result;
 }
@@ -53,10 +53,10 @@ long game_results_get_player_level(long index)
 // @retail 0x196dd0
 void game_results_add_versus_statistic(long b, long a, long c, long delta)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long i = a + (b * 16 + c) * 2;
-		s_input_counter *counter = &g_game_results_versus_counters[i];
+		s_input_counter *counter = &(&g_game_results.counters.pairs[0][0][0])[i];
 		long minimum = g_game_results_statistic_table[52 + a].minimum;
 		long maximum = g_game_results_statistic_table[52 + a].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);
@@ -67,10 +67,10 @@ void game_results_add_versus_statistic(long b, long a, long c, long delta)
 // @retail 0x196e60
 void game_results_add_category_statistic(long b, long a, long c, long delta)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long i = b * 0x1b5 + a + c * 8;
-		s_input_counter *counter = &g_game_results_category_counters[i];
+		s_input_counter *counter = &(&g_game_results.counters.groups[0][0x4e])[i];
 		long minimum = g_game_results_statistic_table[45 + a].minimum;
 		long maximum = g_game_results_statistic_table[45 + a].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);
@@ -133,10 +133,10 @@ long game_results_category_from_damage_type(byte code)
 // @retail 0x1970a0
 void game_results_add_medal(long b, long a, long delta)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long i = b * 0x1b5 + a;
-		s_input_counter *counter = &g_game_results_medal_counters[i];
+		s_input_counter *counter = &(&g_game_results.counters.groups[0][0x2d])[i];
 		long minimum = g_game_results_statistic_table[54 + a].minimum;
 		long maximum = g_game_results_statistic_table[54 + a].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);
@@ -147,11 +147,11 @@ void game_results_add_medal(long b, long a, long delta)
 // @retail 0x197120
 void game_results_append_event(const s_game_results_event_words *sample)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
-		dword i = g_game_results_event_index;
+		dword i = g_game_results.sample_index;
 		(*(s_game_results_event_words (*)[1000])g_game_results.samples)[i] = *sample;
-		g_game_results_event_index = (i + 1) % 1000;
+		g_game_results.sample_index = (i + 1) % 1000;
 	}
 }
 
@@ -185,7 +185,7 @@ bool player_get_body_position(long player_index, point3f *position);
 // @retail 0x197160
 void game_results_record_kill(long player_index, long other_player_index, byte code)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		s_result_event event;
 		memset((byte *)&event + 1, 0, sizeof(event) - 1);
@@ -204,7 +204,7 @@ void game_results_record_kill(long player_index, long other_player_index, byte c
 // @retail 0x197210
 void game_results_record_flag_score(long player_index, long value14, long value10)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		s_result_event event;
 		memset((byte *)&event + 1, 0, sizeof(event) - 1);
@@ -224,11 +224,11 @@ void game_results_record_flag_score(long player_index, long value14, long value1
 // @retail 0x1972a0
 void game_results_record_objective_holder(long player_index, long value14, long value10)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		dword now = time(NULL);
 
-		if (g_game_results_last_holder_event_time - now > 3)
+		if (g_game_results.event_time - now > 3)
 		{
 			s_result_event event;
 			memset((byte *)&event + 1, 0, sizeof(event) - 1);
@@ -241,7 +241,7 @@ void game_results_record_objective_holder(long player_index, long value14, long 
 			event.objective_index = value10;
 			if (player_get_body_position(player_index, &event.position))
 				game_results_append_event((s_game_results_event_words *)&event);
-			g_game_results_last_holder_event_time = now;
+			g_game_results.event_time = now;
 		}
 	}
 }

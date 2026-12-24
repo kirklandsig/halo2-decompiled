@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the object as 0x1e3480 reads it: a unit keeps its actor at +0x12c, a
+/* the object as actor_get_for_object reads it: a unit keeps its actor at +0x12c, a
    creature (type 12) in the block at its offset +0x13a */
 struct s_actor_object
 {

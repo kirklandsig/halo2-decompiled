@@ -222,7 +222,7 @@ void c_matchmaking_list::v1()
 // @retail 0x2514b5 destructor c_matchmaking_list
 
 c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
-long network_clock_now(void); /* 0x75870, session_channel_observer.cpp */
+long network_clock_now(void); /* network_clock_now, session_channel_observer.cpp */
 
 bool g_matchmaking_leave_confirmed;
 
@@ -1632,7 +1632,7 @@ void c_matchmaking_list::v20(c_ui_widget *item, long unused)
 
 /* ---- the matchmaking screen (0x251afa..0x25217b) ---- */
 
-long network_clock_elapsed(long time); /* 0x75890, session_channel_observer.cpp */
+long network_clock_elapsed(long time); /* network_clock_elapsed, session_channel_observer.cpp */
 long session_party_local_player_count(void);
 void network_session_manager_request_mode_acknowledge(void);
 void session_party_return_to_lobby(void);
@@ -1800,7 +1800,7 @@ void game_variant_show_type_icon(byte *data, c_ui_widget *bitmap)
 	}
 }
 
-/* closes channel 3's settings screens (10, 0x14, 0x15) while 0x19a902 holds */
+/* closes channel 3's settings screens (10, 0x14, 0x15) while session_lobby_is_starting holds */
 // @retail 0x250eb7
 void c_session_lobby_screen::close_settings_screens()
 {
@@ -2323,7 +2323,7 @@ void session_lobby_screen_update_map_image(c_ui_widget *screen)
 	}
 }
 
-/* a text by the mode, shown with a value block by 0x19a161 */
+/* a text by the mode, shown with a value block by session_lobby_get_privacy */
 // @retail 0x2508a8
 void c_session_lobby_screen::update_alone_hint_text()
 {

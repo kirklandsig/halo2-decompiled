@@ -1,4 +1,4 @@
-/* DISPLAY_TEXT.H: the text 0x13cf00 shows from the scenario's string list
+/* DISPLAY_TEXT.H: the text cutscene_draw_subtitle shows from the scenario's string list
    (the state at +0x18 of g_cutscene_globals), as display_text_get_alpha (0x13cbb0)
    reads it */
 #ifndef DISPLAY_TEXT_H

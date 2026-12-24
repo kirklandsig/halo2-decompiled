@@ -25,7 +25,7 @@ struct s_message_send_selection
 };
 typedef char assert_message_send_selection_size[(sizeof(s_message_send_selection) == 0x78) ? 1 : -1];
 
-/* the voice recording screen that 0x2c9012 loads: where it records */
+/* the voice recording screen that voice_message_record_screen_load loads: where it records */
 struct s_voice_record_screen_view
 {
 	byte unknown000[0x61c];

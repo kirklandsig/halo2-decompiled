@@ -457,10 +457,11 @@ real vector3f_normalize_get_length(vector3f *v);
 void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);
 
-/* facing comes third, after the settings: 0xe01d0 forms the facing address before it pushes the settings, and 0x1197b0
-   only after the control address, the order a right-to-left evaluation of (object_index, settings, facing, control, ...)
-   gives in both. The operand orders below are retail's with two named values ahead of the test (speed_squared,
-   limit_squared), forward.i read through the forward pointer and the up pointer the older symbol */
+/* facing comes third, after the settings: biped_update_facing forms the facing address before it pushes the
+   settings, and creature_update_facing only after the control address, the order a right-to-left evaluation of
+   (object_index, settings, facing, control, ...) gives in both. The operand orders below are retail's with two
+   named values ahead of the test (speed_squared, limit_squared), forward.i read through the forward pointer and
+   the up pointer the older symbol */
 // @retail 0x1faf80
 bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
     real threshold, real *turn)

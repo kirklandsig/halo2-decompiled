@@ -403,9 +403,9 @@ void network_session_release_key(c_network_game_session *session)
 {
 	if (session->has_session_key)
 	{
-		if (g_qos_attempts_available)
+		if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 			XNetQosListen((XNKID *)&session->session_id_low, 0, 0, 0, XNET_QOS_LISTEN_RELEASE);
-		s_xnet_registry_entry *entry = &g_transport_key_registry[session->key_index];
+		s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[session->key_index];
 		if (entry->valid)
 		{
 			XNetUnregisterKey(&entry->kid);
@@ -427,7 +427,7 @@ void network_session_set_key(c_network_game_session *session, long local, const 
 	*(XNKEY *)session->session_key = *key;
 	session->uses_local_addresses = local;
 	network_observer_set_owner_key(session->observer, session->owner_index, session->key_index, session->session_key, (const s_network_session_id *)&session->session_id_low, local);
-	if (g_qos_attempts_available)
+	if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 		XNetQosListen((XNKID *)&session->session_id_low, 0, 0, 0, XNET_QOS_LISTEN_ENABLE);
 }
 
@@ -439,7 +439,7 @@ bool network_session_create_key(c_network_game_session *session, long local, lon
 	network_session_release_key(session);
 	if (transport_security_create_key(local, session->key_index, mode == 2))
 	{
-		s_xnet_registry_entry *entry = &g_transport_key_registry[session->key_index];
+		s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[session->key_index];
 		if (entry->valid)
 		{
 			XNKID kid = entry->kid;
@@ -3234,8 +3234,8 @@ bool __stdcall network_session_host(c_network_game_session *session, long mode, 
 	{
 		if (g_transport_globals.initialized && g_transport_globals.started)
 			transport_title_address_update();
-		*(XNADDR *)&identity = g_transport_title_xnet_address;
-		if (!g_transport_has_own_address)
+		*(XNADDR *)&identity = (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address);
+		if (!g_transport_and_bandwidth_globals.has_own_address)
 			result = false;
 		else if (kid && key)
 		{
@@ -3548,9 +3548,9 @@ bool network_session_reply_join_request(c_network_game_session *session, long ad
 
 bool network_observer_channel_timed_out(s_network_observer *observer, long owner, long channel_index);
 
-/* retail calls 0x5f6a0 and 0x58d20 here instead of inlining them */
+/* retail calls 0x5f6a0 and is_session_host here instead of inlining them */
 #pragma inline_depth(0)
-// Both callers of 0x769a0 load session+0x10 and store it dead ahead of the call (0x5e469/0x5e473; the same in 0x5e7f0),
+// Both callers of 0x769a0 load session+0x10 and store it dead ahead of the call (0x5e469/0x5e473; the same in network_session_handle_election),
 // @retail 0x5e3f0
 bool __stdcall network_session_handle_host_reestablish(c_network_game_session *session, const s_network_address_and_port *address)
 {
@@ -3644,8 +3644,8 @@ bool __stdcall network_session_join(c_network_game_session *session, long mode, 
   network_session_close(existing);
  if (g_transport_globals.initialized && g_transport_globals.started)
   transport_title_address_update();
- XNADDR identity = g_transport_title_xnet_address;
- if (g_transport_has_own_address)
+ XNADDR identity = (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address);
+ if (g_transport_and_bandwidth_globals.has_own_address)
  {
   network_session_release_key(session);
   if (transport_security_register_key(session->key_index, local, false, kid, key))
@@ -4250,8 +4250,8 @@ void __stdcall network_session_build_parameters_update(c_network_game_session *s
 bool session_peer_map_update_reachable(s_session_member_header *a, s_session_peer_map *map, s_session_member_header *b);
 bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_member_header *member, bool connected);
 
-/* retail calls 0x5f6a0, 0x58d20, 0x58d90 and 0x75870 here instead of
-   inlining them; only the time read for the peer's reply time is inline */
+/* retail calls 0x5f6a0, is_session_host, network_session_has_begun_leaving and network_clock_now here instead
+   of inlining them; only the time read for the peer's reply time is inline */
 #pragma inline_depth(0)
 // The result is decided by three flags set in one else-if chain (go on to the received map, acknowledge the sender,
 // accept without a reply) and returned once: retail threads every flag test away, reads the result byte back at each
@@ -4259,7 +4259,7 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // neither accepted nor taken silently holds a statement the release build compiles out (the empty do/while below;
 // without it the test folds and the kept arms store the result as an immediate, 105). The named range test keeps the
 // reason-2 block in place, and the one-use owner local gives retail's dead owner store ahead of the timeout call, as
-// in 0x5e3f0. With the acknowledgement inside the silent arm the accept block's home moves behind it (10).
+// in network_session_handle_host_reestablish. With the acknowledgement inside the silent arm the accept block's home moves behind it (10).
 // @retail 0x5e7f0
 bool __stdcall network_session_handle_election(c_network_game_session *session, const s_network_address_and_port *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

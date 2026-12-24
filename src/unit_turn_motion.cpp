@@ -2,8 +2,8 @@
 /* UNIT_TURN_MOTION.CPP: a three-phase motion stepped for a time.
 
 The file is built /Ob1. Retail keeps this body out of line at both of its
-sites (the `call 0xc7750` at 0xc7e73 and 0xc7e9c in 0xc7840), where the same
-227 bytes in an /Ob2 file are expanded at both. */
+sites (the `call unit_turn_motion_step` at 0xc7e73 and 0xc7e9c in unit_turn_direction_within_limits), where the
+same 227 bytes in an /Ob2 file are expanded at both. */
 
 #include "unit_motion.h"
 

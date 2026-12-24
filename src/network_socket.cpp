@@ -290,7 +290,7 @@ short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buf
 					result = -1;
 				else
 					result = -3;
-				/* a statement the release build compiles out (as in 0x247470):
+				/* a statement the release build compiles out (as in particle_emitter_update_emission):
 				   retail keeps the three arms apart, each with its own exit */
 				do {} while (false);
 			}
@@ -301,7 +301,7 @@ short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buf
 	return result;
 }
 
-/* 0x48480c: the value connect gives option 5 */
+/* g_transport_connect_option_value: the value connect gives option 5 */
 long g_transport_connect_option_value;
 
 // Opens the endpoint's socket, makes it non-blocking and starts to connect it to an address.

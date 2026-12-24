@@ -66,7 +66,7 @@ void game_loop_frame_update(real seconds)
 	g_render_time += seconds;
 }
 
-/* 0x12be90 (main_requests.cpp): whether the main loop has an event pending
+/* main_has_pending_request (main_requests.cpp): whether the main loop has an event pending
    that must stop the ticks */
 bool main_has_pending_request(void);
 void game_loop_tick(void);
@@ -179,7 +179,7 @@ static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 /* one game tick: reads the next input block, then updates every subsystem
    in turn and advances the game time.
    "standard" stops LTCG assuming an 8-aligned entry: it gives retail's frame
-   (0x4048) and late ebx/esi saves, and keeps 0x69350, 0x137f70 and 0xb7150
+   (0x4048) and late ebx/esi saves, and keeps simulation_world_set_catching_up, 0x137f70 and objects_finish_tick
    matching */
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
@@ -219,8 +219,8 @@ bool game_mode_uses_network()
 	return result;
 }
 
-/* whether the options' mode is 4 (the copy retail expands in 0x104150 compares the widened mode, which the switch
-   keeps) */
+/* whether the options' mode is 4 (the copy retail expands in weapon_barrel_create_projectiles compares the
+   widened mode, which the switch keeps) */
 // @retail 0x138880
 bool game_is_distributed_client()
 {
@@ -306,7 +306,7 @@ bool game_finish_countdown_done()
 	return g_current_game_options->finish_countdown_started && g_current_game_options->finish_ticks_left == 0;
 }
 
-/* 0x188cd0 (object_looping_sound_lifecycle.cpp): fades the ambient sound classes out */
+/* sound_classes_fade_on_finish (object_looping_sound_lifecycle.cpp): fades the ambient sound classes out */
 void sound_classes_fade_on_finish(void);
 
 /* counts the finish countdown down a tick, fading the sound out for its
@@ -529,7 +529,7 @@ void game_launch_file_wake_script(void)
 
 /* ---- the cluster masks ---- */
 
-/* 0x150820 (player_interaction.cpp): ors the clusters the players (or only the
+/* players_add_visible_clusters (player_interaction.cpp): ors the clusters the players (or only the
    local players) see into the mask */
 void players_add_visible_clusters(dword *bits, bool local_only);
 /* 0x13e3e0 (bitset.cpp): destination = a | b, over bit_count bits */
@@ -589,7 +589,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	}
 }
 
-/* 0x1c9b50 (ai.cpp): the actors' clusters */
+/* ai_build_actor_cluster_mask (ai.cpp): the actors' clusters */
 bool ai_build_actor_cluster_mask(dword *mask, short count);
 
 /* recomputes the game options' cluster masks and tells each subsystem

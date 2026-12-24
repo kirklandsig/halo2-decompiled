@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* SCENERY.CPP: the scenery object type (its definition is at 0x467ff0) */
+/* SCENERY.CPP: the scenery object type (its definition is at g_object_type_scenery) */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -132,7 +132,7 @@ struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
-/* 0x10a8b0 is in lightmap_object_lookup.cpp: retail calls it out of line, which
+/* lightmap_find_object_entry is in lightmap_object_lookup.cpp: retail calls it out of line, which
    needs an /Ob1 file */
 long lightmap_find_object_entry(s_scenery_location *location, long value);
 

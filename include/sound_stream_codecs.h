@@ -1,7 +1,7 @@
 /* SOUND_STREAM_CODECS.H: streamed sounds (src/sound_stream_codecs.cpp): a DirectSound
    stream fed with cached sound chunks through a codec, either the WMA decoder
-   (vtable 0x45711c, instance 0x47f0d0) or plain PCM (vtable 0x45715c,
-   instance 0x47f0f0) */
+   (vtable 0x45711c, instance g_sound_stream_wma_codec) or plain PCM (vtable 0x45715c,
+   instance g_sound_stream_pcm_codec) */
 
 #ifndef SOUND_STREAM_CODECS_H
 #define SOUND_STREAM_CODECS_H

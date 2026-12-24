@@ -50,7 +50,7 @@ bool __stdcall garbage_create(long object_index, long creation_argument1, long c
 	return true;
 }
 
-/* Actual garbage type definition at 0x467e60: callbacks through creation,
+/* Actual garbage type definition at g_object_type_garbage: callbacks through creation,
    then the type list (object, item, garbage). Retail's creation ABI has
    three stack arguments; the unused arguments remain provisional. */
 struct s_garbage_type_definition_view

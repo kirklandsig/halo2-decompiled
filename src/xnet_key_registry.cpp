@@ -1,8 +1,8 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* XNET_KEY_REGISTRY.CPP: the registered XNet keys and the secure addresses
-   they give (outside its regions: the network session and observer
-   register and resolve their keys through them). The key registry g_transport_key_registry
+   they give (the network session and observer
+   register and resolve their keys through them). The key registry g_transport_and_bandwidth_globals.key_registry
    is in network_session_codecs.cpp. */
 
 #include "base_definitions.h"
@@ -30,9 +30,9 @@ bool transport_security_register_key(long index, long local, bool host, const XN
 	const volatile long *local_3 = &local;
 	const XNKID *const *local_0 = &kid;
 	const XNKID *local_1 = *local_0;
-	s_xnet_registry_entry *entry = &g_transport_key_registry[index];
+	s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[index];
 
-	if (entry->valid && g_transport_key_registry[index].valid)
+	if (entry->valid && (*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[index].valid)
 	{
 		XNetUnregisterKey(&entry->kid);
 		entry->valid = local_2;
@@ -72,7 +72,7 @@ bool transport_security_create_key(long local, long index, bool online)
 // @retail 0x7adf0
 bool transport_security_get_address(long key_index, long local, const XNADDR *xnaddr, word port, s_network_address_and_port *address)
 {
-	s_xnet_registry_entry *entry = &g_transport_key_registry[key_index];
+	s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[key_index];
 	bool result = false;
 
 	if (!local && entry->valid && !entry->local)

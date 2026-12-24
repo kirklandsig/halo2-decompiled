@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_ENTITY_TABLE.CPP: the simulation entity table (1024 entries of 0x20
    bytes, each owned by one of the entity definitions) and its interface to
-   the replication code, the vtable at 0x450d60 (16 slots); also the link
+   the replication code, the vtable at g_simulation_entity_stub_table (16 slots); also the link
    connection's own client's two packet slots (0x89340, 0x89390) and the
    world watcher's third slot (0x843e0), which sit in the tables on either
    side of it */
@@ -124,9 +124,9 @@ dword c_entry_table::get_initial_update_mask(dword identifier)
 PRIVATE void free_block(void *block)
 {
 	long dummy;
-	g_network_heap_allocator->allocator->get_info(block, &dummy);
-	s_allocator_globals *globals = g_network_heap_allocator;
-	g_network_heap_allocator->allocator->release(block, -1);
+	g_network_heap.allocator->allocator->get_info(block, &dummy);
+	s_allocator_globals *globals = g_network_heap.allocator;
+	g_network_heap.allocator->allocator->release(block, -1);
 	if (block)
 	{
 		globals->count--;
@@ -195,7 +195,7 @@ void c_entry_table::fill_entry(dword identifier, long handler_index, long a, lon
 
 PRIVATE void *allocate_block(long block_size)
 {
-	s_allocator_globals *globals = g_network_heap_allocator;
+	s_allocator_globals *globals = g_network_heap.allocator;
 	void *block = globals->allocator->allocate(block_size, 0, 0);
 	if (!block)
 	{
@@ -232,7 +232,7 @@ bool c_entry_table::allocate_creation_data(long handler_index, long *size, void 
 	long block_size = handlers->handlers[handler_index]->get_data_size();
 	if (block_size > 0)
 	{
-		block = entity_creation_data_block_allocate(block_size, g_network_heap_allocator);
+		block = entity_creation_data_block_allocate(block_size, g_network_heap.allocator);
 		if (block)
 		{
 			memset(block, 0, block_size);
@@ -267,7 +267,7 @@ bool c_entry_table::allocate_state(long handler_index, long *size, void **data)
 {
 	bool result = true;
 	long block_size = handlers->handlers[handler_index]->get_state_size();
-	void *block = entity_state_block_allocate(block_size, g_network_heap_allocator);
+	void *block = entity_state_block_allocate(block_size, g_network_heap.allocator);
 	if (block)
 	{
 		memset(block, 0, block_size);
@@ -353,7 +353,7 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *arg_0
 {
  long local_1;
  arg_0->allocator->get_info(arg_1, &local_1);
- s_allocator_globals *local_0 = g_network_heap_allocator;
+ s_allocator_globals *local_0 = g_network_heap.allocator;
  local_0->allocator->release(arg_1, NONE);
  local_0->count--;
 }
@@ -403,9 +403,9 @@ long c_entry_table::read_creation(long a, long *handler_index_out, dword *mask_o
 			result = 3;
 		}
 		if (data)
-			entity_received_block_free(g_network_heap_allocator, data);
+			entity_received_block_free(g_network_heap.allocator, data);
 		if (state)
-			entity_received_block_free(g_network_heap_allocator, state);
+			entity_received_block_free(g_network_heap.allocator, state);
 		return result;
 	}
 	return 3;
@@ -437,7 +437,7 @@ void c_entry_table::creation_relevance(dword identifier, dword flags, s_update_o
 	}
 	else
 	{
-		s_creation_weight_view const *weight = (s_creation_weight_view const *)&g_simulation_entity_priority_table[entry->handler_index];
+		s_creation_weight_view const *weight = (s_creation_weight_view const *)&g_network_configuration.creation_weights[entry->handler_index];
 		real value;
 		real local_0;
 		if (weight->weight > 0.0f)
@@ -501,7 +501,7 @@ long c_entry_table::read_update(dword identifier, long *size_out, long a, long *
 	{
 		c_entry_handler *handler = handlers->handlers[entry->handler_index];
 		long volatile state_size = entry->state_size;
-		s_allocator_globals *globals = g_network_heap_allocator;
+		s_allocator_globals *globals = g_network_heap.allocator;
 		void *state = globals->allocator->allocate(entry->state_size, 0, 0);
 		if (state == 0)
 		{
@@ -542,7 +542,7 @@ long c_entry_table::read_update(dword identifier, long *size_out, long a, long *
 			if (!success)
 			{
 				result = 3;
-				entity_received_block_free(g_network_heap_allocator, state);
+				entity_received_block_free(g_network_heap.allocator, state);
 			}
 		}
 	}
@@ -657,7 +657,7 @@ static __forceinline void discard_block(s_allocator_globals *arg_0, void *block)
 	long local_0;
 	if (!arg_0->allocator->get_info(block, &local_0))
 		local_0 = NONE;
-	s_allocator_globals *globals = g_network_heap_allocator;
+	s_allocator_globals *globals = g_network_heap.allocator;
 	globals->allocator->release(block, NONE);
 	globals->count--;
 }
@@ -667,7 +667,7 @@ static __forceinline void discard_block(s_allocator_globals *arg_0, void *block)
 PRIVATE __forceinline void entity_new_block_free(s_allocator_globals *arg_0, void *arg_1, long *arg_2)
 {
  arg_0->allocator->get_info(arg_1, arg_2);
- s_allocator_globals *local_0 = g_network_heap_allocator;
+ s_allocator_globals *local_0 = g_network_heap.allocator;
  local_0->allocator->release(arg_1, NONE);
  local_0->count--;
 }
@@ -698,9 +698,9 @@ long entity_table_new_entity(c_entry_table *table, long handler_index)
 		}
 	}
 	if (data)
-		entity_new_block_free(g_network_heap_allocator, data, &handler_index);
+		entity_new_block_free(g_network_heap.allocator, data, &handler_index);
 	if (state)
-		entity_new_block_free(g_network_heap_allocator, state, &handler_index);
+		entity_new_block_free(g_network_heap.allocator, state, &handler_index);
 local_3:
 	return result;
 }
@@ -742,9 +742,9 @@ bool entity_table_new_entities(long *identifiers, c_entry_table *table, long cou
 		for (i = 0; i < count; i++)
 		{
 			if (datas[i])
-				discard_block(g_network_heap_allocator, datas[i]);
+				discard_block(g_network_heap.allocator, datas[i]);
 			if (states[i])
-				discard_block(g_network_heap_allocator, states[i]);
+				discard_block(g_network_heap.allocator, states[i]);
 		}
 	}
 	return result;

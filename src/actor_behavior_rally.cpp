@@ -239,7 +239,7 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 	return joint_index;
 }
 
-/* walks the actors of the group at 0x502420 (the walk 0x256150 makes);
+/* walks the actors of the group at g_clumps (the walk actor_behavior_group_pause_start makes);
    retail tests the next index at the loop head */
 struct s_rally_member_iterator
 {
@@ -396,7 +396,7 @@ short __stdcall actor_behavior_crouch_trigger(long actor_index, s_slot *slot)
 
 long g_actor_behavior_rally_range_trigger_mask = 0xff0;
 
-// retail sets mask at start-up (0x377a50) from the constant at 0x46f3cc
+// retail sets mask at start-up from the constant at g_actor_behavior_rally_range_trigger_mask
 s_slot_handler_0 g_actor_behavior_rally_range =
 {
 	0x48, 0, 0, -2, 0, actor_behavior_rally_range_trigger
@@ -405,7 +405,7 @@ static c_slot_mask_initializer actor_rally_range_initialize_mask(g_actor_behavio
 
 long g_actor_behavior_rally_threat_trigger_mask = 0xff0;
 
-// retail sets mask at start-up (0x377a60) from the constant at 0x46f3d0
+// retail sets mask at start-up from the constant at g_actor_behavior_rally_threat_trigger_mask
 s_slot_handler_0 g_actor_behavior_rally_threat =
 {
 	0x49, 0, 0, -2, 0, actor_behavior_rally_threat_trigger
@@ -414,7 +414,7 @@ static c_slot_mask_initializer actor_rally_threat_initialize_mask(g_actor_behavi
 
 long g_actor_behavior_joint_rally_mask = 0xfff;
 
-// retail sets mask at start-up (0x377a70) from the constant at 0x46f3d4
+// retail sets mask at start-up from the constant at g_actor_behavior_joint_rally_mask
 s_slot_handler_2x g_actor_behavior_joint_rally =
 {
 	{
@@ -440,7 +440,7 @@ s_slot_child g_actor_behavior_retreat_wait_child_table[4] =
 
 long g_actor_behavior_retreat_wait_mask = 0x1ffc;
 
-// retail sets mask at start-up (0x377a80) from the constant at 0x46f428
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_wait_mask
 s_slot_handler_1 g_actor_behavior_retreat_wait =
 {
 	{
@@ -459,7 +459,7 @@ s_slot_handler_0 g_actor_behavior_squad_area_trigger =
 
 long g_actor_behavior_crouch_trigger_mask = 0x7fe;
 
-// retail sets mask at start-up (0x377a90) from the constant at 0x46f42c
+// retail sets mask at start-up from the constant at g_actor_behavior_crouch_trigger_mask
 s_slot_handler_0 g_actor_behavior_crouch_trigger =
 {
 	0x31, 0, 0, -2, 0, actor_behavior_crouch_trigger
@@ -527,7 +527,7 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long arg_0, s_slot *arg_
 
 long g_actor_behavior_infantry_grenade_trigger_mask = 0x7fe;
 
-// retail sets mask at start-up (0x377ab0) from the constant at 0x46f434
+// retail sets mask at start-up from the constant at g_actor_behavior_infantry_grenade_trigger_mask
 s_slot_handler_0 g_actor_behavior_infantry_grenade =
 {
 	0x13, 0, 0, -2, 0, actor_behavior_infantry_grenade_trigger
@@ -596,7 +596,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long arg_0, s_slot *arg_1
 
 long g_actor_behavior_vehicle_grenade_trigger_mask = 0x7f0;
 
-// retail sets mask at start-up (0x377aa0) from the constant at 0x46f430
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_grenade_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_grenade =
 {
 	0x14, 0, 0, -2, 0, actor_behavior_vehicle_grenade_trigger

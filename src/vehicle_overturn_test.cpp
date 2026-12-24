@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* VEHICLE_OVERTURN_TEST.CPP: an object angle test (an outside function lane A's
-   script evaluator 0x2a60f0 needs) */
+/* VEHICLE_OVERTURN_TEST.CPP: an object angle test for the
+   script evaluator hs_vehicle_is_overturned */
 
 #include "base_definitions.h"
 #include "globals.h"

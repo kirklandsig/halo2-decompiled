@@ -15,7 +15,7 @@
 // @retail 0x2ec820 destructor c_havok_collection_agent
 // @retail 0x2eca20 deleting c_havok_collection_agent
 
-// the queries of a shape collection (0x2ebc50) run with the two sides given
+// the queries of a shape collection (havok_collection_agent_cleanup) run with the two sides given
 // the other way round, each through a collector that turns results back
 
 struct s_havok_collection_query_side;
@@ -61,8 +61,8 @@ struct s_havok_collection_cast_query
 // the keyed list of child objects with the two sides the other way round.
 // Retail's table 0x412b80 (verified at 0x412b80): the deleting destructor
 // (0x2ecb40), the base's four queries with the two sides swapped back
-// (0x2ec880, 0x2ec8e0, 0x2eca50, 0x2ec940), the shared release (0x2ebc50),
-// the shared "symmetric" answer (0x31bc80) and the refresh (0x2ec9a0).
+// (0x2ec880, 0x2ec8e0, 0x2eca50, 0x2ec940), the shared release (havok_collection_agent_cleanup),
+// the shared "symmetric" answer (havok_pair_agent_is_symmetric) and the refresh (0x2ec9a0).
 class c_havok_collection_agent_swapped : public c_havok_collection_agent
 {
 public:

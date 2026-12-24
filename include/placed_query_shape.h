@@ -1,9 +1,9 @@
 #ifndef PLACED_QUERY_SHAPE_H
 #define PLACED_QUERY_SHAPE_H
 // Havok (third-party physics library): an object over 0x30b340's that keeps
-// the objects whose bounds overlap its own (0x315a10 brings them up to date),
+// the objects whose bounds overlap its own (havok_volume_update_overlaps brings them up to date),
 // and one placed by a transform, with its bounds (built from a description,
-// 0x312800; it fills a description and is set from one, 0x3126b0, 0x312790).
+// 0x312800; it fills a description and is set from one, havok_query_shape_get_description, havok_query_shape_apply_description).
 #include "contact_volume_slots.h"
 #include "havok_world_object.h"
 #include "observed_query_volume.h"
@@ -250,7 +250,7 @@ typedef char assert_transform_volume_size[(sizeof(c_contact_query_transform_volu
 typedef char assert_transform_volume_bodies[(offsetof(c_contact_query_transform_volume, bodies) == 0xc0) ? 1 : -1];
 
 // an object over the same base with bounds of its own, set from a
-// description (0x30aff0) or directly (0x30b080)
+// description (havok_bounds_volume_apply_description) or directly (havok_bounds_volume_set_corners)
 class c_havok_box_query_volume : public c_havok_overlap_volume
 {
 public:

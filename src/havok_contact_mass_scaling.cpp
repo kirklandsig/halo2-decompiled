@@ -10,7 +10,7 @@
 /* the smallest allowed ratio (set at run time) */
 extern real const g_45df78;
 
-// retail sets this at start-up (0x377750) from the constant at 0x45df78
+// retail sets this at start-up from the constant at 0x45df78
 real g_havok_minimum_mass_ratio = g_45df78;
 
 // Checks whether two masses of at least 0.001 have a ratio outside the allowed range.

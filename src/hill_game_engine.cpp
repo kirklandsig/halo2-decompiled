@@ -10,7 +10,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 /* HILL_GAME_ENGINE.CPP: the game engine whose vtable is at 0x45c878 (the third
-   engine object at 0x47fc88): its slots 0..28, which multiplayer_mode_classes.h numbers
+   engine object at g_hill_engine): its slots 0..28, which multiplayer_mode_classes.h numbers
    v22..v50 (its slots from 30 on are c_game_engine_a's in
    hill_and_territories.cpp), and the helpers they use. The engine keeps a list of
    the distinct marker groups (marker types 11..18) to pick from at random,
@@ -46,7 +46,7 @@ short g_hill_available_indices[8];
 void hill_reset_colors();
 bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon);
 
-/* the engine object (0x47fc88; the engine pointer array at 0x475af0 points at it) */
+/* the engine object (g_hill_engine; the engine pointer array at g_kill_scoring_mode_engine points at it) */
 c_hill_game_engine g_hill_engine;
 /* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
 c_game_engine *g_game_engine_hill = &g_hill_engine;

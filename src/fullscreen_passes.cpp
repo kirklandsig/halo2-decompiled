@@ -274,7 +274,7 @@ struct s_bucket_source
 	} entries[1];
 };
 
-/* one entry of the 0x68 byte table at 0x4b89b0 */
+/* one entry of the 0x68 byte table at g_light_transfer_objects */
 struct s_table_entry
 {
 	long key;
@@ -536,7 +536,8 @@ real distance_sq3f(
 }
 
 /* `inline` on the definition: none of retail's 25 calls of 0x24590 keeps a scratch register live
-   across it, which is what a caller sees for an inline function called out of line (0xe3380 matches) */
+   across it, which is what a caller sees for an inline function called out of line
+   (biped_request_vehicle_airborne_dialogue matches) */
 // @retail 0x24590
 inline real magnitude3d(
 	vector3f const *v)
@@ -1322,8 +1323,8 @@ bool __stdcall fog_flat_begin(void *context)
         g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1200000;
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1100;
         pixel_shader_apply(&g_render_pixel_shader_definition);
-        vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         return true;
     }
     return false;
@@ -1364,8 +1365,8 @@ bool __stdcall crosshair_capture_begin(void *context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
@@ -1402,8 +1403,8 @@ bool __stdcall screen_transition_copy_begin(long context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
@@ -1448,14 +1449,10 @@ bool __stdcall fog_sheets_composite_begin(void *context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1c010000;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
-
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_depth_mode;
-#endif
 
 // Sets the states for drawing the screen again, tinted and displaced by the offset picture.
 // @retail 0x29080 standard
@@ -1504,7 +1501,7 @@ bool __stdcall screen_transition_distort_begin(long context)
     device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
     device_state_write_cached(D3DRS_CULLMODE, 0);
     device_state_write_cached(D3DRS_STENCILENABLE, 0);
-    g_render_state_depth_mode = 0;
+    g_render_state_cache[_render_state_depth_mode] = 0;
 #pragma inline_depth(0)
     D3DDevice_SetRenderState_ZEnable(0);
 #pragma inline_depth(255)
@@ -1534,8 +1531,8 @@ bool __stdcall screen_transition_distort_begin(long context)
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
         pixel_shader_apply(&g_render_pixel_shader_definition);
     }
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
@@ -1612,8 +1609,8 @@ bool __stdcall exposure_curve_apply_begin(void *context)
     }
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
@@ -1670,8 +1667,8 @@ bool __stdcall screen_transition_blur_begin(long context)
     g_render_pixel_shader_definition.PSRGBInputs[2] = 0x0c200d20;
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xd;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
@@ -1710,7 +1707,7 @@ void screen_grid_draw(t_34770_begin begin, real const *bounds,
         sampler_state_write(2, D3DTSS_ALPHAKILL, 0);
         sampler_state_write(3, D3DTSS_ALPHAKILL, 0);
         texture_stages_apply();
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         for (long row = 0; row < rows; ++row)
         {
             D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
@@ -1774,7 +1771,7 @@ void screen_quad_draw(t_34770_begin begin, real const *bounds,
         sampler_state_write(2, D3DTSS_ALPHAKILL, 0);
         sampler_state_write(3, D3DTSS_ALPHAKILL, 0);
         texture_stages_apply();
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         D3DDevice_Begin(D3DPT_TRIANGLEFAN);
         real *t = corners;
         long remaining = 4;
@@ -1869,9 +1866,6 @@ void exposure_sample_draw(void)
 }
 
 extern byte g_transparent_objects_rendering;
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_depth_clip_control;
-#endif
 bool __stdcall fog_layers_begin(void *context);
 
 // Draws the fog over the view: layers by depth, or one plain color, as the fog mode asks.
@@ -1884,7 +1878,7 @@ void fog_layers_draw(void)
             screen_quad_draw((t_34770_begin)fog_layers_begin, NULL, fog_layers_vertex, NULL, 0);
         else if (g_frame_storage.fog_mode == 2 || g_frame_storage.fog_mode == 3)
             screen_quad_draw((t_34770_begin)fog_flat_begin, NULL, fog_layers_vertex, NULL, 0);
-        g_render_state_depth_clip_control = 0;
+        g_render_state_cache[_render_state_depth_clip_control] = 0;
         D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
     }
 }
@@ -1978,7 +1972,7 @@ bool __stdcall fog_sheets_blend_begin(void *context)
     g_render_pixel_shader_definition.PSRGBOutputs[1] = 0x30ab;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
     vertex_shader_select_global_variant(0, 0, 12);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
@@ -2068,7 +2062,6 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 
 #include "texture_stage_dimensions.h"
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_color_write_mask, g_render_state_depth_mode, g_render_state_depth_bias, g_render_state_alpha_test_enabled, g_render_state_cull_mode, g_render_state_stencil_enabled;
 extern dword g_render_state_depth_function, g_render_state_depth_write_enabled;
 #endif
 bool render_target_get_size(long index, long *width, long *height);
@@ -2092,17 +2085,17 @@ PRIVATE __forceinline void screen_quad_set_target_states(long target, long blend
 {
     if (target != NONE) surface_select_with_viewport((short)target, 0, use_depth);
     if (blend != NONE) render_state_set_blend_mode((short)blend);
-    g_render_state_color_write_mask = color_write;
+    g_render_state_cache[_render_state_color_write_mask] = color_write;
     D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, color_write);
-    g_render_state_depth_mode = use_depth ? 2 : 0;
-    D3DDevice_SetRenderState(D3DRS_ZENABLE, g_render_state_depth_mode);
-    g_render_state_depth_bias = 0;
+    g_render_state_cache[_render_state_depth_mode] = use_depth ? 2 : 0;
+    D3DDevice_SetRenderState(D3DRS_ZENABLE, g_render_state_cache[_render_state_depth_mode]);
+    g_render_state_cache[_render_state_depth_bias] = 0;
     D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-    g_render_state_alpha_test_enabled = 0;
+    g_render_state_cache[_render_state_alpha_test_enabled] = 0;
     D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-    g_render_state_cull_mode = 0;
+    g_render_state_cache[_render_state_cull_mode] = 0;
     D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_render_state_stencil_enabled = 0;
+    g_render_state_cache[_render_state_stencil_enabled] = 0;
     D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
     if (use_depth)
     {
@@ -2308,7 +2301,7 @@ void __stdcall render_target_copy(long texture, long target)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
         *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
     screen_quad_draw_textures(target, NONE, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 }
@@ -2467,7 +2460,7 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
     }
     pixel_shader_apply(&g_render_pixel_shader_definition);
     vertex_shader_select_global(12);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     default_source[0] = 0.0f;
     default_source[2] = 0.0f;
     default_source[1] = size.x;
@@ -2696,9 +2689,9 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
         *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     real scale = first_scale > second_scale ? first_scale : second_scale;
     if (scale > 0.0f)
     {
@@ -2747,9 +2740,6 @@ struct s_bitmap_element;
 D3DTexture *bitmap_get_texture_wait(s_bitmap_view *bitmap, real priority);
 bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real priority);
 #include "texture_stage_storage.h"
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_alpha_blend_enabled, g_render_state_source_blend, g_render_state_destination_blend, g_render_state_blend_operation;
-#endif
 
 struct s_scrolling_strip
 {
@@ -2799,9 +2789,9 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
         g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x8180000;
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
         D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-        vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
             *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         long definition_index = tag & 0xffff;
         for (long i = 0; i < sizeof(records) / sizeof(records[0]); ++i)
         {
@@ -2893,9 +2883,6 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
     }
 }
 
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_alpha_blend_enabled;
-#endif
 __declspec(noinline) double __stdcall real_whole_part_below(real value);
 dword __cdecl pack_color4f(color4f const *color);
 
@@ -3024,7 +3011,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
         device_state_write_cached(D3DRS_ZBIAS, 0);
         device_state_write_cached(D3DRS_DEPTHCLIPCONTROL, 0x10);
         vertex_shader_select_global(12);
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
     }
     long fixed = (long)floor(low * 65536.0f);
     long whole = fixed >> 8;
@@ -3235,9 +3222,6 @@ failure:
     return result;
 }
 
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-dword g_render_state_fog_color;
-#endif
 void layered_fog_update();
 // Loads the fog color, ranges and plane of the view into the vertex shader, and moves the fog sheets.
 // @retail 0x25a10
@@ -3278,14 +3262,11 @@ void fog_set_shader_constants(byte const *state, point3f const *position, vector
     constants[22] = 0.0f;
     constants[23] = 0.0f;
     D3DDevice_SetVertexShaderConstant(-84, constants, 6);
-    g_render_state_fog_color = pack_color3f((color3f const *)(state + 0x1c));
-    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, g_render_state_fog_color);
+    g_render_state_cache[_render_state_fog_color] = pack_color3f((color3f const *)(state + 0x1c));
+    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, g_render_state_cache[_render_state_fog_color]);
     layered_fog_update();
 }
 
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_color_write_mask, g_render_state_alpha_blend_enabled, g_render_state_source_blend, g_render_state_destination_blend, g_render_state_blend_operation, g_render_state_alpha_test_enabled, g_render_state_cull_mode, g_render_state_stencil_enabled, g_render_state_depth_mode, g_render_state_depth_bias;
-#endif
 dword __cdecl pack_color4f(color4f const *color);
 
 
@@ -3325,21 +3306,21 @@ bool __stdcall fog_layers_begin(void *context)
     sampler_state_write(2, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(2, D3DTSS_COLORSIGN, 0);
     sampler_state_write(2, D3DTSS_ALPHAKILL, 0);
-    g_render_state_color_write_mask = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
-    g_render_state_alpha_blend_enabled = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-    g_render_state_source_blend = 0x8001; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x8001);
-    g_render_state_destination_blend = 0x303; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 0x303);
-    g_render_state_blend_operation = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
+    g_render_state_cache[_render_state_color_write_mask] = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+    g_render_state_cache[_render_state_alpha_blend_enabled] = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+    g_render_state_cache[_render_state_source_blend] = 0x8001; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x8001);
+    g_render_state_cache[_render_state_destination_blend] = 0x303; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 0x303);
+    g_render_state_cache[_render_state_blend_operation] = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
     device_state_write_cached(D3DRS_BLENDCOLOR, 0xffffff);
-    g_render_state_alpha_test_enabled = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-    g_render_state_cull_mode = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_render_state_stencil_enabled = 0; D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
-    g_render_state_depth_mode = g_frame_storage.covers_sky ? 0 : 2; D3DDevice_SetRenderState(D3DRS_ZENABLE, g_render_state_depth_mode);
+    g_render_state_cache[_render_state_alpha_test_enabled] = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+    g_render_state_cache[_render_state_cull_mode] = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+    g_render_state_cache[_render_state_stencil_enabled] = 0; D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+    g_render_state_cache[_render_state_depth_mode] = g_frame_storage.covers_sky ? 0 : 2; D3DDevice_SetRenderState(D3DRS_ZENABLE, g_render_state_cache[_render_state_depth_mode]);
 #pragma inline_depth(0)
     device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
     device_state_write_cached(D3DRS_ZFUNC, g_frame_storage.covers_sky ? 0x207 : 0x204);
 #pragma inline_depth(255)
-    g_render_state_depth_bias = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    g_render_state_cache[_render_state_depth_bias] = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
     byte const *settings = (byte const *)&g_frame_storage.fog_mode;
     vector3f const &first_color = *(vector3f const *)(settings + 0x1c);
     real const &second_scale = *(real const *)(settings + 0x40);
@@ -3389,14 +3370,11 @@ bool __stdcall fog_layers_begin(void *context)
     fields[0x20 / 4] = 0xc;
     fields[0x24 / 4] = 0x1c00;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_color_write_mask, g_render_state_alpha_blend_enabled, g_render_state_source_blend, g_render_state_cull_mode, g_render_state_stencil_enabled, g_render_state_depth_mode, g_render_state_depth_bias;
-#endif
 dword __cdecl pack_color4f(color4f const *color);
 
 // Sets the states for cutting the fog sheets by scene depth, onto the screen or saved for later.
@@ -3480,7 +3458,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 #pragma inline_depth(255)
     device_state_write_cached(D3DRS_CULLMODE, 0);
     device_state_write_cached(D3DRS_STENCILENABLE, 0);
-    g_render_state_depth_mode = 0;
+    g_render_state_cache[_render_state_depth_mode] = 0;
 #pragma inline_depth(0)
     D3DDevice_SetRenderState_ZEnable(0);
 #pragma inline_depth(255)
@@ -3540,8 +3518,8 @@ bool __stdcall fog_sheets_depth_begin(void *context)
         fields[0x24 / 4] = 0xc00;
     }
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
 
@@ -3613,7 +3591,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
     g_saved_frames_storage.frames[saved_index] = frame;
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
     material_detail_update_scales();
-    if (g_bink_movie)
+    if (g_movie_player_state.movie)
     {
         bink_playback_present_frame();
         view_stack_pop();

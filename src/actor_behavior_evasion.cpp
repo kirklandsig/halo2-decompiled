@@ -309,7 +309,7 @@ s_slot_child g_actor_behavior_rally_child_table[1] =
 
 long g_actor_behavior_rally_mask = 0x1ffc;
 
-// retail sets mask at start-up (0x3779a0) from the constant at 0x46f3a4
+// retail sets mask at start-up from the constant at g_actor_behavior_rally_mask
 s_slot_handler_1 g_actor_behavior_rally_group =
 {
 	{
@@ -323,7 +323,7 @@ static c_slot_mask_initializer actor_rally_group_initialize_mask(g_actor_behavio
 
 long g_actor_behavior_dive_trigger_mask = 0x7fe;
 
-// retail sets mask at start-up (0x3779b0) from the constant at 0x46f3a8
+// retail sets mask at start-up from the constant at g_actor_behavior_dive_trigger_mask
 s_slot_handler_0 g_actor_behavior_dive_trigger =
 {
 	0x2f, 0, 0, -2, 0, actor_behavior_dive_trigger
@@ -333,7 +333,7 @@ static c_slot_mask_initializer actor_dive_trigger_initialize_mask(g_actor_behavi
 
 long g_actor_behavior_avoid_threat_mask = 0x7fe;
 
-// retail sets mask at start-up (0x3779c0) from the constant at 0x46f3ac
+// retail sets mask at start-up from the constant at g_actor_behavior_avoid_threat_mask
 s_slot_handler_2 g_actor_behavior_avoid_threat =
 {
 	{
@@ -347,7 +347,7 @@ static c_slot_mask_initializer actor_avoid_threat_initialize_mask(g_actor_behavi
 
 long g_actor_behavior_driver_evasion_mask = 0xbfe;
 
-// retail sets mask at start-up (0x3779d0) from the constant at 0x46f3b0
+// retail sets mask at start-up from the constant at g_actor_behavior_driver_evasion_mask
 s_slot_handler_2 g_actor_behavior_driver_evasion =
 {
 	{
@@ -478,7 +478,7 @@ short __stdcall actor_behavior_evade_trigger(long arg_0, s_slot *arg_1)
 
 long g_actor_behavior_evade_trigger_mask = 0x780;
 
-// retail sets mask at start-up (0x377ac0) from the constant at 0x46f438
+// retail sets mask at start-up from the constant at g_actor_behavior_evade_trigger_mask
 s_slot_handler_0 g_actor_behavior_evade_trigger =
 {
     0x2e, 0, 0, -2, 0, actor_behavior_evade_trigger
@@ -506,8 +506,8 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 };
 
 #pragma inline_depth(0)
-/* The actor index comes before the point: retail's 0x1a8c30 loads the point (EAX) before the index (EBX), and
-   callers set up register arguments last to first. */
+/* The actor index comes before the point: retail's actor_behavior_dive_trigger loads the point (EAX) before the
+   index (EBX), and callers set up register arguments last to first. */
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
 {

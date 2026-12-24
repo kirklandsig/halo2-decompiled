@@ -273,7 +273,7 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 
 long g_actor_behavior_cover_regroup_mask = 0x7f8;
 
-// retail sets mask at start-up (0x377dc0) from the constant at 0x46fbd0
+// retail sets mask at start-up from the constant at g_actor_behavior_cover_regroup_mask
 s_slot_handler_2x g_actor_behavior_cover_regroup =
 {
 	{

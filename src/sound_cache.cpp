@@ -14,8 +14,7 @@ s_record_pool *g_sound_cache_entries;
 dword g_sound_cache_memory;
 s_sound_cache_allocator *g_sound_cache_allocator;
 
-/* the cache page allocator is a physical memory allocator (physical_memory_allocator_reserve is
-   stub, src/stubs/lane_f.cpp) */
+/* the cache page allocator is a physical memory allocator (physical_memory_allocator_reserve) */
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
@@ -33,12 +32,12 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
       With the marker this body matches byte for byte; without it LTCG moves
       the arguments into registers.
    2. No data or code in retail holds its address. Its seven callers
-      (0x125e60 0x125f10 0x1268e0 0x129f20 0x12a450 0x16ea60 0x2ae500) are
+      (sound_playback_request_chunk 0x125f10 0x1268e0 0x129f20 0x12a450 sound_request_first_chunks 0x2ae500) are
       all LTCG code (each has register conventions of its own) and push all
       three arguments.
    3. Tried: taking each parameter's address keeps the arguments on the stack
       but changes the body (77 differences); /GL- on the file breaks the
-      register convention of 0x218a10; declaring it __stdcall alone does
+      register convention of sound_cache_load_chunk; declaring it __stdcall alone does
       nothing under LTCG. */
 // @retail 0x218850 standard
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *sound, dword flags)
@@ -163,7 +162,7 @@ void sound_cache_initialize(void)
 	g_sound_cache_memory = (dword)physical_memory_malloc_fixed(0x300000, PAGE_READWRITE);
 }
 
-/* 0x2186b0, the cache's dispose, is in src/sound_cache_dispose.cpp (/Ob1) */
+/* sound_cache_destroy_pools, the cache's dispose, is in src/sound_cache_dispose.cpp (/Ob1) */
 
 PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *arg_0, s_record_pool *volatile *arg_1)
 {

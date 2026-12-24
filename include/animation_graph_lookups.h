@@ -211,7 +211,7 @@ struct s_graph_element44
 	byte function_binding[0xc];
 };
 
-/* the iterator of the graph's block at +0x3c (0x1dceb0) */
+/* the iterator of the graph's block at +0x3c (animation_graph_next_suspension) */
 struct s_graph_iterator3c
 {
 	long marker_name;

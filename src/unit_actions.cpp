@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* UNIT_ACTIONS.CPP: the requests a unit performs (its actions)
 
-The handlers of the unit request table at 0x467564
+The handlers of the unit request table at g_unit_request_weapon_reload
 (unit_request_dispatch.cpp) and the helpers only they call. */
 
 #include "base_definitions.h"
@@ -741,7 +741,7 @@ bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request
 	return unit_animation_play_name(unit_index, name, blend, NULL, mode);
 }
 
-/* the object placement data of 0xb7930/0xb7b40 (the fields set here) */
+/* the object placement data of object_placement_set_defaults/object_new_from_placement (the fields set here) */
 struct s_unit_action_object_placement
 {
 	byte unknown00[0x18];
@@ -1962,7 +1962,7 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 	return result;
 }
 
-/* a first person melee animation (0x4407f4, 12 bytes each) */
+/* a first person melee animation (g_unit_action_melee_animation_table, 12 bytes each) */
 struct s_unit_action_melee_animation
 {
 	long name;
@@ -4028,7 +4028,7 @@ extern vector3f *g_real_math_left3d;
 PRIVATE __forceinline point3f *unit_action_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 PRIVATE __forceinline point3f *unit_action_untransform_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 
-/* a frame from its forward and up axes and a position: the body of 0x1420f0,
+/* a frame from its forward and up axes and a position: the body of matrix4x3_from_position_and_axes,
    which retail inlines here */
 PRIVATE __forceinline void unit_action_frame_build(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
 {
@@ -4529,7 +4529,7 @@ void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *positio
 
 /* a point carried from a matrix's frame into world space, and back into a
    matrix's frame (0 for a matrix with no scale): the bodies of 0x142570 and
-   0x142700, which retail inlines here (matrix4x3.cpp is /Ob1, which
+   matrix4x3_unapply_point, which retail inlines here (matrix4x3.cpp is /Ob1, which
    keeps its own out of line) */
 PRIVATE __forceinline point3f *unit_action_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {

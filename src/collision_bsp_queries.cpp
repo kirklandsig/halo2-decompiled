@@ -370,7 +370,7 @@ PRIVATE inline real point3f_distance_squared(point3f const *arg_0, point3f const
 }
 
 /* projects a point onto the plane of side axis * 2 + side (src/polygon_clip_and_projection.cpp); retail
-   inlines it into 0x1de2c0 and 0x1ddea0 */
+   inlines it into 0x1de2c0 and collision_bsp_walk_sphere */
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
 
 // Collects a surface and any intersecting edges and vertices when the sphere touches the polygon.

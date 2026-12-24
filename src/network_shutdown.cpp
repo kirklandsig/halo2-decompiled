@@ -115,9 +115,9 @@ void network_shut_down_subsystems(void)
 		}
 		g_online_result_cache.valid = false;
 		online_tasks_dispose();
-		g_bandwidth_estimate_initialized = false;
-		if (g_online_round_state.state && g_online_round_state.task != NONE)
-			online_task_close(g_online_round_state.task);
+		g_transport_and_bandwidth_globals.is_estimator_initialized = false;
+		if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state && ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task != NONE)
+			online_task_close(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task);
 		memset(&g_matchmaking_statistics, 0, 0x70f8);
 		memset(&g_network_session_interface_globals, 0, 0x7d8);
 		network_session_manager_dispose();

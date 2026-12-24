@@ -374,8 +374,8 @@ void online_logon_end(void)
  }
  for (long controller = 0; controller != NONE; controller = controller_index_next(controller))
   player_slot_clear_online_user(controller);
- g_bandwidth_estimate_observer->bandwidth_control_enabled = false;
- g_bandwidth_estimate_enabled = false;
+ g_transport_and_bandwidth_globals.observer->bandwidth_control_enabled = false;
+ g_transport_and_bandwidth_globals.is_estimation_enabled = false;
  bandwidth_estimate_recalculate();
  for (long i = 0; i < g_transport_globals.transition_function_count; i++)
   if (g_transport_globals.reset_functions[i])

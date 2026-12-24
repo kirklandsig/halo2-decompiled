@@ -22,9 +22,9 @@ struct s_list_item_iterator
 
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
-/* the last variant saved (not decompiled yet) */
+/* the last variant saved */
 long __stdcall global_preferences_get_game_variant(byte *buffer);
-/* a variant's name (not decompiled yet) */
+/* a variant's name */
 word *saved_game_copy_file_title(long variant, word *buffer);
 
 /* the variant being edited and the one chosen last */
@@ -75,8 +75,8 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 				s_screen_parameters parameters;
 				if (is_edit_mode)
 				{
-					g_game_variant_edit_file_index = entry->variant;
-					g_game_variant_edit_buffer = variant;
+					g_window_manager.edited_variant_file_index = entry->variant;
+					g_window_manager.edited_variant = variant;
 					parameters.field_c = 0;
 					screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index,
 						3, 4, (long)actions_screen_load_game_variant);
@@ -103,7 +103,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 		dialog_choice_show(1, 0x79, 4, 1 << (*controller)->controller_index, variant_list_on_delete_confirmed, 0, 0);
 		return;
 	}
-	g_saved_game_storage_last_error = 0;
+	g_saved_game_storage_globals.last_error = 0;
 	if (saved_game_find_free_name(game_type, name))
 	{
 		long saved = game_variant_create_saved_file(game_type, (*controller)->controller_index, name);
@@ -115,28 +115,28 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 			{
 				if (game_variant_load(saved, &variant))
 				{
-					g_game_variant_edit_file_index = saved;
-					g_game_variant_edit_buffer = variant;
-					ui_game_variant_build_default(&g_game_variant_edit_buffer, game_type);
+					g_window_manager.edited_variant_file_index = saved;
+					g_window_manager.edited_variant = variant;
+					ui_game_variant_build_default(&g_window_manager.edited_variant, game_type);
 					long maximum_count = 0x20;
-					unicode_string_copy(g_game_variant_edit_buffer.name, variant.name, maximum_count);
+					unicode_string_copy(g_window_manager.edited_variant.name, variant.name, maximum_count);
 					virtual_keyboard_open_for_variant((*controller)->controller_index, 5,
-						saved_game_file_type_from_variant(&g_game_variant_edit_buffer), g_game_variant_edit_buffer.name, maximum_count);
+						saved_game_file_type_from_variant(&g_window_manager.edited_variant), g_window_manager.edited_variant.name, maximum_count);
 					return;
 				}
 			}
 			else if (game_variant_load(selected, &variant))
 			{
-				g_game_variant_edit_file_index = saved;
-				g_game_variant_edit_buffer = variant;
-				g_game_variant_edit_buffer.flags &= ~1;
+				g_window_manager.edited_variant_file_index = saved;
+				g_window_manager.edited_variant = variant;
+				g_window_manager.edited_variant.flags &= ~1;
 				virtual_keyboard_open_for_variant((*controller)->controller_index, 7,
-					saved_game_file_type_from_variant(&g_game_variant_edit_buffer), g_game_variant_edit_buffer.name, 0x20);
+					saved_game_file_type_from_variant(&g_window_manager.edited_variant), g_window_manager.edited_variant.name, 0x20);
 				return;
 			}
 		}
 	}
-	dialog_show_variant_storage_error(g_saved_game_storage_last_error, user_flags);
+	dialog_show_variant_storage_error(g_saved_game_storage_globals.last_error, user_flags);
 }
 
 
@@ -299,12 +299,12 @@ void c_saved_variant_menu::v20(c_ui_widget *item, long unused)
 // @retail 0x2ca091
 void c_saved_variant_menu::v3()
 {
-	if (previous_edit_file_index != NONE && g_game_variant_edit_file_index == NONE || refreshes_after_deletion && g_saved_variant_delete_index == NONE)
+	if (previous_edit_file_index != NONE && g_window_manager.edited_variant_file_index == NONE || refreshes_after_deletion && g_saved_variant_delete_index == NONE)
 	{
 		fill_and_keep_focus();
 		refreshes_after_deletion = false;
 	}
-	previous_edit_file_index = g_game_variant_edit_file_index;
+	previous_edit_file_index = g_window_manager.edited_variant_file_index;
 	((c_widget *)this)->c_widget::v11();
 }
 

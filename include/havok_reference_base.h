@@ -13,7 +13,7 @@ class c_havok_reference_base : public c_sized_reference_base
 public:
 	// built with one reference
 	c_havok_reference_base() {}
-	// built leaving the count as it is (0x318bb0's contact manager: retail
+	// built leaving the count as it is (havok_simple_contact_manager_create's contact manager: retail
 	// stores no count there)
 	enum e_havok_preserve_reference_count { count_untouched };
 	explicit c_havok_reference_base(e_havok_preserve_reference_count)

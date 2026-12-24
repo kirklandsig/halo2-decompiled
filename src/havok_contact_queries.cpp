@@ -51,8 +51,8 @@ class c_query_array_collector : public c_query_collector
 {
 public:
 	virtual ~c_query_array_collector();
-	/* retail table 0x453b90 slot 1 (0x2df020): the contact appended to
-	   the array at +0x10; empty, every query here found nothing (0x183910
+	/* retail table 0x453b90 slot 1 (havok_contact_array_append): the contact appended to
+	   the array at +0x10; empty, every query here found nothing (havok_component_find_closest_point
 	   gave explosions no closest point, so their damage fell off as if
 	   from far away) */
 	virtual void collect(s_batch_contact const *contact)
@@ -256,7 +256,8 @@ __forceinline real havok_clamp_ray_coordinate(real arg_0, real const *arg_1, rea
 }
 
 /* casts a ray through the bounded world and reports the nearest hit. A member: retail's callers load the
-   world straight into ESI and test it there (0xf6670, 0x206090), which a free function's argument does not give */
+   world straight into ESI and test it there (vehicle_update_suspension, vehicle_compute_ground_forces), which a
+   free function's argument does not give */
 // @retail 0x182800
 bool c_bounded_query_world::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {
@@ -378,8 +379,8 @@ __forceinline void havok_get_opposite_contact_point(point3f *arg_0, point3f cons
     arg_0->z = local_0.k * arg_3 + arg_1->z;
 }
 
-/* The collector and its eight in-place contacts are one aggregate, as 0x183910 declares them;
-   that puts j, first and i in retail's spill slots. */
+/* The collector and its eight in-place contacts are one aggregate, as havok_component_find_closest_point
+   declares them; that puts j, first and i in retail's spill slots. */
 // @retail 0x183670
 bool __stdcall havok_components_find_closest_points(long component_a, long component_b, point3f *a, point3f *b, real *distance)
 {

@@ -1,5 +1,5 @@
 /* OBJECT_MARKERS.H: the 0x70 byte object marker that object_find_markers fills
-   (offsets checked against retail 0x10da60, 0x10ae60) */
+   (offsets checked against retail item_get_carried_position, 0x10ae60) */
 
 #ifndef OBJECT_MARKERS_H
 #define OBJECT_MARKERS_H

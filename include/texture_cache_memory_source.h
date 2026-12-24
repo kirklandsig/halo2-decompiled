@@ -1,4 +1,6 @@
-#pragma once
+#ifndef TEXTURE_CACHE_MEMORY_SOURCE_H
+#define TEXTURE_CACHE_MEMORY_SOURCE_H
+
 #include "base_definitions.h"
 
 struct s_key
@@ -22,3 +24,5 @@ public:
 };
 
 extern c_resource_lock g_texture_cache_memory_source;
+
+#endif

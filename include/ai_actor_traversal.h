@@ -2,7 +2,7 @@
 #define AI_ACTOR_TRAVERSAL_H
 
 /* AI_ACTOR_TRAVERSAL.H: iterating the actors (g_actors); actor_iterator_advance is
-   0x1e46c0 (actors.cpp), actor_iterator_initialize is inlined everywhere */
+   actor_iterator_advance (actors.cpp), actor_iterator_initialize is inlined everywhere */
 
 #include "base_definitions.h"
 #include "data_array.h"

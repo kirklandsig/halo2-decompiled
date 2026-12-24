@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* BIPED_AIRBORNE_AND_MOTION.CPP: helpers for a biped's physics mode
 
-0xe57e0 meets biped_is_airborne's two conditions (bit 0 of +0x348 and the
-count at +0x399) at once; 0xe5840 moves a biped in an animation-driven mode
-(4 or 5) by an offset, or stores the offset; 0xe5930 returns a biped to the
+biped_mark_airborne meets biped_is_airborne's two conditions (bit 0 of +0x348 and the
+count at +0x399) at once; biped_apply_animation_offset moves a biped in an animation-driven mode
+(4 or 5) by an offset, or stores the offset; biped_restore_default_physics returns a biped to the
 mode biped_get_default_physics_mode gives. */
 
 #include "base_definitions.h"

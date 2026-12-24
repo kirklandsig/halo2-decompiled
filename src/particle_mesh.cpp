@@ -58,10 +58,10 @@ matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, 
 void texture_stages_apply();
 
 /* the rotation by an angle (given as its sine and cosine) about a unit axis, with the i-j term
-   as (t * i) * j, the text of the matched 0x1544e0: retail's copy for the g_real_math_up3d axis forms
-   the term that way and its other copy as (j * t) * i (axis_rotation_from_sine_cosine in
-   axis_rotation_matrix.h); VC keeps a parenthesised float product's order and reschedules an
-   unparenthesised chain, so particle_on_model_draw needs both texts (byte match) */
+   as (t * i) * j, the text of the matched camera_shake_randomize_transform: retail's copy for the
+   g_real_math_up3d axis forms the term that way and its other copy as (j * t) * i
+   (axis_rotation_from_sine_cosine in axis_rotation_matrix.h); VC keeps a parenthesised float product's order
+   and reschedules an unparenthesised chain, so particle_on_model_draw needs both texts (byte match) */
 PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;

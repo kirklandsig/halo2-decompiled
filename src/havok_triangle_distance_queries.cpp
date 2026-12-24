@@ -212,7 +212,8 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 extern const unsigned short g_havok_box_corner_flip_table[7] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-/* the sign mask retail keeps once (verified at 0x4124a0), shared with src/havok_box_edge_normals.cpp */
+/* the sign mask retail keeps once (verified at g_havok_vector_sign_mask), shared with
+   src/havok_box_edge_normals.cpp */
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a vector of four copies of a float

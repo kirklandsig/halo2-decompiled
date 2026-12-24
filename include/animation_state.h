@@ -140,7 +140,7 @@ struct s_animation_state
 };
 
 /* an overlay of the set, or else its animation (0x1cbad0), and that animation's
-   definition (0x1cba80, first_person_users.cpp calls it) */
+   definition (animation_find_weapon_set_entry, first_person_users.cpp calls it) */
 inline c_animation_in_graph animation_state_overlay_or_animation_get(s_animation_state *state, long weapon_class, long set,
 	long weapon_type)
 {

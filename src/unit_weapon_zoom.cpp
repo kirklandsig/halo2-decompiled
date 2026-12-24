@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_WEAPON_ZOOM.CPP: a unit leaving its weapon's zoom. Lane S
-   wrote it for the weapon functions 0x103b10..0x103ce0, which call it. */
+/* UNIT_WEAPON_ZOOM.CPP: a unit leaving its weapon's zoom, for
+   the weapon code. */
 
 #include "base_definitions.h"
 #include "globals.h"

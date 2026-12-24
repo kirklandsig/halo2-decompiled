@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): the walk of a tree's command stream
-// for a range of cells (0x2ff8b0), and starting a query of a tree of cells
+// for a range of cells (havok_tree_walk_bounds_cells), and starting a query of a tree of cells
 // for the keys of the cells a pair of bounds touches, the bounds taken into
-// the tree's fixed-point grid; 0x2fff90 first takes the bounds of a box
-// turned by a transform. The same for a sphere (0x3008d0), and the walk of the
-// tree's command stream for it (0x300290).
+// the tree's fixed-point grid; havok_tree_query_transformed_box first takes the bounds of a box
+// turned by a transform. The same for a sphere (havok_tree_query_sphere), and the walk of the
+// tree's command stream for it (havok_tree_walk_sphere_cells).
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"

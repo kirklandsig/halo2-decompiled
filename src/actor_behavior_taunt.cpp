@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_TAUNT.CPP: slot handler 0x79 (handler at 0x47fa48) */
+/* ACTOR_BEHAVIOR_TAUNT.CPP: slot handler 0x79 (handler at g_actor_behavior_taunt) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"

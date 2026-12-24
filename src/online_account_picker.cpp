@@ -3,6 +3,7 @@
    and its list (vtable 0x459f58) */
 
 #include "base_definitions.h"
+#include "window_channels.h"
 #include <string.h>
 #include "player_slot_sign_in.h"
 #include "dialog_screens.h"
@@ -17,10 +18,6 @@ c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index);
 /* xbox_image_launch.cpp: never returns */
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
-
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_window_manager_requires_online_play;
-#endif
 
 /* a gamertag the list shows (0x74 bytes) */
 struct s_gamertag_datum
@@ -85,7 +82,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 		}
 		else if (datum->type == 0x1023)
 		{
-			if (g_window_manager_requires_online_play)
+			if (g_window_manager.requires_online_play)
 			{
 				ui_play_sound(2);
 			}
@@ -239,7 +236,7 @@ void c_gamertag_select_list::v1()
 	{
 		add_child(&items[count]);
 	}
-	memory_unit_change_time = g_input_memory_unit_change_time;
+	memory_unit_change_time = g_input_globals.memory_unit_change_time;
 	((c_widget *)this)->c_widget::v9();
 	focus_signed_in_gamertag();
 }
@@ -312,7 +309,7 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 // @retail 0x24b1bf
 void c_gamertag_select_list::reload_if_changed()
 {
-	if (g_input_memory_unit_change_time != memory_unit_change_time)
+	if (g_input_globals.memory_unit_change_time != memory_unit_change_time)
 	{
 		s_screen_parameters parameters;
 
@@ -365,7 +362,7 @@ bool c_gamertag_select_screen::v10(s_widget_event *event)
 	if (event->type == 5 && (event->param == 0xd || event->param == 1))
 	{
 		start_animation(3);
-		if (g_profile_edit_state.profile_index != NONE)
+		if (g_window_manager.profile_edit.profile_index != NONE)
 		{
 			profile_edit_end();
 		}

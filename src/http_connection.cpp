@@ -139,11 +139,11 @@ static __forceinline char *upload_copy_ab(char *destination, char const *source,
 	return destination;
 }
 
-// Matched as a const member of the text record (as find 0xb61d0 is), with 0xb5f10 declaring its buffer
+// Matched as a const member of the text record (as find 0xb61d0 is), with http_response_check_done declaring its buffer
 // as that record. The text is a plain `this` (no volatile): it stays a stack argument reloaded at the scan and at the
 // sum. The clamp is written as one ternary; as an `if` after `count++` the text stays in a register. The member call
 // evaluates the text after start, which is the second call's `lea ecx, [esi + 4]` before `push edx`, while the add still
-// lands in start's EDI. As a free function, (start, string, ...) matched here but cost 0xb5f10 2; (string, start, ...)
+// lands in start's EDI. As a free function, (start, string, ...) matched here but cost http_response_check_done 2; (string, start, ...)
 // summed into EAX.
 // @retail 0xb6220
 bool s_text512_ab::copy_range(long start, long count, char *destination) const

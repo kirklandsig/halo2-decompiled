@@ -26,7 +26,7 @@ PRIVATE __forceinline s_ai_noise_source *ai_noise_source_get(long arg_0)
  return (s_ai_noise_source *)havok_object_get(arg_0);
 }
 
-// The event block is filled in source order, with one memset of its data; this matches with 0x1fbac0's real body live.
+// The event block is filled in source order, with one memset of its data; this matches with ai_event_dispatch's real body live.
 // @retail 0x1ca130
 void ai_report_weapon_noise(long arg_0, long arg_1, long arg_2)
 {

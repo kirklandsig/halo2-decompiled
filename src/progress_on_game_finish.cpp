@@ -12,7 +12,7 @@
 /* game_loop.cpp */
 void game_finish_countdown_start();
 
-/* 0x19043f (player_slot_state.cpp): raises the profile's key of the kind to
+/* player_slot_raise_level_reached (player_slot_state.cpp): raises the profile's key of the kind to
    the value */
 void player_slot_raise_level_reached(long kind, long difficulty, long position);
 void main_request_profile_save(void);

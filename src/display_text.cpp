@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* DISPLAY_TEXT.CPP: the fade-in of the text 0x13cf00 shows */
+/* DISPLAY_TEXT.CPP: the fade-in of the text cutscene_draw_subtitle shows */
 
 #include "base_definitions.h"
 #include "display_text.h"

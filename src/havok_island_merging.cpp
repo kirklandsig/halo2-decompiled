@@ -201,7 +201,7 @@ public:
 
 ELEMENTS_2D91D0(s_havok_active_island_list, c_havok_body_group *);
 
-// the world, as 0x30ccd0 sees it
+// the world, as havok_world_activate_island sees it
 class hkWorld
 {
 public:

@@ -530,7 +530,7 @@ struct s_camera_update_input
 };
 
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
-// retail calls 0x155d80 from camera_modes_update; the build would inline it there
+// retail calls camera_activate_free_view from camera_modes_update; the build would inline it there
 __declspec(noinline) void camera_activate_free_view(long local_index, bool force);
 
 // Runs the active camera for each local player, applies transition timing and submits the view command.

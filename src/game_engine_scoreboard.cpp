@@ -126,8 +126,8 @@ long game_variant_get_session_kind(s_game_variant_type_view const *p)
 	return result;
 }
 
-/* 0x161e10 and 0x161eb0 are in game_engine_team_lookup.cpp, 0x161e60 and 0x162030 in
-   game_engine_statistics_access.cpp */
+/* game_engine_team_has_players and game_engine_next_playing_team are in game_engine_team_lookup.cpp, 0x161e60
+   and 0x162030 in game_engine_statistics_access.cpp */
 
 struct s_score_header_strings
 {
@@ -1434,7 +1434,7 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(byte const *widget, long va
     }
 }
 
-// The text drawer 0x1fa50 is a free function taking the bounds before the text (0x1fa30's own register
+// The text drawer text_draw_string is a free function taking the bounds before the text (text_draw_string_in_bounds's own register
 // convention: bounds in EAX, text in ECX), so each text call loads the text before the bounds push, and the
 // team-text loop is indexed like the other three.
 // @retail 0x161420

@@ -252,7 +252,8 @@ bool havok_component_sample_point_motion(long component_index, vector3f *previou
 	transform4x3f const *transform, transform4x3f *matrix, vector3f *velocity,
 	vector3f *delta_velocity, matrix3x3 *rotation);
 
-/* what a step of the shape gives back: 0x1f0450 (matched) reads and writes the same fields */
+/* what a step of the shape gives back: character_physics_step_walker (matched) reads and writes the same fields
+   */
 struct s_shape_carrier_output
 {
 	dword flags;
@@ -571,8 +572,9 @@ real g_character_walking_accel_margin = 0.5f;
 real normalize2d(point2f *v);
 bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
 
-/* retail sums these dots (k + j) + i (0x1f1202-0x1f12be in 0x1f0870, 0x1f2981-0x1f29af in 0x1f2250); the
-   parentheses keep that grouping, an unparenthesized k, j, i chain is regrouped (i + k) + j by the compiler */
+/* retail sums these dots (k + j) + i (0x1f1202-0x1f12be in character_physics_compute_walking_velocity,
+   0x1f2981-0x1f29af in character_physics_find_walkable_support); the parentheses keep that grouping, an
+   unparenthesized k, j, i chain is regrouped (i + k) + j by the compiler */
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b)
 {
     return (a.k * b.k + a.j * b.j) + a.i * b.i;
@@ -882,7 +884,8 @@ PRIVATE __forceinline void project_on_tangent(vector3f const *desired, vector3f 
 
 PRIVATE inline real contact_normalize(vector3f *vector)
 {
-    /* grouped (j + i) + k as retail's 0x1f2250 sum at 0x1f251b-0x1f2535 (the unparenthesized chain compiles (k + j) + i) */
+    /* grouped (j + i) + k as retail's character_physics_find_walkable_support sum at 0x1f251b-0x1f2535 (the
+   unparenthesized chain compiles (k + j) + i) */
     real length = (real)sqrt(contact_dot(vector, vector));
     if (fabs(length) < 0.0001f)
         return 0.0f;
@@ -1043,10 +1046,11 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
 real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 bool havok_component_any_rigid_body_active(s_havok_component *component);
 
-/* one step of the shape against its contacts: picks the supporting contact or asks 0x1f2250 for a
-   surface, and sets the shape's normal and material from it. The accumulated dots, the named velocity
-   pointers, `material` and the selected `contact` give retail's operand sides, store order and `add
-   eax, 0x28` (byte match); 0x1f1df0 takes state first because both calls here set ESI last. */
+/* one step of the shape against its contacts: picks the supporting contact or asks
+   character_physics_find_walkable_support for a surface, and sets the shape's normal and material from it. The
+   accumulated dots, the named velocity pointers, `material` and the selected `contact` give retail's operand
+   sides, store order and `add eax, 0x28` (byte match); character_physics_set_ground_surface takes state first
+   because both calls here set ESI last. */
 // @retail 0x1f19c0
 void character_physics_update_ground_contact(byte const *request, s_shape_state *history, byte *out)
 {

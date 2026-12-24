@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a second copy of 0x2eb290's query: the
+// Havok (third-party physics library): a second copy of havok_tree_query_closest_points_swapped's query: the
 // two sides swapped for the tree query, into a collector of the nearest
 // result; and a cast of a box through a grid.
 #include "havok_timer_marks.h"
@@ -105,7 +105,7 @@ struct s_havok_mopp_cast_input
 class c_havok_swept_shape_type;
 struct s_havok_sweep_grid_holder;
 
-// a segment and the direction it sweeps (0x3028c0)
+// a segment and the direction it sweeps (havok_grid_sweep_box)
 struct s_havok_grid_sweep_input
 {
 	__m128 start;

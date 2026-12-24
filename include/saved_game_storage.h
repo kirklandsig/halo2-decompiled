@@ -88,7 +88,7 @@ inline bool saved_game_location_iterator_get(s_saved_game_location_iterator *ite
 	return result;
 }
 
-/* the cache g_saved_game_storage_cache points to, allocated by 0x215880: the built-in files,
+/* the cache g_saved_game_storage_cache points to, allocated by saved_game_cache_allocate: the built-in files,
    the files found on the hard disk (memory unit 0), the generation stamped
    into file indices, and a buffer for copying files */
 struct s_saved_game_storage_cache
@@ -104,7 +104,7 @@ typedef char assert_saved_game_storage_cache_locations[(offsetof(s_saved_game_st
 typedef char assert_saved_game_storage_cache_generation[(offsetof(s_saved_game_storage_cache, generation) == 0x4befc) ? 1 : -1];
 typedef char assert_saved_game_storage_cache_copy_buffer[(offsetof(s_saved_game_storage_cache, copy_buffer) == 0x4bf00) ? 1 : -1];
 
-/* g_saved_game_retained_profile_table: up to 4 files with an entry each (the lock follows the
+/* The profile cache has one entry per file for up to 4 files (the lock follows the
    fourth entry in the subsystem's state, 0x55c274) */
 struct s_saved_game_cached_profile
 {
@@ -112,7 +112,7 @@ struct s_saved_game_cached_profile
 	void *file_index;
 	byte location[0x40];
 };
-/* the count and the entries are one structure: 0x2172a0 reads the count
+/* the count and the entries are one structure: saved_game_forget_profile_index reads the count
    again after copying an entry */
 struct s_saved_game_profile_cache
 {
@@ -131,7 +131,7 @@ struct s_saved_game_file_lock
 };
 typedef char assert_saved_game_file_lock_size[(sizeof(s_saved_game_file_lock) == 0xc) ? 1 : -1];
 
-/* the cache, NULL until 0x215880 allocates it */
+/* the cache, NULL until saved_game_cache_allocate allocates it */
 extern void *g_saved_game_storage_cache;
 /* the subsystem's state (0x55c030..0x55c284): one structure, which
    saved_game_storage_initialize clears in one go (0x2156a9) */
@@ -139,23 +139,25 @@ struct s_saved_game_storage_globals
 {
 	/* no code reads these first 0x11c bytes */
 	byte reserved[0x11c];
-	/* g_saved_game_storage_idle: the flag the subsystem's dispose waits on */
+	/* g_saved_game_storage_globals.is_idle: the flag the subsystem's dispose waits on */
 	bool is_idle;
-	/* g_saved_game_storage_initialized: set while the subsystem is initialized */
+	/* g_saved_game_storage_globals.is_initialized: set while the subsystem is initialized */
 	bool is_initialized;
+	/* Is true between the setup and the release of the saved game memory; nothing reads it */
 	byte is_memory_active;
+	/* Is true while the locations of signed-in profiles are kept because the file cache was released */
 	byte has_retained_locations;
-	/* g_saved_game_storage_refresh_flags, bit 0: the hard disk's files need listing again */
+	/* g_saved_game_storage_globals.refresh_flags, bit 0: the hard disk's files need listing again */
 	long refresh_flags;
-	/* g_saved_game_storage_last_error: the last error */
+	/* the last error */
 	long last_error;
-	/* g_saved_game_type_name_strings: the string list that holds the types' names, NONE when there is none */
+	/* g_saved_game_storage_globals.type_names_index: the string list that holds the types' names, NONE when there is none */
 	long type_names_index;
-	/* g_saved_game_cache_next_generation: the generation the next cache gets */
+	/* g_saved_game_storage_globals.next_cache_generation: the generation the next cache gets */
 	long next_cache_generation;
 	s_saved_game_profile_cache table;
 	s_saved_game_file_lock file_lock;
-	/* g_saved_game_name_language: the language new files' names are in */
+	/* g_saved_game_storage_globals.language: the language new files' names are in */
 	long language;
 };
 typedef char assert_saved_game_storage_globals_size[(sizeof(s_saved_game_storage_globals) == 0x254) ? 1 : -1];
@@ -164,19 +166,8 @@ typedef char assert_saved_game_storage_globals_file_lock[(offsetof(s_saved_game_
 extern s_saved_game_storage_globals g_saved_game_storage_globals;
 
 /* the state's members by their retail addresses */
-#define g_saved_game_storage_idle g_saved_game_storage_globals.is_idle
-#define g_saved_game_storage_initialized g_saved_game_storage_globals.is_initialized
-#define g_saved_game_memory_active g_saved_game_storage_globals.is_memory_active
-#define g_saved_game_profile_locations_retained g_saved_game_storage_globals.has_retained_locations
-#define g_saved_game_storage_refresh_flags g_saved_game_storage_globals.refresh_flags
-#define g_saved_game_storage_last_error g_saved_game_storage_globals.last_error
-#define g_saved_game_type_name_strings g_saved_game_storage_globals.type_names_index
-#define g_saved_game_cache_next_generation g_saved_game_storage_globals.next_cache_generation
-#define g_saved_game_retained_profile_table g_saved_game_storage_globals.table
-#define g_saved_game_file_lock g_saved_game_storage_globals.file_lock
-#define g_saved_game_name_language g_saved_game_storage_globals.language
 
-/* written only by the subsystem's initialize (0x215690) and dispose (0x215730),
+/* written only by the subsystem's initialize (0x215690) and dispose (saved_game_storage_dispose),
    which both clear it */
 struct s_saved_game_initialization_state
 {
@@ -212,10 +203,11 @@ wchar_t const *saved_game_type_get_territories_name(long language);
 wchar_t const *saved_game_type_get_playlist_name(long language);
 
 /* writes a file's name: the type's localized name and ": " when the language
-   has one, then the display name (0x216da0) */
+   has one, then the display name (saved_game_format_display_name) */
 bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
 
-/* a file name buffer, filled by 0x216da0 (0x215c00, 0x215e60, 0x215f40, 0x216120) */
+/* a file name buffer, filled by saved_game_format_display_name (saved_game_file_allocate_disk_slot,
+   saved_game_file_remove_from_storage, saved_game_find_free_name, saved_game_name_is_available) */
 struct s_saved_game_name
 {
 	word text[128];

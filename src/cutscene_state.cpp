@@ -230,7 +230,7 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 
 /* the window bounds (radar_blips.cpp, new_hud_state_and_layouts.cpp) */
 
-/* defined with its other readers in src/shader_pass_parameters.cpp: one flag at 0x485ac2 */
+/* defined with its other readers in src/shader_pass_parameters.cpp: one flag at g_video_widescreen_enabled */
 extern byte g_video_widescreen_enabled;
 
 static __forceinline real cutscene_letterbox_get_fraction(void)

@@ -1,7 +1,7 @@
 #include <string.h>
 // @flags /O2 /arch:SSE /Gr
 /* ACTOR_BEHAVIOR_MELEE.CPP: the slot handlers of types 0x42, 0x18, 0x19, 0x10 and
-   0x11 (0x47f7f0, 0x47da7c..0x47db48) */
+   0x11 (g_actor_behavior_aggression, 0x47da7c..0x47db48) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -343,7 +343,7 @@ void __stdcall actor_behavior_leap_melee_stop(long actor_index, s_slot *slot)
 
 long g_actor_behavior_aggression_mask = 0x7e0;
 
-// retail sets mask at start-up (0x378570) from the constant at 0x470b54
+// retail sets mask at start-up from the constant at g_actor_behavior_aggression_mask
 s_slot_handler_0 g_actor_behavior_aggression =
 {
 	0x42, 0, 0, -2, 0, actor_behavior_aggression_trigger
@@ -362,7 +362,7 @@ s_slot_handler_0 g_actor_behavior_threat_aggression =
 
 long g_actor_behavior_melee_mask = 0x7c0;
 
-// retail sets mask at start-up (0x3779e0) from the constant at 0x46f3b4
+// retail sets mask at start-up from the constant at g_actor_behavior_melee_mask
 s_slot_handler_2 g_actor_behavior_melee =
 {
 	{
@@ -376,7 +376,7 @@ static c_slot_mask_initializer actor_melee_initialize_mask(g_actor_behavior_mele
 
 long g_actor_behavior_leap_melee_mask = 0x7c0;
 
-// retail sets mask at start-up (0x3779f0) from the constant at 0x46f3b8
+// retail sets mask at start-up from the constant at g_actor_behavior_leap_melee_mask
 s_slot_handler_2 g_actor_behavior_leap_melee =
 {
 	{

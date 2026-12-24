@@ -53,7 +53,7 @@ struct s_session_player_summary
 	dword players[16][3];
 };
 
-/* the longest wait for more players, in milliseconds (0x1936e0 stores it) */
+/* the longest wait for more players, in milliseconds (matchmaking_hopper_build_common stores it) */
 struct s_session_variant
 {
 	byte unknown000[0x59c];
@@ -89,7 +89,8 @@ bool balance_teams(long arg_0, long arg_1, bool arg_2, long arg_3, long arg_4,
 void matchmaking_assign_teams(c_session_state_matchmaking *arg_0, long arg_1,
 	const s_match_player_list *arg_2, const long *arg_3);
 
-/* the milliseconds since a machine time, as in network_session_host_and_peers.cpp and session_client_requests.cpp; retail expands 0x75890 */
+/* the milliseconds since a machine time, as in network_session_host_and_peers.cpp and
+   session_client_requests.cpp; retail expands network_clock_elapsed */
 static inline long network_session_time_since(long time)
 {
 	return time_now() - time;

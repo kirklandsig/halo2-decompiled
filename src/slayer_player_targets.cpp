@@ -7,7 +7,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 /* SLAYER_PLAYER_TARGETS.CPP: the first slots of the game engine whose vtable is at
-   0x45c6d8 (the first engine object at 0x47fc80). multiplayer_mode_classes.h numbers the
+   0x45c6d8 (the first engine object at g_kill_scoring_engine_object). multiplayer_mode_classes.h numbers the
    slots from 0x45c750, so this engine's slots 0..28 are v22..v50 there; its
    slots from 30 on are in game_engine_defaults.cpp. The engine keeps a player index
    in each player (+0x1b8) and four longs of state in the multiplayer
@@ -31,7 +31,8 @@ struct s_slayer_state
 
 s_slayer_state *g_slayer_game_state;
 
-/* the engine object (0x47fc80; the engine pointer array at 0x475af0 points at it) */
+/* the engine object (g_kill_scoring_engine_object; the engine pointer array at g_kill_scoring_mode_engine
+   points at it) */
 c_kill_scoring_engine g_kill_scoring_engine_object;
 /* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
 c_game_engine *g_kill_scoring_mode_engine = &g_kill_scoring_engine_object;

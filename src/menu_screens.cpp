@@ -328,14 +328,7 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long a, long b, word user_flags
 // @retail 0x23115b destructor c_xbox_live_menu_screen
 // @retail 0x2325c5 destructor c_xbox_live_menu_list
 
-/* the last item chosen in the xbox live menu */
-#if GAME_BUILD // fields of the saved preferences in the whole game
 #include "saved_preferences.h"
-#else
-long g_xbox_live_menu_last_item;
-
-extern bool g_global_preferences_dirty;
-#endif
 bool g_session_lobby_countdown_requested;
 
 struct s_game_variant_block
@@ -377,8 +370,8 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 
 		if (index != 3)
 		{
-			g_xbox_live_menu_last_item = index;
-			g_global_preferences_dirty = true;
+			global_preferences_globals.current.last_xbox_live_menu_item = index;
+			global_preferences_globals.dirty = true;
 		}
 		switch (index)
 		{
@@ -439,9 +432,9 @@ void c_xbox_live_menu_screen::v19()
 	g_window_manager.has_selected_variant = false;
 	set_user_flags(player_slots_signed_in_mask());
 	c_ui_screen::v19();
-	if (g_xbox_live_menu_last_item >= 0 && g_xbox_live_menu_last_item < 4)
+	if (global_preferences_globals.current.last_xbox_live_menu_item >= 0 && global_preferences_globals.current.last_xbox_live_menu_item < 4)
 	{
-		list.select_item((short)g_xbox_live_menu_last_item);
+		list.select_item((short)global_preferences_globals.current.last_xbox_live_menu_item);
 	}
 }
 
@@ -598,7 +591,7 @@ bool c_mp_controller_settings_screen::v10(s_widget_event *event)
 		{
 		case 1:
 		case 13:
-			if (g_profile_edit_state.profile_index != NONE)
+			if (g_window_manager.profile_edit.profile_index != NONE)
 				profile_edit_end();
 			break;
 		}
@@ -642,7 +635,7 @@ bool c_mp_player_settings_screen::v10(s_widget_event *event)
 		{
 		case 1:
 		case 13:
-			if (g_profile_edit_state.profile_index != NONE)
+			if (g_window_manager.profile_edit.profile_index != NONE)
 				profile_edit_end();
 			break;
 		}
@@ -810,11 +803,11 @@ bool c_profile_edit_menu_screen::v10(s_widget_event *event)
 
 				if (TEST_FIELD_BIT(g_player_slots[controller].signed_in))
 				{
-					player_slot_profile_get(controller)->set_profile(g_profile_edit_state.profile_index);
+					player_slot_profile_get(controller)->set_profile(g_window_manager.profile_edit.profile_index);
 				}
 				else
 				{
-					player_slot_sign_in_profile(controller, g_profile_edit_state.profile_index);
+					player_slot_sign_in_profile(controller, g_window_manager.profile_edit.profile_index);
 				}
 			}
 			profile_edit_end();

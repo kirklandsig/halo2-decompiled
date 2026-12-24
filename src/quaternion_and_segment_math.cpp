@@ -403,7 +403,8 @@ PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f 
 }
 
 /* the segment parameters when the directions are parallel: each is the mean of the clamped parameters of the
-   other segment's two ends projected onto it (shared by 0x11ea30 and 0x11e130) */
+   other segment's two ends projected onto it (shared by segments_are_within_radius and
+   segment_to_segment_distance_squared) */
 PRIVATE __forceinline void parallel_segments_get_parameters(vector3f const *u, vector3f const *v, vector3f const *delta, real *ta, real *tb)
 {
 	real uv = dot3f_reversed(u, v);
@@ -480,7 +481,7 @@ long segments_are_within_radius(point3f const *a, vector3f const *u, point3f con
 }
 
 /* the direction comes before the center: callers set up register arguments last to first, and retail's
-   0x1a8c30 loads the center before the direction */
+   actor_behavior_dive_trigger loads the center before the direction */
 // @retail 0x11e6f0
 real ray_get_sphere_entry(
 	point3f const *origin,

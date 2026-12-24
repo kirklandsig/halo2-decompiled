@@ -899,7 +899,7 @@ long weapon_reload_first_person_state(short type, bool flag)
 	return result;
 }
 
-// Clears the weapon's animation; the pair is cleared through a reference, the only form with which 0xfdad0 (which inlines this) matches.
+// Clears the weapon's animation; the pair is cleared through a reference, the only form with which weapon_initialize (which inlines this) matches.
 // @retail 0x105be0
 void weapon_animation_clear(long weapon_index)
 {
@@ -912,7 +912,7 @@ void weapon_animation_clear(long weapon_index)
 	weapon->animation_graph_index = NONE;
 }
 /* the unit holding a weapon in its inventory, and whether that unit holds
-   two weapons (0x101f20 and 0xcd660, inlined) */
+   two weapons (weapon_get_inventory_owner and unit_is_dual_wielding, inlined) */
 static inline long weapon_inventory_unit_get(long weapon_index)
 {
 	s_weapon *weapon = weapon_get_unchecked(weapon_index);
@@ -1343,7 +1343,7 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 	real *unknown2, real const *unknown3, real const *unknown4, bool unknown5, vector3f *direction, real *speed_out,
 	real *time, real *distance, bool *linear);
 
-/* distance comes before speed_out: retail's caller (0x1ffbd0) loads distance (edx) before
+/* distance comes before speed_out: retail's caller (actor_aim_weapon_barrel) loads distance (edx) before
    speed_out (eax), which our build does only in this declared order */
 // @retail 0x100dd0
 bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
@@ -1927,7 +1927,7 @@ static inline bool unit_dual_wielding(long unit_index)
 /* puts a weapon away: resets its triggers and barrels, and plays its
    put-away animation (state 10) */
 /* The animation block reads the holder and its two weapon slots through one
-   copy of the object pool, and the holder check is 0xc9d00's text for state 10
+   copy of the object pool, and the holder check is unit_on_weapon_state_changed's text for state 10
    with its own pool copy, its dead comparison kept as before; where each pool
    copy is read sets which operand of the lookups after it comes first. */
 // @retail 0x100130
@@ -3153,7 +3153,7 @@ long unit_get_player_index(long unit_index);
 /* fires one round (or burst) from a barrel: debits the magazine, picks the
    firing effect, starts the barrel's recoil and feeds the owner's heat,
    rumble and kick. Retail keeps the barrel's byte offset in its own stack
-   home and adds it to the weapon again after 0x105fa0, where the weapon is
+   home and adds it to the weapon again after weapon_notify_player_view, where the weapon is
    fetched afresh; the later owner and unit lookups go through one copy of
    the object pool pointer */
 // @retail 0x102fb0
@@ -4212,7 +4212,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
             long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);
             if (damage_tag != NONE)
             {
-                /* the damage event: 0xd6660's defaults, expanded here in retail, then what the barrel sets */
+                /* the damage event: damage_event_initialize's defaults, expanded here in retail, then what the barrel sets */
                 byte damage[0x88];
                 memset(damage, 0, sizeof(damage));
                 WEAPON_LONG_AT(damage, 0) = damage_tag;

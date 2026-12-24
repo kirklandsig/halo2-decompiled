@@ -7,7 +7,7 @@
 
 // the clock: the processor's time stamp counter, and how fast it counts.
 // Retail's table is 0x412248: the deleting destructor (0x2da270, the same code
-// as c_havok_startup_hook's), then 0x2da0d0 and 0x2da0f0. The factory is 0x2da2a0.
+// as c_havok_startup_hook's), then havok_clock_get_ticks and havok_clock_get_ticks_per_second. The factory is havok_processor_clock_create.
 class c_havok_processor_clock : public c_havok_reference_base
 {
 public:

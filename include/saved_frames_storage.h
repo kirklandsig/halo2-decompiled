@@ -26,7 +26,6 @@ struct s_saved_frames_storage
 };
 
 extern s_saved_frames_storage g_saved_frames_storage;
-#define g_view_stack_frames (g_saved_frames_storage.frames)
 typedef char assert_saved_frames_offset_0[(offsetof(s_saved_frames_storage, frames) == 0x0) ? 1 : -1];
 
 typedef char assert_saved_frames_size[(sizeof(s_saved_frames_storage) == 0x530) ? 1 : -1];

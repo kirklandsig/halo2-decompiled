@@ -4,7 +4,7 @@
 // kept, the position moved by the linear velocity, the rotation turned by the
 // angular velocity (the angle turned kept in the old position's last lane)
 // and normalized, and the transform rebuilt from them. 0x319f70 is the step
-// itself; the motions' other methods (0x31a0d0, 0x31a500, 0x31a8c0) inline it.
+// itself; the motions' other methods (0x31a0d0, 0x31a500, havok_mean_velocity_motion_advance) inline it.
 #include "havok_motion_base.h"
 
 // the factor that starts the angle's product: retail multiplies on the float

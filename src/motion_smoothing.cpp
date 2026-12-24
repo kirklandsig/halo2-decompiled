@@ -62,7 +62,8 @@ bool real_approach_with_acceleration(
 		/* the speed that stops within the distance at the acceleration limit (v * v = 2 * a * d), capped at the
 		   speed limit; the product is written at both uses, with no named double local: one here makes this
 		   function's LTCG callers keep 8-byte stack parity (a padded frame and register saves at entry, as noted
-		   at vector3f_turn_with_acceleration below), and retail's 0x166d75 shows neither */
+		   at vector3f_turn_with_acceleration below), and retail's first_person_user_animate_weapons shows
+		   neither */
 		real speed = fabs(distance) * acceleration_limit * 2.0f >= speed_limit_squared ? speed_limit :
 			(real)sqrt(fabs(distance) * acceleration_limit * 2.0f);
 		if (0.f > distance)
@@ -107,7 +108,7 @@ static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vect
 	position->k = direction->k * distance + position->k;
 }
 
-// The parameters in the order retail's callers set them up (0xc60c0 loads the position after pushing
+// The parameters in the order retail's callers set them up (unit_update_aim_and_look loads the position after pushing
 // the rate); the position step goes through a double-distance helper so that no double local pads
 // this function's frame (a named double here makes its LTCG callers keep 8-byte stack parity).
 // @retail 0x11f0d0

@@ -22,7 +22,7 @@ struct s_xnet_registry_entry
 	XNKEY key;
 };
 
-/* 0x4cf791: the cached title address and the flag for its state */
+/* g_transport_title_address_resolved: the cached title address and the flag for its state */
 
 
 
@@ -30,14 +30,14 @@ struct s_xnet_registry_entry
 
 
 
-/* 0x46725c: points at the eight zero bytes of g_network_empty_identifier (globals.h) */
+/* g_transport_zero_identifier: points at the eight zero bytes of g_network_empty_identifier (globals.h) */
 const byte *g_transport_zero_identifier = g_network_empty_identifier;
 
 void qos_release(long handle);
 void transport_get_random_bytes(long count, byte *buffer);
 
-/* 0x468758: the allocator the QoS pool and the online tasks
-   (online_tasks.cpp) are built through. Retail's .data holds 0x479860. */
+/* g_memory_virtual_allocator: the allocator the QoS pool and the online tasks
+   (online_tasks.cpp) are built through. Retail's .data holds g_virtual_memory_allocator. */
 extern const void *g_virtual_memory_allocator;
 c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
@@ -50,34 +50,34 @@ static __inline dword byte_swap_long(dword v)
 // @retail 0x7a9b0
 bool transport_title_address_update(void)
 {
-	if (!g_transport_title_address_resolved)
+	if (!g_transport_and_bandwidth_globals.is_title_address_resolved)
 	{
 		XNADDR xna;
 		dword flags;
 
-		memset(&g_transport_title_xnet_address, 0, sizeof(g_transport_title_xnet_address));
-		memset(&g_transport_title_ip_address, 0, sizeof(g_transport_title_ip_address));
+		memset(&(*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address), 0, sizeof((*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address)));
+		memset(&(*(s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address), 0, sizeof((*(s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)));
 
 		flags = XNetGetTitleXnAddr(&xna);
 		if (flags != XNET_GET_XNADDR_PENDING)
 		{
 			if (flags != XNET_GET_XNADDR_NONE)
 			{
-				g_transport_has_own_address = true;
-				g_transport_title_xnet_address = xna;
+				g_transport_and_bandwidth_globals.has_own_address = true;
+				(*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address) = xna;
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
-					g_transport_title_ip_address.address_length = k_ipv4_address_length;
-					g_transport_title_ip_address.ipv4_address = (((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) | (((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
-					g_transport_title_ip_address.port = 0;
+					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->address_length = k_ipv4_address_length;
+					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->ipv4_address = (((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) | (((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
+					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->port = 0;
 				}
-				g_transport_title_address_resolved = true;
+				g_transport_and_bandwidth_globals.is_title_address_resolved = true;
 			}
 			else
-				g_transport_has_own_address = false;
+				g_transport_and_bandwidth_globals.has_own_address = false;
 		}
 	}
-	return g_transport_title_address_resolved;
+	return g_transport_and_bandwidth_globals.is_title_address_resolved;
 }
 
 // Finds the console's network address, the key and the key's index that belong to a secure address.
@@ -115,7 +115,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 				result = true;
 				for (i = 0; i < 8; i++)
 				{
-					entry = &g_transport_key_registry[i];
+					entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[i];
 					if (entry->valid && memcmp(&entry->kid, &kid, sizeof(kid)) == 0)
 					{
 						index = i;
@@ -209,27 +209,27 @@ void transport_store_hardware_address(void)
 
 	memset(&xna, 0, sizeof(xna));
 	XNetGetTitleXnAddr(&xna);
-	memcpy(g_transport_hardware_address, xna.abEnet, 6);
+	memcpy(g_transport_and_bandwidth_globals.hardware_address, xna.abEnet, 6);
 }
 
 // Creates the pool that holds the quality of service attempts.
 // @retail 0x7b3e0
 void qos_attempts_initialize(void)
 {
-	memset(&g_qos_attempts_available, 0, 8);
-	g_qos_attempts = data_new_inlined("transport qos attempts", 0x20, 8, 0, g_memory_virtual_allocator);
+	memset(&g_transport_and_bandwidth_globals.are_qos_attempts_available, 0, 8);
+	g_transport_and_bandwidth_globals.qos_attempts = data_new_inlined("transport qos attempts", 0x20, 8, 0, g_memory_virtual_allocator);
 }
 
 // Releases every quality of service attempt and shuts their pool down.
 // @retail 0x7b430
 void qos_attempts_release_all(void)
 {
-	if (g_qos_attempts_available)
+	if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 	{
 		s_data_datum_iterator iterator;
-		iterator.data = g_qos_attempts;
+		iterator.data = g_transport_and_bandwidth_globals.qos_attempts;
 		iterator.index = NONE;
-		s_record_pool *pool = g_qos_attempts;
+		s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
 		long index;
 
 		while ((index = data_find_index(iterator.data, iterator.index + 1)) != NONE)
@@ -237,8 +237,8 @@ void qos_attempts_release_all(void)
 			data_datum_iterator_set_current(&iterator, pool, index);
 			qos_release(iterator.datum_index);
 		}
-		g_qos_attempts->valid = 0;
-		g_qos_attempts_available = false;
+		g_transport_and_bandwidth_globals.qos_attempts->valid = 0;
+		g_transport_and_bandwidth_globals.are_qos_attempts_available = false;
 	}
 }
 
@@ -666,10 +666,10 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 	if (g_transport_globals.initialized && g_transport_globals.started)
 		transport_title_address_update();
 	if (xnaddr)
-		*xnaddr = g_transport_title_xnet_address;
+		*xnaddr = (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address);
 	if (address)
-		*address = g_transport_title_ip_address;
-	return g_transport_has_own_address;
+		*address = (*(s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address);
+	return g_transport_and_bandwidth_globals.has_own_address;
 }
 
 #include "network_configuration_records.h"
@@ -1012,8 +1012,8 @@ static inline long ratings_party_spread(s_surface_description *variant)
 	return result;
 }
 
-/* the text of 0x63220: retail expands it here only (0x6e910 calls it), with the hopper lookup expanded too, while
-   0x63220 itself calls 0x192e60 */
+/* the text of 0x63220: retail expands it here only (session_player_table_build_entry calls it), with the hopper
+   lookup expanded too, while 0x63220 itself calls matchmaking_hopper_get */
 static inline long summary_get_player_value(s_session_summary *summary, long player_index, long variant_index)
 {
 	const s_ratings_summary *ratings = (const s_ratings_summary *)summary;

@@ -90,7 +90,7 @@ struct s_simulation_view_establishment
 class c_replication_entity_channel;
 long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
-/* frees a block (not decompiled yet: src/stubs/memory.cpp) */
+/* frees a block */
 void texture_cache_take_back_block(long a);
 
 /* the time source; retail inlines network_clock_now here */
@@ -256,7 +256,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 			long *sequence = &baseline->sequence;
 			memset(&baseline->state, 0, sizeof(baseline->state));
 			*sequence = 0;
-			g_game_results_received_from_host = true;
+			g_game_results.is_receiving_from_host = true;
 			baseline->is_receiving_results = true;
 		}
 	}
@@ -266,7 +266,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 			baseline->active = false;
 		if (baseline->is_receiving_results)
 		{
-			g_game_results_received_from_host = false;
+			g_game_results.is_receiving_from_host = false;
 			baseline->is_receiving_results = false;
 		}
 	}
@@ -510,9 +510,9 @@ void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 // @retail 0x86bc0
 void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 {
-	if ((baseline->view->type == 3 || baseline->view->type == 4) && simulation_view_is_established(baseline->view) && baseline->active && g_game_results_enabled)
+	if ((baseline->view->type == 3 || baseline->view->type == 4) && simulation_view_is_established(baseline->view) && baseline->active && g_game_results.enabled)
 	{
-		if (baseline->time == NONE || !baseline->state.is_final && g_game_results_final || network_clock_elapsed(baseline->time) > g_network_configuration.results_update_time)
+		if (baseline->time == NONE || !baseline->state.is_final && g_game_results.final || network_clock_elapsed(baseline->time) > g_network_configuration.results_update_time)
 		{
 			c_simulation_view *view = baseline->view;
 			if (!view->channel_ready())
@@ -890,9 +890,10 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
 }
 
 /* starts sending the world's state to a joining view: allocates the view's ring buffer and a scratch buffer, writes
-   the opening chunk, then the compressed state (0x86800). The ring is filled in through `buffer` and written through
-   its own address expression, as 0x86800 takes the ring just before its write; with one pointer for both, the
-   compiler tells the ring's fields apart and reorders the stores. */
+   the opening chunk, then the compressed state (simulation_view_queue_game_state). The ring is filled in
+   through `buffer` and written through its own address expression, as simulation_view_queue_game_state takes
+   the ring just before its write; with one pointer for both, the compiler tells the ring's fields apart and
+   reorders the stores. */
 // @retail 0x862e0
 bool simulation_view_start_sending_state(c_simulation_view *view)
 {

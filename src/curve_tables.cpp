@@ -5,7 +5,7 @@
 #include "x87_round.h"
 #include <math.h>
 
-/* the periodic curves (0x468d48) */
+/* the periodic curves (g_curve_periodic_sample_table) */
 byte g_curve_periodic_sample_table[12][1024] =
 {
 	{

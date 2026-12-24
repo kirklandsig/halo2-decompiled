@@ -51,7 +51,7 @@ long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, 
 	return result;
 }
 
-/* ---- lane O: the values kept for each pair of clusters ---- */
+/* ---- the values kept for each pair of clusters ---- */
 
 /* the index of the pair (a, b), a < b, in a triangular table of n clusters */
 static inline long cluster_pair_index(long a, long b, long n)

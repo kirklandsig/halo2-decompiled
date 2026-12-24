@@ -3,9 +3,9 @@
 // edges a point lies inside, as three sign bits; and, when asked, the
 // triangle's normal kept and the triangle turned round when the point lies
 // over all three edges but the normal faces away from the search direction.
-// Also a segment against a triangle (0x3037a0), which is here rather than in
-// a file of its own because retail calls 0x303360 from it without saving
-// `this`: the compiler knew 0x303360 leaves ecx alone, as it does only for a
+// Also a segment against a triangle (havok_convex_reduce_segment_triangle), which is here rather than in
+// a file of its own because retail calls havok_convex_test_triangle_edges from it without saving
+// `this`: the compiler knew havok_convex_test_triangle_edges leaves ecx alone, as it does only for a
 // function earlier in the same file.
 #include <math.h>
 #include <xmmintrin.h>
@@ -15,7 +15,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // the closest point on the first segment, the offset from the closest point
-// on the second, and the square of that offset's length (0x308590)
+// on the second, and the square of that offset's length (havok_segments_find_closest_points)
 struct s_havok_segment_closest_points
 {
 	__m128 first_point;

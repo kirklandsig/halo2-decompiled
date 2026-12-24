@@ -980,7 +980,7 @@ void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_mel
     event.material_index = hit->material_index;
     event.amount = hit->damage_scale;
     event.kind = hit->damage_reporting_type;
-    simulation_event_send_excluding_player(NONE, 0x17, 2, (long)objects, sizeof(event), &event, g_network_configuration.simulation_event_settings[23].send_timeout);
+    simulation_event_send_excluding_player(NONE, _simulation_event_melee_damage, 2, (long)objects, sizeof(event), &event, g_network_configuration.simulation_event_settings[_simulation_event_melee_damage].send_timeout);
 }
 
 

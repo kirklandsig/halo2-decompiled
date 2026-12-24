@@ -6,7 +6,7 @@
 #include "real_math_types.h"
 #include "quaternion_and_segment_math.h"
 
-/* grows the box to hold the point (the loop body of 0x11f5f0) */
+/* grows the box to hold the point (the loop body of box2f_include_points) */
 static inline void box2f_include_point(box2f *box, point2f const *point)
 {
 	if (box->x0 > point->x)
@@ -19,7 +19,7 @@ static inline void box2f_include_point(box2f *box, point2f const *point)
 		box->y1 = point->y;
 }
 
-/* grows the box to hold the point (the loop body of 0x11f770) */
+/* grows the box to hold the point (the loop body of box3f_include_points) */
 static inline void box3f_include_point(box3f *box, point3f const *point)
 {
 	if (box->x0 > point->x)

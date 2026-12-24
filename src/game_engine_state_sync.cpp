@@ -10,7 +10,7 @@
 #include "game_engine_globals_update.h"
 #include <string.h>
 
-/* 0x11c9a0, src/string_length_limited.cpp */
+/* string_length_limited, src/string_length_limited.cpp */
 unsigned long string_length_limited(char const *string, unsigned long size);
 
 static inline char *string_copy_bounded(char *destination, char const *source, long size)

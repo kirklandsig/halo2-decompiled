@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* DECAL_PLACEMENT.CPP: decal placement and rendering (0x17d9a0 onwards) */
+/* DECAL_PLACEMENT.CPP: decal placement and rendering (decal_quad_build onwards) */
 
 #include "base_definitions.h"
 #include "vector_products.h"
@@ -275,7 +275,7 @@ PRIVATE __forceinline void decal_queue_face_across_edge(s_decal_mesh_view const 
 	}
 }
 
-// The clip line is built as 0x239b80 builds its line. 0x120790 takes its output last, as 0x120810 does: retail forms the
+// The clip line is built as polygon2d_get_affine_dimension builds its line. plane_unproject_point takes its output last, as point3f_project_along_axis does: retail forms the
 // vertex address ahead of the side at that call.
 // @retail 0x17dd80
 void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_projection_quad const *quad,
@@ -799,8 +799,8 @@ PRIVATE __forceinline real decal_get_game_seconds()
         ? (real)g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f;
 }
 
-/* The shared scale-and-rotate functions 0x142570, 0x142640 and 0x1427f0, which
-   retail expands inside 0x17ef10 (their scale tests are at 0x17ef6b, 0x17f501
+/* The shared scale-and-rotate functions 0x142570, matrix4x3_turn_and_scale_vector and matrix4x3_unapply_vector,
+   which retail expands inside decal_prepare_projection (their scale tests are at 0x17ef6b, 0x17f501
    and 0x17f5bf, and 0x17f3c1). */
 PRIVATE __forceinline void decal_point_to_world(transform4x3f const *matrix,
     point3f const *point, point3f *out)
@@ -854,10 +854,10 @@ PRIVATE __forceinline void decal_vector_to_local(transform4x3f const *matrix,
     out->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-/* Fills a slot of the recent-decal list; retail has it twice inside 0x17ef10,
+/* Fills a slot of the recent-decal list; retail has it twice inside decal_prepare_projection,
    for the first empty slot (its lifetime test is at 0x17f2b4) and for the
    oldest one (0x17f222). The frame is the low half of the 64-bit counter at
-   0x485aa0, which retail reads after the store of the expiry. */
+   g_render_frame_count, which retail reads after the store of the expiry. */
 PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *entry,
     s_decal_tag_settings const *definition, long tag_index,
     point3f const *position, real scale)

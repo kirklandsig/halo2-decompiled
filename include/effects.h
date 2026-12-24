@@ -354,7 +354,7 @@ static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_i
 	return result;
 }
 
-/* record_pool_activate (0x16b790), which retail inlines into the lifecycle
+/* record_pool_activate, which retail inlines into the lifecycle
    callbacks */
 static inline void data_make_valid_inlined(s_record_pool *data)
 {
@@ -380,7 +380,7 @@ static inline void particle_pools_invalidate(void)
 	g_particle_system_pool->valid = false;
 }
 
-/* the particle system tags: the objects at 0x479868 and 0x479874 that
+/* the particle system tags: the objects at g_particle_tag_interface and g_particle_model_tag_interface that
    particle_get_tag_interface (biped_airborne.cpp) picks by the group of a tag */
 class c_particle_tag_interface
 {
@@ -456,8 +456,9 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 /* effects (src/effect_instances.cpp) */
 void effect_release(long effect_index);
 void effect_remove_event_slot(long effect_index, long value);
-/* retail's callers set up the owner after the scale_b push and ahead of the tag_index push (0xd8cb0, 0xd9110, 0xd6a70),
-   and the object ahead of a constant owner (0x1039a0, 0xe7fb0), so the tag comes first and the owner second */
+/* retail's callers set up the owner after the scale_b push and ahead of the tag_index push
+   (damage_apply_to_body, damage_apply_to_shield, object_mark_shield_depleted), and the object ahead of a
+   constant owner (weapon_play_effect, unit_grenade_begin_throw), so the tag comes first and the owner second */
 long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *origin, vector3f const *direction);
 /* the object-first argument order */
 inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *origin, vector3f const *direction)

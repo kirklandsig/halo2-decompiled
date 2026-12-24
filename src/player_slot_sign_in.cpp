@@ -34,7 +34,7 @@ bool __stdcall dialog_callback_dashboard_online_menu(long controller_index);
 extern bool g_online_logon_message_waiting;
 bool __stdcall dialog_callback_sign_out_player(long controller_index);
 
-/* the online task screen's (not decompiled yet) */
+/* the online task screen's */
 long g_online_logon_qos_probe = NONE;
 
 /* whether two strings are equal */
@@ -244,7 +244,7 @@ bool __stdcall dialog_callback_sign_out_player(long controller_index)
 	return true;
 }
 
-/* the online task screen closed before its task ended (called from lane M's
+/* the online task screen closed before its task ended (called from
    friends_and_clan_lists.cpp, which passes the slot profile untyped) */
 // @retail 0x24bac5
 void player_slot_on_task_close(void *data)

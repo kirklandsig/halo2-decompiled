@@ -395,7 +395,7 @@ long ai_resolve_vehicle_parent(long object_index)
 	return parent_index;
 }
 
-/* what 0x1c8440 scales (its flags at +4) */
+/* what ai_scale_outgoing_damage scales (its flags at +4) */
 struct s_ai_scale_source
 {
 	byte unknown00[4];
@@ -420,7 +420,7 @@ bool ai_scale_outgoing_damage(long actor_index, real *value, s_ai_scale_source c
 	}
 	return result;
 }
-/* the ai's data arrays and game state (0x1c7790 builds them) */
+/* the ai's data arrays and game state (ai_allocate_game_state builds them) */
 s_record_pool *g_squad_groups;
 s_record_pool *g_joint_command_scripts;
 s_record_pool *g_ai_flock_pool;
@@ -509,7 +509,7 @@ void ai_dispose_from_old_map(void)
 	}
 }
 
-/* a player as 0x1c7e70 reads it */
+/* a player as ai_dismount_other_bsp_riders reads it */
 struct s_ai_player_datum
 {
 	byte unknown000[0x2c];
@@ -517,7 +517,7 @@ struct s_ai_player_datum
 	byte unknown030[0x21c - 0x30];
 };
 
-/* the actor field 0x1c7e70 compares */
+/* the actor field ai_dismount_other_bsp_riders compares */
 struct s_ai_rider_actor
 {
 	byte unknown000[0x3e];
@@ -567,7 +567,7 @@ void ai_clear_structure_flocks(void)
 }
 /* two scratch buffers the ai borrows (0x22974 bytes each, carved from
    g_visibility_query_buffer); while one is out, g_visibility_query_buffer_borrowed is set, and the physics work list
-   (0x146de0/0x146b80) is paused if it was running */
+   (havok_overflow_pools_dispose/havok_scratch_pool_initialize) is paused if it was running */
 struct s_ai_scratch_buffer
 {
 	bool used;
@@ -835,7 +835,7 @@ void __stdcall ai_importance_list_build(long unused, s_ai_importance_list *list,
 	}
 }
 
-/* the object as 0x1caa40 reads it */
+/* the object as ai_object_get_position reads it */
 struct s_ai_position_object
 {
 	byte unknown00[0x14];
@@ -851,7 +851,7 @@ struct s_ai_position_object
 point3f *object_get_center_of_mass(long object_index, point3f *position);
 void unit_get_body_marker_position(long unit_index, point3f *position);
 
-/* where the ai looks at an object: the head marker (0xcaf90) of types 0 and
+/* where the ai looks at an object: the head marker (unit_get_body_marker_position) of types 0 and
    1 and, in its own arm, of type 12; the center of mass of a free physics
    object; otherwise its center */
 // @retail 0x1caa40
@@ -878,7 +878,7 @@ void ai_object_get_position(long object_index, point3f *position)
 	}
 }
 
-/* the props (g_props, 0xc4 bytes) as 0x1ca2d0 reads them */
+/* the props (g_props, 0xc4 bytes) as ai_find_actor_threatening_player reads them */
 struct s_ai_prop_target
 {
 	byte unknown00[8];
@@ -890,7 +890,7 @@ struct s_ai_prop_target
 	byte unknown26[0xc4 - 0x26];
 };
 
-/* the actor (0x888 bytes) as 0x1ca2d0 reads it */
+/* the actor (0x888 bytes) as ai_find_actor_threatening_player reads it */
 struct s_ai_conversation_actor
 {
 	byte unknown000[7];
@@ -923,14 +923,14 @@ struct s_ai_conversation_unit_definition
 	dword unknownbc_20 : 12;
 };
 
-/* the prop view (g_prop_trackings + 0x70) as 0x1ca2d0 reads it */
+/* the prop view (g_prop_trackings + 0x70) as ai_find_actor_threatening_player reads it */
 struct s_ai_conversation_view
 {
 	byte unknown00[0x10];
 	long time;
 };
 
-/* what 0x1e5280 returns for an actor and a weapon definition */
+/* what actor_get_character_weapon_settings returns for an actor and a weapon definition */
 struct s_ai_weapon_properties
 {
 	byte flags;

@@ -1,6 +1,6 @@
 /* INTERFACE_DRAW_INPUTS.H: the values the interface draws its widgets with
-   (0x4e6950, 0x80 bytes, defined in new_hud_state_and_layouts.cpp). 0x139130 clears the
-   whole record for each game. Whatever is drawing sets the bitmap, the colors
+   (g_interface_draw_inputs, 0x80 bytes, defined in new_hud_state_and_layouts.cpp). new_hud_allocate_state
+   clears the whole record for each game. Whatever is drawing sets the bitmap, the colors
    and the values before them; the last four are a value for each user. */
 
 #ifndef INTERFACE_DRAW_INPUTS_H
@@ -13,7 +13,8 @@ struct s_shader_player_values
 	color3f marker_color;
 	point3f secondary_marker_color;
 	real value18, marker_opacity, icon_timer_fraction, marker_fill_fraction;
-	long bitmap_tag;	/* set by 0x22a664 and 0x22b8e2, read by 0x19530 */
+	long bitmap_tag;	/* set by interface_render_textured_widget and new_hud_draw_overlay_widget, read by
+   texture_stage_set_engine_source */
 	long bitmap_index;
 	byte unknown30[0x3c - 0x30];
 	real widget_blue;

@@ -1,4 +1,5 @@
-#pragma once
+#ifndef RING_BUFFER_AND_PAGE_HEAP_H
+#define RING_BUFFER_AND_PAGE_HEAP_H
 
 #include <string.h>
 
@@ -41,3 +42,5 @@ private:
 	dword bits[1019];
 	long *used_pages;
 };
+
+#endif

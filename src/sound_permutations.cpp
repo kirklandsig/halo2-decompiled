@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* SOUND_PERMUTATIONS.CPP: the length of a sound permutation in seconds (an
-   outside function the looping sound code in 0x189ee0, 0x18a240 and 0x18bf90
-   needs) */
+   outside function the looping sound code in sound_impulse_slot_acquire, sound_impulse_permutation_time_left
+   and sound_impulse_update_unit_animations needs) */
 
 #include "base_definitions.h"
 #include "globals.h"

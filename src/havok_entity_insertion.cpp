@@ -5,7 +5,8 @@
 extern long g_havok_world_entity_count;
 extern hkWorld *g_physics_simulation_world;
 /* havok_recover_pending_islands stays declared ahead of havok_enforce_entity_limit: link-time code generation walks callees in this
-   order, and 0x1c4040, 0x146bf0 and 0x1c51c0 match only with it (see 0x1c4040's comment) */
+   order, and havok_evict_object, havok_memory_relieve_pressure and havok_enforce_entity_limit match only with
+   it (see havok_evict_object's comment) */
 void havok_recover_pending_islands();
 void havok_enforce_entity_limit(long arg_0);
 

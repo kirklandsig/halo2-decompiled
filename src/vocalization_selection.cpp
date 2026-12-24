@@ -108,7 +108,7 @@ struct s_audio_object_state
 	byte unused1 : 5;
 };
 
-/* the object flag word at +0x10a as 0x20f960 reads it */
+/* the object flag word at +0x10a as vocalization_can_play_queued_line reads it */
 struct s_vocalization_unit_flags
 {
 	byte unknown000[0x10a];
@@ -342,7 +342,7 @@ struct s_header_view
 /* the object iterator of src/object_regions.cpp */
 struct s_object;
 
-/* ---- 0x4f9398: a pool of 0x54 byte nodes linked from an object ---- */
+/* ---- g_vocalization_records: a pool of 0x54 byte nodes linked from an object ---- */
 struct s_node
 {
 	byte unknown00[4];
@@ -487,7 +487,7 @@ bool vocalization_queue_insert(s_node_owner *owner, long node_index)
 	return result;
 }
 
-/* ---- the tables of the match globals (0x4e0348) ---- */
+/* ---- the tables of the match globals (g_loaded_level_section) ---- */
 struct s_flags8
 {
 	byte flags;

@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 
 /* the light marks of the visibility pass: a flag set while the light walk
-   (0x132220) runs and the current stamp it gives each light it reaches.
+   (visibility_gather_objects_and_lights) runs and the current stamp it gives each light it reaches.
    Retail keeps them in one block, so LTCG sees the flag's stores as reaching
    the walk's stamp reads */
 struct s_light_marks_storage

@@ -117,7 +117,7 @@ long __stdcall biped_choose_melee_target(long unit_index, long object_index, lon
 bool game_is_team_hostile(short team_a, short team_b);
 bool player_interaction_keep_better_target(long player_index, s_target_candidate *candidate, s_target_candidate *best);
 
-/* the object fields 0x1515e0 reads */
+/* the object fields player_interaction_consider_biped reads */
 struct s_interaction_biped_view
 {
 	byte unknown00[0x10a];
@@ -398,7 +398,7 @@ s_tail_traits *player_get_saved_loadout(long player_index)
 	return result;
 }
 
-/* the units and their definitions as the census of 0x152580 reads them */
+/* the units and their definitions as the census of weapon_save_loadout_state reads them */
 struct s_tail_unit
 {
 	long definition_index;
@@ -660,7 +660,7 @@ struct s_player_pickup_definition
 
 bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
 
-/* two of the four answers of 0xcd7b0 */
+/* two of the four answers of unit_get_weapon_pickup_options */
 struct s_pickup_hands
 {
 	bool primary;
@@ -1419,7 +1419,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
             {
                 if (!(controllers_used & (1 << candidate)) &&
                     (pass > 0 || candidate == state.player->controller_index) &&
-                    (pass > 1 || g_input_gamepad_handles[(short)candidate]))
+                    (pass > 1 || g_input_globals.gamepads[(short)candidate]))
                 {
                     controller = candidate;
                     break;

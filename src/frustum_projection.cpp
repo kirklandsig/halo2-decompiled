@@ -261,7 +261,7 @@ struct s_bounds3d
 	real x0, x1, y0, y1, z0, z1;
 };
 
-/* retail's points at the empty bounds at 0x5476cc (src/camera_observer_motion.cpp) */
+/* retail's points at the empty bounds at g_math_empty_bounds (src/camera_observer_motion.cpp) */
 extern s_bounds3d g_math_empty_bounds;
 s_bounds3d *g_real_math_empty_bounds3d = &g_math_empty_bounds;
 

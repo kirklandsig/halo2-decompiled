@@ -28,9 +28,10 @@ static inline void preference_update(long *field, long value)
 }
 
 /* resets the cache files' table and the cache-copy state, then brings the stored language and version up to date.
-   Retail clears each of the two objects with one memset (0x385c bytes at 0x557c90, 0xb40 at 0x55b4f0), reads the
-   cached language again after filling it, and compares each preference with its new value before saving that value
-   across the call, which is what one update helper taking the value gives. */
+   Retail clears each of the two objects with one memset (0x385c bytes at g_cache_file_table, 0xb40 at
+   g_cache_copy_globals), reads the cached language again after filling it, and compares each preference with
+   its new value before saving that value across the call, which is what one update helper taking the value
+   gives. */
 // @retail 0x2136c0
 void cache_files_reset_and_open(void)
 {

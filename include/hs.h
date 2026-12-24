@@ -88,7 +88,7 @@ enum e_hs_type
 
 typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_index, bool initialize);
 
-/* a script function's definition (.rdata 0x44b098 onwards; retail sizes
+/* a script function's definition (.rdata g_hs_sequence_signature onwards; retail sizes
    each one to its parameters); the function table g_hs_functions_table points at one
    per script function */
 struct s_hs_builtin_signature

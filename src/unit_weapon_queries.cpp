@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* UNIT_WEAPON_QUERIES.CPP: unit weapon queries (lane T decompiled them for
-   first_person_users.cpp, which calls them with register arguments) */
+/* UNIT_WEAPON_QUERIES.CPP: unit weapon queries (first_person_users.cpp
+   calls them) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -38,8 +38,8 @@ long unit_inventory_weapon_index(long unit_index, short weapon_index)
 	return result;
 }
 
-/* 0xcd660 is in unit_dual_wielding.cpp: retail calls it out of line from
-   0x101690, which needs an /Ob1 file */
+/* unit_is_dual_wielding is in unit_dual_wielding.cpp: retail calls it out of line from
+   weapon_is_dual_wielded, which needs an /Ob1 file */
 
 /* the weapon fields read here */
 struct s_weapon_flags_view

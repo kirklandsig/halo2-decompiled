@@ -297,7 +297,7 @@ void online_message_block_set_property(s_state_block *block, long property, cons
 
 extern s_loop_allocator *g_ui_heap;
 
-/* loop_free (0x18e430) and user_interface_memory_pool_return_block (0x1a4826), inlined here */
+/* loop_free (0x18e430) and user_interface_memory_pool_return_block, inlined here */
 static inline void loop_free_inline(s_loop_allocator *loop, void **pointer)
 {
 	s_loop_block *block = (s_loop_block *)*pointer - 1;

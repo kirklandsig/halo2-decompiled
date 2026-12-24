@@ -1,5 +1,5 @@
 /* NETWORK_VOICE.H: the voice chat of the game: the XHV callback
-   object (0x476fc8, vtable 0x45095c) and the voice globals (0x4c9878) */
+   object (g_voice_xhv, vtable 0x45095c) and the voice globals (g_voice_globals) */
 
 #ifndef NETWORK_VOICE_H
 #define NETWORK_VOICE_H

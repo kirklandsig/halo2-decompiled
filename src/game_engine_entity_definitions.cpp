@@ -171,7 +171,7 @@ public:
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
-/* the entity definitions of the game engine globals (0x82240 registers them) */
+/* the entity definitions of the game engine globals (simulation_definitions_register registers them) */
 c_slayer_globals_entity_definition g_simulation_entity_slayer_globals;
 c_ctf_globals_entity_definition g_simulation_entity_ctf_globals;
 c_oddball_globals_entity_definition g_simulation_entity_oddball_globals;
@@ -782,7 +782,7 @@ long c_game_engine_statborg_entity_definition::v2()
 void c_game_engine_statborg_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "statborg creation: relevance=%5.3f", relevance);
@@ -1057,7 +1057,7 @@ bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
 void c_game_engine_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
  real relevance = -1.0f;
- s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+ s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
  if (!(entry->weight > g_math_real_zero))
   relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
  string_format_bounded(buffer, size, "game engine global creation: relevance=%5.3f", relevance);

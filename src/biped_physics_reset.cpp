@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* BIPED_PHYSICS_RESET.CPP: the biped's return to its default physics mode and the
    wake-up that uses it; retail calls both out of line at every site, so they
-   build in their own /Ob1 file. 0xe5930 is BirchWoodGod's decompilation, moved
+   build in their own /Ob1 file. biped_restore_default_physics is BirchWoodGod's decompilation, moved
    here from biped_airborne_and_motion.cpp with its body unchanged. */
 
 #include "base_definitions.h"

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* PHYSICS_POINT_MOTION.CPP: moves a point through a medium by dt, with up to three
-   bounces (docs/physics_point_motion.md); the flexible chains (0x1161f0) and the
-   contrail points (0x17c540) call it */
+   bounces (docs/physics_point_motion.md); the flexible chains (antenna_simulate) and the
+   contrail points (contrail_age_and_move_points) call it */
 
 #include "base_definitions.h"
 #include "real_math_types.h"

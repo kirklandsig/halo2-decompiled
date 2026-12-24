@@ -38,9 +38,9 @@ struct s_tag_flags
 
 extern real const g_real_math_two_pi, g_math_real_pi;
 
-// retail sets this at start-up (0x376cb0) from the constant at 0x43f17c
+// retail sets this at start-up from the constant at g_real_math_two_pi
 real g_angle_wrap_period = g_real_math_two_pi;
-// retail sets this at start-up (0x376c90) from the constant at 0x45dddc
+// retail sets this at start-up from the constant at g_math_real_pi
 real g_angle_wrap_limit = g_math_real_pi;
 
 // Finds the structure's stored lighting entry for an object by its placement identifier, or -1.

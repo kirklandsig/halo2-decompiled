@@ -13,8 +13,8 @@ void __stdcall object_change_velocities_and_wake(long index, vector3f const *lin
 void simulation_object_move_at_once(long index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
 
-// Keep this draft disabled: its matrix-query caller changes 0xba160's
-// nested 0x1420f0 convention and loses the existing 0xba160 match.
+// Keep this draft disabled: its matrix-query caller changes object_compute_world_transform's
+// nested matrix4x3_from_position_and_axes convention and loses the existing object_compute_world_transform match.
 point3f *object_get_world_position(long index, point3f *result);
 bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 

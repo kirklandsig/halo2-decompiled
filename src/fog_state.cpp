@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* FOG_STATE.CPP: the fog state blended each tick (0x12e5e0
+/* FOG_STATE.CPP: the fog state blended each tick (fog_state_compute_for_view
    updates it through these) */
 
 #include "base_definitions.h"

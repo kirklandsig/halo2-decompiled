@@ -516,10 +516,10 @@ void flock_on_nearby_event(point3f const *point)
 }
 
 /* the flock whose scenario definition has the name, or NONE */
-// matches: the walk over the flocks is the one 0x295320 uses; the step
+// matches: the walk over the flocks is the one flock_on_nearby_event uses; the step
 // reaches the iterator through a pointer, so LTCG does not follow the walk's
-// writes into the call, and the three callers (0x2a6200, 0x2a6270,
-// 0x2a6330) keep retail's code around it.
+// writes into the call, and the three callers (hs_flock_activate, hs_flock_deactivate,
+// hs_flock_delete) keep retail's code around it.
 // @retail 0x2958a0
 long flock_find_by_name(long name)
 {

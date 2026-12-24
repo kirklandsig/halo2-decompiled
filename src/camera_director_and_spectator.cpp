@@ -4,7 +4,7 @@
 #include "projection_storage.h"
 /* CAMERA_DIRECTOR_AND_SPECTATOR.CPP: a view state and its default direction, player and
    object searches, and the vertex shader constant table / full screen quad
-   push buffer writers (batch 55-1) */
+   push buffer writers */
 
 #include "base_definitions.h"
 #include "vector_angles.h"
@@ -141,8 +141,8 @@ void __stdcall camera_orbit_on_update(void *a, void *b, void *c);
 void __stdcall camera_orbit_on_exit(s_view_state *state);
 
 /* the director's cameras by type (0 is the default, 1 flies freely): their
-   updates, and the callbacks that hand their state over (.rdata 0x44ab7c
-   and 0x44ab84) */
+   updates, and the callbacks that hand their state over (.rdata g_camera_director_update_table
+   and g_camera_director_state_table) */
 typedef void (__stdcall *camera_update_proc)(void *, void *, void *);
 typedef void (__stdcall *camera_state_proc)(s_view_state *);
 
@@ -586,12 +586,12 @@ PRIVATE __forceinline void camera_spectator_cross_product(vector3f const *a, vec
 PRIVATE __forceinline s_input_state *camera_get_gamepad_state(short slot)
 {
 	s_input_state *result = NULL;
-	if (g_input_gamepad_handles[slot])
+	if (g_input_globals.gamepads[slot])
 	{
-		if (g_input_suppressed)
-			result = &g_input_suppressed_gamepad_state;
+		if (g_input_globals.suppressed)
+			result = &g_input_globals.suppressed_gamepad_state;
 		else
-			result = &g_input_gamepad_states[slot];
+			result = &g_input_globals.gamepad_states[slot];
 	}
 	return result;
 }
@@ -857,9 +857,6 @@ void vertex_shader_load(s_shader_cache *state, long tag, long index);
 void vertex_streams_reset(void *state);
 void __stdcall vertex_shader_apply(void *state);
 void vertex_format_select_immediate(long format);
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_stipple_enabled;
-#endif
 byte g_particle_sprite_pass_active;
 byte g_effect_sprite_immediate_format_enabled = 1;
 
@@ -880,7 +877,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	long shader_tag = *(long *)(*(byte **)(groups + 0x14) + (second + pass) * 10 + 4);
 	byte *shader = *(byte **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
 	g_particle_sprite_pass_active = 1;
-	g_render_state_stipple_enabled = 0;
+	g_render_state_cache[_render_state_stipple_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	real constants[12];
 	constants[0] = matrix->forward.i;
@@ -906,18 +903,18 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	if (result)
 	{
 		{
-			vertex_shader_load((s_shader_cache *)g_shader_storage.data, binding_tag, entry);
+			vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, binding_tag, entry);
 			if (g_effect_sprite_draw_enabled && g_effect_sprite_immediate_format_enabled)
 				vertex_format_select_immediate(43);
 			else
 			{
-				vertex_streams_reset(g_shader_storage.data);
-				*(byte const **)(g_shader_storage.data + 0x8c) = g_vertex_stream_descriptor_table[42];
-				if (*(byte const **)(g_shader_storage.data + 0xcc) != g_vertex_stream_descriptor_table[42])
-					g_shader_storage.data[0x20c] = 1;
-				vertex_shader_apply(g_shader_storage.data);
+				vertex_streams_reset(g_shader_storage.binding_cache);
+				*(byte const **)(g_shader_storage.binding_cache + 0x8c) = g_vertex_stream_descriptor_table[42];
+				if (*(byte const **)(g_shader_storage.binding_cache + 0xcc) != g_vertex_stream_descriptor_table[42])
+					g_shader_storage.binding_cache[0x20c] = 1;
+				vertex_shader_apply(g_shader_storage.binding_cache);
 			}
-			vertex_shader_apply(g_shader_storage.data);
+			vertex_shader_apply(g_shader_storage.binding_cache);
 			effect_sprite_upload_shader_constants();
 			effect_sprite_set_attribute_slots();
 		}

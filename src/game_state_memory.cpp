@@ -330,7 +330,7 @@ void game_state_load_from_profile(long arg_0)
 			game_state_profile_read(arg_0, game_state_globals.base_address, 0x3fe000);
 			game_state_modules_call_after_load(0xc);
 			game_state_write_next_copy();
-			game_state_globals.arena_flag = true;
+			game_state_globals.was_loaded_from_profile = true;
 		}
 	}
 }

@@ -495,7 +495,7 @@ short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot)
 
 long g_actor_behavior_enemy_body_mask = 0x7fe;
 
-// retail sets mask at start-up (0x377b40) from the constant at 0x46f6dc
+// retail sets mask at start-up from the constant at g_actor_behavior_enemy_body_mask
 s_slot_handler_2 g_actor_behavior_enemy_body =
 {
 	{
@@ -509,7 +509,7 @@ static c_slot_mask_initializer actor_enemy_body_initialize_mask(g_actor_behavior
 
 long g_actor_behavior_ally_body_mask = 0x7fe;
 
-// retail sets mask at start-up (0x377b50) from the constant at 0x46f6e0
+// retail sets mask at start-up from the constant at g_actor_behavior_ally_body_mask
 s_slot_handler_2 g_actor_behavior_ally_body =
 {
 	{
@@ -540,7 +540,7 @@ s_slot_child g_actor_behavior_postcombat_child_table[2] =
 
 long g_actor_behavior_postcombat_mask = 0x1c0f;
 
-// retail sets mask at start-up (0x377b60) from the constant at 0x46f70c
+// retail sets mask at start-up from the constant at g_actor_behavior_postcombat_mask
 s_slot_handler_1 g_actor_behavior_postcombat =
 {
 	{
@@ -560,7 +560,7 @@ s_slot_child g_actor_behavior_postcombat_allies_child_table[3] =
 	{5, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-// retail sets mask at start-up (0x377b70) from the constant at 0x46f70c
+// retail sets mask at start-up from the constant at g_actor_behavior_postcombat_mask
 s_slot_handler_1 g_actor_behavior_postcombat_allies =
 {
 	{
@@ -574,7 +574,7 @@ static c_slot_mask_initializer actor_postcombat_allies_initialize_mask(g_actor_b
 
 long g_actor_behavior_inspect_trigger_mask = 0x7fc;
 
-// retail sets mask at start-up (0x377b80) from the constant at 0x46f74c
+// retail sets mask at start-up from the constant at g_actor_behavior_inspect_trigger_mask
 s_slot_handler_0 g_actor_behavior_inspect_trigger =
 {
 	0x1c, 0, 0, -2, 0, actor_behavior_inspect_trigger
@@ -583,7 +583,7 @@ static c_slot_mask_initializer actor_inspect_trigger_initialize_mask(g_actor_beh
 
 long g_actor_behavior_grenade_probe_trigger_mask = 0x7f0;
 
-// retail sets mask at start-up (0x377b90) from the constant at 0x46f750
+// retail sets mask at start-up from the constant at g_actor_behavior_grenade_probe_trigger_mask
 s_slot_handler_0 g_actor_behavior_grenade_probe =
 {
 	0x1f, 0, 0, -2, 0, actor_behavior_grenade_probe_trigger

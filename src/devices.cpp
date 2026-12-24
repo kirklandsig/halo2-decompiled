@@ -3,8 +3,8 @@
 /* DEVICES.CPP: devices (object types 7..9: machines, controls and light
    fixtures) and the device groups that drive their position and power.
    device_groups_initialize and device_groups_dispose (0x106460, 0x106490)
-   are in weapon_target_lock.cpp, the script flag setters (0x107590, 0x1075e0)
-   in machine_door_automation.cpp. */
+   are in weapon_target_lock.cpp, the script flag setters (machine_door_set_automatic_opening,
+   machine_door_set_automatic_closing) in machine_door_automation.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -391,7 +391,7 @@ void device_switch_power(long device_index, real value)
 	}
 }
 
-/* 0x107370 (the power setter) is in device_position_snap.cpp: retail calls it out
+/* device_snap_position (the power setter) is in device_position_snap.cpp: retail calls it out
    of line, which needs an /Ob1 file */
 
 // Puts every group and its devices back to the starting value and lets the group change again.

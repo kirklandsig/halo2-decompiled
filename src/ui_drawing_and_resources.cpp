@@ -366,7 +366,7 @@ void __stdcall player_slots_list_local_players(void *c, void *a, void *b)
 	s_machine_address *address = (s_machine_address *)a;
 	long *count = (long *)b;
 
-	*address = *(s_machine_address *)g_transport_hardware_address;
+	*address = *(s_machine_address *)g_transport_and_bandwidth_globals.hardware_address;
 	long entry_count = 0;
 	memset(entries, 0, 16 * sizeof(s_local_player_entry));
 	s_local_player_entry *cursor = entries;
@@ -426,9 +426,9 @@ void main_request_map_change(s_game_options const *options);
 // @retail 0x23643f
 void campaign_start_selected_map(void)
 {
-	long volatile value18 = g_window_manager_campaign_map_id;
-	long value12a = g_window_manager_campaign_difficulty;
-	long value14 = g_window_manager_campaign_id;
+	long volatile value18 = g_window_manager.campaign_map_id;
+	long value12a = g_window_manager.selected_challenge_level;
+	long value14 = g_window_manager.campaign_id;
 	s_entry_a *entry = window_manager_get_campaign_map();
 	char const *map_name;
 

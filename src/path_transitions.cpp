@@ -53,7 +53,7 @@ struct s_transition_path_block
     s_pathfinding_data *data;
 };
 
-/* The shared collision result is the whole 0x5c bytes; retail 0x26d100
+/* The shared collision result is the whole 0x5c bytes; retail path_probe_ground_along_axis
    also reads +0x50 after its collision call. Keep the complete buffer
    local. */
 struct s_transition_collision
@@ -262,8 +262,7 @@ bool path_choose_leap_marker(long actor_index, long object_index, real distance,
     return result;
 }
 
-/* point-to-segment squared distance; retail inlines the same helper in 0x1a83e0 (twice)
-   and 0x260670 (at 0x260c73), so whoever matches those should try this body */
+/* the same helper is expanded in actor_choose_dive_side (twice) and firing_position_select_best_candidate */
 static __forceinline void scale_vector3d_bx(vector3f const *vector, real scale, vector3f *result)
 {
     result->i = vector->i * scale;

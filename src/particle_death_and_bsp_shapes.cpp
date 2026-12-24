@@ -43,10 +43,10 @@ void particle_on_death(s_particle_system_datum *system, s_particle_velocity_view
 	--emitter->particle_count;
 }
 
-/* the block whose count 0x246c60 tests (+0x28) */
+/* the block whose count collision_bsp_construct_shapes tests (+0x28) */
 typedef s_count_owner s_havok_bsp_shape_source;
 
-/* the three reference-counted objects 0x246c60 builds in place: each base
+/* the three reference-counted objects collision_bsp_construct_shapes builds in place: each base
    starts its count at 1, and each object ends up flagged 0x80 */
 typedef c_count_interface c_object_246c60_a;
 

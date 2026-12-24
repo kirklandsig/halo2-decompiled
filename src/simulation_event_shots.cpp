@@ -189,7 +189,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                             }
                         }
                     }
-                    simulation_event_send_excluding_player(player, 0xc, 2, (long)objects, sizeof(data), &data, g_simulation_event_weapon_fire_timeout);
+                    simulation_event_send_excluding_player(player, _simulation_event_weapon_fire, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_fire].send_timeout);
                 }
             }
         }
@@ -222,7 +222,7 @@ void simulation_event_send_projectile_impact(long index, vector3f const *directi
                 data.material = *(short const *)(input + 0x24);
                 data.node = *(short const *)(input + 0x46);
                 data.flag = flag;
-                simulation_event_send_excluding_player(NONE, 6, 1, (long)&packet.target, sizeof(data), &data, g_simulation_event_projectile_object_impact_timeout);
+                simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact, 1, (long)&packet.target, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout);
             }
             else
             {
@@ -235,7 +235,7 @@ void simulation_event_send_projectile_impact(long index, vector3f const *directi
                 data.normal = *(vector3f const *)(input + 0x28);
                 data.point = *(point3f const *)(input + 8);
                 data.material = *(short const *)(input + 0x24);
-                simulation_event_send_excluding_player(NONE, 5, 0, 0, sizeof(data), &data, g_simulation_event_projectile_impact_timeout);
+                simulation_event_send_excluding_player(NONE, _simulation_event_projectile_impact, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_impact].send_timeout);
             }
         }
     }

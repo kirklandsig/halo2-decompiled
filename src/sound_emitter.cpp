@@ -34,7 +34,7 @@ void __stdcall sound_emitter_place(long object_index, s_sound_emitter_placement 
 	scenery->sound_emitter_datum_of[6] = placement->sound_emitter_datum_of[6];
 }
 
-/* the type definition (retail 0x4680b8): callbacks through creation and
+/* the type definition (retail g_object_type_sound_scenery): callbacks through creation and
    placement, the empty callback at +0x80, and the type list (object, then
    sound scenery); retail's creation callback takes three stack arguments */
 struct s_sound_emitter_type_definition
@@ -58,7 +58,6 @@ void __stdcall callback_ignore_argument(dword value);
 struct s_object_base_type_definition;
 extern s_object_base_type_definition g_object_type_base;
 extern s_sound_emitter_type_definition g_object_type_sound_scenery;
-#define g_sound_emitter_type_definition g_object_type_sound_scenery
 
 s_sound_emitter_type_definition g_object_type_sound_scenery =
 {
@@ -68,5 +67,5 @@ s_sound_emitter_type_definition g_object_type_sound_scenery =
 	sound_emitter_place,
 	{ NULL },
 	callback_ignore_argument,
-	{ &g_object_type_base, &g_sound_emitter_type_definition }
+	{ &g_object_type_base, &g_object_type_sound_scenery }
 };

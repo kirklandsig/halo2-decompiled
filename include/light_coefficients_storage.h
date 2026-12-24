@@ -4,9 +4,9 @@
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* the current lighting coefficients of the structure: 0x22850 copies or blends them from the light
-   samples once a frame and 0x22cf0 copies them out. Retail keeps the three color channels in one block
-   (0x4b8940-0x4b89ab), in the order every light sample stores them */
+/* the current lighting coefficients of the structure: light_samples_update copies or blends them from the light
+   samples once a frame and light_samples_evaluate_at_point copies them out. Retail keeps the three color
+   channels in one block (0x4b8940-0x4b89ab), in the order every light sample stores them */
 struct s_light_coefficients_storage
 {
 	real red[9];

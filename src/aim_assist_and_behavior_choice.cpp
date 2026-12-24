@@ -532,7 +532,7 @@ bool actor_behavior_link_requests(short count, short id, s_action_node **list)
 }
 
 /* where each handler's nodes start in g_actor_behavior_child_nodes and how many there are, by
-   handler and actor type (filled by 0x1a6d80) */
+   handler and actor type (filled by actor_behavior_tables_initialize) */
 struct s_action_table_entry
 {
 	short index;

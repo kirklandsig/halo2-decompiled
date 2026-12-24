@@ -1,6 +1,6 @@
 /* TEXTURE_CACHE_UPDATE.H: the texture cache's per-frame update, the text of
-   0x12c600 (xbox_texture_cache_update.cpp). Retail calls 0x12c600 from its
-   callers, but in 0x146e30's retry loop the text stands in place with its four
+   texture_cache_update_frame (xbox_texture_cache_update.cpp). Retail calls texture_cache_update_frame from its
+   callers, but in havok_physical_pool_get's retry loop the text stands in place with its four
    calls. */
 
 #ifndef TEXTURE_CACHE_UPDATE_H

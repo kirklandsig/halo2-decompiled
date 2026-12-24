@@ -46,7 +46,7 @@ long squad_find_placed_vehicle(short placement_index)
 extern s_flag_bits g_actor_behavior_default_types;
 
 long character_general_settings_get(long index);
-/* external linkage: machine 1's 0x1e0160 reads this table too */
+/* external linkage: machine 1's actor_initialize_unit_controller reads this table too */
 extern __declspec(align(8)) short const g_actor_default_team_table[20] =
 {
 	3, 7, 3, 3, 3, 3, 1, 2, 2, 4, 4, 4, 5, 5, -1, 3, 7, 7, 7, 4
@@ -305,7 +305,7 @@ PRIVATE __forceinline s_squad_group_datum *group_datum_walk_next(s_group_datum_w
 	return group;
 }
 
-/* runs 0x202420 for each squad group without a parent */
+/* runs squad_group_propagate_activity for each squad group without a parent */
 // @retail 0x202370
 void squad_update_group_activity(void)
 {
@@ -319,7 +319,7 @@ void squad_update_group_activity(void)
 	}
 }
 
-/* runs 0x202570 for each squad group without a parent */
+/* runs squad_group_aggregate_statistics for each squad group without a parent */
 // @retail 0x2024c0
 void squad_update_group_totals(void)
 {
@@ -1447,7 +1447,8 @@ bool game_is_team_hostile(short team_a, short team_b);
 
 bool path_node_point_to_world(short output_index, point3f const *point, point3f *out);
 
-/* 0x210850 and 0x210ac0 (src/vocalization_selection.cpp), which retail inlines in 0x204950 */
+/* path_point_get_world_position and path_point_world_distance (src/vocalization_selection.cpp), which retail
+   inlines in squad_get_nearest_area_distance */
 PRIVATE __forceinline point3f *squad_area_get_world_point(s_path_node_position const *point, point3f *out)
 {
     if (point->output_index != NONE)
@@ -1834,8 +1835,8 @@ void squad_select_target_areas(long definition_index, long squad_index)
 
 bool actor_change_activation(long actor_index, bool active);
 
-/* 0x203f60 stays out of line here as in 0x203d70's walk; the flag word is tested and returned
-   through one pointer, and the tick is read through its own lookup as 0x203d70 reads it */
+/* actor_add_to_unassigned_list stays out of line here as in squad_add_actor's walk; the flag word is tested and
+   returned through one pointer, and the tick is read through its own lookup as squad_add_actor reads it */
 // @retail 0x203bf0
 bool squad_wake_members(long squad_index)
 {
@@ -2506,7 +2507,8 @@ void squad_evaluate_orders(long arg_0, long arg_1)
 struct s_ai_event_payload;
 bool __stdcall vocalization_request(short arg_0, long arg_1, long arg_2, long arg_3, short arg_4, s_ai_event_payload const *arg_5);
 
-/* arm 1 is 0x202e30 inlined (src/squad_group_transitions.cpp stays /Ob1 so arm 2 and 0x203120 call it) */
+/* arm 1 is squad_group_set_orders inlined (src/squad_group_transitions.cpp stays /Ob1 so arm 2 and
+   squad_group_propagate_orders call it) */
 // @retail 0x202a00
 void __stdcall squad_group_evaluate_orders(long arg_0, long arg_1)
 {

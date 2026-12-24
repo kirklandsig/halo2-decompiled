@@ -1,4 +1,6 @@
-#pragma once
+#ifndef ONLINE_RESULT_CACHE_H
+#define ONLINE_RESULT_CACHE_H
+
 /* The online result cache: the server list a stats query returns, and the
    one server whose key and address are registered. */
 #include <xtl.h>
@@ -27,7 +29,7 @@ struct s_online_result_list
 };
 typedef char online_result_list_size[sizeof(s_online_result_list) == 0x260 ? 1 : -1];
 
-/* One object in retail, 0x268 bytes from 0x510580: 0x8d9f0 clears it whole. */
+/* One object in retail, 0x268 bytes from 0x510580: network_create_subsystems clears it whole. */
 struct s_online_result_cache
 {
     bool valid;         /* the upload server list is valid */
@@ -37,6 +39,5 @@ struct s_online_result_cache
 typedef char online_result_cache_size[sizeof(s_online_result_cache) == 0x268 ? 1 : -1];
 
 extern s_online_result_cache g_online_result_cache;
-#define g_online_upload_server_list_valid (g_online_result_cache.valid)
-#define g_online_upload_server_list_task (g_online_result_cache.server_list_task)
-#define g_online_upload_server_list (g_online_result_cache.list)
+
+#endif

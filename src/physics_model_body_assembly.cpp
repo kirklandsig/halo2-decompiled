@@ -201,7 +201,8 @@ struct s_physics_body_groups
 
 bool damage_constraint_is_broken(long object_index, long key_a, long key_b);
 
-/* 0x1d6630 is a method of the component: retail passes it in ecx, the rest on the stack */
+/* physics_model_collect_linked_bodies is a method of the component: retail passes it in ecx, the rest on the
+   stack */
 struct s_physics_component_walk : s_havok_component
 {
     void physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *kinds,

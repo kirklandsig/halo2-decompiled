@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-/* CREATURE_OBJECT_TYPE.CPP: an object's forward vector in the world (lane I's
-   outside function; the command scripts' 0x25a130 calls it). The position's
-   counterpart is 0xb9dd0 (simulation_entity_create.cpp). */
+/* CREATURE_OBJECT_TYPE.CPP: an object's forward vector in the world (the command
+   scripts' command_script_update_facing calls it). object_get_world_position (simulation_entity_create.cpp)
+   does the same for the position. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -1070,7 +1070,7 @@ bool __stdcall creature_update(long arg_0)
     return local_4;
 }
 
-/* the creature object type's definition (retail 0x468568): its callbacks
+/* the creature object type's definition (retail g_object_type_creature): its callbacks
    and its type list (object, then creature) */
 struct s_creature_type_definition_view
 {

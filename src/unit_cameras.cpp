@@ -395,7 +395,7 @@ real g_camera_first_person_fov_scale = 1.f;
 extern real const g_math_degrees_to_radians, g_45e098;
 
 // retail sets these at start-up (0x3782a0, 0x3782c0) from the constants at
-// 0x45dc54 and 0x45e098: the first-person field of view's range, 1 to 110
+// g_math_degrees_to_radians and 0x45e098: the first-person field of view's range, 1 to 110
 // degrees
 real g_camera_minimum_field_of_view = g_math_degrees_to_radians;
 real g_camera_maximum_field_of_view = g_45e098;

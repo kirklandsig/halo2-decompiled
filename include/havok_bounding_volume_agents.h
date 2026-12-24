@@ -85,7 +85,7 @@ public:
 	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	// retail slot 0x31bc80
+	// retail slot havok_pair_agent_is_symmetric
 	virtual void is_symmetric(bool *result);
 	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 };

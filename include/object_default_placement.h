@@ -1,5 +1,5 @@
 /* OBJECT_DEFAULT_PLACEMENT.H: the sequence the scripted animation starters
-   (0x10a660, 0x11b520) inline to put an object back at the default placement
+   (0x10a660, unit_start_scripted_animation) inline to put an object back at the default placement
    when it is attached to another object */
 
 #ifndef OBJECT_DEFAULT_PLACEMENT_H

@@ -49,10 +49,10 @@ class c_havok_contact_event_listener
 public:
 	// a contact between two bodies
 	virtual void havok_contact_slow_swept_bodies(void *contact) {}
-	// retail's slot (0x412278) is 0x72c70, `ret 4`: the world's contact-removed
-	// event (0x3183b0) passes one argument
+	// retail's slot (0x412278) is callback_ignore_argument, `ret 4`: the world's contact-removed
+	// event (havok_world_notify_contact_removed) passes one argument
 	virtual void slot_1(void *) {}
-	// Trivial folded default; canonical 0x72c70 is marked in src/game_engine_defaults.cpp.
+	// Trivial folded default; canonical callback_ignore_argument is marked in src/game_engine_defaults.cpp.
 	virtual void slot_2(void *) {}
 };
 

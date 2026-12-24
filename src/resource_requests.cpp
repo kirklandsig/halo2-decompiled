@@ -93,7 +93,7 @@ long structure_geometry_get_sections(s_structure_geometry_resource *resource)
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* 0x16e5a0 (one cluster's block request) is in lightmap_color_request.cpp: retail
+/* lightmap_request_vertex_colors (one cluster's block request) is in lightmap_color_request.cpp: retail
    calls it out of line, which needs an /Ob1 file */
 
 /* the render model sections, as read here */
@@ -318,7 +318,7 @@ struct s_visibility_cluster_view
 	byte unknown94[0xb0 - 0x94];
 };
 
-/* a bit table of rows of count bits each (0x16e150) */
+/* a bit table of rows of count bits each (cluster_get_closed_door_visibility) */
 struct s_cluster_visibility_bits_view
 {
 	byte unknown00[0x54];
@@ -916,7 +916,7 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 	return result;
 }
 
-/* the structure bsp, as 0x16e510 reads it */
+/* the structure bsp, as structure_bsp_request_resources reads it */
 struct s_structure_cluster_resources_view
 {
 	byte unknown00[0x84];
@@ -964,7 +964,7 @@ void structure_bsp_request_resources(short bsp_index, long index, bool sections)
 	}
 }
 /* a model's geometry sections (0x5c bytes) and the materials whose shaders
-   name the bitmaps to predict (0x20 bytes), as 0x16e330 reads them */
+   name the bitmaps to predict (0x20 bytes), as render_model_request_resources reads them */
 struct s_requested_model_section
 {
 	byte unknown00[0x38];
@@ -1566,7 +1566,7 @@ static inline bool local_user_exists(long user_index)
 	return g_local_player_assignments->entries[user_index] != NONE;
 }
 
-/* the location of a point, as 0x11bed0 computes it */
+/* the location of a point, as location_find_for_position computes it */
 static inline void camera_observer_find_location(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)

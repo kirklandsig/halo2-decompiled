@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 #include "handles_storage.h"
-/* GAME_STATE_MODULE_CALLBACKS.CPP: the game module callbacks of the table at 0x46e320
-   (batch 18-4); every entry takes one dword on the stack */
+/* GAME_STATE_MODULE_CALLBACKS.CPP: the game module callbacks of the table at
+   g_game_state_module_callback_table; every entry takes one dword on the stack */
 
 #include "base_definitions.h"
 #include <xtl.h>

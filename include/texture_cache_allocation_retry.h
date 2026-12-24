@@ -1,5 +1,6 @@
 /* TEXTURE_CACHE_ALLOCATION_RETRY.H: texture_cache_borrow_memory retried until it succeeds or a time
-   limit passes, as 0x80e10, 0x862e0 and 0x8c790 expand it inline */
+   limit passes, as pending_message_request_allocate, simulation_view_start_sending_state and
+   message_of_the_day_received expand it inline */
 
 #ifndef TEXTURE_CACHE_ALLOCATION_RETRY_H
 #define TEXTURE_CACHE_ALLOCATION_RETRY_H
@@ -27,8 +28,8 @@ static __forceinline __int64 timing_read_timestamp_counter(void)
 	return local_0;
 }
 
-/* the step between two attempts: retail calls 0x12c600 from every retry loop
-   but 0x146e30's, where its text stands in place (texture_cache_update.h) */
+/* the step between two attempts: retail calls texture_cache_update_frame from every retry loop
+   but havok_physical_pool_get's, where its text stands in place (texture_cache_update.h) */
 #ifndef PHYSICAL_MEMORY_UPDATE
 #define PHYSICAL_MEMORY_UPDATE texture_cache_update_frame
 #endif

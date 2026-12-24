@@ -24,7 +24,7 @@ s_saved_game_storage_globals g_saved_game_storage_globals;
 s_saved_game_initialization_state g_saved_game_storage_initialization;
 
 /* the subsystem's initialize (in the table in src/game_engine_shared_rules.cpp,
-   with 0x215730 as its dispose): makes sure n:\sgf exists and resets the state */
+   with saved_game_storage_dispose as its dispose): makes sure n:\sgf exists and resets the state */
 // The state from 0x55c030 to 0x55c284 is one structure (g_saved_game_storage_globals), cleared by retail's single 0x95-dword rep stosd
 // (0x2156a9); its table holds count + 4 entries, so the file lock and the language follow it. The g_saved_game_storage_initialization pair is
 // cleared by its own memset (two dword stores, 0x2156ad and 0x2156b3) and its flag is then set by a byte store.
@@ -34,35 +34,35 @@ void saved_game_storage_initialize(void)
 {
     saved_game_storage_ensure_directory("n:\\sgf");
     memset(&g_saved_game_storage_globals, 0, sizeof(g_saved_game_storage_globals));
-    // g_saved_game_profile_locations_retained and g_saved_game_memory_active are already zero after the memset; retail still stores them (0x2156d7, 0x2156fb).
-    // This source order of the stores (g_saved_game_profile_locations_retained first) is what gives them retail's order in the object: writing
+    // g_saved_game_storage_globals.has_retained_locations and g_saved_game_storage_globals.is_memory_active are already zero after the memset; retail still stores them (0x2156d7, 0x2156fb).
+    // This source order of the stores (g_saved_game_storage_globals.has_retained_locations first) is what gives them retail's order in the object: writing
     // them in retail's store order instead scores 28.
-    g_saved_game_profile_locations_retained = 0;
-    g_saved_game_storage_idle = true;
+    g_saved_game_storage_globals.has_retained_locations = 0;
+    g_saved_game_storage_globals.is_idle = true;
     memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
     g_saved_game_storage_initialization.is_initialized = true;
-    g_saved_game_storage_initialized = true;
-    g_saved_game_file_lock.free = true;
-    g_saved_game_storage_refresh_flags = 3;
-    g_saved_game_type_name_strings = NONE;
-    g_saved_game_cache_next_generation = 123;
-    g_saved_game_memory_active = 0;
-    g_saved_game_name_language = get_current_language();
+    g_saved_game_storage_globals.is_initialized = true;
+    g_saved_game_storage_globals.file_lock.free = true;
+    g_saved_game_storage_globals.refresh_flags = 3;
+    g_saved_game_storage_globals.type_names_index = NONE;
+    g_saved_game_storage_globals.next_cache_generation = 123;
+    g_saved_game_storage_globals.is_memory_active = 0;
+    g_saved_game_storage_globals.language = get_current_language();
 }
 
 /* lists the hard disk's files again when they have changed */
 // @retail 0x215790
 void saved_game_storage_update(void)
 {
-    if (g_saved_game_storage_initialized && g_saved_game_storage_cache && (g_saved_game_storage_refresh_flags & 1))
+    if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & 1))
     {
         saved_game_storage_list_files(0, (s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
-        g_saved_game_storage_refresh_flags &= ~1;
+        g_saved_game_storage_globals.refresh_flags &= ~1;
     }
 }
 
 /* reads a saved game file into a buffer and waits until the read is done;
-   a failed read leaves its error in g_saved_game_storage_last_error */
+   a failed read leaves its error in g_saved_game_storage_globals.unknown124 */
 // @retail 0x216240
 bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
@@ -80,7 +80,7 @@ bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, 
         }
         succeeded = task.succeeded;
         if (!succeeded)
-            g_saved_game_storage_last_error = task.state;
+            g_saved_game_storage_globals.last_error = task.state;
     }
     return succeeded;
 }
@@ -132,7 +132,7 @@ const char *saved_game_type_get_storage_name(long type)
 }
 
 /* the string id of a type's localized name, which prefixes the display
-   names of its files (0x217a80 turns it into text) */
+   names of its files (saved_game_get_localized_name turns it into text) */
 // @retail 0x216bd0
 long saved_game_type_get_name_id(long type)
 {
@@ -449,7 +449,7 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 		return false;
 	}
 }
-/* the types' names in each language; 0x217a80 picks one by the string id
+/* the types' names in each language; saved_game_get_localized_name picks one by the string id
    saved_game_type_get_name_id gives */
 
 // @retail 0x00217620
@@ -738,7 +738,7 @@ wchar_t const *saved_game_type_get_playlist_name(long language)
 	}
 }
 
-/* the name of the built-in profile 0x216760 adds */
+/* the name of the built-in profile saved_game_add_default_profile adds */
 // @retail 0x217a20
 wchar_t const *saved_game_storage_get_default_profile_name(long language)
 {

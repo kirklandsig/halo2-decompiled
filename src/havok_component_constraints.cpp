@@ -23,7 +23,7 @@ struct s_list_rigid_bodies
 
 s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies);
 
-/* the joint frames (0x1d7ef0) */
+/* the joint frames (havok_constraint_resolve_body_frames) */
 struct s_component_frame_pair
 {
 	long unknown00;

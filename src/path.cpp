@@ -241,7 +241,7 @@ void path_source_configure_influence(s_path_source *source, point3f const *point
 	input->avoids_attractor = unknown;
 }
 
-// whether the location holds an active entry for the node: retail's one caller (0x26c590) sets up
+// whether the location holds an active entry for the node: retail's one caller (path_trace_sectors) sets up
 // the location (edx) before the node (ebx), so the node is declared first
 // @retail 0x270600
 PRIVATE bool path_location_has_blocked_edge(long node_index, s_path_location const *location)
@@ -845,8 +845,9 @@ static __forceinline short path_link_child_node(s_path_search_state *state, s_pa
    too far past the closest one, and opens or improves a child node for each link out of it. Matches retail
    with the heap pop, the child find-or-add and its same-node test as inline helpers (retail's jump-threaded
    early returns), the link point along its vector through vector3f_add_scaled, the root of the link's
-   squared length bound by a const reference (rounded before the 0x210be0 call), the link target copied as
-   one record, and each closest update storing its index and distance before the point, as 0x2713f0 does. */
+   squared length bound by a const reference (rounded before the path_point_vector_between call), the link
+   target copied as one record, and each closest update storing its index and distance before the point, as
+   path_search_seed does. */
 // @retail 0x271630
 PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 {

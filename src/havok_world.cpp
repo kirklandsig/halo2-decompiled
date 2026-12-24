@@ -665,7 +665,7 @@ void __stdcall havok_object_attach_recursive(long parent_index, long object_inde
 /* sets the flags of the object's havok component and rebuilds it, with the
    component's active state handled around the change.
    Retail keeps both arguments on the stack (ret 8). With the attachment
-   helper call at 0xb93b0 -> 0xb7300 kept out of line, the code-reference
+   helper call at object_link_to_parent_node -> object_make_inactive kept out of line, the code-reference
    cycle preserves this convention without an address-escape marker. */
 // @retail 0x1c3770
 void __stdcall havok_object_rebuild_component(long object_index, dword flags)
@@ -953,12 +953,12 @@ struct s_havok_eviction_search
 };
 
 // Retail takes the attempt in ECX and the active flag in AL: a link-time convention, which this function gets only
-// when link-time code generation finishes it before both of its callers (0x146bf0 and 0x1c51c0). The bottom-up
+// when link-time code generation finishes it before both of its callers (havok_memory_relieve_pressure and havok_enforce_entity_limit). The bottom-up
 // walk does that with three callee mention orders, each marked where it stands: damage_apply_constraint_changes declared ahead of
 // damage_apply_default_kill in src/damage.cpp, impact_delete ahead of havok_recover_pending_islands in src/havok_component_removal.cpp and
-// havok_recover_pending_islands ahead of havok_enforce_entity_limit in src/havok_entity_insertion.cpp (the walk then runs 0x1d1260 -> 0x2266a0 ->
-// ... -> 0xd7b80 -> 0xd9640 -> ... -> 0x1c54b0 -> 0x1c3770 -> 0x1d1540 -> 0x1c39c0 -> 0x278f00 -> 0x146bf0 -> here).
-// Moving any of the three, or reading the fixed island through the world local, loses this function, 0x146bf0
+// havok_recover_pending_islands ahead of havok_enforce_entity_limit in src/havok_entity_insertion.cpp (the walk then runs havok_component_remove_from_world -> impact_delete ->
+// ... -> damage_apply_to_object -> damage_apply_aftermath -> ... -> havok_object_on_permutation_change -> havok_object_rebuild_component -> havok_component_add_to_world -> havok_world_add_entity -> havok_recover_pending_islands -> havok_memory_relieve_pressure -> here).
+// Moving any of the three, or reading the fixed island through the world local, loses this function, havok_memory_relieve_pressure
 // @retail 0x1c4040
 bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if_unknown, long excluded_component_index)
 {
@@ -1084,7 +1084,7 @@ PRIVATE __forceinline void havok_object_release_component(long arg_0)
  }
 }
 
-/* the rigid body owning a collidable (0x1c4260): the owner sits 0x10 bytes
+/* the rigid body owning a collidable (havok_trim_crowded_islands): the owner sits 0x10 bytes
    before the collidable, and retail reads the type through the owner */
 PRIVATE __forceinline hkRigidBody *havok_collidable_get_body(byte *arg_0)
 {

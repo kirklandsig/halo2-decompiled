@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* PATH_GROUND_POINT.CPP: a node point from an object's marker (outside
-   function; 0x26bfa0's only callee among the node point helpers of
+   function; path_find_root_ground_point's only callee among the node point helpers of
    vocalization_selection.cpp) */
 
 #include "base_definitions.h"

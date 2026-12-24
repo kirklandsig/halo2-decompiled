@@ -39,7 +39,7 @@ struct s_session_remote
 	dword member_identity[9];
 };
 
-/* a request the client queues (0x1c8 bytes; lane D, network_session_client.cpp) */
+/* a request the client queues (0x1c8 bytes; network_session_client.cpp) */
 struct s_session_request
 {
 	s_session_request *next;
@@ -194,7 +194,8 @@ public:
 	long search_start_time;
 };
 
-/* the matchmaking state's player summary and rank values (0x72330, 0x72540) */
+/* the matchmaking state's player summary and rank values (matchmaking_setup_search,
+   matchmaking_update_player_levels) */
 struct s_matchmaking_player_values
 {
 	byte unknown00[0x18];
@@ -280,7 +281,6 @@ public:
 	virtual const char *describe_session_state();
 };
 
-/* callees that are not decompiled yet */
 long __stdcall session_summary_find_player(void *p, long a);
 long __stdcall session_summary_find_machine(void *p, void *q);
 bool session_summary_has_any_player(void *p, void *a, long x);
@@ -314,8 +314,8 @@ static inline bool session_state_is_live(c_network_game_session *s)
 	return result;
 }
 
-/* the summary the session's host sent, NULL without one: the session code inlines this lookup, while 0x71730 calls
-   c_network_game_session::get_data_4a00 (0x5b080) */
+/* the summary the session's host sent, NULL without one: the session code inlines this lookup, while
+   matchmaking_update_gathering calls c_network_game_session::get_data_4a00 (0x5b080) */
 static inline byte *session_get_data_4a00(c_network_game_session *s)
 {
 	byte *result = 0;

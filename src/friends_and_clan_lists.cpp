@@ -1151,7 +1151,7 @@ void friends_lists_create(long controller_index)
 		g_online_player_data.clan_members_time = 0;
 	}
 	g_online_player_data.start_time = g_window_manager_time_ms;
-	iterator = g_player_configuration_cache_newest_met;
+	iterator = g_recent_players_file.newest_met_index;
 	while (player_configuration_cache_next_recent_player(&player, &iterator))
 	{
 		XUID const *xuid = (XUID const *)&player;
@@ -1303,8 +1303,7 @@ long network_clock_elapsed(long time);
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member);
 
-/* the seconds between refreshes of the team members list (0x4cf76c, lane D's
-   region; not decompiled yet) */
+/* the seconds between refreshes of the team members list (0x4cf76c) */
 
 /* refills the team members list from the team members task (and the senders
    of the user's messages), or starts the task again */

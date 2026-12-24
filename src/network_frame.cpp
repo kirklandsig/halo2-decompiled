@@ -20,8 +20,8 @@ bool network_link_open(c_packet_link *link);
 void network_link_close(c_packet_link *link);
 void network_link_close_connections(c_packet_link *link);
 
-/* 0x8e090 and 0x8e0b0 keep the standard convention (ret 4, the argument
-   unused): no data or code in retail holds their addresses and nothing calls
+/* network_link_on_transport_startup and network_link_on_transport_shutdown keep the standard convention (ret 4,
+   the argument unused): no data or code in retail holds their addresses and nothing calls
    them. Their bodies match byte for byte with the standard marker; without
    it LTCG drops the unused argument (plain ret). */
 // @retail 0x8e090 standard

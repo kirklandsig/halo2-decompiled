@@ -1,4 +1,4 @@
-/* OBJECT_ITERATOR.H: the iterator over the object table (0xbae80, 0xbaeb0) */
+/* OBJECT_ITERATOR.H: the iterator over the object table (object_iterator_new, object_advance_walk) */
 
 #ifndef OBJECT_ITERATOR_H
 #define OBJECT_ITERATOR_H

@@ -1,4 +1,5 @@
-#pragma once
+#ifndef OBJECT_TYPES_21_1_H
+#define OBJECT_TYPES_21_1_H
 
 /* OBJECT_TYPES_21_1.H: the unit object type, the simulation entity
    definitions "game-engine-player" and "breakable-surface-group", and the
@@ -161,3 +162,5 @@ public:
 	virtual bool v25(s_entity_slot *entity);
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
+
+#endif

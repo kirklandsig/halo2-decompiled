@@ -26,7 +26,6 @@ struct s_camera_storage
 };
 
 #include "render_view_storage.h"
-#define g_camera_storage (g_render_view_storage.camera)
 typedef char assert_camera_offset_0[(offsetof(s_camera_storage, position) == 0x0) ? 1 : -1];
 typedef char assert_camera_offset_c[(offsetof(s_camera_storage, forward) == 0xc) ? 1 : -1];
 typedef char assert_camera_offset_14[(offsetof(s_camera_storage, forward.k) == 0x14) ? 1 : -1];

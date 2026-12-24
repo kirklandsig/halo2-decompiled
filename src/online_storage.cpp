@@ -492,12 +492,12 @@ bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, c
             header[0] = g_upload_storage.bytes_written + 8;
             header[1] = 1;
             g_upload_storage.bytes_written += 8;
-            g_transaction_storage.state.kind = 1;
-            g_transaction_storage.state.memory = (byte *)g_upload_storage.buffer;
-            g_transaction_storage.state.file_length = g_upload_storage.bytes_written;
-            http_upload_rewind((s_upload_ab *)&g_transaction_storage.state.kind);
-            strncpy(g_transaction_storage.state.content_type, name, 32);
-            g_transaction_storage.state.content_type[31] = 0;
+            ((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.kind = 1;
+            ((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.memory = (byte *)g_upload_storage.buffer;
+            ((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.file_length = g_upload_storage.bytes_written;
+            http_upload_rewind((s_upload_ab *)&((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.kind);
+            strncpy(((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.content_type, name, 32);
+            ((s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))->state.content_type[31] = 0;
             g_upload_storage.attempt_count = 0;
             g_upload_storage.expires = GetTickCount() + 120000;
             g_upload_storage.upload_pending = true;

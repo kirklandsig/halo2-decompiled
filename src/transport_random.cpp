@@ -1,7 +1,7 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /Gr
 /* TRANSPORT_RANDOM.CPP: random bytes, from XNet once the transport has
-   started it (g_transport_address_cache_initialized), else from a generator seeded by the clock */
+   started it (g_transport_and_bandwidth_globals.field_0), else from a generator seeded by the clock */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -14,7 +14,7 @@
 // @retail 0x7ad80
 void transport_get_random_bytes(long count, byte *buffer)
 {
-	if (g_transport_address_cache_initialized)
+	if (g_transport_and_bandwidth_globals.is_address_cache_ready)
 	{
 		XNetRandom(buffer, count);
 		return;

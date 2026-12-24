@@ -197,7 +197,7 @@ void saved_game_add_default_profile(void)
 		word name[0x100];
 		entry.type = 0;
 		name[0] = 0;
-		word const *default_name = saved_game_storage_get_default_profile_name(g_saved_game_name_language);
+		word const *default_name = saved_game_storage_get_default_profile_name(g_saved_game_storage_globals.language);
 		word const *const *name_reference = &default_name;
 		wcsncpy(name, *name_reference, 0xff);
 		name[0xff] = 0;
@@ -521,7 +521,7 @@ bool saved_game_get_directory(long file_index, char *path)
         } location;
         location.path[0] = 0;
         location.name[0] = 0;
-        async_wait_until_done(&g_saved_game_storage_idle, true);
+        async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
         if (saved_game_file_get_location(file_index, &location))
         {
             strncpy(path, location.path, 0x100);
@@ -543,7 +543,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
     if (file_index != NONE)
     {
-        async_wait_until_done(&g_saved_game_storage_idle, true);
+        async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
         long unit = (file_index >> 4) & 15;
         struct
         {
@@ -589,13 +589,13 @@ bool saved_game_storage_has_free_blocks(long blocks);
 long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 {
     long result = NONE;
-    async_wait_until_done(&g_saved_game_storage_idle, true);
+    async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
     if (g_saved_game_storage_cache)
     {
         long count = saved_game_storage_count_directories(0);
         if ((!g_saved_game_storage_cache || *(long *)((byte *)g_saved_game_storage_cache + 0xbef8) < 0x1000) && count < 0x1000)
         {
-            long index = g_saved_game_name_language;
+            long index = g_saved_game_storage_globals.language;
             s_saved_game_name name;
             name.text[0] = 0;
             if (name.fill(type, display_name, index))
@@ -646,14 +646,14 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
                     }
                 }
                 if (result == NONE)
-                    g_saved_game_storage_last_error = saved_game_storage_has_free_blocks(saved_game_file_type_size_in_blocks(type)) ? 4 : 2;
+                    g_saved_game_storage_globals.last_error = saved_game_storage_has_free_blocks(saved_game_file_type_size_in_blocks(type)) ? 4 : 2;
                 else
-                    g_saved_game_storage_last_error = 0;
+                    g_saved_game_storage_globals.last_error = 0;
             }
         }
         else
         {
-            g_saved_game_storage_last_error = 1;
+            g_saved_game_storage_globals.last_error = 1;
         }
     }
     return result;

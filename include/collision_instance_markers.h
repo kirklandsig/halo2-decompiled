@@ -1,4 +1,6 @@
-#pragma once
+#ifndef COLLISION_INSTANCE_MARKERS_H
+#define COLLISION_INSTANCE_MARKERS_H
+
 #include "havok_bsp_surface_keys.h"
 
 struct c_havok_shape_collection_base : c_a
@@ -67,3 +69,5 @@ struct c_marker_collection::c_marker_object : c_marker_base
     virtual void slot_8() { unsupported_query(); }
     virtual void collision_marker_report_hit(void const *query, void const *context, c_collision_marker_callback *callback);
 };
+
+#endif

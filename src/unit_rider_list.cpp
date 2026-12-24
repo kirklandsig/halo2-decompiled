@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* UNIT_RIDER_LIST.CPP: a new object list of the units attached to an object
-   (objects.cpp; an outside function script function 0x2a4230 needs) */
+   (objects.cpp; an outside function script function hs_evaluate_vehicle_riders needs) */
 
 #include "base_definitions.h"
 #include "globals.h"

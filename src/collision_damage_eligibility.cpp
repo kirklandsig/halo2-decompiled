@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* COLLISION_DAMAGE_ELIGIBILITY.CPP: whether objects are in a state that animation may
-   drive (0x1dac00, 0x1dac40) */
+   drive (collision_damage_object_is_eligible, collision_damage_pair_is_eligible) */
 
 #include "base_definitions.h"
 #include "globals.h"

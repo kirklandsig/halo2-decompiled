@@ -15,8 +15,8 @@ public:
 
 #if GAME_BUILD
 	// The whole game calls this object through its table. Retail's (0x412fb0)
-	// holds, after the destructor, 0x2fab30, 0x2fabb0, 0x2f9740, 0x2fb150,
-	// 0x2e90b0, 0x2fe820 and 0x2fac30. The fifth and sixth are the base's.
+	// holds, after the destructor, havok_welder_agent_penetrations, havok_welder_agent_closest_points, havok_welder_agent_linear_cast, havok_sphere_welder_update_contacts,
+	// havok_tree_agent_cleanup, 0x2fe820 and havok_welder_update_filter. The fifth and sixth are the base's.
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
 		((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(a, b, input, collector);
@@ -115,7 +115,7 @@ struct s_havok_sphere_weld_input
 
 // the object kept for a part of the container side: the id its manager
 // handed out for the part's contact (0xffff for none), and for a triangle,
-// the terms that solve for a point's weights in its plane (0x2f0e70)
+// the terms that solve for a point's weights in its plane (havok_sphere_triangle_agent_create)
 class c_havok_triangle_part_agent
 {
 public:

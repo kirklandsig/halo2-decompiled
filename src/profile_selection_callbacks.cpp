@@ -1,5 +1,6 @@
 // @flags /O1 /Gr
 #include "base_definitions.h"
+#include "window_channels.h"
 #include "loop_allocator.h"
 #include "ui_widget_base.h"
 
@@ -45,17 +46,16 @@ void c_profile_selection_list_base::v3()
 
 	if (g_saved_game_request_count <= 0)
 	{
-		if ((previous_edit_index != NONE && g_profile_edit_state.profile_index == NONE) || (needs_delete_refresh && g_profile_pending_delete_index == NONE))
+		if ((previous_edit_index != NONE && g_window_manager.profile_edit.profile_index == NONE) || (needs_delete_refresh && g_profile_pending_delete_index == NONE))
 		{
 			profile_list_refresh_keep_focus(this);
 			needs_delete_refresh = false;
 		}
-		previous_edit_index = g_profile_edit_state.profile_index;
+		previous_edit_index = g_window_manager.profile_edit.profile_index;
 		v24();
 	}
 	((c_widget *)this)->c_widget::v11();
 }
-/* ---- lane O ---- */
 
 bool g_online_auto_signin_attempted;
 

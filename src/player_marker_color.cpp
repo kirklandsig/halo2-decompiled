@@ -4,9 +4,8 @@
 // @flags /O1 /Gr
 
 /* PLAYER_MARKER_COLOR.CPP: the color of a player's markers, the second marker
-   color when 0x22acb4 holds for the player */
+   color when new_hud_is_alternate_style holds for the player */
 
-/* not decompiled yet (src/stubs/lane_h.cpp) */
 bool new_hud_is_alternate_style(long player_index);
 
 __declspec(noinline) s_color_bits *player_get_marker_color(long player_index);

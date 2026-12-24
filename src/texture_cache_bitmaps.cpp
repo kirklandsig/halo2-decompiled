@@ -500,7 +500,7 @@ long __stdcall texture_cache_borrow_memory(long size, long user_data, long updat
 
 double timing_ticks_to_seconds(__int64 ticks);
 
-/* 0x12c600 (xbox_texture_cache_update.cpp): the cache's per-frame update */
+/* texture_cache_update_frame (xbox_texture_cache_update.cpp): the cache's per-frame update */
 void texture_cache_update_frame(void);
 
 /* takes back every lent block, waits for the GPU, and forgets the predicted
@@ -1088,7 +1088,7 @@ bool g_texture_cache_full_detail_forced;
 extern long g_texture_cache_wait_frame_count, g_texture_cache_wait_mode;
 extern D3DResource *g_placeholder_flat_texture, *g_placeholder_volume_texture, *g_placeholder_cube_texture;
 
-/* the entry of a datum index that may be NONE; the scan in 0x12ce00 has tested the
+/* the entry of a datum index that may be NONE; the scan in texture_cache_bitmap_fetch_texture has tested the
    index, so the test leaves no code there and is there for the match (retail masks
    the index twice, once for the entry and once for the block) */
 static inline s_texture_cache_entry *texture_cache_entry_try_get(long datum_index)

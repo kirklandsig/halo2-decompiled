@@ -170,10 +170,10 @@ bool cloth_is_visible(long index)
 		object_index = *(long *)(surface_object_header(object_index)->object + 0x14);
 	}
 	s_surface_object_header *header = surface_object_header(root);
-	if (!header->inactive && g_render_local_player_index != NONE && camera_get_view_type(g_render_local_player_index) == 0)
+	if (!header->inactive && g_render_view_storage.view_context.local_user != NONE && camera_get_view_type(g_render_view_storage.view_context.local_user) == 0)
 	{
 		byte *object = header->object;
-		if (player_get_index(g_render_local_player_index) == *(long *)(object + 0x13c))
+		if (player_get_index(g_render_view_storage.view_context.local_user) == *(long *)(object + 0x13c))
 			result = false;
 	}
 	return result;
@@ -410,7 +410,8 @@ void cloth_get_wind(long index, vector3f *wind)
 		g_cloth_wind_direction.j = g_cloth_wind_direction.j * cosine + projection * unit->j - cross_j * sine;
 		g_cloth_wind_direction.k = g_cloth_wind_direction.k * cosine + projection * unit->k - cross_k * sine;
 		vector3f_limit_steepness(&g_cloth_wind_direction, &g_cloth_wind_direction, 0.34906584f);
-		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */
+		/* retail reloads the frame count after the call, as for an address-taken global (fade_list_update_entries,
+   particle_location_create) */
 		g_cloth_wind_last_frame = *(dword const *)&g_render_frame_number;
 	}
 	real wave = (real)((cos((real)(time * 0.001)) * cos(time * 0.0006f) + (real)sin((real)(time * 0.005))) * cos(time * 0.0001f)) * 0.01f;
@@ -548,7 +549,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long var
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
 	select_immediate_descriptor(59);
-	vertex_shader_apply(g_vertex_shader_binding_cache);
+	vertex_shader_apply(g_shader_storage.binding_cache);
 	texture_stages_apply();
 	for (long side = 0; side < 2; ++side)
 	{

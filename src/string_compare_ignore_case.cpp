@@ -1,7 +1,5 @@
 // @flags /O2 /Gr
-/* STRING_COMPARE_IGNORE_CASE.CPP: case-insensitive string comparison.
-   See docs/string_compare_ignore_case.md for the symbol mapping. Existing bounded-length and
-   formatting helpers remain in their upstream translation units. */
+/* STRING_COMPARE_IGNORE_CASE.CPP: case-insensitive string comparison. */
 
 #include "base_definitions.h"
 #include <wctype.h>

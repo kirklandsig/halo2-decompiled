@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* CONTENT_SIGNATURE.CPP: the end of a content signature calculation. Decompiled
-   by lane L: the preferences file (saved_preferences.cpp) begins the
-   calculation inline and calls this with a register argument. */
+/* CONTENT_SIGNATURE.CPP: the end of a content signature calculation. The
+   preferences file (saved_preferences.cpp) begins the calculation inline and ends it here. */
 
 #include "base_definitions.h"
 #include <xtl.h>

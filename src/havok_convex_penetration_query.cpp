@@ -30,7 +30,7 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// a point's weights over a triangle's corners (0x308260)
+// a point's weights over a triangle's corners (havok_triangle_get_barycentric_weights)
 void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 const *a, __m128 const *b, __m128 const *c, float *weights);
 
 // a support point: the first shape's point, the second's in its own frame,
@@ -44,7 +44,7 @@ struct s_havok_shape_pair_support
 
 class c_havok_support_shape;
 
-// the supporting point of the pair along a direction (0x309300)
+// the supporting point of the pair along a direction (havok_pair_get_support_points)
 class c_havok_pair_support_query
 {
 public:
@@ -103,7 +103,7 @@ public:
 	void havok_simplex_add_third_vertex();
 };
 
-// three pseudo-random values between two bounds (0x309270)
+// three pseudo-random values between two bounds (havok_penetration_generate_retry_offset)
 class c_havok_random_vector_generator
 {
 public:
@@ -131,7 +131,7 @@ struct s_havok_penetration_hull_face
 
 struct s_havok_hull_face_distance;
 
-// the hull's faces, seen as a list (0x309120)
+// the hull's faces, seen as a list (havok_hull_find_nearest_face)
 class c_havok_hull_face_list
 {
 public:

@@ -653,8 +653,8 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
 /* parameter order from retail's call setups, which load the register
-   arguments last to first after pushing forward: 0xe3c90 and 0x118700 load
-   output (EAX), up (ECX), then physics (EDX); 0xdd360 loads up before output */
+   arguments last to first after pushing forward: biped_update_ragdoll_animation and creature_update load
+   output (EAX), up (ECX), then physics (EDX); biped_tick_movement_and_animation loads up before output */
 // @retail 0x1e5af0
 void character_physics_update_orientation(void *physics, vector3f const *forward, vector3f const *up, s_biped_physics_output *output)
 {

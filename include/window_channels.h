@@ -1,6 +1,6 @@
 /* WINDOW_CHANNELS.H: the window manager's screen channels (the vtables at
    0x45997c, 0x4599a8, 0x4599dc, 0x459a08 and 0x459a34). The window manager
-   at 0x54d598 (constructed by 0x147645) holds them: see window_manager.cpp. */
+   at g_window_manager (constructed by 0x147645) holds them: see window_manager.cpp. */
 
 #ifndef WINDOW_CHANNELS_H
 #define WINDOW_CHANNELS_H
@@ -135,7 +135,7 @@ public:
 	long m3c;
 };
 
-/* a message the notification channel shows (0x50 bytes; 0x6d080 reads one):
+/* a message the notification channel shows (0x50 bytes; online_notification_receive reads one):
    its type picks the bitmap, its entry gives the sender's name */
 struct s_channel_message
 {
@@ -218,15 +218,12 @@ struct s_window_manager_1248
 	long m10;
 };
 
-/* the window manager (0x54d598, constructed by 0x147645; window_manager.cpp):
+/* the window manager (g_window_manager, constructed by 0x147645; window_manager.cpp):
    the windows of each channel, three per-controller arrays of five (the
    fifth, index 4, is shared by all controllers) and three single windows
    that only take index 4. window_manager_get_channel_window maps a channel and an index to one
-   of them. The profile being edited (g_profile_edit_state, at +0x1038) is defined on its
-   own, as are 0x54d5a0 (value08) and 0x54e7cc (m1234), and
-   the other files read them by those names; 0x1476c7 clears them through these
-   members, since retail keeps those stores in order with the stores to the
-   rest of the object. */
+   of them. The profile being edited starts at +0x1038. The clear at window_manager_initialize
+   writes it and the nearby flags in order with the rest of the object. */
 class c_window_manager
 {
 public:
@@ -238,7 +235,7 @@ public:
 	/* the game variant screens leave out two engines while this is set */
 	bool requires_online_play;
 	byte unknown09[0xc - 0x09];
-	/* the kind of join to start for the first signed in user (set by 0x2395dc,
+	/* the kind of join to start for the first signed in user (set by online_friend_join_game,
 	   sent by 0x14a08f) */
 	long pending_join_type;
 	/* the e_shell_mode whose event handler 0x14954a runs */
@@ -246,6 +243,7 @@ public:
 	byte unknown11[0x14 - 0x11];
 	color3f depth_range;
 	long m20;
+	/* Records the UI time of the last controller event or initial screen opening for attract mode */
 	dword last_input_time;
 	long opening_fade_start_time;
 	c_menu_background_channel default_window;
@@ -259,34 +257,42 @@ public:
 	c_window_channel window_2;
 	c_ui_screen *screens[0x23];
 	s_window_manager_target_player settings;
-	/* the online tasks that look up the selected player's clans (0x148893) */
+	/* the online tasks that look up the selected player's clans (window_manager_set_target_player) */
 	long team_task;
 	long team_members_task;
 	s_window_manager_754 team_details;
 	s_window_manager_df6 team_member_details;
 	byte clan_invite_sender[0xe94 - 0xe88];
 	s_window_manager_e94 online_menu_user;
+	/* Identifies the saved variant file being edited, copied or deleted */
 	long edited_variant_file_index;
 	union
 	{
+		/* Holds the working copy of the game variant while its settings or name are edited */
 		s_game_variant edited_variant;
 		byte variant_edit_buffer[0x130];
 	};
-	/* the profile being edited (g_profile_edit_state) */
+	/* the profile being edited */
 	s_profile_edit profile_edit;
+	/* The session menu values at 0x54e7b8..0x54e7c8 share this object.
+	   At 0x2c4ea0 the order of stores reflects possible aliasing. */
 	bool has_selected_variant;
 	byte unknown1221[3];
+	/* Stores the selected game variant index used to set the lobby playlist */
 	long selected_variant_index;
+	/* Identifies the campaign used with the map ID to look up the selected scenario */
 	long campaign_id;
+	/* Stores the map ID used to display and start the selected campaign level */
 	long campaign_map_id;
+	/* Stores the difficulty selected for the next campaign map */
 	long selected_challenge_level;
-	/* g_campaign_resume_requested */
+	/* campaign resume requested */
 	bool is_campaign_resume_requested;
 	byte was_campaign_chosen;
 	byte message_local_time[0x10];
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_1248 main_menu_music;
-	byte music_and_content_status[0x1264 - 0x125c];
+	byte music_and_content_status[0x1264 - 0x125c];  /* [4]: the main menu is to warn that content or the map patches failed to load */
 	/* window manager time when the main menu was last focused */
 	dword last_menu_focus_time;
 };
@@ -296,13 +302,9 @@ typedef char assert_window_manager_menu_time[(offsetof(c_window_manager, last_me
 typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1 : -1];
 
 extern c_window_manager g_window_manager;
-#define g_window_manager_last_input_time (g_window_manager.last_input_time)
 
-/* The nine words below are fields of the window manager at 0x54d598 in retail. In the game build they are these
-   fields, so readers and writers share them; the check build keeps them as separate globals, named for their retail
-   addresses: folding them in moves its data and costs matches. */
 #if GAME_BUILD
-/* globals.h names the fields by their addresses, for the whole game alone; here each address is held to its field */
+/* Check the offsets of the menu fields and the words that globals.h still names by address. */
 #include "globals.h"
 typedef char assert_window_manager_fields[
 	offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
@@ -310,18 +312,6 @@ typedef char assert_window_manager_fields[
 	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 && offsetof(c_window_manager, is_campaign_resume_requested) == 0x54e7cc - 0x54d598 &&
 	offsetof(c_window_manager, was_campaign_chosen) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598 ? 1 : -1];
 #endif
-#define g_main_menu_last_focus_time (g_window_manager.last_menu_focus_time)
-
-/* the session menu values at 0x54e7b8..0x54e7c8 are these window manager
-   fields: stores to them may alias other stores, as retail orders them
-   (0x2c4ea0) */
-#define g_game_variant_edit_file_index (g_window_manager.edited_variant_file_index)
-#define g_game_variant_edit_buffer (g_window_manager.edited_variant)
-#define g_window_manager_has_variant (g_window_manager.has_selected_variant)
-#define g_window_manager_variant_index (g_window_manager.selected_variant_index)
-#define g_window_manager_campaign_id (g_window_manager.campaign_id)
-#define g_window_manager_campaign_map_id (g_window_manager.campaign_map_id)
-#define g_window_manager_campaign_difficulty (g_window_manager.selected_challenge_level)
 
 struct s_screen_sort_entry
 {

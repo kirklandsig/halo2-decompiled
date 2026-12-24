@@ -2,10 +2,10 @@
 /* WINDOW_MANAGER.CPP: the screen windows (0x54d598..), where a newly loaded
    screen is placed.
 
-   The window manager object at 0x54d598 (constructed by 0x147645) holds the
+   The window manager object at g_window_manager (constructed by 0x147645) holds the
    windows of each channel: three per-controller arrays of five (the fifth,
    index 4, is shared by all controllers) and three single windows that only
-   take index 4. 0x148262 maps a channel and an index to one of them. The
+   take index 4. window_manager_get_channel_window maps a channel and an index to one of them. The
    windows are the screen channels of window_channels.h. */
 
 #include "base_definitions.h"
@@ -32,10 +32,6 @@ long g_window_manager_last_missing_screen = NONE;
 struct s_user_interface_shared_globals *ui_mode_definition_get(void);
 
 void ui_play_sound(long sound);
-
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-s_profile_edit g_profile_edit_state;
-#endif
 
 struct s_player_profile; /* player_slots.cpp */
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
@@ -655,20 +651,20 @@ void dialog_show_variant_storage_error(long error, word controller_flags)
 // @retail 0x148ada
 void profile_edit_begin(long player, s_player_profile_settings *settings, long profile_index)
 {
-	g_profile_edit_state.player = player;
-	g_profile_edit_state.profile_index = profile_index;
-	memcpy(&g_profile_edit_state.settings, settings, sizeof(g_profile_edit_state.settings));
+	g_window_manager.profile_edit.player = player;
+	g_window_manager.profile_edit.profile_index = profile_index;
+	memcpy(&g_window_manager.profile_edit.settings, settings, sizeof(g_window_manager.profile_edit.settings));
 }
 
 /* writes the edited settings back to the profile */
 // @retail 0x148b8c
 void profile_edit_save()
 {
-	long profile_index = g_profile_edit_state.profile_index;
+	long profile_index = g_window_manager.profile_edit.profile_index;
 
 	if (profile_index != NONE)
 	{
-		long player = g_profile_edit_state.player;
+		long player = g_window_manager.profile_edit.player;
 		long pinned = player < 0 ? 0 : (player > 3 ? 3 : player);
 
 		if (pinned == player)
@@ -679,13 +675,13 @@ void profile_edit_save()
 			player_slot_get_profile(player, (s_player_profile *)profile, &found_index);
 			if (found_index == profile_index)
 			{
-				player_slot_store_profile(player, &g_profile_edit_state.settings, found_index);
+				player_slot_store_profile(player, &g_window_manager.profile_edit.settings, found_index);
 				return;
 			}
 		}
 		if (!(bool)(((dword)profile_index >> 21) & 1))
 		{
-			player_game_store_profile(player, profile_index, &g_profile_edit_state.settings, 0);
+			player_game_store_profile(player, profile_index, &g_window_manager.profile_edit.settings, 0);
 		}
 	}
 }
@@ -694,9 +690,9 @@ void profile_edit_save()
 // @retail 0x148c21
 void profile_edit_cancel()
 {
-	memset(&g_profile_edit_state.settings, 0, sizeof(g_profile_edit_state.settings));
-	g_profile_edit_state.player = NONE;
-	g_profile_edit_state.profile_index = NONE;
+	memset(&g_window_manager.profile_edit.settings, 0, sizeof(g_window_manager.profile_edit.settings));
+	g_window_manager.profile_edit.player = NONE;
+	g_window_manager.profile_edit.profile_index = NONE;
 }
 
 /* unknown_216c40.cpp */
@@ -726,36 +722,36 @@ void __stdcall saved_game_delete_and_reindex(long index);
 // @retail 0x148a2c
 void game_variant_remove_custom()
 {
-	if (g_game_variant_edit_file_index != NONE)
+	if (g_window_manager.edited_variant_file_index != NONE)
 	{
-		if (!(bool)(((dword)g_game_variant_edit_file_index >> 21) & 1))
+		if (!(bool)(((dword)g_window_manager.edited_variant_file_index >> 21) & 1))
 		{
-			saved_game_delete_and_reindex(g_game_variant_edit_file_index);
+			saved_game_delete_and_reindex(g_window_manager.edited_variant_file_index);
 		}
 		else
 		{
 			ui_play_sound(2);
 		}
 	}
-	g_game_variant_edit_file_index = NONE;
+	g_window_manager.edited_variant_file_index = NONE;
 }
 
 /* the same for the player profile */
 // @retail 0x148afb
 void profile_edit_delete()
 {
-	if (g_profile_edit_state.profile_index != NONE)
+	if (g_window_manager.profile_edit.profile_index != NONE)
 	{
-		if (!(bool)(((dword)g_profile_edit_state.profile_index >> 21) & 1))
+		if (!(bool)(((dword)g_window_manager.profile_edit.profile_index >> 21) & 1))
 		{
-			saved_game_delete_and_reindex(g_profile_edit_state.profile_index);
+			saved_game_delete_and_reindex(g_window_manager.profile_edit.profile_index);
 		}
 		else
 		{
 			ui_play_sound(2);
 		}
 	}
-	g_profile_edit_state.profile_index = NONE;
+	g_window_manager.profile_edit.profile_index = NONE;
 }
 
 void global_preferences_set_playlist(long value);
@@ -812,9 +808,9 @@ char *window_manager_campaign_map_name()
 void profile_edit_end()
 {
 	profile_edit_save();
-	memset(&g_profile_edit_state.settings, 0, sizeof(g_profile_edit_state.settings));
-	g_profile_edit_state.player = NONE;
-	g_profile_edit_state.profile_index = NONE;
+	memset(&g_window_manager.profile_edit.settings, 0, sizeof(g_window_manager.profile_edit.settings));
+	g_window_manager.profile_edit.player = NONE;
+	g_window_manager.profile_edit.profile_index = NONE;
 }
 
 /* the screen that waits for an online task (friends_and_clan_lists.cpp) */
@@ -1003,7 +999,7 @@ void window_manager_dispose_old_map(void)
 		}
 	}
 	g_window_manager.edited_variant_file_index = NONE;
-	g_profile_edit_state.profile_index = NONE;
+	g_window_manager.profile_edit.profile_index = NONE;
 	g_window_manager.main_menu_music.m10 = NONE;
 	g_window_manager.active = false;
 	g_window_manager.main_menu_music.playing = 0;
@@ -1044,18 +1040,18 @@ bool profile_edit_prompt_new_name(long controller, long type)
 	word name[0x80];
 	bool result = false;
 
-	g_saved_game_storage_last_error = 0;
+	g_saved_game_storage_globals.last_error = 0;
 	if (saved_game_find_free_name(0, (byte *)name))
 	{
 		long maximum_count = 0x20;
 		long const *maximum_reference = &maximum_count;
-		unicode_string_copy(g_profile_edit_state.settings.name, name, *maximum_reference);
-		virtual_keyboard_open(controller, type, g_profile_edit_state.settings.name, maximum_count);
+		unicode_string_copy(g_window_manager.profile_edit.settings.name, name, *maximum_reference);
+		virtual_keyboard_open(controller, type, g_window_manager.profile_edit.settings.name, maximum_count);
 		result = true;
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_saved_game_storage_last_error, controller);
+		dialog_show_profile_storage_error(g_saved_game_storage_globals.last_error, controller);
 	}
 	return result;
 }
@@ -1076,7 +1072,7 @@ void window_manager_open_postgame_statistics(void)
 
 void window_channel_release_previous_screen(c_window_channel *channel);
 
-/* every window does 0x2352c0 */
+/* every window does window_channel_release_previous_screen */
 // @retail 0x147ebe
 void window_manager_release_previous_screens(void)
 {
@@ -1179,7 +1175,7 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 	return result;
 }
 
-/* the same search with 0x235294 */
+/* the same search with window_channel_is_controller_required */
 // @retail 0x148f36
 bool __stdcall window_manager_is_controller_required(long controller)
 {
@@ -1350,13 +1346,10 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			break;
 		}
 	}
-	g_window_manager_last_input_time = g_window_manager_time_ms;
+	g_window_manager.last_input_time = g_window_manager_time_ms;
 }
 
 /* main_menu.cpp */
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_main_menu_campaign_chosen;
-#endif
 /* the legal screen shows once */
 bool g_window_manager_legal_screen_shown;
 
@@ -1365,9 +1358,9 @@ bool g_window_manager_legal_screen_shown;
    1. Retail keeps it __stdcall (the reason on the stack, ret 4; case 3 even
       keeps its bool in the reason's stack slot). With the marker this body
       matches byte for byte; without it LTCG passes the reason in ebx or edi.
-   2. No data or code in retail holds its address. Its callers (0x1479c3,
-      0x18e8b0, 0x18f1c0, 0x19ae0f, 0x230c7d, 0x2305e9, 0x236877, 0x2368c1,
-      0x25286d) are all LTCG game code and push the reason.
+   2. No data or code in retail holds its address. Its callers (window_manager_update,
+      main_change_map, main_menu_request, session_lobby_on_state_change, 0x230c7d, 0x2305e9, 0x236877, 0x2368c1,
+      signin_screen_continue_pressed) are all LTCG game code and push the reason.
    3. Tried: taking the reason's address (still a register, and a different
       body), writing three more callers (0x230c7d, 0x236877, 0x2368c1; no
       change), several switch and if shapes. */
@@ -1377,7 +1370,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 	if (!g_window_manager.active)
 	{
 		player_slots_refresh_profile_indices();
-		g_window_manager_last_input_time = g_window_manager_time_ms;
+		g_window_manager.last_input_time = g_window_manager_time_ms;
 	}
 	g_window_manager.active = true;
 	if (reason > 1)
@@ -1423,7 +1416,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		else if (online_is_logged_on() && reason != 1)
 		{
 			parameters.user_flags = player_slots_signed_in_mask();
-			if (count == 1 && g_main_menu_campaign_chosen)
+			if (count == 1 && g_window_manager.was_campaign_chosen)
 			{
 				parameters.load = main_menu_open;
 			}
@@ -1440,7 +1433,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		parameters.load(&parameters);
 	}
 done:
-	g_main_menu_campaign_chosen = false;
+	g_window_manager.was_campaign_chosen = false;
 }
 
 #if !GAME_BUILD // fields of the window manager in the whole game (globals.h)
@@ -1632,7 +1625,7 @@ void __stdcall window_manager_update(real elapsed)
     main_menu_music_update((s_main_menu_music *)&g_window_manager.main_menu_music);
     if (game_loop_running() && g_current_game_options->state == 3 && window_manager_main_menu_focused())
     {
-        g_main_menu_last_focus_time = g_window_manager_time_ms;
+        g_window_manager.last_menu_focus_time = g_window_manager_time_ms;
     }
 }
 
@@ -1759,8 +1752,8 @@ void window_manager_initialize_for_map()
         if (screen && screen->tag_index != NONE)
             game_variant_settings_add_presets(g_tag_instances[screen->tag_index & 0xffff].bytes);
     }
-    g_session_lobby_leave_was_chosen = false;
+    g_session_lobby_state.leave_was_chosen = false;
     g_session_lobby_state.session_booted = false;
     window_manager_send_pending_join();
-    g_main_menu_last_focus_time = 0;
+    g_window_manager.last_menu_focus_time = 0;
 }

@@ -4,7 +4,8 @@
 // face along a reference direction, and taken into the other box's frame.
 #include <xmmintrin.h>
 
-/* the sign mask retail keeps once at 0x4124a0 (defined in src/havok_triangle_distance_queries.cpp) */
+/* the sign mask retail keeps once at g_havok_vector_sign_mask (defined in
+   src/havok_triangle_distance_queries.cpp) */
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 #define havok_box_normal_sign_mask g_havok_vector_sign_mask
 

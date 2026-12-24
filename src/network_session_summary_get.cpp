@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* NETWORK_SESSION_SUMMARY_GET.CPP: a session getter that 0x71730 calls. It is in a file of its own for /Ob1: at that call the
-   compiler's inlining cost is 64, retail's limit, and tools/build.py's limit of 71 would expand it. */
+/* NETWORK_SESSION_SUMMARY_GET.CPP: a session getter that matchmaking_update_gathering calls. It is in a file of
+   its own for /Ob1: at that call the compiler's inlining cost is 64, retail's limit, and tools/build.py's limit
+   of 71 would expand it. */
 
 #include "base_definitions.h"
 #include "network_session_records.h"

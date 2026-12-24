@@ -143,7 +143,7 @@ __forceinline void variant_string_table_get(s_string_table *table, long first, l
 	}
 }
 
-/* a string of a string list in the current language: 0x1a0180 without
+/* a string of a string list in the current language: localized_text_copy without
    its test for NONE, which the caller makes */
 __forceinline void variant_string_get(long tag_index, long string_handle, word *buffer)
 {

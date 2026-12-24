@@ -1,4 +1,5 @@
-/* AXIS_ROTATION_MATRIX.H: the rotation matrix about a unit axis, as 0x224fd0 and 0x22850 expand it */
+/* AXIS_ROTATION_MATRIX.H: the rotation matrix about a unit axis, as particle_on_model_draw and
+   light_samples_update expand it */
 
 #ifndef AXIS_ROTATION_MATRIX_H
 #define AXIS_ROTATION_MATRIX_H
@@ -7,8 +8,9 @@
 #include "normalize3d.h"
 
 /* the rotation by an angle (given as its sine and cosine) about a unit axis, with the sine products
-   taken through vector3f_scale and the i-j term as (j * t) * i (shared by 0x224fd0 and 0x22850;
-   0x171d90 expands rotation_from_axis_sine_cosine of vector_products.h instead) */
+   taken through vector3f_scale and the i-j term as (j * t) * i (shared by particle_on_model_draw and
+   light_samples_update; camera_view_update_projection expands rotation_from_axis_sine_cosine of
+   vector_products.h instead) */
 static inline void axis_rotation_from_sine_cosine(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;

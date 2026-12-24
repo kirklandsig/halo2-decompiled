@@ -12,9 +12,9 @@ struct s_ai_direction_sample
 
 extern real const g_45e64c, g_45dcd4, g_45e650;
 
-// retail sets this at start-up (0x3785d0) from the constant at 0x45e64c
+// retail sets this at start-up from the constant at 0x45e64c
 real g_ai_central_cone_angle = g_45e64c;
-// retail sets these at start-up (0x3785f0) from the constants at 0x45dcd4 and 0x45e650
+// retail sets these at start-up from the constants at 0x45dcd4 and 0x45e650
 real g_ai_outward_ring_angles[2] = { g_45dcd4, g_45e650 };
 real const g_ai_direction_offset_scale_table[9] = { 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f };
 real const g_ai_direction_spread_scale_table[9] = { 0.0f, 0.3f, 0.3f, 0.3f, 0.3f, 1.0f, 1.0f, 1.0f, 1.0f };

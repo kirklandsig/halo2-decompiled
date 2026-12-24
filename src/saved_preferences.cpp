@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* SAVED_PREFERENCES.CPP: the console's preferences, kept in
    z:\preferences.dat: a signed block of 0x1e8 bytes loaded at startup and
-   written back asynchronously when it changes. The setters at 0x120df0,
-   0x120e40, 0x121040 and 0x121060 moved here from polygon_clip_and_projection.cpp. */
+   written back asynchronously when it changes. The setters at global_preferences_set_profile_name,
+   global_preferences_set_game_variant_name, global_preferences_set_playlist and
+   global_preferences_set_solo_difficulty moved here from polygon_clip_and_projection.cpp. */
 
 #include "base_definitions.h"
 #include "async.h"

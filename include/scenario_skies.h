@@ -1,6 +1,6 @@
 /* SCENARIO_SKIES.H: the scenario's sky block as read by the cluster sky lookup
    (src/structure_cluster_portals.cpp, 0x14b360) and the sky lighting query
-   (src/object_surface_lighting.cpp, 0xd1a30): each entry is a tag reference whose tag
+   (src/object_surface_lighting.cpp, object_lighting_sample_sky): each entry is a tag reference whose tag
    index names a sky tag. */
 
 #ifndef SCENARIO_SKIES_H

@@ -50,7 +50,6 @@ __declspec(noinline) s_color_bits *player_get_marker_color(long player_index);
 /* the marker list over a player (player_hud_markers.cpp) */
 bool player_marker_build(long player_index, s_marker_list *list);
 
-/* not decompiled yet (src/stubs/multiplayer_mode_classes.cpp) */
 void __stdcall hud_marker_draw_list(s_marker_list *list);
 
 #endif

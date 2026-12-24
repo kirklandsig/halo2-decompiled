@@ -85,7 +85,7 @@ void *__cdecl havok_box_box_agent_create(long arg_0, long arg_1, long arg_2, lon
 	return havok_convex_agent_create(arg_0, arg_1, arg_2, value);
 }
 
-// the grown boxes and the query live in a block of their own, as in 0x2ef4b0
+// the grown boxes and the query live in a block of their own, as in havok_box_box_agent_closest
 // @retail 0x2ef3b0
 void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, long arg_3)
 {
@@ -187,7 +187,7 @@ public:
 
 // the two boxes grown by their radii, and the pair passed on when they
 // overlap
-// the grown boxes and the query live in a block of their own, as in 0x2ef4b0
+// the grown boxes and the query live in a block of their own, as in havok_box_box_agent_closest
 // (without it the second radius is loaded after the first vector store)
 // @retail 0x2ef6e0
 void c_havok_box_pair_agent::havok_box_box_agent_penetrations(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, c_havok_box_overlap_collector *collector)
@@ -211,7 +211,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_penetrations(s_havok_transform_
 }
 
 // the same as a function
-// the grown boxes and the query live in a block of their own, as in 0x2ef4b0
+// the grown boxes and the query live in a block of their own, as in havok_box_box_agent_closest
 // (without it the second radius is loaded after the first vector store)
 // @retail 0x2ef7f0
 void __cdecl havok_box_box_penetrations(void const *a_, void const *b_, void const *input_, void *collector_)

@@ -3,35 +3,38 @@
 
 #include "base_definitions.h"
 
-/* The shadow copy of the render states: 0xa6 dwords at 0x4b81fc, indexed by
-   D3DRENDERSTATETYPE. 0x222d0 stores each state here before it sets it, and
-   retail keeps the 20 words below as entries of it. In the game build they are
-   macros over it, so the readers see what 0x222d0 stored. The check build keeps
-   them as separate globals, named for their retail addresses: folding them in
-   moves the check build's data and costs matches (0x34a90, 0x34d90 and 0x185be0). */
+/* The render state cache holds 0xa6 four-byte entries at g_render_state_cache.
+   device_state_write_cached stores each state here before it sets it. */
 extern dword g_render_state_cache[0xa6];
 
-#if GAME_BUILD // as separate globals these would never see what 0x222d0 stores
+/* the entries that the game compares or sets itself */
+enum e_render_state
+{
+	_render_state_alpha_blend_enabled = 59,
+	_render_state_alpha_test_enabled = 60,
+	_render_state_source_blend = 62,  /* blend factor of the color being drawn */
+	_render_state_destination_blend = 63,  /* blend factor of the color already in the target */
+	_render_state_color_write_mask = 67,  /* the color channels to write */
+	_render_state_blend_operation = 74,  /* joins source and target */
+	_render_state_polygon_offset_slope = 77,  /* how far a surface's slope pushes its depth back */
+	_render_state_polygon_offset = 78,  /* how far a surface's depth is pushed back */
+	_render_state_solid_offset_enabled = 81,  /* offsets the depth of filled polygons */
+	_render_state_depth_clip_control = 82,  /* cuts off or clamps pixels outside the depth range */
+	_render_state_stipple_enabled = 83,
+	_render_state_fog_color = 138,
+	_render_state_two_sided_lighting = 141,  /* back faces have lighting of their own */
+	_render_state_depth_mode = 143,  /* 0 off, 2 by distance from the view */
+	_render_state_stencil_enabled = 144,
+	_render_state_cull_mode = 147,  /* the side of a polygon that is not drawn; 0 draws both */
+	_render_state_depth_bias = 149,
+	_render_state_dxt1_noise_enabled = 159,
+};
+
+#if GAME_BUILD // as separate globals these would never see what device_state_write_cached stores
+// Using entry 57 in the check build changes the comparison register at screen_quad_draw_textures and screen_grid_draw_radial.
 #define g_render_state_depth_function (g_render_state_cache[57]) /* D3DRS_ZFUNC */
-#define g_render_state_alpha_blend_enabled (g_render_state_cache[59]) /* D3DRS_ALPHABLENDENABLE */
-#define g_render_state_alpha_test_enabled (g_render_state_cache[60]) /* D3DRS_ALPHATESTENABLE */
-#define g_render_state_source_blend (g_render_state_cache[62]) /* D3DRS_SRCBLEND */
-#define g_render_state_destination_blend (g_render_state_cache[63]) /* D3DRS_DESTBLEND */
+// Using entry 64 in the check build changes the depth write register at screen_quad_draw_textures and screen_grid_draw_radial.
 #define g_render_state_depth_write_enabled (g_render_state_cache[64]) /* D3DRS_ZWRITEENABLE */
-#define g_render_state_color_write_mask (g_render_state_cache[67]) /* D3DRS_COLORWRITEENABLE */
-#define g_render_state_blend_operation (g_render_state_cache[74]) /* D3DRS_BLENDOP */
-#define g_render_state_polygon_offset_slope (g_render_state_cache[77]) /* D3DRS_POLYGONOFFSETZSLOPESCALE */
-#define g_render_state_polygon_offset (g_render_state_cache[78]) /* D3DRS_POLYGONOFFSETZOFFSET */
-#define g_render_state_solid_offset_enabled (g_render_state_cache[81]) /* D3DRS_SOLIDOFFSETENABLE */
-#define g_render_state_depth_clip_control (g_render_state_cache[82]) /* D3DRS_DEPTHCLIPCONTROL */
-#define g_render_state_stipple_enabled (g_render_state_cache[83]) /* D3DRS_STIPPLEENABLE */
-#define g_render_state_fog_color (g_render_state_cache[138]) /* D3DRS_FOGCOLOR */
-#define g_render_state_two_sided_lighting (g_render_state_cache[141]) /* D3DRS_TWOSIDEDLIGHTING */
-#define g_render_state_depth_mode (g_render_state_cache[143]) /* D3DRS_ZENABLE */
-#define g_render_state_stencil_enabled (g_render_state_cache[144]) /* D3DRS_STENCILENABLE */
-#define g_render_state_cull_mode (g_render_state_cache[147]) /* D3DRS_CULLMODE */
-#define g_render_state_depth_bias (g_render_state_cache[149]) /* D3DRS_ZBIAS */
-#define g_render_state_dxt1_noise_enabled (g_render_state_cache[159]) /* D3DRS_DXT1NOISEENABLE */
 #endif
 
 #endif

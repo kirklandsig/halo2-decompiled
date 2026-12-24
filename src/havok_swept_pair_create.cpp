@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creating the object kept for a pair of
-// convex shapes, of a kind that adds a cleared word after it (0x2daec0 looks
+// convex shapes, of a kind that adds a cleared word after it (havok_shape_kinds_use_convex_pair looks
 // for this function in the pair table).
 #include "havok_convex_pair.h"
 

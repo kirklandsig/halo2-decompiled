@@ -395,7 +395,7 @@ real material_effects_get_distance_limit(long type)
 
 bool camera_observer_is_near_point(long mode, point3f const *point, real radius);
 
-/* element_index starts the parent walk of 0x1882d0's fallback lookup, and
+/* element_index starts the parent walk of material_effects_find_source_response's fallback lookup, and
    entry_element_index (the fifth argument, which retail reads into esi) is
    the element whose values and seat entries are looked up */
 // @retail 0x1883e0

@@ -20,8 +20,8 @@ struct s_bink_sound_track
 };
 
 /* retail keeps no array of its own here: the callback reads track * 0x20 + 0x4e9304 (verified at 0x156b4a), inside
-   the 64 render entries of 0x20 bytes at 0x4e92e8 (g_effect_beam_queue, src/effect_beam_render.cpp, whose count 0x156b60 bounds
-   at 64), so the tracks are those entries seen from their +0x18 */
+   the 64 render entries of 0x20 bytes at g_effect_beam_queue (g_effect_beam_queue, src/effect_beam_render.cpp,
+   whose count effect_beam_queue_draw bounds at 64), so the tracks are those entries seen from their +0x18 */
 struct s_effect_beam_render_entry;
 extern s_effect_beam_render_entry g_effect_beam_queue[64];
 
@@ -72,7 +72,7 @@ struct short_rect_pair
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair rects;
+    short_rect_pair screen_rectangles;
 };
 extern s_display_setup g_render_display_setup;
 extern byte g_immediate_draw_interrupted;
@@ -96,7 +96,7 @@ void __stdcall immediate_draw_begin_world(long a);
 // @retail 0x156960
 void bink_render_movie_quad(void)
 {
-	short_rect screen = g_render_display_setup.rects.a;
+	short_rect screen = g_render_display_setup.screen_rectangles.a;
 	s_bink_vertex vertices[4];
 
 	if (!(g_movie_player_state.flags & 0x10))

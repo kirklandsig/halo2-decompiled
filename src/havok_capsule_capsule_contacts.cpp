@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creating an object holding a value
 // and three 16-bit indices that start unset (0xffff); the contacts of a
-// capsule and a segment (0x2f28f0), and of two capsules (0x2f3030), whose
+// capsule and a segment (havok_capsule_segment_get_contacts), and of two capsules (havok_capsule_capsule_agent_update), whose
 // three contacts keep their ids in that object.
 #include "havok_bounded_pair_agent.h"
 #include "havok_growable_array.h"
@@ -485,8 +485,8 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_c
 
 #if GAME_BUILD
 // The table entries the class above declares for the whole game.
-// Retail's table (0x412df0) holds, after the destructor, 0x2f4290,
-// 0x2f3920, 0x2fec10, 0x2f3030, 0x2f2870, 0x2fe820 and 0x2dae30; each entry
+// Retail's table (0x412df0) holds, after the destructor, havok_capsule_capsule_agent_penetrations,
+// havok_capsule_capsule_agent_closest, havok_pair_agent_linear_cast, havok_capsule_capsule_agent_update, havok_three_contact_agent_cleanup, 0x2fe820 and 0x2dae30; each entry
 // here hands the call to that function.
 #include "pair_agent_base.h"
 

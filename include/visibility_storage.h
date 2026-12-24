@@ -25,8 +25,8 @@ struct s_bit_vector_pool
 		c_entry_list *lists[4];
 		struct
 		{
-			s_masked_list *visible;
-			s_masked_list *filtered;
+			s_masked_list *visible;   /* the clusters in the camera view, for the weather and the decals */
+			s_masked_list *filtered;  /* the lights in the camera view, for the choice of lights and the lens flares */
 		} legacy_lists;
 	};
 	long indices[0x80];
@@ -54,9 +54,6 @@ struct s_bit_vector_pool
 };
 
 extern s_bit_vector_pool g_visibility_camera_query;
-
-#define g_visibility_cluster_list (g_visibility_camera_query.legacy_lists.visible)
-#define g_visibility_light_list (g_visibility_camera_query.legacy_lists.filtered)
 
 typedef char assert_visibility_size[(sizeof(s_bit_vector_pool) == 0x2ae0) ? 1 : -1];
 typedef char assert_visibility_visible[(offsetof(s_bit_vector_pool, legacy_lists.visible) == 0xc) ? 1 : -1];

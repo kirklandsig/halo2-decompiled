@@ -41,7 +41,7 @@ bool attract_movie_due(void)
 	if (game_loop_running() && g_current_game_options->state == 3 && map_copy_is_idle() && !network_session_manager_session_unready() &&
 		!bink_playback_has_open_movie())
 	{
-		dword idle_time = g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager_last_input_time ? g_attract_mode_idle_start_time : g_window_manager_last_input_time);
+		dword idle_time = g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager.last_input_time ? g_attract_mode_idle_start_time : g_window_manager.last_input_time);
 		bool idle_screen = window_manager_focused_screen_id() == 9 || window_manager_focused_screen_id() == 6;
 		dword delay = main_menu_music_silence_time();
 

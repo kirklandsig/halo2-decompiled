@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* ACTOR_BEHAVIOR_GROUP_ASSAULT.CPP: slot handler 0x78 (handler at 0x47f9f8, children at
-   0x470bf0) */
+/* ACTOR_BEHAVIOR_GROUP_ASSAULT.CPP: slot handler 0x78 (handler at g_actor_behavior_group_assault, children at
+   g_actor_behavior_group_assault_children_table) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"

@@ -13,7 +13,7 @@ void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a
 	havok_tree_query_closest_points(a, &child, input, collector);
 }
 
-// the same as 0x2f9e40 with the two sides the other way round
+// the same as havok_reversed_welder_update_filter with the two sides the other way round
 // @retail 0x2fac30
 void c_havok_bounded_pair_agent::havok_welder_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context)
 {

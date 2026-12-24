@@ -50,7 +50,7 @@
    acceptance). A join needs what discovery does not, and the port build
    lacks one of those pieces; join mode stands in for it, says so, and the
    stand-in goes when its cause is fixed (three went that way: one for
-   five globals retail keeps inside the network configuration g_network_tuning_configuration,
+   five globals retail keeps inside the network configuration g_network_configuration,
    when the game source made them the configuration's fields; one for
    eight do-nothing slots for each connection's own client, when the game
    source gave its class, c_link_connection_own_client, the eight slots of retail's table
@@ -269,7 +269,7 @@ static void start_up(void)
 	if (join_mode)
 	{
 		stand_in_memory_stage();
-		check(g_link_connection_capacity == 15 && g_network_heap_allocator != NULL,
+		check(g_link_connection_capacity == 15 && g_network_heap.allocator != NULL,
 			"the memory stage (network_memory_initialize 0x81780, stage 1) makes 15 link connections and the network heap");
 	}
 }

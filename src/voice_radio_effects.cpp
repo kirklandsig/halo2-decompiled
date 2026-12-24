@@ -159,8 +159,8 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 {
 	short const *controller_reference = &controller;
 	s_input_state *input = 0;
-	if (g_input_gamepad_handles[*controller_reference])
-		input = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[*controller_reference];
+	if (g_input_globals.gamepads[*controller_reference])
+		input = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[*controller_reference];
 	if (input)
 	{
 		bool unavailable = !voice_player_is_alive(player);

@@ -1,5 +1,5 @@
-/* COLLISION_TEST_POINTS.H: the collision query between two points, as 0xd6f90 and 0x10b850 expand it (0x16a040 is the same
-   function out of line) */
+/* COLLISION_TEST_POINTS.H: the collision query between two points, as damage_path_is_blocked and
+   item_update_motion expand it (collision_trace_between_points is the same function out of line) */
 #ifndef COLLISION_TEST_POINTS_H
 #define COLLISION_TEST_POINTS_H
 

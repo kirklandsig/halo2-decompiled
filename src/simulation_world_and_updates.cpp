@@ -472,8 +472,7 @@ void main_request_map_unload(void);
 void game_state_modules_call_before_load(dword flags);
 void game_state_modules_call_after_load(dword flags);
 
-/* decompresses the join data into the game state (not decompiled yet:
-   src/stubs/lane_d.cpp) */
+/* decompresses the join data into the game state */
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
 #include "texture_cache_allocation_retry.h"
@@ -508,9 +507,9 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 	{
 		s_simulation_block *next = block->next;
 		long info;
-		if (!g_network_heap_allocator->allocator->get_info(block, &info))
+		if (!g_network_heap.allocator->allocator->get_info(block, &info))
 			info = NONE;
-		simulation_update_block_release(g_network_heap_allocator, block);
+		simulation_update_block_release(g_network_heap.allocator, block);
 		block = next;
 	}
 	world->first_block = 0;
@@ -525,7 +524,7 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 bool simulation_world_update_queue_push(c_simulation_world_state *world, const s_simulation_block_data *data)
 {
 	bool result = false;
-	s_allocator_globals *globals = g_network_heap_allocator;
+	s_allocator_globals *globals = g_network_heap.allocator;
 	s_simulation_block *block = (s_simulation_block *)globals->allocator->allocate(sizeof(s_simulation_block), 0, 0);
 	if (!block)
 	{
@@ -560,8 +559,8 @@ void simulation_world_update_queue_pop(c_simulation_world_state *world, s_simula
 	if (world->last_block == block)
 		world->last_block = 0;
 	long info;
-	g_network_heap_allocator->allocator->get_info(block, &info);
-	s_allocator_globals *globals = g_network_heap_allocator;
+	g_network_heap.allocator->allocator->get_info(block, &info);
+	s_allocator_globals *globals = g_network_heap.allocator;
 	globals->allocator->release(block, NONE);
 	globals->count--;
 	world->block_count--;
@@ -811,7 +810,7 @@ bool simulation_is_halted()
 	return g_simulation_initialized && g_simulation_halted;
 }
 
-/* the simulation watcher (g_simulation_session_tracker) as 0x68350 sees it */
+/* the simulation watcher (g_simulation_session_tracker) as simulation_take_machine_change sees it */
 struct s_simulation_watcher
 {
 	byte unknown00[0x1c];
@@ -845,7 +844,7 @@ void simulation_take_machine_change(bool *valid, s_simulation_watcher_state *sta
 	}
 }
 
-/* frees a block (not decompiled yet: src/stubs/memory.cpp) */
+/* frees a block */
 void texture_cache_take_back_block(long a);
 
 // @retail 0x6aae0
@@ -962,7 +961,7 @@ void simulation_world_authority_start_joining(c_simulation_world_state *world)
 }
 
 /* the first view onto an authority (a type 1 or 3 view); retail inlines
-   0x6acb0 into the world code */
+   simulation_world_get_authority_view into the world code */
 static inline c_simulation_view *world_get_authority_view(c_simulation_world_state *world)
 {
 	s_view_iterator iterator;
@@ -1133,7 +1132,7 @@ void simulation_world_client_check_connection(c_simulation_world_state *world)
 	simulation_world_disconnect(world);
 }
 
-/* the game's main update (not decompiled yet: src/stubs/lane_d.cpp) */
+/* the game's main update */
 void game_loop_tick(void);
 
 long g_simulation_halt_time;
@@ -1416,10 +1415,10 @@ void __stdcall simulation_world_rebuild_players(void *pointer)
 class c_replication_view_storage;
 long simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage);
 
-// The caller at 0x84630 supplies four stack arguments; the last is unused here.
+// The caller at simulation_watcher_create_view supplies four stack arguments; the last is unused here.
 // Retail body matches with the standard convention. without the marker,
 // LTCG changes stack cleanup and loop registers (ten differences).
-// No absolute reference to this address exists in retail. caller 0x84630
+// No absolute reference to this address exists in retail. caller simulation_watcher_create_view
 // pushes all four arguments; taking unused's address did not keep ret 16.
 // @retail 0x68580 standard
 void __stdcall simulation_world_create_view(short type, const s_machine_address *address, long value, long unused)
@@ -1532,11 +1531,11 @@ bool simulation_update_decode(s_bitstream *stream, void *message);
 void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input);
 
 // An otherwise unused large local gives retail's registers: with it, destination arrives in edx
-// (`push edi; mov edi, edx; mov edx, ecx`) instead of eax, and the caller 0x869a0 matches. The array
+// (`push edi; mov edi, edx; mov edx, ecx`) instead of eax, and the caller simulation_view_queue_update matches. The array
 // is optimized away and the frame stays 0x34. 0xfc0 bytes gives the old listing (3); 0xfc4 and up
 // match, consistent with the __chkstk page threshold once the other locals are counted (in retail,
 // none of 106 functions with a __chkstk prologue takes an argument in eax). The local's real type
-// and size are unknown; 0x4048 is the size of the block the decoder 0x68670 clears. See PR #1164.
+// and size are unknown; 0x4048 is the size of the block the decoder simulation_update_read_from_buffer clears. See PR #1164.
 // @retail 0x685f0
 bool simulation_update_write_to_buffer(long capacity, byte *destination, void *block, long *size)
 {
@@ -1921,10 +1920,11 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  s_simulation_distribution *distribution, c_simulation_world_state *world);
 
 /* an authority world (state 2 or 4) is set up again from its saved owner, distribution and address, and the
-   simulation's mode follows its state. The states share one arm with no reachable default, as 0x6aee0's switch has
-   for the other two (3 and 5): the only caller, 0x83220, calls this for a world that 0x67e10 reports as an authority
-   (not 3 or 5) and that is not idle (1). Retail's `mov ecx, eax; sub ecx, 2` with no jump after it is what is left of
-   that switch's first case test. */
+   simulation's mode follows its state. The states share one arm with no reachable default, as
+   simulation_world_become_authority's switch has for the other two (3 and 5): the only caller,
+   simulation_watcher_update, calls this for a world that simulation_world_has_authority reports as an authority
+   (not 3 or 5) and that is not idle (1). Retail's `mov ecx, eax; sub ecx, 2` with no jump after it is what is
+   left of that switch's first case test. */
 // @retail 0x6ae20
 bool simulation_world_become_client(c_simulation_world_state *world)
 {
@@ -1940,7 +1940,7 @@ bool simulation_world_become_client(c_simulation_world_state *world)
   s_machine_address address = world->local_address;
   byte preserve = world->can_create_views;
   simulation_world_dispose(world);
-  if (g_game_results_enabled) g_game_results_enabled = false;
+  if (g_game_results.enabled) g_game_results.enabled = false;
   g_current_game_options->mode = mode;
   g_simulation_awaiting_first_authority = false;
   simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
@@ -2012,8 +2012,8 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
   if (engine) game_engine_on_authority_change(engine);
   if (g_game_engine_table[g_multiplayer_match_state->engine_index])
   {
-   g_game_results_enabled = true;
-   g_game_results_locked = false;
+   g_game_results.enabled = true;
+   g_game_results.locked = false;
    game_results_rearrange_players();
    game_results_mark_active_teams();
   }

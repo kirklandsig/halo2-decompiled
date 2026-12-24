@@ -2,7 +2,7 @@
 /* MACHINE_OBJECT_TYPE.CPP: machines
 
 The machine object type's callbacks (its definition
-at 0x468310) and the helpers only they call. Halo CE's machine source file
+at g_object_type_machine) and the helpers only they call. Halo CE's machine source file
 has the same place, new and update; Halo 2 adds the portals a door opens
 and closes, and keyframes the machine's Havok bodies to its nodes. */
 

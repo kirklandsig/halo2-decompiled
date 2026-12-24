@@ -361,7 +361,7 @@ def scripts_never_choose_the_campaign():
             if button in ("a-button", "start-button"):
                 assert moved, "%s line %d chooses the campaign" % (os.path.basename(path), s["line"])
     # the focus itself: the menu's five entries wrap, a choice
-    # is kept (c_main_menu_list::handle_item: g_main_menu_last_item) and
+    # is kept in the current preferences by c_main_menu_list::handle_item and
     # the menu selects it when it shows again (c_main_menu_screen::v19), so
     # after B back from the settings the focus is on the settings, not on
     # the campaign: no A or start may come with the focus on entry 0
@@ -369,8 +369,9 @@ def scripts_never_choose_the_campaign():
         source = f.read()
     again = source[source.index("void c_main_menu_screen::v19()"):]
     again = again[:again.index("\n}")]
-    assert "list.select_item((short)g_main_menu_last_item);" in again, again
-    assert re.search(r"long index = \*item & 0xffff;\s*g_main_menu_last_item = index;", source)
+    last_item = "global_preferences_globals.current.last_main_menu_item"
+    assert f"list.select_item((short){last_item});" in again, again
+    assert re.search(r"long index = \*item & 0xffff;\s*" + re.escape(last_item) + " = index;", source)
     chosen = 0
     for path in others:
         focus = 0

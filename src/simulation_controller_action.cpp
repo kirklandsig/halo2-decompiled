@@ -81,7 +81,7 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
   }
  }
  if (controller->control_mode != 2 && controller->state_time != NONE &&
-  (g_game_time_globals->game_time - controller->state_time) * g_game_time_globals->rate < g_simulation_control_timeout &&
+  (g_game_time_globals->game_time - controller->state_time) * g_game_time_globals->rate < g_network_configuration.control_expiry_time &&
   player_action_input_has_valid_values(&controller->action))
  {
   *output = controller->action;

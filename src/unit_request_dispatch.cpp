@@ -1,6 +1,5 @@
 ﻿// @flags /O2 /Gr
-/* UNIT_REQUEST_DISPATCH.CPP: sending a request to a unit (an outside function lane A's
-   AI script functions need; its callers are in many regions) */
+/* UNIT_REQUEST_DISPATCH.CPP: sending a request to a unit */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -26,7 +25,7 @@ struct s_unit_request_definition
 	{ (t_unit_request_proc)(perform), (t_unit_request_update_proc)(update), (t_unit_request_end_proc)(finished), \
 	(t_unit_request_end_proc)(interrupted) }
 
-/* the callbacks (stubs in src/stubs/lane_i.cpp) */
+/* the callbacks */
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request);
 bool __stdcall unit_action_weapon_reload_update(long unit_index, long type);
 void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long type);

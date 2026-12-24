@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* HAVOK_OVERLAP_LISTENER_DESTRUCTION.CPP: the deleting destructor of an object made of the
    sized reference base (vtable 0x452c30, freed to the allocator at
-   0x480118 with the size in its first word) and a second interface base
+   g_havok_memory_allocator with the size in its first word) and a second interface base
    at +8 (vtable 0x45a77c) */
 
 #include "boundary_overlap_listener.h"

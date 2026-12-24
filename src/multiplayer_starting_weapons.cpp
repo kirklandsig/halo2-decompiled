@@ -178,7 +178,7 @@ long weighted_choice_random(long tag_index, long *extra)
 }
 
 /* the same code as above for the vehicle collections, which the linker folded into 0x19f1a0
-   (retail calls it from a separate block in 0x15aad0); keep the two bodies identical */
+   (retail calls it from a separate block in game_engine_create_map_item); keep the two bodies identical */
 long weighted_vehicle_choice_random(long tag_index, long *extra)
 {
 	s_weighted_choice_block *block = (s_weighted_choice_block *)g_tag_instances[tag_index & 0xffff].bytes;
@@ -387,7 +387,7 @@ PRIVATE inline long polygon_round_19f(real value)
 }
 
 /* how far past its radius a hill's ring fades out, as a multiple of the radius (retail's .data float
-   at 0x47ff94; only 0x19f680 reads it) */
+   at g_hill_ring_fade_radius_scale; only hill_ring_draw reads it) */
 real g_hill_ring_fade_radius_scale = 1.5f;
 
 #include "shader_storage.h"
@@ -446,13 +446,13 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
         {
             byte const *descriptor = g_vertex_stream_descriptor_table[59];
-            vertex_streams_reset(g_shader_storage.data);
-            *(byte const **)((byte *)g_shader_storage.data + 0x8c) = descriptor;
-            if (*(byte const **)((byte *)g_shader_storage.data + 0xcc) != descriptor)
-                *(bool *)((byte *)g_shader_storage.data + 0x20c) = true;
-            vertex_shader_apply(g_shader_storage.data);
+            vertex_streams_reset(g_shader_storage.binding_cache);
+            *(byte const **)((byte *)g_shader_storage.binding_cache + 0x8c) = descriptor;
+            if (*(byte const **)((byte *)g_shader_storage.binding_cache + 0xcc) != descriptor)
+                *(bool *)((byte *)g_shader_storage.binding_cache + 0x20c) = true;
+            vertex_shader_apply(g_shader_storage.binding_cache);
         }
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         texture_stages_apply();
         D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
         real repetitions = perimeter / (height * 1.2f);

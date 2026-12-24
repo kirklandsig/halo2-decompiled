@@ -314,7 +314,7 @@ s_object_gc_entry_ab g_object_garbage_collection_table[6] =
 
 /* runs the table's gather and action callbacks that apply to the current memory pressure
    level (from the stored request, or from the loop allocator's and the object pool's free
-   space), while 0xbf1c0 says more room is still needed, then clears the request */
+   space), while garbage_collection_must_go_on says more room is still needed, then clears the request */
 // @retail 0xbf380
 void objects_collect_garbage()
 {
@@ -424,7 +424,7 @@ void object_adjust_node_matrices(long object_index)
    The standard convention (ret 8):
    1. The body matches retail only with the marker; without it LTCG passes
       the object index in ecx and the flag in dl.
-   2. Retail holds no reference to 0xbbec0's address; its callers, 0x2a03d0
+   2. Retail holds no reference to 0xbbec0's address; its callers, object_list_request_resources
       and itself (the recursion over attached objects), push both arguments.
    3. Tried: the plain definition (the register convention above). */
 // @retail 0xbbec0 standard

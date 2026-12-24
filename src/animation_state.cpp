@@ -12,7 +12,7 @@
 #include <math.h>
 #include <string.h>
 
-/* an entry of the graph's weapon block at +0x54 (0x1dd560 finds one by name) */
+/* an entry of the graph's weapon block at +0x54 (sorted_array_find_by_key finds one by name) */
 struct s_graph_name_entry
 {
 	long name;
@@ -470,8 +470,8 @@ void s_animation_state::channels_finish()
 	}
 }
 
-/* whether the graph has the mode; if so, requests its resources (lane B's
-   units.cpp declares it with a void pointer) */
+/* whether the graph has the mode; if so, requests its resources (units.cpp
+   declares it with a void pointer) */
 // @retail 0x1cb920
 bool animation_can_request_mode(void *data, long mode)
 {
@@ -494,7 +494,8 @@ bool animation_can_request_mode(void *data, long mode)
 #define DEFAULT_WEAPON_NAME 0x30000d9
 
 /* requests the resources of a mode, weapon class and weapon type and their defaults, in the graph and the
-   graphs it inherits from (src/animation_graph_lookups.cpp's inline copy of 0x1ddd00, which retail inlines here) */
+   graphs it inherits from (src/animation_graph_lookups.cpp's inline copy of
+   animation_graph_request_weapon_resources, which retail inlines here) */
 void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent,
 	bool other);
 

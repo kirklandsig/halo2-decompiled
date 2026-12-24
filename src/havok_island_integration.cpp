@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a step of the simulation: the step's
 // listeners are told first; then each island, last first, is integrated and
 // told of the step, between two timing marks, unless the work is handed to
-// 0x31c100.
+// havok_island_solve_constraints.
 #include "havok_timer_marks.h"
 
 // the step as the islands see it

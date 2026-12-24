@@ -101,7 +101,7 @@ void equipment_play_tag_pickup_sound(long equipment_definition_index)
 		sound_play_nonspatial(1.0f, definition->pickup_sound_index);
 }
 
-/* The actual equipment type definition at 0x467d98: callbacks through its
+/* The actual equipment type definition at g_object_type_equipment: callbacks through its
    placement callback, then the type list (object, item, equipment).
    Retail calls the placement slot with the stdcall ABI. */
 struct s_equipment_type_definition_view

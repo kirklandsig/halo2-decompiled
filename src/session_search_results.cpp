@@ -9,7 +9,7 @@
 #include <xtl.h>
 #include <string.h>
 
-/* the session search globals (0x4d8f04, shared with src/session_search_lists.cpp) */
+/* the session search globals (g_session_search_globals, shared with src/session_search_lists.cpp) */
 s_network_search_globals g_session_search_globals;
 
 /* fills an entry from a Live match search result, found now */

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* BIPED_DEATH_SPAWN.CPP: an object whose definition names a character (+0x30c)
    and sets bit 8 of its flags (+0x1f0) passes its position, that character
-   and the definition's mode (+0x310) to 0x1e0fe0 (damage.cpp's 0xd6bc0 calls
+   and the definition's mode (+0x310) to 0x1e0fe0 (damage.cpp's damage_destroy_object calls
    it) */
 
 #include "base_definitions.h"

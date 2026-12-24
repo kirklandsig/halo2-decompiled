@@ -196,7 +196,7 @@ void c_replication_entity_channel::v3(long a1, long a2, long a3, long a4, long a
 {
 	if (node == 0)
 	{
-		s_allocator_globals *globals = g_network_heap_allocator;
+		s_allocator_globals *globals = g_network_heap.allocator;
 		s_handle_node *block = (s_handle_node *)globals->allocator->allocate(0x10, 0, 0);
 		if (block == 0)
 		{

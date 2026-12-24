@@ -1,5 +1,4 @@
-/* LOOP_ALLOCATOR.H: types shared by the memory, voice and callback-table sources and stubs, the
-   callbacks and vtable at 0x453c00 */
+/* Types shared by the memory, voice and callback table sources. */
 
 #ifndef LOOP_ALLOCATOR_H
 #define LOOP_ALLOCATOR_H
@@ -8,8 +7,8 @@
 #include "base_definitions.h"
 #include <string.h>
 
-/* the memory source of a loop allocator, and the allocators at 0x476fbc and
-   0x47d924 (objects whose first dword is the vtable) */
+/* the memory source of a loop allocator, and the allocators at g_voice_physical_memory_source and
+   g_ui_physical_memory_source (objects whose first dword is the vtable) */
 class c_memory_source
 {
 public:
@@ -17,8 +16,8 @@ public:
 	virtual void release(void *block) {}
 };
 
-/* the memory source the voice and UI pools are built from (0x476fbc and 0x47d924,
-   vtable 0x4508fc): whole pages from the top of the physical memory map;
+/* the memory source the voice and UI pools are built from (g_voice_physical_memory_source and
+   g_ui_physical_memory_source, vtable 0x4508fc): whole pages from the top of the physical memory map;
    releasing does nothing */
 class c_physical_memory_source : public c_memory_source
 {
@@ -51,7 +50,7 @@ struct s_loop_block_debug_header
 	dword time;
 };
 
-/* a "loop" allocator (0x40 byte header, constructed by 0x18e250; its pool
+/* a "loop" allocator (0x40 byte header, constructed by loop_allocator_initialize; its pool
    follows, aligned to 16 bytes, so the sources allocate 0x50 more bytes) */
 struct s_loop_allocator
 {
@@ -75,8 +74,7 @@ void loop_allocator_destroy(s_loop_allocator *loop);
 bool game_stage_is_connected_campaign(long stage);
 
 /* the class of the vtable at 0x453c48 (slot 0 is the deleting destructor at
-   0x18f3d4), derived from a base whose destructor is 0x18f3f0; the slots
-   after 0x24a01f are not decompiled yet */
+   0x18f3d4), derived from a base whose destructor is 0x18f3f0 */
 /* the list's item widgets (screen_widgets.h) */
 typedef c_ui_list_entry c_unknown_249fa3_entry;
 

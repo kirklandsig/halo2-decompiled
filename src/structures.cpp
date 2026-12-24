@@ -369,7 +369,7 @@ void render_model_read_vertex_position(s_mesh_vertex_source const *source, long 
 #define COLLISION_OBJECT_14A8E0 (*(long *)((byte const *)collision + 0x40))
 
 // The vertex-bounds read sits before the geometry-block call (retail reads it there and spills it) and the lookup's
-// address is a named pointer (retail keeps it in ESI for the second call); matched once 0x11e800 took the point first.
+// address is a named pointer (retail keeps it in ESI for the second call); matched once point_is_on_triangle took the point first.
 // @retail 0x14a8e0
 bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result const *collision,
 	long model_index, s_structure_lightmap_triangle *triangle)

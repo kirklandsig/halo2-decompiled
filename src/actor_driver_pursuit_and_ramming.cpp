@@ -491,7 +491,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 
 long g_actor_behavior_vehicle_ram_mask = 0xbfe;
 
-// retail sets mask at start-up (0x377a00) from the constant at 0x46f3bc
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_ram_mask
 s_slot_handler_2 g_actor_behavior_vehicle_ram =
 {
 	{
@@ -505,7 +505,7 @@ static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavio
 
 long g_actor_behavior_vehicle_charge_mask = 0xbc0;
 
-// retail sets mask at start-up (0x377a10) from the constant at 0x46f3c0
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_charge_mask
 s_slot_handler_2 g_ai_driver_pursuit_slot =
 {
 	{

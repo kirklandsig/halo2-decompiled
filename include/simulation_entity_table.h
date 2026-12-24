@@ -1,4 +1,6 @@
-#pragma once
+#ifndef SIMULATION_ENTITY_TABLE_H
+#define SIMULATION_ENTITY_TABLE_H
+
 #include "base_definitions.h"
 
 struct s_bitstream;
@@ -83,9 +85,9 @@ struct s_update_source
 	void *state;
 };
 
-/* the simulation entity table (vtable 0x450d60, 16 slots, stored by 0x81780
-   and 0x81f80). The five entries ahead of it (0x450d4c..0x450d5c) are slots
-   3 to 7 of the link connection's own client (c_link_connection_own_client,
+/* the simulation entity table (vtable g_simulation_entity_stub_table, 16 slots, stored by
+   network_memory_initialize and network_memory_dispose). The five entries ahead of it (0x450d4c..0x450d5c) are
+   slots 3 to 7 of the link connection's own client (c_link_connection_own_client,
    include/simulation_event_dispatch_and_controls.h), and the three after it (0x450da0..0x450da8)
    are slots 0 to 2 of the world's watcher (c_lifecycle_watcher,
    include/network_lifecycle.h, vtable 0x450da0) */
@@ -122,3 +124,5 @@ struct c_entry_table
 	void reset_entries();
 	void capture_from_game(dword identifier);
 };
+
+#endif

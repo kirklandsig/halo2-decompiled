@@ -19,7 +19,7 @@
    as NONE */
 s_presence_name_cache g_online_presence_name_cache = { { 0 }, NONE, 0 };
 
-/* the two development addresses the local machine's address (g_transport_hardware_address,
+/* the two development addresses the local machine's address (g_transport_and_bandwidth_globals.hardware_address,
    globals.h) is compared with */
 const s_online_address g_online_development_address_table[2] =
 {
@@ -619,7 +619,7 @@ void online_check_development_address(void)
 
 	for (dword i = 0; i < sizeof(g_online_development_address_table) / sizeof(g_online_development_address_table[0]); i++)
 	{
-		if (!memcmp(g_transport_hardware_address, &g_online_development_address_table[i], sizeof(s_online_address)))
+		if (!memcmp(g_transport_and_bandwidth_globals.hardware_address, &g_online_development_address_table[i], sizeof(s_online_address)))
 		{
 			development = true;
 			break;
@@ -923,8 +923,8 @@ bool online_logon_task_update(s_online_operation_record *task, long task_index)
 		case 1:
 			if (!task->flag_bits.running)
 			{
-				g_bandwidth_estimate_observer->bandwidth_control_enabled = true;
-				g_bandwidth_estimate_enabled = true;
+				g_transport_and_bandwidth_globals.observer->bandwidth_control_enabled = true;
+				g_transport_and_bandwidth_globals.is_estimation_enabled = true;
 				bandwidth_estimate_recalculate();
 				transport_reset();
 				if (online_logon_finish(task))

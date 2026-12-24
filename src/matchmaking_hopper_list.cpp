@@ -16,7 +16,7 @@ extern char const g_matchmaking_hopper_descriptions_path_literal[];
 extern char const g_matchmaking_hopper_cache_filename[];
 
 extern struct s_hopper_file_request_definition g_matchmaking_hopper_file_request;
-/* retail's data at 0x47d8f4 (docs/online_logon_finish.md, Data) */
+/* retail's data at g_matchmaking_hopper_request (docs/online_logon_finish.md, Data) */
 s_game_variant_globals g_matchmaking_hopper_request = { (dword)&g_matchmaking_hopper_file_request, 0, 4, 0, 0, NONE, { NONE, NONE, 0 }, NONE, 0, 0, 0x20000 };
 s_surface_description g_matchmaking_hoppers[16];
 // Gets the fewest players a game of the hopper needs.
@@ -851,7 +851,7 @@ static __forceinline s_game_variants_file *variants_buffer_allocate(void)
 	return result;
 }
 
-/* the result 0x81050 recorded for a request's last message */
+/* the result pending_message_request_finish recorded for a request's last message */
 static inline short pending_request_last_result(s_pending_message_header const *header)
 {
 	return ((short const *)&header->last_operation_and_result)[1];

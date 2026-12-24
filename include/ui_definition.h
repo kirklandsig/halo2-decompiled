@@ -61,13 +61,13 @@ struct s_user_interface_shared_globals
 {
 	/* the user interface globals tag (s_ui_globals_definition) */
 	s_tag_reference_8 ui_definition;
-	/* the screen definitions the window manager looks up by id (0x148098) */
+	/* the screen definitions the window manager looks up by id (ui_definition_find_screen_tag) */
 	long screen_count;
 	s_tag_reference_8 *screens;
 	/* the game variant settings tag (s_game_variant_settings,
 	   game_variant_settings.h) */
 	s_tag_reference_8 game_variant_settings;
-	/* the string list of the game variants' names (0x1936e0) */
+	/* the string list of the game variants' names (matchmaking_hopper_build_common) */
 	s_tag_reference_8 game_variant_strings;
 };
 typedef char assert_ui_mode_definition_size[(sizeof(s_user_interface_shared_globals) == 0x20) ? 1 : -1];

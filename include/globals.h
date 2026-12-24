@@ -326,7 +326,7 @@ extern s_index_table *g_local_player_assignments;
 /* the next active local player after index (the first for NONE), as
    players_next_active_local_player finds it; a copy for the callers retail inlines it into
    (players_next_active_local_player itself stays out of line: retail calls it from 0x1391ed,
-   0x219ed0 and 0x240820) */
+   update_listener_doppler and ctf_objective_update) */
 static inline long local_player_next_inline(long index)
 {
 	long result = NONE;
@@ -355,11 +355,11 @@ static inline long local_player_next_inline(long index)
    its stages and reads it; 03d380 and 225f80 reset it): the current stage,
    the time it started at +8, and two fields cleared on each new stage.
    unknown10 (0x4701fc, NONE in retail's data) is an index whose address
-   0x226190 passes to several queries. That address escaping makes retail
+   checkpoint_can_save passes to several queries. That address escaping makes retail
    treat the whole struct as aliased: the stage setters of
-   hs_game_evaluators (0x2a9c30, 0x2a9c90, 0x2a9cd0, 0x2ac3a0) should match
-   once 0x226190 is decompiled (all four matched in a test build that took
-   the address). */
+   hs_game_evaluators (hs_checkpoint_request, hs_checkpoint_wait_until_safe, hs_checkpoint_force,
+   hs_checkpoint_request_during_cutscene) should match once checkpoint_can_save is decompiled (all four matched
+   in a test build that took the address). */
 struct s_sequence_globals
 {
 	long stage;
@@ -371,8 +371,8 @@ struct s_sequence_globals
 
 extern s_sequence_globals g_checkpoint_sequence_globals;
 
-/* globals shared between the game state lifecycle callbacks (batch 24-1) and
-   the game state code (03d380) */
+/* globals shared between the game state lifecycle callbacks and
+   the game state code */
 struct s_simulation_world;
 struct s_havok_body_observer_list;
 extern byte g_simulation_initialized;
@@ -394,7 +394,7 @@ struct s_sound_permutation_reference
 	char permutation_index;
 };
 
-/* a slot (0x10 bytes); the impulse sounds of 0x18bf90 use the same slots:
+/* a slot (0x10 bytes); the impulse sounds of sound_impulse_update_unit_animations use the same slots:
    their tag index, start time and object */
 struct s_looping_sound_slot
 {
@@ -434,12 +434,13 @@ struct s_bink_globals
 	byte finished;
 	byte unknown05[3];
 	dword flags;
+	/* Points to the open movie, or is null when none is playing */
 	void *movie;
 	short width;
 	short height;
 	dword copy_flags;
 	struct D3DTexture *texture;
-	byte texture_header[0x14];	/* the D3DTexture header 0x23e340 fills */
+	byte texture_header[0x14];	/* the D3DTexture header bink_create_frame_texture fills */
 	byte unknown30[0x3c - 0x30];
 	byte material[0xd4 - 0x3c];
 	byte *permanent_memory;
@@ -448,7 +449,6 @@ struct s_bink_globals
 };
 
 extern s_bink_globals g_movie_player_state;
-#define g_bink_movie (g_movie_player_state.movie)
 
 /* g_decal_vertex_cache (decals) and g_firing_position_owners: tables of callbacks at the start, then the
    allocator that built them */
@@ -579,7 +579,7 @@ extern s_record_pool *g_online_tasks;
 /* g_player_records: the players (elements of 0x21c bytes) */
 extern s_record_pool *g_player_records;
 
-/* g_network_heap_allocator: the allocator interface (slots 0, 1, 5, 10 and 13 are used; get_info
+/* g_network_heap.allocator: the allocator interface (slots 0, 1, 5, 10 and 13 are used; get_info
    returns whether the block was found) and the count of live blocks, shared by
    081f80, 08ad30, 08b110, 096e90 and 097d80 */
 class c_allocator
@@ -617,17 +617,17 @@ struct s_allocator_globals
 	}
 };
 
-/* g_network_heap_allocator is read as a member of a global aggregate: retail's allocator reads in 0x97d80 let its count,
+/* g_network_heap.allocator is read as a member of a global aggregate: retail's allocator reads in 0x97d80 let its count,
    whose address went to a virtual call, share a frame slot with a later loop's spill, which a load
    through a plain pointer global prevents. The aggregate's other members are not recovered yet (its
-   neighbours g_network_heap_size, the heap size, and g_network_heap_memory, the heap memory, are set up with it by 0x81780). */
+   neighbours g_network_heap_size, the heap size, and g_network_heap_memory, the heap memory, are set up with it
+   by network_memory_initialize). */
 struct s_network_heap_globals
 {
 	s_allocator_globals *allocator;
 };
 
 extern s_network_heap_globals g_network_heap;
-#define g_network_heap_allocator (g_network_heap.allocator)
 
 /* the pairs of structure bsp and bit that map to the breakable surface slots
    (183ee0, 09a5e0) */
@@ -639,21 +639,21 @@ struct s_slot_pair
 
 /* g_breakable_surface_slot_tables: the slot tables that map entries to those slots (183c60, 183ee0),
    the identifiers in the slots of the multiplayer globals' slot table
-   (g_breakable_surface_entity_ids: 09a5e0, 183c60) and the structure bsp and bit of each slot
-   index (g_breakable_surface_slot_sources) */
+   (slot_identifiers at 09a5e0 and 183c60) and the structure bsp and bit of each slot
+   index (slot_pairs) */
 struct s_slot_table_globals
 {
 	long assigned_entry_count;
 	long active_slot_count;
 	byte entry_slots[0x100];
 	byte owner_entry_slots[0x400][8];
+	/* Holds the simulation entity of each of the eight groups of breakable surfaces, or -1 */
 	long slot_identifiers[8];
+	/* Holds the instance and surface that each of the 256 network slots stands for */
 	s_slot_pair slot_pairs[0x100];
 };
 
 extern s_slot_table_globals g_breakable_surface_slot_tables;
-#define g_breakable_surface_entity_ids (g_breakable_surface_slot_tables.slot_identifiers)
-#define g_breakable_surface_slot_sources (g_breakable_surface_slot_tables.slot_pairs)
 
 /* g_havok_memory_allocator: another allocator (1efac0) */
 extern c_allocator *g_havok_memory_allocator;
@@ -801,10 +801,9 @@ struct s_input_device_view
 	short axis;
 };
 
-/* g_game_results_counters: the input counters, 0x4040 bytes. The record of one tick
-   (game_results_record_and_updates.cpp) copies it whole. g_game_results_medal_counters and g_game_results_category_counters are the
-   counters at +0x5a and +0x9c of its first group; g_game_results_versus_counters is the pair block
-   and g_game_results_team_counters the per-controller block. */
+/* g_game_results.counters: the input counters, 0x4040 bytes. The record of one tick
+   (game_results_record_and_updates.cpp) copies it whole. The medal and category counters
+   start at +0x5a and +0x9c of the first group. The pair and per-controller blocks follow the groups. */
 struct s_input_counters
 {
 	union
@@ -812,16 +811,13 @@ struct s_input_counters
 		s_input_counter all[0x2020];
 		struct
 		{
-			s_input_counter groups[16][0x1b5];
-			s_input_counter pairs[16][16][2];
-			s_input_counter counters[16][0x2d];
+			s_input_counter groups[16][0x1b5];   /* for each player; the medals from 0x2d on, the kinds of damage from 0x4e on, eight for each */
+			s_input_counter pairs[16][16][2];    /* for each pair of players, such as kills of one by the other */
+			s_input_counter counters[16][0x2d];  /* for each team */
 		};
 	};
 };
 
-#define g_game_results_medal_counters (&g_game_results_counters.groups[0][0x2d])
-#define g_game_results_category_counters (&g_game_results_counters.groups[0][0x4e])
-#define g_game_results_versus_counters (&g_game_results_counters.pairs[0][0][0])
 struct s_input_device_globals
 {
 	byte match_header[0x30];
@@ -832,36 +828,26 @@ typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) ==
 
 /* g_game_results_player_records and input_device() are in include/game_results_object.h */
 
-/* g_simulation_entity_priority_table: the creation weights of the object types, 0x4c bytes per entry (turret and vehicle entity definitions) */
-#define g_simulation_entity_priority_table (g_network_configuration.creation_weights)
-
-/* 0x217bc0 clears all 0x1bc bytes, records the four controller connection
+/* input_gamepad_state_initialize clears all 0x1bc bytes, records the four controller connection
    flags at 0x51ebcc and enables input at 0x51ebd0. */
+/* +0x1b4: whether each of the four gamepads is connected; +0x1b8: set once the state of the gamepads is ready */
 extern byte g_input_gamepad_globals[0x1bc];
 #if GAME_BUILD
-/* the time of the last input: 0x217bc0 clears it with the record, so it must be a part of it. The checker's build keeps
-   it apart, as the joined form costs 0x185be0 its match. */
+/* the time of the last input: input_gamepad_state_initialize clears it with the record, so it must be a part of
+   it. The checker's build keeps it apart, as the joined form costs player_control_read_gamepad its match. */
 #define g_input_gamepad_change_grace_start_time (*(dword *)(g_input_gamepad_globals + 0x1b0))
-/* Ten fields of the window manager at 0x54d598 (window_channels.h), which the game also reads and writes by their own
-   addresses: as separate globals they would be second copies that the manager never sees. The checker's build keeps
-   them apart, as folding them in moves its data and costs matches. */
+/* The game uses these fields of the window manager at g_window_manager.
+   The checker needs separate variables to preserve the layout of its data. */
 class c_window_manager;
 extern c_window_manager g_window_manager;
 // View a field at its offset from the start of the window manager.
 #define WINDOW_MANAGER_FIELD(type, address) (*(type *)((byte *)&g_window_manager + ((address) - 0x54d598)))
-#define g_window_manager_requires_online_play WINDOW_MANAGER_FIELD(bool, 0x54d5a0)
 #define g_window_manager_shell_mode WINDOW_MANAGER_FIELD(char, 0x54d5a8)
 #define g_window_manager_near_depth WINDOW_MANAGER_FIELD(real, 0x54d5ac)
 #define g_window_manager_reference_depth WINDOW_MANAGER_FIELD(real, 0x54d5b0)
 #define g_window_manager_far_depth WINDOW_MANAGER_FIELD(real, 0x54d5b4)
 #define g_window_manager_time_ms WINDOW_MANAGER_FIELD(dword, 0x54d5b8)
-#define g_profile_edit_state WINDOW_MANAGER_FIELD(s_profile_edit, 0x54e5d0)
-#define g_campaign_resume_requested WINDOW_MANAGER_FIELD(bool, 0x54e7cc)
-#define g_main_menu_campaign_chosen WINDOW_MANAGER_FIELD(bool, 0x54e7cd)
-#define g_main_menu_content_error_pending WINDOW_MANAGER_FIELD(bool, 0x54e7f8)
 #endif
-#define g_input_gamepad_connected (g_input_gamepad_globals + 0x1b4)
-#define g_input_gamepad_initialized (g_input_gamepad_globals[0x1b8])
 
 /* g_sound_globals_definition: the sound permutation tables (219110: the sets, chances, entries
    and bit data) and the entries at +0x4c (03d380) */
@@ -898,9 +884,10 @@ extern s_sound_globals *g_sound_globals_definition;
 /* the current palette source index (0158f0, 03d380) */
 extern short g_scenario_loaded_structure;
 
-/* the physical memory map (0x4e6420, physical_memory_stages.cpp): a stack of
+/* the physical memory map (g_physical_memory_stages, physical_memory_stages.cpp): a stack of
    stages, each with the lowest allowed address and the current top of its
-   heap. Allocations take memory from the top (0xb3d30 and 0x2ae1d0). */
+   heap. Allocations take memory from the top (online_result_upload_memory_initialize and
+   sound_wma_allocate_packets). */
 #include "launch_stack_storage.h"
 
 /* the time source: when g_network_time_is_fixed is set, g_network_time_fixed_value is the current time
@@ -949,7 +936,7 @@ struct s_player_slot : s_player_slot_head, s_player_slot_flags
 	byte unknown479[0xc70 - 0x479];
 };
 
-/* the menu event the controllers send (0x147dbe) */
+/* the menu event the controllers send (window_manager_dispatch_controller_event) */
 struct s_controller_event
 {
 	long type;
@@ -963,8 +950,8 @@ struct s_player_slots_storage
 {
 	s_player_slot slots[4];
 	s_controller_event events[4];   /* 0x551aa0 */
-	bool reconnect[4];              /* 0x551ae0 */
-	bool menu_input_blocked;               /* 0x551ae4 */
+	bool reconnect[4];              /* 0x551ae0: whether the player of each controller must be asked to plug it in again */
+	bool menu_input_blocked;        /* 0x551ae4: keeps the controllers from sending menu input */
 };
 typedef char player_slots_storage_size[sizeof(s_player_slots_storage) == 0x3208 ? 1 : -1];
 
@@ -972,9 +959,6 @@ typedef char player_slots_storage_size[sizeof(s_player_slots_storage) == 0x3208 
    the name still means the slots. A file that defines the record has to #undef the name first. */
 extern s_player_slots_storage g_player_slots;
 #define g_player_slots (g_player_slots.slots)
-#define g_player_slots_pending_events (((s_player_slots_storage *)g_player_slots)->events)
-#define g_controller_unplugged_flags (((s_player_slots_storage *)g_player_slots)->reconnect)
-#define g_player_slots_menu_input_blocked (((s_player_slots_storage *)g_player_slots)->menu_input_blocked)
 
 /* g_random_seeds: the random seeds (146240). The game, the scripts
    (hs_game_evaluators) and the slot handlers draw from the first, the
@@ -1027,7 +1011,7 @@ extern long g_actor_behavior_decision_stamp;
 extern dword g_actor_behavior_state_mask;
 extern dword g_actor_behavior_allowed_types[5];
 extern long g_actor_behavior_running_stamp;
-/* 0x440070: twelve zero bytes (the empty XNADDR/XNKID the network code compares against) */
+/* g_network_empty_identifier: twelve zero bytes (the empty XNADDR/XNKID the network code compares against) */
 extern byte g_network_empty_identifier[12];
 extern short g_actor_behavior_result_abort;
 extern s_record_pool *g_command_scripts;
@@ -1128,7 +1112,7 @@ extern byte g_simulation_halted; /* defined in game_state_module_callbacks.cpp *
 typedef void (__stdcall *game_module_proc)(dword);
 extern game_module_proc g_game_state_module_callback_table[30]; /* the game module table (game_state_module_callbacks.cpp) */
 
-/* the transport globals (0x4d8b18, src/transport.cpp): whether the transport
+/* the transport globals (g_transport_globals, src/transport.cpp): whether the transport
    is initialized and started, the link state, and the transition functions
    the network modules register (startup, shutdown, reset, with a context) */
 typedef void (__stdcall *transport_transition_function)(void *context);
@@ -1350,7 +1334,7 @@ extern s_player_control_globals_view *g_player_control_globals;
 extern point3f *g_color_rgb_white;
 extern point3f *g_color_rgb_black;
 
-/* the peer list's state (0x4ee4c4, session_lobby.cpp) */
+/* the peer list's state (g_session_lobby_state, session_lobby.cpp) */
 struct s_peer_list_globals
 {
 	bool active;
@@ -1366,6 +1350,7 @@ struct s_peer_list_globals
 	short presence_minutes;
 	short unknown16;
 	dword presence_start_time;
+	/* Is set when the player chose to leave the game, so that no lost session dialog is shown */
 	bool leave_was_chosen;
 	bool session_booted; /* set when a session the states drop had been booted (session_states.cpp) */
 	byte unknown1e[0x20 - 0x1e];
@@ -1374,7 +1359,6 @@ struct s_peer_list_globals
 extern s_peer_list_globals g_session_lobby_state;
 /* the flag at 0x4ee4e0 is a member of the peer list's state, which is
    cleared as a whole, so its stores may alias other memory */
-#define g_session_lobby_leave_was_chosen (g_session_lobby_state.leave_was_chosen)
 
 /* g_color_argb_white: the global colours, white first (defined in tag_function.cpp;
    read by the tag function evaluators and the text drawing state) */
@@ -1392,7 +1376,7 @@ struct s_draw_string_globals
 	bool shadow;
 	byte unknown21[3];
 	color4f drop_shadow_tint;
-	/* moves the vertices of each character, with its parameter (0x24cedf) */
+	/* moves the vertices of each character, with its parameter (hud_prompt_on_quad_draw) */
 	bool (__stdcall *vertex_proc)(real *vertices, long parameter);
 	long vertex_proc_parameter;
 	short tab_stop_count;

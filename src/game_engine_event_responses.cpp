@@ -583,7 +583,7 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 }
 
 /* the team's name, as the text shows it; inline because retail expands it in
-   0x1608e0's team rows (the name buffer cleared twice) while its callers here and in
+   game_engine_scoreboard_build's team rows (the name buffer cleared twice) while its callers here and in
    the postgame statistics keep the call */
 // @retail 0x19eae0
 inline void s_event_name_buffer::game_engine_event_team_name(long team)

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a shape of several rays against a
-// convex shape that keeps its contacts: as 0x2f89b0, each ray is carried
+// convex shape that keeps its contacts: as havok_multiray_convex_agent_closest, each ray is carried
 // into the convex shape's frame and cast against it, and each hit becomes a
 // contact point; a ray that hits keeps the point the contact manager gave it
 // the first time, and a ray that misses gives its point back.

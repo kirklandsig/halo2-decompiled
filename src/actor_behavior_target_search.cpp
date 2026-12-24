@@ -247,7 +247,7 @@ s_slot_child g_actor_behavior_search_child_table[5] =
 
 long g_actor_behavior_search_mask = 0xffc;
 
-// retail sets mask at start-up (0x377c20) from the constant at 0x46fab4
+// retail sets mask at start-up from the constant at g_actor_behavior_search_mask
 s_slot_handler_1 g_actor_behavior_target_search =
 {
 	{
@@ -261,7 +261,7 @@ static c_slot_mask_initializer actor_target_search_initialize_mask(g_actor_behav
 
 long g_actor_behavior_after_search_mask = 0x47f;
 
-// retail sets mask at start-up (0x377c30) from the constant at 0x46fab8
+// retail sets mask at start-up from the constant at g_actor_behavior_after_search_mask
 s_slot_handler_2 g_actor_behavior_after_search =
 {
 	{

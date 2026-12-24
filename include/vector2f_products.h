@@ -14,7 +14,8 @@ static inline real dot_product2d(vector2f const *a, vector2f const *b)
 }
 
 /* a . b summed one component at a time: the i product is added first, where the one-expression
-   dot_product2d adds the j product first (0x1f9e70's velocity dot and 0x29ab90's turn dot) */
+   dot_product2d adds the j product first (actor_get_path_speed_scale's velocity dot and
+   actor_update_forward_flight's turn dot) */
 static inline real dot_product2d_stepwise(vector2f const *a, vector2f const *b)
 {
 	real dot = a->i * b->i;
@@ -29,8 +30,8 @@ static inline real cross_product2d(vector2f const *a, vector2f const *b)
 	return a->i * b->j - a->j * b->i;
 }
 
-/* turns a 2-D vector counterclockwise by the angle whose sine and cosine are given (0x22bcaf and 0xe01d0
-   expand it) */
+/* turns a 2-D vector counterclockwise by the angle whose sine and cosine are given
+   (new_hud_apply_widget_transform and biped_update_facing expand it) */
 static inline void rotate2d(point2f *vector, real sine, real cosine)
 {
 	real y = vector->x * sine + vector->y * cosine;

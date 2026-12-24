@@ -11,9 +11,9 @@
 
 extern real const g_45df64;
 
-// retail sets this at start-up (0x376d30) from the constant at 0x45df64
+// retail sets this at start-up from the constant at 0x45df64
 real g_unit_animation_periodic_weight_scale = g_45df64;
-// retail sets this at start-up (0x376d50) from the constant at 0x45df64
+// retail sets this at start-up from the constant at 0x45df64
 real g_unit_animation_channel_weight_scale = g_45df64;
 
 struct s_unit_sound_layer_decay
@@ -491,7 +491,7 @@ bool unit_animation_channel_blend_active(long object_index)
 	return result;
 }
 
-/* members of the animation data record: their one caller, 0x111650, forms the
+/* members of the animation data record: their one caller, unit_animation_advance_channels, forms the
    record's address afresh for each of the two calls */
 // @retail 0x10ee70
 byte *s_animation_data::get_animated_position_flags()

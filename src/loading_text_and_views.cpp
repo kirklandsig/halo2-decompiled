@@ -122,7 +122,7 @@ extern vector3f *g_real_math_down3d;
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair rects;
+    short_rect_pair screen_rectangles;
 };
 extern s_display_setup g_render_display_setup;
 extern long g_geometry_cache_wait_frame_count;
@@ -165,14 +165,14 @@ void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_se
 		view_camera_from_placement((s_view_camera_fields *)arg_3->camera, (s_camera_placement *)local_4, (s_view_grid_size *)&local_2, (s_view_grid_size *)&local_1);
 		render_set_split_screen_detail(arg_4);
 		if (g_geometry_cache_wait_frame_count <= 0)
-			g_game_state_loaded_from_profile = false;
-		else if (g_game_state_loaded_from_profile)
+			g_allocator_storage.state.was_loaded_from_profile = false;
+		else if (g_allocator_storage.state.was_loaded_from_profile)
 			cluster_predict_visible_resources(*(short const *)((byte const *)arg_6 + 0x10));
 	}
 	else
 	{
-		arg_3->outer_bounds = g_render_display_setup.rects.a;
-		arg_3->inner_bounds = g_render_display_setup.rects.b;
+		arg_3->outer_bounds = g_render_display_setup.screen_rectangles.a;
+		arg_3->inner_bounds = g_render_display_setup.screen_rectangles.b;
 		view_camera_from_placement((s_view_camera_fields *)arg_3->camera, (s_camera_placement *)arg_6, 0, 0);
 	}
 	memcpy(arg_3->view_camera, arg_3->camera, sizeof(arg_3->view_camera));

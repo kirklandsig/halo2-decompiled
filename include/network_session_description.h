@@ -1,8 +1,8 @@
 /* NETWORK_SESSION_DESCRIPTION.H: the description of a session that a host
    publishes (0x714 bytes), which search replies and QoS probe data carry,
    and its bit stream encoding (src/network_session_description.cpp). The
-   host fills one in 0x64d70. include/party_and_match_sessions.h declares a partial
-   view of the same layout under the same name. */
+   host fills one in network_session_build_browser_summary. include/party_and_match_sessions.h declares a
+   partial view of the same layout under the same name. */
 
 #ifndef NETWORK_SESSION_DESCRIPTION_H
 #define NETWORK_SESSION_DESCRIPTION_H

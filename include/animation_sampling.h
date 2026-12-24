@@ -19,7 +19,7 @@ struct s_graph_inheritance;
 struct s_animation_data;
 struct real_quaternion_transform;
 
-/* the sampling state (0x64 bytes at 0x504450): animation_sample_clip_nodes fills it, and
+/* the sampling state (0x64 bytes at g_sampling_settings): animation_sample_clip_nodes fills it, and
    the samplers and the codecs' decoders read it */
 struct s_animation_sampling_settings
 {

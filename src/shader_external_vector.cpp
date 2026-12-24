@@ -17,8 +17,9 @@ struct s_default_color_view
 	vector3f vector;
 };
 
-/* two vectors of the view result block 0x48597c (include/reset_storage.h), which 0x4a1e0 passes to 0x497a0 to fill:
-   its reals 24 to 26 and 28 to 30 (0x4859dc and 0x4859ec, verified at 0x33a0d and 0x33a27, inside 0x48597c's 36) */
+/* two vectors of the view result block g_light_projection_constants (include/reset_storage.h), which
+   light_begin_rendering passes to 0x497a0 to fill: its reals 24 to 26 and 28 to 30 (0x4859dc and 0x4859ec,
+   verified at 0x33a0d and 0x33a27, inside g_light_projection_constants's 36) */
 s_shader_external_vectors *g_shader_input_context;
 s_default_color_view *g_color_argb_black = (s_default_color_view *)&g_color_opaque_black;
 
@@ -77,10 +78,10 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	}
 	case 5:
-		copy_vector(out, &(*(vector3f *)&g_reset_storage.view[24]));
+		copy_vector(out, &(*(vector3f *)&g_reset_storage.projection_constants[24]));
 		break;
 	case 6:
-		copy_vector(out, &(*(vector3f *)&g_reset_storage.view[28]));
+		copy_vector(out, &(*(vector3f *)&g_reset_storage.projection_constants[28]));
 		break;
 	case 14:
 	{

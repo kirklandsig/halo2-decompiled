@@ -76,10 +76,10 @@ public:
 	void havok_tree_agent_cleanup();
 
 	// brings the objects kept for the shape's children up to date, with the
-	// two sides the other way round (0x2e9210)
+	// two sides the other way round (havok_tree_agent_update_filter)
 	void havok_tree_agent_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context);
-	// the same for a shape that wraps the wrapper, both ways round (0x2f9e40,
-	// 0x2fac30)
+	// the same for a shape that wraps the wrapper, both ways round (havok_reversed_welder_update_filter,
+	// havok_welder_update_filter)
 	void havok_reversed_welder_update_filter(s_havok_tree_body_view const *description, s_havok_tree_type_view **other, s_havok_tree_filter_context const *context);
 	void havok_welder_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context);
 

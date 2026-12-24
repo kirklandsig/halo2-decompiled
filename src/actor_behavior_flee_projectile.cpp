@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_FLEE_PROJECTILE.CPP: slot handler 0xc (handler at 0x47f790) */
+/* ACTOR_BEHAVIOR_FLEE_PROJECTILE.CPP: slot handler 0xc (handler at g_actor_behavior_flee_projectile) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"

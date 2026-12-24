@@ -230,7 +230,6 @@ void looping_sounds_delete_all(void)
 	}
 }
 
-/* Existing helpers retain their upstream declarations. */
 dword random_seed_generate(void);
 long players_first_active_local_player(void);
 long players_next_active_local_player(long index);

@@ -1,8 +1,9 @@
 /* COUNTED_REFERENCE_OBJECTS.H: a reference object (vtable 0x452c1c) over a base (vtable
-   0x452c30) that frees itself to the allocator at 0x480118 with the size it
+   0x452c30) that frees itself to the allocator at g_havok_memory_allocator with the size it
    keeps in its first word; several Havok classes derive from it, the capsule
    0x2de0a0 builds (vtable 0x455458) among them */
-#pragma once
+#ifndef COUNTED_REFERENCE_OBJECTS_H
+#define COUNTED_REFERENCE_OBJECTS_H
 
 #include "globals.h"
 #include <xmmintrin.h>
@@ -75,3 +76,5 @@ public:
     }
 #endif
 };
+
+#endif

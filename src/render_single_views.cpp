@@ -27,7 +27,7 @@ extern point3f *g_color_rgb_black;
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair rects;
+    short_rect_pair screen_rectangles;
 };
 extern s_display_setup g_render_display_setup;
 extern char const *g_loading_awaited_map_name;
@@ -144,7 +144,7 @@ void render_frame_with_callback(point3f const *position, t_aux_view_callback cal
     frame.position = *source;
     frame.location = 1;
     view_camera_from_placement((s_view_camera_fields *)frame.view, 0, 0, 0);
-    memcpy(frame.view + 0x30, &g_render_display_setup.rects, sizeof(g_render_display_setup.rects));
+    memcpy(frame.view + 0x30, &g_render_display_setup.screen_rectangles, sizeof(g_render_display_setup.screen_rectangles));
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
     long saved_index = ++g_render_view_stack_top;
     g_render_view_storage.camera = *(s_camera_storage const *)frame.view;
@@ -167,17 +167,17 @@ void __stdcall render_interface_frame(byte const *source)
     frame_apply_parameters(&parameters);
     s_saved_frame_view frame;
     memset(&frame, 0, sizeof(frame));
-    memcpy(&g_camera_storage, source + 0xc, sizeof(g_camera_storage));
-    view_compute_projection_matrices((s_view_camera_fields const *)&g_camera_storage, 0, (byte *)&g_projection_storage);
+    memcpy(&g_render_view_storage.camera, source + 0xc, sizeof(g_render_view_storage.camera));
+    view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0, (byte *)&g_render_view_storage.projection);
     memcpy(frame.view, source + 0x80, sizeof(frame.view));
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
     frame.position = *g_color_rgb_black;
     frame.mode = 0;
     frame.location = 1;
     long saved_index = ++g_render_view_stack_top;
-    g_view_stack_frames[saved_index] = frame;
-    view_stack_activate_frame(&g_view_stack_frames[saved_index]);
-    if (g_bink_movie) bink_playback_present_frame();
+    g_saved_frames_storage.frames[saved_index] = frame;
+    view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
+    if (g_movie_player_state.movie) bink_playback_present_frame();
     *(long *)g_window_manager.render_window_index = NONE;
     window_manager_render(4, NONE, (c_render_window *)(source + 0xb0));
     if (g_loading_awaited_map_name)

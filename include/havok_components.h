@@ -70,7 +70,8 @@ struct hkVector4
 	real &operator()(long i) { return m_quad.m128_f32[i]; }
 
 	/* each component is stored through the element accessor, so the four
-	   stores keep this order in every caller (0x1d7ef0, 0x1d87b0) */
+	   stores keep this order in every caller (havok_constraint_resolve_body_frames,
+	   havok_body_update_surface_velocity) */
 	void set(real x, real y, real z, real w = 0.0f)
 	{
 		(*this)(0) = x;

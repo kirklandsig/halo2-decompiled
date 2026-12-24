@@ -58,7 +58,7 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 /* whether the game engine lets lights draw: with respect_engine, a running
    engine whose globals have bit 1 set turns them off; it lives here, not in
    dynamic_lights.cpp, so that only link-time code generation inlines it into
-   light_prepare_for_render (0xc17f0), as in retail */
+   light_prepare_for_render, as in retail */
 bool lights_engine_enabled(bool respect_engine)
 {
 	bool enabled = true;

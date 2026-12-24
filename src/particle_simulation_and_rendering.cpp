@@ -485,7 +485,7 @@ typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_p
 
 // walks the location's emitters by index into the definition's emitter array; each emitter frame call takes the
 // location flag as a named bool and the emitter cast to its frame, and the motion vector is rotated in place through
-// a pointer to it passed as both the input and the output of 0x2477b1
+// a pointer to it passed as both the input and the output of matrix3x3_rotate_vector
 // @retail 0x175610
 void particle_location_visit_particles(s_particle_value_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
 {

@@ -43,7 +43,7 @@ public:
 	virtual void slot4() = 0;
 	virtual long type() = 0;
 	/* handed out as a record, not as a plain word: each use then reads it again, as retail does in 0x1822f0,
-	   0x182b90, 0x1c32d0, 0x1c5400 and 0x1d4880 */
+	   havok_get_contact_material, 0x1c32d0, 0x1c5400 and 0x1d4880 */
 	u_shape_user_data user_data() const { return m_user_data; }
 	long unknown04;
 	u_shape_user_data m_user_data;

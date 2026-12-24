@@ -83,7 +83,8 @@ static inline real portal_path_pin(real value)
 }
 
 /* The gain of a sound along a portal path. Retail expands its gain functions at both uses below; the helpers here
-   follow the out-of-line copies: 0x2195f0 (linear gain), 0x12aff0 (fraction), 0x219650 (curve) and 0x2197b0 (scale). */
+   follow the out-of-line copies: sound_decibels_to_gain (linear gain), real_inverse_lerp_clamped (fraction),
+   sound_interpolate_gain (curve) and sound_gain_from_silence (scale). */
 __forceinline s_decibels portal_path_decibels_pin(s_decibels decibels)
 {
 	s_decibels result;

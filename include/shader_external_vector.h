@@ -1,4 +1,5 @@
-/* SHADER_EXTERNAL_VECTOR.H: the view whose vectors 0x33980 copies out and 0x336f0 reads as two colours */
+/* SHADER_EXTERNAL_VECTOR.H: the view whose vectors shader_external_vector_get copies out and
+   shader_input_get_scalar reads as two colours */
 
 #ifndef SHADER_EXTERNAL_VECTOR_H
 #define SHADER_EXTERNAL_VECTOR_H

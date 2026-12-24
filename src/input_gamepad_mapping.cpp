@@ -42,7 +42,7 @@ PRIVATE real const g_input_stick_diagonal_angle_table[4] =
    retail reads both values from data rather than as immediates. */
 PRIVATE real const k_stick_limit = 1.0f;
 /* Retail holds the step ready-made in read-only data. The checker's build keeps the form that is
-   worked out at startup: with a constant there, 0x217c40 loads the step and the limit into each
+   worked out at startup: with a constant there, input_apply_layouts loads the step and the limit into each
    other's register (score 2). Round 349 tried `1.0f / 32767.0f` as a constant after the limit,
    before it, as an array element and defined below the function; all four score 2 in the full
    check, though the reduced check matches the first. */
@@ -62,8 +62,8 @@ PRIVATE __forceinline real input_clamp_stick_axis(real arg_0)
    takes no arguments and returns with a bare `ret`. Our build self-aligns
    such a function only when its address escapes (a scan of the 170
    self-aligning functions showed this). Retail holds no reference to its
-   address, and its caller 0x12b450 is LTCG code. With the marker 0x12b450 and
-   0x12b690 match; without it they don't. */
+   address, and its caller main_loop_run_frame is LTCG code. With the marker main_loop_run_frame and
+   main_loop_run_until_exit match; without it they don't. */
 // @retail 0x217c40 standard
 void input_apply_layouts(void)
 {
@@ -71,8 +71,8 @@ void input_apply_layouts(void)
     while (local_0 != NONE)
     {
         s_input_state *local_1 = NULL;
-        if (g_input_gamepad_handles[(short)local_0])
-            local_1 = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[(short)local_0];
+        if (g_input_globals.gamepads[(short)local_0])
+            local_1 = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)local_0];
         if (local_1)
         {
             point2f first_axes;
@@ -227,11 +227,11 @@ void input_apply_layouts(void)
                 local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             }
-            if (!g_input_gamepad_connected[local_0])
-                g_input_gamepad_connected[local_0] = true;
+            if (!(g_input_gamepad_globals + 0x1b4)[local_0])
+                (g_input_gamepad_globals + 0x1b4)[local_0] = true;
         }
         else
-            g_input_gamepad_connected[local_0] = false;
+            (g_input_gamepad_globals + 0x1b4)[local_0] = false;
         long next = NONE;
         if (local_0 >= 0 && local_0 < 3)
             next = local_0 + 1;

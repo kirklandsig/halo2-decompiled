@@ -1,6 +1,6 @@
 /* ONLINE_MESSAGE_ENTRIES.H: the views of a message summary, of the game's
    copy of it and of a message being read, shared by src/online_message_entry.cpp
-   (0x8ebd0, 0x8eda0) and src/online_messages.cpp */
+   (online_message_entry_from_summary, online_message_get_details_tag) and src/online_messages.cpp */
 
 #ifndef ONLINE_MESSAGE_ENTRIES_H
 #define ONLINE_MESSAGE_ENTRIES_H

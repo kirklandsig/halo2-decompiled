@@ -1,7 +1,7 @@
 #ifndef HAVOK_REVERSED_CAST_H
 #define HAVOK_REVERSED_CAST_H
 // Havok (third-party physics library): a query for a pair of shapes passed on
-// with the two shapes the other way round (0x2ed2a0, 0x2ed4e0): the query's
+// with the two shapes the other way round (havok_transform_query_linear_cast_swapped, havok_transform_agent_linear_cast_swapped): the query's
 // direction turned around, and each collector wrapped in one that turns its
 // results back.
 #include "havok_flip_collectors.h"

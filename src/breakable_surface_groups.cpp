@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* BREAKABLE_SURFACE_GROUPS.CPP: the structure bsp bit vectors (g_breakable_surface_state, allocated by
-   183e40) and the eight slot identifiers (g_breakable_surface_entity_ids) with the tables that map
-   to them (g_breakable_surface_slot_tables, g_breakable_surface_slot_sources); the lifecycle callbacks of the
+   183e40) and the eight slot identifiers (slot_identifiers) with the tables that map
+   to them (g_breakable_surface_slot_tables, slot_pairs); the lifecycle callbacks of the
    entry with 183e40 (initialize_for_new_structure_bsp and
    dispose_from_old_structure_bsp) */
 
@@ -81,13 +81,13 @@ static inline byte *bsp_bit_vector(long index)
 // @retail 0x185a30
 void breakable_surface_release_groups(void)
 {
-	for (long i = 0; i < NUMBEROF(g_breakable_surface_entity_ids); i++)
+	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
 	{
-		if (g_breakable_surface_entity_ids[i] != NONE && g_current_game_options->mode != 4)
+		if (g_breakable_surface_slot_tables.slot_identifiers[i] != NONE && g_current_game_options->mode != 4)
 		{
-			simulation_entity_delete(g_breakable_surface_entity_ids[i], i);
+			simulation_entity_delete(g_breakable_surface_slot_tables.slot_identifiers[i], i);
 		}
-		g_breakable_surface_entity_ids[i] = NONE;
+		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 	}
 	g_breakable_surface_slot_tables.active_slot_count = 0;
 }
@@ -98,8 +98,8 @@ void breakable_surface_clear_mappings(void)
 {
 	for (long i = 0; i < 0x100; i++)
 	{
-		g_breakable_surface_slot_sources[i].b = NONE;
-		g_breakable_surface_slot_sources[i].a = NONE;
+		g_breakable_surface_slot_tables.slot_pairs[i].b = NONE;
+		g_breakable_surface_slot_tables.slot_pairs[i].a = NONE;
 	}
 	memset(g_breakable_surface_slot_tables.entry_slots, 0xff, sizeof(g_breakable_surface_slot_tables.entry_slots));
 	memset(g_breakable_surface_slot_tables.owner_entry_slots, 0xff, sizeof(g_breakable_surface_slot_tables.owner_entry_slots));
@@ -131,9 +131,9 @@ void breakable_surface_dispose_from_bsp(void)
 void breakable_surface_forget_groups(void)
 {
 	g_breakable_surface_slot_tables.active_slot_count = 0;
-	for (long i = 0; i < NUMBEROF(g_breakable_surface_entity_ids); i++)
+	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
 	{
-		g_breakable_surface_entity_ids[i] = NONE;
+		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 	}
 }
 
@@ -214,7 +214,7 @@ long breakable_surface_get_group_entity(long a, long b)
 	}
 	if (value != NONE)
 	{
-		result = g_breakable_surface_entity_ids[value >> 5];
+		result = g_breakable_surface_slot_tables.slot_identifiers[value >> 5];
 	}
 	return result;
 }
@@ -246,7 +246,7 @@ PRIVATE inline long slot_identifier(long entry, long owner)
 		if (owner == NONE) value = g_breakable_surface_slot_tables.entry_slots[entry];
 		else value = g_breakable_surface_slot_tables.owner_entry_slots[owner][entry];
 	}
-	if (value != NONE) result = g_breakable_surface_entity_ids[value >> 5];
+	if (value != NONE) result = g_breakable_surface_slot_tables.slot_identifiers[value >> 5];
 	return result;
 }
 
@@ -255,15 +255,15 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 	long slot = index / 32;
 	if (owner == NONE) g_breakable_surface_slot_tables.entry_slots[entry] = (byte)index;
 	else g_breakable_surface_slot_tables.owner_entry_slots[owner][entry] = (byte)index;
-	g_breakable_surface_slot_sources[index].b = entry;
-	g_breakable_surface_slot_sources[index].a = owner;
+	g_breakable_surface_slot_tables.slot_pairs[index].b = entry;
+	g_breakable_surface_slot_tables.slot_pairs[index].a = owner;
 	if (!used[slot])
 	{
 		breakable_surface_group_create_entity(slot);
 		g_breakable_surface_slot_tables.active_slot_count++;
 		used[slot] = true;
 		if (g_current_game_options->mode == 4 && slot >= 0 && slot < 8)
-			g_breakable_surface_entity_ids[slot] = slot;
+			g_breakable_surface_slot_tables.slot_identifiers[slot] = slot;
 	}
 }
 
@@ -306,7 +306,7 @@ void breakable_surface_build_groups()
 	if (g_current_game_options->mode == 4)
 	{
 		g_breakable_surface_slot_tables.active_slot_count = 0;
-		for (long i = 0; i < 8; ++i) g_breakable_surface_entity_ids[i] = NONE;
+		for (long i = 0; i < 8; ++i) g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 	}
 	g_breakable_surface_slot_tables.assigned_entry_count = count;
 }

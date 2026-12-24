@@ -522,7 +522,7 @@ void particle_play_material_effects(s_particle_velocity_view const *particle, s_
 
 extern real const g_45dca8;
 
-// retail sets this at start-up (0x3788f0) from the constant at 0x45dca8
+// retail sets this at start-up from the constant at 0x45dca8
 real g_particle_collision_sweep_fraction = g_45dca8;
 
 /* Colliding particles: sweeps each live particle of a chain along its velocity and, on a hit, puts it on the

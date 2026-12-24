@@ -21,7 +21,5 @@ struct s_transition_state
 };
 struct s_filter_storage { s_transition_state state; };
 extern s_filter_storage g_filter_storage;
-#define g_screen_transition_state (g_filter_storage.state)
 typedef char assert_filter_size[(sizeof(s_filter_storage) == 0x18) ? 1 : -1];
-#define g_screen_transition_active (g_filter_storage.state.changed)
 #endif

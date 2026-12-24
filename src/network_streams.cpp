@@ -122,9 +122,9 @@ static __forceinline void network_heap_release_block(s_allocator_globals *arg_0,
 static inline void free_block(void *block)
 {
 	long info;
-	if (!g_network_heap_allocator->allocator->get_info(block, &info))
+	if (!g_network_heap.allocator->allocator->get_info(block, &info))
 		info = NONE;
-	network_heap_release_block(g_network_heap_allocator, block);
+	network_heap_release_block(g_network_heap.allocator, block);
 }
 
 static __forceinline void network_heap_release_block_and_get_heap(s_allocator_globals *arg_0, void *arg_1, s_allocator_globals **arg_2)
@@ -165,10 +165,10 @@ void unreliable_stream_reset(s_network_stream_header *header)
 				void *local_2 = message->data;
 				{
 					long info;
-					if (!g_network_heap_allocator->allocator->get_info(local_2, &info))
+					if (!g_network_heap.allocator->allocator->get_info(local_2, &info))
 						info = NONE;
 				}
-				network_heap_release_block(g_network_heap_allocator, local_2);
+				network_heap_release_block(g_network_heap.allocator, local_2);
 				message->data = 0;
 			}
 		}
@@ -186,9 +186,9 @@ void unreliable_stream_reset(s_network_stream_header *header)
 					stream->m_fragment_bytes -= fragment->size;
 					void *local_2 = fragment->data;
 					long local_0;
-					if (!g_network_heap_allocator->allocator->get_info(local_2, &local_0))
+					if (!g_network_heap.allocator->allocator->get_info(local_2, &local_0))
 						local_0 = NONE;
-					network_heap_release_block(g_network_heap_allocator, local_2);
+					network_heap_release_block(g_network_heap.allocator, local_2);
 					fragment->data = 0;
 				}
 			}
@@ -974,9 +974,9 @@ void c_network_unreliable_stream::v7(long identifier, bool delivered)
 		m_message_bytes -= message->size;
 		void *data = message->data;
 		long info;
-		if (!g_network_heap_allocator->allocator->get_info(data, &info))
+		if (!g_network_heap.allocator->allocator->get_info(data, &info))
 			info = NONE;
-		network_heap_release_block(g_network_heap_allocator, data);
+		network_heap_release_block(g_network_heap.allocator, data);
 		message->data = 0;
 		sequence_window_advance(&m_message_window, sequence);
 	}
@@ -1082,7 +1082,7 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 				fragment_bits = 256;
 				size = 32;
 			}
-			s_allocator_globals *globals = g_network_heap_allocator;
+			s_allocator_globals *globals = g_network_heap.allocator;
 			void *block = globals->allocator->allocate(size, 0, 0);
 			if (!block)
 			{

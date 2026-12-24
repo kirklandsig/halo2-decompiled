@@ -52,7 +52,7 @@ bool controller_is_connected(short index)
 {
 	// Retail keeps the controller argument on the stack.
 	short const *index_reference = &index;
-	return g_input_gamepad_handles[*index_reference] != 0;
+	return g_input_globals.gamepads[*index_reference] != 0;
 }
 
 /* the signed in slot that added this session user (NONE if none) */
@@ -338,8 +338,8 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	player_slot_update_name(index);
 	if (changed && slot->profile_index != NONE)
 	{
-		g_saved_game_retained_profile_table.count++;
-		g_saved_game_retained_profile_table.entries[g_saved_game_retained_profile_table.count - 1].file_index = (void *)slot->profile_index;
+		g_saved_game_storage_globals.table.count++;
+		g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index = (void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
 	voice_set_port_state(index, settings->voice_through_tv);
@@ -368,7 +368,7 @@ void player_slots_refresh_profile_indices()
 		}
 		index = player_slot_iterate_next(index);
 	} while (index != NONE);
-	g_saved_game_profile_locations_retained = 0;
+	g_saved_game_storage_globals.has_retained_locations = 0;
 }
 
 /* clears the slots: no session user, no online tasks, no muted players */
@@ -388,7 +388,7 @@ void player_slots_initialize()
 		player_slot_sign_out(index);
 		index = player_slot_iterate_next(index);
 	} while (index != NONE);
-	g_player_slots_menu_input_blocked = false;
+	((s_player_slots_storage *)g_player_slots)->menu_input_blocked = false;
 }
 
 bool game_loop_running(void);

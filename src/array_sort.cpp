@@ -367,8 +367,8 @@ void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_fu
 	}
 }
 
-/* sorts an array of 2-byte values; the sorter object comes first, as in sort_4byte (retail's caller 0x1e370 sets it
-   up before the count) */
+/* sorts an array of 2-byte values; the sorter object comes first, as in sort_4byte (retail's caller
+   transparent_queue_draw sets it up before the count) */
 // @retail 0x13df80
 void c_array_sorter::sort_2byte(word *elements, unsigned long count, t_sort_2byte_compare_function compare, const void *context)
 {

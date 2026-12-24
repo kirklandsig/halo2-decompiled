@@ -1,4 +1,6 @@
-#pragma once
+#ifndef HAVOK_COMPONENT_QUERY_VOLUMES_H
+#define HAVOK_COMPONENT_QUERY_VOLUMES_H
+
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_reference.h"
@@ -104,3 +106,5 @@ public:
  void *add(void *volume);
  void remove(void *volume);
 };
+
+#endif

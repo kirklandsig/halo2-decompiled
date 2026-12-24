@@ -138,7 +138,7 @@ PRIVATE void control_activate(long control_index)
 	}
 }
 
-/* Actual control type definition at 0x4683d8: callbacks through its
+/* Actual control type definition at g_object_type_control: callbacks through its
    placement callback, then the type list (object, device, control). */
 struct s_control_type_definition_view
 {

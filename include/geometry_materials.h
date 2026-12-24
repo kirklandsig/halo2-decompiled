@@ -1,5 +1,5 @@
 /* GEOMETRY_MATERIALS.H: a geometry material and the part of its shader tag
-   that geometry_material_get_bitmap (0x13da30) follows to the material's bitmap */
+   that geometry_material_get_bitmap follows to the material's bitmap */
 #ifndef GEOMETRY_MATERIALS_H
 #define GEOMETRY_MATERIALS_H
 

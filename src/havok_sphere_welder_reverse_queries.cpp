@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a second copy of 0x2f9950's query: a
+// Havok (third-party physics library): a second copy of havok_welder_reverse_closest_points's query: a
 // shape holding a tree of parts against the child of a wrapping shape, into
-// a collector of the nearest result; and a second copy of 0x2f99d0's query.
+// a collector of the nearest result; and a second copy of havok_welder_reverse_linear_cast's query.
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 #include "havok_flip_collectors.h"
@@ -19,7 +19,7 @@ void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body cons
 	havok_tree_query_closest_points(b, &child, input, &collector);
 }
 
-// a second copy of 0x2f99d0: the query with the first side replaced by the
+// a second copy of havok_welder_reverse_linear_cast: the query with the first side replaced by the
 // child of the shape that wraps it, and the two sides the other way round
 // @retail 0x2fad70
 void __cdecl havok_sphere_welder_reverse_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)

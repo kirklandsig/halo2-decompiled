@@ -759,7 +759,8 @@ void *__fastcall havok_noop_constructor(void *arg_0);
 real sound_portal_get_obstruction(long arg_0);
 
 /* the per-cluster gains of one listener, cleared before use (a plain memset of a local this large makes
-   VC realign the frame with `and esp, -8`; retail's clear doesn't, as with 0x125b40's value tables) */
+   VC realign the frame with `and esp, -8`; retail's clear doesn't, as with sound_system_update's value tables)
+   */
 struct s_cluster_gain_table
 {
 	real gains[0x200];

@@ -2,12 +2,10 @@
 #include "orientations_storage.h"
 /* BIPEDS.CPP: bipeds
 
-The biped object type's callbacks (its definition at 0x467a78) and the
+The biped object type's callbacks (its definition at g_object_type_biped) and the
 helpers only they call (movement, physics, landing, melee and the biped's
-animation). The callbacks upstream already has (biped_object_callbacks.cpp,
-biped_camera_pitch.cpp, havok_component_contact_properties.cpp, biped_airborne.cpp) stay in their
-files; 0xdc370, at the start of the range, is c_a's destructor
-(havok_bsp_surface_keys.h), which the linker placed here. */
+animation). Other callbacks of the type are in biped_object_callbacks.cpp, biped_camera_pitch.cpp,
+havok_component_contact_properties.cpp and biped_airborne.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -396,7 +394,7 @@ bool biped_has_reason_to_wake(long biped_object_index)
 	return resting;
 }
 
-/* the biped's character physics input (its fields past what 0x1e68a0
+/* the biped's character physics input (its fields past what character_physics_initialize_contact_input
    fills) */
 struct s_character_physics_update_input_datum_a;
 struct s_source_a;
@@ -667,7 +665,7 @@ struct s_biped_flags_10a_view
 };
 
 // The animation-state pointer is formed at entry (retail spills it before the Havok test) and the biped is
-// fetched again after 0xbba20; the parented type-0 case writes the second request name (retail's +4 store).
+// fetched again after object_request_late_update; the parented type-0 case writes the second request name (retail's +4 store).
 // @retail 0xdd360
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 {
@@ -829,7 +827,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 	return changed;
 }
 
-/* the result of the biped's character physics move (0x1e5a60) */
+/* the result of the biped's character physics move (character_physics_update_contacts) */
 struct s_biped_physics_result
 {
 	byte unknown00[4];
@@ -2218,7 +2216,7 @@ bool __stdcall biped_ragdoll_place_bodies(long biped_object_index, point3f const
 		{
 			bool placement_result = biped_ragdoll_place_body(biped_object_index, point, value, root, NONE, NONE, 0);
 			visited[root >> 5] |= 1 << (root & 0x1f);
-			/* retail passes the list's address here; 0xe23e0 only forwards this parameter, and
+			/* retail passes the list's address here; biped_ragdoll_place_linked_bodies only forwards this parameter, and
 			   retyping it to the list (held for its owner) would drop the cast */
 			result = biped_ragdoll_place_linked_bodies(biped_object_index, point, value, (bool *)&list, visited, root, placement_result);
 		}
@@ -2381,8 +2379,8 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 	}
 }
 
-/* the script flags at 0x5107ec (ragdolls stay asleep) and 0x5107ed (no
-   ragdolls); 0x5107ee is in hs_game_evaluators.cpp */
+/* the script flags at g_biped_ragdoll_freeze_disabled (ragdolls stay asleep) and g_biped_ragdoll_disabled (no
+   ragdolls); g_vehicle_ground_spray_enabled is in hs_game_evaluators.cpp */
 byte g_biped_ragdoll_freeze_disabled;
 byte g_biped_ragdoll_disabled;
 
@@ -4083,7 +4081,7 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long type, re
 	}
 }
 
-/* the result of the biped's character physics update (0x1e55d0) */
+/* the result of the biped's character physics update (character_physics_compute_move) */
 struct s_biped_physics_move
 {
 	dword flags;
@@ -4096,7 +4094,7 @@ struct s_biped_physics_move
 	byte unknown30[0x54 - 0x30];
 	bool placed;
 	byte unknown55[0x58 - 0x55];
-	point3f placement;	/* where a mode 4/5 move puts the biped (0x1fc660 writes it with placed) */
+	point3f placement;	/* where a mode 4/5 move puts the biped (character_physics_check_animation_alignment writes it with placed) */
 	point3f position;	/* +0x64 */
 };
 

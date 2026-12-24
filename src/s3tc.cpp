@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* S3TC.CPP: decoding one pixel of an S3TC (DXT1, DXT3 and DXT5) block
-   (s3tc_expand_rgb565, 0x223e70, is in src/timing_counters_and_fixups.cpp) */
+   (s3tc_expand_rgb565, is in src/timing_counters_and_fixups.cpp) */
 
 #include "base_definitions.h"
 #include <string.h>

@@ -10,7 +10,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 /* JUGGERNAUT.CPP: the juggernaut game engine, the static engine object at
-   0x47d8f0 whose vtable is at 0x453d38. The juggernauts are a mask of
+   g_juggernaut_engine whose vtable is at 0x453d38. The juggernauts are a mask of
    players (g_juggernaut_globals, kept in the multiplayer globals at +0xfc), together with
    the mask of their teams. Killing a juggernaut makes the killer the next
    one; when a juggernaut dies otherwise, a random player takes over.
@@ -91,9 +91,9 @@ public:
 
 // 2026-12-08: the engine's slots 7 and 34 were the base's empty body and `return false`; retail's are 0x1921f0 (the same
 // body as slot 5, v27) and 0x2bc1a0 (whether the argument is 1). v29 and v4 now have those bodies, so the game image's
-// vtable folds to the same functions as retail's. Each alone keeps every match; both together flip 0x54590 (a layout
+// vtable folds to the same functions as retail's. Each alone keeps every match; both together flip voice_channels_reset_on_player_change (a layout
 // flipper, see src/network_voice.cpp) whatever their order or form, so it is the size they add, not how they are written.
-/* Retail stores this engine object at 0x47d8f0. */
+/* Retail stores this engine object at g_juggernaut_engine. */
 c_juggernaut_engine g_juggernaut_engine;
 /* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
 c_game_engine *g_juggernaut_game_engine = &g_juggernaut_engine;

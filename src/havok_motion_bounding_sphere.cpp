@@ -6,7 +6,6 @@
 #include "sphere_motion.h"
 
 // the identity transform: three unit axes and a zero position
-#define g_havok_identity g_havok_identity_transform
 extern __declspec(align(16)) const float g_havok_identity_transform[16] = {
 	1.0f, 0.0f, 0.0f, 0.0f,
 	0.0f, 1.0f, 0.0f, 0.0f,
@@ -76,7 +75,7 @@ inline float havok_vector_xyz_length(__m128 const &v)
 void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 {
 	s_havok_local_shape_bounds box;
-	shape->bounds((s_havok_shape_bounds_transform const *)g_havok_identity, 0.0f, &box);
+	shape->bounds((s_havok_shape_bounds_transform const *)g_havok_identity_transform, 0.0f, &box);
 	s_havok_motion_sphere *sphere = bound;
 	float const diagonal = havok_vector_xyz_length(_mm_sub_ps(box.maximum, box.minimum));
 	__m128 const box_centre = _mm_mul_ps(havok_vector_broadcast_scalar(0.5f), _mm_add_ps(box.minimum, box.maximum));

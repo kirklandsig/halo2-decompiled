@@ -241,11 +241,11 @@ void first_person_geometry_reset(void)
 	long j = 0;
 	g_first_person_geometry_count = j;
 	for (long i = 0; i < 16; ++i)
-		g_first_person_light_records[7].values[i] = NONE;
+		((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[7].values[i] = NONE;
 	for (; j < 8; ++j)
 	{
-		g_first_person_light_records[j].index = NONE;
-		g_first_person_light_records[j].count = 0;
+		((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[j].index = NONE;
+		((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[j].count = 0;
 	}
 	g_first_person_light_count = 0;
 }
@@ -504,8 +504,8 @@ long shader_external_index_get(long mode, dword flags)
 {
     switch (mode)
     {
-    case 0: return g_reset_storage.mode;
-    case 1: return g_reset_storage.mode;
+    case 0: return g_reset_storage.color_halvings;
+    case 1: return g_reset_storage.color_halvings;
     case 2: return *(short *)(g_reset_storage.shader + 0x8a);
     case 3: return *(short *)(g_reset_storage.shader + 0x80);
     case 4: return g_reset_storage.secondary_color_mode;
@@ -705,19 +705,19 @@ point3f *placement_unpack_position(dword a, dword b, dword c, point3f *out)
 // @retail 0x2cb30
 void visible_geometry_reset(void)
 {
-	if (!g_visible_geometry_globals.state->active)
+	if (!g_material_records_storage.positions.state->active)
 	{
 		s_visible_geometry_depth_group empty = {};
-		g_visible_geometry_globals.previous = 0;
-		g_visible_geometry_globals.current = 0;
-		g_visible_geometry_globals.count = 0;
-		g_visible_geometry_globals.entries[0] = empty;
+		g_material_records_storage.positions.previous = 0;
+		g_material_records_storage.positions.current = 0;
+		g_material_records_storage.positions.count = 0;
+		g_material_records_storage.positions.entries[0] = empty;
 		// Retail's forward copy propagates the cleared first entry through the array.
-		memcpy(g_visible_geometry_globals.entries + 1, g_visible_geometry_globals.entries, sizeof(g_visible_geometry_globals.entries) - sizeof(g_visible_geometry_globals.entries[0]));
-		g_visible_geometry_globals.entry_count = 0;
+		memcpy(g_material_records_storage.positions.entries + 1, g_material_records_storage.positions.entries, sizeof(g_material_records_storage.positions.entries) - sizeof(g_material_records_storage.positions.entries[0]));
+		g_material_records_storage.positions.entry_count = 0;
 	}
 	else
-		g_visible_geometry_globals.current = g_visible_geometry_globals.previous;
+		g_material_records_storage.positions.current = g_material_records_storage.positions.previous;
 }
 
 
@@ -726,7 +726,7 @@ void visible_geometry_reset(void)
 // @retail 0x44940
 void *visible_geometry_get_section_info(short index, bool instance)
 {
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
 	if (entry->tag != NONE)
 	{
 		byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
@@ -748,7 +748,7 @@ __declspec(noinline) void *visible_geometry_get_section_data(short index, bool i
 void *visible_geometry_get_section_data(short index, bool instance, bool load)
 {
 	bool const *instance_reference = &instance;
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
 	void *result = NULL;
 	if (entry->tag != NONE)
 	{
@@ -791,7 +791,7 @@ void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibil
 {
 	short const *index_reference = &index;
 	byte *geometry = visible_entry_geometry(*index_reference);
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
 	dword *mask = *(dword **)(entry->draw_context + 4);
 	if (first->count > 0 || second->count > 0)
 		entry->render_flags |= 1;
@@ -833,7 +833,7 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 {
 	short const *index_reference = &index;
 	byte *geometry = visible_entry_geometry(*index_reference);
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
 	dword *mask = *(dword **)(entry->draw_context + 4);
 	if (first->count > 0 || second->count > 0)
 		entry->render_flags |= 1;
@@ -886,7 +886,7 @@ void visible_geometry_reset(void);
 // @retail 0x2cbc0
 void __stdcall visible_geometry_collect(bool enabled)
 {
-	s_bit_vector_pool *current = (s_bit_vector_pool *)g_visible_geometry_globals.state;
+	s_bit_vector_pool *current = (s_bit_vector_pool *)g_material_records_storage.positions.state;
 	visible_geometry_reset();
 	visibility_submit_clusters(current);
 	visibility_submit_instances(current);
@@ -960,8 +960,8 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 {
 	// The render-entry index is passed on the stack in retail.
 	short const *index_reference = &index;
-	dword flags = g_visible_geometry_entries[*index_reference].render_flags;
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
+	dword flags = g_material_records_storage.visible_geometry_entries[*index_reference].render_flags;
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
 	bool result = true;
 	if (flags & 0x40)
 	{
@@ -1130,7 +1130,7 @@ bool render_project_displacement(vector3f const *d, point3f const *a, s_camera c
 void beam_get_facing_stretch(byte const *definition, byte const *state, bool facing, real time, real cosine, real *strength, real *horizontal, real *vertical, real *out);
 
 
-/* the permutation of each of a model's regions, as 0x3e420 chooses them */
+/* the permutation of each of a model's regions, as render_model_get_shown_sections chooses them */
 struct s_model_permutations
 {
     signed char indices[16];
@@ -1146,11 +1146,11 @@ void render_model_build_matrix_set(long object_index, long model_index, transfor
 #include "render_memory.h"
 #include "object_render_cache.h"
 
-/* "standard": retail's 0x3e380 is a plain thiscall: this in ecx, five stack arguments, `ret 0x14`.
+/* "standard": retail's build_node_matrices is a plain thiscall: this in ecx, five stack arguments, `ret 0x14`.
    1. The body matches byte for byte only with this convention; without the marker LTCG moves this to
       eax (`mov ebx, eax`, one difference).
    2. Retail holds no reference to its address (the address appears as a dword in no section). Its only
-      caller, 0x4c690, is LTCG code that pushes the five arguments and loads this into ecx.
+      caller, render_model_draw_with_nodes, is LTCG code that pushes the five arguments and loads this into ecx.
    3. Tried without the marker, all still eax: the pointer as a parameter in each of the six positions,
       with the default convention, __stdcall and __cdecl; parameters read through their addresses; a
       result, count, bytes or output local declared first; the callee's parameters reordered; other
@@ -1470,9 +1470,6 @@ void __stdcall decal_layer_set_render_state(long mode);
 
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_solid_offset_enabled;
-#endif
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
 // Draws the decals of one layer in all visible clusters.
@@ -1480,8 +1477,8 @@ void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc 
 void decals_draw_layer(long mode)
 {
     decal_layer_set_render_state(mode);
-    masked_list_iterate(g_visibility_cluster_list, 0xffff, decals_draw_cluster);
-    g_render_state_solid_offset_enabled = 0;
+    masked_list_iterate(g_visibility_camera_query.legacy_lists.visible, 0xffff, decals_draw_cluster);
+    g_render_state_cache[_render_state_solid_offset_enabled] = 0;
     D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }
 

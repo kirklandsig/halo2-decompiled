@@ -61,7 +61,7 @@ public:
 };
 
 // the first handlers of the pair's vtable (retail 0x412be4: its destructor,
-// then 0x2ed7b0, 0x2ed7f0, 0x2ed800, 0x2ed7f0 again and 0x2ed770); the two
+// then havok_phantom_agent_penetrations, havok_phantom_agent_ignore_query, havok_phantom_agent_ignore_cast, havok_phantom_agent_ignore_query again and havok_phantom_agent_cleanup); the two
 // that do nothing are reached only through vtables
 class c_havok_pair_query_defaults
 {
@@ -99,7 +99,7 @@ void c_havok_pair_query_defaults::havok_phantom_agent_ignore_cast(long a, long b
 }
 
 // a pair's starting state, as its constructor sets it: the pair object of
-// 0x2ed770 seen from its own class, whose first virtual is its destructor
+// havok_phantom_agent_cleanup seen from its own class, whose first virtual is its destructor
 struct s_havok_collidable_view;
 
 class c_havok_phantom_shape_view
@@ -154,8 +154,8 @@ public:
 
 #if GAME_BUILD
 	// The whole game calls this object through its table. Retail's (0x412be4)
-	// holds, after the destructor, 0x2ed7b0, 0x2ed7f0, 0x2ed800, 0x2ed7f0
-	// again, 0x2ed770, 0x2fe820 and 0x2dae30 (which does nothing with its
+	// holds, after the destructor, havok_phantom_agent_penetrations, havok_phantom_agent_ignore_query, havok_phantom_agent_ignore_cast, havok_phantom_agent_ignore_query
+	// again, havok_phantom_agent_cleanup, 0x2fe820 and 0x2dae30 (which does nothing with its
 	// three arguments); each entry here hands the call to that function.
 	virtual void get_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener)
 	{

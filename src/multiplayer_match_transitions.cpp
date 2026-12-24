@@ -183,8 +183,8 @@ void game_engine_apply_round_state()
 		case 2:
 			if (game_engine_get_statborg())
 				game_engine_get_statborg()->valid = false;
-			if (g_current_game_options->mode != 4 && g_game_results_enabled)
-				g_game_results_locked = true;
+			if (g_current_game_options->mode != 4 && g_game_results.enabled)
+				g_game_results.locked = true;
 			*(long *)((byte *)globals + 0xc00) = g_game_time_globals->ticks_per_second * 5;
 			break;
 		case 1:
@@ -271,14 +271,14 @@ void game_engine_update_round_transitions()
 			s_event event;
 			game_engine_event_initialize_inline(&event, 0, 0x13);
 			game_engine_event_send(&event);
-			if (g_game_results_enabled && !g_game_results_final)
+			if (g_game_results.enabled && !g_game_results.final)
 			{
 				if (game_engine_get_statborg())
 					game_engine_get_statborg()->valid = false;
-				g_game_results_locked = false;
+				g_game_results.locked = false;
 				game_engine_record_final_scores();
 				game_results_set_end_time();
-				g_game_results_locked = true;
+				g_game_results.locked = true;
 				game_results_finish();
 			}
 		}

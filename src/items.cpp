@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* ITEMS.CPP: the item object type (weapons, equipment and garbage; its
-   definition is at 0x467c08) */
+   definition is at g_object_type_item) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -468,7 +468,7 @@ void item_update_held_by_player(long item_index)
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-/* random_real_between (0x259d0) on the first seed of g_random_seeds, inlined */
+/* random_real_between on the first seed of g_random_seeds, inlined */
 inline real item_real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;

@@ -340,7 +340,7 @@ struct short_rect_pair
 struct s_display_setup
 {
 	byte flag;
-	short_rect_pair rects;
+	short_rect_pair screen_rectangles;
 };
 s_display_setup g_render_display_setup;
 
@@ -399,8 +399,8 @@ struct s_view_grid_point
 void split_screen_get_view_bounds(s_view_grid_point const *position, s_view_grid_point const *grid,
 	s_view_grid_point const *span, short_rect *outer, short_rect *inner)
 {
-	short_rect full = g_render_display_setup.rects.a;
-	short_rect bounds = g_render_display_setup.rects.b;
+	short_rect full = g_render_display_setup.screen_rectangles.a;
+	short_rect bounds = g_render_display_setup.screen_rectangles.b;
 	s_view_grid_point step;
 	step.x = (bounds.v3 - bounds.v1) / grid->x;
 	step.y = (bounds.v2 - bounds.v0) / grid->y;
@@ -434,14 +434,14 @@ __declspec(noinline) void render_set_screen_bounds(real scale, long y, long x);
 // @retail 0x16a30
 void render_set_screen_bounds(real scale, long y, long x)
 {
-	g_render_display_setup.rects.a.v1 = 0;
-	g_render_display_setup.rects.a.v0 = 0;
-	g_render_display_setup.rects.a.v3 = (short)(scale * g_45dd80);
-	g_render_display_setup.rects.a.v2 = (short)(scale * g_45dd7c);
-	g_render_display_setup.rects.b.v3 = g_render_display_setup.rects.a.v3 - y;
-	g_render_display_setup.rects.b.v1 = y;
-	g_render_display_setup.rects.b.v0 = x;
-	g_render_display_setup.rects.b.v2 = g_render_display_setup.rects.a.v2 - x;
+	g_render_display_setup.screen_rectangles.a.v1 = 0;
+	g_render_display_setup.screen_rectangles.a.v0 = 0;
+	g_render_display_setup.screen_rectangles.a.v3 = (short)(scale * g_45dd80);
+	g_render_display_setup.screen_rectangles.a.v2 = (short)(scale * g_45dd7c);
+	g_render_display_setup.screen_rectangles.b.v3 = g_render_display_setup.screen_rectangles.a.v3 - y;
+	g_render_display_setup.screen_rectangles.b.v1 = y;
+	g_render_display_setup.screen_rectangles.b.v0 = x;
+	g_render_display_setup.screen_rectangles.b.v2 = g_render_display_setup.screen_rectangles.a.v2 - x;
 }
 
 byte g_video_widescreen_enabled;
@@ -1013,7 +1013,8 @@ void shader_load_animated_pixel_colors(byte *state, s_packed_shader_range const 
    retail stores that pair in ascending order in the tail the two cases share, and written as direct stores to
    out[2] and out[3] the pair is merged with the other cases' stores and comes out reversed (or reverses the
    pairs of cases 10 and 14/18). The helper takes the array itself and an index, not a pointer into it, so the
-   callers still see every write land on out[] (a pointer copy such as `out + 2` costs 0x19ca0 its match). */
+   callers still see every write land on out[] (a pointer copy such as `out + 2` costs
+   shader_load_input_pixel_colors its match). */
 PRIVATE inline void value_pair_clear(real *values, long first)
 {
     values[first] = 0.0f;

@@ -60,7 +60,7 @@ bool recorded_animation_playing(long object_index)
 }
 
 /* the next datum: the scan reads the iterator's pool and the element reads `pool`, as retail's two
-   pool homes in 0x1fb510 show */
+   pool homes in recorded_animation_update show */
 PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *arg_0, s_record_pool *pool)
 {
 	long local_1 = slot_walk_find_used(arg_0->data, arg_0->index + 1);

@@ -172,7 +172,7 @@ void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *fr
 }
 
 /* a new particle location at the origin */
-// Matches once g_render_frame_number is treated as address-taken (0x117dd0 reads it through its address, as retail
+// Matches once g_render_frame_number is treated as address-taken (cloth_get_wind reads it through its address, as retail
 // reloads it there): the frame-count load then stays below the float stores.
 // @retail 0x248620
 long particle_location_create()

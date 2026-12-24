@@ -30,7 +30,7 @@ struct s_first_person_user_head
 void first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
-/* inline: retail expands it in 0x152f80 (through player_set_local_user's NONE arm)
+/* inline: retail expands it in players_rebind_to_controllers (through player_set_local_user's NONE arm)
    and calls it out of line elsewhere */
 // @retail 0x1682bf
 inline void first_person_user_set_unit(long unit_index, long user_index, long character_index)

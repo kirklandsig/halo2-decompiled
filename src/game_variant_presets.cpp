@@ -18,7 +18,8 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
 
 /* builds each preset: its engine's default variant, named from the preset
    string list, with the preset's settings stored over it; each preset that
-   needs no clamping (0x19d650) is added to the saved game files (0x217080) */
+   needs no clamping (game_variant_validate_or_reset) is added to the saved game files
+   (saved_game_add_builtin_variant) */
 // @retail 0x149f88
 void __stdcall game_variant_settings_add_presets(void *settings_tag)
 {

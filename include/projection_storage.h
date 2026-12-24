@@ -33,7 +33,6 @@ struct s_projection_storage
 };
 
 #include "render_view_storage.h"
-#define g_projection_storage (g_render_view_storage.projection)
 typedef char assert_projection_offset_0[(offsetof(s_projection_storage, camera) == 0x0) ? 1 : -1];
 typedef char assert_projection_offset_c[(offsetof(s_projection_storage, camera.right.k) == 0xc) ? 1 : -1];
 typedef char assert_projection_offset_18[(offsetof(s_projection_storage, camera.up.k) == 0x18) ? 1 : -1];

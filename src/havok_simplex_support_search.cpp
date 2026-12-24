@@ -4,7 +4,7 @@
 // opposite support points along a direction, a first support point along the
 // offset between the shapes, and the second simplex point taken from the
 // first.
-// (Its own file: in 0x309300's file the compiler inlines that callee.)
+// (Its own file: in havok_pair_get_support_points's file the compiler inlines that callee.)
 #include <math.h>
 #include <xmmintrin.h>
 
@@ -37,7 +37,7 @@ struct s_havok_shape_pair_support
 
 class c_havok_support_shape;
 
-// the supporting point of the pair along a direction (0x309300)
+// the supporting point of the pair along a direction (havok_pair_get_support_points)
 class c_havok_pair_support_query
 {
 public:

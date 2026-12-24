@@ -1574,7 +1574,7 @@ PRIVATE __forceinline void surface_sample_unpack(short const *source, s_sample_p
 // `for (component < 3)` loop in front of a call raises that block's estimated frequency, and the link-time inliner
 // then expands the magnitude and material lookups that retail calls); each format arm forms its three sample
 // pointers up front (retail scales vertices[0] once ahead of the format test and builds a, b, c in order); the
-// block lookup's definition is named as at the other 0x24490 callers (retail loads it and copies it to EDI); the
+// block lookup's definition is named as at the other light_transfer_get_vertex_stream callers (retail loads it and copies it to EDI); the
 // result block stores the flag again in both arms (retail's zero in EBX, 1 / EBX after the result); the blend is
 // two scalings and an add; the weights are written red first; and the instance test reads the triangle's
 // instance index itself (the local copy flips the address's base and index registers).

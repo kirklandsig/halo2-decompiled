@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SWARM_BEHAVIORS.CPP: slot handlers 0x76, 0x73, 0x74, 0x75 and their parent
-   0x72 (handlers at 0x47f858..0x47f958, children at 0x470b70) */
+   0x72 (handlers at 0x47f858..0x47f958, children at g_actor_behavior_swarm_children_table) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -52,7 +52,7 @@ short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slo
 
 long g_actor_behavior_swarm_scatter_mask = 0x7f8;
 
-// retail sets mask at start-up (0x378580) from the constant at 0x470b60
+// retail sets mask at start-up from the constant at g_actor_behavior_swarm_scatter_mask
 s_slot_handler_2 g_actor_behavior_swarm_scatter =
 {
 	{
@@ -66,7 +66,7 @@ static c_slot_mask_initializer swarm_scatter_initialize_mask(g_actor_behavior_sw
 
 long g_actor_behavior_swarm_attack_mask = 0x7f8;
 
-// retail sets mask at start-up (0x378590) from the constant at 0x470b64
+// retail sets mask at start-up from the constant at g_actor_behavior_swarm_attack_mask
 s_slot_handler_2 g_actor_behavior_swarm_attack =
 {
 	{
@@ -80,7 +80,7 @@ static c_slot_mask_initializer swarm_attack_initialize_mask(g_actor_behavior_swa
 
 long g_actor_behavior_swarm_hold_distance_mask = 0x7f8;
 
-// retail sets mask at start-up (0x3785a0) from the constant at 0x470b68
+// retail sets mask at start-up from the constant at g_actor_behavior_swarm_hold_distance_mask
 s_slot_handler_2 g_actor_behavior_swarm_hold_distance =
 {
 	{
@@ -94,7 +94,7 @@ static c_slot_mask_initializer swarm_hold_distance_initialize_mask(g_actor_behav
 
 long g_actor_behavior_swarm_claim_body_mask = 0x7f8;
 
-// retail sets mask at start-up (0x3785b0) from the constant at 0x470b6c
+// retail sets mask at start-up from the constant at g_actor_behavior_swarm_claim_body_mask
 s_slot_handler_0 g_actor_behavior_swarm_claim_body =
 {
 	0x75, 0, 0, -2, 0, actor_behavior_swarm_claim_body_trigger

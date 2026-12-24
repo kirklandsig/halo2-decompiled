@@ -1,10 +1,5 @@
-/* ACTOR_SHARED_RECORDS.H: game functions outside 0x1c0000..0x1cffff that lane C's
-   sources call and nobody has decompiled yet. src/stubs/lane_c.cpp defines
-   them (the ones lane B calls too are in slot_handler.h); whoever decompiles one moves its prototype to the callee's own header
-   and deletes the stub. Functions retail calls with stack arguments only
-   (ret N, nothing in registers) are declared __stdcall so the call sites
-   match; the rest take LTCG register conventions retail chose from their
-   bodies, which a stub can't reproduce. */
+/* Records and functions that several files of the actors' behaviour share. A function that retail calls with all its
+   arguments on the stack is declared __stdcall; for the others the linker chooses the registers. */
 
 #ifndef ACTOR_SHARED_RECORDS_H
 #define ACTOR_SHARED_RECORDS_H

@@ -82,10 +82,10 @@ void network_memory_dispose(void)
 	{
 		g_network_unreliable_streams = 0;
 	}
-	if (g_network_heap_allocator)
+	if (g_network_heap.allocator)
 	{
-		delete g_network_heap_allocator;
-		g_network_heap_allocator = 0;
+		delete g_network_heap.allocator;
+		g_network_heap.allocator = 0;
 	}
 	if (g_network_heap_memory)
 	{

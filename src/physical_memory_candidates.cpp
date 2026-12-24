@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "physical_memory.h"
 
-/* the part of a candidate block (0x13d370's s_block_candidate) read here: the
+/* the part of a candidate block (physical_memory_allocator_reserve's s_block_candidate) read here: the
    allocator's clock when it was last used, and its pages */
 struct s_physical_block_view
 {

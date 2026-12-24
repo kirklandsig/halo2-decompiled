@@ -1194,12 +1194,13 @@ bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_
 long pathfinding_get_current_block(void);
 /* smooths a path: from each step it takes the furthest later step the source reaches in a straight line, or a
    point round the corner that blocks it. Retail evidence for the forms below: the corner query's second
-   parameter is never read (0x2c3030 has six stack arguments), yet the caller forms query + 4 for it once and
-   keeps it across the first query (0x2c22ed, 0x2c22f7); the edge is stored again where the scan finds a typed
-   step (0x2c219e); the step's pointer is formed at the loop top and only read back from its stack home at the
-   emit (0x2c2120, 0x2c255b), so the loop top reads the step through the array; the two corners are separate
-   8-byte homes (0x2c2302, 0x2c2326); and the distance test is 0x210a30's body with 0x210850's inside it, which
-   retail expands here (two point copies per conversion, one shared sum, 0x2c25b9-0x2c269d). */
+   parameter is never read (path_find_boundary_corner has six stack arguments), yet the caller forms query + 4
+   for it once and keeps it across the first query (0x2c22ed, 0x2c22f7); the edge is stored again where the scan
+   finds a typed step (0x2c219e); the step's pointer is formed at the loop top and only read back from its stack
+   home at the emit (0x2c2120, 0x2c255b), so the loop top reads the step through the array; the two corners are
+   separate 8-byte homes (0x2c2302, 0x2c2326); and the distance test is path_point_distance_squared's body with
+   path_point_get_world_position's inside it, which retail expands here (two point copies per conversion, one
+   shared sum, 0x2c25b9-0x2c269d). */
 // @retail 0x2c2060
 void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path_step_view const *points,
     short *result_count, s_path_step_view *result, bool *complete)

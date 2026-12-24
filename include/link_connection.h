@@ -1,4 +1,4 @@
-/* LINK_CONNECTION.H: the connections (0xf8 bytes each, at 0x4d87d4) and
+/* LINK_CONNECTION.H: the connections (0xf8 bytes each, at g_link_connections) and
    the two kinds of stream they own (src/link_connection.cpp) */
 
 #ifndef LINK_CONNECTION_H
@@ -150,7 +150,8 @@ struct s_network_stream_window
 	long end;
 };
 
-/* 0x4d87d8: the reliable streams (0x97c bytes), 0x4d87dc: the streams (0x2850 bytes) */
+/* g_network_reliable_streams: the reliable streams (0x97c bytes), g_network_unreliable_streams: the streams
+   (0x2850 bytes) */
 struct s_network_stream_header
 {
 	byte unknown00[4];
@@ -169,7 +170,6 @@ extern long g_link_connection_capacity;
 
 bool link_remove_entry(s_link *link, long id);
 
-/* not decompiled yet (src/stubs/session.cpp, src/stubs/lane_d.cpp) */
 bool __stdcall network_message_of_band_queue(void *x, long a, long ten, long twelve, void *local);
 void __stdcall unreliable_stream_queue_message(void *stream, long message_type, long message_size, const void *message);
 

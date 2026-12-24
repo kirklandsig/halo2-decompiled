@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
 /* AI_PATH_LOCATIONS.CPP: the locations of objects and actors (outside
-   functions; 0x26c180 has about 30 callers among the slot handlers) */
+   functions; actor_update_path_location has about 30 callers among the slot handlers) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
 
-/* the object as 0x26bfa0 reads it */
+/* the object as path_find_root_ground_point reads it */
 struct s_location_object
 {
 	byte unknown00[0x14];
@@ -122,7 +122,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 	}
 }
 
-/* the actor (0x888 bytes) as 0x26c180 reads it */
+/* the actor (0x888 bytes) as actor_update_path_location reads it */
 struct s_actor_location_view
 {
 	byte unknown000[0x18];

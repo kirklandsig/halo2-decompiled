@@ -33,7 +33,7 @@ typedef char assert_bitmap_group_view_bitmaps[(offsetof(s_bitmap_group_view, bit
 
 D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
 
-/* loads every bitmap of a bitmap tag (retail's copy of 0x23625d) */
+/* loads every bitmap of a bitmap tag (retail's copy of ui_preload_bitmap_group) */
 static __forceinline void bitmap_tag_load(long tag_index)
 {
 	if (tag_index != NONE)

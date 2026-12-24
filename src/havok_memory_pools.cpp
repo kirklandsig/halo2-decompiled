@@ -12,7 +12,7 @@
 #include "game_havok_memory.h"
 #include "physical_memory.h"
 #include "timing_counters_and_fixups.h"
-/* retail has the texture cache's update in place in 0x146e30's retry loop */
+/* retail has the texture cache's update in place in havok_physical_pool_get's retry loop */
 #include "texture_cache_update.h"
 #define PHYSICAL_MEMORY_UPDATE texture_cache_update_inlined
 #include "texture_cache_allocation_retry.h"
@@ -75,7 +75,8 @@ c_game_havok_memory::c_game_havok_memory()
 c_game_havok_memory g_havok_game_allocator;
 
 /* the reference count of the game's Havok allocator g_havok_game_allocator: its field at +4, after its
-   table pointer (verified at 0x4798b0: 0x45378c, then 1), which 0x146a20 increments at 0x146a97 */
+   table pointer (verified at g_havok_game_allocator: 0x45378c, then 1), which havok_memory_pools_initialize
+   increments at 0x146a97 */
 bool g_havok_rebuilding_simulation;
 bool g_havok_cleanup_in_progress;
 

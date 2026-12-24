@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* UNIT_FACING_AXES.CPP: picks which of four axes a direction is snapped to:
    a normalized reference direction, its perpendicular (in the horizontal
-   plane, or the global vector at 0x4687a4 in 3D), and their negations. The
-   player facing code at 0x150400 calls it. When the reference has no length
+   plane, or the global vector at g_real_math_zero_vector3d in 3D), and their negations. The
+   player facing code at player_align_facing_to_movement calls it. When the reference has no length
    the fallback (the unit's vector at +0x70) is used and the direction is
    returned unchanged (flattened and renormalized in 2D). */
 

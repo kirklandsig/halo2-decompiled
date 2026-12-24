@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* PARTY_AND_MATCH_SESSIONS.CPP: the session manager (0x527330): its state
+/* PARTY_AND_MATCH_SESSIONS.CPP: the session manager (g_session_lifecycle_state): its state
    machine (the states at 0x52738c..0x527fd8, the owner at 0x527334), the
    game session (session_a) and the other session (session_b).
    Everything is one struct global, s_session_states (party_and_match_sessions.h). */
@@ -17,8 +17,8 @@ s_session_states g_session_lifecycle_state;
 long matchmaking_get_stage(c_session_state_matchmaking *state);
 bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *players, long *maximum, long *minimum);
 
-/* the manager state as the matchmaking queries read it (0x59570 is a separate stub:
-   making it real changes how its callers in the menus compile) */
+/* the manager state as the matchmaking queries read it (network_session_manager_matchmaking_stage
+   gives the same to the menus) */
 static __forceinline long network_session_manager_get_state(void)
 {
 	long result = 0;
@@ -122,10 +122,10 @@ bool network_session_request_mode_acknowledge(c_network_game_session *session);
 
 static inline void session_tracking_changed(void)
 {
-	if (g_online_round_state.state)
+	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 	{
-		g_online_round_state.should_end_early = true;
-		g_online_round_state.should_skip_statistics = true;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_end_early = true;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_skip_statistics = true;
 	}
 }
 
@@ -186,9 +186,9 @@ bool network_session_manager_session_unready(void)
 // @retail 0x598f0
 void network_session_check_tracking(c_network_game_session *session)
 {
-	if (g_online_round_state.state)
+	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 	{
-		if (!memcmp(&g_online_round_state.session_id, network_session_get_id(session), sizeof(s_session_id)))
+		if (!memcmp(&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id, network_session_get_id(session), sizeof(s_session_id)))
 			session_tracking_changed();
 	}
 }
@@ -200,7 +200,7 @@ void session_owner_update(s_session_owner_view *owner);
 void session_listing_store_id(c_helper_a *helper);
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, s_session_id const *id);
 
-/* retail reads g_online_round_state.state again after the session lookup and before it sets the flags: the round state is one object
+/* Retail reads the round state again after the session lookup and before it sets the flags. The round state is one object
    (online_round_state.h) whose session id member's address the lookup (0x75800) receives, so the compiler cannot
    prove that the call leaves the object unchanged. */
 // Roasted-Codes (#1527 comment, 2026-11-26; fast reduced-image scores): the tracking globals defined in
@@ -214,13 +214,13 @@ void network_session_manager_update(void)
 		((c_helper_a *)&g_session_searches.search_a)->c_helper_a::v2();
 		((c_helper_a *)&g_session_searches.search_b)->c_helper_a::v2();
 		session_listing_store_id((c_helper_a *)&g_session_searches.search_b);
-		if (g_online_round_state.state && !network_session_manager_find_session(
-			(s_network_session_list *)g_session_lifecycle_state.session_list, &g_online_round_state.session_id))
+		if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state && !network_session_manager_find_session(
+			(s_network_session_list *)g_session_lifecycle_state.session_list, &((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id))
 		{
-			if (g_online_round_state.state)
+			if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 			{
-				g_online_round_state.should_end_early = true;
-				g_online_round_state.should_skip_statistics = false;
+				((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_end_early = true;
+				((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_skip_statistics = false;
 			}
 		}
 	}
@@ -606,7 +606,6 @@ void network_session_manager_join_description(const s_session_description *descr
 /* src/network_session_host_and_peers.cpp */
 bool __stdcall network_session_host(c_network_game_session *session, long mode, long local, const XNKID *kid, const XNKEY *key, long count, const dword *identities, const long *values, const s_session_id *id, long timeout);
 
-/* not decompiled yet */
 void network_session_interface_update_session(c_network_game_session *session);
 
 // @retail 0x59890 standard

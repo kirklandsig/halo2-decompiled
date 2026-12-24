@@ -1,4 +1,4 @@
-/* RENDER_PASS_STATES.H: structures used by the render view code at 0x494b0 */
+/* RENDER_PASS_STATES.H: structures used by the render view code at shadow_map_fit_window */
 
 #ifndef RENDER_PASS_STATES_H
 #define RENDER_PASS_STATES_H

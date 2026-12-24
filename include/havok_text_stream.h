@@ -38,8 +38,8 @@ public:
 	c_havok_text_stream(c_havok_referenced_object *object);
 	c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero);
 	c_havok_text_stream *append_character(char value);
-	// write a string, or "(null)" for none, or a number, signed (0x2d8f60) or
-	// not (0x2d8fb0); each gives back the stream (a pointer, not a reference,
+	// write a string, or "(null)" for none, or a number, signed (havok_text_stream_write_integer) or
+	// not (havok_text_stream_write_unsigned); each gives back the stream (a pointer, not a reference,
 	// as the build's stand-ins cannot keep a reference)
 	c_havok_text_stream *havok_text_stream_write_string(char const *text);
 	c_havok_text_stream *havok_text_stream_write_integer(int value);

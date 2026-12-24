@@ -13,10 +13,9 @@ void hs_thread_return_value(long thread_index, long value);
    arguments once they are all evaluated, NULL until then */
 long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
-/* a constant 0 of code not decompiled yet, defined beside the stubs */
+/* a constant 0 that is kept outside link-time code generation */
 extern long const g_sound_source_default_gain;
 
-/* callees not decompiled yet (stubs in src/stubs/lane_a.cpp) */
 void __stdcall hs_objects_delete_by_type(long index);
 void game_engine_remove_abandoned_objects(void);
 long game_engine_get_objective_list(void);
@@ -74,7 +73,6 @@ void scenario_ramps_toggle_last_used(void);
 void __stdcall object_attach_player_weapon(long object_index, long a, long b);
 bool __stdcall object_is_tied_to_player(long object_index);
 
-/* defined in other files: movie_player.cpp, and a stub in src/stubs/simulation_object_entities.cpp */
 long bink_playback_ticks_remaining(void);
 void __stdcall object_request_deletion(long object_index);
 

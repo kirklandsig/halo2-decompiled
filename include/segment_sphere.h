@@ -1,4 +1,4 @@
-/* Independently recovered segment/sphere predicate at retail 0x11e5e0. */
+/* Independently recovered segment/sphere predicate at retail segment_intersects_sphere. */
 #ifndef SEGMENT_SPHERE_H
 #define SEGMENT_SPHERE_H
 

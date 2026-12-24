@@ -135,7 +135,7 @@ struct s_session_state_matchmaking_view
 
 struct s_network_session_state_view;
 
-/* the session manager (0x527330): its owner (+0x04, the states' owner),
+/* the session manager (g_session_lifecycle_state): its owner (+0x04, the states' owner),
    embedded states and client */
 struct s_session_states
 {

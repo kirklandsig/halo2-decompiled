@@ -74,8 +74,8 @@ void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, fie
 void __stdcall game_variant_teams_field(long *type, long *offset, field_param *param);
 void __stdcall game_variant_team_limit_field(long *type, long *offset, field_param *param);
 
-// Retail table of field descriptor callbacks, indexed by field id (0x470828).
-// Entries whose functions are not decompiled yet are 0.
+// Retail table of field descriptor callbacks, indexed by field id (g_game_variant_fields_table).
+// An entry that is 0 has no function.
 field_info_proc g_game_variant_fields_table[0x70] =
 {
 	game_variant_round_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_time_limit_field, game_variant_map_reset_field, game_variant_tiebreaker_field, game_variant_optional_team_field, function_236bbe, function_236be5,

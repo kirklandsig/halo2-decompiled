@@ -141,7 +141,7 @@ s_slot_child g_actor_behavior_standby_child_table[5] =
 
 long g_actor_behavior_standby_mask = 0x1c03;
 
-// retail sets mask at start-up (0x377b20) from the constant at 0x46f6d4
+// retail sets mask at start-up from the constant at g_actor_behavior_standby_mask
 s_slot_handler_1 g_actor_behavior_standby =
 {
 	{
