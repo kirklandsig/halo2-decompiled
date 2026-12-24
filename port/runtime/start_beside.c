@@ -1,9 +1,9 @@
 /* port/runtime/start_beside.c: a start of the game's program that names no
    folder of the player's files, on Linux.
 
-   A player's folder (port/runtime/linux/folder.py) holds the program and
-   its start file, play.sh, which finds the player's own files and asks for
-   the window, the graphics card and the sound. A file manager opens play.sh
+   A player's folder (port/link/player_folder.py) holds the program and its
+   start file, play.sh, which has it look for the player's own files and asks
+   for the window, the graphics card and the sound. A file manager opens play.sh
    as a text at a double click, and starts the program at one: so the program
    itself is what most players start. Started that way it had no folder of
    files, no window and no sound.

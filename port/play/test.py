@@ -26,6 +26,7 @@ library only; scratch files go to a temporary folder under build/play.
 """
 
 import argparse
+import fcntl
 import itertools
 import json
 import math
@@ -37,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import zlib
 
@@ -404,6 +406,8 @@ def scripts_end_the_film():
     with open(os.path.join(data, "other", "made-up.bik"), "w"):
         pass
     assert run.film_files(data)
+    os.rename(os.path.join(data, "other", "made-up.bik"), os.path.join(data, "other", "MADE-UP.BIK"))
+    assert run.film_files(data), "a name in capitals, as some copies of a disc have them"
     names = sorted(n for n in os.listdir(run.SCRIPTS) if n.endswith(".txt"))
     assert len(names) >= 13, names
     for name in names:
@@ -2310,6 +2314,42 @@ def later_levels_lists():
                     assert len(c) - 1 in (needs[c[0]] if isinstance(needs[c[0]], tuple) else (needs[c[0]],)), (name, c)
         reached = {a for _, a, _ in lv["switches"]} | {b for _, _, b in lv["switches"]}
         assert all(0 <= v < count and a != b for v, a, b in lv["switches"]) and len(reached) > 1, count
+        assert all(isinstance(g, int) and g in lv["goals"] for g in lv.get("at once", ())), count
+    # a volume whose scene takes the unit away counts as soon as it is in there, any other after so many ticks
+    for goal, ticks in ((8017, 0), (8015, 0), (8014, later.INSIDE)):
+        d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)
+        d.later_begin(1.0, 100, 79, (0.0, 0.0, 0.0), goal)
+        d.box_of = lambda reads, n: ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (-1.0, -1.0, -1.0), (2.0, 2.0, 2.0))
+        gone = 0
+        while d.goals[d.s["goal"]] == goal and gone <= 60:
+            d.later_walk(5.0, 200 + gone, {}, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), goal)
+            gone += 1
+        assert gone == ticks + 1, (goal, gone)
+    # on the great car the unit steps back toward its middle line when it has been pushed off that, no oftener than every 14 ticks
+    d, steps = drive.Driver(lambda lines: None, lambda: "", lambda text: None), []
+    d.later_begin(1.0, 100, 79, (0.0, 0.0, 0.0), "car11")
+    d.push = lambda pos, fw, to, ticks, *_, **k: steps.append((pos, to, ticks))
+    for k in range(12):
+        d.later_walk(5.0, 200 + 4 * k, {}, (3.0 * k, -39.5, 312.0), (1.0, 0.0, 0.0), "car11")
+    assert not steps, steps
+    for k in range(12):
+        d.later_walk(5.0, 300 + 4 * k, {}, (3.0 * k, -41.0, 312.0), (1.0, 0.0, 0.0), "car11")
+    assert len(steps) == 3 and all(to[0] == pos[0] and to[1] == -39.3 and 3 <= n <= 12 for pos, to, n in steps), steps
+    assert all(isinstance(lv.get("middle", {}), dict) and set(lv.get("middle", {})) <= set(lv["waits"]) for lv in later.LEVELS.values())
+    # in a scene nothing is pressed toward a volume; it is what a level's last volume waits for, though the unit is not seen in there
+    assert drive.SCENE in drive.WATCHES
+    for goal, over in ((8015, True), (8014, False)):
+        sent, logs = [], []
+        d = drive.Driver(sent.append, lambda: "", logs.append)
+        d.later_begin(1.0, 100, 79, (0.0, 0.0, 0.0), goal)
+        d.later_go = lambda *a: sent.append("a walk")
+        d.box_of = lambda reads, n: ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (50.0, 0.0, 0.0), (2.0, 2.0, 2.0))
+        d.s["later_way"] = {}
+        del sent[:]
+        for k, scene in enumerate((0x10000, 0x10100, 0x100, 0x100)):
+            d.later_walk(5.0, 200 + k, {drive.SCENE: scene}, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), d.goals[d.s["goal"]])
+        assert sent.count("a walk") == 1 and not any("a-button" in str(l) for l in sent), sent
+        assert (d.goals[d.s["goal"]] == "over11") == over and any("its scene plays" in l for l in logs) == over, (goal, logs)
     assert later.level_of("none") is None
     assert drive.parse_opts(["resume=7002"])["resume"] == 7002 and drive.parse_opts(["resume=lift9"])["resume"] == "lift9"
 
@@ -2357,6 +2397,66 @@ def later_ways_over_made_up_map():
     held = world((1.5, 1.5, 0.0))
     one, = answers({"at": start, "point": world((3.5, -1.5, 0.0)), "held": [held]})
     assert one["end"] == "there" and os.stat(path).st_mtime_ns == before, one
+    # laid out ahead: by a process of its own, once, and what it leaves is what the planner lays out itself; a planner that wants the
+    # floors while another process is at them waits for that one's file
+    early, planner, free = os.path.join(scratch(), "later-early"), None, later.memory_free
+    try:
+        planner = later.Planner(folder, 3, early)
+        assert later.memory_free() > 0.0
+        later.memory_free = lambda: later.AHEAD_FREE - 1.0
+        planner.ahead([0])
+        assert planner.laying is None and not planner.before, "laid out ahead with little memory free"
+        later.memory_free = lambda: later.AHEAD_FREE + 1.0
+        planner.ahead([0])
+        first = planner.laying
+        planner.ahead([0])
+        assert first is not None and first.wait(60) == 0 and planner.laying is first
+        planner.ahead([0])
+        assert planner.laying is first, "laid out twice"
+        with open(path, "rb") as a, open(os.path.join(early, "3.0.pickle"), "rb") as b:
+            assert a.read() == b.read()
+        planner.ahead([1])          # (a structure the level does not have: its process fails, and nothing waits for it)
+        assert planner.laying is not first and planner.laying.wait(60) != 0
+        nowhere = later.Planner.__new__(later.Planner)
+        nowhere.kept, nowhere.before, nowhere.laying = None, set(), None
+        nowhere.ahead([0])
+        assert nowhere.laying is None, "with no folder to keep them in there is nothing to lay out ahead"
+    finally:
+        later.memory_free = free
+        if planner:
+            planner.close()
+            planner.process.wait(20)
+    # one whose run is gone ends by itself, and takes its unfinished file with it (the lock it waits for is this check's)
+    part = os.path.join(early, "3.8.pickle")
+    with open(part + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        run_ = subprocess.Popen([sys.executable, "-c", "import subprocess, sys\np = subprocess.Popen(sys.argv[1:])\nprint(p.pid, flush=True)\nsys.stdin.read()",
+                                 sys.executable, later.__file__, "--lay", "8", "--data", folder, "--volumes", "3", "--grids", early],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        layer = int(run_.stdout.readline())
+        time.sleep(1.0)
+        with open("%s.%d" % (part, layer), "w") as f:
+            f.write("unfinished")
+        assert os.path.exists("/proc/%d" % layer)
+        run_.stdin.close()
+        run_.wait(20)
+        until = time.time() + 20.0
+        while os.path.exists("%s.%d" % (part, layer)) and time.time() < until:
+            time.sleep(0.1)
+        assert not os.path.exists("%s.%d" % (part, layer)), "a process that lays floors out outlives its run"
+    floors, laid, went = later.Floors(folder, 3, early), [], []
+    floors.lay = lambda st: laid.append(st) or {"floors": {}, "solid": {}, "low": 0.0}
+    other = os.path.join(early, "3.7.pickle")
+    with open(other + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        waits = threading.Thread(target=lambda: (floors.keep(7, other), went.append(1)))
+        waits.start()
+        time.sleep(0.3)
+        assert not went and not laid
+        with open(other, "wb") as f:
+            f.write(b"the other one's")
+    waits.join(20)
+    assert went and not laid, "laid out again beside the process that had just done it"
     later.LEVELS[3] = {"machines": {0: (7,)}}
     try:
         floors = later.Floors(folder, 3)
@@ -2405,6 +2505,49 @@ def later_ways_over_made_up_map():
 
 
 @check
+def later_planner_box():
+    """The box the later levels' planner lays a structure's floors out in: round the volumes inside the structure, not round
+    those of another one far off; never larger than round all of them, nor where fewer than three are inside; and the volumes that a level
+    names for a structure count before that. ways.py hands the structure's own extent to a region that asks for it."""
+    drive = load_drive()
+    import later
+    import ways
+    axes = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    at = [(10.0 * i, 0.0, 0.0) for i in range(6)] + [(900.0 + 10.0 * i, 40.0, 700.0) for i in range(6)]
+    f = later.Floors.__new__(later.Floors)
+    f.volumes, f.w = -1, argparse.Namespace(drive=drive)
+    f.memory = argparse.Namespace(carrier=lambda i: 4 if i == 12 else -1)
+    f.boxes = dict((i, axes + (p, (2.0, 2.0, 2.0))) for i, p in enumerate(at + [(20.0, 0.0, 400.0)]))
+    side, under, over = later.MARGIN, later.UNDER, later.OVER
+    whole, low = f.region(1), f.region(1, (-20.0, 80.0, -9.0, 9.0, -5.0, 9.0))
+    assert whole == (-side, 952.0 + side, -side, 42.0 + side, -under, 702.0 + over), whole
+    assert low == (-side, 52.0 + side, -side, 2.0 + side, -under, 2.0 + over), low
+    assert f.region(1, (-20.0, 15.0, -9.0, 9.0, -5.0, 9.0)) == whole and f.region(1, (-20.0, 2000.0, -9.0, 99.0, -5.0, 999.0)) == whole
+    later.LEVELS[-1] = {"near": {1: (6, 7)}}
+    try:
+        assert f.region(1, (-20.0, 80.0, -9.0, 9.0, -5.0, 9.0)) == (900.0 - side, 912.0 + side, 40.0 - side, 42.0 + side, 700.0 - under, 702.0 + over)
+    finally:
+        del later.LEVELS[-1]
+    # (one surface as it is, one twice as large and moved)
+    square = ([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 4.0, 1.0], [0.0, 4.0, 1.0]], [0.0, 0.0, 1.0])
+    seen = []
+
+    class Seen(Exception):
+        pass
+
+    def region(extent):
+        seen.append(extent)
+        raise Seen()
+    part = ways.Part.__new__(ways.Part)
+    part.frame, part.region, part.more = ways.Frame((0.0, 0.0, 0.0), 0.0), region, []
+    try:
+        part.share([([square], None), ([square], (2.0,) + axes[0] + axes[1] + axes[2] + (100.0, -50.0, 7.0))])
+    except Seen:
+        pass
+    assert [round(v, 6) for v in seen[0]] == [0.0, 108.0, -50.0, 4.0, 0.0, 9.0], seen
+
+
+@check
 def later_walk_on_made_up_floors():
     """later.py's walk with no game and a planner that knows straight lines only: into a volume and counted after 45 ticks, before a
     control on the side the step names with the button held there, straight over a gap the floors do not have, held at a corner and
@@ -2420,7 +2563,10 @@ def later_walk_on_made_up_floors():
                        "wait": (("wait", ("global", 8)),)}}
 
     class Lines:
-        volumes, asked = 4, 0
+        volumes, asked, early = 4, 0, []
+
+        def ahead(self, structures):
+            self.early.append(structures)
 
         def ask(self, **q):
             self.asked += 1
@@ -2476,6 +2622,7 @@ def later_walk_on_made_up_floors():
             if goal == "over":
                 assert not due and stick == (0.0, 0.0), (due, stick)
                 break
+        assert Lines.early and all(e == [1] for e in Lines.early), Lines.early        # (the one structure a switch leads to from here)
         assert [g for g, _ in d.s["passed"]] == [90000, "control", "gap", "wait"], (pos, logs[-6:])
         (where, name), = set(pressed)
         assert name == "control" and math.dist(where[:2], (10.0, 0.2)) <= 0.36 and turned[-1] == (10.0, 1.0, 0.6), pressed
@@ -2521,6 +2668,19 @@ def later_jumps_and_columns():
             assert got["end"] == "there" and len(up) == 1 and math.dist(got["way"][up[0]][:3], high) < 0.3, got
             assert math.dist(got["way"][up[0] - 1][:3], low) < 0.5, got
             assert f.answer(dict(q, structure=1))["end"] == "near"
+            # (a volume with no floor of this structure near it is asked for after the switches; where those lead nowhere, and where
+            # a floor is near it, as ever)
+            box = lambda x, y, z: ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (x, y, z), (0.8, 0.8, 1.0))
+            asked, real = [], f.way
+            f.way = lambda ways_, start, b, *more: asked.append(b[3][0] if b else None) or real(ways_, start, b, *more)
+            f.boxes = {1: box(300.0, 0.0, 0.0), 2: box(3.0, 1.0, -0.2), 3: box(200.0, 0.0, 0.0), 4: box(3.0, 1.0, 1.5)}
+            for goal, switches, end, order in ((1, (2,), ("switch", 2), [3.0]), (1, (3, 2), ("switch", 2), [200.0, 3.0]), (1, (3,), ("near", 1), [200.0, 300.0]),
+                                               (2, (3,), ("there", 2), [3.0]), (4, (2,), ("near", 4), [3.0])):
+                del asked[:]
+                got = f.answer({"at": at, "volume": goal, "switches": switches, "structure": 0})
+                assert (got["end"], got["to"]) == end and asked == order, (goal, switches, got["end"], got.get("to"), asked)
+            f.boxes = {}
+            del f.way
             # (the floor round the unit: no step toward the fall at its end or along its brink, any other, and up to a wall)
             mesh.solid = dict(((5, y), mesh.layers(0.0, 2.0)) for y in range(12))
             for y in range(12):
@@ -2599,6 +2759,15 @@ def later_jumps_and_columns():
     for tick in range(2200, 2220, 4):
         d.later_follow(tick / 30.0, tick, {}, (2.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1, held)
         assert len(pushes) == (2 if tick < 2210 else 3), (tick, pushes)
+    # (before a low rim: hopped onto where the way itself goes down behind it, not where the fall behind it is none of the way's)
+    later.LEVELS[5] = {"goals": ("up",)}
+    for behind, hops in (("drop", 2), ("walk", 0)):
+        d.s.update(later_look=0, ground={"at": (2.0, 0.0, 0.0), "corner": [-1.0, -3.0], "size": 0.2, "rows": ["." * 18 + "o" * 12] * 30})
+        rim = dict(way(), way=[(0.0, 0.0, 0.0, "walk"), (2.5, 0.0, 0.2, "walk"), (3.2, 0.0, -3.4 if behind == "drop" else 0.2, behind)])
+        del pushes[:]
+        for tick in range(2400, 2500, 4):
+            d.later_follow(tick / 30.0, tick, {}, (2.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1, rim)
+        assert pushes == ["crouched"] * hops, (behind, pushes)
     # (where the floors go no nearer: from the second time on one hop toward the goal, but into no fall)
     for blocks, letter, hops in ((0, ".", 0), (1, ".", 1), (1, "o", 0)):
         later.LEVELS[5] = {"goals": ("up",)}
@@ -5711,6 +5880,34 @@ def driver_seventh_top():
     assert wait("core8", (-4.4, 0.4, 25.0), 2000) and stood.pop() and not passed
     assert wait("core8", drive.STAND8, 2100) and passed.pop() and not stood
     assert wait("core8", (1.4, 13.4, 25.0), 2200) and passed.pop() and not stood
+    # (on the floor above that door nothing is waited for: down the ramp and off its side, by the lead's places in turn)
+    up = drive.Driver([].extend, lambda: "", lambda text: None)
+    up.s.update(goal=drive.GOALS7.index("core8"), seventh=True, sixth=True, fourth=True, origin=drive.START6, fa=0.0, passed=[("down7", 100)], play=1.0)
+    lead, rests = drive.LEADS["core8"][0][0], []
+    up.rest = lambda *_: rests.append(1)
+    assert 5.0 < lead[0][2] + drive.START6[2] - drive.STAND8[2] < 6.0 and abs(lead[-1][2] + drive.START6[2] - drive.STAND8[2]) < 0.6
+    here, facing, tick, off = (0.19, 7.46, 30.01), fw, 2000, None
+    while tick < 6000 and up.s["goal"] == drive.GOALS7.index("core8"):
+        up.s.pop("pending", None)
+        assert up.back7(1.0, tick, here, "core8", facing)
+        went = up.s.get("pending")
+        if went and went["why"] != "look":
+            # (a made-up floor: the ramp from 30.0 down to 28.65, nothing past its inner side, and the lower floor there)
+            x, y = went["target"][:2]
+            low = here[2] < 26.0 or y < 5.95
+            off = off or (here if low else None)
+            here = (x, y, 24.7 if low else 28.65 + (min(max(y, 6.05), 6.9) - 6.05) / 0.85 * 1.35)
+        elif up.s.get("hint_i", 9) < len(lead):         # (the view first: turned here as the push asks)
+            to = lead[up.s["hint_i"]]
+            far = max(math.dist(to[:2], here[:2]), 0.01)
+            facing = ((to[0] - here[0]) / far, (to[1] - here[1]) / far, 0.0)
+        else:
+            facing = ((drive.STAND8[0] - here[0]), (drive.STAND8[1] - here[1]), 0.0)
+            facing = tuple(v / max(math.hypot(*facing[:2]), 0.01) for v in facing)
+        tick += 100
+    assert up.s["goal"] > drive.GOALS7.index("core8") and not rests and off and math.dist(off[:2], lead[1][:2]) < 0.7, (here, tick, off, rests)
+    up.stand_at("core8", (0.1, 7.5, drive.STAND8[2] - drive.START6[2]), 1.0, 9000, (0.19, 7.46, 24.5), fw, 1.0, 1.5)
+    assert rests, "on the door's own floor the stand is a stand"
     assert wait("fall7", (0.1, 12.0, 25.0), 5000) and stood.pop() and not pushed and not passed
     assert wait("fall7", (0.1, 14.7, 25.0), 5100) and pushed.pop()[1] > 15.0 and not stood
     assert wait("fall7", (0.1, 15.5, 15.0), 5200) and passed.pop()
@@ -6393,12 +6590,12 @@ def driver_menus_by_their_screens():
     m = Menus("saved", [new[0], (0xa, 0, 1, 2, A), (0x6, 0, 0, 5, A), (0xda, 0, 0, 2, A)])
     m.play(200.0)
     assert m.d.s.get("menus_done") and not m.wrong and [b for s, b in m.sent if s == 0xa] == ["dpad-down", A]
-    # a press on the kept profile that made a new one: its name keyboard gets B, and the list then stays up longer
+    # a press on the kept profile that made a new one: its name keyboard gets B, which leads to the title, and the list then stays up longer
     B, kept = "b-button", (0xa, 1, 1, 2, A)
     for way, after in (("saved", [(0x6, 0, 0, 5, A), (0xda, 0, 0, 2, A)]), ("levels:easy", [(0x6, 0, 0, 5, A), (0xda, 0, 1, 2, A), new[5]])):
-        m = Menus(way, [new[0], kept, (0xa7, 0, None, 1, B), kept] + after)
+        m = Menus(way, [new[0], kept, (0xa7, 0, None, 1, B), new[0], kept] + after)
         m.play(200.0)
-        assert m.d.s.get("menus_done") and not m.wrong and m.sent[1:4] == [(0xa, A), (0xa7, B), (0xa, A)], m.sent
+        assert m.d.s.get("menus_done") and not m.wrong and m.sent[1:5] == [(0xa, A), (0xa7, B), (0x9, START), (0xa, A)], m.sent
         pressed = [float(l.split()[1]) for l in m.logs if "screen 0xa," in l or "screen 0xa7," in l]
         assert len(pressed) == 3 and pressed[2] - pressed[1] >= 9.0 + drive.MENU_LATE and sum(", back:" in l for l in m.logs) == 1, m.logs
     m = Menus("levels:legendary", [new[0], (0xa, 1, 1, 2, A), new[3], (0xda, 0, 1, 2, A), (0xb, 4, None, 9, A), (0xc, 1, 3, 4, A)])
@@ -6412,6 +6609,308 @@ def driver_menus_by_their_screens():
     m.d.o["menus"] = ""
     m.play(60.0)
     assert not m.sent
+
+    class Slow(Menus):
+        """The same menus at so many seconds a frame: a frame takes one press from the lines sent, says that it is made,
+        and only the frame after it shows what came of it."""
+
+        def __init__(self, way, screens, frame):
+            Menus.__init__(self, way, screens)
+            self.lines, self.queue, self.frame, self.next, self.tick, self.shown, self.most = 0, [], frame, frame, 0, None, 0
+            self.d.send_lines = self.queued
+            self.d.made_line = 0
+
+        def queued(self, lines):
+            for l in lines:
+                self.lines += 1
+                self.queue.append((self.lines, l))
+            self.most = max(self.most, sum(" tap " in l for _, l in self.queue))
+            return self.lines
+
+        def play(self, seconds):
+            while self.sec < seconds and not self.d.s.get("menus_done"):
+                self.sec += 1.0
+                while self.next <= self.sec:
+                    over = self.at >= len(self.screens)
+                    self.shown = None if self.next < self.up else (over, None if over else self.screens[self.at][0], self.row)
+                    while self.queue:
+                        n, l = self.queue.pop(0)
+                        self.d.made_line = n
+                        if " tap " in l:
+                            now, self.sec = self.sec, self.next
+                            if not over:
+                                self.take([l])
+                            self.sec = now
+                            break
+                    self.next, self.tick = self.next + self.frame, self.tick + 12
+                over, screen, row = self.shown or (False, None, None)
+                reads = {drive.GAME_STATE: drive.CAMPAIGN_STATE if over else drive.MENU_STATE}
+                if screen is not None:
+                    reads[drive.MENU_READS[8]], reads[drive.MENU_READS[9]] = screen, 0x1000
+                now, self.row = self.row, row if screen is not None else self.row
+                self.d.sample(self.sec, 300 + self.tick, reads)
+                self.row = now
+    # frames of 2.6 s: one press waits at a time, and none lands on a screen it was not meant for
+    for frame in (0.5, 2.6, 6.0):
+        for way, screens in (("new:easy", new), ("saved", [new[0], (0xa, 0, 1, 3, A), (0x6, 0, 0, 5, A), (0xda, 0, 0, 2, A)])):
+            m = Slow(way, screens, frame)
+            m.play(900.0)
+            assert m.d.s.get("menus_done") and not m.wrong and m.most == 1, (frame, way, m.most, m.wrong, m.sent)
+    m = Slow("saved", [new[0], (0xa, 0, 1, 3, A)], 2.6)
+    m.d.menu_taken = lambda *a: True
+    m.play(120.0)
+    assert m.most > 1, "without the wait the taps pile up"
+    # a press the runtime never reports is given up after MENU_LOST
+    m = Slow("new", [(0x6, 0, 1, 5, A)], 1e9)
+    m.shown = (False, 0x6, 0)
+    m.play(drive.MENU_LOST + 30.0)
+    assert [b for _, b in m.queue] == ["+0 tap a-button"] * 2, m.queue
+
+
+@check
+def driver_menus_for_two():
+    """The way to a campaign for two on made-up screens: the second gamepad's own presses, the lobby switched to the campaign before
+    its difficulty and its start, whichever press gets lost, at a slow frame rate too, and no press on a screen it is not meant for."""
+    drive = load_drive()
+    TITLE, LIST, KEYS, MAIN, SIGN, EDIT, LOBBY, SETUP, HARD, ASKS = 0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, 0x17, 0xc, 0x7
+
+    class Two(object):
+        def __init__(self, way, lose=(), frame=0.0, made=False, asks=False):
+            self.asks = asks
+            self.d = drive.Driver(self.take, lambda: "", self.log, opts=drive.parse_opts(["menus=" + way]))
+            self.d.memory, self.logs, self.wrong, self.sent, self.n = self.memory, [], [], [], 0
+            self.lose, self.frame, self.made, self.waits, self.lines = lose, frame, made, [], 0
+            self.screen, self.row, self.who, self.sec, self.up = TITLE, None, 1, 0.0, 0.0
+            self.players, self.campaign, self.level, self.on = set(), False, 1, None
+
+        def log(self, text):
+            self.logs.append(text)
+
+        def take(self, lines):
+            for l in lines:
+                if " tap " in l:
+                    self.waits.append((self.sec + self.frame, self.lines + 1, l))
+                self.lines += 1
+            return self.lines
+
+        def to(self, screen, row=None, who=None):
+            self.screen, self.row, self.who, self.up = screen, row, who or 1, self.sec + 0.4
+
+        def press(self, l):
+            pad, button, s = 2 if " pad 2 " in l else 1, l.split()[-1], self.screen
+            self.n += 1
+            self.sent.append((s, pad, button))
+            if self.n in self.lose:
+                return
+            if self.sec < self.up:
+                self.wrong.append((l, "too early", s))
+            elif button in ("dpad-up", "dpad-down") and self.row is not None and pad == self.who and s != LOBBY:
+                self.row = (self.row + (1 if button == "dpad-down" else -1)) % (6 if s == MAIN else 4)
+            elif s == LOBBY and button in ("dpad-left", "dpad-right") and pad == 1:
+                self.row = 1 - self.row
+            elif (s, button) == (TITLE, "start-button"):
+                self.to(LIST, 0)
+            elif s == LIST and button == "a-button" and pad == self.who and self.row == 0:
+                self.to(KEYS, None, pad)
+            elif s == KEYS and button == "start-button" and pad == self.who:
+                self.players.add(pad)
+                self.to(EDIT, 0, 2) if pad == 2 else self.to(ASKS, 0) if self.asks else self.to(MAIN, 0)
+            elif (s, button, pad) == (ASKS, "a-button", 1):         # (a question on the way: a dialog, or the online sign-in)
+                self.to(MAIN, 0)
+            elif (s, button, self.row) == (MAIN, "a-button", 2):
+                self.to(SIGN)
+            elif (s, button, pad) == (SIGN, "a-button", 2) and 2 not in self.players:
+                self.to(LIST, 0, 2)
+            elif (s, button, pad) == (EDIT, "b-button", 2):
+                self.to(SIGN)
+            elif (s, button, pad) == (SIGN, "a-button", 1) and 2 in self.players:
+                self.to(LOBBY, 0)
+            elif (s, button, self.row, pad) == (LOBBY, "a-button", 1, 1):
+                self.to(SETUP, 0)
+            elif (s, button, self.row) == (SETUP, "a-button", 3) and not self.campaign:
+                self.campaign = True
+                self.to(LOBBY, 1)
+            elif (s, button, self.row) == (SETUP, "a-button", 1) and self.campaign:
+                self.to(HARD, 1)
+            elif (s, button) == (HARD, "a-button"):
+                self.level = self.row
+                self.to(LOBBY, 1)
+            elif (s, button, self.row, pad) == (LOBBY, "a-button", 0, 1) and self.campaign and self.on is None:
+                self.on = self.sec + 11.0
+            else:
+                self.wrong.append((l, "row %s" % self.row, s))
+
+        def memory(self, widget, size):
+            # (a list's row is an item, type 2; the lobby's two entries are not)
+            lobby = widget >= 0x2000
+            return struct.pack("<2I", 0, 3 if lobby else 2) + bytes(8) + struct.pack("<I", 0) + bytes(0x70 - 0x14) + struct.pack("<I", 0 if lobby else widget - 0x1000)
+
+        def play(self, most=400.0):
+            while self.sec < most and not self.d.s.get("menus_done"):
+                self.sec += 0.25
+                for at, n, l in [w for w in self.waits if w[0] <= self.sec]:
+                    self.press(l)
+                    self.made_to = n
+                self.waits = [w for w in self.waits if w[0] > self.sec]
+                if self.made:
+                    self.d.made_line = getattr(self, "made_to", 0)
+                on = self.on is not None and self.sec >= self.on
+                focus = 0 if self.row is None else (0x2000 if self.screen == LOBBY else 0x1000) + self.row
+                reads = {drive.GAME_STATE: drive.CAMPAIGN_STATE if on else drive.MENU_STATE}
+                if not on:
+                    reads.update({drive.MENU_READS[8]: self.screen, drive.MENU_READS[9]: focus})
+                self.d.menus(self.sec, 300 + int(self.sec * 30), reads)
+            return self
+    count = None
+    for way, level in (("shared", 1), ("shared:easy", 0), ("shared:legendary", 3)):
+        m = Two(way).play()
+        assert m.d.s.get("menus_done") and not m.wrong and m.level == level and m.players == {1, 2}, (way, m.wrong, m.sent, m.level)
+        assert sum(1 for s, pad, _ in m.sent if pad == 2) == 4, m.sent
+        count = len(m.sent)
+        assert m.sec < 60.0, m.sec
+    for lost in range(1, count + 1):        # (each press lost once: it is made again)
+        m = Two("shared:legendary", lose=(lost,)).play()
+        assert m.d.s.get("menus_done") and not m.wrong and m.level == 3, (lost, m.wrong, m.sent[-6:], m.level)
+    m = Two("shared:easy", lose=(4,), asks=True).play()      # (its first press lost)
+    assert m.d.s.get("menus_done") and not m.wrong and m.level == 0 and [s for s, _, _ in m.sent].count(ASKS) == 2, (m.wrong, m.sent)
+    m = Two("shared:easy", frame=2.6, made=True).play()
+    assert m.d.s.get("menus_done") and not m.wrong and m.level == 0, (m.wrong, m.sent)
+
+
+@check
+def driver_third_level_begins_on_few_looks():
+    """The third level's play begins after its opening scene however seldom the driver looks: by a tick that has gone back, or, where the
+    looks are too far apart for that, once the A button was pressed and no scene has played for some seconds; never in the scene."""
+    drive = load_drive()
+
+    def begins(looks, menus="shared"):
+        """The first look, a second apart each, after which the play is on. looks: (tick, whether a scene plays)."""
+        logs, sent = [], []
+        d = drive.Driver(sent.append, lambda: "", logs.append, opts=drive.parse_opts(["menus=" + menus]))
+        d.memory, d.s["menus_done"] = lambda address, size: None, True
+        d.play = lambda *more: None
+        for n, (tick, scene) in enumerate(looks):
+            d.sample(100.0 + n, tick, {drive.VOLUMES: drive.VOLUMES3, drive.PLACE: struct.pack("<3f", 60.5, -9.2, 7.0), drive.SCENE: 0x100 if scene else 0,
+                                       drive.FACING: struct.pack("<3f", 1.0, 0.0, 0.0), drive.GAME_STATE: drive.CAMPAIGN_STATE})
+            if "play" in d.s:
+                return n, [l for lines in sent for l in lines if "a-button" in l]
+        return None, [l for lines in sent for l in lines if "a-button" in l]
+    # (seen to go back)
+    n, pressed = begins([(10, True), (70, True), (95, True), (130, True), (20, False)])
+    assert n == 4 and len(pressed) == 1, (n, pressed)
+    # (gone back unseen: from 70 to 40, or looked at first when it was past 70 again)
+    for rest in ([40 + 30 * k for k in range(12)], [80 + 30 * k for k in range(12)]):
+        n, pressed = begins([(10, True), (40, True), (70, True)] + [(t, False) for t in rest])
+        assert n is not None and 2 + drive.SCENE_OVER <= n <= 3 + drive.SCENE_OVER and pressed, (n, pressed)
+    # (the scene that goes on, a gap of two seconds in it, and a level that stands before its scene and has not had the button yet)
+    assert begins([(10 + 30 * k, True) for k in range(40)])[0] is None
+    assert begins([(10 + 30 * k, k % 12 not in (5, 6)) for k in range(40)])[0] is None
+    assert begins([(5 + k, False) for k in range(12)])[0] is None
+
+
+@check
+def second_player_walks_after_the_first():
+    """second.py on a made-up floor: the second player goes round a wall by the way the first one went, waits near the first and in a
+    scene, hops where it is held, takes no notice of a set back, and is told of when it falls, comes back or is put somewhere."""
+    import second
+
+    def world(steps, first, wall=lambda a, b: False, plays=lambda t: True, own=(0.0, 0.0, 0.0), faces=(0.0, 1.0, 0.0), ticks=lambda t: t, **more):
+        sent, logs, at, stick, seen = [], [], own, (0.0, 0.0), []
+        two = second.Second(sent.append, logs.append)
+        for t in range(0, steps, 4):
+            own_ = own if callable(own) else None
+            at = own_(t, at) if own_ else at
+            reads = {second.INDEX: 0xffffffff - (1 << 32) if at is None else 0x12340005, second.PLACE: at and struct.pack("<3f", *at), second.FACING: struct.pack("<3f", *faces)}
+            del sent[:]
+            two.look(t / 30.0, ticks(t), reads, first(t), plays(t), **more)
+            for l in [l for lines in sent for l in lines]:
+                w = l.split()
+                assert w[1:3] == ["pad", "2"], l            # (never a line for the first player's gamepad)
+                if w[3] == "stick":
+                    stick = float(w[5]), float(w[6])
+                else:
+                    seen.append((t, l))
+            if at is not None and not own_:
+                dx, dy = faces[1] * stick[0] + faces[0] * stick[1], -faces[0] * stick[0] + faces[1] * stick[1]
+                to = (at[0] + 0.26 * dx, at[1] + 0.26 * dy, 0.0)
+                # (what stops it lets it slide along, as the game does)
+                at = next((q for q in (to, (to[0], at[1], 0.0), (at[0], to[1], 0.0)) if not wall(at, q)), at)
+            two.path = getattr(two, "path", []) + [at]
+        return two, logs, seen, stick
+    # (a wall at x 6 up to y 8: the first player's way goes round its end)
+    go = lambda t: (min(0.06 * t, 5.0), 0.0, 0.0) if t < 100 else (5.0, min(0.06 * (t - 100), 10.0), 0.0) if t < 280 else (min(5.0 + 0.06 * (t - 280), 12.0), 10.0, 0.0)
+    wall = lambda a, b: (a[0] < 6.0) != (b[0] < 6.0) and b[1] < 8.0
+    for faces in ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (-0.6, -0.8, 0.1)):
+        two, logs, seen, stick = world(1200, go, wall, faces=faces)
+        assert math.dist(two.own, (12.0, 10.0, 0.0)) < second.CLOSE and stick == (0.0, 0.0) and not seen, (faces, two.own, stick, seen)
+        assert two.falls == two.puts == 0, two.words()
+    # a ramp that turns back over its own foot: up by its far end, not straight at the place overhead
+    up = lambda x, y: 0.06 * x if y < 0.25 else 0.5 + 0.06 * (8.0 - max(x, 0.0))
+    path = [(0.5 * k, 0.0) for k in range(17)] + [(8.0 - 0.5 * k, 0.4) for k in range(27)]
+    two, sent = second.Second(lambda lines: sent.extend(lines), lambda text: None), []
+    for x, y in path:
+        two.look(0.0, 100, {second.INDEX: 5, second.PLACE: struct.pack("<3f", 0.0, 0.0, 0.0), second.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}, (x, y, up(x, y)))
+    assert len(two.trail) >= 15 and two.trail[0][2] < 0.1 and sent[-1] == "+0 pad 2 stick left 0.00 1.00", (two.trail[:3], sent[-2:])
+    # fallen off a ramp onto the floor below: not after the places overhead, but on where the trail comes down to that floor
+    two = second.Second(lambda lines: None, lambda text: None)
+    ramp = [(0.0, 1.0 * k, -0.3 * k) for k in range(11)] + [(1.0 * k, 10.0, -3.0) for k in range(1, 6)]
+    for k in range(200):
+        two.look(k * 0.13, 4 * k, {second.INDEX: 5, second.PLACE: struct.pack("<3f", 1.0, 2.0, -3.0), second.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}, ramp[min(k, 15)])
+        if k == 20:
+            assert two.trail[0] == ramp[0], two.trail
+    assert abs(two.trail[0][2] + 3.0) < second.LEVEL and two.trail[0][1] >= 9.0, two.trail
+    # a scene: the stick let go, and on afterwards; a curb that holds it: a hop, and another only later
+    two, _, _, stick = world(600, lambda t: (20.0, 0.0, 0.0), plays=lambda t: t < 60)
+    assert stick == (0.0, 0.0) and 1.0 < two.own[0] < 6.0, two.own
+    two, _, seen, _ = world(400, lambda t: (20.0, 0.0, 0.0), wall=lambda a, b: b[0] > 3.0)
+    assert 2 <= len(seen) <= 6 and all("tap a-button" in l for _, l in seen) and min(b[0] - a[0] for a, b in zip(seen, seen[1:])) > second.HOP, seen
+    # near one that goes on it keeps its distance, and comes right up to one that stands: some of the levels' scripts wait for both in a volume
+    for ends, least, most in ((400, 0.0, second.CLOSE), (10000, 1.8, second.NEAR + 0.6)):
+        two, _, _, stick = world(600, lambda t: (0.03 * min(t, ends), 0.0, 0.0))
+        assert least <= math.dist(two.own, two.first) <= most and (stick == (0.0, 0.0) or ends > 600), (ends, two.own, two.first, stick)
+    two, _, _, stick = world(600, lambda t: (min(0.03 * t, 12.0), 0.0, 0.0), close=False)
+    assert 1.8 <= math.dist(two.own, two.first) <= second.NEAR + 0.6 and stick == (0.0, 0.0), "in the way of one that searches"
+    # a post in the straight line, which no hop gets it over: round it by steps to the sides, whichever side it is wider on
+    for low, high in ((-0.4, 2.0), (-2.0, 0.4)):
+        post = lambda a, b: 3.0 < b[0] < 3.6 and low < b[1] < high
+        two, logs, _, _ = world(1200, lambda t: (min(0.066 * t, 12.0), 0.0, 0.0), wall=post)
+        assert math.dist(two.own, (12.0, 0.0, 0.0)) < second.NEAR + 0.5, (low, two.own, logs)
+    # and a place of the trail that nobody gets to (the first one was thrown there): left out after a while, and told
+    odd = lambda t: (0.066 * t, 0.0, 0.0) if t < 60 else (4.0, 4.0, 0.0) if t < 72 else (min(6.0 + 0.066 * (t - 72), 12.0), 0.0, 0.0)
+    pen = lambda a, b: math.dist(b[:2], (4.0, 4.0)) < 1.5
+    two, logs, _, _ = world(1800, odd, wall=pen)
+    assert math.dist(two.own, (12.0, 0.0, 0.0)) < second.NEAR + 0.5 and any("next places" in l for l in logs), (two.own, logs)
+    # a fall, the return beside the first, and a script that puts it on ahead: told, and counted
+    def fate(t, at):
+        return None if 100 <= t < 220 else (0.0, 0.0, 0.0) if t < 100 else (29.0, 0.0, 0.0) if t < 400 else (60.0, 0.0, 0.0)
+    two, logs, _, _ = world(600, lambda t: (30.0, 0.0, 0.0) if t < 400 else (61.0, 0.0, 0.0), own=fate)
+    text = "\n".join(logs)
+    assert (two.falls, two.puts) == (1, 1) and "no unit (1 so far)" in text and "has a unit, 120 ticks after it had none, 1.0 from the first" in text and \
+        "was put 31 away, 1.0 from the first" in text, (two.words(), logs)
+    # the level set back: what was walked before is no trail any more, and nothing is read as a fall
+    two, logs, _, _ = world(600, lambda t: (0.05 * (t % 300), 0.0, 0.0), ticks=lambda t: 1000 + t % 300)
+    assert two.falls == 0 and len(two.trail) < 40, (two.words(), len(two.trail))
+    # (and with both of them fallen before it)
+    two, logs, _, _ = world(600, lambda t: (0.0, 0.0, 0.0), ticks=lambda t: 1000 + t % 300, own=lambda t, at: None if 200 <= t < 300 else (0.0, 1.0, 0.0))
+    text = "\n".join(logs)
+    assert (two.falls, two.puts) == (1, 0) and "the second player has a unit, the level begun or set back, 1.0 from the first" in text and "after it had none" not in text, logs
+    # without a unit for the first player it stands, and places that cannot be read are no places
+    two, _, _, stick = world(200, lambda t: None)
+    assert stick == (0.0, 0.0) and two.own == (0.0, 0.0, 0.0)
+    assert second.triple((0.0, float("nan"), 1.0)) is None and second.triple(None) is None
+    drive = load_drive()
+    assert all(w in drive.WATCHES for w in second.READS)
+    # the driver lets it come close but where the first one searches, and there too in the volumes that wait for both
+    assert set(drive.FOR_BOTH) - {23} <= set(drive.GOALS)
+    d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=shared"]))
+    asked = []
+    d.memory, d.play, d.moving = lambda address, size: None, lambda *more: None, lambda *more: None
+    d.other = argparse.Namespace(look=lambda *more, **how: asked.append(how["close"]), words=lambda: "")
+    for n, (goal, search) in enumerate(((13, None), (13, {"goal": 13}), (26, {"goal": 26}), (22, None))):
+        d.s.update(lvl=1.0, play=1.0, goal=drive.GOALS.index(goal), passed=[], search=search)     # (the menus are forgotten at a level's start)
+        d.sample(100.0 + n, 3000 + 30 * n, {drive.VOLUMES: drive.VOLUMES3, drive.PLACE: struct.pack("<3f", 60.5, -9.2, 7.0), drive.SCENE: 0,
+                                           drive.FACING: struct.pack("<3f", 1.0, 0.0, 0.0), drive.GAME_STATE: drive.CAMPAIGN_STATE})
+    assert asked == [True, False, True, True], asked
 
 
 @check
@@ -6458,6 +6957,13 @@ def driver_passes_the_film():
     for bits, read_at in ((0x3c6, 99.0), (0x40c, 0.0)):
         sent, end, _ = play(bits, read_at, 18.6)
         assert [l for _, l in sent] == [START] and sent[0][0] >= 18.6 + drive.MENU_SHOWN, sent
+    # the next tap waits until the game has read the last one
+    for made, taps in ((0, 1), (99, 5)):
+        d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=new"]))
+        d.made_line = made
+        for k in range(20):
+            d.pass_film(0.5 * k, {state: 1 | 1 << 24, flags: 2, movie: 0x5000})
+        assert d.s["film"]["presses"] == taps, (made, d.s["film"])
     # and nothing is pressed once the menus are behind, or without the menus by their screens
     assert play(0xe, 0.0, 6.0, done=True)[0] == [] and play(0xe, 0.0, 6.0, menus="")[0] == []
 
@@ -6538,6 +7044,7 @@ def driver_dry_run_and_beside():
     assert side.made == 3 and side.driver.made_line == 3 and side.driver.o["cell"] == 2.0
     assert side.driver.held == ["+1t stick left 0 0"] and side.driver.s["prev_tick"] == 77, side.driver.s
     side.driver.s["kept"] = 5
+    side.driver.beside_me().trail, side.driver.beside_me().falls = [(1.0, 2.0, 3.0)], 4
     first_driver = side.driver
     with open(mine, "a") as f:
         f.write("\nMARK = 1\n")
@@ -6545,6 +7052,8 @@ def driver_dry_run_and_beside():
     view.errors, view.seconds = [], 2.0
     mod.sample(view)
     assert side.driver is not first_driver and side.driver.s["kept"] == 5 and side.made == 3
+    two, was = side.driver.beside_me(), first_driver.beside_me()
+    assert two is not was and (two.trail, two.falls) == ([(1.0, 2.0, 3.0)], 4) and two.log == side.driver.log != was.log, vars(two)
     # (with an older link.py, which has no view.watch, nothing is asked; with it the file loaded again adds its
     # watches once)
     assert side.wanted is None

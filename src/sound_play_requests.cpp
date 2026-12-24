@@ -88,6 +88,13 @@ void sound_marker_initialize(short value, point3f const *position, vector3f cons
 	description->direction = *direction;
 	description->holder_index = NONE;
 	description->node_index = value == NONE ? (char)0 : (char)value;
+#if GAME_BUILD
+	/* nobody sets these. A new sound shares the voice of one on the same place of the same object when the two markers are
+	   the same byte for byte (sound_marker_is_equal), so what the stack held here would decide it. In the console's code
+	   that was the same from one such sound to the next, and they shared */
+	description->unknown02[0] = description->unknown02[1] = 0;
+	description->left_gain = description->right_gain = 0;
+#endif
 
 	if (object_index != NONE && sound_source_is_weapon_linked(tag_index, object_index))
 	{

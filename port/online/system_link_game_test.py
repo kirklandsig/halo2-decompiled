@@ -64,6 +64,12 @@ of the port's start-up. Then:
    of one outside (give it --map-seconds 62 or more: a round as they
    stand, one inside, one outside).
 
+   With --mute as well, the first client mutes the host's player in the
+   lobby, takes that back, and turns its own voice output off and on again,
+   with everybody talking each time; in the map it has the host muted. The
+   game's mute list is an online account's, and its menu needs the service:
+   the test fills the list, and the rest is the game's own code.
+
    With --speak FILE the copies get the sound headset instead
    (online_host.h): in the lobby the host speaks the sound file (16-bit
    samples, one channel, 8,000 a second), and each client's earpiece
@@ -591,6 +597,10 @@ def main():
     ap.add_argument("--radio", action="store_true",
                     help="with --voice and a game of teams (--variant 4, 5 or 6): who talks out of the others' reach "
                     "holds the white button, so its team must hear it and nobody else")
+    ap.add_argument("--mute", action="store_true",
+                    help="with --voice: in the lobby the first client mutes the host's player, takes that back, turns its "
+                    "own voice output off and on again, and in the map it has the host muted: neither of the two may "
+                    "hear the other, and everybody else must (the mute list stands in for the online service's)")
     ap.add_argument("--speak", default=None, metavar="FILE",
                     help="the sound headset: the host speaks this sound file (16-bit samples, one channel, "
                     "8,000 a second, at most five minutes) in the lobby, and every client must hear it; with "
@@ -666,6 +676,8 @@ def main():
         sys.exit("--radio needs --voice, a game of teams (--variant 4, 5 or 6) and no --actions")
     if args.radio:
         args.map = args.map or "tables"
+    if args.mute and not args.voice:
+        sys.exit("--mute needs --voice")
     if args.speakers and not args.speak:
         sys.exit("--speakers needs --speak FILE")
     if args.host_sound and (not args.speak or args.mixed):
@@ -691,6 +703,8 @@ def main():
         if spoken:
             # the lobby lasts as long as the file
             args.seconds += len(spoken) // 50
+        if args.mute:
+            args.seconds += 30
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
     if args.map is None:
@@ -812,6 +826,7 @@ def main():
         run_env["PORT_TEST_SSE_FIXUP"] = "0" if args.no_sse_fixup else "1"
         run_env["PORT_TEST_VOICE"] = "1" if args.voice else "0"
         run_env["PORT_TEST_RADIO"] = "1" if args.radio else "0"
+        run_env["PORT_TEST_MUTE"] = "1" if args.mute else "0"
         run_env.pop("PORT_ONLINE_HEADSET", None)
         run_env.pop("PORT_ONLINE_HEADSET_TALK", None)
         run_env.pop("PORT_ONLINE_LAG", None)

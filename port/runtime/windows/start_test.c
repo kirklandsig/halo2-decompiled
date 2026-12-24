@@ -31,6 +31,8 @@
      the streams and ends the process at once with the status (_exit), so
      the atexit function registered after it runs, the one before it does
      not, and the status is exit's, 5;
+   - "graphics": the graphics backend's end (a stand-in here) runs before
+     the exit-time function registered last, and the program ends with 18;
    - "places": four on_exit functions are taken, a fifth refused (-1); at
      exit(0) the four run, the last registered first;
    - "crash": a write to address 16: the crash filter's line, the threads'
@@ -279,6 +281,21 @@ static void __cdecl port_end(int status, void *data)
 	printf("exit-time end status %d data %s\n", status, data == &port_marker ? "ok" : "wrong");
 	_flushall();
 	_exit(status);
+}
+
+/* the graphics backend's end, which start.c's exit calls first where the
+   program has one: every run has this one, and "graphics" alone hears it */
+static int port_graphics_heard;
+
+void __cdecl port_vulkan_end(void)
+{
+	if (port_graphics_heard)
+		printf("exit-time graphics ended\n");
+}
+
+static void __cdecl port_after_graphics(void)
+{
+	printf("exit-time atexit registered last\n");
 }
 
 /* ---- two threads in exit, and the console's events ---- */
@@ -914,6 +931,13 @@ int __cdecl main(int argc, char **argv, char **environment)
 		port_check(on_exit(port_end, &port_marker) == 0, "on_exit takes a function");
 		atexit(port_after);
 		exit(5);
+	}
+	if (strcmp(mode, "graphics") == 0)
+	{
+		port_graphics_heard = 1;
+		atexit(port_before);
+		atexit(port_after_graphics);
+		exit(18);
 	}
 	if (strcmp(mode, "places") == 0)
 	{

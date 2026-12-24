@@ -65,6 +65,59 @@ static unsigned long __stdcall error_thread(void *parameter)
 	return 0;
 }
 
+/* the processor's time stamp counter as the game reads it, in an assembly block */
+static __int64 time_stamp(void)
+{
+	unsigned long low, high;
+	__asm
+	{
+		rdtsc
+		mov low, eax
+		mov high, edx
+	}
+	return (__int64)(((unsigned __int64)high << 32) | low);
+}
+
+/* what stands in the instruction's place (port_time_stamp) leaves all but edx and eax as it was: four registers, the
+   carry, a value on the x87 unit's stack and a vector. The block's words are no locals: the compiler may find those by a
+   register the block changes */
+static unsigned long before[4] = { 0x11111111, 0x22222222, 0x33333333, 0x44444444 }, after[4], carry, one;
+static float vector[4] = { 1.5f, -2.25f, 1.0e10f, -0.0f }, kept[4];
+
+static bool time_stamp_keeps_registers(void)
+{
+	bool same = true;
+
+	__asm
+	{
+		push ebx
+		push esi
+		push edi
+		movups xmm7, vector
+		mov ebx, before
+		mov ecx, before + 4
+		mov esi, before + 8
+		mov edi, before + 12
+		fld1
+		stc
+		rdtsc
+		sbb eax, eax
+		mov carry, eax
+		mov after, ebx
+		mov after + 4, ecx
+		mov after + 8, esi
+		mov after + 12, edi
+		fstp dword ptr one
+		movups kept, xmm7
+		pop edi
+		pop esi
+		pop ebx
+	}
+	for (long i = 0; i < 4; i++)
+		same = same && after[i] == before[i] && ((unsigned long *)kept)[i] == ((unsigned long *)vector)[i];
+	return same && carry == 0xffffffff && one == 0x3f800000;
+}
+
 int main()
 {
 	test_own_root();
@@ -101,6 +154,35 @@ int main()
 		__int64 ticks = end - start;
 		TEST_CHECK("QueryPerformanceCounter", "counts at the frequency (50 ms sleep)",
 			ticks * 1000 >= frequency * 49 && ticks < frequency * 2);
+	}
+
+	/* the time stamp counter: 733,333,333 a second whatever the PC's own does, the rate the game has as a number. One pair of
+	   readings of the performance counter lies inside the wait and one around it, so a busy machine cannot fail it */
+	{
+		__int64 frequency, outer[2], inner[2], stamps[2];
+		bool forward = true;
+
+		QueryPerformanceFrequency(&frequency);
+		QueryPerformanceCounter(&outer[0]);
+		stamps[0] = time_stamp();
+		QueryPerformanceCounter(&inner[0]);
+		Sleep(100);
+		QueryPerformanceCounter(&inner[1]);
+		stamps[1] = time_stamp();
+		QueryPerformanceCounter(&outer[1]);
+		double const counted = (double)(stamps[1] - stamps[0]) / 733333333.0, step = 0.000001;
+		double const least = (double)(inner[1] - inner[0]) / (double)frequency;
+		double const most = (double)(outer[1] - outer[0]) / (double)frequency;
+		printf("a wait of %.6f to %.6f seconds counts as %.6f by the time stamp counter\n", least, most, counted);
+		TEST_CHECK("rdtsc", "counts at the console's rate (100 ms sleep)", counted >= least - step && counted <= most + step);
+		for (long i = 0; i < 100000; i++)
+		{
+			__int64 now = time_stamp();
+			forward = forward && now >= stamps[1];
+			stamps[1] = now;
+		}
+		TEST_CHECK("rdtsc", "never moves back", forward);
+		TEST_CHECK("rdtsc", "leaves the other registers and the flags as they were", time_stamp_keeps_registers());
 	}
 
 	/* SwitchToThread and Sleep(0) return */

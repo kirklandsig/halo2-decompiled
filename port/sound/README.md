@@ -161,7 +161,11 @@ as the game hands over its next piece.
 In three system link games of two copies on two maps (a fight on foot, and one with
 vehicles; Linux and the Windows program under Wine) the same was done for 3,723
 sounds. None was lost, cut short without a reason or played twice, no sound had a gap,
-and each began within two of the game's frames after it was due.
+and each began within two of the game's frames after it was due. On a split screen with
+two and with four players, 6 minutes each, the same goes for 7,093 more, but for gaps:
+the machine was so busy that the game came late with its next piece 362 times, and the
+sound went on with it at once. Four players can use up the game's voices for a moment:
+28 sounds found none free.
 
 The game's limits are its own numbers: 36 voices for sounds of one channel and 40
 streams for them, so four are spare for sounds that are still fading. It asks for a
@@ -249,6 +253,13 @@ The device opens its output when the game makes it, and lets the queue play out
 when the game gives it back or the program ends. Both threads start with the first
 device and stay. Each has a signal stack of its own, so that a stack overflow on
 it is reported like any other fault.
+
+On Windows both go before the program's other threads (`urgent.h`): there, threads of
+one priority take turns on a busy processor, for some tens of milliseconds each, and
+drawing or shader threads could so hold the sound up for longer than the card has.
+As it comes, Linux lets no player's program raise a thread, and lets one that slept
+go first anyway: with three busy threads to a processor one like these woke 12 ms
+late at most, and was done 34 ms late at most.
 
 ## Six speakers
 
@@ -453,6 +464,7 @@ game sends to the speakers. The voice engine in `port/online` feeds it:
 | `sound_voice_enable(talker, on)` | plays the talker, or drops what it holds |
 | `sound_voice_feed(talker, samples, count)` | more of its voice: 8,000 samples a second, one channel |
 | `sound_voice_held(talker)` | how many samples have not been played |
+| `sound_voice_left(talker)` | in how many milliseconds the talk runs dry; 0 when it just did in the middle of a word, -1 with no talk there. An engine that holds later pieces back for a missing one should give that one up when this gets low |
 
 Talkers 0 to 15 are the game's, 16 to 19 its voice mail. Each is mixed like any voice
 of the game's.
@@ -465,13 +477,13 @@ programs was held up. So each talker has a queue:
   The first send of a talk holds only 60 ms, and the next comes 83 ms after it.
 - When the queue runs dry in the middle of a word, the word fades over 10 ms. It goes
   on as soon as 60 ms are there, and comes up over 5 ms. The next talk (what comes
-  more than half a second later) waits 20 ms longer, up to 400 ms. After each talk without a break, and each six seconds of one,
-  the wait is 20 ms shorter again.
+  more than half a second later) waits 20 ms longer, up to 400 ms. After each talk
+  without a break, and each six seconds of one, the wait is 20 ms shorter again.
 - Sound that came late would stay late for as long as the talker makes no long pause.
-  So the least that was in hand in six seconds is looked at. What that is over 40 ms,
-  and over what the breaks have added to the wait, was not needed: as much is left out
-  of the pauses that follow, 20 ms at a time. Past 600 ms every fifth piece goes,
-  whatever it holds.
+  So the least that was in hand in six seconds is looked at. What that is over 80 ms
+  (one send of the game's, so that a lost one is covered), and over what the breaks
+  have added to the wait, was not needed: as much is left out of the pauses that
+  follow, 20 ms at a time. Past 600 ms every fifth piece goes, whatever it holds.
 - A queue holds a second at most; then the oldest samples give way.
 
 Voice mail comes from this PC, so nothing of it is ever left out.
@@ -482,9 +494,9 @@ six times each:
 | Network | Breaks inside words | Sound that waits, on average |
 | --- | --- | --- |
 | each send up to 5, 30 or 60 ms late | none, none, 0.2 in a talk | 0.09 s |
-| up to 100 ms late | 1.5 | 0.11 s |
+| up to 100 ms late | 1.5 | 0.12 s |
 | up to 200 ms late | 3.3 | 0.15 s |
-| good, but nothing comes for 0.7 s once | that one | 0.15 s, and never over 0.2 s from seven seconds after it |
+| good, but nothing comes for 0.7 s once | that one | 0.18 s |
 
 **Where the line is.** `port/online` has everything from the microphone to these
 four calls: the headset, the voice mask, the packing for the network, the order in
@@ -513,9 +525,26 @@ packing on the way from the microphone takes 1.0 dB, and the loudness follows in
 
 With two players who talk at the same time, in games of three copies, both voices are
 at the level the game asks, on two speakers and on six, where each speaker was compared
-by itself. Their words broke up 28 times in 190 s, for 1 s in all, on a machine so busy
-that the programs stood still for up to 0.3 s now and then. A datagram that is lost
-costs a voice 0.2 s and more: the engine in `port/online` waits for it.
+by itself. Their words broke up 39 times in 190 s, for 0.9 s in all, on a machine so busy
+that the programs stood still for up to 0.3 s now and then.
+
+**The team's radio.** Two copies in a game of teams, the talker with the white button
+held: the listener's list of bins changes from the talker's place to the front pair
+and the centre at full level, near and far, and the mix is 0.07 to 0.15 dB off that in
+the middle. It stops after 10 s, the game's own limit.
+
+**Lost datagrams.** The engine in `port/online` holds the pieces after a lost one back
+for 0.2 s, unless it knows that the talk is about to run dry. Without a headset it does
+not know: it has yet to ask `sound_voice_left`. Its own code for the order of the
+pieces, the codec and this folder's queue, together over made-up networks, twelve
+talks of 57 s each, say what that costs:
+
+| Network | Silence inside words in a talk, as it is | with the question asked |
+| --- | --- | --- |
+| up to 5 ms late, 1 datagram in 100 lost | 0.32 s | 0.05 s |
+| up to 60 ms late, 1 in 100 lost | 0.35 s | 0.10 s |
+| up to 60 ms late, 3 in 100 lost | 0.30 s | 0.05 s |
+| up to 100 ms late, 5 in 100 lost | 0.19 s | 0.05 s |
 
 ## What the game may rely on
 
@@ -554,6 +583,7 @@ device are given back only by the game's own shutdown.
 | `samples.c`, `modulation.c`, `filter.c`, `environment.c`, `routing.c` | a voice: its samples, oscillators and envelope, filters, place, and way to the speakers |
 | `reverb.c` | the rooms |
 | `output.c`, `host_output.c`, `pulse.c`, `alsa.c`, `output_windows.c` | the outputs and their queue |
+| `urgent.h` | the priority of the sound's two threads |
 | `music.c`, `music_linux.c`, `music_windows.c` | the music |
 | `voice_source.c` | the players' voices |
 
@@ -583,7 +613,7 @@ summary and its wave files are in `build/port/sound/`.
 | full scale | a mix louder than 16 bits hold is the voices' sum, cut flat |
 | the rooms' echo | level, delays, decay, and no copy that stands out |
 | the game's numbers | each number over the range the game uses, against what it stands for |
-| music, voice source, sound threads | the container and the decoder; the talkers, their start, their queues when the voice comes late, their levels and how those move; a stack overflow on each thread |
+| music, voice source, sound threads | the container and the decoder; the talkers, their start, their queues when the voice comes late, their levels and how those move; a stack overflow on each thread, and its priority on Windows |
 
 ## Not done
 

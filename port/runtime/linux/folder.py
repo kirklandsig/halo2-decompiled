@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """port/runtime/linux/folder.py: puts the game for a Linux PC in a folder.
 
+The folder a player gets is port/link/player_folder.py's, with a build of its
+own. This one puts a program that is there into a folder, with the scripts as
+they are: port/runtime/linux/test.py tries them so.
+
     python3 port/runtime/linux/folder.py FOLDER PROGRAM
 
 PROGRAM is the game's program as port/link.py made it
 (build/port/TAG/image-run.elf). FOLDER gets it as halo2-port, with its start
-file play.sh, check-pc.sh, which says what a PC lacks, and a text to read
-first. Nothing of the game's own files goes in: the player names the folder
-of their own copy.
+file play.sh, check-pc.sh, which says what a PC lacks, make-report.sh, which
+makes the one file to send to a helper, version.txt and a text to read first.
+Nothing of the game's own files goes in: the player names the folder
+of their own copy. A program whose build has a name gives it to play.sh, which
+starts no program of another build.
 Hand the folder on as a .tar.gz, which keeps the marks of programs.
 """
 
@@ -17,12 +23,16 @@ import shutil
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-PROGRAM, SCRIPTS, TEXT = "halo2-port", ("play.sh", "check-pc.sh"), "READ ME FIRST.txt"
+sys.path.insert(0, str(HERE.parent))
+import build_version
+PROGRAM, SCRIPTS, TEXT = "halo2-port", ("play.sh", "check-pc.sh", "make-report.sh"), "READ ME FIRST.txt"
 WORDS = """\
 Halo 2 (native port) for Linux
 
 You need your own copy of the game: a folder that has a folder named maps
-in it. None of the game's own files are in this folder.
+in it. The films' folder, named bink, lies beside maps, as on the disc: the
+game plays without it, and leaves the films out. None of the game's own files
+are in this folder.
 
 To play
 
@@ -30,8 +40,9 @@ To play
    disk shared with Windows may refuse to run programs.
 2. Double-click halo2-port. If nothing happens, right-click play.sh and
    choose "Run as a Program" (other desktops say "Run" or "Execute").
-3. The first time, a window asks for your copy of the game: choose the
-   folder that has the maps folder in it. It is remembered.
+3. The first time, a window asks for your copy of the game: choose the image
+   of your disc, or the file default.xbe in the folder that has the maps
+   folder in it. It is remembered.
 
 If it does not start
 
@@ -49,6 +60,16 @@ When it ends with a command to install something:
 4. When it asks whether to go on, answer y and press Enter.
 5. Start the game again.
 
+To ask for help
+
+Right-click make-report.sh and choose "Run as a Program". It checks the PC
+once more and makes one file, report.txt, in this folder: which build this
+is, the settings you changed, what the last two games said, and the check's
+answer. Your name, your folders, this PC's name, network addresses and serial
+numbers are left out of it, and so is everything of the game's own files. Open
+it and read it, if you like, before you send it: that is the file to send. Make
+it before you play twice more, as the game keeps the words of two games only.
+
 To put the game in the desktop's menu
 
 Open a terminal in this folder (right-click an empty place in it, "Open in
@@ -63,6 +84,15 @@ time) are in a hidden folder of your home folder: .local/share/halo2-port.
 In the file manager press Ctrl+H to see hidden folders. To play from
 another copy of the game, delete data-folder.txt there, and you are asked
 again. Deleting this folder removes the game; the saved games stay there.
+Two games at once on one PC need a place each: make an empty folder named
+drives beside play.sh, and that copy of the game keeps everything in it.
+
+settings.txt in the same hidden folder is for what your PC has to be told:
+where your copy of the game is, a window or the full screen, which graphics
+card, sound device, gamepad and network, the keys, the log. A line above each
+setting says what it does. The first start writes the file. Open it with any text
+editor, change a line as its first lines say, and start the game again. The
+game's own settings are in its menus, as on the console.
 """
 
 
@@ -70,6 +100,20 @@ def library_asked(image):
     """the newest version of the C library a program's bytes ask for, 2.N,
     as N (check-pc.sh reads it the same way)"""
     return max((int(version) for version in re.findall(rb"GLIBC_2\.(\d+)", image)), default=0)
+
+
+def build_name(image):
+    """the name in a program that was built with one (port/link/data_folder.c, PORT_BUILD_NAME), or None"""
+    found = re.search(rb"port build: ([A-Za-z0-9][A-Za-z0-9 .()-]*)\n", image)
+    return found and found.group(1).decode("ascii")
+
+
+def start_file(name):
+    """play.sh's text, with the name of the build it starts"""
+    text = (HERE / "play.sh").read_text(encoding="utf-8")
+    if name and text.count("\nbuild=\n") != 1:
+        raise OSError("port/runtime/linux/play.sh has no line for the build's name")
+    return text.replace("\nbuild=\n", "\nbuild='%s'\n" % name) if name else text
 
 
 def main():
@@ -90,11 +134,14 @@ def main():
         for source, name in [(program, PROGRAM)] + [(HERE / script, script) for script in SCRIPTS]:
             shutil.copyfile(str(source), str(folder / name))
             (folder / name).chmod(0o755)
+        name = build_name(image)
+        (folder / "play.sh").write_text(start_file(name), encoding="utf-8")
         (folder / TEXT).write_text(WORDS, encoding="ascii")
+        build_version.write(folder)
     except OSError as e:
         print("folder.py: %s could not be written: %s" % (folder, e), file=sys.stderr)
         return 1
-    print("%s is ready: %s" % (folder, ", ".join((PROGRAM,) + SCRIPTS + (TEXT,))))
+    print("%s is ready: %s%s" % (folder, ", ".join((PROGRAM,) + SCRIPTS + (build_version.NAME, TEXT)), ", of " + name if name else ""))
     print("it starts on a system whose C library is version 2.%d or newer" % library_asked(image))
     return 0
 

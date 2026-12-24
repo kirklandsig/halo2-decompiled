@@ -168,7 +168,8 @@ static void open_music(struct sound_music *m)
     if (!good) {
         static int told;
         if (!told++)
-            fputs("sound: music: a piece in a form the port does not read, left out\n", stderr);
+            fputs("sound: music: a piece in a form the port does not read, left out. Copy the maps folder of your "
+                  "own copy of the game again\n", stderr);
         return;
     }
     m->offset = size + data_head;
@@ -184,7 +185,8 @@ static void open_music(struct sound_music *m)
         static int told;
         m->decoder = sound_music_host.open(&m->form);
         if (!m->decoder && !told++)
-            fprintf(stderr, "sound: music: %s does not take the game's music, the music is silent\n",
+            fprintf(stderr, "sound: music: %s does not take the game's music, the music is silent. Install your "
+                    "system's newest one\n",
                     sound_music_host.name);
     }
     if (!m->decoder && m->lasts >= 1 && m->lasts < longest_quiet)

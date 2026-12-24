@@ -103,6 +103,17 @@ void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *befo
 void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
 int PORT_HOST_CALL port_gamepad_beside_there(int port);
+/* The ports (a bit each, port 0's the lowest) whose gamepad the player is
+   away from: another program is in front of the game's window, and what the
+   gamepad does is meant for that one. The game reads such a gamepad as
+   plugged in with nothing held, and its motors stand still. Told again with
+   0 every gamepad is the game's once more; a button still held then counts
+   when it is next pressed, as a key held on the way back does, and a motor
+   runs as the game asks. A gamepad that comes meanwhile is away too. The
+   scripted gamepads are nobody's to be away from and stay as they are, and
+   so does a keyboard beside a gamepad (port_gamepad_beside), whose source
+   sees to it itself. */
+void PORT_HOST_CALL port_gamepad_away(unsigned ports);
 /* The state of a keyboard and mouse that have PORT to themselves, as with
    port_gamepad_set_state, but lent: while every port is taken,
    port_gamepad_claim gives this one to a gamepad that comes, so a fourth
@@ -146,7 +157,9 @@ int PORT_HOST_CALL port_evdev_attach(int fd);
    at run time (HALO2_PORT_GAMEPAD_LIBRARY names another one with the same
    two calls; HALO2_PORT_GAMEPADS=0 turns the backend off), plugs each
    gamepad the library reports into a free port, reads it when the game
-   does and sends the motor speeds the game asks for.
+   does and sends the motor speeds the game asks for. A PlayStation or a
+   Nintendo pad, which the library does not report, is read through the
+   system's joystick calls (gamepad_windows_maps.c).
    port_windows_gamepad_library gives the name of the library in use, or
    NULL (none found, turned off, or not started yet). */
 const char *PORT_HOST_CALL port_windows_gamepad_library(void);

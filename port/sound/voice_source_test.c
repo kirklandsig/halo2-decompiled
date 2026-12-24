@@ -169,9 +169,9 @@ static int16_t speech(unsigned i)
 }
 
 /* 300 ms of sound come at once, as after a stop of the program, and then
-   20 ms every 20 ms. The talk must be back within 120 ms of the talker in
-   eight seconds, with every word whole and no step in the sound that the
-   words do not have. Then a second at once with no quiet in it: it must
+   20 ms every 20 ms. In eight seconds the talk must be back within 120 ms
+   of the talker, but keep the 80 ms that cover a lost send, with every word
+   whole and no step in the sound that the words do not have. Then a second at once with no quiet in it: it must
    come down as well. */
 static void late_talk(void)
 {
@@ -210,7 +210,7 @@ static void late_talk(void)
     snprintf(detail_of, sizeof(detail_of),
              "(held %u, then %u; steepest step %.0f, loudest %.0f, %u words, the least whole %.3f)",
              was, is, steepest, loudest, words, least);
-    check("late_talk_catches_up_in_its_pauses", was == 3360 && is <= 960 && is >= 320, detail_of);
+    check("late_talk_catches_up_in_its_pauses", was == 3360 && is <= 960 && is >= 640, detail_of);
     check("late_talk_keeps_its_words",
           loudest > 8900 && steepest < 9000 * 0.0262 * 1.05 && words >= 25 && least > 0.98, detail_of);
     sound_voice_enable(12, 0);
@@ -272,6 +272,72 @@ static void late_batches(void)
     sound_voice_enable(13, 0);
 }
 
+/* A full game where everybody talks, and the four voices of voice mail:
+   each keeps its own samples, side and level, and the mix is their sum. */
+static void everybody_talks(void)
+{
+    static int16_t level[1600];
+    double want_all[2] = {0, 0};
+    unsigned wrong = 0;
+    silent_frames(2 * sound_output_rate);
+    for (unsigned talker = 0; talker < sound_voice_talkers; ++talker) {
+        const DWORD side = talker % 2;
+        const LONG volume = -100 * (LONG)talker;
+        route(talker, 1, &side, &volume);
+        sound_voice_enable(talker, 0);
+        sound_voice_enable(talker, 1);
+        for (unsigned i = 0; i < 1600; ++i)
+            level[i] = (int16_t)(500 + 100 * talker);
+        sound_voice_feed(talker, level, 1600);
+        want_all[side] += level[0] * pow(10, volume / 2000.0);
+    }
+    silent_frames(sound_output_rate / 20);
+    mix_frames(2400);
+    for (unsigned i = 0; i < 2400; ++i)
+        wrong += fabs(left[i] - want_all[0]) > 1e-6 || fabs(right[i] - want_all[1]) > 1e-6;
+    snprintf(detail_of, sizeof(detail_of), "(%u frames wrong; %.1f for %.1f, %.1f for %.1f)", wrong, left[0], want_all[0],
+             right[0], want_all[1]);
+    check("all_twenty_at_once_are_their_sum", !wrong, detail_of);
+    for (unsigned talker = 0; talker < sound_voice_talkers; ++talker)
+        sound_voice_enable(talker, 0);
+}
+
+/* What the engine asks before it gives a missing piece up. */
+static void what_is_left(void)
+{
+    const DWORD front_left = 0;
+    static int16_t tone[1600];
+    int got[8];
+    for (unsigned i = 0; i < 1600; ++i)
+        tone[i] = i < 1120 ? 5000 : 0;
+    route(14, 1, &front_left, NULL);
+    got[0] = sound_voice_left(14);
+    sound_voice_enable(14, 1);
+    got[1] = sound_voice_left(14);
+    sound_voice_feed(14, tone, 480);
+    got[2] = sound_voice_left(14); /* 60 ms, and the 120 the talk waits */
+    silent_frames(3840);
+    got[3] = sound_voice_left(14); /* 80 ms later */
+    sound_voice_feed(14, tone, 480);
+    got[4] = sound_voice_left(14); /* enough to start: only what it holds */
+    silent_frames(2400);
+    got[5] = sound_voice_left(14); /* 50 ms of it are played */
+    silent_frames(4800);
+    got[6] = sound_voice_left(14); /* dry in the middle of a word */
+    silent_frames(sound_output_rate / 2);
+    got[7] = sound_voice_left(14); /* half a second later the talk is over */
+    snprintf(detail_of, sizeof(detail_of), "(%d %d %d %d %d %d %d %d)", got[0], got[1], got[2], got[3], got[4], got[5],
+             got[6], got[7]);
+    check("tells_what_is_left", got[0] == -1 && got[1] == -1 && got[2] == 180 && got[3] == 100 && got[4] == 120 &&
+          got[5] == 70 && got[6] == 0 && got[7] == -1, detail_of);
+    sound_voice_feed(14, tone + 640, 960);
+    silent_frames(3 * 960 * ratio);
+    int quiet = sound_voice_left(14);
+    snprintf(detail_of, sizeof(detail_of), "(%d, held %u)", quiet, sound_voice_held(14));
+    check("nothing_is_left_after_a_quiet_end", quiet == -1 && sound_voice_left(sound_voice_talkers) == -1, detail_of);
+    sound_voice_enable(14, 0);
+}
+
 /* How the game sends the start of a talk: the first 60 ms at once and then
    80 or 100 ms every 83. It must play without a break. */
 static void talk_begins(void)
@@ -299,35 +365,36 @@ static void talk_begins(void)
     sound_voice_enable(14, 0);
 }
 
-/* Two breaks with more than six seconds of talk between them, and then a
-   talk that ends in quiet: 20 ms longer twice and 20 ms shorter twice, so
-   the next talk needs 120 ms again. */
-static void long_talk(void)
+/* Two breaks with BLOCKS of 20 ms of talk between them, and then a talk that
+   ends in quiet: 20 ms longer twice and 20 ms shorter once, and once more
+   when the talk between them lasted six seconds. The next talk waits that
+   long. */
+static void long_talk(unsigned talker, unsigned blocks, unsigned waits, const char *name)
 {
     const DWORD front_left = 0;
     static int16_t more[8000];
     for (unsigned i = 0; i < 8000; ++i)
         more[i] = i < 3200 ? 5000 : 0;
-    route(15, 1, &front_left, NULL);
-    sound_voice_enable(15, 1);
-    talk(15, more, 960);
+    route(talker, 1, &front_left, NULL);
+    sound_voice_enable(talker, 1);
+    talk(talker, more, 960);
     silent_frames(8000);
-    sound_voice_feed(15, more, 1600);
-    for (unsigned block = 0; block < 310; ++block) {
+    sound_voice_feed(talker, more, 1600);
+    for (unsigned block = 0; block < blocks; ++block) {
         silent_frames(960);
-        sound_voice_feed(15, more, 160);
+        sound_voice_feed(talker, more, 160);
     }
-    silent_frames(1600 * ratio + 480);
-    sound_voice_feed(15, more + 2400, 1600);
-    silent_frames(1600 * ratio + 480);
-    sound_voice_feed(15, more, 120 * 8 - 1);
+    silent_frames(1760 * ratio + 480);
+    sound_voice_feed(talker, more + 2400, 1600);
+    silent_frames(1760 * ratio + 480);
+    sound_voice_feed(talker, more, waits * 8 - 1);
     mix_frames(256);
     int early = left[255] != 0;
-    sound_voice_feed(15, more, 1);
+    sound_voice_feed(talker, more, 1);
     mix_frames(256);
     snprintf(detail_of, sizeof(detail_of), "(early %d, then %.0f)", early, left[255]);
-    check("wait_gets_shorter_in_a_long_talk", !early && left[255] != 0, detail_of);
-    sound_voice_enable(15, 0);
+    check(name, !early && left[255] != 0, detail_of);
+    sound_voice_enable(talker, 0);
 }
 
 static void unit(void)
@@ -466,7 +533,9 @@ static void unit(void)
     late_talk();
     late_batches();
     talk_begins();
-    long_talk();
+    what_is_left();
+    long_talk(15, 310, 120, "wait_gets_shorter_in_a_long_talk");
+    long_talk(14, 200, 140, "wait_stays_longer_in_a_short_talk");
 
     /* the silent output moves a talker on at the same pace */
     sound_voice_enable(9, 1);
@@ -527,6 +596,8 @@ static void unit(void)
         sound_device.light_spatial = 0;
         fill(a, 9000, first_signal, 0);
     }
+
+    everybody_talks();
 
     /* out of range: nothing happens */
     sound_voice_enable(sound_voice_talkers, 1);

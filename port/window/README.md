@@ -23,7 +23,9 @@ from the top of the tree, in a terminal of a desktop session, with your own copy
 of the game's data: `--data` names the folder that holds the game's `maps` folder
 (`HALO2_PORT_DRIVE_D` works too), `--xbe` your copy of the game's executable,
 which is only read (`HALO2_PORT_XBE`, or `default.xbe` beside `maps`). Without
-the executable the menus play, and a level ends at its first physics step.
+the executable the menus play, and a level ends at its first physics step. The
+disc's films are in its folder `bink`, which goes beside `maps` too; without it the
+game leaves them out.
 
 `demo.py` builds the whole game (some minutes the first time, then only what
 changed), says before that whether a window can open and what will draw, and
@@ -37,11 +39,11 @@ short) is said at once and again after the run.
 | `--scale N`, `--fullscreen` | the window's size, or full screen from the start |
 | `--mouse S`, `--walk PART`, `--map-file FILE` | the mouse's sensitivity, the walk key's part of the stick, a map of your own |
 | `--filter nearest\|linear\|sharp`, `--vsync`, `--renderer ...` | how the picture is drawn ("Sharp or smooth pixels", "Waiting for the display's refresh", "Two ways to draw") |
-| `--sound [auto\|pulse\|alsa\|windows]`, `--sound-queue MS` | the game's sound, off without it; the queue is the output's own where none is given (`port/sound/README.md`) |
+| `--no-sound`; `--sound auto\|pulse\|alsa\|windows`, `--sound-queue MS` | silent; which way the sound takes, which is on without either, but with a `--driver` that shows nothing; the queue is the output's own where none is given (`port/sound/README.md`) |
 | `--card NAME`, `--cards`, `--graphics software` | which graphics device draws; the list of them; the path without one |
 | `--root DIR`, `--fresh` | where the console's drives are kept; a blank console that is emptied afterwards |
 | `--seconds N` | ends the run after so long (unset: a day, so when you end it; an hour with a driver that shows nothing) |
-| `--no-title-rate` | the frame rate left out of the title |
+| `--title-rate` | the frame rate in the title |
 | `--controls`, `--dry-run`, `--frames LOG` | print the controls; what would run; the table of an earlier run's frames; and stop |
 | `--windows-folder DIR`, `--film-decoder DIR` | the game for a Windows PC in a folder ("On a Windows PC"); with the films' decoder beside the program, from the folder `port/library/film_decoder_build.sh` made |
 | `--build-name TEXT` | with `--windows-folder`: this build's name, such as "test build 5". The window's title, the first line of `log.txt` and the program's details say it, and `play.cmd` does not start a program that is another build's |
@@ -50,7 +52,7 @@ short) is said at once and again after the run.
 
 It opens a real window on the display it finds and refuses to start where there is
 none. Ctrl+C in the terminal ends the run as closing the window does. It takes
-a scripted gamepad, the frame file and, without `--sound`, the sound's switches
+a scripted gamepad, the frame file and, in a silent run, the sound's switches
 out of the run's environment; every other setting passes through.
 
 After the run comes a table with a row for every 100 frames (when, the frames a
@@ -118,7 +120,7 @@ leaves the kept folder alone; to start over for good, delete the folder.
 
     python3 port/window/demo.py --windows-folder DIR
 
-builds the Windows program on Linux and puts five files in DIR, to copy to the PC:
+builds the Windows program on Linux and puts these files in DIR, to copy to the PC:
 
 | File | What it is |
 | --- | --- |
@@ -126,14 +128,19 @@ builds the Windows program on Linux and puts five files in DIR, to copy to the P
 | `play.cmd` | the start file |
 | `how-to-play.txt` | the guide: the data, the drives, the picture, the sound, the controls, how to leave |
 | `check-pc.exe` | started first: what this PC lacks for the game |
+| `make-report.cmd` | makes `report.txt`, the one file to send with a request for help |
 | `by-hand.txt` | what to look at by eye |
 | `recomplauncher.json` | how RecompLauncher installs and starts the folder |
 | `avcodec-N.dll`, `avutil-M.dll`, `film-decoder-licence.txt`, `film-decoder.txt` | only with `--film-decoder DIR`: the decoder of the game's films, its licence and the note of how it was built, copied from DIR. Without them the PC passes the films over (`port/library/README.md`, "Movies") |
 
+In a tree that has `port/link/player_folder.py`, that script makes DIR instead, from the same
+build with networking: its start file asks for the player's copy by itself, and its page stands
+in for `how-to-play.txt` (`port/link/README.md`).
+
 There, drag the folder that holds `maps` onto `play.cmd`, or put the files beside
 `maps` and start `play.cmd` with a double click. Every level also needs your copy of
-the game's executable as `default.xbe` beside `maps`. DIR holds none of the game's
-data.
+the game's executable as `default.xbe` beside `maps`, and the films are read from
+`bink` beside it. DIR holds none of the game's data.
 
 `play.cmd` sets what `demo.py` sets here, with the options given beside
 `--windows-folder`, each only where the PC's environment has none. It
@@ -144,7 +151,13 @@ data.
 - keeps the game's words in `log.txt`, and those of the game before in
   `log-before.txt`;
 - says at the end how the game ended, what drew it, whether its music had a
-  decoder, and after an end that was not the player's which file to send;
+  decoder, and after an end that was not the player's which file to send, and where;
+- has words for the program's status where a player can do something about it. 5 is
+  Windows's own for a program that was not let start, mostly by a virus scanner, and
+  the program's for a time that is up (`HALO2_PORT_WINDOWS_SECONDS`): it tells the two
+  apart by that setting;
+- turns the sound on. `HALO2_PORT_SOUND_OUTPUT=off`, set before it, or a folder made
+  with `--no-sound` leaves the game silent;
 - refuses a second game on the same folder while one runs;
 - takes folder names with signs that the command interpreter reads (`&`, `%`, `^`,
   `,`, `;`, `=`, `!` and brackets). Typed at a prompt such a name needs quotation
@@ -170,22 +183,25 @@ nothing); the Linux program is then built and not run, unless `--seconds` asks f
 | left Shift, held with them | left stick, half way | walk |
 | mouse; I, J, K, L | right stick | look |
 | left mouse button | right trigger | fire |
-| right mouse button | left trigger | throw a grenade |
+| right mouse button | left trigger | throw a grenade; with a weapon in each hand, fire the left one |
 | space, Enter | A | jump; choose in a menu |
-| Q, Backspace | B | the melee hit; back in a menu |
-| E, R | X | the action button |
-| 1, a notch of the mouse wheel | Y | |
-| G; F | black; white | |
-| left Control, C | left stick pressed | |
-| middle mouse button, Z | right stick pressed | |
+| Q, Backspace | B | strike; go back in a menu |
+| E, R | X | reload; held, change the weapon in the hand for the one on the ground, get in, use |
+| 1, a notch of the mouse wheel | Y | the other weapon carried; 1 held, take the one on the ground into the left hand |
+| G | black | the other kind of grenade |
+| F | white | the light, in the campaign |
+| left Control, C | left stick pressed | crouch, while held |
+| middle mouse button, Z | right stick pressed | zoom, and back |
 | arrow keys | the pad's directions | move through a menu |
 | Escape | start | the pause screen |
-| Tab | back | |
+| Tab | back | the scores of a shared game, while held |
 | F11, Alt+Enter | none: the window's own | full screen on and off |
 
-The game knows only its gamepad, so a layout changed on its settings screen moves the
-keys with the buttons. The letters are a US keyboard's and stand for places: W is the
-key marked Z on a French keyboard.
+The game knows only its gamepad. Its hints on the screen show the gamepad's buttons (for a
+held X hold E, for a held Y hold 1), and a layout changed on its settings screen moves the
+keys with the buttons. With a weapon in each hand a short press of 1 puts the left one down.
+The letters are a US keyboard's and stand for places: W is the key marked Z on a French
+keyboard.
 
 The mouse is held in the window while the window has the focus. Alt+Tab frees it, and
 a click in the window takes it again; that click fires nothing. The first 1,000 pixels
@@ -294,6 +310,11 @@ it.
 
 ## The picture: resizing and full screen
 
+With nothing set, the window shows the console's picture: the game's own frame, each of
+its pixels as it is, none blended, in the frame's own shape. The settings for the filter,
+the fit, the shape and the display's refresh are there because a PC's display is no
+television. They change how a finished frame is shown and never what the game draws.
+
 The window opens at the frame's size (640 x 480 in the game) times the scale. It can be
 resized by its edges and maximised, F11 or Alt+Enter switch full screen, and the way back
 gives the window the size and place it had, maximised or not.
@@ -358,9 +379,9 @@ no wait and say so.
 
 ## The frame rate in the title
 
-`demo.py` and `play.cmd` set `HALO2_PORT_WINDOW_TITLE_RATE=1`: once a second the title
-gives the frames the game presented since the last change, over their time, a hidden
-window's too:
+The title is the program's name: the console showed no frame rate. With
+`HALO2_PORT_WINDOW_TITLE_RATE=1` (`--title-rate`), once a second the title gives the
+frames the game presented since the last change, over their time, a hidden window's too:
 
     Halo 2 (native port), 59.9 frames a second
 
@@ -467,8 +488,8 @@ then says yes with an address of all bits set.
 ## What a real Windows PC does
 
 Windows's own calls (`window_system.c`) take care of what a PC does and Wine does not show.
-The tests put stand-ins in the place of the system's calls for it; no Windows PC has run it
-yet.
+The window works on real PCs with Windows 11. The tests put stand-ins in the place of the
+system's calls, and no player has reported yet on most of the cases below.
 
 - *Displays.* A window moved to a display of another scale takes the place the system
   suggests and keeps its size to the eye. When the display of a full-screen or minimised
@@ -568,7 +589,10 @@ What a desktop does to a player of keyboard and mouse, and what the window does 
 | after full screen the X window's pointer is left outside the window on a Wayland desktop | on a Wayland desktop a library from version 2.30 on is asked for its Wayland driver first (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
 
 Known and left: with the library's Wayland driver a mouse taken out and put in a second time is
-not followed, and a key held through Alt+Tab and back has to be pressed again.
+not followed, and a key held through Alt+Tab and back has to be pressed again. When the
+display's scale is changed under a full-screen window, GNOME's desktop answers nobody while it
+draws itself anew, some seconds where the processor draws, and no program's window gets a frame
+through meanwhile.
 
 ## A gamepad script beside the window
 
@@ -785,9 +809,9 @@ on every screen, the PC put to sleep and the sound card pulled out.
 ## Ten minutes at a real PC
 
 What no test here can show: a real Windows PC, a real display, a graphics card. Make the folder
-with `demo.py --windows-folder DIR --sound`, copy it to the PC, start `check-pc.exe` once and then
+with `demo.py --windows-folder DIR`, copy it to the PC, start `check-pc.exe` once and then
 `play.cmd`. Where something else happens than the table says, write down the number and what came
-instead, and keep `log.txt`.
+instead, and make `report.txt` with `make-report.cmd`.
 
 | | Press | What should happen |
 | --- | --- | --- |
@@ -804,7 +828,7 @@ instead, and keep `log.txt`.
 | 11 | Close the window by its cross in the level; start again and take the campaign's first row | The title says that it saves; the window is gone after some seconds, and so is the game in the task manager. The campaign goes on at the last checkpoint |
 | 12 | Sign out of Windows with the game open, sign in again and press Shift five times | Windows does not say that a program does not answer. The question about sticky keys comes, as before the game |
 
-On a Linux desktop the same table holds for `demo.py --sound` with the log on the terminal; 6 and
+On a Linux desktop the same table holds for `demo.py` with the log on the terminal; 6 and
 12 are Windows's alone. For a slow or uneven picture, run it once more with
 `HALO2_PORT_WINDOW_COUNTS=100` set and keep the lines: they give the frames a second and the longest
 stretch without an answer. Gamepads, headsets, networks and longer sessions are in `port/README.md`,

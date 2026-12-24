@@ -1,0 +1,12 @@
+# port/link/saved_known.tsv: the program's addresses a saved campaign holds, each read through (port/link/README.md, "A
+# campaign saved by another build"); saved_state.py holds a save to these rows.
+# A row: the name in the source; "set again" (the game writes it anew after each load) or "not used" (nothing reads the
+# old one after a load); why.
+name	kind	why
+c_game_state_allocator's table of functions	set again	game_state_allocator_after_load builds the object again in its place
+decal_vertex_cache_on_block_delete	set again	decal_vertex_cache_after_load
+decal_vertex_cache_block_is_busy	set again	decal_vertex_cache_after_load
+firing_position_hash_owner_key	set again	firing_position_owners_after_load
+firing_position_is_same_key	set again	firing_position_owners_after_load
+object_get_function_value_or_zero	not used	in each record of an object's cached render state; object_render_states_after_load makes every object forget its record, and object_cached_state_acquire writes the address again as it gives an object one
+g_null_memory_allocator	not used	the memory the table of the decals' blocks came from, which only the end of that table would ask (data_dispose); the state's tables are never ended one by one

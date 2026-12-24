@@ -611,6 +611,64 @@ static VkResult sets_asked(uint32_t sets_most, uint32_t buffers_most)
 	return result;
 }
 
+/* what main has open, given back */
+static void all_back(void)
+{
+	vkDeviceWaitIdle(device);
+	if (fence)
+		vkDestroyFence(device, fence, NULL);
+	vkDestroyCommandPool(device, pool, NULL);
+	vkDestroyDevice(device, NULL);
+	vkDestroyInstance(instance, NULL);
+}
+
+/* a set with a texture's place that nothing was written to, bound for drawing */
+static void empty_place(void)
+{
+	VkDescriptorSetLayoutBinding binding;
+	VkDescriptorSetLayoutCreateInfo layout_info;
+	VkPipelineLayoutCreateInfo whole_info;
+	VkDescriptorSetLayout layout = 0;
+	VkPipelineLayout whole = 0;
+	VkDescriptorPoolSize size;
+	VkDescriptorPoolCreateInfo pool_info;
+	VkDescriptorPool sets = 0;
+	VkDescriptorSetAllocateInfo info;
+	VkDescriptorSet set = 0;
+	memset(&binding, 0, sizeof(binding));
+	binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	binding.descriptorCount = 1;
+	binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+	memset(&layout_info, 0, sizeof(layout_info));
+	layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	layout_info.bindingCount = 1;
+	layout_info.pBindings = &binding;
+	size.type = binding.descriptorType;
+	size.descriptorCount = 1;
+	memset(&pool_info, 0, sizeof(pool_info));
+	pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	pool_info.maxSets = 1;
+	pool_info.poolSizeCount = 1;
+	pool_info.pPoolSizes = &size;
+	memset(&whole_info, 0, sizeof(whole_info));
+	whole_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	whole_info.setLayoutCount = 1;
+	whole_info.pSetLayouts = &layout;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	info.descriptorSetCount = 1;
+	info.pSetLayouts = &layout;
+	if (vkCreateDescriptorSetLayout(device, &layout_info, NULL, &layout) != VK_SUCCESS ||
+		vkCreatePipelineLayout(device, &whole_info, NULL, &whole) != VK_SUCCESS ||
+		vkCreateDescriptorPool(device, &pool_info, NULL, &sets) != VK_SUCCESS)
+		stop("no pool of sets");
+	info.descriptorPool = sets;
+	if (vkAllocateDescriptorSets(device, &info, &set) != VK_SUCCESS)
+		stop("no set");
+	begin();
+	vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, whole, 0, 1, &set, 0, NULL);
+}
+
 int main(int argc, char **argv)
 {
 	char const *const name = argc > 1 ? argv[1] : "";
@@ -997,6 +1055,8 @@ int main(int argc, char **argv)
 		range.size = 100;
 		printf("result %d\n", flush_ranges ? (int)flush_ranges(device, 1, &range) : 1);
 	}
+	else if (IS("empty_place"))
+		empty_place();
 	else if (IS("unbound"))
 	{
 		begin();
@@ -1037,14 +1097,32 @@ int main(int argc, char **argv)
 		}
 		vkDeviceWaitIdle(device);
 	}
+
+	/* ---- the program's end: the device never given back; given back by an
+	   exit-time function, which the one the stand-in registers at the first
+	   pipeline runs before; given back in time ---- */
+	else if (IS("left_open"))
+	{
+		printf("done %s\n", name);
+		return 0;
+	}
+	else if (IS("end_late") || IS("end_in_time"))
+	{
+		VkPipeline pipeline = 0;
+		if (IS("end_late"))
+			atexit(all_back);
+		/* (the card refuses it: WATCH_FAIL) */
+		if (vkCreateGraphicsPipelines(device, 0, 1, NULL, NULL, &pipeline) == VK_SUCCESS)
+			stop("a pipeline of nothing was made");
+		if (IS("end_late"))
+		{
+			printf("done %s\n", name);
+			return 0;
+		}
+	}
 	else
 		stop("no such rule");
-	vkDeviceWaitIdle(device);
-	if (fence)
-		vkDestroyFence(device, fence, NULL);
-	vkDestroyCommandPool(device, pool, NULL);
-	vkDestroyDevice(device, NULL);
-	vkDestroyInstance(instance, NULL);
+	all_back();
 	printf("done %s\n", name);
 	return 0;
 }

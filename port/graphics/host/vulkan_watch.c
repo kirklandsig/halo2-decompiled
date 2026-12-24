@@ -51,6 +51,7 @@
                              it is given from its n-th submission on never
                              ends (round 380); a wait for it without a limit
                              is reported, and whatever of it is let go
+       WATCH_HANG_MS=n       and answers again so long after: it was only slow
        WATCH_HOLLOW=1        with WATCH_MB: what is past the room is given
                              all the same, and has no addresses: mapped, it
                              is at the system's word for failure (all bits
@@ -70,6 +71,14 @@
                              the pipelines compiled and those found
        WATCH_SHADERS=folder  each shader given to the device is a file there,
                              named by its number, for a checker of shaders
+       WATCH_NODRAW=1        the host's driver is open without its card, as some
+                             can be for the sake of their compilers. What it
+                             promises, its passes and its pipelines are the
+                             driver's; the memory, the images and the fences
+                             are this file's, no command is given to it, every
+                             fence is over at once and every count is nothing.
+                             A pipeline it refuses is reported, and a line
+                             DRIVER has how many it made and how long it took
        WATCH_LEAST=1         a card with no more than every card must have by
                              the specification's tables: its limits at their
                              least, no feature and no extension, the formats'
@@ -143,10 +152,18 @@
      a pipeline's corners past 16 buffers and 16 parts of them, a range of
      memory that is not coherent off a card's pieces of 256 bytes;
    - a command buffer given while its last commands are out, or never ended.
+   And one rule that is not the specification's, which asks only for what the
+   shaders read: every texture's place of a set bound for drawing holds one, as
+   an older driver looks at them all.
    The program can ask of it while it runs (watch_ask) and have calls fail
    from then on (watch_fail); a thread still inside the driver when the
    program ends is reported (these four from lane 15's reading, its round
    254).
+   It ends as a layer, an overlay or a driver does: a part of its data is made
+   at the first pipeline, and a function registered there destroys it, before
+   every exit-time function registered earlier. A call after that is reported
+   (a layer crashes in one now and then), and so is a device that is still
+   open when the program ends.
    A device opened and let go with no queue asked of it (the backend's
    question whether a card can be opened) counts as none of these.
    WATCH_LOG names the report, rewritten as it goes: a line for each kind of
@@ -192,6 +209,9 @@ static pthread_mutex_t commands_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static int no_loader;
 static int o_lazy, o_kinds, o_fill, o_float, o_noorder, o_hollow;
 static int o_least;                    /* WATCH_LEAST */
+static int o_nodraw;                   /* WATCH_NODRAW */
+static unsigned long driver_made;      /* its pipelines, and the milliseconds they took */
+static double driver_time, driver_longest;
 static int family_computes[16], family_open;   /* WATCH_FAMILIES */
 /* WATCH_CARD: the made-up card played, and WATCH_STALE */
 enum { NO_CARD, GREEN, RED, BLUE };
@@ -240,6 +260,9 @@ static void write_log(void)
 		report_count, submits_n, max_live, max_mb, total_allocs, hits);
 	if (getenv("WATCH_CODE"))
 		fprintf(f, "CODE compiled %lu, found %lu, bytes given %lu, asked for %lu times\n", compiled, found, code_given, code_asked);
+	if (o_nodraw)
+		fprintf(f, "DRIVER made %lu pipelines, %.1f ms each, %.1f the longest\n", driver_made,
+			driver_made ? driver_time / (double)driver_made : 0.0, driver_longest);
 	fclose(f);
 }
 
@@ -316,6 +339,12 @@ static void slow(char const *name)
 }
 /* WATCH_HANG: the device open now ends nothing any more; its pipelines so far */
 static int hangs;
+static double hangs_from;
+static int still_silent(void)
+{
+	char const *v = getenv("WATCH_HANG_MS");
+	return hangs && !(v && milliseconds() - hangs_from >= atof(v));
+}
 static void hung_wait(char const *name, uint64_t t)
 {
 	struct timespec const rest = { t < 1000000000u ? 0 : 1, t < 1000000000u ? (long)t : 0 };
@@ -338,6 +367,56 @@ static long lost_at(char const *setting)
 	return v ? atol(v) : 0;
 }
 #define LOST() do { if (is_lost) { hits++; return VK_ERROR_DEVICE_LOST; } } while (0)
+
+/* WATCH_NODRAW: what the driver is not asked. (A call with any arguments may
+   end in one that reads none of them, or the first few) */
+static VkResult not_asked(void)
+{
+	return 0;
+}
+static VkResult own_handle(VkDevice d, const void *i, const void *a, uint64_t *handle)
+{
+	static uint64_t last;
+	*handle = __atomic_add_fetch(&last, 1, __ATOMIC_SEQ_CST);
+	return 0;
+}
+static void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m);
+static VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p);
+static VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t size, void *p, VkDeviceSize stride,
+	VkFlags flags);
+static void ask_less(void)
+{
+#define X(name, result, arguments) \
+	if (!strncmp(#name, "vkCmd", 5)) \
+		r_##name = (result (*) arguments)(void (*)(void))not_asked;
+	PORT_VULKAN_CALLS(X)
+#undef X
+#define OWN(name, call) r_##name = (__typeof__(r_##name))(void (*)(void))call
+	OWN(vkCreateFence, own_handle);
+	OWN(vkDestroyFence, not_asked);
+	OWN(vkResetFences, not_asked);
+	OWN(vkWaitForFences, not_asked);
+	OWN(vkGetFenceStatus, not_asked);
+	OWN(vkQueueSubmit, not_asked);
+	OWN(vkBeginCommandBuffer, not_asked);
+	OWN(vkEndCommandBuffer, not_asked);
+	OWN(vkCreateImage, own_handle);
+	OWN(vkDestroyImage, not_asked);
+	OWN(vkBindImageMemory, not_asked);
+	OWN(vkCreateImageView, own_handle);
+	OWN(vkDestroyImageView, not_asked);
+	OWN(vkCreateFramebuffer, own_handle);
+	OWN(vkDestroyFramebuffer, not_asked);
+	OWN(vkUpdateDescriptorSets, not_asked);
+	OWN(vkAllocateMemory, own_handle);
+	OWN(vkFreeMemory, not_asked);
+	OWN(vkUnmapMemory, not_asked);
+	OWN(vkBindBufferMemory, not_asked);
+	OWN(vkGetImageMemoryRequirements, own_image_size);
+	OWN(vkMapMemory, own_bytes);
+	OWN(vkGetQueryPoolResults, own_counts);
+#undef OWN
+}
 
 /* WATCH_CARD: the made-up cards. What each says is what public lists of the
    makers' Windows drivers show for their usual cards (limits, features,
@@ -463,6 +542,12 @@ __attribute__((constructor)) static void start(void)
 	o_seen = getenv("WATCH_SEEN") ? atof(getenv("WATCH_SEEN")) : 0;
 	o_least = getenv("WATCH_LEAST") != NULL;
 	o_layers = getenv("WATCH_LAYERS") ? (uint32_t)atol(getenv("WATCH_LAYERS")) : 0;
+	o_nodraw = getenv("WATCH_NODRAW") != NULL;
+	if (o_nodraw)
+	{
+		o_kinds = 1;                       /* (the driver counts none without its card) */
+		ask_less();
+	}
 	card = card_named(getenv("WATCH_CARD"));
 	o_stale = getenv("WATCH_STALE") != NULL;
 	kinds_set();
@@ -522,6 +607,7 @@ struct object
 	int depth, pass_name;
 	uint64_t size, memory;
 	uint32_t memory_kind;
+	void *own;                   /* memory's bytes (WATCH_NODRAW) */
 	int hollow;                  /* memory with no addresses (WATCH_HOLLOW) */
 	/* views, framebuffers, passes */
 	uint64_t of, views[3];
@@ -899,8 +985,26 @@ static void all_finished(unsigned long submission)
 /* the program's end, after its own exit handlers */
 static int inside_driver;            /* the threads that make a pipeline now */
 static long pipelines_asked;
+static VkDevice open_device;         /* the one that a queue was asked of */
+static int data_made, data_gone;
+static void data_goes(void)
+{
+	__atomic_store_n(&data_gone, 1, __ATOMIC_SEQ_CST);
+}
+static void data_make(void)
+{
+	if (!__atomic_exchange_n(&data_made, 1, __ATOMIC_SEQ_CST))
+		atexit(data_goes);
+}
+static void data_read(char const *call)
+{
+	if (__atomic_load_n(&data_gone, __ATOMIC_SEQ_CST))
+		report("%s in an exit-time function, after the library's own data is gone", call);
+}
 static void finish(void)
 {
+	if (open_device && !hangs)
+		report("the program ends with its device open");
 	if (__atomic_load_n(&inside_driver, __ATOMIC_SEQ_CST))
 		report("the program ends while a thread makes a pipeline");
 	if (recording > finished + 1 && !hangs)
@@ -960,6 +1064,7 @@ EXPORT void watch_ended(void)
 }
 EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, VkInstance *o)
 {
+	data_read("vkCreateInstance");
 	if (__atomic_load_n(&over, __ATOMIC_SEQ_CST))
 		report("vkCreateInstance after the backend's end");
 	__atomic_add_fetch(&making, 1, __ATOMIC_SEQ_CST);
@@ -980,6 +1085,7 @@ EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, V
 static void cards_go(VkInstance i);
 EXPORT void vkDestroyInstance(VkInstance i, const void *a)
 {
+	data_read("vkDestroyInstance");
 	cards_go(i);
 	r_vkDestroyInstance(i, a);
 	write_log();
@@ -1250,6 +1356,11 @@ EXPORT void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice d, VkPhysicalDe
 	{
 		VkMemoryHeap heap = p->memoryHeaps[0];
 		uint32_t k;
+		if (o_nodraw)
+		{
+			heap.size = (VkDeviceSize)8 << 30;
+			heap.flags = 1;
+		}
 		p->memoryTypeCount = kind_count;
 		for (k = 0; k < kind_count; k++)
 		{
@@ -1355,7 +1466,6 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 	made_card = p;
 	return r;
 }
-static VkDevice open_device;         /* the one that a queue was asked of */
 static void forget_all(void)
 {
 	struct object *o;
@@ -1377,6 +1487,7 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 	int i, kind;
 	struct object *o;
 	unsigned long left[LAYOUT + 1] = { 0 };
+	data_read("vkDestroyDevice");
 	if (d != open_device)
 	{
 		r_vkDestroyDevice(d, a);
@@ -1469,6 +1580,7 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 {
 	VkResult r = 0;
 	struct object *f;
+	data_read("vkQueueSubmit");
 	FAIL(vkQueueSubmit);
 	drawing = pthread_self();
 	has_drawn = 1;
@@ -1477,7 +1589,10 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 	LOST();
 	IN(vkQueueSubmit);
 	if (n && device_submits == lost_at("WATCH_HANG"))
+	{
 		hangs = 1;
+		hangs_from = milliseconds();
+	}
 	if (n > 1 || (n && s->commandBufferCount != 1))
 		report("a submission of more than one command buffer (not followed)");
 	if (!there(FENCE, fence, "a submission") || (n && !there(COMMANDS, (uintptr_t)s->pCommandBuffers[0], "a submission")))
@@ -1589,10 +1704,13 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 {
 	VkResult r;
 	uint32_t i;
+	data_read("vkWaitForFences");
 	FAIL(vkWaitForFences);
 	LOST();
 	if (hangs)
 	{
+		if (!still_silent())
+			return 0;
 		hung_wait("vkWaitForFences", t);
 		return VK_TIMEOUT;
 	}
@@ -2043,6 +2161,8 @@ EXPORT void vkFreeMemory(VkDevice d, VkDeviceMemory m, const void *a)
 		if (o->card_wrote)
 			report("memory that is not coherent let go after the card wrote it, and the processor never asked to see what "
 				"was written");
+		free(o->own);
+		o->own = NULL;
 	}
 	drop(MEMORY, m);
 	pthread_mutex_unlock(&lock);
@@ -2948,12 +3068,58 @@ EXPORT void vkDestroyDescriptorSetLayout(VkDevice d, VkDescriptorSetLayout l, co
 	pthread_mutex_unlock(&lock);
 	r_vkDestroyDescriptorSetLayout(d, l, a);
 }
+/* WATCH_NODRAW: the driver's compiler at work, and what stands in for the rest
+   of it */
+static void compiled_by(VkResult r, double took)
+{
+	pthread_mutex_lock(&lock);
+	if (o_nodraw && r)
+		report("a pipeline the driver refuses (%d)", (int)r);
+	driver_made++;
+	driver_time += took;
+	if (took > driver_longest)
+		driver_longest = took;
+	pthread_mutex_unlock(&lock);
+}
+static void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m)
+{
+	struct object *o;
+	pthread_mutex_lock(&lock);
+	o = find(IMAGE, i);
+	m->alignment = 256;
+	m->size = o ? ((VkDeviceSize)o->width * o->height * o->layers * 16 * (o->levels > 1 ? 2 : 1) + 255) & ~(VkDeviceSize)255 : 256;
+	pthread_mutex_unlock(&lock);
+}
+static VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
+{
+	struct object *o;
+	pthread_mutex_lock(&lock);
+	o = find(MEMORY, m);
+	if (o && !o->own)
+		o->own = calloc(1, (size_t)o->size);
+	*p = o && o->own ? (char *)o->own + at : NULL;
+	pthread_mutex_unlock(&lock);
+	return *p ? 0 : VK_ERROR_OUT_OF_HOST_MEMORY;
+}
+static VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t size, void *p, VkDeviceSize stride,
+	VkFlags flags)
+{
+	/* (nothing passed; the word after a count says that it is there) */
+	uint32_t k, wide = flags & 1 ? 8 : 4;
+	memset(p, 0, size);
+	for (k = 0; k < n && flags & 4; k++)
+		*((unsigned char *)p + (size_t)(k * stride) + wide) = 1;
+	return 0;
+}
 EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_t n,
 	const VkGraphicsPipelineCreateInfo *i, const void *a, VkPipeline *p)
 {
 	VkResult r;
+	double began;
 	struct object *o, *m;
 	uint32_t k;
+	data_read("vkCreateGraphicsPipelines");
+	data_make();
 	__atomic_add_fetch(&pipelines_asked, 1, __ATOMIC_SEQ_CST);
 	FAIL(vkCreateGraphicsPipelines);
 	{
@@ -3030,7 +3196,9 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 	__atomic_add_fetch(&inside_driver, 1, __ATOMIC_SEQ_CST);
 	slow("vkCreateGraphicsPipelines");
 	compile(c, i);
+	began = milliseconds();
 	r = r_vkCreateGraphicsPipelines(d, getenv("WATCH_CODE") ? VK_NULL_HANDLE : c, n, i, a, p);
+	compiled_by(r, milliseconds() - began);
 	__atomic_sub_fetch(&inside_driver, 1, __ATOMIC_SEQ_CST);
 	if (r)
 		return r;
@@ -3056,6 +3224,7 @@ EXPORT VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t
 	const VkComputePipelineCreateInfo *i, const void *a, VkPipeline *p)
 {
 	VkResult r;
+	double began;
 	struct object *m;
 	FAIL(vkCreateComputePipelines);
 	pthread_mutex_lock(&lock);
@@ -3065,7 +3234,9 @@ EXPORT VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t
 	pthread_mutex_unlock(&lock);
 	if (!m)
 		return -3;
+	began = milliseconds();
 	r = r_vkCreateComputePipelines(d, getenv("WATCH_CODE") ? VK_NULL_HANDLE : c, n, i, a, p);
+	compiled_by(r, milliseconds() - began);
 	if (r)
 		return r;
 	pthread_mutex_lock(&lock);
@@ -3539,8 +3710,13 @@ EXPORT void vkCmdBindDescriptorSets(VkCommandBuffer c, uint32_t point, VkPipelin
 		compute_set = o;
 	else
 	{
+		uint32_t k, filled = 0;
 		now.set = o;
 		now.state |= S_SET;
+		for (k = 0; o && k < 8; k++)
+			filled += o->slots[k].type == 1 && still(VIEW, o->slots[k].view, o->slots[k].serial);
+		if (o && filled < o->held[1])
+			report("a set bound with a texture's place empty (Mesa 22's software driver ends the program at one)");
 	}
 	if (dn)
 	{
@@ -3670,8 +3846,18 @@ EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t
 /* round 379: what the program asks while it runs: the allocations live, the
    pipelines asked for so far, the buffers in the fourth kind of memory (round
    380: WATCH_SEEN), the device's memory live in MB; and calls that fail from now on, COUNT of them */
+/* "inside": the threads that make a pipeline now; "silent": whether the device
+   still hangs; "rest": the host's own driver comes to the end of what it was
+   given before the pretended hang (its compiler would crash as the program
+   ends) */
 EXPORT long watch_ask(char const *what)
 {
+	if (!strcmp(what, "inside"))
+		return __atomic_load_n(&inside_driver, __ATOMIC_SEQ_CST);
+	if (!strcmp(what, "silent"))
+		return still_silent();
+	if (!strcmp(what, "rest"))
+		return open_device ? r_vkDeviceWaitIdle(open_device) : 0;
 	return !strcmp(what, "live") ? (long)live : !strcmp(what, "asked") ? __atomic_load_n(&pipelines_asked, __ATOMIC_SEQ_CST) :
 		!strcmp(what, "seen") ? seen_buffers : !strcmp(what, "mb") ? (long)live_mb : -1;
 }

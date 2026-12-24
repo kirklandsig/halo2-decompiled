@@ -531,6 +531,11 @@ int main()
 	char const *backend = port_backend_name();
 	bool drawing = strncmp(backend, "vulkan", 6) == 0;
 	bool checking = drawing && strstr(backend, "checked") != NULL;
+	/* what a card may lack: the exact count of a visibility test's pixels
+	   and compute shaders. The software path and the memory stand in */
+	bool counting = drawing && port_vulkan_queries_precise() != 0;
+	bool computing = drawing && port_vulkan_computes() != 0;
+	printf("card counts %d computes %d\n", counting, computing);      /* for test.py */
 	printf("backend %s\n", backend);
 	g_expected = (DWORD *)malloc(g_width * g_height * 4);
 	g_read = (unsigned char *)malloc(g_width * g_height * 4);
@@ -1281,11 +1286,11 @@ int main()
 		/* the two cleared values are both in the corner read */
 		read = read && ((DWORD const *)locked.pBits)[0] != ((DWORD const *)((BYTE const *)locked.pBits +
 			10 * locked.Pitch))[20];
-		TEST_CHECK("pixel", drawing ? "the depth buffer's memory read as a 32-bit colour texture: each pixel holds the "
+		TEST_CHECK("pixel", computing ? "the depth buffer's memory read as a 32-bit colour texture: each pixel holds the "
 			"depth buffer's word, the words made from the depth image on the host device, with no image copied to "
 			"the memory for the read" : "the depth buffer's memory read as a 32-bit colour texture: each pixel holds "
 			"the depth buffer's word",
-			read && (drawing ? made_after[0] == made_before[0] + 1 && targets_after[4] == targets_before[4] :
+			read && (computing ? made_after[0] == made_before[0] + 1 && targets_after[4] == targets_before[4] :
 				made_after[0] == made_before[0]));
 		printf("note the depth buffer read as a colour texture: words made on the host device %lu, left to the memory "
 			"%lu, images copied to the memory before the lock %lu; %lu pixels wrong (the first %08lx, wanted %08lx)\n",
@@ -1397,12 +1402,12 @@ int main()
 			plain_program(3, 8);
 			D3DResource_Release(memory);
 		}
-		TEST_CHECK("pixel", drawing && !checking ? "a depth target's image parked for a colour target over its memory: "
+		TEST_CHECK("pixel", computing && !checking ? "a depth target's image parked for a colour target over its memory: "
 			"the memory holds the colour target's quad where it drew and the depth target's words elsewhere, the depth "
 			"image's words carried on the host device, with no image copied to the memory before the lock" :
 			"a depth target's image parked for a colour target over its memory: the memory holds the colour target's "
 			"quad where it drew and the depth target's words elsewhere",
-			words && (drawing && !checking ? carried_after == carried_before + 1 &&
+			words && (computing && !checking ? carried_after == carried_before + 1 &&
 				targets_drawn[4] == targets_before[4] : carried_after == carried_before));
 		printf("note a depth image parked: words carried on the host device %lu, images copied to the memory before the "
 			"lock %lu; %lu words wrong (the first %08lx, wanted %08lx)\n", carried_after - carried_before,
@@ -1898,10 +1903,11 @@ int main()
 			/* the backend counted the tests' draws itself (one query a pass,
 			   each read); with the check, the software path's counts the
 			   same */
-			bool backend_counted = drawing ? after[4] - before[4] >= 2 && after[5] - before[5] == after[4] - before[4] &&
+			bool backend_counted = counting ? after[4] - before[4] >= 2 && after[5] - before[5] == after[4] - before[4] &&
 				after[6] == before[6] : after[4] == before[4];
-			TEST_CHECK("pixel", drawing ? "the backend counted the tests' pixels with host queries, every one read and none "
-				"lost; with the check the two paths' counts are the same" : "without the backend no query is made",
+			TEST_CHECK("pixel", counting ? "the backend counted the tests' pixels with host queries, every one read and none "
+				"lost; with the check the two paths' counts are the same" : "without the backend, or a card that counts "
+				"exactly, no query is made",
 				backend_counted && after[2] == before[2] && after[0] - before[0] == 2 && after[1] - before[1] == 2);
 			printf("visibility tests: %lu ended, %lu read, %lu different (largest %lu), queries %lu made %lu read %lu "
 				"lost\n", after[0], after[1], after[2], after[3], after[4], after[5], after[6]);
@@ -1937,6 +1943,34 @@ int main()
 				"is off", backend_holds_expected());
 			if (!backend_holds_expected())
 				show_difference("depth offset on w");
+			/* the offset is 200 of the depth word's own steps, to the
+			   step, on both depth formats and near as far: behind floors
+			   at five w a mark 200 steps behind is drawn (at an equal
+			   word), one 201 behind is not. (From w 2^22 on a float over
+			   its reciprocal is no longer sure to a step) */
+			{
+				static float const floors[5] = { 300, 6000, 70000, 1000003, 4000000 };
+				for (int i = 0; i < 5; i++)
+				{
+					float const w = floors[i];
+					int const x = 340 + 56 * i;
+					D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+					D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+					quad(x, 20, x + 56, 120, w, w, 0xff505050);
+					expect_rectangle(x, 20, x + 56, 120, 0xffffffffu, 0xff505050);
+					D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+					D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
+					quad(x + 4, 24, x + 52, 64, w + 200, w + 200, 0xffd0a020);
+					expect_rectangle(x + 4, 24, x + 52, 64, 0xffffffffu, 0xffd0a020);
+					quad(x + 4, 70, x + 52, 110, w + 201, w + 201, 0xffffffff);
+					D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
+				}
+			}
+			TEST_CHECK("pixel", "the depth offset of -200.0 on w is 200 steps of the depth word, to the step, over floors at "
+				"five w: a mark 200 steps behind is drawn, one 201 behind is not", backend_holds_expected());
+			if (!backend_holds_expected())
+				show_difference("200 steps");
 			/* a mark in its surface's own plane, from other corners than
 			   the surface's: a floor from w 4000 at its left edge to 12000
 			   at its right, and over its middle a mark whose corners' w are
@@ -3081,11 +3115,11 @@ int main()
 					bool again_same = backend_holds_expected();
 					if (!again_same)
 						show_difference("shadow map drawn again");
-					TEST_CHECK("pixel", drawing ? "a shadow map drawn again and read with no lock between: in front of its "
+					TEST_CHECK("pixel", computing ? "a shadow map drawn again and read with no lock between: in front of its "
 						"new depth lit, behind it 0; its raw depths made on the host device once for the two draws, with "
 						"no image copied to the memory for the reads" : "a shadow map drawn again and read with no lock "
 						"between: in front of its new depth lit, behind it 0",
-						again_same && (drawing ? raw_after[0] == raw_before[0] + 1 && raw_after[2] == raw_before[2] + 1 &&
+						again_same && (computing ? raw_after[0] == raw_before[0] + 1 && raw_after[2] == raw_before[2] + 1 &&
 							raw_after[1] == raw_before[1] && targets_after[4] == targets_before[4] :
 							raw_after[0] == raw_before[0]));
 					printf("note the shadow map read again: raw depths made on the host device %lu, read again unchanged "
@@ -4571,9 +4605,10 @@ int main()
 				"blends, the alpha, depth and stencil tests, 1/w, the shadow compare), leaving none to the software path; "
 				"the twelve draws that write no colour in the depth buffer's pass alone: the shadow map's two quads and the "
 				"light passes' seven caster draws (their colour target over their depth buffer) and the visibility "
-				"tests' three" :
+				"tests' three (two of these are the software path's where the card does not count exactly)" :
 				"without the backend no draw goes through its pixel stage",
-				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 && c[30] == 12 : c[0] == 0 && c[30] == 0);
+				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == (counting ? 0u : 2u) &&
+					c[30] == (counting ? 12u : 10u) : c[0] == 0 && c[30] == 0);
 			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
 				"where the host device blends, none where the shaders blend themselves (and weigh: some where the "
 				"host device weighs); no depth buffer a depth step apart (the test's depths come out exact)",
@@ -4695,5 +4730,5 @@ int main()
 	   361: and the subgroup's lanes then (0 where they do not) */
 	printf("first lane %d %lu\n", port_vulkan_first_lane(), port_vulkan_subgroup_lanes());
 	printf("done %d failures\n", test_failures);
-	return test_failures ? 1 : 0;
+	return test_end();
 }

@@ -17,6 +17,7 @@
 #include <string.h>
 
 extern "C" char const *__cdecl port_backend_name(void);
+extern "C" void __cdecl port_vulkan_end(void);
 
 enum { WIDTH = 640, HEIGHT = 480 };
 static DWORD const FRONT = 0xff20c040, BACK = 0xffc04020, CLEARED = 0xff101010;
@@ -244,5 +245,6 @@ int main()
 	}
 	D3DResource_Release(depth);
 	printf("done %u failures\n", failures);
+	port_vulkan_end();                   /* (as test.h's test_end) */
 	return failures != 0;
 }

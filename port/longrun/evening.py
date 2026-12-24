@@ -435,12 +435,16 @@ class Player:
         raise GaveUp("%s: %s did not come after %s" % (what or "press", "/".join("0x%x" % i for i in ids), button))
 
     def row(self, target, pad=1, window=None, most=14):
-        """Moves the focus of the list in front to the row TARGET."""
+        """Moves the focus of the list in front to the row TARGET, and sees that it stays: where a picture takes long, a tap can go
+        two rows, the second one a moment later."""
         for _ in range(most):
             where = window or self.game.top()[0]
             row = self.game.rows.get(where)
             if row == target:
-                return
+                yield from self.wait(0.8)
+                if self.game.rows.get(where) == target:
+                    return
+                continue
             if row is None:
                 yield from self.wait(1)
                 continue

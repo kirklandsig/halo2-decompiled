@@ -1645,7 +1645,7 @@ static XHVEngine *test_voice_create(DWORD remote_talkers)
 	if (FAILED(XHVEngineCreate(&parameters, &engine)) || !engine)
 		return NULL;
 	for (DWORD mode = 0; mode < 4; mode++)
-		engine->EnableProcessingMode(NULL);   /* the game's table holds no values in the port */
+		engine->EnableProcessingMode(NULL);   /* the engine tells the modes apart by nothing: any value does */
 	engine->SetCallbackInterface(&test_voice);
 	engine->SetMaxPlaybackStreamsCount(15);
 	for (DWORD port = 0; port < 4; port++)
@@ -2216,21 +2216,26 @@ struct s_sound_run
 	bool talking;     /* the far end took the talker as talking meanwhile */
 };
 
+/* so many more talkers (test_talker 0 to 14, but for 5) say the same at the
+   same time in the next run */
+static DWORD sound_crowd;
+
 /* the engine as two machines' at once: what its microphone gives comes
    back as the far talker's, every 83 ms together, as the game's sends
    bring it; frames whose number is in lost (a place in the order they
    were given) are left out */
-static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int milliseconds, unsigned int talk_for, DWORD lost_from, DWORD lost_to)
+static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int milliseconds, unsigned int talk_for, DWORD lost_from, DWORD lost_to,
+	int port = 0)
 {
 	s_sound_run run;
 	memset(&run, 0, sizeof(run));
 	test_voice.relayed = 0;
 	unsigned int start = port_net_milliseconds(), sent = start, now;
-	port_voice_talk(0, 1);
+	port_voice_talk(port, 1);
 	while ((now = port_net_milliseconds()) - start < milliseconds)
 	{
 		if (now - start >= talk_for)
-			port_voice_talk(0, 0);
+			port_voice_talk(port, 0);
 		engine->DoWork();
 		if (now - sent >= 83)
 		{
@@ -2240,6 +2245,8 @@ static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int millis
 				DWORD place = run.given + i;
 				if (place < lost_from || place >= lost_to)
 					engine->SubmitIncomingVoicePacket(talker, test_voice.relay[i], 10);
+				for (DWORD k = 0; k < sound_crowd; k++)
+					engine->SubmitIncomingVoicePacket(test_talker(k < 5 ? k : k + 1), test_voice.relay[i], 10);
 			}
 			if (test_voice.relayed > run.most)
 				run.most = test_voice.relayed;
@@ -2249,7 +2256,7 @@ static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int millis
 		}
 		port_test_sleep(16);
 	}
-	port_voice_talk(0, 0);
+	port_voice_talk(port, 0);
 	return run;
 }
 
@@ -2337,6 +2344,52 @@ static void voice_sound(void)
 		check(masked_sound >= 800 * 8 && masked_sound <= 1400 * 8, "sound: and whole");
 		printf("note: the voice mask: a voice heard at %d hertz is heard at %d with it\n", after, masked);
 	}
+
+	/* a full lobby: two say the same at the same time, then all fifteen.
+	   Each has a decoder and a row of blocks of its own, so two are the
+	   same wave twice as loud. Fifteen are more than a sample holds: it
+	   stays at its limit and must not come out at the other end */
+	{
+		static const DWORD crowds[2] = { 1, 14 };
+		for (int turn = 0; turn < 2; turn++)
+		{
+			sound_settings(engine, spoken, heard);
+			engine->UnregisterRemoteTalker(five);
+			engine->RegisterRemoteTalker(five);
+			sound_crowd = crowds[turn];
+			for (DWORD k = 0; k < sound_crowd; k++)
+				engine->RegisterRemoteTalker(test_talker(k < 5 ? k : k + 1));
+			run = sound_run(engine, five, 2200, 1700, 0, 0);
+			sound_settings(engine, spoken, NULL);
+			for (DWORD k = 0; k < sound_crowd; k++)
+				engine->UnregisterRemoteTalker(test_talker(k < 5 ? k : k + 1));
+			sound_crowd = 0;
+			int later = -1, alike = 0, loud = 0;
+			port_test_heard(spoken, heard, 44, 0, &later, &alike, &loud);
+			printf("note: %lu say the same at once: %d ms later, %d of 100 alike, %d of 100 as loud\n", (unsigned long)crowds[turn] + 1, later,
+				alike, loud);
+			if (!turn)
+				check(alike >= 80 && loud >= 150 && loud <= 250, "sound: two talkers at once are heard together, the wave the same and twice as loud");
+			else
+				check(alike >= 50 && loud >= 250, "sound: and so are fifteen, as loud as sound can be and not broken");
+		}
+	}
+
+	/* the headset of who plays with the first gamepad, where the keyboard
+	   is player one: controller 1 has both ends, and controller 0 none */
+	port_test_setenv("PORT_ONLINE_HEADSET", "1");
+	sound_settings(engine, spoken, heard);
+	engine->UnregisterRemoteTalker(five);
+	engine->RegisterRemoteTalker(five);
+	engine->DoWork();
+	check(test_headset(engine, 1) && !test_headset(engine, 0), "sound: with the second controller named, that one has the headset alone");
+	DWORD first_port = test_voice.frames[0], second_port = test_voice.frames[1];
+	run = sound_run(engine, five, 2200, 1700, 0, 0, 1);
+	sound_settings(engine, spoken, NULL);
+	check(run.given >= 35 && test_voice.frames[1] - second_port == run.given && test_voice.frames[0] == first_port,
+		"sound: its microphone's frames are the second controller's");
+	sound_word(spoken, heard, 44, 0, 80, "sound: and its earpiece plays the far talker");
+	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
 
 	/* voice mail with the sound headset */
 	sound_settings(engine, spoken, heard);

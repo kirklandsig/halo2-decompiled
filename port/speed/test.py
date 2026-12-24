@@ -434,11 +434,88 @@ def test_few():
           few.quietest(before, after, 2, [1, 3, 4, 6], nodes) == [4, 6] and
           few.quietest(before, after, 5, range(8), nodes) == [0, 2, 4, 5, 7],
           str([few.quietest(before, after, n, range(8), nodes) for n in (2, 3, 5)]))
+    # a program that is none of those a process started is found by its command
+    base = os.path.join(OUT, "few-process")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    program = os.path.join(base, "game.exe")
+    shutil.copy(shutil.which("sleep"), program)
+    busy = os.path.join(base, "busy")
+    os.makedirs(busy)
+    with open(os.path.join(busy, "busy.c"), "w") as f:
+        f.write("int main(int c, char **v) { volatile unsigned long n = 0; (void)v; while (c == 2 || n < 1000) n++; for (;;) "
+                "__builtin_ia32_pause(); }\n")
+    going = [subprocess.Popen([program, "20"])]
+    try:
+        found = None
+        for _ in range(100):
+            found = few.game_process(2 ** 22 + 1, program)
+            if found:
+                break
+            time.sleep(0.05)
+        check("few.py: the game's process, started some other way", found == going[0].pid and
+              few.game_process(2 ** 22 + 1, program + "x") is None, "%s, not %s" % (found, going[0].pid))
+        # and of two with the name, the one that works (a copy that a second
+        # name leads to, so both commands name the same program)
+        if have("clang"):
+            os.unlink(program)
+            subprocess.run(["clang", "-O1", "-o", program, os.path.join(busy, "busy.c")], check=True)
+            going.append(subprocess.Popen([program]))
+            time.sleep(0.5)
+            found = few.game_process(going[0].pid, program)
+            check("few.py: of two processes with the game's name, the one that works", found == going[1].pid,
+                  "%s, not %s" % (found, going[1].pid))
+    finally:
+        for p in going:
+            p.kill()
+            p.wait()
+    shutil.rmtree(base, ignore_errors=True)
     try:
         few.quietest(before, after, 3, [0, 1], nodes)
         check("few.py: more processors than there are is an error", False)
     except ValueError:
         check("few.py: more processors than there are is an error", True)
+
+    # --plain: the frames counted in the program's memory
+    plain = os.path.join(OUT, "few-plain")
+    shutil.rmtree(plain, ignore_errors=True)
+    os.makedirs(plain)
+    looks = [{"seconds": float(t), "frames": 30.0 * t, "ran": 0.6 * t, "waited": 0.0, "busy": 1.5 * t, "main": 0.3 * t, "memory": 100.0,
+              "addresses": 200.0, "load": 7.0} for t in range(1, 21)]
+    with open(os.path.join(plain, "looks.tsv"), "w") as f:
+        f.write("\t".join(looks[0]) + "\n" + "".join("\t".join("%g" % v for v in k.values()) + "\n" for k in looks))
+    text = few.analyse(plain, [few.parse_window("the end:15-20")], 10)
+    try:
+        few.analyse(plain, [few.parse_window("a scene:=700")])
+        refused = False
+    except SystemExit:
+        refused = True
+    check("few.py: a run without times: the frames a second and the processor time a frame from its looks, no scene by its draws",
+          "| the end | 15 to 20 | 30.0 | 10.0 ms | 20.0 ms | 0.6, 0.9 | 7 |" in text and "| 10 s | 10 to 20 | 30.0 | 10.0 ms |" in text and
+          refused, text)
+    if have("clang") and have("nm"):
+        exe = os.path.join(plain, "count")
+        with open(exe + ".c", "w") as f:
+            f.write("#include <unistd.h>\nunsigned port_graphics[1024]; int main(void) { int i; for (i = 0; i < 1024; i++) "
+                    "port_graphics[i] = 5000 + i; usleep(9000000); return 0; }\n")
+        subprocess.run(["clang", "-O1", "-no-pie", "-o", exe, exe + ".c"], check=True)
+        place = turns.swaps_offset()
+        with open(os.path.join(plain, "game.map"), "w") as f:
+            f.write(" Address         Publics by Value              Rva+Base               Lib:Object\n"
+                    " 0003:000bc3f8       _port_graphics_on             0000000000a5b3f8     a.obj\n"
+                    " 0003:000bc3fc       _port_graphics             0000000000a5b3fc     port__graphics__graphics_device.obj\n")
+        going = subprocess.Popen([exe])
+        try:
+            time.sleep(0.5)
+            got = few.counted(going.pid, few.frame_counter(exe))
+            none = few.counted(going.pid, 16)
+        finally:
+            going.kill()
+            going.wait()
+        check("few.py: the frames counted in the memory of a program, its place by its symbols or a Windows one's link map",
+              got == 5000 + place // 4 and none is None and few.counted(going.pid, few.frame_counter(exe)) is None and
+              few.frame_counter(os.path.join(plain, "game.exe")) == 0xa5b3fc + place, str((got, none, place)))
+    shutil.rmtree(plain, ignore_errors=True)
 
     places = os.path.join(OUT, "few-processors")
     shutil.rmtree(places, ignore_errors=True)
@@ -458,6 +535,8 @@ def test_few():
         wine_prefix, processors = "/w/prefix", 4
     linux = few.environment(Arguments, "/r/one", False, {"DISPLAY": ":0", "HALO2_PORT_RASTER_HALF": "1", "HOME": "/h"})
     windows = few.environment(Arguments, "/r/one", True, {"DISPLAY": ":0", "HOME": "/h"})
+    check("few.py: --plain asks the device for no times", "HALO2_PORT_GRAPHICS_TIMES" in linux and "HALO2_PORT_GRAPHICS_TIMES" not in
+          few.environment(type("Plain", (Arguments,), {"plain": True}), "/r/one", False, {}))
     check("few.py: a run's settings: no display, none of the caller's own, the Vulkan path for the quiet card",
           "DISPLAY" not in linux and "HALO2_PORT_RASTER_HALF" not in linux and linux["HALO2_PORT_GRAPHICS"] == "vulkan" and
           linux["HALO2_PORT_GRAPHICS_TIMES"] == "/r/one/times.tsv" and linux["A"] == "b=c" and "WINEPREFIX" not in linux,
@@ -745,20 +824,24 @@ def test_places():
 def test_named():
     """A draw made from its different vertices (graphics_raster.c's
     port_assemble_named) against the device's whole way with the list
-    written out, on random draws, cuts among them, and three faults put in
-    on purpose, each of which must be told: the C test host/named_test.c,
-    linked with the raster stage alone."""
+    written out, and that way with the triangles before the near plane left
+    out as the list is put together against it with all of them, on random
+    draws, cuts among them, and four faults put in on purpose, each of
+    which must be told: the C test host/named_test.c, linked with the raster
+    stage alone."""
     failed, ended = host_test("named", "named_test.c", ["graphics_raster.c"],
-                              [(["200000", str(fault)], {}) for fault in range(4)])
+                              [(["200000", str(fault)], {}) for fault in range(5)])
     if failed:
         check("the different vertices: the test builds", False, failed)
         return
     code, line = ended[0]
     words = [int(x) for x in line.replace(",", "").split() if x.isdigit()]
-    # draws, given, with a cut, triangles, past a side, refused, wrong
+    # draws, given, with a cut, triangles, past a side, refused, left out before the near plane, wrong
     check("the different vertices: the same triangles, cuts, counts and order as the list written out, draw by draw",
-          code == 0 and len(words) == 7 and words[0] == 200000 and words[1] > 150000 and words[2] > 20000 and
-          words[4] > 100000 and words[6] == 0, line)
+          code == 0 and len(words) == 8 and words[0] == 200000 and words[1] > 150000 and words[2] > 20000 and
+          words[4] > 100000 and words[7] == 0, line)
+    check("the triangles before the near plane: left out as the list is put together, the same list and counts",
+          code == 0 and len(words) == 8 and words[6] > 50000, line)
     check("the different vertices: each fault put in on purpose is told",
           all(code != 0 and line.startswith("named: 200000 draws, ") and not line.endswith(", 0 wrong")
               for code, line in ended[1:]), str(ended[1:]))
@@ -1109,6 +1192,39 @@ def test_joined():
           min(joined[:6]) > 12000 and len(set(joined[:5])) == 1 and joined[6:] == [0, 0], str(joined))
 
 
+def test_list():
+    """Draws that wait for an earlier one, handed to their bands all the
+    same: rows of draws, clears, copies and the game's own writes over
+    pictures that overlap in one memory, drawn at once and through the queue
+    with the waiting bands and with the hand-over that waits: the C test
+    host/list_test.c, under eleven forms of the threads' settings."""
+    forms = [("two threads", "20", {"HALO2_PORT_RASTER_THREADS": "2"}),
+             ("three, asleep at once", "20", {"HALO2_PORT_RASTER_THREADS": "3", "HALO2_PORT_RASTER_PIPE_SPIN": "0"}),
+             ("four", "20", {"HALO2_PORT_RASTER_THREADS": "4"}),
+             ("eight, a draw a band", "20", {"HALO2_PORT_RASTER_THREADS": "8", "HALO2_PORT_RASTER_PIPE_TAKE": "1"}),
+             ("a count that changes", "20", {"HALO2_PORT_RASTER_FOLLOW": "shake"}),
+             ("eight draws in flight", "20", {"HALO2_PORT_RASTER_THREADS": "6", "HALO2_PORT_RASTER_FLIGHT": "8"}),
+             ("128 in flight", "20", {"HALO2_PORT_RASTER_THREADS": "6", "HALO2_PORT_RASTER_FLIGHT": "128"}),
+             ("bands held back", "4", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_DELAY": "4"}),
+             ("none set up ahead", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_AHEAD": "0"}),
+             ("whole draws waited for", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PASSES": "0"}),
+             ("the bands' check", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PIPE": "check"})]
+    failed, ended = host_test("list", "list_test.c", ["graphics_pixel.c"],
+                              [([scenes], environment) for _, scenes, environment in forms])
+    if failed:
+        check("the bands that wait: the test builds", False, failed)
+        return
+    # scenes, draws, behind an earlier one, behind some rows, opened, sleeps, called, the second thread's waits, wrong
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms, ended, words)
+           if code != 0 or len(w) != 9 or w[0] != int(form[1]) or w[8]]
+    check("the bands that wait: the same memory, copies and all, as with each draw at once, in eleven forms", not bad,
+          "; ".join(bad))
+    check("the bands that wait: draws behind an earlier one and behind some rows in every form, and bands opened after",
+          all(len(w) == 9 and w[2] > 10 * w[0] and w[4] > 50 * w[0] and w[7] > w[0] for w in words) and
+          [len(w) == 9 and w[3] == 0 for w in words] == [False] * 9 + [True] * 2, str(words))
+
+
 def test_still():
     """Triangles of one colour, worked out once: panels,
     triangles and slivers under every blend, mask, alpha test and rounding,
@@ -1202,7 +1318,7 @@ def test_pipe_counts():
     for name in ("with", "checked", "without"):
         os.makedirs(os.path.join(base, name))
     pipe = ("raster pipe: %d draws handed to 64 bands (16 threads), %d of them with nothing to draw; %d waited for "
-            "earlier draws whose memory they met, 2 for a free plan; %d bands' draws drawn; check: 0 queued draws whose "
+            "earlier draws whose memory they met; %d bands' draws drawn; check: 0 queued draws whose "
             "fog colour the game changed while they waited\n")
     with open(os.path.join(base, "with", "run.out"), "w") as f:
         f.write(pipe % (10, 1, 3, 40) + "other output\n" + pipe % (900, 7, 30, 5000))
@@ -1217,7 +1333,7 @@ def test_pipe_counts():
     got = run.pipe_counts(os.path.join(base, "with"))
     check("the band pipeline's counts: the last line printed, no check's keys without its line",
           got == {"draws handed over": 900, "bands": 64, "threads": 16, "draws with nothing to draw": 7,
-                  "waits for earlier draws": 30, "waits for a free plan": 2, "bands' draws": 5000,
+                  "waits for earlier draws": 30, "bands' draws": 5000,
                   "fog colour changed while queued": 0}, str(got))
     got = run.pipe_counts(os.path.join(base, "checked"))
     check("the band pipeline's check counts: stages and the waits by what was met",
@@ -1331,12 +1447,26 @@ def test_code_stage():
     """Samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's, apart from
     other anonymous code (the host device's compiled shaders)."""
-    namer = run.Namer([(0x1000, 0x2000, 0, run.CODE_MAP), (0x3000, 0x4000, 0, "")])
-    got = namer.name_all([0x1800, 0x3800])
-    check("the machine code's mapping: its own stage; other anonymous code the host device's",
-          got[0x1800][0] == run.CODE and got[0x3800][0] == run.JIT and
+    namer = run.Namer([(0x1000, 0x2000, 0, run.CODE_MAP), (0x3000, 0x4000, 0, ""), (0x5000, 0x6000, 0, run.VERTEX_MAP)])
+    got = namer.name_all([0x1800, 0x3800, 0x5800])
+    check("the machine codes' mappings: each its own stage; other anonymous code the host device's",
+          got[0x1800][0] == run.CODE and got[0x3800][0] == run.JIT and got[0x5800][0] == run.VERTEX and
+          run.owner_of(run.VERTEX) == run.owner_of("vertex stage (graphics_program.c)") and
           run.owner_of(run.CODE) == "port, the drawing (graphics_pixel.c, graphics_raster.c)" and
           run.owner_of(run.JIT) == "host: the Vulkan device (llvmpipe)", str(got))
+    # a library's code that it names to nobody, behind a function it does name
+    library = os.path.join(OUT, "names.so")
+    os.makedirs(OUT, exist_ok=True)
+    p = subprocess.run(["clang", "-shared", "-fPIC", "-O1", "-o", library, "-xc", "-"], text=True, capture_output=True, input=(
+        "int speed_named(int a) { return a * 3 + 1; }\n"
+        "static __attribute__((noinline, used)) int speed_unnamed(int a) { return a * 5 + 2; }\n"
+        "int speed_last(int a) { return speed_unnamed(a); }\n"))
+    every = dict(zip(*(lambda t: (t.names, t.addresses))(run.Symbols(library))))
+    given = run.Symbols(library, dynamic=True)
+    check("a library's code without a name is not given the name before it",
+          p.returncode == 0 and {"speed_named", "speed_unnamed"} <= set(every) and
+          given.function(every["speed_named"] + 1)[1] == "speed_named" and
+          given.function(every["speed_unnamed"] + 1)[1] == "(no name in names.so)", str(every))
 
 
 def test_compare_span():
@@ -1456,6 +1586,20 @@ def test_lines():
           any("speed_test_one` | speed_program.c:" in l and "| 30 |" in l for l in rows_of), rows_of)
     check("lines: samples outside the image's code are counted in all, not named",
           "in the image's code: 90" in text and "Samples: 100" in text and "libc" not in text)
+    # a program without its lines, and the file the link keeps them in beside it
+    if have("strip"):
+        bare = os.path.join(d, "bare")
+        subprocess.run(["strip", "--strip-debug", "-o", bare, exe], check=True)
+        alone = run.Symbols(bare)
+        alone.place([three])
+        kept = os.path.join(d, "kept")
+        shutil.copy(exe, bare + ".debug")
+        run.keep_program(bare, kept)
+        found = run.Symbols(kept)
+        found.place([three])
+        check("lines: a program that keeps its lines in a file of their own, copied with it",
+              alone.files[three].startswith("??") and os.path.basename(found.files[three]) == "speed_program.c" and
+              os.access(kept, os.X_OK), str((alone.files, found.files)))
     text = run.line_table(d, exe, span=(10.0, 20.0), functions=("speed_test_one",))
     check("lines: a span and a function named alone", "Samples from 10 to 20 s: 40" in text and
           "speed_test_three" not in text and "| `speed_test_one` | 30 | 75.0% |" in text and
@@ -1553,6 +1697,12 @@ def test_turns():
         missing = True
     check("turns: an image's numbers by name, local ones too, and a name it has not",
           len(at) == 2 and at["port_own"] != at["port_all"] and missing, str(at))
+    # a program without its names, and the file the link keeps them in beside it
+    bare = exe + "-bare"
+    subprocess.run(["clang", "-O0", "-s", "-o", bare, os.path.join(base, "a.c")], check=True)
+    shutil.copy(exe, bare + ".debug")
+    check("turns: the names of a program that keeps them in a file of their own",
+          turns.symbols(bare, {"port_own", "port_all"}) == at, bare)
     # a program that starts itself again, as the port does for its layout
     with open(os.path.join(base, "b.c"), "w") as f:
         f.write("#include <unistd.h>\nint port_own = 3;\nint main(int c, char **v) { char *w[] = { v[0], \"again\", 0 }; "
@@ -1576,6 +1726,14 @@ def test_turns():
         gone = True
     check("turns: the numbers of a run that starts itself again, read and written; none of one that ended",
           got == [3, 5, 7] and gone, str(got))
+    card = os.path.join(base, "card")
+    quiet = turns.drawing("quiet", card, {"A": "1"}, {"LD_LIBRARY_PATH": "/before"})
+    folders = quiet["LD_LIBRARY_PATH"].split(os.pathsep)
+    check("turns: the way of drawing: none asked for, the host's card, and the card that takes no time before any other",
+          turns.drawing("software", card, {"A": "1"}, {}) == {"A": "1"} and
+          turns.drawing("vulkan", card, {}, {}) == {"HALO2_PORT_GRAPHICS": "vulkan"} and
+          (quiet["HALO2_PORT_GRAPHICS"], quiet["A"], folders[1:]) == ("vulkan", "1", ["/before"]) and
+          os.path.exists(os.path.join(folders[0], "libvulkan.so.1")), str(quiet))
     place = turns.swaps_offset()
     check("turns: the frame count's place in its structure", place > 0 and place % 4 == 0, str(place))
     shutil.rmtree(base, ignore_errors=True)
@@ -1712,62 +1870,57 @@ def test_wait_counts():
     """The waits' wall time, read from a made-up run log in the
     stage's own wording: every line in order, the table over the whole run
     and over a span (the lines inside it, their differences), none for a
-    run without the lines."""
+    run without the lines; and the counts of the bands that wait."""
     base = os.path.join(OUT, "wait-counts")
     shutil.rmtree(base, ignore_errors=True)
     for name in ("with", "without"):
         os.makedirs(os.path.join(base, name))
     line = ("raster waits: %d ms since the queue began; the device's thread waited %d ms for every queued draw, %d ms "
-            "for some memory's draws, %d ms for a free slot; the hand-over waited %d ms for an earlier draw it meets, "
-            "%d ms for a free plan\n")
+            "for some memory's draws, %d ms for a free slot\n")
+    waiting = ("raster list: mode 1, %d times a band was left waiting, 60 opened by the end of what it waited for; 50 "
+               "times a drawing thread slept, 40 were called\n")
     with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write(line % (10000, 100, 10, 200, 300, 400) + "other output\n" + line % (50000, 1100, 30, 4200, 2300, 400) +
-                line % (90000, 2100, 50, 8200, 4300, 8400))
+        f.write(line % (10000, 100, 10, 200) + waiting % 7 + "other output\n" + line % (50000, 1100, 30, 4200) +
+                waiting % 70 + line % (90000, 2100, 50, 8200))
     with open(os.path.join(base, "without", "run.out"), "w") as f:
         f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
     rows = run.wait_counts(os.path.join(base, "with"))
     check("the waits: every line, in order",
           len(rows) == 3 and rows[0]["ms since the queue began"] == 10000 and
-          rows[2]["the hand-over: a free plan"] == 8400 and rows[1]["the device's thread: a free slot"] == 4200,
-          str(rows))
+          rows[2]["the device's thread: every queued draw"] == 2100 and
+          rows[1]["the device's thread: a free slot"] == 4200, str(rows))
     whole = run.wait_lines(rows)
     check("the waits: over the run, the last line's sums and their shares of its time",
           "| The device's thread: a free slot | 8200 | 9.1% |" in whole and
-          "| The hand-over: a free plan | 8400 | 9.3% |" in whole, "\n".join(whole))
+          "| The device's thread: every queued draw | 2100 | 2.3% |" in whole, "\n".join(whole))
     part = run.wait_lines(rows, (40.0, 100.0))
     check("the waits: over a span, the differences between its first and last lines",
           "| The device's thread: every queued draw | 1000 | 2.5% |" in part and
-          "| The hand-over: a free plan | 8000 | 20.0% |" in part and
+          "| The device's thread: a free slot | 4000 | 10.0% |" in part and
           any("at 50.0 s since the queue began to the one at 90.0 s" in l for l in part), "\n".join(part))
     check("the waits: none in a run without the lines",
           run.wait_counts(os.path.join(base, "without")) == [] and run.wait_lines([]) == [])
-    # the later lines: the meets by what was met, and the waits a depth
-    # buffer only tested spared or shortened
-    more = ("; the meets: %d ms writes laid out another way, %d ms reads of what the draw writes, %d ms writes of what "
-            "the draw reads; a depth buffer only tested, read: %d waits spared, %d shortened\n")
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write((line % (10000, 100, 10, 200, 300, 400)).rstrip("\n") + more % (100, 50, 150, 7, 1) +
-                (line % (50000, 1100, 30, 4200, 2300, 400)).rstrip("\n") + more % (900, 250, 1150, 37, 4))
-    rows = run.wait_counts(os.path.join(base, "with"))
-    later = run.wait_lines(rows, (5.0, 60.0))
-    check("the waits: the meets by what was met and the waits spared, over a span",
-          len(rows) == 2 and rows[1]["spared"] == 37 and
-          "| The meets: writes of what the draw reads | 1000 | 2.5% |" in later and
-          "| The meets: writes laid out another way | 800 | 2.0% |" in later and
-          any("spared a wait: 30; let wait for an earlier draw: 3." in l for l in later) and
-          not any("the same rows" in l for l in later), "\n".join(later))
-    rows_more = "; writes in the same rows, alike: %d waits spared, %d shortened\n"
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write((line % (10000, 100, 10, 200, 300, 400)).rstrip("\n") + (more % (100, 50, 150, 7, 1)).rstrip("\n") +
-                rows_more % (11, 2) + (line % (50000, 1100, 30, 4200, 2300, 400)).rstrip("\n") +
-                (more % (900, 250, 1150, 37, 4)).rstrip("\n") + rows_more % (511, 12))
-    rows = run.wait_counts(os.path.join(base, "with"))
-    whole = run.wait_lines(rows)
-    check("the waits: the same rows' waits spared, over the run",
-          len(rows) == 2 and rows[1]["rows spared"] == 511 and
-          any("alike whatever their sizes and formats, spared a wait: 511; let wait for an earlier draw: 12." in l
-              for l in whole) and any("spared a wait: 37; let wait for an earlier draw: 4." in l for l in whole),
-          "\n".join(whole))
+    got = run.list_counts(os.path.join(base, "with")) or {}
+    check("the bands that wait: the last line's counts, and none in a run without them",
+          got == {"mode": 1, "times a band was left waiting": 70, "bands opened by the end of what they waited for": 60,
+                  "times a drawing thread slept": 50, "drawing threads called": 40} and
+          run.list_counts(os.path.join(base, "without")) is None, str(got))
+    # the line goes on: the waits a depth buffer only tested, and writes in
+    # the same rows, spared or shortened
+    more = "; a depth buffer only tested, read: %d waits spared, %d shortened"
+    rows_more = "; writes in the same rows, alike: %d waits spared, %d shortened"
+    for tail, name in (((), "a depth buffer's alone"), (((11, 2), (511, 12)), "both kinds")):
+        with open(os.path.join(base, "with", "run.out"), "w") as f:
+            f.write(line[:-1] % (10000, 100, 10, 200) + more % (7, 1) + (rows_more % tail[0] if tail else "") + "\n" +
+                    line[:-1] % (50000, 1100, 30, 4200) + more % (37, 4) + (rows_more % tail[1] if tail else "") + "\n")
+        rows = run.wait_counts(os.path.join(base, "with"))
+        later = run.wait_lines(rows, (5.0, 60.0))
+        check("the waits: the waits spared, over a span, " + name,
+              len(rows) == 2 and rows[1]["spared"] == 37 and
+              any("spared a wait: 30; let wait for an earlier draw: 3." in l for l in later) and
+              any("the same rows" in l and "spared a wait: 500; let wait for an earlier draw: 10." in l
+                  for l in later) == bool(tail) and any("the same rows" in l for l in later) == bool(tail),
+              "\n".join(later))
     shutil.rmtree(base, ignore_errors=True)
 
 
@@ -1912,6 +2065,7 @@ def main():
         test_spread()
         test_hidden()
         test_joined()
+        test_list()
         test_still()
         test_even()
         test_half()

@@ -252,7 +252,7 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
 # read the menus' map, and a start pressed in it ends it without reaching the title. A kept script played at its own seconds
 # gets three taps of X before its title's start, so many seconds ahead of it, in the run's copy (no screen there takes X); and
 # a script that presses start earlier than FILM_TITLE has all its times in seconds moved on, so that the title is up by then.
-FILM_FILES = os.path.join("*", "*.bik")
+FILM_FILES = os.path.join("*", "*.[bB][iI][kK]")        # (the port finds a file whatever the case of its name)
 FILM_LINE, FILM_TITLE, FILM_TAPS = "title screen", 30.0, (20.0, 14.0, 8.0)
 
 
@@ -281,9 +281,10 @@ def with_film(text):
 
 # the driver's own way through the menus (drive.py's menus option): each of these kept scripts' presses before its
 # level, whose comments name their screens, are taken out of a driven run's copy, and the driver makes them as the screens come
-MENU_SCRIPTS = {"campaign": "new", "campaign-slow": "new", "tutorial": "new", "resume": "saved", "level-list": "levels"}
+MENU_SCRIPTS = {"campaign": "new", "campaign-slow": "new", "tutorial": "new", "resume": "saved", "level-list": "levels",
+                "split-campaign": "shared"}
 MENU_NOTES = ("title screen", "choose profile", "profile name keyboard", "main menu", "campaign options", "select level",
-              "choose difficulty", "difficulty screen", "spare")
+              "choose difficulty", "difficulty screen", "spare", "sign-in screen", "the new profile:", "lobby")
 
 
 def menu_cut(text):
@@ -292,7 +293,7 @@ def menu_cut(text):
     out, n = [], 0
     for l in text.split("\n"):
         step, _, note = l.partition("#")
-        words = step.split()
+        words = re.sub(r" pad [1-4] ", " ", step).split()
         if len(words) >= 3 and re.match(r"^\d+(\.\d+)?$", words[0]) and words[1] in ("press", "tap") and \
                 any(name in note for name in MENU_NOTES):
             l, n = "# by its screen: " + l, n + 1

@@ -20,6 +20,9 @@
    bias     the depth bias brings a decal before the wall it lies on
    nowhere  a texture coordinate that is no number is a place off the texture
    busy     textures and targets written again behind queued draws
+   tint     the rectangle that tints a whole view, placed by five constants
+            from register 81 on
+   strips   a strip of quads is its quads, however its corners are given
 
    Each check prints a line of test.h's; a line "note ..." has the counts. */
 
@@ -976,6 +979,198 @@ static void bias_part(void)
 	TEST_CHECK("bias", "and none where something stands before it", through == 0);
 }
 
+/* ---- tint ---- */
+
+/* what screen_flash_draw does to tint a view (a hit, a flash): five vectors from
+   register 81 on put a rectangle counted in pixels over the whole of it, and
+   the program weighs its corners with the first four. Register r is place
+   96 + r, and the count is one of vectors. They are sent anew for each view,
+   so a call read otherwise leaves the last view's there */
+static void use_tint_program(void)
+{
+	static DWORD own[1 + 4 * 6];
+	DWORD *words = own + 1;
+	own[0] = 6u << 16;
+	for (DWORD part = 0; part < 4; part++, words += 4)
+	{
+		/* one part of temporary 12: the place by the row, all four products */
+		words[0] = 0;
+		words[1] = (7u << 21) | ((96u + 81 + part) << 13) | (0u << 9) | 0x1bu;
+		words[2] = (2u << 26) | (3u << 11) | (0x1bu << 17);
+		words[3] = ((8u >> part) << 24) | (12u << 20);
+	}
+	/* and the end of the game's programs, as in use_own_program */
+	words[0] = 0;
+	words[1] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
+	words[2] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
+	words[3] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
+	words[4] = 0;
+	words[5] = (4u << 21) | (11u << 13) | 0x1bu;
+	words[6] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
+	words[7] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
+	D3DDevice_LoadVertexShaderProgram(own, 0);
+	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+}
+
+static void tint_part(void)
+{
+	/* one player's view and the quarter of a split screen's, in this order
+	   and back */
+	static short const sizes[4][2] = { { 640, 480 }, { 320, 240 }, { 640, 240 }, { 640, 480 } };
+	for (int view = 0; view < 4; view++)
+	{
+		short const width = sizes[view][0], height = sizes[view][1];
+		float scale[8] = { width * 0.5f, height * -0.5f, 16777215.0f, 0.0f, width * 0.5f + 0.5f, height * 0.5f + 0.5f, 0.0f, 0.0f };
+		float const constants[20] = {
+			2.0f * (1.0f / width), 0.0f, 0.0f, -1.0f - 1.0f / width,
+			0.0f, -2.0f * (1.0f / height), 0.0f, 1.0f + 1.0f / height,
+			0.0f, 0.0f, 0.0f, 0.5f,
+			0.0f, 0.0f, 0.0f, 1.0f,
+			0.0f, 0.0f, 0.0f, 1.0f
+		};
+		long in = 0, out = 0;
+		clear_all(0xff000000);
+		use_tint_program();
+		viewport(width, height);
+		D3DDevice_SetVertexShaderConstant(-86, scale, 2);
+		D3DDevice_SetVertexShaderConstant(81, constants, 5);
+		memset(&g_def, 0, sizeof(g_def));
+		g_def.PSCombinerCount = 0x11101;
+		g_def.PSFinalCombinerInputsABCD = 1;     /* the constant */
+		g_def.PSFinalCombinerInputsEFG = 0x1c00;
+		g_def.PSFinalCombinerConstant0 = 0xffc02010;
+		D3DDevice_SetPixelShaderProgram(&g_def);
+		D3DDevice_Begin(D3DPT_TRIANGLEFAN);
+		D3DDevice_SetVertexData2s(0, 0, 0);
+		D3DDevice_SetVertexData2s(0, width, 0);
+		D3DDevice_SetVertexData2s(0, width, height);
+		D3DDevice_SetVertexData2s(0, 0, height);
+		D3DDevice_End();
+		read_back();
+		for (int y = 0; y < HEIGHT; y++)
+			for (int x = 0; x < WIDTH; x++)
+				if ((g_pixels[y * WIDTH + x] & 0xffffff) == 0xc02010)
+					x < width && y < height ? in++ : out++;
+		printf("note a view of %d x %d: %ld of its pixels tinted, %ld outside it\n", width, height, in, out);
+		TEST_CHECK("tint", "the whole of the view is tinted, to its corners, and nothing beside it", in == (long)width * height && out == 0);
+	}
+	use_own_program();
+}
+
+/* ---- strips ---- */
+
+/* in a strip of quads each two corners after the first two make a quad with
+   the two before them (the weather's drifting fog is drawn so). Random
+   strips, of an odd corner too many, turned either way, past the view's
+   edges and behind the eye, some corners named twice: given corner after
+   corner and through indices from a stream, each must be the picture its
+   triangles give as a plain list */
+struct strip_vertex
+{
+	float place[4];
+	DWORD color;
+};
+
+static void strip_corner(strip_vertex const *v)
+{
+	D3DDevice_SetVertexDataColor(9, v->color);
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, v->place[0], v->place[1], v->place[2], v->place[3]);
+}
+
+static void strips_part(void)
+{
+	enum { CORNERS = 14, RUNS = 48 };
+	static DWORD want[WIDTH * HEIGHT];
+	static D3DResource header;
+	static struct { long stream, offset, format; unsigned char flags[2]; short unused; } table[16];
+	static DWORD streams[1][3];
+	strip_vertex *pool = (strip_vertex *)port_video_alloc(4096, 4096);
+	int unlike[2] = { 0, 0 }, blank = 0;
+	long lit = 0;
+	header.Common = 1;
+	header.Data = (DWORD)port_video_physical(pool);
+	for (int i = 0; i < 16; i++)
+		table[i].format = 2;
+	table[0].format = 0x42;
+	table[9].format = 0x40;
+	table[9].offset = 16;
+	streams[0][0] = (DWORD)&header;
+	streams[0][1] = sizeof(strip_vertex);
+	memset(&g_def, 0, sizeof(g_def));
+	g_def.PSCombinerCount = 0x11101;
+	g_def.PSFinalCombinerInputsABCD = 4;     /* the corners' colour */
+	g_def.PSFinalCombinerInputsEFG = 0x1c00;
+	seed = 0x2f6e2b1;
+	for (int run = 0; run < RUNS; run++)
+	{
+		int const count = 4 + (int)(next() % (CORNERS - 3));
+		float const past = run & 1 ? 1.6f : 0.95f;
+		WORD order[CORNERS];
+		long here = 0;
+		for (int i = 0; i < CORNERS; i++)
+		{
+			/* (rows of two, down the view) */
+			float const w = run % 3 == 2 && next() % 5 == 0 ? between(-0.6f, 0.4f) : between(0.5f, 3.0f);
+			pool[i].place[0] = (i & 1 ? between(0.0f, past) : between(-past, 0.1f)) * w;
+			pool[i].place[1] = (past - 2.0f * past * (float)(i / 2) / (float)((count - 1) / 2) + between(-0.1f, 0.1f)) * w;
+			pool[i].place[2] = between(0.1f, 0.9f) * w;
+			pool[i].place[3] = w;
+			pool[i].color = 0xff000000u | (next() & 0xffffffu);
+			order[i] = (WORD)(i > 5 && next() % 6 == 0 ? order[next() % (unsigned)i] : i);
+		}
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, run % 4 == 1 ? D3DCULL_CW : run % 4 == 2 ? D3DCULL_CCW : 0);
+		depth_states(run % 5 == 4 ? 2 : 0, 0x203, 1, 0);
+		for (int way = 0; way < 3; way++)
+		{
+			long apart = 0;
+			clear_all(0xff000000);
+			use_own_program();
+			D3DDevice_SetPixelShaderProgram(&g_def);
+			if (way == 0)
+			{
+				D3DDevice_Begin(D3DPT_TRIANGLELIST);
+				for (int i = 0; i + 3 < count; i += 2)
+				{
+					static int const corners[6] = { 0, 1, 3, 0, 3, 2 };
+					for (int k = 0; k < 6; k++)
+						strip_corner(&pool[order[i + corners[k]]]);
+				}
+				D3DDevice_End();
+			}
+			else if (way == 1)
+			{
+				D3DDevice_Begin((D3DPRIMITIVETYPE)9);
+				for (int i = 0; i < count; i++)
+					strip_corner(&pool[order[i]]);
+				D3DDevice_End();
+			}
+			else
+			{
+				D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
+				D3DDevice_SetIndices(NULL, 0);
+				D3DDevice_DrawIndexedVertices((D3DPRIMITIVETYPE)9, (UINT)count, order);
+			}
+			read_back();
+			for (int i = 0; i < WIDTH * HEIGHT; i++)
+				if (way == 0)
+				{
+					want[i] = g_pixels[i];
+					here += (want[i] & 0xffffff) != 0;
+				}
+				else
+					apart += (want[i] ^ g_pixels[i]) != 0;
+			if (apart && !unlike[way - 1]++)
+				printf("note strip %d of %d corners, way %d: %ld pixels unlike\n", run, count, way, apart);
+		}
+		lit += here;
+		blank += here == 0;
+	}
+	printf("note %d strips, %ld pixels, %d with none\n", RUNS, lit, blank);
+	TEST_CHECK("strips", "strips of quads given corner after corner are their triangles as a list", !unlike[0]);
+	TEST_CHECK("strips", "strips of quads through indices are too", !unlike[1]);
+	TEST_CHECK("strips", "the strips are to be seen", blank < RUNS / 4 && lit > RUNS * 10000l);
+}
+
 int main(int count, char **words)
 {
 	char const *part = count > 1 ? words[1] : "";
@@ -983,7 +1178,8 @@ int main(int count, char **words)
 		{ "caster", caster_part },
 		{ "room", room_part }, { "wrap", wrap_part }, { "half", wrap_part }, { "sliver", sliver_part }, { "zcut", zcut_part }, { "blue", blue_part },
 		{ "range", range_part }, { "sum", sum_part }, { "self", self_part }, { "bias", bias_part },
-		{ "nowhere", nowhere_part }, { "busy", busy_part } };
+		{ "nowhere", nowhere_part }, { "busy", busy_part }, { "tint", tint_part },
+		{ "strips", strips_part } };
 	if (!strcmp(part, "wrap") || !strcmp(part, "half"))
 		port_raster_number_from((part[0] == 'w' ? 0ul : 0x80000000ul) - 400);
 	if (!start())
@@ -1001,5 +1197,5 @@ int main(int count, char **words)
 			TEST_CHECK("faults", "the program's word names a part", 0);
 	}
 	printf("done %d\n", test_failures);
-	return test_failures != 0;
+	return test_end();
 }

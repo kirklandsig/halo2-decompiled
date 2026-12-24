@@ -24,7 +24,7 @@
      nothing;
    - a system without the library still runs the game, with no gamepads.
    HALO2_PORT_GAMEPAD_LIBRARY names another library with the same two
-   calls, as a path or as a name the system's usual search finds: a layer
+   calls (and the joystick calls, if it has them), as a path or as a name the system's usual search finds: a layer
    that presents another kind of gamepad this way, or a test's stand-in.
    HALO2_PORT_GAMEPADS=0 turns the backend off (as it turns the search off
    on Linux), and a script (HALO2_PORT_GAMEPAD_SCRIPT) takes its place.
@@ -72,18 +72,32 @@
    returns: Windows may leave a gamepad's motors running after the program
    that started them has ended.
 
-   Left for later: gamepads the library does not present (they speak the
-   system's general game-controller interfaces only and need a map per
-   model), and the guide button. The search says once of each such pad that
-   it cannot be used and what helps, as long as no other pad plays: with one
-   that does, it may be the same pad, shown to Windows a second time by a
-   program that makes it one the library knows. */
+   Two kinds. The library presents some pads only. Any other that Windows
+   lists, a PlayStation or a Nintendo pad say, is read through the system's
+   older joystick calls and a map of its buttons (gamepad_windows_maps.c),
+   into the same state, and plays like the others but for the motors. For
+   one with no map the search says once that it cannot be used and what
+   helps, as long as no other pad plays.
+
+   Many players have a program that shows such a pad to Windows a second
+   time, as one the library knows. Both would come here, and one pad would
+   be two players. So a pad that comes while one of the other kind plays
+   waits for its first press, and that press brings it in unless a button of
+   the other kind went down within 150 ms: then it was one press seen twice.
+   Two players who press at once are told apart at the next press. When the
+   last one of the other kind is gone, the one that waits comes in. A pad
+   that had a port and comes back does not wait.
+
+   Left for later: the motors of the pads the library does not present, and
+   the guide button. */
 
 #ifdef _WIN32
 
 #include "host_windows.h"
 
 #include "runtime.h"
+#include "gamepad_windows.h"
+#include "host_settings.h"
 
 /* ---- the host's calls (kernel32.dll; names the game does not use) ---- */
 
@@ -101,19 +115,6 @@ PORT_IMPORT int __stdcall FreeLibrary(void *library);
 
 /* ---- the gamepad library's side ---- */
 
-/* a gamepad's state as the library documents it (16 bytes) */
-struct port_winpad_state
-{
-	unsigned long packet; /* changes when the state does */
-	unsigned short buttons;
-	unsigned char left_trigger;
-	unsigned char right_trigger;
-	short left_x;
-	short left_y;
-	short right_x;
-	short right_y;
-};
-
 /* the two motors' speeds, 0 to 65535 */
 struct port_winpad_motors
 {
@@ -125,22 +126,6 @@ struct port_winpad_motors
    when the gamepad is there */
 typedef unsigned long (__stdcall *port_winpad_get_call)(unsigned long number, struct port_winpad_state *state);
 typedef unsigned long (__stdcall *port_winpad_set_call)(unsigned long number, struct port_winpad_motors *motors);
-
-/* the library's button bits */
-#define PORT_WINPAD_UP 0x0001
-#define PORT_WINPAD_DOWN 0x0002
-#define PORT_WINPAD_LEFT 0x0004
-#define PORT_WINPAD_RIGHT 0x0008
-#define PORT_WINPAD_START 0x0010
-#define PORT_WINPAD_BACK 0x0020
-#define PORT_WINPAD_LEFT_THUMB 0x0040
-#define PORT_WINPAD_RIGHT_THUMB 0x0080
-#define PORT_WINPAD_LEFT_BUMPER 0x0100
-#define PORT_WINPAD_RIGHT_BUMPER 0x0200
-#define PORT_WINPAD_A 0x1000
-#define PORT_WINPAD_B 0x2000
-#define PORT_WINPAD_X 0x4000
-#define PORT_WINPAD_Y 0x8000
 
 static const struct
 {
@@ -158,9 +143,11 @@ static const struct
 };
 
 #define PORT_WINPAD_COUNT 4          /* the library's gamepads, 0 to 3 */
+#define PORT_WINPAD_ALL 8            /* and up to four of another kind behind them */
 #define PORT_WINPAD_TICK_MS 8        /* the threads' step */
 #define PORT_WINPAD_SEARCH_MS 1000   /* between two searches for new gamepads */
 #define PORT_WINPAD_RETURN_MS 250    /* and for one that was pulled out */
+#define PORT_WINPAD_TWIN_MS 150      /* two presses this near may be one, seen twice */
 
 struct port_winpad
 {
@@ -170,9 +157,13 @@ struct port_winpad
 	struct port_winpad_state last; /* the state last passed on */
 	/* the motor speeds last sent (changed only with the send lock held) */
 	unsigned sent; /* both together for the lock-free stop */
+	int waits; /* plugged in, and in no port until its first press ("Two kinds" above) */
+	long long pressed; /* when a button of it last went down, or 0 */
+	long long asked; /* the press that is to bring it in, or 0 */
+	struct port_joypad joypad; /* one of another kind: its map */
 };
 
-static struct port_winpad port_winpads[PORT_WINPAD_COUNT];
+static struct port_winpad port_winpads[PORT_WINPAD_ALL];
 /* the table's lock: held while a gamepad is read, by the reading thread and
    by the game's thread (never while the library is asked about an empty
    number or sent motor speeds, which may both take a while) */
@@ -220,6 +211,68 @@ static void port_winpad_publish(const struct port_winpad *pad, const struct port
 	port_gamepad_set_state(pad->port, buttons, analog, state->left_x, state->left_y, state->right_x, state->right_y);
 }
 
+static long long port_winpad_milliseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* ---- the ports ---- */
+
+/* whether a gamepad of the other kind is in a port, and has had a button
+   go down since a moment; lock held */
+static int port_winpad_other_plays(int number, long long since)
+{
+	int other;
+	for (other = 0; other < PORT_WINPAD_ALL; other++)
+		if ((other < PORT_WINPAD_COUNT) != (number < PORT_WINPAD_COUNT) && port_winpads[other].port >= 0 &&
+			port_winpads[other].pressed >= since)
+			return 1;
+	return 0;
+}
+
+/* a gamepad into a port: its own when that is free, so two gamepads that
+   went together do not change places when they come back one by one; lock
+   held */
+static void port_winpad_claim(int number)
+{
+	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
+	struct port_winpad *pad = &port_winpads[number];
+	int port = port_gamepad_claim_port(pad->last_port);
+	if (port < 0)
+		port = port_gamepad_claim();
+	if (port < 0)
+		return;
+	pad->port = port;
+	pad->last_port = port;
+	pad->waits = 0;
+	pad->asked = 0;
+	port_gamepad_device(port);
+	pad->swap_xy = swap && swap[0] == '1';
+	port_winpad_publish(pad, &pad->last);
+	if (number >= PORT_WINPAD_COUNT)
+		fprintf(stderr, "port runtime: gamepads: a gamepad that Windows's gamepad library does not know (%04lx:%04lx) is in port %d "
+			"all the same, by a list of its buttons. It does not rumble.\n", pad->joypad.model >> 16,
+			pad->joypad.model & 0xffff, port + 1);
+}
+
+/* a gamepad found, with its state: into a port, or one that waits for its
+   first press, when it may be one that plays already, seen a second time;
+   lock held */
+static void port_winpad_found(int number, const struct port_winpad_state *state)
+{
+	struct port_winpad *pad = &port_winpads[number];
+	pad->last = *state;
+	pad->pressed = pad->asked = 0;
+	pad->waits = pad->last_port < 0 && port_winpad_other_plays(number, 0);
+	if (!pad->waits)
+		port_winpad_claim(number);
+	else
+		fprintf(stderr, "port runtime: gamepads: one more gamepad is plugged in, and may be the one that plays, shown to Windows "
+			"twice. A button pressed on it alone brings it in.\n");
+}
+
 /* ---- reading ---- */
 
 /* reads a plugged-in gamepad: its state goes to its port when it changed,
@@ -229,17 +282,38 @@ static void port_winpad_read(int number)
 {
 	struct port_winpad *pad = &port_winpads[number];
 	struct port_winpad_state state;
+	const long long now = port_winpad_milliseconds();
 	memset(&state, 0, sizeof(state));
-	if (port_winpad_get((unsigned long)number, &state) != 0)
+	if (number < PORT_WINPAD_COUNT ? port_winpad_get((unsigned long)number, &state) != 0 : port_joypad_read(&pad->joypad, &state) != 0)
 	{
-		port_gamepad_disconnect(pad->port);
+		if (pad->port >= 0)
+			port_gamepad_disconnect(pad->port);
 		pad->port = -1;
+		pad->waits = 0;
 		return;
+	}
+	if (state.buttons & ~pad->last.buttons)
+	{
+		pad->pressed = now;
+		if (pad->waits && !pad->asked)
+			pad->asked = now;
 	}
 	if (port_winpad_changed(&state, &pad->last))
 	{
 		pad->last = state;
-		port_winpad_publish(pad, &state);
+		if (pad->port >= 0)
+			port_winpad_publish(pad, &state);
+	}
+	if (!pad->waits)
+		return;
+	if (!port_winpad_other_plays(number, 0))
+		port_winpad_claim(number); /* the one it may have been is gone */
+	else if (pad->asked && now - pad->asked >= PORT_WINPAD_TWIN_MS)
+	{
+		if (port_winpad_other_plays(number, pad->asked - PORT_WINPAD_TWIN_MS))
+			pad->asked = 0; /* one press, seen twice */
+		else
+			port_winpad_claim(number);
 	}
 }
 
@@ -249,7 +323,7 @@ static void PORT_HOST_CALL port_winpad_before_read(int port)
 {
 	int number;
 	pthread_mutex_lock(&port_winpad_lock);
-	for (number = 0; number < PORT_WINPAD_COUNT; number++)
+	for (number = 0; number < PORT_WINPAD_ALL; number++)
 	{
 		if (port_winpads[number].port == port)
 		{
@@ -323,15 +397,14 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
    backend's threads searches */
 static void port_winpad_search(int lost_only)
 {
-	const char *swap = getenv("HALO2_PORT_GAMEPAD_SWAP_XY");
 	int number;
 	for (number = 0; number < PORT_WINPAD_COUNT; number++)
 	{
 		struct port_winpad *pad = &port_winpads[number];
 		struct port_winpad_state state;
-		int plugged_in, port;
+		int plugged_in;
 		pthread_mutex_lock(&port_winpad_lock);
-		plugged_in = pad->port >= 0;
+		plugged_in = pad->port >= 0 || pad->waits;
 		pthread_mutex_unlock(&port_winpad_lock);
 		if (plugged_in || (lost_only && pad->last_port < 0))
 			continue;
@@ -350,58 +423,90 @@ static void port_winpad_search(int lost_only)
 			pthread_mutex_unlock(&port_winpad_send_lock);
 		}
 		pthread_mutex_lock(&port_winpad_lock);
-		/* its own port when that is free, so two gamepads that went together
-		   do not change places when they come back one by one */
-		port = port_gamepad_claim_port(pad->last_port);
-		if (port < 0)
-			port = port_gamepad_claim();
-		if (port >= 0)
-		{
-			pad->port = port;
-			pad->last_port = port;
-			port_gamepad_device(port);
-			pad->swap_xy = swap && swap[0] == '1';
-			pad->last = state;
-			port_winpad_publish(pad, &state);
-		}
+		port_winpad_found(number, &state);
 		pthread_mutex_unlock(&port_winpad_lock);
+	}
+}
+
+/* the same for the pads of another kind: MODELS are those Windows has and
+   the library does not present */
+static void port_winpad_search_others(const unsigned long *models, int count)
+{
+	static unsigned long before[PORT_WINPAD_ALL];
+	static int count_before;
+	void *library = port_winpad_named ? port_winpad_library : NULL;
+	unsigned id;
+	int number, i, wanted = 0;
+	if (count != count_before || memcmp(models, before, (size_t)count * sizeof(models[0])) != 0)
+	{
+		port_joypads_changed(library);
+		memcpy(before, models, (size_t)count * sizeof(models[0]));
+		count_before = count;
+	}
+	for (i = 0; i < count; i++)
+		wanted += port_joypad_mapped(models[i]);
+	for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
+		wanted -= port_winpads[number].port >= 0 || port_winpads[number].waits;
+	/* (the numbers are asked about only while a pad is still to be found) */
+	for (id = 0; id < PORT_JOYPAD_IDS && wanted > 0; id++)
+	{
+		struct port_joypad joypad;
+		struct port_winpad_state state;
+		int free_one = -1, best = 0;
+		for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
+			if ((port_winpads[number].port >= 0 || port_winpads[number].waits) && port_winpads[number].joypad.id == id)
+				break;
+		if (number < PORT_WINPAD_ALL || !port_joypad_open(library, id, models, count, &joypad, &state))
+			continue;
+		/* the place it had (its number may be another one now), else one that
+		   nobody had, else any */
+		for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
+		{
+			const struct port_winpad *pad = &port_winpads[number];
+			const int fits = pad->port >= 0 || pad->waits ? 0 : pad->last_port < 0 ? 2 :
+				pad->joypad.model != joypad.model ? 1 : pad->joypad.id != id ? 3 : 4;
+			if (fits > best)
+			{
+				best = fits;
+				free_one = number;
+			}
+		}
+		if (free_one < 0)
+			break;
+		pthread_mutex_lock(&port_winpad_lock);
+		if (port_winpads[free_one].joypad.model != joypad.model)
+			port_winpads[free_one].last_port = -1;
+		port_winpads[free_one].joypad = joypad;
+		port_winpad_found(free_one, &state);
+		pthread_mutex_unlock(&port_winpad_lock);
+		wanted--;
 	}
 }
 
 /* says once of each pad that Windows has and the library does not present
    that the game cannot use it; called after a whole search */
-static void port_winpad_tell_others(void)
+static void port_winpad_tell_others(const unsigned long *models, int count)
 {
 	static unsigned long told[8];
 	static int told_count;
-	unsigned long models[8];
-	const int most = (int)(sizeof(models) / sizeof(models[0]));
-	int number, count, i, k, playing = 0;
+	const int most = (int)(sizeof(told) / sizeof(told[0]));
+	int number, i, k, playing = 0;
 	pthread_mutex_lock(&port_winpad_lock);
-	for (number = 0; number < PORT_WINPAD_COUNT; number++)
+	for (number = 0; number < PORT_WINPAD_ALL; number++)
 		playing |= port_winpads[number].port >= 0;
 	pthread_mutex_unlock(&port_winpad_lock);
-	if (playing || told_count == most)
-		return;
-	count = port_host_other_gamepads(port_winpad_named ? port_winpad_library : NULL, models, most);
-	for (i = 0; i < count && i < most; i++)
+	for (i = 0; i < count && !playing; i++)
 	{
 		for (k = 0; k < told_count && told[k] != models[i]; k++)
 			;
-		if (k < told_count || told_count == most)
+		if (k < told_count || told_count == most || port_joypad_mapped(models[i]))
 			continue;
 		told[told_count++] = models[i];
 		fprintf(stderr, "port runtime: gamepads: Windows has a gamepad or joystick (%04lx:%04lx) that its gamepad library does not "
-			"know, so the game cannot use it as it is. The keyboard and the mouse play, and so does an Xbox pad; or a program "
-			"that shows this pad to Windows as an Xbox pad.\n", models[i] >> 16, models[i] & 0xffff);
+			"know and the port has no list of buttons for, so the game cannot use it as it is. The keyboard and the mouse play, "
+			"and so does an Xbox pad; or a program that shows this pad to Windows as an Xbox pad; or a line for it in "
+			"HALO2_PORT_GAMEPAD_MAP.\n", models[i] >> 16, models[i] & 0xffff);
 	}
-}
-
-static long long port_winpad_milliseconds(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 static void port_winpad_step(void)
@@ -414,8 +519,8 @@ static void port_winpad_read_all(void)
 {
 	int number;
 	pthread_mutex_lock(&port_winpad_lock);
-	for (number = 0; number < PORT_WINPAD_COUNT; number++)
-		if (port_winpads[number].port >= 0)
+	for (number = 0; number < PORT_WINPAD_ALL; number++)
+		if (port_winpads[number].port >= 0 || port_winpads[number].waits)
 			port_winpad_read(number);
 	pthread_mutex_unlock(&port_winpad_lock);
 }
@@ -461,7 +566,11 @@ static void *port_winpad_thread(void *unused)
 			returned = now;
 			if (all)
 			{
-				port_winpad_tell_others();
+				unsigned long models[PORT_WINPAD_ALL];
+				int count = port_host_other_gamepads(port_winpad_named ? port_winpad_library : NULL, models, PORT_WINPAD_ALL);
+				count = count < PORT_WINPAD_ALL ? count : PORT_WINPAD_ALL;
+				port_winpad_search_others(models, count);
+				port_winpad_tell_others(models, count);
 				searched = now;
 			}
 		}
@@ -498,12 +607,12 @@ static int port_winpad_load(const char *name, int system_folder_only)
 static void port_winpad_start_once(void)
 {
 	static const char *const system_names[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
-	const char *enabled = getenv("HALO2_PORT_GAMEPADS");
-	const char *named = getenv("HALO2_PORT_GAMEPAD_LIBRARY");
+	const char *enabled = port_setting("HALO2_PORT_GAMEPADS");
+	const char *named = port_setting("HALO2_PORT_GAMEPAD_LIBRARY");
 	pthread_t thread;
 	pthread_attr_t attributes;
 	size_t i;
-	for (i = 0; i < PORT_WINPAD_COUNT; i++)
+	for (i = 0; i < PORT_WINPAD_ALL; i++)
 		port_winpads[i].port = port_winpads[i].last_port = -1;
 	if (enabled && enabled[0] == '0')
 		return;

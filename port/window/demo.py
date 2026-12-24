@@ -2,15 +2,16 @@
 """port/window/demo.py: one command that builds the whole game with the
 port's link (port/link.py) and runs it in the port's window: the window at
 the largest whole scale that fits the display, the keyboard and mouse
-plugged in as a gamepad with the default map, the sound off unless --sound
-asks for it. For a person at a real display. Run from the
+plugged in as a gamepad with the default map, the sound on (--no-sound for
+none). For a person at a real display. Run from the
 worktree root, with Python 3 and clang, and your own copy of the game's
 data files:
 
     python3 port/window/demo.py --data /path/to/copy
 
 --data names the folder that holds the game's own `maps` folder (the run's
-d: drive, HALO2_PORT_DRIVE_D; the variable itself works too). Closing the
+d: drive, HALO2_PORT_DRIVE_D; the variable itself works too), with the
+disc's folder of films, `bink`, beside `maps`. Closing the
 window, or Ctrl+C in the terminal, ends the run. The window can be resized
 by its edges and switched to full screen with F11 or Alt+Enter
 (--fullscreen starts it so); the picture keeps its shape with black bars.
@@ -45,19 +46,20 @@ What it sets for the run, and nothing else of the port's switches:
         HALO2_PORT_WINDOW_VSYNC=1 with --vsync (the renderer's hand-over
         waits for the display's refresh; README.md, "Waiting for the
         display's refresh")
-    HALO2_PORT_WINDOW_TITLE_RATE=1 (the game's frame rate in the window's
-        title, once a second, so it can be read while the game runs;
-        README.md, "The frame rate in the title"; --no-title-rate sets 0,
-        and the environment's own value passes through)
+    HALO2_PORT_WINDOW_TITLE_RATE=0 (the title is the program's name;
+        --title-rate sets 1, the game's frame rate in it once a second:
+        README.md, "The frame rate in the title"; the environment's own
+        value passes through)
     HALO2_PORT_WINDOW_COUNTS=100 (a line of counts every 100 frames, kept
         in the run's log: the frames a second since the line before and
         the window's own time a frame; the menus present two to three
         frames a second, so a short run still gets a line)
     HALO2_PORT_GRAPHICS=vulkan (--graphics software for the software path)
     HALO2_PORT_DRIVE_D (--data)
-    with --sound: HALO2_PORT_SOUND_OUTPUT (auto: the sound server, then the
-        kernel's sound library, on Windows the system's wave output; or one
-        of them by name) and HALO2_PORT_SOUND_QUEUE_MS (--sound-queue; by
+    HALO2_PORT_SOUND_OUTPUT (auto: the sound server, then the kernel's
+        sound library, on Windows the system's wave output; --sound NAME or
+        the environment's own value for one of them), as the console was
+        never silent, and HALO2_PORT_SOUND_QUEUE_MS (--sound-queue; by
         default the largest queue the tree's sound takes, at most 1000 ms
         where the sound device renders on its own clock, as measures
         of the first level on a busy host advise, else at most
@@ -71,7 +73,8 @@ What it sets for the run, and nothing else of the port's switches:
         the Windows image runs under Wine through the default with no dry
         spell). Its wave file switch taken out (the
         file would take the sound's place)
-    without --sound: the sound's switches taken out, so the sound stays off
+    with --no-sound, or a --driver that shows nothing and no --sound: the
+        sound's switches taken out, so the game is silent
     HALO2_PORT_XBE with --xbe (below; else the environment's passes through)
     a scripted gamepad and the frame file taken out of the environment:
         nothing presses buttons
@@ -91,7 +94,7 @@ without a map the default
 one applies, which --controls prints. So do the sound's choice of library
 and device (HALO2_PORT_SOUND_PULSE_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY,
 HALO2_PORT_SOUND_ALSA_DEVICE, HALO2_PORT_SOUND_WINDOWS_LIBRARY), which
-only count with --sound.
+only count while the sound is on.
 
 Never run it where the window must not appear: it opens a real window on
 the display it finds. --driver dummy (or offscreen) is for a check with no
@@ -126,7 +129,7 @@ stretches by those rows (black, the same picture, changing pictures, each
 with its frames a second: a long level run in a few lines), with the
 whole table written beside the log as frames.tsv (--frames LOG prints a
 kept log's again), the
-first level's (the stand-in, the loader's word), the sound's with --sound,
+first level's (the stand-in, the loader's word), the sound's while it is on,
 and last how the run ended: the link's own note of it (port/link.py's
 run.txt: a fault and where, a signal, the time limit, Ctrl+C, an exit
 status; its "ended" row where the link writes one, else the note in its
@@ -240,30 +243,32 @@ TAG = "window-demo"
 OPTIMISED = ["--game-opt", "2", "--port-opt", "3"]
 
 # the default map (window.c, port_window_default_map) for a person: what to
-# press, the map's own pairs, and the gamepad's element they drive.
+# press, the map's own pairs, the gamepad's element they drive (the game's own
+# screens and hints name that one) and what it does in the game's own layout.
 # test.py checks that these pairs are the default map's, all of them
 CONTROLS = [
-    ("W, A, S, D", ["-lefty:w", "-leftx:a", "+lefty:s", "+leftx:d"], "left stick (move)"),
-    ("left shift, held", ["walk:lshift"], "walk: W, A, S, D push the left stick half way (--walk for another part)"),
-    ("mouse", ["rightx:mousex", "righty:mousey"], "right stick (look)"),
-    ("I, J, K, L", ["-righty:i", "-rightx:j", "+righty:k", "+rightx:l"], "right stick, by keys"),
-    ("left mouse button", ["righttrigger:mouseleft"], "right trigger"),
-    ("right mouse button", ["lefttrigger:mouseright"], "left trigger"),
-    ("space, enter", ["a:space", "a:enter"], "A"),
-    ("Q, backspace", ["b:q", "b:backspace"], "B"),
-    ("E, R", ["x:e", "x:r"], "X"),
-    ("1, mouse wheel", ["y:1", "y:wheelup", "y:wheeldown"], "Y"),
-    ("G", ["rightshoulder:g"], "black"),
-    ("F", ["leftshoulder:f"], "white"),
-    ("left control, C", ["leftstick:lctrl", "leftstick:c"], "left stick pressed"),
-    ("middle mouse button, Z", ["rightstick:mousemiddle", "rightstick:z"], "right stick pressed"),
-    ("arrow keys", ["dpup:up", "dpdown:down", "dpleft:left", "dpright:right"], "the pad's four directions"),
-    ("escape", ["start:escape"], "start"),
-    ("tab", ["back:tab"], "back"),
+    ("W, A, S, D", ["-lefty:w", "-leftx:a", "+lefty:s", "+leftx:d"], "left stick", "move"),
+    ("left shift, held", ["walk:lshift"], "left stick, half way", "walk with W, A, S, D (--walk for another part)"),
+    ("mouse", ["rightx:mousex", "righty:mousey"], "right stick", "look"),
+    ("I, J, K, L", ["-righty:i", "-rightx:j", "+righty:k", "+rightx:l"], "right stick", "look, without a mouse"),
+    ("left mouse button", ["righttrigger:mouseleft"], "right trigger", "fire"),
+    ("right mouse button", ["lefttrigger:mouseright"], "left trigger", "throw a grenade; fire the left hand's weapon"),
+    ("space, enter", ["a:space", "a:enter"], "A", "jump; choose in a menu"),
+    ("Q, backspace", ["b:q", "b:backspace"], "B", "strike; go back in a menu"),
+    ("E, R", ["x:e", "x:r"], "X", "reload; held, take a weapon, get in, use"),
+    ("1, mouse wheel", ["y:1", "y:wheelup", "y:wheeldown"], "Y", "the other weapon; 1 held, one for the left hand"),
+    ("G", ["rightshoulder:g"], "black", "the other kind of grenade"),
+    ("F", ["leftshoulder:f"], "white", "the light, in the campaign"),
+    ("left control, C", ["leftstick:lctrl", "leftstick:c"], "left stick pressed", "crouch, while held"),
+    ("middle mouse button, Z", ["rightstick:mousemiddle", "rightstick:z"], "right stick pressed", "zoom, and back"),
+    ("arrow keys", ["dpup:up", "dpdown:down", "dpleft:left", "dpright:right"], "directions", "move in a menu"),
+    ("escape", ["start:escape"], "start", "the pause screen, and the way out"),
+    ("tab", ["back:tab"], "back", "the scores, while held (shared games)"),
 ]
+CONTROLS_HEAD = ("press", "the gamepad's", "in the game")
 
-# taken out of the run's environment: the sound's switches (the sound
-# stays off unless --sound sets them again; its wave file always, since it
+# taken out of the run's environment: the sound's switches (set again for a
+# run with sound; its wave file always, since it
 # would take the host output's place), a scripted gamepad (nothing else
 # presses buttons), the frame file, and the window's own switches this
 # script sets itself
@@ -349,6 +354,8 @@ WINDOWS_START, WINDOWS_GUIDE = "play.cmd", "how-to-play.txt"
 # with the list of what to look at by eye, by the program that makes it
 WINDOWS_CHECK = ROOT / "port" / "runtime" / "pc_check.py"
 WINDOWS_CHECK_PROGRAM = "check-pc.exe"
+# the maker of the folder a player gets, from the programs that were built
+PLAYER_FOLDER = ROOT / "port" / "link" / "player_folder.py"
 # RecompLauncher's file about the port (where the player's copy goes, what to
 # start, which folders are saves): it reads the one beside the start file, and
 # starts that with RECOMPLAUNCHER set, where nobody can press a key
@@ -361,7 +368,8 @@ FILM_DECODER_TEXTS = ("film-decoder-licence.txt", "film-decoder.txt")
 WINDOWS_START_TEXT = '''@echo off
 rem The game in its window on this PC: made by port/window/demo.py --windows-folder.
 rem Drag the folder that holds the game's own maps folder (your copy of the game's
-rem files) onto this file, or in a command prompt: play.cmd C:\\path\\to\\copy
+rem files, with default.xbe and the folder bink beside maps) onto this file, or in a
+rem command prompt: play.cmd C:\\path\\to\\copy
 rem Without one it takes HALO2_PORT_DRIVE_D's folder, else the folder this file is
 rem in, when the maps folder is there. A setting made before this file is started
 rem is left as it is.
@@ -508,7 +516,7 @@ if "%STATUS%"=="2" "%SystemRoot%\\System32\\find.exe" "@CANNOT_RUN@" < "%HERE%\\
 if "%STATUS%"=="2" if not errorlevel 1 set "WHY=1"
 if defined WHY echo The game cannot run on this PC as it is now:
 if defined WHY "%SystemRoot%\\System32\\find.exe" "@CANNOT_RUN@" < "%HERE%\\log.txt"
-if "%STATUS%"=="2" if not defined WHY echo The game did not start: another copy of it runs with the same folder.
+if "%STATUS%"=="2" if not defined WHY echo The game did not start: another copy of it runs with the same folder. Close that one first.
 if "%STATUS%"=="2" if not defined WHY goto done
 if "%STATUS%"=="4" echo The game's window could not be opened, so the game ended. The reason stands above.
 if "%STATUS%"=="3" echo The game stopped at a fault: the end of "%HERE%\\log.txt" says where.
@@ -521,8 +529,18 @@ if "%STATUS%"=="-1073741790" set "WORDS=Windows or a virus scanner did not let i
 if "%STATUS%"=="-1073741819" set "WORDS=it stopped at a fault that its own report did not catch"
 if "%STATUS%"=="-1073740940" set "WORDS=its memory was damaged, by itself or by a program that puts parts of its own into others"
 if "%STATUS%"=="-1073740791" set "WORDS=a library it uses, often the graphics card's driver, found a fault and stopped it"
+rem 5 is Windows's word for access denied, and the program's own when the time that
+rem HALO2_PORT_WINDOWS_SECONDS gives it is up
+if "%STATUS%"=="5" if defined HALO2_PORT_WINDOWS_SECONDS goto timeup
 if "%STATUS%"=="5" if not exist "%HERE%\\window.txt" set "WORDS=Windows or a virus scanner did not let it run"
 if defined WORDS echo Windows ended the game with status %STATUS%: %WORDS%.
+set "HELD="
+if "%STATUS%"=="-1073741790" set "HELD=1"
+if "%STATUS%"=="5" if defined WORDS set "HELD=1"
+if defined HELD echo Nothing is broken. Look at the list of what the scanner held back, allow @IMAGE@
+if defined HELD echo there, and start this file again. Windows's own scanner has that list in Windows
+if defined HELD echo Security, Virus and threat protection, Protection history.
+if defined WORDS echo Double-click check-pc.exe in this folder: it looks for the cause and says what to do.
 if not defined WORDS if not defined WHY if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" if not "%STATUS%"=="4" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
 if not "%STATUS%"=="3" goto help
 "%SystemRoot%\\System32\\find.exe" "@NOT_FOUND@" < "%HERE%\\log.txt" > nul
@@ -530,8 +548,14 @@ if errorlevel 1 goto help
 echo The physics library's start-up values were not found, which every game needs:
 echo put your copy of the game's executable, named @XBE@, beside the maps folder.
 :help
-if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo To ask for help, send log.txt from this folder. The next start keeps it as
-if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo log-before.txt; the one after that writes over it.
+if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo To ask for help, double-click make-report.cmd in this folder and send report.txt,
+if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo which it makes. Do it before you play twice more; you can read the file first.
+if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo Where to send it: @HELP_PAGE@
+goto done
+:timeup
+echo The game ended because its time was up. Nothing is broken: the setting
+echo HALO2_PORT_WINDOWS_SECONDS on this PC ends every game after that many seconds, here
+echo %HALO2_PORT_WINDOWS_SECONDS%. Take the setting away to play without an end.
 goto done
 :nodata
 echo Drag the folder that holds the game's own maps folder (your copy of the game's
@@ -590,6 +614,8 @@ goto done
 # the status of a Windows program ended by its window's close or Ctrl+C
 # (0xC000013A, the system's own for Ctrl+C) as a batch file reads it
 WINDOWS_CLOSED = 0xC000013A - (1 << 32)
+# where a player's report goes (port/README.md links the same page)
+HELP_PAGE = "https://github.com/kirklandsig/halo2-decompiled/issues/2316"
 # what a player must know of a level's opening scene (the times are measured):
 # it is in the Windows guide, and a run prints it under the controls
 OPENING_SCENE = [
@@ -609,8 +635,14 @@ WINDOWS_GUIDE_TEXT = '''The game in a window on this PC
 ==============================
 
 This folder was made by the port's port/window/demo.py. It holds none of the
-game's data: you need your own copy of the game's files, a folder that holds
-the game's own "maps" folder.
+game's data: you need your own copy of the game's files, one folder with these
+three from your disc side by side:
+
+    maps          the folder with the game's maps and its fonts, whole
+    @XBE@   the game's executable
+    bink          the folder with the game's films
+
+The game only reads them.
 
 1. Start check-pc.exe first, with a double click. It says in about half a minute
 what this PC lacks for the game and what to do about it, and leaves the same in
@@ -641,9 +673,10 @@ no line that ends the program: close the game's own window there. Do not close
 the text window while the game runs: it belongs to the game, which would end at
 once, wherever it is.
 
-Every game, a campaign level or one on a split screen, also needs your copy of
-the game's executable, named @XBE@, beside the maps folder. It is only read.
-Without it the menus work, and the game stops as the level begins.
+Without @XBE@ the menus work, and the game stops as a level begins, in the
+campaign and on a split screen.
+
+@FILMS@
 
 The game's profile, settings, saved games and its cache of the maps are kept
 in the folder "drives" beside play.cmd (up to about 1.5 GB). Delete that
@@ -676,21 +709,43 @@ left half done, the files of another build of the game). It says so again
 when the game has ended. It also says when the game cannot write beside
 play.cmd, or when the disk has too little room.
 
-Settings: any of the port's settings can be given before play.cmd starts, in a
-command prompt:
+After the game the text window says how it ended, and what to do when something
+went wrong. "Status 5" means that the game was not allowed to start: Windows or a
+virus scanner held it back. Nothing is broken. Look at the list of what the
+scanner held back (Windows's own has it in Windows Security, Virus and threat
+protection, Protection history), allow @IMAGE@ there, and start play.cmd
+again. (Only on a PC where HALO2_PORT_WINDOWS_SECONDS is set does it mean
+something else: the time that setting gives the game was up.)
 
-    set HALO2_PORT_WINDOW_FULLSCREEN=1
-    play.cmd C:\\path\\to\\copy
+Settings: this is the original game as it was, so its own settings are in its own
+menus, as on the console. What only a PC needs is in settings.txt, which the
+first game makes in the folder "drives" beside play.cmd: a window or the full
+screen, which graphics card draws, which sound device plays, the headset, the
+gamepads and keys, and the log. Open it in a text editor; it says what each line
+does. It counts from the next start. The game speaks the language Windows does,
+where it has it.
 
-The port's source lists them, in port/README.md. The game speaks the language
-Windows does, where it has it; HALO2_PORT_LANGUAGE=1 makes it speak English.
+If something goes wrong, double-click make-report.cmd. In about half a minute it
+makes report.txt beside play.cmd, the one file to send when you ask for help:
+which build this is, the settings you changed, what the last two games said and
+what check-pc.exe finds. Your name, the PC's name, your own folders, network
+addresses and serial numbers are taken out of it, and nothing in it comes from
+the game's files. Open it and read it before you send it.
 
-If something goes wrong, log.txt beside play.cmd holds what the game said, and
-log-before.txt what the game before it said. They can hold the names of folders
-on this PC: look before you send one. One line there looks like a fault and is
-none: "a fixed place of the program was taken as it started". Something else had
-put itself where the game needs its memory, so the game started again by itself
-and got it.
+To send it, open the testers' page,
+
+    @HELP_PAGE@
+
+write in a few words what you did and what happened, and drop report.txt onto the
+box you write in. You need an account there, which is free, and everybody can
+read what you send. Make the report before you play twice more: it holds what the
+last two games said.
+
+What the game said is in log.txt beside play.cmd, and what the game before it
+said in log-before.txt. Those two can hold the names of folders on this PC. One
+line there looks like a fault and is none: "a fixed place of the program was
+taken as it started". Something else had put itself where the game needs its
+memory, so the game started again by itself and got it.
 '''
 # README.md, "Which graphics card draws": the program that
 # lists the graphics devices a 32-bit program gets, how it is built (the
@@ -760,6 +815,9 @@ DRIVES_LINE = "port runtime: drives: "
 # first of them that opens); pulse and alsa on Linux, windows in the
 # Windows image
 SOUND_OUTPUTS = ("auto", "pulse", "alsa", "windows")
+# the word for no sound in HALO2_PORT_SOUND_OUTPUT, where unset would not do: a
+# Windows PC's start file, which turns the sound on where the setting is unset
+SOUND_OFF = "off"
 # the sound's queue in milliseconds when the tree's own limits cannot be
 # read (port/sound/host_output.c), and the most demo.py asks for by default
 QUEUE_LIMITS = (10, 2000)
@@ -795,7 +853,7 @@ PLAYED_SECONDS, UNSEEN_SECONDS = 86400.0, 3600.0
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
 # the window's own keys, after the gamepad's (they never reach the game)
 WINDOW_KEYS = [
-    ("F11, Alt+Enter", "full screen on and off (the window's own; drag the window's edges to resize it)"),
+    ("F11, Alt+Enter", "none", "full screen on and off (drag the window's edges to resize it)"),
 ]
 
 # the link's stand-ins for the game source's open questions on the way into
@@ -920,6 +978,17 @@ def sound_clock(root, environment):
     except OSError:
         return False
     return SOUND_CLOCK_SETTING in text and environment.get(SOUND_CLOCK_SETTING, "").strip() != "0"
+
+
+def sound_asked(args, environment):
+    """the sound's output for the run, or None for a silent one: --sound's;
+    none with --no-sound, nor in a check that shows nothing; else the
+    environment's own, but for a folder for another PC; else auto, since the
+    console was never silent"""
+    if args.sound or args.no_sound or args.driver in SILENT_DRIVERS:
+        return args.sound
+    wanted = "" if args.windows_folder is not None else environment.get("HALO2_PORT_SOUND_OUTPUT", "").strip()
+    return None if wanted == SOUND_OFF else wanted or "auto"
 
 
 def sound_settings(output, queue, environment, limits, clock=False, whole_game=None):
@@ -1236,6 +1305,9 @@ def print_frames(logs):
     return status
 
 
+# what the game's own words on the screen are about: it knows only a gamepad
+HINTS_BY_BUTTON = ["(The game's hints show the gamepad's buttons: to hold X, hold E; to hold Y, hold 1. With",
+                   "a weapon in each hand, 1 pressed for a moment puts the left one down.)"]
 # the letters above are a US keyboard's, and the window goes by a key's place
 KEYS_BY_PLACE = ["(The keys go by their place on a US keyboard, whatever yours has printed on them: on a",
                  "French one W, A, Q and Z are the keys marked Z, Q, A and W; on a German one Z is the",
@@ -1243,9 +1315,10 @@ KEYS_BY_PLACE = ["(The keys go by their place on a US keyboard, whatever yours h
 
 
 def controls_table():
-    rows = [(keys, element) for keys, _, element in CONTROLS] + WINDOW_KEYS
-    width = max(len(keys) for keys, _ in rows)
-    return ["%-*s  %s" % (width, keys, element) for keys, element in rows] + KEYS_BY_PLACE
+    rows = [CONTROLS_HEAD] + [(keys, element, does) for keys, _, element, does in CONTROLS] + WINDOW_KEYS
+    wide = [max(len(row[column]) for row in rows) for column in (0, 1)]
+    lines = ["%-*s  %-*s  %s" % (wide[0], keys, wide[1], element, does) for keys, element, does in rows]
+    return lines + HINTS_BY_BUTTON + KEYS_BY_PLACE
 
 
 def device_hands_frames(root):
@@ -1299,10 +1372,10 @@ def window_choices(args, environment):
     choice not made here may stand already"""
     settings = {"HALO2_PORT_WINDOW_SCALE": args.scale,
                 "HALO2_PORT_WINDOW_COUNTS": environment.get("HALO2_PORT_WINDOW_COUNTS", "100"),
-                # the frame rate in the title: on, unless --no-title-rate or
-                # the environment says otherwise
-                "HALO2_PORT_WINDOW_TITLE_RATE": "0" if args.no_title_rate else
-                environment.get("HALO2_PORT_WINDOW_TITLE_RATE", "1")}
+                # the console showed no frame rate: none in the title, unless
+                # --title-rate or the environment asks for it
+                "HALO2_PORT_WINDOW_TITLE_RATE": "1" if args.title_rate else
+                environment.get("HALO2_PORT_WINDOW_TITLE_RATE", "0")}
     if args.graphics == "vulkan":
         settings["HALO2_PORT_GRAPHICS"] = "vulkan"
     if args.mouse is not None:
@@ -1345,12 +1418,16 @@ def build_said(args):
         ("; %s given after -- counts" % ", ".join(given) if given else "")
 
 
-def windows_texts(settings, build=None):
+def windows_texts(settings, build=None, films=False):
     """the start file's and the guide's text for a Windows PC, with the
     settings given (each set only where the PC's environment has none), the
     lines' ends as Windows writes them; BUILD is the build's name, which the
-    start file says and looks for in the program's first lines"""
-    lines = ["if not defined %s set \"%s=%s\"" % (name, name, settings[name].replace("%", "%%"))
+    start file says and looks for in the program's first lines. films: the
+    films' decoder is in the folder"""
+    # a name this file chose, and not the player, goes behind the player's
+    # settings file (port/runtime/settings.c reads the list)
+    lines = ["if not defined %s set \"HALO2_PORT_FILE_FIRST=%%HALO2_PORT_FILE_FIRST%% %s\"\n"
+             "if not defined %s set \"%s=%s\"" % (name, name, name, name, settings[name].replace("%", "%%"))
              for name in sorted(settings)]
     start = WINDOWS_START_TEXT.replace("@SETTINGS@", "\n".join(lines)).replace("@IMAGE@", WINDOWS_PROGRAM)
     start = start.replace("@BUILD_SAID@\n", "echo Halo 2, the native port: %s.\n" % build if build else "")
@@ -1361,15 +1438,20 @@ def windows_texts(settings, build=None):
     start = start.replace("@DATA_LINE@", DATA_LINE.strip())
     start = start.replace("@CRASH_LINE@", CRASH_LINE).replace("@CANNOT_RUN@", CANNOT_RUN)
     start = start.replace("@DRIVES_LINE@", DRIVES_LINE.strip()).replace("@MUSIC_LINE@", MUSIC_LINE)
-    sound = "The sound is on. To turn it off, take the line with HALO2_PORT_SOUND_OUTPUT\nout of play.cmd." \
-        if "HALO2_PORT_SOUND_OUTPUT" in settings else \
-        "The sound is off. To turn it on: set HALO2_PORT_SOUND_OUTPUT=windows before\nplay.cmd in a command prompt " \
-        "(or make this folder with demo.py's --sound)."
-    guide = WINDOWS_GUIDE_TEXT.replace("@SOUND@", sound)
+    sound = "The sound is on, as on the console, and plays on the device Windows plays on. To\nplay without it, " \
+        "type set HALO2_PORT_SOUND_OUTPUT=off in a command prompt and start\nplay.cmd there." \
+        if settings.get("HALO2_PORT_SOUND_OUTPUT", SOUND_OFF) != SOUND_OFF else \
+        "This folder was made without the sound. To turn it on, type\nset HALO2_PORT_SOUND_OUTPUT=auto in a command " \
+        "prompt and start play.cmd there."
+    films = "The films play from the folder bink, with their sound. The game begins with one, about\n19 seconds long; " \
+        "a press ends it. Without bink the game plays and leaves them out." if films else \
+        "This folder has no decoder for the game's films, so the game leaves them out and\nplays on."
+    guide = WINDOWS_GUIDE_TEXT.replace("@SOUND@", sound).replace("@FILMS@", films).replace("@IMAGE@", WINDOWS_PROGRAM)
     guide = guide.replace("@OPENING@", "\n".join(OPENING_SCENE))
     guide = guide.replace("@CONTROLS@", "\n".join("    " + line for line in controls_table()).replace(
         "(--walk for", "(HALO2_PORT_WINDOW_WALK for"))
-    return tuple(text.replace("@XBE@", XBE_NAME).replace("\n", "\r\n") for text in (start, guide))
+    return tuple(text.replace("@XBE@", XBE_NAME).replace("@HELP_PAGE@", HELP_PAGE).replace("\n", "\r\n")
+                 for text in (start, guide))
 
 
 def data_refused(data):
@@ -1429,7 +1511,8 @@ def make_windows_folder(args, sound):
         print("demo.py: --windows-folder: %s is not a folder" % folder, file=sys.stderr)
         return 2
     settings = window_choices(args, {})
-    settings.update(sound)
+    # (silence is said, and not left out: the folder has the sound on)
+    settings.update(sound or {"HALO2_PORT_SOUND_OUTPUT": SOUND_OFF})
     if args.card:
         settings[CARD_SETTING] = args.card
     wrong = [name for name, value in settings.items() if '"' in value or not value.isascii() or not value.isprintable()]
@@ -1448,12 +1531,12 @@ def make_windows_folder(args, sound):
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
         print("demo.py: --build-name is up to 40 letters, digits, spaces, points and hyphens", file=sys.stderr)
         return 2
-    start, guide = windows_texts(settings, name)
+    start, guide = windows_texts(settings, name, bool(films))
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"] + \
-        build_options(args) + players_options(args) + ["--windows", "--windows-library", WINDOWS_LIBRARY] + \
-        (['--define', 'PORT_BUILD_NAME="%s"' % name] if name else []) + args.link
+        build_options(args) + players_options(args) + (["--online-native"] if PLAYER_FOLDER.is_file() else []) + \
+        ["--windows", "--windows-library", WINDOWS_LIBRARY] + (['--define', 'PORT_BUILD_NAME="%s"' % name] if name else []) + args.link
     print("port window demo: the game in a folder for a Windows PC, %s" % folder)
     print("  its start file sets, where the PC's environment does not: " + ", ".join(
         "%s=%s" % (name, settings[name]) for name in sorted(settings)))
@@ -1474,6 +1557,12 @@ def make_windows_folder(args, sound):
         print("demo.py: the link made no Windows program (%s), so nothing was put in %s" % (image, folder),
               file=sys.stderr)
         return 1
+    if PLAYER_FOLDER.is_file():
+        # the folder to hand on: it asks for the player's copy of the game by
+        # itself, and has its page, the licence, the commit and a ZIP file
+        return subprocess.run([sys.executable, str(PLAYER_FOLDER), "--built", args.tag, "--windows", str(folder)] + [
+            word for name in sorted(settings) for word in ("--set", "%s=%s" % (name, settings[name]))] + (
+                ["--film-decoder", os.path.abspath(args.film_decoder)] if films else []), cwd=str(ROOT)).returncode
     try:
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(str(image), str(folder / WINDOWS_PROGRAM))
@@ -1496,7 +1585,8 @@ def make_windows_folder(args, sound):
               "there" % (folder, WINDOWS_CHECK.name, status), file=sys.stderr)
         return 1
     print("  copy the folder to the PC; there start %s first, then drag the folder that holds the game's own maps "
-          "folder (your copy of the game's files) onto %s. %s has the controls and the rest" % (
+          "folder (your copy of the game's files, with default.xbe and bink beside maps) onto %s. %s has the controls "
+          "and the rest" % (
               WINDOWS_CHECK_PROGRAM, WINDOWS_START, WINDOWS_GUIDE))
     return 0
 
@@ -2237,7 +2327,7 @@ def graphics_said(devices, why, taken, named, wanted):
 
 def main():
     ap = argparse.ArgumentParser(description="builds the whole game with the port's link and runs it in the port's "
-                                             "window (the largest scale that fits the display, sound off, "
+                                             "window (the largest scale that fits the display, sound on, "
                                              "keyboard and mouse as a gamepad)")
     ap.add_argument("--data", metavar="DIR", help="the folder that holds the game's own maps folder (your copy of the "
                                                   "game's files); default: HALO2_PORT_DRIVE_D")
@@ -2270,13 +2360,16 @@ def main():
     ap.add_argument("--vsync", action="store_true", help="each drawn frame waits for the display's refresh as it is "
                     "handed over, against tearing; the library's 2-D renderer only (README.md, \"Waiting for the "
                     "display's refresh\"; default: no wait)")
-    ap.add_argument("--no-title-rate", action="store_true", help="leave the game's frame rate out of the window's "
-                    "title (default: in it, once a second; README.md, \"The frame rate in the title\")")
-    ap.add_argument("--sound", nargs="?", const="auto", choices=SOUND_OUTPUTS, metavar="OUTPUT",
-                    help="the game's sound through the host (default: off); OUTPUT is auto (the default: the sound "
-                         "server, then the kernel's sound library; the system's wave output in the Windows image), "
-                         "pulse, alsa or windows")
-    ap.add_argument("--sound-queue", metavar="MS", help="with --sound, the sound's queue in milliseconds (default: "
+    ap.add_argument("--title-rate", action="store_true", help="the game's frame rate in the window's title, once a "
+                    "second (default: the title is the program's name; README.md, \"The frame rate in the title\")")
+    heard = ap.add_mutually_exclusive_group()
+    heard.add_argument("--sound", nargs="?", const="auto", choices=SOUND_OUTPUTS, metavar="OUTPUT",
+                       help="which way the game's sound takes to the speakers: auto (the default: the sound server, "
+                            "then the kernel's sound library; the system's wave output in the Windows image), pulse, "
+                            "alsa or windows. The sound is on without this option too, but with a --driver that shows "
+                            "nothing")
+    heard.add_argument("--no-sound", action="store_true", help="the game is silent")
+    ap.add_argument("--sound-queue", metavar="MS", help="the sound's queue in milliseconds (default: "
                                                         "the output's own where the tree's sound says it is "
                                                         "measured for the whole game, the Windows image's too; "
                                                         "else the largest the tree's sound takes, at most %d "
@@ -2352,8 +2445,11 @@ def main():
     if args.walk is not None and not 0.0 < args.walk <= 1.0:
         print("demo.py: --walk is a number above 0 and up to 1", file=sys.stderr)
         return 2
-    if args.sound_queue is not None and args.sound is None:
-        print("demo.py: --sound-queue goes with --sound (the sound is off without it)", file=sys.stderr)
+    output = sound_asked(args, os.environ)
+    if args.sound_queue is not None and output is None:
+        print("demo.py: --sound-queue is for a run with sound, and this one has none (--no-sound, "
+              "HALO2_PORT_SOUND_OUTPUT=%s, or a --driver that shows nothing without --sound)" % SOUND_OFF,
+              file=sys.stderr)
         return 2
     if args.fresh and args.root:
         print("demo.py: --fresh and --root do not go together (--root keeps the drives in a folder, --fresh asks for "
@@ -2376,8 +2472,8 @@ def main():
               "device does (main since the port's window call landed)", file=sys.stderr)
         return 2
     whole_game = output_default_queue(ROOT)
-    sound = sound_settings(args.sound, args.sound_queue, os.environ, queue_limits(ROOT), sound_clock(ROOT, os.environ),
-                           whole_game)
+    sound = sound_settings(output, args.sound_queue, {} if folder_only else os.environ, queue_limits(ROOT),
+                           sound_clock(ROOT, os.environ), whole_game)
     if isinstance(sound, str):
         print("demo.py: " + sound, file=sys.stderr)
         return 2
@@ -2518,7 +2614,9 @@ def main():
         print("  %s=%s" % (name, settings[name]))
     if removed:
         print("  taken out of the run's environment: " + ", ".join(sorted(removed)))
-    print("  the sound: " + ("off (--sound turns it on)" if not sound else
+    print("  the sound: " + ("off (%s)" % ("--no-sound" if args.no_sound else "a run that shows nothing plays nothing; "
+                                           "--sound turns it on" if args.driver in SILENT_DRIVERS else
+                                           "HALO2_PORT_SOUND_OUTPUT=%s" % SOUND_OFF) if not sound else
                              "on, through the host's %s output, with a queue of %s ms" % (
                                  sound["HALO2_PORT_SOUND_OUTPUT"], sound["HALO2_PORT_SOUND_QUEUE_MS"])
                              if "HALO2_PORT_SOUND_QUEUE_MS" in sound else

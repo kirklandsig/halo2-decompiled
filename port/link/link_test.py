@@ -5331,8 +5331,8 @@ def data_remove(ddir):
 
 def data_names_agree(source):
     """What data_folder.c says of the game that the game's source says too:
-    the build, the largest file of each type of map, the header's places
-    and the fonts' version. [what differs]."""
+    the build, the largest file of each type of map, the header's places,
+    the fonts' version, and when the game gives a map up. [what differs]."""
     def text(name):
         return (ROOT / name).read_text(errors="replace")
     wrong = []
@@ -5356,6 +5356,21 @@ def data_names_agree(source):
     if "k_font_header_version 0xf0000001" not in text("src/font_loading.cpp") or \
             "FONT_VERSION 0xf0000001ul" not in ours:
         wrong.append("the fonts' version")
+    # a map's shared files: their places in the header, and which file each one is (its slot is its type of map less 2)
+    view = text("include/cache_copy_globals.h")
+    places = [re.search(r"\b%s = (0x[0-9a-f]+)" % name, ours) for name in ("NEEDS_PLACE", "MADE_PLACE", "NEEDED_PLACE")]
+    needs, made, times = [int(m.group(1), 16) if m else 0 for m in places]
+    slots = re.findall(r"case (\d):\s*result = (\d);", text("src/cache_file_slots.cpp").split("cache_file_from_type")[0])
+    named = re.findall(r'\{"(\w+)\.map", "', ours)
+    kinds = dict(re.findall(r"\{(\d), \1, (0x[0-9a-f]+)\}", text("src/cache_file_slots.cpp")))
+    if not re.search(r"0x%x - 0x[0-9a-f]+\];\s*bool dependencies_required\[3\];\s*byte \w+;\s*FILETIME source_time;\s*FILETIME "
+                     r"dependency_times\[3\];" % needs, view) or (made, times) != (needs + 4, needs + 12) or \
+            slots != [("0", "2"), ("1", "0"), ("2", "1")] or named != ["mainmenu", "shared", "single_player_shared"] or \
+            [int(kinds.get(slot, "0"), 16) for _, slot in slots] != [sizes.get(kind) for kind in (2, 3, 4)]:
+        wrong.append("the shared files a map goes with")
+    tried = re.search(r"COPIES_TRIED (\d+)", text("port/link/start.cpp"))
+    if not tried or "copy->state >= %s)" % tried.group(1) not in text("src/cache_copy_requests.cpp"):
+        wrong.append("when the game gives a map up")
     return ["not as in the game's source: " + x for x in wrong]
 
 
@@ -9476,9 +9491,10 @@ def check_windows(link, out):
     mains = {}
     for key, target in (("ELF", "i686-linux-gnu"), ("COFF", "i686-pc-windows-msvc")):
         sobj = out / ("windows-start-%s.o" % key)
-        # the host's C headers stand in for Windows's, as in the probe's msvc targets
+        # the host's C headers stand in for Windows's, as in the probe's msvc targets; of the game's headers it
+        # reads one, by a name in quotes
         dirs = [f for d in link.host_include_dirs() if "/lib/gcc/" not in d for f in ("-idirafter", d)]
-        q = link.run(["clang++", "--target=" + target, "-fms-extensions", "-w"] +
+        q = link.run(["clang++", "--target=" + target, "-fms-extensions", "-w", "-iquote", "include"] +
                      (dirs if key == "COFF" else []) + ["-c", "port/link/start.cpp", "-o", str(sobj)])
         if q.returncode != 0:
             print("FAIL windows: port/link/start.cpp does not compile for %s: %s" % (target, q.stderr[-500:]))

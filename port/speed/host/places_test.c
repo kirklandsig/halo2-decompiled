@@ -2,7 +2,7 @@
    (graphics_raster.c's port_assemble_places) against the
    assembly, the device's cuts and its cull, a host C test of
    port/speed/test.py's. It links with graphics_raster.c alone (the parts
-   it reaches; the four things of other files they read are here).
+   it reaches; the five things of other files they read are here).
 
    Random draws of 0 to 39 vertices of every primitive, some with a corner
    a cut touches (no number, infinity, before the near plane, at or behind
@@ -41,6 +41,13 @@ int port_pixel_clip_planes(float *near_plane, float *far_plane)
 	*near_plane = test_near;
 	*far_plane = 10000.0f;
 	return test_near != 0.0f;
+}
+
+int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+{
+	(void)surface;
+	(void)out;
+	return 0;
 }
 
 static unsigned long long test_state = 88172645463325252ull;

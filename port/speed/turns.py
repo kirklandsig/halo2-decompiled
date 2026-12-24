@@ -19,6 +19,8 @@ the same round alone.
                                       # forms of two images: the one whose turn it is runs, the other stands still
     python3 port/speed/turns.py ... --beside      # a run a form, all at once, over the same seconds
     python3 port/speed/turns.py ... --cpus 4      # the run held to four processors
+    python3 port/speed/turns.py ... --graphics quiet   # the Vulkan path on a card that takes no time: the main
+                                      # thread's own work (host/quiet_card.c)
 
 Turns suit a scene that stands still. Behind the menus' panels a scene moves
 all the time, and two turns meet two parts of it: --beside runs the forms at
@@ -50,6 +52,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
 SPEED = os.path.join(ROOT, "build", "speed")
 
 OFFSETS_C = """#include <stddef.h>
@@ -154,10 +157,15 @@ def table(rows):
 def symbols(image, wanted):
     """{name: address} of the image's symbols WANTED (local ones too)."""
     out = {}
-    for line in subprocess.run(["nm", image], stdout=subprocess.PIPE, universal_newlines=True).stdout.splitlines():
-        p = line.split()
-        if len(p) == 3 and p[2] in wanted:
-            out[p[2]] = int(p[0], 16)
+    # (the link keeps the names in a file of their own beside the program)
+    for path in (image, image + ".debug"):
+        if not os.path.exists(path):
+            continue
+        for line in subprocess.run(["nm", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   universal_newlines=True).stdout.splitlines():
+            p = line.split()
+            if len(p) == 3 and p[2] in wanted:
+                out[p[2]] = int(p[0], 16)
     missing = sorted(set(wanted) - set(out))
     if missing:
         raise ValueError("%s has no %s" % (os.path.basename(image), ", ".join(missing)))
@@ -180,6 +188,19 @@ def swaps_offset(cc="clang"):
         return got["swaps_at"]
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+def drawing(graphics, folder, extra, base=None):
+    """The settings a run needs for its way of drawing, with EXTRA, the
+    caller's own: the software path, the Vulkan path on the host's card, or
+    on the card that takes no time (built into FOLDER)."""
+    out = {} if graphics == "software" else {"HALO2_PORT_GRAPHICS": "vulkan"}
+    out.update(extra)
+    if graphics == "quiet":
+        import run   # (run.py is large, and only this needs it)
+        before = out.get("LD_LIBRARY_PATH", (os.environ if base is None else base).get("LD_LIBRARY_PATH"))
+        out["LD_LIBRARY_PATH"] = os.pathsep.join([run.build_quiet_card(folder)] + [p for p in (before,) if p])
+    return out
 
 
 class Run:
@@ -350,6 +371,8 @@ def main(argv=None):
     ap.add_argument("--limit", type=float, default=600, help="give up waiting for the scene after these seconds")
     ap.add_argument("--cpus", type=int,
                     help="hold a run to this many processors (the host's last ones; with --beside each to its own)")
+    ap.add_argument("--graphics", choices=("software", "vulkan", "quiet"), default="software",
+                    help="the drawing (quiet: the Vulkan path on a card that takes no time)")
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run")
     ap.add_argument("--beside", action="store_true", help="a run a form, all at once, instead of turns in one run")
     ap.add_argument("--window", dest="windows", action="append", type=parse_window, metavar="NAME:FROM-TO",
@@ -374,7 +397,7 @@ def main(argv=None):
             own = set(v for _, im, values in forms for v in values if (im or args.image) == image)
             runs.append(Run(image, os.path.join(folder, "image%d" % i), script_path(args.script), args.data, own,
                             own_processors(allowed, args.cpus, i if args.beside else 0, nodes),
-                            dict(e.split("=", 1) for e in args.env)))
+                            drawing(args.graphics, os.path.join(folder, "card"), dict(e.split("=", 1) for e in args.env))))
         states, there = [{} for _ in runs], [False] * len(runs)
         while not all(there):
             time.sleep(0.25)

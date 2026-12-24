@@ -57,8 +57,8 @@ PATIENCE = 20
 LIMIT_AFTER = 3 * PATIENCE
 # Wine's own programs, which serve every program of the Wine folder and stay
 # after the one that made Wine start them
-SERVICES = {"services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rpcss.exe", "wineserver", "explorer.exe",
-            "tabtip.exe", "wineboot.exe"}
+SERVICES = {"services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rpcss.exe", "wineserver",
+            "wineserver64", "explorer.exe", "tabtip.exe", "wineboot.exe"}
 
 # how: "itself", "window" or "interrupt" (what it took to end it), or "left";
 # status: the program's own, as Windows gives it, or None; seconds: how long
@@ -182,6 +182,8 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
     left = [(p.id, p.name) for p in processes(mark)]
     text = status_file.read_text(errors="replace").strip() if status_file.exists() else ""
     status = int(text) & 0xffffffff if re.fullmatch(r"-?\d+", text) else None
+    if how == "left" and not left:
+        how = "interrupt"       # it ended after the last wait, before this look
     return Result("left" if left else how, status, lasted, left)
 
 

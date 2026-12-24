@@ -2275,6 +2275,28 @@ const char *port_host_language(void)
 	return NULL;
 }
 
+char *port_host_from_utf8(const char *text)
+{
+	const int count = MultiByteToWideChar(65001 /* UTF-8 */, 8 /* what is none fails */, text, -1, NULL, 0);
+	unsigned short *wide = count > 0 ? (unsigned short *)malloc((size_t)count * 2) : NULL;
+	/* the way back shows a letter the code page has only something like */
+	unsigned short *back = count > 0 ? (unsigned short *)malloc((size_t)count * 2) : NULL;
+	char *letters = NULL;
+	int size;
+	if (wide && back && MultiByteToWideChar(65001, 8, text, -1, wide, count) == count &&
+		(size = WideCharToMultiByte(0 /* the process's code page */, 0, wide, -1, NULL, 0, NULL, NULL)) > 0 &&
+		(letters = (char *)malloc((size_t)size)) != NULL &&
+		(WideCharToMultiByte(0, 0, wide, -1, letters, size, NULL, NULL) != size ||
+			MultiByteToWideChar(0, 0, letters, -1, back, count) != count || memcmp(wide, back, (size_t)count * 2) != 0))
+	{
+		free(letters);
+		letters = NULL;
+	}
+	free(wide);
+	free(back);
+	return letters;
+}
+
 /* a folder's name from the system in the program's own letters */
 static int port_host_folder_given(const unsigned short *name, char *folder, size_t size)
 {

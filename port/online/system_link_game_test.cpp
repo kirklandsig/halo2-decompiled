@@ -124,7 +124,7 @@
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
    0 to 6), PORT_TEST_TIME_LIMIT (network_away_test.py's, for a long run),
    PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
-   PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_RADIO,
+   PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_RADIO, PORT_TEST_MUTE,
    PORT_TEST_SPEAK, PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH,
    PORT_TEST_KILL_EDGE, PORT_TEST_KEEP_SAMPLES (poor_network_test.py's: a
    client leaves its samples in DIR too, as "NAME-samples"),
@@ -794,6 +794,10 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 
 /* each player's unit when last sampled, to see a new one */
 static long sampled_units[SAMPLED_PLAYERS] = {NONE, NONE, NONE, NONE};
+/* and how many units it had, one after another, since the samples began. A
+   long step alone is no new unit: a player who ran on while the network was
+   away is that much farther when the news comes */
+static long units_had[SAMPLED_PLAYERS];
 
 /* the ground under a player's new unit: a ray from half a unit above its
    position to 20 below, with the flags of the biped's footstep probe
@@ -835,6 +839,8 @@ static void sample_players(void)
 {
 	if (own_samples.count >= MAXIMUM_SAMPLES)
 		return;
+	if (own_samples.count == 0)
+		memset(units_had, 0, sizeof(units_had));
 	s_player_sample *sample = &own_samples.samples[own_samples.count++];
 	memset(sample, 0, sizeof(*sample));
 	sample->game_time = g_game_time_globals ? g_game_time_globals->game_time : NONE;
@@ -856,6 +862,7 @@ static void sample_players(void)
 				sample->seat_mask |= 1 << i;
 			if (unit_index != sampled_units[i])
 				ground_under(i, unit_index, sample->position[i]);
+			units_had[i] += unit_index != sampled_units[i] || units_had[i] == 0;
 		}
 		/* a unit lost: the player died; it has none until it
 		   comes back */
@@ -4013,6 +4020,211 @@ static void voice_in_the_lobby(const char *directory)
 	check(still == 0, "voice: a second after the talk the game takes nobody as talking");
 }
 
+/* ---- muting (PORT_TEST_MUTE 1, with the voice) ----
+
+   The game mutes one player for another by the mute list of the account
+   the second is signed in with, which the online service keeps: the
+   command (online_mutelist_add 0x58c10) does nothing without the service,
+   so in a system link game, on a console too, nobody can be muted from a
+   menu. The rule itself is the network code's, though: a copy marks who
+   its players muted (voice_update_local_talker 0x541a0), sends the marks with its
+   player's record, and neither of the two hears the other
+   (voice_player_values_update 0x55990, voice_route_apply_port_state 0x57d60). So here the first
+   client gets a list as the service would have given it, with the host's
+   player on it. What a system link player can do is to turn the profile's
+   voice output off, which the settings screen passes on by voice_set_port_state
+   0x54fc0: then the player hears nobody and nobody hears it.
+
+   Four parts in the lobby, each with every copy talking at once: the host
+   muted, the list empty again, the client's voice off, and on again. The
+   host is then muted once more, for the voice turns in the map. */
+
+struct s_online_mutelist_globals
+{
+	long startup_task;
+	long tasks[4];
+	XONLINE_MUTELISTUSER users[4][MAX_MUTELISTUSERS];
+	long user_counts[4];
+};
+extern s_online_mutelist_globals g_online_mutelist_globals;
+bool voice_test_unknownF0(long port, long bit);
+dword voice_get_port_flags(long port);
+void voice_set_port_state(long controller_index, long voice_through_tv);
+long voice_get_member_index(void);
+void *voice_get_players(void);
+
+enum
+{
+	MUTE_PARTS = 4,
+	MUTE_SETTLE = 3000,	/* for the marks to reach every copy with the players' records, which take up to two seconds */
+	MUTE_TALK = 2500,
+	MUTE_LISTEN = 1000,
+	MUTE_PART = MUTE_SETTLE + MUTE_TALK + MUTE_LISTEN + 500,
+	VOICE_OUTPUT_OFF = 3	/* the last item of the settings screen's list */
+};
+static bool mute_asked;
+static long muted_in_the_map = NONE;	/* on the first client: the host's player */
+
+/* whether one of the two muted the other, as this copy's game has it */
+static bool muted_pair(long a, long b)
+{
+	return voice_test_unknownF0(a, b) || voice_test_unknownF0(b, a);
+}
+
+/* the player's voice output is off, as this copy's game has it (what
+   voice_port_flag1 0x53b90 reads) */
+static bool voice_is_off(long player)
+{
+	return (voice_get_port_flags(player) >> 1 & 1) != 0;
+}
+
+/* the list of the first controller's account: the player, or nobody. The
+   game reads it in its next frame, and only for a player signed in with an
+   account (the slot's flag). It would ask the online service too whether
+   that account may talk, and there is none: so the caller takes the flag
+   back after that frame (mute_list_read), and the marks stay */
+static void mute_list_read(void)
+{
+	g_player_slots[0].is_live_user = false;
+}
+
+static void mute_list(long player)
+{
+	s_network_session_player *players = (s_network_session_player *)voice_get_players();
+	g_player_slots[0].is_live_user = true;
+	memset(g_online_mutelist_globals.users[0], 0, sizeof(g_online_mutelist_globals.users[0]));
+	g_online_mutelist_globals.user_counts[0] = 0;
+	if (player != NONE && players)
+	{
+		memcpy(&g_online_mutelist_globals.users[0][0], &players[player], 12);
+		g_online_mutelist_globals.user_counts[0] = 1;
+	}
+}
+
+static long only_bit(dword mask)
+{
+	for (long i = 0; i < 16; i++)
+		if (mask & (1 << i))
+			return mask == (dword)(1 << i) ? i : NONE;
+	return NONE;
+}
+
+static void voice_muting_in_the_lobby(const char *directory)
+{
+	static const char *const parts[MUTE_PARTS] = {"the first client mutes the host", "nobody is muted", "the first client's voice output is off",
+		"and on again"};
+	if (!voice_asked || !mute_asked)
+		return;
+	step("voice: muting in the lobby");
+	bool muter = who[1] != 'h' && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
+	dword all = voice_get_player_mask();
+	long own = only_bit(voice_get_local_player_mask()), host_member = voice_get_member_index(), host_player = NONE;
+	s_network_session_player *players = (s_network_session_player *)voice_get_players();
+	for (long i = 0; players && i < SAMPLED_PLAYERS; i++)
+		if ((all & (1 << i)) && players[i].member_index == host_member)
+			host_player = i;
+	check(own != NONE && host_player != NONE, "mute: this copy knows its own player and the host's");
+	if (own == NONE || host_player == NONE)
+		return;
+	/* one clock for all: the host says when the first part begins */
+	char file[1024];
+	unsigned int begin = 0;
+	path(file, directory, numbered("mute-from"));
+	if (who[1] == 'h')
+	{
+		begin = port_link_test_shared_milliseconds() + 1000;
+		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "mute: the host says when");
+	}
+	unsigned int waited = port_link_test_milliseconds();
+	while (!begin && port_link_test_milliseconds() - waited < 10000)
+	{
+		frame();
+		pace();
+		if (port_link_test_read(file, &begin, sizeof(begin)) != sizeof(begin))
+			begin = 0;
+	}
+	check(begin != 0, "mute: every copy knows when");
+	long state = g_voice_globals.port_states[0];
+	for (long part = 0; begin && part < MUTE_PARTS; part++)
+	{
+		unsigned int from = begin + (unsigned int)part * MUTE_PART;
+		while ((int)(port_link_test_shared_milliseconds() - from) < 0)
+		{
+			frame();
+			pace();
+		}
+		if (muter && part < 2)
+		{
+			mute_list(part == 0 ? host_player : NONE);
+			frame();
+			mute_list_read();
+		}
+		if (muter && part >= 2)
+			voice_set_port_state(0, part == 2 ? (long)VOICE_OUTPUT_OFF : state);
+		s_voice_mark mark;
+		bool marked_yet = false;
+		long count = 0, shown[SAMPLED_PLAYERS] = {0, 0, 0, 0};
+		unsigned int now = 0;
+		while (now < MUTE_SETTLE + MUTE_TALK + MUTE_LISTEN)
+		{
+			if (now >= MUTE_SETTLE && !marked_yet)
+			{
+				marked_yet = true;
+				voice_mark(&mark);
+			}
+			bool talking = now >= MUTE_SETTLE && now < MUTE_SETTLE + MUTE_TALK;
+			port_voice_talk(0, talking);
+			frame();
+			pace();
+			for (long i = 0; talking && i < SAMPLED_PLAYERS; i++)
+				shown[i] += voice_player_is_speaking(i);
+			count += talking;
+			now = port_link_test_shared_milliseconds() - from;
+		}
+		port_voice_talk(0, 0);
+		if (!marked_yet)
+		{
+			check(false, "mute: the copy had frames in every part");
+			continue;
+		}
+		long who_muted = NONE, muters = 0, off = 0, right = 0, others = 0;
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+			if (all & (1 << i))
+			{
+				if (i != host_player && voice_test_unknownF0(i, host_player))
+				{
+					who_muted = i;
+					muters++;
+				}
+				off += voice_is_off(i);
+			}
+		printf("%smuting part %ld, %s: this copy's player %ld, the host's %ld; %ld player(s) muted the host (%ld), %ld with the voice off\n", who,
+			part, parts[part], own, host_player, muters, who_muted, off);
+		check(muters == (part == 0) && off == (part == 2), "mute: this copy's game has the marks of the part, and no others");
+		check(part != 0 || (who_muted == own) == muter, "mute: and knows who muted the host");
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		{
+			if (i == own || !(all & (1 << i)))
+				continue;
+			s_voice_heard heard;
+			voice_since(&mark, i, &heard);
+			bool silent = muted_pair(own, i) || voice_is_off(own) || voice_is_off(i);
+			bool as_it_should = silent ? heard.frames == 0 && shown[i] == 0 :
+				heard.frames * 10 > (unsigned int)(MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9 && shown[i] * 2 > count;
+			printf("%s  player %ld: %s: heard %u frames of %d; the game took it as talking in %ld of %ld frames%s\n", who, i,
+				silent ? "must be silent" : "must be heard", heard.frames, MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS, shown[i], count,
+				as_it_should ? "" : " - NOT as it should be");
+			others++;
+			right += as_it_should;
+		}
+		check(others == members_expected - 1 && right == others,
+			"mute: this copy hears nothing of who is muted for it or has muted it, and of who has the voice off, and hears all others");
+	}
+	if (muter)
+		muted_in_the_map = host_player;
+	frames(1000, NULL);
+}
+
 /* voice mail on the host after the lobby's talk, through the game's own
    calls in the order the voice message screen makes them
    (c_voice_message_record_screen, voice_message_record_screen.cpp: v18 0x2c9285 gives
@@ -4037,13 +4249,24 @@ enum
 	VOICE_MAIL_STOP_AFTER = 300
 };
 
+/* a headset keeps so many frames for a program that does not ask
+   (PORT_VOICE_BACKLOG, online_host.c); older ones are gone, and their
+   numbers with them. voice_stalled counts how many that may be, by the
+   frames of the game that took longer: on a busy machine some do */
+static unsigned int voice_stalled;
+
 static void voice_frames_for(unsigned int milliseconds, bool while_active)
 {
-	unsigned int start = port_link_test_milliseconds();
+	unsigned int start = port_link_test_milliseconds(), last = start;
+	voice_stalled = 0;
 	while (port_link_test_milliseconds() - start < milliseconds && (!while_active || voice_mail_is_active(0)))
 	{
 		frame();
 		pace();
+		unsigned int now = port_link_test_milliseconds(), waited = (now - last) / PORT_VOICE_FRAME_MILLISECONDS;
+		if (waited >= PORT_VOICE_BACKLOG)
+			voice_stalled += waited - PORT_VOICE_BACKLOG + 1;
+		last = now;
 	}
 }
 
@@ -4064,15 +4287,16 @@ static void voice_mail_on_the_host(void)
 	port_voice_talk(0, 1);
 	voice_frames_for(VOICE_MAIL_TALK, false);
 	port_voice_talk(0, 0);
-	unsigned int recorded = port_voice_captured(0) - captured;
+	unsigned int recorded = port_voice_captured(0) - captured, stalled = voice_stalled;
 	/* stop_recording 0x2c95ac: the stop, then its wait */
 	voice_mail_stop_if_present(0);
 	unsigned int waited = port_link_test_milliseconds();
 	while (voice_mail_is_active(0) && port_link_test_milliseconds() - waited < 1000)
 		voice_do_work();
-	printf("%svoice mail: %u frames recorded; the game has %lu ms and %lu bytes, the message %s\n", who, recorded,
+	printf("%svoice mail: %u frames recorded, %u at most lost to frames of the game that took too long; the game has %lu ms and %lu bytes, the message %s\n",
+		who, recorded, stalled,
 		(unsigned long)duration, (unsigned long)size, voice_data_is_wave((const long *)message, (long)size) ? "a RIFF file" : "not a RIFF file");
-	check(!voice_mail_is_active(0) && recorded * 10 > (unsigned int)(VOICE_MAIL_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9 &&
+	check(!voice_mail_is_active(0) && (recorded + stalled) * 10 > (unsigned int)(VOICE_MAIL_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9 &&
 		duration == recorded * PORT_VOICE_FRAME_MILLISECONDS && size == 44 + recorded * PORT_VOICE_HEADSET_SIZE,
 		"voice mail: the stop ends the recording at once, and the game has its time and size (VoiceMailDataReady 0x55640)");
 	check(voice_data_is_wave((const long *)message, (long)size), "voice mail: the message is one the send list takes (voice_data_is_wave 0x53db0)");
@@ -4091,7 +4315,7 @@ static void voice_mail_on_the_host(void)
 	printf("%svoice mail: the headset played %u frames (%u missing, %u out of order, %u changed, %u on the speakers) in %u ms\n", who,
 		after.frames - before.frames, after.lost - before.lost, after.out_of_order - before.out_of_order, after.unknown - before.unknown,
 		after.speakers - before.speakers, took);
-	check(!voice_mail_is_active(0) && after.frames - before.frames == recorded && after.lost == before.lost &&
+	check(!voice_mail_is_active(0) && after.frames - before.frames == recorded && after.lost - before.lost <= stalled &&
 		after.out_of_order == before.out_of_order && after.unknown == before.unknown && after.speakers == before.speakers,
 		"voice mail: port 0's headset plays every frame in order, and the game sees the play end (VoiceMailStopped 0x55680)");
 	/* stop_playing 0x2c9677, part of the way */
@@ -4124,6 +4348,7 @@ struct s_voice_turn
 	long mode;		/* the game's voice mode in the talk's last frame */
 	bool radio;		/* the talker holds the white button */
 	bool one_team;		/* the talker and this copy's own player are of one team */
+	bool muted;		/* one of the two muted the other */
 	s_voice_mark mark;
 };
 
@@ -4301,6 +4526,14 @@ static void voice_frame(long own, bool placing)
 	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
 	long players = members_expected;
 	voice_radio_down = false;
+	if (muted_in_the_map != NONE && own != NONE)
+	{
+		/* the mark is there from the frame after this one */
+		if (!voice_test_unknownF0(own, muted_in_the_map))
+			mute_list(muted_in_the_map);
+		else
+			mute_list_read();
+	}
 	if (ticks < 300 || own == NONE)
 	{
 		port_voice_talk(0, 0);
@@ -4340,6 +4573,8 @@ static void voice_frame(long own, bool placing)
 		turn->mode = g_voice_globals.mode;
 		if (talker != own)
 			turn->one_team = voice_players_on_same_side(own, talker);
+		if (talker != own && muted_pair(own, talker))
+			turn->muted = true;
 		if (talker != own && voice_position(own, a) && voice_position(talker, b))
 		{
 			real d = separation(a, b);
@@ -4369,6 +4604,7 @@ static void voice_report(long own, bool placed)
 	unsigned int changed = 0, swapped = 0;
 	long inside = 0, inside_heard = 0, inside_shown = 0, outside = 0, outside_silent = 0, missing = 0;
 	long mates = 0, mates_heard = 0, mates_shown = 0, others = 0, others_silent = 0;
+	long muted = 0, muted_near = 0, muted_silent = 0;
 	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
 	real reach = voice_reach();
 	printf("%svoice in the map: a talker's voice goes %.2f (the motion sensor's range %.2f and 1.5, voice_player_settings_update_proximity 0x57080)\n", who,
@@ -4412,7 +4648,13 @@ static void voice_report(long own, bool placed)
 			if (whole)
 			{
 				other_turns++;
-				if (where[0] == 'i')
+				if (turn->muted)
+				{
+					muted++;
+					muted_near += where[0] == 'i';
+					muted_silent += turn->heard.frames == 0 && turn->marked == 0;
+				}
+				else if (where[0] == 'i')
 				{
 					inside++;
 					inside_heard += turn->heard.frames * 10 > talk_frames * 9;
@@ -4459,6 +4701,14 @@ static void voice_report(long own, bool placed)
 		"voice: this copy hears a talker that stays inside its reach (more than nine in ten of its frames)");
 	check(inside_shown == inside, "voice: and the game takes that talker as talking (the engine's IsTalking, 0x551c0)");
 	check(outside_silent == outside, "voice: this copy hears nothing of a talker that stays outside its reach (voice_player_settings_update_proximity 0x57080)");
+	if (mute_asked)
+	{
+		bool one_of_them = who[1] == 'h' || port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
+		printf("%svoice between a player and the one it muted: %ld whole turns, %ld of them inside the reach, silent in %ld\n", who, muted,
+			muted_near, muted_silent);
+		check((muted > 0) == one_of_them, "mute: in the map too the marks are between the first client's player and the host's");
+		check(muted_silent == muted, "mute: and this copy hears nothing of a talker it muted or that muted it, near or far");
+	}
 	if (voice_radio)
 	{
 		printf("%svoice by radio, out of reach: %ld whole turns of this copy's team (heard in %ld, taken as talking in %ld), %ld of others (silent in %ld)\n",
@@ -4469,7 +4719,7 @@ static void voice_report(long own, bool placed)
 			"radio: this copy hears its own team's talker at any distance, and the game takes it as talking (voice_observer_update_local_talkers 0x57360)");
 		check(others_silent == others, "radio: this copy hears nothing of another team's talker by radio");
 	}
-	else if (placed && other_turns >= 3 * (members_expected - 1))
+	else if (placed && other_turns >= 3 * (members_expected - 1) && !(mute_asked && members_expected == 2))
 		check(inside > 0 && outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
@@ -5193,9 +5443,9 @@ static void in_the_map(const char *directory)
 					++with_unit;
 					real across = walked(&own_samples, i, false);
 					real other_ground = walked(&own_samples, i, true);
-					printf("%sa client's player %ld went %.3f across on the host (%.3f of it on the ground), %ld units, fell %.3f\n",
-						who, i, across, other_ground, other_units, other_fell);
-					if (across > 1.0f && other_ground > 1.0f && (other_units == 1 || acting || voice_asked || speak_map.wanted))
+					printf("%sa client's player %ld went %.3f across on the host (%.3f of it on the ground), %ld unit(s), %ld step(s) of more than 0.5, fell %.3f\n",
+						who, i, across, other_ground, units_had[i], other_units - 1, other_fell);
+					if (across > 1.0f && other_ground > 1.0f && (units_had[i] == 1 || acting || voice_asked || speak_map.wanted))
 					{
 						++walking;
 						if (own_samples.second == NONE)
@@ -5989,6 +6239,7 @@ static int host(const char *directory, long map_id)
 			"voice: the host's game counts every member as connected (the members its voice goes to)");
 		voice_in_the_lobby(directory);
 		voice_mail_on_the_host();
+		voice_muting_in_the_lobby(directory);
 		speak_in_the_lobby(directory);
 	}
 	/* the map, as the lobby's map choice does (session_lobby_set_map 0x19a6f2):
@@ -6117,6 +6368,7 @@ static int client(const char *directory)
 	else
 	{
 		voice_in_the_lobby(directory);
+		voice_muting_in_the_lobby(directory);
 		speak_in_the_lobby(directory);
 		to_the_map(directory, 30000);
 	}
@@ -6147,6 +6399,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		members_expected = 2;
 	voice_asked = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
 	voice_radio = voice_asked && port_link_test_setting_number("PORT_TEST_RADIO", 0) != 0;
+	mute_asked = voice_asked && port_link_test_setting_number("PORT_TEST_MUTE", 0) != 0;
 	speak_milliseconds = voice_asked ? 0 : port_link_test_setting_number("PORT_TEST_SPEAK", 0);
 	speakers_asked = speak_milliseconds && port_link_test_setting_number("PORT_TEST_SPEAKERS", 0) != 0;
 	vanish_asked = port_link_test_setting_number("PORT_TEST_VANISH", 0);

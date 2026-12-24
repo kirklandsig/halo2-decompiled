@@ -182,6 +182,19 @@ int main(void)
 	count = run(first, 3, got, 100);
 	check(count == 0 && size_of() == 5, "a short file that is something else is left as it was");
 	remove(test_file);
+	/* a list whose first line never got whole */
+	for (i = 0; i < 3; i++)
+	{
+		int const lengths[] = { 10, 25, 4096 };
+		remove(test_file);
+		run(first, 3, got, 100);
+		good = truncate(test_file, i < 2 ? lengths[i] : 0) == 0 && truncate(test_file, lengths[i]) == 0;
+		count = run(second, 2, got, 100);
+		check(good && count == 0, i < 2 ? "a file cut off in its first line has no shapes" : "a file of zeros has no shapes");
+		count = run(NULL, 0, got, 100);
+		check(same(got, count, second, 2), i < 2 ? "and is begun again" : "and is begun again too");
+	}
+	remove(test_file);
 	/* no list asked for */
 	setenv("HALO2_PORT_SHAPES", "0", 1);
 	count = run(first, 3, got, 100);

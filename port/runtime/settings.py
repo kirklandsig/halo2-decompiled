@@ -1,0 +1,189 @@
+"""port/runtime/settings.py: the port's settings for its Python programs: the
+table of all of them (settings_table.h) and the player's settings file, read
+by the same rules as the game reads it (settings.c has them in words).
+
+    import settings
+    settings.get("HALO2_PORT_DRIVE_D")          the environment's value, else the file's, else None
+    settings.get(name, env, root)               for a program that starts the game with an environment ENV, or
+                                                with its saves in ROOT where ENV names no folder for them
+
+    python3 port/runtime/settings.py [FILE]     says what a file sets, and what of it cannot be used
+"""
+
+import ast
+import os
+import pathlib
+import re
+import sys
+
+TABLE = pathlib.Path(__file__).resolve().parent / "settings_table.h"
+FILE_SETTING, FIRST_SETTING, FILE_NAME = "HALO2_PORT_SETTINGS_FILE", "HALO2_PORT_FILE_FIRST", "settings.txt"
+MOST = 1024 * 1024      # no settings file is longer
+DRIVE = re.compile(r"HALO2_PORT_DRIVE_[A-Z]")
+CALL = re.compile(r"^(GROUP|GROUP_VARIABLES|GROUP_OUTSIDE|ROW|SETTING)\((.*)\)$", re.M)
+
+
+class Setting:
+    def __init__(self, name, takes, usual, in_file):
+        self.name, self.takes, self.usual, self.in_file = name, takes, usual, in_file
+
+
+def table(text=None):
+    """[(a group's title, the folders that read it, whether its settings may stand in the file,
+    [(a row's words, [Setting ...]) ...]) ...]"""
+    groups = []
+    for kind, words in CALL.findall(TABLE.read_text(encoding="ascii") if text is None else text):
+        words = ast.literal_eval("(%s,)" % words)
+        if kind.startswith("GROUP"):
+            groups.append((words[0], words[1], kind == "GROUP", []))
+        elif kind == "ROW":
+            groups[-1][3].append((words[0], []))
+        else:
+            groups[-1][3][-1][1].append(Setting(*words, groups[-1][2]))
+    return groups
+
+
+def known(groups=None):
+    """{name: Setting}"""
+    return {setting.name: setting for group in (table() if groups is None else groups) for _, row in group[3] for setting in row}
+
+
+def lookup(name, names):
+    """a name's Setting, or None; any drive's letter is one, by the row of another"""
+    if name not in names and DRIVE.fullmatch(name):
+        return next((setting for key, setting in names.items() if DRIVE.fullmatch(key)), None)
+    return names.get(name)
+
+
+def in_range(form, value):
+    low, high = form.split("..")
+    if not re.fullmatch(r"(?=.*[0-9])[0-9]*\.?[0-9]*" if "." in low else r"[0-9]+", value, re.A):
+        return False
+    return float(low or 0) <= float(value) <= (float(high) if high else 4294967295.0)
+
+
+def is_address(value):
+    """a network address of four numbers, none with a zero in front, and not the one that stands for none"""
+    parts = value.split(".")
+    return len(parts) == 4 and all(re.fullmatch(r"0|[1-9][0-9]{0,2}", part, re.A) and int(part) < 256 for part in parts) and any(
+        part != "0" for part in parts)
+
+
+def takes(forms, value):
+    """whether the table allows a value: False, True, or "path" for the name of a file or folder"""
+    for form in forms.split("|"):
+        if form == "*":
+            return True
+        if form in ("file", "folder"):
+            return "path"
+        if form == "address":
+            good = is_address(value)
+        elif form == "addresses":
+            named = [part.strip(" \t") for part in value.split(",")]
+            good = len(named) <= 16 and all(map(is_address, named))
+        elif ".." not in form:
+            good = form == value
+        else:
+            first, comma, second = value.partition(",")
+            ranges = [re.match(r"[0-9.]*?\.\.[0-9.]*", part).group() for part in form.split(",")]
+            good = in_range(ranges[0], first if len(ranges) > 1 else value) and (
+                not comma or (len(ranges) > 1 and in_range(ranges[1], second)))
+        if good:
+            return True
+    return False
+
+
+def text_of(data):
+    """a file's bytes as the game takes them: UTF-8 with or without its mark, or UTF-16 with one. A byte that is no
+    UTF-8 stays one, as in the names of Linux's files"""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data[: len(data) & ~1].decode("utf-16", "surrogatepass")
+    return data[3 if data[:3] == b"\xef\xbb\xbf" else 0:].decode("utf-8", "surrogateescape")
+
+
+def parse(data, path, names=None, home=None):
+    """({name: value} for the lines that count, [(line's number, what is wrong) ...])"""
+    names = known() if names is None else names
+    values, wrong = {}, []
+    for number, line in enumerate(re.split("\r\n|\r|\n", text_of(data)), 1):
+        line = line.strip(" \t")
+        if not line or line.startswith("#"):
+            continue
+        found = re.fullmatch(r"([A-Z0-9_]+)[ \t]*=[ \t]*([^\0]*)", line, re.S)
+        if not found:
+            wrong.append((number, "no NAME = value line"))
+            continue
+        name, value = found.groups()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        setting = lookup(name, names)
+        if setting is None or not setting.in_file:
+            wrong.append((number, "%s is no setting for this file" % name))
+            continue
+        good = takes(setting.takes, value) if value else False
+        if value and not good:
+            wrong.append((number, "%s = %s cannot be used" % (name, value)))
+        if good == "path":
+            if re.match(r"~(/|$)", value) and os.name != "nt":
+                value = (home or os.path.expanduser("~")) + value[1:]
+            elif not (value.startswith("/") or (os.name == "nt" and re.match(r"\\|.:", value))):
+                value = os.path.join(os.path.dirname(path), value)
+        values[name] = value if good else None
+    return {name: value for name, value in values.items() if value is not None}, wrong
+
+
+def own_root(env):
+    """the folder the saves are in where no setting names one (paths.c)"""
+    if os.name == "nt":
+        return os.path.join(env.get("LOCALAPPDATA") or ".", "halo2-port")
+    shares = env.get("XDG_DATA_HOME") or ""
+    return os.path.join(shares if shares.startswith("/") else os.path.join(
+        env.get("HOME") or os.path.expanduser("~"), ".local", "share"), "halo2-port")
+
+
+def file_name(env=None, root=None):
+    """the settings file of a game started with this environment, or None where it is told to read none"""
+    env = os.environ if env is None else env
+    named = env.get(FILE_SETTING)
+    return None if named == "0" else named or os.path.join(env.get("HALO2_PORT_ROOT") or root or own_root(env), FILE_NAME)
+
+
+def read(env=None, root=None):
+    """{name: value}: what that game's file sets"""
+    env = os.environ if env is None else env
+    path = file_name(env, root)
+    if not path or not os.path.isfile(path) or os.path.getsize(path) > MOST:
+        return {}
+    try:
+        with open(path, "rb") as file:
+            return parse(file.read(), path, home=env.get("HOME"))[0]
+    except OSError:
+        return {}
+
+
+def get(name, env=None, root=None):
+    """a setting's value: the environment's, else the file's, else None. The file goes first for a name that a start
+    file chose (HALO2_PORT_FILE_FIRST), and before the bare word ask for the folder of the player's copy"""
+    env = os.environ if env is None else env
+    given = env.get(name)
+    if given and name not in re.split("[ ,]+", env.get(FIRST_SETTING, "")) and (name, given) != ("HALO2_PORT_DRIVE_D", "ask"):
+        return given
+    return read(env, root).get(name) or given or None
+
+
+def main():
+    path = sys.argv[1] if len(sys.argv) > 1 else file_name()
+    if not path or not os.path.isfile(path):
+        print("there is no settings file %s" % (path or "(%s=0)" % FILE_SETTING))
+        return 1
+    with open(path, "rb") as file:
+        values, wrong = parse(file.read(), path)
+    for name, value in sorted(values.items()):
+        print("%s = %s" % (name, value))
+    for number, what in wrong:
+        print("line %d: %s" % (number, what), file=sys.stderr)
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -80,8 +80,52 @@ static int port_draw_room_for(unsigned count)
 	return 0;
 }
 
+/* the vertices a primitive is given one at a time, run in blocks: each
+   one's registers are kept as it ends, and the program runs them a block
+   at a time (port_program_run_block, as a stream draw's) when the block is
+   full, when the primitive ends, and before anything the program reads may
+   change (its constants, the program itself). The results are the ones a
+   vertex by itself gives, bit for bit; a program that writes constants or
+   has an operation the blocks do not know runs each vertex as it ends.
+   HALO2_PORT_VERTEX_HELD: unset or 1, so; 0, each vertex as it ends */
+static float port_draw_held[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
+static unsigned port_draw_held_count;          /* the last of the primitive's vertices, not run yet */
+static int port_draw_held_mode = -1;
+
+void port_draw_held_run(void)
+{
+	float const (*inputs[PORT_PROGRAM_BLOCK])[4];
+	struct port_vertex_out *outs[PORT_PROGRAM_BLOCK];
+	static struct port_vertex_out spare;
+	unsigned const n = port_draw_held_count, lanes = (n + 3) & ~3u;
+	unsigned l;
+	if (!n)
+		return;
+	port_draw_held_count = 0;
+	port_time_enter(PORT_TIME_VERTEX);
+	/* (the lanes past n up to the next four repeat lane 0) */
+	for (l = 0; l < lanes; l++)
+	{
+		inputs[l] = (float const (*)[4])port_draw_held[l < n ? l : 0];
+		outs[l] = l < n ? &port_draw_vertices[port_draw_count - n + l] : &spare;
+	}
+	port_program_run_block(inputs, outs, (int)n);
+	port_time_leave();
+}
+
+static int port_draw_held_on(void)
+{
+	if (port_draw_held_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VERTEX_HELD");
+		port_draw_held_mode = !(v && !strcmp(v, "0"));
+	}
+	return port_draw_held_mode && port_program_rows_ready() && port_program_four_ready();
+}
+
 static void port_draw_begin(D3DPRIMITIVETYPE primitive)
 {
+	port_draw_held_count = 0;
 	port_draw_count = 0;
 	port_graphics.in_begin = 1;
 	port_graphics.primitive = primitive;
@@ -92,8 +136,10 @@ static void port_draw_begin(D3DPRIMITIVETYPE primitive)
 
 static void port_draw_end(void)
 {
+	port_draw_held_run();
 	if (port_graphics.in_begin && !port_draw_passed)
-		port_target_draw(port_graphics.primitive, port_draw_vertices, port_draw_count);
+		port_target_draw_named(port_graphics.primitive, port_draw_vertices, port_draw_count, port_draw_room, NULL,
+			port_draw_count);
 	port_draw_count = 0;
 	port_graphics.in_begin = 0;
 }
@@ -144,6 +190,14 @@ static void port_vertex_end(void)
 	}
 	if (!port_draw_room_for(port_draw_count + 1))
 		return;
+	if (port_draw_held_count || port_draw_held_on())
+	{
+		memcpy(port_draw_held[port_draw_held_count++], port_graphics.vertex_registers, sizeof(port_draw_held[0]));
+		port_draw_count++;
+		if (port_draw_held_count == PORT_PROGRAM_BLOCK)
+			port_draw_held_run();
+		return;
+	}
 	/* round 349: the vertex stage's time */
 	port_time_enter(PORT_TIME_VERTEX);
 	if (port_program_run((float const (*)[4])port_graphics.vertex_registers, &port_draw_vertices[port_draw_count]))
@@ -1171,6 +1225,68 @@ static int port_stream_all_within(UINT count, UINT start, WORD const *indices)
 	return (unsigned long long)port_graphics.index_base + most <= port_stream_last;
 }
 
+/* a draw through indices by its different vertices: each is run once, one
+   after another, and the draw names them by their numbers in that order;
+   the other way copies a vertex's result each time it is named again (152
+   bytes, and a look at each copy at every later step). The table has, for
+   each index, the draw that named it last (its upper 16 bits) and the
+   vertex's number (a draw has 65,536 different ones at most).
+   HALO2_PORT_VERTEX_NAMED: unset or 1, so; 0, the copies. Used
+   where the drawing backend draws, the block's attributes are read into the
+   rows, no check runs a vertex again and the draw's list can be made from
+   the different vertices (port_named_on) */
+static DWORD port_stream_named[PORT_STREAM_INDICES];
+static DWORD port_stream_named_draw;
+static unsigned *port_stream_order;
+static UINT *port_stream_different, port_stream_order_room;
+static int port_stream_named_mode = -1;
+static int port_stream_named_for(UINT count)
+{
+	if (port_stream_named_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VERTEX_NAMED");
+		port_stream_named_mode = !(v && !strcmp(v, "0"));
+	}
+	if (!port_stream_named_mode || !port_named_on() || !port_vulkan_weighs())
+		return 0;
+	if (port_stream_order_room < count)
+	{
+		void *more = realloc(port_stream_order, (size_t)count * sizeof(*port_stream_order));
+		if (!more)
+			return 0;
+		port_stream_order = more;
+		if (!(more = realloc(port_stream_different, (size_t)count * sizeof(*port_stream_different))))
+			return 0;
+		port_stream_different = more;
+		port_stream_order_room = count;
+	}
+	return 1;
+}
+
+/* the order and the different indices; how many */
+static UINT port_stream_name(WORD const *indices, UINT count)
+{
+	UINT i, used = 0;
+	DWORD stamp;
+	if (++port_stream_named_draw >= 0x10000u)
+	{
+		memset(port_stream_named, 0, sizeof(port_stream_named));
+		port_stream_named_draw = 1;
+	}
+	stamp = port_stream_named_draw << 16;
+	for (i = 0; i < count; i++)
+	{
+		DWORD const index = indices[i], known = port_stream_named[index];
+		UINT const fresh = (known ^ stamp) >= 0x10000u;
+		UINT const at = fresh ? used : known & 0xffffu;
+		port_stream_named[index] = stamp | at;
+		port_stream_order[i] = at;
+		port_stream_different[used] = index;
+		used += fresh;
+	}
+	return used;
+}
+
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
 	UINT i, k;
@@ -1245,6 +1361,26 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		int pending = 0, block = port_program_block_lanes();
 		/* round 368: the block's attributes read into the rows */
 		int const filled = port_stream_plan_mode == 1 && port_stream_rows_on() && port_program_rows_ready();
+		if (filled && reuse == 1 && port_stream_reuse == 1 && !passed && port_stream_named_for(count))
+		{
+			UINT const used = port_stream_name(indices, count);
+			for (i = 0; i < used; i += (UINT)pending)
+			{
+				pending = used - i < (UINT)block ? (int)(used - i) : block;
+				for (k = 0; k < (UINT)pending; k++)
+				{
+					at[k] = i + k;
+					from[k] = port_stream_different[i + k] + port_graphics.index_base;
+				}
+				port_stream_rows_run(at, from, pending);
+			}
+			port_time_leave();
+			port_stream_reused += count - used;
+			port_stream_vertices += count;
+			port_stream_draws++;
+			port_target_draw_named(primitive, port_draw_vertices, used, port_draw_room, port_stream_order, count);
+			return;
+		}
 		if ((UINT)block > count)
 			block = (int)(count & ~3u);
 		/* round 358: the lanes' registers the streams do not give, once a
@@ -1324,7 +1460,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		port_stream_vertices += count;
 		port_stream_draws++;
 		if (!passed)
-			port_target_draw(primitive, port_draw_vertices, count);
+			port_target_draw_named(primitive, port_draw_vertices, count, port_draw_room, NULL, count);
 		return;
 	}
 	for (i = 0; i < count; i++)

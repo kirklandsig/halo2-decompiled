@@ -30,6 +30,13 @@
    to a checkpoint and when an opening ends. Each such beginning counts one
    more 100,000 in the first column, and the seeds are set again there.
 
+   HALO2_PORT_CHECKS_STATES_PLAY=PADS has the first PADS gamepads play in the
+   level. A person's press, and a script's, is read a frame earlier or later
+   in every run, and from there two runs go their own ways. Here what a
+   gamepad holds is worked out from the tick alone (states_play.h), and is
+   there before the frame that runs the next tick reads it: every run has
+   the same buttons on the same ticks.
+
    HALO2_PORT_CHECKS_STATES_DUMP=KEY writes the whole state once, after the
    tick with that first column, to the file's name with .state behind it.
    It holds what the game made of the player's data: states.py reads it,
@@ -42,6 +49,8 @@
 
 #include <string.h>
 
+#include "states_play.h"
+
 extern "C" {
 char *__cdecl states_setting(const char *name) __asm__("getenv");
 int __cdecl states_open(const char *path, int flags, int mode) __asm__("open");
@@ -49,6 +58,9 @@ int __cdecl states_write(int file, const void *data, unsigned int size) __asm__(
 int __cdecl states_close(int file) __asm__("close");
 int __cdecl states_format(char *out, unsigned int size, const char *format, ...) __asm__("snprintf");
 int __cdecl states_number(const char *text) __asm__("atoi");
+/* port/runtime/host_input.h: a keyboard's place beside a gamepad, which this file takes for its own */
+void __cdecl states_pad(int port, unsigned short buttons, const unsigned char analog[8], short left_x, short left_y,
+	short right_x, short right_y) __asm__("port_gamepad_beside");
 }
 
 /* write only, made, emptied: the host's values */
@@ -181,6 +193,22 @@ static void states_dump(long key)
 	states_close(file);
 }
 
+/* the gamepads that play: what each holds in the tick after this one */
+static void states_play(long key)
+{
+	static long pads = -1;
+	if (pads < 0)
+	{
+		const char *text = states_setting("HALO2_PORT_CHECKS_STATES_PLAY");
+		pads = text ? states_number(text) : 0;
+	}
+	for (int port = 0; port < pads && port < 4; port++)
+	{
+		struct states_held held = states_hold((unsigned)key, (unsigned)port);
+		states_pad(port, held.buttons, held.analog, held.left_x, held.left_y, held.right_x, held.right_y);
+	}
+}
+
 void states_tick_end(void)
 {
 	static long last = -1, beginnings = -1;
@@ -236,4 +264,5 @@ void states_tick_end(void)
 	}
 	states_line_end();
 	states_dump(key);
+	states_play(key);
 }

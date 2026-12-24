@@ -1,0 +1,82 @@
+/* port/runtime/gamepad_windows.h: what the two files of the Windows gamepad
+   backend share: gamepad_windows.c, which gives gamepads their ports and
+   reads the ones the system's gamepad library presents, and
+   gamepad_windows_maps.c, which reads the others through the system's older
+   joystick calls and a map. */
+
+#ifndef PORT_GAMEPAD_WINDOWS_H
+#define PORT_GAMEPAD_WINDOWS_H
+
+/* a gamepad's state as the library documents it (16 bytes) */
+struct port_winpad_state
+{
+	unsigned long packet; /* changes when the state does */
+	unsigned short buttons;
+	unsigned char left_trigger;
+	unsigned char right_trigger;
+	short left_x;
+	short left_y;
+	short right_x;
+	short right_y;
+};
+
+/* the library's button bits */
+#define PORT_WINPAD_UP 0x0001
+#define PORT_WINPAD_DOWN 0x0002
+#define PORT_WINPAD_LEFT 0x0004
+#define PORT_WINPAD_RIGHT 0x0008
+#define PORT_WINPAD_START 0x0010
+#define PORT_WINPAD_BACK 0x0020
+#define PORT_WINPAD_LEFT_THUMB 0x0040
+#define PORT_WINPAD_RIGHT_THUMB 0x0080
+#define PORT_WINPAD_LEFT_BUMPER 0x0100
+#define PORT_WINPAD_RIGHT_BUMPER 0x0200
+#define PORT_WINPAD_A 0x1000
+#define PORT_WINPAD_B 0x2000
+#define PORT_WINPAD_X 0x4000
+#define PORT_WINPAD_Y 0x8000
+
+/* ---- a pad of another kind (gamepad_windows_maps.c) ---- */
+
+/* one element of its map: where it is read, and what it is in the state */
+struct port_joypad_bind
+{
+	char from;            /* 'a' an axis, 'b' a button, 'h' a hat's direction */
+	unsigned char number; /* the axis or the button; for a hat its direction */
+	signed char half;     /* 1 or -1: that half of the axis alone */
+	unsigned char turned; /* the axis the other way round */
+	unsigned char target; /* its place in the list of elements */
+};
+
+#define PORT_JOYPAD_BINDS 32
+#define PORT_JOYPAD_AXES 6
+
+struct port_joypad
+{
+	unsigned id;         /* its number in the system's joystick calls */
+	unsigned long model; /* its maker's number << 16 | its model's */
+	int axes, binds;
+	/* each axis in the map's order: which of the calls' six it is, and its ends */
+	unsigned char axis[PORT_JOYPAD_AXES];
+	unsigned long least[PORT_JOYPAD_AXES], most[PORT_JOYPAD_AXES];
+	struct port_joypad_bind bind[PORT_JOYPAD_BINDS];
+};
+
+/* whether there is a map for a model, the port's own or a line of the
+   player's; not for one that another program keeps for itself
+   (SDL_GAMECONTROLLER_IGNORE_DEVICES, which a launcher that shows the pad a
+   second time sets) */
+int port_joypad_mapped(unsigned long model);
+/* the joystick calls' pad ID, when there is one of the COUNT MODELS with a
+   map: 1, *PAD filled and its state in *STATE. LIBRARY: where the calls are
+   looked for first, for a test's stand-in; NULL: only in the system */
+int port_joypad_open(void *library, unsigned id, const unsigned long *models, int count, struct port_joypad *pad,
+	struct port_winpad_state *state);
+/* its state in the gamepad library's form: 0, or -1 when it is gone */
+int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *state);
+/* the list of pads is another one than before: the system is told to look
+   anew, since the joystick calls keep the pads they found first */
+void port_joypads_changed(void *library);
+#define PORT_JOYPAD_IDS 16
+
+#endif

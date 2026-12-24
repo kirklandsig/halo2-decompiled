@@ -204,9 +204,16 @@ struct c_material_shape
  virtual void v8() {}
  virtual void v9() {}
  virtual void v10() {}
+#if GAME_BUILD
+ /* what these two slots of the shapes with children take (c_havok_shape_collection) */
+ virtual long first_key() { return NONE; }
+ virtual void v12() {}
+ virtual c_material_shape *get_child(long key, void *buffer) { return NULL; }
+#else
  virtual long first_key(void *buffer) { return NONE; }
  virtual void v12() {}
  virtual c_material_shape *get_child(long key) { return NULL; }
+#endif
 };
 
 struct s_globals_element;
@@ -230,7 +237,13 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
  bool collection_kind = kind == 2 || (kind > 9 && kind <= 11);
  if (collection_kind)
  {
+#if GAME_BUILD
+  /* the console's code pushes the buffer ahead of the first call, which takes nothing, and the second finds it there as
+     its own second argument. Another compiler may lay its stack otherwise */
+  shape = shape->get_child(shape->first_key(), buffer);
+#else
   shape = shape->get_child(shape->first_key(buffer));
+#endif
   if (shape->kind() == 0x11) shape = shape->child;
   if (shape->kind() == 0x15) shape = shape->child;
   definition = definition_home;

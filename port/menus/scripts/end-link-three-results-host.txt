@@ -1,0 +1,60 @@
+# port/menus/scripts/end-link-three-results-host.txt: a scripted gamepad
+# (port/runtime's format) for the hosting copy of a system link game of three
+# copies: the host's machine goes without a word while the results are up, and
+# the two others play again (run with end-link-three-results-guest.txt and
+# end-link-three-results-third.txt at the same time: python3 port/menus/run.py
+# end-link-three-results-host end-link-three-results-guest
+# end-link-three-results-third --parallel). It makes a variant first ({variant
+# puts}: values no menu offers). It ends the first game from its pause screen,
+# and its program stops at the results. Each step's comment names the screen
+# the press is meant for and, in brackets, the screen id the game source gives
+# it, with the row in focus; what stands in braces is a reading the runner
+# makes before the step (port/menus/README.md). Needs the player's executable
+# for the physics library's start-up values.
+# menus: --seconds 2400 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+244   press a-button 8        # main menu [0x6 5/5]: A on settings
+269   tap dpad-down           # settings [0x13 1/2]: focus to its second entry (the game variants)
+281   press a-button 8        # settings [0x13 2/2]: A on the game variants
+306   press a-button 8        # game variants, the game types [0x3c 1/7]: A on the game type
+331   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+356   press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+381   press a-button 8        # variant editing [0xb2 1/?]: A on its entry 1 (the score and rounds)
+406   press a-button 8        # the score and rounds [0xdd 1/?]: A on setting 1
+431   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+443   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+468   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
+493   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts a-50 0-0 2-19}
+518   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
+543   press b-button 8        # game variants, the game types [0x3c 1/7]: B back to the settings
+568   press b-button 8        # settings [0x13 2/2]: B back to the main menu
+593   tap dpad-down           # main menu [0x6 5/5]: focus down, past the last entry to the first (the list wraps)
+605   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+630   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+642   press a-button 8        # main menu [0x6 4/5]: A on system link
+667   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+692   press a-button 8        # system link games [0xd 1/?]: A on its first entry (a new game); the lobby follows
+756   tap dpad-right          # system link lobby [0xe 1/2]: focus right to its second entry (the squad settings)
+781   press a-button 8        # system link lobby [0xe 2/2]: A on the second entry
+806   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
+818   press a-button 8        # squad settings [0x17 2/4]: A on the game type
+843   press a-button 8        # game types [0xcf 1/7]: A on it (its variants)
+868   press a-button 8        # the type's variants [0xd0 1/?]: A picks it (back to the lobby, the second entry focused)
+880   tap dpad-left           # system link lobby [0xe 2/2]: focus left to the start entry
+940   press a-button 8        # system link lobby [0xe 1/2]: A on the start entry, both guests in: the countdown
+level mark                    # [any]: this copy's level begins (its tick 0)
++65   tap start-button        # in the game [any]: start opens the pause screen
++15   tap dpad-up             # pause screen [0xc3 1/?]: up from the first entry wraps to the last (end game)
++5    tap a-button            # pause screen [0xc3 ?/?]: A on end game: its dialog
++15   tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++5    tap a-button            # dialog, end game [0x7 1/2]: A ends the game
++60   tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends menu}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++55   unplug                  # at the results [any]: this copy's program ends here without a word, as if its power had gone {program stops}

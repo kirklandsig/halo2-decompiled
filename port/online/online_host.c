@@ -92,7 +92,8 @@ void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_ne
 	unsigned host_port = address ? ((unsigned)address->port[0] << 8 | address->port[1]) : 0;
 	char text[96];
 	port_net_host_error_text(detail, text, (int)sizeof(text));
-	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s\n",
+	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s. System link stays closed: "
+		"end the other program, or the other copy of the game, that has the port, and choose System Link again\n",
 		game_port, host_port, text);
 	fflush(stderr);
 	port_net_host_set_last(reason, detail);
@@ -1451,6 +1452,7 @@ int PORT_NET_CALL port_voice_heard_from(unsigned int talker, struct port_voice_h
 
 static void port_net_read_settings(void)
 {
+	static int said; /* the setting is read at each start of the network, and told of once */
 	const char *text = getenv("PORT_ONLINE_ADDRESS");
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	port_net_choose_base();
@@ -1462,12 +1464,22 @@ static void port_net_read_settings(void)
 	port_net_address_found = 0;
 	if (port_net_address_given)
 	{
-		unsigned char parsed[4];
+		unsigned char parsed[4] = {0, 0, 0, 0};
 		if (strcmp(text, "off") && port_net_host_ipv4(text, parsed) && (parsed[0] | parsed[1] | parsed[2] | parsed[3]))
 		{
 			memcpy(port_net_address_bytes, parsed, 4);
 			port_net_address_found = 1;
 		}
+		/* (a wrong one is no reason to take another behind the player's back:
+		   it is said, and the game tells of a network that is not there. The
+		   address itself is the player's own, and not written) */
+		if (!said && strcmp(text, "off") && !port_net_address_found)
+			fputs("port online: PORT_ONLINE_ADDRESS is no address (four numbers with points between them), so there is no system "
+				"link. Write one of this PC's there, or take the setting out: then the game chooses\n", stderr);
+		else if (!said && port_net_address_found && parsed[0] != 127 && !port_net_host_holds(parsed))
+			fputs("port online: this PC does not have the address that PORT_ONLINE_ADDRESS names now, so the others are not "
+				"found. Write its present one there, or take the setting out: then the game chooses\n", stderr);
+		said = 1;
 	}
 	else
 	{

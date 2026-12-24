@@ -80,6 +80,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_settings.h"
 #include "host_memory.h"
 #include "host_player.h"
 
@@ -622,11 +623,14 @@ int PORT_HOST_CALL port_host_places_again(const char **holder)
 	return port_again_count;
 }
 
-/* player.c's; weak names, null in a program that has this file without that
-   one (the graphics' and the library's tests) */
+/* player.c's, settings.c's and start_beside.c's; weak names, null in a
+   program that has this file without those (the graphics' and the library's
+   tests) */
 void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text) __attribute__((weak));
 #ifndef _WIN32
 void port_player_start(void) __attribute__((weak));
+void PORT_HOST_CALL port_settings_load(void) __attribute__((weak));
+void port_settings_say(void) __attribute__((weak));
 void port_start_beside(int argc, char **argv, char **envp) __attribute__((weak));
 #endif
 
@@ -637,6 +641,14 @@ static void port_place_say(const char *line)
 	else
 		fprintf(stderr, "port runtime: %s\n", line);
 }
+
+/* what a player can do where something else has one of those places */
+#ifdef _WIN32
+#define PORT_PLACE_HELP "A program that puts itself into others may have put it there (an overlay, a screen recorder): " \
+	"end that program and start the game again. Leave a virus scanner on; check-pc.exe looks at the same place."
+#else
+#define PORT_PLACE_HELP "Start it again without what was added to it (LD_PRELOAD, an overlay)."
+#endif
 
 static __attribute__((noreturn)) void port_places_end(void)
 {
@@ -759,9 +771,9 @@ void port_places_tried(int count, const char *holder)
    program this one starts has a start of its own. Whether there was one */
 int port_places_before(void)
 {
-	const char *before = getenv(PORT_AGAIN_SETTING);
+	const char *before = port_setting(PORT_AGAIN_SETTING);
 	char *words;
-	if (!before || !*before)
+	if (!before)
 		return 0;
 	port_again_count = (int)strtol(before, &words, 10);
 	if (port_again_count < 0)
@@ -841,8 +853,12 @@ __attribute__((constructor(101))) static void port_physical_reserve(int argc, ch
 {
 	if (port_start_beside)
 		port_start_beside(argc, argv, envp); /* a double click on the program: play.sh takes over */
+	if (port_settings_load)
+		port_settings_load(); /* before anything reads a setting; its lines wait for a place to go */
 	if (port_player_start)
 		port_player_start(); /* before any line, and any file, of the program */
+	if (port_settings_say)
+		port_settings_say();
 	if (port_places_before())
 		port_name_again();
 	if (port_places_hold(0))
@@ -940,8 +956,9 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 		unsigned long highest = (unsigned long)port_host_highest_address();
 		if (highest < high - 1)
 		{
-			snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) lies past the highest address "
-				"this system gives the program (0x%08lx): the game cannot run, it needs a 64-bit Windows", low, high, highest);
+			snprintf(line, sizeof(line), "the game cannot run on this Windows: it needs a 64-bit one, and this is a "
+				"32-bit one. (The game's memory, 0x%08lx to 0x%08lx, lies past the highest address this system gives the "
+				"program, 0x%08lx.)", low, high, highest);
 			port_place_say(line);
 			port_places_end();
 		}
@@ -949,7 +966,7 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 #endif
 	port_host_place_holder((const void *)start, length, holder, sizeof(holder));
 	snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
-		"cannot run", low, high, holder);
+		"cannot run without it. " PORT_PLACE_HELP, low, high, holder);
 	port_place_say(line);
 	port_places_end();
 }
@@ -1105,13 +1122,7 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	if (port_again_count)
 		snprintf(starts, sizeof(starts), ", after %d more start%s", port_again_count, port_again_count == 1 ? "" : "s");
 	snprintf(line, sizeof(line), "the graphics memory's fixed place (0x%08lx to 0x%08lx) is taken: %s%s; the game "
-		"cannot run without it. "
-#ifdef _WIN32
-		"A program that puts itself into others may have put it there (an overlay, a screen recorder, a virus "
-		"scanner): end that program and start the game again; check-pc.exe looks at the same place.",
-#else
-		"Start it again without what was added to it (LD_PRELOAD, an overlay).",
-#endif
+		"cannot run without it. " PORT_PLACE_HELP,
 		(unsigned long)from, (unsigned long)to, holder, starts);
 	port_place_say(line);
 }

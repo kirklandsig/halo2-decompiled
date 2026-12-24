@@ -107,7 +107,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Headers the platform lanes have not written yet: the probe gives each an
+# Headers nobody has written yet: the probe gives each an
 # empty stand-in in build/port/shim, which is last on the include path, so a
 # real one in port/platform wins as soon as it exists.
 SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
@@ -1824,7 +1824,7 @@ def windows_link(args, out_dir):
         return port_dir / (src.replace("/", "__").rsplit(".", 1)[0] + ".obj")
 
     # --windows-source PORTFILE=FILE: FILE built in PORTFILE's place (a
-    # scratch form of another lane's file, measured without changing it);
+    # scratch form of somebody else's file, measured without changing it);
     # its own folder's headers stay reachable through -I
     scratch_sources = {}
     for pair in getattr(args, "windows_source", None) or []:
@@ -2929,6 +2929,8 @@ def run_narrow_params(args):
 # declares the ones that are real with PORT_WAITS, which keeps clang from optimising the function.
 WAITS_READ = {
     "simulation_world_dispose": "an empty last view leaves the count as it is, so the console's loop would not end either",
+    "online_tasks_dispose_all": "it frees the tasks itself; with a count of tasks and none in use the console's loop "
+                                "would not end either",
 }
 IR_NAME = r'%(?:"[^"]+"|[-\w$.]+)'
 IR_GLOBAL_RE = re.compile(r'^(?:getelementptr inbounds \(.*)?@(?:"[^"]+"|[\w$.?@]+)')

@@ -216,13 +216,13 @@ neither, with nothing timed. The modes:
                (HALO2_PORT_FRAME_FILE) shown and read back
 
 Also checked without a build or a run of the game: demo.py's controls
-table against the default map, what its dry run would set (the sound off
-unless --sound, and with it the host output and a queue within the
-limits the tree's sound takes, or none where the output's own default
-is measured for the whole game, the Windows image's too; the link's
+table against the default map, what its dry run would set (the sound on,
+but with --no-sound or in a check that shows nothing: the host output and a
+queue within the limits the tree's sound takes, or none where the output's own
+default is measured for the whole game, the Windows image's too; the link's
 stand-in for stop 8, left out
 where the game source fills the block itself, read in made-up game
-files; the frame rate in the title on by default; and where the
+files; no frame rate in the title by default; and where the
 physics library's start-up values come from), its refusal in a tree
 whose graphics device does not call the window, the lines it picks out
 of a run's logs,
@@ -453,7 +453,7 @@ MAP_LINES = "\n".join([
     "03000000de2800000112000001000000,Some pad,a:b0,b:b1,platform:Linux,",
     "keyboard,first,a:space,",
     "keyboard,test map,a:k,start:enter,+leftx:right,b:key6,righttrigger:mouse5,righty:mousey~,guide:h,"
-    "y:nosuchkey,platform:Linux,",
+    "space,y:nosuchkey,platform:Linux,",
     "keyboard,for Windows,a:w,platform:Windows,"])
 # the script modes' gamepad script: start held from 0.3 s to 0.9 s after
 # the game's input start
@@ -810,7 +810,7 @@ def demo_checks(log, notes):
     demo = demo_module()
     m = re.search(r'port_window_default_map\[\] =((?:\s*"[^"]*")+);', (WINDOW / "window.c").read_text())
     default = [pair for pair in "".join(re.findall(r'"([^"]*)"', m.group(1))).split(",")[2:] if pair] if m else []
-    table = [pair for _, pairs, _ in demo.CONTROLS for pair in pairs]
+    table = [pair for _, pairs, _, _ in demo.CONTROLS for pair in pairs]
     checks.append(("PASS" if default and sorted(default) == sorted(table) else "FAIL", "demo",
                    "demo.py's controls table has the default map's pairs, all %d of them and no other" % len(default)))
     data = OUT / "demo-data"
@@ -919,13 +919,13 @@ def demo_checks(log, notes):
                    "walk key"))
     checks.append(("PASS" if "\n".join(demo.FIRST_STEPS + demo.OPENING_SCENE) in "\n".join(lines) else "FAIL", "demo",
                    "demo.py prints the first steps in the game, the way out and how an opening scene is skipped"))
-    p = run(dry + ["--driver", "dummy", "--no-title-rate"], log, env=env)
-    pe = run(dry + ["--driver", "dummy"], log, env=dict(env, HALO2_PORT_WINDOW_TITLE_RATE="0"))
-    checks.append(("PASS" if "  HALO2_PORT_WINDOW_TITLE_RATE=1" in lines and p.returncode == 0 and
-                   "  HALO2_PORT_WINDOW_TITLE_RATE=0" in p.stdout.splitlines() and pe.returncode == 0 and
-                   "  HALO2_PORT_WINDOW_TITLE_RATE=0" in pe.stdout.splitlines() else "FAIL", "demo",
-                   "demo.py's dry run puts the game's frame rate in the title (HALO2_PORT_WINDOW_TITLE_RATE=1); "
-                   "--no-title-rate sets 0, and the environment's own value passes through"))
+    p = run(dry + ["--driver", "dummy", "--title-rate"], log, env=env)
+    pe = run(dry + ["--driver", "dummy"], log, env=dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1"))
+    checks.append(("PASS" if "  HALO2_PORT_WINDOW_TITLE_RATE=0" in lines and p.returncode == 0 and
+                   "  HALO2_PORT_WINDOW_TITLE_RATE=1" in p.stdout.splitlines() and pe.returncode == 0 and
+                   "  HALO2_PORT_WINDOW_TITLE_RATE=1" in pe.stdout.splitlines() else "FAIL", "demo",
+                   "demo.py's dry run leaves the game's frame rate out of the title (HALO2_PORT_WINDOW_TITLE_RATE=0); "
+                   "--title-rate sets 1, and the environment's own value passes through"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
     printed = run([sys.executable, "port/window/demo.py", "--controls"], log).stdout
@@ -1587,6 +1587,12 @@ if os.environ.get("PORT_WINDOW_TEST_CHECK"):
 for name in ("check-pc.exe", "by-hand.txt"):
     (pathlib.Path(sys.argv[1]) / name).write_text("made up")
 '''
+# and port/link/player_folder.py's, which makes the folder in a tree that has
+# it: it keeps the words it was given
+DEMO_FOLDER_MAKER = '''import json, os, pathlib, sys
+pathlib.Path("maker.json").write_text(json.dumps(sys.argv[1:]))
+sys.exit(int(os.environ.get("PORT_WINDOW_TEST_MAKER", "0")))
+'''
 
 
 def demo_windows_folder(log, demo, env, fake):
@@ -1614,8 +1620,9 @@ def demo_windows_folder(log, demo, env, fake):
         return p
 
     dry = make("folder-dry", ["--windows-folder", str(folder / "dry"), "--dry-run"])
-    p = make("folder-made", ["--windows-folder", str(folder), "--sound", "--walk", "0.4", "--fullscreen", "--card",
-                             "50% Card", "--no-title-rate"])
+    # (the sound's and the title's settings here are for the PC this runs on)
+    p = make("folder-made", ["--windows-folder", str(folder), "--walk", "0.4", "--fullscreen", "--card", "50% Card"],
+             {"HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_QUEUE_MS": "300", "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
     start = (folder / demo.WINDOWS_START).read_bytes() if (folder / demo.WINDOWS_START).exists() else b""
     guide = (folder / demo.WINDOWS_GUIDE).read_bytes() if (folder / demo.WINDOWS_GUIDE).exists() else b""
     made = fake / "build" / "port" / "folder-made" / "windows" / "words.txt"
@@ -1627,19 +1634,41 @@ def demo_windows_folder(log, demo, env, fake):
         (b"HALO2_PORT_WINDOW_WALK", b"0.4"))]
     image = folder / demo.WINDOWS_PROGRAM
     checks.append(("PASS" if p.returncode == 0 and image.exists() and image.read_bytes() == b"made up" and
-                   all(line in start for line in wanted) and b"@" not in start.replace(b"@echo off", b"") and
-                   b"@" not in guide and all(text.count(b"\n") == text.count(b"\r\n") > 20 for text in (start, guide))
-                   and all(line.encode() in guide for line, _, _ in demo.CONTROLS) and
+                   all(line in start for line in wanted) and b"HALO2_PORT_SOUND_QUEUE_MS=300" not in start and
+                   b"@" not in start.replace(b"@echo off", b"") and b"@" not in guide and all(text.count(b"\n") == text.count(b"\r\n") > 20 for text in (start, guide))
+                   and all(word.encode() in guide for keys, _, element, does in demo.CONTROLS for word in
+                       (keys, element, does.split(" (--walk")[0])) and
                    "\r\n".join(demo.OPENING_SCENE).encode() in guide and
                    words.endswith("--windows --windows-library msvcrt") and "--run" not in words and
                    (folder / "drives" / "kept.txt").read_text() == "a saved game" and
                    "%s is ready" % folder in p.stdout and dry.returncode == 0 and
                    not (folder / "dry").exists() and not (fake / "build" / "port" / "folder-dry").exists()
                    else "FAIL", "demo",
-                   "demo.py --windows-folder: the Windows program with a start file holding the options given and a "
+                   "demo.py --windows-folder: the Windows program with a start file holding the options given, the "
+                   "sound on and no frame rate in the title whatever this PC's own settings are, and a "
                    "guide with the controls and how an opening scene is skipped, in Windows's line ends, the drives "
                    "kept there left alone; the dry run "
                    "makes nothing (exit %d)" % p.returncode))
+    # what the guide says of the copy's three parts, the films, the sound, a
+    # game that was not let start, and where the report goes
+    silent = make("folder-silent", ["--windows-folder", str(folder / "silent"), "--no-sound", "--title-rate"])
+    quiet, words = [(folder / "silent" / name).read_text() if (folder / "silent" / name).exists() else "" for name in
+                    (demo.WINDOWS_START, demo.WINDOWS_GUIDE)]
+    said = " ".join(guide.decode("ascii").split())
+    told = [part for part in ("maps the folder with", demo.XBE_NAME + " the game's executable", "bink the folder with",
+                              "no decoder for the game's films", "The sound is on, as on the console",
+                              "type set HALO2_PORT_SOUND_OUTPUT=off in", '"Status 5" means that the game was not allowed to',
+                              "allow %s there" % demo.WINDOWS_PROGRAM, "double-click make-report.cmd", demo.HELP_PAGE,
+                              "drop report.txt onto the box") if part not in said]
+    page = demo.HELP_PAGE in (ROOT / "port" / "README.md").read_text() and ("Where to send it: " + demo.HELP_PAGE).encode() in start
+    checks.append(("PASS" if not told and page and silent.returncode == 0 and
+                   'if not defined HALO2_PORT_SOUND_OUTPUT set "HALO2_PORT_SOUND_OUTPUT=off"' in quiet and
+                   'if not defined HALO2_PORT_WINDOW_TITLE_RATE set "HALO2_PORT_WINDOW_TITLE_RATE=1"' in quiet and
+                   "made without the sound" in words and "The sound is on" not in words else "FAIL", "demo",
+                   "demo.py --windows-folder: the guide names the three parts of the player's copy, says what plays the "
+                   "films, how to be without the sound, what status 5 means and where the report goes, the page that "
+                   "port/README.md links; --no-sound makes a silent folder whose guide says so%s" % (
+                       " (not there: %s)" % "; ".join(told) if told else "")))
     # RecompLauncher's file: beside the start file, which it starts, with the
     # folder it puts the player's copy in and the drives' folder given in the
     # variables the start file reads; under it nothing waits for a key
@@ -1720,12 +1749,35 @@ def demo_windows_folder(log, demo, env, fake):
                    not any((folder / name).exists() for name in names) and
                    [q.returncode for q in (twice, lacking, alone)] == [2] * 3 and "more than one file" in twice.stderr and
                    demo.FILM_DECODER_TEXTS[0] in lacking.stderr and "--windows-folder" in alone.stderr and
-                   not (folder / "no").exists() and not (fake / "build" / "port" / "folder-refused").exists()
+                   not (folder / "no").exists() and not (fake / "build" / "port" / "folder-refused").exists() and
+                   b"The films play from the folder bink" in (folder / "films" / demo.WINDOWS_GUIDE).read_bytes()
                    else "FAIL", "demo",
                    "demo.py --windows-folder --film-decoder DIR: the films' decoder (two libraries, their licence text "
-                   "and their note) beside the program; without it the folder has none and the output says the films "
-                   "are passed over; a folder with two of a library or without a text, and the option without "
+                   "and their note) beside the program, and the guide says that they play; without it the folder has "
+                   "none and the output says the films are passed over; a folder with two of a library or without a text, and the option without "
                    "--windows-folder, refused before the build (%s)" % [q.returncode for q in (twice, lacking, alone)]))
+    (decoder / demo.FILM_DECODER_TEXTS[0]).write_bytes(b"made up")
+    # a tree with the maker of the folder to hand on: that one makes it, from
+    # the same build, with every setting and the films' decoder named
+    maker = fake / "port" / "link" / demo.PLAYER_FOLDER.name
+    maker.parent.mkdir(exist_ok=True)
+    maker.write_text(DEMO_FOLDER_MAKER)
+    runs = []
+    for extra, status in ((["--no-sound"], "0"), (["--film-decoder", str(decoder)], "3")):
+        q = make("folder-maker", ["--windows-folder", str(folder / "handed")] + extra, {"PORT_WINDOW_TEST_MAKER": status})
+        given = json.loads((fake / "maker.json").read_text()) if (fake / "maker.json").exists() else []
+        sets = {given[i + 1] for i, word in enumerate(given) if word == "--set"}
+        runs.append(given[:4] == ["--built", "folder-maker", "--windows", str(folder / "handed")] and
+                    q.returncode == int(status) and "HALO2_PORT_WINDOW_TITLE_RATE=0" in sets and
+                    ("HALO2_PORT_SOUND_OUTPUT=off" if status == "0" else "HALO2_PORT_SOUND_OUTPUT=auto") in sets and
+                    (given[-2:] == ["--film-decoder", str(decoder)]) == (status == "3") and
+                    "--online-native" in (fake / "build" / "port" / "folder-maker" / "windows" / "words.txt").read_text())
+        (fake / "maker.json").unlink(missing_ok=True)
+    checks.append(("PASS" if runs == [True, True] and not (folder / "handed").exists() else "FAIL", "demo",
+                   "demo.py --windows-folder in a tree with port/link/player_folder.py: that one makes the folder from the "
+                   "build with networking, is given every setting (silence too) and the films' decoder, and its status is "
+                   "demo.py's (%s)" % runs))
+    shutil.rmtree(maker.parent, ignore_errors=True)
     shutil.rmtree(decoder, ignore_errors=True)
     shutil.rmtree(folder, ignore_errors=True)
     return checks
@@ -2299,7 +2351,9 @@ def demo_level(log, demo, env, data, lines, fake):
 
 
 def demo_sound(log, demo, env):
-    """demo.py's sound: off unless --sound; with it, the host output
+    """demo.py's sound: on, but with --no-sound or in a check that shows
+    nothing (--driver dummy, which every run here has: a run with sound asks
+    for it, or names a display that is not there); the host output
     (HALO2_PORT_SOUND_OUTPUT) and its queue, within the limits the tree's
     sound takes (read here from port/sound/host_output.c on its own); the
     sound's lines picked out of a run's log. Dry runs only: nothing plays"""
@@ -2336,14 +2390,24 @@ def demo_sound(log, demo, env):
 
     loud = dict(env, HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_SOUND_WAV=str(OUT / "demo-no-such.wav"),
                 HALO2_PORT_SOUND_QUEUE_MS="300")
-    p = run(dry, log, env=loud)
-    s = settings(p)
-    checks.append(("PASS" if p.returncode == 0 and not any(name.startswith("HALO2_PORT_SOUND") for name in s) and
-                   all(name in taken(p) for name in ("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_WAV",
-                                                      "HALO2_PORT_SOUND_QUEUE_MS")) and
-                   "  the sound: off (--sound turns it on)" in p.stdout.splitlines() else "FAIL", "demo",
-                   "demo.py without --sound: the sound off, the sound's switches, its wave file and its queue taken "
-                   "out of the run's environment, the dry run says so"))
+    shown = dict(loud, DISPLAY=":port-window-test-no-such-display")
+    runs = [run(words, log, env=given) for words, given in (
+        (dry, loud), (dry[:-2] + ["--no-sound"], shown), (dry[:-2], dict(shown, HALO2_PORT_SOUND_OUTPUT="off")))]
+    checks.append(("PASS" if all(p.returncode == 0 and not any(name.startswith("HALO2_PORT_SOUND") for name in settings(p)) and
+                                 all(name in taken(p) for name in ("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_WAV",
+                                                                    "HALO2_PORT_SOUND_QUEUE_MS")) and
+                                 "  the sound: off (%s)" % why in p.stdout.splitlines() for p, why in zip(runs, (
+                                     "a run that shows nothing plays nothing; --sound turns it on", "--no-sound",
+                                     "HALO2_PORT_SOUND_OUTPUT=off"))) else "FAIL", "demo",
+                   "demo.py is silent in a check that shows nothing, with --no-sound and with the environment's word for "
+                   "it: the sound's switches, its wave file and its queue taken out of the run's environment, the dry run "
+                   "says why"))
+    runs = [settings(run(dry[:-2] + words, log, env=dict(given, **more))).get("HALO2_PORT_SOUND_OUTPUT") for words, given, more in (
+        ([], {k: v for k, v in shown.items() if "SOUND" not in k}, {}), ([], shown, {}), (["--sound", "alsa"], shown, {}))]
+    both = run(dry[:-2] + ["--sound", "--no-sound"], log, env=shown)
+    checks.append(("PASS" if runs == ["auto", "pulse", "alsa"] and both.returncode == 2 and not both.stdout else "FAIL", "demo",
+                   "demo.py plays the sound unasked: the auto output, or the one the environment names, or --sound's "
+                   "before both (%s); --sound and --no-sound together are refused" % ", ".join(map(str, runs))))
     quiet = dict(env)
     for name in list(quiet):
         if name.startswith("HALO2_PORT_SOUND"):
@@ -2383,14 +2447,14 @@ def demo_sound(log, demo, env):
     for extra, why in ((["--sound", "--sound-queue", str(limits[0] - 1 if limits else 0)], "below the least"),
                        (["--sound", "--sound-queue", str(limits[1] + 1 if limits else 99999)], "above the most"),
                        (["--sound", "--sound-queue", "lots"], "not a number"),
-                       (["--sound-queue", "500"], "without --sound"),
+                       (["--sound-queue", "500"], "for a silent run"),
                        (["--sound", "speakers"], "an output the sound does not have")):
         p = run(dry + extra, log, env=quiet)
         if p.returncode != 2 or p.stdout:
             refused.append(why)
     checks.append(("PASS" if not refused else "FAIL", "demo",
-                   "demo.py refuses a sound queue below or above the tree's limits or not a number, a queue without "
-                   "--sound and an unknown output%s" % (": not refused: " + ", ".join(refused) if refused else "")))
+                   "demo.py refuses a sound queue below or above the tree's limits or not a number, a queue for a silent "
+                   "run and an unknown output%s" % (": not refused: " + ", ".join(refused) if refused else "")))
     p = run(dry + ["--sound", "--sound-queue", str(limits[1] if limits else 2000)], log,
             env=dict(quiet, HALO2_PORT_SOUND_QUEUE_MS="1"))
     checks.append(("PASS" if p.returncode == 0 and settings(p).get("HALO2_PORT_SOUND_QUEUE_MS") ==
@@ -2963,15 +3027,24 @@ PLAY_CASES = [
      ["open: a stand-in's window", "graphics: Vulkan backend on (a stand-in)", "The game ended by itself.",
       "At the game's title press Escape (start).", "Close the game's window to end", "not this text window",
       "In a game, press Escape first and leave by the last line of the menu that opens."],
-     ["the processor did", "stopped at a fault", "nothing: the game", "no Vulkan loader"]),
+     ["the processor did", "stopped at a fault", "nothing: the game", "no Vulkan loader", "To ask for help", "Where to send"]),
     ("beside", "beside", "closed off", {}, WINDOWS_CLOSE_STATUS,
      ["graphics: Vulkan backend off (a stand-in)", "So no graphics card drew it: the processor did",
       "ended by its window's close or by Ctrl+C"], ["The game ended by itself.", "stopped at a fault"]),
     ("fault", "data", "fault on", {}, 3,
      ["The game stopped at a fault: the end of", "start-up values were not found, which every game needs",
       "named default.xbe, beside the maps folder"], ["The game ended by itself.", "the processor did"]),
-    ("other", "data", "limit on", {}, 5, ["The game ended with status 5: the end of"],
-     ["The game ended by itself.", "stopped at a fault", "ended by its window's close"]),
+    ("other", "data", "limit on", {}, 5, ["The game ended with status 5: the end of", "Where to send it: https://"],
+     ["The game ended by itself.", "stopped at a fault", "ended by its window's close", "its time was up", "Nothing is"]),
+    # the same status in the two cases it has words for: the time a setting
+    # gives the game, and a game that was not let start (no window's line)
+    ("time", "data", "limit on", {"HALO2_PORT_WINDOWS_SECONDS": "77"}, 5,
+     ["The game ended because its time was up. Nothing is broken:", "\n77. Take the setting away"],
+     ["ended with status", "ended the game with", "To ask for help", "held back"]),
+    ("held-back", "data", "held on", {}, 5,
+     ["Windows ended the game with status 5: Windows or a virus scanner did not let it run.", "Nothing is broken.",
+      "allow halo2-port.exe", "Double-click check-pc.exe", "To ask for help", "nothing: the game ended before"],
+     ["The game ended with status", "its time was up"]),
     ("again", "data", "again on", {}, 0,
      ["cannot be written: a game started from this folder still runs", "the second start's status 2",
       "open: a stand-in's window", "The game ended by itself."], ["nothing: the game", "ended with status"]),
@@ -3011,10 +3084,10 @@ PLAY_DATA_WORDS = "What is wrong with the folder of the game's files"
 # and of its music, only when the log says that it was silent
 # (the music case)
 PLAY_MUSIC_WORDS = "The game's music was silent: this Windows has no decoder for it."
-# a cause the start file knows, and its request for the log, which comes
+# a cause the start file knows, and its request for the report, which comes
 # after it (the fault case)
 PLAY_CAUSE_WORDS = "The physics library's start-up values were not found"
-PLAY_HELP_WORDS = "To ask for help, send log.txt from this folder."
+PLAY_HELP_WORDS = "To ask for help, double-click make-report.cmd in this folder and send report.txt,"
 # what the command interpreter says of a line it cannot read, Wine's and
 # Windows's: a bracket in what an "if" echoes, for one
 PLAY_COMPLAINTS = ["Syntax error", "unexpected at this time", "is not recognized as an internal"]
@@ -3136,7 +3209,7 @@ def play_case(wine, exe, out, windows_path, base, start, demo, case):
         "HALO2_PORT_DRIVE_D": windows_path(data if given == "data" else folder),
         "HALO2_PORT_ROOT": windows_path(folder / "drives"), "HALO2_PORT_GRAPHICS": "vulkan",
         "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": settings.get("HALO2_PORT_WINDOW_SCALE", "auto"),
-        "HALO2_PORT_WINDOW_TITLE_RATE": "1"}
+        "HALO2_PORT_WINDOW_TITLE_RATE": "0"}
     got = play_settings(output)
     # (what a second start said is among the first one's output)
     said = screen + output
@@ -3205,7 +3278,7 @@ def play_checks(wine, exe, out, windows_path, env, log, notes):
     demo = demo_module()
     cases, names = PLAY_CASES, PLAY_NAMES
     start, _ = demo.windows_texts({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_WINDOW_SCALE": "auto",
-                                   "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
+                                   "HALO2_PORT_WINDOW_TITLE_RATE": "0"})
     if not hasattr(demo, "DATA_LINE"):
         cases = [case for case in cases if case[0] not in ("data-lines", "data-page")]
         notes.append("play data-lines, data-page: this tree's start file says nothing of the data's folder: "
@@ -4400,6 +4473,10 @@ def main():
             lines = window_lines(err)
             checks.append(("PASS" if sum("binds nothing the window knows" in line for line in lines) == 2 else "FAIL",
                            "map", "map: each pair that binds nothing known is reported once (guide, a key not known)"))
+            shown = [line.rsplit(" ", 1)[-1] for line in lines if 'map: "space" has no colon' in line]
+            checks.append(("PASS" if len(shown) == 1 and shown[0] in
+                           [pair for _, pairs, _, _ in demo_module().CONTROLS for pair in pairs] else "FAIL", "map",
+                           "map: a word with no colon is reported once, with a pair of the default map to go by"))
             checks.append(("PASS" if any('map "test map" (6 bindings)' in line for line in lines) else "FAIL", "map",
                            "map: the opening line names the map that rules and its six bindings"))
             map_file = OUT / "keyboard-map.txt"

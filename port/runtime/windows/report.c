@@ -1,0 +1,1253 @@
+/* port/runtime/windows/report.c: report.txt, the one file a player sends who
+   asks for help. make-report.cmd starts check-pc.exe with --report, and this
+   puts into the file: which build of the port it is, the settings that are not
+   the game's own, what the window said, the last two games' logs and the
+   check's answer. On Linux linux/check-pc.sh makes the same file, by the same
+   rules (report_cases.py lists what may never be in it, with the lines both
+   are held to).
+
+   What may not be in it: who the player is, and anything out of the game's
+   files. The lines of a log name folders, and a folder's name often is a
+   person's. So every line that comes from outside goes through clean():
+
+   - folders that are known by name (the program's, the saves', the copy of the
+     game's, the user's own) are replaced by a word in brackets, "(home)";
+   - what follows the user's own folder, and every other whole path, is left
+     out with the rest of its line: nobody can say where a folder's name with
+     spaces ends. The system's own folders stay (Windows, Program Files);
+   - network addresses, e-mail addresses, pages' addresses and a network
+     card's own number become "(address 1)", "(address 2)": the same one has
+     the same number. A long row of hexadecimal digits, a packet's bytes, is
+     left out, and so is a row of single bytes;
+   - what only one disk, device or account has, a serial number or an
+     identifier, becomes "(number 1)";
+   - the maps' file names become "(map file 1)", but for the three every copy
+     has, and the films' "(film file 1)"; what a line quotes out of a map or a font table, and the name
+     somebody gave a map of keys, are left out (hide());
+   - the user's names (the account's, the folder's, the one Windows shows) and
+     the PC's become "(user)" and "(this PC)". One with five letters or more is
+     looked for inside other words too. A name that is a word of the port's own
+     lines (PLAIN) stays: replaced, "(user) runtime:" would give it away.
+
+   Of the game's files none is opened here, and a crash's list of stack words,
+   which is raw memory, keeps only those that are places in the program.
+
+   Text is worked on in the system's wide letters, whatever form a line has
+   (UTF-8, or the letters of an older Windows), and written as UTF-8. */
+
+#include "../host_windows.h"
+#include "../runtime.h"
+#include "../host_settings.h"
+
+#include "report.h"
+
+#define PORT_IMPORT __declspec(dllimport)
+typedef unsigned short port_wide;
+
+PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int letters, unsigned long flags, const char *from, int from_size,
+	port_wide *to, int to_size);
+PORT_IMPORT int __stdcall WideCharToMultiByte(unsigned int letters, unsigned long flags, const port_wide *from,
+	int from_size, char *to, int to_size, const char *instead, int *lost);
+PORT_IMPORT unsigned long __stdcall GetEnvironmentVariableW(const port_wide *name, port_wide *value, unsigned long size);
+PORT_IMPORT unsigned long __stdcall GetShortPathNameW(const port_wide *path, port_wide *shorter, unsigned long size);
+PORT_IMPORT unsigned long __stdcall GetLongPathNameW(const port_wide *path, port_wide *longer, unsigned long size);
+PORT_IMPORT unsigned int __stdcall GetACP(void);
+PORT_IMPORT int __stdcall GetComputerNameW(port_wide *name, unsigned long *size);
+PORT_IMPORT port_wide __stdcall RtlUpcaseUnicodeChar(port_wide letter);
+
+#define UTF_8 65001u
+#define NAME_ROOM 1024
+
+/* ---- a text that grows ---- */
+
+struct wide_text
+{
+	port_wide *at;
+	size_t length, room;
+	int failed;
+};
+
+static void add_wide(struct wide_text *text, const port_wide *from, size_t length)
+{
+	if (text->length + length > text->room)
+	{
+		const size_t room = (text->length + length) * 2 + 4096;
+		port_wide *more = (port_wide *)realloc(text->at, room * sizeof(*more));
+		if (!more)
+		{
+			text->failed = 1;
+			return;
+		}
+		text->at = more;
+		text->room = room;
+	}
+	memcpy(text->at + text->length, from, length * sizeof(*from));
+	text->length += length;
+}
+
+/* plain letters */
+static void add(struct wide_text *text, const char *words)
+{
+	port_wide letter;
+	for (; *words; words++)
+	{
+		letter = (unsigned char)*words;
+		add_wide(text, &letter, 1);
+	}
+}
+
+static void add_number(struct wide_text *text, const char *format, unsigned long number)
+{
+	char words[80];
+	snprintf(words, sizeof(words), format, number);
+	add(text, words);
+}
+
+/* ---- names that are replaced ---- */
+
+struct name
+{
+	port_wide text[NAME_ROOM];
+	size_t length;
+	const char *word;
+	int cut; /* a folder below which other folders are the player's: the line ends there */
+};
+
+#define NAMES 32
+static struct name folders[NAMES], names[NAMES];
+static int folder_count, name_count;
+
+/* the words in which a user's or a PC's name says nothing of anybody, or is
+   one of the lines' own: linux/check-pc.sh has the same list */
+static const char PLAIN[] = REPORT_PLAIN_WORDS;
+
+static port_wide folded(port_wide letter)
+{
+	return letter == '/' ? '\\' : letter < 0x80 ? (letter >= 'a' && letter <= 'z' ? (port_wide)(letter - 32) : letter) :
+		RtlUpcaseUnicodeChar(letter);
+}
+
+static int is_digit(port_wide c) { return c >= '0' && c <= '9'; }
+static int is_letter(port_wide c)
+{
+	return is_digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80;
+}
+static int is_hex(port_wide c) { return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+static int is_slash(port_wide c) { return c == '\\' || c == '/'; }
+
+static size_t wide_length(const port_wide *text)
+{
+	size_t length = 0;
+	while (text[length])
+		length++;
+	return length;
+}
+
+/* the longest first, so that a folder goes before the one it is in */
+static void put_name(struct name *list, int *count, const port_wide *text, size_t length, const char *word, int cut)
+{
+	int i, at;
+	if (!length || length >= NAME_ROOM || *count == NAMES)
+		return;
+	for (i = 0; i < *count; i++)
+		if (list[i].length == length && memcmp(list[i].text, text, length * sizeof(*text)) == 0)
+			return;
+	for (at = 0; at < *count && list[at].length >= length; at++)
+		;
+	for (i = *count; i > at; i--)
+		list[i] = list[i - 1];
+	memset(&list[at], 0, sizeof(list[at]));
+	memcpy(list[at].text, text, length * sizeof(*text));
+	list[at].length = length;
+	list[at].word = word;
+	list[at].cut = cut;
+	++*count;
+}
+
+/* a folder, by its name as it is given, its long and its short one */
+static void put_folder(const port_wide *path, const char *word, int cut)
+{
+	port_wide other[NAME_ROOM];
+	size_t length;
+	int form;
+	for (form = 0; form < 3; form++)
+	{
+		if (form)
+		{
+			const unsigned long got = form == 1 ? GetLongPathNameW(path, other, NAME_ROOM) : GetShortPathNameW(path, other, NAME_ROOM);
+			if (!got || got >= NAME_ROOM)
+				continue;
+		}
+		else if (wide_length(path) < NAME_ROOM)
+			memcpy(other, path, (wide_length(path) + 1) * sizeof(*other));
+		else
+			continue;
+		length = wide_length(other);
+		while (length && (is_slash(other[length - 1]) || other[length - 1] == ' '))
+			length--;
+		/* a whole path alone, and no less than a drive */
+		if (length >= 2 && (other[1] == ':' || is_slash(other[0])))
+			put_name(folders, &folder_count, other, length, word, cut);
+	}
+}
+
+/* whether a name is a word of PLAIN, or of one letter */
+static int is_plain(const port_wide *name, size_t length)
+{
+	const char *at = PLAIN;
+	size_t i, word;
+	if (length < 2)
+		return 1;
+	for (; *at; at += word + (at[word] == ' '))
+	{
+		word = strcspn(at, " ");
+		for (i = 0; word == length && i < length && folded(name[i]) == folded((unsigned char)at[i]); i++)
+			;
+		if (word == length && i == length)
+			return 1;
+	}
+	return 0;
+}
+
+/* a person's or a PC's name, and with PARTS each word of it */
+static void put_person(const port_wide *name, const char *word, int parts)
+{
+	const size_t length = wide_length(name);
+	size_t at = 0, end;
+	if (!is_plain(name, length))
+		put_name(names, &name_count, name, length, word, 0);
+	while (parts && at < length)
+	{
+		while (at < length && !is_letter(name[at]))
+			at++;
+		for (end = at; end < length && is_letter(name[end]); end++)
+			;
+		if (end > at && !is_plain(name + at, end - at))
+			put_name(names, &name_count, name + at, end - at, word, 0);
+		at = end;
+	}
+}
+
+static int environment(const char *name, port_wide *value)
+{
+	port_wide wide[64];
+	size_t i = 0;
+	unsigned long length;
+	do
+		wide[i] = (unsigned char)name[i];
+	while (name[i++]);
+	length = GetEnvironmentVariableW(wide, value, NAME_ROOM);
+	return length > 0 && length < NAME_ROOM;
+}
+
+/* what stands for a letter nobody can read */
+#define UNREAD 0xfffd
+
+/* bytes as wide letters: UTF-8 where they are that, else the letters of this
+   Windows, else plain letters with UNREAD for the others; the caller frees
+   it. One more than LENGTH is there, a 0 */
+static port_wide *widened(const char *from, size_t size, size_t *length)
+{
+	unsigned int letters = UTF_8;
+	int need = size ? MultiByteToWideChar(letters, 8, from, (int)size, NULL, 0) : 0, i;
+	port_wide *text;
+	if (size && need <= 0 && GetACP() != UTF_8)
+		need = MultiByteToWideChar(letters = 0, 8, from, (int)size, NULL, 0);
+	text = (port_wide *)malloc(((need > 0 ? (size_t)need : size) + 1) * sizeof(*text));
+	if (!text)
+		return NULL;
+	if (need > 0)
+		MultiByteToWideChar(letters, 0, from, (int)size, text, need);
+	else
+		for (need = (int)size, i = 0; i < need; i++)
+			text[i] = (unsigned char)from[i] < 0x80 ? (port_wide)from[i] : UNREAD;
+	text[need] = 0;
+	*length = (size_t)need;
+	return text;
+}
+
+static void put_folder_of(const char *path, const char *word)
+{
+	size_t length;
+	port_wide *wide = path && *path ? widened(path, strlen(path), &length) : NULL;
+	if (wide)
+		put_folder(wide, word, 0);
+	free(wide);
+}
+
+/* the last part of a path */
+static const port_wide *last_part(const port_wide *path)
+{
+	const port_wide *at, *last = path;
+	for (at = path; *at; at++)
+		if (is_slash(*at) && at[1])
+			last = at + 1;
+	return last;
+}
+
+static void learn_names(const char *own, const char *saves)
+{
+	static const char *const users[] = {"USERNAME", "USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE", "WINEUSERNAME"};
+	port_wide value[NAME_ROOM], drive[NAME_ROOM + 4];
+	unsigned long size;
+	size_t i;
+	int kind;
+	void *library;
+	put_folder_of(own, "(the port's folder)");
+	put_folder_of(saves, "(saves)");
+	put_folder_of(port_setting("HALO2_PORT_DRIVE_D"), "(your copy of the game)");
+	if (environment("USERPROFILE", value))
+	{
+		put_folder(value, "(home)", 1);
+		put_person(last_part(value), "(user)", 0);
+	}
+	/* under Wine the home folder of the system below, as \??\unix/... or \??\Z:\... */
+	if (environment("WINEHOMEDIR", value) && wide_length(value) > 8)
+	{
+		const int below = value[4] == 'u' && value[7] == 'x';
+		drive[0] = 'Z';
+		drive[1] = ':';
+		memcpy(drive + (below ? 2 : 0), value + (below ? 8 : 4), (wide_length(value + (below ? 8 : 4)) + 1) * sizeof(*value));
+		put_folder(drive, "(home)", 1);
+		put_folder(drive + 2, "(home)", 1);
+		put_person(last_part(value), "(user)", 0);
+	}
+	for (i = 0; i < sizeof(users) / sizeof(users[0]); i++)
+		if (environment(users[i], value))
+			put_person(value, i == 1 || i == 2 ? "(this PC)" : "(user)", 0);
+	if (environment("COMPUTERNAME", value))
+		put_person(value, "(this PC)", 0);
+	size = NAME_ROOM;
+	if (GetComputerNameW(value, &size))
+		put_person(value, "(this PC)", 0);
+	/* the PC's name on the network, which may be longer (5: whole, 1: its first part) */
+	library = dlopen("kernel32.dll", RTLD_NOW);
+	if (library)
+	{
+		int (__stdcall *name_of)(int, port_wide *, unsigned long *);
+		*(void **)&name_of = dlsym(library, "GetComputerNameExW");
+		for (kind = 0; name_of && kind < 8; kind++)
+		{
+			size = NAME_ROOM;
+			if (name_of(kind, value, &size) && size)
+				put_person(value, "(this PC)", 0);
+		}
+	}
+	/* the name Windows shows for the user, a person's as a rule. (The test has
+	   no way to give Wine's user one, so it names it) */
+	if (environment("PORT_PC_CHECK_NAME", value))
+		put_person(value, "(user)", 1);
+	library = dlopen("secur32.dll", RTLD_NOW);
+	if (library)
+	{
+		unsigned char (__stdcall *name_of)(int, port_wide *, unsigned long *);
+		*(void **)&name_of = dlsym(library, "GetUserNameExW");
+		size = NAME_ROOM;
+		if (name_of && name_of(3, value, &size) && size)
+			put_person(value, "(user)", 1);
+	}
+}
+
+/* ---- one line made clean ---- */
+
+static int begins(const port_wide *line, size_t length, size_t at, const port_wide *name, size_t size)
+{
+	size_t i;
+	if (length - at < size)
+		return 0;
+	for (i = 0; i < size; i++)
+		if (folded(line[at + i]) != folded(name[i]))
+			return 0;
+	return 1;
+}
+
+static int begins_words(const port_wide *line, size_t length, size_t at, const char *words)
+{
+	size_t i;
+	for (i = 0; words[i]; i++)
+		if (at + i >= length || folded(line[at + i]) != folded((unsigned char)words[i]))
+			return 0;
+	return 1;
+}
+
+/* what is told by a number of its own, the same for the same one */
+enum thing { AN_ADDRESS, A_NUMBER, A_MAP_FILE, A_FILM_FILE, THING_KINDS };
+static const char *const thing_words[THING_KINDS] = {"address", "number", "map file", "film file"};
+#define THINGS 128
+static struct { port_wide text[120]; size_t length; enum thing kind; unsigned long number; } things[THINGS];
+static unsigned long thing_numbers[THING_KINDS];
+static int thing_count;
+
+static void add_thing(struct wide_text *out, enum thing kind, const port_wide *text, size_t length)
+{
+	int i;
+	for (i = 0; i < thing_count; i++)
+		if (things[i].kind == kind && things[i].length == length && begins(text, length, 0, things[i].text, length))
+			break;
+	if (i == thing_count && i < THINGS && length <= sizeof(things[0].text) / sizeof(things[0].text[0]))
+	{
+		memcpy(things[i].text, text, length * sizeof(*text));
+		things[i].length = length;
+		things[i].kind = kind;
+		things[i].number = ++thing_numbers[kind];
+		thing_count++;
+	}
+	add(out, "(");
+	add(out, thing_words[kind]);
+	if (i < thing_count)
+		add_number(out, " %lu", things[i].number);
+	add(out, ")");
+}
+
+static int all_hex(const port_wide *line, size_t length, size_t at, size_t count)
+{
+	size_t i;
+	for (i = 0; i < count; i++)
+		if (at + i >= length || !is_hex(line[at + i]))
+			return 0;
+	return 1;
+}
+
+/* a letter or digit of a computer's own, and what a number's word is made of */
+static int is_plain_letter(port_wide c) { return c < 0x80 && is_letter(c); }
+static int is_of_word(port_wide c)
+{
+	return c != ' ' && c != '\t' && c != ',' && c != ';' && c != '"' && c != '\'' && c != '(' && c != ')';
+}
+
+static size_t run_of(const port_wide *line, size_t length, size_t at, int (*in)(port_wide))
+{
+	size_t end = at;
+	while (end < length && in(line[end]))
+		end++;
+	return end - at;
+}
+
+static size_t spaces(const port_wide *line, size_t length, size_t at)
+{
+	while (at < length && (line[at] == ' ' || line[at] == '\t'))
+		at++;
+	return at;
+}
+
+/* the length of "serial number: " and its like, 0 where no such words are */
+static size_t serial_words(const port_wide *line, size_t length, size_t at)
+{
+	size_t i = at, after;
+	int number = 1;
+	if (begins_words(line, length, at, "serial"))
+		i += 6, number = 0;
+	else if (begins_words(line, length, at, "s/n"))
+		i += 3;
+	else if (begins_words(line, length, at, "sn"))
+		i += 2;
+	else
+		return 0;
+	after = i + (i < length && (line[i] == ' ' || line[i] == '_' || line[i] == '-'));
+	if (begins_words(line, length, after, "number"))
+		i = after + 6, number = 1;
+	else if (begins_words(line, length, after, "no") || begins_words(line, length, after, "nr"))
+		i = after + 2, i += i < length && line[i] == '.', number = 1;
+	i += i < length && (line[i] == '"' || line[i] == '\'');
+	after = spaces(line, length, i);
+	if (after < length && (line[after] == ':' || line[after] == '=' || line[after] == '#'))
+		while (after < length && (line[after] == ':' || line[after] == '=' || line[after] == '#'))
+			after++;
+	else if (begins_words(line, length, after, "is "))
+		after += 3;
+	else if (!number || after == i)
+		return 0;
+	after = spaces(line, length, after);
+	after += after < length && (line[after] == '"' || line[after] == '\'' || line[after] == '(');
+	return after - at;
+}
+
+/* the length of a number that only one disk, device or account has and that
+   begins at AT, which no letter is before; 0: none. *KEEP: how much stays in
+   front of it */
+static size_t own_number(const port_wide *line, size_t length, size_t at, size_t *keep)
+{
+	size_t end, i, found, size[8] = {0}, groups = 0;
+	int hex = 1, digits = 0, high = 0, pairs = 1;
+	if ((*keep = serial_words(line, length, at)) != 0)
+	{
+		found = run_of(line, length, at + *keep, is_of_word);
+		for (i = 0; i < found; i++)
+			if (is_digit(line[at + *keep + i]))
+				return found;
+	}
+	*keep = begins_words(line, length, at, "usb-") ? 4 : (begins_words(line, length, at, "by-") && !begins_words(line, length, at, "by-hand.txt")) ? 3 : 0;
+	if (begins_words(line, length, at, "vid_"))
+	{
+		end = at + 4 + run_of(line, length, at + 4, is_hex);
+		if (begins_words(line, length, end, "&pid_"))
+			*keep = end + 5 + run_of(line, length, end + 5, is_hex) - at;
+	}
+	if (*keep && (found = run_of(line, length, at + *keep, is_of_word)) != 0)
+		return found;
+	*keep = 0;
+	/* an account's: S-1-5-21-... */
+	if (begins_words(line, length, at, "S-1-"))
+	{
+		for (end = at + 3; end + 1 < length && line[end] == '-' && is_digit(line[end + 1]); groups++)
+			end += 1 + run_of(line, length, end + 1, is_digit);
+		if (groups > 1)
+			return end - at;
+	}
+	/* letters and digits in groups: 8-4-4-4-12, a disk's 4-4, a product's fives */
+	for (end = at, groups = 0; groups < 8; end++)
+	{
+		size[groups] = run_of(line, length, end, is_plain_letter);
+		hex &= run_of(line, length, end, is_hex) == size[groups];
+		end += size[groups++];
+		if (end + 1 >= length || line[end] != '-' || !is_plain_letter(line[end + 1]))
+			break;
+	}
+	if (end == length || !is_letter(line[end]))
+	{
+		if (hex && groups == 5 && size[0] == 8 && size[1] == 4 && size[2] == 4 && size[3] == 4 && size[4] == 12)
+			return end - at;
+		if (hex && groups == 2 && size[0] == 4 && size[1] == 4)
+			return end - at;
+		for (i = 0; i < groups && size[i] == 5; i++)
+			;
+		if (groups >= 4 && i == groups)
+			return end - at;
+	}
+	/* ten or more capital letters and digits, and no name of a colour form */
+	for (end = at; end < length && (is_digit(line[end]) || (line[end] >= 'A' && line[end] <= 'Z')); end++)
+	{
+		digits += is_digit(line[end]);
+		high |= line[end] >= 'G';
+		pairs &= is_digit(line[end]) ? end > at : end + 1 < length && is_digit(line[end + 1]);
+	}
+	return end - at >= 10 && (end == length || !is_letter(line[end])) && high && digits >= 3 && !pairs ? end - at : 0;
+}
+
+/* a row of single bytes that begins at AT: six or more with a space between
+   them, or four with 0x; its length, or 0 */
+static size_t byte_row(const port_wide *line, size_t length, size_t at)
+{
+	const size_t sign = at + 1 < length && line[at] == '0' && (line[at + 1] == 'x' || line[at + 1] == 'X') ? 2 : 0;
+	size_t end = at, next = at, count = 0;
+	while (all_hex(line, length, next + sign, 2) && (!sign || (line[next] == '0' && (line[next + 1] == 'x' || line[next + 1] == 'X'))) &&
+		(next + sign + 2 == length || !is_letter(line[next + sign + 2])))
+	{
+		end = next + sign + 2;
+		count++;
+		next = end + (sign && end < length && line[end] == ',');
+		if (next >= length || line[next++] != ' ')
+			break;
+	}
+	return count >= (sign ? 4u : 6u) ? end - at : 0;
+}
+
+static int is_of_page(port_wide c) { return c != ' ' && c != '\t' && c != '"' && c != '\'' && c != '<' && c != '>'; }
+static int is_of_host(port_wide c) { return is_plain_letter(c) || c == '-'; }
+
+/* the length of a page's address, or of a computer's name in a home network */
+static size_t name_address(const port_wide *line, size_t length, size_t at)
+{
+	size_t end = at, found;
+	while (end < length && (is_plain_letter(line[end]) || line[end] == '+' || line[end] == '.' || line[end] == '-'))
+		end++;
+	if (end > at && !is_digit(line[at]) && begins_words(line, length, end, "://") &&
+		(found = run_of(line, length, end + 3, is_of_page)) != 0)
+	{
+		for (end += 3 + found; strchr(".,;:)", (char)line[end - 1]) && line[end - 1] < 0x80; end--)
+			;
+		return end - at;
+	}
+	for (end = at + run_of(line, length, at, is_of_host); end > at && end < length && line[end] == '.';
+		end += 1 + run_of(line, length, end + 1, is_of_host))
+	{
+		found = begins_words(line, length, end, ".local") ? 6 : begins_words(line, length, end, ".home") ? 5 :
+			begins_words(line, length, end, ".lan") ? 4 : 0;
+		if (found && (end + found == length || !(is_letter(line[end + found]) || line[end + found] == '_' || line[end + found] == '-')))
+			return end + found - at;
+	}
+	return 0;
+}
+
+/* the length of an address that begins at AT, which no letter is before; 0:
+   none. *BYTES is set where it is a row of bytes, as a list of the network's
+   packets has them */
+static size_t address_length(const port_wide *line, size_t length, size_t at, int *bytes)
+{
+	size_t end, i, digits, marks, count;
+	unsigned long value;
+	int twice, longest;
+	*bytes = 0;
+	if ((end = name_address(line, length, at)) != 0)
+		return end;
+	/* a mailbox: a name, the sign, a place with a dot */
+	for (end = at; end < length && (is_letter(line[end]) || line[end] == '.' || line[end] == '_' || line[end] == '%' ||
+		line[end] == '+' || line[end] == '-'); end++)
+		;
+	if (end > at && end < length && line[end] == '@')
+	{
+		int dot = 0;
+		for (i = end + 1; i < length && (is_letter(line[i]) || line[i] == '.' || line[i] == '-'); i++)
+			dot |= line[i] == '.' && i > end + 1 && line[i - 1] != '.' && i + 2 < length && is_letter(line[i + 1]) &&
+				!is_digit(line[i + 1]) && is_letter(line[i + 2]);
+		while (line[i - 1] == '.' || line[i - 1] == '-')
+			i--;
+		if (dot)
+			return i - at;
+	}
+	for (end = at; end < length && is_hex(line[end]); end++)
+		;
+	if (end - at >= 12 && (end == length || !is_letter(line[end])))
+	{
+		*bytes = 1;
+		return end - at;
+	}
+	if (begins_words(line, length, at, "0x") && (i = run_of(line, length, at + 2, is_hex)) >= 12 &&
+		(at + 2 + i == length || !is_letter(line[at + 2 + i])))
+	{
+		*bytes = 1;
+		return 2 + i;
+	}
+	if ((i = byte_row(line, length, at)) != 0)
+	{
+		*bytes = 1;
+		return i;
+	}
+	/* groups of hexadecimal digits: a network card's number has six of two, an
+	   address eight, or fewer and "::" */
+	for (end = at; end < length && (is_hex(line[end]) || line[end] == ':'); end++)
+		;
+	if (end == length || !is_letter(line[end]))
+	{
+		if (end > at + 1 && line[end - 1] == ':' && line[end - 2] != ':')
+			end--; /* a sentence's own */
+		for (i = at, marks = digits = 0, twice = longest = 0; i < end; i++)
+		{
+			digits = line[i] == ':' ? 0 : digits + 1;
+			marks += line[i] == ':';
+			twice |= i > at && line[i] == ':' && line[i - 1] == ':';
+			longest |= digits > 4;
+		}
+		for (i = 0; marks == 5 && i < 6 && all_hex(line, end, at + i * 3, 2) && (i == 5 || line[at + i * 3 + 2] == ':'); i++)
+			;
+		if (marks == 5 && i == 6 && end - at == 17)
+			return 17;
+		if (!longest && end - at > 2 && (twice || marks == 7))
+		{
+			/* (an older address may stand at its end, ::ffff:1.2.3.4) */
+			while (twice && end + 1 < length && line[end] == '.' && is_digit(line[end + 1]))
+				for (end++; end < length && is_digit(line[end]); end++)
+					;
+			return end - at;
+		}
+	}
+	for (i = 0; i < 6 && all_hex(line, length, at + i * 3, 2) && (i == 5 || (at + i * 3 + 2 < length && (line[at + i * 3 + 2] == '-' || line[at + i * 3 + 2] == '_'))); i++)
+		;
+	if (i == 6 && (at + 17 == length || !is_letter(line[at + 17])))
+		return 17;
+	/* four numbers with dots between them */
+	for (i = at, count = 0; count < 4; count++)
+	{
+		for (value = 0, digits = 0; i < length && is_digit(line[i]) && digits < 4; i++, digits++)
+			value = value * 10 + (unsigned long)(line[i] - '0');
+		if (!digits || digits > 3 || value > 255)
+			return 0;
+		if (count < 3 && (i >= length || line[i++] != '.'))
+			return 0;
+	}
+	return i < length && (is_letter(line[i]) || (line[i] == '.' && i + 1 < length && is_digit(line[i + 1]))) ? 0 : i - at;
+}
+
+/* whether the folder that begins at AT is one of the system's own */
+static int is_systems(const port_wide *line, size_t length, size_t at)
+{
+	static const char *const own[] = {"\\Windows\\", "\\Program Files\\", "\\Program Files (x86)\\", "\\ProgramData\\Microsoft\\"};
+	size_t i;
+	for (i = 0; i < sizeof(own) / sizeof(own[0]); i++)
+		if (begins_words(line, length, at + 2, own[i]))
+			return 1;
+	return 0;
+}
+
+/* the folders of a Linux system that Wine shows a program as they are, below
+   which every name is somebody's */
+static int is_below(const port_wide *line, size_t length, size_t at)
+{
+	static const char *const places[] = {"/home/", "/media/", "/mnt/", "/run/", "/tmp/", "/Users/", "/Volumes/"};
+	size_t i;
+	for (i = 0; line[at] == '/' && i < sizeof(places) / sizeof(places[0]); i++)
+		if (begins_words(line, length, at, places[i]))
+			return 1;
+	return 0;
+}
+
+#define LEFT_OUT "(a folder: the rest of this line is left out)"
+
+static int is_of_file(port_wide c) { return is_of_word(c) && !is_slash(c) && c != ':'; }
+
+/* the map files every copy of the game has, named by the port itself */
+static int is_needed(const port_wide *name, size_t length)
+{
+	static const char *const needed[] = {"mainmenu", "shared", "single_player_shared"};
+	size_t i;
+	for (i = 0; i < sizeof(needed) / sizeof(needed[0]); i++)
+		if (length == strlen(needed[i]) && begins_words(name, length, 0, needed[i]))
+			return 1;
+	return 0;
+}
+
+/* the length of a map file's name without its ".map" that begins at AT, or 0 */
+static size_t map_name(const port_wide *line, size_t length, size_t at)
+{
+	size_t end = at + run_of(line, length, at, is_of_file);
+	for (; end > at + 4; end--)
+		if (begins_words(line, end, end - 4, ".map") && (end == length || !is_letter(line[end])))
+			return end - 4 - at;
+	return 0;
+}
+
+static size_t find_words(const port_wide *line, size_t length, size_t at, const char *words)
+{
+	while (at < length && !begins_words(line, length, at, words))
+		at++;
+	return at;
+}
+
+/* what some lines quote: the names of files with spaces in them, what is read
+   out of the game's files, and the name of a map of keys. LINE without them,
+   which the caller frees, or NULL when it has none */
+#define DATA_LINE "port link: game data: "
+#define FILM_LINE "film: "
+#define FILM_END ".bik: "
+#define NAMELESS "(its name is left out)"
+static port_wide *hide(const port_wide *line, size_t *length)
+{
+	static const struct { const char *only, *from, *to, *words; } rules[] = {
+		{DATA_LINE, " game data: the font ", " is missing from ", NAMELESS},
+		{DATA_LINE, " game data: the font ", " in ", NAMELESS},
+		{DATA_LINE, " of another build of the game (", "): ", "left out"},
+		{DATA_LINE, " map files (", " and others)", NULL},
+		{DATA_LINE, " game data: ", ".map ", NULL},
+		{FILM_LINE, FILM_LINE, FILM_END, NULL}, /* (with the console's folder: the rest of the line says how it ended) */
+		{"", " map for \"", "\" (", NAMELESS},
+		{"", " mouse map \"", "\" (", NAMELESS}
+	};
+	port_wide *last = NULL;
+	size_t i, j;
+	for (i = 0; i < sizeof(rules) / sizeof(rules[0]); i++)
+	{
+		struct wide_text out = {NULL, 0, 0, 0};
+		size_t start, end, size, rest;
+		const int film = strcmp(rules[i].only, FILM_LINE) == 0;
+		if (!begins_words(line, *length, 0, rules[i].only))
+			continue;
+		start = find_words(line, *length, 0, rules[i].from);
+		if (start == *length)
+			continue;
+		start += strlen(rules[i].from);
+		end = find_words(line, *length, start, rules[i].to);
+		if (end == *length)
+			continue;
+		size = end - start;
+		rest = end;
+		if (film)
+			rest += 4;
+		else if (!rules[i].words)
+		{
+			if (size > 4 && begins_words(line, end, end - 4, ".map"))
+				size -= 4;
+			for (j = start; j < end && !is_slash(line[j]) && line[j] != '('; j++)
+				;
+			if (j < end || is_needed(line + start, size))
+				continue;
+			if (rules[i].to[0] == '.')
+				rest += 4;
+		}
+		else if ((size == 7 && begins_words(line, end, start, "default")) || begins_words(line, end, start, "(its name "))
+			continue;
+		add_wide(&out, line, start);
+		if (rules[i].words)
+			add(&out, rules[i].words);
+		else
+			add_thing(&out, film ? A_FILM_FILE : A_MAP_FILE, line + start, size);
+		add_wide(&out, line + rest, *length - rest);
+		if (out.failed)
+		{
+			/* (no memory: the line is left out, which gives nothing away) */
+			free(out.at);
+			*length = 0;
+			return last ? last : (port_wide *)calloc(1, sizeof(*last));
+		}
+		free(last);
+		line = last = out.at;
+		*length = out.length;
+	}
+	return last;
+}
+
+/* of a crash's list of stack words those that are places in the program */
+static size_t base, span;
+static size_t add_stack_words(struct wide_text *out, const port_wide *line, size_t length, size_t at)
+{
+	unsigned long left = 0;
+	size_t i;
+	while (at + 11 <= length && line[at] == ' ' && line[at + 1] == '0' && line[at + 2] == 'x')
+	{
+		unsigned long word = 0;
+		for (i = at + 3; i < at + 11; i++)
+			word = word << 4 | (unsigned long)(is_digit(line[i]) ? line[i] - '0' : (folded(line[i]) - 'A' + 10) & 15);
+		if (word - base < span)
+			add_wide(out, line + at, 11);
+		else
+			left++;
+		at += 11;
+	}
+	add_number(out, " (%lu that are no place in the program are left out)", left);
+	return at;
+}
+
+static void clean_line(struct wide_text *out, const port_wide *line, size_t length)
+{
+	size_t at = 0, found, keep;
+	int i, bytes;
+	while (at < length)
+	{
+		const int first = !at || !is_letter(line[at - 1]);
+		if (first && begins_words(line, length, at, "\\\\?\\"))
+		{
+			add_wide(out, line + at, 4); /* what a long path has in front */
+			at += 4;
+			continue;
+		}
+		for (i = 0; i < folder_count; i++)
+		{
+			const size_t end = at + folders[i].length;
+			if (first && begins(line, length, at, folders[i].text, folders[i].length) &&
+				(end == length || !(is_letter(line[end]) || line[end] == '_' || line[end] == '-')))
+				break;
+		}
+		if (i < folder_count)
+		{
+			at += folders[i].length;
+			add(out, folders[i].word);
+			if (folders[i].cut && at + 1 < length && is_slash(line[at]) && line[at + 1] != ' ')
+			{
+				add(out, "\\" LEFT_OUT);
+				return;
+			}
+			continue;
+		}
+		if (first && at + 2 < length && line[at + 1] == ':' && is_letter(line[at]) && !is_digit(line[at]) && is_slash(line[at + 2]))
+		{
+			if (!is_systems(line, length, at))
+			{
+				add(out, LEFT_OUT);
+				return;
+			}
+			add_wide(out, line + at, 3);
+			at += 3;
+			continue;
+		}
+		if ((!at || !is_slash(line[at - 1])) && first && at + 2 < length && line[at] == '\\' && line[at + 1] == '\\' && is_letter(line[at + 2]))
+		{
+			add(out, LEFT_OUT); /* a folder on another PC */
+			return;
+		}
+		if (first && (is_below(line, length, at) || begins_words(line, length, at, "file://")))
+		{
+			add(out, LEFT_OUT);
+			return;
+		}
+		if (first && (found = map_name(line, length, at)) != 0)
+		{
+			if (is_needed(line + at, found))
+				add_wide(out, line + at, found + 4);
+			else
+				add_thing(out, A_MAP_FILE, line + at, found);
+			at += found + 4;
+			continue;
+		}
+		if (first && (found = own_number(line, length, at, &keep)) != 0)
+		{
+			add_wide(out, line + at, keep);
+			add_thing(out, A_NUMBER, line + at + keep, found);
+			at += keep + found;
+			continue;
+		}
+		if ((first || line[at] == ':') && (found = address_length(line, length, at, &bytes)) != 0)
+		{
+			if (bytes)
+				add(out, "(bytes left out)");
+			else
+				add_thing(out, AN_ADDRESS, line + at, found);
+			at += found;
+			continue;
+		}
+		for (i = 0; i < name_count; i++)
+		{
+			const size_t end = at + names[i].length;
+			if (begins(line, length, at, names[i].text, names[i].length) &&
+				(names[i].length >= 5 || (first && (end == length || !is_letter(line[end])))))
+				break;
+		}
+		if (i < name_count)
+		{
+			at += names[i].length;
+			add(out, names[i].word);
+			continue;
+		}
+		/* a word with letters nobody can read may be a name */
+		for (found = at; first && found < length && is_letter(line[found]) && line[found] != UNREAD; found++)
+			;
+		if (first && found < length && line[found] == UNREAD)
+		{
+			while (at < length && is_letter(line[at]))
+				at++;
+			add(out, "(a word left out)");
+			continue;
+		}
+		if (begins_words(line, length, at, "; stack words: 0x"))
+		{
+			add(out, "; stack words:");
+			at = add_stack_words(out, line, length, at + 14);
+			continue;
+		}
+		/* (a control character says nothing to a reader) */
+		if (line[at] >= ' ' || line[at] == '\t')
+			add_wide(out, line + at, 1);
+		at++;
+	}
+}
+
+static void clean(struct wide_text *out, const port_wide *line, size_t length)
+{
+	port_wide *shorter = hide(line, &length);
+	clean_line(out, shorter ? shorter : line, length);
+	free(shorter);
+}
+
+/* ---- the parts of the file ---- */
+
+static void part(struct wide_text *out, const char *title)
+{
+	add(out, "\n==== ");
+	add(out, title);
+	add(out, " ====\n");
+}
+
+/* many lines, each made clean */
+static void add_lines(struct wide_text *out, const char *bytes, size_t size)
+{
+	static const char stack[] = "port link: stack 0x"; /* raw memory, of a program linked for a test */
+	size_t at = 0, end, next, length;
+	unsigned long skipped = 0;
+	port_wide *line;
+	while (at < size)
+	{
+		for (end = at; end < size && bytes[end] != '\n'; end++)
+			;
+		next = end + 1;
+		while (end > at && bytes[end - 1] == '\r')
+			end--;
+		if (end - at > sizeof(stack) && memcmp(bytes + at, stack, sizeof(stack) - 1) == 0)
+		{
+			skipped++;
+			at = next;
+			continue;
+		}
+		if ((line = widened(bytes + at, end - at, &length)) != NULL)
+			clean(out, line, length);
+		free(line);
+		add(out, "\n");
+		at = next;
+	}
+	if (skipped)
+		add_number(out, "(%lu lines with the stack's words are left out)\n", skipped);
+}
+
+/* what is kept of a log: its first part, which says how the game began, and
+   its last, which says how it ended */
+#define FIRST_PART (96 * 1024)
+#define LAST_PART (384 * 1024)
+
+/* a file's bytes, both parts of them, whole lines; NULL when it is not there */
+static char *file_parts(const char *path, size_t *first, size_t *last, size_t *left_out, long *age)
+{
+	struct stat status;
+	const int file = open(path, O_RDONLY);
+	char *bytes;
+	ssize_t got;
+	size_t all = 0;
+	if (file < 0)
+		return NULL;
+	if (fstat(file, &status) != 0 || !(bytes = (char *)malloc(FIRST_PART + LAST_PART)))
+	{
+		close(file);
+		return NULL;
+	}
+	*age = (long)((time(NULL) - status.st_mtim.tv_sec) / 60);
+	while (all < FIRST_PART + LAST_PART && (got = read(file, bytes + all, FIRST_PART + LAST_PART - all)) > 0)
+		all += (size_t)got;
+	*first = all;
+	*last = *left_out = 0;
+	if (all == FIRST_PART + LAST_PART && status.st_size > (off_t)all)
+	{
+		/* the end instead of what follows the first part */
+		size_t tail = 0, skip;
+		*first = FIRST_PART;
+		while (*first && bytes[*first - 1] != '\n')
+			--*first;
+		if (lseek(file, status.st_size - LAST_PART, SEEK_SET) >= 0)
+			while (tail < LAST_PART && (got = read(file, bytes + FIRST_PART + tail, LAST_PART - tail)) > 0)
+				tail += (size_t)got;
+		for (skip = 0; skip < tail && bytes[FIRST_PART + skip] != '\n'; skip++)
+			;
+		skip += skip < tail;
+		*last = tail - skip;
+		memmove(bytes + *first, bytes + FIRST_PART + skip, *last);
+		*left_out = (size_t)status.st_size - *first - *last;
+	}
+	close(file);
+	return bytes;
+}
+
+static void learn_copy(const char *bytes, size_t size)
+{
+	static const char words[] = "port runtime: your copy of the game: ";
+	const size_t length = sizeof(words) - 1;
+	size_t at = 0, end, wide_size;
+	for (; at + length < size; at = end + 1)
+	{
+		for (end = at; end < size && bytes[end] != '\n'; end++)
+			;
+		if (end > at + length && memcmp(bytes + at, words, length) == 0)
+		{
+			size_t stop = end;
+			port_wide *wide;
+			while (stop > at && bytes[stop - 1] == '\r')
+				stop--;
+			if ((wide = widened(bytes + at + length, stop - at - length, &wide_size)) != NULL)
+				put_folder(wide, "(your copy of the game)", 0);
+			free(wide);
+			return;
+		}
+	}
+}
+
+static void add_file(struct wide_text *out, const char *own, const char *name, const char *title)
+{
+	char path[1400], line[200];
+	size_t first, last, left_out;
+	long age;
+	char *bytes;
+	snprintf(path, sizeof(path), "%s\\%s", own, name);
+	bytes = file_parts(path, &first, &last, &left_out, &age);
+	snprintf(line, sizeof(line), "%s (%s)", title, name);
+	part(out, line);
+	if (!bytes)
+	{
+		add(out, "(there is none)\n");
+		return;
+	}
+	if (age >= 0)
+		add_number(out, age < 120 ? "(written %lu minutes before this report)\n" : "(written %lu hours before this report)\n",
+			(unsigned long)(age < 120 ? age : age / 60));
+	learn_copy(bytes, first);
+	add_lines(out, bytes, first);
+	if (left_out)
+		add_number(out, "(%lu KB of this file are left out here)\n", (unsigned long)(left_out >> 10));
+	add_lines(out, bytes + first, last);
+	free(bytes);
+}
+
+void port_build_named(const char *path, char *name)
+{
+	static const char before[] = "port build: ";
+	static char block[65536];
+	const int file = *path ? open(path, O_RDONLY) : -1;
+	size_t matched = 0, length = 0;
+	ssize_t got, i;
+	*name = 0;
+	if (file < 0)
+		return;
+	while ((got = read(file, block, sizeof(block))) > 0)
+		for (i = 0; i < got; i++)
+		{
+			const char c = block[i];
+			if (before[matched])
+			{
+				/* (its first letter is nowhere else in it) */
+				matched = c == before[matched] ? matched + 1 : c == before[0];
+				length = 0;
+				continue;
+			}
+			if (length && (c == '\n' || c == '"'))
+			{
+				name[length] = 0;
+				close(file);
+				return;
+			}
+			if (length < PORT_BUILD_NAME_SIZE - 1 && ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+					(length && c && strchr(" .()-", c))))
+				name[length++] = c;
+			else
+				matched = c == before[0];
+		}
+	close(file);
+	*name = 0;
+}
+
+/* the program's size and the number the shell's cksum gives for it, by which
+   a build is known again, and one that was cut short or changed; its place in
+   memory is noted for a crash's stack words */
+static void add_program(struct wide_text *out, const char *own, const char *image)
+{
+	char play[PORT_HOST_WIDE_SIZE], build[PORT_BUILD_NAME_SIZE], start_build[PORT_BUILD_NAME_SIZE];
+	static unsigned char block[65536];
+	unsigned long sum = 0, table[256], i, bit;
+	unsigned long long size = 0, rest;
+	const char *name = strrchr(image, '\\');
+	char line[300];
+	ssize_t got;
+	const int file = *image ? open(image, O_RDONLY) : -1;
+	if (file < 0)
+	{
+		add(out, "The game's program is not here, or cannot be opened.\n");
+		return;
+	}
+	for (i = 0; i < 256; i++)
+	{
+		unsigned long word = i << 24;
+		for (bit = 0; bit < 8; bit++)
+			word = word << 1 ^ (word & 0x80000000ul ? 0x04c11db7ul : 0);
+		table[i] = word;
+	}
+	while ((got = read(file, block, sizeof(block))) > 0)
+	{
+		if (!size && got > 0x400)
+		{
+			const unsigned long header = *(const unsigned long *)(block + 0x3c);
+			if (header < 0x300)
+			{
+				base = *(const unsigned long *)(block + header + 0x34);
+				span = *(const unsigned long *)(block + header + 0x50);
+			}
+		}
+		for (i = 0; i < (unsigned long)got; i++)
+			sum = sum << 8 ^ table[(sum >> 24 ^ block[i]) & 255];
+		size += (unsigned long long)got;
+	}
+	close(file);
+	for (rest = size; rest; rest >>= 8)
+		sum = sum << 8 ^ table[(sum >> 24 ^ (unsigned long)rest) & 255];
+	snprintf(line, sizeof(line), "The game's program: %s, %lu bytes, checksum %lu (cksum)\n", name ? name + 1 : image,
+		(unsigned long)size, ~sum & 0xfffffffful);
+	add(out, line);
+	snprintf(play, sizeof(play), "%s\\play.cmd", own);
+	port_build_named(image, build);
+	port_build_named(play, start_build);
+	if (*start_build && strcmp(build, start_build) != 0)
+		snprintf(line, sizeof(line), "NOT OF ONE BUILD: the program is %s, play.cmd is %s\n", *build ? build : "one with no name", start_build);
+	else
+		snprintf(line, sizeof(line), "The build's name: %s\n", *build ? build : "none");
+	add(out, line);
+}
+
+static void add_settings(struct wide_text *out)
+{
+	static const char *const whose[] = {"", "a start file", "settings.txt", "the environment"};
+	enum port_setting_from from;
+	const char *name, *value;
+	size_t length;
+	int at = 0, count = 0;
+	while ((name = port_settings_differing(&at, &value, &from)) != NULL)
+	{
+		port_wide *wide;
+		if (strcmp(name, "HALO2_PORT_DRIVE_D") == 0)
+			continue; /* (every player has one, and the check says how it is) */
+		add(out, name);
+		add(out, " = ");
+		if ((wide = widened(value, strlen(value), &length)) != NULL)
+			clean(out, wide, length);
+		free(wide);
+		add(out, " (");
+		add(out, whose[from]);
+		add(out, ")\n");
+		count++;
+	}
+	if (!count)
+		add(out, "none: every setting is as the game has it by itself\n");
+}
+
+/* the text with Windows's line ends as UTF-8; 0, or -1 */
+static int write_text(const char *path, const struct wide_text *text)
+{
+	const int need = WideCharToMultiByte(UTF_8, 0, text->at, (int)text->length, NULL, 0, NULL, NULL);
+	char *bytes = need > 0 ? (char *)malloc((size_t)need) : NULL;
+	FILE *file = bytes ? fopen(path, "wb") : NULL;
+	int good = file != NULL, at, end;
+	if (bytes)
+		WideCharToMultiByte(UTF_8, 0, text->at, (int)text->length, bytes, need, NULL, NULL);
+	for (at = 0; file && at < need; at = end + 1)
+	{
+		for (end = at; end < need && bytes[end] != '\n'; end++)
+			;
+		good &= fwrite(bytes + at, 1, (size_t)(end - at), file) == (size_t)(end - at) && fwrite("\r\n", 1, 2, file) == 2;
+	}
+	if (file)
+		good &= fclose(file) == 0;
+	free(bytes);
+	return good ? 0 : -1;
+}
+
+static struct wide_text own_settings;
+
+void port_report_begin(const char *own, const char *saves)
+{
+	learn_names(own, saves);
+	add_settings(&own_settings);
+}
+
+int port_report_write(const char *path, const char *own, const char *image, const char *check)
+{
+	struct wide_text out = {NULL, 0, 0, 0};
+	char line[200], version[1400];
+	size_t first, last, left_out;
+	const time_t now = time(NULL);
+	struct tm parts;
+	long age;
+	char *bytes;
+	int answer;
+	add(&out, REPORT_HEAD);
+	port_host_localtime_r(&now, &parts);
+	snprintf(line, sizeof(line), "\nMade on %04d-%02d-%02d at %02d:%02d by make-report.cmd.\n", parts.tm_year + 1900, parts.tm_mon + 1,
+		parts.tm_mday, parts.tm_hour, parts.tm_min);
+	add(&out, line);
+	part(&out, "The build");
+	snprintf(version, sizeof(version), "%s\\version.txt", own);
+	bytes = file_parts(version, &first, &last, &left_out, &age);
+	if (bytes && first < 2000)
+		add_lines(&out, bytes, first);
+	else
+		add(&out, "(version.txt is not here, so the source it was made from is not known)\n");
+	free(bytes);
+	add_program(&out, own, image);
+	part(&out, "Settings that are not the game's own");
+	add_wide(&out, own_settings.at, own_settings.length);
+	/* (the log first in the making: its first lines name the copy's folder,
+	   which the other parts may name too) */
+	{
+		struct wide_text log = {NULL, 0, 0, 0};
+		add_file(&log, own, "log.txt", "The last game");
+		add_file(&log, own, "log-before.txt", "The game before it");
+		add_file(&out, own, "window.txt", "What the last game's window said as it opened");
+		add_wide(&out, log.at, log.length);
+		out.failed |= log.failed;
+		free(log.at);
+	}
+	part(&out, "The check of this PC");
+	add_lines(&out, check, strlen(check));
+	answer = out.failed ? -1 : write_text(path, &out);
+	free(out.at);
+	return answer;
+}

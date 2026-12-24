@@ -90,6 +90,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_settings.h"
 #include "host_player.h"
 
 /* ---- the log's length ---- */
@@ -104,6 +105,9 @@
 #define PORT_LOG_MB_MOST 2000
 #define PORT_LOG_PART 262144 /* bytes kept of the beginning, and of the end */
 #define PORT_LOG_WORDS 200
+/* the log's line on the player's copy of the game; the two that make the file
+   for a helper look for these words */
+#define PORT_LOG_COPY "port runtime: your copy of the game: "
 
 static int port_log_file = 2, port_log_reads = 2; /* the log to write, and to read */
 static long long port_log_most;
@@ -249,10 +253,23 @@ void port_log_settle(void)
 static int port_log_own(void);
 #endif
 
+/* what whoever reads the log asks first: which folder the game reads, whose
+   name the file for a helper then leaves out (windows/report.c,
+   linux/check-pc.sh). The settings come next (port_player_settings) */
+static void port_log_head(void)
+{
+	static int written;
+	const char *copy = port_setting("HALO2_PORT_DRIVE_D");
+	if (__atomic_exchange_n(&written, 1, __ATOMIC_ACQ_REL))
+		return;
+	if (copy)
+		fprintf(stderr, PORT_LOG_COPY "%s\n", copy);
+}
+
 void port_log_watch(void)
 {
 	static int watched;
-	const char *setting = getenv("HALO2_PORT_LOG_MB");
+	const char *setting = port_setting("HALO2_PORT_LOG_MB");
 	char *end;
 	long most = PORT_LOG_MB;
 	pthread_attr_t attributes;
@@ -264,7 +281,8 @@ void port_log_watch(void)
 	if (!port_log_own())
 		return;
 #endif
-	if (setting && *setting)
+	port_log_head();
+	if (setting)
 	{
 		most = strtol(setting, &end, 10);
 		if (*end || most < 0 || most > PORT_LOG_MB_MOST)
@@ -515,10 +533,30 @@ static int port_player_unread(const struct stat *status)
 	return last && strncmp(last + 1, ".xsession-errors", 16) == 0;
 }
 
+/* looked for at the start: the fault's handler only asks */
+static int port_player_report;
+
+static void port_player_report_look(void)
+{
+	char path[PORT_PLAYER_PATH + 32], *slash;
+	const ssize_t length = readlink("/proc/self/exe", path, PORT_PLAYER_PATH);
+	if (length <= 0 || length >= PORT_PLAYER_PATH)
+		return;
+	path[length] = 0;
+	slash = strrchr(path, '/');
+	strcpy(slash ? slash + 1 : path, "make-report.sh");
+	port_player_report = access(path, R_OK) == 0;
+}
+
+int port_player_has_report(void)
+{
+	return port_player_report;
+}
+
 void port_player_start(void)
 {
 	static int started;
-	const char *setting = getenv("HALO2_PORT_LOG"), *look = getenv("HALO2_PORT_DATA_CHECK");
+	const char *look = port_setting("HALO2_PORT_DATA_CHECK");
 	char name[64];
 	struct stat status, log;
 	struct sigaction broken;
@@ -526,6 +564,7 @@ void port_player_start(void)
 	int i, memory;
 	if (__atomic_exchange_n(&started, 1, __ATOMIC_ACQ_REL))
 		return;
+	port_player_report_look();
 	/* the lowest free number is the closed one's */
 	for (i = 0; i < 3; i++)
 		if (fcntl(i, F_GETFD) < 0 && errno == EBADF && open("/dev/null", O_RDWR) != i)
@@ -535,7 +574,7 @@ void port_player_start(void)
 		broken.sa_handler = SIG_IGN;
 		sigaction(SIGPIPE, &broken, NULL);
 	}
-	if ((setting && strcmp(setting, "0") == 0) || (look && *look) || fstat(2, &status) != 0)
+	if (port_setting_off("HALO2_PORT_LOG") || look || fstat(2, &status) != 0)
 		return;
 	if (port_root_folder(port_player_folder, sizeof(port_player_folder)) != 0)
 		return;
@@ -596,12 +635,15 @@ static void port_player_message(char *message, size_t size, const char *text)
 
 void port_player_crashed(void)
 {
-	static char message[PORT_PLAYER_PATH + 256];
+	static char message[PORT_PLAYER_PATH + 320];
 	static int said;
 	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) == PORT_LINES_READ || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
 		return;
 	port_player_keep();
-	port_player_message(message, sizeof(message), "the game stopped at a fault and has ended. Its log says where: send that file "
+	port_player_message(message, sizeof(message), port_player_report ? "the game stopped at a fault and has ended. To ask for help, "
+		"start make-report.sh, beside the game's program, before you play twice more: it puts what a helper needs into one file, "
+		"report.txt, without your name or your folders." :
+		"the game stopped at a fault and has ended. Its log says where: send that file "
 		"when you ask for help. The next start keeps it as log-before.txt; the one after that writes over it.");
 	port_player_show(message);
 }
@@ -627,9 +669,9 @@ static int port_only(const char *text, const char *letters)
 }
 
 /* whether a setting's value can be shown: numbers and lists of them, or one
-   plain word in small letters. Not one that may be a name: a folder, a file,
-   a device, an account, a computer's address (a number with two dots or
-   colons) */
+   plain word in small letters, digits in it too (10s, check4, f11). Not one
+   that may be a name: a folder, a file, a device, an account, a computer's
+   address (a number with two dots or colons) */
 static int port_setting_plain(const char *name, const char *value)
 {
 	static const char *const named[] = {"ROOT", "DRIVE_", "XBE", "FILE", "DIR", "LIBRARY", "SCRIPT", "MAP", "DEVICE", "DRIVER",
@@ -647,7 +689,7 @@ static int port_setting_plain(const char *name, const char *value)
 	for (i = 0; i < sizeof(named) / sizeof(named[0]); i++)
 		if (strstr(name, named[i]))
 			return 0;
-	return length <= 16 && port_only(value, "abcdefghijklmnopqrstuvwxyz");
+	return length <= 16 && port_only(value, "abcdefghijklmnopqrstuvwxyz0123456789");
 }
 
 void port_player_settings(void)
@@ -667,9 +709,10 @@ void port_player_settings(void)
 			continue;
 		memcpy(name, *next, length);
 		name[length] = 0;
-		if (strcmp(name, "HALO2_PORT_START_AGAIN") == 0)
-			continue; /* the program's own note to itself */
-		snprintf(shown, sizeof(shown), "%s%s%s", used ? ", " : "", name, port_setting_plain(name, equals + 1) ? equals : " (given)");
+		if (strcmp(name, "HALO2_PORT_START_AGAIN") == 0 || strcmp(name, "HALO2_PORT_FILE_FIRST") == 0)
+			continue; /* the program's own notes to itself */
+		snprintf(shown, sizeof(shown), "%s%s%s%s", used ? ", " : "", name, port_setting_plain(name, equals + 1) ? equals : " (given)",
+			port_settings_from(name) == PORT_SETTING_FILE ? " (settings.txt)" : "");
 		if (more || used + strlen(shown) + 32 > sizeof(line))
 		{
 			more++;
@@ -710,9 +753,8 @@ void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text)
    none, as on Linux */
 static int port_player_message_on(void)
 {
-	const char *window = getenv("HALO2_PORT_WINDOW"), *look = getenv("HALO2_PORT_DATA_CHECK"),
-		*setting = getenv("HALO2_PORT_LOG");
-	return window && strcmp(window, "1") == 0 && !(look && *look) && !(setting && strcmp(setting, "0") == 0);
+	const char *window = port_setting("HALO2_PORT_WINDOW");
+	return window && strcmp(window, "1") == 0 && !port_setting("HALO2_PORT_DATA_CHECK") && !port_setting_off("HALO2_PORT_LOG");
 }
 #endif
 
@@ -754,11 +796,16 @@ static void port_player_say(const char *prefix, const char *text, int ends)
 
 void PORT_HOST_CALL port_host_player_no_window(const char *why)
 {
-	const char *setting = getenv("HALO2_PORT_WINDOW_NEEDED");
-	const int ends = setting && *setting ? strcmp(setting, "0") != 0 : port_host_player_unread();
+	const char *setting = port_setting("HALO2_PORT_WINDOW_NEEDED");
+	const int ends = setting ? strcmp(setting, "0") != 0 : port_host_player_unread();
 	char text[640];
 	if (ends)
-		snprintf(text, sizeof(text), "the game's window could not be opened, so the game has ended. The reason: %s.", why);
+		snprintf(text, sizeof(text), "the game's window could not be opened, so the game has ended. The reason: %s. "
+#ifdef _WIN32
+			"Restart the PC and try again; check-pc.exe, beside the game, says what the game lacks on this PC.", why);
+#else
+			"check-pc.sh, beside the game, says what the game lacks on this PC.", why);
+#endif
 	else
 #ifdef _WIN32
 		snprintf(text, sizeof(text), "the game's window could not be opened. The reason: %s. The game runs on without one: "

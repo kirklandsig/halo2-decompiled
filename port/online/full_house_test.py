@@ -10,6 +10,10 @@ players on 2 to 16 copies of the game, and somebody who leaves.
     python3 port/online/full_house_test.py --drive-d DIR --reuse --scene sleeps        # a client's PC sleeps for a minute in the game
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 16 --players 1
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 2 --players 1
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 16 --players 1 --voice --windows 4
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --windows host        # a Windows program leads
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --type flag           # or ball, juggernaut, hill, bomb, territories
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --players 2 --one-pc  # four copies on one PC
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 3 --players 1 --scene joins \
         --map-seconds 180 --delay 150 --loss 10      # no game: each client joins the lobby and leaves it, again and again
 
@@ -24,12 +28,48 @@ transport may stop and start.) It also says what each copy sent a second
 in the map, how fast each copy's game ran, how far the copies had the
 players from where the host had them, and the most memory each copy held.
 
+With --voice the first player of every copy has the scripted headset: in
+the lobby they talk one after another and then all at once, in the map two
+at a time while everybody plays, and each copy counts what it hears. In a
+game of teams (--type) every second turn in the map is by radio. With
+--loss a turn may lack what that network takes away (frames_lost).
+
+With --type the game is of another kind than slayer. The host puts players
+where the kind wants one (full_house_test_objective.h), and each copy writes
+down what its own game says of it: the scores, who carries the ball, a flag
+or the bomb, the hill and who is on it, who holds a territory, who the
+juggernaut is. Each other copy's list has to say at every moment what the
+leader's said within the last LATE seconds, also after somebody left, or
+joined the running game, and a ball, a flag or a bomb that lies still has to
+lie within PLACE of where the leader has it. Flags, bombs and territories are
+played by two teams, on the first map of the game's own tables unless --map
+names one. "flag:2" is the second ready-made flag game of the game's own
+menu (it has 9 of slayer, 6 ball, 5 juggernaut, 5 hill, 4 flag, 5 bomb and 5
+territories); those may be of teams or not, and go in rounds of --time-limit
+each: three, where the game would go on until somebody has won three.
+
+With --then the same people play on: a game of each kind it names, one after
+another, each judged as the first.
+
+With --one-pc the copies share one PC and start at the same moment: each has
+to find ports of its own.
+
+With --windows some of the copies are Windows programs, under Wine: "host",
+"client", "client2" and so on, or a number for so many of the last clients,
+with commas between them. All programs of one Wine prefix are in the network
+its first one started in, so each has a prefix of its own: a layer (overlay)
+over one copy of the user's, which has to be up to date. Nothing stops a
+Windows copy: it ends itself.
+
 A copy draws nothing, so four of them take less than one processor. Needs
 Linux with user namespaces, the ip and nsenter commands, and the game's
 maps. HALO2_PORT_XBE names the player's executable, as for the other
 whole-game runs. Output: build/port/TAG/full-house/ (--name)."""
 import argparse
+import functools
 import itertools
+import json
+import math
 import os
 import re
 import shutil
@@ -40,21 +80,29 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import home_network_test as home                  # noqa: E402
 import network_away_test as away                  # noqa: E402
 import poor_network_test as poor                  # noqa: E402
 
+KINDS = ("slayer", "ball", "juggernaut", "hill", "flag", "bomb", "territories")
+BY_TEAMS = KINDS[4:]
+WITH_THINGS = ("ball", "flag", "bomb")
+ROUNDS = 4                                        # a ready-made variant is cut to three rounds; their overtime comes on top
+PLACE = 0.5                                       # and have a thing that lies still so far from where the host has it, in world units
+LATE = 1.5                                        # a client may be so many seconds behind the host with what it says of the game
 SCENES = ("whole", "client-leaves", "host-leaves", "lobby", "joins", "sleeps")
 START_SECONDS = 300                               # from the start to the map, at most
 END_SECONDS = 420                                 # from the end of the first play in the map to the end
+ANOTHER_SECONDS = 150                             # the lobby, the map's loading and the results of each game after it
 
 
-def same_results(exchange, names, players):
+def same_results(exchange, names, players, later=""):
     """Whether these copies hold the same results of the game; says who
     has what."""
     held = {}
     for name in names:
         try:
-            with open(os.path.join(exchange, name + "-results")) as f:
+            with open(os.path.join(exchange, name + "-results" + later)) as f:
                 held[name] = f.read().splitlines()
         except OSError:
             print("  %s has no results" % name)
@@ -63,6 +111,9 @@ def same_results(exchange, names, players):
     first = next(iter(held))
     scores = [re.search(r" score (\S*) place (-?\d+) numbers (-?\d+) (-?\d+) (-?\d+) ", line) for line in held[first]]
     print("  the results, a player's score and its row's numbers: " + ", ".join("%s (%s %s %s)" % m.group(1, 3, 4, 5) for m in scores if m))
+    teams = [line for line in held[first] if line.startswith("team ")]
+    if teams:
+        print("  and the teams': " + ", ".join(teams))
     good = len(held) == len(names)
     for name, lines in held.items():
         other = [(a, b) for a, b in itertools.zip_longest(held[first], lines, fillvalue="(nothing)") if a != b]
@@ -74,11 +125,213 @@ def same_results(exchange, names, players):
     return good and rows >= players
 
 
-def play(args, program, work, names, holders, between):
+def key_name(key):
+    """What a line of a copy's NAME-objective is about (full_house_test_objective.h's NOTE_ numbers)."""
+    for first, name in ((45, "territory %d's holder"), (44, "the juggernauts"), (43, "who is on the hill"), (42, "the hill"),
+                        (33, "thing %d's state"), (24, "thing %d's carrier"), (16, "team %d's score"), (0, "player %d's score")):
+        if key >= first:
+            return name % (key - first) if "%" in name else name
+
+
+def objective_notes(path):
+    """A copy's list: for each key, the clock and the value of each change."""
+    notes = {}
+    with open(path) as f:
+        for clock, _, key, value in (line.split() for line in f):
+            notes.setdefault(int(key), []).append((int(clock), int(value)))
+    return notes
+
+
+def wrong_for(host, client, end):
+    """For how long, in seconds, the client said something the host had not
+    said within LATE seconds, and how far behind it was with the changes
+    that both have, each in seconds."""
+    late, wrong, behind = int(LATE * 1000), 0, []
+    # when the host said what, stretched by how late the client may be; both clocks may be a frame apart
+    spans = [(at - 200, (host[i + 1][0] if i + 1 < len(host) else end) + late, value) for i, (at, value) in enumerate(host)]
+    for i, (at, value) in enumerate(client):
+        until = client[i + 1][0] if i + 1 < len(client) else end
+        at = max(at, host[0][0] + late)
+        for start, stop in sorted((a, b) for a, b, said in spans if said == value):
+            if start > at:
+                wrong += max(0, min(start, until) - at)
+            at = max(at, stop)
+            if at >= until:
+                break
+        wrong += max(0, until - at)
+        last = [a for a, said in host if said == value and a <= client[i][0] + 200]
+        if last and i:
+            behind.append(max(0, client[i][0] - last[-1]) / 1000)
+    return wrong / 1000, behind
+
+
+def same_objective(exchange, names, kind, later=""):
+    """Whether the clients' games said of the objective what the host's
+    did; says what happened in it."""
+    lists = {}
+    for name in names:
+        try:
+            lists[name] = objective_notes(os.path.join(exchange, name + "-objective" + later))
+        except OSError:
+            print("  %s wrote nothing about the objective" % name)
+            return False
+    leader = next((n for n in names if os.path.exists(os.path.join(exchange, n + "-leads" + later))), names[0])
+    host = lists[leader]
+    # as long as every copy looked: one that froze has to be found wrong, and not to end the comparison
+    end = min(notes.pop(-1)[0][0] for notes in lists.values())
+    good, behind = True, []
+    for name in (n for n in names if n != leader):
+        for key in sorted(set(host) | set(lists[name])):
+            if key not in host or key not in lists[name]:
+                good = False
+                print("  only %s says anything of %s" % (leader if key in host else name, key_name(key)))
+                continue
+            wrong, late = wrong_for(host[key], [c for c in lists[name][key] if c[0] < end], end)
+            behind += late
+            if wrong > 0:
+                good = False
+                print("  %s was wrong about %s for %.1f s" % (name, key_name(key), wrong))
+    carriers = [v for key, changes in host.items() if 24 <= key < 33 for _, v in changes if v >= 0]
+    says = ["%d changes on the leader, %s" % (sum(len(c) for c in host.values()), leader)]
+    if carriers:
+        says.append("a thing taken %d times, by %d players" % (len(carriers), len(set(carriers))))
+    if 43 in host:
+        says.append("%d players on the hill at one time or another" % bin(functools.reduce(int.__or__, (v for _, v in host[43]))).count("1"))
+    holders = [v for key, changes in host.items() if key >= 45 for _, v in changes if v >= 0]
+    if holders:
+        says.append("a territory taken %d times, by %d players" % (len(holders), len(set(holders))))
+    if 44 in host:
+        says.append("%d changes of the juggernaut" % (len(host[44]) - 1))
+    says.append("points: " + ", ".join("%s %d" % (key_name(key).replace("'s score", ""), max(v for _, v in changes))
+                                       for key, changes in sorted(host.items()) if key < 24 and max(v for _, v in changes) > 0))
+    behind.sort()
+    if behind:
+        says.append("the others behind by %.2f s in the middle, %.2f at 95 of 100, %.2f at most" % (
+            behind[len(behind) // 2], behind[int(len(behind) * 0.95)], behind[-1]))
+    print("  %s: %s\n  the %d copies' games %s about it" % (kind, "; ".join(says), len(names), "agree" if good else "do NOT agree"))
+    return good
+
+
+def kind_of(name):
+    """The kind of a game by its name in --type and --then: "flag:2" is the
+    second of the game's own ready-made variants of its kind."""
+    return name.partition(":")[0]
+
+
+def places(path):
+    """Where a copy had each thing that nobody carried: for each the clock,
+    the place, and whether there is ground under it, twice a second."""
+    lists = {}
+    with open(path) as f:
+        for clock, slot, x, y, z, ground in (line.split() for line in f):
+            lists.setdefault(int(slot), []).append((int(clock), (float(x), float(y), float(z)), ground == "1"))
+    return lists
+
+
+def same_places(exchange, names, later=""):
+    """Whether a thing that lies still on the leader (a dropped flag, a ball,
+    one at its home) lies at the same place on the others. A thing that came
+    to rest on the very edge of a pit may tip over and fall on the others:
+    the game puts it to rest there and then moves it to the leader's place,
+    in this order (0xa2140), which wakes it. Whoever takes it next puts that
+    right. So one that falls straight down from where the leader has it with
+    no ground under it is counted, and is not wrong."""
+    lists = {}
+    for name in names:
+        try:
+            lists[name] = places(os.path.join(exchange, name + "-lies" + later))
+        except OSError:
+            print("  %s wrote nothing about where the things lay" % name)
+            return False
+    leader = next((n for n in names if os.path.exists(os.path.join(exchange, n + "-leads" + later))), names[0])
+    margin, good, apart, spots, fell = int(LATE * 1000), True, [], set(), set()
+    # as long as every copy looked: one that joined the running game began later
+    end = min(slots.pop(-1)[0][0] for slots in lists.values())
+    begin = max(min(rows[0][0] for rows in slots.values()) if slots else end for slots in lists.values())
+    for slot, host in lists[leader].items():
+        still = []
+        for i, (at, place, ground) in enumerate(host):
+            if not begin + margin <= at <= end - margin:
+                continue
+            near = [(c, p) for c, p, _ in host[max(0, i - 8):i + 9] if abs(c - at) <= margin + 300]
+            if near[0][0] <= at - margin and near[-1][0] >= at + margin and all(b[0] - a[0] < 1000 for a, b in zip(near, near[1:])) and \
+                    all(math.dist(place, p) < 0.1 for _, p in near):
+                still.append((at, place, ground))
+        spots |= {(slot,) + tuple(round(x) for x in place) for _, place, _ in still}
+        for name in (n for n in names if n != leader):
+            its, k, worst = lists[name].get(slot, []), 0, (0.0, 0)
+            for at, place, ground in still:
+                while k + 1 < len(its) and abs(its[k + 1][0] - at) <= abs(its[k][0] - at):
+                    k += 1
+                if not its or abs(its[k][0] - at) > 600:
+                    print("  %s has no thing %d where it lies on %s at %d" % (name, slot, leader, at))
+                    good = False
+                    break
+                away_by = math.dist(place, its[k][1])
+                if away_by > PLACE and not ground and math.dist(place[:2], its[k][1][:2]) < 0.1 and its[k][1][2] < place[2]:
+                    fell.add((name, slot) + tuple(round(x) for x in place))
+                    continue
+                apart.append(away_by)
+                worst = max(worst, (away_by, at))
+            if worst[0] > PLACE:
+                good = False
+                print("  %s had thing %d %.2f from where it lay on %s" % (name, slot, worst[0], leader))
+    apart.sort()
+    if apart:
+        print("  what lay still did so in %d places; on the others %.2f from there in the middle, %.2f at 95 of 100, %.2f at most" % (
+            len(spots), apart[len(apart) // 2], apart[int(len(apart) * 0.95)], apart[-1]))
+    for name, slot, *place in sorted(fell):
+        print("  on %s thing %d fell from the edge at %s, where it lay on %s: the game's own" % (name, slot, tuple(place), leader))
+    return good
+
+
+def windows_names(asked, names):
+    """The copies --windows names, or None when it names no copy."""
+    chosen = set()
+    for word in asked.split(",") if asked else ():
+        if word.isdigit() and 0 < int(word) < len(names):
+            chosen.update(names[-int(word):])
+        elif word in names:
+            chosen.add(word)
+        else:
+            return None
+    return [name for name in names if name in chosen]
+
+
+def wine_layer(base, folder):
+    """A Wine prefix for one copy, over the one copy of the user's. In a
+    mount namespace of the test's own, so the mounts go with it."""
+    for part in ("own", "work", "prefix"):
+        os.makedirs(os.path.join(folder, part))
+    subprocess.run(["mount", "-t", "overlay", "overlay", "-o", "userxattr,lowerdir=%s,upperdir=%s,workdir=%s" % (
+        base, os.path.join(folder, "own"), os.path.join(folder, "work")), os.path.join(folder, "prefix")], check=True)
+    return os.path.join(folder, "prefix")
+
+
+def frames_lost(percent, packets=15, frames=5):
+    """the most frames of a turn of talk in the lobby (15 datagrams of five
+    frames each) that a network losing so many in a hundred takes away, but
+    for once in ten thousand turns"""
+    p, most, left = percent / 100.0, -1, 1.0
+    while left > 1e-4:
+        most += 1
+        left -= math.comb(packets, most) * p ** most * (1 - p) ** (packets - most)
+    return most * frames
+
+
+def play(args, programs, work, names, holders, between):
     exchange = os.path.join(work, "exchange")
     os.makedirs(exchange)
-    copies, most = [], {}
+    copies, most, prefixes = [], {}, []
     map_id = "0"
+    link_test = away.load("online_system_link_test", "system_link_test.py")
+    on_windows = windows_names(args.windows, names)
+    wine, no_randomisation = link_test.wine_command()[:2] if on_windows else (None, None)
+    played = args.time_limit if args.scene == "whole" else args.map_seconds
+    after = args.then.split(",") if args.then else []
+    # a ready-made variant may be played in rounds, each with its own time
+    seconds = START_SECONDS + END_SECONDS + len(after) * ANOTHER_SECONDS + sum(
+        played * (ROUNDS if ":" in kind else 1) for kind in [args.type] + after)
     for number, name in enumerate(names):
         folder = os.path.join(work, name)
         os.makedirs(folder)
@@ -92,13 +345,28 @@ def play(args, program, work, names, holders, between):
                    PORT_TEST_SCENE=str(SCENES.index(args.scene)), PORT_TEST_MAP_SECONDS=str(args.map_seconds),
                    PORT_TEST_TIME_LIMIT=str(args.time_limit if args.scene == "whole" else 0))
         env["PORT_TEST_REST"] = str(int(args.rest * 1000))
+        env["PORT_TEST_VARIANT"] = str(KINDS.index(kind_of(args.type)))
+        env["PORT_TEST_THEN"] = "".join(str(KINDS.index(kind_of(kind)) + 1) for kind in reversed(after)) or "0"
+        for game, kind in enumerate([args.type] + after, 1):
+            env["PORT_TEST_PRESET%s" % (game if game > 1 else "")] = kind.partition(":")[2] or "0"
         if args.trace:
             env["PORT_ONLINE_TRACE_PACKETS"] = "1"
+        if args.voice:
+            env.update(PORT_TEST_VOICE="1", PORT_ONLINE_HEADSET="0", PORT_TEST_VOICE_LOST=str(frames_lost(args.loss)))
+        command, shared, more = [programs.get("posix")], exchange, {}
+        if name in on_windows:
+            prefixes.append(wine_layer(args.wine_base, os.path.join(work, "wine", name)))
+            command, shared = [wine, programs["windows"]], link_test.windows_path(exchange)
+            for key in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "HALO2_PORT_XBE"):
+                if key in env:
+                    env[key] = link_test.windows_path(env[key])
+            env.update(WINEDEBUG="-all", WINEPREFIX=prefixes[-1], HALO2_PORT_WINDOWS_SECONDS=str(seconds))
+            more = {"preexec_fn": no_randomisation}
         with open(os.path.join(folder, "output.txt"), "w") as output:
             copies.append((name, folder, subprocess.Popen(
-                ["nsenter", "--net=/proc/%d/ns/net" % holders[name].pid, "--", program,
-                 "host" if number == 0 else "client", exchange, map_id, args.map],
-                cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)))
+                ["nsenter", "--net=/proc/%d/ns/net" % holders["host" if args.one_pc else name].pid, "--"] + command +
+                ["host" if number == 0 else "client", shared, map_id, args.map],
+                cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **more)))
 
     def look():
         """The most memory each copy held."""
@@ -124,8 +392,7 @@ def play(args, program, work, names, holders, between):
         away.sh("ip addr add %s/26 brd 203.0.113.63 dev card0; ip link set card0 up" % (poor.ADDRESS % (10 + len(names))), inside)
         copy.send_signal(signal.SIGCONT)
 
-    played = args.time_limit if args.scene == "whole" else args.map_seconds
-    limit = time.monotonic() + START_SECONDS + played + END_SECONDS
+    limit = time.monotonic() + seconds
     in_map, slept = None, args.scene != "sleeps"
     while any(copy.poll() is None for _, _, copy in copies) and time.monotonic() < limit:
         look()
@@ -136,12 +403,16 @@ def play(args, program, work, names, holders, between):
             slept = True
             sleep()
         time.sleep(0.5)
-    print("%d copies with %d player(s) each, scene %s; load %.0f" % (len(names), args.players, args.scene, os.getloadavg()[0]))
+    print("%d copies with %d player(s) each, scene %s%s%s; load %.0f" % (
+        len(names), args.players, args.scene, ", " + args.type if args.type != "slayer" else "", ", Windows: " + ", ".join(on_windows) if on_windows else "", os.getloadavg()[0]))
     good = in_map is not None or args.scene == "joins"
     for name, folder, copy in copies:
-        if copy.poll() is None:
-            copy.terminate()
-        code = copy.wait()
+        if copy.poll() is None and name in on_windows:
+            code = link_test.wait_windows(copy, link_test.WINDOWS_GRACE_SECONDS)
+        else:
+            if copy.poll() is None:
+                copy.terminate()
+            code = copy.wait()
         words = text(folder)
         starts, stops = (words.count("port online: call %s " % call) for call in ("XOnlineStartup", "XOnlineCleanup"))
         checks = [l for l in words.splitlines() if l.endswith("checks pass")]
@@ -154,12 +425,31 @@ def play(args, program, work, names, holders, between):
             name, checks[-1].split(") ", 1)[-1] if checks else "no end, exit %s: %s" % (code, words.strip()[-600:]),
             "" if starts == 1 and stops == 0 else "; the transport started %d time(s) and stopped %d" % (starts, stops),
             most.get(name, 0)))
-        for line in failed + [l for l in words.splitlines() if re.search(r"\) played for |noticed after|\) slept for |after waking: |\) joins: |\) try \d+ .* ended with (?!2 )", l)]:
+        for line in failed + [l for l in words.splitlines() if re.search(r"\) played for |noticed after|\) the kind of game|\) the objective: |\) slept for |after waking: |\) voice in the |\) voice turn |\) joins: |\) try \d+ .* ended with (?!2 )", l)]:
             print("    " + line.split(") ", 1)[-1] if line not in failed else "    " + line)
         if not args.keep_drives:
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)
+    if args.voice and args.scene != "joins":
+        near = sum(int(n) for _, folder, _ in copies for n in re.findall(r"surely in reach in (\d+)", text(folder)))
+        print("  voice: %d turns on all copies with a talker surely in reach%s" % (near, "" if near else ": nobody met anybody for long"))
+        # few players may never meet on a large map
+        good = good and (near > 0 or len(names) < 8)
+        if kind_of(args.type) in BY_TEAMS:
+            radio = sum(int(n) for _, folder, _ in copies for n in re.findall(r"never near was heard in (\d+) turns", text(folder)))
+            print("  voice: %d turns heard by radio alone, from a talker of the team who was never near" % radio)
+            good = good and (radio > 0 or played < 120)     # in a short game nobody may talk from far away
+    for prefix in prefixes:
+        # its server outlives the program by some seconds; this waits for its own end and stops nothing
+        subprocess.run(["wineserver", "-w"], env=dict(os.environ, WINEPREFIX=prefix), timeout=90)
+        subprocess.run(["umount", prefix], check=False)
+    # here and not later: a layer's own work folder is closed to everybody but this namespace's root
+    shutil.rmtree(os.path.join(work, "wine"), ignore_errors=True)
     relayed = poor.ended(between, work)
-    if in_map:
+    if args.one_pc:
+        others = [re.search(r"this copy takes (\d+) to", text(folder)) for _, folder, _ in copies]
+        print("  one PC: the copies took the ports from " + ", ".join(m.group(1) if m else "31000" for m in others))
+        good = good and len({m.group(1) if m else "31000" for m in others}) == len(names)
+    elif in_map:
         for name in names:
             print("  %s sent in the map: %s" % (name, poor.SENT % poor.sent(relayed, name, int(in_map) + 2, int(in_map) + min(played, 600) - 2)))
     first = os.path.join(exchange, "host-samples")
@@ -173,8 +463,19 @@ def play(args, program, work, names, holders, between):
             print("  %s has the %d players from where the host has them: %.2f in the middle, %.2f at 95 of 100, %.2f at most" % (
                 name, len(set(theirs) & set(here)), apart[len(apart) // 2], apart[int(len(apart) * 0.95)], apart[-1]))
     if args.scene != "joins":
+        if args.type != "slayer":
+            good = same_objective(exchange, names[args.scene == "host-leaves":], args.type) and good
+        if kind_of(args.type) in WITH_THINGS:
+            good = same_places(exchange, names[args.scene == "host-leaves":]) and good
         good = same_results(exchange, [n for n in names if not (n == "host" and args.scene in ("host-leaves", "lobby"))],
                             (len(names) - (args.scene in ("host-leaves", "lobby"))) * args.players) and good
+    for number, kind in enumerate(after, 2):
+        print("  game %d:" % number)
+        if kind != "slayer":
+            good = same_objective(exchange, names, kind, "-%d" % number) and good
+        if kind_of(kind) in WITH_THINGS:
+            good = same_places(exchange, names, "-%d" % number) and good
+        good = same_results(exchange, names, len(names) * args.players, "-%d" % number) and good
     print("full house test: %s" % ("pass" if good else "FAIL"), flush=True)
     return 0 if good else 1
 
@@ -189,6 +490,9 @@ def main():
                     help="the folder with the game's maps/ (default: HALO2_PORT_DRIVE_D)")
     ap.add_argument("--map", default=None, help="the map's name (default: the first multiplayer map there)")
     ap.add_argument("--scene", choices=SCENES, default="whole", help="who leaves, and when (default: nobody)")
+    ap.add_argument("--type", default="slayer", metavar="KIND", help="the kind of game: %s; KIND:N is the N-th of the "
+                    "game's own ready-made variants of it, from 1 (default: slayer)" % ", ".join(KINDS))
+    ap.add_argument("--then", default="", metavar="KIND,KIND", help="games of these kinds after the first, by the same people (default: none)")
     ap.add_argument("--copies", type=int, default=4, choices=range(2, 17), metavar="N", help="the host and its clients, 2 to 16 (default: 4)")
     ap.add_argument("--players", type=int, default=4, choices=(1, 2, 3, 4), help="the players of each copy, 16 in all at most (default: 4)")
     ap.add_argument("--sleep", type=float, default=60, metavar="S", help="--scene sleeps: how long the PC sleeps (default: 60)")
@@ -203,26 +507,55 @@ def main():
     ap.add_argument("--swap", type=float, default=0, metavar="PERCENT", help="(default: 0)")
     ap.add_argument("--seed", type=int, default=None, help="the relay's dice (default: other ones each time)")
     ap.add_argument("--trace", action="store_true", help="a line for each datagram in each copy's output.txt")
+    ap.add_argument("--voice", action="store_true", help="the first player of every copy has a headset, and they all talk")
+    ap.add_argument("--windows", default="", metavar="COPY,COPY|N", help="these copies are Windows programs, under Wine (default: none)")
+    ap.add_argument("--one-pc", action="store_true",
+                    help="every copy runs on the same PC, four at most, with no setting but its own folder (default: a PC each)")
     ap.add_argument("--keep-drives", action="store_true", help="keep each copy's drives")
     ap.add_argument("--built", default=None, help=argparse.SUPPRESS)      # inside the network: the program
     args = ap.parse_args()
     if args.copies * args.players > 16:
         ap.error("a session takes 16 players at most")
+    on_windows = windows_names(args.windows, poor.NAMES[:args.copies])
+    if on_windows is None:
+        ap.error("--windows takes host, client, client2 and so on, or how many of the last clients")
+    if args.scene == "sleeps" and poor.NAMES[args.copies - 1] in on_windows:
+        ap.error("--scene sleeps stops the last client's program, and no Windows copy is ever stopped")
+    if kind_of(args.type) != "slayer" and args.scene not in ("whole", "client-leaves", "host-leaves"):
+        ap.error("--type goes with a game that is played, and nobody asleep")
+    if args.one_pc and (args.copies > 4 or args.scene == "sleeps"):
+        ap.error("--one-pc takes four copies at most, and the PC stays awake")
     if args.spread is None:
         args.spread = args.delay / 4
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
+    kinds = [args.type] + (args.then.split(",") if args.then else [])
+    if any(not re.fullmatch("(%s)(:[1-9][0-9]?)?" % "|".join(KINDS), kind) for kind in kinds) or len(kinds) > 8 or args.then and args.scene != "whole":
+        ap.error("--type takes one of %s, or one of them and :N; --then up to seven, after a whole game" % ", ".join(KINDS))
+    if any(kind_of(kind) in BY_TEAMS or ":" in kind for kind in kinds):
+        args.map = "tables/" + args.map if args.map else "tables"      # they say how many teams a map takes
     args.map = args.map or away.load("online_system_link_game_test", "system_link_game_test.py").first_multiplayer_map(
         os.path.join(args.drive_d, "maps"))
     work = os.path.join(away.ROOT, "build", "port", args.tag, args.name)
+    args.wine_base = os.path.join(away.ROOT, "build", "port", args.tag, "full-house-wine")
     if args.built:
         work, names = os.path.join(work, "run"), poor.NAMES[:args.copies]
-        return poor.network(args, names, work, lambda holders, between: play(args, args.built, work, names, holders, between))
-    program = away.build(args, work, "full house test", "full_house_test.cpp")
-    if program is None:
+        return poor.network(args, names, work, lambda holders, between: play(args, json.loads(args.built), work, names, holders, between))
+    programs = {}
+    if on_windows:
+        wine, _, why_not = away.load("online_system_link_test", "system_link_test.py").wine_command()
+        if not wine:
+            sys.exit("full house test: Wine cannot be used: %s" % why_not)
+        home.copy_wine_folder(args.wine_base)
+        programs["windows"] = home.build_windows(args, os.path.join(work, "program-windows"), "full_house_test.cpp")
+    if len(on_windows) < args.copies:
+        programs["posix"] = away.build(args, os.path.join(work, "program"), "full house test", "full_house_test.cpp")
+    if None in programs.values():
         return 1
+    shutil.rmtree(os.path.join(work, "run"), ignore_errors=True)
     os.makedirs(os.path.join(work, "run"))
-    return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--built", program] + sys.argv[1:]).returncode
+    return subprocess.run(["unshare", "-Urnm", sys.executable, os.path.abspath(__file__), "--built", json.dumps(programs)] +
+                          sys.argv[1:]).returncode
 
 
 if __name__ == "__main__":
