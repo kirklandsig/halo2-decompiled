@@ -1625,7 +1625,7 @@ def demo_windows_folder(log, demo, env, fake):
         (b"HALO2_PORT_VULKAN_DEVICE", b"50%% Card"), (b"HALO2_PORT_WINDOW_FULLSCREEN", b"1"),
         (b"HALO2_PORT_WINDOW_SCALE", b"auto"), (b"HALO2_PORT_WINDOW_TITLE_RATE", b"0"),
         (b"HALO2_PORT_WINDOW_WALK", b"0.4"))]
-    image = folder / demo.WINDOWS_IMAGE
+    image = folder / demo.WINDOWS_PROGRAM
     checks.append(("PASS" if p.returncode == 0 and image.exists() and image.read_bytes() == b"made up" and
                    all(line in start for line in wanted) and b"@" not in start.replace(b"@echo off", b"") and
                    b"@" not in guide and all(text.count(b"\n") == text.count(b"\r\n") > 20 for text in (start, guide))
@@ -1901,6 +1901,16 @@ def demo_cards(log, demo, env, data):
                    "demo.py finds the Vulkan drivers a host has in their 64-bit form alone, by the loader's manifests "
                    "(a driver in both forms, in one manifest or two, is not one; a broken manifest is passed over): %s"
                    % missing))
+    named, plain = demo.windows_texts({}, "test build 5")[0], demo.windows_texts({})[0]
+    look = named.find('find.exe" "port build: test build 5" <')
+    checks.append(("PASS" if "echo Halo 2, the native port: test build 5." in named and
+                   named.find('set "HALO2_PORT_DATA_CHECK=1"') < look < named.find("goto samebuild") and
+                   "%s, is not the one of test build 5." % demo.WINDOWS_PROGRAM in named and "port build" not in plain and
+                   "goto done" in named[look:named.find(":samebuild\r\n")] and
+                   not re.search(r"@[A-Z_]+@", named + plain) else "FAIL", "demo",
+                   "the start file of a build with a name says it, and looks for it in the program's first line, so "
+                   "that an older program that stayed in the folder is told and not started; one without a name has none "
+                   "of it"))
     nvidia = demo.card_advice([("NVIDIA", "nvidia"), (None, "vmwgfx")], ["libGLX_nvidia.so.0"], "550.163.01")
     unknown = demo.card_advice([("NVIDIA", "nvidia")], [])
     mesa = demo.card_advice([("NVIDIA", "nouveau"), ("AMD", "amdgpu")], [])
@@ -3086,7 +3096,7 @@ def play_case(wine, exe, out, windows_path, base, start, demo, case):
     folder.mkdir(parents=True)
     (folder / demo.WINDOWS_START).write_bytes(start.encode("ascii"))
     if given != "unpacked":
-        shutil.copyfile(str(exe), str(folder / demo.WINDOWS_IMAGE))
+        shutil.copyfile(str(exe), str(folder / demo.WINDOWS_PROGRAM))
     if given == "beside":
         (folder / "maps").mkdir()
     (data / "maps").mkdir(parents=True)
@@ -3161,7 +3171,7 @@ def play_drop(wine, exe, out, windows_path, base, start, demo, case):
     folder, data = top / own_name, top / data_name
     folder.mkdir(parents=True)
     (data / "maps").mkdir(parents=True)
-    shutil.copyfile(str(exe), str(folder / demo.WINDOWS_IMAGE))
+    shutil.copyfile(str(exe), str(folder / demo.WINDOWS_PROGRAM))
     (folder / demo.WINDOWS_START).write_bytes(start.encode("ascii"))
     (top / "mark.cmd").write_text("@echo started> mark.txt\r\n")
     (top / "start.cmd").write_text("@setlocal enabledelayedexpansion\r\n@cmd /c !PLAY_LINE! < nul > screen.txt 2>&1\r\n"

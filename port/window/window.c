@@ -571,7 +571,7 @@ static struct
 	unsigned long title_same;
 	unsigned long title_frames_at, title_updates, title_frames;
 	double title_seconds;
-	char title[64];
+	char title[128];
 	/* the player's close hid the window (the backend's hide said yes) */
 	int hidden_at_close;
 	/* port_window_answer: when the events were last taken (by a frame, a

@@ -736,6 +736,16 @@ static int look_at_data_folder(void)
 	return 1;
 }
 
+#ifdef PORT_BUILD_NAME
+/* The build's name (demo.py --build-name), first in the log: the start file
+   looks for it, so that an older program beside a newer start file is told
+   (a virus scanner took the new one away, and the old one stayed). */
+static void __attribute__((constructor(201))) build_name_say(void)
+{
+	fputs("port build: " PORT_BUILD_NAME "\n", stderr);
+}
+#endif
+
 static void __attribute__((constructor(210))) data_folder_start(void)
 {
 	const char *check = getenv(CHECK_SETTING);

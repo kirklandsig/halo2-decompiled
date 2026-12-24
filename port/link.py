@@ -10025,10 +10025,18 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     link_flags, link_flags_from = windows_link_flags(probe)
     log.append("# lld-link's flags: %s (%s)" % (" ".join(link_flags), link_flags_from))
 
+    # a build with a name says it under Properties, Details (demo.py --build-name)
+    named = [d.split("=", 1)[1].strip('"') for d in args.define if d.startswith("PORT_BUILD_NAME=")]
+    details = []
+    if named:
+        import version_resource
+        details = [win / "version.res"]
+        details[0].write_bytes(version_resource.version_resource(named[-1], "halo2-port.exe"))
+
     def link(library, image, extra=(), more=()):
         rsp = win / (image.stem + ".rsp")
         rsp.write_text("\n".join('"%s"' % o for o in link_ports + work_entry + link_games +
-                                 [start["start"], start[library]] + list(more)) + "\n")
+                                 [start["start"], start[library]] + details + list(more)) + "\n")
         return wrun([tools["lld"]] + link_flags + ["/ENTRY:" + rt.WINDOWS_ENTRY,
                                                            "/MAP:" + str(image.with_suffix(".map")),
                                                            "/OUT:" + str(image)] + list(extra) +

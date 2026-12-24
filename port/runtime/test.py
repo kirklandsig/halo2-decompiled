@@ -2097,6 +2097,7 @@ WINDOWS_ALONE_ZIP = "If you opened this file inside a ZIP file, unpack the whole
 WINDOWS_ALONE_WAIT = "Press Enter to close this window."
 WINDOWS_ALONE_RUNS = [
     ("beside play.cmd", "image-test.exe", True, None, False, WINDOWS_ALONE_BESIDE),
+    ("beside play.cmd, by the name a player has it under", "Halo2-Port.exe", True, None, False, WINDOWS_ALONE_BESIDE),
     ("in capitals", "IMAGE-TEST.EXE", True, None, False, WINDOWS_ALONE_BESIDE),
     ("by a double click", "image-test.exe", True, None, True, WINDOWS_ALONE_BESIDE),
     ("from inside a ZIP file", "image-test.exe", False, None, True, WINDOWS_ALONE_ZIP),
@@ -2314,7 +2315,7 @@ def start_file_problems(exe, library, wine, env):
         (top / "data" / "maps").mkdir(parents=True)
         folder.mkdir()
         (folder / demo.WINDOWS_START).write_bytes(start)
-        shutil.copyfile(exe, folder / demo.WINDOWS_IMAGE)
+        shutil.copyfile(exe, folder / demo.WINDOWS_PROGRAM)
         lines = ["@echo off", "cd /d \"%~dp0" + folder.name + "\""]
         for at, (name, mode, ends, _, _, _, _, _) in enumerate(group):
             if name.endswith(WINDOWS_PLAY_CLOSED):
@@ -3570,7 +3571,7 @@ def main():
     sys.path.insert(0, str(ROOT / "port"))
     import test_settings
     # (a double click on the Windows program names no root)
-    test_settings.own(ROOT / "build" / "port" / "runtime-root", rootless=("image-test.exe", "check-test.exe"))
+    test_settings.own(ROOT / "build" / "port" / "runtime-root", rootless=("image-test.exe", "Halo2-Port.exe", "check-test.exe"))
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--family", help="run only this family's test (its name or file)")
     ap.add_argument("--compat", default="port/compat",

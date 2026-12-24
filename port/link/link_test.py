@@ -5057,7 +5057,7 @@ def check_player_command(link, out):
         wrong.append("the start file does not have the console read the program's lines as UTF-8 and take its own page "
                      "again after them")
     # what is wrong with the data is said before the game starts
-    image = [i for i, line in enumerate(lines) if line.startswith('"%HERE%\\' + demo.WINDOWS_IMAGE)]
+    image = [i for i, line in enumerate(lines) if line.startswith('"%HERE%\\' + demo.WINDOWS_PROGRAM)]
     order = [lines.index(line) if lines.count(line) == 1 else -1
              for line in ('set "HALO2_PORT_DATA_CHECK=1"', 'set "HALO2_PORT_DATA_CHECK="')]
     starts = [i for i, line in enumerate(lines) if line.startswith("echo The game starts;")]
@@ -5552,7 +5552,7 @@ def check_data_windows(link, probe, out):
     spec.loader.exec_module(demo)
     play = ddir / "play (x86)"
     play.mkdir()
-    shutil.copyfile(exe, play / demo.WINDOWS_IMAGE)
+    shutil.copyfile(exe, play / demo.WINDOWS_PROGRAM)
     (play / demo.WINDOWS_START).write_bytes(demo.windows_texts({})[0].encode("ascii"))
     wrong_with = "What is wrong with the folder of the game's files:"
     ended = "The game ended by itself."

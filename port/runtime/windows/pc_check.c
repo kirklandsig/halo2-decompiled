@@ -657,8 +657,9 @@ static int marked_as_downloaded(const char *path)
 	return GetFileAttributesW(wide) != NOT_THERE;
 }
 
-/* the game's program beside this one, image-LIBRARY.exe: 1, 0 when there
-   is none, or -1 when the folder cannot be listed */
+/* the game's program beside this one, halo2-port.exe, else a link's own
+   image-LIBRARY.exe (an older build's file may lie beside the newer one):
+   1, 0 when there is none, or -1 when the folder cannot be listed */
 static int find_image(char *image, size_t size)
 {
 	char own[PATH_ROOM];
@@ -670,9 +671,12 @@ static int find_image(char *image, size_t size)
 	while ((entry = readdir(folder)) != NULL)
 	{
 		size_t length = strlen(entry->d_name);
-		if (length < 240 && length > 10 && strncmp(entry->d_name, "image-", 6) == 0 &&
-			strcasecmp(entry->d_name + length - 4, ".exe") == 0)
+		int named = strcasecmp(entry->d_name, "halo2-port.exe") == 0;
+		if (named || (length < 240 && length > 10 && strncmp(entry->d_name, "image-", 6) == 0 &&
+				strcasecmp(entry->d_name + length - 4, ".exe") == 0))
 			snprintf(image, size, "%s\\%s", own, entry->d_name);
+		if (named)
+			break;
 	}
 	closedir(folder);
 	return *image != 0;
