@@ -935,7 +935,7 @@ kept_z = os.environ.get("HALO2_PORT_DRIVE_Z")
 with open(os.path.join(here, "seen.json"), "w") as f:
     json.dump({"args": args, "drive": os.environ.get("HALO2_PORT_DRIVE_D"),
                "graphics": os.environ.get("HALO2_PORT_GRAPHICS"),
-               "cache": [kept_z, kept],
+               "cache": [kept_z, kept], "keeps": os.environ.get("HALO2_PORT_KEEP_COPIES"),
                "cached": sorted(os.listdir(kept)) if kept and os.path.isdir(kept) else None,
                "cached z": sorted(os.listdir(kept_z)) if kept_z and os.path.isdir(kept_z) else None,
                "preferences": open(os.path.join(kept_z, "preferences.dat")).read()
@@ -1169,6 +1169,7 @@ def kept_cache():
         assert code == 0
         seen = json.load(open(os.path.join(work, "seen.json")))
         assert seen["cache"] == [os.path.join(folder, "z"), os.path.join(folder, "n")], seen
+        assert seen["keeps"] == "1", "the game's start would copy the menu's map again"
         assert seen["cached"] == cached, (n, seen["cached"])
         assert seen["cached z"] == cached_z, (n, seen["cached z"])
         assert "the cache drives z: and n: kept in build/play/cache/host" in text

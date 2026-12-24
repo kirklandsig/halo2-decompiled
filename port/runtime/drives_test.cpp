@@ -17,6 +17,7 @@
      with status 2; second-saves, second-maps: the same where the two copies
      share the folder of one drive alone;
    - one-folder: every drive in one folder, which is no second copy;
+   - keep: the start with HALO2_PORT_KEEP_COPIES set;
    - ending: the start while another copy that has them is still ending: the
      program waits for it and goes on;
    - look: with HALO2_PORT_DATA_CHECK set the look is made before main;
@@ -111,6 +112,47 @@ static HANDLE create(const char *path, DWORD access_mode, DWORD disposition)
 static bool is_there(const char *path)
 {
 	return GetFileAttributesA(path) != 0xFFFFFFFF;
+}
+
+/* what an earlier start may have left on the utility drives: the copy of the
+   menu's map, which goes, and files that stay whatever the start does */
+static const char *const g_menu_copy[] = {"n:\\cache002.map"};
+static const char *const g_others[] = {"z:\\cache000.map", "z:\\cache001.map", "z:\\cache002.map", "z:\\preferences.dat",
+	"n:\\cache000.map", "n:\\cache003.map", "n:\\cache004.map", "n:\\cache005.map", "n:\\savegame0.bin", "n:\\my notes.txt"};
+
+static bool leave(const char *path)
+{
+	DWORD count = 0;
+	HANDLE file = create(path, GENERIC_WRITE, CREATE_ALWAYS);
+	bool good = file != INVALID_HANDLE_VALUE && WriteFile(file, "left", 4, &count, NULL) && count == 4;
+	CloseHandle(file);
+	return good;
+}
+
+static void an_earlier_start()
+{
+	bool good = true;
+	for (unsigned i = 0; i < sizeof(g_menu_copy) / sizeof(g_menu_copy[0]); i++)
+		good = leave(g_menu_copy[i]) && good;
+	for (unsigned i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++)
+		good = leave(g_others[i]) && good;
+	TEST_CHECK("XMountSecondaryUtilityDrive", "(an earlier start's files are there)", good);
+}
+
+static void the_menu_copy(bool keep)
+{
+	unsigned there = 0, stay = 0;
+	for (unsigned i = 0; i < sizeof(g_menu_copy) / sizeof(g_menu_copy[0]); i++)
+		there += is_there(g_menu_copy[i]);
+	for (unsigned i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++)
+		stay += is_there(g_others[i]);
+	if (keep)
+		TEST_CHECK("XMountSecondaryUtilityDrive", "keeps the copy of the menu's map where a setting asks for it",
+			there == sizeof(g_menu_copy) / sizeof(g_menu_copy[0]));
+	else
+		TEST_CHECK("XMountSecondaryUtilityDrive", "gives the second drive without the copy of the menu's map", there == 0);
+	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves the first drive's files, and the second one's others",
+		stay == sizeof(g_others) / sizeof(g_others[0]));
 }
 
 /* the saved games test.py puts on the drive before the start */
@@ -313,7 +355,12 @@ int main()
 		TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free", other_copy_takes("z:\\", &lock));
 	else
 	{
+		const bool keep = test_same(mode, "keep"), after_another = keep || test_same(mode, "");
+		if (after_another)
+			an_earlier_start();
 		XMountSecondaryUtilityDrive();
+		if (after_another)
+			the_menu_copy(keep);
 		TEST_CHECK("XMountSecondaryUtilityDrive", "returns, and has the copies' folders for itself",
 			!other_copy_takes("z:\\", &lock) && !other_copy_takes("n:\\", &lock));
 		TEST_CHECK("XMountSecondaryUtilityDrive", "and the saved games' folder", !other_copy_takes("u:\\", &lock));

@@ -368,8 +368,8 @@ A title that reads the same already is not set again.
 ## While the game loads
 
 The window opens with the game's first frame, about a second after the start. The first
-start is the longest: the game copies its maps to its own drives and shows its loading
-screen, then the picture is dark until the title comes. On a slower PC that is many
+start is the longest: the game copies its maps to its own drives (at a later one the
+menu's alone, behind the opening film) and shows its loading screen, then the picture is dark until the title comes. On a slower PC that is many
 seconds with no frame, or with a black one now and then. The picture is the game's alone,
 so the window's title says it: `Halo 2 (native port): loading, please wait`. It says so
 once no frame has come for two seconds, or black ones at fewer than ten a second, until two

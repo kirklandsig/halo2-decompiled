@@ -20,7 +20,8 @@
      for itself alone, and the runtime does not enforce that), so the second
      one ends. It
      also has the saves that were ended in the middle of their making taken
-     away (console.c, port_saves_start);
+     away (console.c, port_saves_start), and the copy of the menu's map
+     (port_menu_copy_remove);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
@@ -57,6 +58,7 @@
 
 #include "runtime.h"
 #include "host_player.h"
+#include "host_paths.h"
 
 #define PREFIX "port runtime: drives: "
 #define PORT_PATH_SIZE 1024
@@ -619,6 +621,43 @@ static void port_look_at_drives(int make)
 		port_look_at_room();
 }
 
+/* ---- the menu's copy ---- */
+
+#define PORT_MENU_COPY "n:\\cache002.map"
+
+/* Every start begins without a copy of the menu's map.
+
+   The game shows the opening film in one of two places. Where the menu's
+   map has no copy yet, the film plays while the map is copied, and the map
+   is opened when the copy is there and the film is over (function_163890,
+   src/loading.cpp): the three seconds the game keeps the menu black, its
+   fade and the start of its music all come after the film. Where a copy is
+   there, the map is opened first and the film in front of it
+   (main_play_intro_movie, src/unknown_12be90.cpp): the menu fades in and
+   its music plays unseen behind the film. A console shows the first of
+   these at every start, so its second utility drive, where this copy is,
+   has none by then.
+
+   The drive's other files stay: whether a console's start finds them is not
+   known, and without the copies of the levels each start would copy them
+   again. HALO2_PORT_KEEP_COPIES keeps this one too, for test runs that start
+   the game many times. */
+static void port_menu_copy_remove(void)
+{
+	const char *keep = getenv("HALO2_PORT_KEEP_COPIES");
+	char host_path[PORT_PATH_SIZE];
+	int file;
+	if (keep && *keep && strcmp(keep, "0") != 0)
+		return;
+	if (port_host_path(PORT_MENU_COPY, host_path, sizeof(host_path)) != 0 || unlink(host_path) == 0 || errno == ENOENT)
+		return;
+	/* another program holds the file: cut to nothing, which the game takes
+	   for no copy (function_213970, src/unknown_213760.cpp) */
+	file = open(host_path, O_WRONLY | O_TRUNC | O_CLOEXEC);
+	if (file >= 0)
+		close(file);
+}
+
 void port_drives_start(void)
 {
 	static int started;
@@ -636,6 +675,7 @@ void port_drives_start(void)
 		exit(PORT_DRIVES_IN_USE_STATUS);
 	}
 	port_log_watch(); /* player.c */
+	port_menu_copy_remove(); /* the folder is this program's by now */
 	port_look_at_drives(1);
 	port_saves_start(); /* console.c */
 	errno = saved;
