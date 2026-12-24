@@ -6,6 +6,7 @@
 #include "unknown_11c920.h"
 #include <xtl.h>
 #include <math.h>
+#include "unknown_0259d0.h"
 #include "unknown_21e230.h"
 
 // @retail 0x21e270
@@ -21,14 +22,7 @@ long sound_filter_frequency_coefficient(real frequency)
 	}
 
 	real local_0 = frequency / 48000.0f;
-	volatile real *local_1 = &frequency;
-	*local_1 = logf(2.0f * sinf(local_0 * 3.14159265f)) * 5909.2788f;
-	__asm
-	{
-		movss xmm0, frequency
-		cvttss2si eax, xmm0
-		and eax, 0xffff
-	}
+	return real_truncate(logf(2.0f * sinf(local_0 * 3.14159265f)) * 5909.2788f) & 0xffff;
 }
 
 // @retail 0x21e2d0

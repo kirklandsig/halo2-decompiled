@@ -607,7 +607,7 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 	bool result = true;
 	long minimum;
 	long mask;
-	volatile long maximum;
+	long maximum;
 	if (SEARCH_FLAG(entry, 0xa4))
 	{
 		mask = SEARCH_LONG(entry, 0x110);

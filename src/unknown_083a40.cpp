@@ -317,7 +317,6 @@ static __forceinline bool watcher_machine_present(const s_simulation_world_owner
 
 /* the players whose machines have gone leave the game; then the machine
    table becomes the current one */
-#pragma optimize("g", off)
 static __forceinline s_simulation_world_player *function_84272(c_class_6a600 *arg_0, long arg_1)
 {
  s_simulation_world_player *local_0 = 0;
@@ -329,7 +328,6 @@ static __forceinline s_simulation_world_player *function_84272(c_class_6a600 *ar
  }
  return local_0;
 }
-#pragma optimize("", on)
 // @retail 0x84270
 void simulation_watcher_update_machines(s_simulation_world_owner *watcher)
 {
@@ -474,7 +472,7 @@ void function_85650(c_simulation_view *view, s_network_observer *observer, const
 // @retail 0x84630
 bool function_84630(long channel_index, s_simulation_world_owner *watcher, long value, const XNADDR *address)
 {
- volatile bool result = false;
+ bool result = false;
  c_class_6a600 *world = watcher->world;
  if (world->unknown2f && channel_index != NONE &&
   network_session_channel_has_member(watcher->session, channel_index))
@@ -879,10 +877,9 @@ bool __stdcall function_83f00(s_simulation_world_owner *watcher, long update, lo
     }
    }
   }
-  long local_5 = *(volatile long *)&host;
   watcher->unknown10 = update;
+  watcher->unknown14 = host;
   watcher->unknown1c = mask;
-  watcher->unknown14 = local_5;
   watcher->unknown20 = *(long *)((byte *)watcher->world + 0x14);
   memcpy(watcher->unknown24, machines, sizeof(machines));
   watcher->unknown84 = true;

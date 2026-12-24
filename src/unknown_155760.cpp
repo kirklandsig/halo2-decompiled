@@ -19,17 +19,15 @@ void __stdcall function_16c840(long user_index, long unused, s_observer_command 
 void __stdcall function_23d090(void *state, void *input, s_observer_command *command);
 void __stdcall function_23de50(void *state, void *input, s_observer_command *command);
 
+void function_155c60(long local_index, bool reset);
+
 // @retail 0x155710
 void function_155710(long index)
 {
 	if (g_4e8c3c == 0)
 	{
-		(volatile word &)g_4e8c44[index].word58 = 0;
-		(volatile real &)g_4e8c44[index].value10 = 0.0f;
-		(volatile real &)g_4e8c44[index].value14 = 0.0f;
-		g_4e8c44[index].proc = function_23c110;
-		g_4e8c44[index].value10c = 1.0f;
-		g_4e8c44[index].flag108 = 0;
+		g_4e8c44[index].word58 = 0;
+		function_155c60(index, true);
 	}
 }
 

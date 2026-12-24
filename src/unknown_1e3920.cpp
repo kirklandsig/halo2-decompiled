@@ -489,7 +489,7 @@ void function_690d0(c_class_6a600 *world, long actor_index, const dword *state);
 void function_1e4390(long actor_index)
 {
 	s_actor_control_view *actor = (s_actor_control_view *)actor_moving_get(actor_index);
-	s_unit_control_view *unit = (s_unit_control_view *)moving_object_get(*(long volatile *)&actor->unit_index);
+	s_unit_control_view *unit = (s_unit_control_view *)moving_object_get(actor->unit_index);
 	if (unit->player_index == NONE || *((byte *)g_4e8c20 + 6))
 	{
 		s_actor_control_request state;
@@ -506,10 +506,10 @@ void function_1e4390(long actor_index)
 		state.third = actor->third;
 		if (actor->reset)
 		{
-			function_cbf60(*(long volatile *)&actor->unit_index, true);
+			function_cbf60(actor->unit_index, true);
 			actor->reset = false;
 		}
-		function_c6de0(*(long volatile *)&actor->unit_index, &state);
+		function_c6de0(actor->unit_index, &state);
 		if (unit->simulation_index != NONE && !g_4cf772 && *(long *)((byte *)g_4cf77c + 8) != 0)
 			function_690d0((c_class_6a600 *)g_4cf77c, unit->simulation_index, (const dword *)&state);
 	}
@@ -2014,7 +2014,7 @@ void function_1e2f50()
 struct s_actor_position_state
 {
 	s_actor_position_state();
-	volatile long flags;
+	long flags;
 	point3f position;
 	short field10;
 	byte unknown12[2];

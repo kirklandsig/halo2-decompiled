@@ -105,17 +105,9 @@ bool function_1fee20(long actor_index, s_combat_delay const *delay)
 	if (!engaged && delay)
 	{
 		real seconds = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
-		real ticks;
-		long result;
 
 		seconds *= function_1e96a0(g_4e6948->state == 1 ? g_4e6948->difficulty : 1, 13);
-		ticks = seconds * (real)g_510c54->field_2_3;
-		__asm
-		{
-			fld ticks
-			fistp result
-		}
-		actor->unknown700 = (short)result;
+		actor->unknown700 = (short)real_to_long(seconds * (real)g_510c54->field_2_3);
 	}
 	else
 	{
@@ -141,16 +133,8 @@ void function_1fed70(long actor_index, s_combat_wait_range const *range)
 	double upper = range->upper;
 	double lower = range->lower;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
-	real ticks;
-	long result;
 	seconds *= function_1e9720(14, *(short *)((byte *)actor + 0x24));
-	ticks = (real)g_510c54->field_2_3 * seconds;
-	__asm
-	{
-		fld ticks
-		fistp result
-	}
-	actor->unknown700 = (short)result;
+	actor->unknown700 = (short)real_to_long((real)g_510c54->field_2_3 * seconds);
 }
 
 void function_118e80(long object_index, vector3f *forward);

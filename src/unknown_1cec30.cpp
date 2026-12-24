@@ -85,7 +85,7 @@ transform4x3f *function_ba160(long object_index, transform4x3f *matrix);
 void function_1d43d0(s_havok_component *component, transform4x3f const *matrix, transform4x3f *result);
 
 // @retail 0x1d4360
-void function_1d4360(s_havok_component *component, transform4x3f *volatile result)
+void function_1d4360(s_havok_component *component, transform4x3f *result)
 {
 	transform4x3f matrix;
 	short index = havok_component_main_rigid_body_index_get(component);
@@ -1417,17 +1417,9 @@ struct s_component_contact_pair
 	s_component_contact_body *bodies[2];
 };
 
-PRIVATE __forceinline real function_1cfd11(real const *arg_0)
-{
-	real local_0 = *(real const volatile *)&arg_0[0];
-	return (real)sqrt(local_0 * arg_0[1]);
-}
-
 // @retail 0x1cfd10
 void function_1cfd10(s_component_contact_pair const *contact, s_havok_component *component, real scale)
 {
-	(void)&component;
-	(void)&scale;
 	real friction[2];
 	short material;
 	real restitution;
@@ -1440,7 +1432,7 @@ void function_1cfd10(s_component_contact_pair const *contact, s_havok_component 
 		hkEntity *entity = root->type == 1 ? root->entity : NULL;
 		function_182b90(body->shape, entity, &restitution, &friction[i], &material);
 	}
-	scale *= function_1cfd11(friction);
+	scale *= (real)sqrt(friction[1] * friction[0]);
 	s_game_time_globals *time = g_510c54;
 	if (!(scale > component->unknown14))
 	{
@@ -2567,12 +2559,11 @@ void function_1d05d0(hkEntity const *entity_a, hkEntity const *entity_b,
 
 // @retail 0x1d0400
 long __stdcall function_1d0400(s_havok_component *component, short index,
-    void const *volatile contact_data, long key, long value0c, long object_index, char flags,
+    void const *contact_data, long key, long value0c, long object_index, char flags,
     hkEntity *entity_a, hkEntity *entity_b, real value3c, real value40,
     short material_a, short material_b)
 {
-    (void)&component;
-    void const *const volatile *contact_data_reference = &contact_data;
+    void const *const *contact_data_reference = &contact_data;
     bool room = component->unknown88.size < 28;
     long result = NONE;
     if (!room && ((1 << ((s_component_transform_header *)g_4e0300->data)[component->object_index & 0xffff].type) & 1))
@@ -3211,7 +3202,6 @@ struct s_1d0770
 void function_1d0770(s_1d0770 *arg_0, s_havok_component *arg_1, long arg_2,
  long arg_3, long arg_4, long arg_5)
 {
- (void)&arg_1; (void)&arg_2; (void)&arg_3; (void)&arg_4; (void)&arg_5;
  for (long local_0 = 0; local_0 < (*arg_0->field_c)->field_4; ++local_0)
  {
   s_1d0771 *local_1 = &(*arg_0->field_c)->field_0[local_0];

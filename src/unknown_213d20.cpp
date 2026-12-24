@@ -120,7 +120,7 @@ long cache_file_find(char const *map_name)
 // @retail 0x214060
 s_cache_copy *cache_copy_find(char const *map_name)
 {
-	s_cache_copy *volatile result;
+	s_cache_copy *result;
 	char path[256];
 	dword index;
 
@@ -133,7 +133,8 @@ s_cache_copy *cache_copy_find(char const *map_name)
 
 		if (!strcmp(path, copy->path))
 		{
-			return copy;
+			result = copy;
+			break;
 		}
 	}
 	return result;

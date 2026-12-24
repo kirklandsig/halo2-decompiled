@@ -155,9 +155,6 @@ void object_lists_garbage_collect(void)
 // @retail 0x1df080
 void function_1df080(point3f const *points, long count, point3f *center, real *radius)
 {
- (void)&count;
- (void)&center;
- (void)&radius;
  long b = 0;
  long a = 0;
  real maximum = 0.0f;

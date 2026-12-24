@@ -301,14 +301,7 @@ inline void hs_return_real(long thread_index, real value)
 
 inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks_real = (real)g_510c54->field_2_3 * seconds;
-	long ticks;
-	__asm
-	{
-		fld ticks_real
-		fistp ticks
-	}
-	return ticks;
+	return real_to_long((real)g_510c54->field_2_3 * seconds);
 }
 byte g_5107ee;
 bool g_4f55dc[16];
@@ -3035,14 +3028,7 @@ void __stdcall function_2a2be0(short function_index, long thread_index, bool ini
 		seconds = PIN(seconds, 0.0f, 5.0f);
 		s_game_time_globals *game_time = g_510c54;
 		long game_time_now = game_time->game_time;
-		real ticks_real = game_time->field_2_3 * seconds;
-		long ticks;
-		__asm
-		{
-			fld ticks_real
-			fistp ticks
-		}
-		g_51e9c4->unknown18 = ticks + game_time_now;
+		g_51e9c4->unknown18 = real_to_long(game_time->field_2_3 * seconds) + game_time_now;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3469,13 +3455,7 @@ void __stdcall function_2a3450(short function_index, long thread_index, bool ini
 	long *arguments = function_209d50(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		real ticks_real = function_11b6b0(arguments[0]) * 30.0f;
-		long ticks;
-		__asm
-		{
-			fld ticks_real
-			fistp ticks
-		}
+		long ticks = real_to_long(function_11b6b0(arguments[0]) * 30.0f);
 		ticks = (ticks - 2 > 0) ? ticks - 2 : 0;
 		*(short *)&result = (short)ticks;
 		hs_thread_return_value(thread_index, result);
@@ -6073,12 +6053,7 @@ void __stdcall function_2a64a0(short function_index, long thread_index, bool ini
 		if (name != NONE)
 			function_292080(arguments[0], name, &duration);
 		duration *= 30.0f;
-		long ticks;
-		__asm
-		{
-			fld duration
-			fistp ticks
-		}
+		long ticks = real_to_long(duration);
 		duration = (real)(short)ticks;
 		hs_thread_return_value(thread_index, *(long *)&duration);
 	}
@@ -7673,13 +7648,7 @@ extern s_type_f4462a const g_44d464 = { _hs_type_void, 0, function_2a8b80, NULL,
 void __stdcall function_2a8bd0(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	real ticks_real = (real)((s_510c6c_view *)g_510c6c)->value14 * g_510c54->rate * 30.0f;
-	long ticks;
-	__asm
-	{
-		fld ticks_real
-		fistp ticks
-	}
+	long ticks = real_to_long((real)((s_510c6c_view *)g_510c6c)->value14 * g_510c54->rate * 30.0f);
 	*(short *)&result = (short)ticks;
 	hs_thread_return_value(thread_index, result);
 }
@@ -8776,13 +8745,7 @@ void __stdcall function_2a9f70(short function_index, long thread_index, bool ini
 		long seconds = arguments[1];
 		long datum_index = arguments[0];
 		long ticks = function_18a2f0(datum_index, seconds);
-		real ticks_real = (real)ticks * g_510c54->rate * 30.0f;
-		long rounded;
-		__asm
-		{
-			fld ticks_real
-			fistp rounded
-		}
+		long rounded = real_to_long((real)ticks * g_510c54->rate * 30.0f);
 		hs_thread_return_value(thread_index, rounded);
 	}
 }
@@ -8931,8 +8894,6 @@ inline void function_xb8400b(char const *name, real gain, short ticks)
 }
 
 /* 615: void (string, real, short_integer) */
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x2aa2c0
 void __stdcall function_2aa2c0(short function_index, long thread_index, bool initialize)
 {
@@ -8941,13 +8902,10 @@ void __stdcall function_2aa2c0(short function_index, long thread_index, bool ini
 	if (arguments)
 	{
 		long gain = function_2197f0(*(real *)&arguments[1]);
-		_ReadWriteBarrier();
-		real duration = (real)*(short *)&arguments[2] * (1.0f / 30.0f);
-		function_221980((char const *)arguments[0], gain, duration);
+		function_xb8400b((char const *)arguments[0], *(real *)&gain, *(short *)&arguments[2]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
-#pragma function(_ReadWriteBarrier)
 
 extern s_type_f4462a const g_44dfd8 = { _hs_type_void, 0, function_2aa2c0, NULL, 3, { _hs_type_string, _hs_type_real, _hs_type_short_integer } };
 
@@ -9660,13 +9618,7 @@ void __stdcall function_2ab0a0(short function_index, long thread_index, bool ini
 		script_ticks = NONE;
 	else
 	{
-		real ticks_real = (real)ticks * g_510c54->rate * 30.0f;
-		long rounded;
-		__asm
-		{
-			fld ticks_real
-			fistp rounded
-		}
+		long rounded = real_to_long((real)ticks * g_510c54->rate * 30.0f);
 		script_ticks = rounded;
 	}
 	*(short *)&result = (short)script_ticks;

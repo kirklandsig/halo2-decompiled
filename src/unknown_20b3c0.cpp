@@ -5,6 +5,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "slot_handler.h"
 #include "hud_messages.h"
 
 /* a sound tag's definition, as this file reads it */
@@ -151,7 +152,6 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 // @retail 0x20afb0
 short function_20afb0(long definition_index, dword *mask)
 {
-	(void)&mask;
 	short result = 0;
 	if (definition_index != NONE)
 	{
@@ -174,7 +174,6 @@ short function_20afb0(long definition_index, dword *mask)
 // @retail 0x20b050
 bool function_20b050(long definition_index, dword mask)
 {
-	(void)&mask;
 	bool result = false;
 	if (definition_index != NONE)
 	{
@@ -247,13 +246,7 @@ struct s_sound_timer_flags
 // @retail 0x20b660
 void function_20b660(void)
 {
-    real period_real = g_510c54->field_2_3 * 56.25f;
-    long period;
-    __asm
-    {
-        fld period_real
-        fistp period
-    }
+    long period = real_to_long(g_510c54->field_2_3 * 56.25f);
     if (g_4e6948->state == 1 && g_510c54->game_time % (short)period == 0)
     {
         s_tag_iterator iterator;

@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 #include "camera_storage.h"
 #include "globals.h"
+#include "slot_handler.h"
 #include "object_markers.h"
 #include "data_array.h"
 
@@ -382,20 +383,9 @@ void function_191fd8(long player_index)
 		s_type_7ba8e9 *bitmap = function_137610(function_13e615(9), 0, 0);
 		if (function_12360((s_bitmap_view *)bitmap, 0.0f))
 		{
-			long x, y;
 			s_13e703 screen;
-			__asm
-			{
-				fld projected.x
-				fistp x
-			}
-			screen.field_0 = (short)(x - g_4b9dd2);
-			__asm
-			{
-				fld projected.y
-				fistp y
-			}
-			screen.field_2 = (short)(y - g_4b9dd0);
+			screen.field_0 = (short)(real_to_long(projected.x) - g_4b9dd2);
+			screen.field_2 = (short)(real_to_long(projected.y) - g_4b9dd0);
 			real fraction = 1.0f - ((-transformed.z - g_4b9de0) * 100.0f) / (g_4b9de4 - g_4b9de0);
 			if (fraction < 0.075f) fraction = 0.075f;
 			else if (fraction > 1.0f) fraction = 1.0f;

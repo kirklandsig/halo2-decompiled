@@ -133,7 +133,7 @@ static __forceinline void function_94bf4(s_allocator_globals *arg_0, void *arg_1
 	*arg_2 = arg_0;
 	local_0->release(arg_1, NONE);
 	if (arg_1)
-		(*(s_allocator_globals *volatile *)arg_2)->count--;
+		(*arg_2)->count--;
 }
 
 static __forceinline void function_94bf7(s_sequence_window *arg_0)
@@ -370,7 +370,7 @@ bool c_network_unreliable_stream::v4(long identifier, s_bitstream *stream, long 
 long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream)
 {
 	long return_value = 0;
-	volatile long result = return_value;
+	long result = return_value;
 	long previous = NONE;
 	if (*identifier != NONE)
 	{
@@ -1496,7 +1496,7 @@ static __forceinline void function_95581(s_bitstream *arg_0, void *arg_1, long a
 	arg_0->bit_position = 0;
 	arg_0->checkpoint_count = 0;
 	arg_0->error = false;
-	long local_0 = *(volatile long *)&arg_0->mode;
+	long local_0 = arg_0->mode;
 	if (local_0 == 1)
 	{
 		arg_0->unknown2c = 0;

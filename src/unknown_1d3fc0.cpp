@@ -12,7 +12,7 @@ void function_1d1540(s_havok_component *arg_0);
 transform4x3f *function_ba160(long arg_0, transform4x3f *arg_1);
 bool __stdcall function_e0d70(long arg_0, real *arg_1);
 void havok_component_rigid_body_matrix_set(long arg_0, s_havok_component *arg_1, transform4x3f const *arg_2);
-void function_1d4360(s_havok_component *arg_0, transform4x3f *volatile arg_1);
+void function_1d4360(s_havok_component *arg_0, transform4x3f *arg_1);
 void function_141590(transform4x3f const *arg_0, transform4x3f *arg_1);
 int __fastcall function_142a60(transform4x3f const *arg_0, transform4x3f const *arg_1, transform4x3f *arg_2);
 

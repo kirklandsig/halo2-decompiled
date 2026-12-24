@@ -79,8 +79,6 @@ struct s_actor_event_request
 	long target_index;
 };
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x1fc160
 bool function_1fc160(long actor_index, long source_index, s_actor_event_request const *request)
 {
@@ -131,16 +129,8 @@ void __stdcall function_1fc210(long object_index, long actor_index)
 		short *counter = (short *)((byte *)node + 0x1c);
 		if (*counter == NONE || *counter <= 0)
 		{
-			real seconds;
-			long ticks;
 			*counter = 0;
-			seconds = (real)g_510c54->field_2_3;
-			__asm
-			{
-				fld seconds
-				fistp ticks
-			}
-			*(short *)((byte *)node + 0x1e) = (short)ticks;
+			*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_510c54->field_2_3);
 		}
 		function_25d020(actor_index, object_index, 4, prop_index, NONE, NONE);
 		s_prop_view_fields *view = prop_node_view(node);
@@ -201,16 +191,8 @@ void function_1fbff0(long actor_index, long source_index, long object_index, lon
 				short *counter = (short *)((byte *)node + 0x1c);
 				if (*counter == NONE || *counter <= 1)
 				{
-					real seconds;
-					long ticks;
 					*counter = 1;
-					seconds = (real)g_510c54->field_2_3;
-					__asm
-					{
-						fld seconds
-						fistp ticks
-					}
-					*(short *)((byte *)node + 0x1e) = (short)ticks;
+					*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_510c54->field_2_3);
 				}
 			}
 			function_25bcf0(actor_index, *prop_reference, source_index);

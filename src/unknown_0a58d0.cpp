@@ -2,6 +2,7 @@
 /* UNKNOWN_0A58D0.CPP: the simulation entity database: an entity's object */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "unknown_0a58d0.h"
 #include "unknown_xa19f52.h"
@@ -1000,14 +1001,7 @@ void function_1947e0(s_bitstream *stream, dword value, long bits);
 
 PRIVATE inline void z_encode_state_scalar(s_bitstream *stream, real value, real minimum, real multiplier, long bits)
 {
- real scaled = (value - minimum) * multiplier;
- long quantized;
- __asm
- {
-  fld scaled
-  fistp quantized
- }
- function_195720(stream, quantized, bits);
+ function_195720(stream, real_to_long((value - minimum) * multiplier), bits);
 }
 
 // @retail 0xa69a0
@@ -1215,8 +1209,6 @@ void function_a7b30(long index)
  }
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0xa7ab0
 void function_a7ab0(long index)
 {
@@ -1227,7 +1219,6 @@ void function_a7ab0(long index)
   object_dispatch_detach_simulation_entity(index);
   object->field_d4 = NONE;
   object->field_d8 = 0;
-  _ReadWriteBarrier();
   long state = ((s_z_state_world *)g_4cf77c)->state;
   s_z_state_world *world = (s_z_state_world *)g_4cf77c;
   if (state == 4 || state == 5)
@@ -1239,7 +1230,6 @@ void function_a7ab0(long index)
   function_b8540(index);
  }
 }
-#pragma function(_ReadWriteBarrier)
 
 
 PRIVATE inline long creation_definition_lookup(byte *globals, long index)

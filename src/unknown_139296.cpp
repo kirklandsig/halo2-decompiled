@@ -672,7 +672,7 @@ struct s_510c4c_view
 };
 
 // @retail 0x13934d
-void function_13934d(s_name_buffer *buffer, long string_handle)
+void function_13934d(long string_handle, s_name_buffer *buffer)
 {
 	byte *strings = ((s_510c4c_view *)g_510c4c)->strings;
 	if (strings)

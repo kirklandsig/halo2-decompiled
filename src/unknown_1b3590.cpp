@@ -168,21 +168,8 @@ bool __stdcall function_1b36e0(long actor_index, s_slot *slot)
     byte *local_4 = &object_get(local_1->object_index)->unknownb2;
     *local_4 |= 1;
     memset(local_3, 0, sizeof(*local_3));
-    real local_5 = g_510c54->field_2_3 * 15.0f;
-    long local_6;
-    __asm
-    {
-        fld local_5
-        fistp local_6
-    }
-    local_3->field_6 = (short)local_6;
-    local_5 = g_510c54->field_2_3 * 4.0f;
-    __asm
-    {
-        fld local_5
-        fistp local_6
-    }
-    local_3->field_4 = (short)local_6;
+    local_3->field_6 = (short)real_to_long(g_510c54->field_2_3 * 15.0f);
+    local_3->field_4 = (short)real_to_long(g_510c54->field_2_3 * 4.0f);
     local_3->field_0 = local_0->prop_index;
     local_3->field_24 = 1.5f;
     function_26c2d0(local_0->prop_index);
@@ -312,21 +299,8 @@ bool __stdcall function_1b3a80(long actor_index, s_slot *slot)
         byte *local_5 = &object_get(local_3->object_index)->unknownb2;
         *local_5 |= 1;
         memset(local_0, 0, sizeof(*local_0));
-        real local_6 = g_510c54->field_2_3 * 15.0f;
-        long local_7;
-        __asm
-        {
-            fld local_6
-            fistp local_7
-        }
-        local_0->field_6 = (short)local_7;
-        local_6 = g_510c54->field_2_3 * 4.0f;
-        __asm
-        {
-            fld local_6
-            fistp local_7
-        }
-        local_0->field_4 = (short)local_7;
+        local_0->field_6 = (short)real_to_long(g_510c54->field_2_3 * 15.0f);
+        local_0->field_4 = (short)real_to_long(g_510c54->field_2_3 * 4.0f);
         local_0->field_0 = local_2;
         local_0->field_24 = 1.0f;
         function_26c2d0(local_2);
@@ -405,20 +379,13 @@ bool __stdcall function_1b4240(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_64_data *state = (s_slot_64_data *)slot->unknownc;
 	real seconds = function_259d0(&g_4e7408->unknown0, NULL, 0, 10.0f, 15.0f);
-	long ticks;
 
 	actor_unit_function_20ba60(actor_index, 0x61);
 	state->unknown04 = 0;
 	state->unknown0a = false;
 	state->prop_index = actor->prop_index;
 	state->unknown0d = false;
-	seconds = g_510c54->field_2_3 * seconds;
-	__asm
-	{
-		fld seconds
-		fistp ticks
-	}
-	state->unknown06 = (short)ticks;
+	state->unknown06 = (short)real_to_long(g_510c54->field_2_3 * seconds);
 	memset(&actor->unknown314, 0, sizeof(actor->unknown314));
 	return true;
 }

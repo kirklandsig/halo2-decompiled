@@ -1064,9 +1064,9 @@ bool voice_unknown00_valid(void)
 long voice_get_mode_value(void)
 {
 	long result = 0;
-	if (*(volatile bool *)&g_4c9878.initialized)
+	if (g_4c9878.initialized)
 	{
-		if (!*(volatile bool *)&g_476fc8.initialized)
+		if (!g_476fc8.initialized)
 			return 0;
 		switch (g_4c9878.mode)
 		{

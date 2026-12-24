@@ -9,6 +9,7 @@
    windows are the screen channels of unknown_234c64.h. */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "screen_widgets.h"
 #include "unknown_030290.h"
 #include "unknown_19b510.h"
@@ -1543,10 +1544,8 @@ void __stdcall function_148b27(long index)
         player_slot_get_profile(controller, (s_player_profile *)&profile, &profile_index);
         if (profile_index != NONE)
         {
-            /* Read the two local slots in the caller's order. */
             long current_index = *(volatile long *)&profile_index;
-            long removed_index = *(volatile long *)&index;
-            long updated_index = function_217300(current_index, removed_index);
+            long updated_index = function_217300(current_index, index);
             if (updated_index != profile_index)
             {
                 player_slot_set_profile(controller, &profile, updated_index);
@@ -1663,10 +1662,7 @@ void function_147af1(long index, long fallback_index, c_render_window *window)
                 if (fade_time > 1000)
                     fade_time = 1000;
                 real fade = (1.f - (real)fade_time * 0.001f) * 255.f;
-                long alpha;
-                __asm { fld fade }
-                __asm { fistp alpha }
-                color = (dword)alpha << 24;
+                color = (dword)real_to_long(fade) << 24;
             }
             else
                 color = 0;
@@ -1720,7 +1716,7 @@ void function_14784e()
     s_scenario_ui_type *scenario = (s_scenario_ui_type *)g_4e0350;
     if (!g_54d598.pending_join_type)
         function_148893(NULL, 1);
-    long type = scenario ? *(volatile short *)&scenario->type : NONE;
+    long type = scenario ? scenario->type : NONE;
     g_54d5a8 = (char)type;
     g_54d598.m28 = g_54d5b8;
     g_54d598.default_window.c_window_channel_45997c::v2();

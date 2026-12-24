@@ -133,21 +133,11 @@ bool __stdcall function_256150(long actor_index, s_slot *slot)
 short __stdcall function_256210(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_70_state *state = (s_slot_70_state *)slot;
-	real ticks;
-	long rounded;
-
 	short result = g_470b58;
 
 	state->timer++;
 
-	ticks = g_510c54->field_2_3 * 1.5f;
-	__asm
-	{
-		fld ticks
-		fistp rounded
-	}
-
-	if (state->timer > rounded)
+	if (state->timer > real_to_long(g_510c54->field_2_3 * 1.5f))
 	{
 		result = g_470b5c;
 	}

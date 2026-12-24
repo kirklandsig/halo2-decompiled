@@ -2,6 +2,7 @@
 /* UNKNOWN_276F80.CPP: what the command script being run looks at and aims at */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "command_scripts.h"
 #include "unknown_276f80.h"
@@ -234,16 +235,8 @@ void function_277250(real seconds)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		long ticks;
-
 		script->type = 0;
-		seconds *= (real)g_510c54->field_2_3;
-		__asm
-		{
-			fld seconds
-			fistp ticks
-		}
-		script->value8 = (real)ticks;
+		script->value8 = (real)real_to_long(seconds * (real)g_510c54->field_2_3);
 	}
 }
 

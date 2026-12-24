@@ -451,7 +451,6 @@ struct s_1de220
 // @retail 0x1de220
 void __stdcall function_1de220(s_1de2c0 *arg_0, long arg_1)
 {
- (void)&arg_0; (void)&arg_1;
  while (!(arg_1 & 0x8000))
  {
   s_1de220 const *local_0 = &(*(s_1de220 const **)((byte const *)arg_0->field_0 + 0x24))[arg_1 & 0x7fff];

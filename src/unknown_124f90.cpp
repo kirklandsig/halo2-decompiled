@@ -1981,13 +1981,6 @@ struct s_sound_class_flags_view
    the same object (reason 13, stopping that sound); otherwise within its
    class's voice limits (reasons 5 and 6 when it must take over one of its
    definition's or its source's voices) */
-#pragma inline_depth(0)
-PRIVATE __forceinline bool function_128701(short index)
-{
-	return TEST_FIELD_BIT(((s_sound_class_flags_view *)function_221810(index))->shares_object_voice);
-}
-#pragma inline_depth()
-
 // @retail 0x128700
 short sound_voice_acquire(long sound_index, long *reason)
 {
@@ -1998,7 +1991,7 @@ short sound_voice_acquire(long sound_index, long *reason)
 	if (sound->value_ac != NONE)
 		return sound->value_ac;
 	definition = sound_definition_get(sound->definition_index);
-	if (function_128701(definition->promotion_index) && sound->object_index != NONE)
+	if (TEST_FIELD_BIT(((s_sound_class_flags_view *)function_221810(definition->promotion_index))->shares_object_voice) && sound->object_index != NONE)
 	{
 		long taken_sound_index = NONE;
 		short taken_voice_index = NONE;
@@ -2015,7 +2008,7 @@ short sound_voice_acquire(long sound_index, long *reason)
 				s_sound_playback *other = SOUND_PLAYBACK_GET(other_index);
 
 				if (other->object_index == sound->object_index &&
-					function_128701(sound_definition_get(other->definition_index)->promotion_index))
+					TEST_FIELD_BIT(((s_sound_class_flags_view *)function_221810(sound_definition_get(other->definition_index)->promotion_index))->shares_object_voice))
 				{
 					if (definition->type == voice->definition_type)
 					{
@@ -2565,9 +2558,7 @@ long function_126000(long tag_index, long listener_index, s_sound_play_state *st
 			sound->value_ac = NONE;
 			sound->priority = state->priority;
 			sound->listener_index = (char)listener_index;
-#pragma inline_depth(0)
 			sound->pitch = sound_definition_random_pitch(definition, &g_4e7408->seed);
-#pragma inline_depth()
 			*(long *)&sound->gain = gain;
 			sound->seed = g_4e7408->seed;
 			sound->flags = (state->flags & 0x2) ? state->playback_flags : 0;
@@ -3658,9 +3649,7 @@ void function_128ca0(short arg_0, s_decibels arg_1, s_looping_channel_spatializa
 	if (local_1->priority & 2)
 	{
 		/* retail calls the promotion lookup here */
-#pragma inline_depth(0)
 		s_unknown_5c *local_9 = function_221810(local_2->promotion_index);
-#pragma inline_depth()
 		real local_10;
 		if (local_1->effect_index != NONE)
 		{

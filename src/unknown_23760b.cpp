@@ -11,6 +11,7 @@
 #include <wchar.h>
 #include <math.h>
 #include "globals.h"
+#include "slot_handler.h"
 #include "unknown_030290.h"
 
 #pragma intrinsic(memset)
@@ -1493,12 +1494,7 @@ void c_virtual_keyboard_screen::v4(long screen_rect_address)
 			real fade = (real)((cos(*(dword const *)&g_54d5b8 * 0.003f) + 1.0f) * 0.5f);
 			fade *= animation.scale;
 			fade *= 255.0f;
-			long alpha;
-			__asm
-			{
-				fld fade
-				fistp alpha
-			}
+			long alpha = real_to_long(fade);
 			s_float_rect from, to;
 			from.y0 = 0.0f;
 			from.x0 = 0.0f;

@@ -6,6 +6,7 @@
    rest of the control's code is in unknown_10dc70.cpp and unknown_10f1e0.cpp. */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include <string.h>
 #include "globals.h"
 #include "unit_animation_access.h"
@@ -137,13 +138,7 @@ long function_10f720(long unit_index, bool first)
 		real time;
 		channel_elapsed_seconds_get(channel, &time);
 
-		real frame_real = time * 30.0f;
-		long current_frame;
-		__asm
-		{
-			fld frame_real
-			fistp current_frame
-		}
+		long current_frame = real_to_long(time * 30.0f);
 		result = (event_frame > current_frame) + 1;
 	}
 	return result;
@@ -410,25 +405,11 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 			function_1dacb0(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id, distance, event_distance);
 			if (event_frame != NONE)
 			{
-				real count = (real)(event_frame * (1.0f / 30.0f)) * g_510c54->field_2_3;
-				long ticks;
-				__asm
-				{
-					fld count
-					fistp ticks
-				}
-				*event_ticks = (short)ticks;
+				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / 30.0f)) * g_510c54->field_2_3);
 			}
 			else
 				*event_ticks = NONE;
-			real count = (real)(frames * (1.0f / 30.0f)) * g_510c54->field_2_3;
-			long ticks;
-			__asm
-			{
-				fld count
-				fistp ticks
-			}
-			*duration_ticks = (short)ticks;
+			*duration_ticks = (short)real_to_long((real)(frames * (1.0f / 30.0f)) * g_510c54->field_2_3);
 			result = true;
 		}
 	}

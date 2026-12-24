@@ -12,7 +12,7 @@
 #include "vector_products.h"
 #include <math.h>
 
-void function_1d4360(s_havok_component *component, transform4x3f *volatile result);
+void function_1d4360(s_havok_component *component, transform4x3f *result);
 void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
 
 static inline void local_vector3d_from_havok(vector3f *vector, hkVector4 const *havok)

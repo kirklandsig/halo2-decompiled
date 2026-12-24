@@ -316,26 +316,9 @@ bool __stdcall function_1aded0(long actor_index, s_slot *slot)
 	{
 		real delay = function_1aded1(entry->unknown14, entry->unknown18);
 		real duration = function_1aded1(entry->unknown1c, entry->unknown20);
+		state->ticks = (short)real_to_long(g_510c54->field_2_3 * delay);
 		{
-			real rate = g_510c54->field_2_3;
-			real ticks = rate * delay;
-			long rounded;
-			__asm
-			{
-				fld ticks
-				fistp rounded
-			}
-			state->ticks = (short)rounded;
-		}
-		{
-			real rate = g_510c54->field_2_3;
-			real ticks = rate * duration;
-			long rounded;
-			__asm
-			{
-				fld ticks
-				fistp rounded
-			}
+			long rounded = real_to_long(g_510c54->field_2_3 * duration);
 			state->unknown10 = 0;
 			state->unknown12 = false;
 			state->timer = (short)rounded;
@@ -718,14 +701,7 @@ short __stdcall function_1adff0(long arg_0, short arg_1, t_slot_choice_argument 
 		else
 		{
 			function_114b60(NONE, 0xd, local_13, 0xd, NULL);
-			real local_16 = (AI_RANDOM_REAL() + 2.0f) * g_510c54->field_2_3;
-			long local_17;
-			__asm
-			{
-				fld local_16
-				fistp local_17
-			}
-			local_2->field_4 = (short)local_17;
+			local_2->field_4 = (short)real_to_long((AI_RANDOM_REAL() + 2.0f) * g_510c54->field_2_3);
 			local_1 = 2;
 		}
 	}

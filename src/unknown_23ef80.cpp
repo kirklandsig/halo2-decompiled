@@ -7,6 +7,7 @@
 #include "unknown_11c920.h"
 #include <string.h>
 #include "globals.h"
+#include "slot_handler.h"
 
 struct s_recent_entry
 {
@@ -97,14 +98,7 @@ void function_23f0a0(void)
 	g_502350.count = 1;
 	g_502350.recent[0].id = NONE;
 
-	real seconds = g_510c54->field_2_3 * 2.f;
-	long ticks;
-	__asm
-	{
-		fld seconds
-		fistp ticks
-	}
-	g_502350.recent[0].value = (short)ticks;
+	g_502350.recent[0].value = (short)real_to_long(g_510c54->field_2_3 * 2.f);
 
 	for (long i = 0; i < 4; i++)
 		g_502350.hashes[i].time = -1000;
@@ -132,13 +126,7 @@ void function_23f140(long id, short recent_entry_value)
 s_hash_entry *function_23f180(s_hash_key *key)
 {
 	s_game_time_globals *game_time = g_510c54;
-	real seconds = game_time->field_2_3 * 0.9f;
-	long threshold;
-	__asm
-	{
-		fld seconds
-		fistp threshold
-	}
+	long threshold = real_to_long(game_time->field_2_3 * 0.9f);
 
 	dword hash = ((((key->v1 << 12) ^ key->v4) << 4) ^ ~(key->v6 << 8)) ^ ~key->v5 ^ key->v3 ^ key->v0;
 	long now = game_time->game_time;

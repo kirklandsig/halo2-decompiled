@@ -4,6 +4,7 @@
    definitions of vtables 0x4514e8, 0x4517a8, 0x4519f8 and 0x451ae0 */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "unknown_0a58d0.h"
@@ -448,10 +449,8 @@ bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 	bool result = false;
 	long index = 0;
 	s_mp_globals *local_0 = g_4e9ae8;
-	c_engine_peer *manager = g_55e4d0[*(volatile long *)&local_0->engine_index];
-	s_entity_slot *volatile *local_2 = &entity;
-	s_entity_slot *local_3 = *local_2;
-	long local_1 = local_3->id;
+	c_engine_peer *manager = g_55e4d0[local_0->engine_index];
+	long local_1 = entity->id;
 
 	for (; index < 16; index++)
 	{
@@ -1075,8 +1074,6 @@ bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, l
 	return false;
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x9fbf0
 bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
@@ -1090,7 +1087,6 @@ bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, 
 		{
 			if (!((1 << headers[unit_index & 0xffff].type) & 3)) goto done;
 			{
-				_ReadWriteBarrier();
 				s_typed_object_header *current_headers = (s_typed_object_header *)g_4e0300->data;
 				if (!TEST_FIELD_BIT(((s_object_view *)OBJECT(unit_index))->flag2) &&
 					!TEST_FIELD_BIT(((s_object_view *)current_headers[vehicle_index & 0xffff].object)->flag2))
@@ -1106,7 +1102,6 @@ bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, 
 done:
 	return result;
 }
-#pragma function(_ReadWriteBarrier)
 
 // @retail 0x9f550
 long c_unit_melee_damage_event_definition::v0()
@@ -1414,14 +1409,7 @@ bool c_game_engine_player_entity_definition::v14(long a1, long a2, long a3, long
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 1, "speed-multiplier-exists"))
 		{
-			real scaled = update->unknown14 * 32767.5f;
-			long quantized;
-			__asm
-			{
-				fld scaled
-				fistp quantized
-			}
-			function_195720(stream, quantized, 16);
+			function_195720(stream, real_to_long(update->unknown14 * 32767.5f), 16);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 2, "waypoint-action-exists"))
@@ -1724,14 +1712,7 @@ void c_unit_melee_damage_event_definition::v9(long a, void const *data, s_bitstr
 		stream_write_checked(stream, event->response, 17);
 	}
 	function_1955d0(stream, event->location, 16);
-	real scale = event->scale * 255.0f;
-	long quantized;
-	__asm
-	{
-		fld scale
-		fistp quantized
-	}
-	function_195720(stream, quantized, 8);
+	function_195720(stream, real_to_long(event->scale * 255.0f), 8);
 	stream_write_checked(stream, event->region, 8);
 }
 
@@ -1874,9 +1855,6 @@ struct s_damage_aftermath_event_data
 	byte unknown34;
 };
 
-/* rounds as the x87 does (unknown_0259d0's fld/fistp idiom) */
-#define EVENT_QUANTIZE(result, value) __asm { fld value } __asm { fistp result }
-
 // @retail 0x9bf30
 void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
@@ -1886,18 +1864,8 @@ void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstre
 	stream_write_bit(stream, event->has_direction);
 	if (event->has_direction)
 		event_write_direction(stream, &event->direction);
-	{
-		long quantized;
-		real scaled = event->unknown18 * 15.5f;
-		EVENT_QUANTIZE(quantized, scaled);
-		function_195720(stream, quantized, 5);
-	}
-	{
-		real scaled = event->unknown1c * 15.5f;
-		long quantized;
-		EVENT_QUANTIZE(quantized, scaled);
-		function_195720(stream, quantized, 5);
-	}
+	function_195720(stream, real_to_long(event->unknown18 * 15.5f), 5);
+	function_195720(stream, real_to_long(event->unknown1c * 15.5f), 5);
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag1));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag2));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag3));
@@ -1906,18 +1874,8 @@ void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstre
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag6));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag9));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag7));
-	{
-		real scaled = event->unknown28 * (127.0f / 9.0f);
-		long quantized;
-		EVENT_QUANTIZE(quantized, scaled);
-		function_195720(stream, quantized, 7);
-	}
-	{
-		real scaled = event->unknown24 * 21.0f;
-		long quantized;
-		EVENT_QUANTIZE(quantized, scaled);
-		function_195720(stream, quantized, 6);
-	}
+	function_195720(stream, real_to_long(event->unknown28 * (127.0f / 9.0f)), 7);
+	function_195720(stream, real_to_long(event->unknown24 * 21.0f), 6);
 	stream_write_checked(stream, event->unknown2c + 1, 4);
 	stream_write_checked(stream, event->unknown2e + 1, 8);
 	stream_write_checked(stream, event->unknown30, 3);

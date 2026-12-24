@@ -7,6 +7,7 @@
 #include "props.h"
 #include "unknown_0259d0.h"
 #include "unknown_25d020.h"
+#include "x87_round.h"
 
 struct s_object_motion_view;
 
@@ -32,18 +33,6 @@ PRIVATE __forceinline s_type_f95cd3 *prop_ref_tracking_view(s_prop_datum *datum)
 		}
 	}
 	return result;
-}
-
-PRIVATE __forceinline long prop_ticks_round(real ticks_real)
-{
-	long ticks;
-
-	__asm
-	{
-		fld ticks_real
-		fistp ticks
-	}
-	return ticks;
 }
 
 /* the squared distance between two points */
@@ -119,7 +108,7 @@ bool __stdcall function_25d020(long actor_index, long object_index, long type, l
 			}
 			if (view)
 			{
-				view->unknown8e = (short)prop_ticks_round(g_510c54->field_2_3 * 30.f);
+				view->unknown8e = (short)real_to_long(g_510c54->field_2_3 * 30.f);
 				real radius;
 				if (datum->unknown28 < 10.f)
 					radius = 1.5f;

@@ -20,6 +20,13 @@ void function_2360c3(point3f *point, short_rectangle2d const *bounds);
 void function_13e9c0(word const *text, short_rectangle2d const *bounds,
 	short_rectangle2d *a, short_rectangle2d *b, real scale);
 
+static inline void text_draw_state_set_format(long style, long justification, long flags)
+{
+	g_4e73a0.style = style;
+	g_4e73a0.justification = justification;
+	g_4e73a0.flags = flags;
+}
+
 // @retail 0x22d13d
 void function_22d13d(c_class_22cc8e *text, short_rectangle2d const *bounds,
 	real depth, short_rectangle2d const *screen, short length,
@@ -34,12 +41,7 @@ void function_22d13d(c_class_22cc8e *text, short_rectangle2d const *bounds,
 	buffer[length] = 0;
 	function_22d2ee(buffer, 0x400);
 	function_13ed90(text->value04);
-	long flags = *(volatile short *)&text->value16;
-	long justification = *(volatile long *)&text->value1c;
-	long style = *(volatile long *)&text->value18;
-	g_4e73a0.flags = flags;
-	g_4e73a0.justification = justification;
-	g_4e73a0.style = style;
+	text_draw_state_set_format(text->value18, text->value1c, text->value16);
 	point3f first, last;
 	first.x = (real)bounds->left;
 	first.y = (real)bounds->top;
@@ -1466,11 +1468,6 @@ byte g_51ec04;
 void function_22cd48(c_class_22cc8e *text, short_rectangle2d const *bounds,
 	short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen)
 {
-	(void)&bounds;
-	(void)&clip;
-	(void)&depth;
-	(void)&alpha;
-	(void)&screen;
 	word *string = text->function_22f52e();
 	if (string && *string && bounds->right - bounds->left && bounds->bottom - bounds->top)
 	{
@@ -1514,12 +1511,7 @@ void function_22cd48(c_class_22cc8e *text, short_rectangle2d const *bounds,
 		if (text->value14 & 2)
 			unicode_string_upper(buffer, 0x400);
 		function_13ed90(text->value04);
-		long flags = *(volatile short *)&text->value16;
-		long justification = *(volatile long *)&text->value1c;
-		long style = *(volatile long *)&text->value18;
-		g_4e73a0.style = style;
-		g_4e73a0.justification = justification;
-		g_4e73a0.flags = flags;
+		text_draw_state_set_format(text->value18, text->value1c, text->value16);
 		{
 			color4f color;
 			color4f shadow;

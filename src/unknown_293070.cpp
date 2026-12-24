@@ -139,14 +139,7 @@ void function_295210(long object_index)
 			s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
 			if (flock->unknown24 <= 0)
 			{
-				real ticks_real = (real)g_510c54->field_2_3 * 3.0f;
-				long ticks;
-				__asm
-				{
-					fld ticks_real
-					fistp ticks
-				}
-				flock->unknown24 = (short)ticks;
+				flock->unknown24 = (short)real_to_long((real)g_510c54->field_2_3 * 3.0f);
 				flock->position14 = position;
 				flock->value20 = 1.0f;
 			}
@@ -588,17 +581,6 @@ __forceinline real random_295600(real lower, real upper)
 	return fraction * (upper - lower) + lower;
 }
 
-__forceinline long round_295600(real value)
-{
-	long result;
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
-
 // @retail 0x295600
 void function_295600(s_295600_state *state, bool planar, real magnitude,
 	real minimum_time, real maximum_time, vector3f *result)
@@ -615,8 +597,8 @@ void function_295600(s_295600_state *state, bool planar, real magnitude,
 		else
 			state->current.k = random_295600(-magnitude, magnitude);
 		real time = random_295600(minimum_time, maximum_time);
-		state->duration = (short)(round_295600(g_510c54->field_2_3 * time) < 1 ? 1 :
-			round_295600(g_510c54->field_2_3 * time));
+		state->duration = (short)(real_to_long(g_510c54->field_2_3 * time) < 1 ? 1 :
+			real_to_long(g_510c54->field_2_3 * time));
 		state->elapsed = 0;
 	}
 	if (state->duration > 0)

@@ -278,7 +278,7 @@ void loop_free(s_loop_allocator *loop, void **pointer)
 // @retail 0x18e340
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
 {
-	bool local_0 = false;
+	bool result = false;
 	s_loop_allocator *const *local_2 = &loop;
 	s_loop_block *block = (s_loop_block *)*pointer - 1;
 	long block_size = loop_block_header_size(loop) + size;
@@ -308,22 +308,21 @@ bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char con
 				header->time = GetTickCount();
 			}
 		}
-		local_0 = true;
-		goto local_1;
+		result = true;
 	}
-
-	void *volatile *local_3 = (void *volatile *)&file;
-	if (loop_allocate(loop, (void **)local_3, size, file, line))
+	else
 	{
-		void *const volatile *local_4 = pointer;
-		memcpy((*local_3), *local_4, block->size - loop_block_header_size(loop));
-		loop_free(loop, pointer);
-		((s_loop_block *)(*local_3) - 1)->owner = (*local_2)->field3c ? NULL : pointer;
-		*pointer = (*local_3);
-		local_0 = true;
+		void *new_pointer;
+		if (loop_allocate(loop, &new_pointer, size, file, line))
+		{
+			memcpy(new_pointer, *pointer, block->size - loop_block_header_size(loop));
+			loop_free(loop, pointer);
+			((s_loop_block *)new_pointer - 1)->owner = (*local_2)->field3c ? NULL : pointer;
+			*pointer = new_pointer;
+			result = true;
+		}
 	}
-	local_1:
-	return local_0;
+	return result;
 }
 
 // @retail 0x18e470

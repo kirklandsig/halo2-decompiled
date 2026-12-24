@@ -3,6 +3,7 @@
    and "tracking" data arrays (include/props.h) */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "hud_messages.h"
 #include "props.h"
@@ -245,14 +246,7 @@ void function_25b9f0(long arg_0, long arg_1, vector3f const *arg_2)
 	s_actor_prop_view *local_7 = (s_actor_prop_view *)local_0;
 	if (arg_1 != NONE && local_7->unknown684 <= 0)
 	{
-		real local_8 = g_510c54->field_2_3 * 2.f;
-		long local_9;
-		__asm
-		{
-			fld local_8
-			fistp local_9
-		}
-		local_7->unknown686 = (short)local_9;
+		local_7->unknown686 = (short)real_to_long(g_510c54->field_2_3 * 2.f);
 		local_7->unknown688 = 1;
 		local_7->unknown68c = arg_1;
 		local_7->unknown684 = 0;
@@ -311,14 +305,7 @@ void function_25bba0(long actor_index, long unknown)
 
 	if (actor->unknown684 <= 0)
 	{
-		real ticks = g_510c54->field_2_3 * 1.5f;
-		long rounded;
-		__asm
-		{
-			fld ticks
-			fistp rounded
-		}
-		actor->unknown686 = (short)rounded;
+		actor->unknown686 = (short)real_to_long(g_510c54->field_2_3 * 1.5f);
 		actor->unknown688 = 1;
 		actor->unknown68c = unknown;
 		actor->unknown684 = 0;
@@ -330,14 +317,7 @@ void function_25bc20(long actor_index, long unknown)
 {
 	if (actor_prop_view_get(actor_index)->unknown684 <= 0)
 	{
-		real ticks = g_510c54->field_2_3 * 4.f;
-		long rounded;
-		__asm
-		{
-			fld ticks
-			fistp rounded
-		}
-		actor_prop_view_get(actor_index)->unknown686 = (short)rounded;
+		actor_prop_view_get(actor_index)->unknown686 = (short)real_to_long(g_510c54->field_2_3 * 4.f);
 		actor_prop_view_get(actor_index)->unknown688 = 6;
 		actor_prop_view_get(actor_index)->unknown68c = unknown;
 		actor_prop_view_get(actor_index)->unknown684 = 0;
@@ -778,19 +758,6 @@ struct s_actor_prop_cleanup_view
 	short unknown3e;
 };
 
-/* rounds as the x87 does */
-static __forceinline long props_ticks_round(real ticks_real)
-{
-	long ticks;
-
-	__asm
-	{
-		fld ticks_real
-		fistp ticks
-	}
-	return ticks;
-}
-
 /* forgets the props of inactive actors, in up to three passes until five are
    forgotten: those away for 15 seconds outside g_4686c4, then those away 15
    seconds or outside it, then all; true if any was forgotten */
@@ -809,7 +776,7 @@ bool function_25db60()
 		while ((actor = (s_actor_prop_cleanup_view *)function_1e46c0(&iterator)) != NULL)
 		{
 			if (!actor->active && actor->unknown3e != g_4686c4 &&
-				game_time - actor->unknown10 > props_ticks_round(g_510c54->field_2_3 * 15.0f))
+				game_time - actor->unknown10 > real_to_long(g_510c54->field_2_3 * 15.0f))
 			{
 				count += function_25dac0(iterator.actor_index);
 			}
@@ -820,7 +787,7 @@ bool function_25db60()
 			while ((actor = (s_actor_prop_cleanup_view *)function_1e46c0(&iterator)) != NULL)
 			{
 				if (!actor->active && (actor->unknown3e != g_4686c4 ||
-					game_time - actor->unknown10 > props_ticks_round(g_510c54->field_2_3 * 15.0f)))
+					game_time - actor->unknown10 > real_to_long(g_510c54->field_2_3 * 15.0f)))
 				{
 					count += function_25dac0(iterator.actor_index);
 				}
@@ -947,8 +914,6 @@ void function_25c860(long prop_ref_index)
 	if (view && !tracked)
 	{
 		point3f const *local_0 = &state->position;
-		real ticks;
-		long rounded;
 
 		view->unknown90 = 0;
 		view->unknowna2 = true;
@@ -957,13 +922,7 @@ void function_25c860(long prop_ref_index)
 		view->unknown8c = view->unknown06;
 		function_25c4e0(prop_ref_index);
 
-		ticks = g_510c54->field_2_3 * 30.f;
-		__asm
-		{
-			fld ticks
-			fistp rounded
-		}
-		view->unknown8e = (short)rounded;
+		view->unknown8e = (short)real_to_long(g_510c54->field_2_3 * 30.f);
 		view->unknownb0 = g_510c54->game_time;
 		view->unknown64 = false;
 		view->unknown66 = 0;
@@ -1612,14 +1571,14 @@ void __stdcall function_25b440(long arg_0, long arg_1)
 				*(long *)((byte *)local_8 + 0x2c) = *(long *)((byte *)local_7 + 0x2c);
 				local_8->unknown44 = local_7->unknown44;
 				*(s_type_c3b527 *)&local_8->unknown48 = *(s_type_c3b527 *)&local_7->unknown48;
-				long local_9 = props_ticks_round(g_510c54->field_2_3 * 2.f);
+				long local_9 = real_to_long(g_510c54->field_2_3 * 2.f);
 				function_1a8220(arg_0, 0x64, (short)local_9, 3, 0xe, 0x51, 3);
 				return;
 			}
 		}
 	}
 	function_1e4500(arg_0, 3);
-	long local_10 = props_ticks_round(g_510c54->field_2_3 * 2.f);
+	long local_10 = real_to_long(g_510c54->field_2_3 * 2.f);
 	function_1a8220(arg_0, 0x64, (short)local_10, 3, 0x68, NONE, 0);
 }
 
@@ -1758,7 +1717,7 @@ void __stdcall function_25b120(long arg_0, long arg_1, bool arg_2)
 		s_actor_prop_view *local_11 = (s_actor_prop_view *)local_0;
 		if (local_11->unknown684 <= 0)
 		{
-			local_11->unknown686 = (short)props_ticks_round(g_510c54->field_2_3 * 2.f);
+			local_11->unknown686 = (short)real_to_long(g_510c54->field_2_3 * 2.f);
 			local_11->unknown688 = 1;
 			local_11->unknown68c = arg_1;
 			local_11->unknown684 = 0;
@@ -1783,7 +1742,7 @@ void function_25ae40(long arg_0, long arg_1, bool arg_2)
 		s_actor_prop_view *local_2 = (s_actor_prop_view *)local_0;
 		if (local_2->unknown684 <= 0)
 		{
-			local_2->unknown686 = (short)props_ticks_round((real)g_510c54->field_2_3);
+			local_2->unknown686 = (short)real_to_long((real)g_510c54->field_2_3);
 			local_2->unknown688 = 1;
 			local_2->unknown68c = arg_1;
 			local_2->unknown684 = 0;
@@ -1829,7 +1788,7 @@ void function_25bcf0(long arg_0, long arg_1, long arg_2)
 		{
 			byte *local_4 = g_4e8c24->data + (local_3->player_index & 0xffff) * 0x21c;
 			if (*(long *)(local_4 + 0x174) != NONE &&
-				*(long *)(local_4 + 0x178) + props_ticks_round(g_510c54->field_2_3 * 3.f) >= g_510c54->game_time)
+				*(long *)(local_4 + 0x178) + real_to_long(g_510c54->field_2_3 * 3.f) >= g_510c54->game_time)
 			{
 				s_object_header_view *local_5 = object_header_get(*(long *)(local_4 + 0x174));
 				if ((1 << local_5->type) & 3)

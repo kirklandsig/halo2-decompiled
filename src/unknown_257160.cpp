@@ -157,29 +157,14 @@ bool __stdcall function_2571e0(long actor_index, s_slot *slot)
 
 	if (character)
 	{
-		real ticks;
-		long rounded;
-
 		((s_actor_79_view *)actor)->unknown318 = 0.f;
 		if (character->duration > 0.f)
 		{
-			ticks = g_510c54->field_2_3 * character->duration;
-			__asm
-			{
-				fld ticks
-				fistp rounded
-			}
-			state->timer = (short)rounded;
+			state->timer = (short)real_to_long(g_510c54->field_2_3 * character->duration);
 			return true;
 		}
 
-		ticks = g_510c54->field_2_3 * 5.f;
-		__asm
-		{
-			fld ticks
-			fistp rounded
-		}
-		state->timer = (short)rounded;
+		state->timer = (short)real_to_long(g_510c54->field_2_3 * 5.f);
 	}
 	return true;
 }
