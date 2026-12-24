@@ -1020,7 +1020,13 @@ void sound_voice_restart_stream(short voice_index)
 		{
 			s_sound_playback *sound = SOUND_PLAYBACK_GET(voice->sound_index);
 			s_sound_definition *definition = sound_definition_get(sound->definition_index);
+#if GAME_BUILD
+			/* The function reads its two tables of the channels by its first number and its two tables of the
+			   packing by its second. The console's code has it the other way round, with the same bytes. */
+			long offset = sound_format_duration_to_bytes((char)definition->type, (char)definition->format, (char)definition->sample_rate_index, voice->playback_time);
+#else
 			long offset = sound_format_duration_to_bytes((char)definition->format, (char)definition->type, (char)definition->sample_rate_index, voice->playback_time);
+#endif
 
 			offset -= sound_permutation_chunks_size(voice->chunk_index, voice->permutation);
 			sound_driver_reset_channel(voice->channel_index, offset);

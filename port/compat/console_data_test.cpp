@@ -1,7 +1,8 @@
 // port/compat/console_data_test.cpp: places where the game's source named the wrong piece of the console's data, or left a
 // piece out, and the port has a part of its own (#if GAME_BUILD) that has it right. Each is compiled from the game's own
 // file. console_data_test.py builds it once for each value of PORT_DATA_TEST and each build level, and runs it.
-//   1  how far into its data a sound has played, for a stream that starts again (src/sound_permutation_timing.cpp)
+//   1  how far into its data a sound has played, for a stream that starts again (src/sound_permutation_timing.cpp,
+//      called by sound_voice_restart_stream in src/sound_playback.cpp)
 //   2  the physics library's services that start-up links into one list (src/havok_service_registration.cpp)
 
 #if PORT_DATA_TEST == 1
@@ -42,7 +43,8 @@ static void port_test(void)
 					double samples = (double)rates[rate] * durations[i];
 
 					right = (long)(samples / block_samples[format]) * block_bytes[format] * channels[type];
-					bytes = sound_format_duration_to_bytes(format, type, rate, durations[i]);
+					/* (as sound_voice_restart_stream hands them over in the port) */
+					bytes = sound_format_duration_to_bytes(type, format, rate, durations[i]);
 					here += bytes != right;
 				}
 			if (here)
