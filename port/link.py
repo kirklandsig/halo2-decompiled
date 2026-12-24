@@ -614,6 +614,15 @@ def load_whole():
     return mod
 
 
+def load_version_resource():
+    """port/link/version_resource.py as a module (a Windows program's details)."""
+    path = ROOT / "port" / "link" / "version_resource.py"
+    spec = importlib.util.spec_from_file_location("port_link_version_resource", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def load_past():
     """port/link/past.py as a module (the places past a variable's end)."""
     path = ROOT / "port" / "link" / "past.py"
@@ -10029,9 +10038,8 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     named = [d.split("=", 1)[1].strip('"') for d in args.define if d.startswith("PORT_BUILD_NAME=")]
     details = []
     if named:
-        import version_resource
         details = [win / "version.res"]
-        details[0].write_bytes(version_resource.version_resource(named[-1], "halo2-port.exe"))
+        details[0].write_bytes(load_version_resource().version_resource(named[-1], "halo2-port.exe"))
 
     def link(library, image, extra=(), more=()):
         rsp = win / (image.stem + ".rsp")
