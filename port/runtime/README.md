@@ -48,18 +48,17 @@ game it needs a Wine folder of its own (`WINEPREFIX`) and a network of its own: 
 4. counts, for each call, the checks that pass (`build/port/runtime/summary.txt`). A run that ends
    with the wrong status, or before its last line, fails.
 
-`settings_test.py` checks settings throughout `port/` against the table and folder READMEs.
-Names beginning with `HALO2_PORT_TEST_` are exempt. Only names in `PLAYERS` may enter the
-player's file ("Settings").
+`settings_test.py` checks settings throughout `port/` against the table and folder READMEs. Names beginning with
+`HALO2_PORT_TEST_` are exempt. Only names in `PLAYERS` may enter the player's file ("Settings").
 
 **No test writes into a folder of the user's.** `test.py` starts each test with none of the port's
 settings and none of the variables that name the user's own folders. The first call of every test
 (`test_root.h`) ends it with status 9 where the root, or a drive that a setting maps, is not the
 test's own. To start a test by hand, put a file named `a test may write here.txt` into its root.
 
-**Game code in the tests.** The file, input (with a stand-in pad) and async tests link the game's
-own layers. Without the compiler layer's `string.h`, `test.py` skips tests that need game objects.
-`port/link.py` links the game with the runtime objects, leaving out the tests.
+**Game code in the tests.** The file, input (with a stand-in pad) and async tests link the game's own layers. Without
+the compiler layer's `string.h`, `test.py` skips tests that need game objects. `port/link.py` links the game with the
+runtime objects, leaving out the tests.
 
 ### The tests
 
@@ -95,13 +94,13 @@ Linux desktop. Tests tell the systems apart by `__ELF__`: the game's msvc-elf ta
 `_WIN32` on Linux too. A new check should be seen to fail: put the fault back in a scratch copy and
 run the test.
 
-**Under Wine** tests disable pads with `HALO2_PORT_GAMEPADS=0` except when testing them. Output
-goes to files because background services can keep a pipe open. Ending while a thread starts or
-stops can lose the exit status. Tests never stop a Wine process.
+**Under Wine** tests disable pads with `HALO2_PORT_GAMEPADS=0` except when testing them. Output goes to files because
+background services can keep a pipe open. Ending while a thread starts or stops can lose the exit status. Tests never
+stop a Wine process.
 
-`windows/run_program.py` starts one of the port's Windows programs under Wine with a time limit
-that reaches it. At the limit it asks the window to close, then sends Ctrl+C, and it names what
-still runs; it kills nothing. The program is looked for in the folder it is to run in, too:
+`windows/run_program.py` starts one of the port's Windows programs under Wine with a time limit that reaches it. At
+the limit it asks the window to close, then sends Ctrl+C, and it names what still runs; it kills nothing. The program
+is looked for in the folder it is to run in, too:
 
     python3 port/runtime/windows/run_program.py --seconds 300 --out DIR --folder DIR -- play.cmd
 
@@ -146,7 +145,7 @@ Files with no game name of their own:
 | `places_linux.c`, `places_windows.c` | restarting to get the fixed places on Linux and Windows |
 | `start_beside.c` | Linux: a double click on the program starts `play.sh` |
 | `settings_table.h`, `settings.c`, `settings.py` | every setting of the port; the settings file, for the game and for Python programs |
-| `older_linux.c` | three calls of the C library by names an older Linux has |
+| `older_linux.c` | the C library's calls that read numbers, by names an older Linux has |
 | `host_windows.h`, `host_windows.c` | the POSIX and C calls of the port's host code, on Windows |
 | `windows/start.c`, `windows/start_msvcrt.c`, `windows/start_ucrtbase.c` | the program's start on Windows, and each C library's part of it |
 | `pc_check.py`, `windows/pc_check.c`, `windows/pc_check_music.c` | `check-pc.exe` and its list for a person |
@@ -433,39 +432,37 @@ on a 16-byte boundary, on Windows on a 4-byte one: written code aligns it itself
 
 ## SSE instructions at addresses that are not aligned (the fix-up)
 
-`sse_fixup.c` does an SSE instruction that needs a 16-byte boundary, and faults because its address
-has none, itself, and lets the thread go on. It is in every program that links the runtime.
+`sse_fixup.c` does an SSE instruction that needs a 16-byte boundary, and faults because its address has none, itself,
+and lets the thread go on. It is in every program that links the runtime.
 
-**Why.** The console's compiler happens to put some of the game's stack buffers on such a
-boundary, and the game reads the objects it builds there with instructions that need one. The
-port's compiler owes a `char` array no alignment. No compile option answers that; the game
-source's own answer would be to align the buffer.
+**Why.** The console's compiler happens to put some of the game's stack buffers on such a boundary, and the game reads
+the objects it builds there with instructions that need one. The port's compiler owes a `char` array no alignment. No
+compile option answers that; the game source's own answer would be to align the buffer.
 
-- **What it does:** the moves (`movaps`, `movapd`, `movntps`, `movntpd`, `movdqa`, `movntdq`), and
-  the packed instructions of SSE and SSE2 that compute on 16 bytes of memory (`addps`, `mulps`,
-  `shufps`, `paddd` and the rest), with any 32-bit memory operand. The optimised game has 32 of
-  those that read through a pointer or an index, 31 of them in the physics. The result, the
-  rounding and the marks the processor keeps are its own.
+- **What it does:** the moves (`movaps`, `movapd`, `movntps`, `movntpd`, `movdqa`, `movntdq`), and the packed
+  instructions of SSE and SSE2 that compute on 16 bytes of memory (`addps`, `mulps`, `shufps`, `paddd` and the rest),
+  with any 32-bit memory operand. The optimised game has 32 of those that read through a pointer or an index, 31 of
+  them in the physics. The result, the rounding and the marks the processor keeps are its own.
 - **What it leaves:** the rest, and what cannot be read or written, goes to what handled faults before.
-- **What it says** (`port runtime: sse fix-up: ...`): each new place once, up to 64 places, and the
-  count at 1,000 and each power of ten after.
-- **In front.** A constructor puts it in place. On Linux, host code that sets a SIGSEGV action of
-  its own afterwards calls `port_sse_fixup_install` again.
+- **What it says** (`port runtime: sse fix-up: ...`): each new place once, up to 64 places, and the count at 1,000 and
+  each power of ten after.
+- **In front.** A constructor puts it in place. On Linux, host code that sets a SIGSEGV action of its own afterwards
+  calls `port_sse_fixup_install` again.
 
 ### A crash and a stack overflow on Linux
 
-The same handler writes a crash's line, for a bad address, a bus error, an instruction the
-processor lacks, an arithmetic fault and an abort:
+The same handler writes a crash's line, for a bad address, a bus error, an instruction the processor lacks, an
+arithmetic fault and an abort:
 
     port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at 0xe83541c5 in liblate.so + 0x000011c5; callers 0x084ea980
 
-The fault then goes on to the handler that was there, or to the system's own end. A signal that
-another program sent is no crash.
+The fault then goes on to the handler that was there, or to the system's own end. A signal that another program sent
+is no crash.
 
-At a **stack overflow** the kernel has no room for a handler, unless the thread has a signal stack
-of its own. `port_host_fault_stack()` gives the calling thread one until it ends, with a page below
-it that faults. The runtime covers the main thread, the game's and its own, `port/link/thread_start.c`
-the others in linked images. The line gives the thread, the stack's ends and the callers.
+At a **stack overflow** the kernel has no room for a handler, unless the thread has a signal stack of its own.
+`port_host_fault_stack()` gives the calling thread one until it ends, with a page below it that faults. The runtime
+covers the main thread, the game's and its own, `port/link/thread_start.c` the others in linked images. The line gives
+the thread, the stack's ends and the callers.
 
 ## On Windows: the runtime's own names
 
@@ -514,29 +511,28 @@ DLLs alone, through import libraries. In order it:
 
 ### Ctrl+C and the console's other events
 
-By the system's default they end a program at once. The start-up's handler writes one line and ends
-it through `exit`, with the same status (0xC000013A). For Ctrl+C and Ctrl+Break a thread of the
-program's own does that, so a second press reaches the system's default, should a function for the
-end never finish. For the text window's close, a sign-out and a shutdown the event's own thread does
-it, since the system ends the program when the handler returns, or after a few seconds.
+By the system's default they end a program at once. The start-up's handler writes one line and ends it through `exit`,
+with the same status (0xC000013A). For Ctrl+C and Ctrl+Break a thread of the program's own does that, so a second
+press reaches the system's default, should a function for the end never finish. For the text window's close, a
+sign-out and a shutdown the event's own thread does it, since the system ends the program when the handler returns, or
+after a few seconds.
 
 ### A crash's report
 
-An exception nothing handles writes `port windows: crash: exception ... at ... (image base ...)`,
-with up to twelve callers, then where every thread is, and at the end one line in words, which
-`play.cmd` shows:
+An exception nothing handles writes `port windows: crash: exception ... at ... (image base ...)`, with up to twelve
+callers, then where every thread is, and at the end one line in words, which `play.cmd` shows:
 
     port windows: the program crashed: WHAT; in WHERE, exception 0x... at 0x... (the line "port windows: crash:" further up has its callers)
 
-Where `make-report.cmd` is beside the program the line ends with the file to send, as does Linux's
-crash line with `make-report.sh`. The program ends with status 3. The list of threads is written
-by a thread of the report's own, since the one that crashed may hold any lock, and ends after 10
-seconds at the latest. After a stack overflow that thread writes the first line too; each thread
-keeps 16 KB of its stack for it. On Linux the kernel does the same with signal stacks (above).
+Where `make-report.cmd` is beside the program the line ends with the file to send, as does Linux's crash line with
+`make-report.sh`. The program ends with status 3. The list of threads is written by a thread of the report's own,
+since the one that crashed may hold any lock, and ends after 10 seconds at the latest. After a stack overflow that
+thread writes the first line too; each thread keeps 16 KB of its stack for it. On Linux the kernel does the same with
+signal stacks (above).
 
-**A timed run** (`HALO2_PORT_WINDOWS_SECONDS`) ends the program through `exit` with status 5 and
-the same list; `HALO2_PORT_WINDOWS_PLACES_FILE` asks for the list while the program runs: make the
-file, wait until it is gone, and read the list on the standard error.
+**A timed run** (`HALO2_PORT_WINDOWS_SECONDS`) ends the program through `exit` with status 5 and the same list;
+`HALO2_PORT_WINDOWS_PLACES_FILE` asks for the list while the program runs: make the file, wait until it is gone, and
+read the list on the standard error.
 
 ## The host layer for the port's other folders
 
@@ -609,8 +605,8 @@ plain file name can stay, and below the home folder nothing, even when the progr
 **`linux/check-pc.sh`** is a script, since a program of the port's own would not start just where it
 is needed. It looks at the C library, 32-bit programs, each library the game needs in its 32-bit
 form, the graphics driver, the sound, the decoders of the music and the films, the gamepads, the
-folder of the saves and its room, the last game's crash, the program and the player's copy of the
-game. It ends with one command that installs what is missing, for the families of Debian, Fedora,
+folder of the saves and its room, the last game's crash, the program, the lines of the settings file
+that it cannot use, and the player's copy of the game. It ends with one command that installs what is missing, for the families of Debian, Fedora,
 Arch and openSUSE (only Ubuntu's names were looked up in its own lists), and leaves the same words
 in `pc-check.txt`. A double click checks the `halo2-port` beside it and the copy of the game it knows.
 
@@ -655,9 +651,10 @@ failing line of the two checks: their tests refuse one that does not.
 **No window to open.** Where nobody reads the lines, or with `HALO2_PORT_WINDOW_NEEDED=1`, the player
 gets the reason in a message and the program ends with status 4. Otherwise it goes on without one.
 
-**Older Linux systems.** `older_linux.c` supplies the three names that newer headers request from
-glibc 2.38 for `strtol`, `strtoul` and `sscanf`. `linux/test.py` checks the 2.34 ceiling. The folder
-maker allows 2.35.
+**Older Linux systems.** The headers of glibc 2.38 and later give the calls that read numbers
+(`strtol`, `sscanf`, `fscanf` and their like) names of 2.38. `older_linux.c` supplies all of them but
+those for wide text. `linux/test.py` checks the 2.34 ceiling. The folder maker allows 2.35 and makes no
+folder above it.
 
 ## Gamepads
 
@@ -887,7 +884,7 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 - A power cut in a save is worked out ("The tests"), not made. A disk that says it has written what it has not, a
   stick's plain file system and a server's folder were not tried.
 - Two pads that report one number and one place are not told apart ("Gamepads").
-- A host that forbids memory which can be written and run at once leaves the graphics folder's faster code off.
+- A host that forbids memory which can be written and run at once has no fast code for a picture the processor draws.
 
 ## Rules
 

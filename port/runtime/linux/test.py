@@ -318,6 +318,9 @@ CASES = [
         "file": "# mine\r\nHALO2_PORT_DRIVE_D = \"COPY\"\r\nHALO2_PORT_XBE = ~/another name.xbe\r\n"}, [], None),
     ("a settings file with nothing of the check's", {"program": "no executable", "copy": ("maps",), "file": "HALO2_PORT_XBE =\n#HALO2_PORT_XBE = x\n"}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
+    ("a settings file with lines nobody can use", {"program": "settings"}, [
+        ("to know", "The settings file, settings.txt, has lines that the game cannot use (21 of them)")], None),
+    ("one such line", {"program": "one setting"}, [("to know", "The settings file, settings.txt, has lines that the game cannot use (1 of them)")], None),
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
     ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a double click on an older desktop", {"window": "file", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
@@ -462,6 +465,9 @@ def make_pc(folder, pc):
                 "no executable": "echo \"port link: game data: %s\" >&2; exit 1" % NO_EXECUTABLE,
                 "other executable": "echo \"port link: game data: %s\" >&2; exit 1" % BAD_EXECUTABLE,
                 "shut executable": "echo \"port link: game data: %s\" >&2; exit 1" % SHUT_EXECUTABLE,
+                "settings": "echo 'port runtime: settings: /made/up/settings.txt, line 4: HALO2_PORT_LOG = yes cannot be used' >&2; "
+                            "echo 'port runtime: settings: 20 more lines of that file cannot be used' >&2; exit 0",
+                "one setting": "echo 'port runtime: settings: /made/up/settings.txt, line 4: HALO2_PORT_LOG = yes cannot be used' >&2; exit 0",
                 "memory": "exit 2",
                 # a kernel that refuses the program makes a shell try it as a script
                 "refused": "exit 2",
@@ -691,18 +697,40 @@ def with_runtime(source, program):
     return p.stderr if p.returncode else ""
 
 
-# a program that calls what a header of a new C library makes names of 2.38
+# a program that calls all that a header of a new C library makes names of 2.38, but for the calls for wide text
 OLDER_PROGRAM = """#define _GNU_SOURCE
 #include <errno.h>
+#include <inttypes.h>
 #include <limits.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+static int values(int which, const char *text, FILE *file, const char *format, ...)
+{
+	va_list list;
+	int read;
+	va_start(list, format);
+	read = which == 0 ? vsscanf(text, format, list) : which == 1 ? vfscanf(file, format, list) : vscanf(format, list);
+	va_end(list);
+	return read;
+}
 int main(void)
 {
 	char *end;
-	int whole = 0, read;
+	int whole = 0, read, a = 0, b = 0, c = 0, d = 0, e = 0;
 	char word[8] = "";
 	float part = 0;
+	FILE *file = tmpfile();
+	printf("%lld %llu %lld %llu ", strtoll("-9000000000", NULL, 10), strtoull("0xffffffffff", NULL, 16),
+		(long long)strtoimax("-7000000000", NULL, 0), (unsigned long long)strtoumax("7000000000", NULL, 10));
+	fputs("21 22", file);
+	rewind(file);
+	read = fscanf(file, "%d", &a);
+	read += values(1, NULL, file, "%d", &b);
+	read += scanf("%d", &c);
+	read += values(2, NULL, NULL, "%d", &d);
+	read += values(0, "25", NULL, "%d", &e);
+	printf("%d %d %d %d %d %d ", read, a, b, c, d, e);
 	printf("%ld %lu %ld", strtol(" -0x1f,", &end, 0), strtoul("4294967295", NULL, 10), strtol("077", NULL, 0));
 	printf(" %c", *end);
 	errno = 0;
@@ -727,12 +755,17 @@ def older_checks():
         return [("a program with the port's runtime is built: %s" % built[-300:], False)]
     checks = [("a program with the whole runtime asks for version 2.%d of the C library, 2.%d at most" % (
         asked(program), NEWEST_LIBRARY), asked(program) <= NEWEST_LIBRARY)]
-    p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0", "HALO2_PORT_ROOT": str(folder / "root")}, capture_output=True, text=True)
+    p = subprocess.run(["nm", "-D", str(program)], capture_output=True, text=True)
+    offered = re.findall(r"__isoc23_\w+", p.stdout)
+    checks.append(("and offers the libraries it loads none of its own names for them %s" % (p.stderr or offered), not offered and not p.returncode))
+    p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0", "HALO2_PORT_ROOT": str(folder / "root")}, capture_output=True, text=True,
+                       input="23 24\n")
     checks.append(("and it reads numbers and texts as ever (status %d, %r)" % (p.returncode, p.stdout),
-                   p.returncode == 0 and p.stdout == "-31 4294967295 63 , 1 3 12 abc 1.5\n"))
+                   p.returncode == 0 and p.stdout ==
+                   "-9000000000 1099511627775 -7000000000 7000000000 5 21 22 23 24 25 -31 4294967295 63 , 1 3 12 abc 1.5\n"))
     p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(plain), str(source)], capture_output=True, text=True)
     if p.returncode == 0:
-        print("note: without the runtime's own three names it asks for 2.%d on this system" % asked(plain))
+        print("note: without the runtime's own names for them it asks for 2.%d on this system" % asked(plain))
     return checks
 
 

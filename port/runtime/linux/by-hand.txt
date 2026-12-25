@@ -36,6 +36,9 @@ system and desktop you have, and whether you log in to Wayland or X11.
   6. The mouse. While the window has the focus the mouse turns the view and
      never leaves the window. Alt+Tab frees it for another program, and it
      turns the view again when you come back.
+     In settings.txt, beside your saves, take the # away in front of
+     HALO2_PORT_WINDOW_MOUSE, write 2 behind the = and start again: the same
+     movement turns twice as far.
      Seen:
 
   7. The keyboard. With a layout that is not the American one, the keys go by
