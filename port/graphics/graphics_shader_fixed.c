@@ -171,18 +171,23 @@ static uint32_t port_compute_depth_of_float(struct port_spirv *s, uint32_t bits)
    then the stencils, a byte a pixel; push constant 0: the word the result starts at, 1: the PORT_WORDS_
    bits, 2: the number of pixels, where the stencils start. Pixel i's word goes to the start's word + i:
    the depth in the upper 24 bits, the stencil in the low 8; with PORT_WORDS_RAW the depth alone, as a
-   float's bits (a shadow map's image). The group's last steps past the last pixel read and write the
+   float's bits (a shadow map's image); with PORT_WORDS_OVER a float held is one over the word, and the step
+   over it is the word's fraction. The group's last steps past the last pixel read and write the
    buffer's padding */
 uint32_t *port_shader_depth_words(size_t *count)
 {
 	struct port_compute c;
 	struct port_spirv *s = &c.s;
-	uint32_t zero, three, bits, stencils, stencil, floating, raw, depth, word, number;
+	uint32_t zero, three, bits, over, stencils, stencil, floating, raw, depth, word, number;
 	port_spirv_start(s);
 	port_compute_begin(&c);
 	zero = port_const_index(s, 0);
 	three = port_const_index(s, 3);
 	bits = port_load(s, s->t_int, port_compute_at(&c, c.word));
+	over = port_relation(s, OP_INOTEQUAL,
+		port_binary_int(s, OP_BITWISE_AND, c.pushed[1], port_const_index(s, PORT_WORDS_OVER)), zero);
+	bits = port_select_int(s, over, port_unary(s, OP_BITCAST, s->t_int, port_uncontracted(s, port_binary(s, OP_FDIV,
+		s->t_float, port_const_f(s, PORT_DEPTH_STEP), port_unary(s, OP_BITCAST, s->t_float, bits)))), bits);
 	/* byte i & 3 of the stencils' word i / 4 */
 	stencils = port_load(s, s->t_int, port_compute_at(&c, port_binary_int(s, OP_IADD, c.pushed[2],
 		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, c.word, port_const_index(s, 2)))));

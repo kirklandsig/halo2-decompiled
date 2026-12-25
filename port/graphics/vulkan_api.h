@@ -955,7 +955,9 @@ typedef uint64_t VkDescriptorSet;
 #define VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET 35
 
 #define VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT 0x10
+#define VK_IMAGE_VIEW_TYPE_3D 2
 #define VK_IMAGE_VIEW_TYPE_CUBE 3
+#define VK_IMAGE_TYPE_3D 2
 #define VK_IMAGE_VIEW_TYPE_2D_ARRAY 5
 #define VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL 5
 #define VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT 0x10
@@ -1187,6 +1189,9 @@ typedef struct VkQueryPoolCreateInfo
    specification's order (version 1.0); the occlusion queries' precise
    count is the 24th */
 #define PORT_VK_FEATURE_WORDS 55
+#define PORT_VK_FEATURE_DEPTH_CLAMP 11
+#define PORT_VK_FEATURE_SAMPLER_ANISOTROPY 19
+#define PORT_VK_FEATURE_SHADER_INT64 40         /* 64-bit integers in shaders */
 #define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
 #define PORT_VK_FEATURE_SHADER_FLOAT64 39       /* 64-bit floats in shaders */
 typedef struct port_vk_physical_device_features

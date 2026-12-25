@@ -174,7 +174,7 @@ static uint32_t port_shader_depth_word(struct port_fragment *f, uint32_t loaded[
    writes no depth and counts no sample before it. The rows come with each
    word's bits turned round, so a column's bit is its number. Returns the label
    of the block the code goes on in */
-static uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)
+uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t place = port_load(s, s->t_vec4, frag_coord), half = port_const_f(s, 0.5f), low = port_const_index(s, 31);
@@ -286,7 +286,7 @@ static int port_fragment_interface(struct port_fragment *f, uint32_t interface[P
 }
 
 /* the uniform buffer: a block of PORT_U_VECTORS vectors, set 0, binding 4 */
-static void port_fragment_uniforms(struct port_fragment *f)
+void port_fragment_uniforms(struct port_fragment *f)
 {
 	struct port_shader_key const *key = f->key;
 	struct port_spirv *s = &f->s;
@@ -321,7 +321,7 @@ static void port_fragment_uniforms(struct port_fragment *f)
 
 /* the textures: a flat one (dimension 2D), or a cube map as its six
    faces in layers (dimension 2D, arrayed), sampled */
-static void port_fragment_textures(struct port_fragment *f)
+void port_fragment_textures(struct port_fragment *f)
 {
 	struct port_shader_key const *key = f->key;
 	struct port_spirv *s = &f->s;
@@ -384,7 +384,7 @@ static void port_fragment_textures(struct port_fragment *f)
 		if ((mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12) &&
 			(key->reads & (1u << stage)))
 		{
-			f->samplers[stage] = port_declare(s,
+			f->samplers[stage] = port_light_filters(f, stage) ? port_light_sampler(f, stage) : port_declare(s,
 				(key->fixed[stage] & PORT_FIXED_FOURS ? p_four_sampled : p_sampled)[cube], 0);
 			PORT_OP(s, &s->notes, OP_DECORATE, f->samplers[stage], DECORATION_SET, 0);
 			PORT_OP(s, &s->notes, OP_DECORATE, f->samplers[stage], DECORATION_BINDING, stage);
@@ -489,6 +489,8 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	struct port_spirv *s = &f->s;
 	uint32_t interface[PORT_FRAGMENT_INPUTS + 4], out[4], function, entry, whole = 0;
 	int n, c;
+	if (key->light)
+		return port_light_fragment(key, count);
 	memset(f, 0, sizeof(*f));
 	f->key = key;
 	port_spirv_start(s);

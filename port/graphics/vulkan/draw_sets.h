@@ -80,6 +80,7 @@ static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
 	float *u)
 {
+	static float const bytes[4] = { 255.0f, 255.0f, 255.0f, 255.0f };
 	int k;
 	memset(u, 0, PORT_VULKAN_UNIFORM_SLOT);
 	for (k = 0; k < 8; k++)
@@ -100,7 +101,7 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
 	{
 		struct port_sampler const *s = &pixel->samplers[k];
-		float *v = u + 4 * (PORT_U_TEXEL + 3 * k), *divisors = u + 4 * (PORT_U_DIVISOR + k);
+		float *v = u + 4 * (PORT_U_TEXEL + 3 * k);
 		port_stage_lod_numbers(s, u + 4 * (PORT_U_LOD + 2 * k));
 		v[0] = (float)s->width;
 		v[1] = (float)s->height;
@@ -111,10 +112,9 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 		v[6] = s->linear ? 1.0f : 0.0f;
 		v[7] = textures && port_vk_texture_of_bytes(textures[k]) ? 1.0f : 0.0f;
 		port_vk_word_color(s->border, v + 8);
-		if (textures && textures[k] && (textures[k]->texel_bytes == 4 || textures[k]->texel_bytes == PORT_VK_FOURS))
-			memcpy(divisors, textures[k]->divisors, 4 * sizeof(float));
-		else
-			divisors[0] = divisors[1] = divisors[2] = divisors[3] = 255.0f;
+		/* (a render target's own image has 255 for all) */
+		port_shader_over_parts(k, textures && textures[k] && (textures[k]->texel_bytes == 4 ||
+			textures[k]->texel_bytes == PORT_VK_FOURS) ? textures[k]->divisors : bytes, u);
 		u[4 * PORT_U_DEPTH + k] = s->volume ? (float)(s->depth ? s->depth : 1) : 1.0f;
 		u[4 * PORT_U_ADDRESS_W + k] = (float)s->address_w;
 		if (pixel->texture_modes[k] == 6)
@@ -171,10 +171,10 @@ static void port_vk_set_writes(VkWriteDescriptorSet *write, VkDescriptorSet set,
 
 /* The draw's descriptor set, at its uniform slot, which is filled: the slot's
    kept set (draw_rings.h), whose buffers are written the first time, and the
-   draw's images. target: the view of the target's colour image, depth: of the
+   draw's images with their samplers. target: the view of the target's colour image, depth: of the
    depth buffer's depth part (VK_NULL_HANDLE for none) */
-static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkImageView target, VkImageView depth,
-	VkDescriptorSet *set)
+static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSampler const samplers[], VkImageView target,
+	VkImageView depth, VkDescriptorSet *set)
 {
 	uint32_t const slot = PORT_VK_PART * PORT_VULKAN_UNIFORM_SLOTS + port_vk_uniform_used;
 	VkDescriptorSet *kept = &port_vk_slot_sets[PORT_VK_PART][port_vk_uniform_used];
@@ -226,7 +226,7 @@ static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkIma
 			&attachments[1], NULL);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		images[stage].sampler = port_vk_the_sampler;
+		images[stage].sampler = samplers[stage];
 		images[stage].imageView = (textures[stage] ? textures[stage] : &port_vk_nothing)->view;
 		images[stage].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		port_vk_set_writes(&writes[n++], *set, (uint32_t)stage, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &images[stage],

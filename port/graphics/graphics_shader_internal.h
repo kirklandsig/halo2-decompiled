@@ -42,6 +42,8 @@ struct port_spirv
 	int input_attachment;          /* the module reads an input attachment (its capability) */
 	int first_lane;                /* the module reads a value of its subgroup's first lane (SPIR-V
 	                                  1.3 and its two capabilities) */
+	int light;                     /* a shader of the lighter way (graphics_shader_light.c) */
+	int relaxed;                   /* there: what is worked out now may be in half precision (colours) */
 };
 
 int port_words_more(struct port_spirv *s, struct port_words *w, size_t n);
@@ -88,8 +90,9 @@ enum
 	OP_ARRAY = 28, OP_RUNTIME_ARRAY = 29, OP_STRUCT = 30, OP_POINTER = 32, OP_FUNCTION_TYPE = 33, OP_TRUE = 41,
 	OP_CONSTANT = 43, OP_CONSTANT_COMPOSITE = 44, OP_FUNCTION = 54, OP_FUNCTION_END = 56, OP_VARIABLE = 59, OP_LOAD = 61,
 	OP_STORE = 62, OP_ACCESS = 65, OP_DECORATE = 71, OP_MEMBER_DECORATE = 72, OP_CONSTRUCT = 80, OP_EXTRACT = 81,
-	/* images */
-	OP_IMAGE_FETCH = 95, OP_IMAGE_READ = 98, OP_IMAGE_OF = 100,
+	/* images (SAMPLE: through the card's filter; SAMPLE_BY: with the place's changes across a pixel given) */
+	OP_IMAGE_SAMPLE = 87, OP_IMAGE_SAMPLE_BY = 88, OP_IMAGE_FETCH = 95, OP_IMAGE_GATHER = 96, OP_IMAGE_READ = 98,
+	OP_IMAGE_OF = 100, OP_CHANGE_X = 207, OP_CHANGE_Y = 208,
 	/* conversions and arithmetic */
 	OP_CONVERT_S_TO_F = 111, OP_BITCAST = 124, OP_FNEGATE = 127, OP_IADD = 128, OP_FADD = 129, OP_ISUB = 130,
 	OP_FSUB = 131, OP_IMUL = 132, OP_FMUL = 133, OP_SDIV = 135, OP_FDIV = 136, OP_UMOD = 137,
@@ -112,8 +115,9 @@ enum
 /* what a decoration says, */
 enum
 {
-	DECORATION_BLOCK = 2, DECORATION_BUFFER_BLOCK = 3, DECORATION_ARRAY_STRIDE = 6, DECORATION_BUILT_IN = 11,
-	DECORATION_NO_PERSPECTIVE = 13, DECORATION_FLAT = 14, DECORATION_NON_WRITABLE = 24, DECORATION_LOCATION = 30,
+	DECORATION_RELAXED_PRECISION = 0, DECORATION_BLOCK = 2, DECORATION_BUFFER_BLOCK = 3, DECORATION_ARRAY_STRIDE = 6,
+	DECORATION_BUILT_IN = 11, DECORATION_NO_PERSPECTIVE = 13, DECORATION_FLAT = 14, DECORATION_INVARIANT = 18,
+	DECORATION_NON_WRITABLE = 24, DECORATION_LOCATION = 30,
 	DECORATION_BINDING = 33, DECORATION_SET = 34, DECORATION_OFFSET = 35, DECORATION_NO_CONTRACTION = 42,
 	DECORATION_INPUT_ATTACHMENT = 43
 };
@@ -140,17 +144,27 @@ void port_shader_division_of(struct port_shader_key const *key, struct port_spir
 
 /* ---- single steps ---- */
 
+/* an id for a number worked out: in half precision where that is good enough
+   (the lighter way's colours alone) */
+static inline uint32_t port_result(struct port_spirv *s, uint32_t type)
+{
+	uint32_t id = port_new_id(s);
+	if (s->relaxed && type != s->t_bool)
+		PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_RELAXED_PRECISION);
+	return id;
+}
+
 /* an operation of one operand */
 static inline uint32_t port_unary(struct port_spirv *s, uint32_t code, uint32_t type, uint32_t a)
 {
-	uint32_t id = port_new_id(s);
+	uint32_t id = port_result(s, type);
 	PORT_OP(s, &s->code, code, type, id, a);
 	return id;
 }
 
 static inline uint32_t port_binary(struct port_spirv *s, uint32_t code, uint32_t type, uint32_t a, uint32_t b)
 {
-	uint32_t id = port_new_id(s);
+	uint32_t id = port_result(s, type);
 	PORT_OP(s, &s->code, code, type, id, a, b);
 	return id;
 }
@@ -160,10 +174,11 @@ static inline uint32_t port_binary(struct port_spirv *s, uint32_t code, uint32_t
    difference, product and quotient of the shaders is marked: with the
    combiners' left to it, a compiler took A x B + (1 - A) x C in another order,
    and about one pixel in a million came out a step from the software path's
-   (combine_test.cpp) */
+   (combine_test.cpp). The lighter way leaves the order to the compiler */
 static inline uint32_t port_uncontracted(struct port_spirv *s, uint32_t id)
 {
-	PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_NO_CONTRACTION);
+	if (!s->light)
+		PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_NO_CONTRACTION);
 	return id;
 }
 
@@ -179,28 +194,28 @@ static inline uint32_t port_relation(struct port_spirv *s, uint32_t code, uint32
 
 static inline uint32_t port_negate(struct port_spirv *s, uint32_t a)
 {
-	uint32_t id = port_new_id(s);
+	uint32_t id = port_result(s, s->t_float);
 	PORT_OP(s, &s->code, OP_FNEGATE, s->t_float, id, a);
 	return id;
 }
 
 static inline uint32_t port_select(struct port_spirv *s, uint32_t condition, uint32_t a, uint32_t b)
 {
-	uint32_t id = port_new_id(s);
+	uint32_t id = port_result(s, s->t_float);
 	PORT_OP(s, &s->code, OP_SELECT, s->t_float, id, condition, a, b);
 	return id;
 }
 
 static inline uint32_t port_glsl1(struct port_spirv *s, uint32_t which, uint32_t a)
 {
-	uint32_t id = port_new_id(s);
+	uint32_t id = port_result(s, s->t_float);
 	PORT_OP(s, &s->code, OP_EXT, s->t_float, id, s->glsl, which, a);
 	return id;
 }
 
 static inline uint32_t port_glsl3(struct port_spirv *s, uint32_t which, uint32_t a, uint32_t b, uint32_t c)
 {
-	uint32_t id = port_new_id(s);
+	uint32_t id = port_result(s, s->t_float);
 	PORT_OP(s, &s->code, OP_EXT, s->t_float, id, s->glsl, which, a, b, c);
 	return id;
 }
@@ -214,7 +229,7 @@ static inline uint32_t port_clamp_between(struct port_spirv *s, uint32_t a, floa
 
 static inline uint32_t port_extract(struct port_spirv *s, uint32_t vector, int part)
 {
-	uint32_t id = port_new_id(s);
+	uint32_t id = port_result(s, s->t_float);
 	PORT_OP(s, &s->code, OP_EXTRACT, s->t_float, id, vector, (uint32_t)part);
 	return id;
 }
@@ -357,6 +372,12 @@ struct port_fragment
 	   a cube map or dot-product read needs (port_pixel_lods_at's point) */
 	uint32_t point[PORT_TEXTURE_STAGES][3][4];
 	uint32_t regs[16][4];
+	/* the lighter way's: the types of its cube and volume images (0: not
+	   made), and whether its texels are colours alone, in half precision */
+	uint32_t light_types[3];
+	int texels_relaxed;
+	/* and the place a flat read's level is taken from, where that is not its own (0) */
+	uint32_t level_place[2];
 	/* the variables of the interface: the vertex shader's outputs (0: read
 	   from the corners' buffer), the triangle's number in place of them, the
 	   colour, the depth and the pixel's place; and the inputs' numbers */
@@ -378,11 +399,24 @@ static inline uint32_t port_texel_select(struct port_fragment *f, uint32_t condi
 /* graphics_shader_fragment.c */
 uint32_t port_uniform(struct port_fragment *f, int index, int part);
 uint32_t port_uniform_vector(struct port_fragment *f, int index);
+void port_fragment_uniforms(struct port_fragment *f);
+void port_fragment_textures(struct port_fragment *f);
+uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord);
+
+/* graphics_shader_light.c: the lighter way's fragment shader, and its reads by the card's own filter */
+uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count);
+int port_light_filters(struct port_fragment const *f, DWORD stage);
+uint32_t port_light_sampler(struct port_fragment *f, DWORD stage);
+void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coord[3], int wanted, uint32_t out[4]);
+void port_light_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4]);
+void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4]);
 
 /* graphics_shader_weigh.c */
 uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord);
 
 /* graphics_shader_texture.c */
+uint32_t port_shader_shadow_passes(struct port_fragment *f, uint32_t depth, int *always);
+void port_shader_cube_place(struct port_spirv *s, uint32_t const direction[3], uint32_t place[3], uint32_t *valid);
 void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int cube, uint32_t u, uint32_t v, uint32_t face,
 	uint32_t out[4]);
 void port_shader_sample_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4]);

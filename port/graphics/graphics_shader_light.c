@@ -1,0 +1,344 @@
+/* port/graphics/graphics_shader_light.c: the shaders of the lighter way of
+   shading, for a small graphics chip (README.md, "The lighter way").
+
+   The exact way works a pixel out as the software path does, step for step,
+   and that is some thousand instructions for a wall. Here the card's own units
+   do what they were built for: they weigh a pixel's colours and places, filter
+   its texels, blend it, and test its depth before the shader runs. What is
+   left is the game's own pixel program, and that is written by the same
+   functions as the exact way's. A channel may come out a step or two of 255
+   beside the exact one. */
+
+#define _GNU_SOURCE
+#include <string.h>
+
+#include "graphics_shader_internal.h"
+
+/* what a corner hands on: its colours, its four places, and its fog factor */
+#define PORT_LIGHT_PARTS 7
+#define PORT_LIGHT_FOG 6
+
+/* a name for a result that may be worked out in half precision (RelaxedPrecision):
+   colours, never places */
+static void port_light_relax(struct port_spirv *s, uint32_t id)
+{
+	PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_RELAXED_PRECISION);
+}
+
+/* the vertex shader: a corner as port_vk_record_light (vulkan/light_corners.h) wrote
+   it, handed on. Its place goes to the card with the corner's own w, so the
+   card weighs all the rest through 1/w, and its z is what the depth buffer
+   holds. Every shape has this one shader and its place is marked to be the same
+   in all of them (Invariant): the game lights a surface again where the depth
+   is equal */
+uint32_t *port_shader_light_vertex(size_t *count)
+{
+	struct port_spirv s;
+	uint32_t outputs[PORT_LIGHT_PARTS + 1], interface[PORT_LIGHT_PARTS + 2], function, n = 0, first;
+	uint32_t t_corners, t_block, p_block, p_vector, p_in_int, corners, vertex;
+	int i;
+	port_spirv_start(&s);
+	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
+	{
+		outputs[i] = interface[n++] = port_declare(&s, s.p_out_vec4, STORAGE_OUTPUT);
+		if (i)
+			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, (uint32_t)i - 1);
+	}
+	PORT_OP(&s, &s.notes, OP_DECORATE, outputs[0], DECORATION_BUILT_IN, BUILT_IN_POSITION);
+	PORT_OP(&s, &s.notes, OP_DECORATE, outputs[0], DECORATION_INVARIANT);
+	p_in_int = port_new_id(&s);
+	PORT_OP(&s, &s.globals, OP_POINTER, p_in_int, STORAGE_INPUT, s.t_int);
+	vertex = interface[n++] = port_declare(&s, p_in_int, STORAGE_INPUT);
+	PORT_OP(&s, &s.notes, OP_DECORATE, vertex, DECORATION_BUILT_IN, BUILT_IN_VERTEX_INDEX);
+	t_corners = port_new_id(&s);
+	t_block = port_new_id(&s);
+	p_block = port_new_id(&s);
+	p_vector = port_new_id(&s);
+	PORT_OP(&s, &s.globals, OP_RUNTIME_ARRAY, t_corners, s.t_vec4);
+	PORT_OP(&s, &s.notes, OP_DECORATE, t_corners, DECORATION_ARRAY_STRIDE, 16);
+	PORT_OP(&s, &s.globals, OP_STRUCT, t_block, t_corners);
+	PORT_OP(&s, &s.notes, OP_DECORATE, t_block, DECORATION_BUFFER_BLOCK);
+	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_OFFSET, 0);
+	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_NON_WRITABLE);
+	PORT_OP(&s, &s.globals, OP_POINTER, p_block, STORAGE_UNIFORM, t_block);
+	PORT_OP(&s, &s.globals, OP_POINTER, p_vector, STORAGE_UNIFORM, s.t_vec4);
+	corners = port_declare(&s, p_block, STORAGE_UNIFORM);
+	PORT_OP(&s, &s.notes, OP_DECORATE, corners, DECORATION_SET, 0);
+	PORT_OP(&s, &s.notes, OP_DECORATE, corners, DECORATION_BINDING, 5);
+	function = port_new_id(&s);
+	port_spirv_head(&s, SHADER_VERTEX, function, interface, (int)n);
+	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
+	PORT_OP(&s, &s.code, OP_LABEL, port_new_id(&s));
+	first = port_binary_int(&s, OP_IMUL, port_load(&s, s.t_int, vertex), port_const_index(&s, PORT_PIXEL_CORNER_FLOATS / 4));
+	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
+	{
+		uint32_t pointer = port_new_id(&s);
+		PORT_OP(&s, &s.code, OP_ACCESS, p_vector, pointer, corners, port_const_index(&s, 0),
+			port_binary_int(&s, OP_IADD, first, port_const_index(&s, i)));
+		PORT_OP(&s, &s.code, OP_STORE, outputs[i], port_load(&s, s.t_vec4, pointer));
+	}
+	PORT_OP(&s, &s.code, OP_RETURN);
+	PORT_OP(&s, &s.code, OP_FUNCTION_END);
+	return port_spirv_finish(&s, count);
+}
+
+/* ---- the texture reads ---- */
+
+/* whether the card's own filter reads the stage. It cannot read a target's bytes
+   taken as signed numbers (the water's ripples), as 127 and -128 lie side by side
+   there and a filter would go through 0 between them, nor a border of a colour the
+   card has not (port_vk_light_by_hand) */
+int port_light_filters(struct port_fragment const *f, DWORD stage)
+{
+	return f->key->light && !(f->key->fixed[stage] & PORT_FIXED_SET);
+}
+
+/* the type of a stage's image: flat (every shader has it), a cube map or a
+   volume, made when first needed. *dimensions: how many coordinates it takes */
+static uint32_t port_light_image_type(struct port_fragment *f, int kind, int *dimensions)
+{
+	struct port_spirv *s = &f->s;
+	*dimensions = kind == PORT_LIGHT_FLAT ? 2 : 3;
+	if (kind == PORT_LIGHT_FLAT)
+		return f->sampled_types[0];
+	if (!f->light_types[kind])
+	{
+		uint32_t t_image = port_new_id(s);
+		PORT_OP(s, &s->globals, OP_IMAGE, t_image, s->t_float, kind == PORT_LIGHT_CUBE ? 3u : 2u /* 3D */, 0, 0, 0, 1, 0);
+		f->light_types[kind] = port_new_id(s);
+		PORT_OP(s, &s->globals, OP_SAMPLED_IMAGE, f->light_types[kind], t_image);
+	}
+	return f->light_types[kind];
+}
+
+/* a stage's variable of that type */
+uint32_t port_light_sampler(struct port_fragment *f, DWORD stage)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t pointer = port_new_id(s);
+	int dimensions;
+	uint32_t type = port_light_image_type(f, PORT_LIGHT_KIND_OF(f->key->fixed[stage]), &dimensions);
+	PORT_OP(s, &s->globals, OP_POINTER, pointer, STORAGE_RESOURCE, type);
+	return port_declare(s, pointer, STORAGE_RESOURCE);
+}
+
+/* a stage's texel by the card's own filter. coord: the place in fractions of a
+   flat texture's size, a direction, or a volume's place, by what the stage's
+   mode reads (WANTED). A texture of another kind is read as the exact way reads
+   it: a cube map or a volume in a flat texture's place by its first face or
+   slice, a flat one in a cube map's by each face's place on it, in a volume's by
+   the first two coordinates. Then the image's bytes as the values the format
+   gives them (vulkan/light_reads.h, port_vk_light_numbers) */
+void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coord[3], int wanted, uint32_t out[4])
+{
+	struct port_spirv *s = &f->s;
+	int const kind = PORT_LIGHT_KIND_OF(f->key->fixed[stage]);
+	uint32_t place[3] = { coord[0], coord[1], wanted == PORT_LIGHT_FLAT ? 0 : coord[2] };
+	uint32_t vector = port_new_id(s), texel, type;
+	int dimensions, c;
+	type = port_light_image_type(f, kind, &dimensions);
+	if (wanted == PORT_LIGHT_FLAT && kind == PORT_LIGHT_VOLUME)
+		place[2] = port_const_f(s, 0.0f);
+	else if (wanted != PORT_LIGHT_CUBE && kind == PORT_LIGHT_CUBE)
+	{
+		uint32_t const one = port_const_f(s, 1.0f), two = port_const_f(s, 2.0f);
+		place[0] = one;
+		place[1] = port_sub(s, one, port_mul(s, coord[1], two));
+		place[2] = port_sub(s, one, port_mul(s, coord[0], two));
+	}
+	else if (wanted == PORT_LIGHT_CUBE && kind != PORT_LIGHT_CUBE)
+	{
+		uint32_t valid;
+		port_shader_cube_place(s, coord, place, &valid);
+		place[2] = port_const_f(s, 0.0f);
+	}
+	if (dimensions == 2)
+		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec2, vector, place[0], place[1]);
+	else
+		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec3, vector, place[0], place[1], place[2]);
+	texel = port_new_id(s);
+	s->relaxed = f->texels_relaxed;
+	if (s->relaxed)
+		port_light_relax(s, texel);
+	if (f->level_place[0] && dimensions == 2)
+	{
+		uint32_t from = port_new_id(s);
+		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec2, from, f->level_place[0], f->level_place[1]);
+		PORT_OP(s, &s->code, OP_IMAGE_SAMPLE_BY, s->t_vec4, texel, port_load(s, type, f->samplers[stage]), vector,
+			4,   /* Grad */
+			port_unary(s, OP_CHANGE_X, s->t_vec2, from), port_unary(s, OP_CHANGE_Y, s->t_vec2, from));
+	}
+	else
+		PORT_OP(s, &s->code, OP_IMAGE_SAMPLE, s->t_vec4, texel, port_load(s, type, f->samplers[stage]), vector);
+	texel = port_texel_binary(s, OP_FADD,
+		port_texel_binary(s, OP_FMUL, texel, port_uniform_vector(f, PORT_U_LIGHT_SCALE + 2 * (int)stage)),
+		port_uniform_vector(f, PORT_U_LIGHT_SCALE + 2 * (int)stage + 1));
+	for (c = 0; c < 4; c++)
+		out[c] = port_extract(s, texel, c);
+	s->relaxed = 0;
+}
+
+/* a flat texture at u, v: for one whose coordinates are in texels, over its
+   size (the draw's number; 1 for the others) */
+void port_light_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
+{
+	struct port_spirv *s = &f->s;
+	uint32_t const over[2] = { port_uniform(f, PORT_U_LIGHT_PLACE, (int)stage),
+		port_uniform(f, PORT_U_LIGHT_PLACE + 1, (int)stage) };
+	uint32_t const coord[3] = { port_mul(s, u, over[0]), port_mul(s, v, over[1]), 0 };
+	int c;
+	for (c = 0; c < 2 && f->level_place[0]; c++)
+		f->level_place[c] = port_mul(s, f->level_place[c], over[c]);
+	port_light_sample(f, stage, coord, PORT_LIGHT_FLAT, out);
+}
+
+/* a shadow map at u, v: the four depths round the place in one read (a gather),
+   each compared with the reference, and the four answers weighed as the filter
+   weighs texels. The gather is made at the corner the four share, so that they
+   are the ones the weights belong to however the card rounds a place */
+void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
+{
+	struct port_spirv *s = &f->s;
+	uint32_t const half = port_const_f(s, 0.5f), one = port_const_f(s, 1.0f);
+	uint32_t const coord[2] = { u, v };
+	uint32_t place[2], weight[2], corner = port_new_id(s), four = port_new_id(s), tap[4], top, bottom, lit;
+	int const at = PORT_U_TEXEL + 3 * (int)stage;
+	int dimensions, k, c;
+	uint32_t const type = port_light_image_type(f, PORT_LIGHT_FLAT, &dimensions);
+	for (k = 0; k < 2; k++)
+	{
+		uint32_t size = port_uniform(f, at, k);
+		uint32_t part = port_mul(s, coord[k], port_uniform(f, PORT_U_LIGHT_PLACE + k, (int)stage));
+		uint32_t texels = port_sub(s, port_mul(s, part, size), half);
+		uint32_t low = port_glsl1(s, GLSL_FLOOR, texels);
+		weight[k] = port_sub(s, texels, low);
+		place[k] = port_mul(s, port_add(s, low, one), port_inverse(s, size));
+	}
+	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec2, corner, place[0], place[1]);
+	PORT_OP(s, &s->code, OP_IMAGE_GATHER, s->t_vec4, four, port_load(s, type, f->samplers[stage]), corner,
+		port_const_index(s, 0));
+	for (c = 0; c < 4; c++)
+	{
+		int always;
+		uint32_t passes = port_shader_shadow_passes(f, port_extract(s, four, c), &always);
+		tap[c] = passes ? port_select(s, passes, one, port_const_f(s, 0.0f)) : port_const_f(s, (float)always);
+	}
+	/* (a gather's order: below left, below right, above right, above left) */
+	top = port_add(s, tap[3], port_mul(s, port_sub(s, tap[2], tap[3]), weight[0]));
+	bottom = port_add(s, tap[0], port_mul(s, port_sub(s, tap[1], tap[0]), weight[0]));
+	lit = port_add(s, top, port_mul(s, port_sub(s, bottom, top), weight[1]));
+	for (c = 0; c < 4; c++)
+		out[c] = lit;
+}
+
+/* ---- the fragment shader ---- */
+
+/* its inputs and outputs. How many variables */
+static int port_light_interface(struct port_fragment *f, uint32_t interface[PORT_LIGHT_PARTS + 3])
+{
+	struct port_spirv *s = &f->s;
+	int n = 0, i;
+	for (i = 0; i < PORT_LIGHT_PARTS; i++)
+	{
+		f->inputs[i] = 0;
+		if (i >= 2 && i < PORT_LIGHT_FOG && !f->key->modes[i - 2])
+			continue;
+		f->inputs[i] = interface[n++] = port_declare(s, s->p_in_vec4, STORAGE_INPUT);
+		PORT_OP(s, &s->notes, OP_DECORATE, f->inputs[i], DECORATION_LOCATION, (uint32_t)i);
+		if (i < 2)
+			port_light_relax(s, f->inputs[i]);
+	}
+	f->output = interface[n++] = port_declare(s, s->p_out_vec4, STORAGE_OUTPUT);
+	PORT_OP(s, &s->notes, OP_DECORATE, f->output, DECORATION_LOCATION, 0);
+	port_light_relax(s, f->output);
+	f->frag_coord = interface[n++] = port_declare(s, s->p_in_vec4, STORAGE_INPUT);
+	PORT_OP(s, &s->notes, OP_DECORATE, f->frag_coord, DECORATION_BUILT_IN, BUILT_IN_FRAG_COORD);
+	if (f->key->depth)
+	{
+		f->depth_output = interface[n++] = port_declare(s, s->p_out_float, STORAGE_OUTPUT);
+		PORT_OP(s, &s->notes, OP_DECORATE, f->depth_output, DECORATION_BUILT_IN, BUILT_IN_FRAG_DEPTH);
+	}
+	return n;
+}
+
+/* the inputs' numbers, where the shared functions look for them. The places'
+   levels of detail are the card's; a read made by hand takes level 0 */
+static void port_light_loads(struct port_fragment *f)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t const zero = port_const_f(s, 0.0f);
+	int i, c;
+	for (i = 0; i < PORT_LIGHT_PARTS; i++)
+	{
+		uint32_t vector = f->inputs[i] ? port_load(s, s->t_vec4, f->inputs[i]) : 0;
+		uint32_t *to = f->loaded[i == PORT_LIGHT_FOG ? 9 : i];
+		for (c = 0; c < 4; c++)
+			to[c] = vector ? port_extract(s, vector, c) : zero;
+	}
+	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
+		f->lods[i] = zero;
+}
+
+/* whether no stage takes its place from another stage's texel */
+static int port_light_colours_alone(struct port_shader_key const *key)
+{
+	int stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (key->modes[stage] > 4)
+			return 0;
+	return 1;
+}
+
+/* The pixels are left out at the end, by the alpha test and by the stipple
+   pattern: the card takes a texture's level from the pixels beside, which all
+   have to be there while the textures are read. Depth is not written, so that
+   the card tests it first; but where the depth buffer holds the other of the
+   two kinds of depth (graphics_vulkan.h, port_vulkan_depth_over), each of which is
+   PORT_DEPTH_STEP over the other */
+uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
+{
+	struct port_fragment fragment;
+	struct port_fragment *f = &fragment;
+	struct port_spirv *s = &f->s;
+	uint32_t interface[PORT_LIGHT_PARTS + 3], out[4], function, vector;
+	int n;
+	memset(f, 0, sizeof(*f));
+	f->key = key;
+	f->texels_relaxed = port_light_colours_alone(key);
+	port_spirv_start(s);
+	s->light = 1;
+	n = port_light_interface(f, interface);
+	port_fragment_uniforms(f);
+	port_fragment_textures(f);
+	function = port_new_id(s);
+	port_spirv_head(s, SHADER_FRAGMENT, function, interface, n);
+	PORT_OP(s, &s->head, OP_MODE, function, 7);                               /* OriginUpperLeft */
+	if (key->depth)
+		PORT_OP(s, &s->head, OP_MODE, function, 12);                          /* DepthReplacing */
+	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
+	PORT_OP(s, &s->code, OP_LABEL, port_new_id(s));
+	port_light_loads(f);
+	if (key->program)
+		port_fragment_program(f, out);
+	else
+		memcpy(out, f->loaded[0], sizeof(out));
+	s->relaxed = 1;
+	if (key->alpha_function)
+		port_fragment_alpha_test(f, out[3]);
+	vector = port_new_id(s);
+	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, vector, out[0], out[1], out[2], out[3]);
+	port_light_relax(s, vector);
+	s->relaxed = 0;
+	if (key->stipple)
+		port_shader_stipple(f, f->frag_coord);
+	if (key->depth)
+	{
+		uint32_t z = port_extract(s, port_load(s, s->t_vec4, f->frag_coord), 2);
+		PORT_OP(s, &s->code, OP_STORE, f->depth_output,
+			port_clamp_between(s, port_mul(s, port_const_f(s, PORT_DEPTH_STEP), port_inverse(s, z)), 0.0f, 1.0f));
+	}
+	PORT_OP(s, &s->code, OP_STORE, f->output, vector);
+	PORT_OP(s, &s->code, OP_RETURN);
+	PORT_OP(s, &s->code, OP_FUNCTION_END);
+	return port_spirv_finish(s, count);
+}

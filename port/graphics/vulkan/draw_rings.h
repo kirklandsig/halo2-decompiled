@@ -42,6 +42,8 @@
    one over its area, the planes of each coordinate over w, the window z's plane):
    PORT_PIXEL_TRIANGLE_FLOATS */
 #define PORT_VULKAN_TRIANGLE_FLOATS PORT_PIXEL_TRIANGLE_FLOATS
+/* and one of the lighter way: its corners alone */
+#define PORT_VULKAN_LIGHT_FLOATS (3 * PORT_PIXEL_CORNER_FLOATS)
 #if PORT_PIXEL_CORNER_FLOATS % 4 || PORT_PIXEL_RECORD_FLOATS % 4 || \
 	PORT_PIXEL_RECORD_Z_PLANE + 4 > PORT_PIXEL_RECORD_FLOATS
 #error "a pixel stage triangle's floats are not graphics_shader.h's"
@@ -93,6 +95,8 @@ struct port_vulkan_texture
 	                                        port_vk_texel_size) */
 	float divisors[4];                   /* each channel's divisor, red first (an image of bytes or
 	                                        of fours) */
+	unsigned biased;                     /* the lighter way's: the channels that hold a signed byte plus
+	                                        128, a bit each as port_sampler_signs has them */
 	unsigned block, block_at, block_units;       /* its image's place where that lies in a block (the block's
 	                                        number and one: port_vk_block_take); memory is none then */
 };

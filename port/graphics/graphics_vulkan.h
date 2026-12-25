@@ -8,6 +8,14 @@
 /* what the processor puts into a depth buffer for a word: a clear's
    value, and a floating-point buffer's copy from the memory */
 float port_vulkan_depth_fraction(DWORD depth, int float_depth);
+/* The other kind of depth, for draws tested on w in the lighter way: one over
+   the word (1 for the word 0, and 0 for the largest, which stands for all that
+   lies farther: the sky does). A triangle's 1/w goes evenly across the screen,
+   so the card works it out itself and tests it before the shader; a float
+   holds it as finely as the word far off, and more finely near. The nearer is
+   then the larger, and the compare functions are turned round. Either kind is
+   PORT_DEPTH_STEP over the other */
+float port_vulkan_depth_over(DWORD depth);
 /* a floating-point depth buffer's fraction back to its word: the nearest
    (0 for less than nothing and for no number, the largest from 1 on) */
 DWORD port_vulkan_depth_word(float fraction);

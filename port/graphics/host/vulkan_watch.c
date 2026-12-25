@@ -36,7 +36,7 @@ int order_on, last_order_on;
 uint32_t asked_version = VK_API_VERSION_1_0;
 unsigned long serials_given, samplers_live;
 double option_memory_mb, option_seen_mb;
-uint32_t option_layers;
+uint32_t option_layers, option_lanes;
 static struct { char name[64]; long first, count; int result; long seen; } failures_asked[8];
 static int failure_count;
 unsigned long calls_failed, allocations_most, allocations_live, allocations_made, submissions_made;
@@ -266,6 +266,7 @@ __attribute__((constructor)) static void watch_start(void)
 	option_seen_mb = getenv("WATCH_SEEN") ? atof(getenv("WATCH_SEEN")) : 0;
 	option_least = getenv("WATCH_LEAST") != NULL;
 	option_layers = getenv("WATCH_LAYERS") ? (uint32_t)atol(getenv("WATCH_LAYERS")) : 0;
+	option_lanes = getenv("WATCH_LANES") ? (uint32_t)atol(getenv("WATCH_LANES")) : 0;
 	option_no_draw = getenv("WATCH_NODRAW") != NULL;
 	if (option_no_draw)
 	{

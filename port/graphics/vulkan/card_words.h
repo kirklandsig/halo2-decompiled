@@ -213,7 +213,8 @@ static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceS
 static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 {
 	uint32_t const pixels = held->width * held->height, groups = PORT_VK_WORDS_GROUPS(pixels);
-	uint32_t const numbers[3] = { groups * 80, (port_vk_depth_float ? PORT_WORDS_FLOAT : 0u) | (raw ? PORT_WORDS_RAW : 0u), pixels };
+	uint32_t const numbers[3] = { groups * 80, (port_vk_depth_float ? PORT_WORDS_FLOAT : 0u) | (raw ? PORT_WORDS_RAW : 0u) |
+		(held->over_w ? PORT_WORDS_OVER : 0u), pixels };
 	VkBufferImageCopy regions[2];
 	port_vk_words_begin();
 	port_vk_layout(held, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);

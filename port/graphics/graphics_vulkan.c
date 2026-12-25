@@ -354,6 +354,27 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 	return place;
 }
 
+/* what the card says of its subgroups: how many pixels a shader works on at
+   once, and what those may do together. Through the properties' second call,
+   looked up by name; 0 from a loader or a driver older than Vulkan 1.1 */
+static int port_vk_subgroups_of(VkPhysicalDeviceSubgroupProperties *subgroups)
+{
+	void (PORT_VKAPI *properties2_of)(VkPhysicalDevice, port_vk_physical_device_properties2 *) =
+		(void (PORT_VKAPI *)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(port_vulkan_library,
+			"vkGetPhysicalDeviceProperties2");
+	static port_vk_physical_device_properties2 properties;
+	memset(subgroups, 0, sizeof(*subgroups));
+	vkGetPhysicalDeviceProperties(port_vk_physical, &properties.properties);
+	if (!properties2_of || !port_vk_instance_11 || properties.properties.apiVersion < VK_API_VERSION_1_1)
+		return 0;
+	memset(&properties, 0, sizeof(properties));
+	properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+	properties.pNext = subgroups;
+	subgroups->sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES;
+	properties2_of(port_vk_physical, &properties);
+	return 1;
+}
+
 /* the choice made for the backend, and the device's first queue family that
    draws */
 static int port_vk_take;                         /* which: PORT_VK_TAKE_ANY until a card is lost */
@@ -393,25 +414,12 @@ static int port_vulkan_pick(void)
 		/* and only where the device's subgroups have the reads
 		   the shaders use in the fragment stage (the basic operations, and
 		   the ballot operations, the first lane's broadcast among them), as
-		   Vulkan 1.1 asks before a shader uses them: the subgroups'
-		   properties, through the properties' second call, looked up by
-		   name (a loader without it: no first lane) */
+		   Vulkan 1.1 asks before a shader uses them */
 		if (port_vk_first_lane)
 		{
-			void (PORT_VKAPI *properties2_of)(VkPhysicalDevice, port_vk_physical_device_properties2 *) =
-				(void (PORT_VKAPI *)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(port_vulkan_library,
-					"vkGetPhysicalDeviceProperties2");
-			static port_vk_physical_device_properties2 properties2;
-			VkPhysicalDeviceSubgroupProperties subgroups;
 			VkFlags wanted_operations = VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_BALLOT_BIT;
-			memset(&properties2, 0, sizeof(properties2));
-			memset(&subgroups, 0, sizeof(subgroups));
-			properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
-			properties2.pNext = &subgroups;
-			subgroups.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES;
-			if (properties2_of)
-				properties2_of(port_vk_physical, &properties2);
-			port_vk_first_lane = properties2_of && (subgroups.supportedStages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
+			VkPhysicalDeviceSubgroupProperties subgroups;
+			port_vk_first_lane = port_vk_subgroups_of(&subgroups) && (subgroups.supportedStages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
 				(subgroups.supportedOperations & wanted_operations) == wanted_operations;
 			port_vk_subgroup_size = subgroups.subgroupSize;
 		}
@@ -474,6 +482,11 @@ static int port_vk_blend_reads;
    port_shader_early_depth_test, struct port_shader_key's depth_read).
    HALO2_PORT_VULKAN_DEPTH_READ=0 leaves it off */
 static int port_vk_depth_reads;
+/* set where the card shades the lighter way (README.md): port_vk_light_choose */
+static int port_vk_light;
+/* and there, where its samplers take several reads along a slant, and where it
+   holds a depth past the range's end at that end */
+static int port_vk_slants, port_vk_clamps;
 
 /* whether the host names an extension: the instance's (physical NULL) or
    a device's */
@@ -627,8 +640,10 @@ char const *port_vulkan_device_name(void)
 #include "vulkan/draw_states.h"
 #include "vulkan/shapes_ahead.h"
 #include "vulkan/pipelines.h"
+#include "vulkan/light_reads.h"
 #include "vulkan/draw_sets.h"
 #include "vulkan/corners.h"
+#include "vulkan/light_corners.h"
 #include "vulkan/like_draws.h"
 #include "vulkan/level_shapes.h"
 #include "vulkan/pixel_draw.h"

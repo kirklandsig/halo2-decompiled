@@ -10,23 +10,30 @@
 #define PORT_VK_DEPTH_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
 
-/* whether the card makes a flat image of this format, all of these uses in
+/* whether the card makes an image of this format and kind, all of these uses in
    one, this size and so many levels and layers. A driver asked for one it does
    not make need not refuse it */
-static int port_vk_image_fits(uint32_t format, VkFlags usage, VkExtent3D const *size, uint32_t levels, uint32_t layers)
+static int port_vk_image_kind_fits(uint32_t format, uint32_t type, VkFlags flags, VkFlags usage, VkExtent3D const *size,
+	uint32_t levels, uint32_t layers)
 {
 	VkImageFormatProperties most;
 	if (!vkGetPhysicalDeviceImageFormatProperties)
 		return 1;
-	return vkGetPhysicalDeviceImageFormatProperties(port_vk_physical, format, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
-		usage, 0, &most) == VK_SUCCESS && size->width <= most.maxExtent.width && size->height <= most.maxExtent.height &&
-		levels <= most.maxMipLevels && layers <= most.maxArrayLayers;
+	return vkGetPhysicalDeviceImageFormatProperties(port_vk_physical, format, type, VK_IMAGE_TILING_OPTIMAL, usage, flags,
+		&most) == VK_SUCCESS && size->width <= most.maxExtent.width && size->height <= most.maxExtent.height &&
+		size->depth <= most.maxExtent.depth && levels <= most.maxMipLevels && layers <= most.maxArrayLayers;
+}
+
+static int port_vk_image_fits(uint32_t format, VkFlags usage, VkExtent3D const *size, uint32_t levels, uint32_t layers)
+{
+	return port_vk_image_kind_fits(format, VK_IMAGE_TYPE_2D, 0, usage, size, levels, layers);
 }
 
 /* an image, where the card makes such a one; 1 when it did */
 static int port_vk_image_make(VkImageCreateInfo const *info, VkImage *image)
 {
-	return port_vk_image_fits(info->format, info->usage, &info->extent, info->mipLevels, info->arrayLayers) &&
+	return port_vk_image_kind_fits(info->format, info->imageType, info->flags, info->usage, &info->extent, info->mipLevels,
+		info->arrayLayers) &&
 		vkCreateImage(port_vk_device, info, NULL, image) == VK_SUCCESS;
 }
 
@@ -50,17 +57,49 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 	return vkCreateInstance(&info, NULL, instance);
 }
 
+/* Whether the card shades the lighter way (README.md, "The lighter way").
+   HALO2_PORT_VULKAN_LIGHT: 1 so, 0 the exact way. Unset: so on a small chip of
+   a phone, by three things the card says of itself. It has memory that lies in
+   its tiles alone: a chip that draws tile by tile. Its shaders have no 64-bit
+   integers, and they work on fewer than 64 pixels at once (or its driver is too
+   old to say): a fast phone's chip may lack the first too, but works on more.
+   The game was seen to wait 390 ms for a level's picture on such a small one,
+   and 1 ms on a fast one */
+static void port_vk_light_choose(void)
+{
+	char const *asked = getenv("HALO2_PORT_VULKAN_LIGHT");
+	port_vk_physical_device_features has;
+	VkPhysicalDeviceMemoryProperties memory;
+	VkPhysicalDeviceSubgroupProperties subgroups;
+	int const narrow = !port_vk_subgroups_of(&subgroups) || subgroups.subgroupSize < 64;
+	int tiles = 0;
+	uint32_t k;
+	memset(&has, 0, sizeof(has));
+	vkGetPhysicalDeviceFeatures(port_vk_physical, &has);
+	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &memory);
+	for (k = 0; k < memory.memoryTypeCount; k++)
+		tiles |= (memory.memoryTypes[k].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) != 0;
+	port_vk_light = asked && (*asked == '0' || *asked == '1') && !asked[1] ? *asked == '1' :
+		tiles && narrow && !has.words[PORT_VK_FEATURE_SHADER_INT64];
+	port_vk_slants = port_vk_light && has.words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY];
+	port_vk_clamps = port_vk_light && has.words[PORT_VK_FEATURE_DEPTH_CLAMP];
+	if (port_vk_light)
+		port_graphics_note(asked ? "graphics: the lighter way of shading, as HALO2_PORT_VULKAN_LIGHT asks" :
+			"graphics: the lighter way of shading, for a phone's small chip (HALO2_PORT_VULKAN_LIGHT=0: the exact one)");
+}
+
 /* The depth buffer's format: a 24-bit depth and an 8-bit stencil as the
    device's word has them, or else a floating-point depth (the word's depth as
    a fraction). Every card has one of the two; with neither the depth buffer
    stays in memory. HALO2_PORT_VULKAN_DEPTH_FLOAT=1: the second where the card
-   has both, to draw as one without the first does */
+   has both, to draw as one without the first does. The lighter way takes the
+   second first, as its depths need a float (port_vulkan_depth_over) */
 static void port_vk_depth_choose(void)
 {
 	static uint32_t const formats[2] = { VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT };
 	VkExtent3D const largest = { PORT_HOST_VIEWPORT_HALF, PORT_HOST_VIEWPORT_HALF, 1 };
 	char const *asked = getenv("HALO2_PORT_VULKAN_DEPTH_FLOAT");
-	int const first = asked && !strcmp(asked, "1");
+	int const first = (asked && !strcmp(asked, "1")) || port_vk_light;
 	int k;
 	port_vk_depth_format = 0;
 	for (k = 0; !port_vk_depth_format && k < 2; k++)
@@ -92,7 +131,7 @@ static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachm
 	int k;
 	port_vk_blend_reads = port_vk_depth_reads = 0;
 	vkGetPhysicalDeviceProperties(port_vk_physical, &card);
-	if (!features_of || !port_vk_instance_11 || card.apiVersion < VK_API_VERSION_1_1 ||
+	if (port_vk_light || !features_of || !port_vk_instance_11 || card.apiVersion < VK_API_VERSION_1_1 ||
 		getenv("HALO2_PORT_VULKAN_HOST_BLEND"))
 		return NULL;
 	for (k = 0; k < 2 && !name; k++)
@@ -134,6 +173,8 @@ static int port_vk_device_open(void)
 	port_vk_query_precise = has.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] != 0;
 	memset(&wanted, 0, sizeof(wanted));
 	wanted.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = (VkBool32)port_vk_query_precise;
+	wanted.words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY] = (VkBool32)port_vk_slants;
+	wanted.words[PORT_VK_FEATURE_DEPTH_CLAMP] = (VkBool32)port_vk_clamps;
 #ifdef __ANDROID__
 	/* Every card has it, and it costs time. No read passes a buffer's end
 	   (each range handed to a card is bounded first), so a PC's card is not
@@ -321,6 +362,7 @@ static int port_vulkan_start_one(void)
 		return 0;
 	if (!port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOUR_USES, &largest, 1, 1))
 		return port_vulkan_fail("the card draws on no image of the game's pixels, blue first");
+	port_vk_light_choose();
 	port_vk_depth_choose();
 	port_shader_divider(port_vk_divides);
 	if (!port_vk_device_open() || !port_vk_submits_make())

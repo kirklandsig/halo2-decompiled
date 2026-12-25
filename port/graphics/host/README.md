@@ -73,7 +73,8 @@ Each is the public specification's, and each is reported once a kind:
 Three rules are the port's own:
 
 - a shader's sum, product or quotient of floats must be marked as a step of its own, or a driver may
-  join it with the next and the pixels are no longer the software path's;
+  join it with the next and the pixels are no longer the software path's (not so in a shader with marks
+  of half precision, the lighter way's, which leaves that to the driver);
 - a shader takes no signed remainder: the specification leaves its answer open where either number is
   below 0, and phones' drivers give another one than PCs' do;
 - every texture's place in a set bound for drawing holds one, as an older driver looks at them all.
@@ -104,6 +105,7 @@ Environment variables, set by `test.py` for the runs that want them.
 | `WATCH_NODRAW=1` | the host's driver open without its card: it makes shaders and pipelines (a line `DRIVER` counts them), nothing is drawn, every fence is over at once |
 | `WATCH_FLOAT=1`, `WATCH_NOORDER=1` | no 24-bit depth; no ordered read of the target |
 | `WATCH_LAYERS=n` | the most layers of an image |
+| `WATCH_LANES=n` | how many pixels its shaders work on at once (the size of a subgroup) |
 | `WATCH_FAMILIES=a[,b]` | its queue families: `draws` (no compute), `both`, `computes`, `copies` |
 | **Its memory** | |
 | `WATCH_KINDS=1` | three kinds, as a card has: its own, the processor's uncached, the processor's cached; a read of the second is reported |

@@ -74,7 +74,7 @@ paths, and the tests compare the two pixel for pixel.
 | `graphics_lanes.h`, `graphics_halves.h`, `graphics_neon.h` | the steps "several pixels at once" is written in: by the processor's own eight, by two fours, on 64-bit ARM |
 | **The Vulkan backend** | |
 | `graphics_vulkan.c`, `vulkan/` | finding and opening a card; the rest by subject in `vulkan/` ([its parts](#the-backends-parts)) |
-| `graphics_shader_*.c` | the backend's shaders, written as SPIR-V words from a draw's shape: the words and exact steps (`spirv`), the vertex shader (`vertex`), and the pixel shader: put together (`fragment`), colours and coordinates at the pixel (`weigh`), texture reads (`texture`), the game's combiners, tests and blend (`combine`); the shaders no draw changes (`fixed`) |
+| `graphics_shader_*.c` | the backend's shaders, written as SPIR-V words from a draw's shape: the words and exact steps (`spirv`), the vertex shader (`vertex`), and the pixel shader: put together (`fragment`), colours and coordinates at the pixel (`weigh`), texture reads (`texture`), the game's combiners, tests and blend (`combine`); those of [the lighter way](#the-lighter-way) (`light`); the shaders no draw changes (`fixed`) |
 | `graphics_texels.c` | a texture's level as bytes, as the card takes it |
 | `graphics_shapes.c`, `graphics_code.c` | the file of shapes kept from run to run; the driver's finished code, kept too |
 | `graphics_level.c`, `graphics_own.c` | a level's shapes, worked out from its loaded materials; those of the passes the game draws with no material |
@@ -377,7 +377,7 @@ another subject costs nothing.
 | textures | `texture_memory.h`, `texel_formats.h`, `textures.h`; from targets: `card_words.h`, `target_copies.h`, `pixel_order.h`, `target_textures.h` |
 | shaders and pipelines | `flat_shaders.h`, `shaders.h`, `make_pipeline.h`, `driver_code.h`, `pipelines.h` |
 | made ahead | `shapes_ahead.h`, `level_shapes.h` |
-| a draw | `draw_rings.h`, `draw_states.h`, `draw_sets.h`, `corners.h`, `like_draws.h`, `pixel_draw.h` |
+| a draw | `draw_rings.h`, `draw_states.h`, `draw_sets.h`, `corners.h`, `like_draws.h`, `pixel_draw.h`; in the lighter way `light_reads.h`, `light_corners.h` |
 | for the notes and tests | `counts.h` |
 
 ### Shaders and pipelines
@@ -437,6 +437,24 @@ a uniform slot of 1,024 bytes.
   settled one is there; where the processor draws the open ones alone are made,
   as each costs megabytes of addresses (`HALO2_PORT_VULKAN_OPEN_SHAPES`).
 
+### The lighter way
+
+The software path's arithmetic costs a card some 1,300 instructions a pixel, and a level's
+picture covers the screen 8 to 30 times over: a phone's small chip was seen to take 390 ms
+for it. Nearly half is the filter worked out by hand, a quarter the weighing of the corners.
+With `HALO2_PORT_VULKAN_LIGHT` the card's units do all but the game's own colour program
+(`graphics_shader_light.c`): some 100 instructions a pixel, and the driver makes a program in
+a seventh of the time. Over 28 frames a channel lay a quarter of a step of 255 beside the
+exact one in the mean, and only single pixels at edges further off.
+
+A shader that writes its depth, as the exact way's does on w, hides it from the card until
+its end. One over the word goes evenly across the screen, so here the depth buffer holds
+that, from the first draw that tests on w to the next clear, and the card tests first.
+
+Unset, a card takes it that says three things of itself: it has memory that lies in its
+tiles alone, as a phone's chip has; its shaders have no 64-bit integers; and they work on
+fewer than 64 pixels at once.
+
 ### Passes, commands and waits
 
 - A pass stays open from draw to draw while the target stays the same, as each
@@ -488,10 +506,9 @@ the software path has, so a texel's value is the same.
 - **Render targets are read from their own images**, without a copy, where the
   texture is the target's whole surface, also under a colour sign. A draw that
   reads the target it draws into reads a copy made on the card.
-- **How many.** 1,024 images and 768 MB; past that the one unread for longest
-  goes. Where the processor draws, past 384 MB those go that no draw has read
-  for ten seconds; what a view reads stays, or it would be made again in every
-  frame.
+- **How many.** 1,024 images and 768 MB; past that the one unread for longest goes.
+  Where the processor draws, past 384 MB those go that no draw has read for ten
+  seconds, never what a view reads in every frame.
 - An image larger or with more layers than the card takes is left to the
   software path.
 
@@ -526,11 +543,10 @@ The textures' images lie in blocks of 32 MB (`HALO2_PORT_VULKAN_TEXTURE_BLOCKS`)
 a driver takes its time over each piece it is asked for, and a view that turns
 may bring ninety new textures at once.
 
-Where the processor draws, the driver finds a piece's addresses only when it is
-first mapped, and with none left hands out the system's word for failure as an
-address. So each piece is mapped at once, and one without addresses counts as a
-shortage. The window asks whether a piece still fits (`port_vulkan_room`). The driver
-also holds its one lock while it draws, and making an image's view waits for that.
+Where the processor draws, the driver finds a piece's addresses only when it is first
+mapped, and with none left hands out the system's word for failure as an address. So each
+piece is mapped at once, and one without addresses counts as a shortage. The driver holds
+its one lock while it draws, and making an image's view waits for that:
 `port_vk_create_view` makes the wait first, where the window is answered.
 
 ## The shapes: shaders made before they are needed
@@ -723,6 +739,8 @@ Unset, these suit the computer the game runs on.
 | `HALO2_PORT_VULKAN_OPEN_SHAPES` | `1`: one pipeline for a material whatever its bitmaps' states; `0`: a settled one for each too (unset: `1` where the processor draws) |
 | `HALO2_PORT_DRIVER_CODE` | `0`: the driver's finished code is not kept in the port's folder, neither the file nor the folder; one that is there is neither read nor deleted |
 | `HALO2_PORT_MAC_WARM` | on a Mac, `0`: shapes made ahead are compiled once, under the driver's one lock, not first beside it |
+| **Shading** | |
+| `HALO2_PORT_VULKAN_LIGHT` | `1`: [the lighter way](#the-lighter-way), pixels a step or two apart; `0`: the exact one (unset: the lighter one on a phone's small chip) |
 | **Room and waits** | |
 | `HALO2_PORT_VULKAN_PIPELINES` | the pipelines kept before unused ones go (unset 2,048; 240 where the processor draws), after a comma the seconds unused (20); `0`: all are kept |
 | `HALO2_PORT_VULKAN_TEXTURE_ROOM` | the textures kept, 8 to 1,024 (unset 1,024), after a comma their megabytes (768) |
@@ -825,6 +843,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 | two sides, brightness | `twosided_test.cpp`, `gamma_test.cpp` | a colour for each side in every vertex form; the curve on the file and the window, once |
 | water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign, and by one the frame has just drawn, also where that shares its memory with a target in rows: nothing comes back from the card for it |
 | cards that are not here | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, thirty-six runs; three of the programs on a card maker's own driver open without its card, eighteen runs, where one is installed | made-up cards that answer as the three big makers' usual ones and three phones' do, one whose first memory the processor sees is not coherent, all dividing by a reciprocal, one with the specification's least limits, no feature and no extension, its queues in one family or two: the same pictures, and nothing asked past what each promises; the driver makes every shader and pipeline for each generation of its cards (no pixel is looked at) |
+| the lighter way | `pixel_test.cpp`, `draw_test.cpp`, `twosided_test.cpp`, `frame_test.cpp`, sixteen runs, on the software driver and as three phones; six more cards choose | every scene within 8 steps of the exact picture, but for 64 pixels at edges; who takes it unasked |
 | what a player is told | `draw_test.cpp` under the watch, eight runs | no loader, no driver, no device, a driver that does not start, two cards, a name neither has, a first card that cannot be opened: the log's line for each, and the processor draws wherever no card can |
 | what hangs on a quotient | `division_test.cpp`, seven runs | places on the lines between texels, levels half-way between two, a shadow at its own depth, blends, combiner programs of any kind, fourteen frames in all: the same pictures from a driver that divides exactly and from a card that multiplies by the reciprocal |
 | reads along a slant | `spread_test.cpp`, ten runs | 360 random slanted draws of two stages: the backend's pixels are the software path's, whichever way its settings are turned; in two runs each pixel is also the mean worked out in the test |
@@ -855,8 +874,8 @@ own blend are pixels a step apart.
 ## What is not done
 
 **Little measured on a real graphics card.** Players run the game on cards under
-Windows; the tests run on `llvmpipe` alone, and the watch plays the rest. A
-card's own arithmetic, its driver's time for a pipeline or a piece of memory, and
+Windows and on two phones; the lighter way was never seen on a real chip. The tests run
+on `llvmpipe` alone, and the watch plays the rest. A card's own arithmetic, its driver's time for a pipeline or a piece of memory, and
 the default numbers for a card (2,048 pipelines, all of a level's shapes, 32 MB a
 block, images of bytes, 20 seconds of waiting) are judged, not measured.
 

@@ -35,7 +35,8 @@
    texels), a depth texture's raw depths and any other format.
    HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; 0, of fours, or four
    floats where those are off too; unset, 1 on a card and 0 where the
-   processor draws (port_vk_texture_bytes_mode, above) */
+   processor draws (port_vk_texture_bytes_mode, above). The lighter way has
+   them always: a card filters no fours */
 static unsigned char port_vk_bytes_refused[256];     /* formats found not whole numbers (made of floats since) */
 /* the counts (port_vulkan_texture_byte_counts): images made of bytes, of
    four floats (not a render target's own), fillings of bytes, textures
@@ -51,7 +52,7 @@ static int port_vk_texture_bytes_on(void)
 	if (port_vk_texture_bytes_mode < 0)
 	{
 		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_BYTES");
-		port_vk_texture_bytes_mode = v && (*v == '0' || *v == '1') && !v[1] ? *v == '1' : !port_vk_processor;
+		port_vk_texture_bytes_mode = port_vk_light || (v && (*v == '0' || *v == '1') && !v[1] ? *v == '1' : !port_vk_processor);
 	}
 	return port_vk_texture_bytes_mode;
 }
@@ -81,12 +82,27 @@ static int port_vk_texture_fours_on(void)
 	return port_vk_texture_fours_mode && port_vk_fixed_state;
 }
 
+/* whether a texture's bytes are the nearest ones to its values and no more: a
+   volume, a format whose channels are no whole numbers over their divisors, and
+   one with signed parts */
+static int port_vk_rounds(struct port_sampler const *s)
+{
+	return s->volume || (s->signs & 15) || s->format >= 256 || port_vk_bytes_refused[s->format];
+}
+
 /* the divisors of a sampler's texture's four channels (red, green, blue, alpha) when its image is
    one of bytes, 4 (the bytes a texel), or of fours, PORT_VK_FOURS; else 16 (four floats; divisors
    untouched). The formats as graphics_pixel.c's port_texel_kind lists them */
 static DWORD port_vk_texture_divisors(struct port_sampler const *s, float divisors[4])
 {
 	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
+	/* the lighter way has every texture in bytes, as a small chip filters no
+	   four floats: port_vk_texels_rounded where they are not exact */
+	if (port_vk_light && s->format != PORT_SHADOW_FORMAT && port_vk_rounds(s))
+	{
+		memcpy(divisors, d, sizeof(d));
+		return 4;
+	}
 	/* (signed parts are no whole number over a divisor) */
 	if (!(port_vk_texture_bytes_on() || port_vk_texture_fours_on()) || s->volume || s->signs || s->format >= 256 ||
 		port_vk_bytes_refused[s->format])
@@ -168,6 +184,32 @@ static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DW
 		if (got != wanted)
 			return 0;
 		out[i] = (unsigned char)k;
+	}
+	return 1;
+}
+
+/* The lighter way: one level's face (a volume's slice) as the bytes nearest to
+   its values, k over 255. A signed part, twice a signed byte over 255, is held
+   as that byte and 128 more, so that the card's filter meets no jump from 127
+   to -128 (vulkan/light_reads.h takes it back). 0 with no memory */
+static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWORD face, unsigned char *out)
+{
+	size_t const values = 4 * (size_t)(level ? s->mips[level].width : s->width) * (level ? s->mips[level].height : s->height);
+	size_t i;
+	if (values > port_vk_decoded_room)
+	{
+		float *more = realloc(port_vk_decoded, values * sizeof(float));
+		if (!more)
+			return 0;
+		port_vk_decoded = more;
+		port_vk_decoded_room = values;
+	}
+	port_sampler_decode(s, level, face, port_vk_decoded);
+	for (i = 0; i < values; i++)
+	{
+		int const biased = s->signs & ((i & 3) == 3 ? 1u : 2u << (i & 3));
+		float const k = biased ? port_vk_decoded[i] * 127.5f + 128.0f : port_vk_decoded[i] * 255.0f;
+		out[i] = (unsigned char)(k > 0.0f ? k < 255.0f ? k + 0.5f : 255.0f : 0.0f);
 	}
 	return 1;
 }

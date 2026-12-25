@@ -119,7 +119,17 @@ struct port_shader_key
 	   (port_sampler_signs): the shader takes those parts as signed numbers.
 	   A texture's own image holds them so already */
 	DWORD signs;
+	/* 1: a shader of the lighter way (graphics_shader_light.c). Its numbers
+	   above then mean: depth 1, the shader writes the depth, as the depth buffer
+	   holds the other kind (port_vulkan_depth_over); fixed, the kind of the
+	   stage's image, or PORT_FIXED_SET and the rest for a read it makes by
+	   hand; blend, depth_read and first_lane are 0 */
+	int light;
 };
+/* the kind of a stage's image in the lighter way, two bits of its number */
+enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
+#define PORT_FIXED_LIGHT_KIND 29
+#define PORT_LIGHT_KIND_OF(fixed) ((int)((fixed) >> PORT_FIXED_LIGHT_KIND & 3u))
 #define PORT_FIXED_SET 1u             /* the stage's numbers below are the key's */
 #define PORT_FIXED_MAG_LINEAR 2u
 #define PORT_FIXED_MIN_LINEAR 4u
@@ -208,16 +218,23 @@ enum
 	PORT_U_DEPTH = 21,       /* each stage's volume depth at level 0, a part a stage (1 for others) */
 	PORT_U_ADDRESS_W = 22,   /* each stage's third address mode (D3DTSS_ADDRESSW), a part a stage */
 	PORT_U_LOD = 23,         /* 2 a stage: its eight numbers for the level of detail (port_stage_lod_numbers) */
+	/* the lighter way has no use for the last three, but for these: what makes a stage's first coordinate a
+	   fraction of the texture's size, a part a stage, and in the next its second; and 2 a stage: what each
+	   channel the card read is multiplied by, and what is added to it */
+	PORT_U_LIGHT_PLACE = PORT_U_DEPTH,
+	PORT_U_LIGHT_SCALE = PORT_U_LOD,
 	PORT_U_TEXEL = 31,       /* 3 a stage: level 0's width and height and the two address modes; the magnifying and
 	                            minifying filters (1 linear), 1 for coordinates in texels (a linear texture), 1 for
 	                            an image of bytes; the border colour */
 	PORT_U_PUSH = 43,        /* 1 a stage: its four numbers under texture mode 6 (D3DTSS_BUMPENVMAT00, 01, 10, 11) */
-	PORT_U_DIVISOR = 47,     /* 1 a stage: the divisors of an image of bytes' four channels (255 for a render
-	                            target's own, else port_vk_texture_divisors') */
-	PORT_U_VECTORS = 51,
+	PORT_U_OVER = 47,        /* 1 a stage: one over the divisors of an image of bytes' four channels (255 for a
+	                            render target's own, else port_vk_texture_divisors'), the first of the two parts
+	                            port_over_constant takes it in */
+	PORT_U_OVER_REST = 51,   /* 3 for the four stages: the second parts, three a stage (port_shader_over_parts) */
+	PORT_U_VECTORS = 54,
 	/* after them, in the block of a shape with a stipple pattern alone: 8 vectors of whole numbers, the pattern's
 	   32 rows, a bit a column, the lowest the first column's (port_stipple_rows) */
-	PORT_U_STIPPLE = 51,
+	PORT_U_STIPPLE = 54,
 	PORT_U_STIPPLE_VECTORS = 8
 };
 /* the SPIR-V words (count of them in count), from malloc; NULL when out
@@ -230,6 +247,11 @@ enum
    twelve, and the plane of the window z in one). */
 uint32_t *port_shader_vertex(size_t *count);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
+/* the lighter way's vertex shader; the fragment shader's key says which way it is */
+uint32_t *port_shader_light_vertex(size_t *count);
+/* one over a stage's divisors of an image of bytes, among the numbers of the
+   draw's uniform vectors (u): worked out here once, not at every read */
+void port_shader_over_parts(int stage, float const divisors[4], float *u);
 /* the shaders no draw's shape changes, the same way (graphics_shader_fixed.c): one colour, and the
    compute shaders that make a depth buffer's words and that put a swizzled target's in the other order */
 uint32_t *port_shader_fill_vertex(size_t *count);
@@ -237,6 +259,7 @@ uint32_t *port_shader_fill_fragment(size_t *count);
 #define PORT_SHADER_WORDS_GROUP 64    /* words a group of either works on */
 #define PORT_WORDS_FLOAT 1            /* the depths are floats, not whole numbers of 24 bits */
 #define PORT_WORDS_RAW 2              /* the result is the depth alone, as a float */
+#define PORT_WORDS_OVER 4             /* the floats are one over the word (port_vulkan_depth_over) */
 uint32_t *port_shader_depth_words(size_t *count);
 #define PORT_SHADER_SIDE_BITS 12      /* of a swizzled target's side: 4,096 pixels at most */
 uint32_t *port_shader_pixel_order(size_t *count);
