@@ -11,13 +11,11 @@ struct s_visibility_object_lists;
 
 /* Only the selected object can keep its shadow flag. */
 void __fastcall visibility_object_lists_update_flags(
-	s_visibility_object_lists *lists, long object_index, bool field_b4, dword type_mask);
+	s_visibility_object_lists *lists, long object_index, bool receives_self_shadow, dword type_mask);
 
-/* Fills the list of lights (object_indices) and the list of objects (extra_object_indices), and empties
-   the lists of clusters and geometry instances. Without append, a list that gets anything is emptied
-   first. */
+/* Fills the light and object lists and clears the cluster and instance lists. */
 void __fastcall visibility_object_lists_add(
-	long const *object_indices, long object_count, s_visibility_object_lists *lists,
-	long const *extra_object_indices, long extra_object_count, bool append);
+	long const *light_indices, long light_count, s_visibility_object_lists *lists,
+	long const *object_indices, long object_count, bool append);
 
 #endif

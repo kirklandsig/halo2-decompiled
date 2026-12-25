@@ -8,14 +8,14 @@
 #include <xtl.h>
 
 struct short_rectangle2d;
-struct s_short_rectangle;
+struct short_rectangle2d;
 struct color4f;
 struct s_bitmap_view;
 struct s_bitmap_element;
 struct s_render_reset_state;
 struct s_network_session_state_view;
 struct s_shader_cache;
-struct s_cache_record;
+struct s_transparent_queue_item;
 struct s_stream_description;
 union point3f;
 struct s_render_transform_record;
@@ -28,7 +28,7 @@ struct transform4x3f;
 struct s_render_frame_parameters;
 struct s_sprite_strip_point;
 struct s_saved_frame_view;
-struct s_cache_record_state;
+struct s_transparent_queue_state;
 
 /* Sets up round ground shadows unless the bitmap request is still pending. A missing tag skips the bind
    but still allows setup. */
@@ -37,14 +37,13 @@ bool __fastcall simple_shadow_begin(void);
 /* Sets the addressing and filters of a texture stage from one of eight modes. */
 void __fastcall texture_stage_set_sampling_mode(long stage, long mode);
 
-/* Sets the grayscale overlay for subsequent frames. The mode argument points to one byte per pixel. The
-   count argument multiplies each pixel value before it is clamped to the range 0 to 255. */
-void __fastcall screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long count);
+/* The overlay scales each grayscale pixel by brightness_scale and clamps it to the range 0 to 255. */
+void __fastcall screen_overlay_set_image(short_rectangle2d const *bounds, long pixels, long brightness_scale);
 
 /* Draws a quad from four corners with position, texture coordinates and color. */
 void __stdcall interface_quad_draw_corners(void *vertices);
 
-void __fastcall solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
+void __fastcall solid_rectangle_draw(short_rectangle2d const *rectangle, color4f const *color);
 
 /* Releases the back buffers and the depth buffer and frees the textures made on them. */
 void __fastcall frame_buffers_release(void);
@@ -67,15 +66,14 @@ bool __fastcall texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap,
    request yields no texture. A missing tag or bitmap leaves the stage unchanged and returns false. */
 bool __fastcall texture_stage_try_tag_bitmap(long tag, short stage, short index);
 
-/* Puts a bitmap of the wanted type, given as fallback, into a texture stage, or the default bitmap of that
-   type when the tag has none. */
+/* Binds a bitmap of the requested type or its default if the tag has none. */
 void __fastcall texture_stage_bind_typed_bitmap(
-	short stage, long fallback, long tag, short fallback_index, short index, real priority);
+	short stage, long bitmap_type, long tag, short fallback_index, short index, real priority);
 
 /* Binds a bitmap and records its size. A missing tag, empty group or wrong type selects the default for
    that type. A pending request leaves the stage unchanged and returns true. */
 bool __fastcall texture_stage_try_typed_bitmap(
-	short stage, long tag, long fallback, short fallback_index, short index);
+	short stage, long tag, long bitmap_type, short fallback_index, short index);
 
 /* Gets the address and the row pitch of a bitmap's texture so that its pixels can be written. Without wait
    the caller must know that the device does not read those pixels. */
@@ -137,7 +135,7 @@ dword __fastcall vertex_shader_select_global_variant(long mode, dword index, lon
 dword __fastcall vertex_shader_select_global(long index);
 
 /* Takes the next free item of the transparent queue, or null when all 1024 are used. */
-s_cache_record *__fastcall transparent_queue_new_item(void);
+s_transparent_queue_item *__fastcall transparent_queue_new_item(void);
 
 /* Uploads the scales and offsets that unpack compressed positions (flag 1) and texture coordinates (flag
    2). The bounds are pairs of lowest and highest values for x, y, z, u and v. */
@@ -206,11 +204,10 @@ void __fastcall vertex_format_select_immediate(long format);
 /* Draws the transparent queue and drops the items that were drawn. */
 bool __fastcall transparent_queue_draw_and_empty(void);
 
-/* Queues a light beam, a row of glowing sprites along a direction, for sorted drawing. a is the object, b
-   the beam's tag, first the direction, second the up vector, width the opacity and third the color. */
+/* Queues a row of glowing sprites along the beam for sorted drawing. */
 void __fastcall light_beam_queue_draw(
-	long a, long b, point3f const *position, vector3f const *first, vector3f const *second, real scale,
-	real width, vector3f const *third);
+	long object_index, long tag_index, point3f const *position, vector3f const *direction, vector3f const *up, real scale,
+	real opacity, vector3f const *color);
 
 /* Queues a liquid effect, which liquid_draw draws, for sorted drawing. Without an endpoint it ends where
    it starts. The opacity from 0 to 1 is kept as a byte. */
@@ -258,16 +255,16 @@ void __fastcall visible_entry_end_draw(short index, long mode, bool texture_appl
 void __fastcall lens_flares_test_visibility();
 
 /* Before drawing the overlay and swapping buffers, optionally copies pixels to a bitmap of format 10 or 11
-   with no mipmaps. A nonzero low byte of front_value selects the depth buffer instead of the back
+   with no mipmaps. A nonzero low byte of read_depth_buffer selects the depth buffer instead of the back
    buffer. */
-void __fastcall back_buffer_swap(long bitmap_value, long front_value);
+void __fastcall back_buffer_swap(long bitmap_address, long read_depth_buffer);
 
 /* Uploads the view's projection, the camera's axes and position, and the scale and offset from the view to
    pixels. Mode 2 draws into a target of 128 by 128 pixels instead of the camera's bounds. */
 void __fastcall render_view_set_constants(bool scaled, byte const *camera, real const *projection, long mode);
 
 /* Gets a visible part's material, its position and priority for sorting and, if it has one, its sort
-   plane. Writes an s_visible_part_info to out. Returns false for missing geometry or a broken surface. */
+   plane. Writes an s_visible_part_sort_info to out. Returns false for missing geometry or a broken surface. */
 bool __fastcall visible_part_get_sort_info(short index, byte *out, short part, short transform_index);
 
 /* Covers the view with a color in one of six blend modes, for a screen flash. */
@@ -282,7 +279,7 @@ void __fastcall shader_load_textures(byte *state, word const *descriptor);
 /* Applies a pass of a shader through shader_pass_apply. If something else changed the shader state, it is
    reset first, and the light settings of the shader's tag are kept for the pass, or zeros when it has
    none. */
-void __fastcall shader_pass_set(long tag, long first, long second, long third, long fourth, real scale);
+void __fastcall shader_pass_set(long tag, long group, long stage, long pass_index, long variant, real scale);
 
 /* Applies the requested pass or all passes of a shader stage, skipping variants without a vertex program. */
 bool __stdcall shader_draw_to_target(
@@ -291,11 +288,10 @@ bool __stdcall shader_draw_to_target(
 /* Updates up to two rendered textures for the requested stage. Stage 15 can also request a screen copy. */
 void __fastcall shader_update_render_textures(long tag, long stage);
 
-/* Applies a shader pass for a part of a visible entry, scaled by its size on screen. The parameter tag is
-   the stage of the pass and first the shader's tag. Stage 10 also adds an offset to the depth. */
+/* Applies the shader pass at the part's screen scale and adds a depth offset for stage 10. */
 void __fastcall visible_part_apply_shader(
-	byte const *source, long tag, byte value, short index, long first, long second, long third,
-	long fourth);
+	byte const *source, long stage, byte screen_size_weight, short entry_index, long shader_tag, long group, long pass,
+	long variant);
 
 void __fastcall screen_effect_draw(
 	long tag, real const *weights, long columns, long rows, s_filter_vector const *grid);
@@ -309,7 +305,7 @@ void __stdcall placement_draw_quads(
 	long tag, long context, long first, long second, long third, dword handle, byte *material);
 
 /* Draws a batch of placed quads of type 4 like those of type 3. */
-void __stdcall draw_placement_type_4(
+void __stdcall placement_draw_type_four_quads(
 	long tag, long context, long first, long second, long third, dword handle, byte *material);
 
 void __stdcall placement_draw_flat_shapes(
@@ -347,9 +343,8 @@ bool __stdcall sprite_strip_draw(
 /* Draws a layer of a weather tag over the view from three moving textures, within its depth range. */
 bool __stdcall weather_layer_draw(void *context);
 
-/* Updates exposure when available. The blur flag enables bloom and the finish flag adds lens flares after
-   the scenario's screen effects. */
-void __stdcall screen_effects_draw(bool finish, bool blur);
+/* Updates exposure when available and draws the requested bloom and lens flares. */
+void __stdcall screen_effects_draw(bool draw_lens_flares, bool draw_bloom);
 
 /* Draws a screen quad with up to three bitmaps blended as the request says, or with a set of four colors. */
 void __stdcall interface_quad_draw(void const *request, void const *vertices);
@@ -391,7 +386,7 @@ void render_device_initialize();
 
 extern byte g_light_shader_rendering;
 extern real g_render_viewport_scale;
-extern s_cache_record_state g_transparent_queue;
+extern s_transparent_queue_state g_transparent_queue;
 extern byte const g_vertex_stream_descriptor_table[63][21];
 extern byte g_render_shader_state_dirty;
 extern byte g_sprite_render_state_dirty;

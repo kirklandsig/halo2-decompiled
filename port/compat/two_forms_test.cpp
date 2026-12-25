@@ -211,15 +211,15 @@ extern "C" void __cdecl port_assume_reached(char const *, int, char const *) {}
 
 struct s_port_view
 {
-	s_view_result result;
+	s_light_projection_constants result;
 	vector4f old20, old30;
 	long mode;
 };
 
-static void port_view(s_port_view *out, s_view_source *source, s_view_camera *camera, short view_mode,
+static void port_view(s_port_view *out, s_light_shape_view *source, s_light_frame_view *camera, short view_mode,
 	vector3f const *a, vector3f const *b)
 {
-	s_view_flags flags = { 0 };
+	s_light_projection_definition flags = { 0 };
 
 	memset(out, 0, sizeof(*out));
 	flags.projection_mode = view_mode;
@@ -231,8 +231,8 @@ static void port_test(void)
 {
 	for (int i = 0; i < 4000; i++)
 	{
-		s_view_source source;
-		s_view_camera camera;
+		s_light_shape_view source;
+		s_light_frame_view camera;
 		vector3f colour[2];
 		s_port_view view, second;
 		short mode = (short)(i & 3);
@@ -243,7 +243,7 @@ static void port_test(void)
 			((real *)&camera)[j] = port_between(-1.0f, 1.0f);
 		for (int j = 0; j < 6; j++)
 			((real *)colour)[j] = port_between(0.0f, 2.0f);
-		source.type = mode == 1 ? 2 : i & 4 ? 2 : 0; /* mode 1 is for the second shape alone */
+		source.kind = mode == 1 ? 2 : i & 4 ? 2 : 0; /* mode 1 is for the second shape alone */
 		port_view(&view, &source, &camera, mode, &colour[0], &colour[1]);
 		port_view(&second, &source, &camera, 2, &colour[0], &colour[1]);
 		/* the console tests for mode 1 alone: any other gives what mode 2 gives */
@@ -368,7 +368,7 @@ static void port_test(void)
 
 #elif PORT_FORM_TEST == 7
 s_record_pool *g_actors, *g_clumps, *g_object_headers;
-s_match_globals *g_loaded_level_section;
+s_structure_bsp_tag *g_loaded_level_section;
 s_object_masks_storage g_object_masks_storage;
 
 /* nothing is kept (see below), so there is nothing to sort */
@@ -412,7 +412,7 @@ static void port_test(void)
 	g_actors = &actors;
 	g_clumps = &clumps;
 	g_object_headers = &objects;
-	g_loaded_level_section = (s_match_globals *)structure;
+	g_loaded_level_section = (s_structure_bsp_tag *)structure;
 	*(dword **)(structure + 0x58) = port_visible;
 	*(long *)(structure + 0x9c) = 512;
 	for (int i = 0; i < 64; i++)

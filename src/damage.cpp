@@ -4051,7 +4051,7 @@ struct s_section_lists
 s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, long object_index, bool all_sections);
 
 #include "physics_constraint_iterator.h"
-long render_model_find_marker_group(long render_model_index, long index);
+long model_find_region_by_index(long model_index, long index);
 
 PRIVATE inline long damage_section_list_size(s_section_lists *lists, long list_index)
 {
@@ -4064,7 +4064,7 @@ PRIVATE inline long damage_section_list_entry(s_section_lists *lists, long list_
 }
 
 /* Returns the region of a model for the number of a region in the physics model, as
-   render_model_find_marker_group does. Written out here to match the original's code. */
+   model_find_region_by_index does. Written out here to match the original's code. */
 PRIVATE inline long model_find_physics_node(long model_index, short physics_node)
 {
 	byte *model = g_tag_instances[model_index & 0xffff].bytes;
@@ -4212,7 +4212,7 @@ long damage_find_physics_root_region(long object_index)
 							if (rank < lowest_rank)
 							{
 								lowest_rank = rank;
-								result = render_model_find_marker_group(model_index, *(short *)(row + 2));
+								result = model_find_region_by_index(model_index, *(short *)(row + 2));
 							}
 						} while (++j < node_count);
 					}

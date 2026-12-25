@@ -11,7 +11,7 @@
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-struct s_particle_spawn_inputs;
+struct s_particle_input_cache;
 struct s_particle_emitter_offsets;
 
 /* a particle location; uses_view_transform is set for one on a first person model */
@@ -55,7 +55,7 @@ public:
 	point3f field_34;
 	point3f field_40;
 	void particle_emitter_update_emission(real time_step, s_particle_system_datum *particle_system, s_particle_emitter_offsets *emitter_definition,
-		s_particle_spawn_inputs *spawn_inputs, transform4x3f const *source_transform, dword color);
+		s_particle_input_cache *spawn_inputs, transform4x3f const *source_transform, dword color);
 };
 
 /* Moves the location and stores its greatest fade across local viewers in property input 7.
@@ -76,13 +76,13 @@ void particle_location_update_emitters(s_particle_location_datum *particle_locat
 		location->distance_fade = 0.f;
 		for (long viewer_index = 0; viewer_index < *(short *)((byte *)g_local_player_assignments + 8); ++viewer_index)
 		{
-			s_player_state const *viewer = 0;
+			s_camera_observer_view const *viewer = 0;
 			if (viewer_index != NONE && g_scenario_loaded_structure != NONE)
-				viewer = (s_player_state const *)((byte const *)(g_camera_observer_cameras + viewer_index) + 0xb8);
+				viewer = (s_camera_observer_view const *)((byte const *)(g_camera_observer_cameras + viewer_index) + 0xb8);
 			vector3f offset;
 			vector3d_from_points3d(&viewer->position, &location->position, &offset);
 			/* The ratio of current to default field of view makes a zoomed view count as closer. */
-			real view_distance = magnitude3d(&offset) * viewer->radius;
+			real view_distance = magnitude3d(&offset) * viewer->field_of_view_ratio;
 			real fade = 0.f;
 			if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])
 				fade = 1.f;
@@ -119,7 +119,6 @@ void particle_location_update_emitters(s_particle_location_datum *particle_locat
 			if (head == NONE)
 				break;
 			c_particle_spawn_controller *linked_emitter = DATUM(emitter_pool, c_particle_spawn_controller, head);
-			/* Written this way to match the original's code. */
 			long const &salt = linked_emitter->salt;
 			long const &ordinal = linked_emitter - (c_particle_spawn_controller *)emitter_pool->data;
 			long linked_index = (salt << 16) | ordinal;
@@ -131,7 +130,7 @@ void particle_location_update_emitters(s_particle_location_datum *particle_locat
 			location->last_emitter_index = linked_index;
 		}
 		c_particle_spawn_controller *emitter = DATUM(emitter_pool, c_particle_spawn_controller, head);
-		emitter->particle_emitter_update_emission(time_step, particle_system, (s_particle_emitter_offsets *)(definition->emitters + emitter_definition_index * 0xb8), (s_particle_spawn_inputs *)input_values, source_transform, particle_system->color);
+		emitter->particle_emitter_update_emission(time_step, particle_system, (s_particle_emitter_offsets *)(definition->emitters + emitter_definition_index * 0xb8), (s_particle_input_cache *)input_values, source_transform, particle_system->color);
 		head = emitter->next_index;
 	}
 }

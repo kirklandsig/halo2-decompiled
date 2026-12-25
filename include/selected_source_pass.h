@@ -65,8 +65,8 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
             else render_target_clear(0x60, 0, 1.0f, 0);
         }
         /* Frame modes 4 through 7 suppress the pass's stipple setting. */
-        bool cull = g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7;
-        if (cull) render_state_set_stipple_mode(settings->cull_mode);
+        bool set_stipple_mode = g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7;
+        if (set_stipple_mode) render_state_set_stipple_mode(settings->stipple_mode);
         else render_state_set_stipple_mode(0);
         /* The repeated assignments to enabled match the original's code. */
         switch (mode)

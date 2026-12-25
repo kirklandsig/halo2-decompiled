@@ -63,7 +63,7 @@ to #2295), since the 2026-12-21 column, measured at batch r1577:
 - **Unreachable functions: 8 to 5.** The three that only other unreachable
   functions called are in the image now.
 - **Globals that differ: 8 to 1.** Codex lane P's rounds 752 to 754 set the
-  three angle limits `g_actor_idle_look_pitch_limit`, `g_actor_idle_look_yaw_range` and `g_actor_idle_look_pitch_range`, and `g_visibility_byte_scale`,
+  three angle limits `g_actor_idle_look_pitch_limit`, `g_actor_idle_look_yaw_range` and `g_actor_idle_look_pitch_range`, and `g_visibility_slot_byte_scale`,
   `g_view_default_horizontal_fov`, `g_placement_octree_leaf_radius` and `g_placement_octree_search_radius`, in startup code as retail does, so the
   image holds zero there like retail's. Only `g_placement_full_turn_radians` (2 pi) is left.
 - **Named globals: 2739 to 2723.** The tool's count needs no correction any
@@ -200,7 +200,7 @@ differed, and 7 were zero where retail's value is not (batch r1577;
 one fewer than on 2026-12-18 to 2026-12-20, when `g_4c1a04` was its own global).
 `tools/game_build.py` printed 2629 and 13 that differ, for the reason the next
 paragraph gives. The five that differed beyond the 2026-12-16 count were
-`g_visibility_byte_scale`, `g_view_default_horizontal_fov`, `g_placement_octree_leaf_radius`, `g_placement_octree_search_radius` and `g_placement_full_turn_radians`, of the same
+`g_visibility_slot_byte_scale`, `g_view_default_horizontal_fov`, `g_placement_octree_leaf_radius`, `g_placement_octree_search_radius` and `g_placement_full_turn_radians`, of the same
 kind as the angle limits below: retail's image holds zero there and its
 startup code stores 1/255, 70 degrees, 4, 40 and 2 pi, while the game build
 gets the same values when it is built, since batch 670 (#2167) gives them
@@ -329,7 +329,7 @@ The one that still differs (2026-12-23) is `g_placement_full_turn_radians` (2 pi
 2026-12-21 there were 8: the angle limits `g_actor_idle_look_pitch_limit`,
 `g_actor_idle_look_yaw_range` and `g_actor_idle_look_pitch_range`, which retail fills at startup from two angle
 constants while link-time code generation folded ours into fixed values
-(#1936 lists what was tried), and, since batch 670 (#2167), `g_visibility_byte_scale`,
+(#1936 lists what was tried), and, since batch 670 (#2167), `g_visibility_slot_byte_scale`,
 `g_view_default_horizontal_fov`, `g_placement_octree_leaf_radius`, `g_placement_octree_search_radius` and `g_placement_full_turn_radians`: retail fills them at
 startup from constants as well, and the game build's image already held
 the values. Since Codex lane P's rounds 752 to 754 a startup initializer sets

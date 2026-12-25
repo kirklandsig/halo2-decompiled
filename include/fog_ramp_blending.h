@@ -4,7 +4,8 @@
 #ifndef FOG_RAMP_BLENDING_H
 #define FOG_RAMP_BLENDING_H
 
-struct s_fog_cluster_distance;
+#include "scenario_fog_clusters.h"
+
 struct s_fog_entry;
 
 /* Writes one copy per cluster with a positive ramp total and returns the number written. Ramp outputs

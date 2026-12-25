@@ -12,9 +12,6 @@
 #include "fog_state.h"
 #include "render_device.h"
 
-struct s_fog_state;
-struct s_fog_plane_view;
-
 /* The fog of a view, which the renderer copies into g_frame_storage. The amounts go from 0 to 1. flat_color
    is the color of the plane fog and the third layer together. covers_sky means that the fog is also drawn
    over the sky. plane_viewer_depth is how deep the viewer is in the plane fog, from 0 to 1, and
@@ -31,13 +28,13 @@ struct s_view_fog_state
 	byte field_19[3];
 	color3f first_layer_color;
 	real first_layer_amount;
-	real field_2c;
+	real first_layer_start;
 	real first_layer_end;
 	color3f second_layer_color;
 	real second_layer_amount;
-	real field_44;
+	real second_layer_start;
 	real second_layer_end;
-	byte field_4c[0xc];
+	byte third_layer_color[0xc];
 	real third_layer_amount;
 	color3f flat_color;
 	real flat_amount;
@@ -54,7 +51,7 @@ struct s_view_fog_state
 	real target_gamma;
 	byte field_f0[0x1c];
 	real plane_viewer_depth;
-	byte field_110[4];
+	byte plane_start_distance[4];
 	bool draws_layers_with_plane;
 	byte field_115[3];
 	real layers_fraction;
@@ -99,7 +96,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 		fog_state_blend_clusters(cluster_index, position, view_direction, (s_fog_cluster_blend_result *)fog);
 		bool fills_cluster = fog_state_find_plane((s_fog_state *)fog, cluster_index, position, view_direction);
 		fog_state_validate_layers((s_fog_state *)fog);
-		fog_state_blend_by_plane_depth(position, cluster_index, (s_fog_plane_view *)fog, fills_cluster);
+		fog_state_blend_by_plane_depth(position, cluster_index, (s_fog_state *)fog, fills_cluster);
 		fog_state_validate_sheets((s_fog_state *)fog);
 		long mode = fog_state_choose_mode((s_fog_state *)fog);
 		fog->fog_mode = mode;

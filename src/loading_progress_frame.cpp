@@ -14,7 +14,7 @@
 #include "loading_progress_text.h"
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
-void render_frame_with_callback(point3f const *position, t_aux_view_callback callback, void *context);
+void render_frame_with_callback(point3f const *clear_color, t_aux_view_callback callback, void *context);
 
 static __forceinline void draw_progress_frame(point3f const *color, real progress)
 {

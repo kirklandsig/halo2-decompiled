@@ -148,7 +148,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		actor->burst_distance = distance;
 
 		if ((random_next(&g_random_seeds->deterministic_seed) & 0x8000) > 0)
-			vector3f_negate_ab(&side, &side);
+			vector3f_negate_inline(&side, &side);
 		real origin_angle_bound = pattern->origin_angle;
 		real length_low = pattern->return_length.lo;
 		real length_high = pattern->return_length.hi;

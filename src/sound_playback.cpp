@@ -3534,9 +3534,9 @@ PRIVATE inline s_listener_unit *listener_unit_get(long index)
 
 /* The view of a local player, or NULL when no structure bsp is loaded. The same as
    camera_observer_player_get_view_state, inline here to match the original's code. */
-static inline s_player_state *local_player_state(long local_index)
+static inline s_camera_observer_view *local_player_state(long local_index)
 {
-	s_player_state *result = NULL;
+	s_camera_observer_view *result = NULL;
 
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{

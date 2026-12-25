@@ -148,7 +148,7 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
             if (visible_part_get_sort_info((short)index, context, (short)part, (short)transform_index))
             {
                 long selected = force || (entry->render_flags & 0x8000) ? material : NONE;
-                render_queue_add_visible_part(index, part, group, weight, (s_render_part_context *)context,
+                render_queue_add_visible_part(index, part, group, weight, (s_visible_part_sort_context *)context,
                     selected, level != 31, and_mask, or_mask);
             }
         }

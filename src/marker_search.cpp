@@ -24,7 +24,7 @@ long marker_find_matching(
 	long *results,
 	real radius)
 {
-	s_palette_source_globals *globals = g_scenario;
+	s_scenario_globals *globals = g_scenario;
 	real radius_squared = radius * radius;
 	/* With one result slot, the first match stays because no squared distance can beat zero. */
 	real best = 0.0f;

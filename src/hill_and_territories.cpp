@@ -298,7 +298,7 @@ void hill_spline_get_positions(s_hill_spline *spline, point3f *points)
 {
 	for (long i = 0; i < spline->count; i++, points++)
 	{
-		s_palette_source_globals *globals = g_scenario;
+		s_scenario_globals *globals = g_scenario;
 		s_marker_entry *entry = &globals->marker_entries[spline->indices[i]];
 
 		if (points)
@@ -967,7 +967,7 @@ PRIVATE __forceinline void territory_marker_position_copy(point3f *destination, 
 void c_territories_game_engine::on_game_started()
 {
 	s_territories_state *state = g_territories_game_state;
-	s_palette_source_globals *globals = g_scenario;
+	s_scenario_globals *globals = g_scenario;
 
 	for (long i = 0; i < 8; i++)
 	{
@@ -1753,7 +1753,7 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long 
 #include "flexible_surface_calls.h"
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill_2be)(long, void *, long, long, long, void *, s_sort_record *);
-void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill_2be fill,
+void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill_2be fill,
     dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
 void __stdcall hill_on_ring_pass(long, long, long, long, long, long, void *);
 

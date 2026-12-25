@@ -84,7 +84,6 @@ void __stdcall decal_layer_set_render_state(long mode)
     {
         device_state_write_cached(D3DRS_CULLMODE, 0);
         device_state_write_cached(D3DRS_ZENABLE, 0);
-        // Written this way to match the original's code.
 #pragma inline_depth(0)
         device_state_write_cached(D3DRS_ZFUNC, 0x207);
         device_state_write_cached(D3DRS_ZWRITEENABLE, 1);

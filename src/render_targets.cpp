@@ -12,39 +12,20 @@
 #include "cutscene_state.h"
 #include "hs_game_evaluators.h"
 
-/* An entry of the table. allocation_kind is 1 for a target with memory of its own, 2 for one inside the
-   memory of another target and 3 for one in memory borrowed from the texture cache. sub_header is the
-   texture header and elements holds a surface header for each level. allocation_offset counts how much of
-   the entry's memory allocate_entry_bytes has handed out. A target that is pending release has its memory
-   until the graphics chip is done with it. */
-struct s_render_target
-{
-	byte allocation_kind[4];
-	long sub_header[5];
-	long elements[4][6];
-	long element_count;
-	byte level_byte_count[4];
-	long width;
-	long height;
-	void *data;
-	byte allocation_offset[8];
-	bool is_linear;
-	byte is_pending_release;
-	byte unknown96[2];
-};
+#include "render_targets.h"
 
+/* Target 0 is the back buffer, 1 shares memory with 5, 6 and 23, shadow map 9 shares its 512 by 512 allocation with 7, 8, 10 to 13, 19, sky reflection 21, water refraction 22 and 25 to 27, and 18 and 20 hold screen copies. */
 s_render_target g_render_targets[39];
 
-bool render_target_create(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data);
+bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data);
 
-// Takes memory from the top of the physical allocator and makes a linear render target in it. alternate makes
-// it a target for depth. The odd use of the parameters matches the original's code.
+// Allocates a linear color or depth target from the top of physical memory.
 // @retail 0x1db10
-bool render_target_create_permanent(long index, long width, long height, long unused, bool alternate)
+bool render_target_create_permanent(long index, long width, long height, long unused, bool is_depth)
 {
 	(void)&index;
 	(void)&width;
-	(void)&alternate;
+	(void)&is_depth;
 	long const *unused_reference = &unused;
 	long ignored = *unused_reference;
 	(void)ignored;
@@ -64,7 +45,7 @@ bool render_target_create_permanent(long index, long width, long height, long un
 				XPhysicalProtect(data, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 		}
 	}
-	return render_target_create(index, 1, width, height, alternate, true, 1, data);
+	return render_target_create(index, 1, width, height, is_depth, true, 1, data);
 }
 
 // The texture cache calls this to reclaim a temporary target. It checks the texture and its levels
@@ -217,7 +198,7 @@ long g_render_target_failed_create_count;
 // Each level adds a reference to the texture. The first word of each header holds its kind and count.
 // With no memory, counts the failure up to a limit of ten and returns true without touching the entry.
 // @retail 0x1df20
-bool render_target_create(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
+bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data)
 {
     bool result = true;
     if (data)
@@ -233,7 +214,7 @@ bool render_target_create(long index, long kind, long width, long height, bool a
             entry->height = height;
             entry->data = data;
             *(long *)entry->allocation_offset = 0;
-            entry->element_count = count < 0 ? 0 : count > 4 ? 4 : count;
+            entry->element_count = mipmap_count < 0 ? 0 : mipmap_count > 4 ? 4 : mipmap_count;
             *(long *)entry->level_byte_count = 0;
             entry->sub_header[1] = 0;
             entry->sub_header[2] = 0;
@@ -242,7 +223,7 @@ bool render_target_create(long index, long kind, long width, long height, bool a
             long pitch = width * sizeof(dword) / 64;
             long packed = ((pitch - 1) << 24) | ((height - 1) << 12) | (width - 1);
             entry->sub_header[4] = linear ? packed : 0;
-            entry->sub_header[3] = texture_pack_format(linear, alternate, count, width, height);
+            entry->sub_header[3] = texture_pack_format(linear, is_depth, mipmap_count, width, height);
             D3DResource_Register((D3DResource *)entry->sub_header, data);
             for (long i = 0; i < entry->element_count; ++i)
             {
@@ -251,7 +232,7 @@ bool render_target_create(long index, long kind, long width, long height, bool a
                 entry->elements[i][1] = entry->sub_header[1] + offset;
                 entry->elements[i][2] = entry->sub_header[2];
                 entry->elements[i][4] = entry->sub_header[4];
-                entry->elements[i][3] = texture_pack_format(linear, alternate, 1, width >> i, height >> i);
+                entry->elements[i][3] = texture_pack_format(linear, is_depth, 1, width >> i, height >> i);
                 entry->elements[i][5] = (long)entry->sub_header;
                 ++entry->sub_header[0];
                 offset += bytes;

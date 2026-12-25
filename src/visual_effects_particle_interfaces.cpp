@@ -10,34 +10,30 @@
 #include "particle_tag_views.h"
 #include "record_pool.h"
 
-/* What both kinds of tag offer. v0 and v1 are the group and index of the impact effect, v2 and v3 those of
-   the death effect, and v4 and v5 are NONE for both kinds. particle_system_count and particle_system_at
-   describe the systems each particle carries. v12 tests whether the first material variant is used.
-   v13, v14 and v15 test whether the particle dies at rest, on a surface or on an object, respectively.
-   v16 tests bit 12. The names are string IDs. */
+/* Both particle types expose the same effects, attached systems, shader and lifetime flags. */
 class c_particle_definition_interface
 {
 public:
-	virtual long v0() { return 0; }
-	virtual long v1() { return 0; }
-	virtual long v2() { return 0; }
-	virtual long v3() { return 0; }
-	virtual long v4() { return NONE; }
-	virtual long v5() { return NONE; }
+	virtual long impact_effect_group() { return 0; }
+	virtual long impact_effect_index() { return 0; }
+	virtual long death_effect_group() { return 0; }
+	virtual long death_effect_index() { return 0; }
+	virtual long birth_effect_group() { return NONE; }
+	virtual long birth_effect_index() { return NONE; }
 	virtual long particle_system_count() { return 0; }
 	virtual s_effect_particle_system_definition *particle_system_at(long index) { return 0; }
 	virtual long name_count() { return 0; }
 	virtual long const *names() { return 0; }
 	virtual long const *shader_reference() { return 0; }
-	virtual void render(long particle_system, long particle_location, long c, long d) { }
-	virtual bool v12() { return false; }
-	virtual bool v13() { return false; }
-	virtual bool v14() { return false; }
-	virtual bool v15() { return false; }
+	virtual void render(long particle_system, long particle_location, long stage, long pass) { }
+	virtual bool uses_first_material_variant() { return false; }
+	virtual bool dies_at_rest() { return false; }
+	virtual bool dies_on_surface() { return false; }
+	virtual bool dies_on_object() { return false; }
 	virtual bool v16() { return false; }
 	virtual bool multiplied() { return false; }
 	virtual bool tinted() { return false; }
-	virtual real function_maximum() { return 0.0f; }
+	virtual real maximum_size() { return 0.0f; }
 	virtual void initialize(long tag_index) { }
 
 	long tag_index;
@@ -48,26 +44,26 @@ public:
 class c_particle_model_interface : public c_particle_definition_interface
 {
 public:
-	virtual long v0();
-	virtual long v1();
-	virtual long v2();
-	virtual long v3();
-	virtual long v4();
-	virtual long v5();
+	virtual long impact_effect_group();
+	virtual long impact_effect_index();
+	virtual long death_effect_group();
+	virtual long death_effect_index();
+	virtual long birth_effect_group();
+	virtual long birth_effect_index();
 	virtual long particle_system_count();
 	virtual s_effect_particle_system_definition *particle_system_at(long index);
 	virtual long name_count();
 	virtual long const *names();
 	virtual long const *shader_reference();
-	virtual void render(long particle_system, long particle_location, long c, long d);
-	virtual bool v12();
-	virtual bool v13();
-	virtual bool v14();
-	virtual bool v15();
+	virtual void render(long particle_system, long particle_location, long stage, long pass);
+	virtual bool uses_first_material_variant();
+	virtual bool dies_at_rest();
+	virtual bool dies_on_surface();
+	virtual bool dies_on_object();
 	virtual bool v16();
 	virtual bool multiplied();
 	virtual bool tinted();
-	virtual real function_maximum();
+	virtual real maximum_size();
 	virtual void initialize(long tag_index);
 
 	s_particle_model_definition *model()
@@ -80,26 +76,26 @@ public:
 class c_particle_interface : public c_particle_definition_interface
 {
 public:
-	virtual long v0();
-	virtual long v1();
-	virtual long v2();
-	virtual long v3();
-	virtual long v4();
-	virtual long v5();
+	virtual long impact_effect_group();
+	virtual long impact_effect_index();
+	virtual long death_effect_group();
+	virtual long death_effect_index();
+	virtual long birth_effect_group();
+	virtual long birth_effect_index();
 	virtual long particle_system_count();
 	virtual s_effect_particle_system_definition *particle_system_at(long index);
 	virtual long name_count();
 	virtual long const *names();
 	virtual long const *shader_reference();
-	virtual void render(long particle_system, long particle_location, long c, long d);
-	virtual bool v12();
-	virtual bool v13();
-	virtual bool v14();
-	virtual bool v15();
+	virtual void render(long particle_system, long particle_location, long stage, long pass);
+	virtual bool uses_first_material_variant();
+	virtual bool dies_at_rest();
+	virtual bool dies_on_surface();
+	virtual bool dies_on_object();
 	virtual bool v16();
 	virtual bool multiplied();
 	virtual bool tinted();
-	virtual real function_maximum();
+	virtual real maximum_size();
 	virtual void initialize(long tag_index);
 
 	s_particle_tag_view *particle()
@@ -112,36 +108,36 @@ c_particle_model_interface g_particle_model_tag_interface;
 c_particle_interface g_particle_tag_interface;
 
 // @retail 0x224cf0
-long c_particle_model_interface::v0()
+long c_particle_model_interface::impact_effect_group()
 {
 	return model()->impact_effect_group;
 }
 
 // @retail 0x224d00
-long c_particle_model_interface::v1()
+long c_particle_model_interface::impact_effect_index()
 {
 	return model()->impact_effect_index;
 }
 
 // @retail 0x224d10
-long c_particle_model_interface::v2()
+long c_particle_model_interface::death_effect_group()
 {
 	return model()->death_effect_group;
 }
 
 // @retail 0x224d20
-long c_particle_model_interface::v3()
+long c_particle_model_interface::death_effect_index()
 {
 	return model()->death_effect_index;
 }
 
 // @retail 0x224240
-long c_particle_model_interface::v4()
+long c_particle_model_interface::birth_effect_group()
 {
 	return NONE;
 }
 
-long c_particle_model_interface::v5()
+long c_particle_model_interface::birth_effect_index()
 {
 	return NONE;
 }
@@ -173,34 +169,34 @@ long const *c_particle_model_interface::shader_reference()
 	return render_tag->shader_reference;
 }
 
-/* Draws the particles at one location of a system in a shader pass: c is the stage and d the pass within it.
-   The system and the location are addresses. */
+/* Draws the particle models at one location in the selected shader pass using the supplied system
+   and location addresses. */
 // @retail 0x224d90
-void c_particle_model_interface::render(long particle_system, long particle_location, long c, long d)
+void c_particle_model_interface::render(long particle_system, long particle_location, long stage, long pass)
 {
-	particle_render_model_pass(definition, particle_system, particle_location, c, d);
+	particle_render_model_pass(definition, particle_system, particle_location, stage, pass);
 }
 
 // @retail 0x2242e0
-bool c_particle_model_interface::v12()
+bool c_particle_model_interface::uses_first_material_variant()
 {
 	return TEST_FIELD_BIT(definition->uses_first_material_variant);
 }
 
 // @retail 0x2242f0
-bool c_particle_model_interface::v13()
+bool c_particle_model_interface::dies_at_rest()
 {
 	return TEST_FIELD_BIT(definition->dies_at_rest);
 }
 
 // @retail 0x224300
-bool c_particle_model_interface::v14()
+bool c_particle_model_interface::dies_on_surface()
 {
 	return TEST_FIELD_BIT(definition->dies_on_surface);
 }
 
 // @retail 0x224310
-bool c_particle_model_interface::v15()
+bool c_particle_model_interface::dies_on_object()
 {
 	return TEST_FIELD_BIT(definition->dies_on_object);
 }
@@ -225,7 +221,7 @@ bool c_particle_model_interface::tinted()
 
 /* The largest size that the size curve gives. A particle model has no such curve, so it is always 1. */
 // @retail 0x224da0
-real c_particle_model_interface::function_maximum()
+real c_particle_model_interface::maximum_size()
 {
 	return 1.0f;
 }
@@ -237,32 +233,32 @@ void c_particle_model_interface::initialize(long index)
 	definition = (s_interface_definition *)g_tag_instances[index & 0xffff].data;
 }
 
-long c_particle_interface::v0()
+long c_particle_interface::impact_effect_group()
 {
 	return particle()->impact_effect_group;
 }
 
-long c_particle_interface::v1()
+long c_particle_interface::impact_effect_index()
 {
 	return particle()->impact_effect_index;
 }
 
-long c_particle_interface::v2()
+long c_particle_interface::death_effect_group()
 {
 	return particle()->death_effect_group;
 }
 
-long c_particle_interface::v3()
+long c_particle_interface::death_effect_index()
 {
 	return particle()->death_effect_index;
 }
 
-long c_particle_interface::v4()
+long c_particle_interface::birth_effect_group()
 {
 	return NONE;
 }
 
-long c_particle_interface::v5()
+long c_particle_interface::birth_effect_index()
 {
 	return NONE;
 }
@@ -293,27 +289,27 @@ long const *c_particle_interface::shader_reference()
 
 /* The same as for a particle model, with sprites. */
 // @retail 0x2242b0
-void c_particle_interface::render(long particle_system, long particle_location, long c, long d)
+void c_particle_interface::render(long particle_system, long particle_location, long stage, long pass)
 {
-	particle_render_sprite_pass(definition, particle_system, particle_location, tag_index, c, d);
+	particle_render_sprite_pass(definition, particle_system, particle_location, tag_index, stage, pass);
 }
 
-bool c_particle_interface::v12()
+bool c_particle_interface::uses_first_material_variant()
 {
 	return TEST_FIELD_BIT(definition->uses_first_material_variant);
 }
 
-bool c_particle_interface::v13()
+bool c_particle_interface::dies_at_rest()
 {
 	return TEST_FIELD_BIT(definition->dies_at_rest);
 }
 
-bool c_particle_interface::v14()
+bool c_particle_interface::dies_on_surface()
 {
 	return TEST_FIELD_BIT(definition->dies_on_surface);
 }
 
-bool c_particle_interface::v15()
+bool c_particle_interface::dies_on_object()
 {
 	return TEST_FIELD_BIT(definition->dies_on_object);
 }
@@ -335,7 +331,7 @@ bool c_particle_interface::tinted()
 
 /* The larger end of the range of the size curve. */
 // @retail 0x224350
-real c_particle_interface::function_maximum()
+real c_particle_interface::maximum_size()
 {
 	return particle()->size_curve.get_range_maximum();
 }

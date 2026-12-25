@@ -45,34 +45,28 @@ void __fastcall object_center_and_radius(dword handle, point3f *position, long *
 /* Sets or clears one of the flags that describe the light being drawn. */
 void __fastcall light_pass_flag_set(long bit, bool value);
 
-/* Chooses the shader variant that draws a shadow caster: 0 or 1 for a model (b), 2 for level geometry.
-   First-person geometry (a) casts no shadow and gives -1. */
-long __fastcall light_shadow_caster_pass_variant(bool a, bool b);
+/* Models use shadow caster variants 0 and 1, level geometry uses 2 and first-person geometry casts no shadow. */
+long __fastcall light_shadow_caster_pass_variant(bool is_first_person, bool is_model);
 
-/* Chooses the shader variant of the pass before a light's color, by its shadow and second color; -1 for
-   none. a tells whether the material's word at +0x3e is set and c first-person geometry; b is always
-   true. */
-long __fastcall light_shadow_receiver_pass_variant(bool a, bool b, bool c);
+/* Selects a shadow receiver pass before the light adds color, or returns -1 to skip it. */
+long __fastcall light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool is_first_person);
 
-/* Chooses the shader variant that adds the light's color, by its shape, shadow and second color. a and b
-   are as in light_shadow_receiver_pass_variant. */
-long __fastcall light_color_pass_variant(bool a, bool b);
+/* Selects the color pass by light shape, shadow and second color. */
+long __fastcall light_color_pass_variant(bool uses_secondary_color, bool allows_shadows);
 
 /* Chooses the shader variant of the extra pass for a point light with a second color, or -1. */
-long __fastcall light_second_color_pass_variant(bool a);
+long __fastcall light_second_color_pass_variant(bool uses_secondary_color);
 
-/* Adds, changes or removes a marker of an object around which a finer shadow is drawn. key is the object,
-   value the name of the marker and x the radius to cover around it. An object has one marker, and there
-   is room for 16. */
-void __fastcall object_shadow_marker_set(long key, long value, bool add, real x);
+/* Up to 16 objects can each have one marker around which the renderer draws a finer shadow. */
+void __fastcall object_shadow_marker_set(long object_index, long marker_name, bool add, real radius);
 
 /* Turns vector, in the plane of both, until it is perpendicular to axis, and scales it to length 1. The
    result is that of vector3f_normalize_get_length, 0 when the two are parallel. */
 real __fastcall vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector);
 
 void __fastcall light_mark_shadow_casters(
-	long index, long tag, s_visibility_lists_flags_view *state, long first_group, long second_group,
-	bool skip, bool *output);
+	long light_index, long light_tag_index, s_visibility_lists_flags_view *state, long parent_index, long root_index,
+	bool is_spherical, bool *casts_shadow);
 
 extern long g_object_shadow_marker_count;
 

@@ -19,7 +19,7 @@ void __stdcall render_interface_frame(byte const *source);
 
 /* Draws the scene from a given camera into a rectangle of the screen, for models shown in the interface. */
 void __fastcall render_scene_in_rectangle(
-	short left, short top, short right, short bottom, vector3f const *up, real angle,
-	vector3f const *forward, point3f const *position);
+	short left, short top, short right, short bottom, vector3f const *forward, real angle,
+	vector3f const *up, point3f const *position);
 
 #endif

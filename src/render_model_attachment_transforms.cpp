@@ -127,7 +127,7 @@ PRIVATE __forceinline void real_negate_in_place(real *value)
    returns how many it filled. node_remapping, when given, turns a node of the model into an index of the
    matrices; mirrored turns the left axis of each marker around. */
 PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_index, long render_model_index, byte const *region_permutations,
-	long const *node_remapping, transform4x3f const *field_50, bool mirrored, s_object_marker *markers, long count)
+	long const *node_remapping, transform4x3f const *node_matrices, bool mirrored, s_object_marker *markers, long count)
 {
 	s_object_marker **markers_reference = &markers;
 	s_object_marker *next_marker;
@@ -166,7 +166,7 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 					}
 					out->node_index = (short)node_index;
 					render_model_build_marker_transform(&out->node_matrix, &marker->translation, &marker->rotation);
-					matrix4x3_concatenate(&field_50[out->node_index], &out->node_matrix, &out->matrix);
+					matrix4x3_concatenate(&node_matrices[out->node_index], &out->node_matrix, &out->matrix);
 					out->scale = marker->scale;
 					if (mirrored)
 					{
@@ -185,26 +185,26 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 	return result;
 }
 
-// Fills up to count markers with the shown markers of the group, placed on the node matrices in field_50, and
+// Fills up to count markers with the shown markers of the group, placed on the node matrices, and
 // returns how many it filled.
 // @retail 0x1d8f50
 long render_model_get_group_markers(long marker_group_index, long render_model_index, byte const *region_permutations,
-	long const *node_remapping, transform4x3f const *field_50, bool mirrored, s_object_marker *markers, long count)
+	long const *node_remapping, transform4x3f const *node_matrices, bool mirrored, s_object_marker *markers, long count)
 {
 	return render_model_place_visible_markers(marker_group_index, render_model_index, region_permutations,
-		node_remapping, field_50, mirrored, markers, count);
+		node_remapping, node_matrices, mirrored, markers, count);
 }
 
 /* Does the same as render_model_get_group_markers for the group with the name. model_index and node_count are
    not used. The parameters are read through pointers to match the original's code. */
 // @retail 0x1d90b0
 short render_model_get_named_markers(long render_model_index, long marker_name, byte const *region_permutations, long model_index,
-	long const *node_remapping, long node_count, transform4x3f const *field_50, bool mirrored, s_first_person_marker *markers,
+	long const *node_remapping, long node_count, transform4x3f const *node_matrices, bool mirrored, s_first_person_marker *markers,
 	long count)
 {
 	byte const *const *region_permutations_reference = &region_permutations;
 	long const *const *node_remapping_reference = &node_remapping;
-	transform4x3f const *const *node_matrices_reference = &field_50;
+	transform4x3f const *const *node_matrices_reference = &node_matrices;
 	bool const *mirrored_reference = &mirrored;
 	s_first_person_marker *const *markers_reference = &markers;
 	long const *count_reference = &count;
@@ -246,7 +246,7 @@ void render_model_reach_marker_target(long render_model_index, long node_index, 
 			}
 			two_bone_chain_reach_target(&target, &nodes[node_index], &nodes[grandparent_node_index], &nodes[parent_node_index]);
 			matrix4x3_concatenate(&nodes[node_index], &node_inverse, &delta);
-			render_model_build_child_node_matrices((s_render_model_definition const *)definition, &delta, node_index, node_count,
+			render_model_build_child_node_matrices((s_render_model_tag_view const *)definition, &delta, node_index, node_count,
 				nodes);
 		}
 	}

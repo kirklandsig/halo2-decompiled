@@ -55,11 +55,11 @@ extern "C" void __cdecl port_level_state_of(D3DPIXELSHADERDEF *program, D3DBaseT
 /* the game's pointers to a level (graphics_level.c names them weakly):
    here one without a material */
 struct s_tag_instance;
-struct s_match_globals;
-struct s_palette_source_globals;
+struct s_structure_bsp_tag;
+struct s_scenario_globals;
 s_tag_instance *g_tag_instances;
-s_match_globals *g_loaded_level_section;
-s_palette_source_globals *g_scenario;
+s_structure_bsp_tag *g_loaded_level_section;
+s_scenario_globals *g_scenario;
 extern "C" void __cdecl port_vulkan_pipeline_counts(unsigned long counts[5]);
 
 static void *g_device;
@@ -471,8 +471,8 @@ int main(int count, char **words)
 	levels = port_own_passes(2, rank, count_pass, NULL);
 	g_tag_instances = (s_tag_instance *)port_video_alloc(4096, 4096);
 	memset(g_tag_instances, 0, 4096);
-	g_loaded_level_section = (s_match_globals *)g_tag_instances;
-	g_scenario = (s_palette_source_globals *)g_tag_instances;
+	g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances;
+	g_scenario = (s_scenario_globals *)g_tag_instances;
 	at_draws = draw_all(sums_again, made);
 	unlike = memcmp(sums, sums_again, sizeof(sums)) != 0;
 	D3DDevice_Swap(0);

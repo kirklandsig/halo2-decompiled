@@ -744,22 +744,21 @@ struct s_cluster_query;
 struct s_decal_projected_polygons;
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
-    bool unknown0, short unknown1, long unknown2,
+    bool is_permanent, short sequence_index, long ignore_nearby_limit,
     s_decal_preparation *preparation, s_decal_chain_state *state);
 
 // Projects the chain onto an instance or, with a null transform, the level. Returns true if clipping
-// produces any polygons, even if creation fails. unknown0 makes decals permanent. unknown1 selects
-// the sprite sequence (NONE for a random choice). A nonzero unknown2 skips the nearby decal limit.
+// produces any polygons, even if creation fails. sequence_index selects
+// the sprite sequence (NONE for a random choice). A nonzero ignore_nearby_limit skips the nearby decal limit.
 // @retail 0x17ee20
 bool decal_place_chain(s_decal_mesh_view const *mesh,
     transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
-    bool unknown0, long unknown1, long unknown2)
+    bool is_permanent, long sequence_index, long ignore_nearby_limit)
 {
     bool result = false;
     s_decal_chain_state state;
     memset(&state, 0, sizeof(state));
-    // Written this way to match the original's code.
     state.reuse = false;
     while (tag_index != -1 && (short)placement->cluster_index != -1)
     {
@@ -767,12 +766,12 @@ bool decal_place_chain(s_decal_mesh_view const *mesh,
         memset(&preparation, 0, sizeof(preparation));
         s_decal_clipped_polygons output;
         if (!decal_prepare_projection(transform, tag_index, placement, direction, radius,
-            unknown0, unknown1, unknown2, &preparation, &state))
+            is_permanent, sequence_index, ignore_nearby_limit, &preparation, &state))
             break;
         output.polygon_count = 0;
         decal_project_onto_mesh(mesh, tag_index, &output, &preparation.projection, placement);
         tag_index = decal_create_from_polygons((s_decal_projection_settings const *)&preparation,
-            transform, tag_index, (s_cluster_query const *)placement, unknown0,
+            transform, tag_index, (s_cluster_query const *)placement, is_permanent,
             (s_decal_projected_polygons const *)&output, (s_decal_chain_fractions *)&state);
         if (output.polygon_count > 0)
             result = true;
@@ -909,12 +908,12 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
 }
 
 // Selects the orientation, size and sprite. A zero radius multiplier counts as 1. Permanent decals
-// (unknown0) skip the texture availability check. unknown1 selects a sequence or NONE for a random one.
-// A nonzero unknown2 skips both checking and recording nearby placements.
+// (is_permanent) skip the texture availability check. sequence_index selects a sequence or NONE for a random one.
+// A nonzero ignore_nearby_limit skips both checking and recording nearby placements.
 // @retail 0x17ef10
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
-    bool unknown0, short unknown1, long unknown2,
+    bool is_permanent, short sequence_index, long ignore_nearby_limit,
     s_decal_preparation *preparation, s_decal_chain_state *state)
 {
     s_decal_tag_settings const *definition =
@@ -923,7 +922,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
     bool result = true;
     if (transform)
         decal_point_to_world(transform, &placement->position, &position);
-    if (definition->nearby_limit > 0 && !unknown2)
+    if (definition->nearby_limit > 0 && !ignore_nearby_limit)
     {
         real scale = definition->nearby_scale;
         real now = decal_get_game_seconds();
@@ -1046,8 +1045,8 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
     preparation->texture_definition = (s_decal_bitmap_view *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
     if (preparation->texture_definition->sequence_count > 0)
     {
-        if (unknown1 != NONE)
-            preparation->sequence_index = unknown1;
+        if (sequence_index != NONE)
+            preparation->sequence_index = sequence_index;
         else
         {
             if (!state->reuse)
@@ -1089,7 +1088,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
         preparation->texture_bounds.x0 = preparation->texture_bounds.y0 = 0.0f;
         preparation->texture_bounds.x1 = preparation->texture_bounds.y1 = 1.0f;
     }
-    if (!unknown0)
+    if (!is_permanent)
     {
         s_bitmap_predict_view *data = (s_bitmap_predict_view *)(preparation->texture_definition->bitmaps + preparation->bitmap_index * 0x74);
         D3DTexture *texture = NULL;
@@ -1131,10 +1130,10 @@ struct s_decal_mesh_record
 
 // Uses the supplied hit or traces along the vector if the hit is missing or on an object. Deterministic
 // placement makes permanent decals, seeds random choices from the point and restores the seed afterward.
-// unknown1 selects the sprite sequence (NONE for random). A nonzero unknown2 skips the nearby limit.
+// sequence_index selects the sprite sequence (NONE for random). Supplying quad_points skips the nearby limit.
 // @retail 0x17e670
 void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index,
-    vector3f const *vector, real radius, bool deterministic, long unknown1, long unknown2)
+    vector3f const *vector, real radius, bool deterministic, long sequence_index, long quad_points)
 {
     if (!g_decal_placement_enabled)
         return;
@@ -1176,7 +1175,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
                 g_decal_requested_position = placement->position;
                 g_decal_placement_pass_kind = 0;
                 decal_place_chain((s_decal_mesh_view const *)g_structure_collision_bsp, 0, tag_index,
-                    placement, vector, radius, deterministic, unknown1, unknown2);
+                    placement, vector, radius, deterministic, sequence_index, quad_points);
             }
             else if (placement->collision_type == 3)
             {
@@ -1193,10 +1192,10 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
                 matrix4x3_unapply_vector(matrix, vector, &local_direction);
                 g_decal_requested_position = center;
                 g_decal_placement_pass_kind = 1;
-                // If clipping yields polygons, transform the four points at unknown2 in place to world space.
+                // Transform the four supplied points back to world space after a successful clip.
                 if (decal_place_chain(&mesh->view, matrix, tag_index, &collision, &local_direction,
-                    radius, deterministic, unknown1, unknown2) && unknown2)
-                    matrix4x3_apply_to_point_array(matrix, 4, (point3f const *)unknown2, (point3f *)unknown2);
+                    radius, deterministic, sequence_index, quad_points) && quad_points)
+                    matrix4x3_apply_to_point_array(matrix, 4, (point3f const *)quad_points, (point3f *)quad_points);
             }
         }
     }
@@ -1230,7 +1229,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
                     matrix4x3_unapply_vector(matrix, &delta, &delta);
                     g_decal_placement_pass_kind = 2;
                     decal_place_chain(&mesh->view, matrix, tag_index, &adjacent, &delta,
-                        radius, false, unknown1, 0);
+                        radius, false, sequence_index, 0);
                 }
             }
         }
@@ -1250,7 +1249,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
                 {
                     g_decal_placement_pass_kind = 3;
                     if (decal_place_chain((s_decal_mesh_view const *)g_structure_collision_bsp, 0, tag_index,
-                        &world, &ray, radius, false, unknown1, 0))
+                        &world, &ray, radius, false, sequence_index, 0))
                         break;
                 }
             }

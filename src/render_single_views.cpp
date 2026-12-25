@@ -38,8 +38,8 @@ struct s_view_grid_size;
 struct s_view_camera_fields;
 struct s_render_camera_viewport;
 
-struct short_rect { short v0, v1, v2, v3; };
-struct short_rect_pair { short_rect a, b; };
+
+struct short_rect_pair { short_rectangle2d a, b; };
 
 extern dword g_render_frame_number, g_render_default_near_clip, g_render_default_far_clip;
 struct s_display_setup
@@ -104,13 +104,12 @@ void __stdcall render_interface_view(byte const *source)
     memcpy(frame.view, source + 0x80, sizeof(frame.view));
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
     frame.mode = 0;
-    if (*(long const *)source == 1) frame.location = 0;
-    else { frame.location = 1; frame.position = *g_color_rgb_black; }
+    if (*(long const *)source == 1) frame.clears_target = 0;
+    else { frame.clears_target = 1; frame.clear_color = *g_color_rgb_black; }
     long saved_index = ++g_render_view_stack_top;
     frame.index = NONE;
     g_saved_frames_storage.frames[saved_index] = frame;
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
-    /* Written this way to match the original's code. */
     long volatile unused_view_mode = *(long const *)source;
     cutscene_draw_overlay();
     split_screen_draw_dividers();
@@ -120,10 +119,9 @@ void __stdcall render_interface_view(byte const *source)
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 
-// Clears the frame and lets an optional callback draw on it. The x, y and z components of position
-// give red, green and blue. A null position or a change of filter state selects black.
+// Clears the frame to the supplied color or black before calling the optional drawing function.
 // @retail 0x2ca00
-void render_frame_with_callback(point3f const *position, t_aux_view_callback callback, void *context)
+void render_frame_with_callback(point3f const *clear_color, t_aux_view_callback callback, void *context)
 {
     struct s_mode_parameters : s_render_frame_parameters
     {
@@ -139,10 +137,10 @@ void render_frame_with_callback(point3f const *position, t_aux_view_callback cal
     memset(&frame, 0, sizeof(frame));
     frame.mode = 0;
     point3f const *source;
-    if (!position) source = g_color_rgb_black;
-    else source = position;
-    frame.position = *source;
-    frame.location = 1;
+    if (!clear_color) source = g_color_rgb_black;
+    else source = clear_color;
+    frame.clear_color = *source;
+    frame.clears_target = 1;
     view_camera_from_placement((s_view_camera_fields *)frame.view, 0, 0, 0);
     memcpy(frame.view + 0x30, &g_render_display_setup.screen_rectangles, sizeof(g_render_display_setup.screen_rectangles));
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
@@ -172,9 +170,9 @@ void __stdcall render_interface_frame(byte const *source)
     view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0, (byte *)&g_render_view_storage.projection);
     memcpy(frame.view, source + 0x80, sizeof(frame.view));
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
-    frame.position = *g_color_rgb_black;
+    frame.clear_color = *g_color_rgb_black;
     frame.mode = 0;
-    frame.location = 1;
+    frame.clears_target = 1;
     long saved_index = ++g_render_view_stack_top;
     g_saved_frames_storage.frames[saved_index] = frame;
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
@@ -191,18 +189,16 @@ void __stdcall render_interface_frame(byte const *source)
     g_render_active_frame_mode = 0;
 }
 
-// Draws the scene from a given camera into a rectangle of the screen, for models shown in the interface. The
-// names of two parameters are crossed: up is the direction in which the camera looks, forward is what is up
-// for it. angle is the field of view.
+// Draws an interface model in a screen rectangle using the supplied camera and field of view.
 // @retail 0x2c560
 void render_scene_in_rectangle(short left, short top, short right, short bottom,
-    vector3f const *up, real angle, vector3f const *forward, point3f const *position)
+    vector3f const *forward, real angle, vector3f const *up, point3f const *position)
 {
     s_location location;
     location_find_for_position(&location, position);
     s_saved_frame_view frame;
-    *(vector3f *)(frame.view + 0x18) = *forward;
-    *(vector3f *)(frame.view + 0xc) = *up;
+    *(vector3f *)(frame.view + 0x18) = *up;
+    *(vector3f *)(frame.view + 0xc) = *forward;
     *(point3f *)frame.view = *position;
     frame.view[0x24] = false;
     /* The two clip distances hold reals, though they are declared as dwords. */
@@ -217,7 +213,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     memcpy(frame.view + 0x38, frame.view + 0x30, sizeof(short_rectangle2d));
     frame.view[0x58] = false; frame.view[0x68] = false;
     *(long *)(frame.view_effects + 0x24) = 0;
-    frame.index = NONE; frame.mode = 0; frame.flag06 = false; frame.location = 0;
+    frame.index = NONE; frame.mode = 0; frame.flag06 = false; frame.clears_target = 0;
     memset(frame.records, 0, sizeof(frame.records));
     *(long *)(frame.view_effects + 4) = 0;
     *(long *)(frame.view_effects + 0x1c) = 0;

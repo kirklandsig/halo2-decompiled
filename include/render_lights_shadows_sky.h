@@ -15,9 +15,9 @@ struct s_primitive_header;
 struct s_primitive_definition;
 struct transform4x3f;
 struct s_visible_lists_view;
-struct s_view_source;
-struct s_view_camera;
-struct s_view_flags;
+struct s_light_shape_view;
+struct s_light_frame_view;
+struct s_light_projection_definition;
 struct s_saved_lens_flare_list;
 struct s_octree_output;
 
@@ -99,7 +99,7 @@ real __fastcall shader_input_get_scalar(long selector);
 
 /* Queues a flare for a player's view. */
 bool __fastcall lens_flare_queue_for_view(
-	long tag, bool alternate, long c, long d, long e, point3f const *position, vector3f const *direction,
+	long tag, bool is_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction,
 	color3f const *color, real alpha, real amount, real scale);
 
 /* Returns object and shadow opacity in first and second, each from 0 to 255. */
@@ -145,8 +145,8 @@ void __fastcall placement_submit_visible(void);
 /* Sets the light's colors, constants, screen bounds and shader for the following passes. Uses the whole
    viewport if the projected sphere gives no usable overlap or there is no light record. */
 void __fastcall light_begin_rendering(
-	long resource_index, s_view_source *source, s_view_camera *camera, s_view_flags *flags,
-	real unused_scale, bool enabled, real scale);
+	long light_index, s_light_frame_view *light_frame, s_light_shape_view *light_shape, s_light_projection_definition *light_definition,
+	real unused_scale, bool casts_shadow, real light_strength);
 
 /* Chooses detail from 0 (farthest) to 5 (nearest), using thresholds 10, 8, 6, 4, 2 and 0 by default. */
 long __fastcall object_choose_detail_level(
@@ -165,7 +165,7 @@ void __stdcall transparent_objects_render(void *payload);
 
 /* Runs the view's passes from depth and lighting through weather and filters. */
 void __stdcall render_view_passes(
-	long frame_mode, bool draw_ui, bool world_effects, bool finish, long context_mode, long filter_mode,
+	long frame_mode, bool draw_transparent, bool draw_lens_flares, bool draw_bloom, long context_mode, long filter_mode,
 	real transition);
 
 extern real g_render_detail_scale;

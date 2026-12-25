@@ -13,44 +13,6 @@
 /* The RGB components follow the four-byte alpha value. */
 struct s_default_color_view;
 
-/* A layer of fog. It starts at distance and reaches its full amount, intensity, at height. */
-struct s_fog_layer
-{
-	color3f color;
-	real intensity;
-	real distance;
-	real height;
-};
-
-/* The fog of a view. pending is the plane fog: its distance and height are the distance through it and the
-   depth below its plane at which it reaches its full amount. The third layer has only a color and an
-   intensity. */
-struct s_fog_state
-{
-	byte unknown00[0x1c];
-	s_fog_layer layers[3];
-	byte unknown64[0x6c - 0x64];
-	long sheets_tag_index;
-	color3f sheet_color;
-	color3f secondary_sheet_color;
-	real minimum_sheet_amount;
-	real maximum_sheet_amount;
-	real sheet_start_distance;
-	real sheet_end_distance;
-	byte unknown98[0xa0 - 0x98];
-	s_fog_layer pending;
-	real fade_start_distance;
-	real fade_end_distance;
-	bool uses_fallback_fade;
-	byte unknownc1[0xf0 - 0xc1];
-	dword flags;
-	byte unknownf4[0x10c - 0xf4];
-	real plane_viewer_depth;
-	real plane_start_distance;
-	byte unknown114[0x118 - 0x114];
-	real layers_fraction;
-};
-
 // Limits the colors, amounts and distances of the fog sheets, and clears them if they do not show.
 // @retail 0x130bb0
 void fog_state_validate_sheets(s_fog_state *fog)
@@ -101,7 +63,7 @@ long fog_state_choose_mode(s_fog_state *fog)
 {
 	long result;
 
-	if (fog->pending.intensity > 0.0f)
+	if (fog->plane_fog.intensity > 0.0f)
 		result = 3;
 	else if (fog->layers[0].intensity > 0.0f || fog->layers[1].intensity > 0.0f)
 		result = 1;
@@ -114,42 +76,42 @@ long fog_state_choose_mode(s_fog_state *fog)
 		if (fog->layers[0].intensity == 0.0f)
 		{
 			result = 4;
-			fog->layers[0].color = fog->pending.color;
-			fog->layers[0].intensity = fog->pending.intensity;
+			fog->layers[0].color = fog->plane_fog.color;
+			fog->layers[0].intensity = fog->plane_fog.intensity;
 			fog->layers[0].distance = fog->plane_start_distance;
-			fog->layers[0].height = fog->pending.distance;
+			fog->layers[0].end_distance_or_depth = fog->plane_fog.distance;
 		}
 		else if (fog->layers[1].intensity == 0.0f)
 		{
 			result = 5;
-			fog->layers[1].color = fog->pending.color;
-			fog->layers[1].intensity = fog->pending.intensity;
+			fog->layers[1].color = fog->plane_fog.color;
+			fog->layers[1].intensity = fog->plane_fog.intensity;
 			fog->layers[1].distance = fog->plane_start_distance;
-			fog->layers[1].height = fog->pending.distance;
+			fog->layers[1].end_distance_or_depth = fog->plane_fog.distance;
 		}
-		else if (fog->pending.intensity == 1.0f)
+		else if (fog->plane_fog.intensity == 1.0f)
 		{
-			real distance = fog->pending.distance > fog->pending.height ? fog->pending.distance : fog->pending.height;
+			real distance = fog->plane_fog.distance > fog->plane_fog.end_distance_or_depth ? fog->plane_fog.distance : fog->plane_fog.end_distance_or_depth;
 			if (fog->layers[0].distance >= distance)
 			{
 				result = 4;
-				fog->layers[0].color = fog->pending.color;
-				fog->layers[0].intensity = fog->pending.intensity;
+				fog->layers[0].color = fog->plane_fog.color;
+				fog->layers[0].intensity = fog->plane_fog.intensity;
 				fog->layers[0].distance = fog->plane_start_distance;
-				fog->layers[0].height = fog->pending.distance;
+				fog->layers[0].end_distance_or_depth = fog->plane_fog.distance;
 			}
 			else if (fog->layers[1].distance >= distance)
 			{
 				result = 5;
-				fog->layers[1].color = fog->pending.color;
-				fog->layers[1].intensity = fog->pending.intensity;
+				fog->layers[1].color = fog->plane_fog.color;
+				fog->layers[1].intensity = fog->plane_fog.intensity;
 				fog->layers[1].distance = fog->plane_start_distance;
-				fog->layers[1].height = fog->pending.distance;
+				fog->layers[1].end_distance_or_depth = fog->plane_fog.distance;
 			}
 		}
 		if (result != 3)
 		{
-			fog->pending.intensity = 0.0f;
+			fog->plane_fog.intensity = 0.0f;
 			fog->plane_viewer_depth = 0.0f;
 			fog->layers_fraction = 1.0f;
 		}
@@ -166,12 +128,12 @@ static __forceinline color3f const *fog_black(void)
 #define FOG_LAYER_VALIDATE(layer) \
 	if ((layer).intensity > 0.0001f) \
 	{ \
-		real height; \
+		real minimum_end_distance; \
 		(layer).color.red = PIN((layer).color.red, 0.0f, 1.0f); \
 		(layer).color.green = PIN((layer).color.green, 0.0f, 1.0f); \
 		(layer).color.blue = PIN((layer).color.blue, 0.0f, 1.0f); \
-		height = (layer).distance + 0.0001f; \
-		(layer).height = height > (layer).height ? height : (layer).height; \
+		minimum_end_distance = (layer).distance + 0.0001f; \
+		(layer).end_distance_or_depth = minimum_end_distance > (layer).end_distance_or_depth ? minimum_end_distance : (layer).end_distance_or_depth; \
 		if ((layer).intensity > 0.9999f) \
 		{ \
 			(layer).intensity = 1.0f; \
@@ -185,7 +147,7 @@ static __forceinline color3f const *fog_black(void)
 	{ \
 		(layer).color = *fog_black(); \
 		(layer).distance = 0.0f; \
-		(layer).height = 0.0f; \
+		(layer).end_distance_or_depth = 0.0f; \
 	}
 
 // Clears the fogs that the flags switch off (bit 0 the first layer, bit 1 the second, bit 2 the plane fog)
@@ -204,39 +166,39 @@ void fog_state_validate_layers(s_fog_state *fog)
 	}
 	if (fog->flags & 4)
 	{
-		fog->pending.intensity = 0.0f;
+		fog->plane_fog.intensity = 0.0f;
 	}
 
 	FOG_LAYER_VALIDATE(fog->layers[0]);
 	FOG_LAYER_VALIDATE(fog->layers[1]);
 
-	if (fog->pending.intensity > 0.0001f)
+	if (fog->plane_fog.intensity > 0.0001f)
 	{
-		fog->pending.color.red = PIN(fog->pending.color.red, 0.0f, 1.0f);
-		fog->pending.color.green = PIN(fog->pending.color.green, 0.0f, 1.0f);
-		fog->pending.color.blue = PIN(fog->pending.color.blue, 0.0f, 1.0f);
-		fog->pending.distance = 0.0001f > fog->pending.distance ? 0.0001f : fog->pending.distance;
-		fog->pending.height = 0.0001f > fog->pending.height ? 0.0001f : fog->pending.height;
+		fog->plane_fog.color.red = PIN(fog->plane_fog.color.red, 0.0f, 1.0f);
+		fog->plane_fog.color.green = PIN(fog->plane_fog.color.green, 0.0f, 1.0f);
+		fog->plane_fog.color.blue = PIN(fog->plane_fog.color.blue, 0.0f, 1.0f);
+		fog->plane_fog.distance = 0.0001f > fog->plane_fog.distance ? 0.0001f : fog->plane_fog.distance;
+		fog->plane_fog.end_distance_or_depth = 0.0001f > fog->plane_fog.end_distance_or_depth ? 0.0001f : fog->plane_fog.end_distance_or_depth;
 		if (!fog->uses_fallback_fade)
 		{
 			fog->fade_end_distance = 0.0001f > fog->fade_end_distance ? 0.0001f : fog->fade_end_distance;
 			fog->fade_start_distance = fog->fade_end_distance * 0.125f;
 		}
-		if (fog->pending.intensity > 0.9999f)
+		if (fog->plane_fog.intensity > 0.9999f)
 		{
-			fog->pending.intensity = 1.0f;
+			fog->plane_fog.intensity = 1.0f;
 		}
 	}
 	else
 	{
-		fog->pending.intensity = 0.0f;
+		fog->plane_fog.intensity = 0.0f;
 	}
 
-	if (fog->pending.intensity == 0.0f)
+	if (fog->plane_fog.intensity == 0.0f)
 	{
-		fog->pending.color = *fog_black();
-		fog->pending.distance = 0.0f;
-		fog->pending.height = 0.0f;
+		fog->plane_fog.color = *fog_black();
+		fog->plane_fog.distance = 0.0f;
+		fog->plane_fog.end_distance_or_depth = 0.0f;
 		fog->fade_start_distance = 0.0f;
 		fog->fade_end_distance = 0.0f;
 	}
@@ -264,44 +226,6 @@ void fog_state_validate_layers(s_fog_state *fog)
 
 #include "globals.h"
 
-/* The fog of a view again, with the fields that depend on the plane. plane_distance is the viewer's height
-   above the plane, blend its depth in the fog from 0 to 1, and offset the distance at which the plane fog
-   starts. fade is the share that the first two layers keep. */
-struct s_fog_plane_view
-{
-	byte unknown00[0x1c];
-	s_fog_layer layers[2];
-	color3f third_layer_color;
-	real third_layer_amount;
-	color3f combined_color;
-	real combined_intensity;
-	long sheets_tag_index;
-	color3f sheet_color;
-	color3f secondary_sheet_color;
-	real minimum_sheet_amount;
-	real maximum_sheet_amount;
-	real sheet_start_distance;
-	real sheet_end_distance;
-	byte unknown98[4];
-	long tag_index;
-	s_fog_layer pending;
-	real fade_start_distance;
-	real fade_end_distance;
-	bool uses_fallback_fade;
-	byte unknownc1[3];
-	real height_offset_scale;
-	byte unknownc8[0x10];
-	real plane_blend_offset;
-	real plane_blend_weight;
-	byte unknowne0[0x14];
-	plane3f plane;
-	byte unknown104[4];
-	real plane_distance;
-	real blend;
-	real offset;
-	byte unknown114[4];
-	real fade;
-};
 /* Sheet settings blend in above threshold and take full effect at depth 1. The sheet tag index
    comes from this definition only if the view has no sheet tag yet. */
 struct s_fog_blend_definition
@@ -337,35 +261,35 @@ __forceinline real fog_pin_unit(real value)
 // fade back in above the plane, from 1023 to 1024 units up if the fallback range is used.
 // The force flag gives full depth. Otherwise a cluster without this fog gives zero depth below the plane.
 // @retail 0x1305d0
-void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force)
+void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_state *fog, bool force)
 {
-	if (fog->pending.intensity > 0.0f)
+	if (fog->plane_fog.intensity > 0.0f)
 	{
 		if (force)
 		{
-			fog->plane_distance = 0.0f - fog->pending.height;
-			fog->blend = 1.0f;
+			fog->plane_distance = 0.0f - fog->plane_fog.end_distance_or_depth;
+			fog->plane_viewer_depth = 1.0f;
 		}
 		else
 		{
 			fog->plane_distance = point->x * fog->plane.i + fog->plane.j * point->y + fog->plane.k * point->z - fog->plane.d;
-			fog->blend = fog_pin_unit(0.0f - fog->plane_distance / fog->pending.height);
-			fog->offset = 0.0f - (fog->height_offset_scale / fog->pending.distance) * (0.0f > fog->plane_distance ? 0.0f : fog->plane_distance);
-			if (0.0f > fog->plane_distance && !cluster_contains_fog(cluster_index, fog->tag_index))
+			fog->plane_viewer_depth = fog_pin_unit(0.0f - fog->plane_distance / fog->plane_fog.end_distance_or_depth);
+			fog->plane_start_distance = 0.0f - (fog->height_offset_scale / fog->plane_fog.distance) * (0.0f > fog->plane_distance ? 0.0f : fog->plane_distance);
+			if (0.0f > fog->plane_distance && !cluster_contains_fog(cluster_index, fog->plane_tag_index))
 			{
 				fog->plane_distance = 0.0f;
-				fog->blend = 0.0f;
-				fog->offset = 0.0f;
+				fog->plane_viewer_depth = 0.0f;
+				fog->plane_start_distance = 0.0f;
 			}
 		}
-		if (fog->tag_index != NONE)
+		if (fog->plane_tag_index != NONE)
 		{
-			s_fog_blend_tag *tag = (s_fog_blend_tag *)g_tag_instances[fog->tag_index & 0xffff].bytes;
+			s_fog_blend_tag *tag = (s_fog_blend_tag *)g_tag_instances[fog->plane_tag_index & 0xffff].bytes;
 			if (tag->count > 0)
 			{
 				s_fog_blend_definition *definition = tag->definitions;
 				real threshold = PIN(definition->threshold, 0.0f, 0.9999f);
-				real blend = PIN((fog->blend - threshold) / (1.0f - threshold), 0.0f, 1.0f);
+				real blend = PIN((fog->plane_viewer_depth - threshold) / (1.0f - threshold), 0.0f, 1.0f);
 				if (blend > 0.0f)
 				{
 					fog->sheet_color.red += (definition->sheet_color.red - fog->sheet_color.red) * blend;
@@ -383,7 +307,7 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 				}
 			}
 		}
-		fog->offset += fog->plane_blend_weight * fog->plane_blend_offset;
+		fog->plane_start_distance += fog->plane_blend_weight * fog->plane_blend_offset;
 		if (fog->uses_fallback_fade)
 		{
 			fog->fade_end_distance = 1024.0f;
@@ -393,38 +317,38 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 		real end = fog->fade_start_distance + 0.0001f;
 		fog->fade_end_distance = fog->fade_end_distance > end ? fog->fade_end_distance : end;
 		if (fog->layers[0].intensity > 0.0f || fog->layers[1].intensity > 0.0f)
-			fog->fade = fog_pin_unit((fog->plane_distance - fog->fade_start_distance) / (fog->fade_end_distance - fog->fade_start_distance));
+			fog->layers_fraction = fog_pin_unit((fog->plane_distance - fog->fade_start_distance) / (fog->fade_end_distance - fog->fade_start_distance));
 		else
-			fog->fade = 0.0f;
+			fog->layers_fraction = 0.0f;
 	}
 	else
-		fog->fade = 1.0f;
-	real weight = PIN(fog->blend * fog->pending.intensity, 0.0f, 1.0f);
-	if (fog->blend > 0.0f)
+		fog->layers_fraction = 1.0f;
+	real weight = PIN(fog->plane_viewer_depth * fog->plane_fog.intensity, 0.0f, 1.0f);
+	if (fog->plane_viewer_depth > 0.0f)
 	{
 		real scale = PIN(fog->third_layer_amount, 0.0f, 1.0f);
 		real remainder = 1.0f - weight;
 		scale = PIN(remainder, 0.0f, 1.0f) * scale;
-		real value = fog->pending.color.red * weight + fog->third_layer_color.red * scale;
-		fog->combined_color.red = PIN(value, 0.0f, 1.0f);
-		value = fog->pending.color.green * weight + fog->third_layer_color.green * scale;
-		fog->combined_color.green = PIN(value, 0.0f, 1.0f);
-		value = fog->pending.color.blue * weight + fog->third_layer_color.blue * scale;
-		fog->combined_color.blue = PIN(value, 0.0f, 1.0f);
+		real value = fog->plane_fog.color.red * weight + fog->third_layer_color.red * scale;
+		fog->flat_color.red = PIN(value, 0.0f, 1.0f);
+		value = fog->plane_fog.color.green * weight + fog->third_layer_color.green * scale;
+		fog->flat_color.green = PIN(value, 0.0f, 1.0f);
+		value = fog->plane_fog.color.blue * weight + fog->third_layer_color.blue * scale;
+		fog->flat_color.blue = PIN(value, 0.0f, 1.0f);
 		value = 1.0f - fog->third_layer_amount;
 		value = PIN(value, 0.0f, 1.0f);
 		real remaining = PIN(remainder, 0.0f, 1.0f);
-		fog->combined_intensity = fog_pin_unit(1.0f - remaining * value);
+		fog->flat_amount = fog_pin_unit(1.0f - remaining * value);
 	}
 	else
 	{
 		real scale = PIN(fog->third_layer_amount, 0.0f, 1.0f);
 		real value = fog->third_layer_color.red * scale;
-		fog->combined_color.red = PIN(value, 0.0f, 1.0f);
+		fog->flat_color.red = PIN(value, 0.0f, 1.0f);
 		value = fog->third_layer_color.green * scale;
-		fog->combined_color.green = PIN(value, 0.0f, 1.0f);
+		fog->flat_color.green = PIN(value, 0.0f, 1.0f);
 		value = fog->third_layer_color.blue * scale;
-		fog->combined_color.blue = PIN(value, 0.0f, 1.0f);
-		fog->combined_intensity = fog_pin_unit(fog->third_layer_amount);
+		fog->flat_color.blue = PIN(value, 0.0f, 1.0f);
+		fog->flat_amount = fog_pin_unit(fog->third_layer_amount);
 	}
 }

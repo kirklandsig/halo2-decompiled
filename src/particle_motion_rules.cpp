@@ -29,7 +29,7 @@ struct s_placement
 	short material_index;
 };
 
-/* The surface material index of placement_set. Written this way to match the original's code. */
+/* The surface material index of placement_set. */
 class c_placement_value
 {
 public:
@@ -82,7 +82,7 @@ s_particle_dynamics_view *particle_find_nearest_neighbor(s_particle_dynamics_vie
     real squared = velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k;
     if (squared != 0.0f)
     {
-        real inverse = inverse_sqrt_2b96(squared);
+        real inverse = vector_inverse_square_root(squared);
         velocity.i *= inverse;
         velocity.j *= inverse;
         velocity.k *= inverse;
@@ -109,49 +109,46 @@ s_particle_dynamics_view *particle_find_nearest_neighbor(s_particle_dynamics_vie
     return result;
 }
 
-// Adds a force that turns a particle toward the heading of another: the difference of the two unit headings
-// times scale.
+// The difference between the two unit headings steers the particle toward its neighbor.
 // @retail 0x2b98b0
-void particle_add_alignment_force(s_particle_dynamics_view const *particle, s_particle_dynamics_view const *other, real scale, vector3f *result)
+void particle_add_alignment_force(s_particle_dynamics_view const *particle, s_particle_dynamics_view const *neighbor, real strength, vector3f *result)
 {
     vector3f a = particle->velocity;
-    vector3f b = other->velocity;
-    normalize_particle_vector_2b(&a);
-    normalize_particle_direction_2b(&b);
+    vector3f b = neighbor->velocity;
+    particle_vector_normalize(&a);
+    particle_direction_normalize(&b);
     vector3f delta;
-    scaled_difference3f(a.n, b.n, scale, delta.n);
+    scaled_difference3f(a.n, b.n, strength, delta.n);
     for (long component = 0; component < 3; ++component)
         result->n[component] += delta.n[component];
 }
 
 /* a fast, rough square root, made from the bits of the number */
-PRIVATE __forceinline real particle_distance_estimate_2b(real squared)
+PRIVATE __forceinline real particle_estimate_distance(real squared)
 {
     real estimate;
     *(long *)&estimate = (*(long *)&squared >> 1) + 0x1fc00000;
     return estimate;
 }
 
-// Adds a force that keeps a particle at a distance from its neighbor. other is the particle that is steered
-// and particle the neighbor. Outside the radius (0.1 at least) the force pulls toward the neighbor with the
-// strength scale; inside it pushes away, and gets weaker the closer the two are.
+// The neighbor attracts the particle outside the radius and repels it inside, with less force as the gap closes.
 // @retail 0x2b9750
-void particle_add_spacing_force(s_particle_dynamics_view const *other, s_particle_dynamics_view const *particle, real radius, real scale, vector3f *result)
+void particle_add_spacing_force(s_particle_dynamics_view const *particle, s_particle_dynamics_view const *neighbor, real radius, real strength, vector3f *result)
 {
-    if (fabs(scale) < 0.0001f)
+    if (fabs(strength) < 0.0001f)
         return;
     vector3f delta;
-    vector3d_from_points3d(&particle->position, &other->position, &delta);
+    vector3d_from_points3d(&neighbor->position, &particle->position, &delta);
     real initial_squared = dot3f(&delta, &delta);
     real bounded_radius = radius > 0.1f ? radius : 0.1f;
-    real ratio = particle_distance_estimate_2b(initial_squared) / bounded_radius;
-    vector3d_from_points3d(&other->position, &particle->position, &delta);
-    normalize_particle_direction_2b(&delta);
+    real ratio = particle_estimate_distance(initial_squared) / bounded_radius;
+    vector3d_from_points3d(&particle->position, &neighbor->position, &delta);
+    particle_direction_normalize(&delta);
     vector3f force;
     if (ratio < 1.0f)
-        vector3f_scale(&delta, 0.0f - ratio * scale, &force);
+        vector3f_scale(&delta, 0.0f - ratio * strength, &force);
     else
-        vector3f_scale(&delta, scale, &force);
+        vector3f_scale(&delta, strength, &force);
     result->i += force.i;
     result->j += force.j;
     result->k += force.k;
@@ -177,20 +174,13 @@ struct s_particle_motion_rule
     dword constant_mask;
     dword input_mask;
 
-    void particle_apply_flocking(void const *origin, long first, real scale, void *system) const;
+    void particle_apply_flocking(void const *location, long first, real step_seconds, void *system) const;
 };
 
-/* Bit i of valid marks values[i] as current. The rules evaluate shared inputs (0x107f0) once and
+/* The rules evaluate shared inputs (0x107f0) once and
    particle inputs (0xf80f) for each particle. They pass no location to particle_evaluate_inputs,
    so the distance fade, location random value and both view inputs are zero. */
-struct s_particle_motion_input_cache
-{
-    real values[17];
-    dword valid;
-    void *current_system;
-    void *current_emitter;
-    s_particle_dynamics_view *current_particle;
-};
+#include "particle_property_inputs.h"
 
 /* a motion rule tag; mode is a set of bits that says what particles collide with
    (particle_resolve_collisions) */
@@ -203,17 +193,16 @@ struct s_particle_motion_rules
 };
 
 void particle_apply_motion_rule(s_particle_motion_rule const *definition, void *system,
-    long first, void const *origin, real scale, long mode);
+    long first, void const *location, real step_seconds, long mode);
 
-// Applies each motion rule in order to the particle chain that starts at first. origin is the particle
-// location and scale the length of the update in seconds; both mean the same in the functions below.
+// Applies each rule to the particle chain for one simulation step.
 // @retail 0x2ba3a0
 void particle_apply_motion_rules(s_particle_motion_rules const *group, long first,
-    void *system, void const *origin, real scale)
+    void *system, void const *location, real step_seconds)
 {
     for (long i = 0; i < group->count; ++i)
     {
-        particle_apply_motion_rule(&group->entries[i], system, first, origin, scale, group->mode);
+        particle_apply_motion_rule(&group->entries[i], system, first, location, step_seconds, group->mode);
     }
 }
 
@@ -223,25 +212,25 @@ real device_tick_length(); /* the length of a game tick in seconds, from src/dev
    effect on velocity (property 0) and the change in spin (property 2), which needs no wind.
    Property 1 offsets the sample time by that many update steps. */
 // @retail 0x2ba100
-void particle_apply_wind(s_particle_motion_rule const *definition, void *system, long first, real scale)
+void particle_apply_wind(s_particle_motion_rule const *definition, void *system, long first, real step_seconds)
 {
     s_particle_motion_parameter *properties = definition->properties;
     long next = first;
-    s_particle_motion_input_cache cache;
-    cache.valid = 0;
-    cache.current_system = 0;
-    cache.current_emitter = 0;
-    cache.current_particle = 0;
+    s_particle_input_cache cache;
+    cache.mask = 0;
+    cache.system = 0;
+    cache.location = 0;
+    cache.particle = 0;
     real properties_values[3] = { 0.0f, 0.0f, 0.0f };
     dword remaining = definition->constant_mask;
     if (system)
     {
-        cache.current_system = system;
-        cache.valid = 0;
+        cache.system = system;
+        cache.mask = 0;
     }
     dword requested = definition->input_mask & 0x107f0;
-    particle_evaluate_inputs(requested, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
-    cache.valid |= requested;
+    particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
+    cache.mask |= requested;
     for (dword i = 0; i < 3 && remaining; ++i)
     {
         dword bit = 1 << i;
@@ -257,14 +246,14 @@ void particle_apply_wind(s_particle_motion_rule const *definition, void *system,
         next = particle->next;
         if (!(*((byte *)particle + 2) & 9) && *(real *)((byte *)particle + 8) <= 1.0f)
         {
-            if (particle != cache.current_particle)
+            if (particle != cache.particle)
             {
-                cache.current_particle = particle;
-                cache.valid &= 0xffff07f0;
+                cache.particle = particle;
+                cache.mask &= 0xffff07f0;
             }
             requested = definition->input_mask & 0xf80f;
-            particle_evaluate_inputs(requested & ~cache.valid, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
-            cache.valid |= requested;
+            particle_evaluate_inputs(requested & ~cache.mask, cache.system, cache.location, cache.particle, cache.values);
+            cache.mask |= requested;
             for (dword j = 0; j < 3; ++j)
             {
                 if (!(definition->constant_mask & (1 << j)))
@@ -278,10 +267,9 @@ void particle_apply_wind(s_particle_motion_rule const *definition, void *system,
             vector3f wind;
             level_wind_sample_cell(wind_index, particle->position.n, 8, &wind);
             real time = (real)game_time_clock_tick_count() * device_tick_length();
-            real phase = curve_evaluate_periodic(10, time + properties_values[1] * scale);
-            real amount = (phase - 0.5f) * scale;
+            real phase = curve_evaluate_periodic(10, time + properties_values[1] * step_seconds);
+            real amount = (phase - 0.5f) * step_seconds;
             *(real *)((byte *)particle + 0x34) += amount * properties_values[2];
-            /* Written this way to match the original's code. */
             real wind_i = wind.i;
             real linear = amount * properties_values[0];
             vector3f delta;
@@ -307,13 +295,13 @@ void particle_add_obstacle_avoidance(s_particle_dynamics_view const *particle, r
         byte storage[0x5c];
     } collision;
     collision.value.surface_type_index = NONE;
-    real squared = particle_direction_squared_2b(&direction);
+    real squared = particle_direction_length_squared(&direction);
     if (squared != 0.0f)
     {
-        real inverse = inverse_sqrt_2b96(squared);
-        scale_particle_vector_2b(inverse, &direction);
+        real inverse = vector_inverse_square_root(squared);
+        particle_vector_scale(inverse, &direction);
     }
-    scale_particle_vector_2b(distance, &direction);
+    particle_vector_scale(distance, &direction);
     if (collision_trace_line(0x800005, &particle->position, &direction, NONE, NONE, &collision.value))
     {
         result->i += ((vector3f const *)(collision.storage + 0x28))->i;
@@ -324,12 +312,12 @@ void particle_add_obstacle_avoidance(s_particle_dynamics_view const *particle, r
 
 /* Both helpers normalize nonzero velocities with an approximate reciprocal square root.
    The separate forms match the original's code. */
-PRIVATE __forceinline vector3f *normalize_particle_velocity_2b(vector3f *v)
+PRIVATE __forceinline vector3f *particle_velocity_normalize(vector3f *v)
 {
     real squared = v->i * v->i + v->j * v->j + v->k * v->k;
     if (squared != 0.0f)
     {
-        real inverse = inverse_sqrt_2b96(squared);
+        real inverse = vector_inverse_square_root(squared);
         v->i *= inverse;
         v->j *= inverse;
         v->k *= inverse;
@@ -337,7 +325,7 @@ PRIVATE __forceinline vector3f *normalize_particle_velocity_2b(vector3f *v)
     return v;
 }
 
-PRIVATE __forceinline void normalize_particle_speed_2b(vector3f *v)
+PRIVATE __forceinline void particle_speed_normalize(vector3f *v)
 {
     real k = v->k;
     real squared = v->i * v->i;
@@ -345,8 +333,8 @@ PRIVATE __forceinline void normalize_particle_speed_2b(vector3f *v)
     squared += k * k;
     if (squared != 0.0f)
     {
-        real inverse = inverse_sqrt_2b96(squared);
-        scale_particle_vector_2b(inverse, v);
+        real inverse = vector_inverse_square_root(squared);
+        particle_vector_scale(inverse, v);
     }
 }
 
@@ -354,34 +342,34 @@ PRIVATE __forceinline void normalize_particle_speed_2b(vector3f *v)
    location and obstacles ahead. Adds a quarter of the limited change to the velocity before
    enforcing the speed limits. */
 // @retail 0x2b9b10
-void s_particle_motion_rule::particle_apply_flocking(void const *origin, long first, real scale, void *system) const
+void s_particle_motion_rule::particle_apply_flocking(void const *location, long first, real step_seconds, void *system) const
 {
     s_particle_motion_parameter *properties = this->properties;
     long next = first;
-    s_particle_motion_input_cache cache;
-    cache.valid = 0;
-    cache.current_system = 0;
-    cache.current_emitter = 0;
-    cache.current_particle = 0;
+    s_particle_input_cache cache;
+    cache.mask = 0;
+    cache.system = 0;
+    cache.location = 0;
+    cache.particle = 0;
     if (system)
     {
-        cache.current_system = system;
-        cache.valid = 0;
+        cache.system = system;
+        cache.mask = 0;
     }
     dword requested = this->input_mask & 0x107f0;
-    particle_evaluate_inputs(requested, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
-    cache.valid |= requested;
+    particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
+    cache.mask |= requested;
     while (next != NONE)
     {
         s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_particle_pool->data)[next & 0xffff];
-        if (particle != cache.current_particle)
+        if (particle != cache.particle)
         {
-            cache.current_particle = particle;
-            cache.valid &= 0xffff07f0;
+            cache.particle = particle;
+            cache.mask &= 0xffff07f0;
         }
         requested = this->input_mask & 0xf80f;
-        particle_evaluate_inputs(requested & ~cache.valid, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
-        cache.valid |= requested;
+        particle_evaluate_inputs(requested & ~cache.mask, cache.system, cache.location, cache.particle, cache.values);
+        cache.mask |= requested;
         next = particle->next;
         s_particle_dynamics_view *nearest = particle_find_nearest_neighbor(particle, first);
         /* Properties 6 and 7 bound speed. Property 8 limits the change before blending. */
@@ -404,76 +392,76 @@ void s_particle_motion_rule::particle_apply_flocking(void const *origin, long fi
         real attraction_radius = particle_evaluate_scalar_property(&properties[2].property, cache.values);
         if (attraction_radius > 0.0f)
         {
-            point3f const *center = (point3f const *)((byte const *)origin + 0x10);
+            point3f const *center = (point3f const *)((byte const *)location + 0x10);
             vector3f delta;
             vector3d_from_points3d(&particle->position, center, &delta);
-            real squared = particle_direction_squared_2b(&delta);
-            real amount = particle_distance_estimate_2b(squared) / attraction_radius * attraction_scale;
-            normalize_particle_direction_2b(&delta);
+            real squared = particle_direction_length_squared(&delta);
+            real amount = particle_estimate_distance(squared) / attraction_radius * attraction_scale;
+            particle_direction_normalize(&delta);
             vector3f_add(&change, vector3f_scale(&delta, amount, &delta), &change);
         }
         /* Property 5 sets the distance to look ahead. */
         particle_add_obstacle_avoidance(particle, particle_evaluate_scalar_property(&properties[5].property, cache.values), &change);
-        change.i *= scale;
-        change.j *= scale;
-        change.k *= scale;
+        change.i *= step_seconds;
+        change.j *= step_seconds;
+        change.k *= step_seconds;
         real squared = change.k * change.k + change.j * change.j + change.i * change.i;
-        if (particle_distance_estimate_2b(squared) > maximum_change)
+        if (particle_estimate_distance(squared) > maximum_change)
         {
             if (squared != 0.0f)
             {
-                real inverse = inverse_sqrt_2b96(squared);
-                scale_particle_vector_2b(inverse, &change);
+                real inverse = vector_inverse_square_root(squared);
+                particle_vector_scale(inverse, &change);
             }
             change.i *= maximum_change;
             change.j *= maximum_change;
             change.k *= maximum_change;
         }
         vector3f previous = particle->velocity;
-        scale_particle_vector_2b(0.75f, &previous);
+        particle_vector_scale(0.75f, &previous);
         vector3f_add(&particle->velocity, &change, &particle->velocity);
-        scale_particle_vector_2b(0.25f, &particle->velocity);
+        particle_vector_scale(0.25f, &particle->velocity);
         vector3f_add(&particle->velocity, &previous, &particle->velocity);
         squared = dot3f(&particle->velocity, &particle->velocity);
         if (squared > maximum_speed * maximum_speed)
         {
-            normalize_particle_speed_2b(&particle->velocity);
+            particle_speed_normalize(&particle->velocity);
             vector3f_scale(&particle->velocity, maximum_speed, &particle->velocity);
         }
         else if (minimum_speed * minimum_speed > squared)
         {
-            normalize_particle_velocity_2b(&particle->velocity);
+            particle_velocity_normalize(&particle->velocity);
             vector3f_scale(&particle->velocity, minimum_speed, &particle->velocity);
         }
     }
 }
 
-PRIVATE __declspec(noinline) void particle_damping_update_2b(s_particle_motion_rule const *definition,
-    void *system, long first, real scale);
+PRIVATE __declspec(noinline) void particle_apply_gravity_and_drag(s_particle_motion_rule const *definition,
+    void *system, long first, real step_seconds);
 
 // Applies gravity scaled by property 0, then drag. Properties 1 and 2 give the linear and angular
 // drag rates per second. Each loss is capped at 100% per step. Dead and resting particles are skipped.
 // @retail 0x2b8e10
-PRIVATE void particle_damping_update_2b(s_particle_motion_rule const *definition,
-    void *system, long first, real scale)
+PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *definition,
+    void *system, long first, real step_seconds)
 {
     s_particle_motion_parameter *properties = definition->properties;
     long next = first;
-    s_particle_motion_input_cache cache;
-    cache.valid = 0;
-    cache.current_system = 0;
-    cache.current_emitter = 0;
-    cache.current_particle = 0;
+    s_particle_input_cache cache;
+    cache.mask = 0;
+    cache.system = 0;
+    cache.location = 0;
+    cache.particle = 0;
     real properties_values[3] = { 0.0f, 0.0f, 0.0f };
     dword remaining = definition->constant_mask;
     if (system)
     {
-        cache.current_system = system;
-        cache.valid = 0;
+        cache.system = system;
+        cache.mask = 0;
     }
     dword requested = definition->input_mask & 0x107f0;
-    particle_evaluate_inputs(requested, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
-    cache.valid |= requested;
+    particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
+    cache.mask |= requested;
     for (dword i = 0; i < 3 && remaining; ++i)
     {
         dword bit = 1 << i;
@@ -489,32 +477,32 @@ PRIVATE void particle_damping_update_2b(s_particle_motion_rule const *definition
         next = particle->next;
         if (!(*((byte *)particle + 2) & 9) && *(real *)((byte *)particle + 8) <= 1.0f)
         {
-            if (particle != cache.current_particle)
+            if (particle != cache.particle)
             {
-                cache.current_particle = particle;
-                cache.valid &= 0xffff07f0;
+                cache.particle = particle;
+                cache.mask &= 0xffff07f0;
             }
             requested = definition->input_mask & 0xf80f;
-            particle_evaluate_inputs(requested & ~cache.valid, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
-            cache.valid |= requested;
+            particle_evaluate_inputs(requested & ~cache.mask, cache.system, cache.location, cache.particle, cache.values);
+            cache.mask |= requested;
             for (dword j = 0; j < 3; ++j)
             {
                 if (!(definition->constant_mask & (1 << j)))
                     properties_values[j] = particle_evaluate_scalar_property(&properties[j].property, cache.values);
             }
-            real linear = properties_values[1] * scale;
-            real angular = properties_values[2] * scale;
+            real linear = properties_values[1] * step_seconds;
+            real angular = properties_values[2] * step_seconds;
             linear = linear < 0.0f ? 0.0f : (linear > 1.0f ? 1.0f : linear);
             angular = angular < 0.0f ? 0.0f : (angular > 1.0f ? 1.0f : angular);
-            particle->velocity.k -= g_physics_globals->gravity * properties_values[0] * scale;
-            scale_particle_vector_2b(1.0f - linear, &particle->velocity);
+            particle->velocity.k -= g_physics_globals->gravity * properties_values[0] * step_seconds;
+            particle_vector_scale(1.0f - linear, &particle->velocity);
             *(real *)((byte *)particle + 0x34) *= 1.0f - angular;
         }
     }
 }
 
 void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definition, void *system,
-    long first, real scale, long mode);
+    long first, real step_seconds, long mode);
 
 #include "effects.h"
 
@@ -534,22 +522,22 @@ struct s_particle_impact
 class c_particle_impact_settings
 {
 public:
-    virtual dword group() = 0;
-    virtual long tag_index() = 0;
-    virtual void v2() = 0;
-    virtual void v3() = 0;
-    virtual void v4() = 0;
-    virtual void v5() = 0;
-    virtual void v6() = 0;
-    virtual void v7() = 0;
-    virtual void v8() = 0;
-    virtual void v9() = 0;
-    virtual void v10() = 0;
-    virtual void v11() = 0;
-    virtual void v12() = 0;
-    virtual void v13() = 0;
-    virtual bool stop_on_surface() = 0;
-    virtual bool stop_on_object() = 0;
+    virtual dword impact_effect_group() = 0;
+    virtual long impact_effect_index() = 0;
+    virtual void death_effect_group() = 0;
+    virtual void death_effect_index() = 0;
+    virtual void birth_effect_group() = 0;
+    virtual void birth_effect_index() = 0;
+    virtual void particle_system_count() = 0;
+    virtual void particle_system_at() = 0;
+    virtual void name_count() = 0;
+    virtual void names() = 0;
+    virtual void shader_reference() = 0;
+    virtual void render() = 0;
+    virtual void uses_first_material_variant() = 0;
+    virtual void dies_at_rest() = 0;
+    virtual bool dies_on_surface() = 0;
+    virtual bool dies_on_object() = 0;
 };
 
 // The part of the sweep, one sixth, in which a hit counts as an impact now. It is set when the game starts.
@@ -560,29 +548,29 @@ real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;
    A miss clears the effect suppression bit and skips five eligible updates. */
 // @retail 0x2b9060
 void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definition, void *system,
-    long first, real scale, long mode)
+    long first, real step_seconds, long mode)
 {
     s_particle_motion_parameter *properties = definition->properties;
     c_particle_impact_settings *material = (c_particle_impact_settings *)particle_get_tag_interface(
         ((s_particle_system_datum *)system)->particle_system_lookup_source_block()->tag_index);
     long next = first;
-    s_particle_motion_input_cache cache;
-    cache.valid = 0;
-    cache.current_system = 0;
-    cache.current_emitter = 0;
-    cache.current_particle = 0;
+    s_particle_input_cache cache;
+    cache.mask = 0;
+    cache.system = 0;
+    cache.location = 0;
+    cache.particle = 0;
     /* Property 0 removes a fraction of tangential velocity and spin. Property 1 sets the fraction
        of normal velocity reflected. Only constant properties are evaluated, so the others stay zero. */
     real coefficients[2] = { 0.0f, 0.0f };
     dword remaining = definition->constant_mask;
     if (system)
     {
-        cache.current_system = system;
-        cache.valid = 0;
+        cache.system = system;
+        cache.mask = 0;
     }
     dword requested = definition->input_mask & 0x107f0;
-    particle_evaluate_inputs(requested, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
-    cache.valid |= requested;
+    particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
+    cache.mask |= requested;
     for (dword i = 0; i < 2 && remaining; ++i)
     {
         dword bit = 1 << i;
@@ -606,14 +594,14 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                 s_collision_test_result value;
                 byte storage[0x5c];
             } collision;
-            if (particle != cache.current_particle)
+            if (particle != cache.particle)
             {
-                cache.current_particle = particle;
-                cache.valid &= 0xffff07f0;
+                cache.particle = particle;
+                cache.mask &= 0xffff07f0;
             }
             requested = definition->input_mask & 0xf80f;
-            particle_evaluate_inputs(requested & ~cache.valid, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
-            cache.valid |= requested;
+            particle_evaluate_inputs(requested & ~cache.mask, cache.system, cache.location, cache.particle, cache.values);
+            cache.mask |= requested;
             /* Mode bits select level geometry and instances (2), fog planes (4), scenery (8),
                vehicles (0x10) and bipeds (0x20). At least one of the low four bits must be set
                for collision_trace_line to run, even for vehicles and bipeds. */
@@ -637,12 +625,12 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
             }
             vector3f displacement;
             vector3f sweep;
-            displacement.i = particle->velocity.i * scale;
+            displacement.i = particle->velocity.i * step_seconds;
             point3f start = particle->position;
             sweep.i = displacement.i * 12.0f;
-            displacement.j = particle->velocity.j * scale;
+            displacement.j = particle->velocity.j * step_seconds;
             sweep.j = displacement.j * 12.0f;
-            displacement.k = particle->velocity.k * scale;
+            displacement.k = particle->velocity.k * step_seconds;
             sweep.k = displacement.k * 12.0f;
             collision.value.surface_type_index = NONE;
             start.x -= displacement.i;
@@ -690,11 +678,11 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                        (first person weapons only) suppresses the effect. */
                     if (!(particle->flags & 2))
                     {
-                        if (((s_particle_system_datum *)system)->particle_system_lookup_source_block()->location_mode != 1 && material->tag_index() != NONE)
+                        if (((s_particle_system_datum *)system)->particle_system_lookup_source_block()->location_mode != 1 && material->impact_effect_index() != NONE)
                         {
                             long definition_index = ((s_particle_system_datum *)system)->particle_system_lookup_source_block()->tag_index;
-                            long tag_index = material->tag_index();
-                            dword group = material->group();
+                            long tag_index = material->impact_effect_index();
+                            dword group = material->impact_effect_group();
                             if (tag_index != NONE)
                             {
                                 switch (group)
@@ -711,9 +699,9 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                     else particle->flags &= ~0x10;
                     /* The kinds of hit: 1 the level, 2 a fog plane, 3 an instance, 4 an object. The original
                        asks stop_on_object for a fog plane and never ends a particle on an object. */
-                    if ((*(long *)collision.storage == 1 && material->stop_on_surface()) ||
-                        (*(long *)collision.storage == 3 && material->stop_on_surface()) ||
-                        (*(long *)collision.storage == 2 && material->stop_on_object()))
+                    if ((*(long *)collision.storage == 1 && material->dies_on_surface()) ||
+                        (*(long *)collision.storage == 3 && material->dies_on_surface()) ||
+                        (*(long *)collision.storage == 2 && material->dies_on_object()))
                         particle->flags |= 1;
                 }
                 else
@@ -732,21 +720,21 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 // Runs one rule by its kind: 0 gravity and drag, 1 collisions, 2 flocking, 3 wind.
 // @retail 0x2b8da0
 void particle_apply_motion_rule(s_particle_motion_rule const *definition, void *system,
-    long first, void const *origin, real scale, long mode)
+    long first, void const *location, real step_seconds, long mode)
 {
     switch (*(word const *)definition)
     {
     case 0:
-        particle_damping_update_2b(definition, system, first, scale);
+        particle_apply_gravity_and_drag(definition, system, first, step_seconds);
         break;
     case 1:
-        particle_resolve_collisions(definition, system, first, scale, mode);
+        particle_resolve_collisions(definition, system, first, step_seconds, mode);
         break;
     case 2:
-        definition->particle_apply_flocking(origin, first, scale, system);
+        definition->particle_apply_flocking(location, first, step_seconds, system);
         break;
     case 3:
-        particle_apply_wind(definition, system, first, scale);
+        particle_apply_wind(definition, system, first, step_seconds);
         break;
     }
 }

@@ -97,14 +97,11 @@ struct s_view_grid_point
 };
 
 /* The edges are top, left, bottom and right, in that order. */
-struct short_rect
-{
-	short v0, v1, v2, v3;
-};
+#include "camera_storage.h"
 
 struct short_rect_pair
 {
-	short_rect a, b;
+	short_rectangle2d a, b;
 };
 
 struct s_camera_placement;
@@ -116,7 +113,7 @@ struct s_render_view_setup
 	long is_interface_view, view_index, local_player_index;
 	byte view_camera[0x74];
 	byte camera[0x30];
-	short_rect outer_bounds, inner_bounds;
+	short_rectangle2d outer_bounds, inner_bounds;
 	byte field_c0[0x34];
 };
 

@@ -29,9 +29,8 @@ void __fastcall camera_effects_warn_of_damage(long index, real scale);
 /* Stops the steady rumble of a player, which camera_effects_warn_of_damage starts. */
 void __fastcall rumble_reset_motor_levels(long player_index);
 
-/* Fades from a color back to the game. x, y and z are red, green and blue, and seconds is in thirtieths of
-   a second. */
-void __fastcall screen_fade_from_color(real x, short seconds, real y, real z);
+/* Fades from a color over the given number of thirtieths of a second. */
+void __fastcall screen_fade_from_color(real red, short duration_in_thirtieths, real green, real blue);
 
 /* Gets the color over the screen of a local player and its strength. The fade of the whole screen goes
    before the flash of the player. */

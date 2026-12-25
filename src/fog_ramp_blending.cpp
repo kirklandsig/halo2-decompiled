@@ -8,15 +8,6 @@
 #include <string.h>
 #include "fog_ramp_blending.h"
 
-/* A cluster near the viewer. previous_index is the place of its changed fog in the output, or NONE. */
-struct s_fog_cluster_distance
-{
-	long cluster_index;
-	real distance;
-	byte unknown08[0xc];
-	long previous_index;
-};
-
 /* Each link names a target fog and the ramp that controls its weight from 0 to 1. */
 struct s_fog_entry_ramp_link
 {
@@ -118,7 +109,7 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 							}
 						}
 					}
-					clusters[i].previous_index = blended_count;
+					clusters[i].ramped_entry_index = blended_count;
 					output[blended_count] = *base_entry;
 					for (long output_range_index = 0; output_range_index < 18; output_range_index++)
 					{

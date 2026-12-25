@@ -174,9 +174,9 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-PRIVATE inline s_player_state *local_player_state(long local_index)
+PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
 {
-	s_player_state *result = NULL;
+	s_camera_observer_view *result = NULL;
 
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
@@ -413,7 +413,7 @@ real impact_distance_squared_to_nearest_player(
 	{
 		if (player->local_index != NONE)
 		{
-			s_player_state *state = local_player_state(player->local_index);
+			s_camera_observer_view *state = local_player_state(player->local_index);
 			vector3f delta;
 			real distance;
 

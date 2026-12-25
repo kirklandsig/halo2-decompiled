@@ -103,16 +103,15 @@ struct s_planar_camera
 	s_projection_outline outline;
 };
 
-/* The start of s_camera_storage under other names: normal is the forward vector, horizontal the up vector,
-   and offset and depth are the near and the far distance. */
+/* The camera prefix supplies the view axes and clip distances. */
 struct s_planar_camera_source
 {
-	point3f origin;
-	vector3f normal;
-	vector3f horizontal;
+	point3f position;
+	vector3f forward;
+	vector3f up;
 	byte unknown24[0x40 - 0x24];
-	real offset;
-	real depth;
+	real near_distance;
+	real far_distance;
 };
 
 PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f *out);
@@ -124,25 +123,25 @@ void planar_camera_from_view(s_planar_camera_source const *source, s_planar_came
 {
 	memset(state, 0, sizeof(*state));
 	state->disabled = false;
-	state->matrix.left = source->horizontal;
+	state->matrix.left = source->up;
 	vector3f_normalize_get_length(&state->matrix.left);
 	vector3f *up = &state->matrix.up;
-	up->i = 0.0f - source->normal.i;
-	up->j = 0.0f - source->normal.j;
-	up->k = 0.0f - source->normal.k;
+	up->i = 0.0f - source->forward.i;
+	up->j = 0.0f - source->forward.j;
+	up->k = 0.0f - source->forward.k;
 	vector3f_normalize_get_length(up);
 	matrix_cross(&state->matrix.left, &state->matrix.up, &state->matrix.forward);
 	vector3f_normalize_get_length(&state->matrix.forward);
-	state->matrix.position = source->origin;
+	state->matrix.position = source->position;
 	state->matrix.scale = 1.0f;
 	matrix4x3_invert(&state->matrix, &state->inverse);
 	state->has_plane = true;
-	state->offset = source->offset;
-	vector3f const &normal = source->normal;
+	state->offset = source->near_distance;
+	vector3f const &normal = source->forward;
 	state->plane.n = normal;
-	state->plane.d = normal.k * source->origin.z + normal.j * source->origin.y + normal.i * source->origin.x + source->offset;
+	state->plane.d = normal.k * source->position.z + normal.j * source->position.y + normal.i * source->position.x + source->near_distance;
 	*(bool *)state->has_far_plane = true;
-	state->depth = source->depth;
+	state->depth = source->far_distance;
 	box2f const *rectangle = (box2f const *)(view + 0x68);
 	rectangle_corners(rectangle, state->outline.points);
 	state->outline.count = 4;
@@ -225,30 +224,30 @@ class c_particle_tag_interface;
 class c_particle_interface;
 class c_particle_model_interface;
 
-/* The interface of a particle or particle model tag. Only the two named functions are called here. */
+/* The queue initializes a particle tag and reads its shader reference through these slots. */
 class c_record_reference_view
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual void slot5() = 0;
-	virtual void slot6() = 0;
-	virtual void slot7() = 0;
-	virtual void slot8() = 0;
-	virtual void slot9() = 0;
-	virtual long *reference() = 0;
-	virtual void slot11() = 0;
-	virtual void slot12() = 0;
-	virtual void slot13() = 0;
-	virtual void slot14() = 0;
-	virtual void slot15() = 0;
+	virtual void impact_effect_group() = 0;
+	virtual void impact_effect_index() = 0;
+	virtual void death_effect_group() = 0;
+	virtual void death_effect_index() = 0;
+	virtual void birth_effect_group() = 0;
+	virtual void birth_effect_index() = 0;
+	virtual void particle_system_count() = 0;
+	virtual void particle_system_at() = 0;
+	virtual void name_count() = 0;
+	virtual void names() = 0;
+	virtual long *shader_reference() = 0;
+	virtual void render() = 0;
+	virtual void uses_first_material_variant() = 0;
+	virtual void dies_at_rest() = 0;
+	virtual void dies_on_surface() = 0;
+	virtual void dies_on_object() = 0;
 	virtual void slot16() = 0;
-	virtual void slot17() = 0;
-	virtual void slot18() = 0;
-	virtual void slot19() = 0;
+	virtual void multiplied() = 0;
+	virtual void tinted() = 0;
+	virtual void maximum_size() = 0;
 	virtual void initialize(long tag_index) = 0;
 };
 
@@ -266,7 +265,7 @@ PRIVATE __forceinline byte *record_format_groups(long tag_index)
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
 		c_record_reference_view *provider = (c_record_reference_view *)particle_get_tag_interface(tag_index);
-		reference = provider->reference();
+		reference = provider->shader_reference();
 	}
 	else
 		reference = *(long **)(g_tag_instances[tag_index & 0xffff].bytes + 0x24);
@@ -332,8 +331,7 @@ bool __stdcall placement_geometry_fill_record(long tag, long context, long pass,
 		out->shader_block = (dword)material;
 		out->vertex_shader_variant = 0;
 		out->unknown14 = 0;
-		// The function returns 0 or 1, so the low byte is the result. Written this way to match the
-		// original's code.
+		// The function returns 0 or 1, so the low byte is the result.
 		union { long value; bool ready; } result;
 		result.value = vertex_shader_has_variant(*(long *)((byte *)out->shader_block + 0x100), 0);
 		return result.ready;
@@ -387,7 +385,7 @@ static __forceinline byte *material_get_format_groups(long tag_index)
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
 		c_record_reference_view *provider = (c_record_reference_view *)particle_get_tag_interface(tag_index);
-		reference = provider->reference();
+		reference = provider->shader_reference();
 	}
 	else
 	{
@@ -534,7 +532,6 @@ void render_queues_dispose(void)
 bool render_queue_stage_is_empty(long bit, s_record_sources const *data)
 {
 	long result;
-	/* Written this way to match the original's code. */
 	s_record_sources const *const *reference = &data;
 	result = 1 << bit;
 	result &= (*reference)->flags;
@@ -587,7 +584,6 @@ typedef void (__stdcall *t_record_draw)(long, void *, long, long, long, void *, 
 // @retail 0x3bab0
 long render_queue_collect_records(s_record_sources *data, void *context, long mode, s_sort_record *out)
 {
-	/* Written this way to match the original's code. */
 	(void)&data;
 	(void)&context;
 	(void)&mode;
@@ -645,7 +641,7 @@ void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
 #include "flexible_surface_calls.h"
 
 /* A transparent item: the material and what its callbacks need to find the geometry. The two fields lie
-   one after the other in s_depth_sorted_record as well. */
+   one after the other in s_transparent_material_item as well. */
 struct s_material_submission
 {
 	long tag;
@@ -703,21 +699,19 @@ void render_mode_draw_queue(void)
     g_render_queue_drawn_mode = NONE;
 }
 
-// Picks the pass of a material that suits its size on the screen. Despite its name, distance is that size. It
-// is scaled for the detail level, and the first pass whose limit is not above it is taken, or the last pass
-// if none qualifies. Level 5 selects the first pass. An empty table gives index -1 and still returns true.
+// Chooses the first pass whose limit fits the scaled screen size or the last pass if none qualifies.
 // @retail 0x1bf50
-bool material_choose_detail_pass(long level, long tag, real distance, long *out)
+bool material_choose_detail_pass(long level, long tag, real screen_size, long *out)
 {
     long selected = 0;
     long const *tag_pointer = &tag;
     byte *groups = record_format_groups(*tag_pointer);
     long count = *(long *)groups;
     if (g_render_view_storage.uses_detail_override)
-        distance *= 2.0f;
+        screen_size *= 2.0f;
     if (level != 5)
     {
-        real threshold = g_material_detail_scales[level] * distance;
+        real threshold = g_material_detail_scales[level] * screen_size;
         for (selected = 0; selected < count; ++selected)
         {
             long *reference;
@@ -732,7 +726,7 @@ bool material_choose_detail_pass(long level, long tag, real distance, long *out)
                 }
                 if (provider)
                     provider->initialize(*tag_pointer);
-                reference = provider->reference();
+                reference = provider->shader_reference();
             }
             else
                 reference = *(long **)(g_tag_instances[*tag_pointer & 0xffff].bytes + 0x24);
@@ -841,13 +835,13 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
     return result;
 }
 
-void render_queue_add_material(short group, long tag, real distance, long level, long kind,
+void render_queue_add_material(short group, long tag, real screen_size_or_pass, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context);
 
-typedef void (__stdcall *t_41490_callback)(void *);
+typedef void (__stdcall *t_transparent_draw_callback)(void *);
 
 /* An item of the transparent queue, whose items are drawn from back to front. */
-struct s_depth_sorted_record
+struct s_transparent_material_item
 {
     long type;
     real depth;
@@ -891,22 +885,22 @@ PRIVATE __forceinline long record_definition_sort_type(byte const *definition)
 
 /* A cloth or ground ring enters the render queue with all its pass flags if any of stages 1, 2, 3, 5,
    6 or 20 is present. In queue 0, stage 15 also gets a separate item sorted by negative forward depth
-   at position. The distance parameter gives the size on screen. */
+   at position. The screen size selects the detail pass. */
 // @retail 0x41490
-void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
-    dword value, t_41490_callback callback, void *context, point3f const *position)
+void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
+    dword value, t_transparent_draw_callback callback, void *context, point3f const *position)
 {
     byte *definition = record_definition(tag);
     long pass;
-    material_choose_detail_pass(record_definition_level(definition), tag, distance, &pass);
+    material_choose_detail_pass(record_definition_level(definition), tag, screen_size, &pass);
     byte *groups = record_format_groups(tag);
     dword flags = record_pass_flags(groups, pass);
     if (flags & 0x10006e)
-        render_queue_add_material(group, tag, distance, record_definition_level(definition), kind,
+        render_queue_add_material(group, tag, screen_size, record_definition_level(definition), kind,
             0xffffffff, 0, fill, value, context);
     if ((flags & 0x8000) && group == 0)
     {
-        s_depth_sorted_record *record = (s_depth_sorted_record *)transparent_queue_new_item();
+        s_transparent_material_item *record = (s_transparent_material_item *)transparent_queue_new_item();
         if (record)
         {
             vector3f delta;
@@ -1006,7 +1000,7 @@ PRIVATE __forceinline void submit_quad_vertices(void)
 // Draws the water plane as a quad that writes no color, so that its visible pixels can be counted. Returns
 // 640 * 480, the number of pixels that counts as fully visible.
 // @retail 0x3bf20
-long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data)
+long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data)
 {
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -1202,23 +1196,13 @@ extern byte g_transparent_objects_rendering, g_first_person_rendering;
 
 /* What visible_part_get_sort_info finds out about a visible part. If active, values is the plane it sorts
    by. */
-struct s_render_part_context
-{
-    long material;
-    point3f position;
-    real radius;
-    byte active;
-    byte unknown15[3];
-    real values[4];
-    real priority;
-};
 
 // Group 0 queues a visible part for the view and sorts stage 15 separately unless force is set.
 // Light groups can queue the part as both a receiver and a caster. Group 3 excludes casters.
 // The weight represents screen size in steps of four before the priority and detail scales apply.
 // @retail 0x41040
 void render_queue_add_visible_part(long index, long part_index, long group, byte weight,
-    s_render_part_context const *context, long material_override, bool force,
+    s_visible_part_sort_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask)
 {
     s_visible_geometry_entry const *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
@@ -1258,7 +1242,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     }
     if ((flags & 0x8000) && !force && group == 0)
     {
-        s_depth_sorted_record *record = (s_depth_sorted_record *)transparent_queue_new_item();
+        s_transparent_material_item *record = (s_transparent_material_item *)transparent_queue_new_item();
         if (record)
         {
             vector3f delta;
@@ -1269,10 +1253,10 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
             record->flags = 0;
             record->callback = visible_part_draw_transparent;
             real depth = dot3f(&delta, &g_frame_storage.camera.forward);
-            record->depth = (0.0f - depth) - context->radius;
+            record->depth = (0.0f - depth) - context->sort_depth_bias;
             record->position = context->position;
             record->active = context->active;
-            if (record->active) memcpy((byte *)record + 0x10, context->values, sizeof(context->values));
+            if (record->active) memcpy((byte *)record + 0x10, context->plane, sizeof(context->plane));
         }
     }
 }
@@ -1449,7 +1433,7 @@ bool __stdcall water_render(bool render, bool clear)
                 {
                 case 0x5052544d:
                 case 0x70727433:
-                    material_reference = (byte *)((c_record_reference_view *)particle_get_tag_interface(tag))->reference();
+                    material_reference = (byte *)((c_record_reference_view *)particle_get_tag_interface(tag))->shader_reference();
                     break;
                 default:
                     material_reference = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
@@ -1502,18 +1486,16 @@ bool __stdcall water_render(bool render, bool clear)
     return true;
 }
 
-// Adds a material to one of the three render queues, with the pass that suits its size on the screen
-// (distance) and its detail level. A group of NONE adds nothing. The pass number shares its place with
-// distance to match the original's code.
+// The selected pass index replaces the screen size in the same word before the material is queued.
 // @retail 0x40e30
-void render_queue_add_material(short group, long tag, real distance, long level, long kind,
+void render_queue_add_material(short group, long tag, real screen_size_or_pass, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context)
 {
     long const *level_reference = &level;
     long const *kind_reference = &kind;
     (void)*kind_reference;
-    if (group != NONE && material_choose_detail_pass(*level_reference, tag, distance, (long *)&distance))
-        render_queue_add_source(&g_render_source_storage.groups[group], tag, *(long *)&distance, and_mask, or_mask, fill, value, context, 0);
+    if (group != NONE && material_choose_detail_pass(*level_reference, tag, screen_size_or_pass, (long *)&screen_size_or_pass))
+        render_queue_add_source(&g_render_source_storage.groups[group], tag, *(long *)&screen_size_or_pass, and_mask, or_mask, fill, value, context, 0);
 }
 
 s_material_constants_storage g_material_constants_storage;
@@ -1529,7 +1511,7 @@ struct s_light_transfer_definition;
 struct s_lightmap_bitmap_mapping
 {
     short bitmap;
-    signed char texture;
+    signed char palette_index;
     byte pad;
 };
 
@@ -1608,7 +1590,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     byte *definition = g_tag_instances[tag & 0xffff].bytes;
     short part_index = (short)(packed & 0xff);
     short index = (short)(packed >> 8);
-    byte value = (byte)(packed >> 24);
+    byte screen_size_weight = (byte)(packed >> 24);
     *(long *)(g_reset_storage.data + 8) = tag;
     if ((mode == 18 || mode == 19) && !(definition[0x16] & 4))
     {
@@ -1643,7 +1625,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     if (mode == 3 && (entry->render_flags >> 29) != 3 && !compound)
     {
         long bitmap = NONE;
-        long texture = NONE;
+        long palette_index = NONE;
         if (((entry->flags >> 18) & 0x7ff) != 0x7ff)
         {
             if (entry->tag != NONE)
@@ -1662,7 +1644,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
                 mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), true, NONE);
                 stream = lightmap_get_vertex_color_stream((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), true, NONE);
                 s_lightmap_bitmap_mapping *mapping = &data->group_mappings[(entry->flags >> 18) & 0x7ff];
-                texture = mapping->texture;
+                palette_index = mapping->palette_index;
                 bitmap = mapping->bitmap;
             }
         }
@@ -1670,12 +1652,12 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
         {
             s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_level_baked_lighting + 0x84);
             s_lightmap_bitmap_mapping *mapping = &data->section_mappings[(entry->flags >> 9) & 0x1ff];
-            texture = mapping->texture;
+            palette_index = mapping->palette_index;
             bitmap = mapping->bitmap;
         }
-        if (texture != NONE)
+        if (palette_index != NONE)
         {
-            lightmap_palette_select(3, texture);
+            lightmap_palette_select(3, palette_index);
             texture_applied = true;
         }
         g_reset_storage.bitmap_index = bitmap;
@@ -1709,7 +1691,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     if (geometry_part_set_vertex_shader(*(long *)(*(byte **)(record + 0x10) + 0x100), selection, (word *)part, geometry,
         (s_vertex_buffer_view *)extra, (s_vertex_buffer_view *)mask, (s_vertex_buffer_view *)stream))
     {
-        visible_part_apply_shader(part, mode, value, entry_index, tag, second, fourth, record[4]);
+        visible_part_apply_shader(part, mode, screen_size_weight, entry_index, tag, second, fourth, record[4]);
         visible_entry_begin_draw(entry_index, mode, compound);
         bool strip = TEST_FIELD_BIT((entry->render_flags >> 9) & 1) && !(part[2] & 8);
         bool filtered = (entry->render_flags & 0x40) && *(long *)(entry->draw_context + 4) && *(long *)(geometry + 8);

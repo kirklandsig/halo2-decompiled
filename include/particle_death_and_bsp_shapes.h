@@ -14,9 +14,7 @@ void __fastcall particle_on_death(
 	s_particle_system_datum *system, s_particle_velocity_view *particle,
 	s_particle_emitter_count *emitter);
 
-/* Builds the shapes of a collision BSP if it has any surfaces. unknown is the address of the 0x70 bytes of
-   storage, with the collection at 0, the wrapper at 0x40, the tree at 0x50 and the address of the
-   tree's code at 0x68; block is the BSP. */
-void __fastcall collision_bsp_construct_shapes(long unknown, void *block);
+/* For a BSP with surfaces, the 0x70-byte storage holds the collection at 0, wrapper at 0x40, tree at 0x50 and tree code address at 0x68. */
+void __fastcall collision_bsp_construct_shapes(long shape_storage, void *block);
 
 #endif

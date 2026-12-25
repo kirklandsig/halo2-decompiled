@@ -13,14 +13,11 @@
 #include "loading_text_and_views.h"
 
 // The edges are top, left, bottom and right, in that order.
-struct short_rect
-{
-	short v0, v1, v2, v3;
-};
+#include "camera_storage.h"
 
 struct short_rect_pair
 {
-	short_rect a, b;
+	short_rectangle2d a, b;
 };
 
 struct s_default_color_view;
@@ -48,7 +45,7 @@ void __stdcall loading_progress_on_frame_draw(real const *progress)
 	color4f shadow_color = *(color4f const *)g_color_argb_black;
 	wchar_t line_buffer[64];
 	c_text_string const *progress_text = (c_text_string const *)line_buffer;
-	short_rect bounds;
+	short_rectangle2d bounds;
 	(void)&progress;
 	text_color.red = 1.0f;
 	text_color.green = 1.0f;
@@ -64,7 +61,7 @@ void __stdcall loading_progress_on_frame_draw(real const *progress)
 	line_buffer[62] = 0;
 	ustrnzcatf((wchar_t *)progress_text, L" %d%%", percent);
 	bounds = g_render_display_setup.screen_rectangles.b;
-	bounds.v0 += 200;
+	bounds.top += 200;
 	text_draw_string(
 		(short_rectangle2d const *)&bounds, (word const *)progress_text, 0, 0, 0, 1.0f, 0, 0);
 }

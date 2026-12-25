@@ -57,8 +57,9 @@ record lies in memory as it does in the console's program. A union gives the sam
 
 The source is made to compile, with the compiler the console game was built with, to the
 same bytes as the retail executable. So the order of some statements, a cast or a second
-local variable can matter, though the meaning would be the same without it. Where that is
-so and not plain, a comment says it. [DECOMPILING.md](DECOMPILING.md) explains how a match
+local variable can matter, though the meaning would be the same without it. In the renderer,
+repeated reads, unused addresses and limits on inlining can all serve this purpose.
+[DECOMPILING.md](DECOMPILING.md) explains how a match
 is measured and what the compiler does.
 
 | Comment | What it means |

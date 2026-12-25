@@ -240,7 +240,7 @@ struct s_object_globals_view
 extern byte *g_breakable_surface_state;
 
 /* The scripted camera can follow a unit and report how long a move has left. */
-struct s_unknown_78;
+struct s_camera_scripting_storage;
 
 struct s_hs_camera_state
 {
@@ -318,7 +318,7 @@ struct s_bloom_overrides
 	bool reset_requested;
 	byte unknown02[2];
 	real blur_pass_count;
-	real distortion;
+	real brightness_threshold;
 	real strength;
 	real falloff;
 	real blur_scale;
@@ -10379,7 +10379,7 @@ void __stdcall hs_bloom_set_distortion(short function_index, long thread_index, 
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->distortion = *(real *)&arguments[0];
+		g_bloom_overrides->brightness_threshold = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }

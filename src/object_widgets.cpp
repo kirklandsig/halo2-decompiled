@@ -31,10 +31,10 @@ struct s_sort_record
 };
 
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-typedef void (__stdcall *t_41490_callback)(void *);
+typedef void (__stdcall *t_transparent_draw_callback)(void *);
 
-void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
-	dword value, t_41490_callback callback, void *context, point3f const *position);
+void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
+	dword value, t_transparent_draw_callback callback, void *context, point3f const *position);
 
 /* A widget type pairs its tag group with the routines that update and draw its instances. */
 struct s_widget_type
@@ -50,7 +50,7 @@ struct s_widget_type
 	void (__stdcall *advance_simulation)(long elapsed_seconds_bits);
 	long catch_up;
 	long draw_pass_function;
-	t_41490_callback callback;
+	t_transparent_draw_callback callback;
 	long (__stdcall *get_material)(long handle);
 	void (__stdcall *draw)(short group, long handle);
 };
@@ -128,7 +128,7 @@ s_widget_type g_object_widget_type_table[3] =
 		(void (__stdcall *)(long))cloths_update,
 		(long)widget_null_callback,
 		(long)cloth_draw_pass,
-		(t_41490_callback)cloth_draw_transparent_layers,
+		(t_transparent_draw_callback)cloth_draw_transparent_layers,
 		(long (__stdcall *)(long))cloth_get_material,
 		(void (__stdcall *)(short, long))widget_null_callback
 	},
@@ -370,7 +370,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 		long const *reference;
 		dword kind = *(dword *)g_tag_instances[(short)tag].group_and_index;
 		if (kind == 0x5052544d || kind == 0x70727433)
-			reference = particle_get_tag_interface(tag)->particle_get_material_parameters();
+			reference = particle_get_tag_interface(tag)->shader_reference();
 		else
 			reference = *(long **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
 		byte *groups = *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);

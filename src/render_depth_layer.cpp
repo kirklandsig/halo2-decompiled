@@ -12,20 +12,6 @@
 #include "selected_source_pass.h"
 #include "render_filters_and_visibility.h"
 
-struct s_cache_record;
-
-/* The queue holds transparent items for sorting before they are drawn. */
-struct s_cache_record_state
-{
-    long count;
-    dword first_draw_index;
-    s_cache_record *records;
-    void *buffer;
-    byte is_depth_layer_active;
-    bool available;
-    byte unknown12[2];
-};
-
 extern real g_render_near_depth, g_render_far_depth;
 
 // Set to 0 at the start of each layer and read nowhere.
@@ -52,7 +38,7 @@ bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
             depth_value_store(&g_render_far_depth, parameters->distance * (1.0f / g_render_clip_distances.hi) * 16777215.0f);
             g_render_main_target_index = 18;
             surface_select_with_viewport(18, 0, true);
-            // Never true here, as the target is 18. Written this way to match the original's code.
+            // Never true here, as the target is 18.
             if (g_frame_storage.scaled && !g_render_main_target_index) render_target_clear_full_screen();
             D3DDevice_Clear(0, 0, 0xf3, 0, 1.0f, 0);
         }

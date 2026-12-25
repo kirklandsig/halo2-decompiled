@@ -1155,7 +1155,7 @@ bool player_drop_hand_weapon(long player_index, bool primary)
 // @retail 0x150820
 void players_add_visible_clusters(dword *bits, bool local_only)
 {
-    s_match_globals *table = g_loaded_level_section;
+    s_structure_bsp_tag *table = g_loaded_level_section;
     s_record_pool_iterator iterator;
     iterator.data = g_player_records;
     iterator.index = NONE;

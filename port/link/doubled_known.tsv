@@ -9,8 +9,8 @@
 ?session_party_machine_count@@YIJXZ	game	counts the machines in the session: the port's answers 0, for a program without the game
 ?g_render_globals_definition@@3PAEA	game	a pointer the port reads (port/graphics/graphics_level.c): its own is null, for a program without the game
 ?g_level_baked_lighting@@3PAUs_structure_bsp_globals@@A	game	as g_render_globals_definition
-?g_loaded_level_section@@3PAUs_match_globals@@A	game	as g_render_globals_definition
-?g_scenario@@3PAUs_palette_source_globals@@A	game	as g_render_globals_definition
+?g_loaded_level_section@@3PAUs_structure_bsp_tag@@A	game	as g_render_globals_definition
+?g_scenario@@3PAUs_scenario_globals@@A	game	as g_render_globals_definition
 ?g_tag_instances@@3PAUs_tag_instance@@A	game	as g_render_globals_definition
 ?g_current_game_options@@3PAUs_game_options_view@@A	game	a pointer the port reads (port/window/window_room.c): its own is null, for a program without the game
 ?g_game_time_globals@@3PAUs_game_time_globals@@A	game	a pointer the port reads (port/runtime/gamepad_script.c): its own is null, for a program without the game

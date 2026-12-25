@@ -78,7 +78,7 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 		{
 			s_trigger_volume_object_view *object = OBJECT_GET_11C380(object_index);
 			s_trigger_volume_object_definition_view *definition = (s_trigger_volume_object_definition_view *)g_tag_instances[object->definition_index & 0xffff].bytes;
-			long node_index = render_model_find_named_entry(definition->model_index, trigger_volume->node_name);
+			long node_index = model_find_node_by_name(definition->model_index, trigger_volume->node_name);
 			if (node_index != NONE)
 			{
 				matrix4x3_from_position_and_axes(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);

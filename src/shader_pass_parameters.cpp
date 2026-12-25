@@ -148,13 +148,12 @@ input_mapping_entry g_shader_input_dependency_table[0x5e] =
 	{ 1, 42, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x00 } }
 };
 
-// Each mask has one bit per input key. For vectors, vac tracks object lighting and vbc tracks
-// the object itself. The separate mask v94 holds vector keys whose table entry has extra set.
+// Each bit selects an input key and v94 marks vector keys with extra set in the table.
 struct input_bit_vectors
 {
 	dword view_switch_mask, shader_switch_mask, object_lighting_switch_mask, light_switch_mask, object_switch_mask;
 	dword shader_scalar_mask[2], view_scalar_mask[2], object_lighting_scalar_mask[2], light_scalar_mask[2], object_scalar_mask[2], v94[2];
-	dword shader_vector_mask[2], view_vector_mask[2], vac[2], light_vector_mask[2], vbc[2];
+	dword shader_vector_mask[2], view_vector_mask[2], object_lighting_vector_mask[2], light_vector_mask[2], object_vector_mask[2];
 };
 
 input_bit_vectors g_shader_input_change_masks;
@@ -162,7 +161,7 @@ input_bit_vectors g_shader_input_change_masks;
 void shader_load_fixed_vertex_values(byte *state, word const *range);
 void shader_load_fixed_pixel_colors(byte *state, word const *range);
 void shader_pass_animate_textures(byte *state, long group, long stage, long pass, long entry);
-void shader_pass_apply_animations(byte *state, long stage, long group, long pass, long variant);
+void shader_pass_apply_animations(byte *state, long group, long stage, long pass, long variant);
 void shader_inputs_refresh(byte *state);
 void __stdcall shader_load_input_vertex_values(byte *state, word const *range);
 void shader_load_input_pixel_colors(byte *state, word const *range);
@@ -175,7 +174,7 @@ PRIVATE inline byte const *material_parameters(long tag)
 {
     dword group = ((dword *)g_tag_instances)[(short)tag * 4];
     if (group == 0x5052544d || group == 0x70727433)
-        return (byte const *)particle_get_tag_interface(tag)->particle_get_material_parameters();
+        return (byte const *)particle_get_tag_interface(tag)->shader_reference();
     return *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
 }
 
@@ -183,20 +182,20 @@ PRIVATE inline byte const *material_parameters(long tag)
 // tag or a different pass record reloads the fixed values. A switch can change the pixel program
 // within the same pass.
 // @retail 0x16b90
-void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
-    long third, long fourth, real scale)
+void __stdcall shader_pass_apply(byte *state, long tag, long group, long stage,
+    long pass_index, long variant, real scale)
 {
     s_render_reset_state *shader = (s_render_reset_state *)state;
     byte const *parameters = material_parameters(tag);
     byte *definition = g_tag_instances[*(long const *)parameters & 0xffff].bytes;
     byte *tables = *(byte **)(definition + 0x5c);
-    byte *entry = *(byte **)(tables + 4) + first * 10;
+    byte *entry = *(byte **)(tables + 4) + group * 10;
     word packed = *(word *)entry;
-    word next = ((word *)*(byte **)(tables + 0xc))[(packed & 0x1ff) + second];
-    byte *pass = *(byte **)(tables + 0x14) + ((next & 0x1ff) + third) * 10;
+    word next = ((word *)*(byte **)(tables + 0xc))[(packed & 0x1ff) + stage];
+    byte *pass = *(byte **)(tables + 0x14) + ((next & 0x1ff) + pass_index) * 10;
     byte *pass_definition = g_tag_instances[*(long *)(pass + 4) & 0xffff].bytes;
     byte *records = *(byte **)(pass_definition + 0x20);
-    byte *record = *(byte **)(records + 4) + fourth * 0x132;
+    byte *record = *(byte **)(records + 4) + variant * 0x132;
     bool changed = record != shader->block || records != shader->records;
     long previous = shader->index;
     bool different_tag = tag != previous;
@@ -219,13 +218,13 @@ void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
         definition = g_tag_instances[*(long const *)parameters & 0xffff].bytes;
         tables = *(byte **)(definition + 0x5c);
         shader->tables = tables;
-        shader->entry = *(byte **)(*(byte **)(state + 0x10) + 4) + first * 10;
+        shader->entry = *(byte **)(*(byte **)(state + 0x10) + 4) + group * 10;
         packed = *(word *)shader->entry;
-        next = ((word *)*(byte **)(shader->tables + 0xc))[(packed & 0x1ff) + second];
-        pass = *(byte **)(shader->tables + 0x14) + ((next & 0x1ff) + third) * 10;
+        next = ((word *)*(byte **)(shader->tables + 0xc))[(packed & 0x1ff) + stage];
+        pass = *(byte **)(shader->tables + 0x14) + ((next & 0x1ff) + pass_index) * 10;
         shader->pass = pass;
         byte *&range = shader->range;
-        range = *(byte **)(shader->tables + 0x1c) + ((*(word *)(pass + 8) & 0x1ff) + fourth) * 6;
+        range = *(byte **)(shader->tables + 0x1c) + ((*(word *)(pass + 8) & 0x1ff) + variant) * 6;
         for (long word_index = 0; word_index < 2; ++word_index)
             shader->dirty_scalar_mask[word_index] |= g_shader_input_change_masks.shader_scalar_mask[word_index];
         for (long mask_index = 0; mask_index < 2; ++mask_index)
@@ -261,14 +260,14 @@ void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
     if (changed || different_tag || (shader->changed_switches & shader->switch_mask))
         shader_load_fixed_pixel_colors(state, (word const *)(shader->range + 2));
     // Texture animation selects the bitmap frame before the pass assigns textures to stages.
-    shader_pass_animate_textures(state, first, second, third, fourth);
+    shader_pass_animate_textures(state, group, stage, pass_index, variant);
     byte *const &shader_record = shader->block;
     shader_load_textures(state, (word const *)shader_record);
     shader_load_input_vertex_values(state, (word const *)(shader_record + 0x124));
     shader_load_input_pixel_colors(state, (word const *)(shader_record + 0x122));
     shader_apply_input_render_states(state, (s_packed_shader_range const *)(shader_record + 0x11e));
     shader_apply_input_sampler_states(state, (s_packed_shader_range const *)(shader_record + 0x120));
-    shader_pass_apply_animations(state, first, second, third, fourth);
+    shader_pass_apply_animations(state, group, stage, pass_index, variant);
     shader_state_apply_vertex_attributes(shader);
     shader_state_apply_vertex_constants(shader);
     shader_state_bind_textures(state);
@@ -285,13 +284,13 @@ void shader_inputs_build_change_masks()
 	dword *tables[4][5] = {
 		{ 0, 0, 0, 0, 0 },
 		{ g_shader_input_change_masks.shader_scalar_mask, g_shader_input_change_masks.object_scalar_mask, g_shader_input_change_masks.light_scalar_mask, g_shader_input_change_masks.object_lighting_scalar_mask, g_shader_input_change_masks.view_scalar_mask },
-		{ g_shader_input_change_masks.shader_vector_mask, g_shader_input_change_masks.vbc, g_shader_input_change_masks.light_vector_mask, g_shader_input_change_masks.vac, g_shader_input_change_masks.view_vector_mask },
+		{ g_shader_input_change_masks.shader_vector_mask, g_shader_input_change_masks.object_vector_mask, g_shader_input_change_masks.light_vector_mask, g_shader_input_change_masks.object_lighting_vector_mask, g_shader_input_change_masks.view_vector_mask },
 		{ &g_shader_input_change_masks.shader_switch_mask, &g_shader_input_change_masks.object_switch_mask, &g_shader_input_change_masks.light_switch_mask, &g_shader_input_change_masks.object_lighting_switch_mask, &g_shader_input_change_masks.view_switch_mask },
 	};
 
-	memset(g_shader_input_change_masks.vbc, 0, sizeof(g_shader_input_change_masks.vbc));
+	memset(g_shader_input_change_masks.object_vector_mask, 0, sizeof(g_shader_input_change_masks.object_vector_mask));
 	memset(g_shader_input_change_masks.light_vector_mask, 0, sizeof(g_shader_input_change_masks.light_vector_mask));
-	memset(g_shader_input_change_masks.vac, 0, sizeof(g_shader_input_change_masks.vac));
+	memset(g_shader_input_change_masks.object_lighting_vector_mask, 0, sizeof(g_shader_input_change_masks.object_lighting_vector_mask));
 	memset(g_shader_input_change_masks.view_vector_mask, 0, sizeof(g_shader_input_change_masks.view_vector_mask));
 	memset(g_shader_input_change_masks.shader_vector_mask, 0, sizeof(g_shader_input_change_masks.shader_vector_mask));
 	memset(g_shader_input_change_masks.v94, 0, sizeof(g_shader_input_change_masks.v94));
@@ -342,14 +341,14 @@ void render_globals_set_defaults()
 }
 
 // The edges are stored in the order top, left, bottom, right.
-struct short_rect
+struct short_rectangle2d
 {
-	short v0, v1, v2, v3;
+	short top, left, bottom, right;
 };
 
 struct short_rect_pair
 {
-	short_rect a, b;
+	short_rectangle2d a, b;
 };
 
 // The flag records whether the graphics device is ready. The rectangles cover the full screen
@@ -417,53 +416,52 @@ struct s_view_grid_point
 // edges it touches. Its inner rectangle leaves a four-pixel margin along each split.
 // @retail 0x2f6b0
 void split_screen_get_view_bounds(s_view_grid_point const *position, s_view_grid_point const *grid,
-	s_view_grid_point const *span, short_rect *outer, short_rect *inner)
+	s_view_grid_point const *span, short_rectangle2d *outer, short_rectangle2d *inner)
 {
-	short_rect full = g_render_display_setup.screen_rectangles.a;
-	short_rect bounds = g_render_display_setup.screen_rectangles.b;
+	short_rectangle2d full = g_render_display_setup.screen_rectangles.a;
+	short_rectangle2d bounds = g_render_display_setup.screen_rectangles.b;
 	s_view_grid_point step;
-	step.x = (bounds.v3 - bounds.v1) / grid->x;
-	step.y = (bounds.v2 - bounds.v0) / grid->y;
-	short_rect cell;
-	cell.v1 = bounds.v1 + position->x * step.x;
-	cell.v3 = bounds.v1 + (span->x + position->x) * step.x;
-	cell.v0 = bounds.v0 + position->y * step.y;
-	cell.v2 = bounds.v0 + (span->y + position->y) * step.y;
+	step.x = (bounds.right - bounds.left) / grid->x;
+	step.y = (bounds.bottom - bounds.top) / grid->y;
+	short_rectangle2d cell;
+	cell.left = bounds.left + position->x * step.x;
+	cell.right = bounds.left + (span->x + position->x) * step.x;
+	cell.top = bounds.top + position->y * step.y;
+	cell.bottom = bounds.top + (span->y + position->y) * step.y;
 	*outer = cell;
 	*inner = cell;
 	if (position->x == 0)
-		outer->v1 = full.v1;
+		outer->left = full.left;
 	else
-		inner->v1 += 4;
+		inner->left += 4;
 	if (position->x + span->x >= grid->x)
-		outer->v3 = full.v3;
+		outer->right = full.right;
 	else
-		inner->v3 -= 4;
+		inner->right -= 4;
 	if (position->y == 0)
-		outer->v0 = full.v0;
+		outer->top = full.top;
 	else
-		inner->v0 += 4;
+		inner->top += 4;
 	if (position->y + span->y >= grid->y)
-		outer->v2 = full.v2;
+		outer->bottom = full.bottom;
 	else
-		inner->v2 -= 4;
+		inner->bottom -= 4;
 }
 
-__declspec(noinline) void render_set_screen_bounds(real scale, long y, long x);
+__declspec(noinline) void render_set_screen_bounds(real scale, long horizontal_margin, long vertical_margin);
 
-// The margins apply after scaling the 640 by 480 screen. The y argument sets
-// the left and right margins in pixels, and x sets the top and bottom margins.
+// Applies the horizontal and vertical margins in pixels after scaling the 640 by 480 screen.
 // @retail 0x16a30
-void render_set_screen_bounds(real scale, long y, long x)
+void render_set_screen_bounds(real scale, long horizontal_margin, long vertical_margin)
 {
-	g_render_display_setup.screen_rectangles.a.v1 = 0;
-	g_render_display_setup.screen_rectangles.a.v0 = 0;
-	g_render_display_setup.screen_rectangles.a.v3 = (short)(scale * g_render_screen_base_width);
-	g_render_display_setup.screen_rectangles.a.v2 = (short)(scale * g_render_screen_base_height);
-	g_render_display_setup.screen_rectangles.b.v3 = g_render_display_setup.screen_rectangles.a.v3 - y;
-	g_render_display_setup.screen_rectangles.b.v1 = y;
-	g_render_display_setup.screen_rectangles.b.v0 = x;
-	g_render_display_setup.screen_rectangles.b.v2 = g_render_display_setup.screen_rectangles.a.v2 - x;
+	g_render_display_setup.screen_rectangles.a.left = 0;
+	g_render_display_setup.screen_rectangles.a.top = 0;
+	g_render_display_setup.screen_rectangles.a.right = (short)(scale * g_render_screen_base_width);
+	g_render_display_setup.screen_rectangles.a.bottom = (short)(scale * g_render_screen_base_height);
+	g_render_display_setup.screen_rectangles.b.right = g_render_display_setup.screen_rectangles.a.right - horizontal_margin;
+	g_render_display_setup.screen_rectangles.b.left = horizontal_margin;
+	g_render_display_setup.screen_rectangles.b.top = vertical_margin;
+	g_render_display_setup.screen_rectangles.b.bottom = g_render_display_setup.screen_rectangles.a.bottom - vertical_margin;
 }
 
 byte g_video_widescreen_enabled;
@@ -537,13 +535,13 @@ void shader_inputs_set_context(void *state)
         g_shader_input_context = (s_shader_external_vectors *)state;
         g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_scalar_mask[0];
         g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_scalar_mask[1];
-        g_reset_storage.input_masks[2] |= g_shader_input_change_masks.vbc[0];
-        g_reset_storage.input_masks[3] |= g_shader_input_change_masks.vbc[1];
+        g_reset_storage.input_masks[2] |= g_shader_input_change_masks.object_vector_mask[0];
+        g_reset_storage.input_masks[3] |= g_shader_input_change_masks.object_vector_mask[1];
         g_reset_storage.input_masks[4] |= g_shader_input_change_masks.object_switch_mask;
         g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_lighting_scalar_mask[0];
         g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_lighting_scalar_mask[1];
-        g_reset_storage.input_masks[2] |= g_shader_input_change_masks.vac[0];
-        g_reset_storage.input_masks[3] |= g_shader_input_change_masks.vac[1];
+        g_reset_storage.input_masks[2] |= g_shader_input_change_masks.object_lighting_vector_mask[0];
+        g_reset_storage.input_masks[3] |= g_shader_input_change_masks.object_lighting_vector_mask[1];
         g_reset_storage.input_masks[4] |= g_shader_input_change_masks.object_lighting_switch_mask;
     }
 }
@@ -1480,27 +1478,26 @@ void __stdcall shader_submit_changed_pixel_constants(byte *state)
         D3DDevice_SetRenderState(D3DRS_PSFINALCOMBINERCONSTANT1, shader->program.PSFinalCombinerConstant1);
 }
 
-// Here stage selects the material group and group selects the stage within it, as passed by shader_pass_apply.
 // The pass has already applied the texture animation in the first range. The last four ranges supply
 // render states, sampler states, pixel colors and vertex values.
 // @retail 0x17420
-void shader_pass_apply_animations(byte *state, long stage, long group, long pass, long variant)
+void shader_pass_apply_animations(byte *state, long group, long stage, long pass, long variant)
 {
     s_render_reset_state *shader = (s_render_reset_state *)state;
     byte const *definition = shader->parameter_data;
-    if (stage < *(long *)(definition + 0x1c))
+    if (group < *(long *)(definition + 0x1c))
     {
-        byte const *stage_entry = *(byte **)(definition + 0x20) + stage * 6;
-        if ((*(dword const *)stage_entry & (1 << group)) &&
-            group < (*(word const *)(stage_entry + 4) >> 9))
+        byte const *group_entry = *(byte **)(definition + 0x20) + group * 6;
+        if ((*(dword const *)group_entry & (1 << stage)) &&
+            stage < (*(word const *)(group_entry + 4) >> 9))
         {
-            s_packed_shader_range const *group_range =
+            s_packed_shader_range const *stage_range =
                 (s_packed_shader_range const *)*(byte **)(definition + 0x28) +
-                (*(word const *)(stage_entry + 4) & 0x1ff) + group;
-            if (pass < (long)group_range->count())
+                (*(word const *)(group_entry + 4) & 0x1ff) + stage;
+            if (pass < (long)stage_range->count())
             {
                 s_packed_shader_range const *pass_range =
-                    (s_packed_shader_range const *)*(byte **)(definition + 0x30) + group_range->index() + pass;
+                    (s_packed_shader_range const *)*(byte **)(definition + 0x30) + stage_range->index() + pass;
                 if (variant < (long)pass_range->count())
                 {
                     word const *entry = (word const *)(*(byte **)(definition + 0x38) +

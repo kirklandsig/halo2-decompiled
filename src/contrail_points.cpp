@@ -23,99 +23,6 @@ s_record_pool *g_contrails;
 void contrail_emit_at_markers(long contrail_index, short count, bool force);
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
-/* An element of g_contrails. scale is the value of the object's function named marker_name, which also
-   switches the contrail on. point_indices has the newest point of each ribbon, u and v the scrolling of the
-   texture, and attachment_update_time the seconds already passed to contrail_update this frame. */
-struct s_contrail_datum
-{
-	short salt;
-	word is_emitting : 1;
-	word : 15;
-	long tag_index;
-	long object_index;
-	short marker_index;
-	byte unknown0e[2];
-	long marker_name;
-	real scale;
-	short sequence_index;
-	short frame_index;
-	real u;
-	real v;
-	real point_delay;
-	real frame_time;
-	real attachment_update_time;
-	short point_count[4];
-	long point_indices[4];
-};
-
-/* An element of g_contrail_points. Bits of flags: 1 the point is new and has not moved yet, 2 it is changing
-   from state_index to the next state, 4 its last state is over. state_time advances by state_rate per second.
-   A state or transition ends when state_time exceeds 1 or state_rate is zero.
-   next_index is the point added before this one. */
-struct s_contrail_point_datum
-{
-	short salt;
-	byte flags;
-	char state_index;
-	real state_time;
-	real state_rate;
-	real scale;
-	byte unknown10[4];
-	s_location location;
-	point3f position;
-	vector3f velocity;
-	long next_index;
-};
-
-/* The contrail tag. scale_flags tells which values the contrail's scale multiplies: 1 the rate of points, 2
-   the lowest velocity, 4 the range of velocities, 8 the cone, 0x10 the inherited velocity, 0x20 the frame
-   rate. In scroll_scale_flags 1 is the scrolling along u and 2 along v. */
-struct s_contrail_definition
-{
-	byte unknown00[2];
-	union
-	{
-		word flags;
-		struct
-		{
-			byte scale_flags;
-			byte scroll_scale_flags;
-		};
-	};
-	real point_rate;
-	real velocity_lower;
-	real velocity_upper;
-	real cone_angle;
-	real inherited_velocity;
-	byte unknown18[0x24 - 0x18];
-	real u_scroll_rate;
-	real v_scroll_rate;
-	real frame_rate;
-	byte unknown30[4];
-	long bitmap_index;
-	short sequence_first;
-	short sequence_count;
-	byte unknown3c[0xe8 - 0x3c];
-	long state_count;
-	struct s_contrail_point_state *states;
-};
-
-/* A state of the points: how long it lasts and how long the change to the next one takes, in seconds, each
-   at random from a range. In flags 1 and 2 let the point's scale change the start and the width of the
-   duration's range, 4 and 8 those of the transition's. */
-struct s_contrail_point_state
-{
-	real duration_lower;
-	real duration_upper;
-	real transition_lower;
-	real transition_upper;
-	dword physics_group_tag;
-	long physics_tag_index;
-	real width;
-	byte unknown1c[0x3c - 0x1c];
-	dword flags;
-};
-
 struct s_contrail_bitmap_sequence
 {
 	byte unknown00[0x22];
@@ -135,7 +42,7 @@ struct s_contrail_object_marker
 	byte unknown00[8];
 	long marker_name;
 	byte unknown0c[4];
-	long name;
+	long scale_function_name;
 	byte unknown14[4];
 };
 
@@ -358,7 +265,7 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 			contrail->tag_index = tag_index;
 			contrail->object_index = object_index;
 			contrail->marker_index = marker_index;
-			contrail->marker_name = marker->name;
+			contrail->scale_function_name = marker->scale_function_name;
 			contrail->sequence_index = NONE;
 			contrail_advance_bitmap_frame(contrail);
 			contrail->u = 0.0f;
@@ -368,7 +275,7 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 				contrail->point_count[i] = 0;
 				contrail->point_indices[i] = NONE;
 			}
-			if (object_find_named_value(contrail->object_index, contrail->marker_name, &contrail->scale))
+			if (object_find_named_value(contrail->object_index, contrail->scale_function_name, &contrail->scale))
 			{
 				contrail->is_emitting = true;
 				contrail_emit_at_markers(contrail_index, 1, true);
@@ -415,7 +322,7 @@ void contrails_advance_frame(real dt)
 		contrail->attachment_update_time = 0.0f;
 		if (contrail->object_index != NONE)
 		{
-			bool active = object_find_named_value(contrail->object_index, contrail->marker_name, &contrail->scale);
+			bool active = object_find_named_value(contrail->object_index, contrail->scale_function_name, &contrail->scale);
 
 			if (active != contrail->is_emitting)
 			{
@@ -497,7 +404,6 @@ __declspec(noinline) real contrail_random_value_scaled(dword flags, real scale, 
 // @retail 0x17bef0
 real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit)
 {
-	/* Written this way to match the original's code. */
 	byte b = (byte)*(long const *)&bit;
 	real base = lower;
 	if (flags & (1 << b))

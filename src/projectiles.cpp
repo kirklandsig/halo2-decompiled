@@ -1227,7 +1227,7 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 	}
 }
 
-struct s_match_globals;
+struct s_structure_bsp_tag;
 
 PRIVATE __forceinline real projectile_random_range(real lower, real upper)
 {

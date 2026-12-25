@@ -7,30 +7,24 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-struct s_short_rectangle
-{
-	short top;
-	short left;
-	short bottom;
-	short right;
-};
+#include "camera_storage.h"
 
 // Defines a cell with room for the given number of characters. color_a is the color of the background and
 // color_b that of the text. flag chooses the justification of the text.
 #define TEXT_WIDGET(name, count) \
 struct name \
 { \
-	s_short_rectangle bounds; \
+	short_rectangle2d bounds; \
 	byte flag; \
 	byte unknown09; \
-	s_short_rectangle text_bounds; \
+	short_rectangle2d text_bounds; \
 	color4f color_a; \
 	color4f color_b; \
 	byte icon_player_index[4]; \
 	word text[count]; \
 	byte valid; \
 \
-	void initialize(const s_short_rectangle *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag); \
+	void initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag); \
 }
 
 TEXT_WIDGET(s_text_widget_a, 6);

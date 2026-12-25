@@ -310,7 +310,7 @@ void node_matrix_turn_toward_point(transform4x3f *matrix, point3f const *target,
 	matrix4x3_from_position_and_axes(&frame, &matrix->position, &orientation->forward, &orientation->up);
 	vector3f direction;
 	transform_point_to_local_space(&frame, target, (point3f *)&direction);
-	normalize_particle_direction_2b(&direction);
+	particle_direction_normalize(&direction);
 	s_view_angles angles;
 	vector3f_get_yaw_and_pitch((vector2f *)&angles, &direction);
 	if (0.0f - yaw_limit > angles.yaw)
@@ -842,8 +842,8 @@ void __stdcall unit_animation_reset(long unit_index)
 	control->stance_request_delay = 0;
 
 	s_unit_animation_definition *definition = (s_unit_animation_definition *)TAG_BYTES(unit->definition_index);
-	control->first_eye_node_index = (short)render_model_find_named_entry(definition->model_tag_index, 0x80001a2);
-	control->second_eye_node_index = (short)render_model_find_named_entry(definition->model_tag_index, 0x90001a3);
+	control->first_eye_node_index = (short)model_find_node_by_name(definition->model_tag_index, 0x80001a2);
+	control->second_eye_node_index = (short)model_find_node_by_name(definition->model_tag_index, 0x90001a3);
 
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	if (state)
@@ -2038,7 +2038,7 @@ void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, 
     }
 }
 
-__declspec(noinline) s_player_state *camera_observer_player_get_view_state(long local_player_index);
+__declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long local_player_index);
 
 // Turns the unit's two eye nodes toward the point it was told to look at, or toward the camera of the first
 // local player if the unit's eyes follow the player. node_mask, which may be null, holds a bit for each node

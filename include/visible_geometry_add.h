@@ -7,12 +7,12 @@
 
 union point3f;
 
-/* Returns the entry index or NONE if geometry is NONE, section data is unavailable or all 850 slots are
+/* Returns the entry index or NONE if section_index is NONE, section data is unavailable or all 850 slots are
    full. */
 short __fastcall visible_geometry_add(
-	long geometry, dword flags, long tag, dword key, long category, short instance, long material,
-	byte *object, short mask, byte mode, void *context, long object_index, real intensity, long group,
-	long group_type, bool outside, bool whole, bool first_component, real first_opacity,
-	real second_opacity, real depth, word level, point3f const *position, real radius);
+	long section_index, dword flags, long tag, dword key, long node_count, short instance, long region_index,
+	byte *object, short mask, byte opacity, void *context, long override_material_index, real projected_diameter, long group,
+	long group_type, bool has_unbounded_bounds, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength,
+	real overlay_opacity, real depth, word level, point3f const *position, real radius);
 
 #endif

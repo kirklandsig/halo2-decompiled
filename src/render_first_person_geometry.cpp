@@ -86,53 +86,8 @@ void visibility_build_for_camera(s_planar_camera_source const *source, byte cons
 }
 
 struct s_record_source;
-struct s_cache_record;
-struct s_cache_record_state
-{
-    long count;
-    dword first_draw_index;
-    s_cache_record *records;
-    void *buffer;
-    byte unknown10;
-    bool available;
-    byte unknown12[2];
-};
-struct s_render_part_context
-{
-    long material;
-    point3f position;
-    real radius;
-    byte active;
-    byte unknown15[3];
-    real values[4];
-    real priority;
-};
-struct s_light_cone_ab { real values[5]; };
-struct s_light_shape_ab
-{
-    long kind;
-    union { struct { real radius_a, radius_b; } sphere; s_light_cone_ab cone; };
-    bool ready;
-    byte unknown19[3];
-    vector3f left;
-    real origin_offset;
-    point3f origin;
-    union
-    {
-        struct { real unused, radius_a, radius_b, radius; } sphere_render;
-        struct
-        {
-            real unused;
-            vector3f direction;
-            real distance;
-            real slope_x, slope_y, aspect;
-            real width, height;
-            real near_distance, far_distance;
-            real far_width, far_height;
-            point3f endpoint;
-        } cone_render;
-    };
-};
+#include "render_depth_layer.h"
+#include "light_datum.h"
 
 extern long g_first_person_geometry_count, g_first_person_light_count;
 extern long g_render_active_mode, g_render_mode_target;
@@ -182,7 +137,7 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
                     {
                         for (long part = 0; part < *(long *)geometry; ++part)
                         {
-                            s_render_part_context context;
+                            s_visible_part_sort_context context;
                             if (visible_part_get_sort_info((short)index, (byte *)&context, (short)part, (short)shape) &&
                                 visible_geometry_part_is_visible(*(dword const **)(entry->draw_context + 4), (short)index, part))
                             {
@@ -211,7 +166,7 @@ bool first_person_geometry_draw_lights(long mode)
         long light_index = ((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[cache_index].index;
         byte *light = g_lights->data + (light_index & 0xffff) * 0x110;
         byte *definition = g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
-        s_light_shape_ab shape;
+        s_light_shape shape;
         light_prepare_for_render(light_index, &shape, true);
         if (*(short *)(light + 0x54) != NONE)
         {
@@ -220,8 +175,8 @@ bool first_person_geometry_draw_lights(long mode)
                 parent = OBJECT_DATUM_AT(parent)->parent_index;
         }
         first_person_geometry_queue_lit(cache_index, mode);
-        light_begin_rendering(light_index, (s_view_source *)(light + 0x84), (s_view_camera *)&shape,
-            (s_view_flags *)definition, 1024.0f, false, 1.0f);
+        light_begin_rendering(light_index, (s_light_frame_view *)(light + 0x84), (s_light_shape_view *)&shape,
+            (s_light_projection_definition *)definition, 1024.0f, false, 1.0f);
         g_render_view_storage.is_rendering_light = true;
         dword flags = (short)shape.kind == 0 ? 1 : 0;
         bit_vector_set(&flags, 1, g_reset_storage.colors.second.i > 0.0f || g_reset_storage.colors.second.j > 0.0f || g_reset_storage.colors.second.k > 0.0f);
@@ -272,7 +227,7 @@ bool first_person_geometry_draw(long mode, bool single_pass)
         if (!geometry) continue;
         for (long part = 0; part < *(long *)geometry; ++part)
         {
-            s_render_part_context context;
+            s_visible_part_sort_context context;
             if (visible_part_get_sort_info((short)index_bits, (byte *)&context, (short)part, (short)transform_index) &&
                 visible_geometry_part_is_visible(*(dword const **)(entry->draw_context + 4), index, part))
             {

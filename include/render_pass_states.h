@@ -8,14 +8,14 @@
 #include "real_math_types.h"
 
 /* The size of a light of type 0, which shines in all directions. */
-struct s_view_shape_0
+struct s_light_sphere_shape
 {
 	byte unknown00[0xc];
 	real radius;
 };
 
 /* The size of a light of any other type, which shines along a direction. */
-struct s_view_shape_1
+struct s_light_cone_shape
 {
 	byte unknown00[4];
 	vector3f direction;
@@ -27,13 +27,13 @@ struct s_view_shape_1
 	real far_distance;
 };
 
-/* The shape of a light. Type 0 uses shape0, all others shape1. */
-struct s_view_source
+/* The shape of a light. Type 0 uses sphere_render, all others cone_render. */
+struct s_light_shape_view
 {
 	union
 	{
-		long type;
-		short type_low;
+		long kind;
+		short kind_low;
 	};
 	byte unknown04[0x18];
 	vector3f left;
@@ -41,14 +41,14 @@ struct s_view_source
 	point3f origin;
 	union
 	{
-		s_view_shape_0 shape0;
-		s_view_shape_1 shape1;
+		s_light_sphere_shape sphere_render;
+		s_light_cone_shape cone_render;
 	};
 };
 
 /* The forward and up axes orient the light. Each texture offset adds a multiple of the depth axis
    to the corresponding texture axis. */
-struct s_view_camera
+struct s_light_frame_view
 {
 	byte unknown00[0x28];
 	vector3f forward;
@@ -61,7 +61,7 @@ struct s_view_camera
 /* The definition of a light. With both flags 0x20 and 0x40000 the light follows the camera of the view and
    sways a little. The projection_mode field normally holds 1 or 2. During level changes it can hold 0,
    which uses the same projection as 2. */
-struct s_view_flags
+struct s_light_projection_definition
 {
 	dword flags;
 	byte unknown04[0x8a];
@@ -75,7 +75,7 @@ struct vector4f
 
 /* The constants for the shaders, in rows of four numbers. An axis and its bias make a plane equation that
    turns a position into a texture coordinate, a depth or a falloff. */
-struct s_view_result
+struct s_light_projection_constants
 {
 	point3f origin;
 	real origin_w;

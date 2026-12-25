@@ -24,8 +24,8 @@ D3DResource *g_decal_vertex_buffer;
 
 /* A decal (g_decals, 0x40 bytes).
    is_cache_protected, is_permanent  the vertex cache must not throw it out
-   cell_x, cell_y   its layer and its cluster; cell_y is NONE in the unassigned list
-   definition_index its block in the vertex cache
+   layer, cluster_index   its layer and its cluster; cluster_index is NONE in the unassigned list
+   vertex_block_index its block in the vertex cache
    lifetime         in seconds, 0 for no end; it fades over the last fade_time of them
    first_index      the first of its group, which is a decal and its copies in other clusters */
 struct s_decal_datum
@@ -41,10 +41,10 @@ struct s_decal_datum
 			byte : 6;
 		};
 	};
-	char cell_x;
-	long definition_index;
+	char layer;
+	long vertex_block_index;
 	short last_view_index;
-	short cell_y;
+	short cluster_index;
 	point3f position;
 	long creation_time;
 	real lifetime;
@@ -66,13 +66,13 @@ struct s_decal_datum
 };
 
 /* The lists of decals in the game state (g_decal_globals, 0x3c2c bytes): one for each of the 7 layers and
-   each cluster, and one for the decals in no cluster. fading_count is the number of decals with
+   each cluster, and one for the decals in no cluster. protected_count is the number of decals with
    is_cache_protected. */
 struct s_decal_globals
 {
-	long cells[7][512];
+	long layer_cluster_heads[7][512];
 	long unassigned_index;
-	long fading_count;
+	long protected_count;
 	long permanent_count;
 	byte unknown380c[0x3c2c - 0x380c];
 };
@@ -133,9 +133,9 @@ void decals_initialize_for_new_map(void)
 	s_record_pool *decals = g_decals;
 
 	memset(globals, 0, sizeof(*globals));
-	memset(globals->cells, 0xff, sizeof(globals->cells));
+	memset(globals->layer_cluster_heads, 0xff, sizeof(globals->layer_cluster_heads));
 	globals->unassigned_index = NONE;
-	globals->fading_count = 0;
+	globals->protected_count = 0;
 	globals->permanent_count = 0;
 	decals->valid = true;
 	record_pool_release_all(decals);
@@ -151,28 +151,28 @@ void decals_end_map(void)
 	g_decals->valid = false;
 }
 
-// Puts a decal at the start of the list of its layer (cell_x) and cluster (cell_y).
+// Puts a decal at the start of the list of its layer and cluster.
 // @retail 0x17ce00
-void decal_link(short cell_y, short cell_x, long decal_index)
+void decal_link(short cluster_index, short layer, long decal_index)
 {
-	long *cell = &g_decal_globals->cells[0][(cell_x << 9) + cell_y];
+	long *cell = &g_decal_globals->layer_cluster_heads[0][(layer << 9) + cluster_index];
 	long next_index = *cell;
 	s_decal_datum *decal = DECAL(decal_index);
 
 	decal->previous_index = NONE;
 	decal->next_index = next_index;
-	decal->cell_y = cell_y;
-	decal->cell_x = (char)cell_x;
+	decal->cluster_index = cluster_index;
+	decal->layer = (char)layer;
 	decal->last_view_index = NONE;
 	if (next_index != NONE)
 		DECAL(next_index)->previous_index = decal_index;
 	*cell = decal_index;
 }
 
-// Makes a copy of a decal that belongs to the same group and links it into another cluster (cell_y). The
+// Makes a copy of a decal that belongs to the same group and links it into another cluster. The
 // caller chains the copies by next_in_group_index.
 // @retail 0x17d100
-long __stdcall decal_copy_to_cluster(long cell_y, long source_index)
+long __stdcall decal_copy_to_cluster(long cluster_index, long source_index)
 {
 	long decal_index = record_pool_allocate(g_decals);
 
@@ -189,8 +189,8 @@ long __stdcall decal_copy_to_cluster(long cell_y, long source_index)
 		if (source->is_permanent)
 			g_decal_globals->permanent_count++;
 		if (source->is_cache_protected)
-			g_decal_globals->fading_count++;
-		decal_link((short)cell_y, source->cell_x, decal_index);
+			g_decal_globals->protected_count++;
+		decal_link((short)cluster_index, source->layer, decal_index);
 	}
 	return decal_index;
 }
@@ -217,7 +217,6 @@ void decals_update_locations(void)
 				{
 					s_location cluster_location;
 					cluster_location.leaf_index = leaf_index;
-					// Written this way to match the original's code.
 					volatile short &cluster_index = cluster_location.cluster_index;
 					short cluster_value = ((s_decal_structure_bsp *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
 					cluster_index = cluster_value;
@@ -230,7 +229,7 @@ void decals_update_locations(void)
 							DECAL(decal->previous_index)->next_index = decal->next_index;
 						else
 							g_decal_globals->unassigned_index = decal->next_index;
-						decal_link(cluster_index, decal->cell_x, decal_index);
+						decal_link(cluster_index, decal->layer, decal_index);
 					}
 				}
 			}
@@ -249,11 +248,11 @@ void decals_leave_structure_bsp(void)
 	{
 		s_decal_globals *globals = g_decal_globals;
 
-		for (long cell_y = 0; cell_y < 512; cell_y++)
+		for (long cluster_index = 0; cluster_index < 512; cluster_index++)
 		{
-			for (long cell_x = 0; cell_x < 7; cell_x++)
+			for (long layer = 0; layer < 7; layer++)
 			{
-				long first_index = globals->cells[cell_x][cell_y];
+				long first_index = globals->layer_cluster_heads[layer][cluster_index];
 				long decal_index = first_index;
 
 				while (decal_index != NONE)
@@ -261,14 +260,14 @@ void decals_leave_structure_bsp(void)
 					s_decal_datum *decal = (s_decal_datum *)g_decals->data + (decal_index & 0xffff);
 					long next_index = decal->next_index;
 
-					decal->cell_y = NONE;
+					decal->cluster_index = NONE;
 					if (next_index == NONE)
 					{
 						decal->next_index = globals->unassigned_index;
 						if (globals->unassigned_index != NONE)
 							((s_decal_datum *)g_decals->data + (globals->unassigned_index & 0xffff))->previous_index = decal_index;
 						globals->unassigned_index = first_index;
-						globals->cells[cell_x][cell_y] = NONE;
+						globals->layer_cluster_heads[layer][cluster_index] = NONE;
 					}
 					decal_index = next_index;
 				}
@@ -319,7 +318,7 @@ void decals_clear_kept_marks(bool permanent)
 			if (decal->is_cache_protected)
 			{
 				decal->is_cache_protected = false;
-				globals->fading_count--;
+				globals->protected_count--;
 			}
 			if (permanent && decal->is_permanent)
 			{
@@ -331,15 +330,14 @@ void decals_clear_kept_marks(bool permanent)
 	}
 }
 
-// Takes the addresses of the masks of the clusters that were and that are active, and the number of clusters.
-// It draws nothing: it places and deletes the level's own decals. The references match the original's code.
+// Places and deletes level decals as clusters become active or inactive.
 // @retail 0x17d5e0
-void __stdcall decals_render(long a, long b, long c)
+void __stdcall decals_update_clusters(long old_cluster_mask, long new_cluster_mask, long cluster_count)
 {
-	long const *a_reference = &a;
-	long const *b_reference = &b;
-	long const *c_reference = &c;
-	decals_update_active_clusters(*a_reference, *b_reference, *c_reference);
+	long const *old_mask_reference = &old_cluster_mask;
+	long const *new_mask_reference = &new_cluster_mask;
+	long const *count_reference = &cluster_count;
+	decals_update_active_clusters(*old_mask_reference, *new_mask_reference, *count_reference);
 }
 
 PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator *it)
@@ -368,10 +366,9 @@ bool decals_reduce_kept_count(void)
 
 	for (;;)
 	{
-		if (globals->fading_count <= 0x80)
+		if (globals->protected_count <= 0x80)
 			return true;
 		s_decal_datum *decal = decal_iterator_next(&iterator);
-		// Written this way to match the original's code.
 		if (!(!decal))
 		{} else {
 			iterator.data = g_decals;
@@ -386,10 +383,10 @@ bool decals_reduce_kept_count(void)
 		{
 			long chance = random_next(&g_random_seeds->seed) * 100;
 
-			if (chance < 41 * 0xffff || decal->cell_y == NONE)
+			if (chance < 41 * 0xffff || decal->cluster_index == NONE)
 			{
 				decal->is_cache_protected = false;
-				globals->fading_count--;
+				globals->protected_count--;
 				for (long member_index = decal->next_in_group_index; member_index != NONE; )
 				{
 					s_decal_datum *member = DECAL(member_index);
@@ -397,7 +394,7 @@ bool decals_reduce_kept_count(void)
 					if (member->is_cache_protected)
 					{
 						member->is_cache_protected = false;
-						globals->fading_count--;
+						globals->protected_count--;
 					}
 					member_index = member->next_in_group_index;
 				}
@@ -407,11 +404,11 @@ bool decals_reduce_kept_count(void)
 	return false;
 }
 
-// Links a decal in layer decal_type to its cluster and vertex cache block (definition_index). New groups
+// Links a decal to its layer, cluster and vertex cache block. New groups
 // (first_index == NONE) have about a 10 percent chance of protection unless permanent. Above 256 protected
 // records, creation fails with NONE if the count cannot be reduced to 128 or less.
 // @retail 0x17cfa0
-long decal_create(long definition_index, long first_index, short cluster_index, short decal_type, bool permanent)
+long decal_create(long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent)
 {
 	s_record_pool *decals = g_decals;
 	long decal_index = record_pool_allocate(decals);
@@ -422,7 +419,7 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 		s_decal_globals *globals;
 		bool first;
 
-		decal->definition_index = definition_index;
+		decal->vertex_block_index = vertex_block_index;
 		first = false;
 		if (first_index != NONE)
 		{
@@ -430,7 +427,7 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 			if (DECAL(first_index)->is_cache_protected)
 			{
 				decal->is_cache_protected = true;
-				g_decal_globals->fading_count++;
+				g_decal_globals->protected_count++;
 			}
 			else
 			{
@@ -447,7 +444,7 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 		decal->next_in_group_index = NONE;
 		s_decal_datum *head = DECAL(decal_index);
 		if (head->first_index == decal_index)
-			g_handles_storage.handles[head->definition_index & 0xffff] = decal_index;
+			g_handles_storage.handles[head->vertex_block_index & 0xffff] = decal_index;
 		if (permanent)
 		{
 			decal->flags = 2;
@@ -456,22 +453,22 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 		else if ((long)(random_next(&g_random_seeds->seed) * 100) < 10 * 0xffff && first)
 		{
 			decal->flags = 1;
-			globals->fading_count++;
+			globals->protected_count++;
 		}
 		else
 		{
 			decal->flags = 0;
 		}
-		if (globals->fading_count > 0x100 && !decals_reduce_kept_count())
+		if (globals->protected_count > 0x100 && !decals_reduce_kept_count())
 		{
 			record_pool_release(decals, decal_index);
 			return NONE;
 		}
-		decal_link(cluster_index, decal_type, decal_index);
+		decal_link(cluster_index, layer, decal_index);
 	}
-	else if (definition_index != NONE)
+	else if (vertex_block_index != NONE)
 	{
-		long index = definition_index & 0xffff;
+		long index = vertex_block_index & 0xffff;
 
 		if ((index < 0 ? 0 : (index > 0x3ff ? 0x3ff : index)) == index)
 			g_handles_storage.handles[index] = NONE;
@@ -495,7 +492,7 @@ bool decal_update_lifetime(long decal_index)
 			if (decal->is_cache_protected)
 			{
 				decal->is_cache_protected = false;
-				g_decal_globals->fading_count--;
+				g_decal_globals->protected_count--;
 				for (long index = decal->next_in_group_index; index != NONE; )
 				{
 					s_decal_datum *member = DECAL(index);
@@ -503,12 +500,12 @@ bool decal_update_lifetime(long decal_index)
 					if (member->is_cache_protected)
 					{
 						member->is_cache_protected = false;
-						g_decal_globals->fading_count--;
+						g_decal_globals->protected_count--;
 					}
 					index = member->next_in_group_index;
 				}
 			}
-			((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->definition_index);
+			((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
 			result = true;
 		}
 		else if (decal->lifetime > 0.0f && decal->fade_time > 0.0f)
@@ -596,7 +593,7 @@ void decals_delete_all_temporary(void)
 		long datum_index = (decal->salt << 16) | next_index;
 		index = next_index;
 		if (decal->first_index == datum_index && !decal->is_permanent)
-			((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->definition_index);
+			((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
 	}
 }
 
@@ -618,7 +615,7 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 			}
 			else
 			{
-				decal_index = g_decal_globals->cells[i][cluster_index];
+				decal_index = g_decal_globals->layer_cluster_heads[i][cluster_index];
 			}
 			while (decal_index != NONE)
 			{
@@ -640,7 +637,7 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 						}
 						index = member->next_in_group_index;
 					}
-					((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->definition_index);
+					((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->vertex_block_index);
 				}
 				decal_index = next_index;
 			}
@@ -674,9 +671,9 @@ void decal_unlink_and_release(long decal_index)
 		DECAL(decal->next_index)->previous_index = decal->previous_index;
 	if (decal->previous_index != NONE)
 		DECAL(decal->previous_index)->next_index = decal->next_index;
-	else if (decal->cell_y == NONE)
+	else if (decal->cluster_index == NONE)
 		g_decal_globals->unassigned_index = decal->next_index;
 	else
-		g_decal_globals->cells[0][(decal->cell_x << 9) + decal->cell_y] = decal->next_index;
+		g_decal_globals->layer_cluster_heads[0][(decal->layer << 9) + decal->cluster_index] = decal->next_index;
 	record_pool_release(g_decals, decal_index);
 }

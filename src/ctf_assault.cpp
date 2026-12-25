@@ -1886,7 +1886,7 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 
 /* Copies the marker position and returns origin_x minus the marker's x coordinate.
    Written this way to match the original's code. */
-PRIVATE __forceinline real assault_get_site_x_offset(long marker_index, s_palette_source_globals const *scenario, point3f *result, real origin_x)
+PRIVATE __forceinline real assault_get_site_x_offset(long marker_index, s_scenario_globals const *scenario, point3f *result, real origin_x)
 {
 	point3f const *marker_point = &scenario->marker_entries[marker_index].position;
 	long x_bits = ((long const volatile *)marker_point)[0];
@@ -1942,7 +1942,7 @@ bool assault_is_in_arming_zone(long team, long unit_index)
 }
 
 /* Copies the position of a marker, in this order to match the original's code. */
-PRIVATE __forceinline void ctf_get_home_position(long marker_index, s_palette_source_globals const *scenario, point3f *result)
+PRIVATE __forceinline void ctf_get_home_position(long marker_index, s_scenario_globals const *scenario, point3f *result)
 {
 	point3f const *marker_point = &scenario->marker_entries[marker_index].position;
 	long const *point_bits = (long const *)marker_point;
@@ -2509,7 +2509,7 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
+void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
 	dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
 
 /* Draws the ring around a goal for one pass of its material: 32 points, eight in each quadrant, at the radius

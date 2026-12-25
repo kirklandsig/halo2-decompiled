@@ -3,23 +3,23 @@
 
 #include "base_definitions.h"
 
-// The table of render targets that src/render_targets.cpp keeps, for the code that only looks at entry 18,
-// the copy of the screen that the timed effects use.
-
-/* sub_header is the texture header and elements holds a surface header for each level. flag94 is set for a
-   target with a linear layout. A target that is pending release still has its data, but counts as gone. */
+/* An entry of the table. allocation_kind is 1 for a target with memory of its own, 2 for one inside the
+   memory of another target and 3 for one in memory borrowed from the texture cache. sub_header is the
+   texture header and elements holds a surface header for each level. allocation_offset counts how much of
+   the entry's memory allocate_entry_bytes has handed out. A target that is pending release has its memory
+   until the graphics chip is done with it. */
 struct s_render_target
 {
-	byte unknown00[4];
+	byte allocation_kind[4];
 	long sub_header[5];
 	long elements[4][6];
 	long element_count;
-	byte unknown7c[4];
+	byte level_byte_count[4];
 	long width;
 	long height;
 	void *data;
-	byte unknown8c[8];
-	bool flag94;
+	byte allocation_offset[8];
+	bool is_linear;
 	byte is_pending_release;
 	byte unknown96[2];
 };

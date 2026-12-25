@@ -51,7 +51,7 @@ real g_angle_wrap_limit = g_math_real_pi;
 void object_match_baked_lighting(long object_index)
 {
 	s_object_header *headers = (s_object_header *)g_object_headers->data;
-	s_match_globals *globals = g_loaded_level_section;
+	s_structure_bsp_tag *globals = g_loaded_level_section;
 	long header_index = object_index & 0xffff;
 	s_object_hdr *object = headers[header_index].object;
 	if (TEST_FIELD_BIT(g_tag_instances[(object->tag_index & 0xffff)].flags->uses_baked_lighting))

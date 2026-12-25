@@ -13,7 +13,7 @@
 #include "vector_products.h"
 #include "vector_split.h"
 
-#include "flags_storage.h"
+#include "object_shadow_markers.h"
 #include "projection_storage.h"
 #include "dynamic_lights.h"
 
@@ -335,14 +335,13 @@ void light_pass_flag_set(long bit, bool value)
 		g_render_view_storage.flags &= ~(1 << bit);
 }
 
-// Chooses the shader variant that draws a shadow caster: 0 or 1 for a model (b), 2 for level geometry.
-// First-person geometry (a) casts no shadow and gives -1.
+// Models use shadow caster variants 0 and 1, level geometry uses 2 and first-person geometry casts no shadow.
 // @retail 0x30cd0
-long light_shadow_caster_pass_variant(bool a, bool b)
+long light_shadow_caster_pass_variant(bool is_first_person, bool is_model)
 {
-	if (a)
+	if (is_first_person)
 		return -1;
-	if (b)
+	if (is_model)
 	{
 				if (BIT(4) && !BIT(5))
 			return 0;
@@ -351,20 +350,18 @@ long light_shadow_caster_pass_variant(bool a, bool b)
 	return 2;
 }
 
-// Chooses the shader variant of the pass before a light's color, by its shadow and second color; -1 for none.
-// a tells whether the material's word at +0x3e is set and c first-person geometry; b is always true. The
-// switch is written this way to match the original's code.
+// Selects a shadow receiver pass before the light adds color, or returns -1 to skip it.
 // @retail 0x30d10
-long light_shadow_receiver_pass_variant(bool a, bool b, bool c)
+long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool is_first_person)
 {
 	if (BIT(0)) return NONE;
-	if (*g_reset_storage.shader & 0x20) return 2;
-	if (!BIT(2) || !b)
+	if (*g_reset_storage.light_definition & 0x20) return 2;
+	if (!BIT(2) || !allows_shadows)
 	{
-		if (BIT(1) && a) return 2;
+		if (BIT(1) && uses_secondary_color) return 2;
 		return NONE;
 	}
-	if (c) return 2;
+	if (is_first_person) return 2;
 	if (BIT(6)) return 6;
 	if (BIT(4)) return BIT(5) ? 3 : 4;
 	dword bit;
@@ -376,68 +373,65 @@ long light_shadow_receiver_pass_variant(bool a, bool b, bool c)
 	return (long)bit;
 }
 
-// Chooses the shader variant that adds the light's color, by its shape, shadow and second color. a and b are
-// as in light_shadow_receiver_pass_variant.
+// Selects the color pass by light shape, shadow and second color.
 // @retail 0x30da0
-long light_color_pass_variant(bool a, bool b)
+long light_color_pass_variant(bool uses_secondary_color, bool allows_shadows)
 {
 	if (BIT(0))
 		return 1;
-	if (*g_reset_storage.shader & 0x20)
+	if (*g_reset_storage.light_definition & 0x20)
 		return 4;
-	if (BIT(1) && a)
+	if (BIT(1) && uses_secondary_color)
 		return 0;
-	if (BIT(2) && b)
+	if (BIT(2) && allows_shadows)
 		return 2;
 	return 3;
 }
 
 // Chooses the shader variant of the extra pass for a point light with a second color, or -1.
 // @retail 0x30e00
-long light_second_color_pass_variant(bool a)
+long light_second_color_pass_variant(bool uses_secondary_color)
 {
-		if (BIT(0) && BIT(1) && a)
+		if (BIT(0) && BIT(1) && uses_secondary_color)
 		return 0;
 	return -1;
 }
 
-// Adds, changes or removes a marker of an object around which a finer shadow is drawn. key is the object,
-// value the name of the marker and x the radius to cover around it. An object has one marker, and there is
-// room for 16.
+// Up to 16 objects can each have one marker around which the renderer draws a finer shadow.
 // @retail 0x30e30
-void object_shadow_marker_set(long key, long value, bool add, real x)
+void object_shadow_marker_set(long object_index, long marker_name, bool add, real radius)
 {
-	if (key == NONE)
+	if (object_index == NONE)
 		return;
 	long count = g_object_shadow_marker_count;
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		if (g_flags_storage.entries[i].key == key)
+		if (g_object_shadow_markers.entries[i].object_index == object_index)
 		{
 			if (add)
 			{
-				s_flag_entry *entry = &g_flags_storage.entries[i];
-				entry->value = value;
-				entry->x = x;
+				s_object_shadow_marker *entry = &g_object_shadow_markers.entries[i];
+				entry->marker_name = marker_name;
+				entry->radius = radius;
 			}
 			else
 			{
 				count--;
 				g_object_shadow_marker_count = count;
 				if (i < count)
-					g_flags_storage.entries[i] = g_flags_storage.entries[count];
+					g_object_shadow_markers.entries[i] = g_object_shadow_markers.entries[count];
 			}
 			return;
 		}
 	}
 	if (add && (dword)count < 16)
 	{
-		s_flag_entry *entry = &g_flags_storage.entries[count];
+		s_object_shadow_marker *entry = &g_object_shadow_markers.entries[count];
 		g_object_shadow_marker_count = count + 1;
-		entry->key = key;
-		entry->value = value;
-		entry->x = x;
+		entry->object_index = object_index;
+		entry->marker_name = marker_name;
+		entry->radius = radius;
 	}
 }
 
@@ -455,83 +449,72 @@ real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 	return vector3f_normalize_get_length(vector);
 }
 
-struct s_render_entry_110
-{
-    long unknown00;
-    long tag;
-    byte unknown08[0x4c - 8];
-    long object;
-    long unknown50;
-    short index;
-    byte unknown56[0x110 - 0x56];
-};
+#include "light_datum.h"
 
 struct s_visibility_list_flags_view
 {
-    long identifier;
+    long maximum_count;
     short count;
     short unknown06;
-    word *values;
-    long *groups;
+    word *entry_flags;
+    long *item_indices;
 };
 struct s_visibility_lists_flags_view
 {
     byte unknown00[0xc];
-    s_visibility_list_flags_view *first;
-    void *unknown10;
-    s_visibility_list_flags_view *second;
-    s_visibility_list_flags_view *third;
+    s_visibility_list_flags_view *clusters;
+    void *lights;
+    s_visibility_list_flags_view *objects;
+    s_visibility_list_flags_view *instances;
 };
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* Sets or clears two flags of what a light reaches: 12, it is lit, and 13, it casts a shadow. The second list
-   holds the objects, of which only first_group and second_group are changed, or all for NONE. The first list
-   holds the clusters and the third the instanced geometry, and these are changed as a whole. */
-static __forceinline void light_update_visibility_flags(s_visibility_lists_flags_view *state, long first_group,
-    long second_group, bool update_second, bool update_first_and_third, bool set13, bool set12)
+/* Bit 12 marks lit entries and bit 13 marks shadow casters in the object, cluster and instance lists. */
+static __forceinline void light_update_visibility_flags(s_visibility_lists_flags_view *state, long parent_index,
+    long root_index, bool update_objects, bool update_geometry, bool casts_shadow, bool is_lit)
 {
-    if (update_second)
+    if (update_objects)
     {
-        for (long i = 0; i < state->second->count; ++i)
-            if (first_group == NONE || first_group == state->second->groups[(short)i])
+        for (long i = 0; i < state->objects->count; ++i)
+            if (parent_index == NONE || parent_index == state->objects->item_indices[(short)i])
             {
-                word *value = &state->second->values[(short)i];
+                word *value = &state->objects->entry_flags[(short)i];
                 short flags = *value;
-                SET_FLAG(flags, 13, set13);
-                SET_FLAG(flags, 12, set12);
+                SET_FLAG(flags, 13, casts_shadow);
+                SET_FLAG(flags, 12, is_lit);
                 *value = flags;
             }
-        if (first_group != second_group)
+        if (parent_index != root_index)
         {
-            for (long i = 0; i < state->second->count; ++i)
-                if (second_group == NONE || second_group == state->second->groups[(short)i])
+            for (long i = 0; i < state->objects->count; ++i)
+                if (root_index == NONE || root_index == state->objects->item_indices[(short)i])
                 {
-                    word *value = &state->second->values[(short)i];
+                    word *value = &state->objects->entry_flags[(short)i];
                     short flags = *value;
-                    SET_FLAG(flags, 13, set13);
-                    SET_FLAG(flags, 12, set12);
+                    SET_FLAG(flags, 13, casts_shadow);
+                    SET_FLAG(flags, 12, is_lit);
                     *value = flags;
                 }
         }
     }
-    if (update_first_and_third)
+    if (update_geometry)
     {
-        for (long i = 0; i < state->first->count; ++i)
+        for (long i = 0; i < state->clusters->count; ++i)
         {
-            word *value = &state->first->values[(short)i];
+            word *value = &state->clusters->entry_flags[(short)i];
             short flags = *value;
-            SET_FLAG(flags, 13, set13);
-            SET_FLAG(flags, 12, set12);
+            SET_FLAG(flags, 13, casts_shadow);
+            SET_FLAG(flags, 12, is_lit);
             *value = flags;
         }
-        for (long i = 0; i < state->third->count; ++i)
+        for (long i = 0; i < state->instances->count; ++i)
         {
-            word *value = &state->third->values[(short)i];
+            word *value = &state->instances->entry_flags[(short)i];
             short flags = *value;
-            SET_FLAG(flags, 13, set13);
-            SET_FLAG(flags, 12, set12);
+            SET_FLAG(flags, 13, casts_shadow);
+            SET_FLAG(flags, 12, is_lit);
             *value = flags;
         }
     }
@@ -541,11 +524,11 @@ static __forceinline void light_update_visibility_flags(s_visibility_lists_flags
 // Any bit in 0x3800 then recomputes both flags for the parent and root. With 0x2000 set, 0x800 disables
 // lighting and 0x1000 disables shadow casting. Either object index set to NONE selects all objects.
 // @retail 0x31660
-void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_view *state,
-    long first_group, long second_group, bool skip, bool *output)
+void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_lists_flags_view *state,
+    long parent_index, long root_index, bool is_spherical, bool *casts_shadow)
 {
-    s_render_entry_110 *entry = &((s_render_entry_110 *)g_lights->data)[index & 0xffff];
-    dword const *definition = (dword const *)g_tag_instances[tag & 0xffff].bytes;
+    s_light_datum *entry = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
+    dword const *definition = (dword const *)g_tag_instances[light_tag_index & 0xffff].bytes;
     if (*definition & 0x10000)
         light_update_visibility_flags(state, NONE, NONE, false, true, false, true);
     if (*definition & 0x20000)
@@ -557,24 +540,23 @@ void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_vi
         byte flag12_source = (byte)~(*definition >> 12);
         byte flag12 = (flag11 | flag13_source) & 1;
         byte flag13 = (flag12_source | flag13_source) & 1;
-        light_update_visibility_flags(state, first_group, second_group, true, false, flag13 != 0, flag12 != 0);
+        light_update_visibility_flags(state, parent_index, root_index, true, false, flag13 != 0, flag12 != 0);
     }
-    if (state->first->count > 0 && (*definition & 4) && state->first->count > 1)
+    if (state->clusters->count > 0 && (*definition & 4) && state->clusters->count > 1)
     {
         *(real *)((byte *)entry + 0xf8) = 1.0f;
-        // The test of output is the wrong way round: the store would need a null pointer. The only caller
-        // always passes one that is not null, so nothing is marked here.
-        if (!output && !skip)
+        // The inverted null test skips this store because the only caller always passes a shadow flag.
+        if (!casts_shadow && !is_spherical)
         {
-            for (long i = 0; i < state->first->count; ++i)
+            for (long i = 0; i < state->clusters->count; ++i)
             {
-                word *value = &state->first->values[(short)i];
+                word *value = &state->clusters->entry_flags[(short)i];
                 *value |= 0x3000;
             }
-            *output = true;
+            *casts_shadow = true;
         }
     }
 }
 
 
-s_flags_storage g_flags_storage;
+s_object_shadow_marker_storage g_object_shadow_markers;

@@ -133,9 +133,9 @@ c_allocator *havok_get_memory_allocator(void)
 
 // Returns the cached first-person model count, or checks for a render model on the object.
 // @retail 0x3d3e0
-short object_get_render_model_count(long object_index, bool cached)
+short object_get_render_model_count(long object_index, bool uses_first_person_models)
 {
-	if (cached)
+	if (uses_first_person_models)
 		return g_target_cache_storage.model_count;
 	long tag = ((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object[0];
 	long next = *(long *)(g_tag_instances[tag & 0xffff].bytes + 0x38);
@@ -479,9 +479,9 @@ long g_decal_current_layer;
 
 // Draws one layer of decals in a cluster. The view stamp limits each decal group to one draw per view.
 // @retail 0x44040
-void __stdcall decals_draw_cluster(long cell, short mask)
+void __stdcall decals_draw_cluster(long cluster_index, short mask)
 {
-    long handle = ((long *)g_decal_globals)[((short)g_decal_current_layer << 9) + (short)cell];
+    long handle = ((long *)g_decal_globals)[((short)g_decal_current_layer << 9) + (short)cluster_index];
     if (handle != NONE)
     {
         do
@@ -503,7 +503,6 @@ void __stdcall decals_draw_cluster(long cell, short mask)
                 {
                     *(dword *)g_decal_current_color = *(dword *)(entry + 0x24);
                     g_decal_color_pending = false;
-                    // Written this way to match the original's code.
                     #pragma inline_depth(0)
                     D3DDevice_SetVertexData4ub(10, g_decal_current_color[2], g_decal_current_color[1], g_decal_current_color[0], g_decal_current_color[3]);
                     #pragma inline_depth()
@@ -529,15 +528,15 @@ long shader_external_index_get(long mode, dword flags)
     {
     case 0: return g_reset_storage.color_halvings;
     case 1: return g_reset_storage.color_halvings;
-    case 2: return *(short *)(g_reset_storage.shader + 0x8a);
-    case 3: return *(short *)(g_reset_storage.shader + 0x80);
+    case 2: return *(short *)(g_reset_storage.light_definition + 0x8a);
+    case 3: return *(short *)(g_reset_storage.light_definition + 0x80);
     case 4: return g_reset_storage.secondary_color_mode;
     case 5: return g_reset_storage.material_switch;
     case 6:
-        if (!(*g_reset_storage.shader & 2) && (bool)((g_render_view_storage.flags >> 1) & 1) && (flags & 0x2000))
+        if (!(*g_reset_storage.light_definition & 2) && (bool)((g_render_view_storage.flags >> 1) & 1) && (flags & 0x2000))
             return 1;
         return 0;
-    case 7: return !((*(dword *)g_reset_storage.shader >> 1) & 1);
+    case 7: return !((*(dword *)g_reset_storage.light_definition >> 1) & 1);
     default: __assume(0);
     }
 }
@@ -581,10 +580,10 @@ bool camera_find_cluster(point3f *point, long *cluster, long *leaf)
     return result;
 }
 
-struct s_inactive_object_header
+struct s_visibility_parent_header
 {
     byte unknown00[3];
-    byte inactive;
+    byte object_type;
     byte unknown04[4];
     byte *object;
 };
@@ -599,8 +598,8 @@ bool object_is_in_first_person_view(long object_index)
         if (g_render_view_storage.view_context.local_user != NONE && !camera_get_view_type(g_render_view_storage.view_context.local_user))
         {
             long parent = object_get_root(object_index);
-            s_inactive_object_header *header = &((s_inactive_object_header *)g_object_headers->data)[parent & 0xffff];
-            if (!header->inactive)
+            s_visibility_parent_header *header = &((s_visibility_parent_header *)g_object_headers->data)[parent & 0xffff];
+            if (!header->object_type)
             {
                 s_unit_record *object = (s_unit_record *)header->object;
                 if (player_get_index(g_render_view_storage.view_context.local_user) == object->controlling_player)
@@ -611,16 +610,7 @@ bool object_is_in_first_person_view(long object_index)
     return result;
 }
 
-struct s_render_entry_110
-{
-    long unknown00;
-    long tag;
-    byte unknown08[0x4c - 8];
-    long object;
-    long unknown50;
-    short index;
-    byte unknown56[0x110 - 0x56];
-};
+#include "light_datum.h"
 
 // Flag 0x20 requires the attached object to be in first-person view. Flag 0x40 excludes that view.
 // @retail 0x31520
@@ -629,11 +619,11 @@ bool light_allowed_in_view_mode(long index)
     bool result = false;
     if (index != NONE)
     {
-        s_render_entry_110 *entry = &((s_render_entry_110 *)g_lights->data)[index & 0xffff];
-        byte *tag = g_tag_instances[entry->tag & 0xffff].bytes;
+        s_light_datum *entry = &((s_light_datum *)g_lights->data)[index & 0xffff];
+        byte *tag = g_tag_instances[entry->tag_index & 0xffff].bytes;
         bool active = false;
-        if (entry->index != NONE)
-            active = object_is_in_first_person_view(entry->object);
+        if (entry->marker_index != NONE)
+            active = object_is_in_first_person_view(entry->owner_index);
         dword flags = *(dword *)tag;
         if ((!(flags & 0x20) || active) && (!(flags & 0x40) || !active))
             result = true;
@@ -899,12 +889,12 @@ void render_view_build_visibility(long local_player_index)
 // Returns the model tag and node matrices. First-person models use at most 64 nodes.
 // For other models the tag's node count replaces the count calculated from the object's storage.
 // @retail 0x3d4f0
-void object_get_render_model(bool cached, short cache_index, long *flags,
+void object_get_render_model(bool uses_first_person_models, short cache_index, long *flags,
 	long *source_object, long *tag, transform4x3f **transforms, dword *count, long object_index)
 {
 	short const *cache_reference = &cache_index;
 	dword *const *count_reference = &count;
-	if (cached)
+	if (uses_first_person_models)
 	{
 		s_render_model_cache_entry *entry = &g_target_cache_storage.models[*cache_reference];
 		byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
@@ -1068,15 +1058,15 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 // Checks brightness and view restrictions before preparing the light's shape.
 // A light with flag 0x400 can only draw in frame mode 2.
 // @retail 0x31590
-bool light_should_draw(long index, s_light_shape_ab *shape)
+bool light_should_draw(long index, s_light_shape *shape)
 {
     volatile bool enabled = false;
     bool result = false;
     bool *result_reference = &result;
     if (index != NONE && light_is_bright_enough(index))
     {
-        s_render_entry_110 *entry = &((s_render_entry_110 *)g_lights->data)[index & 0xffff];
-        byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
+        s_light_datum *entry = &((s_light_datum *)g_lights->data)[index & 0xffff];
+        byte *definition = g_tag_instances[entry->tag_index & 0xffff].bytes;
         bool visible;
         if (light_allowed_in_view_mode(index))
         {
@@ -1088,7 +1078,6 @@ bool light_should_draw(long index, s_light_shape_ab *shape)
         else
             visible = enabled;
         *result_reference &= visible;
-        // Written this way to match the original's code.
         *result_reference &= true;
         *result_reference &= *(short *)((byte *)entry + 0x48) != NONE ||
             ((*(dword *)definition & 0x20) && (*(dword *)definition & 0x40000));
@@ -1229,14 +1218,14 @@ struct s_object_render_batch
     short count;
     short level;
     short type;
-    bool cached;
+    bool uses_first_person_models;
     byte unknown169[3];
     dword flags;
 };
 
 CHECK_LAYOUT(offsetof(s_object_render_batch, sections) == 0x71 &&
     offsetof(s_object_render_batch, count) == 0x162 &&
-    offsetof(s_object_render_batch, cached) == 0x168 &&
+    offsetof(s_object_render_batch, uses_first_person_models) == 0x168 &&
     offsetof(s_object_render_batch, flags) == 0x16c);
 
 /* Returns NULL if the object has no cache record. */
@@ -1280,9 +1269,9 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
     long failed = 0;
     signed char initial_level = -1;
     long entries = object_render_batch_setup((byte *)batch, object_index, distance, override,
-        &batch->cached, force, &initial_level);
+        &batch->uses_first_person_models, force, &initial_level);
     batch->level = initial_level;
-    if (batch->cached && active_view_entry_get())
+    if (batch->uses_first_person_models && active_view_entry_get())
         entries = 0;
     batch->count = 0;
     short type = NONE;
@@ -1296,7 +1285,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
         transform4x3f *nodes;
         dword node_count;
         bool success = true;
-        object_get_render_model(batch->cached, (short)index, &flags, &batch->objects[slot],
+        object_get_render_model(batch->uses_first_person_models, (short)index, &flags, &batch->objects[slot],
             &batch->tags[slot], &nodes, &node_count, object_index);
         signed char previous = cached_level_get(batch->objects[slot]);
         object_render_state_get_permutations(batch->objects[slot]);
@@ -1309,7 +1298,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
             batch->level = previous;
         bool fallback;
         signed char *sections = batch->sections[slot];
-        bool built = object_choose_loaded_detail_level(&batch->counts[slot], object_index, batch->cached, batch->tags[slot],
+        bool built = object_choose_loaded_detail_level(&batch->counts[slot], object_index, batch->uses_first_person_models, batch->tags[slot],
             &batch->level, previous, sections, &fallback);
         reuse &= !fallback;
         bool level_changed = batch->level != initial_level;
@@ -1322,7 +1311,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
         long total = render_model_count_matrices(batch->tags[slot], batch->level, (byte const *)sections);
         batch->totals[slot] = (byte)total;
         batch->handles[slot] = NONE;
-        if (!reuse || batch->cached)
+        if (!reuse || batch->uses_first_person_models)
         {
             long bytes = 0;
             if (total > 0)
@@ -1330,7 +1319,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
             batch->handles[slot] = render_memory_allocate(bytes);
             if (batch->handles[slot] != NONE)
             {
-                if (batch->caches[slot] && !batch->cached && !fallback && !level_changed)
+                if (batch->caches[slot] && !batch->uses_first_person_models && !fallback && !level_changed)
                 {
                     batch->caches[slot]->stamp.value = (g_render_frame_number & 0x3fffffff) | ((dword)g_render_cache_view_index << 30);
                     batch->caches[slot]->handle = batch->handles[slot];
@@ -1344,7 +1333,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
                 if (render_memory_handle_valid(batch->handles[slot]))
                     result = (s_render_model_matrix_set *)(g_render_memory_arena.workspace.data + (batch->handles[slot] & 0x0fffffff));
                 render_model_build_matrix_set(object_index, batch->tags[slot], nodes, (byte const *)sections,
-                    batch->level, batch->cached, result);
+                    batch->level, batch->uses_first_person_models, result);
             }
             else
                 success = false;
@@ -1365,7 +1354,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
             if (batch->caches[slot])
                 memcpy(batch->caches[slot]->lighting, object_lighting_for_drawing(batch->objects[slot], priority), 0x54);
         }
-        else if (reuse && success && !batch->cached && g_render_cache_view_index != NONE)
+        else if (reuse && success && !batch->uses_first_person_models && g_render_cache_view_index != NONE)
             batch->handles[slot] = batch->caches[slot]->handle;
         if (success)
         {

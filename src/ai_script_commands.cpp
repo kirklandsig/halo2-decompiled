@@ -1026,7 +1026,7 @@ void ai_assign_orders(long ai_index, short index)
 // @retail 0x273040
 void ai_attach_unit_to_squad(long unit_index, long squad_index)
 {
-	s_palette_source_globals *scenario = g_scenario;
+	s_scenario_globals *scenario = g_scenario;
 
 	if (g_ai_shared_state->active && unit_index != NONE && squad_index != NONE)
 	{

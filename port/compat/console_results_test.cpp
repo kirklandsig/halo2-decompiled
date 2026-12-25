@@ -353,7 +353,7 @@ static void port_test(void)
 #elif PORT_RESULT_TEST == 5
 static s_record_pool port_clumps;
 static byte port_clump[0x50];
-static s_match_globals port_map;
+static s_structure_bsp_tag port_map;
 static s_slot_object_view port_object;
 static s_record_pool port_objects;
 static byte port_headers[12];
@@ -361,7 +361,7 @@ static int port_given, port_asked;
 s_record_pool *g_object_headers = &port_objects;
 s_object_masks_storage g_object_masks_storage;
 s_record_pool *g_clumps = &port_clumps;
-s_match_globals *g_loaded_level_section = &port_map;
+s_structure_bsp_tag *g_loaded_level_section = &port_map;
 
 /* the clump's list of props is empty: nothing to sort */
 extern "C" void __cdecl port_qsort(void *, size_t, size_t, int (__cdecl *)(void const *, void const *))
@@ -499,14 +499,14 @@ s_record_pool *g_particle_pool = &port_particles;
 class c_port_definition : public c_particle_child_systems
 {
 public:
-	void particle_get_impact_effect_group() {}
-	void particle_get_impact_effect_index() {}
-	void particle_expiration_tag_class() {}
-	void particle_expiration_effect_tag() {}
-	void particle_spawn_tag_class() {}
-	void particle_spawn_effect_tag() {}
-	long particle_count_attached_systems() { return 0; }
-	s_effect_particle_system_definition *particle_point_child_system_definition(word) { return 0; }
+	void impact_effect_group() {}
+	void impact_effect_index() {}
+	void death_effect_group() {}
+	void death_effect_index() {}
+	void birth_effect_group() {}
+	void birth_effect_index() {}
+	long particle_system_count() { return 0; }
+	s_effect_particle_system_definition *particle_system_at(word) { return 0; }
 };
 static c_port_definition port_no_systems;
 
@@ -520,7 +520,7 @@ void particle_initialize_at_point(s_particle_spawn_definition const *, s_particl
 static void port_test(void)
 {
 	static s_particle_list_head owner;
-	static s_particle_spawn_inputs state;
+	static s_particle_input_cache state;
 	int wrong = 0;
 
 	port_particles.data = port_particle;
@@ -1010,7 +1010,7 @@ static void port_test(void)
 #elif PORT_RESULT_TEST == 29
 /* the game's pool of actors and its scenario */
 s_record_pool *g_actors;
-s_palette_source_globals *g_scenario;
+s_scenario_globals *g_scenario;
 
 /* two squads of one encounter, in turn */
 static int port_squad;
@@ -1213,7 +1213,7 @@ static void port_test(void)
 static s_record_pool port_threads, port_nodes;
 s_record_pool *g_hs_expression_nodes = &port_nodes;
 static byte port_scenario[0x240];
-s_palette_source_globals *g_scenario = (s_palette_source_globals *)port_scenario;
+s_scenario_globals *g_scenario = (s_scenario_globals *)port_scenario;
 static s_hs_script port_script;
 static s_hs_builtin_signature port_definition;
 static byte port_thread_memory[sizeof(s_hs_thread)];

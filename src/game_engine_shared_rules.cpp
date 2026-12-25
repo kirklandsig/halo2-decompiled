@@ -3232,7 +3232,7 @@ void game_engine_player_take_hit(long attacker_index, long player_index, bool fl
 struct s_engine_border_state
 {
 	byte unknown00[0x90];
-	s_short_rectangle bounds;
+	short_rectangle2d bounds;
 	byte unknown98[0xb4 - 0x98];
 	color4f color;
 	byte unknownc4[0x138 - 0xc4];
@@ -3247,12 +3247,12 @@ struct s_engine_border_state
 // @retail 0x15ff80
 void score_panel_draw_row_border(s_engine_border_state const *state)
 {
-	s_short_rectangle bounds = state->bounds;
+	short_rectangle2d bounds = state->bounds;
 	color4f color = state->color;
 	color.alpha = ((sinf((real)g_game_time_globals->game_time * 3.1415927410125732f / g_game_time_globals->ticks_per_second) + 1.0f) * 0.5f) * color.alpha;
 	bounds.left -= 45;
 	bounds.right += (state->has_connection_indicator ? 7 : 0) + (state->has_time_column ? 54 : 0) + (state->has_score_column ? 50 : 0);
-	s_short_rectangle border;
+	short_rectangle2d border;
 	border.top = bounds.top - 1;
 	border.left = bounds.left;
 	border.right = bounds.right;
@@ -5114,7 +5114,7 @@ void game_engine_render_overlay(void)
             color4f color;
             color.alpha = fade;
             *(point3f *)&color.red = *g_color_rgb_black;
-            s_short_rectangle bounds;
+            short_rectangle2d bounds;
             bounds.left = 0;
             bounds.top = 0;
             bounds.right = (short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left);
@@ -5147,7 +5147,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
     if (g_current_game_options->mode == 4) return;
     byte *globals_tag = g_tag_instances[g_globals_tag->index & 0xffff].bytes;
     byte *preset = *(byte **)(*(byte **)(globals_tag + 0xc) + 0x534);
-    s_palette_source_globals *scenario = g_scenario;
+    s_scenario_globals *scenario = g_scenario;
     long ticks_per_second = g_game_time_globals->ticks_per_second;
     for (short i = 0; i < scenario->equipment_count; ++i)
     {
@@ -5397,7 +5397,7 @@ s_subsystem_callbacks const g_game_subsystem_callback_table[68] =
     { breakable_surface_initialize, callback_empty, breakable_surface_initialize_for_map, callback_empty, breakable_surface_initialize_for_bsp, breakable_surface_dispose_from_bsp, NULL, NULL, NULL },
     { camera_initialize, callback_empty, camera_modes_reset, camera_clear_map_state, NULL, NULL, NULL, NULL, NULL },
     { camera_observer_initialize, callback_empty, camera_observer_cameras_reset_all, callback_empty, camera_observer_cameras_enter_level_part, callback_empty, NULL, NULL, NULL },
-    { decals_allocate_pool, decals_free_vertex_memory, decals_initialize_for_new_map, decals_end_map, decals_update_locations, decals_leave_structure_bsp, NULL, (t_subsystem_440dd8_callback_20)decals_render, NULL },
+    { decals_allocate_pool, decals_free_vertex_memory, decals_initialize_for_new_map, decals_end_map, decals_update_locations, decals_leave_structure_bsp, NULL, (t_subsystem_440dd8_callback_20)decals_update_clusters, NULL },
     { callback_empty, callback_empty, callback_empty, callback_empty, NULL, NULL, NULL, NULL, NULL },
     { contrails_pools_allocate, contrails_pools_forget, contrails_pools_make_valid, contrails_pools_make_invalid, contrails_update_locations, callback_empty, NULL, NULL, NULL },
     { effects_pools_allocate, effects_dispose, effects_pools_make_valid, effects_dispose_from_old_map, effects_update_locations, callback_empty, NULL, NULL, NULL },

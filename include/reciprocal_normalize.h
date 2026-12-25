@@ -9,7 +9,7 @@
 #include "base_definitions.h"
 
 /* Returns the approximate reciprocal square root of a number. */
-PRIVATE __forceinline real inverse_sqrt_2b96(real squared)
+PRIVATE __forceinline real vector_inverse_square_root(real squared)
 {
     real inverse;
     __asm
@@ -24,7 +24,7 @@ PRIVATE __forceinline real inverse_sqrt_2b96(real squared)
     return inverse;
 }
 
-PRIVATE __forceinline real particle_vector_squared_2b(vector3f const *v)
+PRIVATE __forceinline real particle_vector_length_squared(vector3f const *v)
 {
     real squared = v->k * v->k;
     squared += v->i * v->i;
@@ -32,24 +32,24 @@ PRIVATE __forceinline real particle_vector_squared_2b(vector3f const *v)
     return squared;
 }
 
-PRIVATE __forceinline void scale_particle_vector_2b(real scale, vector3f *v)
+PRIVATE __forceinline void particle_vector_scale(real scale, vector3f *v)
 {
     v->i = scale * v->i;
     v->j = v->j * scale;
     v->k = v->k * scale;
 }
 
-PRIVATE __forceinline void normalize_particle_vector_2b(vector3f *v)
+PRIVATE __forceinline void particle_vector_normalize(vector3f *v)
 {
-    real squared = particle_vector_squared_2b(v);
+    real squared = particle_vector_length_squared(v);
     if (squared != 0.0f)
     {
-        real inverse = inverse_sqrt_2b96(squared);
-        scale_particle_vector_2b(inverse, v);
+        real inverse = vector_inverse_square_root(squared);
+        particle_vector_scale(inverse, v);
     }
 }
 
-PRIVATE __forceinline real particle_direction_squared_2b(vector3f const *v)
+PRIVATE __forceinline real particle_direction_length_squared(vector3f const *v)
 {
     real squared = v->k * v->k;
     squared += v->j * v->j;
@@ -57,13 +57,13 @@ PRIVATE __forceinline real particle_direction_squared_2b(vector3f const *v)
     return squared;
 }
 
-PRIVATE __forceinline void normalize_particle_direction_2b(vector3f *v)
+PRIVATE __forceinline void particle_direction_normalize(vector3f *v)
 {
-    real squared = particle_direction_squared_2b(v);
+    real squared = particle_direction_length_squared(v);
     if (squared != 0.0f)
     {
-        real inverse = inverse_sqrt_2b96(squared);
-        scale_particle_vector_2b(inverse, v);
+        real inverse = vector_inverse_square_root(squared);
+        particle_vector_scale(inverse, v);
     }
 }
 

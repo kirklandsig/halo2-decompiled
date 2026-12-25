@@ -15,16 +15,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-// The 17 particle inputs. A set bit in mask says that the value is up to date for the system, location and
-// particle.
-struct s_particle_spawn_inputs
-{
-	real values[17];
-	dword mask;
-	void *system;
-	void *location;
-	void const *particle;
-};
+#include "particle_property_inputs.h"
 
 struct s_particle_list_head
 {
@@ -66,14 +57,14 @@ struct s_particle_spawn_record
 class c_particle_child_systems
 {
 public:
-	virtual void particle_get_impact_effect_group() = 0;
-	virtual void particle_get_impact_effect_index() = 0;
-	virtual void particle_expiration_tag_class() = 0;
-	virtual void particle_expiration_effect_tag() = 0;
-	virtual void particle_spawn_tag_class() = 0;
-	virtual void particle_spawn_effect_tag() = 0;
-	virtual long particle_count_attached_systems() = 0;
-	virtual s_effect_particle_system_definition *particle_point_child_system_definition(word index) = 0;
+	virtual void impact_effect_group() = 0;
+	virtual void impact_effect_index() = 0;
+	virtual void death_effect_group() = 0;
+	virtual void death_effect_index() = 0;
+	virtual void birth_effect_group() = 0;
+	virtual void birth_effect_index() = 0;
+	virtual long particle_system_count() = 0;
+	virtual s_effect_particle_system_definition *particle_system_at(word index) = 0;
 };
 
 struct s_particle_spawn_definition;
@@ -98,7 +89,7 @@ PRIVATE __forceinline void particle_spawn_random_fraction(dword *seed, real &fra
 // Attached systems get the particle's lifetime. A full particle pool prevents the spawn.
 // @retail 0x247fd0
 void particle_emitter_spawn_at_point(s_particle_list_head *emitter, s_particle_system_datum *emitting_system,
-	point3f const *position, vector3f const *velocity, dword packed_color, s_particle_spawn_inputs *inputs)
+	point3f const *position, vector3f const *velocity, dword packed_color, s_particle_input_cache *inputs)
 {
 	long particle_index = record_pool_allocate(g_particle_pool);
 	if (particle_index != NONE)
@@ -135,11 +126,11 @@ void particle_emitter_spawn_at_point(s_particle_list_head *emitter, s_particle_s
 		new_particle->color = packed_color;
 		++emitter->particle_count;
 		c_particle_child_systems *child_systems = (c_particle_child_systems *)particle_get_tag_interface(system_definition->tag_index);
-		for (long child_index = 0; child_index < child_systems->particle_count_attached_systems(); ++child_index)
+		for (long child_index = 0; child_index < child_systems->particle_system_count(); ++child_index)
 		{
 			long tag_index = system_definition->tag_index;
 			long effect_index = emitting_system->effect_index;
-			long child_system_index = particle_system_create(child_systems->particle_point_child_system_definition((word)child_index), effect_index,
+			long child_system_index = particle_system_create(child_systems->particle_system_at((word)child_index), effect_index,
 				tag_index, (short)child_index, NONE);
 			child_systems = (c_particle_child_systems *)particle_object_for_tag(system_definition->tag_index);
 			if (child_system_index != NONE)
@@ -177,7 +168,7 @@ struct s_particle_emitter_initial_state
 
 // Creates the location's first emitter if needed and emits one particle from it.
 // @retail 0x248cc0
-void particle_location_emit_particle(s_particle_location_emitters *location, s_particle_spawn_inputs *values, s_particle_system_datum *system,
+void particle_location_emit_particle(s_particle_location_emitters *location, s_particle_input_cache *values, s_particle_system_datum *system,
 	point3f const *position, vector3f const *velocity)
 {
 	s_record_pool *emitter_pool = g_particle_emitter_pool;
@@ -222,14 +213,14 @@ struct s_placement
 class c_particle_birth_interface
 {
 public:
-	virtual void particle_impact_effect_group() = 0;
-	virtual void particle_impact_effect_index() = 0;
-	virtual void particle_death_effect_group() = 0;
-	virtual void particle_death_effect_index() = 0;
-	virtual dword particle_birth_effect_group() = 0;
-	virtual long particle_get_birth_effect() = 0;
-	virtual long particle_child_system_count() = 0;
-	virtual s_effect_particle_system_definition *particle_shape_child_system_definition(word index) = 0;
+	virtual void impact_effect_group() = 0;
+	virtual void impact_effect_index() = 0;
+	virtual void death_effect_group() = 0;
+	virtual void death_effect_index() = 0;
+	virtual dword birth_effect_group() = 0;
+	virtual long birth_effect_index() = 0;
+	virtual long particle_system_count() = 0;
+	virtual s_effect_particle_system_definition *particle_system_at(word index) = 0;
 };
 
 struct s_particle_velocity_view;
@@ -261,7 +252,7 @@ struct s_particle_surface_hit
 	short bsp_surface_index;
 };
 
-/* The blended start point and the system's age, in one record to match the original's code. */
+/* The blended start point and the system's age. */
 struct s_particle_blend_sample
 {
 	point3f blend;
@@ -273,14 +264,13 @@ struct s_particle_blend_sample
 // position. Both particle interfaces return NONE for the birth effect, so none is triggered.
 // @retail 0x247950
 void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system, s_particle_spawn_definition const *spawn_definition,
-	dword packed_color, real step_fraction, real step_time, real position_scale, s_particle_spawn_frame *emitter, s_particle_spawn_inputs *inputs)
+	dword packed_color, real step_fraction, real step_time, real position_scale, s_particle_spawn_frame *emitter, s_particle_input_cache *inputs)
 {
 	bool suppressed = false;
 	long source_effect_index = emitting_system->effect_index;
 	if (source_effect_index != NONE)
 	{
 		s_effect_datum const *effect = DATUM(g_effects, s_effect_datum, source_effect_index);
-		// The references in this function are there to match the original's code.
 		s_effect_datum const *const &effect_ref = effect;
 		suppressed = ((*(byte const *)((byte const *)effect_ref + 2) >> 3) & 1) != 0;
 	}
@@ -388,11 +378,11 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		{
 			s_placement placement;
 			placement.material_index = NONE;
-			for (long child_index = 0; child_index < tag_interface->particle_child_system_count(); ++child_index)
+			for (long child_index = 0; child_index < tag_interface->particle_system_count(); ++child_index)
 			{
 				long tag_index = system_definition->tag_index;
 				long effect_index = emitting_system->effect_index;
-				long child_system_index = particle_system_create(tag_interface->particle_shape_child_system_definition((word)child_index), effect_index, tag_index, child_index, NONE);
+				long child_system_index = particle_system_create(tag_interface->particle_system_at((word)child_index), effect_index, tag_index, child_index, NONE);
 				long system_tag_index = system_definition->tag_index;
 				c_particle_tag_interface *tag_obj = 0;
 				byte const *group_bytes = (byte const *)&g_tag_instances[(short)system_tag_index];
@@ -417,13 +407,13 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 					else child_system->inverse_lifetime = 1.f;
 				}
 			}
-			if (tag_interface->particle_get_birth_effect() != NONE)
+			if (tag_interface->birth_effect_index() != NONE)
 			{
 				placement_set(&placement, &new_particle->position, &new_particle->velocity, g_real_math_up3d, 0);
 				system_definition = emitting_system->particle_system_lookup_source_block();
 				long definition_tag_index = system_definition->tag_index;
-				long birth_effect_index = tag_interface->particle_get_birth_effect();
-				dword birth_effect_group = tag_interface->particle_birth_effect_group();
+				long birth_effect_index = tag_interface->birth_effect_index();
+				dword birth_effect_group = tag_interface->birth_effect_group();
 				particle_trigger_effect((s_particle_velocity_view const *)new_particle, definition_tag_index, birth_effect_group, birth_effect_index, (s_particle_impact const *)&placement);
 			}
 		}

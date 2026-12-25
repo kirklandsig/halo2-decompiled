@@ -448,8 +448,8 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
   real squared = length_sq3f(&direction);
   if (squared != 0.0f)
   {
-   real inverse = inverse_sqrt_2b96(squared);
-   scale_particle_vector_2b(inverse, &direction);
+   real inverse = vector_inverse_square_root(squared);
+   particle_vector_scale(inverse, &direction);
   }
   vector3f_add_scaled(&state->velocity, &direction, 0.0f - dot3f(&state->velocity, &direction), &state->velocity);
   vector3f_add(&state->velocity, &movement, &state->velocity);

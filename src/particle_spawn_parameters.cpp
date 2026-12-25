@@ -289,7 +289,6 @@ void particle_initialize_at_point(s_particle_spawn_definition const *definition,
 	{
 		real inverse_speed = particle_inverse_sqrt(speed_squared);
 		real speed = particle_evaluate_scalar_property(&definition->speed, values) * inverse_speed;
-		/* Written this way to match the original's code. */
 		volatile vector3f *target = out_velocity;
 		target->i = speed * out_velocity->i;
 		target->j *= speed;

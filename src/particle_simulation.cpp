@@ -75,20 +75,20 @@ struct s_particle_position_bounds
 class c_particle_rest_policy
 {
 public:
-    virtual void particle_impact_effect_group() = 0;
-    virtual void particle_impact_effect_index() = 0;
-    virtual void particle_death_effect_group() = 0;
-    virtual void particle_get_expiry_tag() = 0;
-    virtual void particle_spawn_response_type() = 0;
-    virtual void particle_birth_effect_index() = 0;
-    virtual void particle_child_system_count() = 0;
-    virtual void particle_get_child_system() = 0;
-    virtual void particle_attachment_name_count() = 0;
-    virtual void particle_location_string_ids() = 0;
-    virtual void particle_material_parameter_source() = 0;
-    virtual void particle_draw_system_at_location() = 0;
-    virtual void particle_is_first_variant_forced() = 0;
-    virtual bool particle_is_rest_fatal() = 0;
+    virtual void impact_effect_group() = 0;
+    virtual void impact_effect_index() = 0;
+    virtual void death_effect_group() = 0;
+    virtual void death_effect_index() = 0;
+    virtual void birth_effect_group() = 0;
+    virtual void birth_effect_index() = 0;
+    virtual void particle_system_count() = 0;
+    virtual void particle_system_at() = 0;
+    virtual void name_count() = 0;
+    virtual void names() = 0;
+    virtual void shader_reference() = 0;
+    virtual void render() = 0;
+    virtual void uses_first_material_variant() = 0;
+    virtual bool dies_at_rest() = 0;
 };
 
 struct s_particle_velocity_view;
@@ -169,7 +169,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *emitter,
                     particle->rotation_phase += particle->rotation_rate * dt;
                 }
             }
-            else if ((bool)((particle->flags >> 3) & 1) && rest_policy->particle_is_rest_fatal())
+            else if ((bool)((particle->flags >> 3) & 1) && rest_policy->dies_at_rest())
                 particle->flags |= 1;
             if (!(particle->flags & 1))
             {
@@ -213,26 +213,26 @@ struct s_248751
 class c_particle_size_interface
 {
 public:
-    virtual void particle_location_update_particles() = 0;
-    virtual void particle_get_collision_tag() = 0;
-    virtual void particle_get_death_effect_group() = 0;
-    virtual void particle_get_death_effect_index() = 0;
-    virtual void particle_get_birth_effect_group() = 0;
-    virtual void particle_get_birth_effect_index() = 0;
-    virtual void particle_attached_system_total() = 0;
-    virtual void particle_attached_system_at() = 0;
-    virtual void particle_get_attachment_name_count() = 0;
-    virtual void particle_get_attachment_names() = 0;
-    virtual void particle_get_shader_reference() = 0;
-    virtual void particle_render_location_pass() = 0;
-    virtual void particle_has_fixed_material_variant() = 0;
-    virtual void particle_is_killed_at_rest() = 0;
-    virtual void particle_is_surface_hit_fatal() = 0;
-    virtual void particle_has_object_death_flag() = 0;
+    virtual void impact_effect_group() = 0;
+    virtual void impact_effect_index() = 0;
+    virtual void death_effect_group() = 0;
+    virtual void death_effect_index() = 0;
+    virtual void birth_effect_group() = 0;
+    virtual void birth_effect_index() = 0;
+    virtual void particle_system_count() = 0;
+    virtual void particle_system_at() = 0;
+    virtual void name_count() = 0;
+    virtual void names() = 0;
+    virtual void shader_reference() = 0;
+    virtual void render() = 0;
+    virtual void uses_first_material_variant() = 0;
+    virtual void dies_at_rest() = 0;
+    virtual void dies_on_surface() = 0;
+    virtual void dies_on_object() = 0;
     virtual void function_248760() = 0;
-    virtual void particle_is_color_multiplied() = 0;
-    virtual void particle_is_tinted() = 0;
-    virtual real particle_get_maximum_size() = 0;
+    virtual void multiplied() = 0;
+    virtual void tinted() = 0;
+    virtual real maximum_size() = 0;
 };
 
 class c_particle_location_updater : public s_effect_particle_system_definition
@@ -286,6 +286,6 @@ void c_particle_location_updater::particle_location_update_particles(s_particle_
     half_extents.j = bounds.maximum_y - *(real *)(location + 0x24);
     half_extents.k = bounds.maximum_z - *(real *)(location + 0x28);
     c_particle_size_interface *size_interface = (c_particle_size_interface *)particle_object_for_tag(definition->tag_index);
-    *(real *)(location + 0x2c) = size_interface->particle_get_maximum_size() * maximum_scale +
+    *(real *)(location + 0x2c) = size_interface->maximum_size() * maximum_scale +
         (real)sqrt(half_extents.i * half_extents.i + half_extents.j * half_extents.j + half_extents.k * half_extents.k);
 }

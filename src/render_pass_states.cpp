@@ -75,7 +75,6 @@ void render_state_set_blend_mode(short mode)
     }
 }
 
-// Kept out of line to match the original's code.
 #pragma auto_inline(off)
 
 // Writes the color of the vertices that follow, given as alpha, red, green, blue.
@@ -93,21 +92,7 @@ void immediate_vertex_set_color(real const *color)
 real g_shadow_map_vertex_constants[36];
 
 /* An entry of the table that render_targets.cpp keeps. Entry 9 is the shadow map. */
-struct s_render_target
-{
-    byte unknown00[4];
-    long sub_header[5];
-    long elements[4][6];
-    long element_count;
-    byte unknown7c[4];
-    long width, height;
-    void *data;
-    byte unknown8c[8];
-    bool is_linear;
-    byte flag95;
-    byte unknown96[2];
-};
-extern s_render_target g_render_targets[39];
+#include "render_targets.h"
 
 PRIVATE real normalize(real value, real lower, real upper)
 {

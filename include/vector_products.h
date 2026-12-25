@@ -29,7 +29,7 @@ static inline void cross3f_staged(vector3f const *a, vector3f const *b, vector3f
 }
 
 /* The output may be the vector itself. */
-static inline void vector3f_negate_ab(vector3f const *vector, vector3f *result)
+static inline void vector3f_negate_inline(vector3f const *vector, vector3f *result)
 {
 	result->i = 0.0f - vector->i;
 	result->j = 0.0f - vector->j;

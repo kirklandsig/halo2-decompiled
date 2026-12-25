@@ -7,9 +7,8 @@
 
 #include "base_definitions.h"
 
-/* Packs the format word of a texture header. format is the number of mipmap levels, and alternate stands
-   for depth instead of color. */
-dword __fastcall texture_pack_format(bool linear, bool alternate, dword format, long width, long height);
+/* Packs the texture type, mipmap count and dimensions into one word. */
+dword __fastcall texture_pack_format(bool linear, bool is_depth, dword mipmap_count_or_format, long width, long height);
 
 void __fastcall bitmap_get_swizzled_offsets(short width, short x, short y, short height, dword *out);
 short __fastcall bitmap_get_mipmap_count(

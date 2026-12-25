@@ -87,7 +87,7 @@ struct s_view_grid_size
 };
 
 real g_view_default_horizontal_fov;
-// Copied when the program starts. Written this way to match the original's code.
+// Copied when the program starts.
 static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_view_fallback_horizontal_fov, true);
 
 /* The inner rectangle is the viewport in pixels. The outer rectangle sets the center and vertical span.
@@ -488,7 +488,7 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
     vector3f right, up, backward;
     cross3f(&view->forward, &view->up, &right);
     cross3f(&right, &view->forward, &up);
-    vector3f_negate_ab(&view->forward, &backward);
+    vector3f_negate_inline(&view->forward, &backward);
     normalize_projection_axis(&right);
     normalize_projection_axis(&up);
     normalize_projection_axis(&backward);
@@ -1013,9 +1013,9 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
        applied to unwrapped point particles within 0.2 units of the camera. */
     if (remaining > 0.0f)
     {
-        if (((s_motion_definition const *)definition)->fade_distance > 0.0f)
-            fade = 1.0f - (remaining / ((s_motion_definition const *)definition)->fade_distance < 1.0f ?
-                remaining / ((s_motion_definition const *)definition)->fade_distance : 1.0f);
+        if (((s_weather_definition const *)definition)->fade_distance > 0.0f)
+            fade = 1.0f - (remaining / ((s_weather_definition const *)definition)->fade_distance < 1.0f ?
+                remaining / ((s_weather_definition const *)definition)->fade_distance : 1.0f);
         else fade = 0.0f;
     }
     ((s_weather_particle_volume *)state)->elapsed += g_weather_elapsed_seconds;
@@ -1054,7 +1054,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
             if (particle->age >= 0.0f)
             {
                 particle->age += g_weather_elapsed_seconds;
-                real drift = ((s_motion_definition const *)definition)->wind.step;
+                real drift = ((s_weather_definition const *)definition)->wind.step;
                 {
                     real *jitter = &particle->jitter_z;
                     real varied = particle->jitter_z;
@@ -1074,12 +1074,12 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                     *jitter = PIN(varied, -1.0f, 1.0f);
                 }
                 vector3f force;
-                force.i = ((s_motion_definition const *)definition)->wind.jitter_force.i * particle->jitter_x +
-                    ((s_motion_definition const *)definition)->wind.velocity.i;
-                force.j = ((s_motion_definition const *)definition)->wind.jitter_force.j * particle->jitter_y +
-                    ((s_motion_definition const *)definition)->wind.velocity.j;
-                real scale = ((s_motion_definition const *)definition)->wind.jitter_force.k * particle->jitter_z;
-                force.k = scale + ((s_motion_definition const *)definition)->wind.velocity.k;
+                force.i = ((s_weather_definition const *)definition)->wind.jitter_force.i * particle->jitter_x +
+                    ((s_weather_definition const *)definition)->wind.velocity.i;
+                force.j = ((s_weather_definition const *)definition)->wind.jitter_force.j * particle->jitter_y +
+                    ((s_weather_definition const *)definition)->wind.velocity.j;
+                real scale = ((s_weather_definition const *)definition)->wind.jitter_force.k * particle->jitter_z;
+                force.k = scale + ((s_weather_definition const *)definition)->wind.velocity.k;
                 vector3f accel;
                 if (particle->lifetime > 0.0001f)
                 {
@@ -1097,7 +1097,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                     accel.j = scale * force.j;
                     accel.k = scale * force.k;
                 }
-                accel.k -= ((s_motion_definition const *)definition)->wind.gravity;
+                accel.k -= ((s_weather_definition const *)definition)->wind.gravity;
                 real delta = g_weather_elapsed_seconds;
                 vector3f_add_scaled(&particle->velocity, &accel, delta, &particle->velocity);
                 real magnitude = length_sq3f(&particle->velocity);

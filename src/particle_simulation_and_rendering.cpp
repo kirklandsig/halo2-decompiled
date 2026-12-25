@@ -98,7 +98,7 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first
 	long const *reference;
 	dword group = TAG_GROUP(tag_index);
 	if (group == 0x5052544d || group == 'prt3')
-		reference = particle_get_tag_interface(tag_index)->particle_get_material_parameters();
+		reference = particle_get_tag_interface(tag_index)->shader_reference();
 	else
 		reference = *(long const **)(g_tag_instances[tag_index & 0xffff].bytes + 0x24);
 	byte *definition = g_tag_instances[*reference & 0xffff].bytes;
@@ -124,17 +124,15 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first
 // The pragmas around the function match the original's code.
 #pragma optimize("p", on)
 
-// Draws a location (a) of a system in a shader pass (stage b, pass c). When the system's cluster does not
-// have the view's planar fog, that fog is off for the draw and the view's fog values are set again
-// afterwards.
+// Temporarily disables planar fog for a particle location when the system's cluster lacks that fog.
 // @retail 0x174f80
-void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, void *a, void *b, void *c)
+void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, void *location, void *stage, void *pass)
 {
 	c_particle_tag_interface *definition = particle_get_tag_interface(system->particle_system_lookup_source_block()->tag_index);
 	bool enabled = cluster_contains_fog(system->location.cluster_index, g_render_view_storage.view_context.planar_fog_index);
 	if (!enabled)
 		fog_set_vertex_constants(false);
-	definition->render(system, a, b, c);
+	definition->render(system, location, stage, pass);
 	if (!enabled)
 	{
 		real divisor = 0.0001f > g_render_view_storage.view_context.planar_fog_depth ? 0.0001f : g_render_view_storage.view_context.planar_fog_depth;
@@ -459,16 +457,7 @@ void __stdcall particle_evaluate_inputs(dword mask, void *a, void *b, void const
    particle. The inputs fall into groups by what they come from, and a change of the source clears the bits of
    its group: 0x670 the system, 0x13080 the location, 0xf80f the particle. 0x107f0 is all that is not of the
    particle. */
-struct s_particle_value_cache
-{
-	real values[17];
-	dword mask;
-	void *system;
-	void *location;
-	void const *particle;
 
-	void particle_inputs_ensure(dword mask);
-};
 
 struct s_particle_emitter_view
 {
@@ -503,12 +492,12 @@ struct s_particle_emitter_appearance
 	dword mask;
 };
 
-typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_value_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
+typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_input_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
 
 // Calls the callback for each particle at a location, with its position and velocity in the world, its scale
 // and its color. Particles that are kept in the space of their emitter are moved to the world first.
 // @retail 0x175610
-void particle_location_visit_particles(s_particle_value_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
+void particle_location_visit_particles(s_particle_input_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
 {
 	s_effect_particle_system_definition *definition = system->particle_system_lookup_source_block();
 	if (system != cache->system)
@@ -590,7 +579,7 @@ void particle_location_visit_particles(s_particle_value_cache *cache, s_particle
 
 // Brings the inputs in the mask up to date.
 // @retail 0x173c10
-void s_particle_value_cache::particle_inputs_ensure(dword mask)
+void s_particle_input_cache::particle_inputs_ensure(dword mask)
 {
 	particle_evaluate_inputs(~this->mask & mask, system, location, particle, values);
 	this->mask |= mask;
@@ -628,7 +617,7 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 	}
 	if (system->location_index != NONE)
 	{
-		s_particle_value_cache cache;
+		s_particle_input_cache cache;
 		cache.location = 0;
 		cache.particle = 0;
 		s_particle_location_datum *location = DATUM(locations, s_particle_location_datum, system->location_index);
@@ -640,7 +629,7 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 			cache.mask = 0;
 		}
 		cache.particle_inputs_ensure(0x1ffff);
-		particle_location_emit_particle((s_particle_location_emitters *)location, (s_particle_spawn_inputs *)&cache, system, position, velocity);
+		particle_location_emit_particle((s_particle_location_emitters *)location, (s_particle_input_cache *)&cache, system, position, velocity);
 	}
 }
 
@@ -725,19 +714,19 @@ s_effect_particle_system_definition *s_particle_system_datum::particle_system_lo
 		{
 		c_particle_tag_interface *definition = particle_get_tag_interface(parent->particle_system_lookup_source_block()->tag_index);
 		long element = definition_index;
-		return definition->particle_system_lookup_source_block((word)element);
+		return definition->particle_system_at((word)element);
 	}
 	}
 	return 0;
 }
 
 // Emits from the location that spawn points at, or from a new one, and moves spawn on to the next location.
-// spawn->step_seconds is the length of the step and spawn->scale the time before it, both in seconds. field_b4
+// spawn->step_seconds is the length of the step and spawn->elapsed_seconds the time before it, both in seconds. is_first_person
 // says that the matrix is relative to the first person view.
 // @retail 0x175270
-void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool field_b4)
+void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool is_first_person)
 {
-	s_particle_value_cache cache;
+	s_particle_input_cache cache;
 	s_particle_location_datum *particle_location;
 
 	/* the flags: is_emitting and has_current_emission */
@@ -755,7 +744,7 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 		particle_system_link_location(particle_location, &particle_system->location_index, &particle_system->last_location_index);
 		particle_location->position = matrix->position;
 	}
-	particle_system->normalized_age = (spawn->step_seconds + spawn->scale) * particle_system->inverse_lifetime;
+	particle_system->normalized_age = (spawn->step_seconds + spawn->elapsed_seconds) * particle_system->inverse_lifetime;
 	particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, spawn->location_index);
 	if (particle_system != cache.system)
 	{
@@ -768,7 +757,7 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 		cache.mask &= 0xfffecf7f;
 	}
 	cache.particle_inputs_ensure(0x1ffff);
-	particle_location_update_emitters(particle_location, field_b4, spawn->step_seconds, particle_system, cache.values, matrix);
+	particle_location_update_emitters(particle_location, is_first_person, spawn->step_seconds, particle_system, cache.values, matrix);
 	spawn->location_index = particle_location->next_index;
 }
 
@@ -818,15 +807,15 @@ public:
 class c_particle_tag_attachments
 {
 public:
-	virtual void v0() = 0;
-	virtual void v1() = 0;
-	virtual void v2() = 0;
-	virtual void v3() = 0;
-	virtual void v4() = 0;
-	virtual void v5() = 0;
-	virtual void v6() = 0;
-	virtual void v7() = 0;
-	virtual long count() = 0;
+	virtual void impact_effect_group() = 0;
+	virtual void impact_effect_index() = 0;
+	virtual void death_effect_group() = 0;
+	virtual void death_effect_index() = 0;
+	virtual void birth_effect_group() = 0;
+	virtual void birth_effect_index() = 0;
+	virtual void particle_system_count() = 0;
+	virtual void particle_system_at() = 0;
+	virtual long name_count() = 0;
 	virtual long const *names() = 0;
 };
 
@@ -862,7 +851,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		byte *particle = record_pool_lookup_checked(g_particle_pool, child->parent_particle_index);
 		if (particle)
 		{
-			if (child->source_location_index != NONE && child->source_location_index < tag->count())
+			if (child->source_location_index != NONE && child->source_location_index < tag->name_count())
 			{
 				/* Two string ids stand for up and down. A child under any other name, or under none, faces
 				   against the motion of the particle. */
@@ -901,7 +890,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			matrix.scale = 1.0f;
 			dword color = particle_system->color;
 			s_particle_system_spawn spawn;
-			spawn.scale = *(real *)(particle + 8) / *(real *)(particle + 0xc) - dt;
+			spawn.elapsed_seconds = *(real *)(particle + 8) / *(real *)(particle + 0xc) - dt;
 			spawn.step_seconds = dt;
 			spawn.location_index = child->location_index;
 			s_effect_particle_system_definition *child_definition = child->particle_system_lookup_source_block();
@@ -926,8 +915,8 @@ struct c_entry_list;
 
 struct s_frustum_set_view;
 struct s_sphere_frustum;
-typedef void (__stdcall *t_1e4e0_callback)(void *);
-bool transparent_queue_add_callback(long, point3f const *, t_1e4e0_callback, void const *);
+typedef void (__stdcall *t_transparent_draw_callback)(void *);
+bool transparent_queue_add_callback(long, point3f const *, t_transparent_draw_callback, void const *);
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 void render_queue_add_material(short, long, real, long, long, dword, dword, t_record_fill, dword, void *);
@@ -946,7 +935,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
         long tag_index = tag_definition->tag_index;
         dword group = TAG_GROUP(tag_index);
         if (group == 0x5052544d || group == 'prt3')
-            reference = particle_get_tag_interface(tag_index)->particle_get_material_parameters();
+            reference = particle_get_tag_interface(tag_index)->shader_reference();
         else reference = *(long const **)(TAG_GET(byte, tag_index) + 0x24);
         byte *table = *(byte **)(TAG_GET(byte, *reference) + 0x5c);
         dword render_flags = *(dword *)(*(byte **)(table + 4) + 2);
@@ -1030,7 +1019,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                         position.z += g_frame_storage.camera.forward.k * bias;
                         /* bit 15 is the transparent stage; the others go to the render queue */
                         if (render_flags & 0x8000)
-                            transparent_queue_add_callback(sizeof(request), &position, (t_1e4e0_callback)particle_on_transparent_draw, &request);
+                            transparent_queue_add_callback(sizeof(request), &position, (t_transparent_draw_callback)particle_on_transparent_draw, &request);
                         if (render_flags & ~0x8000)
                         {
                             s_effect_particle_system_definition *record_definition = system->particle_system_lookup_source_block();

@@ -19,7 +19,7 @@ struct s_render_model_node
 
 /* Each 0x5c-byte section holds geometry for a region's permutation. Its node_count counts extra
    matrices for that section. */
-struct s_render_model_permutation
+struct s_render_model_section_view
 {
 	byte unknown00[0x25];
 	byte node_count;
@@ -41,7 +41,7 @@ struct s_render_model_view
 	byte unknown05[0x17];
 	long region_count;
 	byte unknown20[8];
-	s_render_model_permutation *permutations;
+	s_render_model_section_view *sections;
 	byte unknown2c[0xc];
 	s_render_model_lod *lods;
 	char lod_indices[0xc];
@@ -56,10 +56,10 @@ struct s_node_matrix
 };
 
 // Counts one base matrix for a model with flag 4, otherwise one per node and blended node at this
-// detail level. In both cases, each selected section adds its own count. The permutations array
+// detail level. In both cases, each selected section adds its own count. The region_sections array
 // gives the section for each region, or 0xff for none.
 // @retail 0x137650
-long render_model_count_matrices(long model_index, long lod, byte const *permutations)
+long render_model_count_matrices(long model_index, long lod, byte const *region_sections)
 {
 	s_render_model_view *model = (s_render_model_view *)g_tag_instances[model_index & 0xffff].bytes;
 	long count;
@@ -75,10 +75,10 @@ long render_model_count_matrices(long model_index, long lod, byte const *permuta
 
 	for (long i = 0; i < model->region_count; i++)
 	{
-		byte permutation = permutations[i];
-		if (permutation != 0xff)
+		byte section_index = region_sections[i];
+		if (section_index != 0xff)
 		{
-			count += model->permutations[permutation].node_count;
+			count += model->sections[section_index].node_count;
 		}
 	}
 
