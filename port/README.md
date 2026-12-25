@@ -32,7 +32,7 @@ work](#first-steps-for-work) and all that follows it.
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
-| [Mac](macos/README.md) | Apple Silicon, built on a Mac. The first level has been played on one, with sound and a gamepad; no network play yet |
+| [Mac](macos/README.md) | Apple Silicon, built on a Mac. It has been played past the first level on one, with sound and a gamepad; no network play yet |
 | [Android](android/README.md) | 64-bit ARM, touch or gamepads. Build with `--decoder` for music and films. Still to try on a phone |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 | The game's films | play with sound when `bink` is beside `maps` and the decoder is available. Linux uses the system's decoder. On Windows include it when building the folder (below). Otherwise the game skips the films |
