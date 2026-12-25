@@ -7,6 +7,11 @@
    active copy. */
 void __fastcall map_load_request_update(void);
 
+#if GAME_BUILD
+/* The copy's step for one picture. In the menus the step that ends a piece of data asks for the next one. */
+void map_copy_advance_for_picture(void);
+#endif
+
 /* A queued map keeps the copier busy even between transfers. */
 bool __fastcall map_copy_is_idle(void);
 

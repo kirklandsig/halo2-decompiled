@@ -195,6 +195,35 @@ void map_load_request_update(void)
 	}
 }
 
+#if GAME_BUILD
+/* The two steps of cache_copy_advance that copy a map's data, a piece at a time. */
+enum
+{
+	_copy_step_ask_for_piece = 11,
+	_copy_step_take_piece = 12
+};
+
+static bool map_copy_is_in_data(void)
+{
+	return g_cache_copy_globals.state == _copy_step_ask_for_piece || g_cache_copy_globals.state == _copy_step_take_piece;
+}
+
+// The copy's step for one picture. A piece of data takes two steps, and a PC's disk is done with it long before
+// the next picture. So in the menus the step that ends a piece asks for the next one at once.
+void map_copy_advance_for_picture(void)
+{
+	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_scenario;
+	bool in_menus = !scenario || scenario->type == 2;
+	bool piece_came = g_cache_copy_globals.state == _copy_step_take_piece;
+
+	cache_copy_advance();
+	if (in_menus && piece_came && map_copy_is_in_data())
+	{
+		cache_copy_advance();
+	}
+}
+#endif
+
 // A queued map keeps the copier busy even between transfers.
 // @retail 0x163870
 bool map_copy_is_idle(void)
@@ -230,6 +259,23 @@ static __forceinline void loading_screen_idle(void)
 	main_time_wait_for_vblank();
 	back_buffer_swap(0, 0);
 }
+
+#if GAME_BUILD
+/* A picture waits for the display, and the copy would wait with it. So most of the 16 milliseconds between two
+   pictures belong to a map's data alone. The other steps, and so a new try after a fault, keep the original's
+   pace of one a picture. */
+static void loading_progress_frame_draw_when_due(real progress)
+{
+	dword const milliseconds_for_data = 12;
+	static dword last_picture_time;
+
+	if (!map_copy_is_in_data() || GetTickCount() - last_picture_time >= milliseconds_for_data)
+	{
+		loading_progress_frame_draw(progress);
+		last_picture_time = GetTickCount();
+	}
+}
+#endif
 
 /* Inlining cache_copy_priority only in map_request_and_wait matches the original's code. */
 static inline long cache_copy_priority_inlined(char const *map_name)
@@ -329,7 +375,11 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				else
 				{
+#if GAME_BUILD
+					loading_progress_frame_draw_when_due(progress);
+#else
 					loading_progress_frame_draw(progress);
+#endif
 				}
 				location = map_location_get(map_name);
 			}

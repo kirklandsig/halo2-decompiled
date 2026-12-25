@@ -785,7 +785,7 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh`, `play.sh` and `make-report.sh` on made-up PCs |
 | `python3 port/runtime/pc_check_test.py` | `check-pc.exe` and `make-report.cmd`, under Wine, with faults put in |
-| `python3 port/compat/console_results_test.py` | 65 places where the game's source could give another result here than on the console, each from the game's own file; names after it (`tree_cells`, `'direction*'`) run those alone |
+| `python3 port/compat/console_results_test.py` | 66 places where the game's source could give another result here than on the console, each from the game's own file; names after it (`tree_cells`, `'direction*'`) run those alone |
 | `python3 port/compat/console_code_test.py --tag TAG` | a linked game's functions beside those of the console's program, `build/halo2.exe`, on the same made-up inputs, to the last digit |
 | `python3 port/compat/two_forms_test.py` | the functions with a part of their own for the port: that it gives the console's numbers, and is needed |
 | `python3 port/compat/same_code.py COMMIT` | no test, a comparison for a clean-up of the game's source: whether every function still makes the same code for the port as COMMIT's source does |
