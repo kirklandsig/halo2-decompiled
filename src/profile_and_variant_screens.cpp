@@ -4,6 +4,8 @@
    the messages received on Xbox Live. In a list, initialize focuses the present choice, bind_item_row fills in an item and
    handle_item acts on the chosen item. */
 
+#include "saved_game_variant_types.h"
+#include "string_handles.h"
 #include <string.h>
 #include "base_definitions.h"
 #include "globals.h"
@@ -1532,25 +1534,25 @@ static __forceinline void open_game_engine_settings(long variant_engine, s_contr
 
 	switch (variant_engine)
 	{
-	case 1:
+	case _match_engine_capture_the_flag:
 		type = 0x16;
 		break;
-	case 2:
+	case _match_engine_slayer:
 		type = 0x17;
 		break;
-	case 3:
+	case _match_engine_oddball:
 		type = 0x18;
 		break;
-	case 4:
+	case _match_engine_king_of_the_hill:
 		type = 0x19;
 		break;
-	case 7:
+	case _match_engine_juggernaut:
 		type = 0x1c;
 		break;
-	case 8:
+	case _match_engine_territories:
 		type = 0x1d;
 		break;
-	case 9:
+	case _match_engine_assault:
 		type = 0x1e;
 		break;
 	default:
@@ -2463,7 +2465,7 @@ void c_thumbstick_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 		switch (((short)widget_item(widget)->datum_index))
 		{
 		case 0:
-			string_handle = 0x7000001;
+			string_handle = _string_id_default;
 			break;
 		case 1:
 			string_handle = 0x80002f5;
@@ -2699,7 +2701,7 @@ void c_button_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 		switch (((short)widget_item(widget)->datum_index))
 		{
 		case 0:
-			string_handle = 0x7000001;
+			string_handle = _string_id_default;
 			break;
 		case 1:
 			string_handle = 0x90003e4;
@@ -2936,7 +2938,7 @@ void c_subtitle_setting_list::bind_item_row(c_ui_widget *widget, long index)
 		switch (((short)widget_item(widget)->datum_index))
 		{
 		case 0:
-			string_handle = 0x7000001;
+			string_handle = _string_id_default;
 			break;
 		case 1:
 			string_handle = 0x2000181;
@@ -3563,25 +3565,25 @@ static __forceinline bool variant_category_is_game_engine(short item, long game_
 	switch (item)
 	{
 	case 0:
-		result = game_type == 2;
+		result = game_type == _match_engine_slayer;
 		break;
 	case 1:
-		result = game_type == 4;
+		result = game_type == _match_engine_king_of_the_hill;
 		break;
 	case 3:
-		result = game_type == 3;
+		result = game_type == _match_engine_oddball;
 		break;
 	case 4:
-		result = game_type == 7;
+		result = game_type == _match_engine_juggernaut;
 		break;
 	case 6:
-		result = game_type == 1;
+		result = game_type == _match_engine_capture_the_flag;
 		break;
 	case 7:
-		result = game_type == 9;
+		result = game_type == _match_engine_assault;
 		break;
 	default:
-		result = game_type == 8;
+		result = game_type == _match_engine_territories;
 		break;
 	}
 	return result;
@@ -3618,19 +3620,19 @@ void c_game_engine_variant_category_list::bind_item_row(c_ui_widget *widget, lon
 	s_list_item_text table[7];
 
 	table[0].item = 0;
-	table[0].string_handle = 0x600010f;
+	table[0].string_handle = _match_engine_label_slayer;
 	table[1].item = 1;
-	table[1].string_handle = 0x4000237;
+	table[1].string_handle = _match_engine_label_king_short;
 	table[2].item = 3;
-	table[2].string_handle = 0x7000110;
+	table[2].string_handle = _match_engine_label_oddball;
 	table[3].item = 4;
-	table[3].string_handle = 0xa000113;
+	table[3].string_handle = _match_engine_label_juggernaut;
 	table[4].item = 6;
-	table[4].string_handle = 0x3000439;
+	table[4].string_handle = _match_engine_label_ctf_short;
 	table[5].item = 7;
-	table[5].string_handle = 0x700010e;
+	table[5].string_handle = _match_engine_label_assault;
 	table[6].item = 8;
-	table[6].string_handle = 0xb000115;
+	table[6].string_handle = _match_engine_label_territories;
 	list_item_set_table_text(this, widget, table, 0, 7);
 }
 
@@ -3655,25 +3657,25 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			switch (type)
 			{
 			case 0:
-				game_type = 1;
+				game_type = _saved_game_type_slayer;
 				break;
 			case 1:
-				game_type = 2;
+				game_type = _saved_game_type_king_of_the_hill;
 				break;
 			case 3:
-				game_type = 4;
+				game_type = _saved_game_type_oddball;
 				break;
 			case 4:
-				game_type = 5;
+				game_type = _saved_game_type_juggernaut;
 				break;
 			case 6:
-				game_type = 7;
+				game_type = _saved_game_type_capture_the_flag;
 				break;
 			case 7:
-				game_type = 8;
+				game_type = _saved_game_type_assault;
 				break;
 			default:
-				game_type = 9;
+				game_type = _saved_game_type_territories;
 				break;
 			}
 			g_saved_game_storage_globals.last_error = 0;
@@ -3960,7 +3962,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 		switch (g_window_manager.profile_edit.settings.thumbstick_layout)
 		{
 		case 0:
-			value_handle = 0x7000001;
+			value_handle = _string_id_default;
 			break;
 		case 1:
 			value_handle = 0x80002f5;
@@ -3981,7 +3983,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 		switch (g_window_manager.profile_edit.settings.button_layout)
 		{
 		case 0:
-			value_handle = 0x7000001;
+			value_handle = _string_id_default;
 			break;
 		case 1:
 			value_handle = 0x90003e4;

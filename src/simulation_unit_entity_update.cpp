@@ -3,6 +3,8 @@
    write, read, compare and apply its creation data and its state. The rest of the class is in
    simulation_unit_events.cpp. */
 
+#include "tag_groups.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "unit_record.h"
@@ -488,7 +490,7 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
         {
             byte *vehicle = unit_update_get_object(vehicle_index);
             // The seat must exist in the definition of a unit; otherwise the unit is taken to be on foot.
-            if (!((1 << vehicle[0xaa]) & 3) || vehicle_seat_index < 0 ||
+            if (!((1 << vehicle[0xaa]) & k_object_unit_mask) || vehicle_seat_index < 0 ||
                 vehicle_seat_index >= ((s_unit_definition *)g_tag_instances[*(long *)vehicle & 0xffff].bytes)->unit.seats.count)
             {
                 vehicle_index = NONE;
@@ -521,7 +523,7 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
         {
             long weapon_definition_index = weapon->definition_index;
             // 0x77656170 is the group code of weapon definitions.
-            if (weapon_definition_index == NONE || cache_tag_get_in_group(0x77656170, weapon_definition_index))
+            if (weapon_definition_index == NONE || cache_tag_get_in_group(_tag_code_weapon, weapon_definition_index))
                 unit_replace_slot_weapon(object_index, slot_index, weapon->definition_index, weapon->objective_index, (dword const *)&update->weapon_set_identifier);
         }
         // A weapon type update also reapplies ammunition and battery use even without a weapon state update.

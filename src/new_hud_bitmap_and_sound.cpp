@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* Chooses the image of a hud bitmap widget, and plays and stops the warning sounds of the hud. */
 
+#include "tag_groups.h"
 #include "hud_widgets.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -116,7 +117,7 @@ void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface
 		{
 			switch (sound->group)
 			{
-			case 0x736e6421:
+			case _tag_code_sound:
 				if (sounds[index] == NONE || !(*playing & (1 << index)))
 				{
 					if (sounds[index] != NONE)
@@ -124,7 +125,7 @@ void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface
 					sounds[index] = sound_play_nonspatial(entry->scale, sound->tag_index);
 				}
 				break;
-			case 0x6c736e64:
+			case _tag_code_looping_sound:
 				if (sounds[index] == NONE)
 					sounds[index] = looping_sound_create(sound->tag_index, NONE, entry->scale);
 				break;
@@ -133,7 +134,7 @@ void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface
 		}
 		else if (sounds[index] != NONE)
 		{
-			if (sound->group == 0x6c736e64)
+			if (sound->group == _tag_code_looping_sound)
 				object_looping_sound_request_stop(sounds[index]);
 			sounds[index] = NONE;
 			*playing &= (word)~(1 << index);

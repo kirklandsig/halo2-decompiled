@@ -2,6 +2,7 @@
 /* Objects can carry liquid effects whose arcs start at a named marker.
    The game keeps up to 64 liquids in a pool and advances the noise of each arc separately. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -234,11 +235,11 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
         if (definition->kind == 2)
         {
             s_liquid_creation_header *header = &((s_liquid_creation_header *)g_object_headers->data)[object_index & 0xffff];
-            if (header->type == 5)
+            if (header->type == _object_kind_projectile)
             {
                 long owner = *(long *)(header->object + 0xc8);
                 tag_index = object_get_root(owner);
-                if (object_try_get(owner, 0xffffffff))
+                if (object_try_get(owner, k_object_all_bits_mask))
                 {
                     long index = liquid_datum_get(pool, record_pool_get_next_used_index(pool, 0));
                     while (index != NONE)
@@ -367,7 +368,7 @@ void liquids_submit_visible()
                 if (object_or_parent_hidden(object_index))
                 {
                     s_liquid_creation_header *header = &((s_liquid_creation_header *)g_object_headers->data)[object_index & 0xffff];
-                    if (!((1 << header->type) & 0x1c) || !item_is_held_in_hand(object_index))
+                    if (!((1 << header->type) & k_object_item_mask) || !item_is_held_in_hand(object_index))
                         goto next;
                 }
                 liquid_submit_for_draw(0, index);

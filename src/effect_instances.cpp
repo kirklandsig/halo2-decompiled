@@ -3,6 +3,10 @@
    events of its tag one after the other. Each event has a delay and a duration, creates parts (sounds,
    lights, objects, damage, decals) and feeds particle systems, at locations that come from markers. */
 
+#include "tag_groups.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "object_placement_data.h"
 #include "cluster_mask_storage.h"
 #include "view_context_storage.h"
@@ -610,7 +614,7 @@ void effect_parameters_initialize(s_effect_parameters *parameters)
 bool biped_is_long_dead(long object_index)
 {
 	bool result = false;
-	s_effect_object *object = (s_effect_object *)object_try_get(object_index, 1);
+	s_effect_object *object = (s_effect_object *)object_try_get(object_index, k_object_biped_flag);
 
 	if (object && TEST_FIELD_BIT(object->body_depleted))
 	{
@@ -734,7 +738,7 @@ void effect_hide_liquids(s_effect_datum *effect)
 			{
 				s_effect_part *part = &event->parts[j];
 
-				if (part->group_tag == 'tdtl' && part->tag_index != NONE)
+				if (part->group_tag == _tag_code_liquid && part->tag_index != NONE)
 					liquid_set_opacity_on_object(part->tag_index, effect->object_index, 0.0f);
 			}
 		}
@@ -1467,7 +1471,7 @@ long effect_new_from_impact(point3f const *point, vector3f const *direction, vec
 		{
 			markers[6].position = *point;
 			markers[6].forward = *direction;
-			markers[6].name = 0x30000d9;
+			markers[6].name = _string_id_any;
 			marker_count = 7;
 		}
 		parameters.flags = 0;
@@ -1672,7 +1676,7 @@ static inline long effect_marker_find(s_effect_marker const *markers, long marke
 void effect_create_locations(long effect_index, long object_index, long unknown58, s_effect_marker *markers, long marker_count, long unknown18)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
-	long default_marker_index = effect_marker_find(markers, marker_count, 0x30000d9);
+	long default_marker_index = effect_marker_find(markers, marker_count, _string_id_any);
 	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 	s_effect_marker_source source;
 	s_effect_object_marker object_markers[16];
@@ -2509,7 +2513,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 	case 'coln':
 		random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, part->radius_lower, part->radius_upper);
 		break;
-	case 'jpt!':
+	case _tag_code_damage:
 	{
 		s_effect_damage_data data;
 
@@ -2539,7 +2543,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 		}
 		break;
 	}
-	case 'obje':
+	case _tag_code_object:
 	{
 		s_object_placement_data data;
 
@@ -2568,7 +2572,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 		}
 		break;
 	}
-	case 'ligh':
+	case _tag_code_light:
 		if (effect->object_index != NONE && !detached)
 		{
 			long node_index = EFFECT_NODE_INDEX(location->node_index);
@@ -2580,7 +2584,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 			light_create_for_effect(part->tag_index, NONE, NONE, point, forward, up, scale);
 		}
 		break;
-	case 'snd!':
+	case _tag_code_sound:
 		if (effect->object_index != NONE && !detached)
 		{
 			short node_index = EFFECT_NODE_INDEX(location->node_index);
@@ -2598,9 +2602,9 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 			sound_play_at_position(&position, scale, part->tag_index);
 		}
 		break;
-	case 'lens':
-	case 'MGS2':
-	case 'tdtl':
+	case _tag_code_lens_flare:
+	case _tag_code_sprite_beam:
+	case _tag_code_liquid:
 		break;
 	default:
 		if (!g_effect_unknown_part_type_seen)
@@ -2687,7 +2691,7 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 
 				if (object_index != NONE)
 					object_index = object_get_controlling_parent(object_index);
-				collision_fit_sphere_in_free_space(0xd800005, &point, radius, object_index, NONE, &point, &scatter_radius);
+				collision_fit_sphere_in_free_space((k_collision_light_sphere_mask | k_collision_instances_flag), &point, radius, object_index, NONE, &point, &scatter_radius);
 				detached = true;
 			}
 			create = effect_can_create_in_environment(part->create_in, &point, &effect->location);
@@ -2699,7 +2703,7 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 					scale = effect->scale_a;
 				if (part->b_scales & 0x20)
 					scale = effect->scale_b * scale;
-				if (!TEST_FIELD_BIT(effect->suppresses_object_parts) || part->base_group_tag != 'obje')
+				if (!TEST_FIELD_BIT(effect->suppresses_object_parts) || part->base_group_tag != _tag_code_object)
 					effect_create_part(location, detached, effect, &up, part, &point, &forward, scale);
 			}
 		}
@@ -2871,7 +2875,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 	for (long i = 0; i < event->part_count; ++i)
 	{
 		s_effect_part *part = &event->parts[i];
-		if ((part->group_tag == 'lens' || part->group_tag == 'MGS2' || part->group_tag == 'tdtl') &&
+		if ((part->group_tag == _tag_code_lens_flare || part->group_tag == _tag_code_sprite_beam || part->group_tag == _tag_code_liquid) &&
 			part->tag_index != NONE && part->location >= 0 && part->location < definition->location_count)
 		{
 			long index = effect->location_indices[part->location];
@@ -2901,7 +2905,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 					effect_direction_to_world(&matrix, &forward, &forward);
 					effect_direction_to_world(&matrix, &up, &up);
 				}
-				if (part->group_tag == 'lens')
+				if (part->group_tag == _tag_code_lens_flare)
 				{
 					if (flare_index < 64)
 					{
@@ -2915,7 +2919,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 						++flare_index;
 					}
 				}
-				else if (part->group_tag == 'MGS2')
+				else if (part->group_tag == _tag_code_sprite_beam)
 				{
 					if (effect->event_delay != 0.0f)
 					{
@@ -2930,7 +2934,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 					}
 					light_beam_queue_draw(effect->object_index, part->tag_index, &position, &forward, &up, 1.0f, scale, (vector3f const *)&color);
 				}
-				else if (part->group_tag == 'tdtl')
+				else if (part->group_tag == _tag_code_liquid)
 				{
 					real remaining = 1.0f;
 					if (effect->event_delay > 0.0f)

@@ -3,6 +3,7 @@
    and fires at, how it moves, waits and stands in formation, and the speed of its vehicle. Each writes the
    order or a setting into the script's record; command_scripts.cpp carries it out. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
@@ -275,7 +276,7 @@ void command_script_fire_at_point(bool enable, long point_index)
 }
 
 /* These string handles name the animation modes offered by command_script_set_animation_mode. */
-long g_command_script_animation_mode_table[7] = { 0x06000085, 0x06000084, 0x06000086, 0x04000089, 0x07000039, 0x070000c9, 0x0700002c };
+long g_command_script_animation_mode_table[7] = { _animation_mode_after_script, 0x06000084, _animation_mode_default, 0x04000089, 0x07000039, 0x070000c9, _animation_flinch };
 
 // Selects one of seven animation modes by index or clears the override for an invalid index.
 // @retail 0x2775d0

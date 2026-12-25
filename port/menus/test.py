@@ -6403,7 +6403,9 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     a value out of range. So each {variant puts} in a script gives a setting its type has, and a value in that range."""
     with open(os.path.join(ROOT, "src", "game_variant_validation.cpp")) as f:
         text = f.read()
-    number = lambda word: int(word, 0)
+    with open(os.path.join(ROOT, "include", "saved_game_variant_types.h")) as f:
+        engine_numbers = dict(re.findall(r"\b(_match_engine_\w+)\s*=\s*(\d+)\b", f.read()))
+    number = lambda word: int(engine_numbers.get(word, word), 0)
     body = text[text.index("\nbool game_variant_validate_or_reset("):]
     body = body[:body.index("\n}")]
     ranges, engines = {}, {"": None, "ball.": (3,), "territories.": (8,), "flag.": (9,)}
@@ -7457,7 +7459,7 @@ def a_carrier_scores_by_where_its_own_flag_is():
         assert found == wants, (on, own_away, wrong, got)
     with open(os.path.join(ROOT, "src", "ctf_carrier_scoring.cpp")) as f:
         code = f.read()
-    assert re.search(r"if \(\(g_current_game->engine_flags & 8\) && [^\n]*->team_mode != 1 && [^\n]*->team_mode != 2 && [^\n]*engine_index != 9\)", code)
+    assert re.search(r"if \(\(g_current_game->engine_flags & 8\) && [^\n]*->team_mode != 1 && [^\n]*->team_mode != 2 && [^\n]*engine_index != _match_engine_assault\)", code)
     m = measuring
     assert [m.FIELDS[n] for n in (0x35, 0x32, 0x3f)] == [("bit", 0xf0, 3), ("long", 0x240 - m.VARIANT_AT), ("word", 0x244 - m.VARIANT_AT)]
     with open(os.path.join(ROOT, "include", "globals.h")) as f:

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Tells the ai that a biped stands on a unit. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -16,7 +17,7 @@ void ai_on_unit_contact(long object_index, long biped_index)
 {
  if (g_ai_shared_state->active && object_index != NONE)
  {
-  s_unit_record *unit = (s_unit_record *)object_try_get(object_index, 3);
+  s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
   if (unit)
   {
    long contact_unit_index = unit->driver_index == NONE ? object_index : unit->driver_index;

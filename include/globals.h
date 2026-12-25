@@ -2,6 +2,8 @@
    loaded map, the pools of players, objects and actors, and the state of the network, the menus, sound and
    input. Most of it is defined in src/globals.cpp. The structs show only what their readers use, and other
    files often view the same memory through types of their own. */
+#include "saved_game_variant_types.h"
+#include "object_kinds.h"
 #include "transport_and_player_cache.h"
 
 #ifndef GLOBALS_H
@@ -499,7 +501,7 @@ extern s_multiplayer_match_state *g_multiplayer_match_state;
 
 /* the engine object of each multiplayer game type by engine index (game_engine_interface.h), or null */
 class c_game_engine_interface;
-extern c_game_engine_interface *g_game_engine_table[11];
+extern c_game_engine_interface *g_game_engine_table[k_match_engine_table_size];
 
 /* The player that each of the four local users has, or NONE. The header holds the start of
    s_players_globals (player_lifecycle.cpp). */
@@ -785,7 +787,7 @@ extern s_animation_output *g_animation_decode_output;
 
 /* the definition of each object type, by type */
 struct s_object_type_definition;
-extern s_object_type_definition *g_object_type_definition_table[13];
+extern s_object_type_definition *g_object_type_definition_table[k_object_type_count];
 
 
 /* the unit vectors along the axes: forward is x, left is y and up is z */

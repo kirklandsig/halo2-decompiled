@@ -2,6 +2,8 @@
 /* Puts a weapon like the player's own on an object, so that an object in a cutscene can carry the weapon that
    the player had. A script command calls it (hs_object_attach_player_weapon). */
 
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "weapon_definition.h"
 #include "object_datum.h"
@@ -119,7 +121,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
             if (candidates.count == 0)
             {
                 s_object_pool_entry_view *header = &((s_object_pool_entry_view *)g_object_headers->data)[object_index & 0xffff];
-                if (header->object_type == 0)
+                if (header->object_type == _object_kind_biped)
                 {
                     byte *definition = (byte *)g_tag_instances[*(long *)header->instance & 0xffff].bytes;
                     long weapon_count = *(long *)(definition + 0x1c0);
@@ -146,7 +148,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
             long rank;
             switch (((s_weapon_definition const *)g_tag_instances[candidate_tag & 0xffff].bytes)->animation_weapon_class)
             {
-            case 0x500000a:
+            case _animation_melee:
             case 0x5000722:
                 rank = 2;
                 break;

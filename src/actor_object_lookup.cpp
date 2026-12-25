@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Finds the actor that controls an object. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "actor_object_lookup.h"
@@ -39,11 +40,11 @@ long actor_get_for_object(long object_index)
 	long result = NONE;
 	s_actor_object *object = ((s_actor_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 
-	if ((1 << object->type) & 3)
+	if ((1 << object->type) & k_object_unit_mask)
 	{
 		result = object->actor_index;
 	}
-	else if (object->type == 12)
+	else if (object->type == _object_kind_creature)
 	{
 		s_actor_creature *creature;
 		if (!object->controller_type)

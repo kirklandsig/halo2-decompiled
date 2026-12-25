@@ -2,6 +2,9 @@
 /* Boarding the vehicle of a target to attack it (behavior 0x50): when to try it, the choice of a boarding
    seat, the way there, and what the actor does once aboard. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "slot_handler.h"
@@ -156,8 +159,8 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 			long second = NONE;
 
 			unit_animation_get_current_names(actor->unit_index, &first, &second);
-			if (second != 0x50000c3 && !unit_request_by_type(actor->unit_index, 0x1d))
-				unit_request_by_type(actor->unit_index, 0x1e);
+			if (second != _animation_board && !unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit))
+				unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit_immediate);
 		}
 	}
 }
@@ -224,7 +227,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 
 					if (unit_animation_get_current_names(actor->unit_index, &first, &second))
 					{
-						if (second != 0x5000049)
+						if (second != _animation_enter)
 							state->boarding = true;
 					}
 					else
@@ -272,7 +275,7 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
     s_actor_view *actor = actor_get(actor_index);
     s_slot_object_view *unit = object_get(prop_node_get(actor->prop_ref_index)->object_index);
     long vehicle_index = unit->parent_index;
-    if (object_header_get(vehicle_index)->type == 1)
+    if (object_header_get(vehicle_index)->type == _object_kind_vehicle)
     {
         byte *movement = (byte *)character_movement_settings_get(actor->character_index);
         byte *boarding = (byte *)character_vehicle_settings_get(actor->character_index);
@@ -328,18 +331,18 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
             long animation_action;
             if (unit_animation_get_current_names(own_unit_index, &animation_mode, &animation_action))
             {
-                if (animation_action != 0x400000c)
+                if (animation_action != _animation_idle)
                     return result;
                 if (!state->requested)
                 {
-                    unit_request_by_type(own_unit_index, 0x1f);
+                    unit_request_by_type(own_unit_index, _unit_request_vehicle_board);
                     state->requested = true;
                     return result;
                 }
                 if (!is_target_seated)
                     return result;
                 s_unit_request strike_request;
-                strike_request.type = 0x1a;
+                strike_request.type = _unit_request_melee;
                 strike_request.melee_animation.animation_variant = 0;
                 strike_request.melee_animation.has_melee_facing = false;
                 if (unit_request_dispatch(own_unit_index, &strike_request))
@@ -357,7 +360,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
             if (approach.is_close && approach.is_facing_seat)
             {
                 s_unit_request entry_request;
-                entry_request.type = 0x1c;
+                entry_request.type = _unit_request_vehicle_entry;
                 entry_request.vehicle_entry.object_index = state->vehicle_index;
                 entry_request.vehicle_entry.seat_index = state->vehicle_seat_index;
                 entry_request.vehicle_entry.skips_entry_animation = false;

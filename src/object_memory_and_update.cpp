@@ -2,6 +2,7 @@
 /* The memory and the updating of single objects: allocating and freeing them, growing their data, the garbage
    collection that keeps room for new ones, their update before and after physics, and small functions that
    read or set an object's flags, name, owner and attachments. */
+#include "object_kinds.h"
 #include "object_masks_storage.h"
 #include "unit_record.h"
 
@@ -599,7 +600,7 @@ void __stdcall object_nodes_build_from_pose(long object_index);
 void object_widgets_and_attachments_new(long object_index)
 {
 	s_object_typed_header *header = (s_object_typed_header *)g_object_headers->data + (object_index & 0xffff);
-	if (header->type != 5)
+	if (header->type != _object_kind_projectile)
 		object_widgets_new(object_index);
 	else
 		*(long *)((byte *)header->object + 0xdc) = NONE;
@@ -619,7 +620,7 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index)
 	{
 		s_object_children_view *child = ((s_object_children_header *)g_object_headers->data)[child_index & 0xffff].object;
 		char type = ((s_object_common_datum *)child)->type_code;
-		if (!((1 << type) & 0x80))
+		if (!((1 << type) & k_object_machine_flag))
 			object_refresh_nodes_and_bounds(child_index);
 		child_index = child->next_object_index;
 	}
@@ -631,7 +632,7 @@ void __stdcall object_wake_attached_units(long object_index)
 {
 	s_object_typed_header *header = (s_object_typed_header *)g_object_headers->data + (object_index & 0xffff);
 	s_object_children_view *object = header->object;
-	if ((1 << header->type) & 0x1003)
+	if ((1 << header->type) & (k_object_unit_mask | k_object_creature_flag))
 		object_wake_with_parents(object_index);
 	long child_index = object->first_child_index;
 	while (child_index != NONE)
@@ -815,7 +816,7 @@ static __forceinline bool object_relative_has_player_ab(byte *object)
     while (index != NONE)
     {
         s_object_common_datum *parent = (s_object_common_datum *)object_bytes_ab(index);
-        s_unit_record *parent_unit = (s_unit_record *)object_try_get(index, 3);
+        s_unit_record *parent_unit = (s_unit_record *)object_try_get(index, k_object_unit_mask);
         if (parent_unit && parent_unit->controlling_player != NONE) return true;
         index = parent->parent_index;
     }
@@ -828,7 +829,7 @@ static __forceinline bool object_relative_has_player_ab(byte *object)
 bool __stdcall object_is_tied_to_player(long object_index)
 {
     byte *object = object_bytes_ab(object_index);
-    s_unit_record *unit = (s_unit_record *)object_try_get(object_index, 3);
+    s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
     long player = NONE;
     if (unit) player = unit->controlling_player;
     bool result = player != NONE;
@@ -836,7 +837,7 @@ bool __stdcall object_is_tied_to_player(long object_index)
     {
         if (object_relative_has_player_ab(object))
             result = true;
-        else if (((1 << object[0xaa]) & 0x1c))
+        else if (((1 << object[0xaa]) & k_object_item_mask))
         {
             if (TEST_FIELD_BIT(((s_object_flags12c_ab *)(object + 0x12c))->is_held_by_player))
                 result = true;
@@ -964,7 +965,7 @@ void __stdcall object_update_after_physics(long object_index)
     s_post_physics_object_ab *object = header->object;
     if (object->component != NONE)
         object_copy_physics_motion(object_index);
-    if (!((1 << header->type) & 0x80))
+    if (!((1 << header->type) & k_object_machine_flag))
         object_nodes_build_from_pose(object_index);
     else if (object->component != NONE && TEST_FIELD_BIT(object->physics_active))
     {

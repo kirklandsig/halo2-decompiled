@@ -2,6 +2,7 @@
 // Scripts use a scenario cutscene flag to move an object or turn it in place.
 // For a local player, the flag also sets the direction of the view.
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -91,12 +92,12 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short flag_index
 		vector3f_get_up_for_forward(&flag_forward, &flag_up);
 		object_reset_after_teleport(object_index);
 		object_placement_restore_hidden(object_index);
-		s_object_flag_placement_view *view_unit = (s_object_flag_placement_view *)object_try_get(object_index, 3);
+		s_object_flag_placement_view *view_unit = (s_object_flag_placement_view *)object_try_get(object_index, k_object_unit_mask);
 		if (view_unit)
 		{
 			long controlling_player = NONE;
 			// The repeated unit lookup matches the original's code.
-			s_object_flag_placement_view *unit = (s_object_flag_placement_view *)object_try_get(object_index, 3);
+			s_object_flag_placement_view *unit = (s_object_flag_placement_view *)object_try_get(object_index, k_object_unit_mask);
 			if (unit)
 				controlling_player = unit->player_index;
 			if (view_unit->parent_index != NONE)

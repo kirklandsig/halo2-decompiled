@@ -2,6 +2,7 @@
 // File indices pack the type into bits 0 to 3, the device into 4 to 7 and the slot into 8 to 20.
 // Bit 21 marks built-in files. Bits 22 to 30 hold the cache generation.
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "game_variant_validation.h"
 #include "saved_game_storage.h"
@@ -161,13 +162,13 @@ word *saved_game_copy_file_title(long file_index, word *name)
 		if (bounded_index == index)
 		{
 			s_cached_location_entry *entry = &files->entries[index];
-			if (type == 0)
+			if (type == _saved_game_type_profile)
 			{
 				return copy_location_name(result, (word *)(entry->data + 8));
 			}
 			else
 			{
-				long bounded_type = type < 1 ? 1 : type > 9 ? 9 : type;
+				long bounded_type = type < k_saved_game_file_first_variant_type ? k_saved_game_file_first_variant_type : type > k_saved_game_file_last_variant_type ? k_saved_game_file_last_variant_type : type;
 				if (bounded_type == type)
 				{
 					return copy_location_name(result, (word *)(entry->data + 4));
@@ -198,7 +199,7 @@ void saved_game_add_default_profile(void)
 	{
 		s_cached_location_entry entry;
 		word name[0x100];
-		entry.type = 0;
+		entry.type = _saved_game_type_profile;
 		name[0] = 0;
 		word const *default_name = saved_game_storage_get_default_profile_name(g_saved_game_storage_globals.language);
 		word const *const *name_reference = &default_name;
@@ -347,7 +348,7 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 		*file_index = NONE;
 	if (name[0])
 	{
-		for (long type = 1; type <= 9 && !result; type++)
+		for (long type = k_saved_game_file_first_variant_type; type <= k_saved_game_file_last_variant_type && !result; type++)
 		{
 			word candidate[0x80];
 			long indices[0x1000];
@@ -370,7 +371,7 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 	}
 	else if (variant)
 	{
-		variant_defaults_initialize(variant, 0);
+		variant_defaults_initialize(variant, _variant_defaults_slayer);
 		result = true;
 	}
 	return result;
@@ -379,34 +380,34 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 struct s_matchmaking_ruleset_entry { word const *name; long index; long type; };
 PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[28] =
 {
-    { L"Slayer Duel", 0, 0 },
-    { L"Rumble Slayer", 1, 0 },
-    { L"Team Slayer", 2, 0 },
-    { L"Rumble Rockets", 3, 0 },
-    { L"Team Rockets", 4, 0 },
-    { L"Rumble Shotguns", 5, 0 },
-    { L"Pistols", 6, 0 },
-    { L"Rifle Duel", 7, 0 },
-    { L"Brutes", 8, 0 },
-    { L"Sword Duel", 9, 0 },
-    { L"Snipers", 10, 0 },
-    { L"Elimination", 11, 0 },
-    { L"Multi Flag CTF", 12, 4 },
-    { L"Classic CTF", 13, 4 },
-    { L"Shotgun CTF", 14, 4 },
-    { L"1 Flag CTF", 15, 4 },
-    { L"1 Flag CTF Fast", 16, 4 },
-    { L"Multi Bomb", 17, 5 },
-    { L"Assault", 18, 5 },
-    { L"Rapid Assault", 19, 5 },
-    { L"Major Assault", 20, 5 },
-    { L"Minor Assault", 21, 5 },
-    { L"Crazy King", 22, 3 },
-    { L"Team Crazy King", 23, 3 },
-    { L"Oddball", 24, 1 },
-    { L"Teamball", 25, 1 },
-    { L"Three Plots", 26, 6 },
-    { L"Land Grab", 27, 6 },
+    { L"Slayer Duel", 0, _variant_defaults_slayer },
+    { L"Rumble Slayer", 1, _variant_defaults_slayer },
+    { L"Team Slayer", 2, _variant_defaults_slayer },
+    { L"Rumble Rockets", 3, _variant_defaults_slayer },
+    { L"Team Rockets", 4, _variant_defaults_slayer },
+    { L"Rumble Shotguns", 5, _variant_defaults_slayer },
+    { L"Pistols", 6, _variant_defaults_slayer },
+    { L"Rifle Duel", 7, _variant_defaults_slayer },
+    { L"Brutes", 8, _variant_defaults_slayer },
+    { L"Sword Duel", 9, _variant_defaults_slayer },
+    { L"Snipers", 10, _variant_defaults_slayer },
+    { L"Elimination", 11, _variant_defaults_slayer },
+    { L"Multi Flag CTF", 12, _variant_defaults_capture_the_flag },
+    { L"Classic CTF", 13, _variant_defaults_capture_the_flag },
+    { L"Shotgun CTF", 14, _variant_defaults_capture_the_flag },
+    { L"1 Flag CTF", 15, _variant_defaults_capture_the_flag },
+    { L"1 Flag CTF Fast", 16, _variant_defaults_capture_the_flag },
+    { L"Multi Bomb", 17, _variant_defaults_assault },
+    { L"Assault", 18, _variant_defaults_assault },
+    { L"Rapid Assault", 19, _variant_defaults_assault },
+    { L"Major Assault", 20, _variant_defaults_assault },
+    { L"Minor Assault", 21, _variant_defaults_assault },
+    { L"Crazy King", 22, _variant_defaults_king_of_the_hill },
+    { L"Team Crazy King", 23, _variant_defaults_king_of_the_hill },
+    { L"Oddball", 24, _variant_defaults_oddball },
+    { L"Teamball", 25, _variant_defaults_oddball },
+    { L"Three Plots", 26, _variant_defaults_territories },
+    { L"Land Grab", 27, _variant_defaults_territories },
 };
 
 // Builds one of 28 named matchmaking variants by applying preset rules to the game type defaults.

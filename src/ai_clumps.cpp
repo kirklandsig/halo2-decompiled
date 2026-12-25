@@ -3,6 +3,7 @@
 // forms, merges and frees clumps and moves actors between them. It also keeps the props of each clump (the
 // objects it knows of), its combat state, and the rules for what its members may announce.
 
+#include "object_kinds.h"
 #include "object_masks_storage.h"
 #include "player_datum.h"
 #include "actor_datum.h"
@@ -930,14 +931,14 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 			// start at 0. Vehicles without actors (4) and dead enemies (6) or friends (7) start at 1.
 			switch ((char)object->type)
 			{
-			case 1:
+			case _object_kind_vehicle:
 				if (object->actor_index == NONE)
 				{
 					priority = 1;
 					type = 4;
 					break;
 				}
-			case 0:
+			case _object_kind_biped:
 				{
 					bool flag = (bool)((((s_object_common_datum *)object)->vitality_flags >> 2) & 1);
 					bool player = false;
@@ -969,7 +970,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 					}
 				}
 				break;
-			case 12:
+			case _object_kind_creature:
 				if (*(long *)((byte *)object + 0x134) == 0)
 				{
 					byte *data = (byte *)object + *(short *)((byte *)object + 0x13a);
@@ -1225,7 +1226,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 	s_slot_object_view volatile *object = object_get(object_index);
 	object->ai_flags |= 2;
 	unsigned long type_mask = 1 << object->type;
-	if (type_mask & 3)
+	if (type_mask & k_object_unit_mask)
 	{
 		long actor_index = object->actor_index;
 		prop->actor_index = actor_index;
@@ -1235,7 +1236,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 		prop->is_player = NONE != object->player_index;
 		prop->is_swarm_member = false;
 	}
-	else if (type_mask & 0x1000)
+	else if (type_mask & k_object_creature_flag)
 	{
 		s_creature_datum const *creature = (s_creature_datum const *)object;
 		switch (creature->controller_type)
@@ -1371,7 +1372,7 @@ PRIVATE __forceinline long clump_object_actor_index(long object_index)
 {
 	s_clump_owner_object_view *object = (s_clump_owner_object_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	long result = NONE;
-	if (object->type == 0xc)
+	if (object->type == _object_kind_creature)
 	{
 		byte *owner = object->owner_kind == 0 ? (byte *)object + object->owner_offset : NULL;
 		if (owner)
@@ -1700,7 +1701,7 @@ void clump_merge_knowledge(long destination_index, long source_index)
 		s_object_common_datum *object = (s_object_common_datum *)object_try_get(object_index, (dword)NONE);
 		if (!object) continue;
 		s_creature_datum const *creature = (s_creature_datum const *)object;
-		if (object->type_code == 12 && creature->controller_type == 0)
+		if (object->type_code == _object_kind_creature && creature->controller_type == 0)
 		{
 			s_object_ai_data *extra = (s_object_ai_data *)((byte *)object + creature->ai_offset);
 			if (extra && extra->swarm_handle != NONE)
@@ -1948,7 +1949,7 @@ void clump_on_object_deleted(long object_index)
 	long replacement = NONE;
 	s_slot_object_view *object = object_get(object_index);
 	short type = (char)object->type;
-	if (type == 12)
+	if (type == _object_kind_creature)
 	{
 		s_creature_datum const *creature = (s_creature_datum const *)object;
 		if (creature->controller_type == 0)
@@ -1974,7 +1975,7 @@ void clump_on_object_deleted(long object_index)
 			}
 		}
 	}
-	else if ((1 << type) & 3)
+	else if ((1 << type) & k_object_unit_mask)
 		unit = true;
 	s_clump_datum_walk groups;
 	byte *group;
@@ -2021,7 +2022,7 @@ void clump_on_object_deleted(long object_index)
 			if (changed && !unit) break;
 		}
 	}
-	if (object->type == 1)
+	if (object->type == _object_kind_vehicle)
 	{
 		s_record_pool_iterator trackings;
 		trackings.data = g_prop_trackings;
@@ -2047,7 +2048,7 @@ void clump_refresh_prop_states(long clump_index)
     while ((prop = clump_next_prop(&iterator)) != NULL)
     {
         long object_index = prop->object_index;
-        s_object *object = object_try_get(object_index, 3);
+        s_object *object = object_try_get(object_index, k_object_unit_mask);
         if (object)
         {
             prop->ignored_flag = (bool)((*(dword *)((byte *)object + 0x134) >> 7) & 1);
@@ -2136,7 +2137,7 @@ void clump_update_prop_list(long clump_index)
     }
     s_object_table_cursor iterator;
     iterator.signature = 0x86868686;
-    iterator.type_mask = 0x1023;
+    iterator.type_mask = (k_object_unit_mask | k_object_projectile_flag | k_object_creature_flag);
     iterator.flags = 0;
     iterator.index = 0;
     iterator.object_index = NONE;

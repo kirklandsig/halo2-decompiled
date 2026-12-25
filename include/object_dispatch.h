@@ -4,30 +4,13 @@
 #ifndef OBJECT_DISPATCH_H
 #define OBJECT_DISPATCH_H
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "object_tag_definitions.h"
 #include <stddef.h>
 #include "layout_checks.h"
-
-/* The object types, in the order of g_object_type_definition_table. A type's bit in a mask is 1 << type. */
-enum e_object_kind
-{
-	_object_kind_biped = 0,
-	_object_kind_vehicle,
-	_object_kind_weapon,
-	_object_kind_equipment,
-	_object_kind_garbage,
-	_object_kind_projectile,
-	_object_kind_scenery,
-	_object_kind_machine,
-	_object_kind_control,
-	_object_kind_light_fixture,
-	_object_kind_sound_scenery,
-	_object_kind_crate,
-	_object_kind_creature
-};
 
 /* An object type definition. There is one for each concrete type and one for each base type ("object",
    "unit", "item", "device"). Event callbacks take the object index first. Dispatch skips NULL callbacks

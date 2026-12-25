@@ -2,6 +2,8 @@
 /* The melee attack of a flying actor on a vehicle or on a target that sits in one (0x7c): the actor flies to
    a point above the target and strikes when it is just over it. */
 
+#include "collision_flags.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
@@ -244,7 +246,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 			{
 				s_unit_request action;
 
-				action.type = 0x1a;
+				action.type = _unit_request_melee;
 				action.melee_animation.animation_variant = 0;
 				action.melee_animation.has_melee_facing = false;
 				unit_request_dispatch(actor->unit_index, &action);
@@ -263,7 +265,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 		position.x += g_real_math_up3d->i;
 		position.y += g_real_math_up3d->j;
 		position.z += g_real_math_up3d->k;
-		if (collision_trace_line(0x1808c0d, &position, &vector, node->object_index, actor->unit_index,
+		if (collision_trace_line((k_collision_camera_obstruction_mask | k_collision_leaving_solid_flag), &position, &vector, node->object_index, actor->unit_index,
 			(s_collision_test_result *)&collision))
 		{
 			long object_index = object_get_root(node->object_index);

@@ -2,6 +2,7 @@
 /* These callbacks in g_object_type_biped adjust a biped's placement and orientation, report its state
    to object functions and clear references when objects or scenery disappear. */
 
+#include "string_handles.h"
 #include <math.h>
 #include "base_definitions.h"
 #include "globals.h"
@@ -159,7 +160,7 @@ bool __stdcall biped_query_function_value(long index, long code, real *out, bool
 
 	switch (code)
 	{
-	case 0x6000542:
+	case _animation_mode_flying:
 		if (object->physics_mode == 2)
 			value = 1.0f;
 		goto clamp;

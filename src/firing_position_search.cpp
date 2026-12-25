@@ -3,6 +3,8 @@
    areas and of the dynamic sets are candidates, and the fallback to the position the actor already has.
    firing_position_selection.cpp chooses among the candidates. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
 #include "squads.h"
@@ -714,7 +716,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			parameters->target_root_index = object_get_root(root);
 			// For an unseen biped or vehicle, type 2 can test visibility at its last known location.
 			// The search point itself stays at the observed position.
-			if (parameters->type == 2 && ((1 << object->type) & 3) && node->visual_detection_level < 1 && tracking && tracking->last_seen_time >= 0)
+			if (parameters->type == 2 && ((1 << object->type) & k_object_unit_mask) && node->visual_detection_level < 1 && tracking && tracking->last_seen_time >= 0)
 			{
 				point3f point;
 				path_point_get_world_position((s_path_node_position *)tracking->last_seen_position, &point);
@@ -768,7 +770,7 @@ weapon_done:
 			parameters->can_fly_without_landing = true;
 		}
 		else parameters->allows_perches = 0;
-		if (unit_action_get_pose_mode(actor->unit_index).value == 5)
+		if (unit_action_get_pose_mode(actor->unit_index).value == _unit_pose_perch)
 		{
 			byte *definition = (byte *)character_general_settings_get(actor->character_index);
 			if (definition && !(definition[0] & 2) && (movement[0] & 0x20)) ((byte *)parameters)[0x56] = 1;

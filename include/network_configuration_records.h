@@ -5,6 +5,7 @@
 #ifndef NETWORK_CONFIGURATION_RECORDS_H
 #define NETWORK_CONFIGURATION_RECORDS_H
 
+#include "simulation_types.h"
 #include "base_definitions.h"
 #include "network_observer_configuration.h"
 #include <wchar.h>
@@ -34,37 +35,6 @@ struct s_network_configuration_entry_d20
 	real maximum_distance;
 	real minimum_priority;
 	real maximum_priority;
-};
-
-enum e_simulation_event
-{
-	_simulation_event_damage_aftermath,
-	_simulation_event_section_damage,  /* A damage stage is destroyed or its delay begins. */
-	_simulation_event_surface_damage,  /* A breakable surface takes damage. */
-	_simulation_event_projectile_attached,  /* A projectile sticks to an object or the world. */
-	_simulation_event_projectile_effect,  /* The host sends detonation effects. */
-	_simulation_event_projectile_impact,  /* A projectile hits the world. */
-	_simulation_event_projectile_object_impact,  /* A projectile hits an object. */
-	_simulation_event_game_engine,  /* The host sends a game rules event. */
-	_simulation_event_vehicle_board,  /* A unit boards a vehicle. */
-	_simulation_event_pickup,  /* This also reports a blocked teleporter exit. */
-	_simulation_event_weapon_effect,  /* The Assault bomb detonates or returns. */
-	_simulation_event_vehicle_exit,  /* A client requests an exit or the host reports one. */
-	_simulation_event_weapon_fire,
-	_simulation_event_weapon_reload,
-	_simulation_event_grenade_start,
-	_simulation_event_melee_start,
-	_simulation_event_weapon_pickup,  /* A client asks to pick up a weapon. */
-	_simulation_event_weapon_put_away,  /* A client asks to put away a weapon. */
-	_simulation_event_weapon_drop,  /* A client asks to drop a weapon. */
-	_simulation_event_vehicle_flip,  /* A client asks to turn a vehicle over. */
-	_simulation_event_vehicle_trick,  /* The driver performs a roll or loop. */
-	_simulation_event_device_touch,  /* A client asks to use a device. */
-	_simulation_event_grenade_release,  /* A client reports the throw origin and direction. */
-	_simulation_event_melee_damage,  /* A client reports a melee hit. */
-	_simulation_event_vehicle_entry,  /* A client asks to enter a vehicle seat. */
-	_simulation_event_player_boot,  /* A player asks the host to remove a betrayer. */
-	number_of_simulation_events,
 };
 
 /* The event handler receives the 32 bits of maximum_distance at offset 8 as an integer argument. */
@@ -249,8 +219,8 @@ struct s_network_configuration
 	};
 	union
 	{
-		s_network_configuration_entry_f28 simulation_entity_settings[17];
-		s_creation_weight creation_weights[17];
+		s_network_configuration_entry_f28 simulation_entity_settings[number_of_simulation_entity_types];
+		s_creation_weight creation_weights[number_of_simulation_entity_types];
 	};
 	// After this many milliseconds, a pending event with no timeout expires if its priority is nonpositive.
 	long irrelevant_event_expiry_time;

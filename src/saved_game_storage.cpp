@@ -2,6 +2,8 @@
 /* Saved game storage keeps the hard disk listing current and supplies the file names,
    localized labels and dashboard image used when saving games. */
 
+#include "string_handles.h"
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "saved_game_storage.h"
 #include "language.h"
@@ -113,7 +115,7 @@ const char *saved_game_type_get_storage_name(long type)
 		"playlist"
 	};
 
-	if (type >= 0 && type < sizeof(names) / sizeof(names[0]))
+	if (type >= _saved_game_type_profile && type < sizeof(names) / sizeof(names[0]))
 	{
 		name = names[type];
 	}
@@ -127,11 +129,11 @@ long saved_game_type_get_name_id(long type)
 	long name_id = 0;
 	long name_ids[k_saved_game_file_type_count] =
 	{
-		0x1b0006e9, 0x130006ea, 0x110006eb, 0x110006ec,
-		0x140006ed, 0x170006ee, 0x170006ef, 0x100006f0,
-		0x140006f1, 0x180006f2, 0x150006f3
+		_saved_game_label_profile, _saved_game_label_slayer, _saved_game_label_king_of_the_hill, _saved_game_label_race,
+		_saved_game_label_oddball, _saved_game_label_juggernaut, _saved_game_label_headhunter, _saved_game_label_capture_the_flag,
+		_saved_game_label_assault, _saved_game_label_territories, _saved_game_label_playlist
 	};
-	if (type >= 0 && type < sizeof(name_ids) / sizeof(name_ids[0]))
+	if (type >= _saved_game_type_profile && type < sizeof(name_ids) / sizeof(name_ids[0]))
 		name_id = name_ids[type];
 	return name_id;
 }

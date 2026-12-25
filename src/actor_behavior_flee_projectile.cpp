@@ -3,6 +3,9 @@
    Also here: the trigger that smashes an obstacle in the actor's path (8), and the planning of a grenade
    throw, which checks that no friend is near the point. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "object_datum.h"
@@ -146,9 +149,9 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 
 		unit_begin_wandering(actor->unit_index);
 		s_unit_0c_view *unit = (s_unit_0c_view *)object_get(actor->unit_index);
-		if (*(short *)((byte *)unit + unit->actions_offset + 0x36) != 0)
+		if (*(short *)((byte *)unit + unit->actions_offset + 0x36) != _unit_pose_none)
 		{
-			unit_request_by_type(actor->unit_index, 0x27);
+			unit_request_by_type(actor->unit_index, _unit_request_exit_pose);
 		}
 		result = true;
 	}
@@ -189,7 +192,7 @@ short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot
 			while (child_index != NONE)
 			{
 				s_handler_object_view *child = handler_object_get(child_index);
-				if (child->type == 5)
+				if (child->type == _object_kind_projectile)
 				{
 					return result;
 				}
@@ -436,11 +439,11 @@ bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *targ
 	long animation_mode = animation_names->mode;
 	if (animation_mode == NONE)
 	{
-		animation_mode = 0x6000086;
+		animation_mode = _animation_mode_default;
 	}
 	c_animation_in_graph throw_animation = ((s_graph_tag *)g_tag_instances[animation_names->graph_tag_index & 0xffff].bytes)->overlay_get(
-		animation_mode, animation_names->weapon_class, animation_names->weapon_type, 0xd000021, NULL, NULL, NULL);
-	if ((throw_animation.index != NONE || unit_animation_has_action(thrower_unit, 0x7000101, 0xd000021)) && actor->clump_index != NONE)
+		animation_mode, animation_names->weapon_class, animation_names->weapon_type, _animation_throw_grenade, NULL, NULL, NULL);
+	if ((throw_animation.index != NONE || unit_animation_has_action(thrower_unit, _string_id_current, _animation_throw_grenade)) && actor->clump_index != NONE)
 	{
 		point2f direction;
 		direction.x = world_point.x - actor->position.x;
@@ -523,7 +526,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 						if (fabs(side_offset) < (size + actor_radius) * 0.6f)
 						{
 							s_slot_object_view *unit = object_get(actor->unit_index);
-							if (unit->type == 0)
+							if (unit->type == _object_kind_biped)
 								forward_distance -= ((s_biped_definition *)g_tag_instances[unit->tag_index & 0xffff].bytes)->biped.physics.radius;
 							forward_distance -= obstacle->bounds_radius;
 							if (dot3f(&facing, &path_heading) > 0.95f)
@@ -563,21 +566,21 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 								{
 								case 0:
 								case 1:
-									animation_name = 0xa00022d;
+									animation_name = _animation_smash_ahead_or_left;
 									break;
 								case 2:
-									animation_name = 0xb00022e;
+									animation_name = _animation_smash_right;
 									break;
 								}
 								short event_ticks, duration_ticks;
 								real event_distance, total_distance;
-								if (unit_animation_get_timing(actor->unit_index, 0x7000101, animation_name, &event_ticks, &event_distance, &duration_ticks, &total_distance)
+								if (unit_animation_get_timing(actor->unit_index, _string_id_current, animation_name, &event_ticks, &event_distance, &duration_ticks, &total_distance)
 									? event_distance * 1.33f > forward_distance : 0.4f > forward_distance)
 								{
 									s_unit_request request;
 									request.obstacle.mode = smash_side;
 									request.obstacle.target_index = actor->blocking_object_index;
-									request.type = 0x29;
+									request.type = _unit_request_smash_obstacle;
 									unit_request_dispatch(actor->unit_index, &request);
 								}
 							}

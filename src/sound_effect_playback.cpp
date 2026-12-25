@@ -3,6 +3,7 @@
    While an effect is attached to a sound, the callbacks of the effect take the place of the sound's source
    and pass its requests on, so that the effect knows where the sound is and when it stops. */
 
+#include "tag_groups.h"
 #include "base_definitions.h"
 #include "data_array.h"
 #include "sound_sources.h"
@@ -712,7 +713,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 			continue;
 		switch (entry->group)
 		{
-		case 0x736e6421: /* 'snd!' */
+		case _tag_code_sound: /* 'snd!' */
 			if ((mode == 0 && !(entry->flags & 1)) || (mode == 2 && (entry->flags & 2)))
 			{
 				s_sound_play_state state;
@@ -743,7 +744,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				}
 			}
 			break;
-		case 0x6c736e64: /* 'lsnd' */
+		case _tag_code_looping_sound: /* 'lsnd' */
 			{
 				dword entry_flags = entry->flags;
 				dword *tag_flags = (dword *)g_tag_instances[tag_index & 0xffff].bytes;

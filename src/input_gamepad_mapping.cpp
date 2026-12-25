@@ -2,6 +2,7 @@
 /* Maps each gamepad's button hold times, trigger pressures and stick positions to player actions.
    Each local player can choose a layout and invert vertical aim for all play or just for flight. */
 
+#include "angles.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
@@ -38,8 +39,8 @@ struct s_mapped_gamepad_state
 /* The signs of x and y select a quadrant's diagonal angle in radians. */
 PRIVATE real const g_input_stick_diagonal_angle_table[4] =
 {
-    0.7853981852531433f, 2.356194496154785f,
-    -0.7853981852531433f, -2.356194496154785f
+    k_quarter_pi, 2.356194496154785f,
+    -k_quarter_pi, -2.356194496154785f
 };
 
 /* Each stick axis spans -1 to 1. The step is 1/32767 per count after dead zone correction,
@@ -140,7 +141,7 @@ void input_apply_layouts(void)
                 if ((real)fabs(first_offset) < 0.6108652353286743f)
                 {
                     real first_absolute_angle = (real)fabs(first_angle);
-                    if (first_absolute_angle < 0.7853981852531433f || first_absolute_angle > 2.356194496154785f)
+                    if (first_absolute_angle < k_quarter_pi || first_absolute_angle > 2.356194496154785f)
                     {
                         first_axes.x = (first_axes.x < 0.0f ? -1 : 1) * first_magnitude;
                         first_axes.y = (k_stick_limit - (real)fabs(first_offset) * 1.6370222568511963f) * (first_axes.y < 0.0f ? -1 : 1) * first_magnitude;
@@ -166,7 +167,7 @@ void input_apply_layouts(void)
                 if ((real)fabs(second_offset) < 0.1745329201221466f)
                 {
                     real second_absolute_angle = (real)fabs(second_angle);
-                    if (second_absolute_angle < 0.7853981852531433f || second_absolute_angle > 2.356194496154785f)
+                    if (second_absolute_angle < k_quarter_pi || second_absolute_angle > 2.356194496154785f)
                     {
                         second_axes.x = (second_axes.x < 0.0f ? -1 : 1) * second_magnitude;
                         second_axes.y = (k_stick_limit - (real)fabs(second_offset) * 1.6370222568511963f) * (second_axes.y < 0.0f ? -1 : 1) * second_magnitude;

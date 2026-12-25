@@ -3,6 +3,7 @@
    Map items and vehicles also use weighted choices from collections.
    A scrolling band marks the edge of a hill or goal area. */
 
+#include "tag_groups.h"
 #include "base_definitions.h"
 #include "render_globals_definition.h"
 #include "object_datum.h"
@@ -425,7 +426,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         long material = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
         byte *reference;
         dword kind = *(dword *)&g_tag_instances[(short)material];
-        if (kind == 0x5052544d || kind == 0x70727433)
+        if (kind == _tag_code_particle_model || kind == _tag_code_particle)
             reference = ((c_polygon_material_reference *)particle_get_tag_interface(material))->reference();
         else
             reference = polygon_pointer(polygon_tag(material), 0x24);

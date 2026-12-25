@@ -3,6 +3,7 @@
    A hit can produce a single burst. Sliding and rolling can keep a sound or effect going.
    The game has room for 32 impacts and 32 lists of impacts owned by individual components. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "globals.h"
@@ -463,7 +464,7 @@ bool impact_component_b_is_faster(
 PRIVATE inline bool impact_component_is_biped(long component_index)
 {
 	return component_index != NONE &&
-		((1 << impact_object_header_get(havok_component_get(component_index)->object_index)->type) & 1);
+		((1 << impact_object_header_get(havok_component_get(component_index)->object_index)->type) & k_object_biped_flag);
 }
 
 // A biped can contribute to an impact only while it uses its physics model.
@@ -672,7 +673,7 @@ long impact_get_physics_type(
 	long result = 2;
 
 	if (unknown == NONE &&
-		((1 << impact_object_header_get(havok_component_get(component_a)->object_index)->type) & 0x1001))
+		((1 << impact_object_header_get(havok_component_get(component_a)->object_index)->type) & (k_object_biped_flag | k_object_creature_flag)))
 	{
 		result = 0;
 	}

@@ -3,6 +3,9 @@
    creating and ending the entity of an object, writing and reading an object's creation and state, smoothing
    the motion that a client shows, and giving units their players and actor slots. */
 
+#include "simulation_types.h"
+#include "tag_groups.h"
+#include "object_kinds.h"
 #include "object_placement_data.h"
 #include "base_definitions.h"
 #include "model_tag.h"
@@ -89,7 +92,7 @@ struct s_z_initial_placement
 bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *object_definition)
 {
     bool result = false;
-	if (cache_tag_get_in_group(0x6f626a65, info->definition_index))
+	if (cache_tag_get_in_group(_tag_code_object, info->definition_index))
 	{
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[info->definition_index & 0xffff].bytes;
 		state->position = *g_real_math_origin3d;
@@ -523,7 +526,7 @@ bool simulation_unit_get_controlling_player(long index, long which, long *player
 	if (mode >= 4 && mode <= 5)
 	{
 		s_unit_record *object = (s_unit_record *)((s_object_header *)g_object_headers->data)[index & 0xffff].object;
-		if ((1 << object->object_type) & 3)
+		if ((1 << object->object_type) & k_object_unit_mask)
 		{
 			player = object->controlling_player;
 			switch (which)
@@ -728,7 +731,7 @@ void breakable_surface_group_create_entity(long slot)
  long mode = g_current_game->simulation_mode;
  if (mode >= 4 && mode <= 5 && mode != 4)
  {
-  long identifier = simulation_entity_new(8, slot);
+  long identifier = simulation_entity_new(_simulation_entity_breakable_surface_group, slot);
   if (identifier != NONE)
   {
    s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;

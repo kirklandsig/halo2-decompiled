@@ -3,6 +3,10 @@
    are turned into directions within the limits of its character, and an actor without a request glances
    around. */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -494,7 +498,7 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 	else
 	{
 		s_actor_looking_object *unit = actor_looking_object_get(actor->unit_index);
-		if (unit->type == 0 && unit->movement_state == 5)
+		if (unit->type == _object_kind_biped && unit->movement_state == 5)
 			result = false;
 		else if (actor->activity_state >= 4 && actor->is_moving)
 			result = false;
@@ -551,7 +555,7 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 			collision.result.surface_type_index = NONE;
 			vector3f ray;
 			vector3f_scale(&candidate, 3.f, &ray);
-			clear = !collision_trace_line(0x10800001, origin, &ray, NONE, NONE, &collision.result);
+			clear = !collision_trace_line((k_collision_level_flag | k_collision_entering_solid_flag | k_collision_any_hit_flag), origin, &ray, NONE, NONE, &collision.result);
 			if (clear)
 			{
 				actor_looking_normalize3d(&candidate);
@@ -651,7 +655,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 			}
 			long object_index = reference->object_index;
 			s_actor_looking_object *object = actor_looking_object_get(object_index);
-			if (((1 << object->type) & 3) && object->player_index != NONE)
+			if (((1 << object->type) & k_object_unit_mask) && object->player_index != NONE)
 				unit_get_eye_position(object_index, &point);
 			else
 				point = state->sight_point;
@@ -677,7 +681,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		{
 			long object_index = reference->object_index;
 			s_actor_looking_object *object = actor_looking_object_get(object_index);
-			if (((1 << object->type) & 3) && !aiming)
+			if (((1 << object->type) & k_object_unit_mask) && !aiming)
 			{
 				if (object->player_index != NONE)
 					unit_get_eye_position(object_index, &point);
@@ -719,10 +723,10 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 			long object_index = specification->index;
 			if (object_index == actor->unit_index)
 				goto done;
-			s_actor_looking_object *object = (s_actor_looking_object *)object_try_get(object_index, 0xffffffff);
+			s_actor_looking_object *object = (s_actor_looking_object *)object_try_get(object_index, k_object_all_bits_mask);
 			if (!object)
 				goto done;
-			if (((1 << object->type) & 3) && !aiming)
+			if (((1 << object->type) & k_object_unit_mask) && !aiming)
 			{
 				if (object->player_index != NONE)
 					unit_get_eye_position(object_index, &point);
@@ -1109,11 +1113,11 @@ void actor_update_looking(long actor_index)
 		vector3f direction;
 		bool found = false;
 
-		if (action.value == 6)
+		if (action.value == _unit_pose_cover)
 		{
 			s_object_marker marker;
 			unit_index = actor->unit_index;
-			if (object_find_markers(unit_index, 0x4000095, &marker, 1, false) > 0)
+			if (object_find_markers(unit_index, _marker_head, &marker, 1, false) > 0)
 			{
 				direction = marker.matrix.forward;
 				direction.k = 0.f;
@@ -1166,7 +1170,7 @@ void actor_update_looking(long actor_index)
 					true, &direction, NULL, NULL))
 				{
 					found = true;
-					if (action.value == 7)
+					if (action.value == _unit_pose_peek)
 					{
 						turning_in_place = true;
 						aiming_cosine = 0.707106769f;
@@ -1186,7 +1190,7 @@ void actor_update_looking(long actor_index)
 		{
 			unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
-				unit_request_by_type(actor->unit_index, 0x27);
+				unit_request_by_type(actor->unit_index, _unit_request_exit_pose);
 			actor->aiming_direction = direction;
 			actor->aiming = true;
 		}
@@ -1198,7 +1202,7 @@ void actor_update_looking(long actor_index)
 
 		vector3f looking;
 		bool looked = false;
-		if (action.value == 6)
+		if (action.value == _unit_pose_cover)
 		{
 			looking = actor->aiming_direction;
 			looked = true;
@@ -1268,7 +1272,7 @@ void actor_update_looking(long actor_index)
 	if (actor->aiming)
 	{
 		unit_index = actor->unit_index;
-		if (!unit_animation_blocks_new_action(unit_index) && !actor_is_following_path(actor_index) && action.value == 5)
+		if (!unit_animation_blocks_new_action(unit_index) && !actor_is_following_path(actor_index) && action.value == _unit_pose_perch)
 		{
 			long first, second;
 			unit_index = actor->unit_index;
@@ -1277,10 +1281,10 @@ void actor_update_looking(long actor_index)
 				bool current_side;
 				switch (first)
 				{
-				case 0xf000545:
+				case _animation_perch_0:
 					current_side = true;
 					break;
-				case 0x10000546:
+				case _animation_perch_1:
 					current_side = false;
 					break;
 				default:
@@ -1296,7 +1300,7 @@ void actor_update_looking(long actor_index)
 					if (desired_side != current_side && fabs(yaw) > 0.34906584f)
 					{
 						s_actor_looking_turn_request request;
-						request.type = 0x2d;
+						request.type = _unit_request_perch_pose;
 						request.side = !desired_side;
 						object_get_world_position(unit_index, &request.position);
 						request.forward = actor->forward;

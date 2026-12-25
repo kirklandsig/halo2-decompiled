@@ -2,6 +2,7 @@
 /* The HUD's state for each local player and the layouts it draws: opacity and fading, shield and ammunition
    warnings with their sounds, and the conditions and input values that decide what each widget shows. */
 
+#include "object_kinds.h"
 #include "hud_status.h"
 #include "hud_widgets.h"
 #include "view_context_storage.h"
@@ -204,7 +205,7 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 		if (other)
 		{
 			s_object_definition *definition = (s_object_definition *)g_tag_instances[other->definition_index & 0xffff].bytes;
-			if (((1 << other->type) & 3) && !game_is_team_hostile(object->team, other->team))
+			if (((1 << other->type) & k_object_unit_mask) && !game_is_team_hostile(object->team, other->team))
 				status->target_flags |= 1;
 			long model_index = definition->model_tag_index;
 			if (model_index != NONE && pair->seat_index != NONE && pair->value >= 1.0f)

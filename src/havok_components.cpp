@@ -2,6 +2,9 @@
 // The game's havok components, one for each object that has rigid bodies in Havok (a third-party physics
 // library): how they are made and freed, how the game reads, moves and pushes their bodies, and how it keeps
 // their joints, contacts and phantom overlaps.
+#include "angles.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "orientations_storage.h"
 #include "havok_body_motion_control.h"
 #include "object_datum.h"
@@ -136,7 +139,7 @@ void havok_component_body_to_object(s_havok_component *component, transform4x3f 
 	{
 		*result = *matrix;
 		long object_index = component->object_index;
-		if ((1 << ((s_component_transform_header *)g_object_headers->data)[object_index & 0xffff].type) & 1)
+		if ((1 << ((s_component_transform_header *)g_object_headers->data)[object_index & 0xffff].type) & k_object_biped_flag)
 		{
 			real offset;
 			if (biped_get_lunge_height_offset(object_index, &offset))
@@ -474,7 +477,7 @@ void havok_component_friction_get(s_havok_friction *result, long component_index
 	s_havok_component_object_header *header = &((s_havok_component_object_header *)g_object_headers->data)[component->object_index & 0xffff];
 	real friction;
 
-	if (((1 << header->type) & 2) && TEST_FIELD_BIT(((s_havok_vehicle_definition *)g_tag_instances[header->object->definition_index & 0xffff].bytes)->disables_friction_when_driven) &&
+	if (((1 << header->type) & k_object_vehicle_flag) && TEST_FIELD_BIT(((s_havok_vehicle_definition *)g_tag_instances[header->object->definition_index & 0xffff].bytes)->disables_friction_when_driven) &&
 		(header->object->driver_index != NONE || TEST_FIELD_BIT(header->object->is_directly_controlled)))
 	{
 		friction = 0.0f;
@@ -595,20 +598,20 @@ void havok_component_build_for_object(long component_index)
 	long object_type = object->type;
 	switch (object_type)
 	{
-	case 11:
+	case _object_kind_crate:
 		havok_component_build_crate_bodies(component);
 		break;
-	case 0:
+	case _object_kind_biped:
 		havok_component_build_biped_bodies(component);
 		break;
-	case 12:
+	case _object_kind_creature:
 		havok_component_build_creature_body(component);
 		break;
-	case 7:
+	case _object_kind_machine:
 		component->flags |= 0x80;
 		component->maximum_body_level = havok_component_build_from_model(component, 0, 1, 0);
 		break;
-	case 1:
+	case _object_kind_vehicle:
 		havok_component_build_vehicle_bodies(component);
 		break;
 	default:
@@ -1238,8 +1241,8 @@ bool havok_phantom_can_accept_object(long other_component_index, long shape_inde
 		long mode = *(char *)&other->maximum_body_level;
 		long type = header->type;
 		long type_mask = 1 << type;
-		bool attached = (type_mask & 3) && ((s_component_collision_object *)havok_object_get(other->object_index))->attached_index != NONE;
-		bool flagged = (type_mask & 1) && TEST_FIELD_BIT(other_object->is_body_depleted);
+		bool attached = (type_mask & k_object_unit_mask) && ((s_component_collision_object *)havok_object_get(other->object_index))->attached_index != NONE;
+		bool flagged = (type_mask & k_object_biped_flag) && TEST_FIELD_BIT(other_object->is_body_depleted);
 		if (mode)
 		{
 			long lower = rule->lower;
@@ -1479,7 +1482,7 @@ void havok_component_remove_phantom_overlap(hkEntity const *entity, s_havok_comp
 					if (rule->flags & 0x01000000)
 					{
 						s_component_collision_header *header = &((s_component_collision_header *)g_object_headers->data)[other_object_index & 0xffff];
-						if ((1 << header->type) & 1)
+						if ((1 << header->type) & k_object_biped_flag)
 						{
 							s_component_linked_object *other_object = (s_component_linked_object *)header->object;
 							if (other_object->linked_object == component->object_index)
@@ -1563,7 +1566,7 @@ void havok_component_add_phantom_overlap(long component_index, s_havok_component
 			if (rule->flags & 0x01000000)
 			{
 				s_component_collision_header *header = &((s_component_collision_header *)g_object_headers->data)[other_object_index & 0xffff];
-				if ((1 << header->type) & 1)
+				if ((1 << header->type) & k_object_biped_flag)
 				{
 					s_component_linked_object *other_object = (s_component_linked_object *)header->object;
 					if (other_object->linked_object == NONE)
@@ -1843,12 +1846,12 @@ void havok_component_scale_joint_limits(s_havok_component *component, long const
         {
             s_component_joint_angles *angles = &physics->angles[component_joint->definition_index];
             real *joint = (real *)component_joint->constraint;
-            joint[0x8c / 4] = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * scale * 0.01745329238474369f;
-            joint[0x90 / 4] = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * scale * 0.01745329238474369f;
+            joint[0x8c / 4] = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * scale * k_radians_per_degree;
+            joint[0x90 / 4] = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * scale * k_radians_per_degree;
             // Store the sines of the plane limits and the cosine of the larger cone angle.
-            joint[0x84 / 4] = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * scale * 0.01745329238474369f);
-            joint[0x88 / 4] = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * scale * 0.01745329238474369f);
-            joint[0x80 / 4] = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * scale * 0.01745329238474369f);
+            joint[0x84 / 4] = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * scale * k_radians_per_degree);
+            joint[0x88 / 4] = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * scale * k_radians_per_degree);
+            joint[0x80 / 4] = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * scale * k_radians_per_degree);
             ((c_havok_ragdoll *)joint)->set_strength((override_strength != 0.0f ? override_strength : angles->strength) * scale);
         }
         break;
@@ -1862,10 +1865,10 @@ void havok_component_scale_joint_limits(s_havok_component *component, long const
             joint[0xd0 / 4] = strength * scale;
             real lower = 0.0f - hinge->minimum;
             real upper = 0.0f - hinge->maximum;
-            joint[0xc8 / 4] = (lower > upper ? upper : lower) * scale * 0.01745329238474369f;
+            joint[0xc8 / 4] = (lower > upper ? upper : lower) * scale * k_radians_per_degree;
             lower = 0.0f - hinge->minimum;
             upper = 0.0f - hinge->maximum;
-            joint[0xcc / 4] = (lower > upper ? lower : upper) * scale * 0.01745329238474369f;
+            joint[0xcc / 4] = (lower > upper ? lower : upper) * scale * k_radians_per_degree;
         }
         break;
     }
@@ -2268,7 +2271,7 @@ long __stdcall havok_component_contact_add(s_havok_component *component, short i
     void const *const *contact_data_reference = &contact_data;
     bool room = component->contacts.size < 28;
     long result = NONE;
-    if (!room && ((1 << ((s_component_transform_header *)g_object_headers->data)[component->object_index & 0xffff].type) & 1))
+    if (!room && ((1 << ((s_component_transform_header *)g_object_headers->data)[component->object_index & 0xffff].type) & k_object_biped_flag))
     {
         real minimum = 3.402823466e+38f;
         long remove_index = NONE;
@@ -2606,7 +2609,7 @@ void havok_component_step_velocities(s_havok_component *component)
         change.k = 0.0f - dt * gravity;
         object_request_late_update(component->object_index);
         if (!TEST_FIELD_BIT(component->ignores_gravity) &&
-            ((1 << ((s_component_transform_header *)g_object_headers->data)[component->object_index & 0xffff].type) & 2))
+            ((1 << ((s_component_transform_header *)g_object_headers->data)[component->object_index & 0xffff].type) & k_object_vehicle_flag))
             vehicle_scale_impulse(component->object_index, &change);
         for (long i = 0; i < component->rigid_bodies.size; i++)
         {
@@ -3054,7 +3057,7 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
   offset_point.y += offset->j;
   offset_point.z += offset->k;
   long ignored_object_index = object_index;
-  if (collision_point_is_inside_solid(0x1480040d, (s_vehicle_ray const *)&offset_point, ignored_object_index, NONE)) continue;
+  if (collision_point_is_inside_solid(k_collision_clear_position_mask, (s_vehicle_ray const *)&offset_point, ignored_object_index, NONE)) continue;
   if (reach_volume)
   {
    // Reject a blocked path from root_point to the offset point, ignoring the root component.

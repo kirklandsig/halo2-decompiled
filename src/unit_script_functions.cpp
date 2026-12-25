@@ -2,6 +2,9 @@
 /* What scripts can ask of units and make them do: health and shields, entering and leaving seats, scripted
    animations, camouflage and single flags. The script evaluators in hs_game_evaluators.cpp call these. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "weapon_definition.h"
 #include "globals.h"
@@ -248,7 +251,7 @@ void unit_list_set_hit_reactions_disabled(long list_index, bool flag)
 	long object_index = script_list_head_object(list_index, &reference_index);
 	while (object_index != NONE)
 	{
-		s_scripted_unit *unit = (s_scripted_unit *)object_try_get(object_index, 3);
+		s_scripted_unit *unit = (s_scripted_unit *)object_try_get(object_index, k_object_unit_mask);
 		if (unit)
 		{
 			if (flag)
@@ -269,7 +272,7 @@ void unit_list_set_delete_dropped_items(long list_index)
 	long object_index = script_list_head_object(list_index, &reference_index);
 	while (object_index != NONE)
 	{
-		s_scripted_unit *unit = (s_scripted_unit *)object_try_get(object_index, 3);
+		s_scripted_unit *unit = (s_scripted_unit *)object_try_get(object_index, k_object_unit_mask);
 		if (unit)
 			unit->unit_flag16 = true;
 		object_index = script_list_advance_reference(&reference_index);
@@ -286,7 +289,7 @@ void unit_set_motion_stopped(long unit_index, bool flag)
 		s_scripted_unit *unit = scripted_unit_get(unit_index);
 		SET_FLAG(unit->unit_flags, 20, flag);
 		unit->linear_velocity = *g_real_math_zero_vector3d;
-		if (unit->object_type == 0)
+		if (unit->object_type == _object_kind_biped)
 		{
 			s_scripted_unit::s_scripted_biped_flags *flags = &scripted_unit_get(unit_index)->biped_flags;
 			flags->is_airborne = false;
@@ -339,7 +342,7 @@ void unit_open(long unit_index)
 {
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
-	request.type = 0x17;
+	request.type = _unit_request_open;
 	request.playback_options.finish_immediately = false;
 	request.playback_options.should_hold_animation = false;
 	unit_request_dispatch(unit_index, &request);
@@ -351,7 +354,7 @@ void unit_close(long unit_index)
 {
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
-	request.type = 0x18;
+	request.type = _unit_request_close;
 	unit_request_dispatch(unit_index, &request);
 }
 
@@ -416,7 +419,7 @@ struct s_scripted_unit_iterator
 
 inline void unit_iterator_new(s_scripted_unit_iterator *iterator)
 {
-	object_iterator_new(&iterator->iterator, 3, 0);
+	object_iterator_new(&iterator->iterator, k_object_unit_mask, 0);
 }
 
 inline bool unit_iterator_next(s_scripted_unit_iterator *iterator)
@@ -441,7 +444,7 @@ bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index)
 	if (vehicle_index != NONE && unit_index != NONE)
 	{
 		s_scripted_unit *unit = scripted_unit_get(unit_index);
-		if (object_try_get(vehicle_index, 3))
+		if (object_try_get(vehicle_index, k_object_unit_mask))
 		{
 			short seat_count = 0;
 			s_object_seat seats[64];
@@ -509,7 +512,7 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 		if (!TEST_FIELD_BIT(unit->body_depleted))
 		{
 			if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
-				unit_request_by_type(unit_index, 0x1e);
+				unit_request_by_type(unit_index, _unit_request_vehicle_exit_immediate);
 			if (unit->parent_index == NONE)
 			{
 				s_unit_seats_definition_view *definition = scripted_unit_get_definition(scripted_unit_get(vehicle_index));
@@ -520,7 +523,7 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 						unit_is_seat_compatible(unit_index, vehicle_index, seat_index))
 					{
 						s_unit_request request;
-						request.type = 0x1c;
+						request.type = _unit_request_vehicle_entry;
 						request.vehicle_entry.object_index = vehicle_index;
 						request.vehicle_entry.seat_index = seat_index;
 						request.vehicle_entry.skips_entry_animation = false;
@@ -545,14 +548,14 @@ void unit_board_seat_of_current_vehicle(long unit_index, long label)
 		if (unit->parent_index != NONE)
 		{
 			s_scripted_unit *parent = scripted_unit_get(unit->parent_index);
-			if (parent->object_type == 1)
+			if (parent->object_type == _object_kind_vehicle)
 			{
 				s_unit_seats_definition_view *definition = scripted_unit_get_definition(parent);
 				for (long seat_index = 0; seat_index < definition->seat_count; seat_index++)
 				{
 					if (label == definition->seats[seat_index].label)
 					{
-						unit_request_by_type(unit_index, 0x1f);
+						unit_request_by_type(unit_index, _unit_request_vehicle_board);
 						break;
 					}
 				}
@@ -575,23 +578,23 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 			s_unit_request request;
 			if (mode == 0)
 			{
-				unit_request_by_type(unit_index, 0x1d);
+				unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 			}
 			else if (mode == 1)
 			{
-				request.type = 0x20;
+				request.type = _unit_request_vehicle_ejection;
 				request.vehicle_ejection.request_death = false;
 				unit_request_dispatch(unit_index, &request);
 			}
 			else if (mode == 2)
 			{
-				request.type = 0x20;
+				request.type = _unit_request_vehicle_ejection;
 				request.vehicle_ejection.request_death = true;
 				unit_request_dispatch(unit_index, &request);
 			}
 			else if (mode == 3)
 			{
-				request.type = 0x1d;
+				request.type = _unit_request_vehicle_exit;
 				request.dismount.hurried = true;
 				unit_request_dispatch(unit_index, &request);
 			}
@@ -619,7 +622,7 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 			while (object_index != NONE)
 			{
 				s_scripted_unit *unit = scripted_unit_get(object_index);
-				if ((1 << unit->object_type) & 3)
+				if ((1 << unit->object_type) & k_object_unit_mask)
 				{
 					for (long i = 0; i < seat_count; i++)
 					{
@@ -628,8 +631,8 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 						{
 							s_unit_request request;
 							if (unit->parent_index != NONE)
-								unit_request_by_type(object_index, 0x1e);
-							request.type = 0x1c;
+								unit_request_by_type(object_index, _unit_request_vehicle_exit_immediate);
+							request.type = _unit_request_vehicle_entry;
 							request.vehicle_entry.object_index = seat->object_index;
 							request.vehicle_entry.seat_index = seat->seat_index;
 							request.vehicle_entry.skips_entry_animation = false;
@@ -670,7 +673,7 @@ short vehicle_unload_riders(long vehicle_index, long filter_range)
 				{
 					s_unit_request request;
 					memset(&request, 0, sizeof(request));
-					request.type = 0x1d;
+					request.type = _unit_request_vehicle_exit;
 					if (unit_request_dispatch(occupant, &request))
 						result++;
 				}
@@ -701,7 +704,7 @@ void local_player_force_melee(void)
 		{
 			s_unit_request request;
 			memset(&request, 0, sizeof(request));
-			request.type = 0x1a;
+			request.type = _unit_request_melee;
 			request.melee_animation.animation_variant = 0;
 			unit_request_dispatch(unit_index, &request);
 		}
@@ -854,7 +857,7 @@ bool unit_list_play_scripted_animation(long list_index, long animation_graph_ind
 
 	while (object_index != NONE)
 	{
-		if (object_try_get(object_index, 3))
+		if (object_try_get(object_index, k_object_unit_mask))
 			result = result && unit_start_scripted_animation(object_index, animation_graph_index, animation_name, interpolate, NONE, false);
 		object_index = script_list_advance_reference(&reference_index);
 	}
@@ -922,25 +925,25 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 			if (TEST_FIELD_BIT(flags->is_always_active))
 				((s_unit_object_flags_view *)scripted_unit_get(unit_index))->is_always_active = false;
 			unit_animation_restore_model_graph(unit_index);
-			if (mode_name == 0x7000101)
-				mode_name = 0x6000085;
+			if (mode_name == _string_id_current)
+				mode_name = _animation_mode_after_script;
 
 			bool dual_wielding = unit_is_dual_wielding(unit_index);
-			long state_name = 0x7000101;
-			long weapon_name = 0x7000101;
+			long state_name = _string_id_current;
+			long weapon_name = _string_id_current;
 			if (unit->current_weapon_index != NONE)
 			{
 				long weapon_index = unit->weapon_object_indices[unit->current_weapon_index];
 				if (weapon_index != NONE)
 				{
 					s_weapon_definition const *definition = (s_weapon_definition const *)g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
-					state_name = dual_wielding ? 0x400054b : definition->animation_weapon_class;
+					state_name = dual_wielding ? _animation_dual_weapon_class : definition->animation_weapon_class;
 					weapon_name = definition->animation_weapon_type;
 				}
 			}
 			s_unit_current_animation_view *animation_state = (s_unit_current_animation_view *)((byte *)unit + unit->animation_offset);
 			animation_state->animation_state_flags &= ~1;
-			unit_animation_base_change(unit_index, mode_name, state_name, weapon_name, 0x400000c, 0.0f, true, 2);
+			unit_animation_base_change(unit_index, mode_name, state_name, weapon_name, _animation_idle, 0.0f, true, 2);
 
 			if (unit->secondary_weapon_index != NONE)
 			{
@@ -948,7 +951,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 				if (weapon_index != NONE)
 				{
 					s_weapon_definition const *definition = (s_weapon_definition const *)g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
-					long secondary_state_name = dual_wielding ? 0x400054b : definition->animation_weapon_class;
+					long secondary_state_name = dual_wielding ? _animation_dual_weapon_class : definition->animation_weapon_class;
 					unit_animation_set_weapon(unit_index, definition->animation_weapon_type, secondary_state_name, false);
 				}
 			}

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Lets the actors around a unit hear its shots. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -57,18 +58,18 @@ void ai_report_weapon_noise(long unit_index, long priority, long loudness)
   memset(&event.data, 0, sizeof(event.data));
   source->last_noise_time = current_time;
   source->last_noise_priority = (short)priority;
-  if (source->object_type == 1)
+  if (source->object_type == _object_kind_vehicle)
   {
    long rider_index = source->first_child_index;
    while (rider_index != NONE)
    {
     s_ai_noise_source *rider = ai_noise_source_get(rider_index);
-    if (rider->object_type == 0)
+    if (rider->object_type == _object_kind_biped)
      ai_event_dispatch(rider->actor_index, rider_index, 3, 1, &event);
     rider_index = rider->next_sibling_index;
    }
   }
-  else if (source->object_type == 0)
+  else if (source->object_type == _object_kind_biped)
    ai_event_dispatch(source->actor_index, unit_index, 3, 1, &event);
  }
 }

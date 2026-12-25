@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // When the rigid bodies of game objects may come to rest. The deactivator here adds the game's own reasons
 // to stay awake to Havok's motion tests. The file also sets a body's deactivator. Havok is a third-party physics library.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
@@ -93,11 +94,11 @@ char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
  char result = false;
  switch (object_header->object_kind)
  {
- case 0: // biped
+ case _object_kind_biped: // biped
   if (((byte *)object)[0x34b] == 1) break;
   result = on_moving_surface || biped_walker_is_airborne(owner_object_index);
   break;
- case 1: // vehicle
+ case _object_kind_vehicle: // vehicle
   result = on_moving_surface || vehicle_has_active_controls(owner_object_index);
   break;
  default:

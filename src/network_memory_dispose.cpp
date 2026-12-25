@@ -2,6 +2,7 @@
 /* The network releases its connections and heap allocator when a memory stage ends.
    The simulation uses the stage's pools for views and a shared registry for entity and event types. */
 
+#include "simulation_types.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "session_channel_observer.h"
@@ -200,50 +201,50 @@ void __stdcall simulation_definitions_register(s_simulation_definition_registry 
 	long *entity_count, long *event_count)
 {
 	void **entities = registry->entities;
-	entities[0] = &g_simulation_entity_slayer_globals;
-	entities[1] = &g_simulation_entity_ctf_globals;
-	entities[2] = &g_simulation_entity_oddball_globals;
-	entities[3] = &g_simulation_entity_king_globals;
-	entities[4] = &g_simulation_entity_territories_globals;
-	entities[5] = &g_simulation_entity_juggernaut_globals;
-	entities[6] = &g_simulation_entity_game_engine_player;
-	entities[7] = &g_simulation_entity_statborg;
-	entities[8] = &g_simulation_entity_breakable_surface_group;
-	entities[9] = &g_simulation_entity_unit;
-	entities[10] = &g_simulation_entity_item;
-	entities[11] = &g_simulation_entity_generic;
-	entities[12] = &g_simulation_entity_vehicle;
-	entities[13] = &g_simulation_entity_projectile;
-	entities[14] = &g_simulation_entity_weapon;
-	entities[15] = &g_simulation_entity_turret;
-	entities[16] = &g_simulation_entity_device;
+	entities[_simulation_entity_slayer_globals] = &g_simulation_entity_slayer_globals;
+	entities[_simulation_entity_ctf_globals] = &g_simulation_entity_ctf_globals;
+	entities[_simulation_entity_oddball_globals] = &g_simulation_entity_oddball_globals;
+	entities[_simulation_entity_king_globals] = &g_simulation_entity_king_globals;
+	entities[_simulation_entity_territories_globals] = &g_simulation_entity_territories_globals;
+	entities[_simulation_entity_juggernaut_globals] = &g_simulation_entity_juggernaut_globals;
+	entities[_simulation_entity_game_engine_player] = &g_simulation_entity_game_engine_player;
+	entities[_simulation_entity_statborg] = &g_simulation_entity_statborg;
+	entities[_simulation_entity_breakable_surface_group] = &g_simulation_entity_breakable_surface_group;
+	entities[_simulation_entity_unit] = &g_simulation_entity_unit;
+	entities[_simulation_entity_item] = &g_simulation_entity_item;
+	entities[_simulation_entity_generic] = &g_simulation_entity_generic;
+	entities[_simulation_entity_vehicle] = &g_simulation_entity_vehicle;
+	entities[_simulation_entity_projectile] = &g_simulation_entity_projectile;
+	entities[_simulation_entity_weapon] = &g_simulation_entity_weapon;
+	entities[_simulation_entity_turret] = &g_simulation_entity_turret;
+	entities[_simulation_entity_device] = &g_simulation_entity_device;
 	void **events = registry->events;
-	events[0] = &g_simulation_event_damage_aftermath;
-	events[1] = &g_simulation_event_damage_section_response;
-	events[3] = &g_simulation_event_projectile_attached;
-	events[4] = &g_simulation_event_projectile_effect;
-	events[5] = &g_simulation_event_projectile_impact_effect;
-	events[6] = &g_simulation_event_projectile_object_impact_effect;
-	events[7] = &g_simulation_event_game_engine;
-	events[8] = &g_simulation_event_unit_board_vehicle;
-	events[9] = &g_simulation_event_unit_pickup;
-	events[2] = &g_simulation_event_breakable_surface_damage;
-	events[10] = &g_simulation_event_weapon_effect;
-	events[11] = &g_simulation_event_unit_exit_vehicle;
-	events[12] = &g_simulation_event_weapon_fire;
-	events[13] = &g_simulation_event_weapon_reload;
-	events[14] = &g_simulation_event_unit_grenade_initiate;
-	events[15] = &g_simulation_event_unit_melee_initiate;
-	events[16] = &g_simulation_event_weapon_pickup;
-	events[17] = &g_simulation_event_weapon_put_away;
-	events[18] = &g_simulation_event_weapon_drop;
-	events[19] = &g_simulation_event_vehicle_flip;
-	events[20] = &g_simulation_event_vehicle_trick;
-	events[21] = &g_simulation_event_device_touch;
-	events[22] = &g_simulation_event_unit_grenade_release;
-	events[23] = &g_simulation_event_unit_melee_damage;
-	events[24] = &g_simulation_event_unit_enter_vehicle;
-	events[25] = &g_simulation_event_boot_player_request;
-	*entity_count = 17;
-	*event_count = 26;
+	events[_simulation_event_damage_aftermath] = &g_simulation_event_damage_aftermath;
+	events[_simulation_event_section_damage] = &g_simulation_event_damage_section_response;
+	events[_simulation_event_projectile_attached] = &g_simulation_event_projectile_attached;
+	events[_simulation_event_projectile_effect] = &g_simulation_event_projectile_effect;
+	events[_simulation_event_projectile_impact] = &g_simulation_event_projectile_impact_effect;
+	events[_simulation_event_projectile_object_impact] = &g_simulation_event_projectile_object_impact_effect;
+	events[_simulation_event_game_engine] = &g_simulation_event_game_engine;
+	events[_simulation_event_vehicle_board] = &g_simulation_event_unit_board_vehicle;
+	events[_simulation_event_pickup] = &g_simulation_event_unit_pickup;
+	events[_simulation_event_surface_damage] = &g_simulation_event_breakable_surface_damage;
+	events[_simulation_event_weapon_effect] = &g_simulation_event_weapon_effect;
+	events[_simulation_event_vehicle_exit] = &g_simulation_event_unit_exit_vehicle;
+	events[_simulation_event_weapon_fire] = &g_simulation_event_weapon_fire;
+	events[_simulation_event_weapon_reload] = &g_simulation_event_weapon_reload;
+	events[_simulation_event_grenade_start] = &g_simulation_event_unit_grenade_initiate;
+	events[_simulation_event_melee_start] = &g_simulation_event_unit_melee_initiate;
+	events[_simulation_event_weapon_pickup] = &g_simulation_event_weapon_pickup;
+	events[_simulation_event_weapon_put_away] = &g_simulation_event_weapon_put_away;
+	events[_simulation_event_weapon_drop] = &g_simulation_event_weapon_drop;
+	events[_simulation_event_vehicle_flip] = &g_simulation_event_vehicle_flip;
+	events[_simulation_event_vehicle_trick] = &g_simulation_event_vehicle_trick;
+	events[_simulation_event_device_touch] = &g_simulation_event_device_touch;
+	events[_simulation_event_grenade_release] = &g_simulation_event_unit_grenade_release;
+	events[_simulation_event_melee_damage] = &g_simulation_event_unit_melee_damage;
+	events[_simulation_event_vehicle_entry] = &g_simulation_event_unit_enter_vehicle;
+	events[_simulation_event_player_boot] = &g_simulation_event_boot_player_request;
+	*entity_count = number_of_simulation_entity_types;
+	*event_count = number_of_simulation_events;
 }

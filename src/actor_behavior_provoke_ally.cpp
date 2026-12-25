@@ -2,6 +2,7 @@
 /* The provoke ally behavior (type 0x7f), which two actors of a clump perform together. The first, of behavior
    class 2, walks up to one of class 0; that one turns to it and gestures, and the first then retreats. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
@@ -166,7 +167,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		direction.y = leader_position->y - actor->position.y;
 		normalize2d(&direction);
 		if (direction.y * actor->forward.j + direction.x * actor->forward.i > 0.8 &&
-			actor_request_animation(actor_index, 0x700002c, (long const *)&direction))
+			actor_request_animation(actor_index, _animation_flinch, (long const *)&direction))
 		{
 			((s_joint_7f_view *)joint)->started = true;
 			result = g_actor_behavior_provoke_ally_done;

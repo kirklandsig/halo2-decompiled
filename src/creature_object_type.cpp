@@ -3,6 +3,10 @@
    chooses their animations, turns and moves them, and lets them strike an enemy in their path. Also gives the
    facing of any object in the world. */
 
+#include "tag_groups.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "creature_datum.h"
 #include "object_tag_definitions.h"
@@ -109,8 +113,8 @@ __declspec(noinline) void creature_control_set_defaults(s_creature_control_reque
 void creature_control_set_defaults(s_creature_control_request *request)
 {
 	memset(request, 0, sizeof(*request));
-	request->animation_mode = 0x6000086;
-	request->animation_name = 0x400000c;
+	request->animation_mode = _animation_mode_default;
+	request->animation_name = _animation_idle;
 	request->forward = *g_real_math_forward3d;
 	request->up = *g_real_math_up3d;
 }
@@ -127,18 +131,18 @@ void creature_choose_move_animation(long object_index, long state, s_creature_co
 		if (TEST_FIELD_BIT(object->flags.is_airborne) && (object->mode == 1 || object->mode == 3) && object->parent_index == NONE)
 		{
 			if (object->linear_velocity.k > 0.0f)
-				request->animation_name = 0xd00003f;
+				request->animation_name = _animation_rising;
 			else
-				request->animation_name = 0x800001e;
+				request->animation_name = _animation_airborne;
 			return;
 		}
 		switch (state)
 		{
-		case 1: request->animation_name = 0x400000c; break;
-		case 2: request->animation_name = 0xa000017; break;
-		case 3: request->animation_name = 0x9000016; break;
-		case 4: request->animation_name = 0xa000014; break;
-		case 5: request->animation_name = 0x9000015; break;
+		case 1: request->animation_name = _animation_idle; break;
+		case 2: request->animation_name = _animation_move_right; break;
+		case 3: request->animation_name = _animation_move_left; break;
+		case 4: request->animation_name = _animation_move_forward; break;
+		case 5: request->animation_name = _animation_move_back; break;
 		}
 	}
 }
@@ -268,7 +272,7 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 /* These four names select forward, backward, left and right walking animations, respectively. */
 PRIVATE __forceinline bool animation_name_is_directional_move(long name)
 {
-	return name == 0xa000014 || name == 0x9000015 || name == 0x9000016 || name == 0xa000017;
+	return name == _animation_move_forward || name == _animation_move_back || name == _animation_move_left || name == _animation_move_right;
 }
 
 // Changes the animation mode and set, keeping the current value for either argument set to 0x7000101.
@@ -282,21 +286,21 @@ bool creature_animation_set_state(long object_index, long mode, long set, real s
 	long old_mode = state->active_stance;
 	long old_set = state->current_set;
 	bool result;
-	if (mode != 0x7000101 || set != 0x7000101)
-		result = state->animation_set(mode, 0x7000101, 0x7000101, set, flags, 0x3f);
+	if (mode != _string_id_current || set != _string_id_current)
+		result = state->animation_set(mode, _string_id_current, _string_id_current, set, flags, 0x3f);
 	else
 		result = true;
 	if (result)
 	{
-		bool mode_changed = old_mode != mode && mode != 0x7000101;
-		bool set_changed = old_set != set && set != 0x7000101;
+		bool mode_changed = old_mode != mode && mode != _string_id_current;
+		bool set_changed = old_set != set && set != _string_id_current;
 		if (mode_changed || set_changed)
 		{
 			real blend = 0.267f;
 			if (mode_changed)
 				blend = 0.267f;
-			if ((old_set == 0x400000c && animation_name_is_directional_move(set)) ||
-				(animation_name_is_directional_move(old_set) && (animation_name_is_directional_move(set) || set == 0x400000c)))
+			if ((old_set == _animation_idle && animation_name_is_directional_move(set)) ||
+				(animation_name_is_directional_move(old_set) && (animation_name_is_directional_move(set) || set == _animation_idle)))
 				blend = 0.267f;
 			if (!(blend > seconds))
 				blend = seconds;
@@ -315,13 +319,13 @@ void creature_animation_apply_request(long object_index, s_creature_control_requ
 	s_creature_datum *object = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
 	bool changed = false;
-	if (request->animation_mode != state->active_stance && request->animation_mode != 0x7000101)
+	if (request->animation_mode != state->active_stance && request->animation_mode != _string_id_current)
 		changed = true;
-	if (request->animation_name != state->current_set && request->animation_name != 0x7000101)
+	if (request->animation_name != state->current_set && request->animation_name != _string_id_current)
 		changed = true;
 	if (request->force || state->channels[0].graph_tag_index == NONE || state->channels[0].animation_id.index == NONE || changed)
 	{
-		if (!creature_animation_set_state(object_index, request->animation_mode, request->animation_name, 0.0f, 0) && request->animation_name == 0x400000c)
+		if (!creature_animation_set_state(object_index, request->animation_mode, request->animation_name, 0.0f, 0) && request->animation_name == _animation_idle)
 			state->channels_clear();
 	}
 }
@@ -331,7 +335,7 @@ void creature_animation_apply_request(long object_index, s_creature_control_requ
 void creature_get_head_position(long object_index, point3f *point)
 {
 	s_object_marker marker;
-	if (object_find_markers(object_index, 0x4000095, &marker, 1, false) > 0)
+	if (object_find_markers(object_index, _marker_head, &marker, 1, false) > 0)
 		*point = marker.matrix.position;
 	else
 		*point = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object->bounds_center;
@@ -470,8 +474,8 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
     s_creature_datum *creature = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     s_animation_state *animation = (s_animation_state *)((byte *)creature + creature->animation_state_offset);
     memset(request, 0, sizeof(*request));
-    request->animation_mode = 0x7000101;
-    request->animation_name = 0x7000101;
+    request->animation_mode = _string_id_current;
+    request->animation_name = _string_id_current;
     if (animation->channels[0].graph_tag_index != NONE && animation->channels[0].animation_id.index != NONE)
     {
         s_creature_datum *orientation_owner = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
@@ -484,7 +488,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
             && (animation->channels[0].status_flags & 2))
         {
             // The end of the death animation (0xc000043) sets bit 0 of the animation state.
-            if (playing_set == 0xc000043)
+            if (playing_set == _animation_death_grounded)
             {
                 creature->flags.death_animation_finished = true;
                 animation->flags |= 1;
@@ -573,7 +577,7 @@ bool __stdcall creature_create(long object_index, void const *placement, bool *f
             *(short *)((byte *)creature + 0x12e) = team;
             if (g_current_game->game_type == 1 && (team == 0 || team == NONE))
                 *(short *)((byte *)creature + 0x12e) = definition->team;
-            creature_animation_set_state(object_index, 0x7000001, 0x7000001, 0.0f, 2);
+            creature_animation_set_state(object_index, _string_id_default, _string_id_default, 0.0f, 2);
         }
         else
             *failed = true;
@@ -759,7 +763,7 @@ long creature_strike_enemy_in_path(long creature_index)
             vector3f_scale(&velocity, velocity_scale, &movement);
             closest_fraction = 3.402823466e+38f;
             long nearby_objects[16];
-            long nearby_count = objects_search_by_radius(1, 3, (byte *)creature + 0x28, &creature->bounds_center, reach, nearby_objects, 16);
+            long nearby_count = objects_search_by_radius(1, k_object_unit_mask, (byte *)creature + 0x28, &creature->bounds_center, reach, nearby_objects, 16);
             for (long nearby_index = 0; nearby_index < nearby_count; nearby_index++)
             {
                 long candidate_index = nearby_objects[nearby_index];
@@ -769,7 +773,7 @@ long creature_strike_enemy_in_path(long creature_index)
                 {
                     s_creature_path_collision collision;
                     collision.material_type = NONE;
-                    if (collision_trace_single_object(0x1800038, (s_biped_ground_collision *)&collision, candidate_index,
+                    if (collision_trace_single_object(k_collision_units_both_directions_mask, (s_biped_ground_collision *)&collision, candidate_index,
                         &creature->bounds_center, &movement, NONE, NONE) && collision.hit_kind == 4)
                     {
                         byte *hit_header = g_object_headers->data + (collision.object_index & 0xffff) * 12;
@@ -985,7 +989,7 @@ struct s_creature_type_definition_view
 s_creature_type_definition_view g_object_type_creature =
 {
 	"creature",
-	'crea',
+	_tag_code_creature,
 	0x208,
 	0x368,
 	0x370,

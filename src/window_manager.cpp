@@ -4,6 +4,7 @@
    channels: 1, 3 and 5 have a window for each controller and a shared one (index 4), and 0, 2 and 4 have only
    the shared one. Channel 0 is drawn last and gets the input first. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "screen_widgets.h"
@@ -716,8 +717,8 @@ long saved_film_size_in_blocks()
 // @retail 0x148d0d
 long minimal_storage_size_in_blocks()
 {
-	long profile = saved_game_file_type_size_in_blocks(1);
-	return saved_game_file_type_size_in_blocks(0) + profile + saved_film_size_in_blocks() + 1;
+	long profile = saved_game_file_type_size_in_blocks(k_saved_game_file_first_variant_type);
+	return saved_game_file_type_size_in_blocks(_saved_game_type_profile) + profile + saved_film_size_in_blocks() + 1;
 }
 
 /* Deletes the edited game variant's file, or only plays a sound for a built-in one, and stops editing it. */
@@ -1007,7 +1008,7 @@ bool profile_edit_prompt_new_name(long controller, long type)
 	bool result = false;
 
 	g_saved_game_storage_globals.last_error = 0;
-	if (saved_game_find_free_name(0, (byte *)name))
+	if (saved_game_find_free_name(_saved_game_type_profile, (byte *)name))
 	{
 		long maximum_count = 0x20;
 		long const *maximum_reference = &maximum_count;

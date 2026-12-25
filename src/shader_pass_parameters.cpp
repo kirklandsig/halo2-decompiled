@@ -3,6 +3,7 @@
 // Change masks track which inputs need a fresh value and which constants to send to the graphics device.
 // The renderer also sets its clip distances and split-screen view bounds here.
 
+#include "tag_groups.h"
 #include "shader_pass_state.h"
 #include "reset_storage.h"
 #include "timed_effect.h"
@@ -173,7 +174,7 @@ void __stdcall shader_submit_changed_pixel_constants(byte *state);
 PRIVATE inline byte const *material_parameters(long tag)
 {
     dword group = ((dword *)g_tag_instances)[(short)tag * 4];
-    if (group == 0x5052544d || group == 0x70727433)
+    if (group == _tag_code_particle_model || group == _tag_code_particle)
         return (byte const *)particle_get_tag_interface(tag)->shader_reference();
     return *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
 }

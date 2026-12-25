@@ -3,6 +3,7 @@
    starts at the unit's eye. The following camera moves along a track around the unit or its vehicle
    as the player looks up and down. */
 
+#include "object_kinds.h"
 #include "projection_storage.h"
 #include "unit_record.h"
 #include "base_definitions.h"
@@ -89,7 +90,7 @@ void *camera_get_active(long unit_index)
 
 	if (unit->parent_index != NONE)
 	{
-		s_camera_object_view *vehicle = (s_camera_object_view *)object_try_get(unit->parent_index, 2);
+		s_camera_object_view *vehicle = (s_camera_object_view *)object_try_get(unit->parent_index, k_object_vehicle_flag);
 
 		if (vehicle)
 		{
@@ -178,7 +179,7 @@ void camera_build_first_person_command(long unit_index, vector3f const *forward,
 		long parent_index = unit->parent_index;
 		if (parent_index != NONE)
 		{
-			s_camera_object_view *parent = (s_camera_object_view *)object_try_get(parent_index, 2);
+			s_camera_object_view *parent = (s_camera_object_view *)object_try_get(parent_index, k_object_vehicle_flag);
 			if (parent)
 			{
 				s_camera_vehicle_tag_view *definition = (s_camera_vehicle_tag_view *)g_tag_instances[parent->tag_index & 0xffff].bytes;
@@ -223,7 +224,7 @@ void camera_get_first_person_view(long unit_index, point3f *position, vector3f *
 	long parent_index = unit->parent_index;
 	if (parent_index != NONE)
 	{
-		s_camera_object_view *vehicle = (s_camera_object_view *)object_try_get(parent_index, 2);
+		s_camera_object_view *vehicle = (s_camera_object_view *)object_try_get(parent_index, k_object_vehicle_flag);
 
 		if (vehicle)
 		{
@@ -473,7 +474,7 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
     unit_get_eye_position(unit_index, position);
     *forward = unit->forward;
     bool alternate = false;
-    s_unit_record *object = (s_unit_record *)object_try_get(unit_index, 3);
+    s_unit_record *object = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
     if (object)
         alternate = (bool)((object->state_flags >> 17) & 1);
     real vertical = forward->k;
@@ -566,7 +567,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
             values->constrained = constrained;
         }
         bool alternate = false;
-        s_unit_record *object = (s_unit_record *)object_try_get(camera.unit_index, 3);
+        s_unit_record *object = (s_unit_record *)object_try_get(camera.unit_index, k_object_unit_mask);
         if (object)
             alternate = (bool)((object->state_flags >> 17) & 1);
         if (alternate != values->alternate)

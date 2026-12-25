@@ -2,6 +2,7 @@
 /* The behavior in which actors turn an overturned vehicle upright (0x5d). One actor or three, depending on
    the vehicle, stand on one side and face the push direction. When all are ready, they request a flip. */
 
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "props.h"
 #include "slot_handler.h"
@@ -414,7 +415,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 			if (target->count == element->participant_count)
 			{
 				s_unit_request request;
-				request.type = 0x21;
+				request.type = _unit_request_vehicle_flip;
 				request.vehicle_flip.flipper_index = actor->unit_index;
 				unit_request_dispatch(movement->vehicle_index, &request);
 			}

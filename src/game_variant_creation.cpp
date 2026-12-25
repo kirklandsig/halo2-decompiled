@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* Creating a saved game variant for the menus, with the defaults of its game type. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_variant_validation.h"
@@ -25,26 +26,26 @@ long game_variant_create_saved_file(long saved_type, long controller_index, byte
            For example, King of the Hill is file type 2 but uses defaults index 3. */
         switch (saved_type)
         {
-        case 1:
-            variant_defaults_initialize(&variant, 0);
+        case _saved_game_type_slayer:
+            variant_defaults_initialize(&variant, _variant_defaults_slayer);
             break;
-        case 2:
-            variant_defaults_initialize(&variant, 3);
+        case _saved_game_type_king_of_the_hill:
+            variant_defaults_initialize(&variant, _variant_defaults_king_of_the_hill);
             break;
-        case 4:
-            variant_defaults_initialize(&variant, 1);
+        case _saved_game_type_oddball:
+            variant_defaults_initialize(&variant, _variant_defaults_oddball);
             break;
-        case 5:
-            variant_defaults_initialize(&variant, 2);
+        case _saved_game_type_juggernaut:
+            variant_defaults_initialize(&variant, _variant_defaults_juggernaut);
             break;
-        case 7:
-            variant_defaults_initialize(&variant, 4);
+        case _saved_game_type_capture_the_flag:
+            variant_defaults_initialize(&variant, _variant_defaults_capture_the_flag);
             break;
-        case 8:
-            variant_defaults_initialize(&variant, 5);
+        case _saved_game_type_assault:
+            variant_defaults_initialize(&variant, _variant_defaults_assault);
             break;
-        case 9:
-            variant_defaults_initialize(&variant, 6);
+        case _saved_game_type_territories:
+            variant_defaults_initialize(&variant, _variant_defaults_territories);
             break;
         default:
             __assume(0);

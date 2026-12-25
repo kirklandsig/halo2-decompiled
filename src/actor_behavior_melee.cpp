@@ -3,6 +3,8 @@
    leap melee (0x11), which jumps at it, and three triggers that make an actor pursue its target aggressively
    (0x42, 0x18 and 0x19). */
 
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include <string.h>
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -542,7 +544,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				vector3f strike_direction;
 				if (-0.4f > dot3f(&target_view->direction_to_prop, &actor->forward) &&
 					settings->strike_distance > target_prop->distance && !actor->is_airborne &&
-					unit_animation_has_action(actor->unit_index, 0x7000101, 0xa0005b9) && !state->is_attack_restricted)
+					unit_animation_has_action(actor->unit_index, _string_id_current, _animation_melee_variant_1) && !state->is_attack_restricted)
 				{
 					state->strike_type = 1;
 					strike_direction.i = -1.0f * direction_to_target->i;
@@ -603,7 +605,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				s_unit_request request;
 				memset(&request, 0, sizeof(request));
 				request.melee_animation.animation_variant = state->strike_type;
-				request.type = 0x1a;
+				request.type = _unit_request_melee;
 				*(point2f *)(request.arguments + 4) = *(point2f *)&strike_direction;
 				request.melee_animation.has_melee_facing = true;
 				point2f *request_facing = (point2f *)(request.arguments + 4);
@@ -803,7 +805,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					s_unit_request request;
 					memset(&request, 0, sizeof(request));
 					request.melee_animation.animation_variant = 0;
-					request.type = 0x1a;
+					request.type = _unit_request_melee;
 					point2f *request_facing = (point2f *)(request.arguments + 4);
 					*request_facing = *(point2f *)&strike_direction;
 					request.melee_animation.has_melee_facing = true;
@@ -878,7 +880,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 					{
 						bool choose_four = !actor_can_fire(actor_index) || (target_view && settings->strike_distance > target_prop->distance &&
 							-0.4f > target_view->direction_to_prop.k * facing->k + target_view->direction_to_prop.j * facing->j + target_view->direction_to_prop.i * facing->i &&
-							!actor->is_airborne && unit_animation_has_action(actor->unit_index, 0x7000101, 0xa0005b9));
+							!actor->is_airborne && unit_animation_has_action(actor->unit_index, _string_id_current, _animation_melee_variant_1));
 						if (choose_four)
 						{
 							result = 4;
@@ -932,8 +934,8 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 		{
 			state->strike_reach = settings->strike_distance;
 			long unit_index = actor->unit_index;
-			long animation_set = flag ? 0xa000040 : state->is_attack_restricted ? 0xe00067d : 0x500000a;
-			if (unit_animation_get_timing(unit_index, 0x7000101, animation_set, &event_ticks, &event_travel, &duration_ticks, &total_travel))
+			long animation_set = flag ? _animation_melee_rising : state->is_attack_restricted ? _animation_melee_variant_2 : _animation_melee;
+			if (unit_animation_get_timing(unit_index, _string_id_current, animation_set, &event_ticks, &event_travel, &duration_ticks, &total_travel))
 			{
 				short delay_ticks = event_ticks;
 				/* An animation without an event strikes halfway through, a leap at once. */
@@ -965,13 +967,13 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 					animation_reach = movement_settings->radius + 0.2f;
 				animation_reach += event_travel;
 				state->strike_reach = state->strike_reach > animation_reach ? state->strike_reach : animation_reach;
-				animation_set = state->is_attack_restricted ? 0xe00067d : 0xc0006cd;
+				animation_set = state->is_attack_restricted ? _animation_melee_variant_2 : _animation_melee_variant_3;
 				real extended_total_travel = 0.0f;
 				short extended_duration_ticks;
 				real extended_event_travel;
 				short extended_event_ticks = 0;
 				unit_index = actor->unit_index;
-				if (unit_animation_get_timing(unit_index, 0x7000101, animation_set, &extended_event_ticks, &extended_event_travel, &extended_duration_ticks, &extended_total_travel))
+				if (unit_animation_get_timing(unit_index, _string_id_current, animation_set, &extended_event_ticks, &extended_event_travel, &extended_duration_ticks, &extended_total_travel))
 				{
 					state->extended_strike_delay_ticks = extended_event_ticks;
 					state->extended_strike_reach = extended_total_travel;

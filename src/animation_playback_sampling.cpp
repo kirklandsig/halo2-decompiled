@@ -4,6 +4,7 @@
    the frame onto a set of node transforms. The volatile reads and some locals here are written that way to
    match the original's code. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "animation_playback_sampling.h"
@@ -555,7 +556,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					data.type = event->type;
 					data.flags = 0;
 					/* The weapon sound callback treats this name as no marker. */
-					data.marker_name = 0x600008a;
+					data.marker_name = _marker_unspecified;
 					callback(user, frame, &data);
 				}
 			}
@@ -660,7 +661,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 						data.type = NONE;
 						data.frame = event->frame;
 						data.flags = effect_flags;
-						data.marker_name = 0x600008a;
+						data.marker_name = _marker_unspecified;
 						callback(user, frame, &data);
 					}
 				}

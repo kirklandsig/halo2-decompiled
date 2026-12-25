@@ -2,6 +2,7 @@
 /* Firing position scoring uses the range of the weapon a rider controls, which may belong to
    the parent or to a unit attached to it. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
@@ -20,7 +21,7 @@ long unit_find_controlled_weapon(long unit_index)
 		s_unit_weapon_view *parent = unit_weapon_view_get(unit->parent_index);
 
 		char parent_type = parent->type;
-		if (((1 << parent_type) & 3) && parent->gunner_index == unit_index)
+		if (((1 << parent_type) & k_object_unit_mask) && parent->gunner_index == unit_index)
 		{
 			long weapon_index = unit_find_usable_weapon(unit->parent_index, 0);
 

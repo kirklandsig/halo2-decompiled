@@ -3,6 +3,9 @@
    users and controllers, their units and respawning, their settings, and what happens to them in each tick,
    from checking and applying their input to timers, boundaries and pickups. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "object_placement_data.h"
 #include "player_action.h"
 #include "base_definitions.h"
@@ -355,25 +358,25 @@ PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance
 
 	switch (name)
 	{
-	case 0x0d0005ff:
+	case _hud_function_appearance_one:
 		result = 1.0f;
 		break;
-	case 0x170005fa:
+	case _hud_function_emblem_foreground:
 		result = (real)appearance->emblem_foreground * 0.015625f;
 		break;
-	case 0x170005fb:
+	case _hud_function_emblem_background:
 		result = (real)appearance->emblem_background * 0.03125f;
 		break;
-	case 0x180005fc:
+	case _hud_function_appearance_bit_0_clear:
 		if (!(appearance->flags & 1))
 		{
 			result = 1.0f;
 		}
 		break;
-	case 0x1d0005fd:
+	case _hud_function_appearance_bit_1_sign:
 		result = (appearance->flags & 2) ? 1.0f : -1.0f;
 		break;
-	case 0x1d0005fe:
+	case _hud_function_appearance_bit_2_sign:
 		result = (appearance->flags & 4) ? 1.0f : -1.0f;
 		break;
 	}
@@ -671,7 +674,7 @@ struct s_unit_player_view
 // @retail 0x14de90
 long unit_get_player_index(long unit_index)
 {
-	s_unit_player_view *unit = (s_unit_player_view *)object_try_get(unit_index, 3);
+	s_unit_player_view *unit = (s_unit_player_view *)object_try_get(unit_index, k_object_unit_mask);
 
 	long player_index = NONE;
 
@@ -799,7 +802,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 
 		if (unit_object->parent_index == NONE)
 		{
-			if (unit_object->object_kind == 0)
+			if (unit_object->object_kind == _object_kind_biped)
 			{
 				if (biped_is_airborne(player->unit_index) || (unit_object->biped_flags & 1))
 				{
@@ -807,7 +810,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 					return true;
 				}
 			}
-			else if (unit_object->object_kind == 1 && unit_object->airborne_ticks > 0)
+			else if (unit_object->object_kind == _object_kind_vehicle && unit_object->airborne_ticks > 0)
 			{
 				*unit_index = player->unit_index;
 				return true;
@@ -816,7 +819,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 		else
 		{
 #pragma inline_depth(0)
-			s_unit_vehicle_view *vehicle = (s_unit_vehicle_view *)object_try_get(object_get_controlling_parent(unit_object->parent_index), 2);
+			s_unit_vehicle_view *vehicle = (s_unit_vehicle_view *)object_try_get(object_get_controlling_parent(unit_object->parent_index), k_object_vehicle_flag);
 #pragma inline_depth()
 
 			if (vehicle &&
@@ -1233,7 +1236,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				s_players_globals *globals = players_get_globals();
 				bool reused = false;
 
-				if (globals->reserved_unit_index != NONE && object_try_get(globals->reserved_unit_index, 3))
+				if (globals->reserved_unit_index != NONE && object_try_get(globals->reserved_unit_index, k_object_unit_mask))
 				{
 					s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
@@ -1589,7 +1592,7 @@ void player_apply_object_appearance(long player_index, long object_index)
 {
     s_player *player = player_get(player_index);
     s_unit_record *object = (s_unit_record *)object_get_unchecked(object_index);
-    if ((1 << object->object_type) & 3)
+    if ((1 << object->object_type) & k_object_unit_mask)
         object->team = (short)((s_player_datum *)player)->team;
     object->emblem_settings = ((s_player_datum *)player)->emblem.value;
     color3f colors[4];
@@ -2135,10 +2138,10 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		s_unit_seat_definition const *seat = &((s_unit_seat_definition const *)definition->unit.seats.address)[unit->seat_index];
 
 		if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) && !unit_animation_is_seat_entry(unit_index) &&
-			(g_current_game->simulation_mode == 4 || !unit_request_by_type(unit_index, 0x1f)) &&
+			(g_current_game->simulation_mode == 4 || !unit_request_by_type(unit_index, _unit_request_vehicle_board)) &&
 			(action->buttons & 0x4000000))
 		{
-			unit_request_by_type(unit_index, 0x16);
+			unit_request_by_type(unit_index, _unit_request_throw_grenade);
 		}
 		if ((action->flags & 6) && (!unit_animation_is_seat_entry(unit_index) || !(unit_animation_get_elapsed_time(unit_index, NULL) < 1.0f)))
 		{
@@ -2147,7 +2150,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			if (g_current_game->simulation_mode == 4)
 				simulation_event_request_vehicle_exit(unit_index);
 			else
-				accepted = unit_request_by_type(unit_index, 0x1d);
+				accepted = unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 			if (accepted)
 			{
 				s_player *record = player_get(player_index);
@@ -2181,7 +2184,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		{
 			if (weapon_is_melee_weapon(weapon_index))
 			{
-				if (unit->primary_score >= 1.0f && object_try_get_bounded(unit->target_object_index, 3))
+				if (unit->primary_score >= 1.0f && object_try_get_bounded(unit->target_object_index, k_object_unit_mask))
 				{
 					point3f position;
 					point3f target_position;
@@ -2211,10 +2214,10 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			s_unit_request request;
 			long target_index = NONE;
 
-			if (object_try_get_bounded(action->target.melee_target_index, 3))
+			if (object_try_get_bounded(action->target.melee_target_index, k_object_unit_mask))
 				target_index = action->target.melee_target_index;
 			memset(&request, 0, sizeof(request));
-			request.type = 0x1b;
+			request.type = _unit_request_melee_attack;
 			request.melee_attack.mode = lunge ? 2 : 1;
 			request.melee_attack.target_index = target_index;
 			if (unit_request_dispatch(unit_index, &request) && reset_ticks)
@@ -2233,7 +2236,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		s_unit_request request;
 
 		memset(&request, 0, sizeof(request));
-		request.type = 0x16;
+		request.type = _unit_request_throw_grenade;
 		unit_request_dispatch(unit_index, &request);
 	}
 
@@ -2310,7 +2313,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			if (busy)
 				player->sprint_ticks = 0;
 		}
-		if (unit->type != 0 || !biped_is_airborne(unit_index))
+		if (unit->type != _object_kind_biped || !biped_is_airborne(unit_index))
 		{
 			if (moving)
 				player->sprint_ticks++;
@@ -2425,11 +2428,11 @@ void players_update_respawn_countdown(void)
         bool busy = false;
         if (root == unit)
         {
-            if (object_try_get(unit, 1)) busy = biped_is_airborne(unit);
+            if (object_try_get(unit, k_object_biped_flag)) busy = biped_is_airborne(unit);
         }
         else
         {
-            byte *vehicle = (byte *)object_try_get(root, 2);
+            byte *vehicle = (byte *)object_try_get(root, k_object_vehicle_flag);
             if (vehicle) busy = vehicle[0x34c] > 0;
         }
         if (!busy)

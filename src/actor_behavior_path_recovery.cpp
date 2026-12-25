@@ -3,6 +3,7 @@
    nothing within reach. It makes a short move over clear ground, toward the nearest prop the actor perceives
    or along one of eight headings around its facing. */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
@@ -102,7 +103,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		path_trace_sectors(pathfinding, &actor->position, actor->path_location.sector_index, NONE, direction, 5.0f, NULL, &trace);
 		origin = trace.point;
 		distance = trace.distance;
-		if (collision_trace_line(0x1808c2d, &origin, g_real_math_down3d, actor->unit_index, NONE, &collision.result))
+		if (collision_trace_line(k_collision_path_clearance_mask, &origin, g_real_math_down3d, actor->unit_index, NONE, &collision.result))
 		{
 			origin = collision.result.point;
 		}
@@ -120,7 +121,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		actor_recovery_get_probe_point(&origin, direction, scale, &ahead);
 		actor_recovery_get_probe_point(&ahead, g_real_math_up3d, 0.4f, &end);
 		vector3d_from_points3d(&start, &end, &delta);
-		if (collision_trace_line(0x1808c2d, &start, &delta, actor->unit_index, NONE, &collision.result))
+		if (collision_trace_line(k_collision_path_clearance_mask, &start, &delta, actor->unit_index, NONE, &collision.result))
 		{
 			break;
 		}

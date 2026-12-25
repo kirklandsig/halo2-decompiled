@@ -2,6 +2,7 @@
 /* Two questions about units, asked by scripts and by the game's own rules: whether a unit looks toward a
    point, and whether it carries a weapon of a given kind. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -37,7 +38,7 @@ bool unit_is_facing_point(long unit_index, point3f const *point, real angle)
 		point3f head;
 		vector3f vector;
 
-		object_find_markers(unit_index, 0x4000095, &marker, 1, false);
+		object_find_markers(unit_index, _marker_head, &marker, 1, false);
 		head = marker.matrix.position;
 		vector.i = point->x - head.x;
 		vector.j = point->y - head.y;

@@ -4,6 +4,10 @@
    test for a reached path point, the speed and the turns of a vehicle along its path, and the animation
    mode of the unit. */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
 #include "actor_datum.h"
@@ -224,7 +228,7 @@ real actor_get_jump_launch_speed(long actor_index, bool *fast)
 		if (fast)
 			*fast = type >= 7;
 	}
-	else if (((s_object_common_datum *)object)->object_type == 0)
+	else if (((s_object_common_datum *)object)->object_type == _object_kind_biped)
 	{
 		result = *(real *)(g_tag_instances[object->tag_index & 0xffff].bytes + 0x1f8);
 	}
@@ -269,7 +273,7 @@ bool actor_request_animation(long actor_index, long animation, long const *targe
 		s_unit_request request;
 
 		memset(&request, 0, sizeof(request));
-		request.type = 0x19;
+		request.type = _unit_request_play_impulse;
 		request.animation_impulse.animation = animation;
 		if (target)
 		{
@@ -345,7 +349,7 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 	s_heading_unit *unit = ((s_heading_unit_header *)g_object_headers->data)[actor->unit_index & 0xffff].object;
 	bool result = false;
 
-	if (unit->type == 0)
+	if (unit->type == _object_kind_biped)
 	{
 		heading_motion motion;
 
@@ -367,7 +371,7 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 		else
 		{
 			unit_animation_get_current_names(actor->unit_index, &motion.first, &motion.second);
-			if (unit->movement_type == 5 || motion.animation_state == 5 || motion.first == 0x50000cb)
+			if (unit->movement_type == 5 || motion.animation_state == 5 || motion.first == _animation_mode_vertical)
 			{
 				direction->i = unit->forward.i * -1.0f;
 				direction->j = unit->forward.j * -1.0f;
@@ -424,7 +428,7 @@ bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_posit
 			{
 				s_unit_request request;
 
-				request.type = 0x25;
+				request.type = _unit_request_peek_from_cover;
 				request.cover_pose.point = target;
 				request.cover_pose.facing = *facing;
 				request.cover_pose.cover_mode = unknown;
@@ -476,7 +480,7 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *unknown)
 		{
 			s_unit_request request;
 
-			request.type = 0x2d;
+			request.type = _unit_request_perch_pose;
 			request.perch_pose.animation_variant = 2;
 			request.perch_pose.point = target;
 			if (!path_node_vector_to_world(actor->perch_target.output_index, &actor->perch_normal, &request.perch_pose.vector))
@@ -513,7 +517,7 @@ real actor_get_vertical_exit_height(long unit_index)
 	real result = 0.92f;
 	transform4x3f matrix;
 
-	if (unit_animation_get_start_matrix(unit_index, 0x50000cb, 0x60000cd, 3, &matrix, false))
+	if (unit_animation_get_start_matrix(unit_index, _animation_mode_vertical, _animation_exit_vertical, 3, &matrix, false))
 		result = 0.0f - matrix.position.z;
 	return result;
 }
@@ -526,7 +530,7 @@ bool actor_has_animation_mode(long actor_index, long mode)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
 	if (actor->unit_index != NONE)
-		result = unit_animation_has_action(actor->unit_index, mode, 0x400000c);
+		result = unit_animation_has_action(actor->unit_index, mode, _animation_idle);
 	return result;
 }
 
@@ -543,28 +547,28 @@ long actor_choose_animation_mode(long actor_index)
 		result = actor->requested_animation_mode;
 	else
 	{
-		result = 0x6000086;
+		result = _animation_mode_default;
 		if (actor->animation_mode_flags[1])
 			result = 0x7000039;
 		else if (actor->animation_mode_flags[0])
 			result = 0x4000089;
 		else if (actor->is_pursuing_aggressively &&
-			(actor->animation_mode == 0x700002c || actor_has_animation_mode(actor_index, 0x700002c)))
-			result = 0x700002c;
+			(actor->animation_mode == _animation_flinch || actor_has_animation_mode(actor_index, _animation_flinch)))
+			result = _animation_flinch;
 		else
 		{
 			switch (actor->activity_mode)
 			{
 			case 1: result = 0x6000084; break;
 			case 2: break;
-			case 3: result = 0x6000085; break;
-			case 4: result = 0x6000086; break;
+			case 3: result = _animation_mode_after_script; break;
+			case 4: result = _animation_mode_default; break;
 			case 5: result = 0x4000089; break;
 			}
 		}
 	}
 	if (result == 0x4000089 && !actor->is_moving && actor->team != 1 && team_is_enemy(actor->team, 1))
-		result = 0x6000086;
+		result = _animation_mode_default;
 	return result;
 }
 
@@ -759,10 +763,10 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
     if (result)
     {
         s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
-        if (*(short *)((byte *)unit + unit->actions_offset + 0x36) == 5)
+        if (*(short *)((byte *)unit + unit->actions_offset + 0x36) == _unit_pose_perch)
         {
             s_unit_request request;
-            request.type = 0x2e;
+            request.type = _unit_request_leap_from_pose;
             request.leap.target = *target;
             return unit_request_dispatch(actor->unit_index, &request);
         }
@@ -927,7 +931,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
                     point3f target;
                     path_point_get_world_position((s_path_node_position *)(entry + 0xc), &target);
                     s_unit_request request;
-                    request.type = 0x23;
+                    request.type = _unit_request_exit_vertical;
                     *(point3f *)((byte *)&request + 0x14) = target;
                     *(vector3f *)((byte *)&request + 8) = facing;
                     unit_request_dispatch(unit_index, &request);
@@ -943,7 +947,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
             else
             {
                 s_unit_request request;
-                request.type = 0x2d;
+                request.type = _unit_request_perch_pose;
                 request.perch_pose.animation_variant = 2;
                 request.perch_pose.point = position;
                 request.perch_pose.vector = facing;
@@ -1094,14 +1098,14 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short type, bool 
     switch (type)
     {
     case 5:
-        if (!unit_animation_get_start_matrix(actor->unit_index, 0x5000534, 0x5000049, 3, &animation, false) ||
+        if (!unit_animation_get_start_matrix(actor->unit_index, _animation_climb, _animation_enter, 3, &animation, false) ||
             !path_choose_climb_marker(actor_index, object_index, *(real *)(character + 4), &marker, &target))
             goto failed;
         minimum = 0.8660253882408142f;
         break;
 
     case 3:
-        if (!unit_animation_get_start_matrix(actor->unit_index, 0x5000281, 0x5000049, 3, &animation, false) ||
+        if (!unit_animation_get_start_matrix(actor->unit_index, _animation_vault, _animation_enter, 3, &animation, false) ||
             !path_choose_vault_marker(actor_index, object_index, *(real *)(character + 4), &marker, &target))
             goto failed;
         minimum = 0.95f;
@@ -1140,7 +1144,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short type, bool 
                 case 5:
                     if (path_can_climb_height(&actor->position, &target, &settings))
                     {
-                        request.type = 0x2b;
+                        request.type = _unit_request_climb_obstacle;
                         can_move = true;
                     }
                     break;
@@ -1148,7 +1152,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short type, bool 
                 case 3:
                     if (path_can_vault_height(&actor->position, &target, &settings))
                     {
-                        request.type = 0x2a;
+                        request.type = _unit_request_vault_obstacle;
                         can_move = true;
                     }
                     break;
@@ -1376,7 +1380,7 @@ bool actor_can_approach_perch_directly(long actor_index, s_reference reference)
                     collision.material = NONE;
                     vector3f ray;
                     vector3d_from_points3d(&origin, &destination, &ray);
-                    if (!collision_trace_line(0x1808c2d, &origin, &ray, object_get_root(actor->unit_index),
+                    if (!collision_trace_line(k_collision_path_clearance_mask, &origin, &ray, object_get_root(actor->unit_index),
                         NONE, (s_collision_test_result *)&collision) || collision.fraction >= 1.0f ||
                         (1.0f-collision.fraction)*(1.0f-collision.fraction)*distance_squared < 0.1f)
                         result = true;

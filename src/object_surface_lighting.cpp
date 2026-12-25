@@ -2,6 +2,9 @@
 /* Lights objects from the level's baked lighting: finds the surface under or around an object, samples its
    colors and normal at that point (or the sky's lights), and builds the lights the object is drawn with. Also
    holds the walk over the units attached to a unit, and a few small helpers for units. */
+#include "angles.h"
+#include "collision_flags.h"
+#include "object_kinds.h"
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
@@ -101,7 +104,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
                 vector3f_normalize_get_length(&direction);
                 vector3f ray;
                 vector3f_scale(&direction, 100.0f, &ray);
-                bool hit = collision_trace_line(0x10000001, point, &ray, ignore_object_index, NONE,
+                bool hit = collision_trace_line((k_collision_level_flag | k_collision_any_hit_flag), point, &ray, ignore_object_index, NONE,
                     (s_collision_test_result *)collision);
                 bool open = hit ? *(short *)(collision + 0x5a) == NONE : false;
                 if (!open)
@@ -234,7 +237,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			long index = iterator->next;
 			s_object *child = OBJECT_FROM_INDEX(index);
 			iterator->next = child->next_sibling;
-			if ((1 << child->type) & 3)
+			if ((1 << child->type) & k_object_unit_mask)
 			{
 				result = true;
 				iterator->child_index = index;
@@ -249,7 +252,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			while (index != NONE)
 			{
 				s_object *child = OBJECT_FROM_INDEX(index);
-				if ((1 << child->type) & 3)
+				if ((1 << child->type) & k_object_unit_mask)
 				{
 					if (TEST_FIELD_BIT(child->is_variant_child))
 						break;
@@ -271,7 +274,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 				long index = iterator->next;
 				s_object *child = OBJECT_FROM_INDEX(index);
 				iterator->next = child->next_sibling;
-				if ((1 << child->type) & 3)
+				if ((1 << child->type) & k_object_unit_mask)
 				{
 					result = true;
 					iterator->child_index = index;
@@ -286,7 +289,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			while (index != NONE)
 			{
 				s_object *child = OBJECT_FROM_INDEX(index);
-				if ((1 << child->type) & 3)
+				if ((1 << child->type) & k_object_unit_mask)
 				{
 					if (TEST_FIELD_BIT(child->is_variant_child))
 						break;
@@ -872,7 +875,7 @@ void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_in
 
 	while (!done)
 	{
-		if (object->parent_index != NONE && TEST_FIELD_BIT(object->is_variant_child) && ((1 << OBJECT_FROM_INDEX(object->parent_index)->type) & 3))
+		if (object->parent_index != NONE && TEST_FIELD_BIT(object->is_variant_child) && ((1 << OBJECT_FROM_INDEX(object->parent_index)->type) & k_object_unit_mask))
 		{
 			object_index = object->parent_index;
 			object = OBJECT_FROM_INDEX(object_index);
@@ -1004,13 +1007,13 @@ long object_lighting_sample_environment(long object_index, bool value, s_effect_
                 if (status != 3)
                 {
                     short type = definition->type;
-                    if (type == 1)
+                    if (type == _object_kind_vehicle)
                     {
                         byte *unit_tag_bytes = g_tag_instances[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
                         if (!((1 << unit_tag_bytes[0x1f0]) & 0x28)) goto no_sky;
                     }
-                    else if (type == 0) { if (biped_get_physics_mode(object_index) != 2) goto no_sky; }
-                    else if (type == 0xc)
+                    else if (type == _object_kind_biped) { if (biped_get_physics_mode(object_index) != 2) goto no_sky; }
+                    else if (type == _object_kind_creature)
                     {
                         byte *unit_tag_bytes = g_tag_instances[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
                         if (!(bool)((*(dword *)(unit_tag_bytes + 0xd4) >> 4) & 1)) goto no_sky;
@@ -1244,7 +1247,7 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 		record->secondary_color.blue = (1.0f - square) * record->primary_color.blue + record->secondary_color.blue * square;
 		record->direction2 = record->direction1;
 		lighting_negate(&record->direction2);
-		vector3d_apply_axis_rotation(&record->direction2, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * 0.01745329238474369f), (real)cos(g_object_lighting_fill_turn_degrees * 0.01745329238474369f));
+		vector3d_apply_axis_rotation(&record->direction2, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * k_radians_per_degree), (real)cos(g_object_lighting_fill_turn_degrees * k_radians_per_degree));
 		record->ambient_color = lightmap;
 		vector3f_negate_inline(&normal, &record->direction0);
 		record->direction0.k *= 2.0f;

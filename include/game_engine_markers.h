@@ -4,6 +4,7 @@
 #ifndef GAME_ENGINE_MARKERS_H
 #define GAME_ENGINE_MARKERS_H
 
+#include "simulation_types.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "multiplayer_mode_classes.h"
@@ -106,7 +107,7 @@ public:
 	virtual bool player_has_bonus(long player_index, long type);
 	virtual void on_round_state_changed(long value);
 	virtual long get_player_status_message(long player_index, byte *flag);
-	virtual long get_simulation_entity_type() { return 1; }
+	virtual long get_simulation_entity_type() { return _simulation_entity_ctf_globals; }
 	virtual void on_authority_transfer();
 	virtual void initialize_mode_state(long, s_stats *update);
 	virtual void build_mode_update(dword *flags, long, long update);

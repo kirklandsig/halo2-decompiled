@@ -2,6 +2,7 @@
 /* How a state that came over the network is put into an object of this machine. The parts of the state are
    those that simulation_object_collect_changes gathers on the other side. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "object_datum.h"
@@ -46,7 +47,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 			{
 				position = &state->position;
 				// A position update clears the flag that says an item rests on another object.
-				if ((1 << header[3]) & 0x1c)
+				if ((1 << header[3]) & k_object_item_mask)
 					object[0x12c] &= 0xbf;
 			}
 			if (mask & 4)

@@ -1,12 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Finds the default platform playback for a sound tag. */
 
+#include "tag_groups.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_default_platform_playback.h"
-
-/* the tag group 'snd!' */
-#define SOUND_TAG 0x736e6421
 
 struct s_tag_instance_view
 {
@@ -43,7 +41,7 @@ s_default_platform_playback *sound_get_default_platform_playback(long tag_index)
 {
 	s_default_platform_playback *result = NULL;
 
-	if (tag_index != NONE && tag_instances()[(short)tag_index].group_tag == SOUND_TAG)
+	if (tag_index != NONE && tag_instances()[(short)tag_index].group_tag == _tag_code_sound)
 	{
 		s_sound_platform_playback_tag_view *definition = (s_sound_platform_playback_tag_view *)tag_get_data(tag_index);
 

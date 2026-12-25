@@ -3,6 +3,7 @@
    moves along with a platform or another body it stands on, and its velocity, upright direction and ground
    surface in each tick. One query of an object's collision model with a sphere is here too. */
 
+#include "object_kinds.h"
 #include "character_physics_records.h"
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -327,7 +328,7 @@ bool character_physics_track_support_body(s_shape_carrier_contact const *contact
                 long object_index = entry->object_index_b;
                 struct s_contact_object_header { byte unknown0[3]; byte type; byte unknown4[8]; };
                 s_contact_object_header *headers = (s_contact_object_header *)g_object_headers->data;
-                if (object_index == NONE || !( (1 << headers[object_index & 0xffff].type) & 2) || vehicle_get_parking_brake_strength(object_index) != 1.0f)
+                if (object_index == NONE || !( (1 << headers[object_index & 0xffff].type) & k_object_vehicle_flag) || vehicle_get_parking_brake_strength(object_index) != 1.0f)
                 {
                     transform4x3f inverse;
                     transform4x3f relative;
@@ -1007,7 +1008,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
                 *speed = projection;
         }
         long object = contact->object_index_b;
-        if (object != NONE && (*object_index == NONE || ((1 << g_object_headers->data[(object & 0xffff) * 12 + 3]) & 1)))
+        if (object != NONE && (*object_index == NONE || ((1 << g_object_headers->data[(object & 0xffff) * 12 + 3]) & k_object_biped_flag)))
             *object_index = object;
     }
     return count && out->k > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle;

@@ -25,7 +25,7 @@ void __stdcall game_variant_settings_add_presets(void *settings_tag)
     for (long index = 0; index < settings->preset_count; ++index)
     {
         s_game_variant_preset *preset = &settings->presets[index];
-        if (preset->engine_index >= 0 && preset->engine_index < 7)
+        if (preset->engine_index >= _variant_defaults_slayer && preset->engine_index < k_variant_defaults_count)
         {
             s_game_variant variant;
             ui_game_variant_build_default(&variant, game_variant_get_file_type(preset->engine_index));

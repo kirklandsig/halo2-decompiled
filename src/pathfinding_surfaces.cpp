@@ -3,6 +3,7 @@
    of a sector, and sectors that lie on breakable surfaces. Also the movement of flying characters: their
    velocity, steering, bank and recovery after a fall. */
 
+#include "angles.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
@@ -538,7 +539,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     if (duration > 0.0f)
         target = (target - *turn) / duration + *turn;
     *turn = target;
-    real limits[4] = { -3.1415927410125732f, 3.1415927410125732f, -1.5707963705062866f, 1.5707963705062866f };
+    real limits[4] = { -3.1415927410125732f, 3.1415927410125732f, -k_half_pi, k_half_pi };
     /* Zero angular acceleration makes the turn immediate. */
     if (settings[9] == 0.0f)
         *forward = desired;

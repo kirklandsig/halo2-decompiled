@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Revives a unit taken over by a swarm creature and assigns it a new actor. */
 
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "ai_actor.h"
@@ -25,7 +26,7 @@
 PRIVATE inline bool unit_send_request_31(long unit_index, short duration, short value)
 {
 	s_unit_request request;
-	request.type = 0x31;
+	request.type = _unit_request_revival_hold;
 	request.revival.hold_ticks = duration;
 	request.revival.animation_variant = value;
 	return unit_request_dispatch(unit_index, &request);

@@ -3,6 +3,8 @@
    in a pool, the ties between placed scenery and machines and the pathfinding data, and the search of an
    animation graph's weapon types. */
 
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
 #include "actor_datum.h"
@@ -21,9 +23,6 @@
 #include "string_format_and_virtual_memory.h"
 #include "unit_animation_control.h"
 #include "scenery.h"
-
-/* the string id of "any", the name an animation graph uses for its fallbacks */
-#define ANY_NAME 0x30000d9
 
 /* the scenario's counts of placed scenery and of placed machines */
 struct s_path_object_counts
@@ -51,7 +50,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 		s_object *object;
 		s_object_table_cursor iterator;
 	} state;
-	object_iterator_new(&state.iterator, 0x40, 0);
+	object_iterator_new(&state.iterator, k_object_scenery_flag, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long index = NONE;
@@ -64,7 +63,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 		}
 	}
 	s_path_object_counts const *base_counts = counts;
-	object_iterator_new(&state.iterator, 0x80, 0);
+	object_iterator_new(&state.iterator, k_object_machine_flag, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long index = NONE;
@@ -106,11 +105,11 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 		{
 			if (iterator->step & 4)
 			{
-				if (iterator->mode == ANY_NAME)
+				if (iterator->mode == _string_id_any)
 				{
 					goto mode_found;
 				}
-				*found_mode = ANY_NAME;
+				*found_mode = _string_id_any;
 			}
 			else
 			{
@@ -127,11 +126,11 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 			{
 				if (iterator->step & 2)
 				{
-					if (iterator->weapon_class == ANY_NAME)
+					if (iterator->weapon_class == _string_id_any)
 					{
 						goto class_found;
 					}
-					*found_weapon_class = ANY_NAME;
+					*found_weapon_class = _string_id_any;
 				}
 				else
 				{
@@ -145,11 +144,11 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 			{
 				if (iterator->step & 1)
 				{
-					if (iterator->weapon_type == ANY_NAME)
+					if (iterator->weapon_type == _string_id_any)
 					{
 						goto type_found;
 					}
-					*found_weapon_type = ANY_NAME;
+					*found_weapon_type = _string_id_any;
 				}
 				else
 				{
@@ -258,9 +257,9 @@ short path_get_object_owner_index(long object_index)
 {
 	short result = NONE;
 	s_path_object_view *object = (s_path_object_view *)object_get(object_index);
-	if (object->type == 6)
+	if (object->type == _object_kind_scenery)
 		result = object->scenery_owner_index;
-	else if (object->type == 7)
+	else if (object->type == _object_kind_machine)
 		result = object->machine_owner_index;
 	return result;
 }
@@ -593,7 +592,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 		s_path_object_binding *object;
 		s_object_table_cursor iterator;
 	} state;
-	object_iterator_new(&state.iterator, 0x40, 0);
+	object_iterator_new(&state.iterator, k_object_scenery_flag, 0);
 	while ((state.object = (s_path_object_binding *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
@@ -622,7 +621,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 		}
 		object_refresh_cluster_record(state.iterator.object_index);
 	}
-	object_iterator_new(&state.iterator, 0x80, 0);
+	object_iterator_new(&state.iterator, k_object_machine_flag, 0);
 	while ((state.object = (s_path_object_binding *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);

@@ -4,6 +4,9 @@
    and for the best one in a fight (0x4f). Others send drivers to the squad's areas (0x5f, 0x60) or make them
    crouch (0x5e). Entry can change which squad the actor or vehicle belongs to. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "squads.h"
 #include "actor_datum.h"
@@ -183,7 +186,7 @@ long vehicle_get_outermost(long object_index)
 	{
 		s_slot_object_view *object = object_get(object_index);
 
-		if (object->type != 1)
+		if (object->type != _object_kind_vehicle)
 			break;
 		result = object_index;
 		object_index = object->parent_index;
@@ -238,7 +241,7 @@ bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short s
 	s_actor_view *actor = actor_get(actor_index);
 	s_object_header_view *header = object_header_get(object_index);
 
-	if (header->type == 1)
+	if (header->type == _object_kind_vehicle)
 	{
 		s_slot_object_view *object = (s_slot_object_view *)header->object;
 
@@ -305,7 +308,7 @@ bool actor_vehicle_has_free_seat(long actor_index, long object_index)
 		{
 			s_slot_object_view *object = object_get(seats[i].object_index);
 
-			if (object->type == 1 && object->reserved_seats)
+			if (object->type == _object_kind_vehicle && object->reserved_seats)
 			{
 				result = false;
 				break;
@@ -347,7 +350,7 @@ bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 	{
 		s_slot_object_view *child = object_get(child_index);
 
-		if (child->type == 0 && child->seat_index != NONE)
+		if (child->type == _object_kind_biped && child->seat_index != NONE)
 		{
 			short team = 0;
 
@@ -377,7 +380,7 @@ long vehicle_find_player_rider(long object_index, long *rider_index)
 	{
 		s_slot_object_view *child = object_get(child_index);
 
-		if (child->type == 0 && child->player_index != NONE)
+		if (child->type == _object_kind_biped && child->player_index != NONE)
 		{
 			result = child->player_index;
 			if (rider_index)
@@ -615,7 +618,7 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 			{
 				s_object_header_view *header = object_header_get(seat->object_index);
 
-				if (header->type == 1)
+				if (header->type == _object_kind_vehicle)
 					object_seat_unreserve((s_slot_object_view *)header->object, seat->seat_index);
 				seat++;
 			}
@@ -656,7 +659,7 @@ void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *sl
 			actor->aiming_direction_type = 0;
 		}
 	}
-	actor->requested_animation_mode = 0x6000086;
+	actor->requested_animation_mode = _animation_mode_default;
 }
 
 /* The part of a vehicle that actor_vehicle_is_in_reach reads. */
@@ -895,7 +898,7 @@ short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *
 				if (unit->seat_index != NONE && !game_is_team_hostile(unit->team, actor->team))
 				{
 					long outermost_index = vehicle_get_outermost(unit->parent_index);
-					s_slot_object_view *vehicle = (s_slot_object_view *)object_try_get(outermost_index, 2);
+					s_slot_object_view *vehicle = (s_slot_object_view *)object_try_get(outermost_index, k_object_vehicle_flag);
 
 					if (vehicle && actor_vehicle_has_free_seat(actor_index, outermost_index))
 					{
@@ -1176,7 +1179,7 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 					distance2d((point2f const *)&position, (point2f const *)&actor->position);
 			}
 			s_slot_object_view *object = object_get(object_index);
-			if (object->type == 1 && !ignore_bonus && unit_seat_steers(object_index, seat_index) &&
+			if (object->type == _object_kind_vehicle && !ignore_bonus && unit_seat_steers(object_index, seat_index) &&
 					TEST_FIELD_BIT(((s_vehicle_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes)->flags.supports_ai_driving))
 				bonus = 50.0f;
 			real dot = actor->forward.i * direction.i + actor->forward.j * direction.j;
@@ -1475,7 +1478,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
                     s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[object_get(((s_object_common_datum *)unit)->parent_index)->tag_index & 0xffff].bytes;
                     if (!TEST_FIELD_BIT(definition->seats[unit->seat_index].flags.is_boarding_seat))
                     {
-                        unit_request_by_type(actor->unit_index, 0x1d);
+                        unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
                         goto done;
                     }
                 }
@@ -1504,7 +1507,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
                         {
                             s_actor_view *other = actor_get(((s_unit_record *)unit)->actor_index);
                             if (game_is_team_hostile(other->team, actor->team))
-                                unit_request_by_type(iterator.unit_index, 0x1d);
+                                unit_request_by_type(iterator.unit_index, _unit_request_vehicle_exit);
                             else if (other->squad_index != actor->squad_index)
                                 actor_reassign_squad_membership(((s_unit_record *)unit)->actor_index, (word)actor->squad_index);
                         }
@@ -1583,7 +1586,7 @@ bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot,
     {
 submit_request:
         s_unit_request request;
-        request.type = 0x1c;
+        request.type = _unit_request_vehicle_entry;
         request.vehicle_entry.object_index = selection->object_index;
         request.vehicle_entry.seat_index = selection->seat_index;
         request.vehicle_entry.skips_entry_animation = false;

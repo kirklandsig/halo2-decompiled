@@ -3,6 +3,8 @@
    how creatures leave a swarm and how it is deleted, its bond with the actor, and orders to all of its
    creatures. */
 
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "ai_object_iterators.h"
 #include "globals.h"
@@ -380,7 +382,7 @@ void swarm_unlink_all_creatures(void)
 {
 	s_object_table_cursor iterator;
 	iterator.signature = 0x86868686;
-	iterator.type_mask = 1 << k_object_type_creature;
+	iterator.type_mask = 1 << _object_kind_creature;
 	iterator.flags = 0;
 	iterator.index = 0;
 	iterator.object_index = NONE;
@@ -406,8 +408,8 @@ void swarm_creature_reset_orientation(long object_index)
 	s_object_orientation_request request;
 	memset(&request, 0, sizeof(request));
 	request.forward = *g_real_math_forward3d;
-	request.animation_mode = 0x6000086;
-	request.animation_name = 0x400000c;
+	request.animation_mode = _animation_mode_default;
+	request.animation_name = _animation_idle;
 	request.up = *g_real_math_up3d;
 	object_get_facing_in_world(object_index, &request.forward, &request.up);
 	swarm_object_header_get(object_index)->object->orientation = request;
@@ -489,7 +491,7 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 void swarm_creature_dispose(long object_index)
 {
 	s_handler_object_view *object = handler_object_get(object_index);
-	if (object->type == k_object_type_creature)
+	if (object->type == _object_kind_creature)
 	{
 		s_object_ai_data *creature = object_ai_data_checked(object);
 		if (creature && creature->swarm_handle != NONE)

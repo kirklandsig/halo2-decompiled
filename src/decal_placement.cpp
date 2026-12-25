@@ -3,6 +3,7 @@
    the size, the turn and the sprite, and cuts the rectangle of the decal against the faces it covers. The tag
    decides whether it is folded over edges and whether another decal is chained to it. */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "vector_products.h"
 #include "vector2f_products.h"
@@ -1145,7 +1146,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
         bool found = true;
         if (!placement || placement->collision_type == 4)
         {
-            found = collision_trace_line(0x20800007, &start, vector, -1, -1,
+            found = collision_trace_line(k_collision_decal_mask, &start, vector, -1, -1,
                 (s_collision_test_result *)&collision);
         }
         if (found)
@@ -1204,7 +1205,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
                 point3f origin;
                 point_offset_along_vector(&center, &delta, 0.01f, &origin);
                 vector3f_scale(&delta, search_radius * 2.0f, &delta);
-                if (collision_trace_line(0x800005, &origin, &delta, -1, -1,
+                if (collision_trace_line(k_collision_level_geometry_mask, &origin, &delta, -1, -1,
                     (s_collision_test_result *)&adjacent) && adjacent.collision_type == 3
                     && bound == &((s_decal_instance_tables *)g_loaded_level_section)->bounds[adjacent.instance_index])
                 {
@@ -1229,7 +1230,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
                 point_offset_along_vector(&center, &axes[j], 0.01f, &origin);
                 vector3f ray;
                 vector3f_scale(&axes[j], search_radius * 2.0f, &ray);
-                if (collision_trace_line(0x20800007, &origin, &ray, -1, -1,
+                if (collision_trace_line(k_collision_decal_mask, &origin, &ray, -1, -1,
                     (s_collision_test_result *)&world) && world.collision_type == 1)
                 {
                     g_decal_placement_pass_kind = 3;

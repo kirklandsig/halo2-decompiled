@@ -3,6 +3,9 @@
    tick and its removal. Also what it caches about its unit, its reactions to damage, impulses and weapon
    trades, its arrival radius and the search for actors near a point. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
 #include "weapon_definition.h"
@@ -109,7 +112,7 @@ void actor_reset_unit_controls(long actor_index)
 	actor->secondary_weapon_trigger = 0.0f;
 	actor->movement = *g_real_math_zero_vector3d;
 	actor->field_800 = NONE;
-	actor->animation_mode = 0x6000086;
+	actor->animation_mode = _animation_mode_default;
 }
 
 /* character_movement_settings_get supplies the arrival radius for movement on foot. */
@@ -628,7 +631,7 @@ void actor_refresh_movement_state(long actor_index)
 		unit_get_body_marker_position(actor->unit_index, &point);
 		motion->submerged_flag = location_point_in_zone_inline((s_location *)((byte *)motion + 0x250), &point, NULL);
 		actor->is_flying = (movement[0] & 2) != 0 ||
-			(type == 0 && *((byte *)moving_object_get(actor->unit_index) + 0x3dc) == 2);
+			(type == _object_kind_biped && *((byte *)moving_object_get(actor->unit_index) + 0x3dc) == 2);
 		actor->is_driver = false;
 		motion->is_passenger = 0;
 		actor->is_gunner = false;
@@ -639,13 +642,13 @@ void actor_refresh_movement_state(long actor_index)
 		/* Start with the parent vehicle or the unit itself, then prefer its controlling vehicle.
 		   Steering mode 0 leaves steering to the unit. Modes 2 and 4 fly with and without sideways
 		   movement, 3 strafes on the ground, 5 turns along arcs and 1 skips steering. */
-		long carrier = parent && parent->object_type == 1 ? parent_index :
-			object->object_type == 1 ? actor->unit_index : NONE;
+		long carrier = parent && parent->object_type == _object_kind_vehicle ? parent_index :
+			object->object_type == _object_kind_vehicle ? actor->unit_index : NONE;
 		if (carrier != NONE)
 		{
 			long resolved = carrier;
 			long root = object_get_controlling_parent(carrier);
-			if (((s_moving_object_header *)g_object_headers->data)[root & 0xffff].type == 1)
+			if (((s_moving_object_header *)g_object_headers->data)[root & 0xffff].type == _object_kind_vehicle)
 				resolved = root;
 			byte *carrier_object = (byte *)moving_object_get(resolved);
 			actor->vehicle_index = resolved;
@@ -679,7 +682,7 @@ void actor_refresh_movement_state(long actor_index)
 		if (parent_index != NONE)
 		{
 			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[parent_index & 0xffff];
-			if ((1 << header->type) & 3)
+			if ((1 << header->type) & k_object_unit_mask)
 			{
 				parent = (s_unit_record *)header->object;
 				if (parent->gunner_index == actor->unit_index)
@@ -708,11 +711,11 @@ void actor_refresh_movement_state(long actor_index)
 		}
 		/* A biped outside a vehicle counts as airborne after 0.2 seconds in the air with pose mode 0. */
 		actor->is_airborne = false;
-		if (object->object_type == 0 && actor->vehicle_index == NONE)
+		if (object->object_type == _object_kind_biped && actor->vehicle_index == NONE)
 		{
 			s_biped_record *unit = (s_biped_record *)moving_object_get(actor->unit_index);
 			if (unit->airborne_ticks * g_game_time_globals->seconds_per_tick >= 0.2f &&
-				*(short *)((byte *)unit + unit->actions_offset + 0x36) == 0)
+				*(short *)((byte *)unit + unit->actions_offset + 0x36) == _unit_pose_none)
 				actor->is_airborne = true;
 		}
 		if (actor->is_driver)
@@ -732,7 +735,7 @@ void actor_refresh_movement_state(long actor_index)
 			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[held_index & 0xffff];
 			byte *held = header->object;
 			byte held_bit = 0;
-			if (header->type == 1)
+			if (header->type == _object_kind_vehicle)
 				held_bit = (byte)((*(dword *)(g_tag_instances[*(long *)held & 0xffff].bytes + 0x1ec) >> 8) & 1);
 			if (held_bit)
 				object_get_facing_vector(held_index, &motion->aim_direction);
@@ -859,7 +862,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 			while (child_index != NONE)
 			{
 				s_slot_object_view *child = object_get(child_index);
-				if (child->type == 5)
+				if (child->type == _object_kind_projectile)
 				{
 					s_actor_child_limit_view *definition = (s_actor_child_limit_view *)g_tag_instances[child->tag_index & 0xffff].bytes;
 					if (TEST_FIELD_BIT(definition->limited))
@@ -1014,7 +1017,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 						if (movement && (*movement & 0x20))
 						{
 							byte request[0x20];
-							*(long *)request = 0x2c;
+							*(long *)request = _unit_request_takeoff;
 							request[4] = true;
 							unit_request_dispatch(actor->unit_index, (s_unit_request *)request);
 						}
@@ -1028,7 +1031,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 						if (vector3f_normalize_get_length(&forward) > 0.0f)
 						{
 							byte request[0x20];
-							*(long *)request = 0x22;
+							*(long *)request = _unit_request_enter_vertical;
 							object_get_world_position(actor->unit_index, (point3f *)(request + 4));
 							*(real *)(request + 0x10) = forward.i * -1.0f;
 							*(real *)(request + 0x14) = forward.j * -1.0f;

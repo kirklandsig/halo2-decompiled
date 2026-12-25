@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* Havok reserves a scenery lookup table in game state and rebuilds it for the active BSP. */
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
@@ -63,7 +64,7 @@ void havok_scenery_map_rebuild()
 		s_mapping_header *header = (s_mapping_header *)(data->data + data->size * index);
 		long object_index = (header->salt << 16) | index;
 		previous = index;
-		if (header->cluster != NONE && ((1 << header->type) & 0x40) && !(header->flags & 0x10))
+		if (header->cluster != NONE && ((1 << header->type) & k_object_scenery_flag) && !(header->flags & 0x10))
 		{
 			s_mapping_object *object = ((s_mapping_header *)(*(byte *volatile *)&data->data))[object_index & 0xffff].object;
 			if (object->scenario_index != NONE)

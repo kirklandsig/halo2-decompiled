@@ -2,6 +2,8 @@
 /* The taunt (behavior 0x79), which an actor performs once enough damage has added up since its last one, and
    the trigger that picks the weapon slot a unit uses against its target (0x7b). */
 
+#include "unit_request_dispatch.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -199,13 +201,13 @@ short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bo
 			state->timer--;
 		}
 
-		if (second != 0xc0006b3)
+		if (second != _animation_melee_flurry)
 		{
 			if (state->timer <= 0)
 			{
 				return g_actor_behavior_taunt_done;
 			}
-			unit_request_by_type(actor->unit_index, 0x34);
+			unit_request_by_type(actor->unit_index, _unit_request_melee_flurry);
 		}
 	}
 	return result;

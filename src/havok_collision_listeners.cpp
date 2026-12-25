@@ -2,6 +2,7 @@
 // Havok listeners update game objects as contacts change and bodies or whole groups of bodies
 // (islands) wake or fall asleep. They also track overflow memory use during collision detection and
 // island merges. The game can walk the bodies of active islands, inactive islands or both.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_body_mass.h"
 #include "globals.h"
@@ -796,8 +797,8 @@ bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overl
 					long second_object = havok_component_get(first_index)->object_index;
 					s_object_header_view *first_header = &((s_object_header_view *)g_object_headers->data)[first_object & 0xffff];
 					s_object_header_view *second_header = &((s_object_header_view *)g_object_headers->data)[second_object & 0xffff];
-					bool neither = first_header->type != 1 && second_header->type != 1;
-					if ((first_header->type == 1 || second_header->type == 1) &&
+					bool neither = first_header->type != _object_kind_vehicle && second_header->type != _object_kind_vehicle;
+					if ((first_header->type == _object_kind_vehicle || second_header->type == _object_kind_vehicle) &&
 						first_header->type != second_header->type || neither)
 						result = true;
 					else

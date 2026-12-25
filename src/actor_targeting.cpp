@@ -2,6 +2,8 @@
 /* How an actor aims at its targets: the direction of a weapon's barrel, the choice of a marker on the
    target, and the trajectory, the safety and the release of a grenade throw. */
 
+#include "angles.h"
+#include "object_kinds.h"
 #include <string.h>
 #include "object_tag_definitions.h"
 #include "actor_datum.h"
@@ -374,7 +376,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
     s_character_weapon_settings *weapon_settings = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
     real best_score = 0.0f;
     long best = NONE;
-    if (object->type != 0 || object->player_index == NONE)
+    if (object->type != _object_kind_biped || object->player_index == NONE)
     {
         point3f center;
         object_get_world_position(object_index, &center);
@@ -421,7 +423,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
                                 if (vector3f_normalize_get_length(&direction) != 0.0f)
                                 {
                                     real angle = vector3f_angle_between(&marker.matrix.forward, &direction);
-                                    if (angle < 1.5707963705062866f && angle < entry->maximum_angle)
+                                    if (angle < k_half_pi && angle < entry->maximum_angle)
                                     {
                                         real score = 1.0f - angle * 0.6366197466850281f;
                                         if (name == actor->target_marker)

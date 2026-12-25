@@ -3,6 +3,8 @@
    of which the first runs: its thread gives an order, waits until the actor has carried it out and goes on.
    A joint command script (g_joint_command_scripts) shares one thread among several actors. */
 
+#include "angles.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -1803,7 +1805,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 		case 4:
 			{
 				object_get_world_position(object_index, &order_state->origin);
-				real heading = command->secondary_argument * 0.01745329238474369f;
+				real heading = command->secondary_argument * k_radians_per_degree;
 				order_state->direction.k = 0.f;
 				order_state->direction.i = (real)cos(heading);
 				order_state->direction.j = (real)sin(heading);
@@ -1852,8 +1854,8 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				}
 				order_state->facing_mode_or_ticks = (short)run_ticks;
 				order_state->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
-				order_state->direction.i = (real)cos(command->primary_argument * 0.01745329238474369f) * command->secondary_argument;
-				order_state->direction.j = (real)sin(command->primary_argument * 0.01745329238474369f) * command->secondary_argument;
+				order_state->direction.i = (real)cos(command->primary_argument * k_radians_per_degree) * command->secondary_argument;
+				order_state->direction.j = (real)sin(command->primary_argument * k_radians_per_degree) * command->secondary_argument;
 				success = true;
 				break;
 			}
@@ -1875,7 +1877,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 			cs->has_pending_animation = false;
 			switch (command->selector)
 			{
-			case 0: cs->has_pending_animation = true; cs->animation_name = 0x700002c; break;
+			case 0: cs->has_pending_animation = true; cs->animation_name = _animation_flinch; break;
 			case 1: cs->has_pending_animation = true; cs->animation_name = 0xe00002a; break;
 			case 2: cs->has_pending_animation = true; cs->animation_name = 0xd00002b; break;
 			case 3: cs->has_pending_animation = true; cs->animation_name = 0xa00002d; break;

@@ -2,6 +2,7 @@
 /* The squad settings screen of the lobby: a list of what the leader of the squad can change, with the name, a
    description and a picture of the entry in focus. */
 
+#include "saved_game_variant_types.h"
 #include <string.h>
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -192,25 +193,25 @@ void c_squad_settings_screen::update_tree()
 
 			switch (variant->engine_type)
 			{
-			case 1:
+			case _match_engine_capture_the_flag:
 				index = 6;
 				break;
-			case 2:
+			case _match_engine_slayer:
 				index = 0;
 				break;
-			case 3:
+			case _match_engine_oddball:
 				index = 3;
 				break;
-			case 4:
+			case _match_engine_king_of_the_hill:
 				index = 1;
 				break;
-			case 7:
+			case _match_engine_juggernaut:
 				index = 4;
 				break;
-			case 8:
+			case _match_engine_territories:
 				index = 8;
 				break;
-			case 9:
+			case _match_engine_assault:
 				index = 7;
 				break;
 			default:
@@ -438,25 +439,25 @@ void squad_settings_open_variant_rules(s_controller_reference **controller)
 
 	switch (variant->engine_type)
 	{
-	case 1:
+	case _match_engine_capture_the_flag:
 		type = 0x16;
 		break;
-	case 2:
+	case _match_engine_slayer:
 		type = 0x17;
 		break;
-	case 3:
+	case _match_engine_oddball:
 		type = 0x18;
 		break;
-	case 4:
+	case _match_engine_king_of_the_hill:
 		type = 0x19;
 		break;
-	case 7:
+	case _match_engine_juggernaut:
 		type = 0x1c;
 		break;
-	case 8:
+	case _match_engine_territories:
 		type = 0x1d;
 		break;
-	case 9:
+	case _match_engine_assault:
 		type = 0x1e;
 		break;
 	default:

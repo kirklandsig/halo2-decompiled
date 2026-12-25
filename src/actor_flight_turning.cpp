@@ -2,6 +2,7 @@
 /* How fast a flying actor may turn: the yaw and pitch toward a wanted direction, limited by the character's
    settings for its vehicle, and the choice of a facing for an actor that hovers. */
 
+#include "angles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "object_datum.h"
@@ -75,12 +76,12 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
         real current_pitch = vector3f_angle_between(current_facing, &level_facing);
         if (current_facing->k < 0.0f) current_pitch = -current_pitch;
         pitch = desired_pitch - current_pitch;
-        real maximum_angle = limits->max_turn_angle > 0.0f ? limits->max_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
+        real maximum_angle = limits->max_turn_angle > 0.0f ? limits->max_turn_angle * k_radians_per_degree : k_half_pi;
         yaw = CLAMP_TO_RANGE(yaw, -maximum_angle, maximum_angle);
         pitch = CLAMP_TO_RANGE(pitch, -maximum_angle, maximum_angle);
         real yaw_delta = yaw - *(real *)((byte *)actor + 0x658);
         real yaw_limit = 6.2831854820251465f;
-        if (limits->max_turn_change > 0.0f) yaw_limit = limits->max_turn_change * 0.01745329238474369f;
+        if (limits->max_turn_change > 0.0f) yaw_limit = limits->max_turn_change * k_radians_per_degree;
         if (!(0.0f > *(real *)((byte *)actor + 0x658) * yaw_delta))
         {
             yaw_limit *= turn_scale;
@@ -91,7 +92,7 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
         yaw = yaw_delta + *(real *)((byte *)actor + 0x658);
         real pitch_delta = pitch - *(real *)((byte *)actor + 0x660);
         real pitch_limit = 6.2831854820251465f;
-        if (limits->max_turn_change > 0.0f) pitch_limit = limits->max_turn_change * 0.01745329238474369f;
+        if (limits->max_turn_change > 0.0f) pitch_limit = limits->max_turn_change * k_radians_per_degree;
         if (!(0.0f > *(real *)((byte *)actor + 0x660) * pitch_delta))
         {
             pitch_limit *= turn_scale;

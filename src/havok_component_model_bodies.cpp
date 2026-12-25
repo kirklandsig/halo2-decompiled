@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Builds the rigid bodies of a physics component from the physics model of its object, and picks the main
 // one.
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "bit_vector.h"
@@ -84,7 +85,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
  s_havok_node_body_groups body_groups;
  byte *object_header = (byte *)g_object_headers->data + (component->object_index & 0xffff) * 12;
  // Outside the active set, only machines (type 7) can keep nonfixed bodies.
- if (!(object_header[2] & 1) && !((1 << object_header[3]) & 0x80))
+ if (!(object_header[2] & 1) && !((1 << object_header[3]) & k_object_machine_flag))
   all_fixed = true;
  if (object_model_bind_transforms((s_physics_node_matrices *)&context, component->object_index))
  {

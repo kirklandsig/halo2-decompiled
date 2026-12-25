@@ -3,6 +3,7 @@
    a unit's eyes. This file starts the first three modes and turns all four into camera observer commands.
    camera_scripting_view.cpp supplies the first-person unit and field of view controls. */
 
+#include "object_kinds.h"
 #include "projection_storage.h"
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
@@ -300,7 +301,7 @@ void camera_scripting_start_animation(long animation_graph_index, long animation
 				camera->animation.animation_name = animation_name;
 				camera->animation.start_time = g_game_time_globals->game_time;
 				camera->ticks = camera_seconds_to_ticks_round(((real)frame_count - 1.0f) * (1.0f / 30.0f));
-				if (unit_index != NONE && object_try_get(unit_index, 3) && unit_is_playing_scripted_animation(unit_index))
+				if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) && unit_is_playing_scripted_animation(unit_index))
 				{
 					camera->object_index = unit_index;
 				}
@@ -597,7 +598,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 
 		animation_graph_resolve_and_request(graph_tag_get(state.graph_tag_index), animation_id);
 		unit_index = camera_scripting_state->object_index;
-		if (unit_index != NONE && object_try_get(unit_index, 3) && unit_is_playing_scripted_animation(unit_index))
+		if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) && unit_is_playing_scripted_animation(unit_index))
 		{
 			s_camera_unit *unit = ((s_camera_unit_header *)g_object_headers->data)[unit_index & 0xffff].unit;
 			s_camera_unit_animation *unit_animation = (s_camera_unit_animation *)((byte *)unit + unit->animation_offset);

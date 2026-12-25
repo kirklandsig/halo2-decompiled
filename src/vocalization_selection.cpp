@@ -3,6 +3,7 @@
    their turn. The file also holds the portals that machines open and close, the path points that move with an
    object's nodes, and the wind of a level. */
 
+#include "object_kinds.h"
 #include "squads.h"
 #include "scenario_squads.h"
 #include "vocalization_records.h"
@@ -249,7 +250,7 @@ bool __stdcall vocalization_has_object_type(long object_index, long type, real *
 		s_unit_record *object = (s_unit_record *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8));
 		if (audio_object_type_matches(object, type))
 			result = true;
-		else if ((1 << object->object_type) & 3)
+		else if ((1 << object->object_type) & k_object_unit_mask)
 		{
 			if (object->parent_seat_index != NONE)
 			{
@@ -559,11 +560,11 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 	s_object_with_pair *object = (s_object_with_pair *)OBJECT_FROM_INDEX(object_index);
 	short value = NONE;
 
-	if (object->type == 6)
+	if (object->type == _object_kind_scenery)
 	{
 		value = object->scenery_pathfinding_index;
 	}
-	else if (object->type == 7)
+	else if (object->type == _object_kind_machine)
 	{
 		value = object->machine_pathfinding_index;
 	}
@@ -618,11 +619,11 @@ short path_get_object_node_index(long object_index, long a)
 		s_object_with_pair *object = (s_object_with_pair *)OBJECT_FROM_INDEX(object_index);
 		short value = NONE;
 
-		if (object->type == 6)
+		if (object->type == _object_kind_scenery)
 		{
 			value = object->scenery_pathfinding_index;
 		}
-		else if (object->type == 7)
+		else if (object->type == _object_kind_machine)
 		{
 			value = object->machine_pathfinding_index;
 		}
@@ -852,7 +853,7 @@ void machine_portals_clear_references(void)
 		s_object_table_cursor iterator;
 	} state;
 
-	object_iterator_new(&state.iterator, 0x80, 0);
+	object_iterator_new(&state.iterator, k_object_machine_flag, 0);
 
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
@@ -916,7 +917,7 @@ void machine_portals_assign_references(void)
 			s_object *object;
 			s_object_table_cursor iterator;
 		} state;
-		object_iterator_new(&state.iterator, 0x80, 0);
+		object_iterator_new(&state.iterator, k_object_machine_flag, 0);
 		while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 		{
 			s_mapped_object_view *object = (s_mapped_object_view *)OBJECT_FROM_INDEX(state.iterator.object_index);
@@ -1697,7 +1698,7 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
             if (actor && *(real *)((byte *)definition + 0x38) > 0.0f)
                 actor_extend_movement_pause(object->actor_index, (short)audio_response_ticks(*(real *)((byte *)definition + 0x38)));
             if (*(real *)((byte *)definition + 0x3c) > 0.0f && other &&
-                ((1 << other[0xaa]) & 3) && *(long *)(other + 0x12c) != NONE)
+                ((1 << other[0xaa]) & k_object_unit_mask) && *(long *)(other + 0x12c) != NONE)
             {
                 long delay = game_time_seconds_to_ticks(*(real *)((byte *)definition + 0x3c));
                 actor_extend_movement_pause(*(long *)(other + 0x12c), (short)delay);
@@ -1796,7 +1797,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
     if (source_index != NONE)
     {
         byte *candidate = (byte *)OBJECT_DATUM_AT(source_index);
-        if ((1 << candidate[0xaa]) & 3)
+        if ((1 << candidate[0xaa]) & k_object_unit_mask)
         {
             source_unit_index = source_index;
             source = candidate;
@@ -2503,7 +2504,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
     real weight = 0.0f;
     real distance = 0.0f;
     long source_unit = NONE;
-    if (source != NONE && ((1 << g_object_headers->data[(source & 0xffff) * 12 + 3]) & 3))
+    if (source != NONE && ((1 << g_object_headers->data[(source & 0xffff) * 12 + 3]) & k_object_unit_mask))
         source_unit = source;
     bool eligible;
     s_vocalization_definition *definition;
@@ -2719,7 +2720,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
         if (source_index != NONE)
         {
             byte *object = (byte *)OBJECT_DATUM_AT(source_index);
-            if ((1 << object[0xaa]) & 3)
+            if ((1 << object[0xaa]) & k_object_unit_mask)
             {
                 source_team = ((s_unit_record *)object)->team;
                 long actor_index = ((s_unit_record *)object)->actor_index;

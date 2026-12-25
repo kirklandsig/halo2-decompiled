@@ -2,6 +2,7 @@
 /* Places HUD markers over their targets. Offscreen targets get a pointer on an ellipse
    around the view center. A blocked line of sight can change an onscreen icon. */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "hud_marker_icons.h"
@@ -135,7 +136,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 			s_marker_collision_result collision;
 			collision.material_type = NONE;
 			long unit_index = marker_viewer_unit();
-			if (collision_trace_between_points(0x16808c2d, &g_render_view_storage.camera.position, &point, unit_index, list->ignored_object_index, (s_collision_test_result *)&collision))
+			if (collision_trace_between_points(k_collision_sight_line_mask, &g_render_view_storage.camera.position, &point, unit_index, list->ignored_object_index, (s_collision_test_result *)&collision))
 				placement.alternate = true;
 		}
 	}

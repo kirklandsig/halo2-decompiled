@@ -4,6 +4,8 @@
    the line of fire, whether an enemy is too near for a checkpoint, and which actors and squads to give up
    when memory is short. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
 #include "squads.h"
@@ -265,7 +267,7 @@ long ai_resolve_damage_source(long object_index, bool a)
 
 	if (object_index != NONE)
 	{
-		s_ai_unit *unit = (s_ai_unit *)object_try_get(object_index, 3);
+		s_ai_unit *unit = (s_ai_unit *)object_try_get(object_index, k_object_unit_mask);
 
 		/* This makes the callers read object fields again afterwards, to match the original's code. */
 		_ReadWriteBarrier();
@@ -385,7 +387,7 @@ long ai_resolve_vehicle_parent(long object_index)
 {
 	long parent_index = object_get_controlling_parent(object_index);
 
-	if (((s_ai_object_header *)g_object_headers->data)[parent_index & 0xffff].type != 1)
+	if (((s_ai_object_header *)g_object_headers->data)[parent_index & 0xffff].type != _object_kind_vehicle)
 	{
 		parent_index = object_index;
 	}
@@ -520,7 +522,7 @@ void ai_dismount_other_bsp_riders(long player_index, short value)
 	{
 		long parent_index = object_get_root(player->unit_index);
 
-		if (parent_index != NONE && ((1 << object_get(parent_index)->type) & 3))
+		if (parent_index != NONE && ((1 << object_get(parent_index)->type) & k_object_unit_mask))
 		{
 			s_object_child_iterator iterator;
 
@@ -531,7 +533,7 @@ void ai_dismount_other_bsp_riders(long player_index, short value)
 
 				if (actor_index != NONE && ((s_ai_rider_actor *)actor_get(actor_index))->bsp_index != value)
 				{
-					unit_request_by_type(iterator.child_index, 0x1e);
+					unit_request_by_type(iterator.child_index, _unit_request_vehicle_exit_immediate);
 				}
 			}
 		}
@@ -842,11 +844,11 @@ void ai_object_get_position(long object_index, point3f *position)
 	s_ai_position_object *object = (s_ai_position_object *)((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	long type_mask = 1 << object->type;
 
-	if (type_mask & 3)
+	if (type_mask & k_object_unit_mask)
 	{
 		unit_get_body_marker_position(object_index, position);
 	}
-	else if (type_mask & 0x1000)
+	else if (type_mask & k_object_creature_flag)
 	{
 		unit_get_body_marker_position(object_index, position);
 	}
@@ -1199,7 +1201,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
    if (iterator.index != actor_index && (short)count < maximum_count && other->unit_index != NONE && other->vehicle_index == NONE)
    {
     long object_index = other->unit_index;
-    if (((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].type == 0)
+    if (((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
      ai_build_biped_capsule(NONE, object_index, &capsules[(short)count++]);
    }
   }
@@ -1214,7 +1216,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
   if (!target->is_hostile && !*((bool *)state + 0x5e) && node->state == 1 && state->vehicle_index == NONE)
   {
    long object_index = node->object_index;
-   if (((1 << object_get(object_index)->type) & 1) && (short)count < maximum_count)
+   if (((1 << object_get(object_index)->type) & k_object_biped_flag) && (short)count < maximum_count)
    {
     ai_build_biped_capsule(prop_iterator.index, object_index, &capsules[(short)count]);
     ++count;
@@ -1234,14 +1236,14 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
     continue;
    s_ai_object_header *headers = (s_ai_object_header *)g_object_headers->data;
    s_ai_object_header *header = &headers[object_index & 0xffff];
-   if (header->type != 0)
+   if (header->type != _object_kind_biped)
     continue;
    s_slot_object_view *object = (s_slot_object_view *)header->object;
    if (object->parent_index != NONE)
    {
     long parent = object->parent_index;
     long root = object_get_controlling_parent(parent);
-    if (headers[root & 0xffff].type == 1)
+    if (headers[root & 0xffff].type == _object_kind_vehicle)
      parent = root;
     if (parent == actor->vehicle_index)
      continue;

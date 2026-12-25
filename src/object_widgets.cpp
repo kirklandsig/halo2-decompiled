@@ -2,6 +2,7 @@
 /* The widgets of objects: antennas, cloths and liquids that hang on an object and move by themselves. This
    file keeps the list of widgets of each object and hands the work on to the code of the widget's type. */
 
+#include "tag_groups.h"
 #include "shader_pass_records.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -102,7 +103,7 @@ static void __stdcall widget_null_callback(long, long) {}
 s_widget_type g_object_widget_type_table[3] =
 {
 	{
-		0x616e7421,
+		_tag_code_antenna,
 		0x0,
 		(void (*)(void))antennas_pool_create,
 		(void (*)(void))antennas_activate,
@@ -118,7 +119,7 @@ s_widget_type g_object_widget_type_table[3] =
 		(void (__stdcall *)(short, long))antenna_queue_draw
 	},
 	{
-		0x636c7764,
+		_tag_code_cloth,
 		0x0,
 		(void (*)(void))cloths_initialize,
 		(void (*)(void))cloths_activate,
@@ -134,7 +135,7 @@ s_widget_type g_object_widget_type_table[3] =
 		(void (__stdcall *)(short, long))widget_null_callback
 	},
 	{
-		0x7464746c,
+		_tag_code_liquid,
 		0x0,
 		(void (*)(void))liquids_initialize,
 		(void (*)(void))liquids_activate,
@@ -370,7 +371,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 	{
 		long const *reference;
 		dword kind = *(dword *)g_tag_instances[(short)tag].group_and_index;
-		if (kind == 0x5052544d || kind == 0x70727433)
+		if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 			reference = particle_get_tag_interface(tag)->shader_reference();
 		else
 			reference = *(long **)(g_tag_instances[tag & 0xffff].bytes + 0x24);

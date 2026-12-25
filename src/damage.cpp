@@ -2,6 +2,9 @@
 /* This file follows damage from a hit or blast through armor, shields and body vitality.
    It also covers recharge, damage to riders, death effects and how model regions break apart. */
 
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "damage_report.h"
@@ -590,7 +593,7 @@ real object_body_capacity(long object_index, bool ignore_difficulty)
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	real result = object->maximum_body_vitality;
 
-	if (!ignore_difficulty && ((1 << object->type) & 3))
+	if (!ignore_difficulty && ((1 << object->type) & k_object_unit_mask))
 	{
 		/* Written this way to match the original's code. */
 		short team = object->team;
@@ -606,7 +609,7 @@ real object_shield_capacity(long object_index, bool ignore_difficulty)
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	real result = object->maximum_shield_vitality;
 
-	if (!ignore_difficulty && ((1 << object->type) & 3))
+	if (!ignore_difficulty && ((1 << object->type) & k_object_unit_mask))
 	{
 		short team = object->team;
 		result = game_get_allegiance_modifier(2, team) * result;
@@ -700,7 +703,7 @@ void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner)
 	{
 		s_damage_object *object = DAMAGE_OBJECT(object_index);
 
-		if ((1 << object->type) & 3)
+		if ((1 << object->type) & k_object_unit_mask)
 		{
 			if (object->driver_index != NONE)
 			{
@@ -790,13 +793,13 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 		}
 	}
 
-	if (g_current_game->simulation_mode != 4 && object->type == 1)
+	if (g_current_game->simulation_mode != 4 && object->type == _object_kind_vehicle)
 	{
 		for (long child_index = object->first_child_object_index; child_index != NONE;)
 		{
 			s_damage_object *child = DAMAGE_OBJECT(child_index);
 
-			if (child->type == 0 && child->parent_seat_index != NONE)
+			if (child->type == _object_kind_biped && child->parent_seat_index != NONE)
 				damage_apply_default_kill(child_index, owner, false, false, false);
 			child_index = child->next_object_index;
 		}
@@ -808,7 +811,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 	{
 		s_damage_object *parent = DAMAGE_OBJECT(object->parent_object_index);
 
-		if (TEST_FIELD_BIT(DAMAGE_OBJECT(object->parent_object_index)->damage_flags.defers_vehicle_death) && ((1 << parent->type) & 2))
+		if (TEST_FIELD_BIT(DAMAGE_OBJECT(object->parent_object_index)->damage_flags.defers_vehicle_death) && ((1 << parent->type) & k_object_vehicle_flag))
 		{
 			s_object_child_iterator iterator;
 			bool last = true;
@@ -854,7 +857,7 @@ void __stdcall damage_destroy_object(long object_index)
 				damage_destroy_region(info, object_index, g_damage_owner_none, i, &accumulator);
 		}
 	}
-	if (object->type == 0)
+	if (object->type == _object_kind_biped)
 		biped_spawn_characters_on_death(object_index);
 	object_notify_children_of_destruction(object_index);
 	object_request_deletion(object_index);
@@ -874,7 +877,7 @@ bool damage_can_affect_object(long object_index, s_damage_event const *data)
 	{
 		if (definition->area_flags & 2)
 		{
-			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
+			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, k_object_unit_mask);
 			long player_index = NONE;
 
 			if (unit)
@@ -887,7 +890,7 @@ bool damage_can_affect_object(long object_index, s_damage_event const *data)
 
 			if (!((flags & 1) && object_index == data->owner.object_index))
 			{
-				if (!((1 << object->type) & 3))
+				if (!((1 << object->type) & k_object_unit_mask))
 					result = true;
 				else if (!((flags & 0x8000) && g_current_game->game_type == 1 && object->player_index != NONE))
 				{
@@ -929,9 +932,9 @@ long damage_get_target_player(long object_index)
 	{
 		s_damage_object_datum *datum = (s_damage_object_datum *)datum_get_inlined(g_object_headers, object_index);
 
-		if (datum && ((1 << datum->type) & 3) && datum->object)
+		if (datum && ((1 << datum->type) & k_object_unit_mask) && datum->object)
 		{
-			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
+			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, k_object_unit_mask);
 
 			long player_index = NONE;
 
@@ -958,7 +961,7 @@ bool damage_can_instant_kill_creature(long object_index, s_damage_event const *d
 	if (*instant_kill && (definition->hit_rules & 0x1000))
 	{
 		*instant_kill = result;
-		if (((1 << object->type) & 0x1000) &&
+		if (((1 << object->type) & k_object_creature_flag) &&
 			TEST_FIELD_BIT(((s_damage_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes)->flags.can_be_instant_killed) &&
 			object_index != data->owner.object_index)
 		{
@@ -1009,7 +1012,7 @@ long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_i
 	real radius = MAX(definition->maximum_radius, MAX(definition->ai_impulse_radius, definition->shield_bypass_radius));
 	point3f const *position = &data->position;
 	long objects[k_maximum_area_of_effect_objects];
-	long type_mask = (definition->area_flags & 2) ? 3 : 0;
+	long type_mask = (definition->area_flags & 2) ? k_object_unit_mask : 0;
 	long object_count = objects_search_by_radius(0, type_mask, &data->leaf_index, position, radius, objects,
 		k_maximum_area_of_effect_objects);
 	long last_object_index = NONE;
@@ -1055,14 +1058,14 @@ long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_i
 
 			if (definition->area_flags & 2)
 			{
-				s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
+				s_damage_object *unit = (s_damage_object *)object_try_get(object_index, k_object_unit_mask);
 				if (!unit || unit->player_index == NONE)
 					continue;
 			}
 			if (object_index == ignore_object_index)
 				continue;
 
-			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
+			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, k_object_unit_mask);
 			s_damage_event copy = *data;
 
 			damage_apply_area_to_object(&copy, object_index, false);
@@ -1075,7 +1078,7 @@ long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_i
 				}
 				else
 				{
-					s_damage_object *other = (s_damage_object *)object_try_get(object_index, 3);
+					s_damage_object *other = (s_damage_object *)object_try_get(object_index, k_object_unit_mask);
 					if (other && other->player_index != NONE)
 						first_object_index = object_index;
 				}
@@ -1214,7 +1217,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 
 		if (definition->player_radius > 0.0f)
 		{
-			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
+			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, k_object_unit_mask);
 
 			if (unit && unit->player_index != NONE)
 				data->feedback_scale = 1.0f - PIN(data->distance / definition->player_radius, 0.0f, 1.0f);
@@ -1230,7 +1233,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 
 			if (g_current_game->simulation_mode == 4)
 			{
-				if (((1 << object->type) & 3) && data->definition_index != NONE)
+				if (((1 << object->type) & k_object_unit_mask) && data->definition_index != NONE)
 				{
 					s_damage_object *unit = DAMAGE_OBJECT(object_index);
 
@@ -1436,7 +1439,7 @@ real damage_get_rider_multiplier(long rider_index, long vehicle_index, s_damage_
 	s_damage_info *info = (s_damage_info *)object_get_damage_info(vehicle_index);
 	long seat_index;
 
-	if (info && ((1 << rider->type) & 3) && ((1 << vehicle->type) & 3) && !(definition->hit_rules & 0x2000) &&
+	if (info && ((1 << rider->type) & k_object_unit_mask) && ((1 << vehicle->type) & k_object_unit_mask) && !(definition->hit_rules & 0x2000) &&
 		(seat_index = rider->parent_seat_index) != NONE)
 	{
 		s_unit_seat_definition *seat = (s_unit_seat_definition *)(seat_index * 0xb0 + *(byte **)(g_tag_instances[vehicle->tag_index & 0xffff].bytes + 0x1cc));
@@ -1506,7 +1509,7 @@ bool __stdcall damage_object_has_riders(long object_index, bool players_only, bo
 	bool result = false;
 	s_object_child_iterator iterator;
 
-	if ((1 << datum->type) & 2)
+	if ((1 << datum->type) & k_object_vehicle_flag)
 	{
 		unit_rider_iterator_begin(&iterator, object_index);
 		if (unit_rider_iterator_next(&iterator))
@@ -1517,7 +1520,7 @@ bool __stdcall damage_object_has_riders(long object_index, bool players_only, bo
 					continue;
 				if (players_only)
 				{
-					s_damage_object *unit = (s_damage_object *)object_try_get(iterator.child_index, 3);
+					s_damage_object *unit = (s_damage_object *)object_try_get(iterator.child_index, k_object_unit_mask);
 					if (!unit || unit->player_index == NONE)
 						continue;
 				}
@@ -1742,7 +1745,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 				// Actor vitality settings can override the model's shield stun time.
 				real stun_time = info->shield_stun_time;
 
-				if ((1 << object->type) & 3)
+				if ((1 << object->type) & k_object_unit_mask)
 				{
 					long actor_index = object->actor_index;
 					if (actor_index != NONE)
@@ -1976,7 +1979,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 		{
 			if (damage_region_is_lethal(info, entry->damage_region_index) && (definition->flags & 2))
 			{
-				if (g_current_game->game_type != 1 || object->type != 0 || DAMAGE_OBJECT(object_index)->player_index == NONE)
+				if (g_current_game->game_type != 1 || object->type != _object_kind_biped || DAMAGE_OBJECT(object_index)->player_index == NONE)
 				{
 					*(byte *)&data->attack_category = (*(byte *)&data->attack_category & 0x3f) | 0x40;
 					object->body_vitality = 0.0f;
@@ -2006,7 +2009,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 	real body_vitality = current->body_vitality;
 	real maximum_body_vitality = current->maximum_body_vitality;
 
-	if ((1 << current->type) & 3)
+	if ((1 << current->type) & k_object_unit_mask)
 	{
 		short team = current->team;
 		maximum_body_vitality = game_get_allegiance_modifier(1, team) * maximum_body_vitality;
@@ -2028,7 +2031,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 	{
 		real stun_time = accumulator->vitality_settings->body_stun_time;
 
-		if (((1 << object->type) & 3) && object->actor_index != NONE)
+		if (((1 << object->type) & k_object_unit_mask) && object->actor_index != NONE)
 		{
 			s_character_vitality_settings *bounds = (s_character_vitality_settings *)character_vitality_settings_get(*(long *)(g_actors->data + (object->actor_index & 0xffff) * 0x888 + 0x54));
 
@@ -2047,7 +2050,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 		object->body_stun_ticks = (short)ticks;
 	}
 
-	if ((data->flag_bytes[0] & 1) && object->type == 0)
+	if ((data->flag_bytes[0] & 1) && object->type == _object_kind_biped)
 	{
 		// A blast triggers the biped effect on depletion, an outright kill or over 10 damage to a live body.
 		long effect_index = ((s_biped_definition const *)g_tag_instances[object->tag_index & 0xffff].bytes)->biped.area_damage_effect.tag_index;
@@ -2230,7 +2233,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	{
 		object_set_physics_at_rest(object_index, false);
 		object_region_change_damage_state(object_index, permutation->affected_part_index, permutation->damage_state, false);
-		if (((1 << object->type) & 3) && permutation->damage_state >= 3)
+		if (((1 << object->type) & k_object_unit_mask) && permutation->damage_state >= 3)
 		{
 			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
 			s_unit_child_iterator iterator;
@@ -2280,7 +2283,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	{
 		long barrel_index = !((permutation->flags >> 5) & 1);
 
-		if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & 3)
+		if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_unit_mask)
 		{
 			long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(object_index),
 				unit_weapon_view_get(object_index)->current_weapon_index);
@@ -2288,7 +2291,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			if (weapon_index != NONE)
 				weapon_barrel_disable(weapon_index, barrel_index);
 		}
-		else if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & 4)
+		else if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_weapon_flag)
 		{
 			weapon_barrel_disable(object_index, barrel_index);
 		}
@@ -2297,7 +2300,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	{
 		long barrel_index = !((permutation->flags >> 8) & 1);
 
-		if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & 3)
+		if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_unit_mask)
 		{
 			long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(object_index),
 				unit_weapon_view_get(object_index)->current_weapon_index);
@@ -2305,20 +2308,20 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			if (weapon_index != NONE)
 				weapon_barrel_set_damaged(weapon_index, barrel_index);
 		}
-		else if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & 4)
+		else if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_weapon_flag)
 		{
 			weapon_barrel_set_damaged(object_index, barrel_index);
 		}
 	}
 	if (permutation->flags & 0x20000)
 	{
-		if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & 0x1c)
+		if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_item_mask)
 			item_start_detonation(object_index);
-		else if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & 0x20)
+		else if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_projectile_flag)
 			projectile_trigger_explosion(object_index, false, 0.0f);
 	}
 
-	if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & 2)
+	if ((1 << ((s_damage_object_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_vehicle_flag)
 	{
 		byte *vehicle = (byte *)DAMAGE_OBJECT(object_index);
 
@@ -2455,7 +2458,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 
 	string_handle seat_name = permutation->seat_name;
 
-	if (seat_name && seat_name != NONE && ((1 << object->type) & 3))
+	if (seat_name && seat_name != NONE && ((1 << object->type) & k_object_unit_mask))
 	{
 		s_unit_definition *definition = (s_unit_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
 		long seat_count = definition->unit.seats.count;
@@ -2478,7 +2481,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 					s_unit_request request;
 
 					memset(&request, 0, sizeof(request));
-					request.type = 0x1e;
+					request.type = _unit_request_vehicle_exit_immediate;
 					unit_request_dispatch(iterator.unit_index, &request);
 				}
 			}
@@ -2534,7 +2537,7 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition_b
 
 	if (data->owner.object_index != NONE)
 	{
-		s_unit_record *owner = (s_unit_record *)object_try_get(data->owner.object_index, 3);
+		s_unit_record *owner = (s_unit_record *)object_try_get(data->owner.object_index, k_object_unit_mask);
 
 		if (owner)
 		{
@@ -2547,7 +2550,7 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition_b
 			{
 				s_damage_object *object = DAMAGE_OBJECT(object_index);
 
-				if (((1 << object->type) & 3) && (bool)((((s_unit_record *)object)->state_flags >> 31) & 1) &&
+				if (((1 << object->type) & k_object_unit_mask) && (bool)((((s_unit_record *)object)->state_flags >> 31) & 1) &&
 					owner->team != 1)
 				{
 					damage = 0.0f;
@@ -2666,9 +2669,9 @@ void damage_build_object_report(s_damage_event const *data, s_damage_region_accu
 	if (accumulator->base_damage > 0.0f)
 		report->flags |= 8;
 
-	if ((1 << object->type) & 3)
+	if ((1 << object->type) & k_object_unit_mask)
 		unit_set_reaction_to_damage(object_index, accumulator->flags, data, report);
-	else if ((1 << object->type) & 0x1000)
+	else if ((1 << object->type) & k_object_creature_flag)
 		creature_on_lethal_damage(object_index, accumulator->flags, report);
 }
 
@@ -2711,7 +2714,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 
 	if ((report->flags & 1) && report->owner.object_index != NONE)
 	{
-		s_damage_object *owner = (s_damage_object *)object_try_get(report->owner.object_index, 3);
+		s_damage_object *owner = (s_damage_object *)object_try_get(report->owner.object_index, k_object_unit_mask);
 
 		if (owner)
 		{
@@ -2760,7 +2763,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 			long type = (char)object->type;
 			dword type_mask = 1 << type;
 
-			if (!(type_mask & 0x20))
+			if (!(type_mask & k_object_projectile_flag))
 			{
 				object->owner_player_index = report->owner.player_index;
 				object->owner_object_index = report->owner.object_index;
@@ -2768,7 +2771,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 			}
 			bool pushable = true;
 
-			if (type_mask & 3)
+			if (type_mask & k_object_unit_mask)
 				pushable = !((((s_unit_record *)object)->state_flags >> 19) & 1);
 			if (pushable)
 			{
@@ -2794,30 +2797,30 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				thrown_impulse.j = direction.j * scale;
 				thrown_impulse.k = direction.k * scale;
 
-				if (!(type_mask & 0x1883) || scale > 0.3f)
+				if (!(type_mask & k_object_units_machines_crates_creatures_mask) || scale > 0.3f)
 				{
 					switch (type)
 					{
-					case 1:
-					case 7:
-					case 11:
+					case _object_kind_vehicle:
+					case _object_kind_machine:
+					case _object_kind_crate:
 						if (report->flags & 4)
 							object_apply_impulse(object_index, NONE, &report->origin, &lifted_impulse, NULL);
 						else
 							object_apply_impulse(object_index, report->hit_node_index, &report->origin, &impulse, NULL);
 						break;
-					case 5:
+					case _object_kind_projectile:
 						projectile_apply_impulse(object_index, &thrown_impulse);
 						break;
-					case 2:
-					case 3:
-					case 4:
+					case _object_kind_weapon:
+					case _object_kind_equipment:
+					case _object_kind_garbage:
 						item_apply_impulse(&thrown_impulse, object_index, large);
 						break;
-					case 0:
+					case _object_kind_biped:
 						biped_apply_damage_impulse(object_index, &thrown_impulse);
 						break;
-					case 12:
+					case _object_kind_creature:
 						creature_apply_impulse(object_index, &thrown_impulse);
 						break;
 					}
@@ -2826,7 +2829,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 		}
 	}
 
-	if (g_current_game->simulation_mode != 4 && !(report->flags & 0x800) && ((1 << object->type) & 3) && (report->flags & 1))
+	if (g_current_game->simulation_mode != 4 && !(report->flags & 0x800) && ((1 << object->type) & k_object_unit_mask) && (report->flags & 1))
 	{
 		if (game_engine_get_statborg())
 		{
@@ -2839,7 +2842,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 		if (player_index != NONE && record_pool_lookup(g_player_records, player_index))
 			player_hint_on_enemy_kill(player_index, object_index, report->damage_kind);
 	}
-	if ((1 << object->type) & 3)
+	if ((1 << object->type) & k_object_unit_mask)
 		unit_on_damaged(object_index, report);
 	if (report->flags & 0x400)
 		damage_destroy_object(object_index);
@@ -3040,7 +3043,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 		if (i == 0)
 			accumulator.flags |= 0x200;
 
-		if (data->shot_identifier != NONE && data->owner.player_index != NONE && ((1 << object->type) & 3) &&
+		if (data->shot_identifier != NONE && data->owner.player_index != NONE && ((1 << object->type) & k_object_unit_mask) &&
 			object->player_index != NONE)
 		{
 			player_shot_log_credit_hit(data->owner.player_index, data->shot_identifier, object->player_index);
@@ -3109,7 +3112,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 				current->owner_team = data->owner.team;
 				if (is_campaign_enemy_attacker)
 					accumulator.flags |= 0x20;
-				if (data->owner.team != NONE && ((1 << object->type) & 3) &&
+				if (data->owner.team != NONE && ((1 << object->type) & k_object_unit_mask) &&
 					!game_is_team_hostile(object->team, data->owner.team))
 				{
 					accumulator.flags |= 0x10;
@@ -3119,7 +3122,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 					definition->side_effect == 2 && unit_is_facing_along_direction(current_index, &data->direction) &&
 					!TEST_FIELD_BIT(object->damage_flags.is_invulnerable))
 				{
-					if (!((1 << ((s_damage_object_datum *)g_object_headers->data)[current_index & 0xffff].type) & 3) ||
+					if (!((1 << ((s_damage_object_datum *)g_object_headers->data)[current_index & 0xffff].type) & k_object_unit_mask) ||
 						game_is_team_hostile(data->owner.team, DAMAGE_OBJECT(current_index)->team))
 					{
 						kill = true;
@@ -3148,7 +3151,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 				}
 
 				if (g_current_game->simulation_mode != 4 &&
-					((1 << ((s_damage_object_datum *)g_object_headers->data)[current_index & 0xffff].type) & 2) && i == 0 &&
+					((1 << ((s_damage_object_datum *)g_object_headers->data)[current_index & 0xffff].type) & k_object_vehicle_flag) && i == 0 &&
 					accumulator.vitality_settings && (!(data->flags & 0x1000) || (info->flags & 0x100)))
 				{
 					damage_propagate_to_riders(data, current_index);
@@ -3251,7 +3254,7 @@ void __stdcall damage_propagate_to_riders(s_damage_event const *data, long vehic
 	{
 		s_damage_object *child = DAMAGE_OBJECT(child_index);
 
-		if (((1 << child->type) & 2) && child_index != NONE && object_get_damage_info(child_index))
+		if (((1 << child->type) & k_object_vehicle_flag) && child_index != NONE && object_get_damage_info(child_index))
 			damage_propagate_to_riders(&rider_data, child_index);
 		child_index = child->next_object_index;
 	}
@@ -3394,9 +3397,9 @@ void damage_force_object_death(long object_index)
 
 		if (*(long *)(damage_globals + 0x14) != NONE)
 		{
-			bool unknown = ((1 << object->type) & 3) ? unit_is_playing_death_animation(object_index) : false;
+			bool unknown = ((1 << object->type) & k_object_unit_mask) ? unit_is_playing_death_animation(object_index) : false;
 
-			if ((1 << object->type) & 1)
+			if ((1 << object->type) & k_object_biped_flag)
 			{
 				vector3f velocity;
 
@@ -3459,7 +3462,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_collision_test_result collision;
 
-	if (((1 << object->type) & 3) && definition->ray_spread > 0.0001f)
+	if (((1 << object->type) & k_object_unit_mask) && definition->ray_spread > 0.0001f)
 	{
 		vector3f offset;
 		vector3f side;
@@ -3507,12 +3510,12 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 				break;
 			}
 
-			collision_trace_line(0x4a08c2d, &data->origin, &offset, damage_object_root(object_index), data->ignored_object_index,
+			collision_trace_line(k_collision_damage_mask, &data->origin, &offset, damage_object_root(object_index), data->ignored_object_index,
 				&collision);
 
 			point3f start = collision.point;
 
-			result = collision_test_points(0x14a08c2d, &start, point, damage_object_root(object_index),
+			result = collision_test_points((k_collision_damage_mask | k_collision_any_hit_flag), &start, point, damage_object_root(object_index),
 				data->ignored_object_index, &collision);
 			if (!result)
 				break;
@@ -3522,7 +3525,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 	else
 	{
 		collision.surface_type_index = NONE;
-		return collision_test_points(0x14a08c2d, &data->origin, point, object_get_root(object_index), data->ignored_object_index,
+		return collision_test_points((k_collision_damage_mask | k_collision_any_hit_flag), &data->origin, point, object_get_root(object_index), data->ignored_object_index,
 			&collision);
 	}
 }
@@ -3621,7 +3624,7 @@ void damage_on_vehicle_exit(long object_index, long vehicle_index)
 		unit_rider_iterator_begin(&iterator, vehicle_index);
 		while (unit_rider_iterator_next(&iterator))
 		{
-			if ((1 << DAMAGE_OBJECT(iterator.child_index)->type) & 1)
+			if ((1 << DAMAGE_OBJECT(iterator.child_index)->type) & k_object_biped_flag)
 				no_bipeds = false;
 		}
 		if (no_bipeds)
@@ -3690,7 +3693,7 @@ bool object_advance_timers(long object_index)
 	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 	bool changed = false;
 
-	if (((1 << object->type) & 3) && g_current_game->game_type == 1 && g_campaign_modifiers_active[8] && object->player_index != NONE)
+	if (((1 << object->type) & k_object_unit_mask) && g_current_game->game_type == 1 && g_campaign_modifiers_active[8] && object->player_index != NONE)
 		object->shield_stun_ticks = 10;
 	if (info)
 	{
@@ -3735,7 +3738,7 @@ bool object_advance_timers(long object_index)
 			}
 		}
 
-		if (((1 << object->type) & 3) && object->actor_index != NONE)
+		if (((1 << object->type) & k_object_unit_mask) && object->actor_index != NONE)
 			bounds = (s_character_vitality_settings *)character_vitality_settings_get(*(long *)(g_actors->data + (object->actor_index & 0xffff) * 0x888 + 0x54));
 
 		if (TEST_FIELD_BIT(object->damage_flags.last_rider_died))
@@ -3762,7 +3765,7 @@ bool object_advance_timers(long object_index)
 		long state = g_current_game->game_type;
 		real maximum_shield = 1.0f;
 
-		if (state == 2 && ((1 << object->type) & 3) && object->player_index != NONE)
+		if (state == 2 && ((1 << object->type) & k_object_unit_mask) && object->player_index != NONE)
 			maximum_shield = game_engine_get_maximum_shield(object->player_index, 2);
 
 		if (!TEST_FIELD_BIT(object->damage_flags.body_depleted) && object->maximum_shield_vitality > 0.0f)
@@ -3815,7 +3818,7 @@ bool object_advance_timers(long object_index)
 					real rate = bounds ? bounds->shield_recharge_rate : info->shield_recharge_rate;
 					real recharge = g_game_time_globals->seconds_per_tick * rate;
 
-					if ((1 << object->type) & 3)
+					if ((1 << object->type) & k_object_unit_mask)
 					{
 						word team = object->team;
 
@@ -3889,7 +3892,7 @@ bool object_advance_timers(long object_index)
 				{
 					real recharge = g_game_time_globals->seconds_per_tick * rate;
 
-					if ((1 << object->type) & 3)
+					if ((1 << object->type) & k_object_unit_mask)
 					{
 						word team = object->team;
 

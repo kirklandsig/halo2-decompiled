@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The queues in which the lines that units are about to say wait for their time. There are two, one for the
    side of the player and one for all other teams (ai_team_get_side), and they share one pool of records. */
+#include "object_kinds.h"
 #include "vocalization_records.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -206,7 +207,7 @@ void vocalization_on_object_deleted(long object_index)
 {
 	long const *object_reference = &object_index;
 	byte *header = g_object_headers->data + (*object_reference & 0xffff) * 12;
-	if ((1 << header[3]) & 0x1023)
+	if ((1 << header[3]) & (k_object_unit_mask | k_object_projectile_flag | k_object_creature_flag))
 	{
 		long i = 0;
 		do

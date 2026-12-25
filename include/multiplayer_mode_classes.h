@@ -6,6 +6,8 @@
 #ifndef MULTIPLAYER_MODE_CLASSES_H
 #define MULTIPLAYER_MODE_CLASSES_H
 
+#include "simulation_types.h"
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 
 struct s_engine_settings;
@@ -87,7 +89,7 @@ public:
 class c_kill_scoring_engine : public c_game_engine_shared_updates
 {
 public:
-	virtual long get_type() { return 2; }
+	virtual long get_type() { return _match_engine_slayer; }
 	virtual bool initialize_for_map();
 	virtual void on_player_joined(long);
 	virtual void on_player_ready(long);
@@ -109,7 +111,7 @@ public:
 class c_ball_possession_engine : public c_oddball_hill_engine_base
 {
 public:
-	virtual long get_simulation_entity_type() { return 2; }
+	virtual long get_simulation_entity_type() { return _simulation_entity_oddball_globals; }
 	virtual bool initialize_for_map();
 	virtual void on_player_ready(long);
 	virtual void draw_player_hud(long);
@@ -131,7 +133,7 @@ class c_hill_game_engine : public c_oddball_hill_engine_base
 {
 public:
 	virtual long get_type() { return 0; }
-	virtual long get_simulation_entity_type() { return 3; }
+	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
 	virtual bool initialize_for_map();
 	virtual bool prepare_round();
 	virtual void on_player_ready(long);

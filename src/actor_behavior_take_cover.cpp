@@ -2,6 +2,8 @@
 /* Actors take cover (type 0x2b) at a level firing position or an object marker and lean out to shoot
    (0x2c). Vehicles move to a position at the right range from their target (0x54). */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -212,7 +214,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 	long unit_index = actor->unit_index;
 	short mode = UNIT_MODE(unit_index);
-	if (mode != 0 && actor->recent_shield_damage + actor->recent_body_damage > g_math_real_zero)
+	if (mode != _unit_pose_none && actor->recent_shield_damage + actor->recent_body_damage > g_math_real_zero)
 	{
 		short delay = 2 + random_index(&g_random_seeds->deterministic_seed, 3);
 		actor_cover_add_rounded_ticks((real)delay * g_game_time_globals->ticks_per_second, &state->ticks);
@@ -220,7 +222,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 		actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second * 0.5f, &state->exposure_grace_ticks);
 		if (actor->prop_ref_index != NONE)
 			actor_clear_recent_attacker_flags(actor_index);
-		if (unit_request_by_type(actor->unit_index, 0x24))
+		if (unit_request_by_type(actor->unit_index, _unit_request_take_cover))
 		{
 			g_actor_behavior_handler_table[0x2c]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			*next = *slot;
@@ -230,11 +232,11 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 		else
 			result = g_actor_behavior_result_none;
 	}
-	else if (mode == 0)
+	else if (mode == _unit_pose_none)
 		result = 0x2b;
 	else if (state->ticks == 0)
 	{
-		unit_request_by_type(unit_index, 0x27);
+		unit_request_by_type(unit_index, _unit_request_exit_pose);
 		g_actor_behavior_handler_table[0x2b]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 		result = g_actor_behavior_result_none;
 	}
@@ -254,7 +256,7 @@ void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 		long own_unit_index = actor->unit_index;
 		s_unit_request request;
 		memset(&request, 0, sizeof(request));
-		request.type = 0x27;
+		request.type = _unit_request_exit_pose;
 		unit_request_dispatch(own_unit_index, &request);
 		if (!ACTOR_VIEW_3C(actor)->is_awaiting_squad && ACTOR_VIEW_3C(actor)->record_index != NONE)
 			dynamic_firing_points_set_owner(actor_index);
@@ -271,8 +273,8 @@ bool __stdcall actor_behavior_peek_move(long actor_index, s_slot *slot)
 
 	switch (UNIT_MODE(actor->unit_index))
 	{
-	case 6: result = unit_request_by_type(unit_index, 0x25); break;
-	case 7: result = true; break;
+	case _unit_pose_cover: result = unit_request_by_type(unit_index, _unit_request_peek_from_cover); break;
+	case _unit_pose_peek: result = true; break;
 	}
 	return result;
 }
@@ -295,7 +297,7 @@ void __stdcall actor_behavior_peek_aim_from_cover(long actor_index, s_slot *slot
 
 	actor->aiming_mode = 4;
 	actor->aiming_direction_type = 2;
-	if (UNIT_MODE(unit_index) == 7)
+	if (UNIT_MODE(unit_index) == _unit_pose_peek)
 		actor->wants_to_fire = true;
 }
 
@@ -444,10 +446,10 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 			if (state->has_facing && dot3f(&actor->forward, &state->facing) > 0.95f)
 			{
 				short mode = UNIT_MODE(actor->unit_index);
-				if (mode == 0 || mode == 7)
+				if (mode == _unit_pose_none || mode == _unit_pose_peek)
 				{
 					s_unit_request request;
-					request.type = 0x24;
+					request.type = _unit_request_take_cover;
 					path_point_get_world_position(&state->point, &request.cover_pose.point);
 					/* Copied through a union to match the original's code. */
 					union s_cover_facing_components { dword components[3]; vector3f look_direction; };
@@ -532,7 +534,7 @@ bool actor_cover_is_exposed(long actor_index, s_prop_datum_54 *prop)
 	{
 		result = true;
 	}
-	else if (UNIT_MODE(actor->unit_index) == 5)
+	else if (UNIT_MODE(actor->unit_index) == _unit_pose_perch)
 	{
 		if (2.0f > prop->distance)
 			result = true;
@@ -557,8 +559,8 @@ void __stdcall actor_behavior_cover_stop(long actor_index, s_slot *slot)
 	short mode = UNIT_MODE(unit_index);
 	if (!state->should_keep_pose)
 	{
-		if (mode == 6 || mode == 7)
-			unit_request_by_type(unit_index, 0x27);
+		if (mode == _unit_pose_cover || mode == _unit_pose_peek)
+			unit_request_by_type(unit_index, _unit_request_exit_pose);
 		if (!ACTOR_VIEW_3C(actor)->is_awaiting_squad && ACTOR_VIEW_3C(actor)->record_index != NONE)
 			dynamic_firing_points_set_owner(actor_index);
 	}
@@ -851,7 +853,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 		point3f unit_position;
 		object_get_world_position(actor->unit_index, &unit_position);
 		long object_indices[20];
-		short object_count = objects_search_by_radius(1, 0x8c3, unit_location, &unit_position, 4.0f, object_indices, 20);
+		short object_count = objects_search_by_radius(1, k_object_units_scenery_machines_crates_mask, unit_location, &unit_position, 4.0f, object_indices, 20);
 		if (object_count > 0)
 		{
 			long closest_object_index = NONE;
@@ -1047,10 +1049,10 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_slot *state)
 	((s_actor_cover_destination *)state)->has_pose = false;
 	long own_unit_index = actor->unit_index;
 	short pose_mode = UNIT_MODE(own_unit_index);
-	if (pose_mode != 7)
+	if (pose_mode != _unit_pose_peek)
 	{
-		if (pose_mode == 6)
-			unit_request_by_type(own_unit_index, 0x27);
+		if (pose_mode == _unit_pose_cover)
+			unit_request_by_type(own_unit_index, _unit_request_exit_pose);
 		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 	}
@@ -1132,7 +1134,7 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
                     ai_dialogue_request_actor_line(0x8a, actor_index, NULL, node->object_index, NONE);
                 if (!state->has_requested_reload)
                 {
-                    unit_request_by_type(actor->unit_index, 0);
+                    unit_request_by_type(actor->unit_index, _unit_request_reload_0);
                     state->has_requested_reload = true;
                 }
                 state->is_in_cover = true;

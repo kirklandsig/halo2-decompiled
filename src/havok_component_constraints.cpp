@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Turns intact physics model joints into constraints between rigid bodies or between a body
    and the fixed world. */
+#include "angles.h"
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "globals.h"
@@ -223,10 +224,10 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 			info.friction = strength == 0.0f ? hinge->strength : strength;
 			real lower = 0.0f - hinge->minimum;
 			real upper = 0.0f - hinge->maximum;
-			info.angle_min = (lower > upper ? upper : lower) * 0.01745329238474369f;
+			info.angle_min = (lower > upper ? upper : lower) * k_radians_per_degree;
 			lower = 0.0f - hinge->minimum;
 			upper = 0.0f - hinge->maximum;
-			info.angle_max = (lower > upper ? lower : upper) * 0.01745329238474369f;
+			info.angle_max = (lower > upper ? lower : upper) * k_radians_per_degree;
 			constraint = (s_havok_constraint_entities *)new c_havok_limited_hinge(&info);
 		}
 		break;
@@ -238,12 +239,12 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
-			info.twist_low = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * 0.01745329238474369f;
-			info.twist_high = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * 0.01745329238474369f;
+			info.twist_low = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * k_radians_per_degree;
+			info.twist_high = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * k_radians_per_degree;
 			// The ragdoll uses sines for the plane limits and the cosine of the larger cone angle.
-			info.plane_low = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * 0.01745329238474369f);
-			info.plane_high = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * 0.01745329238474369f);
-			info.cone_limit = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * 0.01745329238474369f);
+			info.plane_low = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * k_radians_per_degree);
+			info.plane_high = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * k_radians_per_degree);
+			info.cone_limit = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * k_radians_per_degree);
 			info.friction = strength != 0.0f ? strength : angles->strength;
 			constraint = (s_havok_constraint_entities *)new c_havok_ragdoll(&info);
 		}

@@ -2,6 +2,7 @@
 /* Iterators visit the actors in a clump and each actor's prop references. The ground checks tell
    pathfinding when it can update an object's location or use its root object's ground contact. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "ai_clumps.h"
 #include "globals.h"
@@ -152,13 +153,13 @@ bool path_can_update_root_location(long object_index)
 
 	switch (type)
 	{
-	case 0:
+	case _object_kind_biped:
 		if (object->biped_physics_mode == 1)
 		{
 			return (bool)!object->biped_flags.is_biped_airborne;
 		}
 		return true;
-	case 12:
+	case _object_kind_creature:
 		if (object->creature_physics_mode == 1)
 		{
 			return (bool)!object->creature_flags.is_creature_airborne;
@@ -188,11 +189,11 @@ bool path_can_use_ground_contact(long object_index)
 
     switch (type)
     {
-    case 0:
+    case _object_kind_biped:
         if (object->ground_surface_index != NONE || object->last_ground_probe_time == g_game_time_globals->game_time)
             root_check_outcome = true;
         break;
-    case 12:
+    case _object_kind_creature:
         if (object->creature_physics_mode == 1)
             root_check_outcome = (bool)!object->creature_flags.is_creature_airborne;
         else

@@ -3,6 +3,7 @@
    its position, to move its unit's animation and to clean up when it stops. The callbacks that find the
    position and move the animation are in sound_source_updates.cpp. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_sources.h"
@@ -18,7 +19,7 @@
 // @retail 0x18c8c0
 void __stdcall sound_source_on_object_stop(long object_index, long source_index, long unused)
 {
-	if (g_object_looping_sounds->valid && object_try_get(object_index, 3))
+	if (g_object_looping_sounds->valid && object_try_get(object_index, k_object_unit_mask))
 	{
 		s_looping_sound_source *source = (s_looping_sound_source *)g_sound_sources->data + (source_index & 0xffff);
 		unit_animation_clear_sound_trigger(object_index, source->definition_index);

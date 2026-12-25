@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Decides how an object is drawn in the current view: its detail level, and the overlay effects for shields,
    camouflage and object functions. */
+#include "object_kinds.h"
 #include "model_tag.h"
 #include "render_model_tag.h"
 #include "unit_record.h"
@@ -124,7 +125,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                     else
                     {
                         s_unit_record *current_object = (s_unit_record *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-                        if (((1 << current_object->object_type) & 3) && current_object->camouflage_strength > 0.0f)
+                        if (((1 << current_object->object_type) & k_object_unit_mask) && current_object->camouflage_strength > 0.0f)
                         {
                             batch->flags |= 2;
                             batch->overlays.camouflage_material = render_globals_get()->default_material.tag_index;

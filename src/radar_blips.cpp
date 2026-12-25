@@ -2,6 +2,7 @@
 /* The motion sensor. For each local player it keeps a list of up to 16 objects, the units of players first
    and then the other units and creatures, and the last ten samples of up to 16 blips, which fade with age. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
@@ -262,7 +263,7 @@ bool motion_sensor_object_moving(long object_index)
 		velocity.k *= 0.33f;
 		speed = magnitude3d(&velocity);
 	}
-	if (((1 << object->type) & 3) && object->player_index != NONE)
+	if (((1 << object->type) & k_object_unit_mask) && object->player_index != NONE)
 	{
 		if (speed >= ((s_sensor_tag_globals *)g_globals_tag)->player_settings->speed * 1.05f)
 			result = true;
@@ -402,7 +403,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 	else
 	{
 		s_sensor_object *object = SENSOR_OBJECT(object_index);
-		if ((1 << object->type) & 3)
+		if ((1 << object->type) & k_object_unit_mask)
 		{
 			short size_class = SENSOR_DEFINITION(object->definition_index)->unit_blip_size;
 			size_class = motion_sensor_clamp_size_class(size_class);
@@ -410,7 +411,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 			if (g_current_game->game_type == 2 && (type == 7 || type == 8))
 				blip->size_class = 2;
 		}
-		else if ((1 << object->type) & 0x1000)
+		else if ((1 << object->type) & k_object_creature_flag)
 		{
 			short size_class = SENSOR_DEFINITION(object->definition_index)->creature_blip_size;
 			size_class = motion_sensor_clamp_size_class(size_class);
@@ -461,7 +462,7 @@ long __stdcall motion_sensor_object_visible(long object_index)
 	bool unhidden = true;
 	bool flag30 = false;
 
-	if ((1 << object->type) & 3)
+	if ((1 << object->type) & k_object_unit_mask)
 	{
 		long grenade_state = unit_action_get_grenade_state(*shown_object);
 		if ((object->weapon_control_flags & 0x21) || (grenade_state != 0 && grenade_state != 3))
@@ -629,7 +630,7 @@ void motion_sensor_update_other_objects(void)
 		s_sensor_object *object;
 		s_object_table_cursor iterator;
 	} state;
-	object_iterator_new(&state.iterator, 0x1003, 1);
+	object_iterator_new(&state.iterator, (k_object_unit_mask | k_object_creature_flag), 1);
 	while ((state.object = (s_sensor_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		if (motion_sensor_object_valid(state.iterator.object_index))
@@ -755,8 +756,8 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 				long object_index = sensor->objects[sensor->nearby_count + i];
 				if (object_index != NONE)
 				{
-					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, 3);
-					if (object && ((1 << object->type) & 2) && motion_sensor_object_type(local_player_index, object_index) == 5)
+					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, k_object_unit_mask);
+					if (object && ((1 << object->type) & k_object_vehicle_flag) && motion_sensor_object_type(local_player_index, object_index) == 5)
 					{
 						point3f position;
 						object_get_world_position(object_index, &position);
@@ -821,7 +822,7 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 				long object_index = sensor->objects[sensor->nearby_count + i];
 				if (object_index != NONE)
 				{
-					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, 3);
+					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, k_object_unit_mask);
 					if (object)
 					{
 						long type = motion_sensor_object_type(local_player_index, object_index);

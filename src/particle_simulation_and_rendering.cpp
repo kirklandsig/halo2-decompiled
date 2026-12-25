@@ -4,6 +4,7 @@
    how they are created, updated, queued for drawing and deleted. A system has locations, a location has
    emitters and an emitter has particles. A particle can have systems of its own, the child systems. */
 
+#include "tag_groups.h"
 #include "shader_pass_records.h"
 #include "cluster_mask_storage.h"
 #include "view_context_storage.h"
@@ -98,7 +99,7 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first
 	output = *output_argument;
 	long const *reference;
 	dword group = TAG_GROUP(tag_index);
-	if (group == 0x5052544d || group == 'prt3')
+	if (group == _tag_code_particle_model || group == _tag_code_particle)
 		reference = particle_get_tag_interface(tag_index)->shader_reference();
 	else
 		reference = *(long const **)(g_tag_instances[tag_index & 0xffff].bytes + 0x24);
@@ -276,7 +277,7 @@ void __stdcall particle_system_destroy_tree(long particle_system_index)
 		particle_system_destroy_tree(child_index);
 		child_index = next_index;
 	}
-	if (particle_system->effect_index != NONE && TAG_GROUP(particle_system->tag_index) == 'effe')
+	if (particle_system->effect_index != NONE && TAG_GROUP(particle_system->tag_index) == _tag_code_effect)
 		effect_remove_event_slot(particle_system->effect_index, particle_system_index);
 	record_pool_release(g_particle_system_pool, particle_system_index);
 }
@@ -699,7 +700,7 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 				if (game_time - g_particle_pool_exhausted_time > g_game_time_globals->ticks_per_second * 60)
 					g_particle_pool_exhausted_time = game_time;
 			}
-			if (particle_system_index != NONE && effect_index != NONE && TAG_GROUP(tag_index) == 'effe')
+			if (particle_system_index != NONE && effect_index != NONE && TAG_GROUP(tag_index) == _tag_code_effect)
 				effect_add_event_slot(effect_index, (long)definition, particle_system_index);
 		}
 	}
@@ -714,12 +715,12 @@ s_effect_particle_system_definition *s_particle_system_datum::particle_system_lo
 	long index = tag_index;
 	switch (TAG_GROUP(index))
 	{
-	case 'effe':
+	case _tag_code_effect:
 		return &TAG_GET(s_effect_definition, index)->events[event_index].particle_systems[definition_index];
 	case 'bsdt':
 		return (s_effect_particle_system_definition *)(*(byte **)(g_tag_instances[index & 0xffff].bytes + 0x18) + definition_index * sizeof(s_effect_particle_system_definition));
-	case 'PRTM':
-	case 'prt3':
+	case _tag_code_particle_model:
+	case _tag_code_particle:
 		{
 		c_particle_tag_interface *definition = particle_get_tag_interface(parent->particle_system_lookup_source_block()->tag_index);
 		long element = definition_index;
@@ -943,7 +944,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
         long const *reference;
         long tag_index = tag_definition->tag_index;
         dword group = TAG_GROUP(tag_index);
-        if (group == 0x5052544d || group == 'prt3')
+        if (group == _tag_code_particle_model || group == _tag_code_particle)
             reference = particle_get_tag_interface(tag_index)->shader_reference();
         else reference = *(long const **)(TAG_GET(byte, tag_index) + 0x24);
         byte *table = *(byte **)(TAG_GET(byte, *reference) + 0x5c);

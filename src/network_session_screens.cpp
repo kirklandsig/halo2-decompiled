@@ -3,6 +3,8 @@
    change teams and the leader can start the countdown. The matchmaking screen shows the
    search progress, the players gathered so far and the game they will play. */
 
+#include "string_handles.h"
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <stdlib.h>
@@ -145,13 +147,13 @@ void game_variant_setting_show_text(s_game_variant *variant, long index, c_ui_wi
     long group;
     switch (*(long *)((byte *)variant + 0x44))
     {
-    case 1: group = 22; break;
-    case 2: group = 23; break;
-    case 3: group = 24; break;
-    case 4: group = 25; break;
-    case 7: group = 28; break;
-    case 8: group = 29; break;
-    case 9: group = 30; break;
+    case _match_engine_capture_the_flag: group = 22; break;
+    case _match_engine_slayer: group = 23; break;
+    case _match_engine_oddball: group = 24; break;
+    case _match_engine_king_of_the_hill: group = 25; break;
+    case _match_engine_juggernaut: group = 28; break;
+    case _match_engine_territories: group = 29; break;
+    case _match_engine_assault: group = 30; break;
     default: group = NONE; break;
     }
     s_setting_reference_list_view *list = (s_setting_reference_list_view *)game_variant_settings_find_category(group);
@@ -2699,26 +2701,26 @@ void c_network_squad_browser_screen::update_tree()
 			{
 				switch (squad->category)
 				{
-				case 1:
-					string_handle = 0x1000010d;
+				case _match_engine_capture_the_flag:
+					string_handle = _match_engine_label_capture_the_flag;
 					break;
-				case 2:
-					string_handle = 0x600010f;
+				case _match_engine_slayer:
+					string_handle = _match_engine_label_slayer;
 					break;
-				case 3:
-					string_handle = 0x7000110;
+				case _match_engine_oddball:
+					string_handle = _match_engine_label_oddball;
 					break;
-				case 4:
-					string_handle = 0x4000237;
+				case _match_engine_king_of_the_hill:
+					string_handle = _match_engine_label_king_short;
 					break;
-				case 7:
-					string_handle = 0xa000113;
+				case _match_engine_juggernaut:
+					string_handle = _match_engine_label_juggernaut;
 					break;
-				case 8:
-					string_handle = 0xb000115;
+				case _match_engine_territories:
+					string_handle = _match_engine_label_territories;
 					break;
-				case 9:
-					string_handle = 0x700010e;
+				case _match_engine_assault:
+					string_handle = _match_engine_label_assault;
 					break;
 				default:
 					string_handle = 0x7000180;
@@ -2746,25 +2748,25 @@ void c_network_squad_browser_screen::update_tree()
 			{
 				switch (squad->category)
 				{
-				case 1:
+				case _match_engine_capture_the_flag:
 					index = 6;
 					break;
-				case 2:
+				case _match_engine_slayer:
 					index = 0;
 					break;
-				case 3:
+				case _match_engine_oddball:
 					index = 3;
 					break;
-				case 4:
+				case _match_engine_king_of_the_hill:
 					index = 1;
 					break;
-				case 7:
+				case _match_engine_juggernaut:
 					index = 4;
 					break;
-				case 8:
+				case _match_engine_territories:
 					index = 8;
 					break;
-				case 9:
+				case _match_engine_assault:
 					index = 7;
 					break;
 				}

@@ -2,6 +2,8 @@
 /* The conditions of the 32 control hints: when each may be shown to a local player, and when the player has
    done what it asks for. */
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -237,7 +239,7 @@ bool player_hint_can_start(long local_index, long type)
    case 6:
     if (*(word *)(data + 0x140) == 5 && *(word *)(data + 0x148) >= 3)
     {
-     byte *target = (byte *)object_try_get(state->interaction.object_index, 2);
+     byte *target = (byte *)object_try_get(state->interaction.object_index, k_object_vehicle_flag);
      if (target && *(short *)(g_tag_instances[*(long *)target & 0xffff].bytes + 0x21a) != 0) result = true;
     }
     break;
@@ -368,7 +370,7 @@ bool player_hint_has_met_goal(long local_index, long type)
     break;
    /* Hints 4, 6 and 20 count requests to leave (0x1d), enter (0x1c) or board (0x1f) a vehicle
       less than a second ago, regardless of the result. */
-   case 4: if (player_request_is_recent(state->requests, 0x1d, g_game_time_globals->ticks_per_second)) result = true; break;
+   case 4: if (player_request_is_recent(state->requests, _unit_request_vehicle_exit, g_game_time_globals->ticks_per_second)) result = true; break;
    case 15: if (state->weapon_kill_ticks > 0) { result = true; state->weapon_kill_ticks = 0; } break;
    case 18: if (state->melee_kill_ticks > 0) { result = true; state->melee_kill_ticks = 0; } break;
    case 0:
@@ -400,7 +402,7 @@ bool player_hint_has_met_goal(long local_index, long type)
      }
     }
     break;
-   case 20: if (player_request_is_recent(state->requests, 0x1f, g_game_time_globals->ticks_per_second)) result = true; break;
+   case 20: if (player_request_is_recent(state->requests, _unit_request_vehicle_board, g_game_time_globals->ticks_per_second)) result = true; break;
    case 23:
     if (unit_inventory_weapon_index(player->unit_index, UNIT_RECORD_AT(player->unit_index)->weapon_slots[0]) != NONE)
     {
@@ -423,7 +425,7 @@ bool player_hint_has_met_goal(long local_index, long type)
    case 21: if (unit->shield_vitality >= 0.9999f) result = true; break;
    case 22: if (unit->shield_vitality >= 0.9999f) result = true; break;
    case 5: if (state->device_use_ticks > 0) result = true; break;
-   case 6: if (player_request_is_recent(state->requests, 0x1c, g_game_time_globals->ticks_per_second)) result = true; break;
+   case 6: if (player_request_is_recent(state->requests, _unit_request_vehicle_entry, g_game_time_globals->ticks_per_second)) result = true; break;
    case 7:
     if (*(word *)(data + 0x140) == 1 && ((*(word *)(data + 0x14c) & 1) || (*(word *)(data + 0x14c) & 2)) &&
      *(word *)(data + 0x148) >= 3 && (data[0xa4] & 2)) result = true;

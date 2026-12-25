@@ -2,6 +2,7 @@
 /* Dynamic firing points: sets of up to 32 places around an object where actors can fight from, made while the
    game runs and shared by the actors that use them. A set holds either rings of points around the object
    (type 0) or the points at its cover markers (type 1). */
+#include "angles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "object_datum.h"
@@ -497,7 +498,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 			for (short spoke = 0; spoke < 8; spoke++)
 			{
 				vector3f direction = *g_real_math_forward3d;
-				real angle = (real)spoke * 0.7853981852531433f + (real)ring * 0.39269909262657166f;
+				real angle = (real)spoke * k_quarter_pi + (real)ring * 0.39269909262657166f;
 				real sine = (real)sin(angle);
 				real cosine = (real)cos(angle);
 				vector3d_rotate_about_axis(&direction, g_real_math_up3d, sine, cosine);
@@ -540,7 +541,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					{
 						entry->flags |= 0x40;
 						entry->direction.i = 0.0f;
-						entry->direction.j = 1.5707963705062866f;
+						entry->direction.j = k_half_pi;
 						entry->area_index = NONE;
 						((short *)record->marker_types)[record->count] = 0;
 						location_entry_activate(record->active, record->count);

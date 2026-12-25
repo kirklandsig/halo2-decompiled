@@ -4,6 +4,7 @@
    connection, lets machines join, changes its role when the host changes, and makes, applies and sends the
    tick updates. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include <xtl.h>
@@ -2246,7 +2247,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 	{
 		if (input->actor_mask & (1 << i))
 		{
-			if (object_try_get(input->actor_indices[i], 3))
+			if (object_try_get(input->actor_indices[i], k_object_unit_mask))
 				unit_apply_control_state(input->actor_indices[i], input->actor_states[i]);
 		}
 	}

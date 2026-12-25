@@ -43,7 +43,7 @@ bool __stdcall unit_action_advance_active_requests(long unit_index)
     s_unit_record *object = (s_unit_record *)((s_request_owner_object_slot *)g_object_headers->data)[unit_index & 0xffff].object;
     s_unit_action_flags *block = (s_unit_action_flags *)((byte *)object + object->actions_offset);
     bool result = false;
-    for (long type = 0; type < 60; type++)
+    for (long type = 0; type < k_unit_request_count; type++)
     {
         dword mask = 1UL << (type & 31);
         if (block->active[type >> 5] & mask)

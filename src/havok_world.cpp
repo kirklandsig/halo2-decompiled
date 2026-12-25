@@ -3,6 +3,7 @@
    the world's resources, pass motion and contacts between bodies and objects, and make room
    when the simulation runs short of memory or reaches its body limit. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_runtime_pool.h"
 #include "object_datum.h"
@@ -182,7 +183,7 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 		s_havok_component *component = havok_component_get(object->havok_component_index);
 		if (force || havok_component_any_rigid_body_active(component))
 		{
-			if ((1 << ((s_velocity_object_header *)g_object_headers->data)[object_index & 0xffff].type) & 2)
+			if ((1 << ((s_velocity_object_header *)g_object_headers->data)[object_index & 0xffff].type) & k_object_vehicle_flag)
 			{
 				long index = havok_component_main_rigid_body_index_get(component);
 				if (index != NONE && !havok_component_rigid_body_get(index, component)->m_fixed &&
@@ -309,7 +310,7 @@ bool havok_object_type_can_have_component(long definition_index)
 	byte type = *g_tag_instances[definition_index & 0xffff].bytes;
 	bool result = true;
 
-	if ((1 << type) & 0x1883)
+	if ((1 << type) & k_object_units_machines_crates_creatures_mask)
 	{
 		if (!g_havok_components_enabled)
 		{
@@ -608,7 +609,7 @@ void __stdcall havok_object_attach(long object_index)
 {
 	s_physics_object_header *header = physics_object_header_get(object_index);
 
-	if (((1 << header->type) & 0x1883) && !(header->flags & 0x10))
+	if (((1 << header->type) & k_object_units_machines_crates_creatures_mask) && !(header->flags & 0x10))
 	{
 		long root_index = object_get_root(object_index);
 		s_physics_object_header *root = physics_object_header_get(root_index);
@@ -791,12 +792,12 @@ void havok_objects_rebuild(void)
 		s_object_table_cursor iterator;
 	} state;
 
-	object_iterator_new(&state.iterator, 0, 0);
+	object_iterator_new(&state.iterator, k_object_iterator_all_types, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		physics_object_get(state.iterator.object_index)->havok_component_index = NONE;
 	}
-	object_iterator_new(&state.iterator, 0, 0);
+	object_iterator_new(&state.iterator, k_object_iterator_all_types, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long object_index = state.iterator.object_index;
@@ -925,7 +926,7 @@ long havok_entity_get_eviction_candidate(hkEntity *entity, long attempt, bool an
 					{
 						result = object_index;
 					}
-					else if ((1 << header->type) & 3)
+					else if ((1 << header->type) & k_object_unit_mask)
 					{
 						if (attempt >= 2 && ((s_physics_object_flags_view *)physics_object_get(object_index))->controlling_player_index == NONE)
 						{
@@ -933,7 +934,7 @@ long havok_entity_get_eviction_candidate(hkEntity *entity, long attempt, bool an
 							goto done;
 						}
 					}
-					else if (((1 << header->type) & 0x800) && attempt >= 1)
+					else if (((1 << header->type) & k_object_crate_flag) && attempt >= 1)
 					{
 						result = object_index;
 					}

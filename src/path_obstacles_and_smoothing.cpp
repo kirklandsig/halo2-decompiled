@@ -2,6 +2,7 @@
    Overlapping circles form groups for avoidance. Path smoothing skips unnecessary steps
    and finds waypoints around the corners of closed sectors. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "path_obstacles_and_smoothing.h"
@@ -313,7 +314,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             aligned = dot > 0.8660253882408142f;
         }
         has_vehicle = actor->vehicle_index != NONE;
-        if (unit->type == 0)
+        if (unit->type == _object_kind_biped)
             self_unit = unit;
         /* Bits 0, 1 and 2 enable the priority limits for ignoring, jumping over and smashing objects. */
         if (settings)
@@ -341,7 +342,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         location_find_for_position(&location, &raised);
     }
     long object_indices[128];
-    short object_count = objects_search_by_radius(1, 0x8c3, &location, position, radius, object_indices, 128);
+    short object_count = objects_search_by_radius(1, k_object_units_scenery_machines_crates_mask, &location, position, radius, object_indices, 128);
     s_object_marker first_markers[32];
     s_object_marker second_markers[32];
     s_object_marker third_markers[32];
@@ -364,7 +365,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         if (self_unit && self_unit->physics_mode == 1 && object_index == self_unit->support_object_index)
             continue;
         long type = obstacle_object_get(object_index)->type;
-        if (type == 0)
+        if (type == _object_kind_biped)
         {
             if (TEST_FIELD_BIT(obstacle_object_get(object_index)->unit_flags.no_obstacle))
                 continue;
@@ -411,7 +412,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 skip_classification = !enemy;
             }
         }
-        else if (type == 1)
+        else if (type == _object_kind_vehicle)
         {
             if (actor && actor->vehicle_index == NONE)
             {
@@ -420,14 +421,14 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     skip_classification = true;
             }
         }
-        else if (type == 7)
+        else if (type == _object_kind_machine)
         {
             s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)g_tag_instances[obstacle_object_get(object_index)->definition_index & 0xffff].bytes;
             if (!(device->machine_flags & 1) ||
                 ((device->machine_flags & 2) && (obstacle_object_get(object_index)->power == 1.0f || !(obstacle_object_get(object_index)->machine_flags & 1))))
                 device_spheres = true;
         }
-        else if (type == 11)
+        else if (type == _object_kind_crate)
         {
             long component_index = obstacle_object_get(object_index)->component_index;
             if (component_index != NONE && havok_component_get(component_index)->maximum_body_level <= 1)
@@ -475,7 +476,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     obstacle_flags = 0x10;
                     blocking = true;
                 }
-                else if (range_min <= priority && range_max >= priority && object->type != 0)
+                else if (range_min <= priority && range_max >= priority && object->type != _object_kind_biped)
                 {
                     obstacle_flags = 0x20;
                     blocking = true;
@@ -537,7 +538,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     }
                 }
             }
-            if (actor && actor->vehicle_index != NONE && ((1 << object->type) & 3))
+            if (actor && actor->vehicle_index != NONE && ((1 << object->type) & k_object_unit_mask))
             {
                 point3f center;
                 object_get_world_position(object_index, &center);
@@ -609,7 +610,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
                 continue;
             dword moving = 0;
-            if (object->type == 0)
+            if (object->type == _object_kind_biped)
             {
                 real dot = dot3f(&difference, direction);
                 if (dot > 0.0f && vector3d_dot_product_zyx(&object->velocity, direction) > 2.0f)

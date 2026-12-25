@@ -1,6 +1,8 @@
 // Makes new particles, at a given point or from the shape of an emitter, together with the particle systems
 // that are attached to each particle.
 
+#include "tag_groups.h"
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "effects.h"
 #include "vector_products.h"
@@ -348,7 +350,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 				vector3f_assign(&probe_dir, 0.f, 0.f, -1.f);
 				collision.material_type = NONE;
 				probe_point.z += 1.f;
-				if (collision_trace_line(0x800005, &probe_point, &probe_dir, NONE, NONE, (s_collision_test_result *)&collision))
+				if (collision_trace_line(k_collision_level_geometry_mask, &probe_point, &probe_dir, NONE, NONE, (s_collision_test_result *)&collision))
 				{
 					vector3f const *surface_normal = &collision.normal;
 					vector3f_add_scaled((vector3f const *)&collision.point, surface_normal, 0.005f, (vector3f *)&added_particle->position);
@@ -389,8 +391,8 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 				byte const *const &tag_ref = group_bytes;
 				switch (*(dword const *)tag_ref)
 				{
-				case 'prt3': tag_obj = (c_particle_tag_interface *)&g_particle_tag_interface; break;
-				case 'PRTM': tag_obj = (c_particle_tag_interface *)&g_particle_model_tag_interface; break;
+				case _tag_code_particle: tag_obj = (c_particle_tag_interface *)&g_particle_tag_interface; break;
+				case _tag_code_particle_model: tag_obj = (c_particle_tag_interface *)&g_particle_model_tag_interface; break;
 				}
 				if (tag_obj) tag_obj->initialize(system_tag_index);
 				tag_interface = (c_particle_birth_interface *)tag_obj;

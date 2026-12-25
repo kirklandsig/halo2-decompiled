@@ -3,6 +3,7 @@
    color, the kick and the shake of the camera with damage, and the shake that scripts start, with their
    rumble. The global s_camera_effects_globals holds one s_player_camera_effects per local player. */
 
+#include "object_kinds.h"
 #include "projection_storage.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -658,7 +659,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
         {
             unit_index = NONE;
         }
-        if (object_try_get(unit_index, 3) && object_try_get(((long *)owner)[1], (dword)NONE))
+        if (object_try_get(unit_index, k_object_unit_mask) && object_try_get(((long *)owner)[1], (dword)NONE))
         {
             s_camera_observer_view *state = camera_observer_player_get_view_state(local_index);
             if (state)

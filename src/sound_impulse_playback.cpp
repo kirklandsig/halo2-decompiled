@@ -2,6 +2,7 @@
 /* Plays a sound once for a script or a line of dialogue, on an object or without a place, and keeps track of
    it in one of the 16 slots for such sounds. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_sources.h"
@@ -86,7 +87,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 				if (object_index != NONE)
 				{
 					s_object_marker impulse_attachment;
-					object_find_markers(object_index, 0x4000095, &impulse_attachment, 1, false);
+					object_find_markers(object_index, _marker_head, &impulse_attachment, 1, false);
 					sound_marker_initialize(impulse_attachment.node_index, &impulse_attachment.node_matrix.position,
 						&impulse_attachment.node_matrix.forward, tag_index, object_index, &description);
 				}

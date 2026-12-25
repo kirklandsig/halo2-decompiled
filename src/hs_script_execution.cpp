@@ -3,6 +3,7 @@
    saves unfinished calls on its stack so the interpreter can resume after a wait.
    External globals give scripts access to values in the engine. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
@@ -1108,7 +1109,7 @@ void __stdcall hs_evaluate_sequence(short function_index, long thread_index, boo
 extern s_hs_builtin_signature const g_hs_sequence_signature = { _hs_type_passthrough, 2, hs_evaluate_sequence, g_hs_usage_expressions, 0, { 0 } };
 
 // The masks cover objects, units, vehicles, weapons, devices and scenery in script type order.
-extern short const g_hs_object_filter_mask_table[6] = { -1, 3, 2, 4, 0x380, 0x40 };
+extern short const g_hs_object_filter_mask_table[6] = { -1, k_object_unit_mask, k_object_vehicle_flag, k_object_weapon_flag, k_object_device_mask, k_object_scenery_flag };
 
 // A filter passes through an object index only if its type matches the mask. A mismatch returns NONE.
 // @retail 0x208f10

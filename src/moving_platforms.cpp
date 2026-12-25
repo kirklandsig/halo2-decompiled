@@ -2,6 +2,7 @@
 /* Before physics, moving platforms wake nearby objects and mark them as riders.
    After physics, each platform records how far it moved and turned so riders can follow it. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "globals.h"
@@ -185,7 +186,7 @@ void platform_mark_carried_objects(long object_index)
 	long objects[1024];
 	s_record_pool *pool = g_object_headers;
 	s_carrier_search_view *object = (s_carrier_search_view *)((s_carried_object_header *)pool->data)[object_index & 0xffff].object;
-	long count = objects_search_by_radius(0, 0x3f, object->location, &object->center, object->radius, objects, 1024);
+	long count = objects_search_by_radius(0, (k_object_unit_mask | k_object_item_mask | k_object_projectile_flag), object->location, &object->center, object->radius, objects, 1024);
 	for (long i = 0; i < count; i++)
 	{
 		long index = objects[i];
@@ -199,7 +200,7 @@ void platform_mark_carried_objects(long object_index)
 				attached->is_carried_by_platform = true;
 				attached->platform_index = object_index;
 				object_wake_with_parents(index);
-				if ((1 << header->type) & 0x3c)
+				if ((1 << header->type) & (k_object_item_mask | k_object_projectile_flag))
 				{
 					object_request_late_update(index);
 					header->flags |= 8;

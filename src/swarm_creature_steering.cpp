@@ -2,6 +2,7 @@
 // The steering of one creature of a swarm: how it gathers, attacks, keeps its distance, takes a body,
 // scatters or follows a command script.
 
+#include "string_handles.h"
 #include "ai_object_iterators.h"
 #include "globals.h"
 #include "object_markers.h"
@@ -277,8 +278,8 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 					short marker_count = 0;
 					switch (creature->body_marker_side)
 					{
-					case 0: marker_count = object_find_markers(target_object_index, 0xf0005b4, &marker, 1, false); break;
-					case 1: marker_count = object_find_markers(target_object_index, 0xe0005b5, &marker, 1, false); break;
+					case 0: marker_count = object_find_markers(target_object_index, _marker_revival_hold_0, &marker, 1, false); break;
+					case 1: marker_count = object_find_markers(target_object_index, _marker_revival_hold_1, &marker, 1, false); break;
 					}
 					if (marker_count > 0)
 					{

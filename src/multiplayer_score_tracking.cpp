@@ -3,6 +3,7 @@
    Player and team scores carry across rounds, and other machines receive changes by row.
    This file also handles difficulty modifiers, loading progress and on-screen hints. */
 
+#include "object_kinds.h"
 #include "hud_status.h"
 #include "bitmap_sequences.h"
 #include "view_context_storage.h"
@@ -298,7 +299,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 			if (killer_unit != NONE)
 			{
 				long root = object_get_root(killer_unit);
-				if ((1 << object_header_get(root)->type) & 3)
+				if ((1 << object_header_get(root)->type) & k_object_unit_mask)
 				{
 					s_unit_record *root_unit = (s_unit_record *)object_get(root);
 					if (root_unit->driver_index != NONE && root_unit->driver_index != killer_unit)

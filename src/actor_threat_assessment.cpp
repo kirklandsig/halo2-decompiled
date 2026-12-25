@@ -2,6 +2,9 @@
 /* How an actor judges its situation: how well it hears and sees, how threatening each prop is and which one
    it targets, how alert it is, and whether it stands in a friend's line of fire. */
 
+#include "angles.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
 #include "weapon_definition.h"
@@ -80,13 +83,13 @@ void prop_sample_object_motion(long object_index, s_object_motion_view *result)
 	result->velocity = root->velocity;
 	result->location[0] = *(long *)((byte *)root + 0x28);
 	result->location[1] = *(long *)((byte *)root + 0x2c);
-	if ((1 << object->type) & 3)
+	if ((1 << object->type) & k_object_unit_mask)
 	{
 		s_object_marker marker;
-		object_find_markers(*object_reference, 0x4000095, &marker, 1, false);
+		object_find_markers(*object_reference, _marker_head, &marker, 1, false);
 		result->point = *(point3f *)((byte *)&marker + 0x60);
 	}
-	else if (object->type == 12)
+	else if (object->type == _object_kind_creature)
 		creature_get_head_position(*object_reference, &result->point);
 	else
 		result->point = result->center;
@@ -377,7 +380,7 @@ void actor_get_directional_sight_ranges(long actor_index, vector3f const *direct
 	components.j = basis_dot3f(axis_b, direction);
 	components.k = basis_dot3f(axis_c, direction);
 	real vertical = (real)atan2(components.k, sqrt(components.i * components.i + components.j * components.j));
-	if (vertical > 0.5235987901687622f || vertical < -0.7853981852531433f)
+	if (vertical > 0.5235987901687622f || vertical < -k_quarter_pi)
 	{
 		*secondary = 0.0f;
 		*primary = 0.0f;
@@ -823,7 +826,7 @@ real unit_get_combat_strength(long object_index)
 		s_ai_globals_definition *settings = NULL;
 		if (g_globals_tag->ai_globals_count > 0)
 			settings = g_globals_tag->ai_globals;
-		if (!((bool)((s_object_activity_flags *)object)->body_depleted) && ((1 << object->type) & 3))
+		if (!((bool)((s_object_activity_flags *)object)->body_depleted) && ((1 << object->type) & k_object_unit_mask))
 		{
 			s_actor_view *actor = NULL;
 			long actor_index = object->actor_index;
@@ -845,7 +848,7 @@ real unit_get_combat_strength(long object_index)
 			if (object->parent_index != NONE)
 			{
 				s_slot_object_view *parent = object_get(object->parent_index);
-				if (parent->type == 1 && object->seat_index != NONE)
+				if (parent->type == _object_kind_vehicle && object->seat_index != NONE)
 				{
 					s_unit_definition *tag = (s_unit_definition *)g_tag_instances[parent->tag_index & 0xffff].bytes;
 					s_unit_seat_definition *seats = (s_unit_seat_definition *)tag->unit.seats.address;
@@ -1250,7 +1253,7 @@ bool prop_has_powerful_weapon(long node_index)
 	long object_index = node->object_index;
 	long type = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type;
 	bool result = false;
-	if ((1 << type) & 3)
+	if ((1 << type) & k_object_unit_mask)
 		result = unit_weapon_is_high_threat(object_index);
 	return result;
 }

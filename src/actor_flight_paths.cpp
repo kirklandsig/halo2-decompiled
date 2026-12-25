@@ -2,6 +2,7 @@
 /* Flying actors take a direct route when possible. Otherwise they follow groups of flight points
    linked to the firing area. Perches and landing sites need room for the arrival animation. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "firing_position_ownership.h"
@@ -275,7 +276,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
         {
             point3f marker_position;
             if (!firing_position_get_perch_target(request->firing_position_reference, &marker_position, &facing)) goto use_requested_point;
-            if (!path_align_animation_starts(actor_index, 0xf000545, 0x5000049, 0x6000542, 0x400000c,
+            if (!path_align_animation_starts(actor_index, _animation_perch_0, _animation_enter, _animation_mode_flying, _animation_idle,
                 &marker_position, &facing, &animation_position, NULL, &alignment_direction, NULL)) goto use_requested_point;
         }
         s_firing_position_definition_view *position_definition = firing_position_resolve_reference(request->firing_position_reference);
@@ -314,7 +315,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
         vector3f alignment_direction;
         point3f animation_position;
         if (!firing_position_get_landing_target(request->firing_position_reference, &marker_position, &alignment_direction)) goto use_requested_point;
-        if (!path_align_animation_starts(actor_index, 0x6000542, 0x400069d, 0x6000542, 0x400000c,
+        if (!path_align_animation_starts(actor_index, _animation_mode_flying, _animation_land, _animation_mode_flying, _animation_idle,
             &marker_position, &alignment_direction, &animation_position, NULL, &facing, NULL)) goto use_requested_point;
         if (!path_node_point_from_world(((s_path_node_position *)position_definition)->output_index, &animation_position, &final_point.point)) goto use_requested_point;
         final_point.output_index = ((s_path_node_position *)position_definition)->output_index;

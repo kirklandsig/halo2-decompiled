@@ -2,6 +2,7 @@
 /* What a spoken line does to those who hear it: its message goes out to the actors near the speaker, a reply
    is looked for, and the unit that the line is meant for looks at the speaker. The structs call a line a
    cue. */
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -130,7 +131,7 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 
 						if (target)
 						{
-							if (!((1 << target->type) & 3) || target->actor_index == NONE ||
+							if (!((1 << target->type) & k_object_unit_mask) || target->actor_index == NONE ||
 								game_is_team_hostile(object->team, target->team))
 							{
 								data.message_type = 3;
@@ -160,7 +161,7 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 		{
 			s_slot_object_view *target = (s_slot_object_view *)object_try_get(source->target_index, NONE);
 
-			if (target && ((1 << target->type) & 3) && target->actor_index != NONE)
+			if (target && ((1 << target->type) & k_object_unit_mask) && target->actor_index != NONE)
 			{
 				s_vocalization_listener_actor *actor = (s_vocalization_listener_actor *)actor_get(target->actor_index);
 				real seconds = 1.5f;

@@ -3,6 +3,9 @@
    The lists handle the player's choices. Their screens use shared widgets to preview maps,
    player models and settings as the focus moves. */
 
+#include "saved_game_variant_types.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "bitmap_sequences.h"
 #include <string.h>
 #include "material_records_storage.h"
@@ -3037,7 +3040,7 @@ void c_playlist_saved_game_file_list::fill()
 		long files[0x1000];
 		long count = 0x1000;
 
-		saved_game_list_by_type(get_controller_index(), 10, (word *)&count, files, 0);
+		saved_game_list_by_type(get_controller_index(), _saved_game_type_playlist, (word *)&count, files, 0);
 		for (i = 0; i < (word)count; i++)
 		{
 			long datum = record_pool_allocate(data);
@@ -3610,7 +3613,7 @@ void actions_list_edit_profile(long controller)
 void actions_list_copy_profile(long controller)
 {
 	long profile_index = g_window_manager.profile_edit.profile_index;
-	long blocks = saved_game_file_type_size_in_blocks(0);
+	long blocks = saved_game_file_type_size_in_blocks(_saved_game_type_profile);
 
 	if (saved_game_file_is_builtin(profile_index))
 	{
@@ -3668,7 +3671,7 @@ void actions_list_edit_game_variant(long controller)
 // @retail 0x2ba9f4
 void actions_list_copy_game_variant(long controller)
 {
-	long blocks = saved_game_file_type_size_in_blocks(1);
+	long blocks = saved_game_file_type_size_in_blocks(k_saved_game_file_first_variant_type);
 
 	if (saved_game_file_is_builtin(g_window_manager.edited_variant_file_index))
 	{
@@ -3964,25 +3967,25 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 		case 0:
 			switch (g_window_manager.edited_variant.engine_type)
 			{
-			case 1:
+			case _match_engine_capture_the_flag:
 				type = 0;
 				break;
-			case 2:
+			case _match_engine_slayer:
 				type = 1;
 				break;
-			case 3:
+			case _match_engine_oddball:
 				type = 2;
 				break;
-			case 4:
+			case _match_engine_king_of_the_hill:
 				type = 3;
 				break;
-			case 7:
+			case _match_engine_juggernaut:
 				type = 6;
 				break;
-			case 8:
+			case _match_engine_territories:
 				type = 7;
 				break;
-			case 9:
+			case _match_engine_assault:
 				type = 8;
 				break;
 			default:
@@ -3995,25 +3998,25 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 		case 2:
 			switch (g_window_manager.edited_variant.engine_type)
 			{
-			case 1:
+			case _match_engine_capture_the_flag:
 				type = 0x1f;
 				break;
-			case 2:
+			case _match_engine_slayer:
 				type = 0x20;
 				break;
-			case 3:
+			case _match_engine_oddball:
 				type = 0x21;
 				break;
-			case 4:
+			case _match_engine_king_of_the_hill:
 				type = 0x22;
 				break;
-			case 7:
+			case _match_engine_juggernaut:
 				type = 0x25;
 				break;
-			case 8:
+			case _match_engine_territories:
 				type = 0x26;
 				break;
-			case 9:
+			case _match_engine_assault:
 				type = 0x27;
 				break;
 			default:
@@ -4023,25 +4026,25 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 		case 3:
 			switch (g_window_manager.edited_variant.engine_type)
 			{
-			case 1:
+			case _match_engine_capture_the_flag:
 				type = 0xd;
 				break;
-			case 2:
+			case _match_engine_slayer:
 				type = 0xe;
 				break;
-			case 3:
+			case _match_engine_oddball:
 				type = 0xf;
 				break;
-			case 4:
+			case _match_engine_king_of_the_hill:
 				type = 0x10;
 				break;
-			case 7:
+			case _match_engine_juggernaut:
 				type = 0x13;
 				break;
-			case 8:
+			case _match_engine_territories:
 				type = 0x14;
 				break;
-			case 9:
+			case _match_engine_assault:
 				type = 0x15;
 				break;
 			default:
@@ -5262,7 +5265,7 @@ void model_widget_set_emblem(c_ui_model_view *widget, dword const *value)
                 if (object_index != NONE)
                 {
                     s_object_slot_view *header = &((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff];
-                    if (header->type == 0)
+                    if (header->type == _object_kind_biped)
                         *(dword *)(header->object + 0x24) = *value;
                 }
             }
@@ -5287,8 +5290,8 @@ void model_widget_play_animation(c_ui_model_view *widget, long mode)
                 if (index != NONE)
                 {
                     long object_index = object_from_scenario_name(index);
-                    if (object_index != NONE && ((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff].type == 0)
-                        unit_animation_set_mode(object_index, 0.0f, 2, mode, 0x7000101);
+                    if (object_index != NONE && ((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
+                        unit_animation_set_mode(object_index, 0.0f, 2, mode, _string_id_current);
                 }
             }
             /* Written this way to match the original's code. */
@@ -5310,7 +5313,7 @@ void model_widget_set_tint_color(c_ui_model_view *widget, long index, point3f co
             if (named_index != NONE)
             {
                 long object_index = object_from_scenario_name(named_index);
-                if (object_index != NONE && ((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff].type == 0)
+                if (object_index != NONE && ((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
                 {
                     object_change_color_store(object_index, index, point);
                     long tag = *(long *)((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff].object;

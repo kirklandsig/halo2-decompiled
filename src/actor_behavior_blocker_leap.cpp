@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The blocker leap behavior (type 0x20): the actor goes to the object that hides its target and leaps onto
    it. */
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "slot_handler.h"
@@ -57,7 +59,7 @@ short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 	short result = 0;
 	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
-		if (object_get(actor->unit_index)->type == 0)
+		if (object_get(actor->unit_index)->type == _object_kind_biped)
 		{
 			object_get_world_position(actor->sight_blocker_index, &geometry.point);
 			real x = actor->position.x - geometry.point.x;
@@ -100,7 +102,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 		{
 			result = g_actor_behavior_result_continue;
 			s_slot_object_view *unit = object_get(actor->unit_index);
-			if (unit->type == 0 && state->was_airborne && !biped_is_airborne(actor->unit_index) &&
+			if (unit->type == _object_kind_biped && state->was_airborne && !biped_is_airborne(actor->unit_index) &&
 				((s_biped_record *)unit)->landing_kind == NONE)
 			{
 				point3f const *point = &prop_state_get_by_index(actor->prop_ref_index)->position;
@@ -108,7 +110,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 				direction.x = point->x - actor->position.x;
 				direction.y = point->y - actor->position.y;
 				if (normalize2d(&direction) > 0.0f)
-					actor_request_animation(actor_index, 0x700002c, (long const *)&direction);
+					actor_request_animation(actor_index, _animation_flinch, (long const *)&direction);
 				result = g_actor_behavior_result_none;
 			}
 		}
@@ -181,7 +183,7 @@ bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 	{
 		if (state->has_leapt)
 		{
-			if (object_get(actor->unit_index)->type != 0)
+			if (object_get(actor->unit_index)->type != _object_kind_biped)
 				result = false;
 			else if (biped_is_airborne(actor->unit_index))
 				state->was_airborne = true;
@@ -225,7 +227,7 @@ void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slo
     s_slot_object_view *unit = object_get(actor->unit_index);
     s_slot_20 *state = (s_slot_20 *)slot;
     if ((actor->sight_blocker_index == state->blocker_index || state->was_airborne) && !state->has_leapt &&
-        unit->type == 0 && state->blocker_index != NONE)
+        unit->type == _object_kind_biped && state->blocker_index != NONE)
     {
         actor->aiming_mode = 3;
         actor->aiming_direction_type = 6;

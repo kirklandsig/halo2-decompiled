@@ -3,6 +3,7 @@
    actor_apply_unit_controls hands to the unit. The states are 0 idle, 1 the wait before the first burst, 2
       a burst, 3 the wait between bursts, and 4 timed primary fire that needs no target. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "hud_messages.h"
@@ -398,7 +399,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	}
 	else if (actor->fire_inhibit_ticks <= 0 && actor_can_fire(actor_index) && !actor->is_weapon_lowered &&
 		(byte)unit_animation_is_weapon_raised(actor->unit_index) && (actor->vehicle_index == NONE || !actor->is_crouching) &&
-		(!unit || unit->type != 0 || !biped_is_stunned(actor->unit_index)))
+		(!unit || unit->type != _object_kind_biped || !biped_is_stunned(actor->unit_index)))
 	{
 		if (actor->state == 4)
 		{

@@ -3,6 +3,8 @@
    killing players without the role. The host chooses a replacement at random
    when the role falls vacant. Clients (mode 4) receive the player mask from the host. */
 
+#include "simulation_types.h"
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_interface.h"
@@ -67,7 +69,7 @@ void game_results_add_statistic(long player_index, long team_index, long statist
 class c_juggernaut_engine : public c_game_engine
 {
 public:
-	virtual long get_type() { return 7; }
+	virtual long get_type() { return _match_engine_juggernaut; }
 	virtual bool initialize_for_map();
 	virtual void on_player_joined(long player_index);
 	virtual void on_player_ready(long a);
@@ -81,7 +83,7 @@ public:
 	virtual void on_player_kill(long killer, long victim, bool, long);
 	virtual bool player_has_bonus(long player_index, long type);
 	virtual long get_player_status_message(long player_index, byte *flag);
-	virtual long get_simulation_entity_type() { return 5; }
+	virtual long get_simulation_entity_type() { return _simulation_entity_juggernaut_globals; }
 	virtual void initialize_mode_state(long, s_stats *update);
 	virtual void build_mode_update(dword *flags, long, long update);
 	virtual bool apply_mode_update(dword flags, long, long update);

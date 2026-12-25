@@ -3,6 +3,8 @@
    and where they look, and from that how urgent the next update of an entity is. The host uses this to
    choose what to send first. */
 
+#include "simulation_types.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -102,7 +104,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 				if (minimum_distance_squared > distance_squared)
 					minimum_distance_squared = distance_squared;
 				s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[object_index & 0xffff];
-				if (((1 << header->type) & 3) && observer->type != NONE)
+				if (((1 << header->type) & k_object_unit_mask) && observer->type != NONE)
 				{
 					real threshold = 1.0f;
 					vector3f direction;
@@ -201,7 +203,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	real relevance = simulation_entities_get_relevance(1, &request->entity_index, weight->maximum_distance, state->observers, &exact);
 	if (relevance_out)
 		*relevance_out = relevance;
-	if (type == 9)
+	if (type == _simulation_entity_unit)
 	{
 		if (exact)
 			return weight->exact_relevance;
@@ -231,7 +233,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	else
 		result = weight->stale_relevance;
 	// A vehicle (type 12) with a driver gets a bonus even when its update is stale.
-	if (type == 12 && request->object_index != NONE)
+	if (type == _simulation_entity_vehicle && request->object_index != NONE)
 	{
 		s_object_carried_view *object = (s_object_carried_view *)((s_object_header *)g_object_headers->data)[request->object_index & 0xffff].object;
 		if (object->carrier != NONE)

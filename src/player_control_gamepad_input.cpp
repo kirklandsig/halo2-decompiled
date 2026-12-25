@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Converts gamepad input into movement, view changes and action requests for one local player per frame. */
 
+#include "angles.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -123,7 +125,7 @@ __forceinline byte *player_control_lookup_object_record(long object_index)
 }
 __forceinline bool player_control_is_biped(long object_index)
 {
-    return object_index != NONE && ((1 << g_object_headers->data[(object_index & 0xffff) * 12 + 3]) & 1);
+    return object_index != NONE && ((1 << g_object_headers->data[(object_index & 0xffff) * 12 + 3]) & k_object_biped_flag);
 }
 __forceinline void player_control_reset_aim_target(s_aim_target *target)
 {
@@ -181,8 +183,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
         mapped_input = *state;
         /* Full stick deflection gives these rates in radians per second unless a seat overrides them. */
         s_player_control_angle_pair base_rates_or_carrier_angles;
-        base_rates_or_carrier_angles.turn_rates[0] = *(real *)(g_input_gamepad_globals + controller_index * 0x1c) * 0.01745329238474369f;
-        base_rates_or_carrier_angles.turn_rates[1] = *(real *)(g_input_gamepad_globals + controller_index * 0x1c + 4) * 0.01745329238474369f;
+        base_rates_or_carrier_angles.turn_rates[0] = *(real *)(g_input_gamepad_globals + controller_index * 0x1c) * k_radians_per_degree;
+        base_rates_or_carrier_angles.turn_rates[1] = *(real *)(g_input_gamepad_globals + controller_index * 0x1c + 4) * k_radians_per_degree;
         long controlled_unit_index = control_state->unit_index;
         if (controlled_unit_index != NONE)
         {
@@ -205,9 +207,9 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
                     if (seat_definition->blend_power != 0.0f)
                         speed_blend = (real)pow(speed_blend, seat_definition->blend_power);
                     if (seat_definition->blend_yaw_lower > 0.0f || seat_definition->blend_yaw_upper > 0.0f)
-                        base_rates_or_carrier_angles.turn_rates[0] = ((seat_definition->blend_yaw_upper - seat_definition->blend_yaw_lower) * speed_blend + seat_definition->blend_yaw_lower) * 0.01745329238474369f;
+                        base_rates_or_carrier_angles.turn_rates[0] = ((seat_definition->blend_yaw_upper - seat_definition->blend_yaw_lower) * speed_blend + seat_definition->blend_yaw_lower) * k_radians_per_degree;
                     if (seat_definition->blend_pitch_lower > 0.0f || seat_definition->blend_pitch_upper > 0.0f)
-                        base_rates_or_carrier_angles.turn_rates[1] = ((seat_definition->blend_pitch_upper - seat_definition->blend_pitch_lower) * speed_blend + seat_definition->blend_pitch_lower) * 0.01745329238474369f;
+                        base_rates_or_carrier_angles.turn_rates[1] = ((seat_definition->blend_pitch_upper - seat_definition->blend_pitch_lower) * speed_blend + seat_definition->blend_pitch_lower) * k_radians_per_degree;
                 }
             }
         }
@@ -267,7 +269,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
                 real aim_yaw_rate = aim_turn_rates.i;
                 real aim_pitch_rate = aim_turn_rates.j;
                 aim_yaw_rate = PIN(aim_yaw_rate, -3.1415927410125732f, 3.1415927410125732f);
-                aim_pitch_rate = PIN(aim_pitch_rate, -1.5707963705062866f, 1.5707963705062866f);
+                aim_pitch_rate = PIN(aim_pitch_rate, -k_half_pi, k_half_pi);
                 yaw_rate = aim_yaw_rate * tracking_weight + stick_weight * stick_rates_or_previous_angles.turn_rates[0];
                 pitch_rate = aim_pitch_rate * tracking_weight + stick_weight * stick_rates_or_previous_angles.turn_rates[1];
             }
@@ -283,7 +285,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
             {
                 s_object_header_view *header = object_header_get(control_state->unit_index);
                 /* A biped turns with its carrier's main body. */
-                if ((1 << header->type) & 1)
+                if ((1 << header->type) & k_object_biped_flag)
                 {
                     long carrier_index = *(long *)(header->object + 0x3e4);
                     if (carrier_index != NONE)

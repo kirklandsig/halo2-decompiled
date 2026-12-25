@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Save types determine the file size and the localized prefix shown before each save name. */
 
+#include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "input_gamepads.h"
 #include "saved_game_storage.h"
@@ -75,9 +76,9 @@ __declspec(noinline) long saved_game_type_size_bytes(long type);
 // @retail 0x217480
 long saved_game_type_size_bytes(long type)
 {
-	if (type != 0)
+	if (type != _saved_game_type_profile)
 	{
-		return type > 9 ? 0x15cb8 : 0x130;
+		return type > k_saved_game_file_last_variant_type ? 0x15cb8 : 0x130;
 	}
 	return 0x1e0;
 }

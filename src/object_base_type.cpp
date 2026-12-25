@@ -3,6 +3,9 @@
    (vitality, heading, clock, holiday, emblem), the tint colors, the link to a network entity, the notices
    that an object or a player goes away, and the garbage list. */
 
+#include "tag_groups.h"
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "object_tag_definitions.h"
 #include "unit_record.h"
 #include "base_definitions.h"
@@ -104,12 +107,12 @@ bool object_value_from(long object_index, long id, real *value_out)
 		{
 			switch (id)
 			{
-			case 0x0d0005ff: value = 1.0f; break;
-			case 0x170005fa: value = object->emblem_foreground * (1.0f / 64.0f); break;
-			case 0x170005fb: value = object->emblem_background * (1.0f / 32.0f); break;
-			case 0x180005fc: if (!(object->export_flags & 1)) value = 1.0f; break;
-			case 0x1d0005fd: value = (object->export_flags & 2) ? 1.0f : -1.0f; break;
-			case 0x1d0005fe: value = (object->export_flags & 4) ? 1.0f : -1.0f; break;
+			case _hud_function_appearance_one: value = 1.0f; break;
+			case _hud_function_emblem_foreground: value = object->emblem_foreground * (1.0f / 64.0f); break;
+			case _hud_function_emblem_background: value = object->emblem_background * (1.0f / 32.0f); break;
+			case _hud_function_appearance_bit_0_clear: if (!(object->export_flags & 1)) value = 1.0f; break;
+			case _hud_function_appearance_bit_1_sign: value = (object->export_flags & 2) ? 1.0f : -1.0f; break;
+			case _hud_function_appearance_bit_2_sign: value = (object->export_flags & 4) ? 1.0f : -1.0f; break;
 			}
 			result = true;
 		}
@@ -255,7 +258,7 @@ void objects_detach_simulation_entities()
 		s_object *object;
 		s_object_table_cursor iterator;
 	} state;
-	object_iterator_new(&state.iterator, 0, 0);
+	object_iterator_new(&state.iterator, k_object_iterator_all_types, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
 		if (state.object->network_entity_index != NONE)
@@ -273,7 +276,7 @@ void __stdcall objects_notify_object_removed(long a)
 		s_object_table_cursor iterator;
 	} state;
 
-	object_iterator_new(&state.iterator, 0, 0);
+	object_iterator_new(&state.iterator, k_object_iterator_all_types, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
 		object_dispatch_object_removed(state.iterator.object_index, a);
@@ -289,7 +292,7 @@ void objects_notify_player_removed(long a)
 		s_object *object;
 		s_object_table_cursor iterator;
 	} state;
-	object_iterator_new(&state.iterator, 0, 0);
+	object_iterator_new(&state.iterator, k_object_iterator_all_types, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
 		object_dispatch_player_removed(state.iterator.object_index, a);
@@ -390,7 +393,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x0f0005aa: value = (((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16) * 0.000015259021893143654f; break;
     /* 1 while the shield is empty, except for a multiplayer unit whose player may have no shield at all */
     case 0x0f0005ac:
-        if ((g_current_game->game_type != 2 || !((1 << object->object_type) & 3) || object->controlling_player == NONE ||
+        if ((g_current_game->game_type != 2 || !((1 << object->object_type) & k_object_unit_mask) || object->controlling_player == NONE ||
             game_engine_get_maximum_shield(object->controlling_player, 2) > 0.0f) && object->shield_vitality == 0.0f)
             value = 1.0f;
         else
@@ -406,8 +409,8 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x1a00071b: value = *(real *)((byte *)g_object_globals + 0x74); break;
     case 0x1a00071c: value = *(real *)((byte *)g_object_globals + 0x78); break;
     case 0x1a00071d: value = *(real *)((byte *)g_object_globals + 0x7c); break;
-    case 0x0d0005ff: case 0x170005fa: case 0x170005fb:
-    case 0x180005fc: case 0x1d0005fd: case 0x1d0005fe:
+    case _hud_function_appearance_one: case _hud_function_emblem_foreground: case _hud_function_emblem_background:
+    case _hud_function_appearance_bit_0_clear: case _hud_function_appearance_bit_1_sign: case _hud_function_appearance_bit_2_sign:
         forced_active = object_value_from(object_index, id, &value); break;
     default: result = false; break;
     }
@@ -441,7 +444,7 @@ struct s_object_base_type_definition
 s_object_base_type_definition g_object_type_base =
 {
     "object",
-    'obje',
+    _tag_code_object,
     0x12c,
     NONE,
     NONE,

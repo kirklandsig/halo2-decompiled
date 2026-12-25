@@ -2,6 +2,7 @@
 /* The hud functions: values that the widgets and shaders of the hud read by name while they are drawn, such
    as a color, an opacity or a part of the player's emblem. The function context hands them to the shaders. */
 
+#include "string_handles.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
 #include "interface_draw_inputs.h"
@@ -23,42 +24,42 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	real result = 1.0f;
 	switch (name)
 	{
-	case 0x090005ce:
+	case _hud_function_alternate_style:
 		result = new_hud_is_alternate_style(g_render_view_storage.view_context.local_user) ? 1.0f : 0.0f;
 		break;
-	case 0x0a0005cf:
+	case _hud_function_widget_input_0:
 		result = g_interface_draw_inputs.widget_inputs[0];
 		break;
-	case 0x0a0005d0:
+	case _hud_function_widget_input_1:
 		result = g_interface_draw_inputs.widget_inputs[1];
 		break;
-	case 0x0a0005d1:
+	case _hud_function_widget_input_2:
 		result = g_interface_draw_inputs.widget_inputs[2];
 		break;
-	case 0x0a0005d2:
+	case _hud_function_widget_input_3:
 		result = g_interface_draw_inputs.widget_inputs[3];
 		break;
-	case 0x0c0005cb:
+	case _hud_function_marker_opacity:
 		result = g_interface_draw_inputs.marker_opacity;
 		break;
-	case 0x0c0005cc:
+	case _hud_function_icon_timer_fraction:
 		result = g_interface_draw_inputs.icon_timer_fraction;
 		break;
-	case 0x0d0005ca:
+	case _hud_function_marker_input:
 		result = g_interface_draw_inputs.marker_input;
 		break;
-	case 0x0e0005cd:
+	case _hud_function_marker_fill_fraction:
 		result = g_interface_draw_inputs.marker_fill_fraction;
 		break;
-	case 0x11000600:
+	case _hud_function_quantity_fraction:
 		result = ((s_new_hud_globals *)g_new_hud_state)->quantity * (1.0f / 64.0f);
 		break;
-	case 0x0d0005ff:
-	case 0x170005fa:
-	case 0x170005fb:
-	case 0x180005fc:
-	case 0x1d0005fd:
-	case 0x1d0005fe:
+	case _hud_function_appearance_one:
+	case _hud_function_emblem_foreground:
+	case _hud_function_emblem_background:
+	case _hud_function_appearance_bit_0_clear:
+	case _hud_function_appearance_bit_1_sign:
+	case _hud_function_appearance_bit_2_sign:
 		{
 			s_new_hud_globals *inputs = (s_new_hud_globals *)g_new_hud_state;
 			if (inputs->player_index != NONE)

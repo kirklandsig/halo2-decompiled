@@ -2,6 +2,7 @@
 // Cloths: grids of up to 128 vertices that hang from markers of an object and move with it, pulled by gravity
 // and the wind. They are one of the widget types an object can have. cloth_pool.cpp has their pool.
 
+#include "tag_groups.h"
 #include "shader_storage.h"
 #include "render_globals_definition.h"
 #include "unit_record.h"
@@ -553,7 +554,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long var
 	long material_index = tag_index == NONE ? render_globals_get()->default_material.tag_index : tag_index;
 	byte *reference;
 	dword kind = *(dword *)&g_tag_instances[(short)material_index];
-	if (kind == 0x5052544d || kind == 0x70727433)
+	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 	{
 		c_particle_tag_interface *provider = particle_get_tag_interface(material_index);
 		reference = ((c_surface_reference_view *)provider)->reference();

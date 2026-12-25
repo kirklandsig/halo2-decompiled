@@ -3,6 +3,8 @@
    A separate motion update carries the position, orientation and velocities of the player's
    unit or the vehicle it drives. */
 
+#include "weapons.h"
+#include "object_kinds.h"
 #include "simulation_control.h"
 #include "unit_control_input.h"
 #include "player_action.h"
@@ -77,7 +79,7 @@ void gunner_get_vehicle_weapons(long object_index, long *weapons)
 		if (root != NONE)
 		{
 			s_control_unit_view *unit = control_unit_get(root);
-			if (((1 << unit->type) & 3) && unit->gunner_index == object_index)
+			if (((1 << unit->type) & k_object_unit_mask) && unit->gunner_index == object_index)
 			{
 				weapons[0] = unit_inventory_weapon_index(root, unit->weapon_slots[0]);
 				weapons[1] = unit_inventory_weapon_index(root, control_unit_get(root)->weapon_slots[1]);
@@ -113,7 +115,7 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 			for (long child = control_unit_get(root)->child; child != NONE; )
 			{
 				s_control_unit_view *unit = control_unit_get(child);
-				if (((1 << unit->type) & 3) && unit->gunner_index != NONE && unit_get_last_gunner(child) == object_index)
+				if (((1 << unit->type) & k_object_unit_mask) && unit->gunner_index != NONE && unit_get_last_gunner(child) == object_index)
 				{
 					if (weapons[0] == NONE)
 						weapons[0] = object_query_weapon(control_unit_get(child), control_unit_get(child)->weapon_slots[0]);
@@ -159,7 +161,7 @@ bool simulation_player_get_motion(long player_index, s_player_object_motion *res
 		if (unit->parent != NONE)
 		{
 			s_control_unit_view *object = control_unit_get(unit->parent);
-			if (!((1 << object->type) & 3) || unit_index != object->driver_index)
+			if (!((1 << object->type) & k_object_unit_mask) || unit_index != object->driver_index)
 				goto return_validity;
 			unit_index = unit->parent;
 		}
@@ -262,7 +264,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
      {
      case 2:
       // A trigger counts as active both while charging (1) and at full charge (2).
-      if (*trigger_state == 1 || *trigger_state == 2)
+      if (*trigger_state == _trigger_charging || *trigger_state == _trigger_charged)
        result->active[hand][trigger_index] = true;
       break;
      case 1:
@@ -394,7 +396,7 @@ void simulation_player_apply_motion(long player_index, s_player_object_motion *m
  if (object_index != NONE)
  {
   s_control_unit_view *object = control_unit_get(object_index);
-  if ((1 << object->type) & 3)
+  if ((1 << object->type) & k_object_unit_mask)
   {
    if (((object->controller == player_index && !TEST_FIELD_BIT(object->vitality_state.body_depleted)) ||
     (object->driver_index != NONE && control_unit_get(object->driver_index)->controller == player_index)) &&

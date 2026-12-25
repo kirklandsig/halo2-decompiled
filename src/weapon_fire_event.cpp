@@ -2,6 +2,7 @@
 /* The network event of a weapon that fires: this file holds the part that plays the shot on the receiving
    machine. The rest of the event is in simulation_item_events.cpp. */
 
+#include "object_kinds.h"
 #include "simulation_event_shots.h"
 #include "unit_requests.h"
 #include "effects.h"
@@ -83,11 +84,11 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
         long unit_index = NONE;
         long weapon_index = NONE;
 
-        if (type == 2)
+        if (type == _object_kind_weapon)
         {
             weapon_index = entity;
         }
-        else if (((1 << type) & 3) && event->slot >= 0 && event->slot < 4 &&
+        else if (((1 << type) & k_object_unit_mask) && event->slot >= 0 && event->slot < 4 &&
             !(bool)((s_fire_event_unit *)header->object)->body_depleted)
         {
             s_fire_event_unit *unit = (s_fire_event_unit *)header->object;

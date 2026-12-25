@@ -3,6 +3,8 @@
    Cluster records let the game find nearby objects. This file also sets initial placement values,
    updates velocities and configures the two scripted lights. */
 
+#include "angles.h"
+#include "object_kinds.h"
 #include "model_tag.h"
 #include "render_model_tag.h"
 #include "object_placement_data.h"
@@ -430,7 +432,7 @@ void object_placement_set_defaults(void *data, long tag_index, long object_index
 	{
 		placement->object_index = object_index;
 		SET_FLAG(placement->flags, 5, (bool)((object->physics_and_script_flags >> 2) & 1));
-		if ((1 << object->type) & 3)
+		if ((1 << object->type) & k_object_unit_mask)
 		{
 			placement->player_index = object->player_index;
 			placement->team = object->team;
@@ -600,7 +602,7 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects, short maximum_count)
 {
     short count = 0;
-    if (!type_mask) type_mask = 0xffffffff;
+    if (!type_mask) type_mask = k_object_all_bits_mask;
     if (!mask) mask = NONE;
     short cluster = *(short *)((byte const *)location + 4);
     short cluster_count = 0;
@@ -929,7 +931,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 			// The object is read again through its header in places to match the original's code.
 			if ((bool)((object->object_flags >> 30) & 1) &&
 				!((bool)((*(dword *)((byte *)header->object + 4) >> 29) & 1)) &&
-				(!((1 << definition->object_type) & 1) || !((byte *)header->object)[0x34b]))
+				(!((1 << definition->object_type) & k_object_biped_flag) || !((byte *)header->object)[0x34b]))
 			{
 				for (long node = 0; !sample && node < render_model->region_count; ++node)
 				{
@@ -947,7 +949,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 					final_matrices = input_matrices;
 				}
 			}
-			if (((1 << ((byte *)header)[3]) & 3) &&
+			if (((1 << ((byte *)header)[3]) & k_object_unit_mask) &&
 				(unit_animation_periodic_layer_active(object_index) || unit_animation_channel_blend_active(object_index)))
 			{
 				memcpy(g_orientations_storage.orientations, object_orientations, node_count * sizeof(rigid_transform_scaled));
@@ -973,7 +975,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				}
 				result = matrices;
 			}
-			if (final_matrices && ((1 << ((byte *)header)[3]) & 3))
+			if (final_matrices && ((1 << ((byte *)header)[3]) & k_object_unit_mask))
 				unit_eyes_look_at_target(object_index, model->deferred_node_mask, node_count, (transform4x3f *)final_matrices);
 		}
 	}
@@ -1003,8 +1005,8 @@ PRIVATE __forceinline void vector3f_negate(vector3f const *vector, vector3f *res
 void __stdcall scripted_lighting_set_secondary_light(real a, real b, real c, real d, real e)
 {
     s_scripted_secondary_light *state = (s_scripted_secondary_light *)g_object_globals;
-    real vertical = a * 0.01745329238474369f;
-    real horizontal = b * 0.01745329238474369f;
+    real vertical = a * k_radians_per_degree;
+    real horizontal = b * k_radians_per_degree;
     state->direction.i = (real)(cos(horizontal) * cos(vertical));
     state->direction.j = (real)(sin(horizontal) * cos(vertical));
     state->direction.k = (real)sin(vertical);
@@ -1032,8 +1034,8 @@ struct s_scripted_primary_light
 void __stdcall scripted_lighting_set_primary_light(real a, real b, real c, real d, real e)
 {
     s_scripted_primary_light *state = (s_scripted_primary_light *)g_object_globals;
-    real vertical = a * 0.01745329238474369f;
-    real horizontal = b * 0.01745329238474369f;
+    real vertical = a * k_radians_per_degree;
+    real horizontal = b * k_radians_per_degree;
     state->direction.i = (real)(cos(horizontal) * cos(vertical));
     state->direction.j = (real)(sin(horizontal) * cos(vertical));
     state->direction.k = (real)sin(vertical);
@@ -1084,14 +1086,14 @@ void __stdcall object_nodes_build_from_pose(long object_index)
     transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
     dword_flag_set(&object->object_flags, 30, false);
     bool stored = true;
-    if (((1 << definition->object_type_low) & 1) && ((byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object)[0x34b] == 2) return;
+    if (((1 << definition->object_type_low) & k_object_biped_flag) && ((byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object)[0x34b] == 2) return;
     dword mask[8];
     memset(mask, 0, ((node_count + 31) >> 5) * sizeof(dword));
     long component_index = object->havok_component_index;
     if (component_index != NONE && (bool)((object->rigid_body_flags >> 6) & 1))
     {
         byte *component = g_havok_components->data + (component_index & 0xffff) * 0xa0;
-        real amount = ((1 << definition->object_type_low) & 1) ? biped_ragdoll_get_node_offset(object_index) : 0.0f;
+        real amount = ((1 << definition->object_type_low) & k_object_biped_flag) ? biped_ragdoll_get_node_offset(object_index) : 0.0f;
         havok_component_update_node_matrices(component, mask, amount);
     }
     byte *current = (byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
@@ -1124,7 +1126,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
             parent_mirrored = (bool)((((s_object_common_datum *)object_get(parent_index))->object_flags >> 10) & 1);
         }
         if (!((bool)((*(dword *)(current + 4) >> 29) & 1))
-            && (!((1 << definition->object_type_low) & 1) || !current[0x34b]))
+            && (!((1 << definition->object_type_low) & k_object_biped_flag) || !current[0x34b]))
         {
             render_model_get_default_orientations(render_model, orientations);
             if (object_has_animation_state(object_index) && !object_is_settling_after_creation(object_index))

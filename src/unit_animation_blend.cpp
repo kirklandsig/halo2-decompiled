@@ -3,6 +3,7 @@
    unit_animation_access.h) by the name of a channel, as scripts do. The blend itself runs in
    unit_animation_layers.cpp. */
 
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "unit_animation_layers.h"
 
@@ -14,7 +15,7 @@ long const g_unit_animation_blend_channel_names[13] = { 0x06000084, 0x070001a4, 
 // @retail 0x10e9a0
 void unit_animation_channel_blend_set_by_name(long unit_index, long name, real weight, real seconds)
 {
-	if (name == 0x7000001)
+	if (name == _string_id_default)
 	{
 		unit_animation_channel_blend_set(unit_index, NONE, weight, seconds);
 		return;

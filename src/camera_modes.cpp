@@ -2,6 +2,8 @@
 /* Chooses the camera of each local player and runs it: first person, following a unit in its seat, observing
    without a unit of its own, the camera director's free camera, or the scripted camera. The command that the
    camera gives goes on to the camera observer, which moves the view. */
+#include "object_kinds.h"
+#include "string_handles.h"
 #include "camera_modes.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -167,7 +169,7 @@ struct s_camera_player
 short camera_choose_unit_view(long unit_index, short *mode)
 {
 	short result = 0;
-	s_camera_object *unit = (s_camera_object *)object_try_get(unit_index, 3);
+	s_camera_object *unit = (s_camera_object *)object_try_get(unit_index, k_object_unit_mask);
 
 	*mode = 0;
 	if (unit && unit->parent_index != NONE)
@@ -175,7 +177,7 @@ short camera_choose_unit_view(long unit_index, short *mode)
 		s_camera_object *parent = ((s_camera_object_header *)g_object_headers->data)[unit->parent_index & 0xffff].object;
 		long label = unit_animation_get_name(unit_index);
 
-		if ((1 << parent->type) & 3)
+		if ((1 << parent->type) & k_object_unit_mask)
 		{
 			s_camera_unit_definition *definition = (s_camera_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
 			s_camera_seat *seat = &definition->seats[unit->seat_index];
@@ -194,7 +196,7 @@ short camera_choose_unit_view(long unit_index, short *mode)
 					*mode = 1;
 					mode_selected = true;
 				}
-				else if (label == 0x400004a)
+				else if (label == _animation_exit)
 				{
 					*mode = 3;
 					mode_selected = true;
@@ -367,11 +369,11 @@ void camera_update_player_mode(long local_index, bool reset)
 // @retail 0x155b60
 void camera_start_fall_observer(long unit_index)
 {
-    s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, 3);
+    s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
     long owner = unit ? unit->controlling_player : NONE;
     if (owner != NONE)
     {
-        unit = (s_unit_record *)object_try_get(unit_index, 3);
+        unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
         long player_index = NONE;
         if (unit)
             player_index = unit->controlling_player;

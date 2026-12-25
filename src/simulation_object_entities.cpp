@@ -4,6 +4,9 @@
    events of projectile impacts are here too. What the numbered methods do is explained in
    unit_player_and_surface_entities.h. */
 
+#include "simulation_types.h"
+#include "tag_groups.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "projectile_datum.h"
 #include "object_datum.h"
@@ -43,7 +46,7 @@ __declspec(noinline) void object_detach_simulation_entity(long object_index);
 // @retail 0x9f9d0
 long c_turret_entity_definition::v0()
 {
-	return 0xf;
+	return _simulation_entity_turret;
 }
 
 // @retail 0xa3980
@@ -228,7 +231,7 @@ bool c_object_type_definition::v20(s_simulation_entity *entity, long *index, lon
 	if (entity->object_index != NONE)
 	{
 		long value = *index;
-		if (OBJECT(entity->object_index)->type == 1)
+		if (OBJECT(entity->object_index)->type == _object_kind_vehicle)
 		{
 			value &= 0x3ff;
 		}
@@ -446,7 +449,7 @@ public:
 	virtual const char *v1();
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual bool v28(long index);
-	virtual long v0() { return 11; }
+	virtual long v0() { return _simulation_entity_generic; }
 	virtual void v36(long a, long b, long c, long d) {}
 };
 c_generic_type g_simulation_entity_generic;
@@ -464,7 +467,7 @@ bool c_generic_type::v28(long index)
 {
 	s_object_view *object = OBJECT(index);
 	bool result = false;
-	if (object->placement_source != 2 || (((1 << object->type) & 2) && !TEST_FIELD_BIT(object->body_depleted)))
+	if (object->placement_source != 2 || (((1 << object->type) & k_object_vehicle_flag) && !TEST_FIELD_BIT(object->body_depleted)))
 		result = true;
 	return result;
 }
@@ -770,7 +773,7 @@ void device_apply_network_values(long index, bool immediate, bool set_position, 
 bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c, void const *data)
 {
  s_z_impact_payload const *event = (s_z_impact_payload const *)data;
- if (event->object_name != NONE && cache_tag_get_in_group(0x70726f6a, event->object_name) &&
+ if (event->object_name != NONE && cache_tag_get_in_group(_tag_code_projectile, event->object_name) &&
   !(event->scale_a < 0.0f || event->scale_a > 1.0f || event->scale_b < 0.0f || event->scale_b > 1.0f))
  {
   projectile_play_impact_effects(event->object_name, event->scale_a, event->scale_b, &event->direction,

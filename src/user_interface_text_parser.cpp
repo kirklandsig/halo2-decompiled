@@ -2,6 +2,8 @@
 /* Expands special characters in screen text. The private use range (0xe000 to 0xf8ff) includes glyphs
    such as controller buttons and codes for values such as the map name, game type, gamertag and time.
    Emoticons in a text become glyphs too. */
+#include "string_handles.h"
+#include "saved_game_variant_types.h"
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
@@ -240,29 +242,29 @@ void __stdcall parse_gametype(long string_handle, word *buffer)
 
 		switch (variant->engine_type)
 		{
-		case 0:
+		case _match_engine_inactive:
 			name_id = 0x800010b;
 			break;
-		case 1:
-			name_id = 0x1000010d;
+		case _match_engine_capture_the_flag:
+			name_id = _match_engine_label_capture_the_flag;
 			break;
-		case 9:
-			name_id = 0x700010e;
+		case _match_engine_assault:
+			name_id = _match_engine_label_assault;
 			break;
-		case 2:
-			name_id = 0x600010f;
+		case _match_engine_slayer:
+			name_id = _match_engine_label_slayer;
 			break;
-		case 3:
-			name_id = 0x7000110;
+		case _match_engine_oddball:
+			name_id = _match_engine_label_oddball;
 			break;
-		case 4:
-			name_id = 0x10000111;
+		case _match_engine_king_of_the_hill:
+			name_id = _match_engine_label_king_of_the_hill;
 			break;
-		case 7:
-			name_id = 0xa000113;
+		case _match_engine_juggernaut:
+			name_id = _match_engine_label_juggernaut;
 			break;
-		case 8:
-			name_id = 0xb000115;
+		case _match_engine_territories:
+			name_id = _match_engine_label_territories;
 			break;
 		default:
 			goto done;
@@ -832,10 +834,10 @@ void __stdcall parse_blocks(long string_handle, word *buffer)
 	switch (string_handle)
 	{
 	case 0xe433:
-		blocks = saved_game_file_type_size_in_blocks(0);
+		blocks = saved_game_file_type_size_in_blocks(_saved_game_type_profile);
 		break;
 	case 0xe434:
-		blocks = saved_game_file_type_size_in_blocks(1);
+		blocks = saved_game_file_type_size_in_blocks(k_saved_game_file_first_variant_type);
 		break;
 	case 0xe436:
 		blocks = 0x4a2b1e2;

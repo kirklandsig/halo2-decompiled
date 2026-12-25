@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Submits the selected model sections to the visible geometry list, one region at a time. */
+#include "object_kinds.h"
 #include "object_render_setup.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -77,7 +78,7 @@ void object_render_request_submit(s_object_render_request const *record, bool fi
 			if (record->depth_group_type == 1)
 			{
 				byte const *definition = *(byte **)(g_object_headers->data + (*(long *)original->model_caches[i] & 0xffff) * 12 + 8);
-				if (definition[0xaa] == 2 ? (bool)*(short *)(g_tag_instances[*(long *)definition & 0xffff].bytes + 0x290) : false)
+				if (definition[0xaa] == _object_kind_weapon ? (bool)*(short *)(g_tag_instances[*(long *)definition & 0xffff].bytes + 0x290) : false)
 				{
 					memcpy(&copy, original, sizeof(copy));
 					copy.has_depth_group = false;

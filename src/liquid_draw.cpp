@@ -2,6 +2,7 @@
 /* Liquid effects appear as strips of sprites along an arc. Layers of animated noise
    bend each arc, and the liquid definition controls how the strips change along it. */
 
+#include "collision_flags.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "impacts.h"
@@ -373,7 +374,7 @@ void __stdcall liquid_draw(void *payload_data)
 					vector3f ray;
 					collision.material = NONE;
 					vector3d_from_points3d(&bases[0].position, &bases[1].position, &ray);
-					if (collision_trace_line(0x680000d, &bases[0].position, &ray,
+					if (collision_trace_line(k_collision_liquid_mask, &bases[0].position, &ray,
 						liquid_get_object(payload->liquid_index), NONE, (s_collision_test_result *)&collision))
 					{
 						long effect_tag = arc->effect_tag_index;

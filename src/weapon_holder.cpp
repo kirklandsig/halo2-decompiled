@@ -2,6 +2,8 @@
 /* Questions about a weapon: whether it is idle, who holds and controls it and where, how far its trigger is
    charged, and whether the next shot of a barrel is due. */
 
+#include "weapons.h"
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -209,12 +211,12 @@ long weapon_find_operating_unit(long object_index)
 
 	if (parent_index != NONE)
 	{
-		s_object *parent = object_try_get(parent_index, 3);
+		s_object *parent = object_try_get(parent_index, k_object_unit_mask);
 		if (parent)
 		{
 			s_object_tag *tag = OBJECT_TAG(parent);
 			if (!(TEST_FIELD_BIT(tag->inherits_weapon_control) && parent->parent_index != NONE
-				&& ((1 << OBJECT_HEADER(parent->parent_index)->type) & 3)))
+				&& ((1 << OBJECT_HEADER(parent->parent_index)->type) & k_object_unit_mask)))
 			{
 				result = parent->gunner_index;
 				if (result == NONE)
@@ -333,7 +335,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 			if (other_index != NONE)
 			{
 				s_object *other = OBJECT_HEADER(other_index)->object;
-				if (other->tag_index == object->tag_index && other->barrels[barrel_index].state == 1 && !other->barrels[barrel_index].timer)
+				if (other->tag_index == object->tag_index && other->barrels[barrel_index].state == _barrel_firing && !other->barrels[barrel_index].timer)
 					result = false;
 			}
 		}
@@ -357,10 +359,10 @@ real weapon_trigger_get_charge_fraction(long object_index, short trigger_index)
 		s_weapon_trigger_state_view *trigger = &object->triggers[trigger_index];
 		switch (trigger->state)
 		{
-		case 1:
+		case _trigger_charging:
 			result = 1.0f - (real)trigger->timer / tag->triggers[trigger_index].charge_build_time * g_game_time_globals->seconds_per_tick;
 			break;
-		case 2:
+		case _trigger_charged:
 			result = 1.0f;
 			break;
 		}

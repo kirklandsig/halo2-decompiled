@@ -3,6 +3,8 @@
    and what it sets right afterwards. g_game_state_module_callback_table lists them in their order. The file
    also makes the cache that holds the vertices of the decals. */
 
+#include "tag_groups.h"
+#include "object_kinds.h"
 #include "handles_storage.h"
 #include "havok_bsp_references.h"
 #include "base_definitions.h"
@@ -246,7 +248,7 @@ void __stdcall object_render_states_after_load(dword flags)
 {
 	struct { s_object *object; s_object_table_cursor iterator; } iteration;
 
-	object_iterator_new(&iteration.iterator, 0, 0);
+	object_iterator_new(&iteration.iterator, k_object_iterator_all_types, 0);
 	for (iteration.object = object_advance_walk(&iteration.iterator); iteration.object; iteration.object = object_advance_walk(&iteration.iterator))
 		iteration.object->render_state_index = NONE;
 }
@@ -645,7 +647,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 
 	/* Clears rate limits referenced by sound tags. Byte 0xc holds the index or 0xff for none. */
 	iterator.index = 0;
-	iterator.signature = 0x736e6421;
+	iterator.signature = _tag_code_sound;
 	while ((tag_datum = cache_list_find_next(&iterator)) != NONE)
 	{
 		byte *definition = (byte *)g_tag_instances[tag_datum & 0xffff].flags;

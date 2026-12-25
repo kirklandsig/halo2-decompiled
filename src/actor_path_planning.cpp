@@ -2,6 +2,8 @@
 /* Plans an actor's path to its movement goal, on the ground or through the air, and keeps track of how
    the move goes. The route status is 0 without a path, 1 on the way, 2 arrived, 3 failed, and 4 at the
    end of a path that stops short of the goal. */
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "ai_clumps.h"
 #include "globals.h"
@@ -139,7 +141,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 	{
 		s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[actor->unit_index & 0xffff];
 
-		if (header->type == 0)
+		if (header->type == _object_kind_biped)
 			type = header->object[0x3dc];
 		switch (type)
 		{
@@ -149,7 +151,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 
 			if (actor->goal_type == 6)
 			{
-				request.type = 0x2d;
+				request.type = _unit_request_perch_pose;
 				request.turn.perch_pose = 0;
 				if (!firing_position_get_perch_target(actor->firing_position_reference, &request.turn.point, &request.turn.vector))
 					goto request_failed;
@@ -163,7 +165,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 				{
 					break;
 				}
-				request.type = 0x2f;
+				request.type = _unit_request_land;
 				if (!firing_position_get_landing_target(actor->firing_position_reference, &request.face.point, &request.face.facing))
 					goto request_failed;
 				request.face.facing = actor->forward;
@@ -480,7 +482,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 			short route_mode = actor->is_flying != 0;
 			{
 				/* A perched unit that can take off switches to flight. */
-				if (unit_action_get_pose_mode(actor->unit_index).value == 5)
+				if (unit_action_get_pose_mode(actor->unit_index).value == _unit_pose_perch)
 				{
 					byte *properties = (byte *)character_general_settings_get(actor->character_index);
 					byte *movement = (byte *)character_movement_settings_get(actor->character_index);

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Tells whether a weapon is busy with its magazines. */
 
+#include "weapons.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "weapon_magazine_busy.h"
@@ -37,7 +38,7 @@ bool weapon_magazine_is_busy(long object_index, long slot_index)
 		if (slot_index == NONE || slot_index == i)
 		{
 			long value = object->slots[(short)i].value;
-			if (value > 0 && value <= 6)
+			if (value > _magazine_idle && value <= _magazine_chambering)
 			{
 				result = true;
 				break;

@@ -2,6 +2,7 @@
 /* Finds where objects, actors and props stand for pathfinding: the sector and the point on the ground. The
    location of an actor or a prop is kept until it is marked as out of date. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
@@ -67,7 +68,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 
 	switch (object->type)
 	{
-	case 0:
+	case _object_kind_biped:
 	{
 		biped_get_ground_location(root, 0, &result, &query_point, &query_object, &query_marker);
 		if (location)
@@ -84,7 +85,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 		}
 		break;
 	}
-	case 1:
+	case _object_kind_vehicle:
 	{
 		vehicle_get_ground_location(root, 0, &result, &query_point, &query_object, &query_marker);
 		if (location)
@@ -189,7 +190,7 @@ bool actor_can_update_path_location(long actor_index)
 	if (!actor->uses_flight_paths && actor->vehicle_index == NONE)
 	{
 		long object_index = actor->unit_index;
-		if (object_index != NONE && ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type == 0)
+		if (object_index != NONE && ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
 			return biped_can_update_ground_location(object_index);
 	}
 	return true;

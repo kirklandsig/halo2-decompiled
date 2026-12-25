@@ -2,6 +2,7 @@
 /* Starts sounds: at a place in the world, on a node or marker of an object, or without a place. Each function
    fills in a request, which sound_play_request turns into the state that the sound system starts from. */
 
+#include "object_kinds.h"
 #include "base_definitions.h"
 #include "sound_spatialization.h"
 #include "x87_round.h"
@@ -76,7 +77,7 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 
 	if (tag_index != NONE && (((s_sound_tag_flags *)g_tag_instances[tag_index & 0xffff].bytes)->flags & 0x40) && object_index != NONE)
 	{
-		if ((1 << source_object_header(object_index)->type) & 4)
+		if ((1 << source_object_header(object_index)->type) & k_object_weapon_flag)
 		{
 			result = true;
 		}
@@ -104,7 +105,7 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 	if (object_index != NONE && sound_source_is_weapon_linked(tag_index, object_index))
 	{
 		s_source_object_header *header = source_object_header(object_index);
-		if ((1 << header->type) & 4)
+		if ((1 << header->type) & k_object_weapon_flag)
 		{
 			s_source_object *object = header->object;
 			if (object->item_flags & 1)

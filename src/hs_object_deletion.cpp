@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Scripts can delete objects by type. The search skips children and objects tied to players.
 
+#include "object_kinds.h"
+#include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -29,7 +31,7 @@ PRIVATE __forceinline void object_iterator_start_by_type(s_object_table_cursor *
 // @retail 0x29fe10
 void __stdcall hs_objects_delete_by_type(long type_mask)
 {
-    if (type_mask & 2)
+    if (type_mask & k_object_vehicle_flag)
     {
         s_record_pool_iterator players;
         players.data = g_player_records;
@@ -51,7 +53,7 @@ void __stdcall hs_objects_delete_by_type(long type_mask)
                 {
                     s_unit_request exit_request;
                     memset(&exit_request, 0, sizeof(exit_request));
-                    exit_request.type = 0x1e;
+                    exit_request.type = _unit_request_vehicle_exit_immediate;
                     unit_request_dispatch(player_unit, &exit_request);
                 }
             }
