@@ -1,0 +1,113 @@
+/* port/window/window_test_aim.cpp: the game's side of window_test.cpp's aim
+   mode: the made-up records of one player, and mouse_look.cpp at work on
+   them. The rules for the scripts are the game's own
+   (player_control_update_action_flags, linked from
+   src/player_control_view.cpp). */
+
+#include "mouse_look.cpp"
+
+static s_mouse_look_player g_test_player;
+static s_record_pool g_test_pool;
+static s_player_control_globals_view g_test_control;
+static s_game_time_globals g_test_time;
+static real g_test_magnification;
+static bool g_test_flies;
+/* the player's unit and the tag with the players' rules, as far as they are read */
+static struct { byte unknown00[8]; byte *record; } g_test_object_header;
+static s_record_pool g_test_objects;
+static byte g_test_unit[0x2e8], g_test_globals[0x138], g_test_player_globals[0x80];
+
+s_record_pool *g_player_records = &g_test_pool;
+s_player_control_globals_view *g_player_control_globals = &g_test_control;
+s_game_time_globals *g_game_time_globals = &g_test_time;
+byte g_input_gamepad_globals[0x1bc];
+s_record_pool *g_object_headers = &g_test_objects;
+s_tag_header_globals *g_globals_tag = (s_tag_header_globals *)g_test_globals;
+
+real unit_zoom_level_scale(long unit_index, short zoom_level)
+{
+	return zoom_level == 0 ? g_test_magnification : 1.0f;
+}
+
+bool input_is_using_flight_controls(long gamepad_index)
+{
+	return g_test_flies;
+}
+
+/* how stunned the player is, 0 to 1, and how much of the turn that takes at most */
+void aim_test_stun(real amount, real most)
+{
+	*(real *)(g_test_unit + 0x2e4) = amount;
+	*(real *)(g_test_player_globals + 0x7c) = most;
+}
+
+/* the player of this gamepad, who may turn freely: a game that runs, no
+   script, no zoom, not stunned, nothing turned round */
+void aim_test_player(long port)
+{
+	memset(&g_test_player, 0, sizeof(g_test_player));
+	g_test_player.gamepad_index = port;
+	g_test_pool.data = (byte *)&g_test_player;
+	memset(&g_test_control, 0, sizeof(g_test_control));
+	g_test_control.entries[0].index = NONE;
+	memset(&g_test_time, 0, sizeof(g_test_time));
+	g_test_time.active = true;
+	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
+	g_test_flies = false;
+	g_test_object_header.record = g_test_unit;
+	g_test_objects.data = (byte *)&g_test_object_header;
+	*(byte **)(g_test_globals + 0x134) = g_test_player_globals;
+	aim_test_stun(0, 0);
+}
+
+/* one of the game's updates has gone by: a key is kept until one has seen it */
+void aim_test_update()
+{
+	g_test_time.game_time++;
+}
+
+void aim_test_zoom(real magnification)
+{
+	g_test_control.entries[0].index = 0;
+	g_test_magnification = magnification;
+}
+
+/* or a player of another PC */
+void aim_test_far_player()
+{
+	g_test_player.user_index = NONE;
+}
+
+void aim_test_pause(bool paused)
+{
+	g_test_time.is_paused = paused;
+}
+
+/* the player's own setting: up and down turned round always, or in flight */
+void aim_test_invert(long port, bool always, bool in_flight, bool flies)
+{
+	g_input_gamepad_globals[port * 0x1c + 0x1a] = always;
+	g_input_gamepad_globals[port * 0x1c + 0x1b] = in_flight;
+	g_test_flies = flies;
+}
+
+/* a script's part: the view held still; the ways it blocks and the buttons
+   it waits for (input_lock_mask) */
+void aim_test_script(bool holds_view, unsigned long locks)
+{
+	g_test_control.look_restrictions = holds_view;
+	g_test_control.input_lock_mask = locks;
+}
+
+unsigned long aim_test_locks()
+{
+	return g_test_control.input_lock_mask;
+}
+
+/* what the scripts have seen the player do since this was last asked */
+unsigned long aim_test_seen()
+{
+	unsigned long seen = g_test_control.action_mask;
+	g_test_control.action_mask = 0;
+	return seen;
+}

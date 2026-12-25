@@ -10,6 +10,7 @@
 #include "globals.h"
 #include "aim_assist_and_behavior_choice.h"
 #include "havok_components.h"
+#include "mouse_aim.h"
 #include "object_markers.h"
 #include "vector_products.h"
 #include "squads.h"
@@ -2185,6 +2186,10 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 				aim_target->primary_score = candidate.score;
 				aim_target->secondary_score = candidate.secondary_score;
 				turn_rates->k = (weights.flags & 2) ? 1.0f : candidate.scaled_score;
+#if GAME_BUILD
+				if (port_mouse_aims(player_handle))
+					turn_rates->k = 0.0f;
+#endif
 
 				vector3f own_velocity;
 				vector3f target_velocity;
@@ -2304,6 +2309,10 @@ bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool pr
 		{
 			s_sort_candidate_view candidate;
 
+#if GAME_BUILD
+			/* the shot goes where the player aims */
+			if (!port_mouse_aims(player_index))
+#endif
 			if (aim_assist_evaluate_target(target, &position, &forward, player->unit_index, player->team, &candidate) && !candidate.alternate)
 			{
 				vector3d_from_points3d(point, &candidate.point, &target_direction);

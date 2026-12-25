@@ -332,6 +332,15 @@ long g_415440; char *g_415444, *g_415448, *g_415460, *g_4154d8, *g_46fbf0; unsig
 struct s_game_options *g_current_game_options;
 void sound_system_update_while_waiting(void) {}
 bool cutscene_is_playing(void) { return false; }
+/* and for a player who aims with the mouse itself (port/window/mouse_look.cpp) */
+struct s_record_pool *g_player_records, *g_object_headers;
+struct s_tag_header_globals *g_globals_tag;
+struct s_player_control_globals_view *g_player_control_globals;
+struct s_game_time_globals *g_game_time_globals;
+byte g_input_gamepad_globals[0x1bc];
+float unit_zoom_level_scale(long, short) { return 1.0f; }
+bool input_is_using_flight_controls(long) { return false; }
+void player_control_update_action_flags(struct s_player_action *, struct s_player_action_triggers const *) {}
 void program_run()
 {
     long size = sizeof(made_room);

@@ -488,6 +488,11 @@ save the file and start the game again. When the mouse is too slow, for example:
 
     HALO2_PORT_WINDOW_MOUSE = 2
 
+The mouse stands for the gamepad's right stick, with the game's own help for it. To
+aim with the mouse itself, as other PC games have it, and without that help:
+
+    HALO2_PORT_WINDOW_MOUSE_AIM = 1
+
 F11 or Alt and Enter switch to the full screen and back.
 """}
 LINUX_PAGE = {
@@ -561,6 +566,11 @@ line does: take the # away from the front of a line, put your value behind the =
 save the file and start the game again. When the mouse is too slow, for example:
 
     HALO2_PORT_WINDOW_MOUSE = 2
+
+The mouse stands for the gamepad's right stick, with the game's own help for it. To
+aim with the mouse itself, as other PC games have it, and without that help:
+
+    HALO2_PORT_WINDOW_MOUSE_AIM = 1
 
 F11 or Alt and Enter switch to the full screen and back.
 """}

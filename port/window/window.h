@@ -65,6 +65,14 @@ int PORT_WINDOW_CALL port_window_wanted(void);
    costs a few milliseconds); 1 when they were taken now. Cheap. */
 int PORT_WINDOW_CALL port_window_answer(void);
 
+/* Aiming with the mouse itself (HALO2_PORT_WINDOW_MOUSE_AIM=1, README.md),
+   for mouse_look.cpp: whether the player of a gamepad port does so, and what
+   the mouse's motion between the game's last two reads of that port turns
+   the view by, in radians, right and down positive. A read's turn is given
+   once, and is gone when the next read comes. */
+int PORT_WINDOW_CALL port_window_mouse_aims(int port);
+void PORT_WINDOW_CALL port_window_mouse_turn(float *right, float *down);
+
 /* The room for addresses (window_room.c, README.md "When the addresses run
    out"). The window asks once a second, from port_window_present, whether
    one more piece would fit, tells the player when none does and ends the

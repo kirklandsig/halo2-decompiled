@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "vector_magnitudes.h"
 #include "network_message_types.h"
+#include "mouse_aim.h"
 #include <math.h>
 #include <string.h>
 
@@ -185,6 +186,9 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
     input_context.control_settings = *(byte **)(control_input + 0xf4);
     input_context.gamepad = NULL;
     player_control_read_gamepad(player_record->controller_index, player_record->user_index, frame_seconds, elapsed_seconds, &input_context, &input_sample);
+#if GAME_BUILD
+    port_mouse_look(acting_player_index, &input_sample.yaw_delta, &input_sample.pitch_delta);
+#endif
     byte reset = window_manager_is_input_captured(player_record->controller_index) | main_has_pending_request() | ((byte *)g_camera_modes.entries)[player_record->user_index * 0x140 + 0x56];
     /* When a menu captures input, a main loop request is pending or the camera blocks input,
        only the confirm press survives in bit 8 of interaction_flags. */
