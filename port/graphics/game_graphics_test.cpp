@@ -63,7 +63,7 @@ extern long g_lightmap_stage_palette_indices[4];
    map's palette source (g_scenario->sources[g_scenario_loaded_structure].tag_index) and the
    tag instances (g_tag_instances[tag & 0xffff].palette) */
 short g_scenario_loaded_structure;
-s_palette_source_globals *g_scenario;
+s_scenario_globals *g_scenario;
 s_tag_instance *g_tag_instances;
 
 static unsigned int video_used(void)
@@ -179,7 +179,7 @@ int main()
 		static s_palette_group group;
 		static s_palette_tag_data tag;
 		static s_palette_source sources[2];
-		static s_palette_source_globals globals;
+		static s_scenario_globals globals;
 		static s_tag_instance instances[8];
 		group.palette_count = 3;
 		group.palettes = base;

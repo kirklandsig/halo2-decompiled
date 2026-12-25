@@ -80,7 +80,7 @@ long hill_choose_next(long excluded)
 // @retail 0x2bd140
 bool c_hill_game_engine::initialize_for_map()
 {
-	s_palette_source_globals *globals = g_scenario;
+	s_scenario_globals *globals = g_scenario;
 	byte *state = (byte *)g_multiplayer_match_state + 0xfc;
 
 	g_hill_game_state = (s_hill_state *)state;

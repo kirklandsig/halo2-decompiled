@@ -91,14 +91,11 @@ struct s_screen_bounds
 };
 
 /* The display's rectangles: a is the whole screen, b the one that a new user interface screen fills. */
-struct short_rect
-{
-	short v0, v1, v2, v3;
-};
+#include "camera_storage.h"
 
 struct short_rect_pair
 {
-	short_rect a, b;
+	short_rectangle2d a, b;
 };
 
 struct s_display_setup

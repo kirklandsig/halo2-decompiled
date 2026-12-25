@@ -6,7 +6,6 @@
 #include "globals.h"
 #include "geometry_materials.h"
 
-/* Written this way to match the original's code. */
 static inline bool geometry_part_type_is_not_4_or_5(long type)
 {
 	switch (type)

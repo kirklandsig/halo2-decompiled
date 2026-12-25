@@ -918,7 +918,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 	long name_width;
 	color4f row_background;
 	color4f field_24;
-	s_short_rectangle bounds;
+	short_rectangle2d bounds;
 	s_text_buffer buffer;
 	word score_text[0x100];
 
@@ -1042,7 +1042,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	long quality;
 	color4f row_background;
 	color4f field_24;
-	s_short_rectangle bounds;
+	short_rectangle2d bounds;
 	s_text_buffer buffer;
 	word name_text[0x100];
 	word parsed_name[0x100];
@@ -1295,7 +1295,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		title_fg.green = 1.0f;
 		title_fg.blue = 1.0f;
 		game_engine_get_status_text(player_index, title, 0x50, 0);
-		s_short_rectangle title_bounds;
+		short_rectangle2d title_bounds;
 		title_bounds.left = origin.x;
 		title_bounds.right = origin.x + 0x10c;
 		title_bounds.top = origin.y;
@@ -1323,7 +1323,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		long score_width = panel->score_value ? 0x36 : 0;
 		long rounds_won_width = panel->rounds_won || panel->player_rounds_won ? 0x32 : 0;
 		text[0] = 0;
-		s_short_rectangle bounds;
+		short_rectangle2d bounds;
 		bounds.left = row_position.x;
 		bounds.top = row_position.y;
 		bounds.right = bounds.left + 0x19;
@@ -1439,7 +1439,7 @@ void score_panel_draw_row_border(s_engine_border_state const *state);
 PRIVATE __forceinline void scoreboard_draw_cell_background(byte const *widget, long valid)
 {
     if (widget[valid])
-        solid_rectangle_draw((s_short_rectangle const *)widget, (color4f const *)(widget + 0x14));
+        solid_rectangle_draw((short_rectangle2d const *)widget, (color4f const *)(widget + 0x14));
 }
 
 PRIVATE __forceinline void scoreboard_draw_cell_text(byte const *widget, long valid)

@@ -29,7 +29,7 @@
 #include "launch_stack_storage.h"
 #include "font_loading_storage.h"
 #include "shader_storage.h"
-#include "render_state_storage.h"
+#include "visibility_test_storage.h"
 #include "glyphs_storage.h"
 #include "saved_frames_storage.h"
 #include "projection_storage.h"
@@ -265,15 +265,15 @@ bool simple_shadow_begin(void)
 
 struct s_render_target
 {
-    byte unknown00[4];
+    byte allocation_kind[4];
     long sub_header[5];
     long elements[4][6];
     long element_count;
-    byte unknown7c[4];
+    byte level_byte_count[4];
     long width, height;
     void *data;
-    byte unknown8c[8];
-    bool flag94;
+    byte allocation_offset[8];
+    bool is_linear;
     byte is_pending_release;
     byte unknown96[2];
 };
@@ -534,14 +534,13 @@ void vertex_shader_build_inputs(byte *context, s_vertex_input_attribute *output)
 long g_screen_overlay_pixels;
 long g_screen_overlay_brightness;
 
-// Sets the grayscale overlay for subsequent frames. The mode argument points to one byte per pixel.
-// The count argument multiplies each pixel value before it is clamped to the range 0 to 255.
+// The overlay scales each grayscale pixel by brightness_scale and clamps it to the range 0 to 255.
 // @retail 0x13d50
-void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long count)
+void screen_overlay_set_image(short_rectangle2d const *bounds, long pixels, long brightness_scale)
 {
-	g_screen_overlay_pixels = mode;
+	g_screen_overlay_pixels = pixels;
 	g_screen_overlay_bounds = *bounds;
-	g_screen_overlay_brightness = count;
+	g_screen_overlay_brightness = brightness_scale;
 }
 
 /* The device uses textures[0]. The next draw requests textures[1]. */
@@ -582,10 +581,9 @@ void __stdcall interface_quad_draw_corners(void *vertices)
 }
 
 // @retail 0x36880
-void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color)
+void solid_rectangle_draw(short_rectangle2d const *rectangle, color4f const *color)
 {
-	// Written this way to match the original's code.
-	s_short_rectangle const *const *rectangle_reference = &rectangle;
+	short_rectangle2d const *const *rectangle_reference = &rectangle;
 	texture_stages_apply();
 	D3DDevice::Begin(D3DPT_TRIANGLEFAN);
 	D3DDevice_SetVertexData4f(9, color->red, color->green, color->blue, color->alpha);
@@ -722,7 +720,6 @@ bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real prior
 // @retail 0x14480
 bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
 {
-    // Written this way to match the original's code.
     short const *stage_reference = &stage;
     bool result = false;
     if (tag != NONE)
@@ -742,10 +739,9 @@ bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
     return result;
 }
 
-// Puts a bitmap of the wanted type, given as fallback, into a texture stage, or the default bitmap of that
-// type when the tag has none.
+// Binds a bitmap of the requested type or its default if the tag has none.
 // @retail 0x144f0
-void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short fallback_index, short index, real priority)
+void texture_stage_bind_typed_bitmap(short stage, long bitmap_type, long tag, short fallback_index, short index, real priority)
 {
     if (tag != NONE)
     {
@@ -753,14 +749,14 @@ void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short
         if (*(long *)(group + 0x44) > 0)
         {
             s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long *)(group + 0x44)));
-            if ((long)bitmap->type == fallback)
+            if ((long)bitmap->type == bitmap_type)
             {
                 texture_stage_bind_bitmap(stage, bitmap, priority);
                 return;
             }
         }
     }
-    long fallback_tag = *(long *)(g_render_globals_definition + fallback * 8 + 0x64);
+    long fallback_tag = *(long *)(g_render_globals_definition + bitmap_type * 8 + 0x64);
     if (fallback_tag != NONE)
     {
         s_bitmap_element *bitmap = bitmap_tag_get_bitmap(fallback_tag, fallback_index);
@@ -774,7 +770,7 @@ short g_texture_stage_bitmap_width, g_texture_stage_bitmap_height;
 // Binds a bitmap and records its size. A missing tag, empty group or wrong type selects the default for
 // that type. A pending request leaves the stage unchanged and returns true.
 // @retail 0x14560
-bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short fallback_index, short index)
+bool texture_stage_try_typed_bitmap(short stage, long tag, long bitmap_type, short fallback_index, short index)
 {
     bool result = false;
     s_bitmap_element *bitmap;
@@ -786,7 +782,7 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short 
             bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long *)(group + 0x44)));
             if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
             {
-                if (bitmap->type == fallback)
+                if (bitmap->type == bitmap_type)
                 {
                     texture_stage_bind_bitmap(stage, bitmap, 0.0f);
                     g_texture_stage_bitmap_width = bitmap->width;
@@ -801,7 +797,7 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short 
             }
         }
     }
-    tag = *(long *)(g_render_globals_definition + fallback * 8 + 0x64);
+    tag = *(long *)(g_render_globals_definition + bitmap_type * 8 + 0x64);
     if (tag != NONE)
     {
         bitmap = bitmap_tag_get_bitmap(tag, fallback_index);
@@ -1265,7 +1261,6 @@ dword const *vertex_shader_get_program(long tag, long index, long *count)
 // @retail 0x1cb20
 inline long vertex_shader_get_variant(long mode, dword index, long tag)
 {
-	/* Written this way to match the original's code. */
 	dword const *index_reference = &index;
 	switch (mode)
 	{
@@ -1454,7 +1449,6 @@ PRIVATE inline dword select_shader_slot_default(long index)
 // @retail 0x1c7f0
 void __stdcall vertex_shader_cache_release_block(long index)
 {
-	/* Written this way to match the original's code. */
 	long const *reference = &index;
 	s_shader_binding *binding = &((s_shader_cache *)g_shader_storage.binding_cache)->bindings[*reference & 0xffff];
 	binding->field_0c = NONE;
@@ -1490,7 +1484,6 @@ void vertex_shader_cache_initialize(void)
 // @retail 0x1e8c0
 long __stdcall transparent_plane_key_hash(char const *key)
 {
-	/* Written this way to match the original's code. */
 	char const *const *reference = &key;
 	return (*reference)[3] * 59 + (*reference)[2] * 53 + (*reference)[1] * 43 + (*reference)[0] * 17;
 }
@@ -1504,7 +1497,6 @@ struct s_cache_key
 // @retail 0x1e8f0
 long __stdcall transparent_plane_key_equal(s_cache_key const *a, s_cache_key const *b)
 {
-	/* Written this way to match the original's code. */
 	s_cache_key const *const *first_key_pointer = &a;
 	s_cache_key const *const *right_reference = &b;
 	word right_flags = (*right_reference)->flags;
@@ -1515,26 +1507,26 @@ long __stdcall transparent_plane_key_equal(s_cache_key const *a, s_cache_key con
 	return 0;
 }
 
-struct s_cache_record
+struct s_transparent_queue_item
 {
-	long count;
+	long type;
 	byte depth[8];
 	byte active;
 	byte unknown0d[0x63];
 };
 
-struct s_cache_record_state
+struct s_transparent_queue_state
 {
 	long count;
 	dword first_draw_index;
-	s_cache_record *records;
+	s_transparent_queue_item *records;
 	void *buffer;
 	byte is_depth_layer_active;
 	bool available;
 	byte unknown12[2];
 };
 
-s_cache_record_state g_transparent_queue;
+s_transparent_queue_state g_transparent_queue;
 
 struct s_cache_lookup_key
 {
@@ -1579,13 +1571,13 @@ void transparent_queue_dispose(void)
 
 // Takes the next free item of the transparent queue, or null when all 1024 are used.
 // @retail 0x1e2d0
-s_cache_record *transparent_queue_new_item(void)
+s_transparent_queue_item *transparent_queue_new_item(void)
 {
-	s_cache_record *result = 0;
+	s_transparent_queue_item *result = 0;
 	if (g_transparent_queue.count < 1024)
 	{
 		result = &g_transparent_queue.records[g_transparent_queue.count];
-		result->count = 0;
+		result->type = 0;
 		g_transparent_queue.count++;
 		result->active = 0;
 	}
@@ -1596,13 +1588,13 @@ s_cache_record *transparent_queue_new_item(void)
 
 /* The inline copies of transparent_queue_new_item differ in how they clear and count records.
    They are written this way to match the original's code. */
-static __forceinline s_cache_record *cache_record_new(void)
+static __forceinline s_transparent_queue_item *cache_record_new(void)
 {
-	s_cache_record *result = 0;
+	s_transparent_queue_item *result = 0;
 	if (g_transparent_queue.count < 1024)
 	{
 		result = &g_transparent_queue.records[g_transparent_queue.count];
-		memset(&result->count, 0, sizeof(result->count));
+		memset(&result->type, 0, sizeof(result->type));
 		g_transparent_queue.count++;
 		result->active = 0;
 	}
@@ -1611,13 +1603,13 @@ static __forceinline s_cache_record *cache_record_new(void)
 	return result;
 }
 
-static __forceinline s_cache_record *cache_record_take(void)
+static __forceinline s_transparent_queue_item *cache_record_take(void)
 {
-	s_cache_record *result = 0;
+	s_transparent_queue_item *result = 0;
 	if (g_transparent_queue.count < 1024)
 	{
 		result = &g_transparent_queue.records[g_transparent_queue.count];
-		result->count = 0;
+		result->type = 0;
 		g_transparent_queue.count++;
 		result->active = 0;
 	}
@@ -2072,13 +2064,13 @@ void transparent_queue_add_object_callback(long first, long second, point3f cons
 {
     if (callback)
     {
-        s_cache_record *record = transparent_queue_new_item();
+        s_transparent_queue_item *record = transparent_queue_new_item();
         if (record)
         {
             real x = position->x - g_frame_storage.camera.position.x;
             real y = position->y - g_frame_storage.camera.position.y;
             real z = position->z - g_frame_storage.camera.position.z;
-            record->count = 3;
+            record->type = 3;
             *(real *)record->depth = 0.0f - (g_frame_storage.camera.forward.k * z + g_frame_storage.camera.forward.j * y + g_frame_storage.camera.forward.i * x);
             *(void (__stdcall **)(s_render_pair_request const *))((byte *)record + 0x20) = transparent_item_run_object_callback;
             *(point3f *)((byte *)record + 0x64) = *position;
@@ -2154,7 +2146,7 @@ bool transparent_queue_initialize(void)
     bool result = true;
     void *buffer = VirtualAlloc(0, 0x1c000, 0x101000, PAGE_READWRITE);
     if (!buffer) GetLastError();
-    g_transparent_queue.records = (s_cache_record *)buffer;
+    g_transparent_queue.records = (s_transparent_queue_item *)buffer;
     buffer = VirtualAlloc(0, 0x800, 0x101000, PAGE_READWRITE);
     if (!buffer) GetLastError();
     g_transparent_queue.buffer = buffer;
@@ -2244,7 +2236,7 @@ void vertex_constants_set_current_nodes(long index)
 }
 
 
-typedef void (__stdcall *t_1e4e0_callback)(void *);
+typedef void (__stdcall *t_transparent_draw_callback)(void *);
 
 struct s_transparent_draw_item
 {
@@ -2261,7 +2253,7 @@ struct s_transparent_draw_item
 
 #include "array_sort.h"
 
-struct s_depth_sort_record
+struct s_transparent_sort_view
 {
 	long type;
 	real depth;
@@ -2279,8 +2271,8 @@ struct s_depth_sort_record
 // @retail 0x1e700
 bool __stdcall transparent_items_compare(word first, word second, void const *context)
 {
-	s_depth_sort_record const *a = (s_depth_sort_record const *)context + (short)first;
-	s_depth_sort_record const *b = (s_depth_sort_record const *)context + (short)second;
+	s_transparent_sort_view const *a = (s_transparent_sort_view const *)context + (short)first;
+	s_transparent_sort_view const *b = (s_transparent_sort_view const *)context + (short)second;
 	int type_difference = a->type - b->type;
 	long comparison = type_difference;
 	if (!comparison)
@@ -2339,7 +2331,6 @@ void transparent_queue_draw(void)
 			record->callback(record->payload);
 	}
 	device_state_write_cached(D3DRS_STIPPLEENABLE, 0);
-	// Written this way to match the original's code.
 	if (!(fabs(*(real const *)&g_stipple_opacity - 1.0f) < 0.0001f))
 	{
 		long index = real_to_long(1.0f * 16.0f);
@@ -2365,7 +2356,7 @@ PRIVATE inline void apply_stipple_opacity(real opacity)
 // Queues a draw callback, sorted by the depth of a position. The callback gets a copy of the data, which must
 // fit in the item's 64-byte payload. The size is unchecked. Returns false when the queue is full.
 // @retail 0x1e4e0
-bool transparent_queue_add_callback(long size, point3f const *position, t_1e4e0_callback callback, void const *data)
+bool transparent_queue_add_callback(long size, point3f const *position, t_transparent_draw_callback callback, void const *data)
 {
 	bool result = false;
 	s_transparent_draw_item *record = (s_transparent_draw_item *)cache_record_new();
@@ -2440,7 +2431,6 @@ long push_buffer_draw_vertices(long count, long mode, long primitive, long strid
 {
 	long result = NONE;
 	long const *mode_reference = &mode;
-	// Written this way to match the original's code.
 	(void)&primitive;
 	(void)&stride;
 	(void)&fill;
@@ -2678,13 +2668,13 @@ void text_draw_glyph_quad(short const *rectangle, real x, real y, long width, lo
 void __stdcall light_beam_draw(void *payload);
 
 /* Both depth group functions use this inline copy of transparent_queue_new_item. */
-PRIVATE inline s_cache_record *cache_record_push(void)
+PRIVATE inline s_transparent_queue_item *cache_record_push(void)
 {
-    s_cache_record *result = 0;
+    s_transparent_queue_item *result = 0;
     if (g_transparent_queue.count < 1024)
     {
         result = &g_transparent_queue.records[g_transparent_queue.count++];
-        result->count = 0;
+        result->type = 0;
         result->active = 0;
     }
     else if (g_transparent_queue.available)
@@ -2733,32 +2723,31 @@ void transparent_queue_add_single_groups(long flags)
 
 struct s_light_beam_request
 {
-    long a, b;
+    long object_index, tag_index;
     point3f position;
-    vector3f first, second;
-    real scale, width;
-    vector3f third;
+    vector3f direction, up;
+    real scale, opacity;
+    vector3f color;
 };
 
-// Queues a light beam, a row of glowing sprites along a direction, for sorted drawing. a is the object, b the
-// beam's tag, first the direction, second the up vector, width the opacity and third the color.
+// Queues a row of glowing sprites along the beam for sorted drawing.
 // @retail 0x42850
-void light_beam_queue_draw(long a, long b, point3f const *position,
-    vector3f const *first, vector3f const *second, real scale, real width,
-    vector3f const *third)
+void light_beam_queue_draw(long object_index, long tag_index, point3f const *position,
+    vector3f const *direction, vector3f const *up, real scale, real opacity,
+    vector3f const *color)
 {
     s_transparent_draw_item *record = (s_transparent_draw_item *)cache_record_take();
     if (record)
     {
         s_light_beam_request *payload = (s_light_beam_request *)record->payload;
-        payload->a = a;
-        payload->b = b;
+        payload->object_index = object_index;
+        payload->tag_index = tag_index;
         payload->position = *position;
-        payload->first = *first;
-        payload->second = *second;
+        payload->direction = *direction;
+        payload->up = *up;
         payload->scale = scale;
-        payload->width = width;
-        payload->third = *third;
+        payload->opacity = opacity;
+        payload->color = *color;
         vector3f delta;
         delta.i = position->x - g_render_view_storage.camera.position.x;
         delta.j = position->y - g_render_view_storage.camera.position.y;
@@ -3533,7 +3522,6 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
 // @retail 0x4d640
 void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 {
-    /* Written this way to match the original's code. */
     s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*(short const volatile *)&index];
     if (entry->draw_context[10] != 0xff)
     {
@@ -3569,7 +3557,6 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 // @retail 0x4d720
 void visible_entry_end_draw(short index, long mode, bool texture_applied)
 {
-    /* Written this way to match the original's code. */
     s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*(short const volatile *)&index];
     if (entry->draw_context[10] != 0xff)
         apply_stipple_opacity(1.0f);
@@ -3582,13 +3569,13 @@ void visible_entry_end_draw(short index, long mode, bool texture_applied)
 
 
 #include "visibility_slot.h"
-typedef long (__stdcall *visibility_draw_callback)(s_slot *slot, byte *data);
+typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte *data);
 void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw);
-long __stdcall lens_flare_draw_test_quad(s_slot *slot, s_lens_flare_record const *record);
+long __stdcall lens_flare_draw_test_quad(s_visibility_slot *slot, s_lens_flare_record const *record);
 
 // Draws the quad that tests whether a lens flare is visible and returns its area in pixels.
 // @retail 0x2e540
-long __stdcall lens_flare_draw_test_quad(s_slot *slot, s_lens_flare_record const *record)
+long __stdcall lens_flare_draw_test_quad(s_visibility_slot *slot, s_lens_flare_record const *record)
 {
     long result = 0;
     long tag;
@@ -3684,11 +3671,11 @@ void lens_flares_test_visibility()
 }
 
 // Before drawing the overlay and swapping buffers, optionally copies pixels to a bitmap of format 10 or 11
-// with no mipmaps. A nonzero low byte of front_value selects the depth buffer instead of the back buffer.
+// with no mipmaps. A nonzero low byte of read_depth_buffer selects the depth buffer instead of the back buffer.
 // @retail 0x13f10
-void back_buffer_swap(long bitmap_value, long front_value)
+void back_buffer_swap(long bitmap_address, long read_depth_buffer)
 {
-    s_bitmap_element *bitmap = (s_bitmap_element *)bitmap_value;
+    s_bitmap_element *bitmap = (s_bitmap_element *)bitmap_address;
     if (bitmap && bitmap->base_address)
     {
         short_rectangle2d bounds = *(short_rectangle2d const *)&g_render_display_setup.screen_rectangles.a;
@@ -3701,7 +3688,7 @@ void back_buffer_swap(long bitmap_value, long front_value)
         if ((bitmap->format == 11 || bitmap->format == 10) && bitmap->mipmap_count == 0)
         {
             D3DSurface *surface;
-            if ((byte)front_value != 0)
+            if ((byte)read_depth_buffer != 0)
                 D3DDevice_GetDepthStencilSurface(&surface);
             else
                 D3DDevice::GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &surface);
@@ -3818,11 +3805,11 @@ struct s_structure_geometry_instance
     byte unknown48[0x10];
 };
 
-struct s_visible_part_info
+struct s_visible_part_sort_info
 {
     long material;
     point3f position;
-    real radius;
+    real sort_depth_bias;
     byte active;
     byte unknown15[3];
     plane3f plane;
@@ -3830,14 +3817,14 @@ struct s_visible_part_info
 };
 
 CHECK_SIZE(s_structure_geometry_instance, 0x58);
-CHECK_SIZE(s_visible_part_info, 0x2c);
+CHECK_SIZE(s_visible_part_sort_info, 0x2c);
 
 // Gets a visible part's material, its position and priority for sorting and, if it has one, its sort plane.
-// Writes an s_visible_part_info to out. Returns false for missing geometry or a broken surface.
+// Writes an s_visible_part_sort_info to out. Returns false for missing geometry or a broken surface.
 // @retail 0x45ce0
 bool visible_part_get_sort_info(short index, byte *out, short part, short transform_index)
 {
-    s_visible_part_info *context = (s_visible_part_info *)out;
+    s_visible_part_sort_info *context = (s_visible_part_sort_info *)out;
     s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
     byte *definition = visible_entry_geometry(index);
     bool visible = false;
@@ -3845,7 +3832,7 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
     {
         byte *record = *(byte **)(definition + 4) + part * 0x48;
         visible = true;
-        context->radius = 0.0f;
+        context->sort_depth_bias = 0.0f;
         context->priority = *(real *)(record + 0x2c) > 0.0f ? *(real *)(record + 0x2c) : 1.0f;
         byte *material;
         if (entry->tag != NONE)
@@ -3856,7 +3843,6 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
             long instance = (entry->flags >> 18) & 0x7ff;
             long selected_instance = instance == 0x7ff ? NONE : instance;
             long bit = material[0x1c] == 0xff ? NONE : material[0x1c];
-            // Written this way to match the original's code.
             union { long value; bool enabled; } test;
             test.value = breakable_surface_is_intact(selected_instance, bit);
             visible = test.enabled;
@@ -3895,7 +3881,7 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
                         context->position.z = *(real *)(transforms + 0x70);
                     }
                     if (entry->draw_context[11] & 15)
-                        context->radius = ((entry->draw_context[11] & 15) - 5) * 0.001f;
+                        context->sort_depth_bias = ((entry->draw_context[11] & 15) - 5) * 0.001f;
                 }
                 else visible = false;
             }
@@ -4422,13 +4408,13 @@ again:
         break;
     case 9: texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f); break;
     case 10:
-        if (g_reset_storage.light_kind && g_reset_storage.shader)
+        if (g_reset_storage.light_kind && g_reset_storage.light_definition)
         {
-            if (*(dword *)g_reset_storage.shader & 0x80000) { mode = 18; goto again; }
-            if (*(long *)(g_reset_storage.shader + 0xe0) != NONE && !g_light_shader_rendering)
+            if (*(dword *)g_reset_storage.light_definition & 0x80000) { mode = 18; goto again; }
+            if (*(long *)(g_reset_storage.light_definition + 0xe0) != NONE && !g_light_shader_rendering)
                 texture_stage_bind_render_target(stage, 13);
             else
-                texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.shader + 0x7c), 1, 0, 0.0f);
+                texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.light_definition + 0x7c), 1, 0, 0.0f);
         }
         else
         {
@@ -4443,7 +4429,7 @@ again:
         break;
     case 12:
         if (!g_reset_storage.light_kind) texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f);
-        else texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.shader + 0x7c), 1, 0, 0.0f);
+        else texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.light_definition + 0x7c), 1, 0, 0.0f);
         break;
     case 13:
         texture_stage_bind_render_target(stage, 9);
@@ -4614,7 +4600,7 @@ void shader_load_textures(byte *state, word const *descriptor)
 // Applies a pass of a shader through shader_pass_apply. If something else changed the shader state, it is
 // reset first, and the light settings of the shader's tag are kept for the pass, or zeros when it has none.
 // @retail 0x1bbf0
-void shader_pass_set(long tag, long first, long second, long third, long fourth, real scale)
+void shader_pass_set(long tag, long group, long stage, long pass_index, long variant, real scale)
 {
     if (g_render_shader_state_dirty)
     {
@@ -4653,7 +4639,7 @@ void shader_pass_set(long tag, long first, long second, long third, long fourth,
         g_reset_storage.primary_light_scale = 0.0f;
         g_reset_storage.ambient_light_boost = 0.0f;
     }
-    shader_pass_apply(g_reset_storage.data, tag, first, second, third, fourth, scale);
+    shader_pass_apply(g_reset_storage.data, tag, group, stage, pass_index, variant, scale);
 }
 
 // What shader_draw_to_target looks up on its way to a pass. The values are fields of one struct to match the
@@ -4770,15 +4756,14 @@ void shader_update_render_textures(long tag, long stage)
 
 
 
-// Applies a shader pass for a part of a visible entry, scaled by its size on screen. The parameter tag is the
-// stage of the pass and first the shader's tag. Stage 10 also adds an offset to the depth.
+// Applies the shader pass at the part's screen scale and adds a depth offset for stage 10.
 // @retail 0x4d9c0
-void visible_part_apply_shader(byte const *source, long tag, byte value, short index,
-    long first, long second, long third, long fourth)
+void visible_part_apply_shader(byte const *source, long stage, byte screen_size_weight, short entry_index,
+    long shader_tag, long group, long pass, long variant)
 {
-    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
-    real scale = value * *(real const *)(source + 0x2c) * g_render_detail_scale * 4.0f;
-    if (tag == 10)
+    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[entry_index];
+    real scale = screen_size_weight * *(real const *)(source + 0x2c) * g_render_detail_scale * 4.0f;
+    if (stage == 10)
     {
         g_render_state_cache[_render_state_solid_offset_enabled] = 1;
         D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
@@ -4790,7 +4775,7 @@ void visible_part_apply_shader(byte const *source, long tag, byte value, short i
         D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&slope);
     }
     shader_inputs_set_context(*(void **)entry->draw_context);
-    shader_pass_set(first, second, tag, third, fourth, scale);
+    shader_pass_set(shader_tag, group, stage, pass, variant, scale);
 }
 
 extern real g_screen_effect_primary_weight, g_screen_effect_secondary_weight;
@@ -4825,7 +4810,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
     dword group = *(dword const *)instance->group_and_index;
     byte const *parameters;
     if (group == 0x5052544d || group == 0x70727433)
-        parameters = (byte const *)particle_get_tag_interface(material)->particle_get_material_parameters();
+        parameters = (byte const *)particle_get_tag_interface(material)->shader_reference();
     else
     {
         byte const *shader_definition = g_tag_instances[material & 0xffff].bytes;
@@ -5033,7 +5018,7 @@ void material_pass_select(long tag, long first, long third, long second, long fo
     lookup.instance = &g_tag_instances[(short)tag];
     dword group = *(dword const *)lookup.instance->group_and_index;
     if (group == 0x5052544d || group == 0x70727433)
-        lookup.parameters = (byte const *)particle_get_tag_interface(tag)->particle_get_material_parameters();
+        lookup.parameters = (byte const *)particle_get_tag_interface(tag)->shader_reference();
     else lookup.parameters = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
     lookup.definition = g_tag_instances[*(long const *)lookup.parameters & 0xffff].bytes;
     lookup.tables = *(byte **)(lookup.definition + 0x5c);
@@ -5163,7 +5148,7 @@ struct s_placement_definition_lookup
 
 struct s_structure_placements_view
 {
-    s_match_globals base;
+    s_structure_bsp_tag base;
     long table_count;
     s_placement_table_view const *tables;
 };
@@ -5345,15 +5330,15 @@ void __stdcall placement_draw_quads(long tag, long context, long first, long sec
 
 // Draws a batch of placed quads of type 4 like those of type 3.
 // @retail 0x4efa0
-void __stdcall draw_placement_type_4(long tag, long context, long first, long second,
+void __stdcall placement_draw_type_four_quads(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
     placement_draw_quads(tag, context, first, second, third, handle, material);
 }
 
-// Draws a batch of placed quads of type 5. The body is the same as that of draw_placement_type_4, and in the
+// Draws a batch of placed quads of type 5. The body is the same as that of placement_draw_type_four_quads, and in the
 // original the two functions share one address.
-void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
+void __stdcall placement_draw_type_five_quads(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
     placement_draw_quads(tag, context, first, second, third, handle, material);
@@ -6090,7 +6075,7 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
                 if (material != NONE) chosen = material;
                 if (chosen != NONE)
                     render_queue_add_visible_part(index, part, group, weight,
-                        (s_render_part_context *)context, chosen, level != 31, ~0UL, 0);
+                        (s_visible_part_sort_context *)context, chosen, level != 31, ~0UL, 0);
             }
         }
     }
@@ -6504,10 +6489,9 @@ PRIVATE __forceinline void draw_filter_entries()
     }
 }
 
-// Updates exposure when available. The blur flag enables bloom and the finish flag adds lens flares
-// after the scenario's screen effects.
+// Updates exposure and draws additive lens flares after the scenario screen effects.
 // @retail 0x13870
-void __stdcall screen_effects_draw(bool finish, bool blur)
+void __stdcall screen_effects_draw(bool draw_lens_flares, bool draw_bloom)
 {
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -6517,28 +6501,28 @@ void __stdcall screen_effects_draw(bool finish, bool blur)
         exposure_update(g_frame_storage.state, g_exposure_histogram_table, 0);
     }
     s_exposure_state *state = g_frame_storage.state;
-    if (blur)
+    if (draw_bloom)
     {
         real strength = 0.0f;
         real extra = 0.0f;
-        real distortion = 0.9f;
+        real brightness_threshold = 0.9f;
         bloom_get_current_settings(&strength, &extra);
         if (state)
-            distortion = (1.0f - (1.0f - state->range[4])) * 0.9f;
+            brightness_threshold = (1.0f - (1.0f - state->range[4])) * 0.9f;
         if (strength > 0.0f)
         {
             real scaled = (extra + 1.0f) * strength * 0.5f;
             strength = PIN(scaled, 0.0f, 1.0f);
             if (g_render_view_storage.view_context.blend > 0.0f)
             {
-                distortion = (g_render_view_storage.view_context.distortion - distortion) * g_render_view_storage.view_context.blend + distortion;
+                brightness_threshold = (g_render_view_storage.view_context.brightness_threshold - brightness_threshold) * g_render_view_storage.view_context.blend + brightness_threshold;
                 strength = (g_render_view_storage.view_context.strength - strength) * g_render_view_storage.view_context.blend + strength;
             }
-            render_filter_bloom(3.992000102996826f, distortion, strength, 0.25f, 0.0f, true, g_frame_parameters.mode == 6);
+            render_filter_bloom(3.992000102996826f, brightness_threshold, strength, 0.25f, 0.0f, true, g_frame_parameters.mode == 6);
         }
     }
     draw_filter_entries();
-    if (finish) lens_flares_render_additive();
+    if (draw_lens_flares) lens_flares_render_additive();
 }
 
 
@@ -6566,8 +6550,8 @@ void __stdcall light_beam_draw(void *payload)
 {
     s_sprite_strip_point points[256];
     s_light_beam_request *state = (s_light_beam_request *)payload;
-    if (state->b == NONE) return;
-    byte *definition = g_tag_instances[state->b & 0xffff].bytes;
+    if (state->tag_index == NONE) return;
+    byte *definition = g_tag_instances[state->tag_index & 0xffff].bytes;
     s_tag_array const *groups = (s_tag_array const *)(definition + 8);
     if (groups->count <= 0) return;
     real fade = 1.0f;
@@ -6582,7 +6566,7 @@ void __stdcall light_beam_draw(void *payload)
         else if (((*(real *)(definition + 4) - distance) / (*(real *)(definition + 4) - *(real *)definition)) > 1.0f) fade = 1.0f;
         else fade = ((*(real *)(definition + 4) - distance) / (*(real *)(definition + 4) - *(real *)definition));
     }
-    fade *= state->width;
+    fade *= state->opacity;
     if (!(fade > 0.0f)) return;
     g_sprite_render_state_dirty = true;
     g_render_shader_state_dirty = true;
@@ -6593,7 +6577,7 @@ void __stdcall light_beam_draw(void *payload)
         if (*(long *)(entry + 0xc) > 0)
         {
             bool filtered = (bool)((*(dword *)entry >> 3) & 1);
-            real facing = fabsf(dot3f(&direction, &state->first));
+            real facing = fabsf(dot3f(&direction, &state->direction));
             real angle = clamp_callback(1.0f - facing, 0.0f, 1.0f);
             real time = 1.0f - tag_function_evaluate_fraction(entry + 0x30, angle, 0.0f);
             long count = *(long *)(entry + 0xc);
@@ -6644,24 +6628,24 @@ void __stdcall light_beam_draw(void *payload)
                 real width = state->scale * callback_curve(entry + 0x18, position, time);
                 real opacity = callback_curve(entry + 0x20, position, time);
                 beam_get_facing_stretch(entry, (byte const *)state, i == 0, position, facing, &strength, &horizontal, &vertical, output);
-                real colour_time = tag_function_evaluate_fraction(entry + 0x28, position, time);
-                color4f colour;
+                real color_time = tag_function_evaluate_fraction(entry + 0x28, position, time);
+                color4f color;
                 if (*(byte **)(entry + 0x2c) && *(long *)(entry + 0x28) > 0)
-                    unpack_color3f(tag_function_get_packed_color((s_tag_data *)(entry + 0x28), colour_time), (color3f *)&colour.red);
-                else *(color3f *)&colour.red = *(color3f *)&g_color_argb_white->red;
-                real red = state->third.i * colour.red;
-                colour.red = clamp_callback(red, 0.0f, 1.0f);
-                real green = state->third.j * colour.green;
-                colour.green = clamp_callback(green, 0.0f, 1.0f);
-                real blue = state->third.k * colour.blue;
-                colour.blue = clamp_callback(blue, 0.0f, 1.0f);
-                colour.alpha = clamp_callback(opacity * fade, 0.0f, 1.0f);
+                    unpack_color3f(tag_function_get_packed_color((s_tag_data *)(entry + 0x28), color_time), (color3f *)&color.red);
+                else *(color3f *)&color.red = *(color3f *)&g_color_argb_white->red;
+                real red = state->color.i * color.red;
+                color.red = clamp_callback(red, 0.0f, 1.0f);
+                real green = state->color.j * color.green;
+                color.green = clamp_callback(green, 0.0f, 1.0f);
+                real blue = state->color.k * color.blue;
+                color.blue = clamp_callback(blue, 0.0f, 1.0f);
+                color.alpha = clamp_callback(opacity * fade, 0.0f, 1.0f);
                 point3f point;
-                point_offset_along_vector(&state->position, &state->first, length, &point);
+                point_offset_along_vector(&state->position, &state->direction, length, &point);
                 points[i].position = point;
                 points[i].half_width = width * output[0];
                 points[i].half_height = width * output[1];
-                points[i].color = pack_color4f(&colour);
+                points[i].color = pack_color4f(&color);
             }
             sprite_strip_draw(*(long *)(entry + 8), points, *(long *)(entry + 0xc), 0,
                 horizontal, vertical, false, false, filtered);
@@ -7323,7 +7307,6 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
         g_render_main_target_index = 18;
         break;
     default:
-        /* Written this way to match the original's code. */
         do {} while (false);
     case 0:
         g_render_main_target_index = 0;
@@ -7453,17 +7436,17 @@ void render_view_draw_scene(bool skip_effects)
         render_view_passes(1, 1, false, 0, 0, 0, 0.0f);
         return;
     }
-    bool draw_ui = !skip_effects && g_frame_parameters.mode != 6;
-    bool world_effects = !skip_effects && g_frame_parameters.mode != 7 && render_view_is_full_screen();
+    bool draw_lens_flares = !skip_effects && g_frame_parameters.mode != 6;
+    bool draw_bloom = !skip_effects && g_frame_parameters.mode != 7 && render_view_is_full_screen();
     if (!frame_mode_omits_screen_effects() && !skip_effects && effect && effect->is_depth_blur_active &&
         effect->depth_split_distance > 0.0f && render_view_is_full_screen() && render_target_is_available(18))
     {
-        render_view_passes(1, 1, false, world_effects, 1, 1, effect->depth_split_distance);
+        render_view_passes(1, 1, false, draw_bloom, 1, 1, effect->depth_split_distance);
         g_material_records_storage.positions.state = (s_visible_geometry_pass *)&g_visibility_camera_query;
-        render_view_passes(1, 1, false, world_effects, 2, 2, effect->depth_split_distance);
+        render_view_passes(1, 1, false, draw_bloom, 2, 2, effect->depth_split_distance);
         render_filter_depth_of_field(effect->near_blur_strength, effect->far_blur_strength, effect->depth_split_distance);
     }
-    else render_view_passes(1, 1, draw_ui, world_effects, 0, 0, 0.0f);
+    else render_view_passes(1, 1, draw_lens_flares, draw_bloom, 0, 0, 0.0f);
 }
 #pragma inline_depth(255)
 
@@ -7482,7 +7465,7 @@ extern "C" void _ReadWriteBarrier(void);
 void render_map_begin()
 {
     s_tag_header_globals *globals = g_globals_tag;
-    g_render_globals_definition = globals->interface_count ? globals->interface_settings : 0;
+    g_render_globals_definition = globals->render_globals_count ? globals->render_globals : 0;
     font_render_cache_clear();
     s_timed_effect_globals *effects = g_timed_effect_globals;
     if (effects)
@@ -7512,7 +7495,7 @@ void render_map_begin()
     *(real *)(((byte *)g_bloom_overrides) + 0x1c) = -1.0f;
     *(real *)(((byte *)g_bloom_overrides) + 0x20) = -1.0f;
     ((byte *)g_bloom_overrides)[0x1a] = 0;
-    memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
+    memset(&g_visibility_test_storage, 0, sizeof(g_visibility_test_storage));
     for (long i = 0; i < 0x1ff; ++i) visibility_slot_release(i);
     if (effects) effects->near_clip_distance = 0.0f;
     // The barrier is there to match the original's code.
@@ -7577,7 +7560,6 @@ void program_run()
     int depth = g_physical_memory_stages.heap_depth;
     long next = depth + 1;
     g_physical_memory_stages.stage_bottoms[depth + 1] = g_physical_memory_stages.stage_bottoms[depth];
-    // Written this way to match the original's code.
     long later = *(long const *)&g_physical_memory_stages.heap_depth;
     g_physical_memory_stages.stage_tops[later + 1] = g_physical_memory_stages.stage_tops[later];
     g_physical_memory_stages.heap_depth = next;
@@ -7688,7 +7670,7 @@ point3f g_4b72b4;
 
 __declspec(noinline) bool palette_create_from_colors(long index, void const *colors, D3DPalette **out);
 __declspec(noinline) void render_globals_set_defaults();
-__declspec(noinline) void render_set_screen_bounds(real scale, long y, long x);
+__declspec(noinline) void render_set_screen_bounds(real scale, long horizontal_margin, long vertical_margin);
 
 // Starts the renderer once: the device, the palettes, the default render and texture stage states, the render
 // targets, the font bitmap, the caches, the visibility tests and the bloom settings.
@@ -7760,7 +7742,7 @@ void render_device_initialize()
     timed_effect_initialize();
     geometry_cache_initialize();
     texture_cache_initialize();
-    memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
+    memset(&g_visibility_test_storage, 0, sizeof(g_visibility_test_storage));
     for (long i = 0; i < 0x1ff; ++i) visibility_slot_release(i);
     byte *allocated = g_allocator_storage.state.base_address + g_allocator_storage.state.cpu_allocation_size;
     g_allocator_storage.state.cpu_allocation_size += 0x34;

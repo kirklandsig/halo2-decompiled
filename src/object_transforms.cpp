@@ -1052,8 +1052,8 @@ dword g_object_animation_sample_mask_initialized;
 extern real_quaternion_transform *g_real_math_identity_transform;
 void __stdcall havok_component_update_node_matrices(byte *component, dword *mask, real amount);
 real biped_ragdoll_get_node_offset(long object_index);
-struct s_render_model_definition;
-void render_model_get_default_orientations(s_render_model_definition const *definition, rigid_transform_scaled *orientations);
+struct s_render_model_tag_view;
+void render_model_get_default_orientations(s_render_model_tag_view const *definition, rigid_transform_scaled *orientations);
 bool object_has_animation_state(long object_index);
 struct s_bit_vector
 {
@@ -1125,7 +1125,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
         if (!((bool)((*(dword *)(current + 4) >> 29) & 1))
             && (!((1 << definition->object_type_low) & 1) || !current[0x34b]))
         {
-            render_model_get_default_orientations((s_render_model_definition const *)render_model, orientations);
+            render_model_get_default_orientations((s_render_model_tag_view const *)render_model, orientations);
             if (object_has_animation_state(object_index) && !object_is_settling_after_creation(object_index))
             {
                 s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);

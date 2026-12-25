@@ -27,12 +27,12 @@
 struct s_particle_system_datum;
 struct s_particle_location_datum;
 struct s_particle_motion_view;
-struct s_particle_value_cache;
+struct s_particle_input_cache;
 struct s_draw_sprite_seed;
-struct s_draw_value_cache;
+struct s_particle_input_cache;
 struct s_draw_sprite_context;
 
-typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_value_cache *,
+typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_input_cache *,
 	point3f const *, vector3f const *, real, color4f const *, void *);
 
 // What a shader asks for its inputs while particles are drawn: the system and the function that answers.
@@ -52,20 +52,11 @@ struct s_particle_sprite_draw_context
 	real aspect_ratio;
 };
 
-// The 17 particle inputs. A set bit in mask says that the value is up to date for the system, location and
-// particle.
-struct s_particle_input_cache
-{
-	real values[17];
-	dword mask;
-	void *system;
-	void *location;
-	void const *particle;
-};
+#include "particle_property_inputs.h"
 
 s_interface_function_context g_particle_sprite_shader_context;
 s_interface_function_context g_particle_model_shader_context;
-void particle_location_visit_particles(s_particle_value_cache *, s_particle_system_datum *, s_particle_location_datum *,
+void particle_location_visit_particles(s_particle_input_cache *, s_particle_system_datum *, s_particle_location_datum *,
 	t_particle_draw_callback, void *);
 
 // Draws sprites using the tag's sequence index modulo the sequence count and the first bitmap's
@@ -131,7 +122,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 			particle_evaluate_inputs(input_mask, input_cache.system, input_cache.location,
 				input_cache.particle, input_cache.values);
 			input_cache.mask |= input_mask;
-			particle_location_visit_particles((s_particle_value_cache *)&input_cache,
+			particle_location_visit_particles((s_particle_input_cache *)&input_cache,
 				(s_particle_system_datum *)drawn_system, (s_particle_location_datum *)drawn_location,
 				(t_particle_draw_callback)particle_on_sprite_draw, &draw_context);
 			}
@@ -188,7 +179,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	dword group = *(dword const *)lookup.instance->group_and_index;
 	// 'PRTM' and 'prt3' tags give their material through their interface, any other tag holds it at +0x24.
 	if (group == 0x5052544d || group == 0x70727433)
-		lookup.parameters = particle_get_tag_interface(local_tag)->particle_get_material_parameters();
+		lookup.parameters = particle_get_tag_interface(local_tag)->shader_reference();
 	else
 	{
 		lookup.fallback_data = g_tag_instances[local_tag & 0xffff].bytes;
@@ -243,7 +234,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 		particle_evaluate_inputs(~input_cache.mask & input_mask, input_cache.system, input_cache.location,
 			input_cache.particle, input_cache.values);
 		input_cache.mask |= input_mask;
-		particle_location_visit_particles((s_particle_value_cache *)&input_cache,
+		particle_location_visit_particles((s_particle_input_cache *)&input_cache,
 			(s_particle_system_datum *)drawn_system, (s_particle_location_datum *)drawn_location,
 			(t_particle_draw_callback)particle_on_model_draw, &draw_context);
 	}

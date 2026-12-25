@@ -4,6 +4,7 @@
 #define RENDER_QUEUE_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
 #include <xtl.h>
 
 struct s_planar_camera_source;
@@ -11,8 +12,18 @@ struct s_planar_camera;
 struct s_bitmap_data;
 struct s_sort_record;
 struct s_record_sources;
-struct s_slot;
-struct s_render_part_context;
+struct s_visibility_slot;
+
+struct s_visible_part_sort_context
+{
+    long material;
+    point3f position;
+    real sort_depth_bias;
+    byte active;
+    byte unknown15[3];
+    real plane[4];
+    real priority;
+};
 
 /* Builds the camera for the visibility search from a view's camera and its projection block, which has the
    clip rectangle at 0x68. */
@@ -59,7 +70,7 @@ void __fastcall water_set_vertex_constants(real const *state);
 
 /* Draws the water plane as a quad that writes no color, so that its visible pixels can be counted. Returns
    640 * 480, the number of pixels that counts as fully visible. */
-long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data);
+long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data);
 
 /* Turns the bump offsets of texture stages 1 to 3 by the heading of the camera and the angle of the waves.
    The water plane has a strength for each stage from 0x68 on; that of stage 2 works the other way
@@ -68,7 +79,7 @@ void __fastcall water_set_ripple_matrices(byte const *state);
 
 /* Group 0 queues a visible part for the view and sorts stage 15 separately unless force is set. */
 void __fastcall render_queue_add_visible_part(
-	long index, long part_index, long group, byte weight, s_render_part_context const *context,
+	long index, long part_index, long group, byte weight, s_visible_part_sort_context const *context,
 	long material_override, bool force, dword and_mask, dword or_mask);
 
 /* With rendering enabled and a nonzero mesh angle, tries to draw the first water plane and requests its

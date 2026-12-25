@@ -44,7 +44,7 @@ short g_camera_observer_state_stride_table[6] = { 3, 3, 2, 1, 1, 6 };
 real const g_camera_observer_acceleration_limit_table[6] = { 1500.0f, 1500.0f, 1500.0f, 100000.0f, 100000.0f, 100000.0f };
 
 /* A view as the camera observer gives it out. scale_x and scale_y shift the view on the screen, as parts of
-   half its height, and ratio is the field of view over the default one. */
+   half its height, and field_of_view_ratio is the field of view over the default one. */
 struct s_view_setup
 {
 	point3f position;
@@ -58,7 +58,7 @@ struct s_view_setup
 	real scale_y;
 	real deviation;
 	real vertical_field_of_view;
-	real ratio;
+	real field_of_view_ratio;
 };
 
 /* The camera observer of a local player. target has the values that the command asks for and current those of
@@ -395,10 +395,10 @@ struct s_checked_camera_command
 {
 	dword flags;
 	point3f position;
-	point3f target; /* the offset from the position */
+	point3f offset; /* the offset from the position */
 	byte unknown1c[8];
-	real scale; /* the follow distance */
-	real radius; /* the field of view */
+	real distance; /* the follow distance */
+	real field_of_view; /* the field of view */
 	vector3f forward;
 	vector3f up;
 	vector3f velocity;
@@ -413,9 +413,9 @@ bool camera_command_is_valid(s_checked_camera_command const *placement)
 {
 	if (placement && (!(placement->flags & 1) ||
 		(vectors_are_orthonormal(&placement->forward, &placement->up) &&
-		point3f_is_in_world_bounds(&placement->position) && point3f_is_in_world_bounds(&placement->target) &&
-		vector3f_is_finite(&placement->velocity) && camera_distance_is_valid(placement->scale) &&
-		camera_field_of_view_is_valid(placement->radius) && camera_transition_time_is_valid(placement->duration))))
+		point3f_is_in_world_bounds(&placement->position) && point3f_is_in_world_bounds(&placement->offset) &&
+		vector3f_is_finite(&placement->velocity) && camera_distance_is_valid(placement->distance) &&
+		camera_field_of_view_is_valid(placement->field_of_view) && camera_transition_time_is_valid(placement->duration))))
 		return true;
 	return false;
 }
@@ -440,13 +440,13 @@ void camera_command_make_valid(s_observer_command *command)
 		CAMERA_PLACEMENT_CLAMP(placement->position.x, -50000.0f, 50000.0f);
 		CAMERA_PLACEMENT_CLAMP(placement->position.y, -50000.0f, 50000.0f);
 		CAMERA_PLACEMENT_CLAMP(placement->position.z, -50000.0f, 50000.0f);
-		CAMERA_PLACEMENT_CLAMP(placement->target.x, -50000.0f, 50000.0f);
-		CAMERA_PLACEMENT_CLAMP(placement->target.y, -50000.0f, 50000.0f);
-		CAMERA_PLACEMENT_CLAMP(placement->target.z, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->offset.x, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->offset.y, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->offset.z, -50000.0f, 50000.0f);
 		if (!vector3f_is_finite(&placement->velocity))
 			placement->velocity = *g_real_math_zero_vector3d;
-		CAMERA_PLACEMENT_CLAMP(placement->radius, g_camera_minimum_fov, g_camera_maximum_fov);
-		CAMERA_PLACEMENT_CLAMP(placement->scale, 0.0f, g_camera_maximum_distance);
+		CAMERA_PLACEMENT_CLAMP(placement->field_of_view, g_camera_minimum_fov, g_camera_maximum_fov);
+		CAMERA_PLACEMENT_CLAMP(placement->distance, 0.0f, g_camera_maximum_distance);
 		if (!camera_command_is_valid(placement))
 			camera_command_set_defaults((s_camera_command_defaults_view *)command);
 	}
@@ -454,39 +454,39 @@ void camera_command_make_valid(s_observer_command *command)
 
 /* A table of 512 lists of numbers below 256: a bit for each list that is in use, the first value of each list
    and the value that follows each value. The visibility search keeps the windows of each cluster in one. */
-struct s_short_list_table
+struct s_visibility_window_lists
 {
-	dword used[16];
-	short first[512];
+	dword valid[16];
+	short heads[512];
 	short next[256];
 };
 
-PRIVATE __forceinline bool visibility_list_is_used(dword const *used, long index)
+PRIVATE __forceinline bool visibility_list_is_used(dword const *valid, long index)
 {
-	return (used[index >> 5] & (1 << (index & 31))) != 0;
+	return (valid[index >> 5] & (1 << (index & 31))) != 0;
 }
 
-PRIVATE __forceinline void visibility_list_mark_used(dword *used, long index)
+PRIVATE __forceinline void visibility_list_mark_used(dword *valid, long index)
 {
-	used[index >> 5] |= 1 << (index & 31);
+	valid[index >> 5] |= 1 << (index & 31);
 }
 
-__declspec(noinline) void short_list_table_push(s_short_list_table *table, short list_index, short value);
+__declspec(noinline) void short_list_table_push(s_visibility_window_lists *table, short list_index, short value);
 
 // Puts a value at the head of one list in a table of short lists.
 // @retail 0x173b00
-void short_list_table_push(s_short_list_table *table, short list_index, short value)
+void short_list_table_push(s_visibility_window_lists *table, short list_index, short value)
 {
-	if (!visibility_list_is_used(table->used, list_index))
+	if (!visibility_list_is_used(table->valid, list_index))
 	{
 		table->next[value] = NONE;
-		table->first[list_index] = value;
-		visibility_list_mark_used(table->used, list_index);
+		table->heads[list_index] = value;
+		visibility_list_mark_used(table->valid, list_index);
 	}
 	else
 	{
-		table->next[value] = table->first[list_index];
-		table->first[list_index] = value;
+		table->next[value] = table->heads[list_index];
+		table->heads[list_index] = value;
 	}
 }
 
@@ -553,7 +553,7 @@ bool camera_observer_is_near_point(long mode, point3f const *point, real radius)
 
 	for (long i = local_player_next(NONE); i != NONE; i = local_player_next(i))
 	{
-		s_player_state *player = NULL;
+		s_camera_observer_view *player = NULL;
 		real distance_squared;
 
 		if (i != NONE && g_scenario_loaded_structure != NONE)
@@ -562,7 +562,7 @@ bool camera_observer_is_near_point(long mode, point3f const *point, real radius)
 		vector3d_from_points3d(point, &player->position, &delta);
 		distance_squared = delta.j * delta.j + delta.k * delta.k + delta.i * delta.i;
 		if (mode == 1)
-			distance_squared = player->radius * player->radius * distance_squared;
+			distance_squared = player->field_of_view_ratio * player->field_of_view_ratio * distance_squared;
 		if (limit > distance_squared)
 		{
 			result = true;
@@ -683,22 +683,13 @@ short visibility_window_find_portal(s_pool *pool, short index, short value)
 
 /* ---- the clusters of the windows ---- */
 
-/* The windows of each cluster, the same table as s_short_list_table: bit i of valid tells whether list i has
-   a head, and next chains the windows. */
-struct s_pool_lists
-{
-	dword valid[16];
-	short heads[512];
-	short next[256];
-};
-
-static inline short list_head(s_pool_lists const *lists, short list)
+static inline short list_head(s_visibility_window_lists const *lists, short list)
 {
 	return (lists->valid[list >> 5] & (1 << (list & 31))) ? lists->heads[list] : NONE;
 }
 
 /* The walk along the list has no effect on the result. */
-static inline short list_next(s_pool_lists const *lists, short list, short index)
+static inline short list_next(s_visibility_window_lists const *lists, short list, short index)
 {
 	short current = lists->heads[list];
 
@@ -757,7 +748,7 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 	if (cluster_index != NONE)
 	{
 		dword visible[16];
-		s_match_globals const *bits = g_loaded_level_section;
+		s_structure_bsp_tag const *bits = g_loaded_level_section;
 		cluster_get_visible_clusters(cluster_index, (s_cluster_visibility_bits_view const *)bits, visible);
 		for (long i = 0; i < bits->list_count; ++i)
 		{
@@ -791,7 +782,7 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 // a slot but does not count toward the cluster's volumes. Returns false if either table fills up
 // before the list is complete.
 // @retail 0x172ee0
-bool visibility_windows_add_cluster(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
+bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_visible_cluster_collection *collection, long entry_index, long cluster_index)
 {
 	bool result = true;
@@ -818,7 +809,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_pool_lists const *lists
 	}
 	if (result)
 	{
-		s_match_globals const *geometry = g_loaded_level_section;
+		s_structure_bsp_tag const *geometry = g_loaded_level_section;
 		do
 		{
 			short volume_index = collection->volume_count;
@@ -854,7 +845,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_pool_lists const *lists
 	return result;
 }
 
-PRIVATE __forceinline long visibility_cluster_get_first_window(s_pool_lists const *lists, short index)
+PRIVATE __forceinline long visibility_cluster_get_first_window(s_visibility_window_lists const *lists, short index)
 {
 	if (visibility_list_is_used(lists->valid, index))
 		return lists->heads[index];
@@ -863,7 +854,7 @@ PRIVATE __forceinline long visibility_cluster_get_first_window(s_pool_lists cons
 
 // Adds each reached cluster once, at the head of its window list. Stops when the result runs out of room.
 // @retail 0x1730a0
-void visibility_windows_add_all_clusters(s_pool_lists const *lists, s_pool *pool, long *cluster_map,
+void visibility_windows_add_all_clusters(s_visibility_window_lists const *lists, s_pool *pool, long *cluster_map,
 	byte const *cameras, long group, s_visible_cluster_collection *collection)
 {
 	long count = pool->count;
@@ -904,7 +895,7 @@ static inline real rect4_area(s_rect4 const *rect)
 // Joins two windows of a cluster when the rectangle around both has less than 1.5 times their summed area.
 // The second window takes over the rectangle and the shorter distance.
 // @retail 0x172c70
-void visibility_windows_merge(s_pool_lists *lists, s_pool *pool)
+void visibility_windows_merge(s_visibility_window_lists *lists, s_pool *pool)
 {
 	for (long list = 0; list < g_loaded_level_section->list_count; list++)
 	{
@@ -989,7 +980,7 @@ void camera_view_update_projection(s_view_setup *view)
 {
 	vector3f original = view->forward;
 
-	view->ratio = view->field_of_view / g_camera_default_fov;
+	view->field_of_view_ratio = view->field_of_view / g_camera_default_fov;
 	view->vertical_field_of_view = 2.0f * atan2((double)(tan(view->field_of_view * 0.5f) / view->aspect), 1.0);
 
 	point2f angles;
@@ -1319,7 +1310,7 @@ struct s_visibility_window_pool_view
 // block views from behind (state 1) and in front (state 2) respectively. State 3 allows either side.
 // If storage runs out, the search continues with the remaining windows and returns false.
 // @retail 0x172840
-bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_short_list_table *lists,
+bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_visibility_window_lists *lists,
 	s_ring_buffer *queue, s_portal_projection_cache *cache)
 {
 	s_window_point_storage *storage = VISIBILITY_WINDOW_POINT_STORAGE(pool);
@@ -1423,7 +1414,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, byte 
 	s_pool pool;
 	s_portal_projection_cache cache;
 	long cluster_map[512];
-	s_short_list_table lists;
+	s_visibility_window_lists lists;
 	s_ring_buffer queue;
 	collection->active = (short)camera_count;
 	if (cameras != collection->camera)
@@ -1441,7 +1432,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, byte 
 			cache.planes = *(s_portal_view_context::s_planes **)(geometry + 0x18);
 			cache.view = camera;
 			memset(cache.visited, 0, ((*(long *)(geometry + 0x5c) + 31) >> 5) * sizeof(dword));
-			memset(lists.used, 0, ((*(long *)(geometry + 0x9c) + 31) >> 5) * sizeof(dword));
+			memset(lists.valid, 0, ((*(long *)(geometry + 0x9c) + 31) >> 5) * sizeof(dword));
 			pool.count = 0;
 			pool.data_used = 0;
 			cache.point_count = 0;
@@ -1455,8 +1446,8 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, byte 
 			queue.index = 1;
 			queue.values[0] = index;
 			visibility_flood_through_portals(group, &pool, &lists, &queue, &cache);
-			visibility_windows_merge((s_pool_lists *)&lists, &pool);
-			visibility_windows_add_all_clusters((s_pool_lists *)&lists, &pool, cluster_map, cameras, group, collection);
+			visibility_windows_merge((s_visibility_window_lists *)&lists, &pool);
+			visibility_windows_add_all_clusters((s_visibility_window_lists *)&lists, &pool, cluster_map, cameras, group, collection);
 		}
 	}
 	{

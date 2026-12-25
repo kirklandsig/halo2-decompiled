@@ -46,6 +46,7 @@ PRIVATE __forceinline real particle_wrap_rotation(real const *rotation)
 // Inputs 0 to 3, 11, 14 and 15 come from the particle, 4 to 6, 9 and 10 from the system, 7 and 16 from the
 // location and 8 from game time. Inputs 12 and 13 need both a particle and a location. Missing sources
 // give zero except that 9 and 10 require a system and 8 requires the game clock.
+/* Mask 0x107f0 selects system, location and time inputs (4 to 10 and 16), 0xf80f selects particle inputs (0 to 3 and 11 to 15) and 0x1ffff selects all 17. */
 PRIVATE __forceinline real particle_evaluate_input(long input_index, void *system_data, void *location_data, void const *particle_data)
 {
 	real result = 0.f;

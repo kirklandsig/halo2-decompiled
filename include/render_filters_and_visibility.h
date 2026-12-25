@@ -8,7 +8,7 @@
 
 struct s_render_reset_state;
 struct s_slot_key;
-struct s_slot;
+struct s_visibility_slot;
 struct s_light_sample_source;
 union vector3f;
 union point3f;
@@ -67,7 +67,7 @@ long __fastcall visibility_slot_find_or_add(s_slot_key *key, const void *data, l
 void __fastcall visibility_slot_set_link(long value, long index);
 
 /* Returns visibility from 0 to 1, or 1 for an unused or invalid slot. */
-real __fastcall visibility_slot_get_fraction(s_slot *slot, bool skip);
+real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip);
 
 /* Sets a render state on the device and keeps its value in the table of current states. */
 void __fastcall device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
@@ -145,10 +145,10 @@ void __fastcall shadow_map_blur(void);
 void __stdcall render_filter_depth_of_field(real first, real second, real depth);
 
 void __stdcall render_filter_bloom(
-	real passes, real distortion, real strength, real falloff, real scale, bool blend, bool preserve);
+	real passes, real brightness_threshold, real strength, real falloff, real scale, bool blend, bool discard_destination);
 
 extern hash_table *g_transparent_plane_table;
-extern real g_visibility_byte_scale;
+extern real g_visibility_slot_byte_scale;
 extern bool g_light_samples_animated;
 extern real g_stipple_opacity;
 extern long g_immediate_primitive_type;

@@ -31,18 +31,16 @@ extern byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_b
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-// Returns the entry index or NONE if geometry is NONE, section data is unavailable or all 850 slots are full.
-// For a model, geometry selects a section of tag, key selects its matrices and category gives the node count.
-// material selects the model region and object points to its cached state. Level geometry uses NONE for tag.
+// Adds a model section, cluster or geometry instance and returns its entry index or NONE.
 // @retail 0x2cbf0
-short visible_geometry_add(long geometry, dword flags,
-    long tag, dword key, long category, short instance, long material, byte *object, short mask, byte mode,
-    void *context, long object_index, real intensity, long group, long group_type,
-    bool outside, bool whole, bool first_component, real first_opacity,
-    real second_opacity, real depth, word level, point3f const *position, real radius)
+short visible_geometry_add(long section_index, dword flags,
+    long tag, dword key, long node_count, short instance, long region_index, byte *object, short mask, byte opacity,
+    void *context, long override_material_index, real projected_diameter, long group, long group_type,
+    bool has_unbounded_bounds, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength,
+    real overlay_opacity, real depth, word level, point3f const *position, real radius)
 {
     long index = g_material_records_storage.positions.current++;
-    if (index >= 850 || geometry == NONE)
+    if (index >= 850 || section_index == NONE)
     {
         index = NONE;
         --g_material_records_storage.positions.current;
@@ -52,16 +50,15 @@ short visible_geometry_add(long geometry, dword flags,
         s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
         entry->tag = tag;
         entry->transform_table_handle = key;
-        entry->render_flags = (entry->render_flags & 0xe0000000) | (flags & 0x1fffff) | (((dword)category & 0xff) << 21);
+        entry->render_flags = (entry->render_flags & 0xe0000000) | (flags & 0x1fffff) | (((dword)node_count & 0xff) << 21);
         *(byte **)entry->draw_context = object;
-        entry->draw_context[10] = mode;
+        entry->draw_context[10] = opacity;
         *(void **)(entry->draw_context + 12) = context;
         entry->flags = (entry->flags & 0xe0000000) |
-            (((((instance & 0x7ff) << 9) | (geometry & 0x1ff)) << 5) | (group & 0x1f)) << 4 |
-            (material & 0xf);
+            (((((instance & 0x7ff) << 9) | (section_index & 0x1ff)) << 5) | (group & 0x1f)) << 4 |
+            (region_index & 0xf);
         entry->draw_context[11] = (entry->draw_context[11] & 0xf0) | (level & 15);
-        // A depth group orders transparent draws. Group 31 means no group. Only a material override sets
-        // the bounds, normally the projected sphere. outside makes them unbounded and whole makes them empty.
+        // Group 31 means no depth group and only material overrides set projected bounds.
         long group_index = (entry->flags >> 4) & 31;
         if (group_index != 31)
         {
@@ -70,20 +67,20 @@ short visible_geometry_add(long geometry, dword flags,
             ((s_transparent_depth_group *)g_material_records_storage.positions.entries)[(entry->flags >> 4) & 31].type = group_type;
         }
         group_index = (entry->flags >> 4) & 31;
-        if (group_index != 31 && object_index != NONE)
+        if (group_index != 31 && override_material_index != NONE)
         {
             s_transparent_depth_group *group_entry = &((s_transparent_depth_group *)g_material_records_storage.positions.entries)[group_index];
             group_entry->depth = depth;
             group_entry->position = *position;
             group_entry->type = group_type;
-            if (outside || g_visible_geometry_force_unbounded)
+            if (has_unbounded_bounds || g_visible_geometry_force_unbounded)
             {
                 ((box2f *)group_entry->projected_rectangle)->x0 = -3.4028234663852886e+38f;
                 ((box2f *)group_entry->projected_rectangle)->y0 = -3.4028234663852886e+38f;
                 ((box2f *)group_entry->projected_rectangle)->x1 = 3.4028234663852886e+38f;
                 ((box2f *)group_entry->projected_rectangle)->y1 = 3.4028234663852886e+38f;
             }
-            else if (whole || g_visible_geometry_force_empty_bounds)
+            else if (has_empty_bounds || g_visible_geometry_force_empty_bounds)
             {
                 ((box2f *)group_entry->projected_rectangle)->x0 = 3.4028234663852886e+38f;
                 ((box2f *)group_entry->projected_rectangle)->y0 = 3.4028234663852886e+38f;
@@ -93,18 +90,18 @@ short visible_geometry_add(long geometry, dword flags,
             else
                 render_sphere_get_screen_bounds(position, (s_view const *)&g_render_view_storage.camera.position, &g_render_view_storage.projection.camera, radius, (box2f *)group_entry->projected_rectangle);
         }
-        // mask indexes the cluster mask or, for a cluster, its place in the query. mode holds opacity.
+        // The mask selects a cluster mask or the cluster position in the query.
         *(short *)(entry->draw_context + 8) = mask;
-        // object_index names a replacement material. Only the first 192 overrides fit.
+        // Only the first 192 overrides fit.
         g_material_records_storage.positions.weights_and_materials[850 + index] = 0xff;
-        if (object_index != NONE && g_material_records_storage.positions.count < 192)
+        if (override_material_index != NONE && g_material_records_storage.positions.count < 192)
         {
             g_material_records_storage.positions.weights_and_materials[850 + index] = (byte)g_material_records_storage.positions.count;
-            ((long *)(g_material_records_storage.positions.weights_and_materials + 1700))[g_material_records_storage.positions.count] = object_index;
+            ((long *)(g_material_records_storage.positions.weights_and_materials + 1700))[g_material_records_storage.positions.count] = override_material_index;
             ++g_material_records_storage.positions.count;
         }
         // The weight is a quarter of the projected diameter in pixels, clamped to a byte.
-        real scaled = intensity * 0.25f;
+        real scaled = projected_diameter * 0.25f;
         long value;
         // The mix of floor_to_long_inline and real_floored_to_long matches the original's code.
         if (floor_to_long_inline(scaled) < 0) value = 0;
@@ -112,19 +109,19 @@ short visible_geometry_add(long geometry, dword flags,
         else value = real_floored_to_long(scaled);
         g_material_records_storage.positions.weights_and_materials[index] = (byte)value;
         byte *target = *(byte **)entry->draw_context;
-        // first_component selects camouflage strength (first_opacity) or overlay strength (second_opacity).
-        if (target && object_index != NONE)
+        // The override stores camouflage strength and overlay opacity in separate bytes.
+        if (target && override_material_index != NONE)
         {
-            if (first_component)
+            if (is_camouflage_pass)
             {
-                long amount = (long)(first_opacity * 256.0f);
+                long amount = (long)(camouflage_strength * 256.0f);
                 if (amount < 0) amount = 0;
                 else if (amount > 255) amount = 255;
                 target[0x76] = (byte)amount;
             }
             else
             {
-                long amount = (long)(second_opacity * 256.0f);
+                long amount = (long)(overlay_opacity * 256.0f);
                 if (amount < 0) amount = 0;
                 else if (amount > 255) amount = 255;
                 target[0x77] = (byte)amount;

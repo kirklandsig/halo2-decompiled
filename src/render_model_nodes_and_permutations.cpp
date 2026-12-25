@@ -26,9 +26,9 @@ struct s_render_model_node
 	byte unknown28[0x60 - 0x28];
 };
 
-/* A region of a model with the index that render_model_find_marker_group looks for. It is the same block
+/* A region of a model with the index that model_find_region_by_index looks for. It is the same block
    of the tag that s_model_variant_regions_view shows as regions. */
-struct s_render_model_marker_group
+struct s_model_region_index_view
 {
 	byte unknown00[5];
 	char index;
@@ -36,49 +36,51 @@ struct s_render_model_marker_group
 };
 
 /* A node of a model, in the same order as the nodes of its render model. */
-struct s_render_model_named_entry
+struct s_model_node_name_view
 {
 	long name;
 	byte unknown04[0x5c - 4];
 };
 
-/* Parts of two kinds of tags. The functions here that take a tag index read an object's model:
-   model_index, which names its render model, and the two blocks after unknown50. Those that take a
-   definition read a render model, which has the nodes. */
-struct s_render_model_definition
+/* The render model stores the node tree and each node's default pose. */
+struct s_render_model_tag_view
 {
-	byte unknown00[4];
-	long model_index;
-	byte unknown08[0x48 - 0x8];
+	byte unknown00[0x48];
 	long node_count;
 	s_render_model_node *nodes;
-	byte unknown50[0x70 - 0x50];
-	long marker_group_count;
-	s_render_model_marker_group *marker_groups;
-	long named_entry_count;
-	s_render_model_named_entry *named_entries;
 };
 
-static inline s_render_model_definition *render_model_get(long render_model_index)
+/* The model names its render model and supplies its own region and node blocks. */
+struct s_model_tag_view
 {
-	return (s_render_model_definition *)g_tag_instances[render_model_index & 0xffff].bytes;
+	byte unknown00[4];
+	long render_model_index;
+	byte unknown08[0x70 - 0x8];
+	long region_count;
+	s_model_region_index_view *regions;
+	long node_count;
+	s_model_node_name_view *nodes;
+};
+
+static inline s_model_tag_view *model_get_tag(long model_index)
+{
+	return (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 }
 
-/* Kept out of line to match the original's code. */
-__declspec(noinline) long render_model_find_marker_group(long render_model_index, long index);
+__declspec(noinline) long model_find_region_by_index(long model_index, long index);
 
 /* Returns the region of a model that carries the given index, or NONE. damage_find_physics_root_region looks
    for the index that a physics node names. */
 // @retail 0x16d890
-long render_model_find_marker_group(long render_model_index, long index)
+long model_find_region_by_index(long model_index, long index)
 {
-	s_render_model_definition *definition = render_model_get(render_model_index);
+	s_model_tag_view *definition = model_get_tag(model_index);
 	long result = NONE;
 	long i;
 
-	for (i = 0; i < definition->marker_group_count; i++)
+	for (i = 0; i < definition->region_count; i++)
 	{
-		if (definition->marker_groups[i].index == index)
+		if (definition->regions[i].index == index)
 		{
 			result = i;
 			break;
@@ -90,8 +92,8 @@ long render_model_find_marker_group(long render_model_index, long index)
 /* Applies parent_matrix to descendants only. Each sibling list stops at the first index outside
    either the model's node array or the supplied node_count. */
 // @retail 0x16d8d0
-void __stdcall render_model_build_child_node_matrices(s_render_model_definition const *definition, transform4x3f const *parent_matrix,
-	long node_index, long node_count, transform4x3f *field_50)
+void __stdcall render_model_build_child_node_matrices(s_render_model_tag_view const *definition, transform4x3f const *parent_matrix,
+	long node_index, long node_count, transform4x3f *node_matrices)
 {
 	long child_index = definition->nodes[node_index].first_child_node_index;
 
@@ -99,10 +101,10 @@ void __stdcall render_model_build_child_node_matrices(s_render_model_definition 
 	{
 		s_render_model_node const *child = &definition->nodes[child_index];
 
-		matrix4x3_concatenate(parent_matrix, &field_50[child_index], &field_50[child_index]);
+		matrix4x3_concatenate(parent_matrix, &node_matrices[child_index], &node_matrices[child_index]);
 		if (child->first_child_node_index != NONE)
 		{
-			render_model_build_child_node_matrices(definition, parent_matrix, child_index, node_count, field_50);
+			render_model_build_child_node_matrices(definition, parent_matrix, child_index, node_count, node_matrices);
 		}
 		child_index = child->next_sibling_node_index;
 	}
@@ -110,7 +112,7 @@ void __stdcall render_model_build_child_node_matrices(s_render_model_definition 
 
 // Gives the default pose of a render model, one orientation for each node.
 // @retail 0x16d940
-void render_model_get_default_orientations(s_render_model_definition const *definition, rigid_transform_scaled *orientations)
+void render_model_get_default_orientations(s_render_model_tag_view const *definition, rigid_transform_scaled *orientations)
 {
 	long i;
 
@@ -124,23 +126,22 @@ void render_model_get_default_orientations(s_render_model_definition const *defi
 	}
 }
 
-/* Kept out of line to match the original's code. */
-__declspec(noinline) long render_model_find_named_entry(long render_model_index, long name);
+__declspec(noinline) long model_find_node_by_name(long model_index, long name);
 
 // Finds a node of a model by name, or NONE. The result is also the index of the node's matrix in an object.
 // @retail 0x16da90
-long render_model_find_named_entry(long render_model_index, long name)
+long model_find_node_by_name(long model_index, long name)
 {
 	long result = NONE;
 
-	if (render_model_index != NONE)
+	if (model_index != NONE)
 	{
-		s_render_model_definition *definition = render_model_get(render_model_index);
+		s_model_tag_view *definition = model_get_tag(model_index);
 		long i;
 
-		for (i = 0; i < definition->named_entry_count; i++)
+		for (i = 0; i < definition->node_count; i++)
 		{
-			if (definition->named_entries[i].name == name)
+			if (definition->nodes[i].name == name)
 			{
 				result = i;
 				break;
@@ -150,29 +151,27 @@ long render_model_find_named_entry(long render_model_index, long name)
 	return result;
 }
 
-/* Kept out of line to match the original's code. */
-__declspec(noinline) void *render_model_get_model_definition(long render_model_index);
+__declspec(noinline) void *model_get_render_model(long model_index);
 
-// Returns the definition of the render model that a model names. Despite its name, the parameter is the
-// model.
+// Returns the render model referenced by the model tag.
 // @retail 0x16ddf0
-void *render_model_get_model_definition(long render_model_index)
+void *model_get_render_model(long model_index)
 {
-	return g_tag_instances[render_model_get(render_model_index)->model_index & 0xffff].bytes;
+	return g_tag_instances[model_get_tag(model_index)->render_model_index & 0xffff].bytes;
 }
 
-#define MACRO_D9C4AE 255
+#define k_maximum_model_nodes 255
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 /* Uses the given position and axes as the parent transform for the root's local pose.
    The queue ensures that each parent has its matrix before its children need it. */
 // @retail 0x16d9c0
 void render_model_build_node_matrices(vector3f const *forward, vector3f const *up, point3f const *position,
-	s_render_model_definition const *definition, transform4x3f *field_50, rigid_transform_scaled const *orientations)
+	s_render_model_tag_view const *definition, transform4x3f *node_matrices, rigid_transform_scaled const *orientations)
 {
 	transform4x3f local_matrix;
 	transform4x3f root_matrix;
-	long node_queue[MACRO_D9C4AE];
+	long node_queue[k_maximum_model_nodes];
 
 	matrix4x3_from_position_and_axes(&root_matrix, position, forward, up);
 	if (definition->node_count > 0)
@@ -186,10 +185,10 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 		{
 			long node_index = node_queue[read_index++];
 			s_render_model_node const *node = &definition->nodes[node_index];
-			transform4x3f const *parent_matrix = node_index == 0 ? &root_matrix : &field_50[node->parent_node_index];
+			transform4x3f const *parent_matrix = node_index == 0 ? &root_matrix : &node_matrices[node->parent_node_index];
 
 			matrix4x3_to(&local_matrix, &orientations[node_index]);
-			matrix4x3_concatenate(parent_matrix, &local_matrix, &field_50[node_index]);
+			matrix4x3_concatenate(parent_matrix, &local_matrix, &node_matrices[node_index]);
 			if (node->next_sibling_node_index != NONE)
 			{
 				node_queue[write_index++] = node->next_sibling_node_index;
@@ -204,12 +203,12 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 }
 
 /* A permutation that can be chosen. index is its place in the variant's region, or NONE when it does not
-   come from a variant. name is the damage state it is for, and the effect belongs to that state. */
+   come from a variant. The effect belongs to the chosen damage state. */
 struct s_permutation_choice
 {
 	long permutation_index;
 	long index;
-	long name;
+	long damage_state;
 	long state_flags;
 	long effect_tag_index;
 	long effect_marker_name;
@@ -258,13 +257,13 @@ long permutation_choice_pick_weighted(long count, s_permutation_choice const *ch
 }
 
 /* What a variant can show in one region: its permutations, each with alternatives that take its place in a
-   damage state (name) and with certain state flags. The weights decide the choice by chance. */
+   damage state and with certain state flags. The weights decide the choice by chance. */
 struct s_model_variant_alternative
 {
 	byte unknown00[4];
 	char permutation_index;
 	byte state_flags;
-	word name;
+	word damage_state;
 	byte unknown08[4];
 	long effect_tag_index;
 	long effect_marker_name;
@@ -292,9 +291,9 @@ struct s_variant_region_choices
 
 /* Appends choices for one variant permutation or all of them for NONE. Random selection uses the
    alternatives' weights and leaves any unused probability for the base permutation. Otherwise an
-   alternative must match damage state (name) and flags (value) exactly. Two zeros select the base. */
+   alternative must match damage state and flags (value) exactly. Two zeros select the base. */
 // @retail 0x16dad0
-void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index, long name, long value,
+void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index, long damage_state, long value,
 	bool random, long maximum_count, long *count, s_permutation_choice *choices)
 {
 	long passes = 1;
@@ -309,11 +308,11 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 			if (permutation_index == NONE || permutation_index == i)
 			{
 				s_model_variant_permutation const *permutation = &region->permutations[i];
-				long choice_name = name;
+				long choice_damage_state = damage_state;
 				byte choice_value = (byte)value;
 				long choice_permutation_index;
-				long unknown10 = 0;
-				long unknown0c = NONE;
+				long effect_marker_name = 0;
+				long effect_tag_index = NONE;
 
 				if (random && permutation->alternative_count > 0)
 				{
@@ -329,9 +328,9 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 						if (next_sum > random_value)
 						{
 							choice_permutation_index = alternative->permutation_index;
-							unknown0c = alternative->effect_tag_index;
-							unknown10 = alternative->effect_marker_name;
-							choice_name = alternative->name;
+							effect_tag_index = alternative->effect_tag_index;
+							effect_marker_name = alternative->effect_marker_name;
+							choice_damage_state = alternative->damage_state;
 							choice_value = alternative->state_flags;
 							goto found;
 						}
@@ -339,7 +338,7 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 					}
 					choice_permutation_index = permutation->permutation_index;
 				}
-				else if (!name && !value)
+				else if (!damage_state && !value)
 				{
 					choice_permutation_index = permutation->permutation_index;
 				}
@@ -351,11 +350,11 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 					{
 						s_model_variant_alternative const *alternative = &permutation->alternatives[j];
 
-						if (alternative->name == name && alternative->state_flags == value)
+						if (alternative->damage_state == damage_state && alternative->state_flags == value)
 						{
 							choice_permutation_index = alternative->permutation_index;
-							unknown0c = alternative->effect_tag_index;
-							unknown10 = alternative->effect_marker_name;
+							effect_tag_index = alternative->effect_tag_index;
+							effect_marker_name = alternative->effect_marker_name;
 							goto found;
 						}
 					}
@@ -366,10 +365,10 @@ found:
 				{
 					choices[*count].permutation_index = choice_permutation_index;
 					choices[*count].index = i;
-					choices[*count].name = choice_name;
+					choices[*count].damage_state = choice_damage_state;
 					choices[*count].state_flags = choice_value;
-					choices[*count].effect_tag_index = unknown0c;
-					choices[*count].effect_marker_name = unknown10;
+					choices[*count].effect_tag_index = effect_tag_index;
+					choices[*count].effect_marker_name = effect_marker_name;
 					choices[*count].weight = permutation->weight;
 					(*count)++;
 				}
@@ -422,11 +421,11 @@ struct s_model_variant_regions_view
 };
 
 /* What an object keeps of the choice for one of its regions: the place of the permutation in the variant's
-   region, the damage state (name), the state flags and the effect that runs for them. */
+   region, the damage state, the state flags and the effect that runs for them. */
 struct s_region_permutation_choice
 {
 	char permutation_index;
-	byte name;
+	byte damage_state;
 	byte state_flags;
 	byte unknown03;
 	long effect_index;
@@ -436,7 +435,7 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 {
 	choice->permutation_index = permutation_index;
 	choice->index = NONE;
-	choice->name = 0;
+	choice->damage_state = 0;
 	choice->state_flags = 0;
 	choice->effect_tag_index = NONE;
 	choice->effect_marker_name = 0;
@@ -447,17 +446,17 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
    region, from all permutations of the region. A region without any that may be chosen takes its first
    one. Regions with their bit in fixed_region_mask stay at NONE. */
 // @retail 0x16d280
-void render_model_choose_permutations(long render_model_index, long variant_index, char *permutation_indices,
+void render_model_choose_permutations(long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask)
 {
-	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_tag_instances[model_index & 0xffff].bytes;
 	long region_index;
 
 	for (region_index = 0; region_index < definition->region_count; region_index++)
 	{
 		permutation_indices[region_index] = NONE;
 		region_choices[region_index].permutation_index = NONE;
-		region_choices[region_index].name = 0;
+		region_choices[region_index].damage_state = 0;
 		region_choices[region_index].state_flags = 0;
 		region_choices[region_index].effect_index = NONE;
 	}
@@ -472,9 +471,9 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 			s_model_variant *variant = &definition->variants[variant_index];
 			long variant_region_index = NONE;
 
-			if (render_model_index != NONE && variant_index != NONE && region_index != NONE)
+			if (model_index != NONE && variant_index != NONE && region_index != NONE)
 			{
-				variant_region_index = ((s_model_variant_regions_view *)g_tag_instances[render_model_index & 0xffff].bytes)->
+				variant_region_index = ((s_model_variant_regions_view *)g_tag_instances[model_index & 0xffff].bytes)->
 					variants[variant_index].region_indices[region_index];
 			}
 			if (variant_region_index != NONE)
@@ -493,7 +492,7 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 				{
 					choices[count].permutation_index = permutation_index;
 					choices[count].index = NONE;
-					choices[count].name = 0;
+					choices[count].damage_state = 0;
 					choices[count].state_flags = 0;
 					choices[count].effect_tag_index = NONE;
 					choices[count].effect_marker_name = 0;
@@ -518,7 +517,7 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 				permutation_indices[region_index] = (char)choice->permutation_index;
 				region_choices[region_index].permutation_index = (char)choice->index;
 				region_choices[region_index].state_flags = (byte)choice->state_flags;
-				region_choices[region_index].name = (byte)choice->name;
+				region_choices[region_index].damage_state = (byte)choice->damage_state;
 			}
 		}
 	}
@@ -527,29 +526,29 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *parameters);
 
 /* Returns true if a variant choice matches in the selected region or any region for region_filter
-   of NONE. A name of NONE keeps the current damage state. Only force allows a lower state.
+   of NONE. A damage state of NONE keeps the current damage state. Only force allows a lower state.
    Each region's bit in bit_mask supplies the requested value of state flag bit_index, if specified. */
 // @retail 0x16d660
-bool object_change_region_permutations(long object_index, long render_model_index, long variant_index, long region_filter,
-	long name, bool force, long bit_index, short bit_mask, char *permutation_indices, s_region_permutation_choice *region_choices)
+bool object_change_region_permutations(long object_index, long model_index, long variant_index, long region_filter,
+	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices, s_region_permutation_choice *region_choices)
 {
-	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_tag_instances[model_index & 0xffff].bytes;
 	bool result = false;
 	long region_index;
 
 	for (region_index = 0; region_index < definition->region_count; region_index++)
 	{
 		s_region_permutation_choice *region_choice = &region_choices[region_index];
-		long wanted_name;
+		long wanted_damage_state;
 		dword value;
 
-		if (name == NONE)
+		if (damage_state == NONE)
 		{
-			wanted_name = (char)region_choice->name;
+			wanted_damage_state = (char)region_choice->damage_state;
 		}
 		else
 		{
-			wanted_name = name;
+			wanted_damage_state = damage_state;
 		}
 		value = region_choice->state_flags;
 		if (bit_index != NONE)
@@ -563,23 +562,23 @@ bool object_change_region_permutations(long object_index, long render_model_inde
 				value &= ~(1 << bit_index);
 			}
 		}
-		if ((wanted_name >= (char)region_choice->name || force) && (region_filter == NONE || region_filter == region_index))
+		if ((wanted_damage_state >= (char)region_choice->damage_state || force) && (region_filter == NONE || region_filter == region_index))
 		{
 			s_permutation_choice choices[32];
 			long variant_region_index = NONE;
 			long count;
 			long choice_index;
 
-			if (render_model_index != NONE && variant_index != NONE && region_index != NONE)
+			if (model_index != NONE && variant_index != NONE && region_index != NONE)
 			{
-				variant_region_index = ((s_model_variant_regions_view *)g_tag_instances[render_model_index & 0xffff].bytes)->
+				variant_region_index = ((s_model_variant_regions_view *)g_tag_instances[model_index & 0xffff].bytes)->
 					variants[variant_index].region_indices[region_index];
 			}
 			count = 0;
 			if (variant_region_index != NONE)
 			{
 				model_variant_region_get_choices(&definition->variants[variant_index].regions[variant_region_index],
-					region_choice->permutation_index, wanted_name, value, false, NUMBEROF(choices), &count, choices);
+					region_choice->permutation_index, wanted_damage_state, value, false, NUMBEROF(choices), &count, choices);
 			}
 			choice_index = permutation_choice_pick_weighted(count, choices);
 			if (choice_index != NONE)
@@ -589,7 +588,7 @@ bool object_change_region_permutations(long object_index, long render_model_inde
 				permutation_indices[region_index] = (char)choice->permutation_index;
 				region_choice->permutation_index = (char)choice->index;
 				/* Only a change of damage state stops the old effect and starts any new one. */
-				if ((char)region_choice->name != choice->name)
+				if ((char)region_choice->damage_state != choice->damage_state)
 				{
 					if (region_choice->effect_index != NONE)
 					{
@@ -609,7 +608,7 @@ bool object_change_region_permutations(long object_index, long render_model_inde
 						region_choice->effect_index = effect_new_from_parameters(&parameters);
 					}
 				}
-				region_choice->name = (byte)choice->name;
+				region_choice->damage_state = (byte)choice->damage_state;
 				region_choice->state_flags = (byte)choice->state_flags;
 				result = true;
 			}

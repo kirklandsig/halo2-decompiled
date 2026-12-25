@@ -76,13 +76,13 @@ long __fastcall effect_new_as_object_attachment(
    node unknown18, which defaults to node zero. */
 void __fastcall effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,
-	short unknown18, real scale_b, point3f const *origin, vector3f const *direction);
+	short unknown18, real scale_b, point3f const *tint_color, vector3f const *direction);
 
 /* Starts an effect attached to a node of an object (unknown18), at markers that the caller supplies. flag1
    makes it follow the object's functions. */
 void __fastcall effect_new_on_object_node(
 	s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short unknown18,
-	short marker_count, s_effect_marker *markers, real scale_b, point3f const *origin,
+	short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color,
 	vector3f const *direction, bool flag1);
 
 /* Starts an effect in the world at given markers for an owner. */

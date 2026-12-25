@@ -14,13 +14,13 @@ union point3f;
 
 /* Starts the director at the place where it was last or, the first time, at the first start location of
    the scenario. */
-void __fastcall camera_director_initialize(s_view_state *state, long temporary);
+void __fastcall camera_director_initialize(s_view_state *state, long local_user_index);
 
 /* With scripting enabled and input byte 4 clear, the director copies camera 0 after the script runs. */
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
 
 /* Starts at the local camera and aims 27 to 63 degrees down, with a desired distance of 2 to 6 units. */
-void __fastcall camera_spectator_initialize(s_observer_state *observer, long local_index, long target);
+void __fastcall camera_spectator_initialize(s_observer_state *observer, long local_index, long suppress_auto_advance);
 
 /* Starts a move half a unit from the target. */
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output);
@@ -39,11 +39,9 @@ void __fastcall effect_sprite_set_attribute_slots(void);
 bool __fastcall particle_sprite_bind_shader_pass(
 	long tag, transform4x3f const *matrix, long variant, long stage, long pass);
 
-/* Draws one sprite. a is its position, b its direction, c its size and d its rotation. e is the blend
-   between two frames of the animation, whose texture coordinates are f and h, and g is the offset and
-   size of the quad. */
+/* The four corners share the sprite attributes and blend between two sets of texture coordinates. */
 void __fastcall effect_sprite_draw_quad(
-	point3f *a, point3f *b, real c, real d, dword color, real e, real *f, real *h, real *g);
+	point3f *position, point3f *direction, real size, real angle, dword color, real frame_blend, real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds);
 
 extern byte g_camera_free_snap_frames_remaining;
 extern byte g_effect_sprite_constants_stale;

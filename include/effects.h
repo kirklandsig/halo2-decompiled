@@ -31,7 +31,7 @@ struct s_effect_source
 };
 
 /* What a new effect is made from (0x60 bytes). attached lets it follow the object, uses_object_functions
-   takes its scales and color from the object's functions, and origin is the tint color. The forces_creation
+   takes its scales and color from the object's functions. The forces_creation
    flag skips the range test and permits deterministic tags. The colors_set flag means that color_a and
    color_b hold the effect's colors. */
 struct s_effect_parameters
@@ -61,7 +61,7 @@ struct s_effect_parameters
 	short tint_color_index;
 	real scale_a;
 	real scale_b;
-	point3f const *origin;
+	point3f const *tint_color;
 	vector3f const *direction;
 	long const *spawn_extents;
 	dword color_a;
@@ -206,7 +206,7 @@ struct s_effect_event_slot
 	long particle_system_index;
 };
 
-/* The effects (g_effects, 0x190 bytes each). origin is the tint color. event_delay is the length of the
+/* The effects (g_effects, 0x190 bytes each). event_delay is the length of the
    current event's delay and, once is_event_active is set, that of its duration. location_indices holds the
    first location for each marker name of the tag. */
 struct s_effect_datum
@@ -239,7 +239,7 @@ struct s_effect_datum
 	short tint_color_index;
 	short unknown1a;
 	s_location location;
-	point3f origin;
+	point3f tint_color;
 	vector3f velocity;
 	union
 	{
@@ -400,26 +400,26 @@ static inline void particle_pools_invalidate(void)
 class c_particle_tag_interface
 {
 public:
-	virtual void v0() {}
-	virtual void v1() {}
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual void v4() {}
-	virtual void v5() {}
-	virtual void v6() {}
-	virtual struct s_effect_particle_system_definition *particle_system_lookup_source_block(word index) { return 0; }
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual long const *particle_get_material_parameters() { return 0; }
-	virtual void render(s_particle_system_datum *system, void *a, void *b, void *c) {}
-	virtual void v12() {}
-	virtual void v13() {}
-	virtual void v14() {}
-	virtual void v15() {}
+	virtual void impact_effect_group() {}
+	virtual void impact_effect_index() {}
+	virtual void death_effect_group() {}
+	virtual void death_effect_index() {}
+	virtual void birth_effect_group() {}
+	virtual void birth_effect_index() {}
+	virtual void particle_system_count() {}
+	virtual struct s_effect_particle_system_definition *particle_system_at(word index) { return 0; }
+	virtual void name_count() {}
+	virtual void names() {}
+	virtual long const *shader_reference() { return 0; }
+	virtual void render(s_particle_system_datum *system, void *location, void *stage, void *pass) {}
+	virtual void uses_first_material_variant() {}
+	virtual void dies_at_rest() {}
+	virtual void dies_on_surface() {}
+	virtual void dies_on_object() {}
 	virtual void v16() {}
 	virtual bool multiplied() { return false; }
 	virtual bool tinted() { return false; }
-	virtual void v19() {}
+	virtual void maximum_size() {}
 	virtual void initialize(long tag_index) {}
 };
 
@@ -449,12 +449,12 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 	return result;
 }
 
-/* For one step of effect_emit_particle_system, scale gives the time since the event began at the start
+/* For one step of effect_emit_particle_system, elapsed_seconds gives the time since the event began at the start
    of the step and step_seconds gives the step length, both in seconds. location_index selects the next particle
    location to use. */
 struct s_particle_system_spawn
 {
-	real scale;
+	real elapsed_seconds;
 	real step_seconds;
 	long location_index;
 };
@@ -466,17 +466,16 @@ void __stdcall particle_system_destroy_tree(long particle_system_index);
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 long particle_system_create(struct s_effect_particle_system_definition *definition, long effect_index, long tag_index, short definition_index, long event_index);
-void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool field_b4);
+void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool is_first_person);
 
 /* effects (src/effect_instances.cpp) */
 void effect_release(long effect_index);
-/* starts an effect on an object; origin is the tint color; the order of the arguments matches the original's
-   code */
-long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *origin, vector3f const *direction);
+/* Starts an effect on an object with the supplied tint and direction. */
+long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction);
 /* the same with the object first */
-inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *origin, vector3f const *direction)
+inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *tint_color, vector3f const *direction)
 {
-	return effect_start_at_object_position(tag_index, owner, object_index, scale_a, scale_b, origin, direction);
+	return effect_start_at_object_position(tag_index, owner, object_index, scale_a, scale_b, tint_color, direction);
 }
 
 #endif

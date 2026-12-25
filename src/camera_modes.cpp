@@ -51,7 +51,7 @@ long camera_get_view_type(long index)
 	long result = 3;
 	if (entry->proc == camera_apply_player_look)
 	{
-		if (entry->value == g_math_real_zero)
+		if (entry->transition_time_remaining == g_math_real_zero)
 		{
 			result = 0;
 		}
@@ -111,7 +111,7 @@ void camera_install_update_callback(long index, void *proc, bool use_defaults)
 		}
 		if (value != g_math_real_zero)
 		{
-			entry->value = value;
+			entry->transition_time_remaining = value;
 		}
 	}
 }
@@ -212,7 +212,7 @@ done:
 	return result;
 }
 
-/* the state of camera_follow_update, which starts at first_person_fov of the camera mode entry */
+/* the state of camera_follow_update, which starts at mode_state_data of the camera mode entry */
 struct s_camera_follow_state
 {
 	byte initialized;
@@ -257,7 +257,7 @@ void camera_update_seat_view(long local_index, bool force)
 		{
 			if (force || entry->proc == camera_apply_player_look)
 			{
-				s_camera_follow_state *state = (s_camera_follow_state *)&entry->first_person_fov;
+				s_camera_follow_state *state = (s_camera_follow_state *)&entry->mode_state_data;
 
 				state->initialized = 0;
 				state->value11 = 0;
@@ -275,8 +275,8 @@ void camera_update_seat_view(long local_index, bool force)
 		}
 		else if (force || entry->proc == camera_follow_update)
 		{
-			entry->first_person_fov = 0.0f;
-			entry->value14 = 0.0f;
+			entry->mode_state_data = 0.0f;
+			entry->second_state_word = 0.0f;
 			camera_install_update_callback(local_index, camera_apply_player_look, !force);
 		}
 		entry->seat_phase = mode;
@@ -318,7 +318,7 @@ void camera_activate_free_view(long local_index, bool force)
     s_camera_mode_state *entry = &g_camera_modes.entries[local_index];
     if (force || entry->proc != camera_director_on_update)
     {
-        camera_director_initialize((s_view_state *)&entry->first_person_fov, local_index);
+        camera_director_initialize((s_view_state *)&entry->mode_state_data, local_index);
         camera_install_update_callback(local_index, camera_director_on_update, false);
     }
 }
@@ -332,8 +332,8 @@ void camera_update_player_mode(long local_index, bool reset)
     s_camera_mode_state *entry = &g_camera_modes.entries[local_index];
     if (reset)
     {
-        entry->first_person_fov = 0.0f;
-        entry->value14 = 0.0f;
+        entry->mode_state_data = 0.0f;
+        entry->second_state_word = 0.0f;
         camera_install_update_callback(local_index, camera_apply_player_look, false);
     }
     else
@@ -352,7 +352,7 @@ void camera_update_player_mode(long local_index, bool reset)
             {
                 if (entry->proc != camera_spectator_on_update)
                 {
-                    camera_spectator_initialize((s_observer_state *)&entry->first_person_fov, local_index, NONE);
+                    camera_spectator_initialize((s_observer_state *)&entry->mode_state_data, local_index, NONE);
                     camera_install_update_callback(local_index, camera_spectator_on_update, true);
                 }
             }
@@ -380,7 +380,7 @@ void camera_start_fall_observer(long unit_index)
         if (local_index != NONE)
         {
             s_camera_mode_state *entry = &g_camera_modes.entries[local_index];
-            s_observer_state *state = (s_observer_state *)&entry->first_person_fov;
+            s_observer_state *state = (s_observer_state *)&entry->mode_state_data;
             camera_spectator_initialize(state, local_index, NONE);
             *(real *)((byte *)state + 0x38) = 2.0f;
             /* The steps of camera_install_update_callback, written out to match the original's code. The two
@@ -399,7 +399,7 @@ void camera_start_fall_observer(long unit_index)
                 else
                     value = defaults->default_transition_time;
                 if (value != g_math_real_zero)
-                    g_camera_modes.entries[local_index].value = value;
+                    g_camera_modes.entries[local_index].transition_time_remaining = value;
             }
         }
     }
@@ -471,27 +471,27 @@ void camera_modes_reset(void)
             long *field = (long *)((byte *)entry + 0x50);
             ((byte *)field)[4] = 0;
             *field = 0;
-            entry->value = 0.0f;
+            entry->transition_time_remaining = 0.0f;
             switch (g_camera_modes.mode)
             {
             case 0:
             case 1:
             {
-                real *value14 = &entry->value14;
-                *value14 = 0.0f;
-                entry->first_person_fov = 0.0f;
+                real *second_state_word = &entry->second_state_word;
+                *second_state_word = 0.0f;
+                entry->mode_state_data = 0.0f;
                 camera_install_update_callback(index, camera_apply_player_look, false);
                 break;
             }
             case 2:
-                camera_director_initialize((s_view_state *)&entry->first_person_fov, index);
+                camera_director_initialize((s_view_state *)&entry->mode_state_data, index);
                 camera_install_update_callback(index, camera_director_on_update, false);
                 break;
             case 4:
             {
-                real *value14 = &entry->value14;
-                *value14 = 0.0f;
-                entry->first_person_fov = 0.0f;
+                real *second_state_word = &entry->second_state_word;
+                *second_state_word = 0.0f;
+                entry->mode_state_data = 0.0f;
                 camera_install_update_callback(index, camera_apply_player_look, false);
                 break;
             }
@@ -580,8 +580,8 @@ void camera_modes_update(real elapsed)
             case 4:
                 if (g_camera_modes.reset_pending)
                 {
-                    entry->first_person_fov = 0.0f;
-                    entry->value14 = 0.0f;
+                    entry->mode_state_data = 0.0f;
+                    entry->second_state_word = 0.0f;
                     entry->proc = camera_apply_player_look;
                     entry->value10c = 1.0f;
                     entry->flag108 = 0;
@@ -606,28 +606,28 @@ void camera_modes_update(real elapsed)
                     }
                     if (index != first) goto command_ready;
                 }
-                ((void (__stdcall *)(void *, void *, s_observer_command *))entry->proc)(&entry->first_person_fov, &input, &command);
+                ((void (__stdcall *)(void *, void *, s_observer_command *))entry->proc)(&entry->mode_state_data, &input, &command);
             }
         command_ready:
             if (command.flags & 1)
             {
-                if (entry->value != 0.0f)
+                if (entry->transition_time_remaining != 0.0f)
                 {
                     /* The last 0.2 seconds of a transition to first person are cut: position and distance
                        are set at once. */
-                    if (entry->value < 0.2f && entry->proc == camera_apply_player_look)
+                    if (entry->transition_time_remaining < 0.2f && entry->proc == camera_apply_player_look)
                     {
-                        entry->value = 0.0f;
+                        entry->transition_time_remaining = 0.0f;
                         command.position_channel_timers.i = 0.0f;
                         command.channel_flags[0] = 3;
                         command.view_channel_timers.i = 0.0f;
                         command.channel_flags[3] = 3;
                     }
-                    else if (!(command.timer > entry->value))
-                        command.timer = entry->value;
-                    real remaining = entry->value - elapsed;
+                    else if (!(command.timer > entry->transition_time_remaining))
+                        command.timer = entry->transition_time_remaining;
+                    real remaining = entry->transition_time_remaining - elapsed;
                     if (remaining < 0.0f) remaining = 0.0f;
-                    entry->value = remaining;
+                    entry->transition_time_remaining = remaining;
                 }
                 *(s_observer_command *)((byte *)entry + 0x5c) = command;
             }

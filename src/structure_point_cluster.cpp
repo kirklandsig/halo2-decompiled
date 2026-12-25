@@ -27,7 +27,7 @@ __forceinline point3f *point3d_offset_along_vector(point3f const *point, vector3
 #pragma auto_inline(off)
 // Returns the cluster of the bsp leaf that lies 0.1 units above a point, or NONE outside the structure.
 // @retail 0x272af0
-short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point)
+short __stdcall structure_find_cluster_above_point(s_structure_bsp_tag *structure, point3f const *point)
 {
 	short cluster_index = NONE;
 	point3f raised_point;

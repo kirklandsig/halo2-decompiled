@@ -53,7 +53,7 @@ struct s_avoidance_search
 	byte value04;
 	byte unknown05[3];
 	s_obstacle_list *obstacles;
-	s_match_globals const *level_section;
+	s_structure_bsp_tag const *level_section;
 	point2f goal;
 	long goal_sector_index;
 	/* This identifies the group containing the goal, or NONE if the goal lies outside all obstacles. */
@@ -286,7 +286,7 @@ done:
    the flags of every obstacle that holds the goal when grown by the radius. value29 makes the search
    ignore the obstacles with bit 0. value04 and value0c are only stored. */
 // @retail 0x2c3900
-void avoidance_search_begin(s_avoidance_search *search, byte value04, s_obstacle_list *obstacles, s_match_globals const *value0c, real radius,
+void avoidance_search_begin(s_avoidance_search *search, byte value04, s_obstacle_list *obstacles, s_structure_bsp_tag const *value0c, real radius,
 	point2f const *start, long value08, point2f const *goal, long value18, bool value29)
 {
 	short containing;

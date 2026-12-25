@@ -8,7 +8,7 @@
 #include "palette_storage.h"
 #include "render_globals_definition.h"
 #include "shader_storage.h"
-#include "render_state_storage.h"
+#include "visibility_test_storage.h"
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
@@ -119,20 +119,18 @@ void __stdcall shader_state_bind_textures(byte *state)
     }
 }
 
-/* Field a marks first-person flares and b identifies the player. The kind in c is 0 for object flares,
-   1 for effects, 2 for lights, 3 for sky, 4 for a second flare test and 5 for water.
-   Fields d and e identify the owner and the flare on that owner. */
+/* These five fields identify the same test across frames. */
 struct s_slot_key
 {
-	byte a;
+	byte is_first_person;
 	union
 	{
-		long b;
+		long player_index;
 		real amount; /* water_test_visibility reuses the place for the visible fraction */
 	};
-	long c;
-	long d;
-	long e;
+	long kind;
+	long owner_index;
+	long flare_index;
 };
 
 struct s_tag_flags
@@ -149,9 +147,9 @@ struct s_tag_flags
 
 hash_table *g_transparent_plane_table;
 s_render_depth_layer g_render_current_depth_layer;
-real g_visibility_byte_scale;
-// 1 / 255, copied when the program starts. Written this way to match the original's code.
-static bool const initialize_byte_fraction_scale = (g_visibility_byte_scale = g_visibility_byte_fraction_scale, true);
+real g_visibility_slot_byte_scale;
+// Startup copies the constant 1/255 into writable storage for visibility tests.
+static bool const initialize_byte_fraction_scale = (g_visibility_slot_byte_scale = g_visibility_byte_fraction_scale, true);
 dword g_render_state_cache[0xa6];
 D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 short g_render_stencil_mode = NONE;
@@ -322,7 +320,7 @@ struct s_bloom_overrides
 	bool reset_requested;
 	byte unknown02[2];
 	real blur_pass_count;
-	real distortion;
+	real brightness_threshold;
 	real strength;
 	real falloff;
 	real blur_scale;
@@ -348,7 +346,7 @@ void bloom_overrides_allocate(void)
 	state->is_enabled = false;
 	state->reset_requested = false;
 	state->blur_pass_count = -1.0f;
-	state->distortion = -1.0f;
+	state->brightness_threshold = -1.0f;
 	state->strength = -1.0f;
 	state->falloff = -1.0f;
 	state->blur_scale = -1.0f;
@@ -366,20 +364,20 @@ void bloom_overrides_allocate(void)
 void visibility_slots_begin_frame(void)
 {
 	long frame = g_render_frame_count;
-	if (frame >= 0 && (((g_frame_parameters.mode >= 4 && g_frame_parameters.mode <= 7) && frame == g_render_state_storage.frame) || frame > g_render_state_storage.frame || !g_render_state_storage.frame))
+	if (frame >= 0 && (((g_frame_parameters.mode >= 4 && g_frame_parameters.mode <= 7) && frame == g_visibility_test_storage.frame) || frame > g_visibility_test_storage.frame || !g_visibility_test_storage.frame))
 	{
 		for (long i = 0; i < 511; i++)
-			g_render_state_storage.visibility.slots[i].valid = false;
-		g_render_state_storage.frame = frame;
-		g_render_state_storage.active = true;
+			g_visibility_test_storage.visibility.slots[i].valid = false;
+		g_visibility_test_storage.frame = frame;
+		g_visibility_test_storage.active = true;
 		long special_mode = 1;
 		if (g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7)
 			special_mode = 0;
-		g_render_state_storage.can_read_visibility = !(byte)special_mode;
+		g_visibility_test_storage.can_read_visibility = !(byte)special_mode;
 	}
 	else
-		g_render_state_storage.active = false;
-	g_render_state_storage.player_index = NONE;
+		g_visibility_test_storage.active = false;
+	g_visibility_test_storage.player_index = NONE;
 }
 
 // Returns the present value, 0 to 1, of one of the 32 timed effect values. It moves in a straight line from
@@ -412,93 +410,93 @@ void visibility_slots_begin_view(long player)
 {
 	if (player == NONE)
 		return;
-	if (g_render_state_storage.active && !g_render_current_depth_layer.mode)
-		g_render_state_storage.player_index = player;
+	if (g_visibility_test_storage.active && !g_render_current_depth_layer.mode)
+		g_visibility_test_storage.player_index = player;
 	else
 	{
-		for (long index = 0; index < g_render_state_storage.visibility.count; index++)
+		for (long index = 0; index < g_visibility_test_storage.visibility.count; index++)
 			visibility_slot_release(index);
 	}
 }
 
 // Reads the player's test set from two frames ago. The target is 256 times the visible pixel count
-// divided by the whole shape's pixel count k, capped at 255. Water uses it directly. Flares move
+// divided by the whole shape's pixel count, capped at 255. Water uses it directly. Flares move
 // halfway down or 1/8 up toward it. Tag flags can increase these steps to 15/16 down or 1/2 up.
 // @retail 0x20770
 void visibility_slots_read_results(void)
 {
-	if (g_render_state_storage.active && g_render_state_storage.can_read_visibility && g_render_state_storage.player_index != NONE)
+	if (g_visibility_test_storage.active && g_visibility_test_storage.can_read_visibility && g_visibility_test_storage.player_index != NONE)
 	{
 		long frame = g_render_frame_count;
-		long player = g_render_state_storage.player_index;
+		long player = g_visibility_test_storage.player_index;
 
-		if (frame > g_render_state_storage.frames[player])
+		if (frame > g_visibility_test_storage.frames[player])
 		{
 			long set = (frame + 1) % 3;
 
-			for (long i = 0; i < g_render_state_storage.visibility.count; i++)
+			for (long i = 0; i < g_visibility_test_storage.visibility.count; i++)
 			{
-				s_slot *slot = &g_render_state_storage.visibility.slots[i];
+				s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[i];
 
-				if (player == slot->b)
+				if (player == slot->player_index)
 				{
 					if (slot->valid)
 					{
 						long count = 0;
-						if ((1 << (i & 0x1f)) & g_render_state_storage.visibility.bitsets[set][i >> 5])
+						if ((1 << (i & 0x1f)) & g_visibility_test_storage.visibility.bitsets[set][i >> 5])
 						{
 							ULONGLONG timestamp;
 
 							if (D3DDevice_GetVisibilityTestResult(i * 3 + set, (UINT *)&count, &timestamp) == S_OK)
 							{
-								if (slot->k > 0)
+								if (slot->total_pixels > 0)
 								{
-									real ratio = (real)count / (real)slot->k;
+									real ratio = (real)count / (real)slot->total_pixels;
 									ratio = PIN(ratio, 0.0f, 1.0f);
 									ratio = ratio * 256.0f;
 									dword target = (dword)PIN(ratio, 0.0f, 255.0f);
 
-									if (((1 << slot->c) & 0xf) || slot->c == 4)
+									if (((1 << slot->kind) & 0xf) || slot->kind == 4)
 									{
-										bool slow = false;
-										bool fast = false;
+										bool fades_in_faster = false;
+										bool fades_out_faster = false;
 										dword current;
 
 										if (slot->size >= 24 && *(long *)&slot->data[0] != NONE)
 										{
 											s_tag_flags *flags = g_tag_instances[*(long *)&slot->data[0] & 0xffff].flags;
-											slow = TEST_FIELD_BIT(flags->fades_in_faster);
-											fast = TEST_FIELD_BIT(flags->fades_out_faster);
+											fades_in_faster = TEST_FIELD_BIT(flags->fades_in_faster);
+											fades_out_faster = TEST_FIELD_BIT(flags->fades_out_faster);
 										}
 
-										current = slot->f;
+										current = slot->visible_fraction;
 										if (current > target)
 										{
-											if (fast)
-												slot->f = (target * 15 + current) >> 4;
+											if (fades_out_faster)
+												slot->visible_fraction = (target * 15 + current) >> 4;
 											else
-												slot->f = (current + target) >> 1;
+												slot->visible_fraction = (current + target) >> 1;
 										}
 										else if (current < target)
 										{
-											if (slow)
-												slot->f = (current + target) >> 1;
+											if (fades_in_faster)
+												slot->visible_fraction = (current + target) >> 1;
 											else
-												slot->f = (current * 7 + target) >> 3;
+												slot->visible_fraction = (current * 7 + target) >> 3;
 										}
 									}
 									else
 									{
-										slot->f = target;
+										slot->visible_fraction = target;
 									}
 
 									// Even one visible pixel keeps the fraction above zero.
 									if (count > 0)
-										slot->f = (slot->f < 1) ? 1 : slot->f;
+										slot->visible_fraction = (slot->visible_fraction < 1) ? 1 : slot->visible_fraction;
 								}
 								else
 								{
-									slot->f = 0;
+									slot->visible_fraction = 0;
 								}
 							}
 						}
@@ -510,7 +508,7 @@ void visibility_slots_read_results(void)
 				}
 			}
 
-			g_render_state_storage.frames[player] = frame;
+			g_visibility_test_storage.frames[player] = frame;
 		}
 	}
 }
@@ -521,17 +519,17 @@ void visibility_slots_read_results(void)
 // @retail 0x209b0
 long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 {
-	if (!g_render_state_storage.active || g_render_state_storage.player_index == NONE || g_frame_storage.scaled || g_render_current_depth_layer.mode)
+	if (!g_visibility_test_storage.active || g_visibility_test_storage.player_index == NONE || g_frame_storage.scaled || g_render_current_depth_layer.mode)
 		return NONE;
 
 	long index;
-	s_slot *slot;
+	s_visibility_slot *slot;
 	bool found = false;
 
-	for (index = 0; index < g_render_state_storage.visibility.count; index++)
+	for (index = 0; index < g_visibility_test_storage.visibility.count; index++)
 	{
-		slot = &g_render_state_storage.visibility.slots[index];
-		if (slot->used && key->a == slot->a && key->b == slot->b && key->c == slot->c && key->d == slot->d && key->e == slot->e)
+		slot = &g_visibility_test_storage.visibility.slots[index];
+		if (slot->used && key->is_first_person == slot->is_first_person && key->player_index == slot->player_index && key->kind == slot->kind && key->owner_index == slot->owner_index && key->flare_index == slot->flare_index)
 		{
 			found = true;
 			break;
@@ -542,7 +540,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	{
 		for (index = 0; index < 511; index++)
 		{
-			slot = &g_render_state_storage.visibility.slots[index];
+			slot = &g_visibility_test_storage.visibility.slots[index];
 			if (!slot->used)
 			{
 				found = true;
@@ -552,20 +550,20 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 		if (found)
 		{
 			visibility_slot_release(index);
-			slot->a = key->a != 0;
-			slot->b = key->b;
-			slot->c = key->c;
-			slot->d = key->d;
-			slot->e = key->e;
-			if (index + 1 > g_render_state_storage.visibility.count)
-				g_render_state_storage.visibility.count = index + 1;
+			slot->is_first_person = key->is_first_person != 0;
+			slot->player_index = key->player_index;
+			slot->kind = key->kind;
+			slot->owner_index = key->owner_index;
+			slot->flare_index = key->flare_index;
+			if (index + 1 > g_visibility_test_storage.visibility.count)
+				g_visibility_test_storage.visibility.count = index + 1;
 		}
 	}
 
 	if (!found)
 		return NONE;
 
-	slot = &g_render_state_storage.visibility.slots[index];
+	slot = &g_visibility_test_storage.visibility.slots[index];
 	if (!slot->valid)
 	{
 		slot->size = size;
@@ -583,20 +581,20 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 // @retail 0x20b40
 void visibility_slot_set_link(long value, long index)
 {
-	if (g_render_state_storage.active && g_render_state_storage.player_index != NONE)
+	if (g_visibility_test_storage.active && g_visibility_test_storage.player_index != NONE)
 	{
-		long count = g_render_state_storage.visibility.count;
+		long count = g_visibility_test_storage.visibility.count;
 
 		if (PIN(index, 0, count - 1) == index)
 		{
 			if (PIN(value, 0, count - 1) == value || value == NONE)
 			{
-				s_slot *slot = &g_render_state_storage.visibility.slots[index];
+				s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
 
 				if (value != NONE)
-					slot->j = value;
+					slot->linked_slot_index = value;
 				else
-					slot->j = NONE;
+					slot->linked_slot_index = NONE;
 			}
 		}
 	}
@@ -606,23 +604,23 @@ void visibility_slot_set_link(long value, long index)
 // by the linked slot's fraction if it is valid, in use, belongs to the same player and has no link
 // of its own. The link value 0x1ff means no link.
 // @retail 0x20d80
-real visibility_slot_get_fraction(s_slot *slot, bool skip)
+real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip)
 {
 	real result = 1.0f;
 
 	if (slot->valid && slot->used)
 	{
-		result = PIN(slot->f * g_visibility_byte_scale, 0.0f, 1.0f);
+		result = PIN(slot->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 
-		if (!skip && slot->j != 0x1ff)
+		if (!skip && slot->linked_slot_index != 0x1ff)
 		{
-			if (PIN(slot->j, 0, g_render_state_storage.visibility.count - 1) == slot->j)
+			if (PIN(slot->linked_slot_index, 0, g_visibility_test_storage.visibility.count - 1) == slot->linked_slot_index)
 			{
-				s_slot *linked = &g_render_state_storage.visibility.slots[slot->j];
+				s_visibility_slot *linked = &g_visibility_test_storage.visibility.slots[slot->linked_slot_index];
 
-				if (linked->j == 0x1ff && linked->b == slot->b && linked->valid && linked->used)
+				if (linked->linked_slot_index == 0x1ff && linked->player_index == slot->player_index && linked->valid && linked->used)
 				{
-					real linked_result = PIN(linked->f * g_visibility_byte_scale, 0.0f, 1.0f);
+					real linked_result = PIN(linked->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 					result = linked_result * result;
 				}
 			}
@@ -633,7 +631,6 @@ real visibility_slot_get_fraction(s_slot *slot, bool skip)
 }
 
 // Fills the alpha stages of the blur shader and returns an output setting that its color stages use as well.
-// Written this way to match the original's code.
 PRIVATE __forceinline dword blur_shader_set_alpha_stages(dword inputs, dword stage_outputs)
 {
     dword outputs = 0x30c00;
@@ -647,11 +644,9 @@ PRIVATE __forceinline dword blur_shader_set_alpha_stages(dword inputs, dword sta
     return outputs;
 }
 
-// Combines four samples. At b = 0 each color channel is the mean. Increasing b gives more weight
-// to the brighter value in each pair for that channel. Alpha is the mean alpha times (1 + a).
-// Both inputs are clamped to the range 0 to 1.
+// The shader favors brighter samples as brightness_weight rises and multiplies mean alpha by 1 + alpha_boost.
 // @retail 0x20f30
-void blur_shader_set(real b, real a)
+void blur_shader_set(real brightness_weight, real alpha_boost)
 {
     dword count;
     dword outputs;
@@ -660,12 +655,12 @@ void blur_shader_set(real b, real a)
     memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
     g_render_pixel_shader_definition.PSTextureModes = 0x8421;
 
-    b = PIN(b, 0.0f, 1.0f);
-    a = PIN(a, 0.0f, 1.0f);
+    brightness_weight = PIN(brightness_weight, 0.0f, 1.0f);
+    alpha_boost = PIN(alpha_boost, 0.0f, 1.0f);
 
-    if (a > 0.0f)
+    if (alpha_boost > 0.0f)
     {
-        real value = (a + 1.0f) * 0.5f;
+        real value = (alpha_boost + 1.0f) * 0.5f;
         real x;
         if (value < 0.0f) x = 0.0f;
         else
@@ -691,12 +686,12 @@ void blur_shader_set(real b, real a)
 
     count = 3;
 
-    if (b > 0.0f)
+    if (brightness_weight > 0.0f)
     {
         color3f color;
-        color.red = b;
-        color.green = b;
-        color.blue = b;
+        color.red = brightness_weight;
+        color.green = brightness_weight;
+        color.blue = brightness_weight;
         dword pixel = pack_color3f(&color);
         g_render_pixel_shader_definition.PSConstant0[1] = pixel;
         g_render_pixel_shader_definition.PSConstant0[4] = pixel;
@@ -1266,7 +1261,7 @@ bool __stdcall luminance_filter_set_states(void *context)
     return true;
 }
 
-typedef long (__stdcall *visibility_draw_callback)(s_slot *slot, byte *data);
+typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte *data);
 
 // Calls draw for the player's selected slot kinds, using all slots if indices is null. With query set,
 // the device counts visible pixels and draw returns the whole shape's pixel count. The three test sets
@@ -1275,22 +1270,22 @@ typedef long (__stdcall *visibility_draw_callback)(s_slot *slot, byte *data);
 void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
 {
     long frame = (long)g_render_frame_count;
-    if (g_render_state_storage.active && g_render_state_storage.frame == frame && g_render_state_storage.player_index != NONE && g_render_state_storage.player_index == player)
+    if (g_visibility_test_storage.active && g_visibility_test_storage.frame == frame && g_visibility_test_storage.player_index != NONE && g_visibility_test_storage.player_index == player)
     {
         long set = frame % 3;
         if (!indices)
-            count = g_render_state_storage.visibility.count;
+            count = g_visibility_test_storage.visibility.count;
         for (long i = 0; i < count; ++i)
         {
             long index = indices ? indices[i] : i;
-            s_slot *slot = &g_render_state_storage.visibility.slots[index];
-            if (slot->valid && player == slot->b && (mask & (1 << slot->c)))
+            s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
+            if (slot->valid && player == slot->player_index && (mask & (1 << slot->kind)))
             {
                 if (query)
                 {
                     long test = index * 3 + set;
                     HRESULT status = S_OK;
-                    if (bit_vector_has_bit(g_render_state_storage.visibility.bitsets[set], index))
+                    if (bit_vector_has_bit(g_visibility_test_storage.visibility.bitsets[set], index))
                     {
                         UINT pixels;
                         ULONGLONG timestamp;
@@ -1315,10 +1310,10 @@ void __stdcall visibility_slots_draw(long player, dword mask, long const *indice
                         total = draw(slot, slot->data);
                         status = D3DDevice_EndVisibilityTest(test);
                     }
-                    slot->k = PIN(total, 0, 65535);
+                    slot->total_pixels = PIN(total, 0, 65535);
                     if (status == S_OK)
                     {
-                        dword *bitset = g_render_state_storage.visibility.bitsets[set];
+                        dword *bitset = g_visibility_test_storage.visibility.bitsets[set];
                         bitset[index >> 5] |= 1 << (index & 31);
                     }
                 }
@@ -1342,28 +1337,28 @@ bool __stdcall water_test_visibility(dword value)
     s_slot_key key;
     memset(&key, 0, sizeof(key));
     long player = g_render_view_storage.view_context.player_index;
-    key.a = 0;
-    key.b = player;
-    key.c = 5;
-    key.d = 0;
-    key.e = 0;
+    key.is_first_person = 0;
+    key.player_index = player;
+    key.kind = 5;
+    key.owner_index = 0;
+    key.flare_index = 0;
     long index = visibility_slot_find_or_add(&key, &value, 4);
     if (index != NONE)
     {
         bool valid = false;
         bool available;
-        if (g_render_state_storage.active)
+        if (g_visibility_test_storage.active)
         {
             /* The barrier keeps the counter's read ahead of the slot's, to match the original's code. */
             long counter = (long)g_render_frame_count;
             _ReadWriteBarrier();
-            s_slot *slot = &g_render_state_storage.visibility.slots[index];
+            s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
             if (slot->valid)
             {
                 long frame = (counter + 1) % 3;
-                key.amount = PIN(slot->f * g_visibility_byte_scale, 0.0f, 1.0f);
+                key.amount = PIN(slot->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
                 valid = true;
-                available = (g_render_state_storage.visibility.bitsets[frame][index >> 5] & (1 << (index & 31))) == 0;
+                available = (g_visibility_test_storage.visibility.bitsets[frame][index >> 5] & (1 << (index & 31))) == 0;
             }
             else
             {
@@ -1581,7 +1576,7 @@ void __stdcall render_filter_depth_of_field(real first, real second, real depth)
             real amount = PIN(pow(first > 1.0f ? 1.0f : first, 0.33f), 0.0f, 1.0f);
             texture_stage_bind_render_target(0, (short)filtered);
             texture_stage_set_sampling_mode(0, 4);
-            // Written this way to match the original's code: these calls stay out of line.
+            // These calls stay out of line.
 #pragma inline_depth(0)
             if (amount < 1.0f)
             {
@@ -1629,12 +1624,12 @@ void __stdcall render_filter_depth_of_field(real first, real second, real depth)
 
 bool g_bloom_mask_drawn;
 
-// Blurs color above the distortion threshold and adds it back at the given strength. The glow mask
+// Blurs color above the brightness threshold and adds it back at the given strength. The glow mask
 // in the view's alpha is scaled by first_factor when enabled. Cutscene scripts can override the settings.
-// Setting blend reduces bloom over bright colors. Setting preserve discards the destination color.
+// Blending reduces bloom over bright colors.
 // @retail 0x214f0
-void __stdcall render_filter_bloom(real passes, real distortion, real strength, real falloff,
-    real scale, bool blend, bool preserve)
+void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
+    real scale, bool blend, bool discard_destination)
 {
     real first_factor, second_factor;
     color4f color;
@@ -1648,7 +1643,7 @@ void __stdcall render_filter_bloom(real passes, real distortion, real strength, 
             state->is_enabled = false;
             state->reset_requested = false;
             state->blur_pass_count = -1.0f;
-            state->distortion = -1.0f;
+            state->brightness_threshold = -1.0f;
             state->strength = -1.0f;
             state->falloff = -1.0f;
             state->blur_scale = -1.0f;
@@ -1661,18 +1656,18 @@ void __stdcall render_filter_bloom(real passes, real distortion, real strength, 
         else if (state->is_enabled)
         {
             if (state->blur_pass_count != -1.0f) passes = state->blur_pass_count;
-            if (state->distortion != -1.0f) distortion = state->distortion;
+            if (state->brightness_threshold != -1.0f) brightness_threshold = state->brightness_threshold;
             if (state->strength != -1.0f) strength = state->strength;
             if (state->falloff != -1.0f) falloff = state->falloff;
             if (state->blur_scale != -1.0f) scale = state->blur_scale;
             blend = state->source_blending_enabled;
-            preserve = state->discards_destination;
+            discard_destination = state->discards_destination;
             if (state->composite_alpha != -1.0f) first_factor = state->composite_alpha;
             if (state->blur_offset != -1.0f) second_factor = state->blur_offset;
         }
     }
     passes = passes > 0.0f ? passes : 0.0f;
-    distortion = PIN(distortion, 0.0f, 1.0f);
+    brightness_threshold = PIN(brightness_threshold, 0.0f, 1.0f);
     strength = PIN(strength, 0.0f, 1.0f);
     falloff = PIN(falloff, 0.0f, 1.0f);
     scale = PIN(scale, 0.0f, 1.0f);
@@ -1699,9 +1694,9 @@ void __stdcall render_filter_bloom(real passes, real distortion, real strength, 
         g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc200d20;
         g_render_pixel_shader_definition.PSRGBOutputs[2] = 0x30c00;
         color.alpha = 0.125f;
-        color.red = distortion;
-        color.green = distortion;
-        color.blue = distortion;
+        color.red = brightness_threshold;
+        color.green = brightness_threshold;
+        color.blue = brightness_threshold;
         g_render_pixel_shader_definition.PSConstant0[3] = pack_color4f(&color);
         g_render_pixel_shader_definition.PSRGBInputs[3] = 0xc200140;
         g_render_pixel_shader_definition.PSRGBOutputs[3] = 0x20d00;
@@ -1718,7 +1713,7 @@ void __stdcall render_filter_bloom(real passes, real distortion, real strength, 
 #pragma inline_depth(0)
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
         device_state_write_cached(D3DRS_SRCBLEND, blend ? 0x307 : 1);
-        device_state_write_cached(D3DRS_DESTBLEND, !preserve);
+        device_state_write_cached(D3DRS_DESTBLEND, !discard_destination);
         device_state_write_cached(D3DRS_BLENDOP, 0x8006);
 #pragma inline_depth(255)
         memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));

@@ -71,7 +71,7 @@ struct s_decal_projection_settings
 struct s_decal_block_request
 {
     long bytes;
-    long type;
+    long protected_frames;
 };
 union s_decal_vertex_attributes
 {
@@ -139,9 +139,8 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
         }
         for (short strip_index = 0; strip_index < polygons->face_count; strip_index++)
             quad_total += (polygons->polygon_sizes[strip_index] - 1) / 2;
-        // Written this way to match the original's code.
         s_decal_block_request const request = {(short)quad_total * sizeof(s_decal_quad_vertex[4]), 1};
-        long block_index = physical_memory_allocator_reserve((s_physical_object *)g_decal_vertex_cache, request.bytes, request.type);
+        long block_index = physical_memory_allocator_reserve((s_physical_object *)g_decal_vertex_cache, request.bytes, request.protected_frames);
         if (block_index != NONE)
         {
             long decal_index = decal_create(block_index, NONE, placement->cluster_index, *(short *)(definition + 4), is_permanent);
@@ -172,9 +171,9 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
                             packed_vertices[point_index].position.z = source_vertex->position.z + surface_offset.k;
                             real offset_x = packed_vertices[point_index].position.x - placement->point.x;
                             // The cluster radius uses distances before the optional world transform.
-                            real vertex_span = packed_vertices[point_index].position.y - placement->point.y;
-                            real vertex_offset = packed_vertices[point_index].position.z - placement->point.z;
-                            real distance_squared = vertex_offset * vertex_offset + vertex_span * vertex_span + offset_x * offset_x;
+                            real offset_y = packed_vertices[point_index].position.y - placement->point.y;
+                            real offset_z = packed_vertices[point_index].position.z - placement->point.z;
+                            real distance_squared = offset_z * offset_z + offset_y * offset_y + offset_x * offset_x;
                             if (point_index == 0) radius_squared = distance_squared;
                             else if (distance_squared > radius_squared) radius_squared = distance_squared;
                         }

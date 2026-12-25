@@ -9,17 +9,15 @@
 #define MAXIMUM(a, b) ((a) > (b) ? (a) : (b))
 #define IS_POWER_OF_TWO(x) (!((x) & ((x) - 1)))
 
-// Packs the format word of a texture header. format is the number of mipmap levels, and alternate stands for
-// depth instead of color. A swizzled texture stores the smallest exponents of 2 that cover its width
-// and height. Each exponent is at least 1.
+// Swizzled textures store the smallest powers of two covering the width and height,
+// with each exponent at least one.
 // @retail 0x1d6f0
-dword texture_pack_format(bool linear, bool alternate, dword format, long width, long height)
+dword texture_pack_format(bool linear, bool is_depth, dword mipmap_count_or_format, long width, long height)
 {
-	/* Written this way to match the original's code. */
 	long const *width_reference = &width;
 	long const *height_reference = &height;
-	dword type = linear ? (alternate ? 0x2e : 0x12) : (alternate ? 0x2e : 6);
-	format = (((format << 8) | type) << 8) | 0x29;
+	dword type = linear ? (is_depth ? 0x2e : 0x12) : (is_depth ? 0x2e : 6);
+	mipmap_count_or_format = (((mipmap_count_or_format << 8) | type) << 8) | 0x29;
 	if (!linear)
 	{
 		long width_bits = 1;
@@ -28,9 +26,9 @@ dword texture_pack_format(bool linear, bool alternate, dword format, long width,
 			++width_bits;
 		while ((1 << height_bits) < *height_reference)
 			++height_bits;
-		format |= (width_bits | (height_bits << 4)) << 20;
+		mipmap_count_or_format |= (width_bits | (height_bits << 4)) << 20;
 	}
-	return format;
+	return mipmap_count_or_format;
 }
 
 /* the six bits of a number from 0 to 63, spread over the even bits of a word */

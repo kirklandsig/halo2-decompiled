@@ -71,7 +71,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
                     g_level_baked_lighting = (s_lightmap_tag_view *)g_tag_instances[lightmap_index & 0xffff].bytes;
                 else
                     g_level_baked_lighting = NULL;
-                g_loaded_level_section = (s_match_globals *)g_tag_instances[*(long *)(reference + 0x14) & 0xffff].bytes;
+                g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[*(long *)(reference + 0x14) & 0xffff].bytes;
                 g_structure_collision_bsp = *(s_slot_entry_list **)((byte *)g_loaded_level_section + 0x18);
                 g_structure_bsp3d = (s_bsp3d *)g_structure_collision_bsp;
             }

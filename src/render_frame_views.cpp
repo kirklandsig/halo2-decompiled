@@ -20,14 +20,11 @@
 #include "render_device.h"
 #include "layout_checks.h"
 
-struct short_rect
-{
-	short v0, v1, v2, v3;
-};
+#include "camera_storage.h"
 
 struct short_rect_pair
 {
-	short_rect a, b;
+	short_rectangle2d a, b;
 };
 
 struct s_render_frame_view
@@ -35,7 +32,7 @@ struct s_render_frame_view
 	long field_0, field_4, field_8;
 	byte field_c[0x74];
 	byte field_80[0x30];
-	short_rect field_b0, field_b8;
+	short_rectangle2d field_b0, field_b8;
 	byte field_c0[0xf4 - 0xc0];
 	real histogram_range[2][3]; // the current and the smoothed low, high and average brightness
 	real *histogram;

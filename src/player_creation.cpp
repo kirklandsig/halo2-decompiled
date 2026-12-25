@@ -135,7 +135,7 @@ void players_relocate_after_bsp_load()
 	if (request != NONE)
 	{
 		long player_index = *(long *)(globals + 0xa8);
-		s_palette_source_globals *scenario = g_scenario;
+		s_scenario_globals *scenario = g_scenario;
 		byte *record = scenario->relocations + request * 14;
 		byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
 		if (*(short *)(record + 8) != NONE)

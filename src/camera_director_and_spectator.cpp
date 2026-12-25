@@ -189,10 +189,9 @@ struct s_camera_scenario_starts
 };
 
 // Starts the director at the place where it was last or, the first time, at the first start location of the
-// scenario. The view of the first local user becomes the one that is kept relative to an object: temporary is
-// the index of the local user.
+// scenario and keeps the first local user's view relative to an object.
 // @retail 0x23cea0
-void camera_director_initialize(s_view_state *state, long temporary)
+void camera_director_initialize(s_view_state *state, long local_user_index)
 {
 	if (!g_camera_director_start_initialized)
 	{
@@ -217,7 +216,7 @@ void camera_director_initialize(s_view_state *state, long temporary)
 	state->field_of_view = g_camera_default_fov;
 	state->position = g_camera_director_start_pose.position;
 	view_face_direction(state, &forward);
-	if (!temporary)
+	if (!local_user_index)
 		g_camera_director_primary_state = (point3f *)state;
 	if (g_camera_director_mode)
 		g_camera_director_state_table[g_camera_director_mode].report_state(state);
@@ -429,7 +428,7 @@ long camera_spectator_find_scenery(void)
 }
 
 /* The state of the spectator camera. timer is the time left of the move to a new target and delay the time
-   until the next target, in seconds. reset counts camera updates after the fall flag appears.
+   until the next target, in seconds. fall_ticks counts camera updates after the fall flag appears.
    At the tick count for 0.33 seconds, locked_position takes the previous camera position. */
 struct s_observer_state
 {
@@ -444,7 +443,7 @@ struct s_observer_state
 	long target_player_index;
 	long target_unit_index;
 	real delay;
-	byte reset;
+	byte fall_ticks;
 	char local_index;
 };
 
@@ -457,10 +456,9 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 }
 
 // Starts at the local camera and aims 27 to 63 degrees down, with a desired distance of 2 to 6 units.
-// Watches the player's current or last unit. A non-NONE target suppresses the usual 3-second delay
-// countdown (15 in multiplayer) until another target search resets it. It does not select a unit.
+// A value other than NONE disables automatic target changes until the next search.
 // @retail 0x23da00
-void camera_spectator_initialize(s_observer_state *observer, long local_index, long target)
+void camera_spectator_initialize(s_observer_state *observer, long local_index, long suppress_auto_advance)
 {
 	point3f const *position = 0;
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
@@ -472,7 +470,7 @@ void camera_spectator_initialize(s_observer_state *observer, long local_index, l
 	observer->pitch = (real)(-(double)camera_spectator_random_range(0.47123894f, 1.0995574f));
 	observer->timer = 3.f;
 	real delay = 3.f;
-	if (target != NONE)
+	if (suppress_auto_advance != NONE)
 		delay = 3.402823466e+38f;
 	else if (camera_spectator_is_multiplayer())
 		delay = 15.f;
@@ -483,7 +481,7 @@ void camera_spectator_initialize(s_observer_state *observer, long local_index, l
 	observer->player_index = player_index;
 	observer->target_player_index = player_index;
 	observer->target_unit_index = NONE;
-	observer->reset = 0;
+	observer->fall_ticks = 0;
 	observer->local_index = (char)local_index;
 	if (player_index != NONE)
 	{
@@ -538,14 +536,14 @@ void camera_spectator_advance_target(s_observer_state *observer)
 	{
 		observer->timer = delay;
 		observer->target_unit_index = unit_index;
-		observer->reset = false;
+		observer->fall_ticks = false;
 	}
 	if (options->state == 2)
 		delay = 15.f;
 	observer->delay = delay;
 }
 
-__declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
+__declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 
 /* The view that a camera asks for: it looks along forward at position from the given distance. timer is the
    length of the move there in seconds, and modes and timers do the same for single parts of the view. */
@@ -648,9 +646,9 @@ PRIVATE __forceinline point3f const *camera_spectator_get_root_position(long obj
 	return &object_node_matrix(object_get(object_index), 0)->position;
 }
 
-PRIVATE inline s_player_state *local_player_state(long local_index)
+PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
 {
-	s_player_state *result = NULL;
+	s_camera_observer_view *result = NULL;
 
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
@@ -701,25 +699,25 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 			command->position = *camera_spectator_get_root_position(observer->target_unit_index);
 			if (camera_spectator_target_is_biped(object))
 			{
-				if (camera_target_has_fall_flag(object) || observer->reset > 0)
+				if (camera_target_has_fall_flag(object) || observer->fall_ticks > 0)
 				{
 					long maximum = real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f));
-					if (observer->reset < maximum)
-						observer->reset++;
+					if (observer->fall_ticks < maximum)
+						observer->fall_ticks++;
 				}
-				if (observer->reset == real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f)))
+				if (observer->fall_ticks == real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f)))
 					*(point3f *)observer->locked_position = camera_observer_player_get_view_state(observer->local_index)->position;
 			}
 		}
 		else
 		{
-			observer->reset = 0;
+			observer->fall_ticks = 0;
 			command->position = observer->position;
 		}
 	}
 	else
 		command->position = observer->position;
-	if (observer->reset == real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f)))
+	if (observer->fall_ticks == real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f)))
 	{
 		vector3f previous_up = camera_spectator_get_previous_up(observer->local_index);
 		vector3f direction;
@@ -880,7 +878,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	dword kind = ((dword *)g_tag_instances)[(short)tag * 4];
 	long const *reference;
 	if (kind == 0x5052544d || kind == 0x70727433)
-		reference = particle_get_tag_interface(tag)->particle_get_material_parameters();
+		reference = particle_get_tag_interface(tag)->shader_reference();
 	else
 		reference = *(long const **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
 	byte *groups = *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
@@ -976,24 +974,22 @@ static inline void push_end(dword *&push)
 	push += 2;
 }
 
-// Draws one sprite. a is its position, b its direction, c its size and d its rotation. e is the blend between
-// two frames of the animation, whose texture coordinates are f and h, and g is the offset and size of the
-// quad. The attributes hold for all four vertices, which only give the corners.
+// The four corners share the sprite attributes and blend between two sets of texture coordinates.
 // @retail 0x23ed30
-void effect_sprite_draw_quad(point3f *a, point3f *b, real c, real d, dword color, real e, real *f, real *h, real *g)
+void effect_sprite_draw_quad(point3f *position, point3f *direction, real size, real angle, dword color, real frame_blend, real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds)
 {
 	dword *push;
 
 	if (g_effect_sprite_draw_enabled && push_buffer_reserve(&push, 0x2e))
 	{
-		push_vertex_data4f(push, g_effect_sprite_direction_slot, b->x, b->y, b->z, 1.f);
-		push_vertex_data2f(push, g_effect_sprite_blend_slot, e, 0.f);
-		push_vertex_data4f(push, g_effect_sprite_position_slot, a->x, a->y, a->z, 1.f);
-		push_vertex_data2f(push, g_effect_sprite_size_angle_slot, c, d);
+		push_vertex_data4f(push, g_effect_sprite_direction_slot, direction->x, direction->y, direction->z, 1.f);
+		push_vertex_data2f(push, g_effect_sprite_blend_slot, frame_blend, 0.f);
+		push_vertex_data4f(push, g_effect_sprite_position_slot, position->x, position->y, position->z, 1.f);
+		push_vertex_data2f(push, g_effect_sprite_size_angle_slot, size, angle);
 		push_vertex_data4ub(push, g_effect_sprite_color_slot, color);
-		push_vertex_data4f(push, g_effect_sprite_primary_uv_slot, f[0], f[1], f[2], f[3]);
-		push_vertex_data4f(push, g_effect_sprite_quad_bounds_slot, g[0], g[1], g[2], g[3]);
-		push_vertex_data4f(push, g_effect_sprite_secondary_uv_slot, h[0], h[1], h[2], h[3]);
+		push_vertex_data4f(push, g_effect_sprite_primary_uv_slot, primary_texture_bounds[0], primary_texture_bounds[1], primary_texture_bounds[2], primary_texture_bounds[3]);
+		push_vertex_data4f(push, g_effect_sprite_quad_bounds_slot, quad_bounds[0], quad_bounds[1], quad_bounds[2], quad_bounds[3]);
+		push_vertex_data4f(push, g_effect_sprite_secondary_uv_slot, secondary_texture_bounds[0], secondary_texture_bounds[1], secondary_texture_bounds[2], secondary_texture_bounds[3]);
 		push_begin(push, 8, 8);
 		*push++ = 0;
 		*push++ = 0;

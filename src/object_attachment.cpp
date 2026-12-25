@@ -1314,7 +1314,7 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
         object->bsp_policy = 0;
     }
     else if (existing != NONE) return result;
-    s_palette_source_globals *scenario = g_scenario;
+    s_scenario_globals *scenario = g_scenario;
     byte *name = scenario->object_names + name_index * 0x24;
     short placement_index = *(short *)(name + 0x22);
     if (placement_index != NONE)

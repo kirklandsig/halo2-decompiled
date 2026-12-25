@@ -5,10 +5,10 @@
 
 #include "base_definitions.h"
 
-struct s_light_definition_ab;
-struct s_light_shape_ab;
-struct s_light_frame_ab;
-struct s_light_projection_ab;
+struct s_light_definition;
+struct s_light_shape;
+struct s_light_frame;
+struct s_light_projection;
 union point3f;
 union vector3f;
 struct s_record_pool;
@@ -26,7 +26,7 @@ void __fastcall lights_delete_except_attachments();
 void __stdcall lights_on_object_deleted(long object_index);
 
 /* Copies the kind and sizes of a light shape from the light definition. */
-void __fastcall light_shape_from_definition(s_light_definition_ab const *definition, s_light_shape_ab *shape);
+void __fastcall light_shape_from_definition(s_light_definition const *definition, s_light_shape *shape);
 
 /* Returns how far the light switch that scripts set (hs_lights_set_switch) is on, from 0 to 1. A change
    takes one second. */
@@ -49,10 +49,10 @@ void __fastcall lights_update_distance_fades();
 /* Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the
    light. The bitmap of the definition, if it has one, changes the height by its own proportions. */
 void __fastcall light_shape_compute_extents(
-	s_light_frame_ab const *frame, s_light_shape_ab *shape, s_light_definition_ab const *definition);
+	s_light_frame const *frame, s_light_shape *shape, s_light_definition const *definition);
 
 /* Fills in the shape of a lit light for drawing, and tells whether it is enabled and covers anything. */
-bool __fastcall light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool respect_engine);
+bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
 /* Queues the flare (+0x94) at the first matching marker or, for lights without an attachment, at the light
    itself. */
@@ -62,7 +62,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused);
    distance 1: six for a sphere, one for each face of a cube round it, and one along its direction for
    the other kinds. */
 void __stdcall light_shape_build_projections(
-	s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries,
+	s_light_frame const *frame, s_light_shape const *shape, s_light_projection *entries,
 	short *count);
 
 /* Takes a lit light out of the cluster partition. */

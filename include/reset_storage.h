@@ -19,9 +19,9 @@ struct s_light_color_pair
 
 struct s_reset_storage
 {
-    /* The shader pointer and input masks occupy the same block. After shader_inputs_set_context
+    /* The light definition pointer and input masks occupy the same block. After shader_inputs_set_context
        changes the masks, light_apply_shader_constants reloads the pointer. */
-    byte *shader;
+    byte *light_definition;
     /* Light shape 0 has no projected bitmap or cone. */
     short light_kind;
     byte unknown_4858ca[0x4858cc - 0x4858ca];

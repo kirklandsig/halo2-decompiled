@@ -8,29 +8,7 @@
 #include "fog_plane_lookup.h"
 #include "color_conversion.h"
 
-/* The fields of the plane fog in a view's fog state. plane_blend_color, plane_blend_amount and
-   plane_blend_weight come from the blend of the clusters' fog and are mixed in at the end. */
-struct s_fog_state_plane_fields
-{
-	byte field_0[0x9c];
-	long plane_tag_index;
-	color3f plane_color;
-	real plane_amount;
-	real plane_full_distance;
-	real plane_full_depth;
-	real fade_start_distance;
-	real fade_end_distance;
-	bool uses_fallback_fade;
-	byte field_c1[3];
-	real height_offset_scale;
-	color3f plane_blend_color;
-	real plane_blend_amount;
-	real field_d8;
-	real plane_blend_weight;
-	byte field_e0[0x14];
-	plane3f plane;
-	bool has_plane;
-};
+#include "fog_state.h"
 
 /* A cluster's plane fog: fog_plane_index is a fog plane of the structure bsp. Without one, fog_reference is a
    planar fog of the scenario that fills the whole cluster, unless its bit 7 is set. */
@@ -79,7 +57,7 @@ struct s_plane_fog_definition
 	color3f plane_color;
 };
 
-#pragma inline_depth(0) // Written this way to match the original's code.
+#pragma inline_depth(0)
 // Returns true for a valid whole-cluster fog entry, even if its tag is missing or its flags
 // suppress the fog. A BSP plane returns false even when the viewer is inside the fog.
 // The cluster blend can still supply fog in either case.
@@ -87,7 +65,7 @@ struct s_plane_fog_definition
 bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal)
 {
 	bool result = false;
-	s_fog_state_plane_fields *fog = (s_fog_state_plane_fields *)state;
+	s_fog_state *fog = (s_fog_state *)state;
 	s_fog_plane_cluster_view *cluster = &((s_fog_plane_bsp_view *)g_loaded_level_section)->clusters[cluster_index];
 	// Start with a plane through the viewer, perpendicular to the view direction.
 	fog->plane.n = *normal;

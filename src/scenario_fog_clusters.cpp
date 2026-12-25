@@ -40,15 +40,6 @@ struct s_fog_structure_bsp
 	s_fog_cluster *clusters;
 };
 
-/* Each 0x18-byte result holds a cluster and its distance. This search leaves previous_index at NONE. */
-struct s_fog_cluster_distance
-{
-	long cluster_index;
-	real distance;
-	byte unknown08[0xc];
-	long previous_index;
-};
-
 struct s_structure_bsp_planes_view;
 
 /* Follow portals less than 10 world units from the point. Keep the smallest portal distance found for
@@ -65,7 +56,7 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 	memset(visited, 0, sizeof(visited));
 	clusters[0].cluster_index = cluster_index;
 	clusters[0].distance = 0.0f;
-	clusters[0].previous_index = NONE;
+	clusters[0].ramped_entry_index = NONE;
 	long count = 1;
 	indices[cluster_index] = (short)current;
 	visited[cluster_index >> 5] |= 1 << (cluster_index & 31);
@@ -99,7 +90,7 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 					indices[other] = (short)count;
 					clusters[count].cluster_index = other;
 					clusters[count].distance = distance;
-					clusters[count].previous_index = NONE;
+					clusters[count].ramped_entry_index = NONE;
 					count++;
 					visited[other >> 5] |= 1 << (other & 31);
 				}

@@ -9,13 +9,13 @@
 #include "camera_lifecycle.h"
 
 /* the state of the scripted camera; cutscene_camera_motion.cpp has its fields (s_camera_scripting_state) */
-struct s_unknown_78
+struct s_camera_scripting_storage
 {
 	byte unknown00[0x78];
 };
 
 s_camera_mode_globals g_camera_modes;
-s_unknown_78 *g_camera_scripting_globals;
+s_camera_scripting_storage *g_camera_scripting_globals;
 
 // Clears the local camera entries and allocates the scripted camera's state and its enable flag. Both lie in
 // the game state, so they are saved and restored with the game.
@@ -26,7 +26,7 @@ void camera_initialize(void)
 	byte *flag = (byte *)game_state_reserve_block("unknown", "unknown", 4);
 	*flag = 0;
 	g_camera_scripting_enabled = flag;
-	g_camera_scripting_globals = (s_unknown_78 *)game_state_reserve_block("unknown", "unknown", sizeof(s_unknown_78));
+	g_camera_scripting_globals = (s_camera_scripting_storage *)game_state_reserve_block("unknown", "unknown", sizeof(s_camera_scripting_storage));
 }
 
 // Resets the local camera entries and disables scripted camera control when leaving a map.

@@ -2203,7 +2203,7 @@ address,name,description
 004ba050,g_render_cache_view_index,Holds the player view whose slot is used in the cached states of objects.
 004ba054,g_render_last_cluster_indices,Holds the last cluster in which the camera of each player view was found.
 004ba064,g_render_last_leaf_indices,Holds the last leaf in which the camera of each player view was found.
-004ba074,g_flags_storage,
+004ba074,g_object_shadow_markers,
 004ba134,g_object_shadow_marker_count,"Counts the object markers in the list of finer shadows, at most 16."
 004ba138,g_material_records_storage,
 004c19b0,g_screen_effect_primary_weight,"Holds the first weight of the screen effect being drawn, which its shaders read."
@@ -2705,8 +2705,8 @@ address,name,description
 0051f0f0,g_shader_storage,
 0051f3c8,g_texture_stage_storage,
 0051f400,g_transparent_plane_table,Maps cluster and instanced geometry parts to their transparent sorting planes.
-0051f408,g_render_state_storage,
-005234c8,g_visibility_byte_scale,Converts a stored visibility byte to a fraction between zero and one.
+0051f408,g_visibility_test_storage,
+005234c8,g_visibility_slot_byte_scale,Converts a stored visibility byte to a fraction between zero and one.
 005234dc,g_view_default_horizontal_fov,Supplies the base field of view when no camera placement is provided.
 005234e8,g_light_view_fade_table,Tracks light rankings and fades for each view so the three most important lights remain visible.
 005246f8,g_shadow_view_fade_table,Tracks shadow caster rankings and fades for each view to retain the four most important casters.

@@ -26,15 +26,7 @@ struct s_particle_property
 	s_tag_data function;
 };
 
-/* the particle inputs that the properties use; bit i of mask says that values[i] is up to date */
-struct s_draw_value_cache
-{
-	real values[17];
-	dword mask;
-	void *system;
-	void *location;
-	void const *particle;
-};
+#include "particle_property_inputs.h"
 
 /* one mesh of the model, as a part of the index list */
 struct s_draw_index_span
@@ -76,8 +68,7 @@ typedef char check_draw_mesh_mask[offsetof(s_draw_mesh_definition, input_mask)==
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
 
 /* The rotation by an angle, given as its sine and cosine, about a unit axis. It gives the same matrix as
-   axis_rotation_from_sine_cosine (axis_rotation_matrix.h) but multiplies in another order. Written this way
-   to match the original's code. */
+   axis_rotation_from_sine_cosine (axis_rotation_matrix.h) but multiplies in another order. */
 PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;
@@ -105,7 +96,7 @@ PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, rea
 // seed selects a mesh. The angle in turns and the three axis scales modify the chosen orientation.
 // Vertex inputs 12 to 14 hold the three rows of the transform, including the position.
 // @retail 0x224fd0
-void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value_cache *values,
+void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_particle_input_cache *values,
 	point3f const *position, vector3f const *direction, real scale, color4f const *color,
 	s_draw_mesh_context const *context)
 {
@@ -141,7 +132,7 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 	{
 	case 0:
 		basis.up=g_frame_storage.camera.up;
-		vector3f_negate_ab(&g_frame_storage.camera.forward,&basis.forward);
+		vector3f_negate_inline(&g_frame_storage.camera.forward,&basis.forward);
 		cross3f(&basis.up,&basis.forward,&basis.left);
 		break;
 	case 1:
@@ -163,7 +154,6 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 	D3DDevice_SetVertexData4f(12,rotation.forward.i,rotation.left.i,rotation.up.i,position->x);
 	D3DDevice_SetVertexData4f(13,rotation.forward.j,rotation.left.j,rotation.up.j,position->y);
 	D3DDevice_SetVertexData4f(14,rotation.forward.k,rotation.left.k,rotation.up.k,position->z);
-	/* Written this way to match the original's code. */
 	if(context->constant_index!=NONE)
 		D3DDevice::SetVertexData4f(context->constant_index,color->red,color->green,color->blue,color->alpha);
 	word count=span->count, first=span->first;

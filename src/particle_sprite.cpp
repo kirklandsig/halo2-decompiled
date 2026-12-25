@@ -19,16 +19,7 @@ struct s_particle_property
 	short modifier_index;
 	s_tag_data function;
 };
-struct s_particle_value_cache
-{
-	real values[17];
-	dword mask;
-	void *field_48;
-	void *field_4c;
-	void const *field_50;
-
-	void particle_inputs_ensure(dword mask);
-};
+#include "particle_property_inputs.h"
 union s_draw_sprite_uv { box2f bounds; real values[4]; };
 // The part of a particle tag that a sprite is drawn from. The flags read here are: 2 and 4 flip half of the
 // particles left to right and top to bottom, 8 ends the animation at the last frame instead of the first,
@@ -75,10 +66,10 @@ struct s_draw_sprite_bitmap
 };
 struct s_draw_sprite_context
 {
-	s_draw_sprite_definition const *definition;
+	s_draw_sprite_definition const *sprite_definition;
 	s_draw_sprite_bitmap const *bitmap;
 	s_draw_sprite_sequence const *sequence;
-	real width;
+	real aspect_ratio;
 };
 typedef char check_draw_sprite_mask[offsetof(s_draw_sprite_definition, input_mask)==0x98?1:-1];
 typedef char check_draw_sprite_frame[sizeof(s_draw_sprite_frame)==0x20?1:-1];
@@ -121,11 +112,11 @@ PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds,long flip,real
 // and pivot follow the animation. Only the shorter axis of the next frame changes the aspect ratio
 // during blending. For a square next frame the code adjusts the horizontal axis.
 // @retail 0x224550
-void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle_value_cache *values,
+void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle_input_cache *values,
 	point3f *position,point3f *direction,real scale,color4f const *color,s_draw_sprite_context *context)
 {
 	real blend=0.0f;
-	s_draw_sprite_definition const *definition=context->definition;
+	s_draw_sprite_definition const *definition=context->sprite_definition;
 	values->particle_inputs_ensure(definition->input_mask&0xf80f);
 	real angle=particle_evaluate_scalar_property(&definition->angle,values->values)*6.2831854820251465f;
 	color4f tint;
@@ -204,7 +195,7 @@ void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle
 		else aspect_x=interpolate_linear(aspect_x,box2f_width(&bounds_b)*inv_by,blend);
 		real inv_x=interpolate_linear(inv_ax,inv_bx,blend);
 		real inv_y=interpolate_linear(inv_ay,inv_by,blend);
-		real width=context->width*aspect_x;
+		real width=context->aspect_ratio*aspect_x;
 		particle_sprite_encode_uv(&uv_a.bounds,flip,uv_a.values); particle_sprite_encode_uv(&bounds_b,flip,uv_b.values);
 		real x=inv_x*pivot.x*2.0f-1.0f,y=inv_y*pivot.y*2.0f-1.0f;
 		real x0=(-1.0f-x)*width, y0=(-1.0f-y)*aspect_y;

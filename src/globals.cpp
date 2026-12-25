@@ -135,8 +135,8 @@ s_network_heap_globals g_network_heap;
 real g_math_real_zero;
 s_record_pool *g_actors;
 s_record_pool *g_clumps;
-s_palette_source_globals *g_scenario;
-s_match_globals *g_loaded_level_section;
+s_scenario_globals *g_scenario;
+s_structure_bsp_tag *g_loaded_level_section;
 s_range g_render_clip_distances;
 s_camera_observer_state_view g_camera_observer_cameras[4];
 /* The PC version clears and fills the results as one block. The matching build keeps player records

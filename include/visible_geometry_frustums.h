@@ -35,8 +35,7 @@ struct s_visibility_query_list
     long capacity;
 };
 
-/* Frees the indices of a list, if they are not the caller's own storage. The allocator's function that is
-   called allocate here frees them. */
+/* Physics allocator slot five releases the index array when the list owns its storage. */
 PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
 {
     if (!(list->capacity & 0x80000000))

@@ -12,7 +12,7 @@
 #include "particle_spawning.h"
 #include "record_pool.h"
 
-struct s_particle_spawn_inputs;
+struct s_particle_input_cache;
 struct s_particle_spawn_frame;
 struct s_particle_emitter_offsets;
 struct s_particle_emission_flags;
@@ -37,7 +37,7 @@ public:
 	point3f position;
 	point3f previous_position;
 	void particle_emitter_update_emission(real time_step, s_particle_system_datum *particle_system, s_particle_emitter_offsets *emitter_definition,
-		s_particle_spawn_inputs *spawn_inputs, transform4x3f const *source_transform, dword color);
+		s_particle_input_cache *spawn_inputs, transform4x3f const *source_transform, dword color);
 };
 
 // Updates the emitter if a transform is supplied and carries fractional particles over between steps.
@@ -45,7 +45,7 @@ public:
 // uses the emitter's shape, with a tolerance of 0.0001 in the count.
 // @retail 0x247470
 void c_particle_spawn_controller::particle_emitter_update_emission(real time_step, s_particle_system_datum *particle_system, s_particle_emitter_offsets *emitter_definition,
-	s_particle_spawn_inputs *spawn_inputs, transform4x3f const *source_transform, dword color)
+	s_particle_input_cache *spawn_inputs, transform4x3f const *source_transform, dword color)
 {
 	s_effect_particle_system_definition *source = particle_system->particle_system_lookup_source_block();
 	real position_scale = 1.f;
@@ -56,7 +56,7 @@ void c_particle_spawn_controller::particle_emitter_update_emission(real time_ste
 		/* Only a system in the sky takes the scale of the transform. */
 		if ((byte)particle_system_is_in_sky(particle_system))
 			position_scale = source_transform->scale;
-		do {} while (false); /* Written this way to match the original's code. */
+		do {} while (false);
 		rotation.forward = source_transform->forward;
 		rotation.left = source_transform->left;
 		rotation.up = source_transform->up;
@@ -97,7 +97,7 @@ void c_particle_spawn_controller::particle_emitter_update_emission(real time_ste
 		}
 		while (emission_accumulator + 0.0001f >= 1.f)
 		{
-			long unused; /* Written this way to match the original's code. */
+			long unused;
 
 			emission_accumulator -= 1.f;
 			particle_emitter_spawn_from_shape(particle_system, (s_particle_spawn_definition const *)emitter_definition, color, step_fraction, time_step, position_scale, (s_particle_spawn_frame *)this, spawn_inputs);

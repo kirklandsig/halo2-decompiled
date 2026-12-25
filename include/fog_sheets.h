@@ -3,7 +3,7 @@
 #ifndef FOG_SHEETS_H
 #define FOG_SHEETS_H
 
-/* Draws the drifting fog sheets if the view has any. */
-void __fastcall fog_sheets_draw(bool first, bool second);
+/* The renderer can build depth-clipped fog sheets, composite saved sheets or do both in one call. */
+void __fastcall fog_sheets_draw(bool build_sheets, bool composite_to_screen);
 
 #endif

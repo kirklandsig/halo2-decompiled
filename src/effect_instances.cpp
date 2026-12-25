@@ -202,7 +202,7 @@ __declspec(noinline) bool location_is_locally_visible(s_location const *location
 __declspec(noinline) bool location_is_visible_to_players(s_location const *location);
 __declspec(noinline) bool game_engine_is_large_match(void);
 __declspec(noinline) bool first_person_user_has_weapon(long group_index, long key);
-__declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
+__declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 void effect_apply_accelerations(s_effect_datum *effect);
 void __stdcall effect_create_event_parts(s_effect_datum *effect);
 
@@ -330,17 +330,17 @@ static inline void effect_parameters_initialize_inline(s_effect_parameters *para
 
 bool effect_source_is_in_range(s_effect_parameters *parameters);
 long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force);
-void effect_set_scales_and_color(point3f const *origin, vector3f const *direction, s_effect_datum *effect, real scale_a, real scale_b);
+void effect_set_scales_and_color(point3f const *tint_color, vector3f const *direction, s_effect_datum *effect, real scale_a, real scale_b);
 struct s_effect_marker_source;
 void effect_marker_get_node_transform(s_effect_object_marker *out, s_effect_marker_source const *source, short marker_index);
-long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool field_b4);
-transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool field_b4);
-void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4);
+long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool is_first_person);
+transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool keeps_view_coordinates);
+void effect_emit_particle_system(real elapsed_seconds, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real step_seconds, bool uses_local_coordinates);
 bool effect_can_create_in_environment(short placement, point3f const *point, s_location const *location);
 __declspec(noinline) bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long mode);
-void effect_node_matrix_for_drawing(bool field_b4, short node_index, s_effect_datum *effect, transform4x3f *matrix);
+void effect_node_matrix_for_drawing(bool keeps_view_coordinates, short node_index, s_effect_datum *effect, transform4x3f *matrix);
 __declspec(noinline) bool effect_object_is_shown(long object_index, long other_object_index);
-void effect_emit_event_particles(long effect_index, real scale, real unknown);
+void effect_emit_event_particles(long effect_index, real elapsed_seconds, real step_seconds);
 long effect_choose_next_event(s_effect_datum *effect);
 bool effect_advance_events(long effect_index, real dt);
 bool __stdcall effect_update_from_object(long effect_index);
@@ -971,16 +971,15 @@ long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force
 	return effect_index;
 }
 
-// Stores the two scales, the tint color and the direction of a new effect. origin is the tint color, white by
-// default. Without a direction only its second and third component are set, to zero.
+// Sets the scales and direction and defaults the tint to white.
 // @retail 0x178240
-void effect_set_scales_and_color(point3f const *origin, vector3f const *direction, s_effect_datum *effect, real scale_a, real scale_b)
+void effect_set_scales_and_color(point3f const *tint_color, vector3f const *direction, s_effect_datum *effect, real scale_a, real scale_b)
 {
 	effect->scale_a = scale_a;
 	effect->scale_b = scale_b;
-	if (!origin)
-		origin = g_color_rgb_white;
-	effect->origin = *origin;
+	if (!tint_color)
+		tint_color = g_color_rgb_white;
+	effect->tint_color = *tint_color;
 	if (direction)
 	{
 		effect->direction = *direction;
@@ -1242,11 +1241,11 @@ void effect_node_to_world(short node_index, s_effect_datum *effect, transform4x3
     }
 }
 
-// Gets a node's matrix. With field_b4 set, that of a first person weapon stays relative to the view.
+// Gets a node's matrix. With keeps_view_coordinates set, that of a first person weapon stays relative to the view.
 // @retail 0x17af30
-void effect_node_matrix_for_drawing(bool field_b4, short node_index, s_effect_datum *effect, transform4x3f *matrix)
+void effect_node_matrix_for_drawing(bool keeps_view_coordinates, short node_index, s_effect_datum *effect, transform4x3f *matrix)
 {
-	if (field_b4 && node_index != NONE && (node_index & 0x8000) && effect->weapon_view_index != NONE)
+	if (keeps_view_coordinates && node_index != NONE && (node_index & 0x8000) && effect->weapon_view_index != NONE)
 		*matrix = *first_person_node_matrix_pointer(effect->weapon_view_index, effect->object_index, EFFECT_NODE_INDEX(node_index));
 	else
 		effect_node_to_world(node_index, effect, matrix);
@@ -1370,7 +1369,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 			}
 			else
 			{
-				effect_set_scales_and_color(parameters->origin, parameters->direction, effect, parameters->scale_a, parameters->scale_b);
+				effect_set_scales_and_color(parameters->tint_color, parameters->direction, effect, parameters->scale_a, parameters->scale_b);
 			}
 			if (effect->object_index != NONE && g_effect_dead_biped_parts_enabled && biped_is_long_dead(effect->object_index))
 				effect->uses_dead_biped_parts = true;
@@ -1423,7 +1422,7 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 
 				for (long i = 0; i < 4; i++)
 				{
-					s_player_state *player = camera_observer_player_get_view_state(i);
+					s_camera_observer_view *player = camera_observer_player_get_view_state(i);
 
 					if (player)
 					{
@@ -1503,9 +1502,9 @@ long effect_new_as_object_attachment(long object_index, long tag_index, long unk
 	return effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect attached to an object, with the given owner, scales and tint color (origin).
+// Starts an effect attached to an object, with the given owner, scales and tint color.
 // @retail 0x176780
-long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *origin, vector3f const *direction)
+long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction)
 {
 	s_effect_parameters parameters;
 	point3f point;
@@ -1518,7 +1517,7 @@ long effect_start_at_object_position(long tag_index, s_effect_owner const *owner
 	parameters.forces_creation = true;
 	parameters.scale_a = scale_a;
 	parameters.scale_b = scale_b;
-	parameters.origin = origin;
+	parameters.tint_color = tint_color;
 	parameters.direction = direction;
 	object_get_world_position(object_index, &point);
 	effect_markers_set_vertical(&point, markers);
@@ -1532,7 +1531,7 @@ long effect_start_at_object_position(long tag_index, s_effect_owner const *owner
 // Starts an effect at a named object marker. The up and down markers use its world position and
 // follow node unknown18, which defaults to node zero.
 // @retail 0x176870
-void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short unknown18, real scale_b, point3f const *origin, vector3f const *direction)
+void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short unknown18, real scale_b, point3f const *tint_color, vector3f const *direction)
 {
 	s_effect_parameters parameters;
 	s_effect_marker markers[2];
@@ -1549,7 +1548,7 @@ void effect_start_at_named_marker(s_effect_owner const *owner, long object_index
 	parameters.marker_name = marker_name;
 	parameters.scale_a = scale_a;
 	parameters.scale_b = scale_b;
-	parameters.origin = origin;
+	parameters.tint_color = tint_color;
 	parameters.direction = direction;
 	object_find_markers(object_index, marker_name, (s_object_marker *)object_markers, 1, false);
 	effect_markers_set_vertical(&object_markers[0].world_matrix.position, markers);
@@ -1561,7 +1560,7 @@ void effect_start_at_named_marker(s_effect_owner const *owner, long object_index
 // Starts an effect attached to a node of an object (unknown18), at markers that the caller supplies. flag1
 // makes it follow the object's functions.
 // @retail 0x176970
-void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short unknown18, short marker_count, s_effect_marker *markers, real scale_b, point3f const *origin, vector3f const *direction, bool flag1)
+void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short unknown18, short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color, vector3f const *direction, bool flag1)
 {
 	s_effect_parameters parameters;
 
@@ -1572,7 +1571,7 @@ void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long t
 		parameters.owner = *owner;
 	parameters.object_index = object_index;
 	parameters.node_index = unknown18;
-	parameters.origin = origin;
+	parameters.tint_color = tint_color;
 	parameters.direction = direction;
 	parameters.marker_count = marker_count;
 	parameters.scale_a = scale_a;
@@ -1586,7 +1585,7 @@ void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long t
 // Starts an effect in the world at given markers, with an owner, a velocity and scales. unknown30 is the
 // marker name that the name 0x700054e in the effect's tag stands for.
 // @retail 0x176ad0
-void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *velocity, long marker_count, s_effect_marker *markers, long tag_index, long unknown30, real scale_a, real scale_b, point3f const *origin, vector3f const *direction, long mode)
+void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *velocity, long marker_count, s_effect_marker *markers, long tag_index, long unknown30, real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction, long mode)
 {
 	s_effect_parameters parameters;
 
@@ -1596,7 +1595,7 @@ void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *v
 		parameters.owner = *owner;
 	if (velocity)
 		parameters.velocity = *velocity;
-	parameters.origin = origin;
+	parameters.tint_color = tint_color;
 	parameters.scale_a = scale_a;
 	parameters.scale_b = scale_b;
 	parameters.direction = direction;
@@ -1746,9 +1745,9 @@ void effect_create_locations(long effect_index, long object_index, long unknown5
 long g_effect_location_exhausted_time = -1000;
 
 // Allocates a location for a marker and puts it at the head of the effect's list for that marker name.
-// field_b4 says that the marker is on a first person weapon. Returns NONE if the pool is full.
+// is_first_person says that the marker is on a first person weapon. Returns NONE if the pool is full.
 // @retail 0x1785c0
-long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool field_b4)
+long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool is_first_person)
 {
 	s_record_pool *locations = g_effect_locations;
 	long index = record_pool_allocate(locations);
@@ -1758,7 +1757,7 @@ long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *e
 		s_effect_location_datum *location = DATUM(locations, s_effect_location_datum, index);
 		short node_index = marker->node_index;
 
-		location->node_index = node_index == NONE ? NONE : ((node_index & 0x7fff) | (field_b4 ? 0x8000 : 0));
+		location->node_index = node_index == NONE ? NONE : ((node_index & 0x7fff) | (is_first_person ? 0x8000 : 0));
 		location->matrix = marker->matrix;
 		if (cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE)
 		{
@@ -1845,16 +1844,16 @@ void effect_marker_get_node_transform(s_effect_object_marker *out, s_effect_mark
 }
 
 // Returns the matrix of an effect location, through its node when the effect is on an object, and in the
-// sky's space when that object is in the sky. field_b4 leaves a first person weapon's matrix relative to the
+// sky's space when that object is in the sky. keeps_view_coordinates leaves a first person weapon's matrix relative to the
 // view.
 // @retail 0x178bc0
-transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool field_b4)
+transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool keeps_view_coordinates)
 {
 	if (location->node_index != NONE && effect->object_index != NONE)
 	{
 		transform4x3f node_matrix;
 
-		effect_node_matrix_for_drawing(field_b4, (word)location->node_index, effect, &node_matrix);
+		effect_node_matrix_for_drawing(keeps_view_coordinates, (word)location->node_index, effect, &node_matrix);
 		matrix4x3_concatenate(&node_matrix, &location->matrix, matrix);
 		if (cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE)
 		{
@@ -1900,10 +1899,10 @@ static inline bool effect_location_in_zone(s_location const *location, point3f c
 static inline s_effect_location_datum *effect_particle_system_location_next(s_effect_datum *effect, long *location_index, s_effect_particle_system_definition const *definition);
 
 // Passes the effect's cluster and colors to a particle system and emits from it at each location that suits
-// its placement. step_seconds is the length of the step and scale the time in the event before it, both in
+// its placement. step_seconds is the length of the step and elapsed_seconds the time in the event before it, both in
 // seconds.
 // @retail 0x178c80
-void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real step_seconds, bool field_b4)
+void effect_emit_particle_system(real elapsed_seconds, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real step_seconds, bool uses_local_coordinates)
 {
 	long definition_location_index = definition->location_index;
 	long location_index = effect->location_indices[definition_location_index];
@@ -1915,7 +1914,7 @@ void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_
 
 	dword color_a = effect->color_a;
 	dword color_b = effect->color_b;
-	spawn.scale = scale;
+	spawn.elapsed_seconds = elapsed_seconds;
 	spawn.step_seconds = step_seconds;
 	spawn.location_index = particle_system->location_index;
 	{
@@ -1949,7 +1948,7 @@ void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_
 		if (spawn_here)
 		{
 			transform4x3f matrix;
-			transform4x3f *location_matrix = effect_location_get_matrix(location, effect, &matrix, field_b4);
+			transform4x3f *location_matrix = effect_location_get_matrix(location, effect, &matrix, uses_local_coordinates);
 
 			particle_system_emit_at_transform(particle_system, &spawn, location_matrix, location->node_index != NONE && (location->node_index & 0x8000));
 		}
@@ -2039,9 +2038,9 @@ PRIVATE __forceinline bool effect_event_placement_allowed(s_effect_particle_syst
 }
 
 // Creates missing systems and emits only from those allowed by the biped and view settings.
-// The step begins scale seconds into the event and lasts unknown seconds.
+// Each system receives the elapsed event time and the length of this step.
 // @retail 0x179020
-void effect_emit_event_particles(long effect_index, real scale, real unknown)
+void effect_emit_event_particles(long effect_index, real elapsed_seconds, real step_seconds)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	s_effect_event *event = &TAG_GET(s_effect_definition, effect->tag_index)->events[effect->event_index];
@@ -2052,7 +2051,7 @@ void effect_emit_event_particles(long effect_index, real scale, real unknown)
 	for (long i = 0; i < event->particle_system_count; i++)
 	{
 		s_effect_particle_system_definition *definition = &event->particle_systems[i];
-		bool field_b4 = definition->coordinate_system != 0;
+		bool uses_local_coordinates = definition->coordinate_system != 0;
 
 		if (effect_event_placement_allowed(definition, effect, &mode))
 		{
@@ -2061,7 +2060,7 @@ void effect_emit_event_particles(long effect_index, real scale, real unknown)
 			if (particle_system || (particle_system = effect_create_particle_system(effect_index, i)) != 0)
 			{
 				if (definition->location_index != NONE)
-					effect_emit_particle_system(scale, effect, particle_system, definition, unknown, field_b4);
+					effect_emit_particle_system(elapsed_seconds, effect, particle_system, definition, step_seconds, uses_local_coordinates);
 			}
 		}
 	}
@@ -2229,14 +2228,14 @@ bool __stdcall effect_update_from_object(long effect_index)
 				visible = !effect->scale_a_function || object_find_named_value(effect->object_index, effect->scale_a_function, &effect->scale_a);
 				object_find_named_value(effect->object_index, effect->scale_b_function, &effect->scale_b);
 				if (effect->tint_color_index)
-					object_get_tint_color(effect->object_index, effect->tint_color_index, &effect->origin);
+					object_get_tint_color(effect->object_index, effect->tint_color_index, &effect->tint_color);
 			}
 			else
 			{
 				effect->scale_a = 0.0f;
 				effect->scale_b = 0.0f;
 				if (effect->tint_color_index)
-					effect->origin = *g_color_rgb_white;
+					effect->tint_color = *g_color_rgb_white;
 				visible = false;
 			}
 			if (!visible)
@@ -2746,13 +2745,13 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 		{
 			transform4x3f matrix;
 			transform4x3f *location_matrix = effect_location_get_matrix(location, effect, &matrix, true);
-			bool field_b4 = location->node_index != NONE && (location->node_index & 0x8000);
+			bool is_first_person = location->node_index != NONE && (location->node_index & 0x8000);
 
 			if (spawn.location_index != NONE)
 			{
 				s_particle_location_datum *particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, spawn.location_index);
 
-				particle_location_move_emitters(particle_location, particle_system, location_matrix, field_b4);
+				particle_location_move_emitters(particle_location, particle_system, location_matrix, is_first_person);
 				spawn.location_index = particle_location->next_index;
 			}
 		}
@@ -2912,7 +2911,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 							real remaining = effect_event_fraction_remaining(effect);
 							scale *= 1.0f - curve_evaluate_transition(1.0f - remaining, *(short *)(tag + 0x3c));
 						}
-						lens_flare_queue_for_view(part->tag_index, object_is_in_first_person_view(effect->object_index), 1, effect_index & 0xffff, flare_index, &position, &forward, (color3f const *)&effect->origin, 1.0f, scale, 1.0f);
+						lens_flare_queue_for_view(part->tag_index, object_is_in_first_person_view(effect->object_index), 1, effect_index & 0xffff, flare_index, &position, &forward, (color3f const *)&effect->tint_color, 1.0f, scale, 1.0f);
 						++flare_index;
 					}
 				}
@@ -3221,9 +3220,9 @@ bool effect_leave_object(long effect_index)
 		for (long i = 0; i < definition->location_count; i++)
 		{
 			long location_index = effect->location_indices[i];
-			bool field_b4 = i < 16 ? (definition->location_flags_low & (1 << i)) != 0 : (definition->location_flags_high & (1 << (i - 16))) != 0;
+			bool detaches_to_world_space = i < 16 ? (definition->location_flags_low & (1 << i)) != 0 : (definition->location_flags_high & (1 << (i - 16))) != 0;
 
-			if (field_b4)
+			if (detaches_to_world_space)
 			{
 				s_effect_location_datum *location;
 

@@ -71,9 +71,9 @@ s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...
 // text. flag chooses the justification of the text. The four kinds of cell differ only in the length of the
 // text they hold.
 // @retail 0x163140
-void s_text_widget_a::initialize(const s_short_rectangle *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
+void s_text_widget_a::initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
 {
-	s_short_rectangle bounds = *rectangle;
+	short_rectangle2d bounds = *rectangle;
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
@@ -89,9 +89,9 @@ void s_text_widget_a::initialize(const s_short_rectangle *rectangle, const color
 }
 
 // @retail 0x1631f0
-void s_text_widget_b::initialize(const s_short_rectangle *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
+void s_text_widget_b::initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
 {
-	s_short_rectangle bounds = *rectangle;
+	short_rectangle2d bounds = *rectangle;
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
@@ -107,9 +107,9 @@ void s_text_widget_b::initialize(const s_short_rectangle *rectangle, const color
 }
 
 // @retail 0x1632a0
-void s_text_widget_c::initialize(const s_short_rectangle *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
+void s_text_widget_c::initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
 {
-	s_short_rectangle bounds = *rectangle;
+	short_rectangle2d bounds = *rectangle;
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
@@ -125,9 +125,9 @@ void s_text_widget_c::initialize(const s_short_rectangle *rectangle, const color
 }
 
 // @retail 0x163350
-void s_text_widget_d::initialize(const s_short_rectangle *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
+void s_text_widget_d::initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
 {
-	s_short_rectangle bounds = *rectangle;
+	short_rectangle2d bounds = *rectangle;
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
@@ -804,7 +804,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 	{
 		long bar_count;
 		color4f color;
-		s_short_rectangle bounds;
+		short_rectangle2d bounds;
 		color4f const *bar_color;
 		long i;
 

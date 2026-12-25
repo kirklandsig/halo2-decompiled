@@ -634,8 +634,8 @@ struct s_tag_header_globals
 	byte unknownf8[0x100 - 0xf8];
 	union { void *grenade_types_present; long grenade_type_count; };
 	union { byte *grenade_types; s_unit_action_grenade *action_grenades; };
-	long interface_count;
-	byte *interface_settings;
+	long render_globals_count;
+	byte *render_globals;
 	byte unknown110[0x134 - 0x110];
 	union { byte *player_information; s_zoom_globals *zoom_settings; s_unit_action_grenade_throw *grenade_throw_settings; };
 	byte unknown138[0x144 - 0x138];
@@ -667,8 +667,8 @@ CHECK_OFFSET(s_tag_header_globals, player_control, 0xf4);
 CHECK_OFFSET(s_tag_header_globals, player_control_settings, 0xf4);
 CHECK_OFFSET(s_tag_header_globals, grenade_types_present, 0x100);
 CHECK_OFFSET(s_tag_header_globals, grenade_types, 0x104);
-CHECK_OFFSET(s_tag_header_globals, interface_count, 0x108);
-CHECK_OFFSET(s_tag_header_globals, interface_settings, 0x10c);
+CHECK_OFFSET(s_tag_header_globals, render_globals_count, 0x108);
+CHECK_OFFSET(s_tag_header_globals, render_globals, 0x10c);
 CHECK_OFFSET(s_tag_header_globals, player_information, 0x134);
 CHECK_OFFSET(s_tag_header_globals, zoom_settings, 0x134);
 CHECK_OFFSET(s_tag_header_globals, grenade_throw_settings, 0x134);
@@ -843,7 +843,7 @@ struct s_palette_source;
 struct s_scenario_order;
 struct s_tag_reference;
 
-struct s_palette_source_globals
+struct s_scenario_globals
 {
 	byte unknown00[0x10 - 0x0];
 	short type;
@@ -911,68 +911,68 @@ struct s_palette_source_globals
 	long filter_count;
 	byte *filters;
 };
-CHECK_SIZE(s_palette_source_globals, 0x3d8);
-CHECK_OFFSET(s_palette_source_globals, type, 0x10);
-CHECK_OFFSET(s_palette_source_globals, flags, 0x12);
-CHECK_OFFSET(s_palette_source_globals, north_angle, 0x1c);
-CHECK_OFFSET(s_palette_source_globals, object_names, 0x4c);
-CHECK_OFFSET(s_palette_source_globals, vehicle_palette, 0x7c);
-CHECK_OFFSET(s_palette_source_globals, weapon_palette_count, 0x98);
-CHECK_OFFSET(s_palette_source_globals, weapon_palette, 0x9c);
-CHECK_OFFSET(s_palette_source_globals, starting_profile_count, 0xf8);
-CHECK_OFFSET(s_palette_source_globals, starting_profiles, 0xfc);
-CHECK_OFFSET(s_palette_source_globals, entries, 0x10c);
-CHECK_OFFSET(s_palette_source_globals, trigger_volumes, 0x10c);
-CHECK_OFFSET(s_palette_source_globals, marker_count, 0x118);
-CHECK_OFFSET(s_palette_source_globals, marker_entries, 0x11c);
-CHECK_OFFSET(s_palette_source_globals, equipment_count, 0x120);
-CHECK_OFFSET(s_palette_source_globals, equipment_data, 0x124);
-CHECK_OFFSET(s_palette_source_globals, equipment, 0x124);
-CHECK_OFFSET(s_palette_source_globals, relocation_count, 0x130);
-CHECK_OFFSET(s_palette_source_globals, relocations, 0x134);
-CHECK_OFFSET(s_palette_source_globals, style_count, 0x150);
-CHECK_OFFSET(s_palette_source_globals, styles, 0x154);
-CHECK_OFFSET(s_palette_source_globals, group_count, 0x158);
-CHECK_OFFSET(s_palette_source_globals, squad_groups, 0x15c);
-CHECK_OFFSET(s_palette_source_globals, groups, 0x15c);
-CHECK_OFFSET(s_palette_source_globals, squad_count, 0x160);
-CHECK_OFFSET(s_palette_source_globals, squad_data, 0x164);
-CHECK_OFFSET(s_palette_source_globals, squads, 0x164);
-CHECK_OFFSET(s_palette_source_globals, squad_tree, 0x164);
-CHECK_OFFSET(s_palette_source_globals, zone_count, 0x168);
-CHECK_OFFSET(s_palette_source_globals, zones, 0x16c);
-CHECK_OFFSET(s_palette_source_globals, firing_zones, 0x16c);
-CHECK_OFFSET(s_palette_source_globals, candidate_zones, 0x16c);
-CHECK_OFFSET(s_palette_source_globals, position_zones, 0x16c);
-CHECK_OFFSET(s_palette_source_globals, character_count, 0x178);
-CHECK_OFFSET(s_palette_source_globals, characters, 0x17c);
-CHECK_OFFSET(s_palette_source_globals, character_references, 0x17c);
-CHECK_OFFSET(s_palette_source_globals, script_string_size, 0x198);
-CHECK_OFFSET(s_palette_source_globals, script_strings, 0x19c);
-CHECK_OFFSET(s_palette_source_globals, script_count, 0x1b8);
-CHECK_OFFSET(s_palette_source_globals, scripts, 0x1bc);
-CHECK_OFFSET(s_palette_source_globals, script_data, 0x1bc);
-CHECK_OFFSET(s_palette_source_globals, global_count, 0x1c0);
-CHECK_OFFSET(s_palette_source_globals, global_data, 0x1c4);
-CHECK_OFFSET(s_palette_source_globals, globals, 0x1c4);
-CHECK_OFFSET(s_palette_source_globals, cutscene_flags, 0x1e4);
-CHECK_OFFSET(s_palette_source_globals, cutscene_titles, 0x1f4);
-CHECK_OFFSET(s_palette_source_globals, title_strings_index, 0x204);
-CHECK_OFFSET(s_palette_source_globals, structure_count, 0x210);
-CHECK_OFFSET(s_palette_source_globals, sources, 0x214);
-CHECK_OFFSET(s_palette_source_globals, structures, 0x214);
-CHECK_OFFSET(s_palette_source_globals, order_count, 0x240);
-CHECK_OFFSET(s_palette_source_globals, order_data, 0x244);
-CHECK_OFFSET(s_palette_source_globals, orders, 0x244);
-CHECK_OFFSET(s_palette_source_globals, subtitle_strings_index, 0x35c);
-CHECK_OFFSET(s_palette_source_globals, reference_count, 0x378);
-CHECK_OFFSET(s_palette_source_globals, references, 0x37c);
-CHECK_OFFSET(s_palette_source_globals, reference_words, 0x37c);
-CHECK_OFFSET(s_palette_source_globals, filter_count, 0x3d0);
-CHECK_OFFSET(s_palette_source_globals, filters, 0x3d4);
+CHECK_SIZE(s_scenario_globals, 0x3d8);
+CHECK_OFFSET(s_scenario_globals, type, 0x10);
+CHECK_OFFSET(s_scenario_globals, flags, 0x12);
+CHECK_OFFSET(s_scenario_globals, north_angle, 0x1c);
+CHECK_OFFSET(s_scenario_globals, object_names, 0x4c);
+CHECK_OFFSET(s_scenario_globals, vehicle_palette, 0x7c);
+CHECK_OFFSET(s_scenario_globals, weapon_palette_count, 0x98);
+CHECK_OFFSET(s_scenario_globals, weapon_palette, 0x9c);
+CHECK_OFFSET(s_scenario_globals, starting_profile_count, 0xf8);
+CHECK_OFFSET(s_scenario_globals, starting_profiles, 0xfc);
+CHECK_OFFSET(s_scenario_globals, entries, 0x10c);
+CHECK_OFFSET(s_scenario_globals, trigger_volumes, 0x10c);
+CHECK_OFFSET(s_scenario_globals, marker_count, 0x118);
+CHECK_OFFSET(s_scenario_globals, marker_entries, 0x11c);
+CHECK_OFFSET(s_scenario_globals, equipment_count, 0x120);
+CHECK_OFFSET(s_scenario_globals, equipment_data, 0x124);
+CHECK_OFFSET(s_scenario_globals, equipment, 0x124);
+CHECK_OFFSET(s_scenario_globals, relocation_count, 0x130);
+CHECK_OFFSET(s_scenario_globals, relocations, 0x134);
+CHECK_OFFSET(s_scenario_globals, style_count, 0x150);
+CHECK_OFFSET(s_scenario_globals, styles, 0x154);
+CHECK_OFFSET(s_scenario_globals, group_count, 0x158);
+CHECK_OFFSET(s_scenario_globals, squad_groups, 0x15c);
+CHECK_OFFSET(s_scenario_globals, groups, 0x15c);
+CHECK_OFFSET(s_scenario_globals, squad_count, 0x160);
+CHECK_OFFSET(s_scenario_globals, squad_data, 0x164);
+CHECK_OFFSET(s_scenario_globals, squads, 0x164);
+CHECK_OFFSET(s_scenario_globals, squad_tree, 0x164);
+CHECK_OFFSET(s_scenario_globals, zone_count, 0x168);
+CHECK_OFFSET(s_scenario_globals, zones, 0x16c);
+CHECK_OFFSET(s_scenario_globals, firing_zones, 0x16c);
+CHECK_OFFSET(s_scenario_globals, candidate_zones, 0x16c);
+CHECK_OFFSET(s_scenario_globals, position_zones, 0x16c);
+CHECK_OFFSET(s_scenario_globals, character_count, 0x178);
+CHECK_OFFSET(s_scenario_globals, characters, 0x17c);
+CHECK_OFFSET(s_scenario_globals, character_references, 0x17c);
+CHECK_OFFSET(s_scenario_globals, script_string_size, 0x198);
+CHECK_OFFSET(s_scenario_globals, script_strings, 0x19c);
+CHECK_OFFSET(s_scenario_globals, script_count, 0x1b8);
+CHECK_OFFSET(s_scenario_globals, scripts, 0x1bc);
+CHECK_OFFSET(s_scenario_globals, script_data, 0x1bc);
+CHECK_OFFSET(s_scenario_globals, global_count, 0x1c0);
+CHECK_OFFSET(s_scenario_globals, global_data, 0x1c4);
+CHECK_OFFSET(s_scenario_globals, globals, 0x1c4);
+CHECK_OFFSET(s_scenario_globals, cutscene_flags, 0x1e4);
+CHECK_OFFSET(s_scenario_globals, cutscene_titles, 0x1f4);
+CHECK_OFFSET(s_scenario_globals, title_strings_index, 0x204);
+CHECK_OFFSET(s_scenario_globals, structure_count, 0x210);
+CHECK_OFFSET(s_scenario_globals, sources, 0x214);
+CHECK_OFFSET(s_scenario_globals, structures, 0x214);
+CHECK_OFFSET(s_scenario_globals, order_count, 0x240);
+CHECK_OFFSET(s_scenario_globals, order_data, 0x244);
+CHECK_OFFSET(s_scenario_globals, orders, 0x244);
+CHECK_OFFSET(s_scenario_globals, subtitle_strings_index, 0x35c);
+CHECK_OFFSET(s_scenario_globals, reference_count, 0x378);
+CHECK_OFFSET(s_scenario_globals, references, 0x37c);
+CHECK_OFFSET(s_scenario_globals, reference_words, 0x37c);
+CHECK_OFFSET(s_scenario_globals, filter_count, 0x3d0);
+CHECK_OFFSET(s_scenario_globals, filters, 0x3d4);
 
 
-extern s_palette_source_globals *g_scenario;
+extern s_scenario_globals *g_scenario;
 
 /* A surface material, given as an index into the materials of the globals tag. The index lies at one place
    in the structure bsp and at another in the other tags (havok_surface_get_material_index). */
@@ -998,7 +998,7 @@ struct s_match_entry
 
 /* The tag of the structure bsp that is loaded now, or null: the materials of its surfaces, the number of
    its clusters and the baked lighting of its objects. */
-struct s_match_globals
+struct s_structure_bsp_tag
 {
 	byte unknown00[0x10];
 	s_tag_block_entry *entries;
@@ -1009,7 +1009,7 @@ struct s_match_globals
 	s_match_entry *match_entries;
 };
 
-extern s_match_globals *g_loaded_level_section;
+extern s_structure_bsp_tag *g_loaded_level_section;
 
 /* the distances of the near and the far plane from the camera */
 struct s_range
@@ -1021,11 +1021,11 @@ struct s_range
 extern s_range g_render_clip_distances;
 
 /* where the camera of a local user is, with the location of that point in the map */
-struct s_player_state
+struct s_camera_observer_view
 {
 	point3f position;
 	byte location[0x50 - 0xc];
-	real radius;
+	real field_of_view_ratio;
 	byte unknown54[0xa0 - 0x54];
 };
 
@@ -1033,7 +1033,7 @@ struct s_player_state
 struct s_camera_observer_state_view
 {
 	byte unknown00[0xb8];
-	s_player_state state;
+	s_camera_observer_view state;
 	byte unknown158[0x358 - 0x158];
 };
 

@@ -10,7 +10,7 @@ struct s_word_bit_iterator;
 struct s_bit_vector_pool;
 union point3f;
 struct s_geometry_visibility_list;
-struct s_light_shape_ab;
+struct s_light_shape;
 struct s_object_render_request;
 
 /* Returns the vertex memory of a decal cache block, marked as just used, for writing. */
@@ -22,7 +22,7 @@ void __fastcall visible_geometry_set_vertex_bounds(dword const *source, word con
 c_allocator *__fastcall havok_get_memory_allocator(void);
 
 /* Returns the cached first-person model count, or checks for a render model on the object. */
-short __fastcall object_get_render_model_count(long object_index, bool cached);
+short __fastcall object_get_render_model_count(long object_index, bool uses_first_person_models);
 
 /* Gives the number of the next set bit in an array of words, or false at the end. */
 bool __fastcall word_bit_iterator_next(s_word_bit_iterator *iterator, long *out);
@@ -98,7 +98,7 @@ bool __fastcall visible_geometry_part_is_visible(dword const *mask, short index,
 
 /* Checks brightness and view restrictions before preparing the light's shape. A light with flag 0x400 can
    only draw in frame mode 2. */
-bool __fastcall light_should_draw(long index, s_light_shape_ab *shape);
+bool __fastcall light_should_draw(long index, s_light_shape *shape);
 
 /* Builds one batch slot per model. Cached matrices can be reused only for the same frame, view and detail
    level, with no fallback to other sections. */

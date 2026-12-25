@@ -81,7 +81,6 @@ void particle_play_sound(s_particle_velocity_view const *particle, volatile long
 	sound_play_at_position(&position, scale, tag_index);
 }
 
-// Written this way to match the original's code.
 #pragma inline_depth(0)
 
 // Starts an effect at the supplied impact or, without one, at the particle. Its speed sets both scales.
@@ -106,19 +105,19 @@ void particle_spawn_effect(s_particle_velocity_view const *particle, s_particle_
 class c_particle_material_interface
 {
 public:
-	virtual void v0() = 0;
-	virtual void v1() = 0;
-	virtual void v2() = 0;
-	virtual void v3() = 0;
-	virtual void v4() = 0;
-	virtual void v5() = 0;
-	virtual void v6() = 0;
-	virtual void v7() = 0;
-	virtual void v8() = 0;
-	virtual void v9() = 0;
-	virtual void v10() = 0;
-	virtual void v11() = 0;
-	virtual bool v12() = 0;
+	virtual void impact_effect_group() = 0;
+	virtual void impact_effect_index() = 0;
+	virtual void death_effect_group() = 0;
+	virtual void death_effect_index() = 0;
+	virtual void birth_effect_group() = 0;
+	virtual void birth_effect_index() = 0;
+	virtual void particle_system_count() = 0;
+	virtual void particle_system_at() = 0;
+	virtual void name_count() = 0;
+	virtual void names() = 0;
+	virtual void shader_reference() = 0;
+	virtual void render() = 0;
+	virtual bool uses_first_material_variant() = 0;
 };
 
 #include "impacts.h"
@@ -133,7 +132,7 @@ void particle_play_material_effects(s_particle_velocity_view const *particle, s_
 	if (impact)
 	{
 		c_particle_material_interface *definition = (c_particle_material_interface *)particle_get_tag_interface(definition_index);
-		long variant = definition->v12() ? 0 : NONE;
+		long variant = definition->uses_first_material_variant() ? 0 : NONE;
 		short index = impact->index;
 		real scale = particle_get_effect_scale(particle);
 		material_effects_play(tag_index, NONE, 10, variant, c_surface_material_index(index),

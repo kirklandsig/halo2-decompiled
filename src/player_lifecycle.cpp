@@ -2649,7 +2649,7 @@ void players_late_update(void)
             for (long current = unit; current != NONE; current = ((s_object_common_datum *)object_get_unchecked(current))->parent_index) root = current;
             if (!(bool)((((s_object_common_datum *)object_get_unchecked(root))->object_flags >> 18) & 1))
             {
-                s_palette_source_globals *scenario = g_scenario;
+                s_scenario_globals *scenario = g_scenario;
                 for (short trigger = 0; trigger < scenario->relocation_count; ++trigger)
                 {
                     byte *volume = scenario->relocations + trigger*0xe;

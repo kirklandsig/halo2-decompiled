@@ -976,7 +976,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				{
 					long primary = NONE, secondary = NONE;
 					short grenade = NONE;
-					s_palette_source_globals *scenario = g_scenario;
+					s_scenario_globals *scenario = g_scenario;
 					long primary_index = NONE;
 					if (placement->primary_weapon_index != NONE) primary_index = placement->primary_weapon_index;
 					else if (squad && squad->primary_weapon_index != NONE) primary_index = squad->primary_weapon_index;

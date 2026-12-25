@@ -108,18 +108,18 @@ CHECK_OFFSET(s_weather_particle_volume, elapsed, 0x80);
 CHECK_OFFSET(s_weather_particle_volume, initialized, 0x86);
 CHECK_OFFSET(s_weather_particle_volume, unknown88, 0x88);
 
-struct s_motion_state_groups
+struct s_weather_groups
 {
 	long count;
 	byte *entries;
 	long large_count;
 	byte *large_entries;
 };
-CHECK_SIZE(s_motion_state_groups, 0x10);
-CHECK_OFFSET(s_motion_state_groups, count, 0x0);
-CHECK_OFFSET(s_motion_state_groups, entries, 0x4);
-CHECK_OFFSET(s_motion_state_groups, large_count, 0x8);
-CHECK_OFFSET(s_motion_state_groups, large_entries, 0xc);
+CHECK_SIZE(s_weather_groups, 0x10);
+CHECK_OFFSET(s_weather_groups, count, 0x0);
+CHECK_OFFSET(s_weather_groups, entries, 0x4);
+CHECK_OFFSET(s_weather_groups, large_count, 0x8);
+CHECK_OFFSET(s_weather_groups, large_entries, 0xc);
 
 struct s_vector_perturbation
 {
@@ -172,15 +172,15 @@ CHECK_OFFSET(s_vector_perturbation, gravity, 0x8c);
 CHECK_OFFSET(s_vector_perturbation, step, 0x98);
 
 /* A weather definition groups particle volumes and fog layers with the wind that moves them. */
-struct s_motion_definition
+struct s_weather_definition
 {
-    s_motion_state_groups groups;
+    s_weather_groups groups;
     s_vector_perturbation wind;
     real fade_distance;
 };
-CHECK_SIZE(s_motion_definition, 0xb0);
-CHECK_OFFSET(s_motion_definition, groups, 0x0);
-CHECK_OFFSET(s_motion_definition, wind, 0x10);
-CHECK_OFFSET(s_motion_definition, fade_distance, 0xac);
+CHECK_SIZE(s_weather_definition, 0xb0);
+CHECK_OFFSET(s_weather_definition, groups, 0x0);
+CHECK_OFFSET(s_weather_definition, wind, 0x10);
+CHECK_OFFSET(s_weather_definition, fade_distance, 0xac);
 
 #endif

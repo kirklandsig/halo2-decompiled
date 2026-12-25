@@ -7,9 +7,8 @@
 /* the start of a particle or particle model tag (include/particle_tag_views.h) */
 struct s_interface_definition;
 
-/* a is the particle system and b its location, both addresses held in a long; index is the particle tag. The
-   last two parameters choose the shader pass: the stage, then the pass within it. */
-void __stdcall particle_render_model_pass(s_interface_definition *data, long a, long b, long c, long d);
-void __stdcall particle_render_sprite_pass(s_interface_definition *data, long a, long b, long index, long c, long d);
+/* Both passes receive the system and location addresses followed by the shader selection. */
+void __stdcall particle_render_model_pass(s_interface_definition *definition, long drawn_system, long drawn_location, long stage, long pass);
+void __stdcall particle_render_sprite_pass(s_interface_definition *definition, long drawn_system, long drawn_location, long tag_index, long stage, long pass);
 
 #endif

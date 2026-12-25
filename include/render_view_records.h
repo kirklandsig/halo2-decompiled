@@ -41,6 +41,6 @@ struct s_obj_array
 	s_obj_element elements[1];
 };
 
-#include "flags_storage.h"
+#include "object_shadow_markers.h"
 
 #endif

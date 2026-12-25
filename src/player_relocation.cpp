@@ -229,7 +229,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
     player->cluster_index = NONE;
     if (result)
     {
-        s_palette_source_globals const *scenario = g_scenario;
+        s_scenario_globals const *scenario = g_scenario;
         for (short i = 0; i < scenario->relocation_count; ++i)
         {
             byte const *trigger = scenario->relocations + i * 0xe;

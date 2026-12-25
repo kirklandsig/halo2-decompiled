@@ -958,7 +958,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 			{
 				transform4x3f matrix;
 				object_cancel_pose_blend(unit_index);
-				byte *model = (byte *)render_model_get_model_definition(
+				byte *model = (byte *)model_get_render_model(
 					*(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x38));
 				matrix4x3_concatenate(object_node_transform(unit_index, 0), (transform4x3f *)(*(byte **)(model + 0x4c) + 0x28), &matrix);
 				object->blocks_physics_reentry = false;

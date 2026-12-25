@@ -3988,7 +3988,7 @@ PRIVATE inline void vehicle_tilt(vector3f *forward, vector3f *up, real sine, rea
 {
 	vector3f backward;
 
-	vector3f_negate_ab(forward, &backward);
+	vector3f_negate_inline(forward, &backward);
 	forward->i = cosine * forward->i + sine * up->i;
 	forward->j = cosine * forward->j + sine * up->j;
 	forward->k = cosine * forward->k + sine * up->k;
@@ -4177,7 +4177,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	angle = (real)atan2(normalize3d(&axis), rotation.w) * 2.0f;
 	if (angle > g_vector_half_turn_radians)
 	{
-		vector3f_negate_ab(&axis, &axis);
+		vector3f_negate_inline(&axis, &axis);
 		angle = g_vector_full_turn_radians - angle;
 	}
 

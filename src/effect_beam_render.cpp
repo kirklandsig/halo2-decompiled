@@ -53,13 +53,13 @@ long g_effect_beam_queue_count;
 
 struct s_tag_data { long size; byte *address; };
 struct s_shader_cache;
-struct s_cache_record;
+struct s_transparent_queue_item;
 struct s_sort_record;
 
 
 
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-void render_queue_add_material(short group, long tag, real distance, long level, long kind,
+void render_queue_add_material(short group, long tag, real screen_size_or_pass, long level, long kind,
 	dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context);
 
 void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, vector3f const *forward,
@@ -71,7 +71,7 @@ static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
 	dword group = *(dword *)((byte *)g_tag_instances + (short)tag * 16);
 	if (group == 'PRTM' || group == 'prt3')
-		return particle_get_tag_interface(tag)->particle_get_material_parameters();
+		return particle_get_tag_interface(tag)->shader_reference();
 	byte *definition = *(byte **)((byte *)g_tag_instances + (tag & 0xffff) * 16 + 8);
 	return *(long const **)(definition + 0x24);
 }

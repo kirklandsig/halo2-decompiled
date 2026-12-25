@@ -1326,7 +1326,7 @@ void hs_scheduler_map_begin(void)
     g_hs_running_thread_index = NONE;
     if (g_loaded_scenario_datum != NONE && g_current_game_options->mode != 4)
     {
-        s_palette_source_globals *scenario = g_scenario;
+        s_scenario_globals *scenario = g_scenario;
         long thread_index = hs_thread_allocate(NONE, 1);
         s_hs_thread *thread = hs_thread_get(thread_index);
         for (long i = 0; i < scenario->global_count; i++)

@@ -16,7 +16,7 @@
 
 enum
 {
-	_enum_value_9146b9 = 2, /* the type of a cube map; type 0 is flat and type 1 a volume */
+	k_bitmap_type_cube_map = 2, /* the type of a cube map; type 0 is flat and type 1 a volume */
 	bitmap_format_count = 24
 };
 
@@ -84,7 +84,7 @@ long bitmap_level_count_pixels(s_bitmap_element const *bitmap, short mipmap_inde
 	}
 	depth = bitmap->depth >> mipmap_index > 1 ? bitmap->depth >> mipmap_index : 1;
 	long pixels = height * width * depth;
-	if (bitmap->type == _enum_value_9146b9)
+	if (bitmap->type == k_bitmap_type_cube_map)
 	{
 		pixels *= 6;
 	}

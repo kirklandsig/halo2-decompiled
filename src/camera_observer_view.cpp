@@ -4,13 +4,13 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-__declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
+__declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 
 // Returns the view of a local player, or 0 if the index is NONE or no level part is loaded.
 // @retail 0x16f3a0
-s_player_state *camera_observer_player_get_view_state(long index)
+s_camera_observer_view *camera_observer_player_get_view_state(long index)
 {
-	s_player_state *result = 0;
+	s_camera_observer_view *result = 0;
 
 	if (index != NONE && g_scenario_loaded_structure != NONE)
 		result = &g_camera_observer_cameras[index].state;

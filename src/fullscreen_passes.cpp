@@ -13,7 +13,7 @@
 #include "function_context_storage.h"
 #include "filter_buffer_storage.h"
 #include "shader_storage.h"
-#include "render_state_storage.h"
+#include "visibility_test_storage.h"
 #include "saved_frames_storage.h"
 #include "projection_storage.h"
 #include "vector_products.h"
@@ -473,7 +473,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 			{
 				visibility_slots_begin_view(view->player_index);
 				render_player_view(view, false);
-				g_render_state_storage.player_index = NONE;
+				g_visibility_test_storage.player_index = NONE;
 				*(vector3f *)&g_reset_storage.unknown_485a74[0x485b14 - 0x485a74] = g_render_view_storage.camera.forward;
 			}
 		}
@@ -1163,21 +1163,7 @@ struct s_histogram_state
     real *histogram;
 };
 
-struct s_render_target
-{
-    byte unknown00[4];
-    long sub_header[5];
-    long elements[4][6];
-    long element_count;
-    byte unknown7c[4];
-    long width, height;
-    void *data;
-    byte unknown8c[8];
-    bool flag94;
-    byte is_pending_release;
-    byte unknown96[2];
-};
-extern s_render_target g_render_targets[39];
+#include "render_targets.h"
 
 // Called back when the graphics device has drawn the brightness picture: counts its pixels and measures their
 // range.
@@ -1696,16 +1682,16 @@ bool __stdcall screen_transition_blur_begin(long context)
 }
 
 
-typedef bool (__stdcall *t_34770_begin)(long);
-typedef bool (__stdcall *t_34770_vertex)(long, real const *, real const *, real *, long);
-typedef void (__stdcall *t_34770_end)(long);
+typedef bool (__stdcall *t_screen_quad_begin)(long);
+typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long);
+typedef void (__stdcall *t_screen_quad_end)(long);
 bool __stdcall screen_quad_default_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
 
 // Draws a rectangle as a grid of columns by rows, so that the vertex callback can bend it. The callbacks are
 // those of screen_quad_draw.
 // @retail 0x34770
-void screen_grid_draw(t_34770_begin begin, real const *bounds,
-    t_34770_vertex vertex, t_34770_end end, long columns, long rows, long user)
+void screen_grid_draw(t_screen_quad_begin begin, real const *bounds,
+    t_screen_quad_vertex vertex, t_screen_quad_end end, long columns, long rows, long user)
 {
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -1753,8 +1739,8 @@ void screen_grid_draw(t_34770_begin begin, real const *bounds,
 // Draws a rectangle, the whole view by default. begin sets the states and returns false to draw nothing,
 // vertex gives the attributes of each corner, and end is called afterward in any case. All three get user.
 // @retail 0x34420
-void screen_quad_draw(t_34770_begin begin, real const *bounds,
-    t_34770_vertex vertex, t_34770_end end, long user)
+void screen_quad_draw(t_screen_quad_begin begin, real const *bounds,
+    t_screen_quad_vertex vertex, t_screen_quad_end end, long user)
 {
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -1865,7 +1851,7 @@ void crosshair_capture_draw(point2f const *scale)
     bounds[2] = 0.0f;
     bounds[1] = 64.0f;
     bounds[3] = 64.0f;
-    screen_quad_draw((t_34770_begin)crosshair_capture_begin, bounds, crosshair_capture_vertex, NULL, 0);
+    screen_quad_draw((t_screen_quad_begin)crosshair_capture_begin, bounds, crosshair_capture_vertex, NULL, 0);
 }
 
 // Draws the view as a brightness picture of 64 by 48 pixels.
@@ -1879,7 +1865,7 @@ void exposure_sample_draw(void)
     bounds[3] = (real)(short)g_frame_storage.bottom;
     surface_select_with_viewport(14, 0, true);
     texture_stage_bind_render_target(0, (short)g_render_main_target_index);
-    screen_quad_draw((t_34770_begin)luminance_filter_set_states, bounds, exposure_sample_vertex, NULL, 0);
+    screen_quad_draw((t_screen_quad_begin)luminance_filter_set_states, bounds, exposure_sample_vertex, NULL, 0);
 }
 
 bool __stdcall fog_layers_begin(void *context);
@@ -1891,9 +1877,9 @@ void fog_layers_draw(void)
     if (!g_transparent_objects_rendering)
     {
         if (g_frame_storage.fog_mode == 1 || g_frame_storage.fog_mode == 4 || g_frame_storage.fog_mode == 5 || g_frame_storage.draws_layers_with_plane)
-            screen_quad_draw((t_34770_begin)fog_layers_begin, NULL, fog_layers_vertex, NULL, 0);
+            screen_quad_draw((t_screen_quad_begin)fog_layers_begin, NULL, fog_layers_vertex, NULL, 0);
         else if (g_frame_storage.fog_mode == 2 || g_frame_storage.fog_mode == 3)
-            screen_quad_draw((t_34770_begin)fog_flat_begin, NULL, fog_layers_vertex, NULL, 0);
+            screen_quad_draw((t_screen_quad_begin)fog_flat_begin, NULL, fog_layers_vertex, NULL, 0);
         g_render_state_cache[_render_state_depth_clip_control] = 0;
         D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
     }
@@ -2071,8 +2057,8 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
         bounds[1] = (real)(short)g_frame_storage.right;
         bounds[2] = (real)(short)g_frame_storage.top;
         bounds[3] = (real)(short)g_frame_storage.bottom;
-        screen_quad_draw((t_34770_begin)exposure_curve_apply_begin, bounds, screen_quad_default_vertex, NULL, 0);
-        screen_quad_draw((t_34770_begin)exposure_curve_apply_begin, bounds, screen_quad_default_vertex, NULL, 1);
+        screen_quad_draw((t_screen_quad_begin)exposure_curve_apply_begin, bounds, screen_quad_default_vertex, NULL, 0);
+        screen_quad_draw((t_screen_quad_begin)exposure_curve_apply_begin, bounds, screen_quad_default_vertex, NULL, 1);
     }
 }
 
@@ -2182,7 +2168,7 @@ void __stdcall screen_quad_draw_textures(long target, long blend, dword color_wr
     parameters.scale = scale;
     parameters.count = count;
     screen_quad_set_target_states(target, blend, color_write, use_depth, depth_write, depth);
-    screen_quad_draw(NULL, bounds, (t_34770_vertex)screen_quad_get_vertex_attribute, NULL, (long)&parameters);
+    screen_quad_draw(NULL, bounds, (t_screen_quad_vertex)screen_quad_get_vertex_attribute, NULL, (long)&parameters);
 }
 
 // Draws a 20 by 30 grid with four textures. The default callback uses each weight to pull samples toward
@@ -2190,7 +2176,7 @@ void __stdcall screen_quad_draw_textures(long target, long blend, dword color_wr
 // @retail 0x34d90
 void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
     bool use_depth, bool depth_write, real depth, real low, real high,
-    bool full_surface, t_34770_vertex vertex)
+    bool full_surface, t_screen_quad_vertex vertex)
 {
     long width = 0, height = 0;
     if (target != NONE)
@@ -2232,7 +2218,7 @@ void screen_grid_draw_radial(long target, real const *weights, long blend, dword
     parameters.scale = 1.0f;
     parameters.count = 4;
     screen_quad_set_target_states(target, blend, color_write, use_depth, depth_write, depth);
-    t_34770_vertex chosen = vertex ? vertex : (t_34770_vertex)screen_quad_get_vertex_attribute;
+    t_screen_quad_vertex chosen = vertex ? vertex : (t_screen_quad_vertex)screen_quad_get_vertex_attribute;
     screen_grid_draw(NULL, bounds, chosen, NULL, 20, 30, (long)&parameters);
 }
 
@@ -3574,9 +3560,9 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
     frame.flag06 = unknown1;
     frame.index = (short)player;
     frame.unknown04 = (word)unknown2;
-    frame.position = *(point3f const *)(geometry + 4);
+    frame.clear_color = *(point3f const *)(geometry + 4);
     frame.scaled = enabled;
-    frame.location = 2;
+    frame.clears_target = 2;
     memcpy(frame.records, g_render_view_storage.view_context.frame_records, sizeof(frame.records));
     frame.view_effects[0] = 1;
     memcpy(frame.view_effects + 4, speed, 24);

@@ -13,9 +13,9 @@ struct s_saved_frame_view
     word unknown04;
     byte flag06;
     bool scaled;
-    short location;
+    short clears_target;
     byte unknown0a[2];
-    point3f position;
+    point3f clear_color;
     byte view[0x74];
     byte projection[0xc0];
     byte records[0x120];

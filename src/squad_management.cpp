@@ -129,7 +129,7 @@ void squad_create_from_definition(byte const *data)
 	if (!squad->team_byte)
 	{
 		short palette_index = definition->character_type_index;
-		s_palette_source_globals *scenario = g_scenario;
+		s_scenario_globals *scenario = g_scenario;
 		if (palette_index >= 0 && palette_index < scenario->character_count)
 		{
 			long *palette = (long *)(scenario->characters + palette_index * 8);
@@ -167,7 +167,7 @@ void squad_build_group_hierarchy(void);
 // @retail 0x200b30
 void squad_load_scenario_definitions(void)
 {
-	s_palette_source_globals *scenario = g_scenario;
+	s_scenario_globals *scenario = g_scenario;
 	g_squads->valid = true;
 	record_pool_release_all(g_squads);
 	g_squad_groups->valid = true;
@@ -542,7 +542,7 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 	}
 	else
 	{
-		s_palette_source_globals *scenario = g_scenario;
+		s_scenario_globals *scenario = g_scenario;
 		s_squad_placement_definition *entry = (s_squad_placement_definition *)(scenario->squad_data + ((word)squad_index) * 0x74);
 		iterator->palette_index = entry->starting_zone;
 		if (entry->starting_zone == NONE)
@@ -856,7 +856,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 						if (iterator->flags & (1 << selection->type))
 						{
 							short palette_index = selection->palette_index;
-							s_palette_source_globals *scenario = g_scenario;
+							s_scenario_globals *scenario = g_scenario;
 							if (palette_index >= 0 && palette_index < scenario->zone_count)
 							{
 								s_candidate_block *palette = (s_candidate_block *)(scenario->zones + (word)palette_index * 0x38);
@@ -908,7 +908,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 
 /* Requires a nonempty placement or squad script name and an index for a command script (type 5).
    The name need not match the indexed script. */
-PRIVATE __forceinline short squad_valid_command_script(s_palette_source_globals *scenario, short const &index, char const *name)
+PRIVATE __forceinline short squad_valid_command_script(s_scenario_globals *scenario, short const &index, char const *name)
 {
 	if (index >= 0 && index < scenario->script_count)
 	{
@@ -1106,7 +1106,7 @@ void squad_group_append_squad(long group_index, long squad_index);
 // @retail 0x2009d0
 void squad_build_group_hierarchy(void)
 {
-	s_palette_source_globals *definition = g_scenario;
+	s_scenario_globals *definition = g_scenario;
 	s_record_pool *groups = g_squad_groups;
 	s_record_pool *squads = g_squads;
 	short i;
@@ -1695,7 +1695,7 @@ void squad_select_target_areas(long order_index, long squad_index)
             for (short i = 0; i < *(long *)entries && (signed char)squad->target_area_count < 10; i++)
             {
                 s_squad_selection *entry = (s_squad_selection *)(!squad->alternate_areas ? *(byte **)((byte *)definition + 0x58) + i * 8 : *(byte **)((byte *)definition + 0x60) + i * 8);
-                s_palette_source_globals *scenario = g_scenario;
+                s_scenario_globals *scenario = g_scenario;
                 if (*(short *)((byte *)entry + 4) >= 0 && *(short *)((byte *)entry + 4) < scenario->zone_count)
                 {
                     s_candidate_block *palette = (s_candidate_block *)(scenario->zones + (word)*(short *)((byte *)entry + 4) * 0x38);
@@ -1722,7 +1722,7 @@ void squad_select_target_areas(long order_index, long squad_index)
         }
         else
         {
-            s_palette_source_globals *scenario = g_scenario;
+            s_scenario_globals *scenario = g_scenario;
             s_squad_placement_definition *scenario_squad = (s_squad_placement_definition *)(scenario->squad_data + (squad_index & 0xffff) * 0x74);
             short palette_index = scenario_squad->starting_zone;
             if (palette_index >= 0 && palette_index < scenario->zone_count)

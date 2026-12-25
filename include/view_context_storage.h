@@ -29,7 +29,7 @@ struct s_view_context_storage
        fog_view_state.cpp). Saved frames keep these 0x120 bytes too. Intensities and opacities go from 0 to 1.
        The sheets are the drifting fog that fog_sheets.cpp draws. The planar fog lies behind a plane, and
        planar_fog_blend is how deep the viewer is in it. sky_fog_opacity is how much of the sky the fog hides.
-       blend is how far distortion (the brightness above which things glow) and strength replace the usual
+       blend is how far brightness_threshold (the brightness above which things glow) and strength replace the usual
        settings of the glow. */
     union
     {
@@ -54,7 +54,7 @@ struct s_view_context_storage
             real planar_fog_depth;
             byte unknownd4[0x28];
             real blend;
-            real distortion;
+            real brightness_threshold;
             real strength;
             byte unknown108[4];
             dword flags;
@@ -90,7 +90,7 @@ CHECK_OFFSET(s_view_context_storage, planar_fog_index, 0xb8);
 CHECK_OFFSET(s_view_context_storage, planar_fog_intensity, 0xc8);
 CHECK_OFFSET(s_view_context_storage, planar_fog_depth, 0xd0);
 CHECK_OFFSET(s_view_context_storage, blend, 0xfc);
-CHECK_OFFSET(s_view_context_storage, distortion, 0x100);
+CHECK_OFFSET(s_view_context_storage, brightness_threshold, 0x100);
 CHECK_OFFSET(s_view_context_storage, strength, 0x104);
 CHECK_OFFSET(s_view_context_storage, flags, 0x10c);
 CHECK_OFFSET(s_view_context_storage, fog_plane_distance, 0x124);

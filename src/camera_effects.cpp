@@ -101,22 +101,22 @@ static __forceinline bool local_player_present(long index)
 // @retail 0x153950
 void camera_effects_update(void)
 {
-	s_camera_effects_globals *speed = g_camera_effects_globals;
+	s_camera_effects_globals *camera_effects = g_camera_effects_globals;
 	long index;
 
-	if (speed->duration != NONE && g_game_time_globals->game_time - speed->start_time > speed->duration && !speed->reverse)
+	if (camera_effects->duration != NONE && g_game_time_globals->game_time - camera_effects->start_time > camera_effects->duration && !camera_effects->reverse)
 	{
-		speed->duration = NONE;
+		camera_effects->duration = NONE;
 	}
-	if (speed->flags & 1)
+	if (camera_effects->flags & 1)
 	{
-		if (speed->remaining_fade_ticks > 0)
+		if (camera_effects->remaining_fade_ticks > 0)
 		{
-			speed->remaining_fade_ticks--;
+			camera_effects->remaining_fade_ticks--;
 		}
-		else if (speed->flags & 2)
+		else if (camera_effects->flags & 2)
 		{
-			speed->flags &= ~1;
+			camera_effects->flags &= ~1;
 			g_rumble_state->shake_scale = 0.0f;
 			g_rumble_state->shake_left_motor = 0.0f;
 			g_rumble_state->shake_right_motor = 0.0f;
@@ -127,7 +127,7 @@ void camera_effects_update(void)
 	{
 		if (local_player_present(index))
 		{
-			s_player_camera_effects *slot = speed->slots + index;
+			s_player_camera_effects *slot = camera_effects->slots + index;
 			long decay = 255 / real_to_long((real)g_game_time_globals->ticks_per_second * 0.25f);
 			long i;
 
@@ -175,7 +175,7 @@ void camera_effects_update(void)
 		{
 			long i;
 
-			memset(&speed->slots[index], 0, sizeof(s_player_camera_effects));
+			memset(&camera_effects->slots[index], 0, sizeof(s_player_camera_effects));
 			memset(&g_rumble_state->entries[index], 0, sizeof(s_player_rumble_state));
 			for (i = 0; i < 8; i++)
 			{
@@ -187,18 +187,18 @@ void camera_effects_update(void)
 	}
 }
 
-void screen_fade_to_color(short seconds, real x, real y, real z);
+void screen_fade_to_color(short duration_in_thirtieths, real red, real green, real blue);
 
 // Clears all effects for a new map. A campaign map starts with the screen all white if flag 0x80 of
 // the scenario is set, or else all black.
 // @retail 0x1538b0
 void camera_effects_initialize(void)
 {
-	s_camera_effects_globals *speed = g_camera_effects_globals;
+	s_camera_effects_globals *camera_effects = g_camera_effects_globals;
 
-	memset(speed, 0, sizeof(*speed));
-	speed->duration = NONE;
-	speed->time2c = g_game_time_globals->game_time;
+	memset(camera_effects, 0, sizeof(*camera_effects));
+	camera_effects->duration = NONE;
+	camera_effects->time2c = g_game_time_globals->game_time;
 	g_screen_fade_uses_scenario_color = false;
 	g_screen_fade_color = *g_color_rgb_black;
 	if (g_current_game_options->state == 1)
@@ -275,47 +275,46 @@ void rumble_reset_motor_levels(long player_index)
 	}
 }
 
-// Fades from a color back to the game. x, y and z are red, green and blue, and seconds is in thirtieths of a
-// second.
+// Fades from a color over the given number of thirtieths of a second.
 // @retail 0x154220
-void screen_fade_from_color(real x, short seconds, real y, real z)
+void screen_fade_from_color(real red, short duration_in_thirtieths, real green, real blue)
 {
 	s_game_time_globals *time = g_game_time_globals;
-	s_camera_effects_globals *speed;
+	s_camera_effects_globals *camera_effects;
 	real scaled;
 
-	g_screen_fade_color.x = x;
-	g_screen_fade_color.y = y;
-	g_screen_fade_color.z = z;
-	scaled = (real)seconds * (1.0f / 30.0f);
+	g_screen_fade_color.x = red;
+	g_screen_fade_color.y = green;
+	g_screen_fade_color.z = blue;
+	scaled = (real)duration_in_thirtieths * (1.0f / 30.0f);
 	scaled = scaled * (real)time->ticks_per_second;
 	long ticks = real_to_long(scaled);
-	speed = g_camera_effects_globals;
-	speed->duration = (short)ticks;
-	speed->reverse = false;
-	speed->start_time = time->game_time;
+	camera_effects = g_camera_effects_globals;
+	camera_effects->duration = (short)ticks;
+	camera_effects->reverse = false;
+	camera_effects->start_time = time->game_time;
 	g_screen_fade_uses_scenario_color = false;
 }
 
 // Fades to a color and stays there. The duration in thirtieths of a second comes before the RGB values.
 // A map that still uses the scenario color keeps that color until screen_fade_from_color clears the flag.
 // @retail 0x1542a0
-void screen_fade_to_color(short seconds, real x, real y, real z)
+void screen_fade_to_color(short duration_in_thirtieths, real red, real green, real blue)
 {
 	s_game_time_globals *time = g_game_time_globals;
-	s_camera_effects_globals *speed;
+	s_camera_effects_globals *camera_effects;
 	real scaled;
 
-	g_screen_fade_color.x = x;
-	g_screen_fade_color.y = y;
-	g_screen_fade_color.z = z;
-	scaled = (real)seconds * (1.0f / 30.0f);
+	g_screen_fade_color.x = red;
+	g_screen_fade_color.y = green;
+	g_screen_fade_color.z = blue;
+	scaled = (real)duration_in_thirtieths * (1.0f / 30.0f);
 	scaled = scaled * (real)time->ticks_per_second;
 	long ticks = real_to_long(scaled);
-	speed = g_camera_effects_globals;
-	speed->duration = (short)ticks;
-	speed->reverse = true;
-	speed->start_time = time->game_time;
+	camera_effects = g_camera_effects_globals;
+	camera_effects->duration = (short)ticks;
+	camera_effects->reverse = true;
+	camera_effects->start_time = time->game_time;
 }
 
 // Gets the color over the screen of a local player and its strength. The fade of the whole screen goes before
@@ -323,10 +322,10 @@ void screen_fade_to_color(short seconds, real x, real y, real z)
 // @retail 0x154310
 void screen_fade_evaluate(long index, s_screen_fade_result *result)
 {
-	s_camera_effects_globals *speed = g_camera_effects_globals;
+	s_camera_effects_globals *camera_effects = g_camera_effects_globals;
 
 	result->amount = 0.0f;
-	if (speed->duration != NONE)
+	if (camera_effects->duration != NONE)
 	{
 		real t;
 
@@ -347,9 +346,9 @@ void screen_fade_evaluate(long index, s_screen_fade_result *result)
 			*(point3f *)&result->shake.vector = g_screen_fade_color;
 		}
 		result->shake.scale = 1.0f;
-		if (speed->duration > 0)
+		if (camera_effects->duration > 0)
 		{
-			t = (real)(g_game_time_globals->game_time - speed->start_time) / (real)speed->duration;
+			t = (real)(g_game_time_globals->game_time - camera_effects->start_time) / (real)camera_effects->duration;
 			if (0.0f > t)
 				t = 0.0f;
 			else if (t > 1.0f)
@@ -361,7 +360,7 @@ void screen_fade_evaluate(long index, s_screen_fade_result *result)
 			t = 1.0f;
 		}
 		result->amount = t;
-		if (!speed->reverse)
+		if (!camera_effects->reverse)
 		{
 			result->amount = 1.0f - t;
 		}
@@ -369,7 +368,7 @@ void screen_fade_evaluate(long index, s_screen_fade_result *result)
 	}
 	else if (index != NONE)
 	{
-		s_player_camera_effects *slot = speed->slots + index;
+		s_player_camera_effects *slot = camera_effects->slots + index;
 
 		if (slot->flash_ticks > 0 || (slot->flags & 1))
 		{
@@ -527,7 +526,7 @@ void camera_effects_request_shake(s_camera_shake_settings *values, s_player_came
 	}
 }
 
-__declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
+__declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 
 /* The flash and rumble that a damage effect gives a player. type says for whom: 0 a player with shields, 1
    one without, others both. */
@@ -661,7 +660,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
         }
         if (object_try_get(unit_index, 3) && object_try_get(((long *)owner)[1], (dword)NONE))
         {
-            s_player_state *state = camera_observer_player_get_view_state(local_index);
+            s_camera_observer_view *state = camera_observer_player_get_view_state(local_index);
             if (state)
             {
                 point3f origin, target;
@@ -774,18 +773,18 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 {
     if (local_index == NONE)
         return;
-    s_camera_effects_globals *speed = g_camera_effects_globals;
-    dword flags = speed->flags;
+    s_camera_effects_globals *camera_effects = g_camera_effects_globals;
+    dword flags = camera_effects->flags;
     if (flags & 1)
     {
-        real amount = *(real *)&speed->shake_strength;
+        real amount = *(real *)&camera_effects->shake_strength;
         transform4x3f transform = *g_real_math_identity_matrix4x3;
-        if (speed->remaining_fade_ticks > 0)
+        if (camera_effects->remaining_fade_ticks > 0)
         {
             if (flags & 2)
-                amount *= (real)speed->remaining_fade_ticks / (real)speed->fade_duration_ticks;
+                amount *= (real)camera_effects->remaining_fade_ticks / (real)camera_effects->fade_duration_ticks;
             else
-                amount *= 1.0f - (real)speed->remaining_fade_ticks / (real)speed->fade_duration_ticks;
+                amount *= 1.0f - (real)camera_effects->remaining_fade_ticks / (real)camera_effects->fade_duration_ticks;
         }
         if (0.0f > amount)
             amount = 0.0f;
@@ -800,29 +799,29 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
         _random(&random->seed, 0, 0);
         _random(&random->seed, 0, 0);
         real shake = camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f;
-        matrix4x3_from_euler_angles(shake * speed->angles[0] * amount, shake * speed->angles[1] * amount,
-            shake * speed->angles[2] * amount, &transform);
+        matrix4x3_from_euler_angles(shake * camera_effects->angles[0] * amount, shake * camera_effects->angles[1] * amount,
+            shake * camera_effects->angles[2] * amount, &transform);
         point3f pos_offset;
         _random(&random->seed, 0, 0);
         _random(&random->seed, 0, 0);
         shake = camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f;
-        point3f_set_coordinates(&pos_offset, shake * speed->point.y * amount, shake * speed->point.x * amount,
-            shake * speed->point.z * amount);
+        point3f_set_coordinates(&pos_offset, shake * camera_effects->point.y * amount, shake * camera_effects->point.x * amount,
+            shake * camera_effects->point.z * amount);
 #else
-        matrix4x3_from_euler_angles((camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->angles[0] * amount,
-            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->angles[1] * amount,
-            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->angles[2] * amount, &transform);
+        matrix4x3_from_euler_angles((camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->angles[0] * amount,
+            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->angles[1] * amount,
+            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->angles[2] * amount, &transform);
         point3f pos_offset;
-        point3f_set_coordinates(&pos_offset, (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->point.y * amount,
-            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->point.x * amount,
-            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->point.z * amount);
+        point3f_set_coordinates(&pos_offset, (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->point.y * amount,
+            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->point.x * amount,
+            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->point.z * amount);
 #endif
         real_point3d_set(&transform.position, pos_offset.x, pos_offset.y, pos_offset.z);
         matrix4x3_concatenate(matrix, &transform, matrix);
     }
     else
     {
-        s_player_camera_effects *slot = &speed->slots[local_index];
+        s_player_camera_effects *slot = &camera_effects->slots[local_index];
         if (slot->kick_ticks > 0 || (slot->flags & 2))
         {
             s_camera_kick_settings *bounds = &slot->bounds;

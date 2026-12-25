@@ -17,6 +17,6 @@ void __fastcall placement_set(
 	c_placement_value value);
 
 void __fastcall particle_apply_motion_rules(
-	s_particle_motion_rules const *group, long first, void *system, void const *origin, real scale);
+	s_particle_motion_rules const *group, long first, void *system, void const *location, real step_seconds);
 
 #endif

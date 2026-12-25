@@ -53,7 +53,7 @@ extern void *g_ai_trigger_latched_flags;
 // @retail 0x291740
 void ai_order_start_script(short order_index, long ai_index)
 {
-	s_palette_source_globals *scenario = g_scenario;
+	s_scenario_globals *scenario = g_scenario;
 	s_scenario_order *order = &scenario->orders[order_index];
 	switch (order->script_index)
 	{

@@ -30,11 +30,9 @@ struct s_bsp_locations
 	s_bsp_location_entry *entries;
 };
 
-// Only placement source 0 requires a matching origin BSP. The caller reads the render model
-// through a field named collision_model_index and passes its checksum in value.
-// The result is the first matching index or NONE.
+// The search requires the same model checksum and checks the origin BSP only for placement source 0.
 // @retail 0x10a8b0
-long lightmap_find_object_entry(s_scenery_location *location, long value)
+long lightmap_find_object_entry(s_scenery_location *location, long model_checksum)
 {
 	long result = NONE;
 
@@ -53,7 +51,7 @@ long lightmap_find_object_entry(s_scenery_location *location, long value)
 			match &= 1;
 			if (match && !entry->placement_source)
 				match &= entry->origin_bsp == location->origin_bsp;
-			if (match && entry->model_checksum == value)
+			if (match && entry->model_checksum == model_checksum)
 			{
 				result = i;
 				goto done;

@@ -14,19 +14,6 @@
 #include "color_conversion.h"
 #include "sound_level_constants.h"
 
-/* A cluster near the viewer and the fog it brings. source_kind is 0 for a fog too far away to count, 1 for no
-   fog, 2 for a fog entry and 3 for a sky; source_index is the number of the entry or of the sky. If ramps
-   change the fog entry, previous_index is the place of the changed copy, otherwise NONE. */
-struct s_fog_cluster_distance
-{
-	long cluster_index;
-	real distance;
-	long source_kind;
-	long source_index;
-	real source_weight;
-	long previous_index;
-};
-
 struct s_fog_entry_ramp_link;
 struct s_fog_entry
 {
@@ -42,23 +29,20 @@ struct s_scenario_fog_entries_view
 	s_fog_entry *fog_entries;
 };
 struct s_palette_owner;
-/* A sum of fogs, each multiplied by its weight; dividing by weight gives the average. remaining is the share
-   that the fogs added so far leave open. For a layer of fog, distance is where it starts and height where it
-   reaches its full amount. */
+/* Each layer contributes its weighted color, intensity, start distance and end distance or plane depth. */
 struct s_fog_accumulator
 {
 	color3f color;
 	real intensity;
 	real distance;
-	real height;
+	real end_distance_or_depth;
 	real weight;
 	real remaining;
 };
-/* The same for the screen gamma. The red of weighted_bloom is no color: it is how far the gamma of the screen
-   is pulled to that of the fog. */
+/* The three components accumulate gamma weight, brightness threshold and bloom strength in that order. */
 struct s_screen_gamma_accumulator
 {
-	color3f weighted_bloom;
+	color3f weighted_settings;
 	real weighted_gamma;
 	real total_weight;
 	real remaining_weight;
@@ -101,13 +85,13 @@ static __forceinline real fog_weight_pin(real weight)
 	return weight;
 }
 
-static __forceinline void fog_accumulator_add_values(s_fog_accumulator *sum, real const *layer_color, real layer_intensity, real layer_distance, real layer_height, real blend_weight)
+static __forceinline void fog_accumulator_add_values(s_fog_accumulator *sum, real const *layer_color, real layer_intensity, real layer_distance, real end_distance_or_depth, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);
 	vector3f_add_scaled((vector3f const *)&sum->color, (vector3f const *)layer_color, blend_weight, (vector3f *)&sum->color);
 	sum->intensity += layer_intensity * blend_weight;
 	sum->distance += layer_distance * blend_weight;
-	sum->height += layer_height * blend_weight;
+	sum->end_distance_or_depth += end_distance_or_depth * blend_weight;
 	sum->weight += blend_weight;
 	sum->remaining *= 1.0f - blend_weight;
 }
@@ -125,20 +109,20 @@ static __forceinline void fog_accumulator_add_average(s_fog_accumulator *sum, s_
 		sum->color.blue += source->color.blue * scale;
 		sum->intensity += source->intensity * scale;
 		sum->distance += source->distance * scale;
-		sum->height += source->height * scale;
+		sum->end_distance_or_depth += source->end_distance_or_depth * scale;
 	}
 	sum->weight += blend_weight;
 	sum->remaining *= 1.0f - blend_weight;
 }
 
-// A gamma of 0 in alpha counts as 1.
-static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulator *sum, real r, real g, real b, real alpha, real blend_weight)
+// A gamma of 0 counts as 1.
+static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulator *sum, real gamma_weight, real brightness_threshold, real bloom_strength, real gamma, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);
-	sum->weighted_gamma += (alpha == 0.0f ? 1.0f : alpha) * blend_weight;
-	sum->weighted_bloom.red += r * blend_weight;
-	sum->weighted_bloom.green += g * blend_weight;
-	sum->weighted_bloom.blue += b * blend_weight;
+	sum->weighted_gamma += (gamma == 0.0f ? 1.0f : gamma) * blend_weight;
+	sum->weighted_settings.red += gamma_weight * blend_weight;
+	sum->weighted_settings.green += brightness_threshold * blend_weight;
+	sum->weighted_settings.blue += bloom_strength * blend_weight;
 	sum->total_weight += blend_weight;
 	sum->remaining_weight *= 1.0f - blend_weight;
 }
@@ -197,8 +181,8 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 		{
 			long slot_index = *(signed char *)(structure_cluster + 0x6f);
 			s_fog_entry *fog_entry;
-			if (cluster->previous_index != NONE)
-				fog_entry = &ramped_entries[cluster->previous_index];
+			if (cluster->ramped_entry_index != NONE)
+				fog_entry = &ramped_entries[cluster->ramped_entry_index];
 			else
 				fog_entry = entry_at_index((s_scenario_fog_entries_view *)g_scenario, slot_index);
 			if (fog_entry)
@@ -307,7 +291,7 @@ no_fog:
 		result->first_layer[2] = first_sum.color.blue * inv;
 		result->first_layer[3] = first_sum.intensity * inv;
 		result->first_layer[4] = first_sum.distance * inv;
-		result->first_layer[5] = first_sum.height * inv;
+		result->first_layer[5] = first_sum.end_distance_or_depth * inv;
 	}
 	if (second_sum.weight > 0.0f && second_sum.intensity > 0.0f)
 	{
@@ -317,7 +301,7 @@ no_fog:
 		result->second_layer[2] = second_sum.color.blue * inv;
 		result->second_layer[3] = second_sum.intensity * inv;
 		result->second_layer[4] = second_sum.distance * inv;
-		result->second_layer[5] = second_sum.height * inv;
+		result->second_layer[5] = second_sum.end_distance_or_depth * inv;
 	}
 	if (plane_sum.weight > 0.0f && plane_sum.intensity > 0.0f)
 	{
@@ -327,7 +311,7 @@ no_fog:
 		result->plane_blend_settings[2] = plane_sum.color.blue * inv;
 		result->plane_blend_settings[3] = plane_sum.intensity * inv;
 		result->plane_blend_settings[4] = plane_sum.distance * inv;
-		result->plane_blend_settings[5] = plane_sum.height * inv;
+		result->plane_blend_settings[5] = plane_sum.end_distance_or_depth * inv;
 	}
 	if (third_sum.weight > 0.0f && third_sum.intensity > 0.0f)
 	{
@@ -355,9 +339,9 @@ no_fog:
 	if (gamma_sum.total_weight > 0.0f)
 	{
 		real gamma_scale = 1.0f / gamma_sum.total_weight;
-		result->bloom_and_gamma[0] = fog_weight_pin((1.0f - gamma_sum.remaining_weight) * gamma_sum.weighted_bloom.red * gamma_scale);
-		result->bloom_and_gamma[1] = fog_weight_pin(gamma_sum.weighted_bloom.green * gamma_scale);
-		result->bloom_and_gamma[2] = fog_weight_pin(gamma_sum.weighted_bloom.blue * gamma_scale);
+		result->bloom_and_gamma[0] = fog_weight_pin((1.0f - gamma_sum.remaining_weight) * gamma_sum.weighted_settings.red * gamma_scale);
+		result->bloom_and_gamma[1] = fog_weight_pin(gamma_sum.weighted_settings.green * gamma_scale);
+		result->bloom_and_gamma[2] = fog_weight_pin(gamma_sum.weighted_settings.blue * gamma_scale);
 		result->bloom_and_gamma[3] = gamma_sum.weighted_gamma * gamma_scale;
 	}
 }

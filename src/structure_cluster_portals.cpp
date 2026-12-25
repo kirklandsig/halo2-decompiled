@@ -167,7 +167,7 @@ bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, poin
 // @retail 0x14a550
 short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters)
 {
-	s_match_globals *bsp = g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	short cluster_count = 0;
 	long i;
 
@@ -226,11 +226,11 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 }
 
 /* Follows portals whose bounding spheres pass the cone test and overlap the axial range from 0 to
-   maximum_distance. cosine and scale give the cosine and sine of the angle from the axis to the cone wall.
+   maximum_distance. The angle runs from the axis to the cone wall.
    Returns the number written. If supplied, count gets the total reached, including the starting cluster. */
 // @retail 0x14a6d0
 short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
-	real maximum_distance, real scale, short maximum_count, short *clusters, short *count)
+	real maximum_distance, real sine, short maximum_count, short *clusters, short *count)
 {
 	short stack[0x200];
 	short stack_count = 0;
@@ -274,7 +274,7 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 				vector3d_from_points3d(point, &portal->center, &offset);
 				distance = direction->k * offset.k + direction->j * offset.j + direction->i * offset.i;
 				if (distance >= 0.0f - radius && radius + maximum_distance >= distance &&
-					(radius * scale * 2.0f + distance) * distance + radius * radius >= length_sq3f(&offset) * cosine * cosine)
+					(radius * sine * 2.0f + distance) * distance + radius * radius >= length_sq3f(&offset) * cosine * cosine)
 				{
 					g_cluster_marks_storage.cluster_visit_stamps[other_cluster] = g_cluster_marks_storage.current_cluster_stamp;
 					stack[stack_count++] = other_cluster;
@@ -309,7 +309,7 @@ struct s_structure_bsp_clusters_view
 	s_cluster_view *clusters;
 };
 
-/* A sky tag. Bit 0x20 of flags says that it has the color in vector. */
+/* A sky tag. Flag 0x20 supplies a clear color for the view. */
 struct s_sky_view
 {
 	byte unknown00[4];
@@ -317,7 +317,7 @@ struct s_sky_view
 	byte unknown08[8];
 	byte flags;
 	byte unknown11[0xa0 - 0x11];
-	vector3f vector;
+	vector3f clear_color;
 };
 
 /* The distance test treats the portal as a disk around its center. */
@@ -372,10 +372,10 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 }
 
 // Finds the sky of a cluster: its own or, if it has none and flag 2 of the scenario is set, the first one.
-// Returns whether that sky has a model to draw. Only if it does and has a color of its own, vector gets the
+// Returns whether that sky has a model to draw. Only if it does and has a color of its own, clear_color gets the
 // color and found is set.
 // @retail 0x14b360
-bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *vector, bool *found)
+bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *found)
 {
 	bool result = false;
 	s_scenario_skies_view *scenario = (s_scenario_skies_view *)g_scenario;
@@ -398,7 +398,7 @@ bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *vector, bool
 			result = true;
 			if (sky->flags & 0x20)
 			{
-				*vector = sky->vector;
+				*clear_color = sky->clear_color;
 				*found = result;
 			}
 		}

@@ -61,14 +61,11 @@ real __stdcall effect_beam_on_shader_input(long track, long type)
 }
 
 /* The coordinates are top, left, bottom and right, in that order. */
-struct short_rect
-{
-	short v0, v1, v2, v3;
-};
+#include "camera_storage.h"
 
 struct short_rect_pair
 {
-	short_rect a, b;
+	short_rectangle2d a, b;
 };
 
 /* The flag records device readiness. The first rectangle covers the full screen. */
@@ -92,18 +89,18 @@ struct s_bink_vertex
 // @retail 0x156960
 void bink_render_movie_quad(void)
 {
-	short_rect screen = g_render_display_setup.screen_rectangles.a;
+	short_rectangle2d screen = g_render_display_setup.screen_rectangles.a;
 	s_bink_vertex vertices[4];
 
 	if (!(g_movie_player_state.flags & 0x10))
 	{
-		short screen_width = screen.v3 - screen.v1;
-		short screen_height = screen.v2 - screen.v0;
+		short screen_width = screen.right - screen.left;
+		short screen_height = screen.bottom - screen.top;
 
-		screen.v1 = (screen_width - g_movie_player_state.width) / 2;
-		screen.v3 = (screen_width + g_movie_player_state.width) / 2;
-		screen.v0 = (screen_height - g_movie_player_state.height) / 2;
-		screen.v2 = (screen_height + g_movie_player_state.height) / 2;
+		screen.left = (screen_width - g_movie_player_state.width) / 2;
+		screen.right = (screen_width + g_movie_player_state.width) / 2;
+		screen.top = (screen_height - g_movie_player_state.height) / 2;
+		screen.bottom = (screen_height + g_movie_player_state.height) / 2;
 	}
 
 	for (short i = 0; i < 4; i++)
@@ -120,13 +117,13 @@ void bink_render_movie_quad(void)
 		else
 			v = 0.0f;
 		if (corner & 2)
-			x = screen.v3;
+			x = screen.right;
 		else
-			x = screen.v1;
+			x = screen.left;
 		if (i > 1)
-			y = screen.v2;
+			y = screen.bottom;
 		else
-			y = screen.v0;
+			y = screen.top;
 		vertices[i].x = x;
 		vertices[i].y = y;
 		vertices[i].u = u;

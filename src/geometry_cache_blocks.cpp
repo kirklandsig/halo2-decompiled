@@ -384,17 +384,17 @@ void geometry_cache_load_predicted_blocks(void)
 		long requests = geometry_cache_count_loading_blocks();
 		struct
 		{
-			s_pending_block *motion_sample;
+			s_pending_block *pending_block;
 			s_record_pool_iterator pool_iterator;
 		} request_cursor;
 
 		request_cursor.pool_iterator.data = pending_blocks;
 		request_cursor.pool_iterator.index = NONE;
 		request_cursor.pool_iterator.datum_index = NONE;
-		while ((request_cursor.motion_sample = (s_pending_block *)data_iterator_next_calling(&request_cursor.pool_iterator)) != NULL && requests < 5)
+		while ((request_cursor.pending_block = (s_pending_block *)data_iterator_next_calling(&request_cursor.pool_iterator)) != NULL && requests < 5)
 		{
-			geometry_cache_block_acquire(request_cursor.motion_sample->block, 6);
-			byte *block_flags = &request_cursor.motion_sample->block->flags;
+			geometry_cache_block_acquire(request_cursor.pending_block->block, 6);
+			byte *block_flags = &request_cursor.pending_block->block->flags;
 			*block_flags &= ~4;
 			record_pool_release(g_geometry_cache_requests, request_cursor.pool_iterator.datum_index);
 			requests++;

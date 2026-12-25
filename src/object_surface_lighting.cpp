@@ -1194,7 +1194,7 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 		lighting_negate(&record->direction2);
 		vector3d_apply_axis_rotation(&record->direction2, g_real_math_up3d, (real)sin(parameters->angle2 * g_math_degrees_to_radians), (real)cos(parameters->angle2 * g_math_degrees_to_radians));
 		lighting_pin_color(&adjusted, &parameters->lower0, &parameters->upper0, &record->ambient_color);
-		vector3f_negate_ab(&normal, &record->direction0);
+		vector3f_negate_inline(&normal, &record->direction0);
 		if (record->direction0.k > -0.75f)
 		{
 			record->direction0.k = lighting_pinned(record->direction0.k, -1.0f, -0.75f);
@@ -1272,7 +1272,7 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 		lighting_negate(&record->direction2);
 		vector3d_apply_axis_rotation(&record->direction2, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * 0.01745329238474369f), (real)cos(g_object_lighting_fill_turn_degrees * 0.01745329238474369f));
 		record->ambient_color = lightmap;
-		vector3f_negate_ab(&normal, &record->direction0);
+		vector3f_negate_inline(&normal, &record->direction0);
 		record->direction0.k *= 2.0f;
 		vector3f_normalize_get_length(&record->direction0);
 		real brightness = 1.18f;

@@ -32,16 +32,15 @@ short __stdcall structure_flood_from_sphere(
 	short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
 /* Follows portals whose bounding spheres pass the cone test and overlap the axial range from 0 to
-   maximum_distance. cosine and scale give the cosine and sine of the angle from the axis to the cone
-   wall. */
+   maximum_distance. The angle runs from the axis to the cone wall. */
 short __fastcall structure_flood_from_cone(
 	short cluster_index, real cosine, point3f const *point, vector3f const *direction,
-	real maximum_distance, real scale, short maximum_count, short *clusters, short *count);
+	real maximum_distance, real sine, short maximum_count, short *clusters, short *count);
 
 real __fastcall structure_portal_distance_to_point(
 	s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 
 /* Finds the sky of a cluster: its own or, if it has none and flag 2 of the scenario is set, the first one. */
-bool __fastcall cluster_get_sky(long cluster_index, long *sky_index, vector3f *vector, bool *found);
+bool __fastcall cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *found);
 
 #endif
