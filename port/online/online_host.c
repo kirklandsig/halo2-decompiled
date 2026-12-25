@@ -9,7 +9,7 @@
    What differs between the hosts, their sockets above all, is in
    online_host_posix.c and online_host_windows.c, behind online_host_system.h;
    the headset is in voice_headset.c. Host code, built for the host's own
-   32-bit ABI; online_native.cpp and the tests call it. Built only when
+   32-bit ABI; the game's side (online_native.h) and the tests call it. Built only when
    PORT_ONLINE_NATIVE is defined: otherwise the object is empty and the offline
    stand-ins answer every call. */
 
@@ -423,11 +423,15 @@ static void port_net_read_broadcast_settings(void)
 
 static struct port_net_card port_net_cards[PORT_NET_CARDS_MAX];
 static int port_net_card_count = -1;      /* -1: the host did not say, or was not asked yet */
+static unsigned char port_net_way_out[4]; /* the card the system sends to far hosts from; zeros: it has no way there */
 static struct timespec port_net_cards_looked;
 
 static void port_net_look_at_cards(void)
 {
+	static const unsigned char far_host[4] = { 192, 0, 2, 1 }; /* set aside for documents: nobody's */
 	port_net_card_count = port_net_host_cards(port_net_cards, PORT_NET_CARDS_MAX);
+	if (port_net_card_count <= 0 || port_net_host_way_to(far_host, port_net_way_out))
+		memset(port_net_way_out, 0, 4);
 	clock_gettime(CLOCK_MONOTONIC, &port_net_cards_looked);
 }
 
@@ -458,15 +462,13 @@ void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
 
 int port_net_host_scan(unsigned char *address)
 {
-	unsigned char way_out[4];
-	int i, best = 0, has_way_out;
+	int i, best = 0;
 	port_net_look_at_cards();
-	has_way_out = port_net_card_count > 0 && !port_net_host_way_out(way_out);
 	for (i = 0; i < port_net_card_count; i++)
 	{
 		const struct port_net_card *card = &port_net_cards[i];
 		int worth = port_net_interface_worth(card->address, !port_net_is_zero(card->broadcast),
-			has_way_out && !memcmp(card->address, way_out, 4));
+			!memcmp(card->address, port_net_way_out, 4));
 		if (worth > best)
 		{
 			best = worth;
@@ -535,7 +537,7 @@ static unsigned long long port_net_hardware_sum(void)
 /* an address was taken: the name and the others that go with it */
 static void port_net_take_address(void)
 {
-	int i, count = 0;
+	int i, broadcasts, count = 0;
 	memset(port_net_name, 0, sizeof(port_net_name));
 	memset(port_net_others, 0, sizeof(port_net_others));
 	if (!port_net_address_found)
@@ -555,10 +557,14 @@ static void port_net_take_address(void)
 		/* as a hardware address that was made up says of itself */
 		port_net_name[0] = (unsigned char)((port_net_name[0] & 0xfc) | 2);
 	}
-	for (i = 0; i < port_net_card_count && count < PORT_NET_OTHERS; i++)
+	/* those that cannot broadcast come last: a private network's tunnel */
+	for (broadcasts = 1; broadcasts >= 0; broadcasts--)
 	{
-		if (!port_net_is_zero(port_net_cards[i].broadcast) && memcmp(port_net_cards[i].address, port_net_address_bytes, 4))
-			memcpy(port_net_others + 4 * count++, port_net_cards[i].address, 4);
+		for (i = 0; i < port_net_card_count && count < PORT_NET_OTHERS; i++)
+		{
+			if (port_net_is_zero(port_net_cards[i].broadcast) != broadcasts && memcmp(port_net_cards[i].address, port_net_address_bytes, 4))
+				memcpy(port_net_others + 4 * count++, port_net_cards[i].address, 4);
+		}
 	}
 }
 
@@ -837,6 +843,15 @@ int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others)
 	return 0;
 }
 
+/* whether the system has a way of its own to an address, and not the one to
+   far hosts. A VPN can give each PC an address alone in its network, and a
+   way to each other PC's: those are near, though no card's network holds them */
+static int port_net_has_own_way(const unsigned char *address)
+{
+	unsigned char from[4];
+	return !port_net_host_way_to(address, from) && port_net_card_of(from) && memcmp(from, port_net_way_out, 4);
+}
+
 int PORT_NET_CALL port_net_place(const unsigned char *address)
 {
 	int i, k;
@@ -856,7 +871,7 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 		if (!memcmp(address, port_net_named[i], 4))
 			return PORT_NET_PLACE_NAMED;
 	}
-	return PORT_NET_PLACE_FAR;
+	return port_net_has_own_way(address) ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
 }
 
 /* the lines of one kind that are still to be written */

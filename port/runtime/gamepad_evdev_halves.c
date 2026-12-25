@@ -1,0 +1,107 @@
+/* port/runtime/gamepad_evdev_halves.c: a gamepad in two halves on Linux, as
+   Nintendo's Joy-Con are. The kernel shows each half as a device of its own:
+   the left one with a stick and the direction pad, the right one with a stick
+   and the four buttons. The game needs both sticks, so the two play as one
+   gamepad in one port. A half alone waits, in no port. */
+
+#include <stdio.h>
+
+#include "gamepad_evdev.h"
+
+#define PORT_EVDEV_NINTENDO 0x057e
+
+/* By what it has and not by its model, since the two halves in a charging grip
+   have the grip's number. (Nintendo's other pads have both sticks, or the four
+   buttons beside the left one) */
+enum port_evdev_half port_evdev_which_half(const struct port_evdev_description *description)
+{
+	const int buttons = port_bit(description->keys, BTN_A), directions = port_bit(description->keys, BTN_DPAD_UP);
+	const int left = port_bit(description->axes, ABS_X), right = port_bit(description->axes, ABS_RX);
+	if (description->who.id.vendor != PORT_EVDEV_NINTENDO)
+		return PORT_EVDEV_WHOLE;
+	return left && directions && !right && !buttons ? PORT_EVDEV_LEFT_HALF :
+		right && buttons && !left && !directions ? PORT_EVDEV_RIGHT_HALF : PORT_EVDEV_WHOLE;
+}
+
+int port_evdev_lone_half(const struct port_evdev_pad *pad)
+{
+	return pad->half != PORT_EVDEV_WHOLE && !pad->other_half;
+}
+
+/* The two small buttons on the edge by which a half is held on its side: the
+   kernel gives them the names of the other half's bumper and trigger */
+int port_evdev_edge_button(const struct port_evdev_pad *pad, int code)
+{
+	return (pad->half == PORT_EVDEV_LEFT_HALF && (code == BTN_TR || code == BTN_TR2)) ||
+		(pad->half == PORT_EVDEV_RIGHT_HALF && (code == BTN_TL || code == BTN_TL2));
+}
+
+void port_evdev_put(struct port_evdev_pad *pad, int port)
+{
+	pad->port = port;
+	if (pad->other_half)
+		pad->other_half->port = port;
+}
+
+const struct port_evdev_identity *port_evdev_who(const struct port_evdev_pad *pad)
+{
+	if (!pad->described)
+		return NULL;
+	return pad->half == PORT_EVDEV_LEFT_HALF && pad->other_half ? &pad->other_half->who : &pad->who;
+}
+
+void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4])
+{
+	unsigned short its_buttons;
+	unsigned char its_analog[PORT_ANALOG_COUNT];
+	short its_sticks[4];
+	int i;
+	port_evdev_state(half, &its_buttons, its_analog, its_sticks);
+	*buttons |= its_buttons;
+	for (i = 0; i < PORT_ANALOG_COUNT; i++)
+		analog[i] |= its_analog[i]; /* (0 or 255: no half has a trigger that is an axis) */
+	for (i = 0; i < 4; i++)
+		sticks[i] |= its_sticks[i]; /* (the stick that a half has not is 0) */
+}
+
+/* the first half that waits for one like PAD, or NULL */
+static struct port_evdev_pad *port_evdev_match(const struct port_evdev_pad *pad)
+{
+	struct port_evdev_pad *other;
+	for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
+		if (other->fd >= 0 && port_evdev_lone_half(other) && other->half != pad->half)
+			return other;
+	return NULL;
+}
+
+int port_evdev_join(struct port_evdev_pad *pad)
+{
+	const int is_left = pad->half == PORT_EVDEV_LEFT_HALF;
+	struct port_evdev_pad *other = port_evdev_match(pad);
+	if (!other)
+	{
+		fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04x:%04x). It plays once the %s one is there too.\n",
+			is_left ? "left" : "right", pad->who.id.vendor, pad->who.id.product, is_left ? "right" : "left");
+		return PORT_EVDEV_WAITS;
+	}
+	pad->other_half = other;
+	other->other_half = pad;
+	port_evdev_put(pad, port_evdev_choose_port(0, port_evdev_who(pad)));
+	if (pad->port < 0)
+		return PORT_EVDEV_WAITS; /* four play already; a press looks for a port again (port_evdev_look) */
+	port_gamepad_device(pad->port);
+	port_evdev_publish(pad);
+	fprintf(stderr, "port runtime: gamepads: the two halves of a gamepad (%04x:%04x and %04x:%04x) play in port %d\n", other->who.id.vendor,
+		other->who.id.product, pad->who.id.vendor, pad->who.id.product, pad->port + 1);
+	return pad->port;
+}
+
+void port_evdev_part(struct port_evdev_pad *pad)
+{
+	struct port_evdev_pad *other = pad->other_half;
+	if (!other)
+		return;
+	pad->other_half = other->other_half = NULL;
+	other->port = -1;
+	port_evdev_join(other);
+}

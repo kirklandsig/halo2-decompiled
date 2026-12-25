@@ -27,19 +27,12 @@
 
 #include "../graphics.h"
 
+#define TEST_NAME "wide"
+#include "host_test.h"
+
 /* the draws (a fixed seed: every run the same) */
 #define TEST_DRAWS 20000
 #define TEST_MOST 60
-
-static unsigned long long test_state = 0x243f6a8885a308d3ull;
-
-static DWORD test_next(void)
-{
-	test_state ^= test_state << 13;
-	test_state ^= test_state >> 7;
-	test_state ^= test_state << 17;
-	return (DWORD)(test_state >> 11);
-}
 
 /* from low to high */
 static float test_between(float low, float high)
@@ -63,15 +56,6 @@ static float test_odd(void)
 	case 2: return test_next() & 1 ? NAN : -NAN;
 	default: return odd[test_next() % (sizeof(odd) / sizeof(odd[0]))];
 	}
-}
-
-static int test_failures;
-
-static void test_check(char const *what, int good)
-{
-	printf("%s wide %s\n", good ? "PASS" : "FAIL", what);
-	if (!good)
-		test_failures++;
 }
 
 static void test_draw_state(struct port_pixel_state *state)
@@ -251,6 +235,7 @@ int main(void)
 	unsigned long total = 0, wide = 0, handed = 0, past = 0, different = 0, past_different = 0;
 	long d;
 	int k;
+	test_state = 0x243f6a8885a308d3ull;
 	for (k = 0; k < 2; k++)
 		way[k] = (float *)(((uintptr_t)room[k] + 15) & ~(uintptr_t)15);
 	for (d = 0; d < TEST_DRAWS; d++)
@@ -301,6 +286,5 @@ int main(void)
 		past < total);
 	printf("random records %lu: %lu written wide, %lu one at a time, %lu past level 0; different %lu\n", total, wide,
 		handed, past, different);
-	printf("done %d failures\n", test_failures);
-	return test_failures ? 1 : 0;
+	return test_done();
 }

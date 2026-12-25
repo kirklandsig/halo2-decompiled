@@ -1,0 +1,196 @@
+"""port/winplay/faults.py: where a run stopped, from its exit status and what the start-up wrote.
+
+The port's Windows start-up (port/runtime/windows/start.c) says when it calls the game's main, and writes a line for a crash
+and one at its time limit. A crash line has addresses only: Places names them by the image's map, and ImageCode tells the
+callers among the words on the stack by the image's own code."""
+
+import bisect
+import os
+import re
+import shutil
+import struct
+import subprocess
+import time
+
+from winplay.image import IMAGE_BASE, read_map
+from winplay.paths import ROOT
+
+STARTED_TEXT = "port windows: start-up done; calling main"
+TIME_STATUS, CRASH_STATUS = 5, 3    # the exit statuses of the time limit and of a crash
+TIME_RE = re.compile(r"port windows: still running after (\d+) s")
+CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
+                      r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+# a stand-in of the link's own (an image built with stand-ins)
+MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\nport link: called from "
+                        r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
+EXCEPTIONS = {"c0000005": "an access violation", "c000001d": "an illegal instruction",
+              "c0000094": "an integer division by zero", "c00000fd": "a stack overflow",
+              "c0000096": "a privileged instruction", "80000003": "a breakpoint",
+              "c000008e": "a floating-point division by zero", "c0000090": "a floating-point fault",
+              "c000013a": "the console's interrupt"}
+IMAGE_MOST = 0x4000000          # an address this far over the image's base is none of its
+FUNCTION_MOST = 0x100000        # and one this far over the name before it is in no function
+CODE_FLAGS = 0x20000020         # a section of the image that holds code
+CALL_LENGTHS = (2, 3, 4, 6, 7)  # the bytes of an indirect call
+
+
+class ErrorReader:
+    """The run's standard error file, read as it grows: its lines [(time, text)], and when the start-up called main."""
+
+    def __init__(self, path):
+        self.path, self.position, self.partial = path, 0, b""
+        self.started, self.lines = None, []
+
+    def poll(self):
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.position)
+                data = f.read()
+        except OSError:
+            return
+        self.position += len(data)
+        now, parts = time.time(), (self.partial + data).split(b"\n")
+        self.partial = parts.pop()
+        for raw in parts:
+            text = raw.decode("utf-8", "replace").rstrip("\r")
+            if self.started is None and STARTED_TEXT in text:
+                self.started = now
+            self.lines.append((now, text))
+
+
+def plain_names(names, tool="llvm-undname"):
+    """{decorated name: readable name}, for the C++ names by the compiler tools' own reader when it is there; a C name loses
+    the underscore a Windows object puts in front of it."""
+    got = dict((n, n[1:].split("@")[0]) for n in names if n.startswith("_") and not n.startswith("__"))
+    decorated = [n for n in names if n.startswith("?")]
+    exe = next(filter(None, map(shutil.which, [tool] + ["%s-%d" % (tool, v) for v in range(22, 13, -1)])), None)
+    if not decorated or not exe:
+        return got
+    try:
+        out = subprocess.run([exe] + decorated, capture_output=True, text=True, timeout=120).stdout
+    except (OSError, subprocess.SubprocessError):
+        return got
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    for name, reading in zip(lines, lines[1:]):         # (each name, then its reading on the next line)
+        if name in decorated and not reading.startswith("error"):
+            got[name] = re.sub(r"\b(public|private|protected): |\b__(cdecl|fastcall|stdcall|thiscall) |\bvirtual |\bstatic ", "",
+                               reading)
+    return got
+
+
+def source_of(owner):
+    """The source file an object of the map was made from: a game file's object is named for it."""
+    base = os.path.basename(owner.replace("\\", "/")).split(":")[-1]
+    stem = re.sub(r"\.(obj|o)$", "", base)
+    return next(("src/" + stem + ext for ext in (".cpp", ".c") if os.path.isfile(os.path.join(ROOT, "src", stem + ext))), base)
+
+
+class Places:
+    """Addresses of a run's image named by its map: function, offset and source file."""
+
+    def __init__(self, map_file):
+        self.rows, self.owner = read_map(map_file)
+        self.keys = [a for a, _ in self.rows]
+        self.plain = {}
+
+    def raw(self, address):
+        """(the decorated name, the offset from it), or None."""
+        i = bisect.bisect_right(self.keys, address) - 1
+        if i < 0 or address - self.keys[i] >= FUNCTION_MOST:
+            return None
+        return self.rows[i][1], address - self.keys[i]
+
+    def learn(self, addresses):
+        """The readable names of these addresses, asked for at once."""
+        names = set(r[0] for r in map(self.raw, addresses) if r)
+        self.plain.update(plain_names(sorted(names - set(self.plain))))
+
+    def where(self, address):
+        found = self.raw(address)
+        if not found:
+            return {"text": "0x%08x (outside the image's names)" % address}
+        name, offset = found
+        source, shown = source_of(self.owner.get(name, "")), self.plain.get(name, name)
+        return {"text": "%s+0x%x (%s)" % (shown, offset, source), "function": shown, "offset": "0x%x" % offset, "source": source}
+
+
+class ImageCode:
+    """The image file's own bytes by address."""
+
+    def __init__(self, image):
+        self.sections, self.data, self.base = [], b"", IMAGE_BASE   # (start, bytes in the file, their place, in memory, code?)
+        try:
+            with open(image, "rb") as f:
+                data = f.read()
+            pe, = struct.unpack_from("<I", data, 0x3c)
+            if data[pe:pe + 4] != b"PE\0\0":
+                return
+            count, = struct.unpack_from("<H", data, pe + 6)
+            optional, = struct.unpack_from("<H", data, pe + 20)
+            self.base, = struct.unpack_from("<I", data, pe + 24 + 28)
+            for i in range(count):
+                size, start, filed, at = struct.unpack_from("<IIII", data, pe + 24 + optional + 40 * i + 8)
+                flags, = struct.unpack_from("<I", data, pe + 24 + optional + 40 * i + 36)
+                self.sections.append((start, min(size or filed, filed), at, max(size, filed), bool(flags & CODE_FLAGS)))
+            self.data = data
+        except (OSError, struct.error):
+            self.sections = []
+
+    def before(self, address, count=7):
+        """The code before ADDRESS."""
+        at = address - self.base
+        for start, size, place, _, code in self.sections:
+            if code and start + count <= at <= start + size:
+                return self.data[place + at - start - count:place + at - start]
+        return b""
+
+    def after_call(self, address):
+        """Whether ADDRESS can be a return address: it is in code, after a call. None when the image's bytes cannot say."""
+        at = address - self.base
+        if any(start <= at < start + memory and not code for start, _, _, memory, code in self.sections):
+            return False
+        b = self.before(address)
+        if len(b) < 7:
+            return None
+        return b[-5] == 0xe8 or any(b[-n] == 0xff and (b[-n + 1] >> 3) & 7 == 2 for n in CALL_LENGTHS)
+
+
+def crash_stop(c, places, code):
+    """The stop of a crash line, C its match: the faulting place, and the callers among the stack's words."""
+    base, at = int(c.group(3), 16), int(c.group(2), 16)
+    own = [int(w, 16) - base + IMAGE_BASE for w in (c.group(6) or "").split() if 0 <= int(w, 16) - base < IMAGE_MOST]
+    callers = [a for a in own if code is None or code.after_call(a) is not False]
+    in_image = 0 <= at - base < IMAGE_MOST
+    places.learn(([at - base + IMAGE_BASE] if in_image else []) + [a - 1 for a in callers])
+    return {"kind": "crash", "exception": "0x" + c.group(1), "what": EXCEPTIONS.get(c.group(1), "exception 0x" + c.group(1)),
+            "at": places.where(at - base + IMAGE_BASE) if in_image else
+            {"text": "0x%s, outside the image (a system library's code)" % c.group(2)},
+            "access": "%s 0x%s" % (c.group(4), c.group(5)) if c.group(4) else "",
+            "stack": [places.where(a - 1) for a in callers], "stack words": len(own),
+            "not after a call": len(own) - len(callers)}
+
+
+def find_stop(status, outs, errs, places, seconds, harness_stop=None, code=None, record=None):
+    """Where a run stopped: a crash, a missing function, the time limit, or its exit status. HARNESS_STOP: why it was stopped
+    from here; RECORD: the host's record of the fault (fault_record.py)."""
+    both = outs + "\n" + errs
+    stop = {"status": status, "started": STARTED_TEXT in both}
+    crash, missing = CRASH_RE.search(both), MISSING_RE.search(both)
+    if crash:
+        stop.update(crash_stop(crash, places, code))
+    elif missing:
+        caller = int(missing.group(4), 16) - int(missing.group(5), 16) + IMAGE_BASE - 1
+        places.learn([caller])
+        stop.update({"kind": "missing", "missing": missing.group(2), "group": missing.group(1),
+                     "called from": places.where(caller)})
+    elif harness_stop:
+        stop.update({"kind": "stopped by the harness", "why": harness_stop})
+    elif status == TIME_STATUS or TIME_RE.search(both):
+        stop.update({"kind": "time limit", "seconds": seconds})
+    else:
+        stop["kind"] = "exit"
+        if isinstance(status, int) and status < 0:
+            stop["by signal"] = -status         # (a fault the program's own handler was never told of)
+    if record:
+        stop["host record"] = record
+    return stop

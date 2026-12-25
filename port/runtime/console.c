@@ -972,11 +972,72 @@ static void port_save_put_right(const char *host_root)
 		snprintf(done, sizeof(done), "%s", host_root);
 }
 
+/* the file with a new save's name, on the disk now, as the game has its own
+   files: else a power cut could leave the save's data without its name. A
+   full disk may show only at the flush, and then not again at the close, or
+   only at the close. 0, or -1 with errno set */
+static int port_save_name_write(const char *folder, const WCHAR *name)
+{
+	const ssize_t bytes = (ssize_t)(port_wide_length(name) * sizeof(WCHAR));
+	char path[PORT_PATH_SIZE + 96];
+	ssize_t written;
+	int file, fault = 0;
+	snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+	file = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	if (file < 0)
+		return -1;
+	written = write(file, name, (size_t)bytes);
+	if (written != bytes)
+		fault = written < 0 ? errno : ENOSPC; /* room for a part of it alone */
+	/* (EINVAL is a file system that has no flush; EBADF is all that the
+	   Windows C library says of any failure of it) */
+	else if (fsync(file) != 0 && errno != EINVAL && errno != EBADF)
+		fault = errno;
+	if (close(file) != 0 && !fault)
+		fault = errno;
+	if (!fault)
+		return 0;
+	unlink(path);
+	errno = fault;
+	return -1;
+}
+
+/* a new save's folder, the first free number, with its name in it */
+static DWORD port_save_make(const char *host_root, const WCHAR *name, char *folder_name, size_t folder_name_size)
+{
+	char folder[PORT_PATH_SIZE + 64];
+	unsigned int number;
+	for (number = 1; number != 0; number++)
+	{
+		snprintf(folder_name, folder_name_size, "%08X", number);
+		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
+		if (mkdir(folder, 0777) == 0)
+			break;
+		if (errno != EEXIST)
+			return port_error_from_errno(errno, 1);
+	}
+	port_save_made_note(folder_name);
+	if (port_save_name_write(folder, name) != 0)
+	{
+		/* a save without its name is none: nothing of it stays */
+		const int fault = errno;
+		rmdir(folder);
+		port_save_made_forget(folder_name);
+		errno = fault;
+		return port_error_from_errno(fault, 1);
+	}
+	/* (the file is on the disk; not every file system takes the folder's own
+	   name along) */
+	port_save_folder_flush(folder);
+	port_save_folder_flush(host_root);
+	port_save_pair_begin(folder);
+	return ERROR_SUCCESS;
+}
+
 static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creation_disposition, char *path, UINT path_size)
 {
 	char host_root[PORT_PATH_SIZE];
 	char folder_name[64];
-	char folder[PORT_PATH_SIZE + 64];
 	int exists;
 	if (!name || !*name || port_wide_length(name) >= PORT_SAVE_NAME_LENGTH)
 		return PORT_ERROR_INVALID_PARAMETER;
@@ -1003,66 +1064,17 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 	}
 	if (!exists)
 	{
-		unsigned int number;
-		char name_path[PORT_PATH_SIZE + 96];
-		ssize_t bytes = (ssize_t)(port_wide_length(name) * sizeof(WCHAR));
-		int file, written, e;
+		DWORD result;
 		/* what can be refused is refused before anything is made */
 		if (path && port_save_directory(root, "00000000", path, path_size) != 0)
 			return PORT_ERROR_INVALID_PARAMETER;
-		/* the first free folder name */
-		for (number = 1; number != 0; number++)
-		{
-			snprintf(folder_name, sizeof(folder_name), "%08X", number);
-			snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
-			if (mkdir(folder, 0777) == 0)
-			{
-				port_save_made_note(folder_name);
-				break;
-			}
-			if (errno != EEXIST)
-				return port_error_from_errno(errno, 1);
-		}
-		snprintf(name_path, sizeof(name_path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
-		file = open(name_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-		written = file >= 0 && write(file, name, (size_t)bytes) == bytes;
-		e = errno;
-		if (file >= 0)
-		{
-			/* on the disk now, as the game has its own files: else a power
-			   cut could leave the save's data without its name. A full disk
-			   may show only here, and then not again at the close. EINVAL is
-			   a file system that has no such call; EBADF is all that the
-			   Windows C library says of any failure of it */
-			if (written && fsync(file) != 0 && errno != EINVAL && errno != EBADF)
-			{
-				written = 0;
-				e = errno;
-			}
-			/* or only as the file is closed */
-			if (close(file) != 0 && written)
-			{
-				written = 0;
-				e = errno;
-			}
-		}
-		if (!written)
-		{
-			/* a save without its name is none: nothing of it stays */
-			unlink(name_path);
-			rmdir(folder);
-			port_save_made_forget(folder_name);
-			errno = e;
-			return port_error_from_errno(e, 1);
-		}
-		/* (the flush above keeps the file; not every file system takes the
-		   folder's own name along) */
-		port_save_folder_flush(folder);
-		port_save_folder_flush(host_root);
-		port_save_pair_begin(folder);
+		result = port_save_make(host_root, name, folder_name, sizeof(folder_name));
+		if (result != ERROR_SUCCESS)
+			return result;
 	}
 	else if (port_save_folder_named(folder_name))
 	{
+		char folder[PORT_PATH_SIZE + 64];
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
 		port_save_settle(folder);
 	}

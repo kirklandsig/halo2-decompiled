@@ -1,5 +1,5 @@
 /* port/graphics/host/stream_test.c: the vertex streams' attributes read
-   straight into the vertex stage's rows (graphics_draw.c's
+   straight into the vertex stage's rows (graphics_streams.c's
    port_stream_rows_fill), a host C test of test.py's (one
    folder down, so port/link.py, which links every C file one level under
    port/, never takes it into the game). Two parts:
@@ -31,6 +31,9 @@
 
 #include "../graphics.h"
 
+#define TEST_NAME "stream"
+#include "host_test.h"
+
 /* blocks of random attributes, and random programs (a fixed seed: every
    run the same) */
 #define TEST_BLOCKS 100000
@@ -39,25 +42,6 @@
 /* the random bytes, a whole number of pages, before a page that cannot be
    read */
 #define TEST_BYTES (256u * 1024u)
-
-static unsigned long long test_state = 0x9e3779b97f4a7c15ull;
-
-static DWORD test_next(void)
-{
-	test_state ^= test_state << 13;
-	test_state ^= test_state >> 7;
-	test_state ^= test_state << 17;
-	return (DWORD)(test_state >> 11);
-}
-
-static int test_failures;
-
-static void test_check(char const *what, int good)
-{
-	printf("%s stream %s\n", good ? "PASS" : "FAIL", what);
-	if (!good)
-		test_failures++;
-}
 
 /* a value for a register: whole numbers, fractions, zeros of both signs,
    infinities, numbers that are not, and any bits */
@@ -233,6 +217,5 @@ int main(void)
 	printf("random streams %d: %lu attributes (%lu ending where the memory does), %lu vertices read both ways, "
 		"different %lu; %lu programs, %lu vertices run both ways, different %lu\n", TEST_BLOCKS, attributes, at_end,
 		lanes_read, different, programs, vertices, out_different);
-	printf("done %d failures\n", test_failures);
-	return test_failures ? 1 : 0;
+	return test_done();
 }

@@ -1,0 +1,743 @@
+/* port/runtime/gamepad_windows_test_playstation.h: part of the Windows gamepad
+   test (gamepad_windows_test.cpp): PlayStation pads, read by their own reports
+   (gamepad_reports.c, gamepad_playstation.c). The stand-in has four: two
+   PlayStation 5 pads (0 and 1), a PlayStation 4 pad (2) and the wireless
+   adapter for such a pad (3). */
+
+static fake_report_pad *g_report_pads;
+
+/* the stand-in's side of these pads; none is in the list of devices yet */
+static bool report_pads_there(void *library)
+{
+	g_report_pads = (fake_report_pad *)GetProcAddress(library, "port_fake_report_pads");
+	const bool there = reports_can_be_read(library) && g_report_pads;
+	TEST_CHECK("XInitDevices", "the stand-in library has the calls for such pads", there);
+	return there;
+}
+
+/* a report's nine bytes that say something; HAT 8: no direction */
+static void set_report(int pad, int lx, int ly, int rx, int ry, int lt, int rt, int hat, unsigned buttons)
+{
+	const unsigned char bytes[11] = {1, (unsigned char)lx, (unsigned char)ly, (unsigned char)rx, (unsigned char)ry, (unsigned char)lt,
+		(unsigned char)rt, 0, (unsigned char)(hat | (buttons & 15) << 4), (unsigned char)(buttons >> 4), (unsigned char)(buttons >> 12)};
+	for (int i = 0; i < 11; i++)
+		g_report_pads[pad].report[i] = bytes[i];
+}
+
+/* waits until two reports begun after now have gone to the game's side */
+static void reports_pass(int pad)
+{
+	const long from = g_report_pads[pad].reads;
+	DWORD start = GetTickCount();
+	while (g_report_pads[pad].reads < from + 3 && GetTickCount() - start < 3000)
+		Sleep(1);
+}
+
+static const long report_pad_part[4] = {FAKE_LIST_REPORT_1, FAKE_LIST_REPORT_2, FAKE_LIST_REPORT_3, FAKE_LIST_REPORT_4};
+
+static void report_pad_in(int pad)
+{
+	set_report(pad, 128, 128, 128, 128, 0, 0, 8, 0);
+	g_report_pads[pad].here = 1;
+	__atomic_or_fetch(g_listed, report_pad_part[pad], __ATOMIC_SEQ_CST);
+}
+
+static void report_pad_out(int pad)
+{
+	__atomic_and_fetch(g_listed, ~report_pad_part[pad], __ATOMIC_SEQ_CST);
+	g_report_pads[pad].here = 0;
+}
+
+/* waits until the backend's search has found a pad and opened it, which on a
+   busy host can take seconds */
+static void wait_until_opened(int pad)
+{
+	DWORD start = GetTickCount();
+	while (!g_report_pads[pad].opened && GetTickCount() - start < 10000)
+		Sleep(10);
+}
+
+/* waits until a report pad's motors are at the speeds, at most a second */
+static bool report_motors_reach(int pad, int strong, int weak)
+{
+	DWORD start = GetTickCount();
+	while (GetTickCount() - start < 1000 && (g_report_pads[pad].strong != strong || g_report_pads[pad].weak != weak))
+		Sleep(2);
+	return g_report_pads[pad].strong == strong && g_report_pads[pad].weak == weak;
+}
+
+/* presses a button of the pad for 60 ms (cross, the game's A), with the left
+   stick at a place; COPY 0 to 3: that gamepad of the library does the same 20
+   ms later, as a copy does; -1: none does */
+static void press_report(int pad, int copy, int stick)
+{
+	set_report(pad, stick, 128, 128, 128, 0, 0, 8, 2);
+	if (copy >= 0)
+	{
+		Sleep(20);
+		g_fake[copy].left_x = (short)(stick * 257 - 32768);
+		set_buttons(copy, FAKE_A);
+	}
+	Sleep(60);
+	set_report(pad, stick, 128, 128, 128, 0, 0, 8, 0);
+	if (copy >= 0)
+	{
+		Sleep(20);
+		set_buttons(copy, 0);
+	}
+	Sleep(400);
+}
+
+/* ---- on a cable ---- */
+
+/* each button alone, by its number from 1 on: the game's digital bit or
+   analog place; the last ones are none of the console's */
+static void check_report_buttons(HANDLE pad)
+{
+	static const struct { unsigned short digital; int analog; const char *what; } buttons[15] = {
+		{0, 2, "square is X"}, {0, 0, "cross is A"}, {0, 1, "circle is B"}, {0, 3, "triangle is Y"},
+		{0, 5, "the left bumper is white"}, {0, 4, "the right bumper is black"},
+		{0, -1, "the left trigger's end alone is nothing"}, {0, -1, "the right trigger's end alone is nothing"},
+		{0x20, -1, "the left small button is back"}, {0x10, -1, "the right small button is start"},
+		{0x40, -1, "the left stick's press"}, {0x80, -1, "the right stick's press"},
+		{0, -1, "the maker's button is nothing"}, {0, -1, "the touch pad's press is nothing"}, {0, -1, "the microphone's button is nothing"}};
+	for (int i = 0; i < 15; i++)
+	{
+		set_report(0, 128, 128, 128, 128, 0, 0, 8, 1u << i);
+		reports_pass(0);
+		TEST_CHECK("XInputGetState", buttons[i].what, read_state(pad) && buttons_are(buttons[i].digital, buttons[i].analog, 0xff));
+	}
+	static const unsigned short ways[16] = {1, 9, 8, 10, 2, 6, 4, 5};
+	bool good = true;
+	for (int i = 0; i < 16; i++)
+	{
+		set_report(0, 128, 128, 128, 128, 0, 0, i, 0);
+		reports_pass(0);
+		good = read_state(pad) && buttons_are(ways[i], -1, 0) && good;
+	}
+	TEST_CHECK("XInputGetState", "the direction pad's eight ways, and none for the rest of its numbers", good);
+	set_report(0, 128, 128, 128, 128, 0, 0, 8, 0x7fff);
+	reports_pass(0);
+	good = read_state(pad) && g_state.Gamepad.wButtons == 0xf0;
+	for (int i = 0; i < 8; i++)
+		good = good && g_state.Gamepad.bAnalogButtons[i] == (i < 6 ? 0xff : 0);
+	TEST_CHECK("XInputGetState", "all buttons at once", good);
+}
+
+/* every step of the sticks and the triggers, each on a way of its own */
+static void check_report_steps(HANDLE pad)
+{
+	bool sticks = true, triggers = true;
+	for (int i = 0; i < 256; i++)
+	{
+		const int a = i, b = 255 - i, c = i ^ 0x55, d = i ^ 0xaa;
+		set_report(0, a, b, c, d, i, i ^ 0xff, 8, 0);
+		reports_pass(0);
+		const bool read = read_state(pad);
+		sticks = sticks && read && sticks_are(a * 257 - 32768, 32767 - b * 257, c * 257 - 32768, 32767 - d * 257);
+		triggers = triggers && read && g_state.Gamepad.bAnalogButtons[6] == (i > 30 ? i : 0) &&
+			g_state.Gamepad.bAnalogButtons[7] == ((i ^ 0xff) > 30 ? i ^ 0xff : 0);
+	}
+	TEST_CHECK("XInputGetState", "each of a stick's 256 steps, up and right positive, end to end", sticks);
+	TEST_CHECK("XInputGetState", "each of a trigger's 256 steps", triggers);
+}
+
+/* a second pad, both out, and back the other way round */
+static void check_report_ports()
+{
+	DWORD seen_in, seen_out;
+	report_pad_in(1);
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a second one goes into the second port", seen_in == 2 && seen_out == 0);
+	report_pad_out(0);
+	report_pad_out(1);
+	wait_for_changes(0, 3, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "both pulled out leave their ports", seen_in == 0 && seen_out == 3);
+	report_pad_in(1);
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "the second one back first has the second port again", seen_in == 2 && seen_out == 0);
+	report_pad_in(0);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "and the first one the first", seen_in == 1 && seen_out == 0);
+	report_pad_out(1);
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+}
+
+/* the motors of the first pad, which is a PlayStation 5 one */
+static void check_report_motors()
+{
+	static XINPUT_FEEDBACK feedback;
+	fake_report_pad &one = g_report_pads[0];
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputSetState", "a pad is sent nothing before the game asks for a rumble", pad && one.writes == 0 && one.out_opened == 0);
+	if (!pad)
+		return;
+	rumble(pad, 0xffff, 0x4000, &feedback);
+	TEST_CHECK("XInputSetState", "a rumble: the strong motor at the left speed and the weak one at the right, and nothing else of the pad",
+		report_motors_reach(0, 0xff, 0x40) && one.wrong == 0 && one.out_opened == 1);
+	Sleep(300);
+	TEST_CHECK("XInputSetState", "speeds that stay the same are not sent at each look", one.writes == 1);
+	Sleep(2200);
+	TEST_CHECK("XInputSetState", "but again after two seconds", one.writes == 2 && one.strong == 0xff);
+	port_gamepad_away(15);
+	TEST_CHECK("port_gamepad_away", "with another program in front the motors stand still", report_motors_reach(0, 0, 0));
+	port_gamepad_away(0);
+	TEST_CHECK("port_gamepad_away", "and run again behind it", report_motors_reach(0, 0xff, 0x40));
+	port_gamepad_stop_rumble();
+	TEST_CHECK("port_gamepad_stop_rumble", "stops them before it returns", one.strong == 0 && one.weak == 0 && one.wrong == 0);
+}
+
+/* a PlayStation 4 pad beside it, which takes no reports after a while, and
+   which another program keeps for itself in the end */
+static void check_playstation_4()
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK feedback;
+	fake_report_pad &one = g_report_pads[2];
+	report_pad_in(2);
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputOpen", "a PlayStation 4 pad is in the second port", seen_in == 2 && pad);
+	if (!pad)
+		return;
+	rumble(pad, 0x1200, 0x3400, &feedback);
+	TEST_CHECK("XInputSetState", "its motors run, and the other pad's do not", report_motors_reach(2, 0x12, 0x34) &&
+		one.wrong == 0 && g_report_pads[0].strong == 0 && g_report_pads[0].weak == 0);
+	/* one that takes nothing any more is left alone, and still plays */
+	one.refuses = 1;
+	const long writes = one.writes;
+	rumble(pad, 0x5600, 0x7800, &feedback);
+	Sleep(400);
+	set_report(2, 128, 128, 128, 128, 0, 0, 8, 2);
+	reports_pass(2);
+	TEST_CHECK("XInputSetState", "a pad that refuses three reports is sent no more", one.writes == writes + 3);
+	TEST_CHECK("XInputGetState", "and plays on", read_state(pad) && buttons_are(0, 0, 0xff));
+	report_pad_out(2);
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+	/* put back it is asked anew; now another program lets nobody write to it */
+	one.refuses = 0;
+	one.out_kept = 1;
+	report_pad_in(2);
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	rumble(pad, 0x100, 0x100, &feedback);
+	Sleep(100);
+	set_report(2, 128, 128, 128, 128, 0, 0, 8, 4);
+	reports_pass(2);
+	TEST_CHECK("XInputGetState", "one that another program lets nobody write to plays too, without its motors", seen_in == 2 &&
+		one.out_opened == 1 && read_state(pad) && buttons_are(0, 1, 0xff));
+}
+
+/* "playstation": every button, trigger, direction and stick step as the game
+   reads it, the ports as pads come and go, and the motors */
+static int run_playstation(const char *, void *library)
+{
+	DWORD seen_in, seen_out;
+	if (!report_pads_there(library))
+		return 1;
+	g_report_pads[0].silent = 1;
+	report_pad_in(0);
+	XInitDevices(3, g_device_types);
+	wait_until_opened(0);
+	wait_for_changes(0, 0, 2500, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a pad that says nothing is in no port", seen_in == 0 && seen_out == 0 && g_report_pads[0].opened == 1);
+	g_report_pads[0].silent = 0;
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "its first report puts it into the first port", seen_in == 1 && seen_out == 0);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputOpen", "opens its port", pad != NULL);
+	if (!pad)
+		return 1;
+	TEST_CHECK("XInputGetState", "at rest nothing is down and the sticks are in the middle",
+		read_state(pad) && buttons_are(0, -1, 0) && sticks_are(128, -129, 128, -129));
+	check_report_buttons(pad);
+	g_report_pads[0].shorter = 40; /* as a pad without a cable */
+	set_report(0, 0, 255, 128, 128, 7, 200, 3, 2);
+	reports_pass(0);
+	TEST_CHECK("XInputGetState", "a report shorter than the longest the pad has is read too", read_state(pad) &&
+		g_state.Gamepad.wButtons == 10 && g_state.Gamepad.bAnalogButtons[0] == 0xff && g_state.Gamepad.bAnalogButtons[7] == 200 &&
+		sticks_are(-32768, -32768, 128, -129));
+	g_report_pads[0].shorter = 0;
+	check_report_steps(pad);
+	set_report(0, 128, 128, 128, 128, 0, 0, 8, 0);
+	reports_pass(0);
+	XInputClose(pad);
+	check_report_ports();
+	check_report_motors();
+	check_playstation_4();
+	return test_done();
+}
+
+/* "playstation-form": a pad in a form nobody can read. It gets no port, and the
+   log names it once (test.py reads that), until it is switched off and on */
+static int run_playstation_form(const char *, void *library)
+{
+	DWORD seen_in, seen_out;
+	if (!report_pads_there(library))
+		return 1;
+	report_pad_in(0);
+	g_report_pads[0].report[0] = 0x33;
+	XInitDevices(3, g_device_types);
+	wait_until_opened(0);
+	wait_for_changes(0, 0, 2500, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a pad that reports in a form of its own is in no port",
+		seen_in == 0 && seen_out == 0 && g_report_pads[0].opened == 1);
+	report_pad_out(0);
+	Sleep(100);
+	report_pad_in(0);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "switched off and on it is in the first port", seen_in == 1 && seen_out == 0);
+	TEST_CHECK("CloseHandle", "the pad that went was closed", g_report_pads[0].closed == 1 && g_report_pads[0].opened == 2);
+	return test_done();
+}
+
+/* "playstation-kept": a launcher's list of pads that it keeps names the first
+   kind (test.py sets it); the other kind plays */
+static int run_playstation_kept(const char *, void *library)
+{
+	DWORD seen_in, seen_out;
+	if (!report_pads_there(library))
+		return 1;
+	report_pad_in(0);
+	report_pad_in(2);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(0, 0, 3000, &seen_in, &seen_out);
+	HANDLE other = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	set_report(2, 128, 128, 128, 128, 0, 0, 8, 2);
+	reports_pass(2);
+	TEST_CHECK("XGetDeviceChanges", "a pad that a launcher keeps for itself is not even opened", seen_in == 1 && seen_out == 0 &&
+		g_report_pads[0].opened == 0);
+	TEST_CHECK("XInputGetState", "and the one it does not keep plays", other && read_state(other) && buttons_are(0, 0, 0xff));
+	return test_done();
+}
+
+/* ---- beside a gamepad of the library ---- */
+
+/* the program that shows a pad twice was there first */
+static void check_twin_from_the_start()
+{
+	DWORD seen_in, seen_out;
+	g_fake[0].plugged_in = 1;
+	report_pad_in(0);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(0, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "with both there from the start only the library's gamepad is in a port", seen_in == 1 && seen_out == 0);
+	for (int i = 0; i < 6; i++)
+		press_report(0, 0, i & 1 ? 128 : 220);
+	wait_for_changes(0, 0, 300, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a pad whose presses the library's gamepad shares never gets a port", seen_in == 0 && seen_out == 0);
+}
+
+/* another player's pad comes, and its own press brings it in */
+static void check_second_player()
+{
+	DWORD seen_in, seen_out;
+	report_pad_in(1);
+	wait_for_changes(0, 0, 2500, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a second one has no port before it is pressed", seen_in == 0 && seen_out == 0);
+	press_report(1, -1, 128);
+	wait_for_changes(2, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a press of its own puts it into the next port", seen_in == 2 && seen_out == 0);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	set_report(1, 0, 128, 128, 128, 0, 0, 8, 8);
+	reports_pass(1);
+	TEST_CHECK("XInputGetState", "and it plays there", pad && read_state(pad) && buttons_are(0, 3, 0xff) && sticks_are(-32768, -129, 128, -129));
+	set_report(1, 128, 128, 128, 128, 0, 0, 8, 0);
+	report_pad_out(1);
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+	if (pad)
+		XInputClose(pad);
+	report_pad_in(1);
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "put back it has its port with no press, since it is known", seen_in == 2 && seen_out == 0);
+	/* a press at the same time as the library's, with the stick elsewhere */
+	report_pad_out(1);
+	g_fake[0].plugged_in = 0;
+	wait_for_changes(1, 3, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "when the library's gamepad goes, the first one plays", seen_in == 1 && seen_out == 3);
+}
+
+/* a friend's gamepad comes while the first pad plays */
+static void check_friend()
+{
+	DWORD seen_in, seen_out;
+	g_fake[1].plugged_in = 1;
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a gamepad of the library that comes then takes a port of its own", seen_in == 2 && seen_out == 0);
+	/* it goes and comes back while the friend's stays: no copy of it, which would have gone too */
+	report_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	report_pad_in(0);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "one that played before the friend's came is back in its port with no press", seen_in == 1 && seen_out == 0);
+	/* and a gamepad of the library that came while it was away may be its copy */
+	report_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	g_fake[1].plugged_in = 0;
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+	g_fake[1].plugged_in = 1;
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	report_pad_in(0);
+	wait_for_changes(0, 0, 2500, &seen_in, &seen_out);
+	const bool waited = seen_in == 0 && seen_out == 0;
+	press_report(0, -1, 128);
+	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "beside one that came while it was away it waits for a press of its own", waited && seen_in == 1 && seen_out == 0);
+	for (int i = 0; i < 6; i++)
+	{
+		set_buttons(1, FAKE_B);
+		press_report(0, -1, 250);
+		set_buttons(1, 0);
+	}
+	wait_for_changes(0, 0, 300, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "pressed at the same time with the sticks elsewhere, both stay where they are", seen_in == 0 && seen_out == 0);
+}
+
+/* both press the same button over and over, each at a pace of their own, as two
+   players who want a film to end; both run on besides now and then */
+static void press_over_and_over()
+{
+	unsigned long luck = 363;
+	int next[2] = {0, 0}, down[2] = {0, 0}, presses[2] = {0, 0};
+	for (int at = 0; at < 9000; at += 10)
+	{
+		for (int one = 0; one < 2; one++)
+		{
+			if (at < next[one])
+				continue;
+			luck = luck * 1103515245u + 12345u;
+			down[one] = !down[one];
+			presses[one] += down[one];
+			next[one] = at + 50 + (int)(luck >> 16) % 90;
+			if (one)
+				set_buttons(1, (unsigned short)(down[1] ? FAKE_A : 0));
+			else
+				set_report(0, 128, at / 1500 & 1 ? 0 : 128, 128, 128, 0, 0, 8, down[0] ? 2 : 0);
+			g_fake[1].left_y = (short)(at / 1500 & 1 ? 32767 : 0);
+		}
+		Sleep(10);
+	}
+	set_buttons(1, 0);
+	set_report(0, 128, 128, 128, 128, 0, 0, 8, 0);
+	g_fake[1].left_y = 0;
+	printf("NOTE two players press A over and over for 9 s: %d and %d presses\n", presses[0], presses[1]);
+}
+
+static void check_same_button()
+{
+	DWORD seen_in, seen_out;
+	press_over_and_over();
+	wait_for_changes(0, 0, 300, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "two players who press the same button over and over both stay", seen_in == 0 && seen_out == 0);
+	/* and quite evenly, at one pace */
+	for (int i = 0; i < 20; i++)
+	{
+		set_report(0, 128, 128, 128, 128, 0, 0, 8, 2);
+		Sleep(60);
+		set_buttons(1, FAKE_A);
+		Sleep(60);
+		set_report(0, 128, 128, 128, 128, 0, 0, 8, 0);
+		Sleep(60);
+		set_buttons(1, 0);
+		Sleep(60);
+	}
+	wait_for_changes(0, 0, 300, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "also where both do so evenly at one pace, with their sticks at rest", seen_in == 0 && seen_out == 0);
+	g_fake[1].plugged_in = 0;
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+}
+
+/* the first pad is shown twice from now on */
+static void check_twin_that_comes_later()
+{
+	DWORD seen_in, seen_out;
+	g_fake[2].left_x = g_fake[2].left_y = g_fake[2].right_x = g_fake[2].right_y = 0;
+	g_fake[2].plugged_in = 1;
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	for (int i = 0; i < 8; i++)
+		press_report(0, 2, i & 1 ? 200 : 128);
+	wait_for_changes(0, 0, 200, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "eight shared presses change nothing yet", seen_in == 0 && seen_out == 0);
+	/* (a busy host may hold one back so long that the count begins anew) */
+	seen_in = seen_out = 0;
+	for (int i = 0; i < 40 && !seen_in; i++)
+	{
+		press_report(0, 2, i & 1 ? 40 : 128);
+		wait_for_changes(0, 0, 20, &seen_in, &seen_out);
+	}
+	TEST_CHECK("XGetDeviceChanges", "after more the library's gamepad has the player's port, and the other is empty",
+		seen_in == 1 && seen_out == 3);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	set_buttons(2, FAKE_X);
+	Sleep(50);
+	TEST_CHECK("XInputGetState", "and plays there", pad && read_state(pad) && buttons_are(0, 2, 0xff));
+	static XINPUT_FEEDBACK feedback;
+	if (pad)
+		rumble(pad, 3000, 6000, &feedback);
+	TEST_CHECK("XInputSetState", "with its motors", pad && motors_reach(2, 3000, 6000));
+	port_gamepad_stop_rumble();
+	TEST_CHECK("port_gamepad_stop_rumble", "stops them", motors_reach(2, 0, 0));
+}
+
+/* "playstation-beside": a gamepad of the library beside the pads, the same one
+   shown twice or a friend's */
+static int run_playstation_beside(const char *, void *library)
+{
+	if (!report_pads_there(library))
+		return 1;
+	check_twin_from_the_start();
+	check_second_player();
+	check_friend();
+	check_same_button();
+	check_twin_that_comes_later();
+	return test_done();
+}
+
+/* ---- without a cable ---- */
+
+/* a pad without a cable, by its number in the stand-in: read in the form it
+   begins with, then in the maker's own, into which its first motor report puts
+   it */
+static void run_wireless_pad(int number, int port)
+{
+	DWORD seen_in, seen_out;
+	fake_report_pad &one = g_report_pads[number];
+	static XINPUT_FEEDBACK feedback;
+	report_pad_in(number);
+	wait_for_changes(1u << port, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a pad without a cable goes into the next port", seen_in == 1u << port && seen_out == 0);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
+	set_report(number, 0, 255, 128, 64, 90, 200, 3, 2 | 0x100);
+	reports_pass(number);
+	const bool before = pad && read_state(pad) && g_state.Gamepad.wButtons == (10 | 0x20) && g_state.Gamepad.bAnalogButtons[0] == 0xff &&
+		g_state.Gamepad.bAnalogButtons[6] == 90 && g_state.Gamepad.bAnalogButtons[7] == 200 && sticks_are(-32768, -32768, 128, 16319);
+	TEST_CHECK("XInputGetState", "it is read in the form it begins with, and has been sent nothing", before && one.writes == 0 &&
+		one.out_opened == 0 && !one.own_form);
+	if (!pad)
+		return;
+	rumble(pad, 0x5000, 0x20ff, &feedback);
+	TEST_CHECK("XInputSetState", "its motors run: the strong one at the left speed, the weak one at the right, with a checksum",
+		report_motors_reach(number, 0x50, 0x20) && one.wrong == 0 && one.out_opened == 1);
+	reports_pass(number);
+	TEST_CHECK("XInputGetState", "it reports in the maker's own form now, and is read as before", one.own_form && read_state(pad) &&
+		g_state.Gamepad.wButtons == (10 | 0x20) && g_state.Gamepad.bAnalogButtons[0] == 0xff && g_state.Gamepad.bAnalogButtons[1] == 0 &&
+		g_state.Gamepad.bAnalogButtons[6] == 90 && g_state.Gamepad.bAnalogButtons[7] == 200 && sticks_are(-32768, -32768, 128, 16319));
+	/* each button there, and each direction */
+	static const struct { unsigned short digital; int analog; } buttons[14] = {{0, 2}, {0, 0}, {0, 1}, {0, 3}, {0, 5}, {0, 4}, {0, -1},
+		{0, -1}, {0x20, -1}, {0x10, -1}, {0x40, -1}, {0x80, -1}, {0, -1}, {0, -1}};
+	static const unsigned short ways[9] = {1, 9, 8, 10, 2, 6, 4, 5, 0};
+	bool good = true;
+	for (int i = 0; i < 14; i++)
+	{
+		set_report(number, 128, 128, 128, 128, 0, 0, 8, 1u << i);
+		reports_pass(number);
+		good = read_state(pad) && buttons_are(buttons[i].digital, buttons[i].analog, 0xff) && good;
+	}
+	TEST_CHECK("XInputGetState", "each of its buttons alone, in that form", good);
+	good = true;
+	for (int i = 0; i < 9; i++)
+	{
+		set_report(number, 128, 128, 128, 128, 0, 0, i, 0);
+		reports_pass(number);
+		good = read_state(pad) && buttons_are(ways[i], -1, 0) && good;
+	}
+	TEST_CHECK("XInputGetState", "and each direction", good);
+	good = true;
+	for (int i = 0; i < 256; i += 5)
+	{
+		set_report(number, i, 255 - i, i ^ 0x55, i ^ 0xaa, i, i ^ 0xff, 8, 0);
+		reports_pass(number);
+		good = read_state(pad) && sticks_are(i * 257 - 32768, i * 257 - 32768, (i ^ 0x55) * 257 - 32768, 32767 - (i ^ 0xaa) * 257) &&
+			g_state.Gamepad.bAnalogButtons[6] == (i > 30 ? i : 0) &&
+			g_state.Gamepad.bAnalogButtons[7] == ((i ^ 0xff) > 30 ? i ^ 0xff : 0) && good;
+	}
+	TEST_CHECK("XInputGetState", "and its sticks and triggers from end to end", good);
+	if (number == 2)
+	{
+		set_report(number, 128, 128, 128, 128, 0, 0, 8, 2);
+		reports_pass(number);
+		one.sound_only = 1;
+		set_report(number, 128, 128, 128, 128, 0, 0, 8, 1);
+		reports_pass(number);
+		TEST_CHECK("XInputGetState", "a report that has sound alone changes nothing", read_state(pad) && buttons_are(0, 0, 0xff));
+		one.sound_only = 0;
+	}
+	set_report(number, 128, 128, 128, 128, 0, 0, 8, 0);
+	reports_pass(number);
+	rumble(pad, 0, 0, &feedback);
+	TEST_CHECK("XInputSetState", "its motors stop", report_motors_reach(number, 0, 0) && one.wrong == 0);
+	XInputClose(pad);
+}
+
+/* "playstation-wireless": two pads without a cable, a PlayStation 5 and a
+   PlayStation 4 one */
+static int run_playstation_wireless(const char *, void *library)
+{
+	DWORD seen_in, seen_out;
+	if (!report_pads_there(library))
+		return 1;
+	XInitDevices(3, g_device_types);
+	g_report_pads[0].wireless = g_report_pads[2].wireless = 1;
+	run_wireless_pad(0, 0);
+	run_wireless_pad(2, 1);
+	/* off and on, as its player does: the form it begins with again */
+	report_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	TEST_CHECK("CloseHandle", "a pad that goes is closed both ways", seen_out == 1 && g_report_pads[0].closed == 1 &&
+		g_report_pads[0].out_closed == 1);
+	/* one that another program has put into the maker's own form before */
+	g_report_pads[0].own_form = 1;
+	g_report_pads[0].writes = 0;
+	report_pad_in(0);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "one that is in the maker's own form already plays at once", seen_in == 1 && seen_out == 0);
+	return test_done();
+}
+
+/* "playstation-adapter": the wireless adapter for a PlayStation 4 pad. It
+   reports with nobody at its other end, sticks at the end of their way, and
+   says so in a bit */
+static int run_playstation_adapter(const char *, void *library)
+{
+	DWORD seen_in, seen_out;
+	if (!report_pads_there(library))
+		return 1;
+	fake_report_pad &one = g_report_pads[3];
+	set_report(3, 0, 0, 0, 0, 0, 0, 8, 0);
+	one.report[31] = 4;
+	one.here = 1;
+	__atomic_or_fetch(g_listed, report_pad_part[3], __ATOMIC_SEQ_CST);
+	XInitDevices(3, g_device_types);
+	wait_until_opened(3);
+	wait_for_changes(0, 0, 2500, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "an adapter whose pad is off is in no port", seen_in == 0 && seen_out == 0 && one.opened == 1 && one.reads > 100);
+	set_report(3, 128, 128, 128, 128, 0, 0, 8, 0);
+	one.report[31] = 0;
+	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	set_report(3, 0, 255, 128, 64, 90, 200, 3, 2 | 0x100);
+	reports_pass(3);
+	TEST_CHECK("XInputGetState", "the pad switched on is in the first port, and plays", seen_in == 1 && pad && read_state(pad) &&
+		g_state.Gamepad.wButtons == (10 | 0x20) && g_state.Gamepad.bAnalogButtons[0] == 0xff && g_state.Gamepad.bAnalogButtons[6] == 90 &&
+		g_state.Gamepad.bAnalogButtons[7] == 200 && sticks_are(-32768, -32768, 128, 16319));
+	if (!pad)
+		return 1;
+	static XINPUT_FEEDBACK feedback;
+	rumble(pad, 0x5000, 0x20ff, &feedback);
+	TEST_CHECK("XInputSetState", "its motors run, by the reports of a pad on a cable", report_motors_reach(3, 0x50, 0x20) && one.wrong == 0);
+	XInputClose(pad);
+	one.report[31] = 4;
+	wait_for_changes(0, 1, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "switched off it leaves its port, while the adapter stays", seen_in == 0 && seen_out == 1 && one.closed == 0);
+	/* another pad takes the first port meanwhile; back it has the next one, and then the first again */
+	report_pad_in(0);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	one.report[31] = 0;
+	wait_for_changes(2, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "switched on again it plays, in the next port where another pad has its own", seen_in == 2 && seen_out == 0);
+	return test_done();
+}
+
+/* "playstation-busy": a pad without a cable that goes out of reach keeps the
+   report it is sent. Nobody else waits for it */
+static int run_playstation_busy(const char *, void *library)
+{
+	DWORD seen_in, seen_out;
+	if (!report_pads_there(library))
+		return 1;
+	static XINPUT_FEEDBACK first, second;
+	fake_report_pad &one = g_report_pads[0], &two = g_report_pads[2];
+	one.wireless = 1;
+	report_pad_in(0);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	report_pad_in(2);
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	HANDLE a = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL), b = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	if (!a || !b)
+		return 1;
+	rumble(a, 0x5000, 0x2000, &first);
+	rumble(b, 0x6000, 0x3000, &second);
+	TEST_CHECK("XInputSetState", "two pads' motors run", report_motors_reach(0, 0x50, 0x20) && report_motors_reach(2, 0x60, 0x30));
+	one.busy = 2;
+	rumble(a, 0x7000, 0x7000, &first);
+	Sleep(60);
+	const long writes = one.writes;
+	rumble(b, 0, 0, &second);
+	DWORD start = GetTickCount();
+	const bool stopped = report_motors_reach(2, 0, 0);
+	printf("NOTE the other pad's motors stopped after %lu ms\n", GetTickCount() - start);
+	TEST_CHECK("WriteFile", "while one pad keeps a report, the other's motors stop at once", stopped && one.on_its_way != NULL &&
+		GetTickCount() - start < 500);
+	report_pad_in(1);
+	wait_for_changes(4, 0, 4000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a third one that is plugged in then plays", seen_in == 4 && seen_out == 0);
+	TEST_CHECK("WriteFile", "the busy one is sent no more meanwhile", one.writes == writes && one.wrong == 0);
+	one.busy = 0;
+	rumble(a, 0x4000, 0x1000, &first);
+	TEST_CHECK("WriteFile", "once it has taken the report it gets the newest speeds", report_motors_reach(0, 0x40, 0x10) && one.wrong == 0);
+	/* one that never takes it: it is taken back after two seconds, three times */
+	one.busy = 1;
+	rumble(a, 0x8000, 0x8000, &first);
+	start = GetTickCount();
+	while (one.taken_back < 3 && GetTickCount() - start < 12000)
+		Sleep(10);
+	const DWORD took = GetTickCount() - start;
+	const long after = one.writes;
+	Sleep(2600); /* (longer than a held speed goes without being sent) */
+	printf("NOTE three reports were taken back in %lu ms\n", took);
+	TEST_CHECK("CancelIoEx", "a report that a pad never takes is taken back, and after three it is sent no more", one.taken_back == 3 && took > 5500 &&
+		one.writes == after && one.wrong == 0);
+	reports_pass(0);
+	TEST_CHECK("XInputGetState", "it still plays", read_state(a));
+	/* and the end does not wait for one that is busy */
+	rumble(b, 0x6000, 0x3000, &second);
+	report_motors_reach(2, 0x60, 0x30);
+	two.busy = 2;
+	rumble(b, 0x7000, 0x3000, &second);
+	Sleep(60);
+	start = GetTickCount();
+	port_gamepad_stop_rumble();
+	TEST_CHECK("port_gamepad_stop_rumble", "returns with a pad that keeps its report", GetTickCount() - start < 1000 && two.on_its_way != NULL);
+	/* pulled out while it has one */
+	report_pad_out(2);
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+	TEST_CHECK("CloseHandle", "a pad that is pulled out with a report on its way leaves its port", seen_out == 2 && two.closed == 1 && two.out_closed == 1);
+	return test_done();
+}
+
+/* ---- the end ---- */
+
+/* the stand-in tells of a pad's motors, once they run: the crash report's stop
+   is the only report left */
+static void __cdecl report_way_out_heard(int number, int strong, int weak)
+{
+	TEST_CHECK("port_windows_gamepads_motors_off", "the crash report stops a PlayStation pad's motors before the program ends",
+		number == 0 && strong == 0 && weak == 0 && g_report_pads[0].wrong == 0);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	_flushall();
+}
+
+/* "playstation-crash": a pad's motors running as the program crashes */
+static int run_playstation_crash(const char *, void *library)
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK feedback;
+	void (__cdecl **heard)(int, int, int) = (void (__cdecl **)(int, int, int))GetProcAddress(library, "port_fake_report_motor_hook");
+	if (!report_pads_there(library) || !heard)
+		return 1;
+	*g_listed = 0;
+	g_report_pads[0].wireless = 1;
+	report_pad_in(0);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	if (pad)
+		rumble(pad, 0x3000, 0x6000, &feedback);
+	TEST_CHECK("XInputSetState", "a PlayStation pad's motors run", pad && report_motors_reach(0, 0x30, 0x60));
+	if (test_failures)
+		return test_done();
+	*heard = report_way_out_heard;
+	_flushall();
+	*(volatile int *)16 = 1;
+	return 1;
+}

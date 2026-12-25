@@ -2,29 +2,24 @@
 
 /* ---- memory the game hands on ---- */
 
-/* The game says when part of its physical memory gets a new user: right
-   after it hands the memory on it calls the platform's page-protection
-   call (port/runtime/host_memory.h lists the callers): the texture
-   cache's lend of a block (texture_cache_borrow_memory, texture_cache_bitmaps.cpp:
+/* The game says when part of its physical memory gets a new user: right after it hands the memory on
+   it calls the platform's page-protection call (port/runtime/host_memory.h lists the callers): the
+   texture cache's lend of a block (texture_cache_borrow_memory, texture_cache_bitmaps.cpp:
    PAGE_READWRITE) and its taking back (texture_cache_take_back_block: PAGE_READWRITE |
-   PAGE_WRITECOMBINE), a render surface made in memory the cache lent
-   (render_target_create_temporary, render_targets.cpp) or above it (render_target_create_permanent), a
-   block of a map's physical memory (physical_memory_malloc_low,
-   map_tags_and_load_progress.cpp), the game state's memory (game_state_lifecycle.cpp,
-   game_state_module_callbacks.cpp) and the movie player's (movie_player.cpp: its
-   whole block PAGE_READONLY when a movie starts). Every image over any of
-   that memory goes, its pixels not copied back: the memory's new user
-   writes it next, and an image written back later would overwrite that.
-   Stop 13 (port/link/README.md) was such a write: render surface 18
-   (render_target_create_temporary(18, 640, 480)) is memory the cache lends; the cache took
-   it back at a map switch, its image stayed, and in the next level's
-   first frames the image (mostly zero bytes) was written back over the
-   new level's tag block when a texture inside that memory was read
-   (port_vk_texture_of). Every protection the game passes counts the same:
-   each of its calls follows a handing on, and pages made read-only (the
-   movie player's) would fault under a write back. A texture the backend
-   uploaded from that memory stays: it is hashed again at each read and
-   follows the memory. */
+   PAGE_WRITECOMBINE), a render surface made in memory the cache lent (render_target_create_temporary,
+   render_targets.cpp) or above it (render_target_create_permanent), a block of a map's physical memory
+   (physical_memory_malloc_low, map_tags_and_load_progress.cpp), the game state's memory
+   (game_state_lifecycle.cpp, game_state_module_callbacks.cpp) and the movie player's
+   (movie_player.cpp: its whole block PAGE_READONLY when a movie starts). Every image over any of that
+   memory goes, its pixels not copied back: the memory's new user writes it next, and an image written
+   back later would overwrite that. Stop 13 (port/link/README.md) was such a write: render surface 18
+   (render_target_create_temporary(18, 640, 480)) is memory the cache lends; the cache took it back at
+   a map switch, its image stayed, and in the next level's first frames the image (mostly zero bytes)
+   was written back over the new level's tag block when a texture inside that memory was read
+   (port_vk_texture_of). Every protection the game passes counts the same: each of its calls follows a
+   handing on, and pages made read-only (the movie player's) would fault under a write back. A texture
+   the backend uploaded from that memory stays: it is hashed again at each read and follows the memory.
+ */
 unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 {
 	uint64_t end = (uint64_t)physical + length;

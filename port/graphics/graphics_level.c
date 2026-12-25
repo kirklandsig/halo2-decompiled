@@ -1,35 +1,29 @@
-/* port/graphics/graphics_level.c: the shapes of pixel stage a level can draw with, worked out
-   from the materials the game has loaded for it.
+/* port/graphics/graphics_level.c: the shapes of pixel stage a level can draw with, worked out from
+   the materials the game has loaded for it.
 
-   The list a run leaves behind (graphics_shapes.c) helps with a level this
-   computer has drawn before. A level never seen has its materials in
-   memory all the same once the game has loaded it, and a material's passes
-   say nearly everything a draw's shape is made of: its pixel program, its
-   render states (the blend, the depth test, the alpha test, the colour
-   mask), its stages' filters and address modes, and which of its bitmaps a
-   stage reads. So before a level's first frame this file goes through
-   every material the game has loaded, sets the device's states as the game
-   would for each pass (and puts them back), and calls the drawing backend
-   for each different one (vulkan/level_shapes.h, port_vk_level_pass), which
-   makes the shape's key as at a draw.
+   The list a run leaves behind (graphics_shapes.c) helps with a level this computer has drawn
+   before. A level never seen has its materials in memory all the same once the game has loaded it,
+   and a material's passes say nearly everything a draw's shape is made of: its pixel program, its
+   render states (the blend, the depth test, the alpha test, the colour mask), its stages' filters
+   and address modes, and which of its bitmaps a stage reads. So before a level's first frame this
+   file goes through every material the game has loaded, sets the device's states as the game would
+   for each pass (and puts them back), and calls the drawing backend for each different one
+   (vulkan/level_shapes.h, port_vk_level_pass), which makes the shape's key as at a draw.
 
-   What is read is the player's own data, where the game has it in memory;
-   nothing of it is kept, written or told on. How it lies there is read
-   from the game's own code: shader_pass_apply (a pass set up), shader_pass_set
-   (the states under every pass), shader_state_apply_render_states and shader_state_apply_samplers (a
-   pass's render and stage states), shader_state_build_combiners (a program put together
-   from parts), shader_state_load_bitmaps and shader_load_textures (the stages' textures),
-   texture_cache_level_build_texture (a bitmap's texture header).
+   What is read is the player's own data, where the game has it in memory; nothing of it is kept,
+   written or told on. How it lies there is read from the game's own code: shader_pass_apply (a pass
+   set up), shader_pass_set (the states under every pass), shader_state_apply_render_states and
+   shader_state_apply_samplers (a pass's render and stage states), shader_state_build_combiners (a
+   program put together from parts), shader_state_load_bitmaps and shader_load_textures (the stages'
+   textures), texture_cache_level_build_texture (a bitmap's texture header).
 
-   What the materials do not say is taken as the game's drawing has it most
-   often, with the other ways after it: the stencil and the stipple of the
-   layer a pass is drawn in, the textures the game sets itself, and how
-   many lights a program put together from parts is for. The passes come in
-   the order of how likely a draw is: those wanted least last, for a
-   backend that stops at some number.
+   What the materials do not say is taken as the game's drawing has it most often, with the other
+   ways after it: the stencil and the stipple of the layer a pass is drawn in, the textures the game
+   sets itself, and how many lights a program put together from parts is for. The passes come in the
+   order of how likely a draw is: those wanted least last, for a backend that stops at some number.
 
-   Every address is looked at before it is read: a table that does not lie
-   in the game's memory ends the pass, not the game. */
+   Every address is looked at before it is read: a table that does not lie in the game's memory ends
+   the pass, not the game. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -164,15 +158,6 @@ static unsigned char const *port_level_tag(DWORD handle, DWORD *data)
 
 /* ---- the textures ---- */
 
-/* the hardware's formats for the game's bitmap formats, swizzled and
-   linear (g_texture_hardware_format_table); 0xff where it has none */
-static unsigned char const port_level_formats[2][24] = {
-	{0x19, 0x00, 0x01, 0x1a, 0xff, 0xff, 0x05, 0xff, 0x02, 0x04, 0x07, 0x06,
-	 0xff, 0xff, 0x0c, 0x0e, 0x0f, 0x0b, 0x0b, 0xff, 0xff, 0xff, 0x28, 0x28},
-	{0x1f, 0x13, 0x1b, 0x20, 0xff, 0xff, 0x11, 0xff, 0x10, 0x1d, 0x1e, 0x12,
-	 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x17, 0x17}
-};
-
 static int port_level_power(int size)
 {
 	return size > 0 && !(size & (size - 1));
@@ -246,11 +231,11 @@ static int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 	type = (short)port_level_word(b + 0xa);
 	format = (short)port_level_word(b + 0xc);
 	flags = (int)port_level_word(b + 0xe);
-	if (width <= 0 || height <= 0 || format < 0 || format >= 24 || port_level_formats[(flags & 0x10) != 0][format] == 0xff)
+	if (width <= 0 || height <= 0 || format < 0 || format >= 24 || port_format_of_bitmap(format, (flags & 0x10) != 0) < 0)
 		return 0;
 	if (flags & 0x10)
 	{
-		port_level_header_linear((flags & 0x20) && (format == 10 || format == 11) ? 0x36 : port_level_formats[1][format],
+		port_level_header_linear((flags & 0x20) && (format == 10 || format == 11) ? 0x36 : (DWORD)port_format_of_bitmap(format, 1),
 			port_level_power(width) && port_level_power(height), header, size);
 		return 1;
 	}
@@ -268,7 +253,7 @@ static int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 		levels = most;
 	if (levels < 0)
 		levels = 0;
-	port_level_header((flags & 0x20) && (format == 10 || format == 11) ? 0x33 : port_level_formats[0][format], type,
+	port_level_header((flags & 0x20) && (format == 10 || format == 11) ? 0x33 : (DWORD)port_format_of_bitmap(format, 0), type,
 		levels + 1, header, size);
 	return levels == 1 || levels == 2 ? 2 : 1;
 }
@@ -375,11 +360,7 @@ static int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 
 static unsigned port_level_hash(struct port_level_entry const *e)
 {
-	unsigned char const *at = (unsigned char const *)e;
-	size_t i, bytes = offsetof(struct port_level_entry, rank);
-	uint32_t hash = 0x811c9dc5u;
-	for (i = 0; i < bytes; i++)
-		hash = (hash ^ at[i]) * 0x01000193u;
+	uint32_t const hash = port_hash32(PORT_HASH32, e, offsetof(struct port_level_entry, rank));
 	return hash ^ hash >> 15;
 }
 

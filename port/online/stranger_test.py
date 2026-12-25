@@ -70,7 +70,7 @@ def message_type(datagram):
 
 
 def once_more(datagram):
-    """The same datagram as one the receiver has not had: a new number in its header (online_native.cpp drops a repeat)."""
+    """The same datagram as one the receiver has not had: a new number in its header (online_sockets.cpp drops a repeat)."""
     return datagram[:8] + random.randbytes(4) + datagram[12:]
 
 

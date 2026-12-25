@@ -606,6 +606,11 @@ static uint32_t PORT_SYSTEM_CALL my_queue_status(uint32_t kinds)
 {
 	return 0xffffffffu;
 }
+/* no text window here (window_test_windows.c has one) */
+static void *PORT_SYSTEM_CALL my_text_window(void)
+{
+	return NULL;
+}
 static void *made_up_call(void *library, const char *name)
 {
 	static const struct
@@ -633,7 +638,8 @@ static void *made_up_call(void *library, const char *name)
 		{"SetTimer", (void *)my_timer}, {"GetKeyState", (void *)my_key_now},
 		{"SetWindowTextA", (void *)my_title}, {"SetThreadExecutionState", (void *)my_execution_state},
 		{"GetQueueStatus", (void *)my_queue_status}, {"SetProcessDPIAware", (void *)my_plain_aware},
-		{"DisableProcessWindowsGhosting", (void *)my_no_ghost}, {"ImmDisableIME", (void *)my_no_editor}};
+		{"DisableProcessWindowsGhosting", (void *)my_no_ghost}, {"ImmDisableIME", (void *)my_no_editor},
+		{"GetConsoleWindow", (void *)my_text_window}};
 	size_t i;
 	for (i = 0; i < sizeof(calls) / sizeof(calls[0]); i++)
 		if (strcmp(calls[i].name, name) == 0)

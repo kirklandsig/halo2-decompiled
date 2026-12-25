@@ -1,0 +1,364 @@
+"""port/winplay/tests/fight_worlds.py: stand-in levels in which somebody shoots back, and runs of the level answer in
+them."""
+
+import struct
+
+from winplay import geometry, memory
+from winplay.player import aim, arms, common, device, level, look, view, volume, weapons
+from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS
+from winplay.tests.level_worlds import BackScripts, BackWorld, LevelWatcher
+
+
+class FireWorld(BackWorld):
+    """BackWorld with a unit of another team at FOE until FOE_UNTIL:
+     while the player's unit stands within REACH of it (flat) after the
+    opening scene, its shield falls SHIELD a second and, once that is gone,
+    its body BODY a second; out of reach for 3 s the shield comes back at
+    0.2 a second (the body does not). A body at 0 is a death: the level is
+    set back (BackWorld's set back) with the unit whole again. A unit of
+    the player's team walks 2 beside it."""
+
+    def __init__(self, start, boxes, waits, foe=(-0.5, 7.2, 1.0), reach=3.6, foe_until=150.0, shield=0.4, body=0.2,
+                 **world):
+        BackWorld.__init__(self, start, boxes, waits, **world)
+        self.foe, self.reach, self.foe_until, self.rates = list(foe), reach, foe_until, (shield, body)
+        self.body, self.shield, self.quiet, self.deaths, self.lowest = 1.0, 1.0, 0.0, 0, 1.0
+
+    def read(self):
+        BackWorld.read(self)
+        dt = DeviceWorld.FRAME
+        if self.t >= self.scene_end and self.t < self.foe_until and geometry.flat(self.unit(), self.foe) <= self.reach:
+            self.quiet = 0.0
+            if self.shield > 0.0:
+                self.shield = max(0.0, self.shield - self.rates[0] * dt)
+            else:
+                self.body = max(0.0, self.body - self.rates[1] * dt)
+        else:
+            self.quiet += dt
+            if self.quiet >= 3.0:
+                self.shield = min(1.0, self.shield + 0.2 * dt)
+        self.lowest = min(self.lowest, self.body)
+        if self.body <= 0.0:
+            self.deaths += 1
+            self.back_at, self.body, self.shield = self.t, 1.0, 1.0
+
+
+class UnitWatcher(LevelWatcher):
+    """LevelWatcher with the object headers of a FireWorld: the player's unit (index 1, team 1), the unit of another team
+    (index 2, team 2, while it lives) and one of the player's team (index 3), each object's centre, vitality and team at the
+    offsets run.py reads."""
+
+    def value(self, spec):
+        if spec[0] == common.PLAYER_UNIT_HANDLE:
+            return 0x00050001
+        return LevelWatcher.value(self, spec)
+
+    def object_address(self, handle):
+        return 0x10000 * ((handle & 0xffff) + 1)
+
+    def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
+        w = self.world
+        return [(1, 0, 0x20000)] + ([(2, 0, 0x30000)] if w.t < w.foe_until else []) + [(3, 1, 0x40000)]
+
+    def read_at(self, address, size):
+        w = self.world
+        idx, at = address // 0x10000 - 1, address & 0xffff
+        u = w.unit()
+        centre, vit, team = {1: (u, (1.0, 1.0, w.body, w.shield), 1),
+                             2: (w.foe, (1.0, 1.0, 1.0, 1.0), 2),
+                             3: ([u[0] + 2.0, u[1], u[2]], (1.0, 0.0, 1.0, 0.0), 1)}[idx]
+        if at == memory.UNIT_CENTRE:
+            return struct.pack("<3f", *centre)
+        if at == common.OBJECT_VITALITY:
+            return struct.pack("<4f", *vit)
+        if at == common.OBJECT_TEAM:
+            return struct.pack("<h", team)
+        return None
+
+
+def fire_world_run(retreat=True, limit=300.0, fight=False, watcher=None, kind=None, ways=None, boxes=None, read_every=0.5,
+                   **world):
+    """The view, device, volume and level answers against a FireWorld whose waits are volumes 9 and 12, the unit of another
+    team beside the middle of the way from one to the other, the watches read READ_EVERY seconds: (world, level answer)."""
+    boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+                      12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    w = (kind or FireWorld)([0.0, 0.0, 1.6], boxes, (9, 12), scene_end=20.0, **world)
+    w.yaw = 0.0
+    d = device.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", 0.0
+    v = volume.VolumeAnswer(dict(VOLUME_COLS))
+    v.state = "another level"
+    lv = level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, BackScripts(w, 2.0),
+                         (watcher or UnitWatcher)(w), ways=ways)
+    lv.retreat_on, lv.fight_on = retreat, fight
+    a = view.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.volume, a.level, a.phase, a.next_at, a.frame_time = v, lv, "device", 1e9, DeviceWorld.FRAME
+    samples, next_read = [], 0.0
+    while w.t < limit:
+        w.read()
+        if w.t >= next_read:
+            samples.append((w.t, w.values()))
+            next_read = round(w.t + read_every, 3)
+        a.poll(w, w.t, w.t, samples)
+    return w, lv
+
+
+class FightWorld(FireWorld):
+    """FireWorld whose unit of another team can be shot: each read of the right trigger held with the view within 7 degrees
+    of it (more when it is near: 0.3 at its distance), flat and up, takes HIT from its shield and then its body; with none
+    left it is gone. WALL: nothing reaches it. PEACE: the player's team's 16 bits of the table of teams at peace. ALLY: the
+    unit of the player's own team stands between the two, 1 from the player's, whatever the player does."""
+
+    def __init__(self, start, boxes, waits, hit=0.06, wall=False, peace=2, ally=False, foe_shield=1.0, **world):
+        FireWorld.__init__(self, start, boxes, waits, **world)
+        self.hit, self.wall, self.peace, self.ally = hit, wall, peace, ally
+        self.foe_vital, self.fire_lines, self.fired, self.told, self.foe_gone = [1.0, foe_shield], set(), 0, 0, None
+
+    def play(self, now, steps):
+        self.fire_lines.update(s[0] for s in steps if s[1] == "press" and s[2][0] == "right-trigger")
+        return FireWorld.play(self, now, steps)
+
+    def firing(self):
+        return "right-trigger" in self.downs or self.pressed in self.fire_lines
+
+    def ally_at(self):
+        u, f = self.unit(), self.foe
+        n = max(geometry.flat(u, f), 0.01)
+        return [u[0] + (f[0] - u[0]) / n, u[1] + (f[1] - u[1]) / n, u[2]]
+
+    def read(self):
+        FireWorld.read(self)
+        if not self.firing() or self.t >= self.foe_until:
+            return
+        m, away = self.math, max(geometry.flat(self.eye, self.foe), 0.2)
+        near = max(7.0, m.degrees(m.atan2(0.3, away)))
+        tilt = m.degrees(m.atan2(self.foe[2] - self.eye[2], away))
+        self.fired += 1
+        if self.wall or abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))) > near or abs(tilt - self.pitch) > near:
+            return
+        self.told += 1
+        k = 1 if self.foe_vital[1] > 0.0 else 0
+        self.foe_vital[k] = max(0.0, self.foe_vital[k] - self.hit)
+        if self.foe_vital[0] <= 0.0:
+            self.foe_until, self.foe_gone = self.t, self.t
+
+
+class FightWatcher(UnitWatcher):
+    """UnitWatcher with a FightWorld's table of teams at peace, the vitality of its unit of another team, and its ally's
+    place."""
+
+    def value(self, spec):
+        if spec[0] == common.TEAMS_AT_PEACE % (common.TEAMS_AT_PEACE_AT + 2):
+            return self.world.peace
+        return UnitWatcher.value(self, spec)
+
+    def read_at(self, address, size):
+        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        if idx == 2 and at == common.OBJECT_VITALITY:
+            return struct.pack("<4f", 1.0, 1.0, *w.foe_vital)
+        if idx == 3 and at == memory.UNIT_CENTRE and w.ally:
+            return struct.pack("<3f", *w.ally_at())
+        return UnitWatcher.read_at(self, address, size)
+
+
+class ClimbWorld(FightWorld):
+    """FightWorld whose weapon lifts the view by CLIMB degrees each read its trigger is held, and whose look stick turns it
+    by the square of its way past the dead zone."""
+
+    def __init__(self, *args, climb=1.2, **world):
+        FightWorld.__init__(self, *args, **world)
+        self.climb = climb
+
+    def look_part(self, v):
+        dead, whole = common.DEVICE_DEAD, device.DEVICE_DEFLECT
+        return 0.0 if abs(v) <= dead else self.math.copysign(((abs(v) - dead) / (whole - dead)) ** 2 * whole, v)
+
+    def read(self):
+        FightWorld.read(self)
+        if self.firing():
+            self.pitch = min(85.0, self.pitch + self.climb)
+
+
+class SquadWorld(FightWorld):
+    """FightWorld whose script, once volume 9's wait has passed, waits until none of a squad lives (function 326's count at
+    0, function 13): the unit of another team is that squad; then for volume 12."""
+
+    def living_wait(self):
+        return self.waits == [12] and self.foe_gone is None
+
+    def read(self):
+        if self.living_wait():
+            keep, self.waits = self.waits, []
+            FightWorld.read(self)
+            self.waits = keep
+        else:
+            FightWorld.read(self)
+
+    def threads(self):
+        if self.living_wait():
+            return [(0x00280000, 40, 13, ("call", 13, None, [("call", 326, None, [("value", 5, 0x25)]), ("value", 5, 0)]),
+                     0, [13, 21, 0])]
+        return FightWorld.threads(self)
+
+
+class RuleWorld(ClimbWorld):
+    """ClimbWorld whose look stick turns the view by the game's own rule (run.LookRule) with settings made up here, slowed
+    near the enemy; whose enemy walks round in a circle; whose pad drops waiting steps; and where a shot tells only on the
+    enemy's own width. LATE: the camera is a picture's, renewed each LATE seconds only; the look itself is in the control
+    record (RECORD: it can be read)."""
+
+    CURVE, SIDE, UP, SPEED, AID = [0.0, 0.1, 0.25, 0.5, 1.0], [0.8, 0.5, 2.0], [0.5, 1.5], [120.0, 60.0], [0.4, 0.0]
+    drops = True
+
+    def __init__(self, *args, circle=0.8, pace=1.2, late=0.0, record=True, **world):
+        ClimbWorld.__init__(self, *args, **world)
+        self.late, self.record, self.picture = late, record, None
+        self.rule = look.LookRule(self.CURVE, self.SIDE[0], (tuple(self.SIDE[1:]), tuple(self.UP)), tuple(self.SPEED))
+        self.circle, self.pace, self.middle, self.look_held, self.first_told = circle, pace, list(self.foe), [0.0, 0.0], None
+        self.dropped = 0
+
+    def play(self, now, steps):
+        got = []
+        for step in steps:
+            when = step[4] if len(step) > 4 and step[4] else "+0"
+            if step[1] == "drop":
+                self.dropped += len(self.queue)
+                self.queue, self.wait = [], 0
+                got.append(step[0])
+                continue
+            if when[-1] not in "rt" and float(when) > 0.0:
+                step = tuple(step[:4]) + ("+%dr" % max(1, int(round(float(when) / self.FRAME))),)
+            got += ClimbWorld.play(self, now, [step])
+        return got
+
+    def look_part(self, v):
+        return 0.0
+
+    def values(self):
+        got = list(ClimbWorld.values(self))
+        if self.late:
+            if self.picture is None or self.t - self.picture[0] >= self.late - 1e-6:
+                self.picture = (self.t, got[1])
+            got[1] = self.picture[1]
+        return got
+
+    def aim_off(self):
+        m, away = self.math, max(geometry.flat(self.eye, self.foe), 0.2)
+        return (geometry.off(self.yaw, geometry.bearing(self.eye, self.foe)),
+                m.degrees(m.atan2(self.foe[2] - self.eye[2], away)) - self.pitch)
+
+    def read(self):
+        a = self.pace / self.circle * self.t if self.circle else 0.0
+        self.foe[0] = self.middle[0] + self.circle * self.math.cos(a)
+        self.foe[1] = self.middle[1] + self.circle * self.math.sin(a)
+        was, self.wall = self.foe_vital[0], True        # (what tells is worked out here)
+        ClimbWorld.read(self)
+        part = [max(0.0, abs(v) - look.LOOK_DEAD) / (1.0 - look.LOOK_DEAD) for v in self.sticks["right"]]
+        big, small = max(part), min(part)
+        once = (1.0 + (small / big) ** 2) ** 0.5 if big > 0.0 else 1.0
+        by = once * once if small > 0.1 * once else once
+        slow = 1.0 - self.AID[0] if max(abs(x) for x in self.aim_off()) <= 8.0 else 1.0
+        turned = []
+        for k, v in enumerate(part):
+            v = min(1.0, v * by)
+            turned.append(self.math.copysign(self.rule.turn(k, v, self.FRAME, self.look_held[k]) * slow if v > 0.0 else 0.0,
+                                             self.sticks["right"][k]))
+            self.look_held[k] = self.look_held[k] + self.FRAME if v >= self.rule.threshold else 0.0
+        self.yaw = geometry.off(0.0, self.yaw - turned[0])
+        self.pitch = max(-85.0, min(85.0, self.pitch + turned[1]))
+        if self.firing() and self.t < self.foe_until:
+            side, up = self.aim_off()
+            away = max(geometry.flat(self.eye, self.foe), 0.2)
+            if max(abs(side), abs(up)) <= self.math.degrees(self.math.atan2(0.25, away)) + 0.5:
+                self.told += 1
+                self.first_told = self.first_told or self.t
+                k = 1 if self.foe_vital[1] > 0.0 else 0
+                self.foe_vital[k] = max(0.0, self.foe_vital[k] - self.hit)
+                if self.foe_vital[0] <= 0.0 < was:
+                    self.foe_until, self.foe_gone = self.t, self.t
+
+
+class RuleWatcher(FightWatcher):
+    """FightWatcher with a RuleWorld's look settings."""
+
+    def value(self, spec):
+        w, name = self.world, spec[0]
+        got = {look.LOOK_COUNT: len(w.CURVE), look.LOOK_SIDE: w.SIDE, look.LOOK_UP: w.UP, common.LOOK_SPEED: w.SPEED,
+               common.LOOK_HELP: w.AID, common.LOOK_AT_NOW: w.look_held}
+        got.update((look.LOOK_POINT % (4 * k), v) for k, v in enumerate(w.CURVE))
+        got[aim.LOOK_FACING] = [w.math.radians(w.yaw), w.math.radians(w.pitch)] if w.record else None
+        return got[name] if name in got else FightWatcher.value(self, spec)
+
+
+class ArmsWorld(FightWorld):
+    """FightWorld whose unit holds two weapons with ROUNDS ([loaded, spare] each): the trigger takes one a read and tells on
+    nobody without one; the Y button changes the weapon in hand; the B button strikes the unit of another team within 1.2 of
+    the unit and 40 degrees of the view, for 0.7; the X button held 8 reads takes the weapon LYING ([place, [loaded, spare]])
+    within 0.6 in place of the one in hand."""
+
+    def __init__(self, start, boxes, waits, rounds=((3, 0), (200, 0)), lying=None, fills=0, tells=True, kept=False, **world):
+        FightWorld.__init__(self, start, boxes, waits, **world)
+        self.kept = kept                    # (KEPT: whether the one that lies is in another unit's keeping)
+        self.fills, self.filled, self.tells = fills, 0, tells        # (TELLS: whether a blow takes anything)
+        self.held_weapons = [[10, list(rounds[0])], [11, list(rounds[1])]]
+        self.slot, self.lying, self.buttons, self.blown, self.over, self.dry = 0, lying, {}, 0, 0, False
+
+    def firing(self):
+        return not self.dry and FightWorld.firing(self)
+
+    def play(self, now, steps):
+        self.buttons.update((s[0], s[2][0]) for s in steps if s[1] == "press")
+        return FightWorld.play(self, now, steps)
+
+    def read(self):
+        rounds = self.held_weapons[self.slot][1]
+        self.dry = sum(rounds) <= 0
+        was = self.pressed
+        FightWorld.read(self)
+        button = self.buttons.get(self.pressed)
+        first = button is not None and self.pressed != was
+        if self.firing():
+            rounds[0 if rounds[0] else 1] -= 1
+        elif button == "y-button" and first:
+            self.slot = 1 - self.slot
+        elif button == "b-button" and first:
+            away = geometry.flat(self.unit(), self.foe)
+            if self.t < self.foe_until and away <= 1.2 and \
+                    abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))) <= 40.0:
+                self.blown += 1
+                k = 1 if self.foe_vital[1] > 0.0 else 0
+                self.foe_vital[k] = max(0.0, self.foe_vital[k] - (0.7 if self.tells else 0.0))
+                if self.foe_vital[0] <= 0.0:
+                    self.foe_until, self.foe_gone = self.t, self.t
+        self.over = self.over + 1 if button == "x-button" else 0
+        if self.over == 1 and self.fills:
+            # a tap of it loads the weapon in hand: up to FILLS rounds
+            rounds = self.held_weapons[self.slot][1]
+            more = min(self.fills - rounds[0], rounds[1])
+            rounds[0], rounds[1], self.filled = rounds[0] + more, rounds[1] - more, self.filled + (1 if more else 0)
+        if self.over == 8 and self.lying and geometry.flat(self.unit(), self.lying[0]) <= 0.6:
+            self.held_weapons[self.slot], self.lying = [12, list(self.lying[1])], None
+
+
+class ArmsWatcher(FightWatcher):
+    """FightWatcher with an ArmsWorld's weapons: the slot in hand and the handles in the unit, each weapon's rounds, and the
+    one that lies free (index 12) among the objects of the weapons' type."""
+
+    def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
+        if tuple(types) == common.OBJECT_WEAPON_TYPES:
+            return [(12, 2, 0x10000 * 13)] if self.world.lying else []
+        return FightWatcher.objects(self, types, most)
+
+    def read_at(self, address, size):
+        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        if idx == 1 and at == arms.UNIT_WEAPON_SLOT:
+            return struct.pack("<2b", w.slot, -1)
+        if idx == 1 and at == arms.UNIT_WEAPONS:
+            return struct.pack("<4i", *([0x70000 + x[0] for x in w.held_weapons] + [-1, -1]))
+        for k, rounds in w.held_weapons + ([[12, w.lying[1]]] if w.lying else []):
+            if idx == k and at == arms.WEAPON_ROUNDS:
+                return struct.pack("<2h", rounds[1], rounds[0])
+        if idx == 12 and w.lying:
+            return struct.pack("<3f", *w.lying[0]) if at == memory.UNIT_CENTRE else \
+                struct.pack("<I", 4 | (weapons.ITEM_KEPT if w.kept else 0)) if at == weapons.ITEM_FLAGS else struct.pack("<i", -1)
+        return FightWatcher.read_at(self, address, size)

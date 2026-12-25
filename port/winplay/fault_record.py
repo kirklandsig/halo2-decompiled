@@ -1,0 +1,324 @@
+"""port/winplay/fault_record.py: the host's own record of a fault that ends the program (--fault-record).
+
+The program's start-up writes a crash line for most faults (faults.py); for one that ends the process by a signal of the
+host's none comes. The host can write a core file then. It is let write one with none of the process's memory in it:
+FaultRecord first tells the host to leave every kind of memory out, and reads that back, and lets the file be written only
+while the process's own folder is inside the run's. So the file holds each thread's registers, the mapped ranges and the
+mapped files' names, and nothing the program read. It is read after the run and deleted."""
+
+import collections
+import os
+import resource
+import struct
+import time
+
+from winplay.elf import CORE, LOADED, ElfFile
+from winplay.fault_places import FaultPlaces
+
+FAULT_PATTERN = "/proc/sys/kernel/core_pattern"
+FAULT_SIGNALS = {4: "an instruction that is none", 6: "the process's own abort", 7: "a bus fault",
+                 8: "an arithmetic fault", 9: "a kill from outside", 11: "a bad memory access",
+                 15: "an end asked for from outside"}
+OWN_FAULTS, BAD_MEMORY = (4, 7, 8, 11), 11      # the signals a fault of the thread's own raises
+NOTE_STATUS, NOTE_TABLE, NOTE_SIGNAL, NOTE_FILES = 1, 6, 0x53494749, 0x46494c45
+# the host always keeps its own pages: the page its calls go through, by the process's start-up table, and a few under it; in a
+# 64-bit process also its one old call page
+TABLE_CALL_PAGE, HOST_PAGES, HOST_OLD_PAGE = 33, 0x10000, 0xffffffffff600000
+# each thread's registers in the host's order, by the machine: (the status note's bytes before them, where the thread's id is,
+# their form, their names)
+REGS_32 = "ebx ecx edx esi edi ebp eax ds es fs gs orig_eax eip cs eflags esp ss".split()
+REGS_64 = ("r15 r14 r13 r12 rbp rbx r11 r10 r9 r8 rax rcx rdx rsi rdi orig_rax rip cs eflags rsp ss fs_base gs_base ds es fs "
+           "gs").split()
+MACHINES = {3: (72, 24, "<17I", REGS_32, "eip", "esp"), 62: (112, 32, "<27Q", REGS_64, "rip", "rsp")}
+SEGMENTS = ("cs", "ss", "ds", "es", "fs", "gs")
+GENERAL = ("eax", "ebx", "ecx", "edx", "esi", "edi", "ebp",
+           "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")
+SMALL = 0x10000                 # a register under this is told as a number; one that points nowhere is not kept: it may be data
+WINE_SIGNAL = 1 << 9            # the signal Wine stops its own threads with: every thread Wine made leaves it open
+NAMES_EVERY, NAMES_MOST = 10.0, 4096    # seconds between two reads of the threads' names, and how many are kept
+
+
+# ---- the record's file
+
+def read_fault_file(path):
+    """The host's record as a dictionary: the signal, its code and the address at fault, each thread's registers (the
+    faulting thread first), the mapped ranges (start, end, flags), the mapped files (start, end, offset, name), and the bytes
+    of memory in the file: the host's own pages, and the process's, of which there are to be none. None for a file that is no
+    such record."""
+    try:
+        with open(path, "rb") as f:
+            elf = ElfFile(f)
+            if elf.kind != CORE:
+                return None
+            loaded = [p for p in elf.parts() if p[0] == LOADED]
+            kept = [(address, filed) for _, _, _, address, filed, _ in loaded if filed]
+            got = {"threads": [], "files": [], "signal": None, "code": None, "address": None, "host pages kept": 0,
+                   "ranges": sorted((address, address + memory, flags) for _, flags, _, address, _, memory in loaded)}
+            for name, what, data in elf.notes():
+                if name != b"CORE":
+                    continue
+                if what == NOTE_STATUS:
+                    got["threads"] += thread_note(elf.machine, data)
+                elif what == NOTE_SIGNAL and len(data) >= 24:
+                    got["signal"], _, got["code"] = struct.unpack_from("<iii", data, 0)
+                    got["address"], = struct.unpack_from(elf.word, data, 16 if elf.wide else 12)
+                elif what == NOTE_TABLE:
+                    page = call_page(elf, data)
+                    got["host pages kept"] = sum(n for start, n in kept if page is not None and (
+                        page - HOST_PAGES <= start <= page or elf.wide and start == HOST_OLD_PAGE))
+                elif what == NOTE_FILES:
+                    got["files"] += file_note(elf, data)
+            got["memory kept"] = sum(n for _, n in kept) - got["host pages kept"]
+            return got
+    except (OSError, ValueError, struct.error):
+        return None
+
+
+def thread_note(machine, data):
+    """The thread of a status note: [{"id", "ip", "sp", "regs"}], or none for another machine's."""
+    at, id_at, form, names, ip, sp = MACHINES.get(machine) or (0, 0, "", (), None, None)
+    if not names or len(data) < at + struct.calcsize(form):
+        return []
+    regs = dict(zip(names, struct.unpack_from(form, data, at)))
+    return [{"id": struct.unpack_from("<i", data, id_at)[0], "ip": regs[ip], "sp": regs[sp], "regs": regs}]
+
+
+def call_page(elf, data):
+    """Where the host's call page is, by the process's start-up table, or None."""
+    for at in range(0, len(data) - 2 * elf.step + 1, 2 * elf.step):
+        key, value = (struct.unpack_from(elf.word, data, at + k * elf.step)[0] for k in (0, 1))
+        if key in (0, TABLE_CALL_PAGE):
+            return value if key else None
+    return None
+
+
+def file_note(elf, data):
+    """The mapped files: [(start, end, offset, name)]."""
+    if len(data) < 2 * elf.step:
+        return []
+    count, page = (struct.unpack_from(elf.word, data, k * elf.step)[0] for k in (0, 1))
+    names, got = data[(2 + 3 * count) * elf.step:].split(b"\0"), []
+    for k in range(min(count, len(names), (len(data) // elf.step - 2) // 3)):
+        start, end, pages = (struct.unpack_from(elf.word, data, (2 + 3 * k + j) * elf.step)[0] for j in range(3))
+        got.append((start, end, pages * page, names[k].decode("utf-8", "replace")))
+    return got
+
+
+# ---- its words
+
+def fault_words(record, image, places, base=None, hide=(), names=None):
+    """A record as the report's dictionary: its numbers, and the lines that say where the faulting thread was. NAMES: {a
+    thread's id: (the host's name of it, the signals it blocks)}, as read while the process ran."""
+    at, threads, signal = FaultPlaces(record, image, places, base, hide), record["threads"], record["signal"]
+    own = (record["code"] or 0) > 0             # (the host's own signals have a code over 0, one sent by a process has none)
+    out = {"signal": signal, "code": record["code"], "threads": len(threads), "ranges": len(record["ranges"]),
+           "files": len(set(f[3] for f in record["files"])), "memory kept": record["memory kept"],
+           "host pages kept": record["host pages kept"], "image base": "0x%x" % at.base}
+    lines = out["lines"] = [
+        "the host's record of the fault (%d threads, %d mapped ranges, %d mapped files; none of the process's memory in it, %d "
+        "bytes of the host's own pages): signal %s%s, code %s" % (
+            len(threads), len(record["ranges"]), out["files"], record["host pages kept"], signal,
+            " (%s)" % FAULT_SIGNALS[signal] if signal in FAULT_SIGNALS else "", record["code"])]
+    if record["address"] is not None and signal in OWN_FAULTS and own:
+        out["address"] = "0x%x" % record["address"]
+        lines.append("the address at fault 0x%x: %s" % (record["address"], at.where(record["address"])))
+    elif signal is not None and not own:
+        lines.append("the signal was sent by a process, not raised by a fault of the thread's own")
+    if threads:
+        first = threads[0]
+        out["instruction"], out["stack pointer"] = "0x%x" % first["ip"], "0x%x" % first["sp"]
+        lines.append("the faulting thread's instruction 0x%x: %s" % (first["ip"], at.where(first["ip"])))
+        lines.append("its stack pointer 0x%x: %s" % (first["sp"], at.where(first["sp"])))
+        whose_thread(out, threads, names or {})
+        segment_words(out, threads, signal)
+        lines += register_words(first["regs"], at)
+        tally = collections.Counter(at.words(t["ip"]) for t in threads[1:])
+        if tally:
+            lines.append("the other %d threads' instructions: %s" % (len(threads) - 1, ", ".join(
+                "%d in %s" % (n, key) for key, n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])))))
+    return out
+
+
+def whose_thread(out, threads, names):
+    """The faulting thread's place among the others, and whether Wine made it. A thread that a host library made for itself,
+    such as a worker of the software graphics driver, blocks the signal Wine stops its own threads with."""
+    ids, own = sorted(t["id"] for t in threads if t["id"]), threads[0]["id"]
+    if own in ids and len(ids) == len(threads):
+        out["thread"] = [ids.index(own) + 1, len(ids)]
+        out["lines"].append("the faulting thread is number %d of the process's %d threads by the host's thread ids (the lowest is "
+                            "the first made)" % tuple(out["thread"]))
+    if own not in names:
+        return
+    name, blocked = names[own]
+    out["thread name"], out["thread host-made"] = name, blocked is not None and bool(blocked & WINE_SIGNAL)
+    such = sum(1 for t in threads if (names.get(t["id"], (None, 0))[1] or 0) & WINE_SIGNAL)
+    out["lines"].append("the host's name of that thread: %s; %s" % (
+        name, "it blocks the signal Wine stops its own threads with: a thread a host library made for itself, as %d of the %d "
+        "threads are" % (such, len(threads)) if out["thread host-made"] else
+        "it leaves Wine's own signals open, as a thread Wine made does"))
+
+
+def segment_words(out, threads, signal):
+    """The faulting thread's segment registers beside the other threads'. Wine's handler cannot take a fault on a thread that
+    Wine did not make: it loads the segment registers from a thread block that such a thread lacks, and faults again."""
+    regs, lines, odd = threads[0]["regs"], out["lines"], []
+    out["segments"] = dict((n, "0x%x" % regs[n]) for n in SEGMENTS)
+    lines.append("its segment registers: %s" % ", ".join("%s 0x%x" % (n, regs[n]) for n in SEGMENTS))
+    for n in ("fs", "gs"):
+        others = collections.Counter(t["regs"][n] for t in threads[1:])
+        if not others:
+            continue
+        top = sorted(others.items(), key=lambda kv: (-kv[1], kv[0]))
+        lines.append("the other %d threads' %s: %s%s" % (
+            len(threads) - 1, n, ", ".join("0x%x in %d" % kv for kv in top[:4]),
+            "" if len(top) <= 4 else " and %d more values" % (len(top) - 4)))
+        if regs[n] not in others and len(top) == 1:
+            odd.append("%s is 0x%x where every other thread's is 0x%x%s" % (
+                n, regs[n], top[0][0],
+                " (no selector at all: any read through it is a protection fault)" if regs[n] == 0 else ""))
+    if not odd:
+        return
+    out["odd segments"] = odd
+    lines.append("the faulting thread's %s" % "; its ".join(odd))
+    if out.get("thread host-made") and signal == BAD_MEMORY:
+        out["second fault"] = True
+        lines.append("so this is the record of a second fault: a first fault came on a thread Wine did not make, Wine's handler "
+                     "took it there, loaded the segment registers from a thread block that thread does not have, and faulted at "
+                     "its first read through them; the first fault's own place (the host library's code on this thread, or what "
+                     "it read) is not in the record")
+
+
+def register_words(regs, at):
+    """Where each of the other registers points."""
+    words = []
+    for n in GENERAL:
+        v = regs.get(n)
+        if v is None:
+            continue
+        if v < SMALL:
+            words.append("%s 0x%x" % (n, v))
+        elif at.kind(v)[0] == "none":
+            words.append("%s no address of the process (not kept)" % n)
+        else:
+            words.append("%s 0x%x (%s)" % (n, v, at.where(v)))
+    return ["its general registers, by where each points: %s" % "; ".join(words)] if words else []
+
+
+# ---- the run's record
+
+class FaultRecord:
+    """The record of one run: let on once its process is known, and read after the run."""
+
+    def __init__(self, run_dir):
+        self.inside = os.path.realpath(run_dir)
+        self.pid, self.folder, self.problem = None, None, None     # the process, its own folder, why there is no record
+        self.began, self.checked = time.time(), None
+        self.names, self.named = {}, None       # each thread's host name and the signals it blocks; when they were read
+        try:
+            with open(FAULT_PATTERN) as f:
+                pattern = f.read().strip()
+        except OSError:
+            pattern = ""
+        if not pattern or pattern.startswith("|") or "/" in pattern:
+            self.problem = "the host does not write its fault records into the process's own folder"
+
+    def own_folder(self, pid):
+        """The process's own folder if it is inside the run's, None if it is outside, False if the process is gone."""
+        try:
+            folder = os.path.realpath(os.readlink("/proc/%d/cwd" % pid))
+        except OSError:
+            return False
+        return folder if folder == self.inside or folder.startswith(self.inside + os.sep) else None
+
+    @staticmethod
+    def set_limit(pid, on):
+        """Whether the host may write a record of the process; False when its own limit forbids it."""
+        _, hard = resource.prlimit(pid, resource.RLIMIT_CORE)
+        if on and hard == 0:
+            return False
+        resource.prlimit(pid, resource.RLIMIT_CORE, (hard if on else 0, hard))
+        return True
+
+    def begin(self, pid, now):
+        """The record let on, with no memory in it; why it could not be, or None."""
+        try:
+            with open("/proc/%d/coredump_filter" % pid, "w") as f:
+                f.write("0")
+            with open("/proc/%d/coredump_filter" % pid) as f:
+                left = int(f.read().strip(), 16)
+        except (OSError, ValueError):
+            return "the host's filter of the process's memory could not be set"
+        if left != 0:
+            return "the host's filter of the process's memory did not stay at 0"
+        folder = self.own_folder(pid)
+        if not folder:
+            return "the process's own folder is outside the run's folder" if folder is None else None
+        try:
+            if not self.set_limit(pid, True):
+                return "the host allows the process no fault record"
+        except (OSError, ValueError):
+            return "the process's limit on a fault record could not be raised"
+        self.pid, self.folder, self.checked = pid, folder, now
+        return None
+
+    def poll(self, pid, now):
+        """PID is the image's process, once found. The record is taken off again if its folder leaves the run's."""
+        if self.problem or pid is None:
+            return
+        if self.pid is None:
+            self.problem = self.begin(pid, now)
+        elif now - self.checked >= 1.0:
+            self.checked = now
+            folder = self.own_folder(pid)
+            if folder is None:
+                try:
+                    self.set_limit(pid, False)
+                except (OSError, ValueError):
+                    pass
+                self.problem = "the process's own folder left the run's folder: the record was taken off again"
+            if folder is not False:
+                self.folder = folder
+        if self.pid is not None and (self.named is None or now - self.named >= NAMES_EVERY):
+            self.named = now
+            self.read_names(pid)
+
+    def read_names(self, pid):
+        """Each thread's name and the signals it blocks. A thread that has ended keeps its entry."""
+        try:
+            threads = os.listdir("/proc/%d/task" % pid)
+        except OSError:
+            return
+        for thread in threads:
+            try:
+                with open("/proc/%d/task/%s/comm" % (pid, thread)) as f:
+                    name = f.read().strip()[:32]
+                with open("/proc/%d/task/%s/status" % (pid, thread)) as f:
+                    blocked = next((int(line.split(":", 1)[1], 16) for line in f if line.startswith("SigBlk:")), None)
+            except (OSError, ValueError):
+                continue
+            if len(self.names) < NAMES_MOST or int(thread) in self.names:
+                self.names[int(thread)] = (name, blocked)
+
+    def read(self, image, places, base=None, hide=()):
+        """After the run: the record, if the host wrote one, as the report's dictionary. The file is deleted."""
+        if not self.folder or not os.path.isdir(self.folder):
+            return None
+        found = None
+        for name in sorted(os.listdir(self.folder)):
+            path = os.path.join(self.folder, name)
+            if not name.startswith("core") or not os.path.isfile(path) or os.path.getmtime(path) < self.began - 1:
+                continue
+            record = read_fault_file(path)
+            if record is None:
+                continue
+            size = os.path.getsize(path)
+            os.remove(path)
+            if record["memory kept"]:
+                self.problem = "the host's record held %d bytes of the process's memory: deleted unread" % record["memory kept"]
+                continue
+            found = fault_words(record, image, places, base, hide, self.names)
+            found["file bytes"] = size
+        return found
+
+    def where(self):
+        return {"on": self.pid is not None and self.folder is not None, "problem": self.problem}

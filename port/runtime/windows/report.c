@@ -294,23 +294,16 @@ static const port_wide *last_part(const port_wide *path)
 	return last;
 }
 
-static void learn_names(const char *own, const char *saves)
+/* the folder of the user's own files, and under Wine that of the system below,
+   as \??\unix/... or \??\Z:\... Each ends in the user's name */
+static void learn_home(void)
 {
-	static const char *const users[] = {"USERNAME", "USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE", "WINEUSERNAME"};
 	port_wide value[NAME_ROOM], drive[NAME_ROOM + 4];
-	unsigned long size;
-	size_t i;
-	int kind;
-	void *library;
-	put_folder_of(own, "(the port's folder)");
-	put_folder_of(saves, "(saves)");
-	put_folder_of(port_setting("HALO2_PORT_DRIVE_D"), "(your copy of the game)");
 	if (environment("USERPROFILE", value))
 	{
 		put_folder(value, "(home)", 1);
 		put_person(last_part(value), "(user)", 0);
 	}
-	/* under Wine the home folder of the system below, as \??\unix/... or \??\Z:\... */
 	if (environment("WINEHOMEDIR", value) && wide_length(value) > 8)
 	{
 		const int below = value[4] == 'u' && value[7] == 'x';
@@ -321,40 +314,63 @@ static void learn_names(const char *own, const char *saves)
 		put_folder(drive + 2, "(home)", 1);
 		put_person(last_part(value), "(user)", 0);
 	}
-	for (i = 0; i < sizeof(users) / sizeof(users[0]); i++)
-		if (environment(users[i], value))
-			put_person(value, i == 1 || i == 2 ? "(this PC)" : "(user)", 0);
-	if (environment("COMPUTERNAME", value))
-		put_person(value, "(this PC)", 0);
-	size = NAME_ROOM;
+}
+
+static void learn_pc(void)
+{
+	static const char *const settings[] = {"USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE", "COMPUTERNAME"};
+	int (__stdcall *name_of)(int, port_wide *, unsigned long *) = NULL;
+	port_wide value[NAME_ROOM];
+	unsigned long size = NAME_ROOM;
+	void *library;
+	size_t i;
+	int kind;
+	for (i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
+		if (environment(settings[i], value))
+			put_person(value, "(this PC)", 0);
 	if (GetComputerNameW(value, &size))
 		put_person(value, "(this PC)", 0);
-	/* the PC's name on the network, which may be longer (5: whole, 1: its first part) */
+	/* its name on the network, which may be longer (5: whole, 1: its first part) */
 	library = dlopen("kernel32.dll", RTLD_NOW);
 	if (library)
-	{
-		int (__stdcall *name_of)(int, port_wide *, unsigned long *);
 		*(void **)&name_of = dlsym(library, "GetComputerNameExW");
-		for (kind = 0; name_of && kind < 8; kind++)
-		{
-			size = NAME_ROOM;
-			if (name_of(kind, value, &size) && size)
-				put_person(value, "(this PC)", 0);
-		}
+	for (kind = 0; name_of && kind < 8; kind++)
+	{
+		size = NAME_ROOM;
+		if (name_of(kind, value, &size) && size)
+			put_person(value, "(this PC)", 0);
 	}
+}
+
+static void learn_user(void)
+{
+	unsigned char (__stdcall *name_of)(int, port_wide *, unsigned long *) = NULL;
+	port_wide value[NAME_ROOM];
+	unsigned long size = NAME_ROOM;
+	void *library;
+	if (environment("USERNAME", value))
+		put_person(value, "(user)", 0);
+	if (environment("WINEUSERNAME", value))
+		put_person(value, "(user)", 0);
 	/* the name Windows shows for the user, a person's as a rule. (The test has
 	   no way to give Wine's user one, so it names it) */
 	if (environment("PORT_PC_CHECK_NAME", value))
 		put_person(value, "(user)", 1);
 	library = dlopen("secur32.dll", RTLD_NOW);
 	if (library)
-	{
-		unsigned char (__stdcall *name_of)(int, port_wide *, unsigned long *);
 		*(void **)&name_of = dlsym(library, "GetUserNameExW");
-		size = NAME_ROOM;
-		if (name_of && name_of(3, value, &size) && size)
-			put_person(value, "(user)", 1);
-	}
+	if (name_of && name_of(3, value, &size) && size)
+		put_person(value, "(user)", 1);
+}
+
+static void learn_names(const char *own, const char *saves)
+{
+	put_folder_of(own, "(the port's folder)");
+	put_folder_of(saves, "(saves)");
+	put_folder_of(port_setting("HALO2_PORT_DRIVE_D"), "(your copy of the game)");
+	learn_home();
+	learn_user(); /* before the PC, which may have the same name: the first word stays */
+	learn_pc();
 }
 
 /* ---- one line made clean ---- */
@@ -453,40 +469,55 @@ static size_t serial_words(const port_wide *line, size_t length, size_t at)
 	return after - at;
 }
 
-/* the length of a number that only one disk, device or account has and that
-   begins at AT, which no letter is before; 0: none. *KEEP: how much stays in
-   front of it */
-static size_t own_number(const port_wide *line, size_t length, size_t at, size_t *keep)
+/* Numbers that only one disk, device or account has. Each of these gives the
+   length of one that begins at AT, which no letter is before, or 0. *KEEP is
+   how much stays in front of it. */
+
+/* behind the words that say one follows */
+static size_t announced_number(const port_wide *line, size_t length, size_t at, size_t *keep)
 {
-	size_t end, i, found, size[8] = {0}, groups = 0;
-	int hex = 1, digits = 0, high = 0, pairs = 1;
-	if ((*keep = serial_words(line, length, at)) != 0)
+	size_t found, i;
+	*keep = serial_words(line, length, at);
+	found = *keep ? run_of(line, length, at + *keep, is_of_word) : 0;
+	for (i = 0; i < found; i++)
+		if (is_digit(line[at + *keep + i]))
+			return found;
+	return 0;
+}
+
+static size_t device_number(const port_wide *line, size_t length, size_t at, size_t *keep)
+{
+	*keep = 0;
+	if (begins_words(line, length, at, "usb-"))
+		*keep = 4;
+	else if (begins_words(line, length, at, "by-") && !begins_words(line, length, at, "by-hand.txt"))
+		*keep = 3;
+	else if (begins_words(line, length, at, "vid_"))
 	{
-		found = run_of(line, length, at + *keep, is_of_word);
-		for (i = 0; i < found; i++)
-			if (is_digit(line[at + *keep + i]))
-				return found;
-	}
-	*keep = begins_words(line, length, at, "usb-") ? 4 : (begins_words(line, length, at, "by-") && !begins_words(line, length, at, "by-hand.txt")) ? 3 : 0;
-	if (begins_words(line, length, at, "vid_"))
-	{
-		end = at + 4 + run_of(line, length, at + 4, is_hex);
+		const size_t end = at + 4 + run_of(line, length, at + 4, is_hex);
 		if (begins_words(line, length, end, "&pid_"))
 			*keep = end + 5 + run_of(line, length, end + 5, is_hex) - at;
 	}
-	if (*keep && (found = run_of(line, length, at + *keep, is_of_word)) != 0)
-		return found;
-	*keep = 0;
-	/* an account's: S-1-5-21-... */
-	if (begins_words(line, length, at, "S-1-"))
-	{
-		for (end = at + 3; end + 1 < length && line[end] == '-' && is_digit(line[end + 1]); groups++)
-			end += 1 + run_of(line, length, end + 1, is_digit);
-		if (groups > 1)
-			return end - at;
-	}
-	/* letters and digits in groups: 8-4-4-4-12, a disk's 4-4, a product's fives */
-	for (end = at, groups = 0; groups < 8; end++)
+	return *keep ? run_of(line, length, at + *keep, is_of_word) : 0;
+}
+
+/* S-1-5-21-... */
+static size_t account_number(const port_wide *line, size_t length, size_t at)
+{
+	size_t end = at + 3, groups = 0;
+	if (!begins_words(line, length, at, "S-1-"))
+		return 0;
+	for (; end + 1 < length && line[end] == '-' && is_digit(line[end + 1]); groups++)
+		end += 1 + run_of(line, length, end + 1, is_digit);
+	return groups > 1 ? end - at : 0;
+}
+
+/* letters and digits in groups: 8-4-4-4-12, a disk's 4-4, a product's fives */
+static size_t grouped_number(const port_wide *line, size_t length, size_t at)
+{
+	size_t size[8] = {0}, groups = 0, fives = 0, end;
+	int hex = 1;
+	for (end = at; groups < 8; end++)
 	{
 		size[groups] = run_of(line, length, end, is_plain_letter);
 		hex &= run_of(line, length, end, is_hex) == size[groups];
@@ -494,18 +525,21 @@ static size_t own_number(const port_wide *line, size_t length, size_t at, size_t
 		if (end + 1 >= length || line[end] != '-' || !is_plain_letter(line[end + 1]))
 			break;
 	}
-	if (end == length || !is_plain_letter(line[end]))
-	{
-		if (hex && groups == 5 && size[0] == 8 && size[1] == 4 && size[2] == 4 && size[3] == 4 && size[4] == 12)
-			return end - at;
-		if (hex && groups == 2 && size[0] == 4 && size[1] == 4)
-			return end - at;
-		for (i = 0; i < groups && size[i] == 5; i++)
-			;
-		if (groups >= 4 && i == groups)
-			return end - at;
-	}
-	/* ten or more capital letters and digits, and no name of a colour form */
+	if (end < length && is_plain_letter(line[end]))
+		return 0;
+	while (fives < groups && size[fives] == 5)
+		fives++;
+	if ((hex && groups == 5 && size[0] == 8 && size[1] == 4 && size[2] == 4 && size[3] == 4 && size[4] == 12) ||
+		(hex && groups == 2 && size[0] == 4 && size[1] == 4) || (groups >= 4 && fives == groups))
+		return end - at;
+	return 0;
+}
+
+/* ten or more capital letters and digits, and no name of a colour form */
+static size_t capitals_number(const port_wide *line, size_t length, size_t at)
+{
+	int digits = 0, high = 0, pairs = 1;
+	size_t end;
 	for (end = at; end < length && (is_digit(line[end]) || (line[end] >= 'A' && line[end] <= 'Z')); end++)
 	{
 		digits += is_digit(line[end]);
@@ -513,6 +547,20 @@ static size_t own_number(const port_wide *line, size_t length, size_t at, size_t
 		pairs &= is_digit(line[end]) ? end > at : end + 1 < length && is_digit(line[end + 1]);
 	}
 	return end - at >= 10 && (end == length || !is_plain_letter(line[end])) && high && digits >= 3 && !pairs ? end - at : 0;
+}
+
+static size_t own_number(const port_wide *line, size_t length, size_t at, size_t *keep)
+{
+	size_t found = announced_number(line, length, at, keep);
+	if (!found)
+		found = device_number(line, length, at, keep);
+	if (found)
+		return found;
+	*keep = 0;
+	found = account_number(line, length, at);
+	if (!found)
+		found = grouped_number(line, length, at);
+	return found ? found : capitals_number(line, length, at);
 }
 
 /* a row of single bytes that begins at AT: six or more with a space between
@@ -736,63 +784,84 @@ static size_t find_words(const port_wide *line, size_t length, size_t at, const 
 	return at;
 }
 
-/* what some lines quote: the names of files with spaces in them, what is read
-   out of the game's files, and the name of a map of keys. LINE without them,
-   which the caller frees, or NULL when it has none */
+/* What some lines quote and the report leaves out: the names of files with
+   spaces in them, what is read out of the game's files, the name of a map of
+   keys. A rule is for lines that begin with ONLY, and its name stands between
+   FROM and TO. WORDS stand there instead, or, with NULL, the name's number */
 #define DATA_LINE "port link: game data: "
 #define FILM_LINE "film: "
 #define FILM_END ".bik: "
+#define MAP_END ".map"
 #define NAMELESS "(its name is left out)"
+struct rule { const char *only, *from, *to, *words; };
+static const struct rule rules[] = {
+	{DATA_LINE, " game data: the font ", " is missing from ", NAMELESS},
+	{DATA_LINE, " game data: the font ", " in ", NAMELESS},
+	{DATA_LINE, " of another build of the game (", "): ", "left out"},
+	{DATA_LINE, " map files (", " and others)", NULL},
+	{DATA_LINE, " game data: ", MAP_END " ", NULL},
+	{FILM_LINE, FILM_LINE, FILM_END, NULL}, /* (with the console's folder: the rest of the line says how it ended) */
+	{"", " map for \"", "\" (", NAMELESS},
+	{"", " mouse map \"", "\" (", NAMELESS}
+};
+
+/* the first map's name of a line, SIZE letters from START on, without its
+   ".map". 0 where they are a path, more words than a name, or a file that
+   every copy of the game has */
+static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
+{
+	size_t at;
+	const size_t end = start + *size;
+	if (*size > 4 && begins_words(line, end, end - 4, MAP_END))
+		*size -= 4;
+	for (at = start; at < end; at++)
+		if (is_slash(line[at]) || line[at] == '(')
+			return 0;
+	return !is_needed(line + start, *size);
+}
+
+/* where a rule's name stands in a line, SIZE letters from START on, and where
+   the line goes on behind it: 0 when the rule has nothing to do there */
+static int rule_finds(const struct rule *rule, const port_wide *line, size_t length, size_t *start, size_t *size, size_t *rest)
+{
+	size_t end;
+	if (!begins_words(line, length, 0, rule->only))
+		return 0;
+	*start = find_words(line, length, 0, rule->from);
+	if (*start == length)
+		return 0;
+	*start += strlen(rule->from);
+	end = find_words(line, length, *start, rule->to);
+	if (end == length)
+		return 0;
+	*size = end - *start;
+	/* (a file's name goes with its ending) */
+	*rest = rule->to[0] == '.' ? end + 4 : end;
+	if (strcmp(rule->only, FILM_LINE) == 0)
+		return 1;
+	if (!rule->words)
+		return is_map_to_hide(line, *start, size);
+	/* the port's own words there, or this report's */
+	return !(*size == 7 && begins_words(line, end, *start, "default")) && !begins_words(line, end, *start, "(its name ");
+}
+
+/* LINE without the names that the rules find, which the caller frees, or NULL
+   when it has none */
 static port_wide *hide(const port_wide *line, size_t *length)
 {
-	static const struct { const char *only, *from, *to, *words; } rules[] = {
-		{DATA_LINE, " game data: the font ", " is missing from ", NAMELESS},
-		{DATA_LINE, " game data: the font ", " in ", NAMELESS},
-		{DATA_LINE, " of another build of the game (", "): ", "left out"},
-		{DATA_LINE, " map files (", " and others)", NULL},
-		{DATA_LINE, " game data: ", ".map ", NULL},
-		{FILM_LINE, FILM_LINE, FILM_END, NULL}, /* (with the console's folder: the rest of the line says how it ended) */
-		{"", " map for \"", "\" (", NAMELESS},
-		{"", " mouse map \"", "\" (", NAMELESS}
-	};
 	port_wide *last = NULL;
-	size_t i, j;
+	size_t i;
 	for (i = 0; i < sizeof(rules) / sizeof(rules[0]); i++)
 	{
 		struct wide_text out = {NULL, 0, 0, 0};
-		size_t start, end, size, rest;
-		const int film = strcmp(rules[i].only, FILM_LINE) == 0;
-		if (!begins_words(line, *length, 0, rules[i].only))
-			continue;
-		start = find_words(line, *length, 0, rules[i].from);
-		if (start == *length)
-			continue;
-		start += strlen(rules[i].from);
-		end = find_words(line, *length, start, rules[i].to);
-		if (end == *length)
-			continue;
-		size = end - start;
-		rest = end;
-		if (film)
-			rest += 4;
-		else if (!rules[i].words)
-		{
-			if (size > 4 && begins_words(line, end, end - 4, ".map"))
-				size -= 4;
-			for (j = start; j < end && !is_slash(line[j]) && line[j] != '('; j++)
-				;
-			if (j < end || is_needed(line + start, size))
-				continue;
-			if (rules[i].to[0] == '.')
-				rest += 4;
-		}
-		else if ((size == 7 && begins_words(line, end, start, "default")) || begins_words(line, end, start, "(its name "))
+		size_t start, size, rest;
+		if (!rule_finds(&rules[i], line, *length, &start, &size, &rest))
 			continue;
 		add_wide(&out, line, start);
 		if (rules[i].words)
 			add(&out, rules[i].words);
 		else
-			add_thing(&out, film ? A_FILM_FILE : A_MAP_FILE, line + start, size);
+			add_thing(&out, strcmp(rules[i].only, FILM_LINE) == 0 ? A_FILM_FILE : A_MAP_FILE, line + start, size);
 		add_wide(&out, line + rest, *length - rest);
 		if (out.failed)
 		{

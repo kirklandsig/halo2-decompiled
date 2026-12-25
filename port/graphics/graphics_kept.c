@@ -22,7 +22,7 @@
    place in time it was last found equal to the memory. The game writes a
    texture's memory only after a wait that comes through graphics_queue.c
    (a lock, a busy test, the device's waits), or without one in a place
-   where the device moves the memory's epoch (graphics.h), so there:
+   where the device moves the memory's epoch (graphics_target.h), so there:
 
    - port_pixel_kept_moved (every wait for all, every move of the epoch but
      the software's own draws and clears) moves the time on: each kept

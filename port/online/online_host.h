@@ -1,6 +1,6 @@
 /* port: the boundary between the port's native networking and the host's
-   sockets. online_native.cpp (built as a game file is built) defines the
-   console calls the game makes and translates the console's constants and
+   sockets. The game's side (online_native.h; built as a game file is built)
+   defines the console calls the game makes and translates the console's constants and
    address bytes into the plain forms below. The host side (host code) reads
    the port's settings (online_host.c) and carries the calls out on the
    host's own sockets (online_host_posix.c or online_host_windows.c), and
@@ -89,9 +89,9 @@ struct port_net_address
 #define PORT_NET_FRAME_SIZE 60
 #define PORT_NET_FRAME_PLAIN 1     /* sent to a host address or a broadcast */
 #define PORT_NET_FRAME_SECURE 2    /* sent to a peer's secure address */
-#define PORT_NET_FRAME_QOS_PROBE 3 /* a quality-of-service probe (online_native.cpp) */
+#define PORT_NET_FRAME_QOS_PROBE 3 /* a quality-of-service probe (online_probes.cpp) */
 #define PORT_NET_FRAME_QOS_REPLY 4 /* and the answer to one */
-#define PORT_NET_FRAME_HELLO 5     /* "a copy is here" (online_native.cpp), nothing for the game */
+#define PORT_NET_FRAME_HELLO 5     /* "a copy is here" (online_probes.cpp), nothing for the game */
 
 struct port_net_frame
 {
@@ -148,7 +148,7 @@ int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address);
    (transport_endpoint_open_at_local_address 0xb4ed0), and network_link_open 0x92bf0 then closes
    the link's other ports and keeps the link closed, with nothing on the
    screen; so a copy whose ports another program holds would otherwise
-   say nothing (online_native.cpp calls it for the game's ports and the
+   say nothing (the game's side calls it for the game's ports and the
    port's own probe port). It is one line for as long as the same set of
    ports is refused for the same reason, however often they are tried, and
    one more once the port, or a whole set, is this copy's after all. */
@@ -225,14 +225,15 @@ void PORT_NET_CALL port_net_reload(void);
      the base. Where the host does not tell the hardware addresses it is
      random.
    - others, PORT_NET_OTHERS addresses of 4 bytes: this machine's on its
-     other cards that can broadcast, zeros for none.
+     other cards, first those that can broadcast; zeros for none.
    0, or -1 (and zeros) without an address. */
 #define PORT_NET_NAME 6
 #define PORT_NET_OTHERS 4
 int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others);
 
-/* where an address is: one of this machine's own, on the network of one
-   of its cards, one PORT_ONLINE_BROADCAST names, or none of these */
+/* where an address is: one of this machine's own; on the network of one of
+   its cards, or one the system has a way of its own to; one
+   PORT_ONLINE_BROADCAST names; or none of these */
 #define PORT_NET_PLACE_OWN 0
 #define PORT_NET_PLACE_NEAR 1
 #define PORT_NET_PLACE_NAMED 2
@@ -254,7 +255,7 @@ void PORT_NET_CALL port_net_report_heard(const unsigned char *address, unsigned 
 void PORT_NET_CALL port_net_report_other_version(const unsigned char *address);
 
 /* The accounts on this machine, for the online service's account list
-   (online_native.cpp's XOnlineGetUsers): PORT_ONLINE_ACCOUNTS
+   (online_accounts.cpp's XOnlineGetUsers): PORT_ONLINE_ACCOUNTS
    is a list of gamertags separated by commas, each 1 to 15 characters of
    letters, digits and spaces (the user record holds 16 bytes for it, its
    end included); a name that does not read so is left out, and so is any
@@ -343,7 +344,7 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    empty or "0"), every datagram the port sends or reads through
    port_net_send_frame and port_net_receive_frame writes one line on the
    standard error, and so does every one the native layer then drops
-   (online_native.cpp's recvfrom: no port header, a key not registered
+   (online_sockets.cpp's recvfrom: no port header, a key not registered
    here, no room for the sender, an unknown kind, nothing after the
    header, a sender it cannot come from, one for another machine, one that
    came before), and every one the game sends to
@@ -375,7 +376,7 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 
 /* ---- the headset (voice) ----
 
-   The voice engine (online_native.cpp) keeps the talkers and makes the
+   The voice engine (voice_engine.cpp) keeps the talkers and makes the
    game's callbacks; the host side is the headset: whether a controller
    port has one, the frames its microphone gives, and where a remote
    talker's frames and a port's own voice mail go. The game queues and
@@ -532,7 +533,7 @@ struct port_voice_order
 };
 
 #ifdef __cplusplus
-/* defined by the engine (online_native.cpp), not by the host side, for
+/* defined by the engine (voice_engine.cpp), not by the host side, for
    the tests: a registered talker's counts, 0; -1 for any other */
 int PORT_NET_CALL port_voice_order_of(unsigned int talker, struct port_voice_order *order);
 #endif

@@ -27,10 +27,14 @@ are in the network its first one started in. Output:
 build/port/TAG/home-network/ (--name for another folder there), a folder
 for each layout with the copies' output.txt."""
 import argparse
+import fcntl
 import json
 import os
 import re
+import select
 import shutil
+import signal
+import struct
 import subprocess
 import sys
 import time
@@ -43,6 +47,8 @@ ROOT = away.ROOT
 SECONDS = 100                                     # a layout, at most
 LAN = "203.0.113.%d/26"                           # .0 to .63: the home's network, by cable
 AIR = "203.0.113.%d/26"                           # .64 to .127: another one, wireless
+ANOTHER = "203.0.113.%d/26"                       # .128 to .191: another home's
+ITS_OWN = "169.254.%d.%d/16"                      # what a card gives itself where nobody gives it one
 VIRTUAL = "198.51.100.%d/25"                      # .0 to .127: a virtual machine's, inside one PC
 PRIVATE = "198.51.100.%d/25"                      # .128 to .255: a VPN's
 # a card: the switch it is on (None: nothing is at its other end), its
@@ -50,6 +56,10 @@ PRIVATE = "198.51.100.%d/25"                      # .128 to .255: a VPN's
 HOST_LAN, CLIENT_LAN = ("lan", LAN % 11, False), ("lan", LAN % 12, False)
 HOST_OUT, CLIENT_OUT = ("lan", LAN % 11, True), ("lan", LAN % 12, True)
 SAME = (None, VIRTUAL % 1, False)
+# two homes, and the VPN that joins their PCs one by one (tunnel): each has an
+# address alone in a network of its own there, and a way to the other's
+HOST_HOME, CLIENT_HOME = ("lan", LAN % 11, True), ("air", ANOTHER % 140, True)
+TUNNEL, TUNNEL_MOST = {"host": "198.51.100.211", "client": "198.51.100.212"}, 1280
 # what a PC's own filter does, and a router that keeps broadcasts back
 NO_BROADCAST = """table netdev home { chain in { type filter hook ingress device "card0" priority 0;
  ether daddr ff:ff:ff:ff:ff:ff ether type ip drop; }
@@ -60,9 +70,9 @@ FIREWALL = """table ip home { chain in { type filter hook input priority 0; poli
 
 
 class Layout:
-    def __init__(self, about, host, client, meets=True, rules=None, settings=None, one_pc=False):
+    def __init__(self, about, host, client, meets=True, rules=None, settings=None, one_pc=False, tunnel=False):
         self.about, self.cards, self.meets = about, {"host": host, "client": client}, meets
-        self.rules, self.settings, self.one_pc = rules or {}, settings or {}, one_pc
+        self.rules, self.settings, self.one_pc, self.tunnel = rules or {}, settings or {}, one_pc, tunnel
 
 
 LAYOUTS = {
@@ -79,6 +89,13 @@ LAYOUTS = {
                                   [("air", AIR % 75, True)], [("lan", LAN % 12, True), ("air", AIR % 76, False)]),
     "cable-and-wireless": Layout("each PC is on the one network twice, by cable and by wireless",
                                  [HOST_OUT, ("lan", LAN % 21, False)], [("lan", LAN % 22, False), CLIENT_OUT]),
+    "one-cable": Layout("one cable from PC to PC and no router, so that each card gives itself an address",
+                        [("lan", ITS_OWN % (17, 5), False)], [("lan", ITS_OWN % (201, 77), False)]),
+    "tunnel": Layout("two homes whose PCs a VPN joins one by one, with no broadcast and small datagrams; the client's setting names the host",
+                     [HOST_HOME], [CLIENT_HOME], settings={"client": {"PORT_ONLINE_BROADCAST": TUNNEL["host"]}}, tunnel=True),
+    "tunnel-host": Layout("the same, and the host's setting names the client",
+                          [HOST_HOME], [CLIENT_HOME], settings={"host": {"PORT_ONLINE_BROADCAST": TUNNEL["client"]}}, tunnel=True),
+    "tunnel-unnamed": Layout("the same with no setting", [HOST_HOME], [CLIENT_HOME], meets=False, tunnel=True),
     "deaf-client": Layout("no broadcast reaches the client", [HOST_LAN], [CLIENT_LAN], rules={"client": NO_BROADCAST}),
     "deaf-host": Layout("no broadcast reaches the host", [HOST_LAN], [CLIENT_LAN], rules={"host": NO_BROADCAST}),
     "no-broadcasts": Layout("no broadcast reaches either PC", [HOST_LAN], [CLIENT_LAN], meets=False,
@@ -128,11 +145,32 @@ def make_network(layout):
     return holders
 
 
+def tunnel(holders):
+    """A VPN's card in each PC's network and a program that carries what is sent
+    into one to the other; the program's process, which ends when it is told to."""
+    pid = os.fork()
+    if pid:
+        return pid
+    ends = []
+    for name, other in (("host", "client"), ("client", "host")):
+        with open("/proc/%d/ns/net" % holders[name].pid) as network:
+            os.setns(network.fileno())
+        end = os.open("/dev/net/tun", os.O_RDWR)
+        fcntl.ioctl(end, 0x400454ca, struct.pack("16sH22x", b"vpn0", 0x1001))      # TUNSETIFF: IFF_TUN and IFF_NO_PI
+        away.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
+            TUNNEL[name], TUNNEL_MOST, TUNNEL[other]))
+        ends.append(end)
+    while True:
+        for end in select.select(ends, [], [])[0]:
+            os.write(ends[1 - ends.index(end)], os.read(end, 65536))
+
+
 def play(args, programs, name, work):
     layout = LAYOUTS[name]
     exchange = os.path.join(work, "exchange")
     os.makedirs(exchange)
     holders = make_network(layout)
+    carrier = tunnel(holders) if layout.tunnel else None
     link_test = away.load("online_system_link_test", "system_link_test.py")
     wine, no_randomisation = link_test.wine_command()[:2] if args.on_windows else (None, None)
     copies = []
@@ -182,6 +220,9 @@ def play(args, programs, name, work):
         # copies would be on this one's network. This waits for its own end and stops nothing.
         for name in {"host" if layout.one_pc else copy for copy in args.on_windows}:
             subprocess.run(["wineserver", "-w"], env=dict(os.environ, WINEPREFIX=os.path.join(args.wine_folder, name)), timeout=60)
+        if carrier:
+            os.kill(carrier, signal.SIGTERM)
+            os.waitpid(carrier, 0)
         for holder in set(holders.values()):
             holder.stdin.close()
             holder.wait()

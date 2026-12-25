@@ -29,9 +29,15 @@ AUR = ("\n\nMissing too, and not in pacman's lists: these are in the AUR, the pa
        "helper such as yay or paru installs:\n    ")
 DEBIAN = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
 
+# a pad that numbers its buttons in a way of its own (by the numbers make_pc gives every pad), and the beginning of a line for it
+OWN_KEYS = "fff00000000 0 0 0 0"
+PAD_LINE = b"\x0003000000341200007856000011010000,A Pad,a:b1,\0"
 # the keys an Xbox pad says it has, as a 64-bit kernel writes them
 XBOX_KEYS = "7cdb000000000000 0 0 0 0"
 KEYBOARD_KEYS = "1000000000000 0 0 0 fffffffffffffffe"  # and the A button
+# what the kernel says of the two halves of one of Nintendo's: keys, axes, model and maker
+LEFT_HALF = ("f00000000 0 0 0 27e0000000000000 0 0 0 0", "3", 0x2006, 0x057e)
+RIGHT_HALF = ("5bdb000000000000 0 0 0 0", "18", 0x2007, 0x057e)
 
 # what a PC in order has; a case changes some of it
 ORDER = {
@@ -50,7 +56,7 @@ ORDER = {
     "beside": None,           # what one beside the game's program can play
     "copies": 0,              # how many of the game's six copies of its maps are there, 250 MB each here
     "cards": ("0x1002",), "nvidia": None, "drivers": ("libvulkan_radeon.so", "libvulkan_lvp.so"), "node": 0o666,
-    "pads": (("event5", 0o644),), "room": 90000, "writes": True, "log": None,
+    "pads": (("event5", 0o644),), "line": None, "room": 90000, "writes": True, "log": None,
     "desktop": True, "window": False,
     "started": "with words",  # or "a double click": the program and the copy found by the script itself
     "program": "starts",      # the game's program: None: not given
@@ -211,8 +217,19 @@ CASES = [
         ("other", {}, [], "What is missing: the 32-bit (i386 or i686) packages of your system for\n    libavcodec, version 58 to 63"))
 ] + [
     ("no gamepad", {"pads": ()}, [("to know", "No gamepad is plugged in.")], None),
-    ("a gamepad with buttons of its own numbers", {"pads": (("event5", 0o644, "fff00000000 0 0 0 0"), ("event7", 0o644))}, [
+    ("a gamepad with buttons of its own numbers", {"pads": (("event5", 0o644, OWN_KEYS), ("event7", 0o644))}, [
         ("to know", "Gamepads that number their buttons in a way of their own: 1 of 2.")], None),
+    ("such a gamepad with a line in the window library", {"pads": (("event5", 0o644, OWN_KEYS),), "line": "SDL2"}, [], None),
+    ("such a gamepad with a line in the library under it", {"pads": (("event5", 0o644, OWN_KEYS),), "line": "SDL3", "layer": "SDL 3"}, [], None),
+    ("a line for another gamepad there", {"pads": (("event5", 0o644, OWN_KEYS, "3003f", 0x5679),), "line": "SDL2"}, [
+        ("to know", "Gamepads that number their buttons in a way of their own: 1 of 1.")], None),
+    ("a gamepad in two halves", {"pads": (("event5", 0o644, *LEFT_HALF), ("event7", 0o644, *RIGHT_HALF))}, [], None),
+    ("three halves of one and a gamepad", {"pads": (("event5", 0o644, *LEFT_HALF), ("event7", 0o644, *LEFT_HALF), ("event8", 0o644),
+                                                     ("event9", 0o644, *RIGHT_HALF))}, [
+        ("passed", "Gamepads that can be read: 2."), ("to know", "Halves of a gamepad without their other half: 1.")], None),
+    ("half a gamepad alone", {"pads": (("event5", 0o644, *RIGHT_HALF),)}, [
+        ("to know", "Halves of a gamepad without their other half: 1.")], None),
+    ("a gamepad of another maker with one stick", {"pads": (("event5", 0o644, *LEFT_HALF[:2]),)}, [], None),
     ("a keyboard that claims a gamepad's button", {"pads": (("event5", 0, KEYBOARD_KEYS, "0"),)}, [
         ("to know", "No gamepad is plugged in.")], None),
     ("the same beside a gamepad", {"pads": (("event5", 0, KEYBOARD_KEYS, "0"), ("event7", 0o644))}, [], None),
@@ -224,6 +241,11 @@ CASES = [
         ("passed", "Gamepads that a program shows: 1.")], None),
     ("a gamepad that is closed", {"pads": (("event5", 0o644), ("event7", 0))}, [
         ("DID NOT PASS", "1 of 2 gamepads may not be read by your account.")], None),
+    ("a gamepad that a program has closed and shows", {"pads": (("event5", 0), ("event7", 0o644, "made"))}, [
+        ("to know", "1 of 1 gamepads may not be read by your account, and a program shows 1.")], None),
+    ("two halves that a program has closed and shows as one", {"pads": (("event5", 0, *LEFT_HALF), ("event6", 0, *RIGHT_HALF),
+                                                                         ("event7", 0o644, "made"))}, [
+        ("to know", "2 of 2 gamepads may not be read by your account, and a program shows 1.")], None),
     ("a folder that takes nothing", {"writes": False}, [("DID NOT PASS", "The folder cannot be written to")], None),
     ("such a folder in a home that no variable names", {"writes": False, "home": "listed"}, [
         ("DID NOT PASS", "The folder cannot be written to")], None),
@@ -317,8 +339,9 @@ INSTEAD = [
     ("The sound card's library", ["The sound library"]), ("No sound library", ["The sound library"]),
     ("The library that plays the game's music (libavcodec)", ["The library that plays the game's music is here"]),
     ("This folder is on a disk", ["The game's program starts here", "The folder of your copy"]),
-    ("No gamepad", ["Gamepads that"]), ("1 of 2 gamepads", ["Gamepads that"]), ("Gamepads that number", ["Gamepads that can"]),
+    ("No gamepad", ["Gamepads that"]), ("1 of 2 gamepads", ["Gamepads that"]), ("1 of 1 gamepads", ["Gamepads that"]), ("2 of 2 gamepads", ["Gamepads that"]), ("Gamepads that number", ["Gamepads that can"]),
     ("Gamepads that a program", ["Gamepads that can"]),
+    ("Halves of a gamepad", ["Gamepads that can"]),
     ("The folder cannot", ["The folder can be"]), ("The folder's disk has 300", ["The folder's disk has room"]),
     ("The folder's disk has room for the game's copies of its maps (3000", ["The folder's disk has room"]),
     ("If you play from the image", ["The folder of your copy", "Your copy of the game's exec", "Your copy has the game's films"]),

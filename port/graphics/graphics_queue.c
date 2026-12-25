@@ -441,7 +441,7 @@ static void port_raster_drain_until(unsigned long first, int all)
 		port_target_counts.pixels += written;
 }
 
-/* the memory's epoch (graphics.h) as this file's own draws, clears and
+/* the memory's epoch (graphics_target.h) as this file's own draws, clears and
    copies leave it: each moves it on by one after its call here. Anything
    else that moved it since: the memory may have changed */
 static unsigned long port_raster_epoch;
@@ -539,7 +539,7 @@ static void port_raster_notes(void)
 	port_threads_note();
 }
 
-/* the device's wait for every draw (graphics.h) */
+/* the device's wait for every draw (graphics_raster.h) */
 void port_raster_finish(void)
 {
 	port_raster_queue_begun();

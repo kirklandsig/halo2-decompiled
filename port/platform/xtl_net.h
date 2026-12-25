@@ -2,7 +2,7 @@
    the game uses it: sockets, the secure network layer (addresses, key
    exchange, connections) and quality-of-service probes. Declarations only;
    the offline stand-ins are in port/online/online_offline.cpp, and the
-   families done natively so far in port/online/online_native.cpp. xtl.h
+   native families in the files port/online/online_native.h names. xtl.h
    includes this file at its end when it is present.
 
    Every layout and constant here was read from the game's own code: field
@@ -18,8 +18,7 @@
 
    Offline, the port's stand-ins must answer as the notes beside each
    group say; read the callers named there before changing one. The
-   families done natively so far (port/online/online_native.cpp, built
-   with PORT_ONLINE_NATIVE) have a "Natively" note as well. */
+   native families (built with PORT_ONLINE_NATIVE) have a "Natively" note as well. */
 #ifndef PORT_XTL_NET_H
 #define PORT_XTL_NET_H
 

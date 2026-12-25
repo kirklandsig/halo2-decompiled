@@ -2,7 +2,7 @@
    0x28, its parts signed where the stage's colour sign says so) on stage 0, and texture
    mode 6 on stages 1 to 3, each of which reads its own texture at its own place moved by
    the pair an earlier stage read, turned by the stage's four numbers (graphics_pixel.c's
-   port_pixel_push; graphics_shader.c's case 6).
+   port_pixel_push; graphics_shader_combine.c's case 6).
 
    Part one: rectangles with one pair all over and one place all over, the
    pixel worked out here by the rule alone: every way the four parts can be
@@ -23,96 +23,9 @@
    one has to be in its place in the other: nothing comes back for that
    either. */
 
-#include "test.h"
+#include "test_drawing.h"
 
 enum { WIDTH = 640, HEIGHT = 480, FRAMES = 6, DRAWS = 48, SIDE = 64, LEVELS = 3 };
-
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
-
-static void own_program_tail(DWORD *words)
-{
-	/* v9 to the colour output (3) */
-	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	/* v0 to temporary 12, the position */
-	words[4] = 0;
-	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[6] = 2u << 26;
-	words[7] = (0xfu << 24) | (12u << 20);
-	/* the position's x, y and z times constant 10 (the scale); with it
-	   the reciprocal of temporary 12's w (into temporary 1) */
-	words[8] = 0;
-	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	/* the position times temporary 1's w, plus constant 11 (the centre);
-	   the last */
-	words[12] = 0;
-	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
-}
-
-/* the program: registers 8, 10, 11 and 12 to the four texture outputs (9
-   to 12), then the tail (pixel_test.cpp's frame 7) */
-static void use_own_program(void)
-{
-	static DWORD own[1 + 8 * 4];
-	static int const registers[4] = { 8, 10, 11, 12 };
-	float constants[48];
-	own[0] = 8u << 16;
-	for (int i = 0; i < 4; i++)
-	{
-		own[1 + 4 * i] = 0;
-		own[2 + 4 * i] = (1u << 21) | ((DWORD)registers[i] << 9) | 0x1bu;
-		own[3 + 4 * i] = 2u << 26;
-		own[4 + 4 * i] = (0xfu << 12) | (1u << 11) | ((9u + (DWORD)i) << 3);
-	}
-	own_program_tail(own + 17);
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	for (int i = 0; i < 48; i++)
-		constants[i] = 0.0f;
-	constants[40] = WIDTH * 0.5f;
-	constants[41] = HEIGHT * -0.5f;
-	constants[42] = 16777215.0f;
-	constants[44] = WIDTH * 0.5f + 0.5f;
-	constants[45] = HEIGHT * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
-}
-
-static DWORD seed;
-
-static DWORD next(void)
-{
-	seed ^= seed << 13;
-	seed ^= seed >> 17;
-	seed ^= seed << 5;
-	return seed;
-}
-
-static float between(float low, float high)
-{
-	return low + (high - low) * (float)(next() & 0xffff) / 65535.0f;
-}
 
 #define VERTEX_COLOR 0xff0055aau   /* what a path without the mode draws: no texel here has its blue */
 
@@ -179,19 +92,6 @@ static void quad(corner_of const corners[4])
 	D3DDevice_End();
 }
 
-/* a texel's place in the swizzled order of a square texture */
-static DWORD swizzled(DWORD x, DWORD y, DWORD side)
-{
-	DWORD offset = 0;
-	int place = 0;
-	for (DWORD bit = 1; bit < side; bit <<= 1)
-	{
-		offset |= ((x & bit) ? 1u : 0u) << place++;
-		offset |= ((y & bit) ? 1u : 0u) << place++;
-	}
-	return offset;
-}
-
 static D3DTexture *pairs_flat, *pairs[2], *colors[3], *blocks_flat, *words_flat, *blocks;
 
 /* the texel of a colour texture's level 0 at a column and a row, for each
@@ -237,7 +137,7 @@ static void fill_textures(void)
 			D3DTexture_LockRect(t, level, &locked, NULL, 0);
 			for (DWORD y = 0; y < side; y++)
 				for (DWORD x = 0; x < side; x++)
-					((DWORD *)locked.pBits)[swizzled(x, y, side)] = level ? next() | 0xff000001u : color_texel(stage, x, y);
+					((DWORD *)locked.pBits)[swizzled(x, y, side, side)] = level ? next() | 0xff000001u : color_texel(stage, x, y);
 			D3DTexture_UnlockRect(t, level);
 		}
 	}
@@ -395,7 +295,7 @@ static void drawn_fill(void)
 		D3DTexture_LockRect(t, 0, &locked, NULL, 0);
 		for (int y = 0; y < SIDE; y++)
 			for (int x = 0; x < SIDE; x++)
-				*(DWORD *)((BYTE *)locked.pBits + (rows ? y * locked.Pitch + 4 * x : 4 * swizzled(x, y, SIDE))) = words[y][x];
+				*(DWORD *)((BYTE *)locked.pBits + (rows ? y * locked.Pitch + 4 * x : 4 * swizzled(x, y, SIDE, SIDE))) = words[y][x];
 		D3DTexture_UnlockRect(t, 0);
 		if (k < 0)
 			noise = t;
@@ -521,21 +421,9 @@ static void shared_draw(int k, int first, int frame)
 	D3DDevice_SetTexture(0, NULL);
 }
 
-static DWORD checksum(D3DSurface *surface)
-{
-	D3DLOCKED_RECT locked;
-	DWORD sum = 2166136261u;
-	D3DSurface_LockRect(surface, &locked, NULL, 0);
-	for (int y = 0; y < HEIGHT; y++)
-		for (int x = 0; x < WIDTH; x++)
-			sum = (sum ^ *(DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch + 4 * x)) * 16777619u;
-	D3DSurface_UnlockRect(surface);
-	return sum;
-}
-
 int main()
 {
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
@@ -556,7 +444,8 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
-	use_own_program();
+	load_own_program(textures_program, 4);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&viewport);
@@ -584,7 +473,7 @@ int main()
 		seed = 0x9e3779b9u + frame * 7919u;
 		for (int i = 0; i < DRAWS; i++)
 			random_draw();
-		sum = checksum(back);
+		sum = checksum(back, WIDTH, HEIGHT);
 		printf("water %d %08lx\n", frame, (unsigned long)sum);
 		D3DDevice_Swap(0);
 		D3DResource_Release(back);
@@ -608,7 +497,7 @@ int main()
 			drawn_read(frame & 1 ? written : drawn_into);
 			port_backend_counts(after);
 			brought += after[4] - before[4];
-			sums[frame & 1] = checksum(back);
+			sums[frame & 1] = checksum(back, WIDTH, HEIGHT);
 			if (frame & 1)
 				same = same && sums[0] == sums[1];
 			D3DDevice_Swap(0);
@@ -641,7 +530,7 @@ int main()
 			D3DDevice_SetTexture(0, NULL);
 			port_backend_counts(after);
 			brought += after[4] - before[4];
-			sum = (sum ^ checksum(back)) * 16777619u;
+			sum = (sum ^ checksum(back, WIDTH, HEIGHT)) * 16777619u;
 			D3DDevice_Swap(0);
 			D3DResource_Release(back);
 		}

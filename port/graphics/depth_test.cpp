@@ -39,7 +39,7 @@
    makes them (HALO2_PORT_VULKAN_DIVISION): every run must leave no white
    and no blue, the same count of red and the same sums. */
 
-#include "test.h"
+#include "test_drawing.h"
 
 enum
 {
@@ -48,68 +48,6 @@ enum
 	CELLS = CELLS_ACROSS * CELLS_DOWN
 };
 static DWORD const WHITE = 0xffffffffu, RED = 0xffff0000u, BLUE = 0xff0000ffu, GROUND = 0xff203040u;
-
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
-
-/* a vertex program that ends as the game's programs do (stipple_test.cpp's
-   own_program_tail): the colour passed on; the place's x, y and z times
-   constant 10 with the reciprocal of its w paired; then times that
-   reciprocal plus constant 11 into the position */
-static void own_program_tail(DWORD *words)
-{
-	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	words[4] = 0;
-	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[6] = 2u << 26;
-	words[7] = (0xfu << 24) | (12u << 20);
-	words[8] = 0;
-	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	words[12] = 0;
-	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
-}
-
-/* the program, with z left as it is given: a corner's z is its depth in
-   steps of the depth word */
-static void use_own_program(void)
-{
-	static DWORD own[1 + 4 * 4];
-	float constants[48];
-	own[0] = 4u << 16;
-	own_program_tail(own + 1);
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	for (int i = 0; i < 48; i++)
-		constants[i] = 0.0f;
-	constants[40] = WIDTH * 0.5f;
-	constants[41] = HEIGHT * -0.5f;
-	constants[42] = 1.0f;
-	constants[44] = WIDTH * 0.5f + 0.5f;
-	constants[45] = HEIGHT * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
-}
 
 /* a corner at a window place, its depth in steps (read with the depth on
    z) and its w (read with the depth on w) */
@@ -135,16 +73,6 @@ static void rectangle(corner const c[4], DWORD color)
 }
 
 static DWORD picture[HEIGHT][WIDTH], words[HEIGHT][WIDTH];
-
-static void keep(D3DSurface *surface, DWORD to[HEIGHT][WIDTH])
-{
-	D3DLOCKED_RECT locked;
-	D3DSurface_LockRect(surface, &locked, NULL, 0);
-	for (int y = 0; y < HEIGHT; y++)
-		for (int x = 0; x < WIDTH; x++)
-			to[y][x] = *(DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch + 4 * x);
-	D3DSurface_UnlockRect(surface);
-}
 
 struct counts
 {
@@ -331,14 +259,15 @@ static D3DSurface *begin_frame(D3DSurface *depth)
 	D3DDevice_SetRenderTarget(back, depth);
 	whole_view();
 	D3DDevice_Clear(0, NULL, 0xf3, GROUND, 1.0f, 0);
-	use_own_program();
+	load_own_program(NULL, 0);
+	set_window_constants(WIDTH, HEIGHT, 1.0f);
 	return back;
 }
 
 static counts end_frame(D3DSurface *back)
 {
 	counts c;
-	keep(back, picture);
+	keep(back, picture[0], WIDTH, HEIGHT);
 	c = count_picture();
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
@@ -347,7 +276,7 @@ static counts end_frame(D3DSurface *back)
 
 int main()
 {
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	D3DSurface *depth = NULL, *back;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
@@ -372,7 +301,7 @@ int main()
 		back = begin_frame(depth);
 		white_pass(mode);
 		slanted(mode, WHITE);
-		keep(depth, words);
+		keep(depth, words[0], WIDTH, HEIGHT);
 		sum = sum_words();
 		alone = end_frame(back);
 		back = begin_frame(depth);
@@ -401,7 +330,7 @@ int main()
 		whole_view();
 		equal_pass(1);
 		cell_rectangles();
-		keep(depth, words);
+		keep(depth, words[0], WIDTH, HEIGHT);
 		printf("depth cleared words %08lx\n", (unsigned long)sum_words());
 		c = end_frame(back);
 		printf("depth cleared: %lu red of %lu, %lu blue\n", c.red, (unsigned long)CELLS * 64 * 54, c.blue);
@@ -437,14 +366,14 @@ int main()
 		back = begin_frame(depth);
 		white_pass(2);
 		slanted(2, WHITE);
-		keep(depth, plain);
+		keep(depth, plain[0], WIDTH, HEIGHT);
 		end_frame(back);
 		back = begin_frame(depth);
 		white_pass(2);
 		offset_on(-200.0f);
 		slanted(2, WHITE);
 		offset_on(0.0f);
-		keep(depth, words);
+		keep(depth, words[0], WIDTH, HEIGHT);
 		drawn = end_frame(back).white;
 		m = count_moves(-200);
 		printf("depth offset -200 on w%s: %lu pixels, %lu words moved by it, %lu left as they were, %lu anything else; words %08lx\n",

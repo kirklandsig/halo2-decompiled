@@ -130,7 +130,8 @@ def all_groups(runner):
     longest: {names, part, game, native, seconds}. A script no line of GROUPS
     names is a group of its own. One that plays on kept saves "needs" the
     name of what another "makes" (run.py's --saves and --saves-new), and one
-    on saves that no path makes is "given" once they are there."""
+    on saves that no path makes is "given" once they are there. Its "ports"
+    are the bases of the network ports its copies use."""
     paths = dict((os.path.splitext(os.path.basename(p))[0], p) for p in runner.script_paths([]))
     named = [n for g in GROUPS for n in g]
     out = []
@@ -138,6 +139,7 @@ def all_groups(runner):
         own = [runner.script_settings(paths[n])[0] for n in names]
         out.append({"names": names, "part": part_of(own[0]), "game": any("--game-start" in o for o in own),
                     "native": "--online-loopback" in own[0],
+                    "ports": sorted(set(b for o in own for b in o.get("--online-loopback", [""])[-1].split(",") if b)),
                     "makes": own[0].get("--saves-new", [None])[-1], "needs": own[0].get("--saves", [None])[-1],
                     "given": all("--saves-given" not in o or runner.given_saves(o) for o in own),
                     "seconds": max(float(o.get("--seconds", ["300"])[-1]) for o in own)})
@@ -227,10 +229,13 @@ def next_group(waiting, free, filled, filling, live=()):
     order, a smaller one passing a larger that does not fit, but not one that
     needs every place (it would never get them). A group that keeps the cache
     waits until it is filled, and one that needs kept saves until the group
-    that makes them is over (LIVE: the groups being played)."""
+    that makes them is over (LIVE: the groups being played). Two that use the
+    same network ports are never played at once: the game that comes second
+    takes the network for unplugged."""
+    taken = set(port for g in live for port in g.get("ports", ()))
     making = set(g.get("makes") for g in list(waiting) + list(live)) - {None}
     for g in waiting:
-        if g.get("needs") in making:
+        if g.get("needs") in making or taken & set(g.get("ports", ())):
             continue
         if g["game"] and not filled:
             if filling or g["names"] != [FILLER]:

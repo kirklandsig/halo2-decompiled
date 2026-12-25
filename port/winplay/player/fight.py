@@ -1,0 +1,504 @@
+"""port/winplay/player/fight.py: the fight with the enemies near.
+
+It begins when one comes near, or when the unit is hit, and has the unit until none is left, its time is over or the shield
+is low (retreat.py). At each step it takes one enemy, brings the view to it and fires: by the game's own rule for the look
+stick where that is read (aim.py), else a turn, a tilt and a burst at a time. A burst is judged a second later by what the
+enemy has left; one that no burst tells on is let be for a while. An enemy seen with a shield can kill with one stroke, so
+the unit walks away from it while it fires; every other one close by is struck, which takes no rounds."""
+
+import math
+import types
+
+from winplay.geometry import angles, bearing, flat, off
+from winplay.player.arms import rounds_of
+from winplay.player.common import (
+    DEVICE_DEAD, FOOTING_BACK, LEVEL_ARMS_PUSHES, LEVEL_FIGHT_AIM, LEVEL_FIGHT_CLOSE, LEVEL_FIGHT_NEAR, LEVEL_FIGHT_RANGE,
+    LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_SEARCH_READS, LEVEL_SHIELD_LOW, LEVEL_TURN_FAST,
+    LEVEL_TURN_GAIN, LEVEL_VITALS_EVERY)
+from winplay.player.look import fast_reads
+from winplay.player.pushes import reads_for, toward
+from winplay.player.sight import FIGHT_WIDE
+
+FIGHT_HIT = 8.0                 # seconds after a hit in which the enemies in its whole range are fought
+FIGHT_FAR = 7.0                 # and in a stand for a squad's end, or with a shield, from this near without one
+FIGHT_TOLD = 3.0                # a fight goes on with one further off while a burst has told so lately
+FIGHT_MOST, FIGHT_REST = 60.0, 8.0  # a fight's seconds at most, and those before the next;
+FIGHT_LET = 25.0                # so many after one that told on nobody, and an enemy that nothing told on is let be so long,
+FIGHT_DRY = 4                   # after so many bursts
+FIGHT_ALLY = 8.0                # and so long one with a unit at peace in the line of fire
+FIGHTS_KEPT = 200               # the fights the report keeps
+RETREAT_NONE = 10.0             # with no place to go back to, the fight goes on for so long before the retreat is tried again
+RUN_NEAR, RUN_STUCK = 2.0, 2    # a way that is run is stopped on for an enemy this near, after so many pushes that failed
+CHARGE = 5.0                    # with every weapon empty an enemy this near is walked up to
+MELEE, MELEE_HOLD = 1.1, 2      # and one this near struck, the button held so many reads
+KEEP_OFF = 3.5                  # one seen with a shield is backed away from when it is this near
+FIGHT_PITCH = 8.0               # degrees up or down: the view is on an enemy,
+FIGHT_THIN, FIGHT_LOW = 0.2, 0.12   # or this near its middle to the side and up or down, for one without a shield is small
+FIGHT_TURN, FIGHT_TILT = 14, 14     # the most reads of a turn, and of a tilt;
+FIGHT_TILTS = 6                 # and the tilts in a row
+FIGHT_NUDGE = 3                 # the most reads the view is brought nearer for while the trigger is held,
+FIGHT_FINE = 1.0                # when it is so many degrees off
+FIGHT_TRACK, FIGHT_SNAP = 15.0, 30.0    # after a longer turn the trigger goes down only at its end, or not at all;
+PULL_SNAP = 10.0                # and that for a weapon fired pull by pull
+FIGHT_JUDGED = 1.0              # what a burst did is judged after so many seconds,
+TOLD_LEAST = 0.02               # and has told when the enemy has so much less
+FIGHT_HOLD = 5                  # ticks a push that only holds the trigger lasts
+BLOW_BURST = 15                 # and those of the burst after a blow
+CLIMB_MOST = 16.0               # a held trigger lifts the view by so many degrees from push to push at most
+TRIGGER_QUICK = (1, 2)          # the triggers that give a shot a pull, as quick as the pulls come
+# an enemy this near whose shield is down is finished before the unit goes back, while its body holds and for so long
+FINISH_NEAR, FINISH_SHIELD, FINISH_BODY, FINISH_MOST = 6.0, 0.05, 0.6, 6.0
+COVER_CLOSE = 2.0               # with a place out of sight near, only an enemy this near keeps the unit from going back
+
+
+def range_word(away):
+    """The distance classes by which the report tells what bursts took."""
+    return "under 2" if away < 2.0 else "2 to 4" if away < 4.0 else "4 to 6" if away < 6.0 else "over 6"
+
+
+class Fight:
+    """The fight, one push at a time."""
+
+    def fresh(self):
+        self.fight_on = True                        # whether there is any (--no-fight)
+        self.fight, self.fights = None, []          # the one that is on; each one's note
+        self.climbs = {}                            # how far a held trigger lifts the view from push to push, by weapon
+        self.turn_fast = None                       # degrees a read with the look stick right over, learnt
+        self.blows, self.finishes = 0, 0
+        self.told = {}                              # what bursts took, by weapon and distance
+        Fight.anew(self)
+
+    def anew(self):
+        """What is kept only until the level is set back."""
+        self.fight_rest = None                      # the pause after one: {"from", "until"}
+        self.let_be = {}                            # a unit's index: until when it is not fought
+        self.strikers = set()                       # the units seen with a shield: kept away from
+        self.vain = set()                           # the units bursts left as they were
+        self.dry_by = {}                            # a weapon's bursts in a row that told on nobody
+
+    # ---- whether there is one
+
+    def fight_step(self, view, pad, now, second, r):
+        """One push of the fight; True while it has the unit, and the walk waits."""
+        if not self.fight_on or self.vital is None or r.get("unit centre") is None or not self.playing():
+            return False
+        foes, why = [], self.fight_waits(second)
+        if why is None:
+            foes = [o for o in self.enemies() if o["distance"] <= LEVEL_FIGHT_RANGE and self.in_sight(o)]
+            self.strikers.update(o["index"] for o in foes if o["shield"] >= LEVEL_FIGHT_SHIELD)
+            why = self.goes_past(foes, second, r)
+        if why is not None:
+            self.end_fight(why, second, r)
+            return False
+        unarmed = self.unarmed()
+        if unarmed:
+            foes = [o for o in foes if o["distance"] <= CHARGE]
+        if self.fight is None and not self.begin_fight(foes, second, r):
+            return False
+        foes = self.clear_of_allies(self.judge_fire(foes, second), second, r)
+        why = self.fight_over(foes, second, r)
+        if why is not None:
+            self.end_fight(why, second, r)
+            return False
+        enemy = self.pick_enemy(foes)
+        if not unarmed and self.hand_empty() and self.may_change(second):
+            self.fight["note"]["swaps"] += 1
+            self.change_weapon(view, pad, now, second, r,
+                               "the level: the fight, the other weapon (the one in hand is empty)", quick=True)
+            return True
+        return self.fight_push(view, pad, now, second, r, self.shot_at(enemy, foes, unarmed, r), foes)
+
+    def fight_waits(self, second):
+        """Why there is no fight now, whatever stands near: the units are not read, or the unit goes back."""
+        old = second - self.vital["second"] > 3.0 * LEVEL_VITALS_EVERY
+        if self.retreat is not None and (old or self.retreat["stand"] is None):
+            return "the retreat"
+        return "the units are not read" if old else None
+
+    def goes_past(self, foes, second, r):
+        """Why the unit goes on past the enemies, or None: it does on a way that is run, unless one stands in its way."""
+        near = bool(foes) and foes[0]["distance"] <= RUN_NEAR
+        if self.hurrying(second) and not near:
+            return "the way on is gone for"
+        k = self.kept
+        if self.running() and not k.get("door wait") and (k.get("stuck", 0) < RUN_STUCK or not near) and not (
+                k.get("resting") is not None and self.carrier_asked(r)):    # (at a rest beside an object its crew is fought)
+            return "the way is run"
+        return None
+
+    def one_near(self, foes):
+        """Whether an enemy is so near that a fight begins, or goes on. In a stand for a squad's end, on board, and for one
+        with a shield it is so from farther away."""
+        return any(o["distance"] <= (FIGHT_FAR if o["index"] in self.strikers - self.vain or self.deck is not None or
+                                     self.hunt is not None and o["index"] not in self.vain else LEVEL_FIGHT_NEAR)
+                   for o in foes)
+
+    def hit_lately(self, second):
+        return self.hit_at is not None and second - self.hit_at <= FIGHT_HIT
+
+    def begin_fight(self, foes, second, r):
+        """A fight begins, when one of FOES is near or the unit was hit; not in the pause after the last, but for a new hit."""
+        near, hit, rest, v = self.one_near(foes), self.hit_lately(second), self.fight_rest, self.vital
+        if not near and not (hit and foes):
+            return False
+        if rest is not None and second < rest["until"] and self.deck is None and not (
+                near and self.hit_at is not None and self.hit_at > rest["from"]):
+            return False
+        note = {"run second": round(second, 1), "place": v["place"], "before": [v["body"], v["shield"]],
+                "enemies": len(foes), "nearest": round(foes[0]["distance"], 2), "bursts": 0, "looks": 0, "blows": 0,
+                "swaps": 0, "charges": 0, "rounds": None if self.arms is None else sum(rounds_of(x) for x in self.arms["held"]),
+                "gone": 0, "taken": 0.0, "let be": 0, "ended": None, "to": None, "after": None,
+                "answering": None if self.target is None else list(self.target)}
+        if len(self.fights) < FIGHTS_KEPT:
+            self.fights.append(note)
+        self.fight = {"from": second, "target": None, "dry": 0, "fired": None, "tilts": 0, "charges": 0, "note": note}
+        self._row(second, "a fight begins: %d enem%s within %g, the nearest %.2f away%s" % (
+            len(foes), "y" if len(foes) == 1 else "ies", LEVEL_FIGHT_RANGE, foes[0]["distance"],
+            "; the unit was hit %.0f s ago" % (second - self.hit_at) if hit else ""), r)
+        return True
+
+    def end_fight(self, why, second, r):
+        """The fight that is on, if any, is over, and the walk's turn has come: a longer one when no burst has told."""
+        f, self.fight = self.fight, None
+        if f is None:
+            return
+        note, v = f["note"], self.vital or {}
+        note["to"], note["ended"], note["after"] = round(second, 1), why, [v.get("body"), v.get("shield")]
+        self.fight_rest = {"from": second, "until": second + (FIGHT_REST if note["gone"] or note["taken"] else FIGHT_LET)}
+        self.goal_best, self.goal_best_at = None, second
+        self._row(second, "the fight ends: %s (%d bursts, %d blows, %d look pushes, %d enemies gone, %.2f taken)" % (
+            why, note["bursts"], note["blows"], note["looks"], note["gone"], note["taken"]), r)
+
+    def fight_over(self, foes, second, r):
+        """Why the fight is over, or None."""
+        f, v = self.fight, self.vital
+        if not foes:
+            return "no enemy left to fight within %g" % LEVEL_FIGHT_RANGE
+        if not self.one_near(foes) and not self.hit_lately(second) and second - f.get("told at", -1e9) > FIGHT_TOLD:
+            return "no enemy within %g and no hit for %g s" % (LEVEL_FIGHT_NEAR, FIGHT_HIT)
+        if second - f["from"] >= FIGHT_MOST and (
+                self.target is not None or second - f.get("told at", f["from"]) >= FIGHT_MOST / 2.0):
+            return "its %g s" % FIGHT_MOST      # (in a stand, where no walk waits, one that tells goes on)
+        if self.back_from_fight(foes, second, r["unit centre"]):
+            return "the shield is %.2f and no enemy within %g: the retreat's turn" % (v["shield"], LEVEL_FIGHT_CLOSE)
+        return None
+
+    def back_from_fight(self, foes, second, u):
+        """Whether the shield is low and the unit can go back: nobody is close, and it has somewhere to go."""
+        v = self.vital
+        if not self.retreat_on or self.deck is not None or v["shield"] >= LEVEL_SHIELD_LOW or \
+                v["max shield"] <= 0.0 or foes[0]["distance"] <= self.close_most(u) or self.finishing(foes, second):
+            return False
+        if self.target is None:
+            may = self.stand_for is not None or self.nothing is not None
+        else:
+            may = self.state == "walk"
+        return may and self.retreat is None and (self.retreat_quiet is None or second >= self.retreat_quiet) and \
+            (self.no_back is None or second - self.no_back >= RETREAT_NONE) and \
+            self.back_path(u, len(self.track) - 1, self.cover_near(u)) is not None
+
+    def going_back(self, second):
+        """Whether the unit's shield is so low that the next step is the retreat's, with rounds left to fight with after."""
+        v = self.vital
+        return self.retreat_on and v is not None and v["max shield"] > 0.0 and v["shield"] < LEVEL_SHIELD_LOW and \
+            (self.retreat_quiet is None or second >= self.retreat_quiet) and any(rounds_of(x) > 0 for x in self.held_arms())
+
+    def close_most(self, u):
+        """How near an enemy keeps the unit in a fight with its shield low."""
+        return LEVEL_FIGHT_CLOSE if self.cover_near(u) is None else COVER_CLOSE
+
+    # ---- which enemy, and what the last burst did to it
+
+    def judge_fire(self, foes, second):
+        """What the burst before did to its target, once that is seen; FOES, without one that is let be for it."""
+        f, v, fired = self.fight, self.vital, self.fight["fired"]
+        if fired is None:
+            return foes
+        o = next((o for o in self.others if o["index"] == fired["index"]), None)
+        if v["second"] < round(fired["second"], 1) and (o is not None or v["second"] <= fired.get("from", v["second"])):
+            return foes
+        f["fired"], note, weapon = None, f["note"], fired["weapon"]
+        fell = fired["total"] - (o["body"] + o["shield"] if o is not None else 0.0)
+        if fired.get("rounds") is not None:
+            left = next((rounds_of(x) for x in self.held_arms() if x["index"] == weapon), fired["rounds"])
+            row = self.told.setdefault((weapon, fired["near"]), [0, 0, 0.0])
+            row[0], row[1], row[2] = row[0] + 1, row[1] + max(0, fired["rounds"] - left), row[2] + max(0.0, fell)
+        if o is None or fell >= TOLD_LEAST:
+            note["taken"] = round(note["taken"] + max(0.0, fell), 2)
+            f["dry"], f["told at"], self.dry_by[weapon] = 0, second, 0
+            if o is None:
+                note["gone"] += 1
+                f["target"] = None
+        elif fired.get("sure", True):
+            f["dry"] += 1
+            self.dry_by[weapon] = self.dry_by.get(weapon, 0) + 1
+            if f["dry"] >= FIGHT_DRY:
+                self.let_go_of(o["index"], second)
+                self.vain.add(o["index"])
+                f["dry"] = 0
+                return [q for q in foes if q["index"] != o["index"]]
+        return foes
+
+    def let_go_of(self, index, second):
+        """The enemy INDEX is let be for a while."""
+        self.let_be[index] = second + FIGHT_LET
+        self.fight["note"]["let be"] += 1
+        self.fight["target"] = None
+
+    def clear_of_allies(self, foes, second, r):
+        """FOES without those behind a unit at peace, which are let be a little: the game breaks an alliance after a few such
+        hits."""
+        note, clear = self.fight["note"], []
+        for o in foes:
+            if self.ally_between(r["point"], o):
+                self.let_be[o["index"]] = second + FIGHT_ALLY
+                note["ally in the line"] = note.get("ally in the line", 0) + 1
+            else:
+                clear.append(o)
+        return clear
+
+    def pick_enemy(self, foes):
+        """The enemy to take on: the same as before, unless another is much nearer; one whose shield is down goes first."""
+        f = self.fight
+        o = next((o for o in foes if o["index"] == f["target"]), None)
+        if o is None or o["distance"] > max(1.5 * foes[0]["distance"], 1.5):
+            o = foes[0]
+        down = self.shield_down(foes)
+        if down and o not in down and foes[0]["distance"] > MELEE:
+            o = down[0]
+        if o["index"] != f["target"]:
+            f["target"], f["dry"], f["tilts"], f["charges"] = o["index"], 0, 0, 0
+        return o
+
+    def shield_down(self, foes):
+        """The enemies near whose shield is down, the one with the least body first; one never seen with a shield is as any
+        other."""
+        return sorted((o for o in foes if o["distance"] <= FINISH_NEAR and o["index"] in self.strikers and
+                       o["shield"] <= FINISH_SHIELD), key=lambda o: (o["body"], o["distance"]))
+
+    def finishing(self, foes, second):
+        """Whether an enemy whose shield is down is finished before the unit goes back: it would have a whole one again."""
+        f, v = self.fight, self.vital
+        if f is None or v is None or v["body"] < FINISH_BODY or not self.shield_down(foes):
+            return False
+        if f.get("finish") is None:
+            f["finish"] = second
+            self.finishes += 1
+            f["note"]["finishes"] = f["note"].get("finishes", 0) + 1
+        return second - f["finish"] <= FINISH_MOST
+
+    def hand_empty(self):
+        """Whether the weapon in hand is empty, or has to be loaded while another is not."""
+        hand = self.in_hand()
+        return hand is not None and (self.empty(hand) or hand["loaded"] <= 0 < hand["spare"] and any(
+            x["loaded"] > 0 and not (self.deck is not None and self.bursting(x)) for x in self.arms["held"]))
+
+    # ---- the push
+
+    def shot_at(self, o, foes, unarmed, r):
+        """How things stand between the unit and the enemy O:
+          away, want, level     how far it is, flat, and how many degrees left of the view and above it
+          tilt                  the last with half of what a held trigger lifts the view by taken off
+          aim, high             the degrees to the side, and up or down, by which the view is on it
+          hand, loaded, unarmed the weapon in hand, whether it has something to fire, whether none has
+          pulls                 whether that is fired pull by pull
+          keep                  whether the unit is to back away from it
+          reach                 whether it is to be struck"""
+        f, p, (pitch, yaw) = self.fight, r["point"], angles(r["direction"])
+        hand, shield = self.in_hand(), o["index"] in self.strikers
+        pulls, loaded = self.pulls(hand), hand is None or not self.empty(hand)
+        away = max(flat(p, o["at"]), 0.2)
+        level = tilt = math.degrees(math.atan2(o["at"][2] - p[2], away)) - pitch
+        low, weapon = f.pop("low", None), None if hand is None else hand["index"]
+        if not pulls:
+            climb = self.climbs.get(weapon, 0.0)
+            if low is not None and low[0] == weapon:
+                climb = self.climbs[weapon] = climb + 0.5 * (max(0.0, min(CLIMB_MOST, low[1] - level)) - climb)
+            tilt -= climb / 2.0
+        f["quick"] = pulls and self.triggers.get(hand.get("kind")) in TRIGGER_QUICK
+        keep = shield and o["distance"] <= KEEP_OFF and not unarmed and loaded and self.deck is None and \
+            self.footing(r["unit centre"], bearing(o["at"], r["unit centre"]), FOOTING_BACK)
+        # (a small enemy under the view is missed by blow after blow: after one that took nothing the unit fires instead)
+        struck = f.pop("struck", None)
+        if struck is not None and any(b["index"] == struck[0] and b["body"] + b["shield"] >= struck[1] - 0.05 for b in foes):
+            f["missed"] = True
+        f["note"]["backed"] = f["note"].get("backed", 0) + (1 if keep else 0)
+        return types.SimpleNamespace(
+            enemy=o, away=away, want=off(yaw, bearing(p, o["at"])), level=level, tilt=tilt,
+            aim=max(LEVEL_FIGHT_AIM, math.degrees(math.atan2(FIGHT_WIDE if shield else FIGHT_THIN, away))),
+            high=max(FIGHT_PITCH, math.degrees(math.atan2(FIGHT_LOW, away))),
+            hand=hand, loaded=loaded, unarmed=unarmed, pulls=pulls, keep=keep,
+            reach=o["distance"] <= MELEE and not keep and (unarmed or not loaded or not f.get("missed")))
+
+    def fight_push(self, view, pad, now, second, r, s, foes):
+        """The next push at the enemy of the shot S: the view brought to it, or a blow, a charge, a grenade, a burst."""
+        rule = self.look_rule(second, pad)
+        throws = self.may_throw(s.enemy, foes, self.fight["note"], second, rule is not None and s.loaded and not s.unarmed)
+        on_side, on = abs(s.want) <= s.aim, abs(s.want) <= s.aim and abs(s.tilt) <= s.high
+        if rule is not None and self.vital_at is not None and not (
+                on_side and (s.reach or s.unarmed) or on and throws):
+            return self.track_step(view, pad, now, second, r, s)
+        push = (view, pad, now, second, r, s)
+        if not on_side:
+            return self.turn_at(*push)
+        if s.reach:
+            return self.give_blow(*push)
+        if s.unarmed:
+            return self.charge(*push)
+        if abs(s.tilt) > s.high and self.fight["tilts"] < FIGHT_TILTS:
+            return self.tilt_at(*push)
+        self.fight["tilts"] = 0
+        return self.throw(*push) if throws else self.burst(*push)
+
+    @staticmethod
+    def back_away(s, degrees):
+        """The move stick away from the enemy, DEGREES left of the view."""
+        return ("stick", ["left"] + toward(degrees + 180.0))
+
+    def fires(self, s, second, angle, sure=False):
+        """Whether the trigger is held, or pulled, in a push that turns the view by ANGLE. SURE: the view is on the enemy, so
+        that a burst that takes nothing counts against it."""
+        f, o, hand = self.fight, s.enemy, s.hand
+        if s.unarmed or not s.loaded or s.reach or abs(angle) > (PULL_SNAP if s.pulls and s.away > 2.0 else FIGHT_SNAP):
+            return False
+        f["note"]["bursts"] += 1
+        if f["fired"] is None:
+            f["fired"] = {"index": o["index"], "total": o["body"] + o["shield"], "sure": sure, "from": second,
+                          "second": second + FIGHT_JUDGED, "weapon": None if hand is None else hand["index"],
+                          "rounds": None if hand is None else rounds_of(hand), "near": range_word(s.away)}
+        return True
+
+    def give_push(self, view, pad, now, second, r, s, kind, steps, held, words, notes=1, **extra):
+        """A push of the fight. HELD: the trigger is held on after it; one that goes down only at the push's end is in its
+        own STEPS."""
+        if held:
+            # (where the view is after this push, if the fire does not lift it)
+            reads = extra.get("reads") or FIGHT_NUDGE
+            part = min(abs(s.tilt), max(self.pitch_rate, 0.5) * reads) if kind in ("tilt", "fire") else 0.0
+            self.fight["low"] = (None if s.hand is None else s.hand["index"], s.level - math.copysign(part, s.tilt))
+        if held or self.trigger_on or any(step[1][:1] == ["right-trigger"] for step in steps):
+            extra["fired"] = True
+        if held and any(step[0] == "down" for step in steps):
+            self.trigger_on = True
+        self._push(view, pad, now, second, r, kind, steps, "the level: the fight, %s%s" % (
+            words, ", backing away" if s.keep else ""), notes=notes, hold=held, go=s.keep, quick=True, **extra)
+        return True
+
+    def look_steps(self, s, second, stick, angle, reads, sideways):
+        """A push of the look stick that turns the view by ANGLE and fires if it may: (steps, whether the trigger stays held,
+        the note's words). A unit that backs away has its move stick turned as the view turns."""
+        firing = self.fires(s, second, 180.0 if sideways and abs(s.tilt) > s.high else angle)
+        # (no trigger held while the view is brought down: it is the fire that lifts it)
+        through = firing and abs(angle) <= (FIGHT_TRACK if sideways or angle >= 0.0 else 0.0)
+        steps, half = [("stick", ["right"] + stick)], reads // 2 if s.keep and sideways else 0
+        if half:
+            steps.append(self.back_away(s, s.want / 2.0) + ("+%dr" % half,))
+        steps.append(("stick", ["right", "0", "0"], "+%dr" % (reads - half)))
+        if s.keep:
+            steps = [self.back_away(s, s.want)] + steps + ([self.back_away(s, 0.0)] if sideways else [])
+        if firing and s.pulls:
+            steps.append(self.pull())
+        elif firing and not through:
+            steps.append(("down", ["right-trigger", "1"]))
+            if self.trigger_on:
+                steps.insert(0, ("up", ["right-trigger"]))
+        return steps, firing and not s.pulls, " and a burst" if firing else ""
+
+    @staticmethod
+    def pull(*after):
+        """The trigger pulled once; AFTER: the time since the step before."""
+        return ("press", ["right-trigger", "%dt" % LEVEL_PULL_TICKS]) + after
+
+    def turn_at(self, view, pad, now, second, r, s):
+        """A turn at the enemy; a long one with the stick right over."""
+        fast, rate = abs(s.want) >= LEVEL_TURN_FAST, max(self.turn_rate, 0.5)
+        if fast:
+            rate = max(self.turn_fast or LEVEL_TURN_GAIN * rate, 0.5)
+        reads = max(1, min(FIGHT_TURN, int(round(fast_reads(s.want, rate) if fast else abs(s.want) / rate))))
+        x = (-1 if s.want > 0 else 1) * self.turn_sign * (1.0 if fast else self.turn_deflect)
+        self.fight["note"]["looks"] += 1
+        self.turns += 1
+        steps, held, words = self.look_steps(s, second, ["%.2f" % x, "0"], s.want, reads, True)
+        return self.give_push(view, pad, now, second, r, s, "turn", steps, held,
+                              "a turn %s %d reads (%.0f degrees to an enemy %.2f away)%s" % (
+                                  "left" if s.want > 0 else "right", reads, abs(s.want), s.enemy["distance"], words),
+                              reads=reads, want=s.want, fast=fast)
+
+    def tilt_at(self, view, pad, now, second, r, s):
+        """The view brought up or down to the enemy."""
+        reads = reads_for(abs(s.tilt), max(self.pitch_rate, 0.5), FIGHT_TILT)
+        y = (1 if s.tilt > 0 else -1) * (-1 if view.inverted else 1) * self.pitch_sign * self.pitch_deflect
+        self.fight["note"]["looks"] += 1
+        self.fight["tilts"] += 1
+        steps, held, words = self.look_steps(s, second, ["0", "%.2f" % y], s.tilt, reads, False)
+        return self.give_push(view, pad, now, second, r, s, "tilt", steps, held,
+                              "the view %s %d reads (%.0f degrees to an enemy %.2f away)%s" % (
+                                  "up" if s.tilt > 0 else "down", reads, abs(s.level), s.enemy["distance"], words),
+                              reads=reads, want=s.tilt)
+
+    def give_blow(self, view, pad, now, second, r, s):
+        """A blow at an enemy at arm's length, and a burst after it in the same push, for not every blow lands."""
+        f, o = self.fight, s.enemy
+        whole = o["body"] + o["shield"]
+        f["fired"] = {"index": o["index"], "total": whole, "second": second + 0.5, "weapon": None}
+        f["struck"] = (o["index"], whole)
+        f["note"]["blows"] += 1
+        self.blows += 1
+        steps = [("press", ["b-button", "%dr" % MELEE_HOLD])]
+        if s.hand is not None and s.loaded:
+            steps.append(("press", ["right-trigger", "%dt" % (LEVEL_PULL_TICKS if s.pulls else BLOW_BURST)],
+                          "+%dr" % (MELEE_HOLD + 1)))
+        return self.give_push(view, pad, now, second, r, s, "fire", steps, False,
+                              "a blow%s at an enemy %.2f away (body %.2f, shield %.2f)" % (
+                                  " and a burst" if len(steps) > 1 else "", o["distance"], o["body"], o["shield"]), notes=2)
+
+    def charge(self, view, pad, now, second, r, s):
+        """With no rounds left: up to the enemy, to strike it. One that some pushes do not reach is let be."""
+        f, o, u = self.fight, s.enemy, r["unit centre"]
+        f["charges"] += 1
+        if f["charges"] > LEVEL_ARMS_PUSHES:
+            self.let_go_of(o["index"], second)
+            return False
+        f["note"]["charges"] += 1
+        reads = reads_for(o["distance"] - 0.6, self.pace(), LEVEL_SEARCH_READS)
+        self.walk_by(view, pad, now, second, r, off(angles(r["direction"])[1], bearing(u, o["at"])), reads,
+                     "the level: the fight, no rounds: up to an enemy %.2f away (%d reads)" % (o["distance"], reads), retreat=f)
+        return True
+
+    def throw(self, view, pad, now, second, r, s):
+        """A grenade."""
+        f, o = self.fight, s.enemy
+        self.threw_at, f["note"]["throws"] = second, f["note"].get("throws", 0) + 1
+        f["fired"] = {"index": o["index"], "total": o["body"] + o["shield"], "second": second + 2.0, "sure": False,
+                      "weapon": None}
+        steps = ([self.back_away(s, s.want)] if s.keep else []) + [("press", ["left-trigger", "4t"])]
+        return self.give_push(view, pad, now, second, r, s, "fire", steps, False,
+                              "a grenade at an enemy %.2f away (body %.2f, shield %.2f)" % (
+                                  o["distance"], o["body"], o["shield"]), notes=2)
+
+    @staticmethod
+    def nudge(angle, rate, deflect):
+        """The look stick's part for a read that turns by ANGLE: the turn grows with the square of its way past the dead
+        zone."""
+        if abs(angle) <= FIGHT_FINE:
+            return 0.0
+        return DEVICE_DEAD + max(0.0, abs(deflect) - DEVICE_DEAD) * math.sqrt(min(1.0, abs(angle) / max(rate, 0.5)))
+
+    def burst(self, view, pad, now, second, r, s):
+        """The view is on the enemy: the trigger held, or pulled, and the view brought the last degrees meanwhile."""
+        self.fires(s, second, 0.0, sure=True)
+        o = s.enemy
+        n = max(1, min(FIGHT_NUDGE, int(math.ceil(max(abs(s.want) / max(self.turn_rate, 0.5),
+                                                      abs(s.tilt) / max(self.pitch_rate, 0.5))))))
+        x = self.nudge(s.want / n, self.turn_rate, self.turn_deflect) * (-1 if s.want > 0 else 1) * self.turn_sign
+        y = self.nudge(s.tilt / n, self.pitch_rate, self.pitch_deflect) * (1 if s.tilt > 0 else -1) * (
+            -1 if view.inverted else 1) * self.pitch_sign
+        steps = [self.back_away(s, s.want)] if s.keep else []
+        if x or y:
+            steps += [("stick", ["right", "%.2f" % x, "%.2f" % y]), ("stick", ["right", "0", "0"], "+%dr" % n)]
+        if s.pulls:
+            steps += [self.pull(), self.pull("+%dt" % LEVEL_PULL_EVERY)]    # (a push and its judging last two pulls)
+        steps.append(("stick", ["right", "0", "0"], "+%dt" % (LEVEL_PULL_EVERY if s.pulls else FIGHT_HOLD)))
+        return self.give_push(view, pad, now, second, r, s, "fire", steps, not s.pulls,
+                              "a burst%s at an enemy %.2f away (body %.2f, shield %.2f; %.1f and %.1f degrees off)" % (
+                                  " (a pull)" if s.pulls else "", o["distance"], o["body"], o["shield"], s.want, s.level))

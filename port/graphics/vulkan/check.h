@@ -30,7 +30,7 @@ static int port_vk_bytes_apart(DWORD one, DWORD other)
 	return most;
 }
 
-/* what the software path noted of a pixel (PORT_CLOSE_, graphics.h) */
+/* what the software path noted of a pixel (PORT_CLOSE_, graphics_pixel.h) */
 static unsigned port_vk_close_calls(DWORD column, DWORD row)
 {
 	return port_close_map && row < PORT_CLOSE_SIDE && column < PORT_CLOSE_SIDE ?

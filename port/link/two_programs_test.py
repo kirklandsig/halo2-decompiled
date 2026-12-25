@@ -267,11 +267,7 @@ def compile_command(target, level="-O2"):
     spec = importlib.util.spec_from_file_location("probe", ROOT / "port" / "probe.py")
     probe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(probe)
-    args = argparse.Namespace(compiler="clang", target=target, std="gnu++11", cc="fastcall", host_headers=False,
-                              host_dirs=[], strip_asm=False, compat="port/compat", platform="port/platform",
-                              platform_from=None, game_build=None, no_game_build=False, opt="2", tag="two-programs",
-                              objects=False)
-    return [w for w in probe.command(args, "", ROOT) if w and w != "-fsyntax-only" and not (w.startswith("-O") and level != "-O2")] + [level]
+    return [w for w in probe.command(probe.settings(target=target), "", ROOT) if w and w != "-fsyntax-only" and not (w.startswith("-O") and level != "-O2")] + [level]
 
 
 def plant():

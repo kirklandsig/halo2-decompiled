@@ -114,6 +114,7 @@ FAMILIES = [
     ("a gamepad that is there twice (Linux event devices)", "gamepad_twice_test.cpp"),
     ("the gamepads' whole range (Linux event devices)", "gamepad_range_test.cpp"),
     ("kinds of gamepad with numbers of their own (Linux event devices)", "gamepad_kinds_test.cpp"),
+    ("a gamepad in two halves (Linux event devices)", "gamepad_halves_test.cpp"),
     ("the scripted gamepad", "gamepad_script_test.cpp"),
     ("the game's file layer", "game_files_test.cpp"),
     ("the game's input layer", "game_input_test.cpp"),
@@ -131,16 +132,20 @@ LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 
 # The tests with a stand-in device: the linker's --wrap hands them the ioctl calls of this object. HOST_IOCTL tells them
 # the C library's name for the call, which depends on the size of its times.
-IOCTL_CALLER = "gamepad_evdev.o"
+IOCTL_CALLER = "gamepad_evdev_maps.o"
 IOCTL_NAMES = ("ioctl", "__ioctl_time64")
 IOCTL_TESTS = ("gamepad_test.cpp", "game_input_test.cpp", "gamepad_map_test.cpp", "gamepad_range_test.cpp",
-               "gamepad_twice_test.cpp", "gamepad_kinds_test.cpp")
+               "gamepad_twice_test.cpp", "gamepad_kinds_test.cpp", "gamepad_halves_test.cpp")
 
 # {a test that runs more than once: [(what the run shows, its settings)]}
 LINUX_TEST_RUNS = {
     "gamepad_test.cpp": [
         (None, {}),
         ("a gamepad the user may not read", {"HALO2_PORT_TEST_MODE": "unreadable"}),
+    ],
+    "gamepad_twice_test.cpp": [
+        (None, {}),
+        ("a gamepad that a program has closed", {"HALO2_PORT_TEST_MODE": "taken"}),
     ],
     "gamepad_map_test.cpp": [
         (None, {}),
@@ -162,7 +167,10 @@ LINUX_TEST_STATUS = {**output_checks.DRIVES_STATUS, **output_checks.PLACES_STATU
                      "window": -2, "crash": -11}
 # the system's calls that a test puts its own in place of, by the linker's --wrap
 LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["getpeername", "getpwuid_r"],
-                    "log_test.cpp": ["ftruncate64"], "files_test.cpp": ["fsync", "ftruncate64"], "saves_test.cpp": saves_test.LINUX_WRAPS}
+                    "log_test.cpp": ["ftruncate64"],
+                    # (the clock's name with 32 and with 64 bits)
+                    "files_test.cpp": ["fsync", "ftruncate64", "opendir", "__clock_gettime64", "clock_gettime"],
+                    "gamepad_kinds_test.cpp": ["dlopen", "dl_iterate_phdr"], "saves_test.cpp": saves_test.LINUX_WRAPS}
 
 
 def compile_object(command, source, obj, log):
@@ -230,6 +238,8 @@ def run_family(name, test, runtime, log):
         return Outcome(built=False)
     data = tools.OUT / "root" / source.stem
     env = tools.test_environment(HALO2_PORT_ROOT=str(data), HALO2_PORT_INPUT_DIR=str(data / "input"), HOME=str(data / "home"))
+    if test in IOCTL_TESTS:
+        env["HALO2_PORT_WINDOW_LIBRARY"] = "none"  # this PC's own has a list of gamepads
     outcome = Outcome()
     outcome.results.add(tools.refusal_checks(lambda settings: tools.linux_start(program, log, settings)))
     shutil.rmtree(data, ignore_errors=True)

@@ -284,6 +284,75 @@ static uint32_t port_sse_word(const unsigned char *bytes)
 	return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
 }
 
+/* the moves, by their second byte: they have no form with another prefix than
+   66. A name without 66 that is NULL is an MMX move of 8 bytes, which needs no
+   alignment */
+static const struct
+{
+	unsigned char second, store;
+	const char *name, *name_66;
+} port_sse_moves[] = {
+	{0x28, 0, "movaps", "movapd"},
+	{0x29, 1, "movaps", "movapd"},
+	{0x2b, 1, "movntps", "movntpd"},
+	{0x6f, 0, NULL, "movdqa"},
+	{0x7f, 1, NULL, "movdqa"},
+	{0xe7, 1, NULL, "movntdq"},
+};
+
+/* what the instruction with this prefix (0 for none) and second byte does; 0
+   when it is none of those above */
+static int port_sse_kind(unsigned int prefix, unsigned int second, struct port_sse_move *move)
+{
+	size_t i;
+	move->store = move->packed = 0;
+	for (i = 0; (prefix == 0 || prefix == 0x66) && i < sizeof(port_sse_moves) / sizeof(port_sse_moves[0]); i++)
+		if (port_sse_moves[i].second == second)
+		{
+			move->store = port_sse_moves[i].store;
+			move->name = prefix ? port_sse_moves[i].name_66 : port_sse_moves[i].name;
+			return move->name != NULL;
+		}
+	move->packed = PORT_SSE_KEY(prefix, second);
+	move->name = port_sse_packed_name(move->packed);
+	return move->name != NULL;
+}
+
+/* the address of an operand in memory: ModRM at *AT, then SIB and the
+   displacement (32-bit addressing). *AT goes past them */
+static uint32_t port_sse_operand(const unsigned char **at, const uint32_t registers[8])
+{
+	const unsigned char *next = *at;
+	const unsigned int mod = *next >> 6, rm = *next & 7;
+	uint32_t address = 0;
+	int whole = mod == 2; /* a displacement of 4 bytes follows */
+	next++;
+	if (rm == 4)
+	{
+		const unsigned int scale = *next >> 6, index = (*next >> 3) & 7, base = *next & 7;
+		next++;
+		if (base == 5 && mod == 0)
+			whole = 1;
+		else
+			address = registers[base];
+		if (index != 4)
+			address += registers[index] << scale;
+	}
+	else if (rm == 5 && mod == 0)
+		whole = 1;
+	else
+		address = registers[rm];
+	if (whole)
+	{
+		address += port_sse_word(next);
+		next += 4;
+	}
+	else if (mod == 1)
+		address += (uint32_t)(int32_t)(signed char)*next++;
+	*at = next;
+	return address;
+}
+
 /* The instruction at code, with the general registers in the order its
    encoding numbers them (eax, ecx, edx, ebx, esp, ebp, esi, edi): 1 when
    it is one of those above and its operand is not on a 16-byte boundary,
@@ -294,102 +363,22 @@ static int port_sse_decode(const unsigned char *code, const uint32_t registers[8
 {
 	const unsigned char *at = code;
 	const unsigned int prefix = *at == 0x66 || *at == 0xf3 || *at == 0xf2 ? *at : 0;
-	const int wide = prefix == 0x66;
-	unsigned int mod, rm, second;
-	uint32_t address;
+	unsigned int second;
 	if (prefix)
 		at++;
 	if (*at++ != 0x0f)
 		return 0;
 	second = *at++;
-	move->packed = 0;
-	move->number = 0;
-	/* (the moves have no form with another prefix) */
-	switch (prefix == 0xf3 || prefix == 0xf2 ? 0x100 : second)
-	{
-	case 0x28:
-		move->store = 0;
-		move->name = wide ? "movapd" : "movaps";
-		break;
-	case 0x29:
-		move->store = 1;
-		move->name = wide ? "movapd" : "movaps";
-		break;
-	case 0x2b:
-		move->store = 1;
-		move->name = wide ? "movntpd" : "movntps";
-		break;
-	/* without 66 these three are MMX moves of 8 bytes, which need no
-	   alignment */
-	case 0x6f:
-		if (!wide)
-			return 0;
-		move->store = 0;
-		move->name = "movdqa";
-		break;
-	case 0x7f:
-		if (!wide)
-			return 0;
-		move->store = 1;
-		move->name = "movdqa";
-		break;
-	case 0xe7:
-		if (!wide)
-			return 0;
-		move->store = 1;
-		move->name = "movntdq";
-		break;
-	default:
-		move->packed = PORT_SSE_KEY(prefix, second);
-		move->store = 0;
-		move->name = port_sse_packed_name(move->packed);
-		if (!move->name)
-			return 0;
-	}
-	/* the operand: ModRM, then SIB and the displacement (32-bit
-	   addressing); mod 3 is a register, which never faults so */
-	mod = *at >> 6;
-	rm = *at & 7;
-	move->xmm = (*at >> 3) & 7;
-	at++;
-	if (mod == 3)
+	if (!port_sse_kind(prefix, second, move))
 		return 0;
-	if (rm == 4)
-	{
-		unsigned int scale = *at >> 6, index = (*at >> 3) & 7, base = *at & 7;
-		at++;
-		if (base == 5 && mod == 0)
-		{
-			address = port_sse_word(at);
-			at += 4;
-		}
-		else
-			address = registers[base];
-		if (index != 4)
-			address += registers[index] << scale;
-	}
-	else if (rm == 5 && mod == 0)
-	{
-		address = port_sse_word(at);
-		at += 4;
-	}
-	else
-		address = registers[rm];
-	if (mod == 1)
-	{
-		address += (uint32_t)(int32_t)(signed char)*at;
-		at += 1;
-	}
-	else if (mod == 2)
-	{
-		address += port_sse_word(at);
-		at += 4;
-	}
-	if (second == 0xc2 || second == 0xc6 || second == 0x70)
-		move->number = *at++;
-	move->address = address;
+	move->xmm = (*at >> 3) & 7;
+	if (*at >> 6 == 3)
+		return 0; /* its operand is a register, which never faults so */
+	move->address = port_sse_operand(&at, registers);
+	/* (these three have a number behind the operand) */
+	move->number = second == 0xc2 || second == 0xc6 || second == 0x70 ? *at++ : 0;
 	move->length = (unsigned int)(at - code);
-	return (address & 15) != 0;
+	return (move->address & 15) != 0;
 }
 
 /* ---- the host's checked memory ---- */

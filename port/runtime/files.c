@@ -275,19 +275,9 @@ static int port_flusher_runs(void)
    at most (0: as long as it takes) */
 static void port_flusher_wait(struct port_file *file, int ms)
 {
-	struct timespec until;
-	if (ms)
-	{
-		until = port_wall_time();
-		until.tv_nsec += ms * 1000000L;
-		if (until.tv_nsec >= 1000000000L)
-		{
-			until.tv_sec++;
-			until.tv_nsec -= 1000000000L;
-		}
-	}
+	const struct timespec until = port_monotonic_deadline((uint32_t)ms);
 	while (port_flusher_file == file)
-		if ((ms ? pthread_cond_timedwait(&port_flusher_done, &port_flusher_lock, &until) :
+		if ((ms ? pthread_cond_clockwait(&port_flusher_done, &port_flusher_lock, CLOCK_MONOTONIC, &until) :
 			pthread_cond_wait(&port_flusher_done, &port_flusher_lock)) != 0)
 			break;
 }
@@ -805,14 +795,8 @@ PORT_EXPORT(DeleteFileA, "_DeleteFileA@4");
 BOOL WINAPI port_DeleteFileA(const char *path)
 {
 	char host_path[PORT_PATH_SIZE];
-	struct stat status;
 	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
 		return FALSE;
-	if (lstat(host_path, &status) == 0 && S_ISDIR(status.st_mode))
-	{
-		port_set_error(ERROR_ACCESS_DENIED);
-		return FALSE;
-	}
 	port_save_remove_whole(host_path);
 	if (unlink(host_path) != 0)
 	{

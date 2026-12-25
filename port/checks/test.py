@@ -19,6 +19,8 @@ runs with this folder's form of that file.
 The command. What run.py gives the compiler for each choice of checkers,
 how it reads the checkers' reports and how it sorts them against the list;
 and the list itself: each row names a function that is in the file it names.
+So does each name by which the linker puts a function of this folder in front
+of one of the game's.
 
 The two builds compared. states.py's comparison of two runs' lines and of two
 whole states, on made-up ones, what it gives the two builds, and the gamepads
@@ -27,6 +29,10 @@ that play and the second random seed, both by the tick (states_play_test.cpp).
 The source's promises. A small program with promises kept and broken
 (promises_test.cpp), built as a checked game file is: a report for each broken
 one, none for the others.
+
+The checker of a Windows program. A small program with one fault of each kind,
+built with undefined.c as states.py --checked --windows builds the game: a line
+for each place once, and the function its map has there.
 
 The faults mended. For each one, the game's own file built with the checker
 that found it, and the place run with the values that showed it
@@ -358,7 +364,7 @@ def test_windows(states, log):
         told = str(error)
     check(name in told, "states: a function that no object of the Windows program has is named, and nothing is linked", told)
     args = argparse.Namespace(tag="states", jobs=6, data="DATA", xbe="XBE", game_opt="2", flag=[], play=2, levels=900, map=801, rounded=True,
-                              windows=True)
+                              windows=True, split_screen=False, checked=False)
     linux = states.run_command(args, "first", False, ["--seconds", "9"])[0]
     windows = states.windows_settings(args, "other", states.menus(args), 9, folder)
     settings = [{w for w in cmd if w.startswith("HALO2_PORT_") and "STATES=" not in w}
@@ -369,9 +375,71 @@ def test_windows(states, log):
           "states: the Windows program plays with the settings of the Linux one, and ends itself", "%s %s" % tuple(settings))
     source = (CHECKS / "host" / "states.cpp").read_text()
     pairs = re.findall(r'STATES_HOST\("(\w+)", "([\w@]+)"\)', source)
-    check(len(pairs) == 9 and all(w.startswith("_") for _, w in pairs) and
+    check(len(pairs) == 10 and all(w.startswith("_") for _, w in pairs) and
           len(re.findall(r'__asm__\("(?!__real_|__wrap_)', source)) == 0,
           "states: every function of the host's that states.cpp calls has its Windows name too", str(pairs))
+
+
+MINIMAL_CASES = """int cases_table[4];
+int cases_shift(int by) { return 1 << by; }
+int cases_overflow(int more) { return 0x7fffffff + more; }
+int cases_bounds(int row) { return cases_table[row]; }
+int cases_bool(_Bool *is) { return *is; }
+int cases_right(int by) { return (1 << by) + 7 / by + cases_table[by]; }
+int main(int count, char **words) {
+\tunsigned char two = 2;
+\tunsigned sum = cases_right(count);
+\tint i;
+\tfor (i = 0; i < 3; i++) {
+\t\tsum += cases_shift(count + 31);
+\t\tsum += cases_overflow(count);
+\t\tsum += cases_bounds(count + 4);
+\t\tsum += cases_bool((_Bool *)&two);
+\t}
+\treturn count == 1 ? sum & 0 : words[0][0];
+}
+"""
+
+
+def test_other_command(log):
+    """run.py --command: a command that builds and runs a small program with a fault, and one without."""
+    status = {}
+    for name, at in (("right", 3), ("wrong", 4)):
+        source, program = OUT / ("other_%s.c" % name), OUT / ("other_%s" % name)
+        source.write_text("#include <stdlib.h>\nint main(int count, char **words) { char *block = calloc(4, 1);\n"
+                          "\treturn block[%d * count] || !words; }\n" % at)
+        build = " ".join(str(w) for w in HOST_CC[:-1] + ["-no-pie", "-o", program, source])
+        p = run([sys.executable, CHECKS / "run.py", "--address", "--command", "--name", "test/other-" + name, "--",
+                 "sh", "-c", "%s && %s" % (build, program)], log, timeout=60)
+        status[name] = (p.returncode, "NEW address heap-buffer-overflow" in p.stdout)
+    check(status == {"right": (0, False), "wrong": (1, True)},
+          "command: --command finds the fault in a program that another command builds and runs", str(status))
+
+
+def test_minimal(checks, log):
+    """The checker of a Windows program: undefined.c's lines, and run.py's reading of them by the program's map. (The same
+    file in a Linux program, whose functions nm lists; the reader gets them in the form of a Windows map. No case divides
+    by zero or uses a null pointer: the processor ends the program right behind such a line.)"""
+    source, program, lines = OUT / "minimal_cases.c", OUT / "minimal_cases", OUT / "minimal.lines"
+    source.write_text(MINIMAL_CASES)
+    must(HOST_CC[:-1] + checks.minimal_words() + ["-fno-inline", "-no-pie", "-D" + checks.MINIMAL_DEFINE, "-o", program,
+                                                  source, CHECKS / "undefined.c"], log)
+    lines.unlink(missing_ok=True)
+    p = run([program], log, env=dict(os.environ, HALO2_PORT_CHECKS_REPORTS=str(lines)), timeout=60)
+    text = lines.read_text() if lines.exists() else ""
+    names = [line.split() for line in run(["nm", program], log).stdout.splitlines()]
+    places = OUT / "minimal.map"
+    places.write_text(" Address         Publics by Value              Rva+Base               Lib:Object\n" + "".join(
+        " 0001:00000000       _%s %016x     %s.obj\n" % (w[2], int(w[0], 16), "damage" if w[2] != "main" else "port__checks__undefined")
+        for w in names if len(w) == 3 and w[1] in "Tt"))
+    found = checks.minimal_findings(text, checks.map_functions(places))
+    got = {(f["kind"], f["function"].lstrip("_"), f["count"]) for f in found}
+    check(p.returncode == 0 and got == {("shift", "cases_shift", 1), ("overflow", "cases_overflow", 1),
+                                        ("bounds", "cases_bounds", 1), ("bool", "cases_bool", 1)},
+          "minimal: each fault is written once with its kind, and the map gives its function; what is right is not", text)
+    check({f["file"] for f in found} == {"src/damage.cpp"} and
+          {row[2] for row in checks.map_functions(places) if row[1].lstrip("_") == "main"} == {"port/checks/undefined.c"},
+          "minimal: the object's name in the map gives the source file, the game's and the port's")
 
 
 def test_play(log):
@@ -496,6 +564,10 @@ def test_command(checks):
           "UBSAN_OPTIONS" in promises["run"] and promises["tag"] == "u-promises" and
           "PORT_CHECKS_PROMISES" in undefined["link_args"] and "None" not in undefined["override"],
           "command: the source's promises are asked by a macro and no option of the compiler's", str(promises))
+    command = checks.command_environment(True, ["bounds", "bool"], OUT)
+    check(all(word in command["CCC_OVERRIDE_OPTIONS"] for word in ("+-fsanitize=address,array-bounds ", "+-asan-mapping-offset=")) and
+          "--wrap=" not in command["CCC_OVERRIDE_OPTIONS"] and "log_path=%s/log" % OUT in command["ASAN_OPTIONS"],
+          "command: --command gives another command the checkers, without the pools and the kinds the runtime answers itself")
     try:
         checks.undefined_words("everything")
         refused = False
@@ -580,6 +652,33 @@ def test_command(checks):
     check(len(keys) == len(set(keys)), "list: no place is in known.tsv twice")
 
 
+def names_gone(names):
+    """Which of these names no function of the game's source has. The compiler writes the types a function is given into its
+    name, so a type that is renamed gives the function another one."""
+    wanted = {}
+    for name in names:
+        function, owner, rest = re.match(r"\?(\w+)@(?:(\w+)@)?@(.*)", name).groups()
+        types = re.findall(r"[TUV]([a-z]\w+)@", rest) + ([owner] if owner else [])
+        wanted.setdefault(function, []).append((name, types))
+    head = re.compile(r"^[^\s/#][^;{}]*?\b(%s)\([^;{}]*\)[^;{}()]*\{" % "|".join(wanted), re.M)
+    for source in (ROOT / "src").glob("*.cpp"):
+        for found in head.finditer(source.read_text(errors="replace")):
+            words = set(re.findall(r"\w+", found.group(0)))
+            wanted[found.group(1)] = [(name, types) for name, types in wanted[found.group(1)] if not words.issuperset(types)]
+    return [name for rest in wanted.values() for name, _ in rest]
+
+
+def test_names(checks, states):
+    """The linker says nothing when it is to put a function in front of one that is not there."""
+    # (those without a question mark are the console's system calls)
+    names = [name for name in list(states.NAMES) + checks.pool_names() if name.startswith("?")]
+    wrong = "?main_time_advance_frame@@YIMPAUs_no_such_type@@@Z"
+    gone = names_gone(names + [wrong])
+    check(gone == [wrong],
+          "names: each of the %d functions that states.cpp and checks.c stand in front of is in the game's source" % len(names),
+          ", ".join(gone))
+
+
 def test_states(states):
     """states.py: where two runs part, and what is a run's own; and the names of a whole state's fields. Made-up
     lines and a made-up state: no game."""
@@ -646,14 +745,17 @@ def test_states(states):
     check(states.fields(bytes(whole), bytes(whole)) == ["fields: 0 of the state's 128 words differ, at 0 kinds of place"],
           "states: two equal states differ in no field")
     # the command: the functions of states.cpp in front of the game's, and the level for the other build alone
-    args = argparse.Namespace(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[], play=0, levels=0, map=0, rounded=False, windows=False)
+    args = argparse.Namespace(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[], play=0, levels=0, map=0, rounded=False, windows=False,
+                              split_screen=False, checked=False)
     usual, env = states.run_command(args, "first", False, ["--seconds", "9"])
     other, _ = states.run_command(args, "other", True, [])
     source = (CHECKS / "host" / "states.cpp").read_text()
-    check(all("__wrap_%s" % n in source and "--wrap=" + n.replace("@", "~") in env["CCC_OVERRIDE_OPTIONS"]
-              for n in states.NAMES), "states: the command has the linker put states.cpp's functions before the game's")
+    check(len(states.NAMES) > 15 and all(n.startswith("?") or n == "_GetTickCount@0" for n in states.NAMES) and
+          source.count("STATES_OWN_SEED(") - 1 + source.count('"__wrap_?') + 1 == len(states.NAMES) and
+          all("--wrap=" + n.replace("@", "~") in env["CCC_OVERRIDE_OPTIONS"] for n in states.NAMES),
+          "states: the command has the linker put states.cpp's functions before the game's", " ".join(states.NAMES))
     linked = sorted(f.name for f in CHECKS.iterdir() if f.suffix in (".c", ".cpp") and "_test" not in f.name)
-    check(linked == ["checks.c", "promises.c"] and states.START.endswith("=port/checks/host/states.cpp"),
+    check(linked == ["checks.c", "promises.c", "undefined.c"] and states.START.endswith("=port/checks/host/states.cpp"),
           "states: states.cpp lies deeper than the files every program is linked from", " ".join(linked))
     check(not any("STATES_PLAY" in w for w in usual), "states: nothing is pressed in a level unless --play asks for it")
     played = [states.run_command(argparse.Namespace(**dict(vars(args), play=2)), "first", which, [])[0] for which in (False, True)]
@@ -673,11 +775,27 @@ def test_states(states):
     one = [states.run_command(argparse.Namespace(**dict(vars(args), levels=900, map=801)), "first", which, [])[0] for which in (False, True)]
     check(all("HALO2_PORT_CHECKS_STATES_MAP=801" in cmd for cmd in one) and not any("STATES_MAP" in w for cmd in lengths for w in cmd),
           "states: --map gives one level the ticks in both builds")
+    several = argparse.Namespace(**dict(vars(args), play=4, levels=900, split_screen=True))
+    cmd = states.run_command(several, "first", False, [])[0]
+    script = Path(cmd[cmd.index("--script") + 1]).read_text()
+    rows = [re.findall(r"^screen:%s:(\d+) +tap a-button" % screen, script, re.M) for screen in ("0xce", "0xcf")]
+    check([len(set(row)) for row in rows] == [7, 7] and len(re.findall(r"^level mark", script, re.M)) == 7 and
+          "HALO2_PORT_CHECKS_STATES_GAMES=7" in cmd and "HALO2_PORT_CHECKS_STATES_LEVEL=900" in cmd and
+          not any("STATES_GAMES" in w for cmd in lengths for w in cmd),
+          "states: --split-screen plays each type of game once, each on another map, and says how many there are", str(rows))
+    cmd, both = states.checked_command(several, [])
+    found = states.checks.settings(address=True, undefined=states.checks.UNDEFINED_DEFAULT)
+    wrapped = [w for w in both["CCC_OVERRIDE_OPTIONS"].split() if "--wrap=" in w]
+    check(both["CCC_OVERRIDE_OPTIONS"].startswith(found["override"]) and len(wrapped) == len(set(wrapped)) and
+          len(wrapped) == len(states.NAMES) + len(states.checks.pool_names()) and
+          sum(a in ("--source", "--link-arg=--source") for a in cmd) == 2 and "HALO2_PORT_CHECKS_STATES_PLAY=4" in cmd and
+          any(w.startswith("ASAN_OPTIONS=") and w.endswith("log_path=%s/log" % states.checked_folder(several)) for w in cmd),
+          "states: --checked puts the state writer and both checkers into one program, no function of the game's twice")
     check("--link-arg=--game-opt" not in usual and "--link-arg=--game-opt" in other and
           usual[usual.index("--tag") + 1] != other[other.index("--tag") + 1] and usual[-2:] == ["--seconds", "9"],
           "states: the two builds have a folder each, and what is asked for the play comes last")
     check("--link-arg=--flag=-DPORT_PLAIN_FLOATS" in other and "--link-arg=--flag=-DPORT_PLAIN_FLOATS" not in usual and
-          states.PLAIN == load("port_compat_float_unit", ROOT / "port" / "compat" / "float_unit.py").PLAIN_FLOATS,
+          states.PLAIN_FLOATS == load("port_compat_float_unit", ROOT / "port" / "compat" / "float_unit.py").PLAIN_FLOATS,
           "states: an optimised build goes without the console's roundings, by the word that float_unit.py knows")
     rounded = [states.run_command(argparse.Namespace(**dict(vars(args), game_opt="1", rounded=True)), "first", which, [])[0]
                for which in (False, True)]
@@ -704,9 +822,12 @@ def main():
     with open(OUT / "test.log", "w") as log:
         try:
             test_command(checks)
+            test_names(checks, states)
             test_states(states)
             test_windows(states, log)
             test_thread(log)
+            test_other_command(log)
+            test_minimal(checks, log)
             test_play(log)
             test_pools(checks, probe, log)
             test_faults(checks, probe, log)

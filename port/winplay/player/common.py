@@ -1,0 +1,103 @@
+"""port/winplay/player/common.py: the numbers more than one part of the player goes by. A number that one part alone needs
+stands in that part's own module."""
+
+# ---- the game's memory, by the port's own source
+
+OBJECT_VITALITY = 0xe4          # four floats of an object: the most of its body and its shield, then both as they are
+OBJECT_TEAM = 0x138             # a unit's team
+OBJECT_PARENT = 0x14            # the handle of the object that holds this one (-1: none, it lies free)
+OBJECT_MACHINE = 7              # an object header's type for a machine (a door, a lift, a switch)
+OBJECT_WEAPON_TYPES = (2,)      # and for a weapon
+MACHINE_AT = {"definition": 0x0, "centre": 0x30, "radius": 0x3c, "forward": 0x70, "group": 0x13c, "open": 0x140,
+              "moving": 0x144, "flags": 0x1cc}
+PLAYER_UNIT_HANDLE = "g_player_records->0x44->0x2c:i32"
+VOLUME_COUNT_SPEC = "g_scenario->0x108:i32"         # the level's trigger volumes; the count tells the levels apart
+TEAMS_AT_PEACE = "g_game_allegiance_globals->0x%x:u16"  # the teams at peace with one, a bit each
+TEAMS_AT_PEACE_AT, TEAMS = 0xc4, 16
+LOOK_SETTINGS = "g_globals_tag->0xf4->"             # the game's settings for the look stick (look.LookRule)
+LOOK_HELP, LOOK_SPEED = LOOK_SETTINGS + "0x0:f32x2", "g_input_gamepad_globals:f32x2"
+LOOK_AT_NOW = "g_player_control_globals->0x8c:f32x2"    # how long each axis has been held past its threshold
+TRIGGER_HELD = 0                # a weapon's trigger that fires on while it is held; with every other a pull is a shot or a few
+
+# ---- the level's scripts, by the numbers of their functions
+
+LEVEL_VOLUME_TESTS = (32, 33, 34)       # those that test one object, any or every object of a list in a trigger volume
+LEVEL_SLEEP_UNTIL = 21                  # a thread waits on a condition while this one is among its frames
+LEVEL_GO_ON = (510,)                    # the index of the level's current structure: no stand changes it, the player has to go on
+LEVEL_LIVING = (326, 328)               # a count of a squad's living, and a group's vitality: the player has to fight
+
+# ---- the pushes of the sticks
+
+DEVICE_FLAG = 1                 # the first level's flag that its place test measures from
+DEVICE_TURN_READS = 6           # the most reads of a turn, and of a tilt
+DEVICE_PRESS_READS = 4          # reads a button is held
+DEVICE_DEAD = 0.275             # where a stick's dead zone ends
+DEVICE_LOST = 20.0              # a push whose end the runtime has not noted after this long is judged anyway
+FOLLOW_UNDER = 0.3              # nearer than this (flat) a bearing means nothing: no turn or tilt
+# the sides of the steps aside, one for each two blocked walks (1: right): farther each way in turn
+FOLLOW_SWEEP = (1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+FOLLOW_STEP_READS = 6
+LEVEL_SEARCH_READS = 12         # the most reads of a walk in the later levels
+LOOK_LEAST = 0.1                # seconds: no push of the aim is shorter
+# a turn of the fight this long has the look stick right over, which turns some GAIN times as fast as the usual push
+LEVEL_TURN_FAST, LEVEL_TURN_GAIN = 40.0, 2.0
+
+# ---- the volumes and the ways to them
+
+REVERT_BACK = 50                # the game time so many ticks below its highest: the level was set back
+LEVEL_BACK_SAME = 200           # two set backs to game times this near went to the same checkpoint
+VOLUME_PLAYER = 166             # the player's unit's object index
+VOLUME_NONE = 0xffff            # "none", for a volume's object (it stands in the world), a structure or a volume
+VOLUME_SETTLED = 5.0            # out of the box so long after the last push: the level carried the player
+LEVEL_CELL = 1.0                # the width of the search's cells; 0: no search (--level-cell)
+LEVEL_FINE_REACH = 4.5          # the finer grid has the cells this near the box's footprint (flat)
+WAY_AT, WAY_HIGH = 0.35, 0.6    # a way's place is reached this near, flat and in height
+WAY_JOIN = 4.0                  # and joined from this far
+WAY_ELSE = 20.0                 # a wait whose box is no farther is gone for before one that has been left alone
+WAY_JUMP = 2                    # reads the jump button is held
+WAY_LEAP_RUN = 1.2              # a leap's run before its jump
+WAY_HOPS = ("crouched", "leap")     # the legs that are a jump: tried again from the place before
+# a push toward a place farther than FAR has not moved the unit when it went less than STILL, or than PART of a free walk;
+# after STUCK such pushes in a row every other one jumps
+WAY_STUCK, WAY_STILL, WAY_STILL_PART, WAY_FAR = 2, 0.12, 0.15, 0.5
+STUCK_DROP = 2.0                # a unit this far below its way has fallen off it
+FOOTING, FOOTING_BACK = 0.7, 1.0    # beside an edge floor is known this near the unit's track; so far back it is looked for
+# a "dash" way is walked with the stick kept over from push to push: each so many reads at most, HOLD seconds between two
+DASH_READS, DASH_HOLD = 14, 1.0
+THING_LEAST, THING_MOST, THING_ROUND, THINGS_KEPT = 0.2, 4.0, 0.2, 24   # loose things on a way: their size, the room kept round one
+DOOR_KEPT, DOOR_KEPT_MOST = 45.0, 900.0     # a shut door on the way: noted so lately, so long at most, the unit is not stuck
+PLAN_WAIT = 90.0                # seconds a planner's answer is waited for (the first one reads the level's mesh)
+PLAN_HUNTS = 2                  # the ways asked for to one enemy
+
+# ---- the player's unit and the others
+
+LEVEL_VITALS_EVERY = 1.0        # seconds between two reads of the units
+LEVEL_SHIELD_LOW, LEVEL_SHIELD_FULL = 0.45, 0.95
+LEVEL_RETREAT_MOST = 40.0       # seconds a unit stands for its shield at most
+LEVEL_TRACK_GAP = 6.0           # two places of the unit's track this far apart were not walked between
+MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH = 0.25, 30.0, 3.0, 2.0   # a vehicle this fast so near is read so often
+MOVER_WARY, WARY_READS = 16.0, 8    # with one so near the unit walks by shorter pushes: it steps aside only between two
+STAND_FAR, STAND_NOBODY, STAND_FARTHER = 60.0, 150.0, 3.0   # nobody found for so long: enemies so many times farther off are
+                                                            # gone for; and for so long: back to the checkpoint
+
+# ---- the fight
+
+LEVEL_FIGHT_NEAR, LEVEL_FIGHT_RANGE = 4.0, 6.5  # an enemy this near begins a fight; one this near when the unit was hit
+LEVEL_FIGHT_CLOSE = 3.0         # nearer than this an enemy is not walked to, nor walked away from
+LEVEL_FIGHT_AIM = 6.0           # degrees off: the view is on an enemy
+LEVEL_FIGHT_LEAST = 0.005       # a body with less left than this is none to fight: the level keeps some so
+LEVEL_FIGHT_SHIELD = 0.3        # an enemy with so much shield can kill with one stroke: it is kept away from
+LEVEL_THROW_FAR = 7.5           # a grenade goes no farther
+LEVEL_PULL_ROUNDS, LEVEL_PULL_TICKS, LEVEL_PULL_EVERY = 40, 4, 13   # a weapon loaded with no more rounds than that is fired by
+                                                                    # pulls, held so many ticks, one in so many
+LEVEL_HUNT_AFTER = 20.0         # seconds of a stand for a squad's end before its enemies are walked to
+LEVEL_HUNT_MOVED = 0.15         # a push that moved the unit less than this was blocked
+
+# ---- weapons and switches
+
+LEVEL_ARMS_AT, LEVEL_ARMS_HOLD = 0.4, 10    # a weapon that lies this near is taken, the button held so many reads
+LEVEL_ARMS_PUSHES = 8           # pushes toward one weapon at most
+LEVEL_ARMS_SWAP = 4.0           # seconds between two changes of the weapon in hand
+USE_AT, USE_PITCH = 0.7, 12.0   # a switch is stepped up to until this near, and the view tilted to it this near
+USE_HOLD, USE_WAIT = 10, 5.0    # the button held for so many reads, and what comes of it waited for so long
+CUT_BLADE = 1.5                 # a weapon this near a "blade" line's place is a blade

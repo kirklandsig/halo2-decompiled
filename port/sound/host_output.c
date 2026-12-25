@@ -356,50 +356,75 @@ static int write_chunk(const struct sound_host *output, const int16_t *chunk, un
     return ok;
 }
 
+/* One output as it is served. */
+struct serving {
+    const struct sound_host *output; /* the same until the close is done, but for a wait that ends with another
+                                        output's host (sound_host_change) */
+    enum silence_notice silence;     /* what was said of a time without sound */
+    unsigned long streamed;          /* frames since the host's reserve last ran out */
+    int holding;                     /* the host is dry: the next frames wait for the lead */
+    struct follow follow;
+};
+
+static int reopen_served(struct serving *now)
+{
+    int open = reopen(now->output);
+    now->output = host;
+    return open;
+}
+
+/* Wait for the mixer's next frames. 0 when the close came and nothing is left
+   to play. A host that has played all it held meanwhile is dry: where it does
+   not tell so itself, the queue counts the underrun. */
+static int wait_for_frames(struct serving *now)
+{
+    uint64_t idle = count ? 0 : monotonic_us();
+    while (!count && !closing) {
+        starved = 1;
+        pthread_cond_wait(&wake, &lock);
+        starved = 0;
+    }
+    if (!count || left)
+        return 0;
+    if (idle && monotonic_us() - idle > frames_us(now->output->reserve) + idle_margin_us) {
+        if (now->output->held && now->streamed >= now->output->held)
+            add(&underruns, 1);
+        now->streamed = 0;
+        now->holding = 1;
+    }
+    return 1;
+}
+
+/* What was queued here and held by the host after a write, for the clock's
+   next window. */
+static void follow_sample(struct follow *follow, unsigned frames, unsigned host_has)
+{
+    follow->queued += count;
+    follow->held += host_has;
+    ++follow->samples;
+    follow->frames += frames;
+    if (follow->frames >= (4ul * lead > follow_window_frames ? 4ul * lead : follow_window_frames))
+        follow_window(follow);
+}
+
 /* Serve one output under the queue lock. On close, drain without waiting
    for the lead and let the device finish the frames it has taken. */
 static void serve(void)
 {
     int16_t chunk[sound_output_most * sound_host_period];
-    unsigned long streamed = 0; /* frames since the host's reserve last ran out */
-    unsigned long dry_us = frames_us(host->reserve) + idle_margin_us;
     unsigned long lead_us = frames_us(lead);
-    unsigned long window = 4ul * lead > follow_window_frames ? 4ul * lead : follow_window_frames;
-    int holding = 1; /* the host is dry: the next frames wait for the lead */
-    /* the same until the close is done, but for a wait that ends with
-       another output's host (sound_host_change) */
-    const struct sound_host *output = host;
-    enum silence_notice silence = late ? silent : no_loss; /* what was said of a time without sound */
-    int open = !late; /* a host that opened late is opened once more */
-    struct follow follow;
+    struct serving now = {.output = host, .silence = late ? silent : no_loss, .holding = 1};
+    int open = !late;
     late = 0;
-    if (!open) {
-        open = reopen(output);
-        output = host;
-    }
-    follow_restart(&follow);
-    while (open) {
-        uint64_t idle = count ? 0 : monotonic_us();
-        while (!count && !closing) {
-            starved = 1;
-            pthread_cond_wait(&wake, &lock);
-            starved = 0;
-        }
-        if (!count || left)
-            break;
-        if (idle && monotonic_us() - idle > dry_us) {
-            /* The host has played all it held. An output whose host does
-               not tell has the queue count the underrun. */
-            if (output->held && streamed >= output->held)
-                add(&underruns, 1);
-            streamed = 0;
-            holding = 1;
-        }
-        if (holding && !closing) {
+    if (!open) /* a host that opened late is opened once more */
+        open = reopen_served(&now);
+    follow_restart(&now.follow);
+    while (open && wait_for_frames(&now)) {
+        if (now.holding && !closing) {
             if (!lead_ready(lead_us))
                 continue;
-            holding = 0;
-            follow_restart(&follow);
+            now.holding = 0;
+            follow_restart(&now.follow);
         }
         if (skipped) {
             /* the oldest frames gave way: the level starts again (a host
@@ -407,35 +432,28 @@ static void serve(void)
                keeps its level: no frame was lost, and the device is only
                behind by the time it was dry) */
             skipped = 0;
-            follow_restart(&follow);
+            follow_restart(&now.follow);
         }
-        unsigned frames = prepare_chunk(&follow, chunk);
+        unsigned frames = prepare_chunk(&now.follow, chunk);
         unsigned host_has;
-        int ok = write_chunk(output, chunk, frames, &silence, &host_has);
-        if (!ok) {
+        if (!write_chunk(now.output, chunk, frames, &now.silence, &host_has)) {
             add(&stops, 1);
-            open = reopen(output);
-            output = host;
-            streamed = 0;
-            holding = 1;
+            open = reopen_served(&now);
+            now.streamed = 0;
+            now.holding = 1;
             continue;
         }
-        add(&streamed, frames);
-        if (!closing)
-            look_behind(output->holding && host_has != sound_host_unknown ? host_has : output->reserve);
-        if (follow_on && host_has != sound_host_unknown && !closing) {
-            follow.queued += count;
-            follow.held += host_has;
-            ++follow.samples;
-            follow.frames += frames;
-            if (follow.frames >= window)
-                follow_window(&follow);
-        }
+        add(&now.streamed, frames);
+        if (closing)
+            continue;
+        look_behind(now.output->holding && host_has != sound_host_unknown ? host_has : now.output->reserve);
+        if (follow_on && host_has != sound_host_unknown)
+            follow_sample(&now.follow, frames, host_has);
     }
     if (open) {
         int played = !left;
         pthread_mutex_unlock(&lock);
-        output->finish(played);
+        now.output->finish(played);
         pthread_mutex_lock(&lock);
     }
     finished = 1;

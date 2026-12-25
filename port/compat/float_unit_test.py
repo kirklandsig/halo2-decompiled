@@ -181,6 +181,9 @@ EXPECTED = {
     "products_and_a_distance": ("f220014d", "34ee606d"),
     "two_products_and_a_number": ("14abb7c3", "afdbc459"),
     "products_of_a_difference": ("3bba3136", "d2126183"),
+    "fields_brought_to_length_one": ("ce31dfa8", "da4f2121"),
+    "fields_brought_to_length_one_if": ("d3725050", "da4f2121"),
+    "results_of_two_calls": ("7ce18002", "9cf89531"),
 }
 PROGRAM = r"""
 #include <stdio.h>
@@ -252,17 +255,19 @@ def left_alone(folder):
     vectors.write_text("#include <xmmintrin.h>\nvoid f(__m128 *a, __m128 *b) {\n"
                        "\t*a = _mm_mul_ss(_mm_add_ss(_mm_add_ss(*a, *b), *b), _mm_sqrt_ss(*b)); }\n")
     out = []
-    checks = "# +-fsanitize=address +-Wno-unused-command-line-argument"      # (as port/checks/run.py asks for them)
+    checks = "# +-fsanitize=%s +-Wno-unused-command-line-argument"      # (as port/checks/run.py asks for them)
     for what, source, step, level in (("a file that is not the game's", plain, [], ["-O2"]),
                                       ("a file without optimisation", plain, ["--whole"], ["-O0"]),
                                       ("a file whose floats are to be clang's own", plain, ["--whole"], ["-O2", "-DPORT_PLAIN_FLOATS"]),
                                       ("a file with checks of memory that the environment asks for", plain, ["--whole"], ["-O2"]),
+                                      ("a file with other checks that the environment asks for", plain, ["--whole"], ["-O2"]),
                                       ("the vector calls", vectors, ["--whole"], ["-O2"])):
         made = []
         for before in ([], [sys.executable, HERE / "float_unit.py"] + step):
             target = folder / "alone.o"
             done = run(before + ["clang++"] + FLAGS + level + ["-c", "-o", target, source],
-                       env=dict(os.environ, CCC_OVERRIDE_OPTIONS=checks) if "environment" in what else None)
+                       env=dict(os.environ, CCC_OVERRIDE_OPTIONS=checks % ("address" if "memory" in what else "null,bounds"))
+                       if "environment" in what else None)
             text = run(["objdump", "-d", "--no-show-raw-insn", target]).stdout if not done.returncode else done.stderr
             made.append([line for line in text.splitlines() if "file format" not in line])
         out.append((what, made[0] == made[1] and len(made[0]) > 5))

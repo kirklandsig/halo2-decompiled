@@ -64,87 +64,109 @@ void port_log_give(void)
 	__atomic_store_n(&port_log_busy, 0, __ATOMIC_RELEASE);
 }
 
+/* The lines wait while the middle goes, by the lock the port's texts for the
+   standard error have (the C library's on Linux, host_windows.c's on Windows).
+   0 when it cannot be had */
+static int port_log_lines_hold(void)
+{
+#ifdef _WIN32
+	return port_host_errors_hold();
+#else
+	flockfile(stderr);
+	return 1;
+#endif
+}
+
+static void port_log_lines_free(void)
+{
+#ifdef _WIN32
+	port_host_errors_free();
+#else
+	funlockfile(stderr);
+#endif
+}
+
+/* how much of the log's beginning stays: whole lines, PORT_LOG_PART bytes at
+   the most, the same ones from the first cut on. 0 when it cannot be read */
+static long long port_log_beginning(char *part)
+{
+	static long long kept;
+	if (!kept && pread(port_log_reads, part, PORT_LOG_PART, 0) == PORT_LOG_PART)
+	{
+		kept = PORT_LOG_PART;
+		while (kept > 0 && part[kept - 1] != '\n')
+			kept--;
+		if (!kept)
+			kept = PORT_LOG_PART; /* one line, longer than all of it */
+	}
+	return kept;
+}
+
+/* writes SIZE bytes where the log's position stands and cuts off what lies
+   past them: whether both went whole. The position then stands at the log's
+   end, whatever became of it */
+static int port_log_write_last(const char *bytes, size_t size, long long beginning)
+{
+	long long end;
+	while (size)
+	{
+		const ssize_t n = write(port_log_file, bytes, size);
+		if (n <= 0)
+			break;
+		bytes += n;
+		size -= (size_t)n;
+	}
+	if (!size && (end = lseek(port_log_file, 0, SEEK_CUR)) >= beginning && ftruncate(port_log_file, end) == 0)
+		return 1;
+	(void)lseek(port_log_file, 0, SEEK_END);
+	return 0;
+}
+
 /* The middle taken out, in place: no second file, so it works on a full
    disk, and while a start file holds the log. Every write of the program's
    goes where the last one ended (the descriptor's one position), so that
    is set back to the end of the first part; a line of another thread's then
    goes there and is not lost, and this one's own, with the last part behind
    it, comes after. What lies past that is cut off.
-   The lines wait meanwhile, by the lock the port's texts for the standard
-   error have (the C library's on Linux, host_windows.c's on Windows). One
-   written between the last two calls would be cut off, and leave zeros in its
-   place at the next one. A line written past the lock (a crash's, and the
-   others the Windows start-up ends the program with) waits for the whole cut
-   instead, two seconds at most: port_log_settle. */
+   A line written between the last write and the cut would be cut off, and
+   leave zeros in its place at the next one: so the lines are held. One written
+   past their lock (a crash's, and the others the Windows start-up ends the
+   program with) waits for the whole cut instead, two seconds at most:
+   port_log_settle. */
 static void port_log_cut(void)
 {
-	static long long first, left_out;
+	static long long left_out;
 	struct stat status;
-	long long at;
-	ssize_t got, from = 0, words;
-	char line[PORT_LOG_WORDS], *part = (char *)malloc(PORT_LOG_WORDS + PORT_LOG_PART);
-#ifdef _WIN32
-	int held;
-#endif
-	if (!part)
+	/* the last part, with room before it for the line that says what is gone */
+	char *const room = (char *)malloc(PORT_LOG_WORDS + PORT_LOG_PART), *last;
+	long long beginning;
+	if (!room)
 		return;
-	if (!first)
+	last = room + PORT_LOG_WORDS;
+	beginning = port_log_beginning(last);
+	if (!beginning || !port_log_lines_hold())
 	{
-		/* whole lines: the first part stays the same from here on */
-		got = pread(port_log_reads, part, PORT_LOG_PART, 0);
-		if (got != PORT_LOG_PART)
-		{
-			free(part);
-			return;
-		}
-		while (got > 0 && part[got - 1] != '\n')
-			got--;
-		first = got > 0 ? got : PORT_LOG_PART;
-	}
-#ifdef _WIN32
-	held = port_host_errors_hold();
-	if (!held)
-	{
-		free(part);
+		free(room);
 		return;
 	}
-#else
-	flockfile(stderr);
-#endif
 	/* Leave the write position alone until both parts are accounted for. */
 	if (fstat(port_log_reads, &status) == 0 && status.st_size > port_log_most &&
-		(got = pread(port_log_reads, part + PORT_LOG_WORDS, PORT_LOG_PART,
-			status.st_size - PORT_LOG_PART)) == PORT_LOG_PART &&
-		lseek(port_log_file, first, SEEK_SET) == first)
+		pread(port_log_reads, last, PORT_LOG_PART, status.st_size - PORT_LOG_PART) == PORT_LOG_PART &&
+		lseek(port_log_file, beginning, SEEK_SET) == beginning)
 	{
-		long long omitted;
-		while (from < got && part[PORT_LOG_WORDS + from] != '\n')
-			from++;
-		from = from < got ? from + 1 : 0;
-		omitted = left_out + status.st_size - got + from - first;
-		words = snprintf(line, sizeof(line), "port runtime: the log had grown past %lld MB: %lld KB of lines are left out here "
-			"(HALO2_PORT_LOG_MB says how long it may get)\n", port_log_most >> 20, (omitted + 1023) >> 10);
-		memcpy(part + PORT_LOG_WORDS + from - words, line, (size_t)words);
-		at = PORT_LOG_WORDS + from - words;
-		while (at < PORT_LOG_WORDS + got)
-		{
-			const ssize_t n = write(port_log_file, part + at, (size_t)(PORT_LOG_WORDS + got - at));
-			if (n <= 0)
-				break;
-			at += n;
-		}
-		if (at == PORT_LOG_WORDS + got && (at = lseek(port_log_file, 0, SEEK_CUR)) >= first &&
-			ftruncate(port_log_file, at) == 0)
+		const char *line_end = (const char *)memchr(last, '\n', PORT_LOG_PART);
+		const size_t from = line_end ? (size_t)(line_end + 1 - last) : 0; /* whole lines here too */
+		const long long omitted = left_out + status.st_size - PORT_LOG_PART + (long long)from - beginning;
+		char words[PORT_LOG_WORDS];
+		const int length = snprintf(words, sizeof(words), "port runtime: the log had grown past %lld MB: %lld KB of lines are "
+			"left out here (HALO2_PORT_LOG_MB says how long it may get)\n", port_log_most >> 20, (omitted + 1023) >> 10);
+		char *const begin = last + from - length;
+		memcpy(begin, words, (size_t)length);
+		if (port_log_write_last(begin, (size_t)(last + PORT_LOG_PART - begin), beginning))
 			left_out = omitted;
-		else
-			(void)lseek(port_log_file, 0, SEEK_END);
 	}
-#ifdef _WIN32
-	port_host_errors_free();
-#else
-	funlockfile(stderr);
-#endif
-	free(part);
+	port_log_lines_free();
+	free(room);
 }
 
 static void *port_log_look(void *argument)

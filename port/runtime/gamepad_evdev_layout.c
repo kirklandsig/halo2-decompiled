@@ -1,0 +1,401 @@
+/* port/runtime/gamepad_evdev_layout.c: what the events of a gamepad on Linux
+   mean, by the names the kernel gives its buttons and axes. (A pad that is
+   read by a line hands them on to gamepad_evdev_binds.c.) Also what a device
+   has down when it is opened, and which of its axes are sticks and which are
+   triggers. */
+
+#define _GNU_SOURCE
+#include <string.h>
+#include <sys/ioctl.h>
+#include <time.h>
+
+#include "gamepad_evdev.h"
+
+/* each axis's code, and the range that a device which tells of none (a pipe in
+   a test) is taken to have */
+static const struct
+{
+	int code;
+	int minimum;
+	int maximum;
+} port_axes[PORT_AXIS_COUNT] = {
+	{ABS_X, -32768, 32767},
+	{ABS_Y, -32768, 32767},
+	{ABS_RX, -32768, 32767},
+	{ABS_RY, -32768, 32767},
+	{ABS_Z, 0, 255},
+	{ABS_RZ, 0, 255},
+	{ABS_BRAKE, 0, 255},
+	{ABS_GAS, 0, 255},
+	{ABS_HAT2Y, 0, 255},
+	{ABS_HAT2X, 0, 255},
+	{ABS_HAT0X, -1, 1},
+	{ABS_HAT0Y, -1, 1},
+};
+
+/* an axis value as a stick value, -32768 to 32767 (up positive when
+   inverted: the kernel's y is positive down, the game's up; every bit turned
+   over, so that -32768 is 32767 and -1 is 0) */
+static short port_stick(const struct port_evdev_pad *pad, int axis, int value, int invert)
+{
+	long long range = (long long)pad->maximum[axis] - pad->minimum[axis];
+	long long scaled;
+	if (range <= 0)
+		return 0;
+	scaled = ((long long)value - pad->minimum[axis]) * 65535 / range - 32768;
+	if (scaled < -32768)
+		scaled = -32768;
+	if (scaled > 32767)
+		scaled = 32767;
+	if (invert)
+		scaled = -1 - scaled;
+	return (short)scaled;
+}
+
+/* an axis value as an analog button, 0 to 255: the highest 8 bits of a range
+   of 256 steps or a multiple of that, else in proportion */
+static unsigned char port_trigger(const struct port_evdev_pad *pad, int axis, int value)
+{
+	long long range = (long long)pad->maximum[axis] - pad->minimum[axis];
+	long long scaled;
+	if (range <= 0)
+		return 0;
+	if ((range + 1) % 256 == 0)
+		scaled = ((long long)value - pad->minimum[axis]) / ((range + 1) / 256);
+	else
+		scaled = ((long long)value - pad->minimum[axis]) * 255 / range;
+	return (unsigned char)(scaled < 0 ? 0 : scaled > 255 ? 255 : scaled);
+}
+
+/* whether a trigger has an axis (usual, one of ABS_Z and ABS_RZ, or other,
+   one of ABS_BRAKE and ABS_GAS, or one of the third hat, where that slides):
+   its key then says nothing more */
+static int port_evdev_trigger_axis(const struct port_evdev_pad *pad, int usual, int other)
+{
+	return (port_bit(pad->axes, usual) && !pad->z_is_stick) || port_bit(pad->axes, other) || (pad->slides & 4);
+}
+
+static void port_evdev_key(struct port_evdev_pad *pad, int code, int value)
+{
+	int down = value != 0; /* 1 pressed, 2 repeated, 0 released */
+	int analog = -1;
+	unsigned short bit = 0;
+	if (port_evdev_edge_button(pad, code))
+		return;
+	switch (code)
+	{
+	case BTN_A: analog = PORT_ANALOG_A; break;
+	case BTN_B: analog = PORT_ANALOG_B; break;
+	case BTN_X: analog = pad->swap_xy ? PORT_ANALOG_Y : PORT_ANALOG_X; break;
+	case BTN_Y: analog = pad->swap_xy ? PORT_ANALOG_X : PORT_ANALOG_Y; break;
+	case BTN_TR: analog = PORT_ANALOG_BLACK; break;
+	case BTN_TL: analog = PORT_ANALOG_WHITE; break;
+	case BTN_C:
+	case BTN_Z:
+		if (!pad->no_bumpers)
+			return;
+		analog = code == BTN_C ? PORT_ANALOG_BLACK : PORT_ANALOG_WHITE;
+		break;
+	case BTN_TL2:
+		if (port_evdev_trigger_axis(pad, ABS_Z, ABS_BRAKE))
+			return;
+		analog = PORT_ANALOG_LEFT_TRIGGER;
+		break;
+	case BTN_TR2:
+		if (port_evdev_trigger_axis(pad, ABS_RZ, ABS_GAS))
+			return;
+		analog = PORT_ANALOG_RIGHT_TRIGGER;
+		break;
+	case BTN_DPAD_UP: bit = PORT_PAD_UP; break;
+	case BTN_DPAD_DOWN: bit = PORT_PAD_DOWN; break;
+	case BTN_DPAD_LEFT: bit = PORT_PAD_LEFT; break;
+	case BTN_DPAD_RIGHT: bit = PORT_PAD_RIGHT; break;
+	case BTN_START: bit = PORT_PAD_START; break;
+	case KEY_BACK:
+	case BTN_SELECT: bit = PORT_PAD_BACK; break;
+	case BTN_THUMBL: bit = PORT_PAD_LEFT_THUMB; break;
+	case BTN_THUMBR: bit = PORT_PAD_RIGHT_THUMB; break;
+	default: return;
+	}
+	if (analog >= 0)
+		pad->analog[analog] = down ? 0xff : 0;
+	else if (down)
+		pad->key_bits |= bit;
+	else
+		pad->key_bits &= (unsigned short)~bit;
+}
+
+/* a hat's axis: -1, 0 or 1. One that slides counts from half the way to each
+   side, and not at all where the pad has keys for its clicks */
+static int port_evdev_hat(const struct port_evdev_pad *pad, int axis, int value)
+{
+	const long long range = (long long)pad->maximum[axis] - pad->minimum[axis], from = 4 * ((long long)value - pad->minimum[axis]);
+	if ((pad->slides & 1) && pad->clicks)
+		return 0;
+	return from < range ? -1 : from > 3 * range ? 1 : 0;
+}
+
+static void port_evdev_abs(struct port_evdev_pad *pad, int code, int value)
+{
+	if (pad->turned && !pad->z_is_stick)
+		code = code == ABS_Z ? ABS_RX : code == ABS_RZ ? ABS_RY : code == ABS_RX ? ABS_Z : code == ABS_RY ? ABS_RZ : code;
+	switch (code)
+	{
+	case ABS_X: pad->sticks[0] = port_stick(pad, PORT_AXIS_LEFT_X, value, 0); break;
+	case ABS_Y: pad->sticks[1] = port_stick(pad, PORT_AXIS_LEFT_Y, value, 1); break;
+	case ABS_RX: pad->sticks[2] = port_stick(pad, PORT_AXIS_RIGHT_X, value, 0); break;
+	case ABS_RY: pad->sticks[3] = port_stick(pad, PORT_AXIS_RIGHT_Y, value, 1); break;
+	case ABS_Z:
+		if (pad->z_is_stick)
+			pad->sticks[2] = port_stick(pad, PORT_AXIS_LEFT_TRIGGER, value, 0);
+		else
+			pad->analog[PORT_ANALOG_LEFT_TRIGGER] = port_trigger(pad, PORT_AXIS_LEFT_TRIGGER, value);
+		break;
+	case ABS_RZ:
+		if (pad->z_is_stick)
+			pad->sticks[3] = port_stick(pad, PORT_AXIS_RIGHT_TRIGGER, value, 1);
+		else
+			pad->analog[PORT_ANALOG_RIGHT_TRIGGER] = port_trigger(pad, PORT_AXIS_RIGHT_TRIGGER, value);
+		break;
+	case ABS_BRAKE: pad->analog[PORT_ANALOG_LEFT_TRIGGER] = port_trigger(pad, PORT_AXIS_LEFT_TRIGGER_ALT, value); break;
+	case ABS_GAS: pad->analog[PORT_ANALOG_RIGHT_TRIGGER] = port_trigger(pad, PORT_AXIS_RIGHT_TRIGGER_ALT, value); break;
+	case ABS_HAT2Y:
+		if (pad->slides & 4)
+			pad->analog[PORT_ANALOG_LEFT_TRIGGER] = port_trigger(pad, PORT_AXIS_LEFT_TRIGGER_HAT, value);
+		break;
+	case ABS_HAT2X:
+		if (pad->slides & 4)
+			pad->analog[PORT_ANALOG_RIGHT_TRIGGER] = port_trigger(pad, PORT_AXIS_RIGHT_TRIGGER_HAT, value);
+		break;
+	case ABS_HAT0X:
+		value = port_evdev_hat(pad, PORT_AXIS_HAT_X, value);
+		pad->hat_bits &= (unsigned short)~(PORT_PAD_LEFT | PORT_PAD_RIGHT);
+		pad->hat_bits |= value < 0 ? PORT_PAD_LEFT : value > 0 ? PORT_PAD_RIGHT : 0;
+		break;
+	case ABS_HAT0Y:
+		value = port_evdev_hat(pad, PORT_AXIS_HAT_Y, value);
+		pad->hat_bits &= (unsigned short)~(PORT_PAD_UP | PORT_PAD_DOWN);
+		pad->hat_bits |= value < 0 ? PORT_PAD_UP : value > 0 ? PORT_PAD_DOWN : 0;
+		break;
+	default:
+		break;
+	}
+}
+
+void port_evdev_init_axes(struct port_evdev_pad *pad, int fd,
+	const struct port_evdev_description *description, const char *swap)
+{
+	int i;
+	if (description)
+	{
+		const unsigned char *axes = description->axes, *keys = description->keys;
+		int steady = CLOCK_MONOTONIC;
+		pad->who = description->who;
+		pad->timed = ioctl(fd, EVIOCSCLOCKID, &steady) == 0;
+		pad->no_bumpers = !port_bit(keys, BTN_TL) && !port_bit(keys, BTN_TR);
+		memcpy(pad->axes, axes, sizeof(pad->axes));
+		pad->z_is_stick = port_bit(axes, ABS_Z) && port_bit(axes, ABS_RZ) && !port_bit(axes, ABS_RX) && !port_bit(axes, ABS_RY) &&
+			((port_bit(axes, ABS_BRAKE) && port_bit(axes, ABS_GAS)) || (port_bit(keys, BTN_TL2) && port_bit(keys, BTN_TR2)));
+		pad->slides = description->slides;
+		pad->clicks = port_bit(keys, BTN_DPAD_UP);
+	}
+	pad->swap_xy = description && (description->who.id.vendor == 0x054c || description->who.id.vendor == 0x057e);
+	if (swap && (swap[0] == '0' || swap[0] == '1'))
+		pad->swap_xy = swap[0] == '1';
+	for (i = 0; i < PORT_AXIS_COUNT; i++)
+	{
+		struct input_absinfo info;
+		pad->minimum[i] = port_axes[i].minimum;
+		pad->maximum[i] = port_axes[i].maximum;
+		if (description && ioctl(fd, EVIOCGABS(port_axes[i].code), &info) >= 0 && info.maximum > info.minimum)
+		{
+			pad->minimum[i] = info.minimum;
+			pad->maximum[i] = info.maximum;
+		}
+	}
+}
+
+/* the pad's state in the game's terms */
+void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4])
+{
+	if (pad->binds)
+	{
+		port_map_state(pad, buttons, analog, sticks);
+		return;
+	}
+	*buttons = (unsigned short)(pad->key_bits | pad->hat_bits);
+	memcpy(analog, pad->analog, sizeof(pad->analog));
+	memcpy(sticks, pad->sticks, sizeof(pad->sticks));
+}
+
+/* whether an axis is a stick's; on a mapped pad, whether it is bound to
+   anything but a trigger */
+static int port_evdev_stick(const struct port_evdev_pad *pad, int code)
+{
+	int i;
+	if (!pad->binds)
+		return code == ABS_X || code == ABS_Y || (pad->z_is_stick ? code == ABS_Z || code == ABS_RZ : code == ABS_RX || code == ABS_RY);
+	for (i = 0; i < pad->bind_count; i++)
+		if (pad->binds[i].input == PORT_BIND_AXIS && pad->binds[i].code == code &&
+			(pad->binds[i].output == PORT_BIND_BUTTON || pad->binds[i].target < PORT_MAP_LEFT_TRIGGER))
+			return 1;
+	return 0;
+}
+
+/* whether the device has not told of its sticks yet. Until it does the kernel
+   says 0 for each axis. That is the middle for some, and for others the far
+   left and up: a pad that is plugged in and that nobody has touched would walk
+   and scroll the menus by itself. So: they all read 0, and for one of them that
+   is no middle */
+static int port_evdev_is_silent(const struct port_evdev_pad *pad)
+{
+	int code, ends = 0;
+	for (code = 0; code < ABS_MAX; code++)
+	{
+		struct input_absinfo info;
+		if (!port_bit(pad->axes, code) || !port_evdev_stick(pad, code) || ioctl(pad->fd, EVIOCGABS(code), &info) < 0)
+			continue;
+		if (info.value)
+			return 0;
+		ends |= info.minimum >= 0 && info.maximum > 0;
+	}
+	return ends;
+}
+
+/* Some pads of the kernel's layout have their right stick on ABS_Z and
+   ABS_RZ and their triggers on ABS_RX and ABS_RY. Let go, a stick is in the
+   middle and a trigger at its lowest, so the pad itself says which is which.
+   (Where the lowest of ABS_RX is below 0 a driver has named it for a stick.)
+   1 when it has just been found to be such a pad */
+static int port_evdev_rest(struct port_evdev_pad *pad)
+{
+	static const int codes[4] = {ABS_RX, ABS_RY, ABS_Z, ABS_RZ};
+	static const int places[4] = {PORT_AXIS_RIGHT_X, PORT_AXIS_RIGHT_Y, PORT_AXIS_LEFT_TRIGGER, PORT_AXIS_RIGHT_TRIGGER};
+	int i, low = 0, middle = 0;
+	if (pad->settled)
+		return 0;
+	for (i = 0; i < 4; i++)
+	{
+		struct input_absinfo info;
+		long long range, eighths;
+		if (pad->binds || !pad->described || pad->z_is_stick || !port_bit(pad->axes, codes[i]) ||
+			ioctl(pad->fd, EVIOCGABS(codes[i]), &info) < 0 || info.minimum < 0 || info.maximum <= info.minimum)
+		{
+			pad->settled = 1;
+			return 0;
+		}
+		range = (long long)info.maximum - info.minimum;
+		eighths = 8 * ((long long)info.value - info.minimum);
+		low |= (eighths < range) << i;
+		middle |= (eighths > 3 * range && eighths < 5 * range) << i;
+	}
+	pad->turned = low == 3 && middle == 12;
+	pad->settled = pad->turned || (low == 12 && middle == 3);
+	for (i = 0; i < 2 && pad->turned; i++)
+	{
+		const int least = pad->minimum[places[i]], most = pad->maximum[places[i]];
+		pad->minimum[places[i]] = pad->minimum[places[i + 2]];
+		pad->maximum[places[i]] = pad->maximum[places[i + 2]];
+		pad->minimum[places[i + 2]] = least;
+		pad->maximum[places[i + 2]] = most;
+	}
+	return pad->turned;
+}
+
+/* reads the device's axes as they are; those of a device that has not told
+   of them yet stay at rest */
+static void port_evdev_sync_axes(struct port_evdev_pad *pad)
+{
+	static const int axes[] = {ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_BRAKE, ABS_GAS, ABS_HAT2X, ABS_HAT2Y, ABS_HAT0X,
+		ABS_HAT0Y};
+	struct input_absinfo info;
+	size_t i;
+	int j;
+	pad->silent = pad->silent && port_evdev_is_silent(pad);
+	if (!pad->silent)
+		port_evdev_rest(pad);
+	for (j = 0; pad->binds && j < pad->bind_count; j++)
+	{
+		const int code = pad->binds[j].code;
+		int hat;
+		/* (a stream that is not a device answers none of the calls, and
+		   keeps what it has) */
+		if (pad->binds[j].input == PORT_BIND_AXIS && !pad->silent && ioctl(pad->fd, EVIOCGABS(code), &info) >= 0)
+			port_map_abs(pad, code, info.value);
+		for (hat = 0; hat < 2 && pad->binds[j].input == PORT_BIND_HAT; hat++)
+			if (ioctl(pad->fd, EVIOCGABS(ABS_HAT0X + 2 * code + hat), &info) >= 0)
+				port_map_hat(pad, code, hat, info.value);
+	}
+	for (i = 0; !pad->binds && pad->described && i < sizeof(axes) / sizeof(axes[0]); i++)
+		/* the kernel answers for an axis the device has not, too, with
+		   zeros: a trigger held on ABS_Z would then be let go by ABS_BRAKE */
+		if (port_bit(pad->axes, axes[i]) && !(pad->silent && axes[i] < ABS_HAT0X) && ioctl(pad->fd, EVIOCGABS(axes[i]), &info) >= 0)
+			port_evdev_abs(pad, axes[i], info.value);
+}
+
+/* reads the device's current keys and axes (after it is opened, and after
+   the kernel dropped events); a stream that is not a device keeps what it
+   has */
+void port_evdev_sync(struct port_evdev_pad *pad)
+{
+	unsigned char keys[KEY_MAX / 8 + 1];
+	static const int codes[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_C, BTN_Z, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2,
+		BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_START, BTN_THUMBL, BTN_THUMBR};
+	size_t i;
+	int j;
+	memset(keys, 0, sizeof(keys));
+	if ((pad->binds || pad->described) && ioctl(pad->fd, EVIOCGKEY(sizeof(keys)), keys) >= 0)
+	{
+		/* a mapped pad: the codes its bindings read */
+		for (j = 0; pad->binds && j < pad->bind_count; j++)
+			if (pad->binds[j].input == PORT_BIND_BUTTON)
+				port_map_key(pad, pad->binds[j].code, port_bit(keys, pad->binds[j].code));
+		for (i = 0; !pad->binds && i < sizeof(codes) / sizeof(codes[0]); i++)
+			port_evdev_key(pad, codes[i], port_bit(keys, codes[i]));
+		if (!pad->binds) /* (two keys for one button) */
+			port_evdev_key(pad, BTN_SELECT, port_bit(keys, BTN_SELECT) || port_bit(keys, KEY_BACK));
+	}
+	port_evdev_sync_axes(pad);
+}
+
+/* one event; a report hands the state built so far to the game */
+void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event)
+{
+	pad->when = pad->timed ? (uint64_t)event->input_event_sec * 1000000000u + (uint64_t)event->input_event_usec * 1000u : 0;
+	if (event->type == EV_SYN)
+	{
+		if (event->code == SYN_DROPPED)
+			pad->dropping = 1;
+		else if (event->code == SYN_REPORT)
+		{
+			if (pad->dropping)
+			{
+				pad->dropping = 0;
+				port_evdev_sync(pad);
+			}
+			else if (pad->silent ? !port_evdev_is_silent(pad) : port_evdev_rest(pad))
+				port_evdev_sync_axes(pad); /* (no event tells of an axis whose number is the one the kernel gave before) */
+			port_evdev_look(pad);
+			port_evdev_publish(pad);
+		}
+		return;
+	}
+	if (pad->dropping)
+		return;
+	if (!pad->is_virtual && pad->port >= 0 && pad->port < PORT_EVDEV_PORTS)
+		port_evdev_last[pad->port].spoke = 1;
+	if (event->type == EV_KEY)
+	{
+		if (pad->binds)
+			port_map_key(pad, event->code, event->value);
+		else
+			port_evdev_key(pad, event->code, event->value);
+	}
+	else if (event->type == EV_ABS)
+	{
+		if (pad->binds)
+			port_map_abs(pad, event->code, event->value);
+		else
+			port_evdev_abs(pad, event->code, event->value);
+	}
+}

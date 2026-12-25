@@ -10,7 +10,7 @@
    stream, the options, shutdown, blocking or not, random bytes).
 
    What the game's callers need from a host's part (they are named in
-   online_native.cpp):
+   online_sockets.cpp):
    - a socket that is waiting (a non-blocking read with nothing there, or a
      connection still being made) fails with the reason WOULD_BLOCK; the
      game then tries again later or waits for the connection;
@@ -110,9 +110,9 @@ struct port_net_card
 /* the cards, at most room of them: how many, or -1 when the host does not
    say */
 int port_net_host_cards(struct port_net_card *cards, int room);
-/* the address the system would send from to a far host: 0 with it, or -1
+/* the address the system would send from to another one: 0 with it, or -1
    when there is no way there */
-int port_net_host_way_out(unsigned char *address);
+int port_net_host_way_to(const unsigned char *to, unsigned char *from);
 /* the hardware addresses of the cards that have an IPv4 address, 6 bytes
    each, at most room of them: how many (0 when the host does not say) */
 int port_net_host_hardware(unsigned char *addresses, int room);

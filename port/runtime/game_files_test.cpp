@@ -9,9 +9,7 @@
 #include "test.h"
 #include "test_root.h"
 #include "files.h"
-
-/* file_search.cpp's listing call */
-long file_search_list_files(dword flags, s_file_reference *directory, long maximum_count, s_file_reference *files);
+#include "file_search.h"
 
 static s_file_reference g_directory;
 static s_file_reference g_file;

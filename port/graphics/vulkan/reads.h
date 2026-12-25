@@ -26,7 +26,7 @@ int port_vulkan_read(struct port_target const *target, unsigned char *pixels)
 
 /* with the check, each image of a swizzled target against the
    memory (unswizzled), at a presented frame: what the game wrote goes to
-   the image first, as for the frame's own image; counted (graphics.h),
+   the image first, as for the frame's own image; counted (graphics_test_calls.h),
    and the first few differences noted */
 void port_vulkan_check_swizzled(void)
 {

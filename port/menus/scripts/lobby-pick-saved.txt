@@ -8,7 +8,7 @@
 # opens the sign-out dialog for its controller, up and A sign it out). The
 # first gamepad's A goes on to the lobby with one player. There the second
 # gamepad's A (a controller not signed in) opens its own profile choice
-# (c_session_lobby_screen's v10), which with a session lists only the saved
+# (c_session_lobby_screen::handle_event), which with a session lists only the saved
 # profiles no player is using (profile_list_rebuild) and opens on the profile that
 # controller used last (profile_list_focus_preferred): the one it made. Its A signs it in
 # with it (profile_list_on_selection). Its B on the lobby then signs it out

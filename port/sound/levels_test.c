@@ -7,13 +7,14 @@
    the device's commit call made before every work call as the game makes
    it every frame. MODE:
    - "voice": a voice that is not 3D, routed to the speaker bins 0, 1, 4 and
-     5, whose bins' levels move (function_2216f0's calls: the levels alone,
-     each one a route's), one of them to nothing and back, then the voice's
-     own volume, then one route given another bin (the whole list again);
+     5, whose bins' levels move (s_mixbin_settings::set_on_buffer's calls:
+     the levels alone, each one a route's), one of them to nothing and back,
+     then the voice's own volume, then one route given another bin (the whole
+     list again);
    - "stream": a stream routed to bin 11, the input of a voice's submix
      (a mix-in buffer that routes bins 0 and 1 at full level, as
      sound_driver_voice_new makes its voices), whose level to bin 11 moves
-     (function_2215d0's calls), to nothing and back too;
+     (s_mixbin_settings::set_on_stream's calls), to nothing and back too;
    - "rooms": a 3D voice as the game makes its voices (bins 6, 8, 7, 9 and
      10 at full level, no distance loss) at (0, 0, 2), with the first of the
      device's rooms programmed as one reflection at full level 0.15 s after

@@ -1,4 +1,4 @@
-/* port/runtime/log_test.cpp: the limit to the log's length (player.c,
+/* port/runtime/log_test.cpp: the limit to the log's length (log_limit.c,
    port_log_watch), in a program whose lines go to log.txt: on Linux because
    nobody reads its standard error (test.py starts it on the null device),
    on Windows as a start file has it, the file beside the program opened so

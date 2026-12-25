@@ -368,35 +368,6 @@ static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle co
 	return 1;
 }
 
-/* the stages' modes that read through a lookup (port_pixel_mode_looks_up)
-   and the coordinates such reads need (port_pixel_lookup_needs), the same
-   tests in line, so the four-lane form below makes no call and keeps its
-   stages in registers (the form one at a time calls them, and the set-up's
-   check, HALO2_PORT_RASTER_SETUP=check, compares the two forms) */
-static inline __attribute__((always_inline)) int port_raster_mode_looks_up(DWORD mode)
-{
-	return mode == 3 || mode == 9 || mode == 11 || mode == 12;
-}
-
-static inline __attribute__((always_inline)) DWORD port_raster_lookup_needs(DWORD const modes[PORT_TEXTURE_STAGES],
-	DWORD reads)
-{
-	DWORD needs = 0, stage;
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-	{
-		if (!(reads & (1u << stage)))
-			continue;
-		switch (modes[stage])
-		{
-		case 3: needs |= 1u << stage; break;
-		case 9: needs |= 6u; break;
-		case 11: case 12: needs |= 14u; break;
-		default: break;
-		}
-	}
-	return needs;
-}
-
 /* port_lod_planes_one's planes a stage at a time, its four coordinates a
    lane each, the three corners' one over w in one division (each lane's
    quotient is the one division's), and the plane of one over w
@@ -418,10 +389,10 @@ static inline __attribute__((always_inline)) int port_lod_planes_four(struct por
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (state->samplers[stage].on)
 			reads |= 1u << stage;
-	needs = port_raster_lookup_needs(state->texture_modes, reads);
+	needs = port_pixel_lookup_needs(state->texture_modes, reads);
 	if (port_triangle_perspective(triangle))
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-			if ((reads & (1u << stage)) && !port_raster_mode_looks_up(state->texture_modes[stage]))
+			if ((reads & (1u << stage)) && !port_pixel_mode_looks_up(state->texture_modes[stage]))
 				stages |= 1u << stage;
 	stages |= spreads;
 	needs |= spreads;

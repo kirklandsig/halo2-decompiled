@@ -1,6 +1,6 @@
 /* port/graphics/vulkan/shaders.h: the pixel stage's shapes: a draw's key, and one shader for each */
 
-/* ---- the pixel stage's shaders (graphics_shader.c) ----
+/* ---- the pixel stage's shaders (graphics_shader_*.c) ----
 
    Each shape of pixel stage the game draws with (struct port_shader_key)
    is made into a fragment shader and a pipeline once, with the vertex
@@ -66,20 +66,12 @@ static int port_vk_pixel_start(void)
 	VkPipelineLayoutCreateInfo layout_info;
 	uint32_t *words, i;
 	size_t count = 0;
-	int taken;
 	if (port_vk_pixel_ready)
 		return port_vk_pixel_ready > 0;
 	port_vk_pixel_ready = -1;
 	port_vk_shaders = calloc(PORT_VULKAN_SHADERS, sizeof(*port_vk_shaders));
 	words = port_shader_vertex(&count);
-	if (!port_vk_shaders || !words)
-	{
-		free(words);
-		return 0;
-	}
-	taken = port_vk_shader(words, count * sizeof(uint32_t), &port_vk_pixel_vertex);
-	free(words);
-	if (!taken)
+	if (!port_vk_shader(words, count, &port_vk_pixel_vertex) || !port_vk_shaders)
 		return 0;
 	memset(bindings, 0, sizeof(bindings));
 	/* the four textures, the uniform buffer, the corners' buffer, the
@@ -120,18 +112,17 @@ static int port_vk_pixel_start(void)
 
 static uint32_t port_vk_stencil_operation(DWORD operation);
 
-/* the draw's depth compare function where its shader may test
-   the depth early (struct port_shader_key's depth_read), else 0. The
-   shader works out its own depth (on z or on w); the draw is in the pass
-   with the colour image (depth_pass: a draw that writes no colour is in
-   the depth buffer's pass alone, which has no input attachment); the
-   host device reads the depth attachment in order; the function is one
-   the test can fail a pixel under (less, equal, less or equal, greater,
-   greater or equal: never, not equal and always have none); and a pixel
-   that fails the depth test leaves the stencil as it was (the stencil
-   test off, or keep when it fails and when the depth test fails, as
-   port_vk_stencil_operation maps them), since a pixel the shader leaves
-   out changes no stencil */
+/* the draw's depth compare function where its shader may test the depth early
+   (struct port_shader_key's depth_read), else 0. The shader works out its own
+   depth (on z or on w); the draw is in the pass with the colour image
+   (depth_pass: a draw that writes no colour is in the depth buffer's pass
+   alone, which has no input attachment); the host device reads the depth
+   attachment in order; the function is one the test can fail a pixel under
+   (less, equal, less or equal, greater, greater or equal: never, not equal and
+   always have none); and a pixel that fails the depth test leaves the stencil
+   as it was (the stencil test off, or keep when it fails and when the depth
+   test fails, as port_vk_stencil_operation maps them), since a pixel the shader
+   leaves out changes no stencil */
 static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int depth_pass)
 {
 	DWORD function = state->depth_function;
@@ -150,7 +141,6 @@ static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int dep
 static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass, struct port_shader_key *key)
 {
 	port_shader_key_of(state, key);
-	key->wide_integers = port_vk_wide_integers;
 	key->first_lane = (DWORD)port_vk_first_lane;
 	key->depth_read = port_vk_depth_read_of(state, depth_pass);
 	if (port_vk_blend_reads && state->blend)
@@ -163,7 +153,7 @@ static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass,
 }
 
 /* what a draw settles of a stage's texel reads, for the shape's key
-   (graphics.h's PORT_FIXED_ bits): the numbers port_vk_pixel_uniforms
+   (graphics_shader.h's PORT_FIXED_ bits): the numbers port_vk_pixel_uniforms
    writes for the stage that are flags or modes and not sizes. bytes: the
    stage reads an image of bytes; fours: the divisors of the image of fours
    it reads, or NULL. What the read never looks at is left out (one level:
@@ -257,39 +247,11 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	if (numbers[7] > 0.5f)
 		fixed |= PORT_FIXED_MIP_LINEAR;
 	/* one level and one filter: the level of detail is not looked at
-	   (port_read_ids), nor is anything it is made of */
+	   (port_shader_sample_lod), nor is anything it is made of */
 	if ((fixed & PORT_FIXED_ONE_LEVEL) &&
 		!(fixed & PORT_FIXED_MAG_LINEAR) == !(fixed & PORT_FIXED_MIN_LINEAR))
 		fixed = (fixed & ~(PORT_FIXED_MIP_READS | PORT_FIXED_HELD | PORT_FIXED_MIP_LINEAR)) | PORT_FIXED_NO_BIAS;
 	return port_vk_open_only ? (fixed & ~PORT_FIXED_LEVELS) | PORT_FIXED_LEVELS_OPEN : fixed;
-}
-
-/* the stipple pattern the game has set (32 rows of 32 pixels), as the shaders of a shape with
-   key->stipple read it: each row's bits turned round, so that a column's bit is its number. 1 where
-   the draw goes through it: the stipple is on and the pattern has a hole. The game keeps it on for
-   all of its objects' draws, nearly all of them under a pattern with no hole, which are drawn as
-   without it. The pattern is read when the draw is made, as the software path reads it
-   (graphics_raster.c) */
-static int port_vk_stipple_of(DWORD rows[32])
-{
-	DWORD const *pattern = port_graphics.stipple;
-	DWORD all = ~(DWORD)0;
-	int k;
-	if (!pattern || !D3D__RenderState[D3DRS_STIPPLEENABLE])
-		return 0;
-	for (k = 0; k < 32; k++)
-		all &= pattern[k];
-	if (all == ~(DWORD)0)
-		return 0;
-	for (k = 0; k < 32; k++)
-	{
-		DWORD word = pattern[k];
-		word = (word >> 1 & 0x55555555u) | (word & 0x55555555u) << 1;
-		word = (word >> 2 & 0x33333333u) | (word & 0x33333333u) << 2;
-		word = (word >> 4 & 0x0f0f0f0fu) | (word & 0x0f0f0f0fu) << 4;
-		rows[k] = __builtin_bswap32(word);
-	}
-	return 1;
 }
 
 /* the draws made through a pattern with a hole */
@@ -346,8 +308,7 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 	memset(shader, 0, sizeof(*shader));
 	shader->key = key;
 	port_vk_shader_hashes[i] = hash;
-	shader->made = words && port_vk_shader(words, count * sizeof(uint32_t), &shader->module);
-	free(words);
+	shader->made = port_vk_shader(words, count, &shader->module);
 	if (shader->made)
 		port_vk_shaders_made++;
 	else

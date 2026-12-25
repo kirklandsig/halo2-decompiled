@@ -493,11 +493,15 @@ pads=0
 closed=0
 own_way=0
 none=0
+left=0
+right=0
 # each with its event device, and "own" behind it where the kernel gives its
 # buttons plain numbers (from 0x120) and no A button (0x130), so that only a
-# map says which is which; "none" where it has that button and neither a stick
-# nor a direction pad (0x220), as some keyboards do. The last word of KEY and
-# of ABS has the lowest numbers
+# line says which is which, with the first 24 digits of that line; "none" where
+# it has that button and neither a stick nor a direction pad (0x220), as some
+# keyboards do; "left" and "right" for the two halves of one of Nintendo's
+# (port/runtime/gamepad_evdev_halves.c). The last word of KEY and of ABS has
+# the lowest numbers
 pad_list()
 {
 	awk -v bits="$(getconf LONG_BIT 2> /dev/null)" '
@@ -507,56 +511,104 @@ pad_list()
 			return word < 1 ? "0" : substr("0000000000000000" words[word], length(words[word]) + 16 - int(number % bits / 4), 1)
 		}
 		function key(number) { return digit(keys, key_count, number) }
-		function kind() {
+		function kind(    first, buttons, directions) {
 			if (!key_count)
 				return ""
-			if (index("02468ace", key(304)))
+			first = digit(axes, axis_count, 0)
+			buttons = index("13579bdf", key(304))
+			directions = index("13579bdf", key(544))
+			if (maker == "7e05" && index("1357", first) && directions && !buttons)
+				return "left"
+			if (maker == "7e05" && index("8ace", first) && buttons && !directions)
+				return "right"
+			if (!buttons)
 				return key(288) key(292) key(296) key(300) != "0000" ? "own" : ""
-			return digit(axes, axis_count, 0) digit(axes, axis_count, 16) key(544) == "000" ? "none" : ""
+			return first digit(axes, axis_count, 16) key(544) == "000" ? "none" : ""
+		}
+		# a number of the device, its low byte first as in a line
+		function number_of(name) {
+			if (!match($0, name "=[0-9a-f]+"))
+				return "0000"
+			return substr($0, RSTART + RLENGTH - 2, 2) substr($0, RSTART + RLENGTH - 4, 2)
 		}
 		function tell() {
 			if (event != "" && !made)
-				print event ":" kind()
+				print event ":" kind() (kind() == "own" ? digits : "")
 			event = ""
 			made = key_count = axis_count = 0
 		}
 		/^I:/ || /^$/ { tell() }
+		/^I:/ {
+			maker = number_of("Vendor")
+			digits = number_of("Bus") "0000" maker "0000" number_of("Product") "0000"
+		}
 		/^S: Sysfs=\/devices\/virtual\/input\// { made = 1 }
 		/^H: Handlers=.*js[0-9]/ && match($0, /event[0-9]+/) { event = substr($0, RSTART, RLENGTH) }
 		/^B: KEY=/ { key_count = split(substr($0, 8), keys, " ") }
 		/^B: ABS=/ { axis_count = split(substr($0, 8), axes, " ") }
 		END { tell() }' "$root/proc/bus/input/devices"
 }
+
+# whether the window library's own list has a line that begins with these
+# digits: the game takes it from there (port/runtime/gamepad_evdev_maps.c). On
+# newer systems SDL 3 has the list
+has_line()
+{
+	for library in libSDL2-2.0.so.0 libSDL3.so.0
+	do
+		place=$(find_32 $library)
+		[ "$place" ] && grep -a -q "$1[0-9a-f]\{4\}0000," "$root$place" && return
+	done
+	return 1
+}
+
 if [ -r "$root/proc/bus/input/devices" ]
 then
 	for pad in $(pad_list)
 	do
-		if [ "${pad#*:}" = none ]
-		then
+		case $pad in
+		*:none)
 			none=$((none + 1))
 			continue
-		fi
+			;;
+		*:left) left=$((left + 1)) ;;
+		*:right) right=$((right + 1)) ;;
+		*:own*) has_line "${pad#*:own}" || own_way=$((own_way + 1)) ;;
+		esac
 		pads=$((pads + 1))
 		[ -r "$root/dev/input/${pad%:*}" ] || closed=$((closed + 1))
-		[ "${pad#*:}" ] && own_way=$((own_way + 1))
 	done
 	shown=$(($(grep -c '^H: Handlers=.*js[0-9]' "$root/proc/bus/input/devices") - pads - none))
-	if [ $closed -gt 0 ]
+	# two halves play as one gamepad, and one alone does not
+	pairs=$((left < right ? left : right))
+	alone=$((left + right - 2 * pairs))
+	playable=$((pads - pairs - alone))
+	if [ $closed -gt 0 ] && [ $shown -gt 0 ]
+	then
+		to_know "$closed of $pads gamepads may not be read by your account, and a program shows $shown. Such a program can close a gamepad to put its own in its place, and then the game takes that one. If yours does nothing in the game, install the package with the rules for gamepads (steam-devices on most systems) and plug the gamepad in again."
+	elif [ $closed -gt 0 ]
 	then
 		failed "$closed of $pads gamepads may not be read by your account. The package with the rules for gamepads mends that (steam-devices on most systems); plug the gamepad in again after it."
 	elif [ $own_way -gt 0 ]
 	then
 		to_know "Gamepads that number their buttons in a way of their own: $own_way of $pads. The game can use such a one only with a line for it in settings.txt, HALO2_PORT_GAMEPAD_MAP. If you have given it none, play once: the game's log says which line it needs."
-	elif [ $pads -gt 0 ]
+	elif [ $playable -gt 0 ]
 	then
-		passed "Gamepads that can be read: $pads."
+		passed "Gamepads that can be read: $playable."
+	elif [ $alone -gt 0 ]
+	then
+		: # (said below)
 	elif [ $shown -gt 0 ]
 	then
 		passed "Gamepads that a program shows: $shown."
 	else
 		to_know "No gamepad is plugged in. The keyboard and the mouse play the game too."
 	fi
-	if [ $pads -gt 0 ] && [ $shown -gt 0 ]
+	if [ $alone -gt 0 ]
+	then
+		to_know "Halves of a gamepad without their other half: $alone. The left and the right half play as one gamepad, so connect both."
+	fi
+	if [ $playable -gt $closed ] && [ $shown -gt 0 ]
 	then
 		to_know "A program shows $shown more, as Steam can do with a pad it looks after. The game leaves the copies out; another player's pad plays from its first button on."
 	fi

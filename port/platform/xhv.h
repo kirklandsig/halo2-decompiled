@@ -5,7 +5,7 @@
    engine (what the stand-in must return for the game to carry on without
    voice is noted at XHVEngineCreate, below; the stand-in is in
    port/online/online_offline.cpp); with the port's native networking the
-   engine is native too (port/online/online_native.cpp; what it answers is
+   engine is native too (port/online/voice_engine.cpp; what it answers is
    noted after the offline note).
 
    Every layout and constant here was read from the game's own code: the
@@ -196,7 +196,7 @@ struct XHVEngine
      only notes a failure). With three machines or more the game relays
      some frames through the host, and a few come after later ones; the
      engine holds a frame that comes early until the ones before it have
-     come or have been given up (online_native.cpp says for how long).
+     come or have been given up (voice_engine.cpp says for how long).
    - IsTalking is TRUE while a registered talker's last frame is no more
      than a quarter of a second old (voice_xhv_is_talking 0x551c0, which
      voice_player_is_speaking 0x53750 asks for the game's talker marks).

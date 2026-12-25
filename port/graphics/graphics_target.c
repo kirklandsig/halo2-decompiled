@@ -188,7 +188,7 @@ static int port_swizzled_describe(struct D3DPixelContainer const *surface, struc
 /* the swizzled target's pixels in rows (the copy the draw or clear works
    on), and back to the memory in bitmap_get_swizzled_offsets's order. With
    the software path alone both copies go into the software path's queue, in
-   the draws' order (port_raster_swizzled_open and _close, graphics.h), and
+   the draws' order (port_raster_swizzled_open and _close, graphics_raster.h), and
    the rows are then the queue's; the device's thread waits for nothing. The
    device's own copies below, each after a wait for every queued draw, stay
    for the backend (which brings its newer pixels to the memory first) and
@@ -264,7 +264,7 @@ void port_raster_wait_counts(struct port_step_counts *out)
 	*out = port_step_counts;
 }
 
-/* the memory's epoch (graphics.h); it starts at 1, so a
+/* the memory's epoch (graphics_target.h); it starts at 1, so a
    texture entry's 0 is never current */
 unsigned long port_memory_epoch = 1;
 
@@ -275,7 +275,7 @@ void port_memory_changes(void)
 		port_memory_epoch = 1;
 }
 
-/* the epoch moved for some memory alone (graphics.h): only the
+/* the epoch moved for some memory alone (graphics_target.h): only the
    Vulkan backend keeps copies the epoch stands for */
 unsigned port_memory_changes_of(void const *bits, size_t bytes)
 {
@@ -342,7 +342,7 @@ static void port_swizzled_close(struct port_target const *swizzled, struct port_
 	for (y = 0; y < swizzled->height; y++)
 		for (x = 0; x < swizzled->width; x++)
 			memory[port_swizzle(x, y, swizzled->width, swizzled->height)] = linear[(size_t)y * swizzled->width + x];
-	/* the memory changed (graphics.h) */
+	/* the memory changed (graphics_target.h) */
 	port_memory_changes();
 }
 
@@ -387,7 +387,7 @@ void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[
 	}
 }
 
-/* the swizzled targets' counts, for the tests (graphics.h) */
+/* the swizzled targets' counts, for the tests (graphics_test_calls.h) */
 void port_swizzled_counts(unsigned long counts[7])
 {
 	counts[0] = port_target_counts.swizzled_backend_draws;
@@ -574,7 +574,7 @@ static void port_software_clear(struct port_target const *target, DWORD x, DWORD
 			for (column = 0; column < width; column++)
 				pixels[column] = (pixels[column] & ~mask) | (color & mask);
 	}
-	/* the memory changed (graphics.h) */
+	/* the memory changed (graphics_target.h) */
 	port_memory_changes();
 }
 
@@ -769,7 +769,7 @@ static unsigned long port_target_raster(struct port_target const *target, struct
 	}
 	/* the memory changed, or will by the next wait (a queued
 	   draw): every compare after this is in the next epoch, and waits
-	   before it reads (graphics.h) */
+	   before it reads (graphics_target.h) */
 	port_memory_changes();
 	port_time_leave();
 	return pixels;
@@ -1394,25 +1394,6 @@ void port_target_places_counts(unsigned long counts[5])
 		counts[i] = port_places_counts[i];
 }
 
-/* the triangle at a place, written out (graphics_triangles.c's
-   port_triangle_of) */
-static void port_place_triangle(struct port_vertex_out const *vertices, unsigned const place[3], struct port_triangle *out)
-{
-	int i;
-	for (i = 0; i < 3; i++)
-	{
-		struct port_vertex_out const *corner = &vertices[place[i]];
-		out->x[i] = corner->x;
-		out->y[i] = corner->y;
-		out->z[i] = corner->z;
-		out->w[i] = corner->w;
-		memcpy(out->color[i], corner->color, sizeof(out->color[i]));
-		memcpy(out->specular[i], corner->specular, sizeof(out->specular[i]));
-		memcpy(out->texture[i], corner->texture, sizeof(out->texture[i]));
-		out->fog[i] = corner->fog;
-	}
-}
-
 /* port_target_inside of a list of places: a vertex's sides of the
    rectangle it lies past, a bit each, once; a triangle is left out where
    its three share one */
@@ -1606,7 +1587,7 @@ static void port_target_give_places(struct port_vertex_out const *vertices, unsi
 			room = made;
 		}
 		for (i = 0; i < made; i++)
-			port_place_triangle(vertices, (unsigned const *)places[i], &triangles[i]);
+			port_triangle_of_places(&triangles[i], vertices, places[i]);
 		if (nowhere)
 		{
 			port_target_places(triangles, made, pixel);
@@ -1679,7 +1660,7 @@ static void port_places_compare(struct port_triangle const *triangles, unsigned 
 	same = made == count;
 	for (i = 0; i < made && same; i++)
 	{
-		port_place_triangle(port_places_vertices, (unsigned const *)port_places[i], &one);
+		port_triangle_of_places(&one, port_places_vertices, port_places[i]);
 		if (pixel)
 			port_target_places(&one, 1, pixel);
 		same = !memcmp(&one, &triangles[i], sizeof(one));
@@ -2247,8 +2228,8 @@ static void port_frame_notes_back_kinds(struct port_notes *file)
 /* the waits: for the software path's queue, for the card */
 static void port_frame_notes_waits(struct port_notes *file)
 {
-	PORT_NOTE(file, "waits for the software path's queued draws (port_raster_finish), of them at the top of a "
-		"present\t%lu, %lu\n", port_target_counts.raster_waits, port_target_counts.raster_waits_presenting);
+	PORT_NOTE(file, "waits for the software path's queued draws (port_raster_finish)\t%lu\n",
+		port_target_counts.raster_waits);
 	{
 		static char const *const names[PORT_STEPS] = {"locks", "palette locks", "busy tests of vertex memory",
 			"other busy tests", "waits for a resource", "the device's busy test", "callbacks", "memory given back",

@@ -3,9 +3,9 @@
 run.py --windows plays a path's script on the Windows image under Wine in
 place of the Linux one. Everything that knows Wine is in port/winplay:
 this file calls its run.py for the run (its image, its own Wine prefix with
-no display, its report) and takes from it the search for the game's process
-in the run, the addresses in the image's map and the reading of the start-up's
-lines. What is here is only what turns the runner's settings for a path into
+no display, its report) and takes from its modules the search for the game's
+process in the run, the addresses in the image's map and the reading of the
+start-up's lines. What is here is only what turns the runner's settings for a path into
 that command, and that harness's report into the one run.py's table reads.
 
 The runner makes the steps itself (--ready), so a Windows run needs --ready:
@@ -15,7 +15,6 @@ programs read the same map copies. Python 3, standard library only.
 """
 
 import argparse
-import importlib.util
 import json
 import os
 import re
@@ -27,6 +26,13 @@ import frames  # noqa: E402  (port/menus/frames.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.append(os.path.join(ROOT, "port"))
+from winplay.faults import ErrorReader  # noqa: E402
+from winplay.image import (  # noqa: E402
+    DEFAULT_PORT_OPT, IMAGE_BASE, build_image, image_files, image_ready, link_refusal, read_map, symbol_address)
+from winplay.memory import Watcher  # noqa: E402
+from winplay.paths import LINK, PORT_OUT  # noqa: E402
+
 WINPLAY_RUN = os.path.join(ROOT, "port", "winplay", "run.py")
 WINPLAY_OUT = os.path.join(ROOT, "build", "winplay")
 # the link tags of the Windows images: one for the paths that play alone, off
@@ -46,18 +52,6 @@ FIND_EVERY = 0.2
 OWN_SECOND_RE = re.compile(r"^(?P<own>[\d.]+) s: ")
 
 
-def load_winplay(path=WINPLAY_RUN):
-    """port/winplay/run.py as a module (read, never changed)."""
-    spec = importlib.util.spec_from_file_location("menus_winplay_run", path)
-    module = importlib.util.module_from_spec(spec)
-    was, sys.dont_write_bytecode = sys.dont_write_bytecode, True
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = was
-    return module
-
-
 def wine_path(path):
     """A host path as the Windows program names it (Wine's Z: drive)."""
     return "Z:" + os.path.abspath(path)
@@ -71,22 +65,22 @@ NATIVE = "--online-native"
 NETWORK_SETTINGS, NETWORK_OFF = "PORT_ONLINE_", "PORT_ONLINE_ADDRESS=off"
 
 
-def build(winplay, native, port_out=None, again=False):
+def build(native, port_out=None, again=False):
     """Links the image a run needs (NATIVE: on the native network), by
     port/winplay's own functions, so that its runs find it built with their
     settings; an image that is there is linked again only with AGAIN (the
     game's or the port's files changed). Returns None or why there is none."""
-    args = argparse.Namespace(port_opt=winplay.DEFAULT_PORT_OPT, stand_in=[], define=[], link_arg=[NATIVE] if native
-                              else [], link=winplay.LINK, jobs=12, port_out=port_out or winplay.PORT_OUT)
+    args = argparse.Namespace(port_opt=DEFAULT_PORT_OPT, stand_in=[], define=[], link_arg=[NATIVE] if native
+                              else [], link=LINK, jobs=12, port_out=port_out or PORT_OUT)
     tag = TAG_NATIVE if native else TAG
-    if not again and winplay.image_ready(args, tag, LIBRARY)[0]:
+    if not again and image_ready(args, tag, LIBRARY)[0]:
         return None
     os.makedirs(WINPLAY_OUT, exist_ok=True)
     log = os.path.join(WINPLAY_OUT, "%s-link.out" % tag)
-    status = winplay.build_image(args, tag, log)
-    if status or not winplay.image_ready(args, tag, LIBRARY)[0]:
+    status = build_image(args, tag, log)
+    if status or not image_ready(args, tag, LIBRARY)[0]:
         return "port/link.py made no Windows image for the tag %s (exit %s; %s)" % (
-            tag, status, winplay.link_refusal(log) or os.path.relpath(log, ROOT))
+            tag, status, link_refusal(log) or os.path.relpath(log, ROOT))
     return None
 
 
@@ -146,9 +140,8 @@ class Program:
     map gives, its seconds from the start-up's line that it calls main (the
     second the harness's report counts from)."""
 
-    def __init__(self, winplay, tag, name, out=None, port_out=None):
-        self.winplay = winplay
-        self.image, self.map_file, _ = winplay.image_files(port_out or winplay.PORT_OUT, tag, LIBRARY)
+    def __init__(self, tag, name, out=None, port_out=None):
+        self.image, self.map_file, _ = image_files(port_out or PORT_OUT, tag, LIBRARY)
         self.run_dir = os.path.join(out or WINPLAY_OUT, "menus-" + name)
         self.frame_file = os.path.join(self.run_dir, "live", "frame.bmp")
         self.saves_root = os.path.join(self.run_dir, "root")
@@ -182,12 +175,12 @@ class Program:
         except OSError:
             return None
         if self.reader is None:
-            self.reader = self.winplay.ErrorReader(errors)
+            self.reader = ErrorReader(errors)
         self.reader.poll()
         if self.reader.started is None:
             return None
         if self.watcher is None:
-            self.watcher = self.winplay.Watcher(self.image, self.map_file, [])
+            self.watcher = Watcher(self.image, self.map_file, [])
         for session in self.sessions(pid):
             if self.watcher.find(session):
                 return self.watcher.pid
@@ -196,14 +189,14 @@ class Program:
     def address(self, name):
         """A global's address in the running program, or None."""
         if self.rows is None:
-            self.rows = self.winplay.read_map(self.map_file)[0]
-        at = self.winplay.symbol_address(self.rows, name)
-        return None if at is None else at + self.watcher.base - self.winplay.IMAGE_BASE
+            self.rows = read_map(self.map_file)[0]
+        at = symbol_address(self.rows, name)
+        return None if at is None else at + self.watcher.base - IMAGE_BASE
 
     def counter(self, folder):
         """The place of the graphics device's count of frames (frames.py)."""
         got = frames.windows_counter(self.map_file, folder)
-        return got and (got[0] + self.watcher.base - self.winplay.IMAGE_BASE, got[1])
+        return got and (got[0] + self.watcher.base - IMAGE_BASE, got[1])
 
     def started(self, game):
         return self.reader.started

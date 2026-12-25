@@ -380,7 +380,7 @@ static int port_vulkan_pick(void)
 		   fragment shader: 23 vectors of four parts. The specification
 		   promises 64 parts (the place counts too): with fewer than the
 		   shaders' 96 they pass the triangle's number in the place of its
-		   flat rows (graphics_shader.c) */
+		   flat rows (graphics_shader_vertex.c) */
 		port_vk_few_parts = properties.rest.limits.maxVertexOutputComponents < 4 * PORT_VULKAN_CORNER_VECTORS ||
 			properties.rest.limits.maxFragmentInputComponents < 4 * PORT_VULKAN_CORNER_VECTORS;
 		port_shader_few_parts(port_vk_few_parts);
@@ -459,24 +459,20 @@ void port_vulkan_end(void)
 static void port_vk_code_open(void);
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection);
 
-/* set when the host device was opened with 64-bit integers in
-   shaders (port_shader_key's wide_integers) */
-static int port_vk_wide_integers;
 /* set when the host device was opened with its rasterization order
    attachment access extension: the colour passes have their colour
    attachment as an input attachment too, read in the order the pixels
    are drawn, and the pixel stage's shaders that blend do the blend
-   themselves in the software path's steps (graphics_shader.c); else the
+   themselves in the software path's steps (graphics_shader_combine.c); else the
    host device's blend unit does it (HALO2_PORT_VULKAN_HOST_BLEND set asks
    for that) */
 static int port_vk_blend_reads;
-/* set when the host device was opened with the same
-   extension's depth read in order as well (and port_vk_blend_reads): the
-   pass with the colour image has the depth buffer's image as its second
-   input attachment, and the pixel stage's shaders that work out their own
-   depth test it early (graphics_shader.c's port_depth_test_ids, struct
-   port_shader_key's depth_read). HALO2_PORT_VULKAN_DEPTH_READ=0 leaves it
-   off */
+/* set when the host device was opened with the same extension's depth read in order as
+   well (and port_vk_blend_reads): the pass with the colour image has the depth buffer's
+   image as its second input attachment, and the pixel stage's shaders that work out
+   their own depth test it early (graphics_shader_fragment.c's
+   port_shader_early_depth_test, struct port_shader_key's depth_read).
+   HALO2_PORT_VULKAN_DEPTH_READ=0 leaves it off */
 static int port_vk_depth_reads;
 
 /* whether the host names an extension: the instance's (physical NULL) or
@@ -563,7 +559,7 @@ int port_vulkan_on(void)
 					port_vk_vertex_room = room < 8192 ? 8192 : room;
 				}
 			}
-			/* the check keeps the software path's close calls (graphics.h) */
+			/* the check keeps the software path's close calls (graphics_pixel.h) */
 			if (port_vulkan_check && !port_close_map)
 				port_close_map = calloc(PORT_CLOSE_SIDE, PORT_CLOSE_SIDE);
 			port_vulkan_state = 1;

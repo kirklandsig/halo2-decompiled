@@ -20,29 +20,15 @@
 
 #include "../graphics.h"
 
+#define TEST_NAME "shapes"
+#include "host_test.h"
+
 #define TEST_BYTES 48                    /* a record here */
 #define TEST_ENTRY (TEST_BYTES + 8)
 #define TEST_HEAD 28
 
 static char const *test_file;
-static uint64_t test_state = 0x9e3779b97f4a7c15ull;
 static unsigned long test_runs, test_records;
-
-static unsigned test_next(void)
-{
-	test_state ^= test_state << 13;
-	test_state ^= test_state >> 7;
-	test_state ^= test_state << 17;
-	return (unsigned)(test_state >> 13);
-}
-
-static int test_failures;
-
-static void check(int good, char const *what)
-{
-	test_failures += !good;
-	printf("%s shapes %s\n", good ? "PASS" : "FAIL", what);
-}
 
 static void record_of(int number, unsigned char out[TEST_BYTES])
 {
@@ -118,23 +104,22 @@ int main(void)
 	}
 	remove(test_file);
 	count = run(first, 3, got, 100);
-	check(count == 0, "no file yet: an empty list");
+	test_check("no file yet: an empty list", count == 0);
 	count = run(second, 2, got, 100);
-	check(same(got, count, first, 3), "the next run reads what the first used, in its order");
+	test_check("the next run reads what the first used, in its order", same(got, count, first, 3));
 	count = run(NULL, 0, got, 100);
-	check(same(got, count, after, 4), "the last run's first, a record used again once");
+	test_check("the last run's first, a record used again once", same(got, count, after, 4));
 	count = run(NULL, 0, got, 2);
-	check(same(got, count, two, 2), "at most the room asked for, those used last");
+	test_check("at most the room asked for, those used last", same(got, count, two, 2));
 	/* a file of its own again: the last entry cut off in its middle */
 	remove(test_file);
 	run(first, 3, got, 100);
 	run(second, 2, got, 100);
 	good = size_of() == TEST_HEAD + 5 * TEST_ENTRY && truncate(test_file, TEST_HEAD + 5 * TEST_ENTRY - 20) == 0;
 	count = run(more, 1, got, 100);
-	check(good && same(got, count, cut, 3) && size_of() == TEST_HEAD + 4 * TEST_ENTRY,
-		"an entry cut off is left out and the file mended");
+	test_check("an entry cut off is left out and the file mended", good && same(got, count, cut, 3) && size_of() == TEST_HEAD + 4 * TEST_ENTRY);
 	count = run(NULL, 0, got, 100);
-	check(same(got, count, mended, 4), "the run after a mended file adds to it");
+	test_check("the run after a mended file adds to it", same(got, count, mended, 4));
 	/* a byte of the entry of 5 changed */
 	f = fopen(test_file, "r+b");
 	good = 0;
@@ -156,8 +141,7 @@ int main(void)
 	{
 		int const left[] = { 11, 9, 3 };
 		count = run(NULL, 0, got, 100);
-		check(good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY,
-			"a changed entry is left out and the file mended");
+		test_check("a changed entry is left out and the file mended", good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 	}
 	/* two games that both found no file: a first line from each, the second one
 	   behind the first game's first record */
@@ -177,13 +161,12 @@ int main(void)
 		if (f)
 			fclose(f);
 		count = run(NULL, 0, got, 100);
-		check(good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY,
-			"a file that games at once have begun two and three times is read whole and mended");
+		test_check("a file that games at once have begun two and three times is read whole and mended", good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 	}
 	/* a list of other records */
 	count = port_shapes_open(TEST_BYTES + 4, 100);
 	port_shapes_close();
-	check(count == 0 && size_of() == TEST_HEAD, "a file of another record size is begun again");
+	test_check("a file of another record size is begun again", count == 0 && size_of() == TEST_HEAD);
 	/* something else */
 	f = fopen(test_file, "wb");
 	if (f)
@@ -193,7 +176,7 @@ int main(void)
 	}
 	n = (int)size_of();
 	count = run(first, 3, got, 100);
-	check(count == 0 && n > TEST_HEAD && size_of() == n, "a file that is something else is left as it was");
+	test_check("a file that is something else is left as it was", count == 0 && n > TEST_HEAD && size_of() == n);
 	f = fopen(test_file, "wb");
 	if (f)
 	{
@@ -201,7 +184,7 @@ int main(void)
 		fclose(f);
 	}
 	count = run(first, 3, got, 100);
-	check(count == 0 && size_of() == 5, "a short file that is something else is left as it was");
+	test_check("a short file that is something else is left as it was", count == 0 && size_of() == 5);
 	remove(test_file);
 	/* a list whose first line never got whole */
 	for (i = 0; i < 3; i++)
@@ -211,15 +194,15 @@ int main(void)
 		run(first, 3, got, 100);
 		good = truncate(test_file, i < 2 ? lengths[i] : 0) == 0 && truncate(test_file, lengths[i]) == 0;
 		count = run(second, 2, got, 100);
-		check(good && count == 0, i < 2 ? "a file cut off in its first line has no shapes" : "a file of zeros has no shapes");
+		test_check(i < 2 ? "a file cut off in its first line has no shapes" : "a file of zeros has no shapes", good && count == 0);
 		count = run(NULL, 0, got, 100);
-		check(same(got, count, second, 2), i < 2 ? "and is begun again" : "and is begun again too");
+		test_check(i < 2 ? "and is begun again" : "and is begun again too", same(got, count, second, 2));
 	}
 	remove(test_file);
 	/* no list asked for */
 	setenv("HALO2_PORT_SHAPES", "0", 1);
 	count = run(first, 3, got, 100);
-	check(count == 0 && size_of() == -1, "no list where none is wanted");
+	test_check("no list where none is wanted", count == 0 && size_of() == -1);
 	setenv("HALO2_PORT_SHAPES", test_file, 1);
 	/* random runs against the model */
 	good = 1;
@@ -252,9 +235,8 @@ int main(void)
 		if (size_of() > TEST_HEAD + (long)(2 * 64 + 64 + 64) * TEST_ENTRY)
 			good = 0;
 	}
-	check(good, "random runs read the list the model has, and the file stays small");
+	test_check("random runs read the list the model has, and the file stays small", good);
 	remove(test_file);
 	printf("random runs %lu, records read %lu\n", test_runs, test_records);
-	printf("done %d failures\n", test_failures);
-	return test_failures ? 1 : 0;
+	return test_done();
 }

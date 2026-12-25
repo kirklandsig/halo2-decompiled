@@ -1,23 +1,16 @@
-/* port/graphics/game_graphics_test.cpp: the game's own graphics code on
-   the headless device. test.py compiles src/texture_creation.cpp (the
-   texture, cube, volume and palette creation wrappers, the map's palette
-   headers, the palette lookups and the releases) and
-   src/push_buffer_reserve.cpp (the push buffer space the game reserves itself)
-   as game objects and links them with this test and the device. The test
-   calls them as the game's start-up and frames do (small_render_targets_create,
-   placeholder_textures_create, palette_create_from_colors, render_device_initialize, lightmap_palettes_load's map
-   palettes, effect_sprite_draw_quad's push words) and checks what the game reads
-   back. */
+/* port/graphics/game_graphics_test.cpp: the game's own graphics code on the headless device. test.py compiles
+   src/texture_creation.cpp (the texture, cube, volume and palette creation wrappers, the map's palette headers,
+   the palette lookups and the releases) and src/push_buffer_reserve.cpp (the push buffer space the game
+   reserves itself) as game objects and links them with this test and the device. The test calls them as the
+   game's start-up and frames do (small_render_targets_create, placeholder_textures_create,
+   palette_create_from_colors, render_device_initialize, lightmap_palettes_load's map palettes,
+   effect_sprite_draw_quad's push words) and checks what the game reads back. */
 
 #include "test.h"
 #include "globals.h"
 #include "surface_resource_pairs.h"
 #include "palette_storage.h"
 #include "palette_cache_storage.h"
-
-extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
-extern "C" int __cdecl unsetenv(const char *name);
-extern "C" int __cdecl remove(const char *path);
 
 /* the palette tag layout, as texture_creation.cpp declares it for itself */
 struct s_palette_group

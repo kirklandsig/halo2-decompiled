@@ -393,7 +393,7 @@ static void voice_in_the_lobby(const char *directory)
 	check(changed == 0, "voice: no frame comes changed");
 	if (held)
 		printf("%svoice in the lobby: the engine put %u frames back in their talker's order\n", who, held);
-	check(swapped == 0, "voice: every frame plays in its talker's order (the engine's order, online_native.cpp)");
+	check(swapped == 0, "voice: every frame plays in its talker's order (the engine's order, voice_engine.cpp)");
 	check(shown == others, "voice: the game takes every other member as talking while it talks (the engine's IsTalking, 0x551c0)");
 	check(still == 0, "voice: a second after the talk the game takes nobody as talking");
 }

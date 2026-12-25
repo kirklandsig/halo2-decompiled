@@ -19,28 +19,12 @@
 
 #include "../graphics.h"
 
+#define TEST_NAME "decode"
+#include "host_test.h"
+
 #define TEST_TEXTURES 1800        /* (a fixed seed: every run the same) */
 #define TEST_BYTES (4u << 20)     /* room for six faces of the largest side, with their levels */
 #define TEST_SIDE 256
-
-static unsigned long long test_state = 0x9e3779b97f4a7c15ull;
-
-static DWORD test_next(void)
-{
-	test_state ^= test_state << 13;
-	test_state ^= test_state >> 7;
-	test_state ^= test_state << 17;
-	return (DWORD)(test_state >> 11);
-}
-
-static int test_failures;
-
-static void test_check(char const *what, int good)
-{
-	printf("%s decode %s\n", good ? "PASS" : "FAIL", what);
-	if (!good)
-		test_failures++;
-}
 
 /* the formats, each with a channel's steps (red, green, blue, alpha; 0: no bytes) and a texel's or a block's bytes */
 static struct test_format
@@ -61,13 +45,6 @@ static struct test_format
 	{ 0x28, 0, 0, 0, 0, 2, 0 }, { 0x17, 0, 0, 0, 0, 2, 1 }, { 0x2e, 0, 0, 0, 0, 4, 0 },
 };
 #define TEST_FORMATS ((int)(sizeof(test_formats) / sizeof(test_formats[0])))
-
-static double test_seconds(void)
-{
-	struct timespec t;
-	clock_gettime(CLOCK_MONOTONIC, &t);
-	return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
-}
 
 /* a level's bytes, and its pitch */
 static DWORD test_level(struct test_format const *f, struct port_sampler_level *level)
@@ -304,6 +281,5 @@ int main(void)
 	}
 	printf("random textures %d, %llu levels and faces, %lu packed, %llu texels: %.1f ns a texel as values, %.1f as bytes\n",
 		TEST_TEXTURES, levels, images, texels, 1e9 * slow / (double)texels, 1e9 * quick / (double)texels);
-	printf("done %d\n", test_failures);
-	return test_failures != 0;
+	return test_done();
 }

@@ -18,20 +18,25 @@
    it saw the first shot, the first loss of shield or body, and the death, by
    the clock that all copies share, how many rounds went and how many times the
    other was hurt, how far apart the two were as it began, with a clear line or
-   not, and whether its own player aimed with the mouse.
+   not, and whether its own player aimed with the mouse and through a scope.
 
    PORT_TEST_WAY (PORT_TEST_WAY2 for the second game, ...) says with what: 0
    the weapon the kind of game gives, 3 to 18 the one that number of the
    variant's setting for the first weapon gives (multiplayer_weapon_from_setting
-   0x19eda0), 100 a blow, 101 a grenade. For a blow or a sword the first walks up
-   to the other. What has no rounds to count began with the press. 102 is the
-   battle rifle aimed a little beside the other, from HITS_FAR away: the game's
-   help with the aim bends the shots of a gamepad's player so that they hit, and
-   those of who aims with the mouse (full_house_test_mouse.h) have to miss, but
-   for a round now and then by the rifle's own spread. There one pair meets at a
-   time, for a shot that misses flies on. */
+   0x19eda0), and the numbers from HITS_BLOW on what hits_manner says of each.
+   For a blow or a sword the first walks up to the other. What has no rounds to
+   count began with the press.
+
+   Four ways aim a little beside the other. With the battle rifle, from the hip or
+   through its scope, the game's help with the aim bends the shots of a gamepad's
+   player so that they hit, and those of who aims with the mouse
+   (full_house_test_mouse.h) have to miss, but for a round now and then by the
+   rifle's own spread. Needles and a charged bolt fly after their target, so
+   everybody's have to hit. There one pair meets at a time, for a shot that misses
+   flies on. */
 
 bool weapon_has_ammunition(long weapon_index);
+short player_control_current_magnification_index(long player_index);	/* how far a local player looks through a scope; NONE: not */
 
 enum
 {
@@ -43,18 +48,19 @@ enum
 	HITS_SIDE = 1100,	/* a runner turns back after so long */
 	HITS_PAIRS = 4,		/* at a time */
 	HITS_MEETINGS = 400,
-	HITS_BLOW = 100,	/* the ways that are not a weapon's number, */
+	HITS_BLOW = 100,	/* the ways that are not a weapon's number */
 	HITS_GRENADE = 101,
 	HITS_BESIDE = 102,
-	HITS_RIFLE = 3,		/* the weapon for that one, */
+	HITS_SCOPE = 103,
+	HITS_NEEDLES = 104,
+	HITS_CHARGED = 105,
+	HITS_RIFLE = 3,		/* the weapons they are fought with, by the setting's numbers, */
+	HITS_PLASMA_PISTOL = 6,
+	HITS_NEEDLER = 12,
 	HITS_SWORD = 17,	/* and the weapon that has nothing that fires */
-	HITS_PULL = 400,	/* a weapon that is not the first one may want its trigger pulled anew: so often, */
-	HITS_PULLED = 250,	/* for so long */
-	HITS_PRESS = 1200	/* and a blow or a grenade so often */
+	HITS_ZOOM = 1500	/* so long before the first shot who fires looks for its scope */
 };
-static const real HITS_NEAR = 0.9f, HITS_SWORD_NEAR = 2.4f;	/* from the other, for a blow and for a sword, which lunges */
-static const real HITS_FAR = 8.0f;	/* and the two who meet when shots go beside, */
-static const real HITS_ASIDE = 0.3f;	/* so far from the middle of the other: past its body, and well within the 0.05 radians that the help reaches */
+static const real HITS_ASIDE = 0.3f;	/* so far from the middle of the other a shot beside goes: past its body, and well within what the help reaches */
 
 struct s_hits_pair
 {
@@ -87,7 +93,8 @@ struct s_hits_seen
 	int pressing;			/* a blow or the like: since when this copy's player presses, after the plan's time, */
 	bool pressed;			/* and whether it does now */
 	bool fired;			/* a weapon without rounds fired at the last look */
-	bool by_mouse;			/* the shooter is this copy's and aims with the mouse */
+	bool by_mouse;			/* the shooter is this copy's and aims with the mouse, */
+	bool by_scope;			/* and looked through the scope as it fired */
 };
 
 static bool hits_asked;			/* PORT_TEST_HITS */
@@ -137,21 +144,42 @@ static bool hits_fires_uncounted(long player)
 	return weapon && *(short *)(weapon + 0x22c) <= 0 && (weapon[0x1a4 + 1] == 1 || weapon[0x1a4 + 0x34 + 1] == 1);
 }
 
-/* the meetings' way of this game, and how it is fought: the button, from how
-   near, and whether the press itself is the attack and not the rounds that go */
-static long hits_way;
+static long hits_way;		/* the meetings' way of this game */
 
+/* how a way is fought */
 struct s_hits_manner
 {
+	long way;
+	long weapon;		/* by the setting's number; 0: what the kind of game gives */
 	int button;
-	real reach;
-	bool is_a_press;
+	int every, pressed;	/* the button is pressed so often, for so long; every 0: held */
+	real reach;		/* from how near */
+	bool is_a_press;	/* the press itself is the attack, and not the rounds that go */
+	real apart;		/* the two are put so far apart; 0: beside each other */
+	real aside;		/* and the shots go so far beside */
 };
 
 static s_hits_manner hits_manner(void)
 {
-	static const s_hits_manner fires = {7, 1000.0f, false}, sword = {7, HITS_SWORD_NEAR, true}, blow = {1, HITS_NEAR, true}, grenade = {6, 1000.0f, true};
-	return hits_way == HITS_SWORD ? sword : hits_way == HITS_BLOW ? blow : hits_way == HITS_GRENADE ? grenade : fires;
+	enum {BLOW = 1, GRENADE = 6, TRIGGER = 7};
+	static const real ANY = 1000.0f;
+	static const s_hits_manner manners[] =
+	{
+		{0, 0, TRIGGER, 0, 0, ANY, false, 0.0f, 0.0f},
+		{HITS_SWORD, HITS_SWORD, TRIGGER, 1200, 250, 2.4f, true, 0.0f, 0.0f},	/* it lunges */
+		{HITS_BLOW, 0, BLOW, 1200, 250, 0.9f, true, 0.0f, 0.0f},
+		{HITS_GRENADE, 0, GRENADE, 1200, 250, ANY, true, 0.0f, 0.0f},
+		{HITS_BESIDE, HITS_RIFLE, TRIGGER, 400, 250, ANY, false, 8.0f, HITS_ASIDE},
+		{HITS_SCOPE, HITS_RIFLE, TRIGGER, 400, 250, ANY, false, 16.0f, HITS_ASIDE},
+		{HITS_NEEDLES, HITS_NEEDLER, TRIGGER, 0, 0, ANY, false, 8.0f, HITS_ASIDE},
+		{HITS_CHARGED, HITS_PLASMA_PISTOL, TRIGGER, 2400, 1200, ANY, false, 8.0f, HITS_ASIDE}
+	};
+	for (unsigned i = 0; i < sizeof(manners) / sizeof(manners[0]); i++)
+		if (manners[i].way == hits_way)
+			return manners[i];
+	/* any other weapon may want its trigger pulled anew for each shot */
+	s_hits_manner fires = {hits_way, hits_way, TRIGGER, 400, 250, ANY, false, 0.0f, 0.0f};
+	return fires;
 }
 
 /* the next meeting under way after one (NULL: the first), or NULL */
@@ -169,12 +197,13 @@ static vector3f hits_direction(const real *at, const real *there, bool attacks)
 	vector3f along = {there[0] - at[0], there[1] - at[1], there[2] + FIRE_AIM - at[2] - 0.62f};
 	if (attacks && hits_way == HITS_GRENADE)
 		along.k = 2.0f * (there[2] - at[2] - 0.62f);	/* a grenade flies on and rolls: at the ground half way */
-	if (attacks && hits_way == HITS_BESIDE)
+	real aside = attacks ? hits_manner().aside : 0.0f;
+	if (aside)
 	{
 		real across = sqrtf(along.i * along.i + along.j * along.j);
 		vector3f straight = along;
-		along.i -= straight.j / across * HITS_ASIDE;
-		along.j += straight.i / across * HITS_ASIDE;
+		along.i -= straight.j / across * aside;
+		along.j += straight.i / across * aside;
 	}
 	return along;
 }
@@ -191,7 +220,7 @@ static void hits_attack(s_hits_seen *seen, int since, real away, s_pad_state *pa
 	}
 	if (manner.is_a_press && !seen->pressing)
 		seen->pressing = since;
-	bool down = manner.is_a_press ? (since - seen->pressing) % HITS_PRESS < HITS_PULLED : !hits_way || since % HITS_PULL < HITS_PULLED;
+	bool down = !manner.every || (since - seen->pressing) % manner.every < manner.pressed;
 	if (down)
 		pad->analog[manner.button] = 255;
 	if (manner.is_a_press && down && !seen->pressed)
@@ -233,6 +262,11 @@ static void hits_pad(long local, s_pad_state *pad)
 	look_along(local, &along);
 	seen->by_mouse = attacks && port_window_mouse_aims((int)local);
 	int since = (int)(port_link_test_shared_milliseconds() - seen->from);
+	bool zoomed = player_control_current_magnification_index(local) != NONE;
+	if (attacks && hits_way == HITS_SCOPE && !zoomed && since > -HITS_ZOOM && (since + HITS_ZOOM) % 500 < 100)
+		pad->buttons |= 0x80;		/* the right stick pressed */
+	if (attacks && since >= 0 && !seen->rounds)
+		seen->by_scope = zoomed;
 	if (attacks && since >= 0 && since < HITS_FIRE && !seen->dead)
 		hits_attack(seen, since, away, pad);
 	if (!attacks && seen->plan.runs && since > -HITS_SIDE / 2 && since < HITS_FIRE)
@@ -252,7 +286,8 @@ static bool hits_is_armed(long player)
 /* where the shooter of a meeting is put */
 static bool hits_place(const real *victim, long turn, real *place)
 {
-	return hits_way == HITS_BESIDE ? objective_in_sight(victim, turn, HITS_FAR, 2.0f, place) : objective_beside(victim, turn, place);
+	real apart = hits_manner().apart;
+	return apart ? objective_in_sight(victim, turn, apart, 2.0f, place) : objective_beside(victim, turn, place);
 }
 
 /* the host: who meets next; and once who is fired at has stopped, the other
@@ -279,7 +314,7 @@ static void hits_host_frame(void)
 	memset(&plan, 0, sizeof(plan));
 	dword busy = 0;
 	/* every pair in turn, one time standing and the next running */
-	for (long k = 0; k < players * (players - 1) && plan.count < (hits_way == HITS_BESIDE ? 1 : HITS_PAIRS); k++)
+	for (long k = 0; k < players * (players - 1) && plan.count < (hits_manner().aside ? 1 : HITS_PAIRS); k++)
 	{
 		long number = turn + k, shooter = number % players, victim = (shooter + 1 + number / players % (players - 1)) % players;
 		if ((busy >> shooter | busy >> victim) & 1 || who_plays[shooter].member_index == who_plays[victim].member_index ||
@@ -289,7 +324,7 @@ static void hits_host_frame(void)
 		busy |= 1 << shooter | 1 << victim;
 		plan.pairs[plan.count].shooter = shooter;
 		plan.pairs[plan.count].victim = victim;
-		plan.pairs[plan.count++].runs = hits_way != HITS_BESIDE && (hits_plan.number + plan.count) % 2;
+		plan.pairs[plan.count++].runs = !hits_manner().aside && (hits_plan.number + plan.count) % 2;
 	}
 	turn += plan.count + 1;
 	if (!plan.count)
@@ -403,8 +438,8 @@ static void hits_ends(const char *directory)
 	for (long i = 0; i < hits_count; i++)
 	{
 		const s_hits_seen *seen = &hits_seen[i];
-		at += sprintf(text + at, "%ld %ld %ld %ld %u %u %u %u %ld %ld %.2f %d %d\n", seen->number, seen->plan.shooter, seen->plan.victim, seen->plan.runs, seen->from,
-			seen->shot, seen->hurt, seen->dead, seen->rounds, seen->hurts, seen->apart, seen->sees, seen->by_mouse);
+		at += sprintf(text + at, "%ld %ld %ld %ld %u %u %u %u %ld %ld %.2f %d %d %d\n", seen->number, seen->plan.shooter, seen->plan.victim, seen->plan.runs, seen->from,
+			seen->shot, seen->hurt, seen->dead, seen->rounds, seen->hurts, seen->apart, seen->sees, seen->by_mouse, seen->by_scope);
 	}
 	path(file, directory, house_file("hits"));
 	check(hits_count > 0 && port_link_test_write(file, text, at) == 0, "and what it saw of the meetings");

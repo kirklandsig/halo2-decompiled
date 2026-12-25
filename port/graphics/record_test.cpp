@@ -1,21 +1,11 @@
-/* port/graphics/record_test.cpp: tests of the device's push recorder
-   (graphics_record.c, on when HALO2_PORT_PUSH_RECORD names a file). It
-   writes into the push buffer the way the game's five writers do
-   (immediate_primitive_end, immediate_draw_line_strip, the visibility tests in
+/* port/graphics/record_test.cpp: tests of the device's push recorder (graphics_record.c, on when
+   HALO2_PORT_PUSH_RECORD names a file). It writes into the push buffer the way the game's five
+   writers do (immediate_primitive_end, immediate_draw_line_strip, the visibility tests in
    render_filters_and_visibility.cpp, push_buffer_draw_vertices, and effect_sprite_draw_quad through
-   push_buffer_reserve), each with its own space check, over three frames,
-   and reads the recorder's table back. Each check prints
-   "PASS record <what>" or "FAIL record <what>". */
+   push_buffer_reserve), each with its own space check, over three frames, and reads the recorder's
+   table back. Each check prints "PASS record <what>" or "FAIL record <what>". */
 
 #include "test.h"
-
-extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
-extern "C" int __cdecl unsetenv(const char *name);
-extern "C" void *__cdecl fopen(const char *path, const char *mode);
-extern "C" char *__cdecl fgets(char *line, int size, void *file);
-extern "C" int __cdecl fclose(void *file);
-extern "C" int __cdecl sscanf(const char *line, const char *format, ...);
-extern "C" int __cdecl remove(const char *path);
 
 #define RECORD_PATH "build/port/graphics/record_test.tsv"
 

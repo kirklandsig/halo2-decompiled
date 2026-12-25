@@ -85,8 +85,10 @@ say the same (full_house_test_hits.h). "--hits 8,17,blow,grenade" plays a game
 for each way: the weapons of these numbers in the game's own setting for the
 first weapon (8 the rocket launcher, 17 the sword), blows, grenades. With
 --mouse the first player of the named copies aims with the mouse itself, which
-the game gives no help with the aim (full_house_test_mouse.h): "--hits beside"
-aims a little beside the other, so that only that help makes a hit.
+the game gives no help with the aim (full_house_test_mouse.h): "--hits
+beside,scope" aims a rifle a little beside the other, the second time through
+its scope, so that only that help makes a hit. "needles" and "charged" aim
+beside too, with what flies after its target, and hit with either.
 
 With --slow the named copies take longer for each frame, as a slow PC does.
 
@@ -95,7 +97,9 @@ and what the headsets and the speakers play has to go by it
 (full_house_test_mute.h).
 
 With --one-pc the copies share one PC and start at the same moment: each has
-to find ports of its own.
+to find ports of its own. With --vpn every PC is at a home of its own, and a VPN
+joins them one by one: no broadcast reaches anybody, a datagram holds 1,280 bytes
+at most, and each client's setting names the host and nobody else.
 
 With --windows some of the copies are Windows programs, under Wine: "host",
 "client", "client2" and so on, or a number for so many of the last clients,
@@ -139,7 +143,10 @@ BENT = 0.2                                        # of the rounds that were aime
 LATE = 1.5                                        # a client may be so many seconds behind the host with what it says of the game
 WORLD = {1: "vehicle", 2: "weapon", 3: "grenade", 6: "scenery", 7: "machine", 8: "control", 11: "crate"}      # the types of the map's own things
 BOARD = ("all", "roofs")
-WAYS = {"start": 0, "blow": 100, "grenade": 101, "beside": 102}   # what the meetings of --hits are fought with, by full_house_test_hits.h's numbers
+WAYS = {"start": 0, "blow": 100, "grenade": 101, "beside": 102, "scope": 103, "needles": 104, "charged": 105}   # what the meetings of --hits
+                                                  # are fought with, by full_house_test_hits.h's numbers
+BENT_WAYS = ("beside", "scope")                   # aimed beside: only the game's help with the aim makes these hit
+APART = {"beside": 10, "scope": 18, "needles": 10, "charged": 10}  # the two of a meeting are nearer than this, or something came between; else 4
 SCENES = ("whole", "client-leaves", "host-leaves", "lobby", "joins", "sleeps")
 START_SECONDS = 300                               # from the start to the map, at most
 END_SECONDS = 420                                 # from the end of the first play in the map to the end
@@ -639,7 +646,7 @@ def same_hits(exchange, names, far, later="", way="start"):
         except OSError:
             print("  %s wrote nothing of the meetings" % name)
             return False
-        lists[name] = {int(row[0]): dict(zip(("shooter", "victim", "runs", "at", "shot", "hurt", "dead", "rounds", "hurts", "apart", "sees", "mouse"),
+        lists[name] = {int(row[0]): dict(zip(("shooter", "victim", "runs", "at", "shot", "hurt", "dead", "rounds", "hurts", "apart", "sees", "mouse", "scope"),
                                              map(float, row[1:]))) for row in rows}
     leader, good, kinds, left_out = leader_of(exchange, names, later), True, {}, 0
 
@@ -649,8 +656,9 @@ def same_hits(exchange, names, far, later="", way="start"):
     for number, on_leader in sorted(lists[leader].items()):
         shooter, victim = (next((n for n in names if own[n] >> int(on_leader[who]) & 1), None) for who in ("shooter", "victim"))
         mine, theirs = lists.get(shooter, {}).get(number), lists.get(victim, {}).get(number)
-        # it heard of it too late, had an empty weapon, or somebody had pushed one of them away or run between them
-        if not mine or not theirs or not mine["shot"] or not 0 <= on_leader["apart"] < (10 if way == "beside" else 4) or not on_leader["sees"]:
+        # it heard of it too late, had an empty weapon or no scope, or somebody had pushed one of them away or run between them
+        if not mine or not theirs or not mine["shot"] or not 0 <= on_leader["apart"] < APART.get(way, 4) or not on_leader["sees"] or \
+                mine["scope"] != (way == "scope"):
             left_out += 1
             continue
         kind = kinds.setdefault((side(shooter, mine["mouse"]), side(victim), on_leader["runs"]), {
@@ -683,13 +691,13 @@ def same_hits(exchange, names, far, later="", way="start"):
                   middle(kind["counts"]), middle(kind["seen"]), middle(kind["felt"]), middle(kind["dies"]), middle(kind["falls"])))
     # aimed beside, only the game's help brings the shots to the other, and who aims with the mouse has none: a round
     # or two of theirs hit by the rifle's own spread, and of the bent ones more than half
-    misses = {key: kind for key, kind in kinds.items() if way == "beside" and key[0].endswith("the mouse")}
+    misses = {key: kind for key, kind in kinds.items() if way in BENT_WAYS and key[0].endswith("the mouse")}
     stands = [kind for key, kind in kinds.items() if not key[2] and key not in misses]
     rounds, hurts = (sum(kind[what] for kind in misses.values()) for what in ("rounds", "hurts"))
     if hurts > rounds * BENT:
         good = False
         print("  the shots beside with the mouse were bent: %d of %d rounds hit" % (hurts, rounds))
-    elif way == "beside" and not misses:
+    elif way in BENT_WAYS and not misses:
         print("  nobody aimed beside with the mouse, so this run does not show that such a shot is not bent")
     # a grenade can roll past
     enough = sum(kind["hit"] for kind in stands) >= (0.5 if way == "grenade" else 0.75) * sum(kind["meetings"] for kind in stands) > 0
@@ -826,6 +834,8 @@ def play(args, programs, work, names, holders, between):
                 env["PORT_TEST_WAY%s" % (game if game > 1 else "")] = str(WAYS.get(args.ways[game - 1], args.ways[game - 1]))
         if args.trace:
             env["PORT_ONLINE_TRACE_PACKETS"] = "1"
+        if args.vpn and number % each:
+            env["PORT_ONLINE_BROADCAST"] = poor.ADDRESS % (11 + number - number % each)
         env.update(PORT_TEST_SWITCH=str(int(args.switch)), PORT_TEST_BOARD=str(BOARD.index(args.board) + 1 if args.board else 0),
                    PORT_TEST_HITS=str(int(args.hits is not None)), PORT_TEST_DRIVE=str(int(args.drive)))
         if name in args.slow:
@@ -983,7 +993,8 @@ def main():
                     "a PC that is slow at drawing: 70 leaves about ten a second")
     ap.add_argument("--hits", nargs="?", const="start", metavar="WAY,WAY", help="players of two copies meet again and again, and one fires at the "
                     "other: how long until a hit counts; slayer, and nobody else shoots. A game for each way it names: start (the weapon the "
-                    "kind of game gives, the default), blow, grenade, beside (shots that hit only by the game's help with the aim), or the "
+                    "kind of game gives, the default), blow, grenade, beside and scope (shots that hit only by the game's help with the "
+                    "aim), needles and charged (shots beside that fly after the other), or the "
                     "number of a weapon in the game's own setting, 3 to 18")
     ap.add_argument("--mouse", default="", metavar="COPY,COPY", help="with --hits: the first player of these copies aims with the mouse itself, "
                     "in a window that nobody sees")
@@ -1001,6 +1012,8 @@ def main():
                     "the next copy's, the first client's in the first")
     ap.add_argument("--one-pc", action="store_true",
                     help="every copy runs on the same PC, four at most, with no setting but its own folder (default: a PC each)")
+    ap.add_argument("--vpn", action="store_true",
+                    help="every copy's PC is at a home of its own, and a VPN joins them one by one (default: one network)")
     ap.add_argument("--keep-drives", action="store_true", help="keep each copy's drives")
     ap.add_argument("--built", default=None, help=argparse.SUPPRESS)      # inside the network: the program
     args = ap.parse_args()
@@ -1033,6 +1046,8 @@ def main():
         ap.error("--drive and --board move the same vehicles: one of them")
     if kind_of(args.type) != "slayer" and args.scene not in ("whole", "client-leaves", "host-leaves"):
         ap.error("--type goes with a game that is played, and nobody asleep")
+    if args.vpn and (args.one_pc or args.scene == "sleeps"):
+        ap.error("--vpn goes with a PC for each copy, and nobody asleep")
     if args.one_pc and (args.copies > 4 or args.scene == "sleeps"):
         ap.error("--one-pc takes four copies at most, and the PC stays awake")
     if args.spread is None:
@@ -1057,7 +1072,8 @@ def main():
     args.wine_base = os.path.join(away.ROOT, "build", "port", args.tag, "full-house-wine")
     if args.built:
         work, names = os.path.join(work, "run"), poor.NAMES[:args.copies]
-        return poor.network(args, names, work, lambda holders, between: play(args, json.loads(args.built), work, names, holders, between))
+        return poor.network(args, names, work, lambda holders, between: play(args, json.loads(args.built), work, names, holders, between),
+                            args.vpn)
     programs = {}
     if on_windows:
         wine, _, why_not = away.load("online_system_link_test", "system_link_test.py").wine_command()

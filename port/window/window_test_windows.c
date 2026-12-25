@@ -38,7 +38,8 @@
    Windows of today, on one without the newer calls, and on one where
    those are there and refuse), session-end
    (the session ends: the program ends within the message, its exit-time
-   functions run).
+   functions run), text-window (the program's text window comes in front
+   of the game's; the third argument says how).
    Each check
    writes "PASS <part> <what>" or "FAIL <part> <what>" to the file the
    second argument names (a program started on another desktop has no
@@ -2971,6 +2972,101 @@ static void mode_session_end(void)
 	test_check("session", "the program ended before the answer", 0);
 }
 
+/* ---- the program's text window in front ----
+
+   Which window is in front, which is the program's text window and what
+   the time is are made up here, and the window's wish to be in front is
+   counted. HOW: "front" (the text window comes up after the game's),
+   "owner" (a terminal program shows the text in a window of its own),
+   "key" (a key was pressed here before it came), "late" (it comes after
+   the first seconds). */
+static struct
+{
+	void *front, *text, *owner;
+	int asked, refuses;
+	uint64_t later;
+} text_window;
+
+static void *TEST_SYSTEM_CALL text_window_front(void) { return text_window.front; }
+static void *TEST_SYSTEM_CALL text_window_own(void) { return text_window.text; }
+static uint64_t TEST_SYSTEM_CALL text_window_ticks(void) { return system_ticks() + text_window.later; }
+
+static void *TEST_SYSTEM_CALL text_window_owner(void *window, uint32_t which)
+{
+	return which == 3 && window == text_window.text ? text_window.owner : window;
+}
+
+static int TEST_SYSTEM_CALL text_window_to_front(void *window)
+{
+	text_window.asked++;
+	if (!text_window.refuses)
+		text_window.front = window;
+	return !text_window.refuses;
+}
+
+/* a second later: how often the window has asked to be in front */
+static int text_window_asks(void *front)
+{
+	const int before = text_window.asked;
+	int i;
+	text_window.front = front;
+	for (i = 0; i < 4; i++)
+	{
+		text_window.later += 250;
+		present_test_frame();
+	}
+	return text_window.asked - before;
+}
+
+static void mode_text_window(const char *how)
+{
+	void *const text = (void *)0x1234, *const owner = (void *)0x5678, *const other = (void *)0x9abc;
+	port_window_system_stand_in("GetForegroundWindow", (void *)text_window_front);
+	port_window_system_stand_in("SetForegroundWindow", (void *)text_window_to_front);
+	port_window_system_stand_in("GetConsoleWindow", (void *)text_window_own);
+	port_window_system_stand_in("GetAncestor", (void *)text_window_owner);
+	port_window_system_stand_in("GetTickCount64", (void *)text_window_ticks);
+	present_test_frame();
+	test_window = find_test_window();
+	test_check("text window", "the window is open", test_window != NULL);
+	if (!test_window)
+		return;
+	text_window.owner = text;
+	test_check("text window", "a program with no text window leaves whatever is in front there", text_window_asks(other) == 0);
+	text_window.text = text;
+	test_check("text window", "with the game's window in front nothing is asked", text_window_asks(test_window) == 0);
+	test_check("text window", "with another program in front neither", text_window_asks(other) == 0);
+	if (strcmp(how, "owner") == 0)
+	{
+		text_window.owner = owner;
+		test_check("text window", "a terminal program's window that shows the program's text: the game's comes to the front",
+			text_window_asks(owner) == 1 && text_window.front == test_window);
+		return;
+	}
+	if (strcmp(how, "key") == 0)
+	{
+		post_key(SCAN_W, 1, 0);
+		post_key(SCAN_W, 0, 0);
+		present_test_frame();
+		test_check("text window", "after a key here it is left in front: the player went there", text_window_asks(text) == 0);
+		return;
+	}
+	if (strcmp(how, "late") == 0)
+	{
+		text_window.later += 30000;
+		test_check("text window", "after the first seconds it is left in front too", text_window_asks(text) == 0);
+		return;
+	}
+	text_window.refuses = 1;
+	test_check("text window", "in front of the game's in the first seconds: the front is asked for, and again while the "
+		"system refuses it", text_window_asks(text) == 4 && text_window.front == text);
+	text_window.refuses = 0;
+	test_check("text window", "and once it is given the game's window is in front", text_window_asks(text) == 1 &&
+		text_window.front == test_window);
+	test_check("text window", "so a second and a third time", text_window_asks(text) == 1 && text_window_asks(text) == 1);
+	test_check("text window", "the fourth time it is left there: the player goes to it", text_window_asks(text) == 0);
+}
+
 /* the close: the start-up's exit, on a thread of its own, runs the
    exit-time functions while this program's main thread goes on (as the
    game's would), so the window is done with first. Checked in an exit-time
@@ -4289,6 +4385,8 @@ int main(int argc, char **argv)
 		mode_pc_refused();
 	else if (strcmp(mode, "session-end") == 0)
 		mode_session_end();
+	else if (strcmp(mode, "text-window") == 0)
+		mode_text_window(argc > 3 ? argv[3] : "front");
 	else if (strcmp(mode, "held") == 0)
 		mode_held(argc > 3);
 	else if (strcmp(mode, "walk") == 0)

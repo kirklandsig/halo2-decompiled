@@ -1,5 +1,5 @@
 /* port: tests of what a changing network, a stranger and a flood of
-   datagrams do to the native networking (online_native.cpp). Built as a
+   datagrams do to the native networking (online_native.h). Built as a
    game file is built; each part is a run of its own, in a private network
    where it changes one (changing_network_test.py). It makes the console's
    calls in the game's order: a frame reads the four sockets until all are
@@ -219,6 +219,14 @@ static void tunnel(void)
 	printf("  the port took %s\n", dotted(&own_kept));
 	check(own_known && !memcmp(&own_kept, "\xcb\0\x71\x05", 4),
 		"the card that can broadcast is taken: a search for a game does not go through a tunnel");
+	check(!memcmp((const BYTE *)&own_kept + 0x10, "\xcb\0\x71\x82", 4), "and the others are told of the tunnel's address beside it");
+	const unsigned char member[4] = {198, 51, 100, 212}, stranger[4] = {198, 51, 100, 213};
+	check(port_net_place(member) == PORT_NET_PLACE_FAR, "through a way that takes everything, everybody is far");
+	/* a private network that joins its PCs one by one */
+	cn_system("ip route replace default via 203.0.113.1 dev lan0; ip route add 198.51.100.212 dev tun0");
+	cn_sleep(1100);
+	check(port_net_place(member) == PORT_NET_PLACE_NEAR && port_net_place(stranger) == PORT_NET_PLACE_FAR,
+		"a PC that the system has a way of its own to is near, and any other far one is not");
 }
 
 /* ---- cable: a second card comes up in the middle of a game ---- */

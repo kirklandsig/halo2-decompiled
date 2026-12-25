@@ -15,62 +15,76 @@ struct port_float {
 	char digits[PORT_FLOAT_DIGITS + 1];
 };
 
-/* For a negative exponent, multiply by five for each division by
-   two and move the decimal point left by the same number of places. */
+/* BIG is a whole number of COUNT 32-bit words, the lowest first. Each of
+   these gives back how many words it has afterwards. */
+static int port_big_shift(unsigned int *big, int count, int bits)
+{
+	const int whole = bits / 32, rest = bits % 32;
+	int i;
+	for (i = count; i <= count + whole; i++)
+		big[i] = 0;
+	for (i = count - 1; i >= 0; i--) {
+		unsigned long long value = (unsigned long long)big[i] << rest;
+		big[i + whole + 1] |= (unsigned int)(value >> 32);
+		big[i + whole] = (unsigned int)value;
+	}
+	for (i = 0; i < whole; i++)
+		big[i] = 0;
+	return count + whole + 1;
+}
+
+static int port_big_multiply(unsigned int *big, int count, unsigned int factor)
+{
+	unsigned long long carry = 0;
+	int i;
+	for (i = 0; i < count; i++) {
+		unsigned long long value = (unsigned long long)big[i] * factor + carry;
+		big[i] = (unsigned int)value;
+		carry = value >> 32;
+	}
+	if (carry)
+		big[count++] = (unsigned int)carry;
+	return count;
+}
+
+static int port_big_divide(unsigned int *big, int count, unsigned int divisor, unsigned int *remainder)
+{
+	unsigned long long rest = 0;
+	int i;
+	for (i = count - 1; i >= 0; i--) {
+		unsigned long long value = (rest << 32) | big[i];
+		big[i] = (unsigned int)(value / divisor);
+		rest = value % divisor;
+	}
+	*remainder = (unsigned int)rest;
+	while (count > 0 && !big[count - 1])
+		count--;
+	return count;
+}
+
+/* Every decimal digit of SIGNIFICAND * 2^EXPONENT, and how many of them stand
+   before the decimal point. A division by two is a multiplication by five
+   with the point one place further left. */
 static int port_exact_digits(unsigned long long significand, int exponent, char *digits, int *point)
 {
-	unsigned int big[PORT_BIG_WORDS];
+	unsigned int big[PORT_BIG_WORDS], nine;
 	char reversed[PORT_EXACT_DIGITS + 16];
-	int words = 2, count = 0, scale = 0, i;
+	int words = 2, count = 0, fives, i;
 	big[0] = (unsigned int)significand;
 	big[1] = (unsigned int)(significand >> 32);
-	if (exponent > 0) {
-		int shift_words = exponent / 32, shift_bits = exponent % 32;
-		for (i = words; i < words + shift_words + 1; i++)
-			big[i] = 0;
-		for (i = words - 1; i >= 0; i--) {
-			unsigned long long value = (unsigned long long)big[i] << shift_bits;
-			big[i + shift_words + 1] |= (unsigned int)(value >> 32);
-			big[i + shift_words] = (unsigned int)value;
-		}
-		for (i = 0; i < shift_words; i++)
-			big[i] = 0;
-		words += shift_words + 1;
-	} else if (exponent < 0) {
-		/* 5^13 is the largest power that fits in one word. */
-		int remaining = -exponent;
-		scale = remaining;
-		while (remaining > 0) {
-			int step = remaining > 13 ? 13 : remaining;
-			unsigned int factor = 1;
-			unsigned long long carry = 0;
-			for (i = 0; i < step; i++)
-				factor *= 5;
-			for (i = 0; i < words; i++) {
-				unsigned long long value = (unsigned long long)big[i] * factor + carry;
-				big[i] = (unsigned int)value;
-				carry = value >> 32;
-			}
-			if (carry)
-				big[words++] = (unsigned int)carry;
-			remaining -= step;
-		}
-	}
-	while (words > 0 && !big[words - 1])
-		words--;
+	if (exponent > 0)
+		words = port_big_shift(big, words, exponent);
+	/* 5^13 is the largest power that fits in one word. */
+	for (fives = -exponent; fives >= 13; fives -= 13)
+		words = port_big_multiply(big, words, 1220703125u);
+	for (; fives > 0; fives--)
+		words = port_big_multiply(big, words, 5);
 	/* to decimal, nine digits at a time from the low end */
 	while (words > 0) {
-		unsigned long long remainder = 0;
-		for (i = words - 1; i >= 0; i--) {
-			unsigned long long value = (remainder << 32) | big[i];
-			big[i] = (unsigned int)(value / 1000000000u);
-			remainder = value % 1000000000u;
-		}
-		while (words > 0 && !big[words - 1])
-			words--;
+		words = port_big_divide(big, words, 1000000000u, &nine);
 		for (i = 0; i < 9; i++) {
-			reversed[count++] = (char)('0' + (int)(remainder % 10));
-			remainder /= 10;
+			reversed[count++] = (char)('0' + (int)(nine % 10));
+			nine /= 10;
 		}
 	}
 	while (count > 1 && reversed[count - 1] == '0')
@@ -78,7 +92,7 @@ static int port_exact_digits(unsigned long long significand, int exponent, char 
 	for (i = 0; i < count; i++)
 		digits[i] = reversed[count - 1 - i];
 	digits[count] = 0;
-	*point = count - scale;
+	*point = exponent < 0 ? count + exponent : count;
 	return count;
 }
 

@@ -3,7 +3,7 @@
 /* ---- the record's planes for the stages read ----
 
    A triangle's planes of each coordinate over w (struct port_lod_planes) are read by the shader on
-   two kinds of stage alone (graphics_shader.c): those a cube map or a dot-product read needs
+   two kinds of stage alone (graphics_shader_texture.c): those a cube map or a dot-product read needs
    (port_pixel_lookup_needs: the planes' needs), and the flat stages whose level is worked out at
    each pixel, on a triangle weighed through 1/w (the planes' stages). So the draw's masks are
    worked out once (port_vk_record_stages_of), and a triangle's planes are made for those stages
@@ -152,7 +152,7 @@ struct port_vk_past_stage
 struct port_vk_recording
 {
 	struct port_pixel_state const *pixel;
-	int shape_depth;              /* the shape's depth (graphics_shader.c's port_shader_key) */
+	int shape_depth;              /* the shape's depth (struct port_shader_key) */
 	int wide;                     /* port_vk_record_wide may write its triangles */
 	struct port_vk_record_stages stages;
 	DWORD make;                   /* the stages whose planes a triangle weighed through 1/w takes */
@@ -184,7 +184,7 @@ static float port_vk_over_planes(struct port_triangle const *triangle)
 /* a triangle's three corners and its record, 160 floats (PORT_PIXEL_TRIANGLE_FLOATS), one number at
    a time: the triangles port_vk_record_wide hands back. first_corner: where the triangle's first
    corner starts in the buffer (in floats: the buffer holds corners of other sizes too); the shader
-   reads its three corners back from there (graphics_shader.c's port_weigh_ids) */
+   reads its three corners back from there (graphics_shader_weigh.c's port_shader_weigh) */
 static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recording *draw,
 	struct port_triangle const *triangle, float *corner, float first_corner)
 {
@@ -206,20 +206,18 @@ static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recordin
 	   pixel's depth from it, and not from the host device's own
 	   weighing of w, so the two paths' depths are one number */
 	float plane[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-	/* weighed through 1/w, the level of detail at each pixel of
-	   the flat stages that are on (-1 in their place in lods);
-	   and whatever its w, at each pixel of the stages that read
-	   a cube map or through a dot product: the plane of 1/w (the
-	   same as the depth plane) and the planes of each coordinate
-	   over w, which the shader works as the software path does
+	/* weighed through 1/w, the level of detail at each pixel of the flat stages
+	   that are on (-1 in their place in lods); and whatever its w, at each
+	   pixel of the stages that read a cube map or through a dot product: the
+	   plane of 1/w (the same as the depth plane) and the planes of each
+	   coordinate over w, which the shader works as the software path does
 	   (port_pixel_lods_at, port_lookup_lod) */
 	struct port_lod_planes lod_planes;
 	int i;
 	DWORD per_pixel, made_stages;
-	/* with the depth on z, the window z's plane as
-	   the software path takes it (the depth offset in it): its
-	   first three numbers in a vector of their own, the place
-	   less a half with the planes' (the plane of 1/w below has
+	/* with the depth on z, the window z's plane as the software path takes it
+	   (the depth offset in it): its first three numbers in a vector of their
+	   own, the place less a half with the planes' (the plane of 1/w below has
 	   the same) */
 	float z_plane[5] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 	/* the levels' planes first: where they are made, their plane of 1/w is
@@ -271,9 +269,9 @@ static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recordin
 	for (i = 0; i < 3; i++, corner += PORT_PIXEL_CORNER_FLOATS)
 	{
 		float w = even ? 1.0f : triangle->w[i];
-		/* the middle of the host's depth range: the shader
-		   writes the depth on w and on z itself, so
-		   the host device cuts nothing at its depth range */
+		/* the middle of the host's depth range: the shader writes the depth on
+		   w and on z itself, so the host device cuts nothing at its depth range
+ */
 		float z = 0.5f;
 		/* through 1/w, from the steps above */
 		float x = even ? triangle->x[i] : through_w ? port_vk_from_step(triangle->x[i], step_x[i]) :
@@ -512,26 +510,6 @@ static inline __attribute__((always_inline)) void port_vk_corners_of_places(stru
 	}
 }
 
-/* the triangle written out from its places, where one number at a time is
-   asked for (graphics_triangles.c's port_triangle_of) */
-static void port_vk_triangle_of_places(struct port_vertex_out const *vertices, unsigned const place[3],
-	struct port_triangle *out)
-{
-	int i;
-	for (i = 0; i < 3; i++)
-	{
-		struct port_vertex_out const *corner = &vertices[place[i]];
-		out->x[i] = corner->x;
-		out->y[i] = corner->y;
-		out->z[i] = corner->z;
-		out->w[i] = corner->w;
-		memcpy(out->color[i], corner->color, sizeof(out->color[i]));
-		memcpy(out->specular[i], corner->specular, sizeof(out->specular[i]));
-		memcpy(out->texture[i], corner->texture, sizeof(out->texture[i]));
-		out->fog[i] = corner->fog;
-	}
-}
-
 /* one triangle the wide way (above); *is_past: a stage reads past level 0 */
 static inline __attribute__((always_inline)) int port_vk_record_wide(struct port_vk_recording const *draw,
 	struct port_vk_corners const *from, float *out, float first_corner, int *is_past)
@@ -740,7 +718,7 @@ static inline __attribute__((always_inline)) void port_vk_record_each(struct por
 		else
 		{
 			struct port_triangle written;
-			port_vk_triangle_of_places(vertices, places[t], &written);
+			port_triangle_of_places(&written, vertices, places[t]);
 			port_vk_record_one(draw, &written, corners, first_corner);
 		}
 	}

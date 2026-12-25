@@ -5,7 +5,7 @@
 # title screen is up), a second gamepad plugged into port 2, the split screen
 # entry and A on the sign-in with one player: the lobby. There the A of a
 # controller that is not signed in opens its own profile choice while the
-# session is before its game (c_session_lobby_screen's v10: session_party_free_slots,
+# session is before its game (c_session_lobby_screen::handle_event: session_party_free_slots,
 # session_lobby_is_starting, session_lobby_get_menu_state is 3). With a session there the choice has
 # no new-profile entry (profile_list_rebuild adds it only while
 # network_session_manager_session_ unready is false), so the second pad's A on

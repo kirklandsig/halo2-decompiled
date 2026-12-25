@@ -11,6 +11,12 @@ void port_gamepad_disconnect(int port)
 	disconnected++;
 }
 
+/* gamepad_evdev_halves.c's: this pad is a whole one */
+void port_evdev_part(struct port_evdev_pad *pad)
+{
+	(void)pad;
+}
+
 int main(void)
 {
 	for (int i = 0; i < PORT_EVDEV_MAX; i++)

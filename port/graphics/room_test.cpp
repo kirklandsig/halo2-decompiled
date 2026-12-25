@@ -1,8 +1,8 @@
 /* port/graphics/room_test.cpp: the backend when time passes and when the
    card's memory runs short. One part for each fault that was once there;
    test.py runs them under host/vulkan_watch.c with a clock the program can
-   move on (host/watch_ask.c). The made-up level, its materials and its
-   drawing are levels_test.cpp's.
+   move on (host/test_clock.c). The made-up level, its materials and its
+   drawing are levels_test.h's.
 
      ahead   half of a level's materials drawn, ten minutes of play, then the
              other half: the shapes made ahead of the level are still there
@@ -45,25 +45,14 @@
              does, again and again: the same picture
      told    a shader the driver takes long for, in the middle of quick
              frames: the log says that this frame was slow, and why */
-#define main levels_main
-#include "levels_test.cpp"
-#undef main
+#include "levels_test.h"
 
 extern "C" void __cdecl test_later(long seconds);
 extern "C" long __cdecl test_ask(char const *what);
 extern "C" void __cdecl test_fail(char const *name, long count, int result);
-extern "C" int __cdecl port_vulkan_on(void);
-extern "C" void __cdecl port_vulkan_texture_four_counts(unsigned long long counts[2]);
-extern "C" void __cdecl port_vulkan_loss_counts(unsigned long counts[3]);
-extern "C" int __cdecl port_vulkan_room(int what, unsigned megabytes);
-extern "C" void __cdecl port_vulkan_room_asks(unsigned long counts[3]);
-extern "C" void __cdecl port_vulkan_level_handed(unsigned long counts[2]);
-extern "C" void __cdecl port_vulkan_block_counts(unsigned long counts[4]);
 extern "C" int __cdecl port_test_clock(int which, long long out[2]);
 extern "C" int __cdecl test_end_beside(void (__cdecl *end)(void));
 extern "C" void __cdecl test_end_answers(long answers[2]);
-extern "C" int __cdecl fflush(void *file);
-extern "C" void __cdecl _exit(int status);
 
 static void load_level(int level)
 {

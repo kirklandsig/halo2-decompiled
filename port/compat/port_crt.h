@@ -39,7 +39,6 @@
    label, so they never collide with the host's own. A Windows C library
    already uses 16 bits and keeps the plain names. */
 #if defined(__ELF__)
-#define PORT_WIDE_HOST_IS_32BIT 1
 #define PORT_WIDE(name) __asm__("port_" #name)
 #else
 #define PORT_WIDE(name)

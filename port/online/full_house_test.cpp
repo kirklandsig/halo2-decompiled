@@ -995,8 +995,8 @@ static void choose_the_variant(void)
 	objective_ready_made = preset > 0;
 	sprintf(name, house_game > 1 ? "PORT_TEST_WAY%ld" : "PORT_TEST_WAY", house_game);
 	hits_way = port_link_test_setting_number(name, 0);
-	long weapon = hits_way == HITS_BESIDE ? HITS_RIFLE : hits_way;
-	if (hits_asked && weapon > 0 && weapon < HITS_BLOW)
+	long weapon = hits_manner().weapon;
+	if (hits_asked && weapon)
 	{
 		house_variant.primary_starting_weapon = (char)weapon;	/* as the menu's "starting weapon" sets it, */
 		house_variant.secondary_starting_weapon = 1;		/* and none beside it */

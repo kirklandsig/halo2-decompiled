@@ -1,0 +1,127 @@
+/* port/graphics/graphics_shader_vertex.c: the vertex shader of the backend's pixel stage: it reads a
+   corner and its triangle's record from the corners' buffer and passes them on. */
+
+#define _GNU_SOURCE
+
+#include "graphics_shader_internal.h"
+
+/* where row r lies: in the corner (0) or the record (1), and its first float there */
+int port_corner_row(int r, int *in_record)
+{
+	*in_record = !(r <= 6 || r == 10);
+	if (r <= 6)
+		return 4 * r;
+	if (r == 10)
+		return PORT_PIXEL_CORNER_FOG;
+	return r <= 9 ? PORT_PIXEL_RECORD_LODS + 4 * (r - 7) : PORT_PIXEL_RECORD_LOD_PLANES + 4 * (r - 11);
+}
+
+typedef char port_check_corner_rows[PORT_PIXEL_RECORD_PLANE == 4 && PORT_PIXEL_RECORD_LOD_PLANES == 12 &&
+	PORT_PIXEL_RECORD_Z_PLANE == PORT_PIXEL_RECORD_LOD_PLANES + 48 && PORT_PIXEL_CORNER_FOG == 28 &&
+	PORT_PIXEL_CORNER_X == 30 && PORT_PIXEL_CORNER_Y == 31 ? 1 : -1];
+typedef char port_check_record_vectors[PORT_PIXEL_RECORD % 4 == 0 && PORT_PIXEL_RECORD_LODS % 4 == 0 &&
+	PORT_PIXEL_RECORD_LOD_PLANES % 4 == 0 && PORT_PIXEL_TRIANGLE_FLOATS % 4 == 0 ? 1 : -1];
+
+/* Every device passes 64 parts from one shader to the next; the rows are 92.
+   A device that has no more than it must (port_shader_few_parts) gets the
+   colours, the coordinates and the fog row, 28 parts, and in the place of the
+   flat rows one whole number: the vector in the corners' buffer where the
+   triangle's record begins, from which the fragment shader reads those rows
+   itself. The numbers are the same either way */
+int port_shader_few;
+void port_shader_few_parts(int few)
+{
+	port_shader_few = few;
+}
+
+uint32_t *port_shader_vertex(size_t *count)
+{
+	struct port_spirv s;
+	uint32_t outputs[PORT_CORNER_VECTORS], interface[PORT_CORNER_VECTORS + 2], function, i, n = 0, number = 0;
+	uint32_t t_floats, t_block, p_block, p_float, p_in_int, corners, vertex_index;
+	uint32_t index, triangle, which, start, corner, record;
+	port_spirv_start(&s);
+	for (i = 0; i < PORT_CORNER_VECTORS; i++)
+	{
+		outputs[i] = 0;
+		if (port_shader_few && ((i >= 7 && i <= 9) || i >= 11))
+			continue;
+		outputs[i] = port_declare(&s, s.p_out_vec4, STORAGE_OUTPUT);
+		interface[n++] = outputs[i];
+		if (i == 0)
+			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_BUILT_IN, BUILT_IN_POSITION);
+		else
+			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, i - 1);
+		if ((i >= 7 && i <= 9) || i >= 11)
+			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_FLAT);
+	}
+	if (port_shader_few)
+	{
+		uint32_t p_out_int = port_new_id(&s);
+		PORT_OP(&s, &s.globals, OP_POINTER, p_out_int, STORAGE_OUTPUT, s.t_int);
+		number = port_declare(&s, p_out_int, STORAGE_OUTPUT);
+		PORT_OP(&s, &s.notes, OP_DECORATE, number, DECORATION_LOCATION, PORT_FEW_LOCATION);
+		PORT_OP(&s, &s.notes, OP_DECORATE, number, DECORATION_FLAT);
+		interface[n++] = number;
+	}
+	/* the vertex's number (the draw's first vertex counted in: three a
+	   triangle, from the triangle's number in the buffer, graphics_vulkan.c) */
+	p_in_int = port_new_id(&s);
+	PORT_OP(&s, &s.globals, OP_POINTER, p_in_int, STORAGE_INPUT, s.t_int);
+	vertex_index = port_declare(&s, p_in_int, STORAGE_INPUT);
+	PORT_OP(&s, &s.notes, OP_DECORATE, vertex_index, DECORATION_BUILT_IN, BUILT_IN_VERTEX_INDEX);
+	interface[n++] = vertex_index;
+	/* the corners' buffer, as the fragment shader's: a block of floats,
+	   read only, set 0, binding 5 */
+	t_floats = port_new_id(&s);
+	t_block = port_new_id(&s);
+	p_block = port_new_id(&s);
+	p_float = port_new_id(&s);
+	PORT_OP(&s, &s.globals, OP_RUNTIME_ARRAY, t_floats, s.t_float);
+	PORT_OP(&s, &s.notes, OP_DECORATE, t_floats, DECORATION_ARRAY_STRIDE, 4);
+	PORT_OP(&s, &s.globals, OP_STRUCT, t_block, t_floats);
+	PORT_OP(&s, &s.notes, OP_DECORATE, t_block, DECORATION_BUFFER_BLOCK);
+	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_OFFSET, 0);
+	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_NON_WRITABLE);
+	PORT_OP(&s, &s.globals, OP_POINTER, p_block, STORAGE_UNIFORM, t_block);
+	PORT_OP(&s, &s.globals, OP_POINTER, p_float, STORAGE_UNIFORM, s.t_float);
+	corners = port_declare(&s, p_block, STORAGE_UNIFORM);
+	PORT_OP(&s, &s.notes, OP_DECORATE, corners, DECORATION_SET, 0);
+	PORT_OP(&s, &s.notes, OP_DECORATE, corners, DECORATION_BINDING, 5);
+	function = port_new_id(&s);
+	port_spirv_head(&s, SHADER_VERTEX, function, interface, (int)n);
+	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
+	PORT_OP(&s, &s.code, OP_LABEL, port_new_id(&s));
+	/* the triangle (the vertex's number over three), the corner (what is
+	   left), and where each starts */
+	index = port_load(&s, s.t_int, vertex_index);
+	triangle = port_binary(&s, OP_SDIV, s.t_int, index, port_const_index(&s, 3));
+	which = port_binary(&s, OP_ISUB, s.t_int, index,
+		port_binary(&s, OP_IMUL, s.t_int, triangle, port_const_index(&s, 3)));
+	start = port_binary(&s, OP_IMUL, s.t_int, triangle, port_const_i(&s, PORT_PIXEL_TRIANGLE_FLOATS));
+	corner = port_binary(&s, OP_IADD, s.t_int, start,
+		port_binary(&s, OP_IMUL, s.t_int, which, port_const_index(&s, PORT_PIXEL_CORNER_FLOATS)));
+	record = port_binary(&s, OP_IADD, s.t_int, start, port_const_i(&s, PORT_PIXEL_RECORD));
+	if (number)
+		PORT_OP(&s, &s.code, OP_STORE, number, port_binary(&s, OP_SDIV, s.t_int, record, port_const_index(&s, 4)));
+	for (i = 0; i < PORT_CORNER_VECTORS; i++)
+	{
+		int in_record, at = port_corner_row((int)i, &in_record), c;
+		uint32_t part[4], vector;
+		if (!outputs[i])
+			continue;
+		vector = port_new_id(&s);
+		for (c = 0; c < 4; c++)
+		{
+			uint32_t pointer = port_new_id(&s);
+			PORT_OP(&s, &s.code, OP_ACCESS, p_float, pointer, corners, port_const_index(&s, 0),
+				port_binary(&s, OP_IADD, s.t_int, in_record ? record : corner, port_const_index(&s, at + c)));
+			part[c] = port_load(&s, s.t_float, pointer);
+		}
+		PORT_OP(&s, &s.code, OP_CONSTRUCT, s.t_vec4, vector, part[0], part[1], part[2], part[3]);
+		PORT_OP(&s, &s.code, OP_STORE, outputs[i], vector);
+	}
+	PORT_OP(&s, &s.code, OP_RETURN);
+	PORT_OP(&s, &s.code, OP_FUNCTION_END);
+	return port_spirv_finish(&s, count);
+}

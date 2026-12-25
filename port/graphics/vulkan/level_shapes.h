@@ -3,37 +3,35 @@
 /* ---- a level's shapes before its first frame ----
 
    A shape the last runs drew with is on the list (above). For a level this
-   computer has not drawn yet the game has loaded every material by the
-   time it draws the first frame, and graphics_level.c goes through them:
-   for each different pass a material has it sets the device's states as the
-   game would, and here the shape's key and the pipeline's are made from
-   them as at a draw (port_vk_level_pass), but open (port_vk_open_shape):
-   how many levels a bitmap has at its first draw nobody can tell. They go
-   on the list before the file's, in the order graphics_level.c finds the
-   likeliest, and the threads make them while the game waits, its loading
-   screen still shown:
-   HALO2_PORT_LEVEL_SHAPES, the seconds it waits at most (unset, 4; 0: a
-   level's shapes are not worked out). What is left then is made beside the
-   game, or by the draw that comes first.
+   computer has not drawn yet the game has loaded every material by the time it
+   draws the first frame, and graphics_level.c goes through them: for each
+   different pass a material has it sets the device's states as the game would,
+   and here the shape's key and the pipeline's are made from them as at a draw
+   (port_vk_level_pass), but open (port_vk_open_shape): how many levels a bitmap
+   has at its first draw nobody can tell. They go on the list before the file's,
+   in the order graphics_level.c finds the likeliest, and the threads make them
+   while the game waits, its loading screen still shown:
+   HALO2_PORT_LEVEL_SHAPES, the seconds it waits at most (unset, 4; 0: a level's
+   shapes are not worked out). What is left then is made beside the game, or by
+   the draw that comes first.
 
-   How many: HALO2_PORT_LEVEL_SHAPES_MOST; unset, every one on a graphics
-   card, and 120, the likeliest, where the host device is the processor
-   itself, whose pipelines cost 2.5 MB each (port_vk_pipelines_give_back):
-   with the game's own passes there (graphics_own.c), fewer than the room
+   How many: HALO2_PORT_LEVEL_SHAPES_MOST; unset, every one on a graphics card,
+   and 120, the likeliest, where the host device is the processor itself, whose
+   pipelines cost 2.5 MB each (port_vk_pipelines_give_back): with the game's own
+   passes there (graphics_own.c), fewer than the room
    (PORT_VK_PIPELINES_PROCESSOR).
 
-   A host device whose driver makes a pipeline's code when the pipeline is
-   made has it all before the frame. llvmpipe puts its code off to a
-   pipeline's first draw (0.4 to 0.6 s a shape on a busy computer, once for
-   each computer, as it keeps that code on the disk), which this does not
-   reach.
+   A host device whose driver makes a pipeline's code when the pipeline is made
+   has it all before the frame. llvmpipe puts its code off to a pipeline's first
+   draw (0.4 to 0.6 s a shape on a busy computer, once for each computer, as it
+   keeps that code on the disk), which this does not reach.
 
    Why not more than 120 there: counted over four levels on first starts, 36
    passes past the first 120 were wanted at a draw. To have 30 of them ready
    takes 320 a level, 200 more pipelines and 500 MB of a 32-bit program's
-   addresses, for draws that wait 30 ms each; a second wave made beside the
-   game comes too late for a third of them. What was drawn once is in the
-   file, and the next start has it. */
+   addresses, for draws that wait 30 ms each; a second wave made beside the game
+   comes too late for a third of them. What was drawn once is in the file, and
+   the next start has it. */
 #define PORT_VK_LEVEL_SECONDS 4.0
 #define PORT_VK_LEVEL_PROCESSOR 120
 static double port_vk_level_seconds = -1.0;

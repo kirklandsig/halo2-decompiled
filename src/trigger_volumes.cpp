@@ -151,7 +151,7 @@ bool trigger_volume_contains_object(long object_index, long trigger_volume_index
 }
 
 /* This copy of transform4x3f_apply_point from matrix4x3.cpp matches the original's code. */
-static inline point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out)
+static inline point3f *trigger_volume_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
 	real y = point->y;
@@ -188,7 +188,7 @@ long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 		s_location location;
 
 		trigger_volume_scale_extents(0.5f, &trigger_volume->extents, (vector3f *)&center);
-		transform4x3f_apply_point(&matrix, &center, &center);
+		trigger_volume_apply_point(&matrix, &center, &center);
 		location_find_for_position(&location, &center);
 		if (location.cluster_index != NONE)
 		{

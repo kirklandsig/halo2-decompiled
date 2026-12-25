@@ -232,6 +232,10 @@ struct port_system_raw_input
 #define PORT_SYSTEM_TURN_MS 50u                 /* the window's own thread looks after the window this often */
 #define PORT_SYSTEM_CALL_MS 2000u               /* the game's thread waits this long at most for the window's */
 #define PORT_SYSTEM_STILL_MS 100u               /* no frame for this long: the last one is drawn again when needed */
+#define PORT_SYSTEM_FRONT_MS 30000u             /* so long the program's text window is no player's doing, */
+#define PORT_SYSTEM_FRONT_AGAIN_MS 250u         /* it is looked for this often, */
+#define PORT_SYSTEM_FRONT_TURNS 3               /* and put behind so many times */
+#define PORT_SYSTEM_ROOT_OWNER 3u               /* the window that owns another, and those between them */
 /* virtual keys (by number: the key messages' first word) */
 enum
 {
@@ -301,6 +305,11 @@ static void port_system_on_size(uintptr_t kind);
    displays, and whether there is one; and the window made active by a
    press on its frame, whose hold of the pointer waits for the release */
 static uint32_t port_system_asked_at, port_system_hold_seen, port_system_message_time;
+/* the program's text window in front of this one (port_system_leave_text_behind):
+   when this one opened, when that was last looked at, and how often this one
+   may still take the front back */
+static uint32_t port_system_opened_at, port_system_front_asked;
+static int port_system_front_turns;
 static int port_system_shifts[2], port_system_wheel_part;
 static int port_system_controls[2]; /* the left and the right control key are down, by the window's own messages */
 static unsigned port_system_buttons;
@@ -413,6 +422,12 @@ static int (PORT_SYSTEM_CALL *port_system_leave_mouse)(void);
 static void (PORT_SYSTEM_CALL *port_system_no_ghost)(void);
 /* the input method editor off for a thread */
 static int (PORT_SYSTEM_CALL *port_system_no_editor)(uint32_t thread);
+/* the window in front of all others, and this one put there; the program's own
+   text window (NULL: none), and the window that another one belongs to */
+static void *(PORT_SYSTEM_CALL *port_system_front)(void);
+static int (PORT_SYSTEM_CALL *port_system_to_front)(void *window);
+static void *(PORT_SYSTEM_CALL *port_system_text_window)(void);
+static void *(PORT_SYSTEM_CALL *port_system_owner)(void *window, uint32_t which);
 
 /* each pointer with the system's call it is given, imported with the
    pointer's own type (a test that builds this file on another system says
@@ -443,7 +458,9 @@ static int (PORT_SYSTEM_CALL *port_system_no_editor)(uint32_t thread);
 	CALL(port_system_key_now, GetKeyState) CALL(port_system_clip_now, GetClipCursor) \
 	CALL(port_system_take_mouse, SetCapture) CALL(port_system_leave_mouse, ReleaseCapture) \
 	CALL(port_system_no_ghost, DisableProcessWindowsGhosting) CALL(port_system_no_editor, ImmDisableIME) \
-	CALL(port_system_module, GetModuleHandleA) \
+	CALL(port_system_module, GetModuleHandleA) CALL(port_system_front, GetForegroundWindow) \
+	CALL(port_system_to_front, SetForegroundWindow) CALL(port_system_text_window, GetConsoleWindow) \
+	CALL(port_system_owner, GetAncestor) \
 	CALL(port_system_ticks, GetTickCount64)
 #ifndef PORT_SYSTEM_OWN
 #define PORT_SYSTEM_OWN(name) name
@@ -495,6 +512,10 @@ static struct
 	{"GetTickCount64", (void **)&port_system_ticks, NULL, NULL},
 	{"DefWindowProcA", (void **)&port_system_default, NULL, NULL},
 	{"PeekMessageA", (void **)&port_system_peek, NULL, NULL},
+	{"GetForegroundWindow", (void **)&port_system_front, NULL, NULL},
+	{"SetForegroundWindow", (void **)&port_system_to_front, NULL, NULL},
+	{"GetConsoleWindow", (void **)&port_system_text_window, NULL, NULL},
+	{"GetAncestor", (void **)&port_system_owner, NULL, NULL},
 };
 #define PORT_SYSTEM_DISPLAY_CALLS (sizeof(port_system_display_calls) / sizeof(port_system_display_calls[0]))
 
@@ -651,6 +672,8 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 		return; /* held: a repeat */
 	if (down && port_system_looping)
 		return; /* the loop's: its release may be the loop's too */
+	if (down)
+		port_system_front_turns = 0;
 	if (virtual_key == PORT_SYSTEM_TEXT_KEY)
 		return; /* a sign another program types: its code is the sign's */
 	if (!code && virtual_key && port_system_map_key)
@@ -800,7 +823,10 @@ static void port_system_button(unsigned button, int down)
 	if (down && port_system_looping)
 		return;
 	if (down)
+	{
 		port_system_buttons |= 1u << button;
+		port_system_front_turns = 0;
+	}
 	else
 		port_system_buttons &= ~(1u << button);
 	if (!before && port_system_buttons && port_system_take_mouse)
@@ -1313,7 +1339,9 @@ static int port_system_open_here(char *why, size_t room)
 		port_system_let_go();
 		return 0;
 	}
-	port_system_asked_at = port_system_hold_seen = port_system_now();
+	port_system_asked_at = port_system_hold_seen = port_system_opened_at = port_system_now();
+	port_system_front_asked = port_system_opened_at;
+	port_system_front_turns = PORT_SYSTEM_FRONT_TURNS;
 	/* a main display whose density is not the one the frame was worked out
 	   for (it was changed since the player logged on): the size again */
 	if (port_system_window_density && port_system_first_density &&
@@ -1597,9 +1625,40 @@ static void port_system_wait_for_mark(void)
 	pthread_mutex_unlock(&port_system_thread_lock);
 }
 
+/* On a busy PC the program's text window can come up after the game's window
+   and take the front. The player then looks at
+   text, and neither keys nor gamepads reach the game (port_window_pads,
+   window.c) until the game's window is clicked. So in its first seconds the
+   window takes the front back from that one, and from no other: three times at
+   most, since the text window may be in front for a moment as this one opens,
+   and come up again later. With the first key or button here it is over: from
+   then on a text window in front is the player's doing.
+   (A terminal program that shows the text in a window of its own is that
+   window's owner.) */
+static void port_system_leave_text_behind(uint32_t now)
+{
+	void *front, *text;
+	if (!port_system_front_turns || now - port_system_opened_at > PORT_SYSTEM_FRONT_MS)
+		return;
+	if (now - port_system_front_asked < PORT_SYSTEM_FRONT_AGAIN_MS)
+		return;
+	port_system_front_asked = now;
+	text = port_system_text_window();
+	if (!text || port_system_iconic(port_system_window))
+		return;
+	front = port_system_front();
+	if (!front || (front != text && front != port_system_owner(text, PORT_SYSTEM_ROOT_OWNER)))
+		return;
+	if (port_system_to_front(port_system_window))
+	{
+		port_system_front_turns--;
+		port_window_note("the text window came up in front of the game's; the game's is in front again");
+	}
+}
+
 /* what the window needs after its messages: full screen kept over its
    display or the cut size asked again, the shift keys, the pointer's
-   hold */
+   hold, the program's text window behind it */
 static void port_system_turn(void)
 {
 	if (port_system_full)
@@ -1609,6 +1668,7 @@ static void port_system_turn(void)
 	port_system_check_shifts();
 	port_system_end_frame_press();
 	port_system_keep_hold(port_system_now());
+	port_system_leave_text_behind(port_system_now());
 }
 
 /* the queue's messages, each asked for, then dispatched to the window's
@@ -1933,6 +1993,7 @@ static int port_system_hide(void)
 {
 	if (!port_system_window)
 		return 0;
+	port_system_front_turns = 0;
 	port_system_show_window(port_system_window, PORT_SYSTEM_HIDE);
 	return 1;
 }

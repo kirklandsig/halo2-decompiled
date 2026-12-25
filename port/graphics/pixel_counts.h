@@ -23,7 +23,7 @@ enum port_vulkan_pixel_count
 	   one depth step apart at most, their stencils the same */
 	PORT_VKP_FRAMES_ONE_STEP, PORT_VKP_DEPTH_ONE_STEP,
 	/* the depths more than a step apart, by what the software path's
-	   close-call map holds for the pixel (graphics.h): the alpha test within a
+	   close-call map holds for the pixel (graphics_pixel.h): the alpha test within a
 	   step of its reference; else the depth within a step of the near plane's
 	   test; else of the far plane; else a depth test between depths a step
 	   apart; else the alpha test within four steps; else none of them */

@@ -365,8 +365,8 @@ HOST_TEST_LINES["host/code_test.c"] = ("code", "code tries ", "the driver's code
 
 # a depth word's fraction in a depth buffer for every one of the 24-bit
 # words, and the inverse and the root the shaders make in exact steps
-# (graphics.h, PORT_DEPTH_STEP; graphics_shader.c, port_inverse_ids and
-# port_root_ids)
+# (graphics_shader.h, PORT_DEPTH_STEP; graphics_shader_spirv.c, port_nearest_inverse and
+# port_nearest_root)
 HOST_TESTS.append("host/fraction_test.c")
 HOST_TEST_LINES["host/fraction_test.c"] = ("fraction", "fraction words ", "a depth word's fraction, the exact inverse and root")
 # the log's lines about slow frames (graphics_slow.c)
@@ -390,7 +390,7 @@ MERGE_MODES += ("vulkan-check-floats",)
 # loader (host/vulkan_watch.c) that follows the order of the commands and can
 # stand for other host devices
 WATCH_TEST = "watch_test.cpp"
-WATCH_FILE = "host/vulkan_watch.c"
+WATCH_FILE = "host/vulkan_watch.c"      # and the files of its name (build_watch)
 WATCH_CC = ["clang", "--target=i686-linux-gnu", "-std=gnu99", "-O1", "-g", "-mstackrealign", "-msse2", "-mfpmath=sse",
             "-Wall", "-Wextra", "-Wno-unused-parameter", "-shared", "-fPIC"]
 WATCH_DRAWS_FROM = 0xffffff00    # the hours part's count of draws starts here
@@ -501,7 +501,7 @@ CODE_MOST = CODE_HEAD + 12 * 256
 # with a clock the program can move on: a run's part and the watch's settings. "small" has
 # room for all but WATCH_SHORT of the megabytes "small-enough" took at most
 ROOM_TEST = "room_test.cpp"
-ROOM_HELP = "host/watch_ask.c"
+ROOM_HELP = ("host/watch_bridge.c", "host/test_clock.c")
 ROOM_CARD = {"WATCH_CARDS": "discrete"}
 ROOM_SLOW = dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:150", HALO2_PORT_LEVEL_SHAPES="0.02")
 ROOM_KINDS = {"WATCH_KINDS": "1", "WATCH_IMAGES_ANY": "1"}
@@ -852,20 +852,23 @@ def run_windows_compile(log, report):
     return 1 if wrong else 0
 
 
-def runtime_cc():
-    """the command the runtime's own files are built with: the RUNTIME_CC
-    list in port/runtime/test.py (a literal), or the device's command
-    without its float options when that file has none"""
+def folder_cc(test_py, fallback):
+    """the RUNTIME_CC list (a literal) in a port folder's test.py, or the
+    fallback when it has none"""
     import ast
-    path = ROOT / "port" / "runtime" / "test.py"
     try:
-        for node in ast.parse(path.read_text()).body:
+        for node in ast.parse(test_py.read_text()).body:
             if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "RUNTIME_CC"
                                                     for target in node.targets):
                 return list(ast.literal_eval(node.value))
     except (OSError, SyntaxError, ValueError):
         pass
-    return [c for c in RUNTIME_CC if c not in ("-msse2", "-mfpmath=sse")]
+    return list(fallback)
+
+
+def runtime_cc():
+    """the command the runtime's own files are built with; without that, the device's own without its float options"""
+    return folder_cc(ROOT / "port" / "runtime" / "test.py", [c for c in RUNTIME_CC if c not in ("-msse2", "-mfpmath=sse")])
 
 
 def build_runtime_files(log):
@@ -883,20 +886,6 @@ def build_runtime_files(log):
             return None
         objs.append(str(obj))
     return objs
-
-
-def folder_cc(test_py, fallback):
-    """the RUNTIME_CC list (a literal) in a port folder's test.py, or the
-    fallback when it has none"""
-    import ast
-    try:
-        for node in ast.parse(test_py.read_text()).body:
-            if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "RUNTIME_CC"
-                                                    for target in node.targets):
-                return list(ast.literal_eval(node.value))
-    except (OSError, SyntaxError, ValueError):
-        pass
-    return list(fallback)
 
 
 def build_window_archive(log):
@@ -1486,19 +1475,15 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     "FAILS (%r)" % given))
                 if not fine:
                     status = 1
-                # the device
-                # waits for the software path's queued draws at the top of
-                # every present (one a frame up to the frame file's frame,
-                # whose notes are taken at its present) and before the
-                # frame file and the locks (more in all)
-                waits = next(([int(x) for x in line.split("\t")[1].split(", ")] for line in lines
+                # the device waits for the software path's queued draws before the
+                # frame file and the locks, and at no present (the frame is taken
+                # in the queue's order)
+                waits = next((int(line.split("\t")[1]) for line in lines
                               if line.startswith("waits for the software path's queued draws")), None)
                 number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
-                fine = waits is not None and number == FRAME_FILE_NUMBER and waits[1] == 0 and waits[0] > 0
+                fine = waits is not None and number == FRAME_FILE_NUMBER and waits > 0
                 report.append("software path's waits (%s, %s): %s" % (
-                    test, mode, "%d at the tops of the %d presents up to the frame file's frame %d (the present is "
-                    "taken in the queue's order), %d in all" % (
-                        waits[1], number, FRAME_FILE_NUMBER, waits[0]) if fine else
+                    test, mode, "%d up to the frame file's frame %d" % (waits, FRAME_FILE_NUMBER) if fine else
                     "FAILS (%r, frame %d)" % (waits, number)))
                 if not fine:
                     status = 1
@@ -2100,9 +2085,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
             # its pixels (each claimed the same, bit for bit) must draw its
             # own path's plain frames exactly: each Vulkan run but the
             # check's the plain Vulkan run's, each headless run the headless
-            # device's. Before, a difference was told and passed, so a
-            # fault seen only by such a run (the textures' images of bytes
-            # with a wrong divisor, unchecked) went through
+            # device's
             plain = drawn.get("vulkan")
             strays = [mode for mode in others if mode != "vulkan-check" and
                       drawn[mode] != (plain if mode.startswith("vulkan") and plain is not None else first)]
@@ -2839,8 +2822,8 @@ def build_watch(name, log, report):
     """the stand-in for the host's Vulkan loader, in a folder of its own; None when it does not build"""
     folder = OUT / name
     folder.mkdir(parents=True, exist_ok=True)
-    p = run(WATCH_CC + ["-o", str(folder / "libvulkan.so.1"), str((GRAPHICS / WATCH_FILE).relative_to(ROOT)), "-ldl",
-                        "-lpthread"], log)
+    files = [str(src.relative_to(ROOT)) for src in sorted((GRAPHICS / "host").glob("vulkan_watch*.c"))]
+    p = run(WATCH_CC + ["-o", str(folder / "libvulkan.so.1")] + files + ["-ldl", "-lpthread"], log)
     if p.returncode != 0 or p.stderr.strip():
         report.append("%s: did not build: %s" % (WATCH_FILE, p.stderr.strip()[-1500:]))
         return None
@@ -3022,14 +3005,14 @@ def run_room_test(objs, log, report):
     folder = build_watch("room", log, report)
     if folder is None:
         return 1
-    clock, asked = str(OUT / "room_test_vulkan.o"), str(OUT / "room_test_ask.o")
-    with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        made = list(pool.map(lambda job: run(RUNTIME_CC + job, log).returncode == 0, (
-            ["-DPORT_VK_CLOCK=port_test_clock", "-c", str((GRAPHICS / "graphics_vulkan.c").relative_to(ROOT)), "-o", clock],
-            ["-c", str((GRAPHICS / ROOM_HELP).relative_to(ROOT)), "-o", asked])))
+    clock, help_objs = str(OUT / "room_test_vulkan.o"), [str(OUT / (pathlib.Path(name).stem + ".o")) for name in ROOM_HELP]
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        made = list(pool.map(lambda job: run(RUNTIME_CC + job, log).returncode == 0, [
+            ["-DPORT_VK_CLOCK=port_test_clock", "-c", str((GRAPHICS / "graphics_vulkan.c").relative_to(ROOT)), "-o", clock]] + [
+            ["-c", str((GRAPHICS / name).relative_to(ROOT)), "-o", obj] for name, obj in zip(ROOM_HELP, help_objs)]))
     # (the backend that asks the program's clock in the place of the other)
     parts = [clock if pathlib.Path(o).name == "graphics_vulkan.o" else o for o in objs]
-    exe = build_test(ROOM_TEST, [asked] + parts, log) if all(made) else None
+    exe = build_test(ROOM_TEST, help_objs + parts, log) if all(made) else None
     if exe is None:
         report.append("%s: did not build" % ROOM_TEST)
         return 1
@@ -4539,7 +4522,7 @@ def main():
         good = sum(1 for state, _ in checks if state == "PASS")
         counts = [line for line in result["output"].splitlines() if line.startswith(counted)]
         report.append("%s (%s): %d checks pass, %d fail; %s" % (
-            title, test, good, len(checks) - good, counts[0] if counts else "no counts"))
+            title, test, good, len(checks) - good, "; ".join(counts) or "no counts"))
         for state, what in checks:
             if state != "PASS":
                 report.append("  FAIL %s: %s" % (kind, what))

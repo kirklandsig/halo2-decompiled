@@ -4,8 +4,7 @@
    run one vertex at a time with the vertex registers as inputs and the constants the game sets
    (D3DDevice_SetVertexShaderConstant and its forms). The result of each vertex is its place in the
    window and its colour, which the device's drawing (graphics_draw.c) hands to the rasteriser of
-   the backend that is on. A later step translates the programs for the host device instead; this
-   file stays as the reference it is checked against.
+   the backend that is on: both draw from the vertices worked out here.
 
    What the game's code shows:
    - A program is a word followed by instructions of four words each:
@@ -994,9 +993,7 @@ struct port_row_shape
 	   reads before the program has written them (port_row_starts). A
 	   program's steps run in their order with no branch and each write is
 	   made in every lane, so a part written before anything reads it never
-	   shows what it held; the rounds before gave every part of every
-	   temporary read and of every output a value for each group of every
-	   block, 1.4% of the main thread on map C */
+	   shows what it held, and needs no value */
 	int zero_count, one_count;
 	unsigned char zeros[2 * 64], ones[16];
 	/* its scalar operations done on all lanes at once, and lane
@@ -1888,11 +1885,6 @@ static void port_rc_call(struct port_row_writer *c, void (*to)(__m128 *group, in
    instead. */
 static int port_row_code_indexed_inline = -1;
 
-static void port_rc_pair(struct port_row_writer *c, unsigned op, unsigned xmm, unsigned from)
-{
-	port_rc_registers(c, op, xmm, from);
-}
-
 /* the address register's whole numbers, made where the step
    that writes it stores its floats (register 0 holds them): each lane cut
    towards 0, made a float again, and 1 taken where that float is above
@@ -1951,18 +1943,18 @@ static void port_rc_indexed(struct port_row_writer *c, int constant)
 	}
 	/* lanes 0 to 3 in registers 0 to 3, each a constant's (x, y, z, w):
 	   the rows of the first parts, the second, the third and the fourth */
-	port_rc_pair(c, PORT_RC_LOAD, 4, 0);
-	port_rc_pair(c, 0x14, 0, 1);            /* unpcklps: x0 x1 y0 y1 */
-	port_rc_pair(c, 0x15, 4, 1);            /* unpckhps: z0 z1 w0 w1 */
-	port_rc_pair(c, PORT_RC_LOAD, 5, 2);
-	port_rc_pair(c, 0x14, 2, 3);            /* x2 x3 y2 y3 */
-	port_rc_pair(c, 0x15, 5, 3);            /* z2 z3 w2 w3 */
-	port_rc_pair(c, PORT_RC_LOAD, 1, 0);
-	port_rc_pair(c, 0x16, 0, 2);            /* movlhps: x0 x1 x2 x3 */
-	port_rc_pair(c, 0x12, 2, 1);            /* movhlps: y0 y1 y2 y3 */
-	port_rc_pair(c, PORT_RC_LOAD, 3, 4);
-	port_rc_pair(c, 0x16, 4, 5);            /* z0 z1 z2 z3 */
-	port_rc_pair(c, 0x12, 5, 3);            /* w0 w1 w2 w3 */
+	port_rc_registers(c, PORT_RC_LOAD, 4, 0);
+	port_rc_registers(c, 0x14, 0, 1);            /* unpcklps: x0 x1 y0 y1 */
+	port_rc_registers(c, 0x15, 4, 1);            /* unpckhps: z0 z1 w0 w1 */
+	port_rc_registers(c, PORT_RC_LOAD, 5, 2);
+	port_rc_registers(c, 0x14, 2, 3);            /* x2 x3 y2 y3 */
+	port_rc_registers(c, 0x15, 5, 3);            /* z2 z3 w2 w3 */
+	port_rc_registers(c, PORT_RC_LOAD, 1, 0);
+	port_rc_registers(c, 0x16, 0, 2);            /* movlhps: x0 x1 x2 x3 */
+	port_rc_registers(c, 0x12, 2, 1);            /* movhlps: y0 y1 y2 y3 */
+	port_rc_registers(c, PORT_RC_LOAD, 3, 4);
+	port_rc_registers(c, 0x16, 4, 5);            /* z0 z1 z2 z3 */
+	port_rc_registers(c, 0x12, 5, 3);            /* w0 w1 w2 w3 */
 	port_rc_row(c, PORT_RC_STORE, 0, PORT_ROW_CONSTANT + 0);
 	port_rc_row(c, PORT_RC_STORE, 2, PORT_ROW_CONSTANT + 1);
 	port_rc_row(c, PORT_RC_STORE, 4, PORT_ROW_CONSTANT + 2);

@@ -1,0 +1,213 @@
+/* port/graphics/test_drawing.h: what the test programs that draw share (test.h has the checks and the
+   device's own counts): the device they ask for, a vertex program of their own, random numbers, the
+   order of a swizzled texture's texels, and a target's pixels read back. */
+#ifndef PORT_GRAPHICS_TEST_DRAWING_H
+#define PORT_GRAPHICS_TEST_DRAWING_H
+
+#include "test.h"
+
+/* render_device_configure's block for a display of this size, presenting at once */
+static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
+{
+	D3DPRESENT_PARAMETERS parameters;
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.FullScreen_RefreshRateInHz = 60;
+	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
+	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
+	parameters.EnableAutoDepthStencil = true;
+	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
+	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
+	parameters.BackBufferWidth = width;
+	parameters.BackBufferHeight = height;
+	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+	return parameters;
+}
+
+/* ---- a vertex program of the test's own ----
+
+   The game's programs end with the same steps (g_vertex_shader_builtin_code), so these do: the
+   corner's place times constant 10 over its w, plus constant 11. An instruction is four words. */
+
+/* the last three instructions: the place */
+static inline void own_program_end(DWORD *words)
+{
+	/* v0 to temporary 12, the position */
+	words[0] = 0;
+	words[1] = (1u << 21) | (0u << 9) | 0x1bu;
+	words[2] = 2u << 26;
+	words[3] = (0xfu << 24) | (12u << 20);
+	/* the position's x, y and z times constant 10 (the scale); with it
+	   the reciprocal of temporary 12's w (into temporary 1) */
+	words[4] = 0;
+	words[5] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
+	words[6] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
+	words[7] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
+	/* the position times temporary 1's w, plus constant 11 (the centre);
+	   the last */
+	words[8] = 0;
+	words[9] = (4u << 21) | (11u << 13) | 0x1bu;
+	words[10] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
+	words[11] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
+}
+
+/* the last four: the corner's colour passed on too (v9 to output 3) */
+static inline void own_program_tail(DWORD *words)
+{
+	words[0] = 0;
+	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
+	words[2] = 2u << 26;
+	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
+	own_program_end(words + 4);
+}
+
+/* a vertex register passed on whole to an output: 9 to 12 are the four
+   texture coordinates, 7 the back's colour */
+struct own_move { DWORD from, to; };
+
+/* takes up a program that makes these moves (8 at most), then the tail */
+static inline void load_own_program(own_move const *moves, DWORD count)
+{
+	static DWORD own[1 + 4 * (8 + 4)];
+	DWORD *words = own + 1;
+	own[0] = (count + 4) << 16;
+	for (DWORD i = 0; i < count; i++, words += 4)
+	{
+		words[0] = 0;
+		words[1] = (1u << 21) | (moves[i].from << 9) | 0x1bu;
+		words[2] = 2u << 26;
+		words[3] = (0xfu << 12) | (1u << 11) | (moves[i].to << 3);
+	}
+	own_program_tail(words);
+	D3DDevice_LoadVertexShaderProgram(own, 0);
+	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+}
+
+/* the program's two constants: a place from -1 to 1 becomes one in a window
+   of this size, a depth from 0 to 1 so many steps */
+static inline void set_window_constants(float width, float height, float depth_steps)
+{
+	float constants[48];
+	memset(constants, 0, sizeof(constants));
+	constants[40] = width * 0.5f;
+	constants[41] = height * -0.5f;
+	constants[42] = depth_steps;
+	constants[44] = width * 0.5f + 0.5f;
+	constants[45] = height * 0.5f + 0.5f;
+	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
+}
+#define DEPTH_STEPS 16777215.0f
+
+/* v2 to the first texture coordinate; v2 and v3 to the first two; and v8,
+   v10, v11 and v12 to all four */
+static own_move const texture_program[1] = { { 2, 9 } };
+static own_move const two_textures_program[2] = { { 2, 9 }, { 3, 10 } };
+static own_move const textures_program[4] = { { 8, 9 }, { 10, 10 }, { 11, 11 }, { 12, 12 } };
+
+/* ---- random numbers, the same in every run ---- */
+
+static DWORD seed;
+
+static inline DWORD next(void)
+{
+	seed ^= seed << 13;
+	seed ^= seed >> 17;
+	seed ^= seed << 5;
+	return seed;
+}
+
+static inline float between(float low, float high)
+{
+	return low + (high - low) * (float)(next() & 0xffff) / 65535.0f;
+}
+
+/* ---- textures and pixels ---- */
+
+/* a texel's place in the swizzled order of a level: the bits of its column, row and slice in
+   turns, as far as each side goes */
+static inline DWORD swizzled(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD depth)
+{
+	DWORD offset = 0;
+	int place = 0;
+	for (DWORD bit = 1; bit < width || bit < height || bit < depth; bit <<= 1)
+	{
+		if (bit < width)
+			offset |= ((x & bit) ? 1u : 0u) << place++;
+		if (bit < height)
+			offset |= ((y & bit) ? 1u : 0u) << place++;
+		if (bit < depth)
+			offset |= ((z & bit) ? 1u : 0u) << place++;
+	}
+	return offset;
+}
+
+static inline DWORD swizzled(DWORD x, DWORD y, DWORD width, DWORD height)
+{
+	return swizzled(x, y, 0, width, height, 1);
+}
+
+static inline DWORD checksum(unsigned char const *bytes, DWORD size)
+{
+	DWORD sum = 2166136261u;
+	for (DWORD i = 0; i < size; i++)
+		sum = (sum ^ bytes[i]) * 16777619u;
+	return sum;
+}
+
+/* the same sum over a surface's pixels, a word at a time */
+static inline DWORD checksum(D3DSurface *surface, int width, int height)
+{
+	D3DLOCKED_RECT locked;
+	DWORD sum = 2166136261u;
+	D3DSurface_LockRect(surface, &locked, NULL, 0);
+	for (int y = 0; y < height; y++)
+		for (int x = 0; x < width; x++)
+			sum = (sum ^ *(DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch + 4 * x)) * 16777619u;
+	D3DSurface_UnlockRect(surface);
+	return sum;
+}
+
+/* a surface's words, row after row */
+static inline void keep(D3DSurface *surface, DWORD *to, int width, int height)
+{
+	D3DLOCKED_RECT locked;
+	D3DSurface_LockRect(surface, &locked, NULL, 0);
+	for (int y = 0; y < height; y++)
+		memcpy(to + y * width, (BYTE const *)locked.pBits + y * locked.Pitch, (unsigned)width * 4);
+	D3DSurface_UnlockRect(surface);
+}
+
+static inline void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
+{
+	D3DVIEWPORT8 viewport = { x, y, width, height, 0.0f, 1.0f };
+	D3DDevice_SetViewport(&viewport);
+}
+
+/* a stage read with one filter (1 the nearest texel, 2 weighed) and one
+   address mode, its other states at their least */
+static inline void stage_states(DWORD filter, DWORD address)
+{
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, address);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, address);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, filter);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, filter);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
+}
+
+/* a pixel program of one combiner that shows a register as it is: 8 to 11
+   the stages' textures, 4 the corner's colour */
+static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg)
+{
+	memset(program, 0, sizeof(*program));
+	program->PSTextureModes = modes;
+	program->PSCombinerCount = 0x11100;
+	program->PSFinalCombinerInputsABCD = reg;
+	program->PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
+	D3DDevice_SetPixelShaderProgram(program);
+}
+
+#endif

@@ -8,15 +8,15 @@
    the single-precision divisions (1.0 is 255 over 255, 0.0 is 0 over 255).
    Such a texture's image is one of bytes (VK_FORMAT_R8G8B8A8_UNORM, red
    first) holding each k; the fragment shaders take each k back from the byte
-   read and divide it by its channel's divisor (graphics_shader.c's
-   port_tap_bytes_ids, as for a render target's own image, with each stage's
+   read and divide it by its channel's divisor (graphics_shader_texture.c's
+   port_shader_texel_of_bytes, as for a render target's own image, with each stage's
    divisors in the uniforms: port_vk_pixel_uniforms), the same
    single-precision division, so the same value as the software path's. A
    texel is a quarter of the bytes. llvmpipe reads a byte texel for eight
    pixels with one gather instruction and a four-float texel a pixel at a
    time with plain loads; on the host measured the gather is the slower, and
-   with the division the byte images cost 2 to 7% more of the host device's
-   time on map C, so they are off by default there.
+   with the division the byte images cost it 2 to 7% more time in a level,
+   so they are off by default there.
 
    A graphics card has them by default. It keeps the texels it has just read
    close by, so four reads side by side cost it little, and an image of
@@ -31,7 +31,7 @@
    The byte readers give k directly. Where both decline, every channel is
    checked (k over d must be the decoded value, bit for bit). If one fails,
    the texture is made again of four floats, and its format is not made of
-   bytes again. Four floats stay for a volume (port_level3_ids reads its own
+   bytes again. Four floats stay for a volume (port_shader_volume_level reads its own
    texels), a depth texture's raw depths and any other format.
    HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; 0, of fours, or four
    floats where those are off too; unset, 1 on a card and 0 where the
@@ -57,12 +57,12 @@ static int port_vk_texture_bytes_on(void)
 }
 
 /* textures as images of fours. A filtered read weighs four texels, and a
-   fetch is what a read costs on the software host device (map C: the texel
-   reads were 77% of the drawing threads' time, and as much for a texel of
-   four bytes as for one of four floats). So each texel of such an image
+   fetch is what a read costs on the driver that draws on the processor: in a
+   level the texel reads are three quarters of its threads' time, and as much
+   for a texel of four bytes as for one of four floats. So each texel of such an image
    holds the bytes of the four texels a read there weighs: its own, the one
    after it, the one below and the one below and after, the texture taken to
-   repeat (graphics_shader.c's port_four_fetch_ids says how a read that does
+   repeat (graphics_shader_texture.c's port_shader_fetch_fours says how a read that does
    not repeat uses it): one fetch where there were four, in the memory of
    the four floats. The bytes are the images of bytes'
    (port_vulkan_texture_level), and the same formats have them. The shaders
@@ -81,10 +81,9 @@ static int port_vk_texture_fours_on(void)
 	return port_vk_texture_fours_mode && port_vk_fixed_state;
 }
 
-/* the divisors of a sampler's texture's four channels (red, green, blue,
-   alpha) when its image is one of bytes, 4 (the bytes a texel), or of
-   fours, PORT_VK_FOURS; else 16 (four floats; divisors untouched). The formats as graphics_pixel.c's
-   port_texel_kind lists them */
+/* the divisors of a sampler's texture's four channels (red, green, blue, alpha) when its image is
+   one of bytes, 4 (the bytes a texel), or of fours, PORT_VK_FOURS; else 16 (four floats; divisors
+   untouched). The formats as graphics_pixel.c's port_texel_kind lists them */
 static DWORD port_vk_texture_divisors(struct port_sampler const *s, float divisors[4])
 {
 	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
@@ -116,13 +115,12 @@ static DWORD port_vk_texture_divisors(struct port_sampler const *s, float diviso
 	return port_vk_texture_bytes_on() ? 4 : PORT_VK_FOURS;
 }
 
-/* one level's face (a volume's slice) of a texture, as the software path
-   reads it, written as bytes at out: each channel's k with its value k over
-   the channel's divisor. The column table in port_sampler_decode_bytes
-   also takes a swizzled volume read as flat. What neither reader takes
-   is decoded to values (port_sampler_decode), and 0 is the
-   answer where one is not such a k over its divisor, bit for bit (nothing
-   else to be trusted then) */
+/* one level's face (a volume's slice) of a texture, as the software path reads
+   it, written as bytes at out: each channel's k with its value k over the
+   channel's divisor. The column table in port_sampler_decode_bytes also takes a
+   swizzled volume read as flat. What neither reader takes is decoded to values
+   (port_sampler_decode), and 0 is the answer where one is not such a k over its
+   divisor, bit for bit (nothing else to be trusted then) */
 static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DWORD face, size_t texels,
 	float const divisors[4], unsigned char *out)
 {

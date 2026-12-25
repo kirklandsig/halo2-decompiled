@@ -1,0 +1,110 @@
+"""port/winplay/run_summary.py: what a finished run reached and where it stopped, from its output and its kept frames.
+
+The report's numbers come from here: the gamepad's steps with the run second of each, what the port's layers said, the
+program's threads (--new-threads) and the kept frames."""
+
+import os
+import re
+
+from winplay.faults import find_stop
+from winplay.frame_compare import pixels_changed, values_far
+from winplay.pad_notes import PAD_LINE, PAD_STEP_RE, pad_seconds
+from winplay.paths import ROOT, tidy
+
+SAID_RE = re.compile(r"^(port [a-z]+|graphics|sound|online|window): ")   # the port's layers name themselves in their lines
+SAID_KEPT, SAID_LONG = 60, 300  # their lines that are kept, and how much of each
+THREAD_LINE_RE = re.compile(r"^port windows: (new|ended) thread 0x([0-9a-f]{8})( \(the main thread\))?"
+                            r"(?:; stack 0x([0-9a-f]{8}) to 0x([0-9a-f]{8}))?\s*$")
+THREAD_ROWS_KEPT = 80
+LOADER_MISSING_TEXT = "Physics library start-up values were not found"     # the port's loader speaks only when it has none
+
+
+def kept_frames(play, kept):
+    """The kept frames' numbers for the report, each with what changed since the one before."""
+    frames, before = [], None
+    for number, second, path, why in kept:
+        try:
+            counts, rows = play.frame_numbers(path), play.bmp_pixels(path)[2]
+        except (OSError, ValueError):
+            continue
+        counts.update({"number": number, "second": second, "file": os.path.relpath(path, ROOT), "why": why,
+                       "changed": pixels_changed(rows, before) if before is not None else None,
+                       "far": values_far(rows, before) if before is not None else None})
+        before = rows
+        frames.append(counts)
+    return frames
+
+
+def output(run_dir, name):
+    """One of the run's output files as text."""
+    try:
+        with open(os.path.join(run_dir, name), errors="replace") as f:
+            return f.read().replace("\r", "")
+    except OSError:
+        return ""
+
+
+def thread_lines(lines):
+    """The start-up's lines of the program's threads among LINES [(run second, line)]: {"rows": [[second, "new" or "ended",
+    id, main, stack low, stack top]], "new", "ended", "most at once", "main", "running" (the ids begun and not ended),
+    "stacks": {size in KB: count}}."""
+    got = {"rows": [], "new": 0, "ended": 0, "most at once": 0, "main": None, "running": [], "stacks": {}}
+    running = got["running"]
+    for second, line in lines:
+        m = THREAD_LINE_RE.match(line.strip())
+        if not m:
+            continue
+        kind, main = m.group(1), bool(m.group(3))
+        thread, low, top = (None if x is None else "0x" + x for x in m.group(2, 4, 5))
+        if len(got["rows"]) < THREAD_ROWS_KEPT:
+            got["rows"].append([None if second is None else round(second, 1), kind, thread, main, low, top])
+        got[kind] += 1
+        if kind == "ended":
+            if thread in running:
+                running.remove(thread)
+            continue
+        got["main"] = thread if main else got["main"]
+        if thread not in running:
+            running.append(thread)
+        got["most at once"] = max(got["most at once"], len(running))
+        if low:
+            size = "%d" % ((int(top, 16) - int(low, 16)) // 1024)
+            got["stacks"][size] = got["stacks"].get(size, 0) + 1
+    return got
+
+
+def summarise(run_dir, settings, places, letters, script_steps, status, harness_stop, reader_lines, started, launched, progress,
+              code=None, record=None):
+    """The summary of a finished run. READER_LINES: its error lines, [(time, line)]; STARTED, LAUNCHED: when the start-up
+    spoke, and when the process was started; PROGRESS: [(run second, frame number)]."""
+    outs, errs = output(run_dir, "stdout.txt"), output(run_dir, "stderr.txt")
+    origin, notes = started or launched, dict((s["line"], s["note"]) for s in script_steps)
+    pad, said, made = [], [], pad_seconds(reader_lines)
+
+    def told(second, line):
+        said.append({"run second": second, "text": letters.text(tidy(line))[:SAID_LONG]})
+    for k, (when, line) in enumerate(reader_lines):
+        step = PAD_STEP_RE.match(line)
+        if step:
+            number = int(step.group(2))
+            pad.append({"script second": float(step.group(1)), "line": number, "what": step.group(3),
+                        "run second": made[k] - origin, "read second": when - origin, "note": notes.get(number, "")})
+        elif line.startswith(PAD_LINE):
+            pad.append({"what": letters.text(tidy(line[len(PAD_LINE):]))})
+        elif SAID_RE.match(line) and not line.startswith("port windows: crash:") and not THREAD_LINE_RE.match(line):
+            told(when - origin, line)
+    for line in outs.splitlines():
+        if SAID_RE.match(line):
+            told(None, line)
+    got = {"stop": find_stop(status, outs, errs, places, settings["seconds"], harness_stop, code, record),
+           "reached": {"frames": progress[-1][1] if progress else 0, "frames_last_changed": progress[-1][0] if progress else None,
+                       "seconds": (reader_lines[-1][0] - origin) if reader_lines else 0.0,
+                       "start-up seconds": (started - launched) if started else None},
+           "gamepad": pad, "said": said[:SAID_KEPT],
+           "start-up values": "not found" if LOADER_MISSING_TEXT in errs + outs else
+           "asked for" if settings.get("xbe") else "not asked for",
+           "output": {"standard output lines": len(outs.splitlines()), "standard error lines": len(errs.splitlines())}}
+    threads = thread_lines([(when - origin, line) for when, line in reader_lines])
+    if threads["rows"]:
+        got["threads"] = threads
+    return got

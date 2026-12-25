@@ -434,14 +434,15 @@ static int port_report_refused(struct port_report_pad *pad)
 	return 1;
 }
 
-/* the next report of a pad's start-up: 1 while that is not over */
-static int port_report_begin(struct port_report_pad *pad, long long now)
+/* the next report of a pad's start-up or for its lamps: 1 while there is one,
+   or one to come */
+static int port_report_begin(struct port_report_pad *pad, int port, long long now)
 {
 	long length;
 	if (!pad->kind->begin || pad->out_length > PORT_REPORT_MOST)
 		return 0;
 	memset(pad->report, 0, pad->out_length);
-	length = pad->kind->begin(pad, now, pad->report);
+	length = pad->kind->begin(pad, port, now, pad->report);
 	if (length > 0 && !pad->out)
 		port_report_open_out(pad);
 	/* (one that the pad does not take is one it does not answer: the kind's
@@ -490,7 +491,7 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 		if (port_report_refused(pad))
 			return;
 	}
-	if (port_report_begin(pad, now))
+	if (port_report_begin(pad, port, now))
 		return;
 	/* (one whose port another has now: its motors stop) */
 	if (port >= 0)

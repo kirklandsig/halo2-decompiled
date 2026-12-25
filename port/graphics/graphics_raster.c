@@ -19,7 +19,7 @@
      (plane equations through the three corners, taken from the first
      corner, in single precision), as a byte: the value times 255 to the
      nearest whole number, a value exactly half-way going to the lower
-     (PORT_RASTER_NUDGE, graphics.h). The backend's device weighs in its
+     (PORT_RASTER_NUDGE, graphics_raster.h). The backend's device weighs in its
      own way; where the two land either side of a rounding point the byte
      differs by one (the test's frame of 300 random triangles and 21
      blended polygons: one pixel in 307,200), which the check counts apart
@@ -100,7 +100,7 @@ static int port_depth_stencil_test(struct port_pixel_state const *pixel, DWORD *
 	return 1;
 }
 
-/* the check's map of close calls (graphics.h): a bit for a pixel. The
+/* the check's map of close calls (graphics_pixel.h): a bit for a pixel. The
    drawing threads work on rows of their own, so no two write one byte. */
 unsigned char *port_close_map;
 
@@ -219,7 +219,7 @@ static inline __attribute__((always_inline)) int port_raster_pixel_out(struct po
 	{
 		word = port_word_nearest(value);
 		if (checking)
-			port_pixel_plan_bytes(plan, band, word == ((port_byte(value[3]) << 24) |
+			port_pixel_plan_bytes(band, word == ((port_byte(value[3]) << 24) |
 				(port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) | port_byte(value[2])));
 	}
 	else
@@ -306,24 +306,7 @@ void port_raster_holes_hold(struct port_raster_holes const *holes)
 
 void port_raster_holes_of(struct port_raster_holes *holes)
 {
-	DWORD const *pattern = port_graphics.stipple;
-	DWORD all = ~(DWORD)0, k;
-	holes->on = 0;
-	if (!pattern || !D3D__RenderState[D3DRS_STIPPLEENABLE])
-		return;
-	for (k = 0; k < 32; k++)
-		all &= pattern[k];
-	if (all == ~(DWORD)0)
-		return;
-	holes->on = 1;
-	for (k = 0; k < 32; k++)
-	{
-		DWORD word = pattern[k];
-		word = (word >> 1 & 0x55555555u) | (word & 0x55555555u) << 1;
-		word = (word >> 2 & 0x33333333u) | (word & 0x33333333u) << 2;
-		word = (word >> 4 & 0x0f0f0f0fu) | (word & 0x0f0f0f0fu) << 4;
-		holes->rows[k] = __builtin_bswap32(word);
-	}
+	holes->on = port_stipple_rows(holes->rows);
 }
 
 /* ---- the band walk's triangles and pixels ----
@@ -2084,7 +2067,7 @@ static inline unsigned long port_raster_plain_pixel(struct port_raster_walk *k, 
 	if (k->span)
 	{
 		if (p->waiting)
-			port_pixel_plan_span_wait(k->plan, w->band, k->pending, p->value, p->parts.f, texture, p->fog);
+			port_pixel_plan_span_wait(w->band, k->pending, p->value, p->parts.f, texture, p->fog);
 		else
 			port_pixel_plan_span_pixel(k->plan, w->band, k->pending, pixel, p->value, p->parts.f, texture, p->fog);
 		k->span_column[k->pending] = column;

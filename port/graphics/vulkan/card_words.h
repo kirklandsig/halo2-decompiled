@@ -6,146 +6,8 @@
    words go on from where the shader left them, into an image (target_copies.h) or to the carry buffer. A
    card whose drawing queue runs no compute shaders takes the way through the memory. */
 
-/* the compute shader, in the SPIR-V words the public specification
-   describes (as the drawing shaders above): 64 pixels a group, one
-   storage buffer (binding 0) of 32-bit words holding the depths (one a
-   pixel), then the stencils (a byte a pixel, four to a word), and the
-   words written from push constant 0's word on; push constant 1 is 1 for
-   a floating-point depth, push constant 2 the pixels' count (where the
-   stencils start). A pixel i writes word out + i = (depth << 8) | stencil,
-   the depth the low 24 bits of a whole-number depth, or a float's as
-   port_vulkan_depth_word has it (the float is the word times 2 to the
-   power -24, graphics.h's PORT_DEPTH_STEP): 0 for no more than zero (and
-   not a number), the largest for 1 and above, else (m + c) >> s, with m
-   the float's 24-bit mantissa, s = 126 - its exponent (no more than 24,
-   else 0) and c the rounding's half, 2^(s - 1) (nothing where s is 0: a
-   word's own float has no bit below its step, so it comes back whole).
-   The group's last pixels past the count read and write the buffer's
-   padding. */
-enum
-{
-	PORT_DC_VOID = 1, PORT_DC_FN, PORT_DC_UINT, PORT_DC_BOOL, PORT_DC_V3, PORT_DC_PTR_IN_V3, PORT_DC_ARRAY,
-	PORT_DC_BLOCK, PORT_DC_PTR_BLOCK, PORT_DC_PTR_UINT, PORT_DC_PUSH, PORT_DC_PTR_PUSH, PORT_DC_PTR_PUSH_UINT,
-	PORT_DC_C0, PORT_DC_C1, PORT_DC_C2, PORT_DC_C3, PORT_DC_C8, PORT_DC_C23, PORT_DC_C24, PORT_DC_C31, PORT_DC_C126,
-	PORT_DC_C127, PORT_DC_C255, PORT_DC_C7FFFFF, PORT_DC_C800000, PORT_DC_CFFFFFF, PORT_DC_C7F800000,
-	PORT_DC_GID, PORT_DC_BUFFER, PORT_DC_PC, PORT_DC_MAIN, PORT_DC_ENTRY,
-	PORT_DC_G, PORT_DC_I, PORT_DC_POUT, PORT_DC_OUT, PORT_DC_PFLOAT, PORT_DC_FLOAT, PORT_DC_PCOUNT, PORT_DC_COUNT,
-	PORT_DC_PD, PORT_DC_BITS, PORT_DC_IQ, PORT_DC_SI, PORT_DC_PS, PORT_DC_SW, PORT_DC_ILO, PORT_DC_SH, PORT_DC_SWS,
-	PORT_DC_ST, PORT_DC_DI, PORT_DC_E0, PORT_DC_E, PORT_DC_MAN, PORT_DC_M, PORT_DC_S2, PORT_DC_LE24, PORT_DC_S2C,
-	PORT_DC_PW0, PORT_DC_PW, PORT_DC_SUM,
-	PORT_DC_DF0, PORT_DC_DF1, PORT_DC_GE1, PORT_DC_DF2, PORT_DC_ZERO, PORT_DC_NAN, PORT_DC_BAD, PORT_DC_DF,
-	PORT_DC_ISF, PORT_DC_DEPTH, PORT_DC_DSH, PORT_DC_WORD, PORT_DC_OI, PORT_DC_PO,
-	/* the raw depths (a float word a pixel) for a shadow map */
-	PORT_DC_FLT, PORT_DC_FB, PORT_DC_RAWB, PORT_DC_ISRAW, PORT_DC_DFLT, PORT_DC_DRAW, PORT_DC_OUTW,
-	PORT_DC_BOUND
-};
-#define PORT_DC_CONSTANT(id, value) PORT_SPIRV_OP(4, 43), PORT_DC_UINT, (id), (value)
-#define PORT_DC_BINARY(code, type, id, a, b) PORT_SPIRV_OP(5, (code)), (type), (id), (a), (b)
-#define PORT_DC_SELECT(id, condition, a, b) PORT_SPIRV_OP(6, 169), PORT_DC_UINT, (id), (condition), (a), (b)
-static uint32_t const port_spirv_depth_words[] = {
-	0x07230203u, 0x00010000u, 0u, PORT_DC_BOUND, 0u,
-	PORT_SPIRV_OP(2, 17), 1,                              /* the Shader capability */
-	PORT_SPIRV_OP(3, 14), 0, 1,                           /* logical addressing, GLSL450 memory */
-	PORT_SPIRV_OP(6, 15), 5, PORT_DC_MAIN, PORT_SPIRV_MAIN, 0, PORT_DC_GID,   /* entry point: compute */
-	PORT_SPIRV_OP(6, 16), PORT_DC_MAIN, 17, 64, 1, 1,     /* 64 pixels a group */
-	PORT_SPIRV_OP(4, 71), PORT_DC_GID, 11, 28,            /* the built-in global invocation number */
-	PORT_SPIRV_OP(4, 71), PORT_DC_ARRAY, 6, 4,            /* words 4 bytes apart */
-	PORT_SPIRV_OP(3, 71), PORT_DC_BLOCK, 3,               /* a buffer block */
-	PORT_SPIRV_OP(5, 72), PORT_DC_BLOCK, 0, 35, 0,        /* its words from byte 0 */
-	PORT_SPIRV_OP(4, 71), PORT_DC_BUFFER, 34, 0,          /* set 0 */
-	PORT_SPIRV_OP(4, 71), PORT_DC_BUFFER, 33, 0,          /* binding 0 */
-	PORT_SPIRV_OP(3, 71), PORT_DC_PUSH, 2,                /* the push constants: a block */
-	PORT_SPIRV_OP(5, 72), PORT_DC_PUSH, 0, 35, 0,         /* of three words */
-	PORT_SPIRV_OP(5, 72), PORT_DC_PUSH, 1, 35, 4,
-	PORT_SPIRV_OP(5, 72), PORT_DC_PUSH, 2, 35, 8,
-	PORT_SPIRV_OP(2, 19), PORT_DC_VOID,
-	PORT_SPIRV_OP(3, 33), PORT_DC_FN, PORT_DC_VOID,
-	PORT_SPIRV_OP(4, 21), PORT_DC_UINT, 32, 0,            /* a 32-bit whole number, unsigned */
-	PORT_SPIRV_OP(2, 20), PORT_DC_BOOL,
-	PORT_SPIRV_OP(3, 22), PORT_DC_FLT, 32,                /* a 32-bit float */
-	PORT_SPIRV_OP(4, 23), PORT_DC_V3, PORT_DC_UINT, 3,
-	PORT_SPIRV_OP(4, 32), PORT_DC_PTR_IN_V3, 1, PORT_DC_V3,
-	PORT_SPIRV_OP(3, 29), PORT_DC_ARRAY, PORT_DC_UINT,
-	PORT_SPIRV_OP(3, 30), PORT_DC_BLOCK, PORT_DC_ARRAY,
-	PORT_SPIRV_OP(4, 32), PORT_DC_PTR_BLOCK, 2, PORT_DC_BLOCK,
-	PORT_SPIRV_OP(4, 32), PORT_DC_PTR_UINT, 2, PORT_DC_UINT,
-	PORT_SPIRV_OP(5, 30), PORT_DC_PUSH, PORT_DC_UINT, PORT_DC_UINT, PORT_DC_UINT,
-	PORT_SPIRV_OP(4, 32), PORT_DC_PTR_PUSH, 9, PORT_DC_PUSH,
-	PORT_SPIRV_OP(4, 32), PORT_DC_PTR_PUSH_UINT, 9, PORT_DC_UINT,
-	PORT_DC_CONSTANT(PORT_DC_C0, 0), PORT_DC_CONSTANT(PORT_DC_C1, 1), PORT_DC_CONSTANT(PORT_DC_C2, 2),
-	PORT_DC_CONSTANT(PORT_DC_C3, 3), PORT_DC_CONSTANT(PORT_DC_C8, 8), PORT_DC_CONSTANT(PORT_DC_C23, 23),
-	PORT_DC_CONSTANT(PORT_DC_C24, 24), PORT_DC_CONSTANT(PORT_DC_C31, 31), PORT_DC_CONSTANT(PORT_DC_C126, 126),
-	PORT_DC_CONSTANT(PORT_DC_C127, 127), PORT_DC_CONSTANT(PORT_DC_C255, 255),
-	PORT_DC_CONSTANT(PORT_DC_C7FFFFF, 0x7fffffu), PORT_DC_CONSTANT(PORT_DC_C800000, 0x800000u),
-	PORT_DC_CONSTANT(PORT_DC_CFFFFFF, 0xffffffu), PORT_DC_CONSTANT(PORT_DC_C7F800000, 0x7f800000u),
-	PORT_SPIRV_OP(4, 59), PORT_DC_PTR_IN_V3, PORT_DC_GID, 1,       /* the variables: the invocation's number, */
-	PORT_SPIRV_OP(4, 59), PORT_DC_PTR_BLOCK, PORT_DC_BUFFER, 2,    /* the buffer, */
-	PORT_SPIRV_OP(4, 59), PORT_DC_PTR_PUSH, PORT_DC_PC, 9,         /* the push constants */
-	PORT_SPIRV_OP(5, 54), PORT_DC_VOID, PORT_DC_MAIN, 0, PORT_DC_FN,
-	PORT_SPIRV_OP(2, 248), PORT_DC_ENTRY,
-	PORT_SPIRV_OP(4, 61), PORT_DC_V3, PORT_DC_G, PORT_DC_GID,
-	PORT_SPIRV_OP(5, 81), PORT_DC_UINT, PORT_DC_I, PORT_DC_G, 0,   /* i: the pixel */
-	PORT_SPIRV_OP(5, 65), PORT_DC_PTR_PUSH_UINT, PORT_DC_POUT, PORT_DC_PC, PORT_DC_C0,
-	PORT_SPIRV_OP(4, 61), PORT_DC_UINT, PORT_DC_OUT, PORT_DC_POUT,
-	PORT_SPIRV_OP(5, 65), PORT_DC_PTR_PUSH_UINT, PORT_DC_PFLOAT, PORT_DC_PC, PORT_DC_C1,
-	PORT_SPIRV_OP(4, 61), PORT_DC_UINT, PORT_DC_FLOAT, PORT_DC_PFLOAT,
-	PORT_SPIRV_OP(5, 65), PORT_DC_PTR_PUSH_UINT, PORT_DC_PCOUNT, PORT_DC_PC, PORT_DC_C2,
-	PORT_SPIRV_OP(4, 61), PORT_DC_UINT, PORT_DC_COUNT, PORT_DC_PCOUNT,
-	PORT_SPIRV_OP(6, 65), PORT_DC_PTR_UINT, PORT_DC_PD, PORT_DC_BUFFER, PORT_DC_C0, PORT_DC_I,
-	PORT_SPIRV_OP(4, 61), PORT_DC_UINT, PORT_DC_BITS, PORT_DC_PD,  /* the depth's 32 bits */
-	/* the stencil: byte i & 3 of word count + i / 4 */
-	PORT_DC_BINARY(194, PORT_DC_UINT, PORT_DC_IQ, PORT_DC_I, PORT_DC_C2),
-	PORT_DC_BINARY(128, PORT_DC_UINT, PORT_DC_SI, PORT_DC_COUNT, PORT_DC_IQ),
-	PORT_SPIRV_OP(6, 65), PORT_DC_PTR_UINT, PORT_DC_PS, PORT_DC_BUFFER, PORT_DC_C0, PORT_DC_SI,
-	PORT_SPIRV_OP(4, 61), PORT_DC_UINT, PORT_DC_SW, PORT_DC_PS,
-	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_ILO, PORT_DC_I, PORT_DC_C3),
-	PORT_DC_BINARY(196, PORT_DC_UINT, PORT_DC_SH, PORT_DC_ILO, PORT_DC_C3),
-	PORT_DC_BINARY(194, PORT_DC_UINT, PORT_DC_SWS, PORT_DC_SW, PORT_DC_SH),
-	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_ST, PORT_DC_SWS, PORT_DC_C255),
-	/* a whole-number depth: its low 24 bits */
-	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_DI, PORT_DC_BITS, PORT_DC_CFFFFFF),
-	/* a float's: exponent e, mantissa m, s = 126 - e (24 at most, else 31
-	   and the result 0), the half 2^(s - 1), (m + the half) >> s */
-	PORT_DC_BINARY(194, PORT_DC_UINT, PORT_DC_E0, PORT_DC_BITS, PORT_DC_C23),
-	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_E, PORT_DC_E0, PORT_DC_C255),
-	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_MAN, PORT_DC_BITS, PORT_DC_C7FFFFF),
-	PORT_DC_BINARY(197, PORT_DC_UINT, PORT_DC_M, PORT_DC_MAN, PORT_DC_C800000),
-	PORT_DC_BINARY(130, PORT_DC_UINT, PORT_DC_S2, PORT_DC_C126, PORT_DC_E),
-	PORT_DC_BINARY(178, PORT_DC_BOOL, PORT_DC_LE24, PORT_DC_S2, PORT_DC_C24),
-	PORT_DC_SELECT(PORT_DC_S2C, PORT_DC_LE24, PORT_DC_S2, PORT_DC_C31),
-	PORT_DC_BINARY(196, PORT_DC_UINT, PORT_DC_PW0, PORT_DC_C1, PORT_DC_S2C),
-	PORT_DC_BINARY(194, PORT_DC_UINT, PORT_DC_PW, PORT_DC_PW0, PORT_DC_C1),
-	PORT_DC_BINARY(128, PORT_DC_UINT, PORT_DC_SUM, PORT_DC_M, PORT_DC_PW),
-	PORT_DC_BINARY(194, PORT_DC_UINT, PORT_DC_DF0, PORT_DC_SUM, PORT_DC_S2C),
-	PORT_DC_SELECT(PORT_DC_DF1, PORT_DC_LE24, PORT_DC_DF0, PORT_DC_C0),
-	PORT_DC_BINARY(174, PORT_DC_BOOL, PORT_DC_GE1, PORT_DC_E, PORT_DC_C127),
-	PORT_DC_SELECT(PORT_DC_DF2, PORT_DC_GE1, PORT_DC_CFFFFFF, PORT_DC_DF1),
-	PORT_DC_BINARY(170, PORT_DC_BOOL, PORT_DC_ZERO, PORT_DC_BITS, PORT_DC_C0),
-	PORT_DC_BINARY(172, PORT_DC_BOOL, PORT_DC_NAN, PORT_DC_BITS, PORT_DC_C7F800000),
-	PORT_DC_BINARY(166, PORT_DC_BOOL, PORT_DC_BAD, PORT_DC_ZERO, PORT_DC_NAN),
-	PORT_DC_SELECT(PORT_DC_DF, PORT_DC_BAD, PORT_DC_C0, PORT_DC_DF2),
-	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_FB, PORT_DC_FLOAT, PORT_DC_C1),
-	PORT_DC_BINARY(171, PORT_DC_BOOL, PORT_DC_ISF, PORT_DC_FB, PORT_DC_C0),
-	PORT_DC_SELECT(PORT_DC_DEPTH, PORT_DC_ISF, PORT_DC_DF, PORT_DC_DI),
-	/* the word, to out + i */
-	PORT_DC_BINARY(196, PORT_DC_UINT, PORT_DC_DSH, PORT_DC_DEPTH, PORT_DC_C8),
-	PORT_DC_BINARY(197, PORT_DC_UINT, PORT_DC_WORD, PORT_DC_DSH, PORT_DC_ST),
-	/* with push constant 1's value 2 set, the depth as a float's
-	   bits in its place (a shadow map's raw depths) */
-	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_RAWB, PORT_DC_FLOAT, PORT_DC_C2),
-	PORT_DC_BINARY(171, PORT_DC_BOOL, PORT_DC_ISRAW, PORT_DC_RAWB, PORT_DC_C0),
-	PORT_SPIRV_OP(4, 112), PORT_DC_FLT, PORT_DC_DFLT, PORT_DC_DEPTH,
-	PORT_SPIRV_OP(4, 124), PORT_DC_UINT, PORT_DC_DRAW, PORT_DC_DFLT,
-	PORT_DC_SELECT(PORT_DC_OUTW, PORT_DC_ISRAW, PORT_DC_DRAW, PORT_DC_WORD),
-	PORT_DC_BINARY(128, PORT_DC_UINT, PORT_DC_OI, PORT_DC_OUT, PORT_DC_I),
-	PORT_SPIRV_OP(6, 65), PORT_DC_PTR_UINT, PORT_DC_PO, PORT_DC_BUFFER, PORT_DC_C0, PORT_DC_OI,
-	PORT_SPIRV_OP(3, 62), PORT_DC_PO, PORT_DC_OUTW,
-	PORT_SPIRV_OP(1, 253),
-	PORT_SPIRV_OP(1, 56)
-};
-
-/* the groups of 64 a number of pixels takes */
-#define PORT_VK_WORDS_GROUPS(pixels) (((pixels) + 63) / 64)
+/* the groups a number of pixels takes */
+#define PORT_VK_WORDS_GROUPS(pixels) (((pixels) + PORT_SHADER_WORDS_GROUP - 1) / PORT_SHADER_WORDS_GROUP)
 
 /* the pipeline, its layout and set, and the buffer, made the first time
    (1 ready, -1 none: the way through the memory is kept) */
@@ -169,12 +31,15 @@ static int port_vk_words_ready(void)
 	VkDescriptorPoolSize pool_size;
 	VkDescriptorPoolCreateInfo pool_info;
 	VkDescriptorSetAllocateInfo allocate_info;
+	uint32_t *words;
+	size_t count = 0;
 	if (port_vk_words_state)
 		return port_vk_words_state > 0;
 	port_vk_words_state = -1;
 	if (!port_vk_queue_computes)
 		return 0;
-	if (!port_vk_shader(port_spirv_depth_words, sizeof(port_spirv_depth_words), &port_vk_words_module))
+	words = port_shader_depth_words(&count);
+	if (!port_vk_shader(words, count, &port_vk_words_module))
 		return 0;
 	memset(&binding, 0, sizeof(binding));
 	binding.binding = 0;
@@ -348,7 +213,7 @@ static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceS
 static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 {
 	uint32_t const pixels = held->width * held->height, groups = PORT_VK_WORDS_GROUPS(pixels);
-	uint32_t const numbers[3] = { groups * 80, (port_vk_depth_float ? 1u : 0u) | (raw ? 2u : 0u), pixels };
+	uint32_t const numbers[3] = { groups * 80, (port_vk_depth_float ? PORT_WORDS_FLOAT : 0u) | (raw ? PORT_WORDS_RAW : 0u), pixels };
 	VkBufferImageCopy regions[2];
 	port_vk_words_begin();
 	port_vk_layout(held, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);

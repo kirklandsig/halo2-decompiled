@@ -778,7 +778,7 @@ void port_drives_start(void)
 		fflush(NULL);
 		exit(PORT_DRIVES_IN_USE_STATUS);
 	}
-	port_log_watch(); /* player.c */
+	port_log_watch(); /* log_limit.c */
 	port_player_settings();
 	port_menu_copy_empty(); /* the folder is this program's by now */
 	port_copies_compare();

@@ -24,7 +24,7 @@ DEFAULTS = {
     "face": 46,             # from this goal on the view is turned the way the walk goes
     "ride": 1,              # drive the vehicles on the way (0: on foot)
     "take": 1,              # go for another weapon when the rounds run out
-    # ---- the fight; port/winplay/arms.py sets those of distance and count by the weapon in hand
+    # ---- the fight; port/winplay's rule for the weapons sets those of distance and count by the weapon in hand
     "fight": 1,             # (0: walk on)
     "fight_range": 9.0,     # an enemy this near is fought once the unit is hit
     "fight_near": 4.0,      # and one this near at once

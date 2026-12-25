@@ -427,7 +427,8 @@ static HANDLE start_replay()
 {
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	g_game_time_globals = &g_time;
-	g_time.scale = 1.0f;
+	g_time.ticks_per_second = 30;
+	g_time.scale = 1.0f; /* the four bytes behind game_time, no part of the count */
 	QueryPerformanceFrequency(&g_frequency);
 	QueryPerformanceCounter(&g_start);
 	XInitDevices(1, device_types);

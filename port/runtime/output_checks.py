@@ -340,10 +340,12 @@ LOW_MEMORY_LINE_RE = re.compile("^" + LOW_MEMORY_WORDS + r": it needs a 64-bit o
 
 def closed_gamepad_checks(output, errors, mode):
     """the Linux backend's line about a gamepad the user may not read: once,
-    and none about a keyboard"""
-    if mode != "unreadable" or "NOTE unreadable: not tried" in output:
+    none about a keyboard, and none beside a program's pad"""
+    if mode not in ("unreadable", "taken") or "NOTE unreadable: not tried" in output:
         return []
     told = re.findall(r"^port runtime: gamepads: a gamepad is plugged in \((\w+)\) that your account may not read", errors, re.M)
+    if mode == "taken":
+        return [("FAIL" if told else "PASS", "port_evdev_attach", "nothing is said of a gamepad that a program has closed and shows")]
     return [("PASS" if told == ["event7"] else "FAIL", "port_evdev_attach",
              "a gamepad the user may not read is named once, a keyboard is not (%s)" % (", ".join(told) or "none"))]
 
@@ -773,4 +775,4 @@ ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp"
                 "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
                 "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,
-                "gamepad_map_test.cpp": map_line_checks}
+                "gamepad_twice_test.cpp": closed_gamepad_checks, "gamepad_map_test.cpp": map_line_checks}

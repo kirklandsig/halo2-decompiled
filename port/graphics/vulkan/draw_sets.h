@@ -33,12 +33,11 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 	return 1;
 }
 
-/* a corner's place in the window on the software rasteriser's step
-   (PORT_RASTER_STEP of a pixel, the pixel's centre at the whole step:
-   graphics_planes.c's port_raster_snap). A corner with its own w goes to the host device times w and
-   comes back from the host's division a last bit off; given on the step,
-   it lands on the same step there, so both rasterisers cut the triangle
-   from the same three places and cover the same pixels. */
+/* a corner's place in the window on the software rasteriser's step (PORT_RASTER_STEP of a pixel, the
+   pixel's centre at the whole step: graphics_planes.c's port_raster_snap). A corner with its own w
+   goes to the host device times w and comes back from the host's division a last bit off; given on
+   the step, it lands on the same step there, so both rasterisers cut the triangle from the same
+   three places and cover the same pixels. */
 static float port_vk_on_step(float value)
 {
 	if (!(fabsf(value) < 32768.0f))
@@ -46,13 +45,12 @@ static float port_vk_on_step(float value)
 	return (float)lrintf((value - 0.5f) * (float)PORT_RASTER_STEP) / (float)PORT_RASTER_STEP + 0.5f;
 }
 
-/* the same place from its step where the caller has it
-   already (port_raster_snap_corners: lrintf of the same product, or the
-   SSE unit's conversion only where both units round to the nearest, which
-   is the same whole number), so a triangle weighed through 1/w takes no
-   second rounding of each corner; a place too far out comes back as it is,
-   as above (one port_raster_snap passes over has no step, and is too far
-   out here too) */
+/* the same place from its step where the caller has it already
+   (port_raster_snap_corners: lrintf of the same product, or the SSE unit's
+   conversion only where both units round to the nearest, which is the same
+   whole number), so a triangle weighed through 1/w takes no second rounding of
+   each corner; a place too far out comes back as it is, as above (one
+   port_raster_snap passes over has no step, and is too far out here too) */
 static inline float port_vk_from_step(float value, long step)
 {
 	if (!(fabsf(value) < 32768.0f))
@@ -77,10 +75,8 @@ static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 		(texture->depth_colour && !texture->raw_depths));
 }
 
-/* the draw's uniform vectors (graphics_shader.c's PORT_U_ numbers): each stage's two constants, the
-   final combiner's two, the fog colour, the alpha reference and the depth clip planes, and each
-   stage's numbers for its level of detail and its texel reads (textures: the images the draw reads,
-   whose divisors go with them where they hold bytes) */
+/* the draw's uniform vectors (PORT_U_: graphics_shader.h). textures: the images the draw reads, whose
+   divisors go with them where they hold bytes */
 static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
 	float *u)
 {
@@ -88,32 +84,24 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 	memset(u, 0, PORT_VULKAN_UNIFORM_SLOT);
 	for (k = 0; k < 8; k++)
 	{
-		port_vk_word_color(pixel->definition.PSConstant0[k], u + 4 * k);
-		port_vk_word_color(pixel->definition.PSConstant1[k], u + 4 * (8 + k));
+		port_vk_word_color(pixel->definition.PSConstant0[k], u + 4 * (PORT_U_C0 + k));
+		port_vk_word_color(pixel->definition.PSConstant1[k], u + 4 * (PORT_U_C1 + k));
 	}
-	port_vk_word_color(pixel->final_constants[0], u + 4 * 16);
-	port_vk_word_color(pixel->final_constants[1], u + 4 * 17);
-	port_vk_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, u + 4 * 18);
-	u[4 * 21] = (float)pixel->alpha_reference;
-	u[4 * 21 + 1] = pixel->depth_near_test;
-	u[4 * 21 + 2] = pixel->depth_far;
+	port_vk_word_color(pixel->final_constants[0], u + 4 * PORT_U_FINAL);
+	port_vk_word_color(pixel->final_constants[1], u + 4 * (PORT_U_FINAL + 1));
+	port_vk_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, u + 4 * PORT_U_FOG);
+	port_vk_word_color(pixel->blend_color, u + 4 * PORT_U_BLEND);
+	u[4 * PORT_U_TESTS] = (float)pixel->alpha_reference;
+	u[4 * PORT_U_TESTS + 1] = pixel->depth_near_test;
+	u[4 * PORT_U_TESTS + 2] = pixel->depth_far;
 	/* the depth offset on w, which the shader adds to the pixel's w (on z
 	   it is in the triangle's plane already) */
-	u[4 * 21 + 3] = pixel->depth == 2 && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
-	/* each stage's eight numbers for its level of detail at a pixel
-	   (port_stage_lod_numbers), two vectors a stage from 22 */
-	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
-		port_stage_lod_numbers(&pixel->samplers[k], u + 4 * (22 + 2 * k));
-	/* each stage's three vectors for its texel reads, from 30
-	   (graphics_pixel.c's port_sample_lod and port_sample take the same
-	   numbers from the sampler): level 0's width and height and the
-	   address modes; the magnifying and minifying filters (1 linear), 1
-	   for coordinates in texels, 1 for an image of bytes; the border
-	   colour as port_word_color makes it */
+	u[4 * PORT_U_TESTS + 3] = pixel->depth == 2 && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
 	{
 		struct port_sampler const *s = &pixel->samplers[k];
-		float *v = u + 4 * (30 + 3 * k);
+		float *v = u + 4 * (PORT_U_TEXEL + 3 * k), *divisors = u + 4 * (PORT_U_DIVISOR + k);
+		port_stage_lod_numbers(s, u + 4 * (PORT_U_LOD + 2 * k));
 		v[0] = (float)s->width;
 		v[1] = (float)s->height;
 		v[2] = (float)s->address_u;
@@ -123,28 +111,19 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 		v[6] = s->linear ? 1.0f : 0.0f;
 		v[7] = textures && port_vk_texture_of_bytes(textures[k]) ? 1.0f : 0.0f;
 		port_vk_word_color(s->border, v + 8);
-		/* the divisors of an image of bytes' channels, 50 to
-		   53, a vector a stage: a texture's of bytes its own
-		   (port_vk_texture_divisors), a render target's own image's 255 */
 		if (textures && textures[k] && (textures[k]->texel_bytes == 4 || textures[k]->texel_bytes == PORT_VK_FOURS))
-			memcpy(u + 4 * (50 + k), textures[k]->divisors, 4 * sizeof(float));
+			memcpy(divisors, textures[k]->divisors, 4 * sizeof(float));
 		else
-			u[4 * (50 + k)] = u[4 * (50 + k) + 1] = u[4 * (50 + k) + 2] = u[4 * (50 + k) + 3] = 255.0f;
-		/* a volume's level 0 depth and its third address mode: 48 and
-		   49, a part a stage */
-		u[4 * 48 + k] = s->volume ? (float)(s->depth ? s->depth : 1) : 1.0f;
-		u[4 * 49 + k] = (float)s->address_w;
-		/* the four numbers of a stage of the water's (texture
-		   mode 6), 42 to 45, a vector a stage */
+			divisors[0] = divisors[1] = divisors[2] = divisors[3] = 255.0f;
+		u[4 * PORT_U_DEPTH + k] = s->volume ? (float)(s->depth ? s->depth : 1) : 1.0f;
+		u[4 * PORT_U_ADDRESS_W + k] = (float)s->address_w;
 		if (pixel->texture_modes[k] == 6)
 		{
 			DWORD words[PORT_TEXTURE_STAGES][4];
 			port_pixel_push_words(words);
-			memcpy(u + 4 * (42 + k), words[k], sizeof(words[k]));
+			memcpy(u + 4 * (PORT_U_PUSH + k), words[k], sizeof(words[k]));
 		}
 	}
-	/* the blend colour (19), for the shaders that blend themselves */
-	port_vk_word_color(pixel->blend_color, u + 4 * 19);
 }
 
 /* what a stage without a texture has in its set: an image of one texel that
@@ -170,10 +149,9 @@ static int port_vk_nothing_ready(void)
 	return 1;
 }
 
-/* the constants of the draw being recorded and of the one
-   before it, as their slots have them: made here and copied into the slot
-   (the slots' memory may be slow to read back), so that a draw can be
-   compared with the last one */
+/* the constants of the draw being recorded and of the one before it, as their
+   slots have them: made here and copied into the slot (the slots' memory may be
+   slow to read back), so that a draw can be compared with the last one */
 static float port_vk_uniforms[2][PORT_VULKAN_UNIFORM_SLOT / sizeof(float)] __attribute__((aligned(64)));
 static int port_vk_uniforms_now;
 

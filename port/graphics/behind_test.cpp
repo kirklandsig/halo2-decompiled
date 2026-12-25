@@ -1,49 +1,31 @@
-/* port/graphics/behind_test.cpp: the frames handed on while the drawing
-   threads are behind. On the headless device the frame for
-   the frame file, and the one for the window, is copied in the software
-   path's queue, and the next present hands the copy on once it is whole.
-   The other tests draw small scenes and lock what they drew, so their
-   queue is empty at every present and a hand-over that did not wait would
-   go unseen. This test gives the queue a tenth of a second's work or more
-   a frame (one drawing thread, test.py's setting) and presents again at
-   once.
+/* port/graphics/behind_test.cpp: the frames handed on while the drawing threads
+   are behind. On the headless device the frame for the frame file, and the one
+   for the window, is copied in the software path's queue, and the next present
+   hands the copy on once it is whole. The other tests draw small scenes and
+   lock what they drew, so their queue is empty at every present and a hand-over
+   that did not wait would go unseen. This test gives the queue a tenth of a
+   second's work or more a frame (one drawing thread, test.py's setting) and
+   presents again at once.
 
-   Pass 1 draws each scene, presents it, and reads the presented frame
-   back through a lock of the front buffer, which waits for every draw:
-   the scenes' checksums. Pass 2 draws the same scenes with no lock and no
-   other call that waits, so each present comes while the draws before it
-   are still queued; its frames' lines carry pass 1's checksums. It ends
-   at the first present that waited for the copy queued at the one before
-   (a frame is copied for the file only while the file's writer is idle,
-   which may take a few frames), and fails when none did: with a queue
-   that kept up, or a hand-over that did not wait, there is none. test.py
-   then compares the frame file left (any frame of pass 2) or the window's
-   frame (pass 2's first) with that frame's line.
+   Pass 1 draws each scene, presents it, and reads the presented frame back
+   through a lock of the front buffer, which waits for every draw: the scenes'
+   checksums. Pass 2 draws the same scenes with no lock and no other call that
+   waits, so each present comes while the draws before it are still queued; its
+   frames' lines carry pass 1's checksums. It ends at the first present that
+   waited for the copy queued at the one before (a frame is copied for the file
+   only while the file's writer is idle, which may take a few frames), and fails
+   when none did: with a queue that kept up, or a hand-over that did not wait,
+   there is none. test.py then compares the frame file left (any frame of pass
+   2) or the window's frame (pass 2's first) with that frame's line.
 
    Pass 3 is the waits for one resource's memory (graphics_resources.c's
-   port_resource_wait), again with the queue behind: a lock of
-   a texture no queued draw reads and a busy test of a vertex block come
-   back while the draws are still queued; a lock of the texture the last
-   queued draw reads waits for it, so what the test then writes there is
-   not in that draw's pixels. */
+   port_resource_wait), again with the queue behind: a lock of a texture no
+   queued draw reads and a busy test of a vertex block come back while the draws
+   are still queued; a lock of the texture the last queued draw reads waits for
+   it, so what the test then writes there is not in that draw's pixels. */
 
-#include "test.h"
+#include "test_drawing.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
-
-extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
-/* the host C library's clock: seconds and nanoseconds, 32 bits each */
-struct host_time
-{
-	long seconds, nanoseconds;
-};
-extern "C" int __cdecl clock_gettime(int clock, host_time *out);
-
-static double now_ms(void)
-{
-	host_time t;
-	clock_gettime(1, &t);
-	return t.seconds * 1000.0 + t.nanoseconds / 1000000.0;
-}
 
 enum
 {
@@ -52,24 +34,6 @@ enum
 	QUADS = 40,    /* over the whole window, in each scene */
 	MOST = 24      /* frames of pass 2 */
 };
-
-static D3DPRESENT_PARAMETERS present_parameters(void)
-{
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return parameters;
-}
 
 /* the built-in program and its window registers, as draw_test.cpp's */
 static void use_game_program(void)
@@ -181,7 +145,7 @@ static DWORD shown_checksum(void)
 
 int main()
 {
-	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
 	DWORD sums[SCENES], frame = 0;

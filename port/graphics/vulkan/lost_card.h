@@ -58,7 +58,7 @@ static int port_vk_hangs;
 /* another card draws; the first one is no good (it was opened
    again and lost at once); when that one was lost; and whether the log has
    said that only software is there */
-static int port_vk_away, port_vk_was_away, port_vk_first_bad, port_vk_software_said;
+static int port_vk_on_other_card, port_vk_was_on_other_card, port_vk_first_card_bad, port_vk_software_said;
 static long long port_vk_first_lost_at;
 
 static long long port_vk_milliseconds(void)
@@ -91,11 +91,11 @@ static int port_vk_broke(VkResult result, char const *what)
 	port_vk_loss_count[0]++;
 	port_vk_tries = hangs;           /* (the first try, on this thread, is left out) */
 	port_vk_software_said = 0;
-	if (!port_vk_away)
+	if (!port_vk_on_other_card)
 	{
 		/* (back for less than a minute after another card had drawn: that
 		   one from here on) */
-		port_vk_first_bad = port_vk_first_bad || (port_vk_take == PORT_VK_TAKE_FIRST && port_vk_was_away &&
+		port_vk_first_card_bad = port_vk_first_card_bad || (port_vk_take == PORT_VK_TAKE_FIRST && port_vk_was_on_other_card &&
 			port_vk_lost_at - port_vk_opened_at < PORT_VK_LOSS_NEAR);
 		port_vk_card_first = port_vk_card_open;
 		port_vk_first_lost_at = port_vk_lost_at;
@@ -451,7 +451,7 @@ static void *port_vk_ask_main(void *unused)
 /* the question put; 0 when there is no thread for it */
 static int port_vk_ask_begin(void)
 {
-	int const others = port_vk_first_bad || port_vk_milliseconds() - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE;
+	int const others = port_vk_first_card_bad || port_vk_milliseconds() - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE;
 	int begun = 1;
 	pthread_mutex_lock(&port_vk_ask_lock);
 	if (port_vk_ending)
@@ -460,8 +460,8 @@ static int port_vk_ask_begin(void)
 		return 1;
 	}
 	port_vk_ask.first = port_vk_card_first;
-	port_vk_ask.order[0] = port_vk_lost && port_vk_first_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST;
-	port_vk_ask.order[1] = !port_vk_lost || !others ? 0 : port_vk_first_bad ? PORT_VK_TAKE_FIRST : PORT_VK_TAKE_OTHER;
+	port_vk_ask.order[0] = port_vk_lost && port_vk_first_card_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST;
+	port_vk_ask.order[1] = !port_vk_lost || !others ? 0 : port_vk_first_card_bad ? PORT_VK_TAKE_FIRST : PORT_VK_TAKE_OTHER;
 	port_vk_ask.state = 1;
 	port_vk_ask_count++;
 	if (pthread_create(&port_vk_ask.thread, NULL, port_vk_ask_main, NULL) != 0)
@@ -504,9 +504,9 @@ static void port_vk_ask_end(void)
 	port_vk_ask_taken();
 }
 
-int port_vulkan_away(void)
+int port_vulkan_on_other_card(void)
 {
-	return port_vk_away;
+	return port_vk_on_other_card;
 }
 
 /* a card that answered the question and could not be used all the same: how
@@ -568,20 +568,20 @@ static void port_vk_open_again(int take)
 	now = port_vk_milliseconds();
 	if (opened)
 	{
-		port_vk_was_away = port_vk_away;
-		port_vk_away = take == PORT_VK_TAKE_OTHER;
+		port_vk_was_on_other_card = port_vk_on_other_card;
+		port_vk_on_other_card = take == PORT_VK_TAKE_OTHER;
 		port_vk_lost = 0;
 		port_vk_answers_wrong = 0;
 		port_vk_opened_at = now;
 		port_vk_again_at = now + PORT_VK_AGAIN_REST;
 		port_vk_loss_count[1]++;
 		/* no texture of before is known any more, and none kept of the
-		   memory (graphics.h's port_memory_changes) */
+		   memory (graphics_target.h's port_memory_changes) */
 		port_memory_changes();
 		port_vulkan_state = 1;
-		if (port_vk_away)
+		if (port_vk_on_other_card)
 			fprintf(stderr, "graphics: another graphics card draws (%s) after %.1f s, at try %d%s\n", port_vulkan_name,
-				(double)(now - port_vk_lost_at) / 1000.0, port_vk_tries, port_vk_first_bad ? "" :
+				(double)(now - port_vk_lost_at) / 1000.0, port_vk_tries, port_vk_first_card_bad ? "" :
 				": the first one is asked for every 15 seconds and draws again once it is there");
 		else if (back)
 			fprintf(stderr, "graphics: the first graphics card is there again and draws (%s), after %.1f s\n", port_vulkan_name,
@@ -596,11 +596,11 @@ static void port_vk_open_again(int take)
 		if (back)
 		{
 			/* (it could be opened a moment ago: the other one, at once) */
-			port_vk_first_bad = 1;
-			port_vk_away = 0;
+			port_vk_first_card_bad = 1;
+			port_vk_on_other_card = 0;
 		}
 		else if (take == PORT_VK_TAKE_FIRST && port_vk_tries > 1 && now - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE)
-			port_vk_first_bad = 1;       /* (the same: another card first, where there is one) */
+			port_vk_first_card_bad = 1;       /* (the same: another card first, where there is one) */
 		/* (the first try, in the frame of the loss, had no answer before it) */
 		port_vk_answers_wrong += !back && port_vk_tries > 1;
 		port_vk_again_later(now, port_vk_why);
@@ -613,7 +613,7 @@ static void port_vk_open_again(int take)
 
 void port_vulkan_again(void)
 {
-	long long const now = port_vk_lost || port_vk_away ? port_vk_milliseconds() : 0;
+	long long const now = port_vk_lost || port_vk_on_other_card ? port_vk_milliseconds() : 0;
 	int state, answer;
 	if (__atomic_load_n(&port_vk_ending, __ATOMIC_ACQUIRE))
 		return;                          /* (the program ends on another thread) */
@@ -628,13 +628,13 @@ void port_vulkan_again(void)
 		port_stop_end();
 		return;
 	}
-	if (port_vk_hung && (port_vk_lost || port_vk_away))
+	if (port_vk_hung && (port_vk_lost || port_vk_on_other_card))
 	{
-		port_vk_lost = port_vk_away = 0;
+		port_vk_lost = port_vk_on_other_card = 0;
 		fprintf(stderr, "graphics: the card's driver keeps a thread of the port as well: the processor draws from here on\n");
 	}
 	/* (the game's thread alone writes these) */
-	if (!port_vk_lost && (!port_vk_away || port_vk_first_bad || port_vulkan_state <= 0))
+	if (!port_vk_lost && (!port_vk_on_other_card || port_vk_first_card_bad || port_vulkan_state <= 0))
 		return;
 	if (port_vk_lost && !port_vk_tries)
 	{
@@ -642,7 +642,7 @@ void port_vulkan_again(void)
 			return;                      /* (short of memory: a moment later) */
 		/* in the frame of the loss, the card that was lost, at once (the
 		   other one, when the first was only just back) */
-		port_vk_open_again(port_vk_away || port_vk_first_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST);
+		port_vk_open_again(port_vk_on_other_card || port_vk_first_card_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST);
 		return;
 	}
 	state = __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE);

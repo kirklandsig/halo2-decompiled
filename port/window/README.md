@@ -553,6 +553,9 @@ system's calls, and no player has reported yet on most of the cases below.
 - *The pointer.* When another program takes its hold off, or taking it failed, it is taken
   again within about a second. A window made active by its title bar leaves the pointer to the
   player until the button is up; a window with no inside leaves it free.
+- *The program's text window.* On a busy PC it can come up after the game's and take the front,
+  and then no key or gamepad reaches the game. In its first 30 seconds, and until a key or button
+  is pressed in it, the game's window takes the front back from that one, three times at most.
 - *Answering.* The queue is asked at least once a second even when it says it is empty, and
   the system is asked to put no "not responding" picture over the window. The input method
   editor is off for the window's thread.
@@ -760,7 +763,7 @@ could do, so the window keeps to what any window does. No call is looked up that
 imported, and no file is looked for that does not come with the game or with Windows. A key is
 the game's only if the system sent it to this window, and whether one is held is asked of this
 window's own thread, never of the whole desktop. The mouse's motion comes only while the window
-has the focus. No other window is looked for or written to.
+has the focus. No other window but the program's own text window is looked for, and none is written to.
 
 ## The calls
 
@@ -830,7 +833,7 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 | `play` | `play.cmd` by Wine's command interpreter, with the test's program in the game's place: folder names, the settings, the last words, a second start |
 | `wide` | the wide picture in the window, in a size of the player's and in full screen |
 | `fullscreen-display`, `display-fail`, `display-none`, `cut` | "Full screen and the display's size": each reading made to fail, a size cut to nothing |
-| `pc`, `pc-old`, `pc-refused`, `session-end` | "What a real Windows PC does", on today's Windows, one without the newer calls and one whose calls refuse |
+| `pc`, `pc-old`, `pc-refused`, `session-end`, `text-window-front` and its three others | "What a real Windows PC does", on today's Windows, one without the newer calls and one whose calls refuse; the program's text window in front |
 | `held`, `held-pc`, `held-old`, `close-held` | "Held by its title bar", in the system's real loops and in a PC's |
 | `windows-room` | the watch and the closes in a Windows program |
 

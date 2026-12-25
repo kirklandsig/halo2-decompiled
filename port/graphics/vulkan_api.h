@@ -1189,7 +1189,6 @@ typedef struct VkQueryPoolCreateInfo
 #define PORT_VK_FEATURE_WORDS 55
 #define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
 #define PORT_VK_FEATURE_SHADER_FLOAT64 39       /* 64-bit floats in shaders */
-#define PORT_VK_FEATURE_SHADER_INT64 40         /* 64-bit integers in shaders */
 typedef struct port_vk_physical_device_features
 {
 	VkBool32 words[PORT_VK_FEATURE_WORDS];

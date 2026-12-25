@@ -178,7 +178,6 @@ int main()
 		D3DDevice_SetPalette(1, &headers[0]);
 		D3DDevice_SetPalette(1, &headers[1]);
 		TEST_CHECK("D3DDevice_SetPalette", "a header of the game's own", true);
-		(void)colours;
 	}
 
 	/* ---- render_device_initialize: the start-up states ---- */
@@ -444,9 +443,8 @@ int main()
 		TEST_CHECK("D3DDevice_Reset", "the old memory stays readable for the game's views",
 			test_writable((void *)(data | 0x80000000), 640 * 480 * 4, 8));
 		D3DResource_Release(after);
-		/* between the two sizes, back and forth: the video
-		   memory (64 MB) would be full after about ten if each reset
-		   took more */
+		/* between the two sizes, back and forth: the video memory (64 MB) would
+		   be full after about ten if each reset took more */
 		D3DPRESENT_PARAMETERS first = first_parameters();
 		int fits = 1;
 		for (int i = 0; i < 40; i++)

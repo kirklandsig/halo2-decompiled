@@ -1,0 +1,157 @@
+"""port/winplay/tests/test_image.py: what a build of the image says: the link's refusals, what it leaves out, what the image
+misses."""
+
+import json
+import os
+import re
+
+from winplay import faults, image
+from winplay.paths import ROOT
+from winplay.tests.support import capture, check
+from winplay.tests.stage import Stage
+
+
+@check
+def link_patterns():
+    """The crash and missing-function patterns are port/link.py's own, and the options the harness passes are ones the link
+    has."""
+    folder, text = os.path.join(ROOT, "port", "linker"), ""      # port/link.py's modules
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".py"):
+            with open(os.path.join(folder, name)) as f:
+                text += f.read()
+
+    def literal(name):
+        m = re.search(r"^%s = re\.compile\(((?:\s*r\"(?:[^\"\\]|\\.)*\"\s*)+)\)" % name, text, re.M)
+        assert m, "port/link.py has no %s" % name
+        return "".join(re.findall(r'r"((?:[^"\\]|\\.)*)"', m.group(1)))
+    assert literal("WINDOWS_CRASH_RE") == faults.CRASH_RE.pattern, "the link reads another crash line"
+    assert literal("WINDOWS_MISSING_RE") == faults.MISSING_RE.pattern, "the link reads another missing line"
+    for name, value in (("WINDOWS_TIME_STATUS", faults.TIME_STATUS), ("WINDOWS_BASE", image.IMAGE_BASE)):
+        m = re.search(r"^%s = (\w+)" % name, text, re.M)
+        assert m and int(m.group(1), 0) == value, "port/link.py's %s is not %s" % (name, value)
+    for option in ("--windows", "--stand-in", "--define", "--port-opt", "--reuse", "--tag", "--jobs", "--compiler"):
+        assert '"%s"' % option in text, "port/link.py has no %s" % option
+    for library in image.LIBRARIES:
+        assert "image-%s.exe" in text or library in text
+    return "2 patterns, 2 numbers and 8 options"
+
+
+@check
+def left_out_images():
+    """A port file that does not compile for Windows: a link that refuses the image without --allow-left-out stops the
+    harness with the link's own line and the flag named, before Wine runs; with the flag the link is asked for the image, the
+    build's note keeps it (an image built without it is built anew), and the report calls the image a scratch one and names
+    the file, not a file left out by rule; an older link that knows no such flag is not given it; an image with no list says
+    nothing of it."""
+    with Stage() as stage:
+        env = dict(stage.env(), FAKE_LEFT_OUT="port/library/example.c")
+        status, o, err = capture(stage.argv("--no-data", "--name", "refused"), env)
+        assert status != 0 and "the link made no msvcrt image (exit 3" in err and \
+            "windows link: failed, not linked: 1 port file" in err and "with --allow-left-out the harness" in err, err
+        assert not os.path.exists(stage.seen), "Wine ran without an image"
+        status, o, err = capture(stage.argv("--no-data", "--allow-left-out", "--name", "allowed"), env)
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            calls = f.read().splitlines()
+        assert "--allow-left-out" not in calls[0].split() and "--allow-left-out" in calls[1].split(), calls
+        report, text = stage.report("allowed"), stage.text("allowed")
+        assert report["settings"]["left_out"] == [{"file": "port/library/example.c", "why": "left out: does not "
+                                                   "compile: use of undeclared identifier 'X'"}], report["settings"]
+        assert "a scratch image: port files left out of it or built from a scratch form: port/library/example.c" \
+            in text and "gamepad_evdev" not in text, text
+        note = os.path.join(stage.port_out, "winplay", "windows", "winplay-build.json")
+        with open(note) as f:
+            assert json.load(f).get("allow_left_out") is True
+        status, o, err = capture(stage.argv("--no-data", "--name", "plain"), stage.env())
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            assert len(f.read().splitlines()) == 3, "an image built with --allow-left-out was used without it"
+        report, text = stage.report("plain"), stage.text("plain")
+        assert report["settings"]["left_out"] == [] and "a scratch image" not in text, text
+        # a scratch form built in a file's place counts too; a list's absence says nothing
+        d = os.path.join(stage.dir, "img")
+        os.makedirs(d)
+        with open(os.path.join(d, image.PORT_FILES_NAME), "w") as f:
+            f.write("file\tWindows build\tnote\nport/library/a.c\tbuilt\tfrom x.c in its place "
+                    "(--windows-source); C\nport/library/b.c\tnone\tneeds <x.h>\n")
+        got = image.image_left_out(os.path.join(d, "image-msvcrt.exe"))
+        assert got == [("port/library/a.c", "built from a scratch form: from x.c in its place (--windows-source)"),
+                       ("port/library/b.c", "left out: needs <x.h>")], got
+        assert image.image_left_out(os.path.join(stage.dir, "nowhere", "image-msvcrt.exe")) == []
+        # names an image lacks fail the step too, with their own flag; the harness's message names it and the names
+        env = dict(stage.env(), FAKE_NAMES_REFUSED="example_gone")
+        status, o, err = capture(stage.argv("--no-data", "--tag", "gone", "--name", "gone"), env)
+        assert status != 0 and "the link made no msvcrt image (exit 4" in err and \
+            "windows link: failed, names missing: 1 name" in err and "with --allow-missing the harness" in err and \
+            "this image lacks 1 name: example_gone (platform)" in err, err
+        status, o, err = capture(stage.argv("--no-data", "--tag", "gone", "--allow-missing", "--name", "gone2"), env)
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            assert "--allow-missing" in f.read().splitlines()[-1].split()
+        log = os.path.join(stage.dir, "link.log")
+        with open(log, "w") as f:
+            f.write("windows link: failed, not linked: 1 port file\n")
+        assert image.refusal_flag(image.link_refusal(log)) == "--allow-left-out"
+        with open(log, "w") as f:
+            f.write("  msvcrt.dll: x\n    missing from image-msvcrt.exe: a_name (library), referred to by y\n"
+                    "windows link: failed, names missing: 1 name\n")
+        assert image.refusal_flag(image.link_refusal(log)) == "--allow-missing"
+        assert image.link_missing_lines(log) == [("image-msvcrt.exe", "a_name", "library")]
+        with open(log, "w") as f:
+            f.write("windows link: failed, not made: image-msvcrt.exe (defined twice: a_name) (the lines above say why)\n")
+        assert image.refusal_flag(image.link_refusal(log)) is None
+    return "two refusals (a file left out, names missing), 5 links, 1 older link"
+
+
+@check
+def names_missing():
+    """Names the link left with no definition in the image (its list beside the image): the report says how many and which
+    files refer to them, only the rows missing with the run's C library; a crash in a file that refers to one is tied to
+    them, by the faulting place or by a caller on its stack; a crash elsewhere and a run that ends at its time limit are not;
+    an image with no such list says nothing."""
+    with Stage() as stage:
+        mine = "src/%s.cpp" % stage.source
+        env = dict(stage.env("crash"), FAKE_NAMES_MISSING=mine)
+        status, out, err = capture(stage.argv("--no-data", "--tag", "holes", "--name", "holes"), env)
+        assert status == 0, err + out
+        report, text = stage.report("holes"), stage.text("holes")
+        assert report["settings"]["names_missing"] == [
+            {"name": "example_slot", "by": [mine]},
+            {"name": "example_table", "by": [mine, "port/runtime/files.c"]}], report["settings"]
+        assert "the link left 2 names with no definition in this image" in text and \
+            "example_slot (referred to by %s)" % mine in text and "example_other" not in text, text
+        assert "a likely cause: the faulting place is in %s, which refers to 2 of the 2 names" % mine in text, text
+        # the other C library's image has one more row, of another file
+        status, out, err = capture(stage.argv("--no-data", "--tag", "holes", "--library", "ucrtbase", "--name",
+                                              "holes-u"), env)
+        assert status == 0, err + out
+        text = stage.text("holes-u")
+        assert "the link left 3 names with no definition" in text and "which refers to 2 of the 3 names" in text, text
+        # names that another file refers to: said, and not tied to the crash
+        env = dict(stage.env("crash"), FAKE_NAMES_MISSING="port/runtime/files.c")
+        status, out, err = capture(stage.argv("--no-data", "--tag", "others", "--name", "others"), env)
+        assert status == 0, err + out
+        text = stage.text("others")
+        assert "the link left 2 names with no definition" in text and "a likely cause" not in text, text
+        # a run that ends at its time limit: said, no cause
+        env = dict(stage.env(), FAKE_NAMES_MISSING=mine)
+        status, out, err = capture(stage.argv("--no-data", "--tag", "limit", "--name", "limit"), env)
+        assert status == 0, err + out
+        text = stage.text("limit")
+        assert "the link left 2 names with no definition" in text and "a likely cause" not in text, text
+        # no list beside the image: nothing said
+        status, out, err = capture(stage.argv("--no-data", "--tag", "whole", "--name", "whole"), stage.env("crash"))
+        assert status == 0, err + out
+        assert stage.report("whole")["settings"]["names_missing"] == [] and \
+            "with no definition" not in stage.text("whole")
+        # the tie by a caller on the stack, and by an object named for a port file
+        rows = [{"name": "example_slot", "by": ["port/example/pixel.c"]}]
+        stop = {"kind": "crash", "at": {"text": "x", "source": "src/other.cpp"},
+                "stack": [{"source": "port__example__raster.obj"}, {"source": "port__example__pixel.obj"}]}
+        got = image.names_missing_text(stop, rows)
+        assert len(got) == 1 and "caller 2 on the stack is in port__example__pixel.obj" in got[0], got
+        assert image.names_missing_text(dict(stop, kind="time limit"), rows) == []
+        assert image.names_missing_text(dict(stop, stack=[]), rows) == []
+        assert image.image_names_missing(os.path.join(stage.dir, "nowhere", "image-msvcrt.exe"), "msvcrt") == []
+    return "5 runs: 2 crashes tied to the names, 1 crash and 1 time limit not, 1 image with no list"

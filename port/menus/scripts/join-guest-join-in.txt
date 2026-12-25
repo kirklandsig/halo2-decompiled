@@ -10,7 +10,7 @@
 # and the games list, where one down and A join the host's game (as
 # join-guest.txt): its lobby as a member. There the second gamepad's A (a
 # controller not signed in) opens its own profile choice
-# (c_session_lobby_screen's v10, while the session manager is before its game),
+# (c_session_lobby_screen::handle_event, while the session manager is before its game),
 # which has no new-profile entry with a session there (profile_list_rebuild), so its
 # A signs the second player in on the member's copy with a profile no player is
 # using (the host's session: two members, three players). Its B on the lobby

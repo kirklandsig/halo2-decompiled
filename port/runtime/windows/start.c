@@ -1468,11 +1468,49 @@ static int port_is_beside(const char *program, const char *file)
 	return _access(path, 0) == 0;
 }
 
+/* a thread of the start-up's own, begun and waited for until it runs (*RUNNING,
+   two seconds at most): main is not called before */
+static void port_begin_and_wait(void (__cdecl *thread)(void *), void *argument, const volatile int *running)
+{
+	int waited;
+	if (_beginthread(thread, 0, argument) == (unsigned long)-1)
+		return;
+	for (waited = 0; waited < 2000 && !__atomic_load_n(running, __ATOMIC_SEQ_CST); waited++)
+		SleepEx(1, 0);
+}
+
+/* what the settings ask of the start-up: the threads' places, on request and at
+   a time limit. The answer: the limit's seconds, 0 for none */
+static long port_start_watchers(void)
+{
+	const char *limit = port_setting("HALO2_PORT_WINDOWS_SECONDS");
+	const char *words = port_setting("HALO2_PORT_WINDOWS_STACK_WORDS");
+	const char *request = port_setting("HALO2_PORT_WINDOWS_PLACES_FILE");
+	const long seconds = limit ? strtol(limit, 0, 10) : 0;
+	/* the stack words that each thread's line gives */
+	if (words)
+	{
+		const long asked = strtol(words, 0, 10);
+		port_place_words = asked < 0 ? 0 : asked > PORT_PLACE_WORDS_MOST ? PORT_PLACE_WORDS_MOST
+			: (unsigned long)asked;
+	}
+	if (request)
+		port_begin_and_wait(port_requests, (void *)request, &port_requests_running);
+	if (seconds > 0)
+	{
+		/* the main thread, for the report at the limit: 0x2 suspend and
+		   resume, 0x8 read the registers, 0x40 query */
+		port_main_thread = OpenThread(0x0000004aul, 0, port_main_thread_id);
+		__asm__ volatile("movl %%fs:4, %0" : "=r"(port_main_stack_high));
+		port_begin_and_wait(port_watchdog, (void *)(size_t)seconds, &port_watchdog_running);
+	}
+	return seconds;
+}
+
 void __cdecl port_windows_start(void)
 {
 	const port_initializer *p;
-	const char *limit, *words, *request;
-	long seconds = 0;
+	long seconds;
 	int argc = 0, status;
 	char **argv = 0, **environment = 0;
 
@@ -1509,40 +1547,7 @@ void __cdecl port_windows_start(void)
 	/* the threads' lines (HALO2_PORT_WINDOWS_NEW_THREADS), before the
 	   start-up's own threads begin */
 	port_seen_threads_start();
-	limit = port_setting("HALO2_PORT_WINDOWS_SECONDS");
-	if (limit)
-		seconds = strtol(limit, 0, 10);
-	/* the stack words each thread's line gives, at the limit and at a
-	   crash */
-	words = port_setting("HALO2_PORT_WINDOWS_STACK_WORDS");
-	if (words)
-	{
-		long asked = strtol(words, 0, 10);
-		port_place_words = asked < 0 ? 0 : asked > PORT_PLACE_WORDS_MOST ? PORT_PLACE_WORDS_MOST
-			: (unsigned long)asked;
-	}
-	/* the threads on request: the file looked for; main is not called
-	   before the thread runs (two seconds at most), as with the time
-	   limit's below */
-	request = port_setting("HALO2_PORT_WINDOWS_PLACES_FILE");
-	if (request && _beginthread(port_requests, 0, (void *)request) != (unsigned long)-1)
-	{
-		int waited;
-		for (waited = 0; waited < 2000 && !__atomic_load_n(&port_requests_running, __ATOMIC_SEQ_CST); waited++)
-			SleepEx(1, 0);
-	}
-	if (seconds > 0)
-	{
-		int waited;
-		/* the main thread, for the report at the limit: 0x2 suspend and
-		   resume, 0x8 read the registers, 0x40 query */
-		port_main_thread = OpenThread(0x0000004aul, 0, port_main_thread_id);
-		__asm__ volatile("movl %%fs:4, %0" : "=r"(port_main_stack_high));
-		/* main is not called before the thread runs (two seconds at most) */
-		if (_beginthread(port_watchdog, 0, (void *)(size_t)seconds) != (unsigned long)-1)
-			for (waited = 0; waited < 2000 && !__atomic_load_n(&port_watchdog_running, __ATOMIC_SEQ_CST); waited++)
-				SleepEx(1, 0);
-	}
+	seconds = port_start_watchers();
 	for (p = &port_first_initializer + 1; p < &port_last_initializer; p++)
 		if (*p)
 			(*p)();

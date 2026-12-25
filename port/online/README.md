@@ -80,6 +80,7 @@ from. A copy that hears another writes "heard another copy of the game":
   firewalls said no, or the router keeps back what is sent to everybody.
   For the last, name the other PC's address in the `settings.txt` of one:
   `PORT_ONLINE_BROADCAST = 203.0.113.11` (put in the address its system shows).
+  A VPN between two homes often needs it too, with the other PC's address in it.
 - One has it and the other has not: the firewall of the one without it.
 - A PC with a VPN, two network cards or a virtual machine: keep the game to one
   of its networks, by its address there in its `settings.txt`, as in
@@ -108,8 +109,10 @@ does, in the headset.
 
 | File | What it is |
 | --- | --- |
-| `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. With `PORT_ONLINE_NATIVE` it leaves out the families `online_native.cpp` does. |
-| `online_native.cpp` | The game's side of the native families, built as a game file is, so each definition has the game's declaration and decorated name. |
+| `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. With `PORT_ONLINE_NATIVE` it leaves out the native families. |
+| `online_native.h`, `online_native.cpp` | The game's side of the native families, built as game files are, so each definition has the game's declaration and decorated name: what its files ask of each other; start-up and the link. |
+| `online_machines.cpp`, `online_sockets.cpp`, `online_probes.cpp` | Keys, addresses and the ways to a machine; the socket calls and the datagram's header; the quality-of-service probes. |
+| `online_accounts.cpp`, `voice_engine.cpp` | Accounts and sign-in; the voice engine and voice mail. |
 | `online_host.h` | The boundary between the two sides: plain C calls with the convention written out, structures with the same layout in both ABIs, and the notes on the settings and on both traces. |
 | `online_host.c` | The host's side, what is the same on every host: the settings, the worse link for tests, the traces. |
 | `online_host_posix.c`, `online_host_windows.c` | What differs: the sockets, the network cards, the random source ("On Windows: the host side"). |
@@ -121,7 +124,7 @@ does, in the headset.
 | `menu_pad.c` | Up to four gamepads that a script outside the program drives, for `menu_run.py`. Without its setting it does nothing. |
 | `build_test.py` | Builds and runs the two unit tests below; also as Windows programs. |
 | `online_offline_test.cpp` | The offline test: every stand-in's answer, and the record of online service calls. |
-| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test, on the loopback interface: the calls made as the game's callers make them. The server file is a library that stands in for the host's sound, so no test opens a real microphone. |
+| `online_native_test.cpp`, `online_native_test_*.h`, `online_native_test_host.c`, `online_native_test_server.c` | The native test, on the loopback interface: the calls made as the game's callers make them. The server file is a library that stands in for the host's sound, so no test opens a real microphone. |
 | `voice_speakers_test_stand_in.c` | Stands in for the sound device's voice source in those two programs, which link no sound device. |
 | `online_windows_test.c` | What a real Windows PC does to the host code and Wine does not show. |
 | `changing_network_test.*`, `changing_network_test_host.c` | A network that changes, and one a stranger fills, on made-up cards. |
@@ -129,7 +132,8 @@ does, in the headset.
 | `system_link_test.*`, `system_link_test_host.c` | Copies of the whole game find each other and join. The host file is every whole-game test's host side. |
 | `system_link_game_test.*`, `system_link_game_test_*.h` | A system link game from the lobby to its end and back, with the game's maps; what the players do there and how it is judged, by subject. |
 | `full_house_test.*`, `full_house_test_objective.h`, `_world.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_hits.h`, `_mouse.h`, `_mute.h`, `full_house_compare_test.py` | Up to 16 players on up to 16 copies, a game of any kind on any map to its own end, and somebody who leaves; and a check of how the copies are compared. |
-| `menu_run.py`, `menu_fight.py`, `menu_run_test.py` | Copies driven from the title through the game's own menus, a player that fights, and a check of the script with a small stand-in for Wine. |
+| `menu_run.py`, `menu_plans.py`, `menu_planner.py`, `menu_screens.py`, `menu_copies.py`, `menu_report.py` | Copies driven from the title through the game's own menus: the command line and the run; which steps a copy takes; how they are taken; what is read from a copy's memory; its process and files; the summary. |
+| `menu_fight.py`, `menu_run_test.py` | A player that fights, for those runs, and a check of the script with a small stand-in for Wine. |
 | the other `*_test` files | One script each, in "Running the tests". |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -176,7 +180,8 @@ the machine's address also carries the addresses of up to four other cards.
 **The ways to a machine.** While a machine is heard, what is for it goes to
 the address its datagrams come from. Before that, and once it has been
 silent for 3 seconds, it goes to each address it may have: the last one,
-and those it names that are on a network of this PC's cards. Each datagram
+and those it names that are near: on a network of this PC's cards, or one the
+system has a way of its own to, as in a VPN that joins PCs one by one. Each datagram
 carries a mark of the machine it is for, so another PC with the same
 address drops it, and a number, so one that came two ways is read once.
 
@@ -387,15 +392,15 @@ once a second and keeps the address it has for as long as it can:
 - With a session it also stays while any other card is up: the game goes on
   by that one (a cable pulled out of a notebook that has wireless too).
 - When no interface holds it, it stays for 3 seconds longer, and for 10
-  while there is a session.
+  while there is a session: from a lobby made or joined until the main menu.
 - After that the link is down for one look, so that the game stops its
   transport, and then comes up with whatever address there is.
 
-There is a session when the game has a key registered: from a system link
-lobby made or joined until the way back to the main menu.
+While the address is kept with no network under it, what is sent counts as lost:
+the game would close the connection at the first "no route".
 
-While the address is kept with no network under it, a send finds no route. The
-game would close the connection at the first, so the port calls it lost.
+**A PC that is on for weeks.** Its clock comes round after 49.7 days, and past half
+of that after 24.9. A game over either moment goes on as any other.
 
 **A PC that sleeps** goes without a word. After a few seconds it plays on.
 After 22 the others play on without it, and awake again it stands in the game
@@ -468,14 +473,12 @@ list of accounts, and "Don't sign in" there makes it forget its own.
 A copy started on a new drive first copies the maps a game needs into its
 cache, one step a frame, the most urgent first (`g_cache_copy_globals.requests`):
 the main menu's, the first shared map, the campaign's first level when one is
-begun, the second shared map, and only then the lobby's. So a game on a new
-drive waits for both shared maps, as on a console. Which maps the slots hold and
-each gamepad's last profile are in the global preferences. They reach the drive
-only once a main menu item is chosen (`global_preferences_write_if_changed`): a
-run that ends before that copies the maps again at its next start. A copy that
-starts with another run's cache needs its slots 0 to 3 and `z/preferences.dat`:
-`cache_files_reset_and_open` deletes every slot when the preferences' language
-or build is not the game's.
+begun, the second shared map, and only then the lobby's. So the first game waits
+for both shared maps, as on a console. Which maps the slots hold and each
+gamepad's last profile are in the global preferences, which reach the drive once a
+main menu item is chosen (`global_preferences_write_if_changed`): a run that ends
+before that copies the maps again. To start with another run's cache a copy needs
+its slots 0 to 3 and `z/preferences.dat`.
 
 ## A system link game, as far as it goes
 
@@ -548,15 +551,16 @@ host's game with the game's own search, keep it on its list, and join it:
 | A virtual machine's card on both PCs, with the same address, and no router | yes |
 | A VPN that looks like any card and that the system sends everything through, on both, on the host or on the client | yes, past it |
 | One PC on two networks, whose way out is the network the other is not on | yes |
+| One cable from PC to PC and no router, each card with an address of its own choice | yes |
+| Two homes that a VPN joins PC by PC, with no broadcast and datagrams of 1,280 bytes at most | no; yes once a setting of one names the other |
 | No broadcast reaches one of the two | yes |
 | No broadcast reaches either | no; yes once a setting of one names the other |
 | A firewall told no, on the client | no; yes once its setting names the host |
 | A firewall told no, on the host | no: its game is on nobody's list, which holds "Create New Game" alone |
 | Two copies on one PC, also with a virtual card and a VPN | yes |
 
-A search is answered within a frame or two, so the game stands in the list
-1.3 seconds after the list opens, which is when the game first asks. All of
-it holds as well with either of the two a Windows program.
+The game stands in the list 1.3 seconds after the list opens, which is when the
+game first asks. All of it holds with either of the two a Windows program.
 
 ## A full house
 
@@ -565,42 +569,40 @@ A session holds 16 machines and 16 players. `full_house_test.py` fills it:
 screen). Everybody runs, jumps, shoots and throws grenades, so players die
 and come back.
 
-- **To the end.** The game ends by itself at its time limit and everybody
-  comes back to the lobby. Every copy has every player 0.02 to 0.04 from
-  where the host has it in the middle, and 1.1 at most, with four copies or
-  with 16. Every copy's results screen shows the same: names, scores, places,
-  kills, deaths, medals and the teams' rows. The same with 60 ms one way and 3
-  in 100 lost, with 16 Windows programs, or with a Windows host.
+- **To the end.** The game ends by itself at its time limit and everybody comes
+  back to the lobby. Every copy has every player 0.02 to 0.04 from where the host
+  has it in the middle, and 1.1 at most but for the tenth of a second in which it
+  is set down at a new place. Every copy's results screen shows the same: names,
+  scores, places, kills, deaths, medals and the teams' rows. The same with 60 ms
+  one way and 3 in 100 lost, with 16 copies, all Windows programs, with a Windows
+  host, or in four homes on a VPN that joins PC by PC, where three name the host.
 - **Everybody talks.** With a headset on each of 16 machines, everybody hears
   everybody in the lobby, one at a time or all at once (198 of 200 frames at
   the least). In the map, while they fight, each hears those within reach
   and not one frame of the others. The host sends no more for it. Talk goes
   on when the host leaves the game, and for a member that comes back.
 - **Every kind of game,** and each of the menu's 39 ready-made ones: `--type
-  hill`, `--type flag:2` (the second ready-made flag game), and `--then` for
-  more. The host puts players where the kind wants one, the game's own rules
-  do the rest. Each copy says what the leader's says, at most 0.2 seconds
-  later: the scores, who carries what, where a flag lies.
+  hill`, `--type flag:2` (the second ready-made flag game), `--then` for more.
+  Each copy says what the leader's says, at most 0.2 seconds later: the scores,
+  who carries what, where a flag lies.
 - **Every map** of the disc (`--map every`, or a name for each game). Vehicles,
   crates, weapons and grenades that lie still do so on every copy, within 0.4,
   and the machines that turn or open are as far. The differences are the game's
-  own. A new round's crates come to a client one by one, so one that stands on
-  another can come first and sink. And one in 160 dropped weapons falls through
-  the floor on every client: its last spin wakes it there (0xa2140, 0xb77d0).
+  own: of a new round's crates one that stands on another can come first and
+  sink, and one in 160 dropped weapons falls through the floor on every client.
 - **A switch, and vehicles.** `--switch` has a player press the switch that one
   map has: the gate opens on every copy, once a round. `--board` has players
-  throw each other out of vehicles, also out of one that drives on, and turn
-  over those that lie on their roofs (`--board roofs`: only that). `--drive` has
-  them drive at each other at full speed and fire: people are run over, and
-  every copy has the same player in the same seat and the same results.
+  throw each other out of vehicles and turn over those that lie on their roofs
+  (`--board roofs`: only that), `--drive` drive at each other at full speed and
+  fire. Every copy has the same player in the same seat and the same results.
 - **Muting with guests** (`--mute`): the first client's player mutes the host's,
   then its guest does. Every headset and all speakers play whom the game's rule
   says, and nobody else.
 - **Two games at once** on one network (`--houses 2`): every client finds both
   on its list and joins its own, and hears and sees nothing of the other.
 - **A map that one machine lacks** (`--lacks`): after three tries to copy it
-  the lobby says so on every copy (`session_lobby_get_status`), and A starts
-  no countdown. The host picks another map, and all play.
+  the lobby says so on every copy, and A starts no countdown. The host picks
+  another map, and all play.
 - **What it sends.** The host 49 KB a second in all with four copies, 385 KB
   with 16 (at most 532, which is 4 Mbit); each client 5 KB.
 - **A member leaves in the game** and joins it again while it runs. The others
@@ -618,15 +620,13 @@ and come back.
   minute takes three.
 - **What a copy takes.** Without drawing, 60 MB (Windows under Wine: 97) and a tenth of a processor.
 
-The guests of a machine sign in at the lobby, since the main menu takes one
-signed-in player. START on another gamepad opens a list there: the saved
-profiles nobody on that machine plays, and "Default", which serves any number of
-players (`profile_list_rebuild`, 0x24a190). Of players with the same name the
-later ones get other names.
+The guests of a machine sign in at the lobby: START on another gamepad opens a
+list of the saved profiles nobody on that machine plays, and "Default", which
+serves any number of players (`profile_list_rebuild`, 0x24a190). Of players with
+the same name the later ones get other names.
 
 `menu_run.py` plays the same house from the title as people would, with a
-second game on another map and of another kind. One of the four copies can be a
-Windows program, also the host.
+second game on another map and of another kind.
 
 ## On a network that is not perfect
 
@@ -646,10 +646,10 @@ The places are the worst run's, with two copies or four, in the game's own
 units. A player covered up to 2.3 of them a second.
 
 - **Once in, nobody was thrown out** in any of the 20 games.
-- **The places differ by the delay**, not by the loss. Shifted by that time the
+- **The places differ by the delay**, not by the loss: shifted by that time the
   two walks agree within 0.05 to 0.18.
-- **What each copy sends** does not depend on the network: 32 datagrams a second
-  from a client to the host, and from the host to each client.
+- **What each copy sends** does not depend on it: 32 datagrams a second from a
+  client to the host, and from the host to each client.
 - **When a hit counts.** A client's shot goes to the host, which alone finds what
   it hit. `full_house_test.py --hits` has players of two copies meet and one
   fire at the other. With 90 ms one way (20 more or less, 1 in 100 lost) a hit
@@ -660,11 +660,12 @@ units. A player covered up to 2.3 of them a second.
   play so alone; with a far host all the others do.
 - **Who aims with the mouse itself** (`HALO2_PORT_WINDOW_MOUSE_AIM`,
   `port/window/README.md`) gets no help with the aim from any copy. Aimed 0.3
-  beside a player 8 away (`--hits beside --mouse host,client`), a gamepad's rifle
-  hits, since the game bends its shots by up to 0.05 radians. The mouse's misses,
-  but for 2 rounds in 433 by the rifle's own spread, also with a guest at a
-  gamepad beside it, a Windows copy at either end, and 90 ms. Aimed straight it
-  hits as often as the others.
+  beside a player 8 away, or 16 away through the scope (`--hits beside,scope
+  --mouse host,client`), a gamepad's rifle hits, since the game bends its shots.
+  The mouse's misses, but for 6 rounds in 600 by the rifle's own spread, also
+  with a Windows copy at either end and 90 ms. Aimed straight it hits as often as
+  the others, and needles and charged bolts, which fly after their target, do so
+  for the mouse too.
 - **Nobody on foot jumps.** With 16 players in a fight at 90 ms no copy drew one
   more than 0.4 from where it was a tick before; a run is 0.08.
 - **Others' vehicles hop when the delay is uneven.** The game puts a vehicle
@@ -708,11 +709,10 @@ The other folders' settings are in `port/README.md`. Those that begin with
 
 ## The socket set
 
-The game waits on sockets in one place, for a connection being made, and
-gives the wait 0 for the number of sockets, where the host's would look at
-none. So `xtl_net.h` declares the console's own set, or sends
-the game's wait to a function of the port's. A failed connection shows in
-the error set and a made one in the write set, as the game's test expects.
+The game waits on sockets in one place, for a connection being made, and gives
+the wait 0 for the number of sockets, where the host's would look at none. So
+`xtl_net.h` declares the console's own set, or sends the wait to a function of the
+port's. A failed connection shows in the error set and a made one in the write set.
 
 ## On Windows: the host side
 
@@ -776,10 +776,10 @@ Output goes to `build/port/TAG/`.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
-| `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 387 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds both as Windows programs, with 68 checks of a real PC's ways, `--wine` runs them, `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 390 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds both as Windows programs, with 70 checks of a real PC's ways, `--wine` runs them, `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
 | `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; and one that finds no ports says so once. | Linux with user namespaces |
 | `changing_network_test.py` | 15 parts, 20 seconds: every set of ports taken, which card is taken, a cable out, another address, a network away for 1.5 to 13 seconds, a datagram that comes twice or to the wrong machine, floods. | Linux with user namespaces |
-| `home_network_test.py` | 17 layouts of two PCs' networks, 10 seconds each, below. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with `nft` |
+| `home_network_test.py` | 21 layouts of two PCs' networks, 10 seconds each, above. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with `nft` |
 | `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks. 8 seconds. | Linux |
 | `online_service_test.py` | 66 checks of the online service past start-up. | the link |
 | `system_link_test.py` | Five copies: find, stay alone, join. 59 checks. `--no-join` finds only. | the link |
@@ -789,7 +789,7 @@ Output goes to `build/port/TAG/`.
 | `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the same |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy, the option is refused where it means nothing. | nothing |
-| `full_house_test.py` | Up to 16 players on 2 to 16 copies (`--copies`, `--players`), and the results each copy holds at the end. `--map`, `--houses`, `--lacks`, `--switch`, `--board`, `--drive` and `--mute` as above. `--delay`, `--spread` and `--loss` make the network worse, with `--far COPY` for that copy alone, and `--hits` measures when a hit counts: `--hits 8,17,blow,grenade` plays a game for each: the weapons of these numbers in the game's own setting (3 to 18; 8 is the rocket launcher, 17 the sword), blows, grenades; and with `--mouse COPY` that copy's first player aims with the mouse, which `--hits beside` tells apart. `--slow host:70` makes each of that copy's frames take 70 ms longer. `--scene` says who leaves, or whose PC sleeps, and when; `--scene joins` counts the joins that hold. `--type` takes another kind of game than slayer, and `--then` names more to play after it. `--one-pc` has up to four copies on one PC. `--voice` has everybody talk, in a game of teams by radio too; `--windows host,client2` or `--windows 4` (the last four) makes those copies Windows programs. | the same |
+| `full_house_test.py` | Up to 16 players on 2 to 16 copies (`--copies`, `--players`), and the results each copy holds at the end. `--map`, `--houses`, `--lacks`, `--switch`, `--board`, `--drive` and `--mute` as above. `--delay`, `--spread` and `--loss` make the network worse, with `--far COPY` for that copy alone, and `--hits` measures when a hit counts: `--hits 8,17,blow,grenade` plays a game for each: the weapons of these numbers in the game's own setting (3 to 18; 8 is the rocket launcher, 17 the sword), blows, grenades; with `--mouse COPY` that copy's first player aims with the mouse, which `beside` and `scope` tell apart. `--slow host:70` makes each of that copy's frames take 70 ms longer. `--vpn` has each PC in a home of its own, joined one by one. `--scene` says who leaves, or whose PC sleeps, and when; `--scene joins` counts the joins that hold. `--type` takes another kind of game than slayer, and `--then` names more to play after it. `--one-pc` has up to four copies on one PC. `--voice` has everybody talk, in a game of teams by radio too; `--windows host,client2` or `--windows 4` (the last four) makes those copies Windows programs. | the same |
 
 On a busy machine run one at a time: a copy whose frames take seconds meets the
 game's own limits.
@@ -845,10 +845,9 @@ needs a run image with the native families:
     python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host --taps \
         --env HALO2_PORT_XBE=EXECUTABLE --copy host=system-link-host-game-end \
         --copy client=system-link-join-game-end             # a game from the title to its end
-    python3 port/online/menu_run.py --tag T --drive-d DIR --windows --windows-desktop \
-        --copy host=system-link-host --copy client=system-link-join --taps   # Windows copies, each on a desktop of its own
 
-Its first comment has every plan, option and output file. In short:
+Its first comment has every option and output file, `menu_plans.py` every plan
+and step. In short:
 `system-link-host` and `system-link-join` meet in a lobby,
 `system-link-host-start` starts a game, and the two `-game-end` plans play one
 to its end, `--games N` of them. `--fight` has the players fight until the game
@@ -868,8 +867,8 @@ time.
 ## Linking the port
 
 `port/link.py` collects this folder with the native families on, and `--no-online-native`
-leaves them out. By hand: `online_offline.cpp` and `online_native.cpp` are built as
-game files, the other files that are no test's as host code (`RUNTIME_CC` in
+leaves them out. By hand: the `.cpp` files that are no test's are built as
+game files, the `.c` files that are no test's as host code (`RUNTIME_CC` in
 `build_test.py`: SSE2 floating point, and the stack realigned on entry, since the
 game keeps it on 4 bytes), all with `-DPORT_ONLINE_NATIVE`. Each host's part is
 empty on the other host.
@@ -888,9 +887,9 @@ empty on the other host.
 - **Most real networks.** System link between two Windows PCs in one home
   works. The tests have their copies on one machine, on the loopback
   interface or in private networks.
-- **The internet.** Copies find each other on one network, and nothing here
-  gets through a router with address translation. Players have played between
-  two homes over a VPN program that makes one network of them.
+- **The internet.** Copies find each other on one network, and nothing here gets
+  through a router with address translation. Players have played over a VPN that
+  makes one network of two homes; one that joins PC by PC is tested here alone.
 - **Protection.** Nothing is signed or encrypted ("What a stranger on the
   network can send").
 - **IPv6** works for the socket calls and carries no game.

@@ -123,7 +123,7 @@ static int port_vk_device_open(void)
 {
 	static float const priority = 1.0f;
 	VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT reads;
-	char const *const ordered = port_vk_ordered_ask(&reads), *wide = getenv("HALO2_PORT_VULKAN_WIDE_INTEGERS");
+	char const *const ordered = port_vk_ordered_ask(&reads);
 	port_vk_physical_device_features has, wanted;
 	VkDeviceQueueCreateInfo queue;
 	VkDeviceCreateInfo info;
@@ -132,10 +132,8 @@ static int port_vk_device_open(void)
 	memset(&has, 0, sizeof(has));
 	vkGetPhysicalDeviceFeatures(port_vk_physical, &has);
 	port_vk_query_precise = has.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] != 0;
-	port_vk_wide_integers = has.words[PORT_VK_FEATURE_SHADER_INT64] != 0 && !(wide && !strcmp(wide, "0"));
 	memset(&wanted, 0, sizeof(wanted));
 	wanted.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = (VkBool32)port_vk_query_precise;
-	wanted.words[PORT_VK_FEATURE_SHADER_INT64] = (VkBool32)port_vk_wide_integers;
 #ifdef __ANDROID__
 	/* Every card has it, and it costs time. No read passes a buffer's end
 	   (each range handed to a card is bounded first), so a PC's card is not
@@ -207,17 +205,17 @@ static int port_vk_submits_make(void)
 
 /* A render pass on the target's colour image, on the depth buffer's, or on
    both, by what it does with each when it starts (PORT_VK_ABSENT and the
-   others, state.h). With port_vk_blend_reads the colour is
-   an input attachment too (in the general layout, which both uses need), and
-   with port_vk_depth_reads the depth beside it.
+   others, state.h). With port_vk_blend_reads the colour is an input attachment
+   too (in the general layout, which both uses need), and with
+   port_vk_depth_reads the depth beside it.
 
    The order with the commands before and after it: without it the card may
    start a pass, with the change of layout the pass itself makes, while an
    earlier pass still draws into the same images or the barrier before the pass
    is still at work, and a tile of the last draws may be missing or an earlier
-   depth be tested. Everything before that writes the attachments comes first
-   (a barrier's change of layout ends at these stages too, port_vk_layout), and
-   the pass's writes before whatever follows */
+   depth be tested. Everything before that writes the attachments comes first (a
+   barrier's change of layout ends at these stages too, port_vk_layout), and the
+   pass's writes before whatever follows */
 static int port_vk_pass_make(int colour, int depth)
 {
 	VkFlags const stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |

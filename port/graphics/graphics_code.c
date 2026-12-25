@@ -44,9 +44,6 @@
 
 #include "graphics.h"
 
-/* port/runtime/paths.c: the port's own folder, 0 when it has a name */
-int port_root_folder(char *folder, size_t size);
-
 #define PORT_CODE_NAME "halo2 port code\n"
 #define PORT_CODE_VERSION 1u
 #define PORT_CODE_PATH 1024
@@ -66,35 +63,10 @@ int port_code_wanted(void)
 	return !(value && value[0] == '0' && !value[1]);
 }
 
-/* a name in the port's own folder, 0 where that has none or it is too long */
-static int port_code_place(char out[PORT_CODE_PATH], char const *name)
-{
-	size_t length;
-	if (port_root_folder(out, PORT_CODE_PATH) != 0)
-		return 0;
-	length = strlen(out);
-	return (size_t)snprintf(out + length, PORT_CODE_PATH - length, "/%s", name) < PORT_CODE_PATH - length;
-}
-
-static uint64_t port_code_hash_more(uint64_t hash, void const *bytes, size_t count)
-{
-	unsigned char const *at = bytes;
-	for (; count >= 8; count -= 8, at += 8)
-	{
-		uint64_t word;
-		memcpy(&word, at, 8);
-		hash = (hash ^ word) * 0x100000001b3ull;
-		hash ^= hash >> 29;
-	}
-	for (; count; count--, at++)
-		hash = (hash ^ *at) * 0x100000001b3ull;
-	return hash;
-}
-
 static void port_code_hash(struct port_code_head const *head, void const *bytes, uint32_t out[2])
 {
-	uint64_t hash = port_code_hash_more(0xcbf29ce484222325ull, head, offsetof(struct port_code_head, hash));
-	hash = port_code_hash_more(hash, bytes, head->bytes);
+	uint64_t hash = port_hash64(PORT_HASH64, head, offsetof(struct port_code_head, hash));
+	hash = port_hash64(hash, bytes, head->bytes);
 	out[0] = (uint32_t)hash;
 	out[1] = (uint32_t)(hash >> 32);
 }
@@ -122,7 +94,7 @@ void *port_code_read(struct port_code_card const *card, size_t *size)
 	int kept = 0, unread = 0;
 	FILE *file;
 	*size = 0;
-	if (!port_code_wanted() || !port_code_place(path, PORT_CODE_FILE) || (file = fopen(path, "rb")) == NULL)
+	if (!port_code_wanted() || !port_own_file(path, sizeof(path), PORT_CODE_FILE) || (file = fopen(path, "rb")) == NULL)
 		return NULL;
 	if (fread(&head, 1, sizeof(head), file) == sizeof(head) && !memcmp(head.name, PORT_CODE_NAME, sizeof(PORT_CODE_NAME)) &&
 		head.version == PORT_CODE_VERSION && !memcmp(&head.card, card, sizeof(*card)) && head.bytes <= PORT_CODE_BYTES)
@@ -153,7 +125,7 @@ void *port_code_read(struct port_code_card const *card, size_t *size)
 void port_code_forget(void)
 {
 	char path[PORT_CODE_PATH];
-	if (port_code_wanted() && port_code_place(path, PORT_CODE_FILE))
+	if (port_code_wanted() && port_own_file(path, sizeof(path), PORT_CODE_FILE))
 		remove(path);
 }
 
@@ -165,8 +137,8 @@ int port_code_write(struct port_code_card const *card, void const *bytes, size_t
 	struct port_code_head head;
 	FILE *file;
 	int put;
-	if (!port_code_wanted() || !port_code_whole(card, bytes, size) || !port_code_place(path, PORT_CODE_FILE) ||
-		!port_code_place(beside, PORT_CODE_FILE ".new"))
+	if (!port_code_wanted() || !port_code_whole(card, bytes, size) || !port_own_file(path, sizeof(path), PORT_CODE_FILE) ||
+		!port_own_file(beside, sizeof(beside), PORT_CODE_FILE ".new"))
 		return 0;
 	memset(&head, 0, sizeof(head));
 	memcpy(head.name, PORT_CODE_NAME, sizeof(PORT_CODE_NAME));
@@ -178,10 +150,10 @@ int port_code_write(struct port_code_card const *card, void const *bytes, size_t
 	if (!file)
 		return 0;
 	put = fwrite(&head, 1, sizeof(head), file) == sizeof(head) && fwrite(bytes, 1, size, file) == size;
-	put = fclose(file) == 0 && put && rename(beside, path) == 0;
-	if (!put)
-		remove(beside);
-	return put;
+	if (fclose(file) == 0 && put)
+		return port_file_replace(beside, path);
+	remove(beside);
+	return 0;
 }
 
 /* ---- the driver's own folder ----
@@ -238,7 +210,7 @@ void port_code_folder(void)
 	/* (the whole path: the driver may read it after the program has gone to
 	   another folder. And a folder that cannot be written in would leave the
 	   driver with no store at all) */
-	if (!port_code_place(folder + name, PORT_CODE_FOLDER) || folder[name] != '/')
+	if (!port_own_file(folder + name, sizeof(folder) - name, PORT_CODE_FOLDER) || folder[name] != '/')
 		return;
 	if ((mkdir(folder + name, 0700) != 0 && errno != EEXIST) || stat(folder + name, &what) != 0 || !S_ISDIR(what.st_mode) ||
 		access(folder + name, R_OK | W_OK | X_OK) != 0)

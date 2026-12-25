@@ -176,7 +176,7 @@ static uint32_t port_vk_copy_regions(struct port_vulkan_image const *image, VkBu
 	return 2;
 }
 
-/* (graphics.h) the clear's value divides on the processor, exactly; the
+/* (graphics_shader.h) the clear's value divides on the processor, exactly; the
    floating-point buffer's fraction is a product with a power of two */
 float port_vulkan_depth_fraction(DWORD depth, int float_depth)
 {
@@ -285,7 +285,7 @@ static void port_vk_rows_to_memory(struct port_vulkan_image const *image, unsign
 	for (y = 0; y < image->height; y++)
 		for (x = 0; x < image->width; x++)
 			memory[port_swizzle(x, y, image->width, image->height)] = words[(size_t)y * image->width + x];
-	/* the memory changed (graphics.h's port_memory_changes) */
+	/* the memory changed (graphics_target.h's port_memory_changes) */
 	port_memory_changes();
 }
 
@@ -340,10 +340,9 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	return 1;
 }
 
-/* port_vulkan_memory_compare_counts' counts: texture compares
-   and their bytes, target compares, of them the depth buffer's, of them
-   with a change, and their bytes (counted on the drawing thread, read
-   under the lock) */
+/* port_vulkan_memory_compare_counts' counts: texture compares and their bytes,
+   target compares, of them the depth buffer's, of them with a change, and their
+   bytes (counted on the drawing thread, read under the lock) */
 static unsigned long long port_vk_memory_compares[6];
 
 /* the check: the pixels the game wrote since the image and the memory
@@ -477,7 +476,7 @@ static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows
 		for (row = 0; row < image->height; row++)
 			memcpy(rows + row * line_stride, image->staging_bytes + (size_t)row * image->pitch, (size_t)image->width * 4);
 	/* the rows may be the memory (port_vk_download_memory):
-	   it changed (graphics.h's port_memory_changes) */
+	   it changed (graphics_target.h's port_memory_changes) */
 	port_memory_changes();
 	port_time_leave();
 	return 1;

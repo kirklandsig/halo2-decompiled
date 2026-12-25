@@ -1,13 +1,15 @@
 /* Shared controller map parsing. Both backends read the same fields,
    platform conditions and ignore lists. Each binds the resulting controls
-   to its own device codes. See README.md for the map format. */
+   to its own device codes. See README.md for the map format. Include it after
+   the C library's calls: <stdio.h>, <stdlib.h> and <string.h>, on Windows
+   host_windows.h. */
 
 #ifndef PORT_GAMEPAD_MAPS_H
 #define PORT_GAMEPAD_MAPS_H
 
 #define PORT_MAP_IDS_MAX 64
 
-static int port_hex(int c)
+static inline int port_hex(int c)
 {
 	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
 }
@@ -15,7 +17,7 @@ static int port_hex(int c)
 /* a field of a line, from text up to the next comma; the key and the
    value around its first colon (key_length 0 when there is no colon). The
    field's end. */
-static const char *port_map_field(const char *text, const char *end, const char **key, size_t *key_length,
+static inline const char *port_map_field(const char *text, const char *end, const char **key, size_t *key_length,
 	const char **value, size_t *value_length)
 {
 	const char *comma = memchr(text, ',', (size_t)(end - text));
@@ -30,7 +32,7 @@ static const char *port_map_field(const char *text, const char *end, const char 
 	return comma;
 }
 
-static int port_same_word(const char *text, size_t length, const char *word)
+static inline int port_same_word(const char *text, size_t length, const char *word)
 {
 	return strlen(word) == length && memcmp(text, word, length) == 0;
 }
@@ -38,7 +40,7 @@ static int port_same_word(const char *text, size_t length, const char *word)
 /* a hint:[!]NAME:=DEFAULT condition: the environment's NAME as the
    library reads a yes or no (unset or empty: DEFAULT; "0..." or "false":
    no; anything else: yes), reversed by ! */
-static int port_map_condition(const char *value, size_t length)
+static inline int port_map_condition(const char *value, size_t length)
 {
 	char name[128], setting[8];
 	const char *found;
@@ -73,7 +75,7 @@ static int port_map_condition(const char *value, size_t length)
    Windows put a mark in front, or save 16 bits a letter behind another one;
    of those only a name in a line can have more than plain letters, and
    nothing reads that */
-static size_t port_map_plain(char *text, size_t length)
+static inline size_t port_map_plain(char *text, size_t length)
 {
 	const unsigned char *from = (const unsigned char *)text;
 	size_t i, big;
@@ -139,7 +141,7 @@ static enum port_map_kind port_map_line(const char **line, const char *end, cons
 /* what the player is told of the text of one of the port's own settings,
    NAME, that has no line for this system: without it the setting would do
    nothing and nobody would know why */
-static void port_map_tell(const char *name, const char *text, size_t length, const char *system)
+static inline void port_map_tell(const char *name, const char *text, size_t length, const char *system)
 {
 	const char *end = text + length, *line_end;
 	unsigned char guid[16];
@@ -165,7 +167,7 @@ static void port_map_tell(const char *name, const char *text, size_t length, con
 
 /* a list of vendor/product pairs (0x045e/0x028e, ...); the count, or -1
    when the variable is not set */
-static int port_map_ids(const char *name, unsigned int *ids)
+static inline int port_map_ids(const char *name, unsigned int *ids)
 {
 	const char *text = getenv(name);
 	int count = 0;

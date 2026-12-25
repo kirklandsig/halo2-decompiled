@@ -11,9 +11,9 @@ GAME_BUILD, and another compiler may take a line differently that made no differ
 
 It builds every game file twice with the port's compiler and the player's flags, from COMMIT and from this checkout,
 each with its own port/compat and port/platform, and compares each function's machine code and what it refers to. Names
-are carried over by docs/RENAMES.tsv and config/globals.csv, the names of types in a signature are left out, texts are
-compared by their letters, and the line numbers that __assume(0) reports count as equal. It needs git and clang and about
-two minutes; its files are in build/port/same-code/.
+are carried over by docs/RENAMES.tsv and by both sides' config/globals.csv, the names of types in a signature are left
+out, texts are compared by their letters, and the line numbers that __assume(0) reports count as equal. It needs git and
+clang and about two minutes; its files are in build/port/same-code/.
 
 A small program of its own comes first: a renamed one must come out the same, and three changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
@@ -52,11 +52,14 @@ def load(name, path):
 class Names:
     """Old names to new ones, inside the compiler's decorated names too."""
 
-    def __init__(self, rows, variables):
+    def __init__(self, rows, variables, variables_before=()):
         self.new = {old: new for kind, old, new in rows if kind == "identifier"}
         self.files = {Path(old).name: Path(new).name for kind, old, new in rows if kind == "file"}
-        for address, name in variables:
+        named = dict(variables)
+        for address, name in named.items():
             self.new["g_" + address] = self.new["g_" + address.lstrip("0")] = name
+        # (a variable that had a name before is known by its address: the list of names has it by no other)
+        self.new.update({name: named[address] for address, name in variables_before if named.get(address, name) != name})
 
     def word(self, word):
         for _ in range(4):  # a name may have been changed more than once
@@ -68,14 +71,21 @@ class Names:
     def decorated(self, name):
         def one(match):
             word = match[0]
-            # the letters in front of a type's name (PAU, _NPBV) run into it
+            # the letters in front of a type's name (PAU, _NPBV, a table of functions' _7) run into it
             for i in range(min(len(word), 12)):
                 if self.word(word[i:]) != word[i:]:
                     return word[:i] + self.word(word[i:])
             return word
         if name.startswith("_GLOBAL__sub_I_"):
             return name[:15] + self.files.get(name[15:], name[15:])
-        return WORD.sub(one, name)
+        member = re.match(r"\?(\w+)@(\w+)@@", name)
+        if member:  # the list has a class's function as CLASS::FUNCTION, by the class's old name or its new one
+            listed = {self.word("%s::%s" % (type_name, member[1])).rpartition("::")[2]
+                      for type_name in (member[2], self.word(member[2]))} - {member[1]}
+            name = "?" + (listed.pop() if listed else member[1]) + name[member.end(1):]
+        # a function's or a variable's own name has no such letters: "press_key" is not "press_" and the name "key"
+        end = name.find("@@") if re.match(r"\?\w", name) else 0
+        return WORD.sub(lambda match: self.word(match[0]), name[:end]) + WORD.sub(one, name[end:])
 
 
 def plain(name):
@@ -168,17 +178,21 @@ def compare(old, new, names):
 
 SMALL = """
 long g_%(variable)s, g_another;
-struct s_%(type)s { long a, b; };
+struct s_%(type)s { long a, b; long %(member)s(); };
+long s_%(type)s::%(member)s() { return a - b; }
+long read_points(void) { return g_another; }
 long %(function)s(s_%(type)s const *it) { __assume(it != 0); return it->a * %(number)s + g_%(used)s; }
 char const *%(function)s_name(void) { return "%(text)s"; }
 """
 
 
 def check_itself(probe, jobs):
-    first = dict(variable="401000", type="1a2b3c", function="function_1a2b3c", number="3", used="401000", text="a name")
-    renamed = dict(first, variable="score", type="player", function="player_score", used="score")
+    first = dict(variable="points", type="1a2b3c", member="v1", function="function_1a2b3c", number="3", used="points", text="a name")
+    renamed = dict(first, variable="score", type="player", member="lead", function="player_score", used="score")
     names = Names([("identifier", "function_1a2b3c", "player_score"), ("identifier", "function_1a2b3c_name", "player_score_name"),
-                   ("identifier", "s_1a2b3c", "s_player")], [("00401000", "g_score")])
+                   ("identifier", "s_1a2b3c", "s_player"), ("identifier", "s_1a2b3c::v1", "s_player::lead"),
+                   ("identifier", "points", "marks")],
+                  [("00401000", "g_score")], [("00401000", "g_points")])
     cases = [("new names alone", renamed, 0), ("another number", dict(renamed, number="5"), 1),
              ("another variable", dict(renamed, used="another"), 1), ("another text", dict(renamed, text="a nome"), 1)]
     folder, right = OUT / "itself", True
@@ -190,10 +204,15 @@ def check_itself(probe, jobs):
         made[i] = objects(ROOT, probe, [str(source)], folder / ("made%d" % i), jobs)
     for i, (what, _, expected) in enumerate(cases, 1):
         both, differ, single = compare(made[0], made[i], names)
-        good = both >= 4 and len(differ) == expected and not single
+        good = both >= 6 and len(differ) == expected and not single
         right &= good
         print("%s: %s: %d of %d differ" % ("ok" if good else "FAIL", what, len(differ), both))
     return right
+
+
+def variables(text):
+    """[(address, name)] of a config/globals.csv."""
+    return [(row["address"], row["name"]) for row in csv.DictReader(text.splitlines())]
 
 
 def main():
@@ -222,8 +241,8 @@ def main():
         (tree / "port").symlink_to(ROOT / "port")
     with open("docs/RENAMES.tsv", encoding="utf-8") as f:
         rows = [line.rstrip("\n").split("\t")[:3] for line in f][1:]
-    with open("config/globals.csv", encoding="utf-8") as f:
-        names = Names(rows, [(row["address"], row["name"]) for row in csv.DictReader(f)])
+    before = subprocess.run(["git", "show", args.commit + ":config/globals.csv"], capture_output=True, text=True).stdout
+    names = Names(rows, variables(Path("config/globals.csv").read_text(encoding="utf-8")), variables(before))
     for given in args.name:
         old, _, new = given.partition("=")
         if not old or not new:

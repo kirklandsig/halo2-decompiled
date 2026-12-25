@@ -339,7 +339,7 @@ static struct port_vulkan_texture *port_vk_texture_find(struct port_sampler cons
 
 /* whether a filled texture's image still holds what the memory has. The
    bytes are compared with the copy it keeps, once in each of the memory's
-   epochs (graphics.h's port_memory_epoch): within one the game changes no
+   epochs (graphics_target.h's port_memory_epoch): within one the game changes no
    texture */
 static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
 	DWORD hashed)
@@ -509,10 +509,10 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	/* the texture's bytes with every queued software draw in
 	   them (a render target read as a texture) */
 	port_raster_wait(PORT_STEP_BACKEND);
-	/* a depth texture read through the shadow compare: its
-	   image holds each texel's depth itself (PORT_SHADOW_RAW), which the
-	   shaders compare before the filter weighs the texels
-	   (graphics_shader.c's port_sample_shadow_ids) */
+	/* a depth texture read through the shadow compare: its image holds each
+	   texel's depth itself (PORT_SHADOW_RAW), which the shaders compare before
+	   the filter weighs the texels (graphics_shader_texture.c's
+	   port_shader_sample_shadow) */
 	if (s->format == PORT_SHADOW_FORMAT)
 	{
 		memcpy(&raw, s, sizeof(raw));

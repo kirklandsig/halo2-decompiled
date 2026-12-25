@@ -34,6 +34,9 @@
 
 #include "../graphics.h"
 
+#define TEST_NAME "limits"
+#include "host_test.h"
+
 PORT_GFX_EXPORT(Direct3D_CreateDevice, "_Direct3D_CreateDevice@24");
 PORT_GFX_EXPORT(D3DDevice_Release, "_D3DDevice_Release@0");
 PORT_GFX_EXPORT(D3DDevice_Reset, "_D3DDevice_Reset@4");
@@ -57,16 +60,6 @@ PORT_GFX_EXPORT(D3DDevice_SetVertexData2s, "_D3DDevice_SetVertexData2s@12");
 PORT_GFX_EXPORT(D3DDevice_SetVertexData4f, "_D3DDevice_SetVertexData4f@20");
 PORT_GFX_EXPORT(D3DDevice_DrawVertices, "_D3DDevice_DrawVertices@12");
 PORT_GFX_EXPORT(D3DDevice_DrawIndexedVertices, "_D3DDevice_DrawIndexedVertices@12");
-
-static int test_failures, test_checks;
-
-static void test_check(char const *what, int good)
-{
-	printf("%s limits %s\n", good ? "PASS" : "FAIL", what);
-	test_checks++;
-	if (!good)
-		test_failures++;
-}
 
 /* the host's thread call, refused while the test says so */
 static int test_no_threads;
@@ -516,6 +509,5 @@ int main(void)
 	test_no_blank();
 	test_many_notes();
 	printf("limits checked %d, draws in a process of their own %u\n", test_checks, test_children);
-	printf("done %d failures\n", test_failures);
-	return test_failures ? 1 : 0;
+	return test_done();
 }

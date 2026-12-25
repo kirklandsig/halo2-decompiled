@@ -437,7 +437,7 @@ WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm", "user32", "gdi32", "imm32
 WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "changes", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
-              "session-end")
+              "session-end", "text-window-front", "text-window-owner", "text-window-key", "text-window-late")
 # the window's own thread (README.md, "Held
 # by its title bar"). The modes above post a message and look at the next
 # frame's or read's answer, so they run with the events taken there: once by
@@ -3492,6 +3492,8 @@ def wine_checks(probe, win_objs, log, linux_done):
             # by the setting; the value a held key must then give
             program_mode = "walk"
             more = " %d" % walk_value(0.25 if mode == "walk-quarter" else 0.5)
+        elif mode.startswith("text-window-"):
+            program_mode, more = "text-window", " " + mode[len("text-window-"):]
         elif mode in HELD_MODES:
             program_mode = "close" if mode.startswith("close") else "held"
             more = " pc" if mode == "held-pc" else " held" if program_mode == "close" else ""

@@ -68,14 +68,13 @@ static void send_event(int fd, unsigned short type, unsigned short code, long va
 		} \
 	} while (0)
 
-int main()
-{
-	test_own_root();
-	int fds[2];
-	TEST_CHECK("input_gamepads.cpp", "input_open_devices starts the input layer", input_open_devices());
-	input_update_all();
-	TEST_CHECK("input_gamepads.cpp", "no gamepad at first (input_current_buttons_and_sticks gives NULL)", input_current_buttons_and_sticks(0) == NULL && g_changes == 0);
+/* the checks, in their order; each goes on from the state the one before it
+   left */
 
+/* a gamepad comes; gives the end of its stream that the test writes to */
+static int check_comes()
+{
+	int fds[2];
 	socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, fds);
 	g_device.fd = fds[0];
 	g_device.other = fds[1];
@@ -84,17 +83,21 @@ int main()
 	TEST_CHECK("input_gamepads.cpp", "input_update_device_changes opens it", input_current_buttons_and_sticks(0) != NULL);
 	TEST_CHECK("input_gamepads.cpp", "and reports the insertion on port 0 (0x1000)", g_changes == 0x1000);
 	TEST_CHECK("input_gamepads.cpp", "a standard gamepad (input_get_gamepad_type gives 1)", input_get_gamepad_type(0) == 1);
+	return fds[1];
+}
 
-	/* A, start, the pad up, the left stick up and right, the left trigger
-	   (kernel codes: BTN_A 0x130, BTN_START 0x13b, ABS_HAT0Y 0x11, ABS_X 0,
-	   ABS_Y 1, ABS_Z 2) */
-	send_event(fds[1], 1, 0x130, 1);
-	send_event(fds[1], 1, 0x13b, 1);
-	send_event(fds[1], 3, 0x11, -1);
-	send_event(fds[1], 3, 0, 32767);
-	send_event(fds[1], 3, 1, -32768);
-	send_event(fds[1], 3, 2, 255);
-	send_event(fds[1], 0, 0, 0);
+/* A, start, the pad up, the left stick up and right, the left trigger (kernel
+   codes: BTN_A 0x130, BTN_START 0x13b, ABS_HAT0Y 0x11, ABS_X 0, ABS_Y 1, ABS_Z
+   2) */
+static void check_presses(int stream)
+{
+	send_event(stream, 1, 0x130, 1);
+	send_event(stream, 1, 0x13b, 1);
+	send_event(stream, 3, 0x11, -1);
+	send_event(stream, 3, 0, 32767);
+	send_event(stream, 3, 1, -32768);
+	send_event(stream, 3, 2, 255);
+	send_event(stream, 0, 0, 0);
 	const s_input_controller_sample *state = input_current_buttons_and_sticks(0);
 	UPDATE_UNTIL(state->analog_buttons[0] == 0xff && state->button_frames_down[0] >= 2);
 	TEST_CHECK("input_gamepads.cpp", "input_read_gamepads reads A as analog button 0", state->analog_buttons[0] == 0xff);
@@ -106,21 +109,24 @@ int main()
 		state->thumbsticks[0] == 32767 && state->thumbsticks[1] == 32767 && state->thumbsticks[2] == 0 && state->thumbsticks[3] == 0);
 
 	/* release */
-	send_event(fds[1], 1, 0x130, 0);
-	send_event(fds[1], 1, 0x13b, 0);
-	send_event(fds[1], 3, 0x11, 0);
-	send_event(fds[1], 3, 0, 0);
-	send_event(fds[1], 3, 1, 0);
-	send_event(fds[1], 3, 2, 0);
-	send_event(fds[1], 0, 0, 0);
+	send_event(stream, 1, 0x130, 0);
+	send_event(stream, 1, 0x13b, 0);
+	send_event(stream, 3, 0x11, 0);
+	send_event(stream, 3, 0, 0);
+	send_event(stream, 3, 1, 0);
+	send_event(stream, 3, 2, 0);
+	send_event(stream, 0, 0, 0);
 	UPDATE_UNTIL(state->analog_buttons[0] == 0 && state->button_frames_down[0] == 0 && state->analog_button_frames_down[0] == 0);
 	TEST_CHECK("input_gamepads.cpp", "releases clear the frame counts",
 		state->analog_buttons[0] == 0 && state->analog_button_frames_down[0] == 0 && state->button_frames_down[0] == 0 &&
 		state->button_frames_down[4] == 0 && state->thumbsticks[0] == 0 && state->thumbsticks[1] == 0);
+}
 
-	/* rumble: the game's request reaches the runtime and the device when
-	   the game is running (input_send_rumble: options present, flag1120 set,
-	   time not paused), and stops when it is not */
+/* the game's request reaches the runtime and the device when the game is
+   running (input_send_rumble: options there and is_running, time not paused),
+   and stops when it is not */
+static void check_rumble()
+{
 	unsigned short left = 1, right = 1;
 	input_set_gamepad_rumble(0, 0x4000, 0x2000);
 	input_update_all();
@@ -149,18 +155,23 @@ int main()
 	input_update_all();
 	sent = device_event(true, &code, &value);
 	TEST_CHECK("input_gamepads.cpp", "the game's zero speeds when it stops (options gone) stop the effect", sent && value == 0);
+}
 
-	/* unplugged */
+static void check_unplugged(int stream)
+{
 	g_changes = 0;
-	close(fds[1]);
+	close(stream);
 	UPDATE_UNTIL(input_current_buttons_and_sticks(0) == NULL);
 	TEST_CHECK("input_gamepads.cpp", "the end of the stream closes the gamepad", input_current_buttons_and_sticks(0) == NULL);
 	TEST_CHECK("input_gamepads.cpp", "and reports the removal on port 0 (0x1)", g_changes == 0x1);
+}
 
-	/* the keyboard's port and a fourth gamepad: what the game is told of. Any
-	   change ends the film that the menus begin when left alone
-	   (input_on_gamepad_change), so a gamepad that joins the keyboard in a
-	   port the game has open must be none */
+/* the keyboard's port and a fourth gamepad: what the game is told of. Any
+   change ends the film that the menus begin when left alone
+   (input_on_gamepad_change), so a gamepad that joins the keyboard in a port the
+   game has open must be none */
+static void check_keyboard_and_four()
+{
 	const unsigned char still[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 	const unsigned char key[8] = {0xff, 0, 0, 0, 0, 0, 0, 0};
 	port_gamepad_connect(0);
@@ -189,6 +200,19 @@ int main()
 	input_update_all();
 	TEST_CHECK("input_gamepads.cpp", "the next key is an insertion, and it plays there again",
 		g_changes == 0x1000 && input_current_buttons_and_sticks(0) != NULL && input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff);
+}
+
+int main()
+{
+	test_own_root();
+	TEST_CHECK("input_gamepads.cpp", "input_open_devices starts the input layer", input_open_devices());
+	input_update_all();
+	TEST_CHECK("input_gamepads.cpp", "no gamepad at first (input_current_buttons_and_sticks gives NULL)", input_current_buttons_and_sticks(0) == NULL && g_changes == 0);
+	const int stream = check_comes();
+	check_presses(stream);
+	check_rumble();
+	check_unplugged(stream);
+	check_keyboard_and_four();
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;

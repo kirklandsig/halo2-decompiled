@@ -225,3 +225,10 @@ T rows_by_numbers_back(float *o, float const *v, float a, float b, float c) { ro
 T products_and_a_distance(float *o, float const *v) { rows const *m = (rows const *)v; o[0] = m->i.i * m->j.i + m->i.j * m->j.j + m->i.k * m->j.k - m->scale; }
 T two_products_and_a_number(float *o, float const *v, float a, float b) { rows const *m = (rows const *)v; o[0] = m->i.i * a + m->i.j * b + m->i.k; }
 T products_of_a_difference(float *o, float const *v) { v3 d; away((v3 const *)v, (v3 const *)(v + 3), &d); o[0] = dot(&d, (v3 const *)(v + 6)); }
+
+/* behind a branch the float unit reads a field from memory that the function has stored, also where clang hands the stored
+   number on; without one the number is still SSE's. What is made of a call's result is stored, so rounded, when another call
+   follows */
+T fields_brought_to_length_one(s_fields *p, float a, float b) { p->x = p->x * a + b; p->y = p->y * a - b; float f = (float)(1.0f / sqrt(p->x * p->x + p->y * p->y)); p->x *= f; p->y *= f; }
+T fields_brought_to_length_one_if(s_fields *p, float a, float b) { p->x = p->x * a + b; p->y = p->y * a - b; float s = p->x * p->x + p->y * p->y; if (s > 0.0f) { float f = (float)(1.0f / sqrt(s)); p->x *= f; p->y *= f; } }
+T results_of_two_calls(float *o, float a, float b, float c) { float x = callee(a) * 30.0f; other_call(); float y = callee(b) * 30.0f; float d = x - y; o[0] = d; if (d > 0.0f) o[1] = (c - y) / d; }

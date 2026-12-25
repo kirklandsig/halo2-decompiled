@@ -182,6 +182,33 @@ typedef va_list port_values;
 #define PORT_ADDRESS(values, type) va_arg(values, type *)
 #endif
 
+/* The letters that say how large an argument is: h, l, w, L, ll, I32, I64
+   and I alone. Gives back the place behind them. */
+static size_t port_read_size(const void *format, int wide, size_t i, struct port_spec *spec)
+{
+	unsigned int c = port_format_unit(format, wide, i);
+	if (c == 'h' || c == 'w' || c == 'L') {
+		spec->size = c == 'w' ? 'l' : (int)c;
+		return i + 1;
+	}
+	if (c == 'l') {
+		int twice = port_format_unit(format, wide, i + 1) == 'l';
+		spec->size = twice ? port_size_64 : 'l';
+		return i + 1 + (size_t)twice;
+	}
+	if (c == 'I') {
+		unsigned int d1 = port_format_unit(format, wide, i + 1);
+		unsigned int d2 = d1 ? port_format_unit(format, wide, i + 2) : 0;
+		if (d1 == '6' && d2 == '4') {
+			spec->size = port_size_64;
+			return i + 3;
+		}
+		/* I alone means 32 bits, as I32 does */
+		return d1 == '3' && d2 == '2' ? i + 3 : i + 1;
+	}
+	return i;
+}
+
 /* A star consumes an argument before the conversion itself. */
 static inline size_t port_read_spec(const void *format, int wide, size_t i, port_values *arguments,
                                     struct port_spec *spec)
@@ -221,29 +248,7 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 	}
 	spec->minus = port_has_flag(spec, '-');
 	spec->zero = port_has_flag(spec, '0');
-	c = port_format_unit(format, wide, i);
-	if (c == 'h' || c == 'w' || c == 'L') {
-		spec->size = c == 'w' ? 'l' : (int)c;
-		i++;
-	} else if (c == 'l') {
-		i++;
-		spec->size = 'l';
-		if (port_format_unit(format, wide, i) == 'l') {
-			spec->size = port_size_64;
-			i++;
-		}
-	} else if (c == 'I') {
-		unsigned int d1 = port_format_unit(format, wide, i + 1);
-		unsigned int d2 = d1 ? port_format_unit(format, wide, i + 2) : 0;
-		if (d1 == '6' && d2 == '4') {
-			spec->size = port_size_64;
-			i += 3;
-		} else if (d1 == '3' && d2 == '2') {
-			i += 3;
-		} else {
-			i++; /* I alone means 32 bits. */
-		}
-	}
+	i = port_read_size(format, wide, i, spec);
 	spec->conversion = port_format_unit(format, wide, i);
 	return i;
 }
@@ -259,64 +264,64 @@ static int port_wide_argument(const struct port_spec *spec, int wide)
 	return (spec->conversion == 'c' || spec->conversion == 's') == (wide != 0);
 }
 
+static void port_convert_character(struct port_output *out, struct port_spec *spec, unsigned int value)
+{
+	port_wchar one[2];
+	one[0] = (port_wchar)(value & (port_wide_argument(spec, out->wide) ? 0xffff : 0xff));
+	one[1] = 0;
+	spec->precision = -1;
+	if (one[0]) {
+		port_put_string(out, spec, one, 1);
+	} else {
+		/* a zero character is still one character */
+		const int pad = spec->width > 1 ? spec->width - 1 : 0;
+		if (!spec->minus)
+			port_pad(out, ' ', pad);
+		port_put(out, 0);
+		if (spec->minus)
+			port_pad(out, ' ', pad);
+	}
+}
+
+/* d, i, o, u, x and X: 64 bits for I64 and ll, 16 for h, 32 for any other size */
+static void port_convert_integer(struct port_output *out, struct port_spec *spec, port_values *arguments)
+{
+	const int is_signed = spec->conversion == 'd' || spec->conversion == 'i';
+	unsigned long long magnitude;
+	long long value;
+	if (spec->size == port_size_64) {
+		value = PORT_VALUE(*arguments, long long);
+	} else {
+		value = PORT_VALUE(*arguments, int);
+		if (spec->size == 'h')
+			value = is_signed ? (short)value : (unsigned short)value;
+		else if (!is_signed)
+			value = (unsigned int)value;
+	}
+	magnitude = is_signed && value < 0 ? 0 - (unsigned long long)value : (unsigned long long)value;
+	port_put_integer(out, spec, spec->conversion, magnitude, is_signed && value < 0);
+}
+
 static inline void port_convert(struct port_output *out, struct port_spec *spec, port_values *arguments)
 {
-	unsigned int c = spec->conversion;
 	char *text;
-	switch (c) {
-	case '%':
-		port_put(out, '%');
-		break;
+	switch (spec->conversion) {
 	case 'c':
-	case 'C': {
-		int wide_char = port_wide_argument(spec, out->wide);
-		unsigned int value = (unsigned int)PORT_VALUE(*arguments, int);
-		port_wchar one[2];
-		one[0] = (port_wchar)(wide_char ? value & 0xffff : value & 0xff);
-		one[1] = 0;
-		spec->precision = -1;
-		if (!one[0]) {
-			/* a zero character is still one character */
-			int pad = spec->width > 1 ? spec->width - 1 : 0;
-			if (!spec->minus)
-				port_pad(out, ' ', pad);
-			port_put(out, 0);
-			if (spec->minus)
-				port_pad(out, ' ', pad);
-		} else {
-			port_put_string(out, spec, one, 1);
-		}
+	case 'C':
+		port_convert_character(out, spec, (unsigned int)PORT_VALUE(*arguments, int));
 		break;
-	}
 	case 's':
-	case 'S': {
-		int wide_text = port_wide_argument(spec, out->wide);
-		port_put_string(out, spec, PORT_ADDRESS(*arguments, const void), wide_text);
+	case 'S':
+		port_put_string(out, spec, PORT_ADDRESS(*arguments, const void), port_wide_argument(spec, out->wide));
 		break;
-	}
 	case 'd':
 	case 'i':
 	case 'o':
 	case 'u':
 	case 'x':
-	case 'X': {
-		/* 64 bits for I64 and ll, 16 for h, 32 for any other size */
-		int is_signed = c == 'd' || c == 'i';
-		long long value;
-		unsigned long long magnitude;
-		if (spec->size == port_size_64)
-			value = PORT_VALUE(*arguments, long long);
-		else if (spec->size == 'h')
-			value = is_signed ? (long long)(short)PORT_VALUE(*arguments, int)
-			                  : (long long)(unsigned short)PORT_VALUE(*arguments, int);
-		else
-			value = is_signed ? (long long)PORT_VALUE(*arguments, int)
-			                  : (long long)PORT_VALUE(*arguments, unsigned int);
-		magnitude = is_signed && value < 0 ? 0 - (unsigned long long)value
-		                                   : (unsigned long long)value;
-		port_put_integer(out, spec, c, magnitude, is_signed && value < 0);
+	case 'X':
+		port_convert_integer(out, spec, arguments);
 		break;
-	}
 	case 'e':
 	case 'E':
 	case 'f':
@@ -341,8 +346,8 @@ static inline void port_convert(struct port_output *out, struct port_spec *spec,
 			*PORT_ADDRESS(*arguments, int) = (int)out->length;
 		break;
 	default:
-		/* Copy unknown conversions literally. */
-		port_put(out, c);
+		/* "%%", and an unknown conversion's letter as it stands */
+		port_put(out, spec->conversion);
 		break;
 	}
 }

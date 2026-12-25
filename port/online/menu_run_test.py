@@ -10,7 +10,6 @@ process of its own that outlives the command, as Wine's are.
 Python 3, standard library only; scratch files go to a temporary folder.
 """
 
-import importlib.util
 import os
 import shutil
 import subprocess
@@ -20,6 +19,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
+sys.path.insert(0, HERE)
+import menu_copies                                # noqa: E402
+import menu_run                                   # noqa: E402
 
 FAKE_WINE = r'''#!%s
 import os, re, subprocess, sys
@@ -46,13 +48,6 @@ IMAGE = "#include <stdio.h>\n#include <unistd.h>\nint main(void)\n{\n\tfprintf(s
         "\tusleep(1500000);\n\treturn 7;\n}\n"
 
 
-def load():
-    spec = importlib.util.spec_from_file_location("menu_run", os.path.join(HERE, "menu_run.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def wait(what, seconds=30.0):
     until = time.time() + seconds
     while time.time() < until:
@@ -63,7 +58,7 @@ def wait(what, seconds=30.0):
     raise AssertionError("nothing came in %g s" % seconds)
 
 
-def a_copy_runs_on_its_own_desktop(mr, link, d):
+def a_copy_runs_on_its_own_desktop(link, d):
     """Found by its image and its own drives' folder beside another copy with
     the same image; its output followed, its status its own, no display."""
     wine, image = os.path.join(d, "wine"), os.path.join(d, "image")
@@ -78,9 +73,9 @@ def a_copy_runs_on_its_own_desktop(mr, link, d):
         folder = os.path.join(d, "copy%d" % i)
         os.makedirs(folder)
         env = dict(os.environ, HALO2_PORT_ROOT="Z:" + os.path.join(folder, "root").replace("/", "\\"), DISPLAY=":77")
-        c = mr.Copy("copy%d" % i, None, folder)
+        c = menu_copies.Copy("copy%d" % i, None, folder)
         c.windows = (image, 0)
-        c.proc = mr.DesktopCopy(link, wine, image, os.path.join(folder, "windows-desktop"), "800x600", "desk-%d" % i, env)
+        c.proc = menu_copies.DesktopCopy(link, wine, image, os.path.join(folder, "windows-desktop"), "800x600", "desk-%d" % i, env)
         copies.append(c)
     pids = [wait(lambda c=c: c.memory() and c.proc.pid) for c in copies]
     assert len(set(pids)) == 2 and all(p != c.proc.starter.pid for p, c in zip(pids, copies)), pids
@@ -98,24 +93,24 @@ def a_copy_runs_on_its_own_desktop(mr, link, d):
     assert not [p for p in pids if os.path.exists("/proc/%d/exe" % p)], "a program is left"
 
 
-def a_program_that_never_starts_ends_the_copy(mr, link, d):
+def a_program_that_never_starts_ends_the_copy(link, d):
     """Wine's command ends with no status written: its own status stands."""
     folder = os.path.join(d, "never")
     os.makedirs(folder)
-    was, mr.DESKTOP_STATUS_WAIT = mr.DESKTOP_STATUS_WAIT, 0.3
+    was, menu_copies.DESKTOP_STATUS_WAIT = menu_copies.DESKTOP_STATUS_WAIT, 0.3
     try:
         wine = os.path.join(d, "wine-none")
         with open(wine, "w") as f:
             f.write("#!/bin/sh\nexit 3\n")
         os.chmod(wine, 0o755)
-        copy = mr.DesktopCopy(link, wine, os.path.join(d, "image"), os.path.join(folder, "windows-desktop"), "800x600",
+        copy = menu_copies.DesktopCopy(link, wine, os.path.join(d, "image"), os.path.join(folder, "windows-desktop"), "800x600",
                               "desk", dict(os.environ, HALO2_PORT_ROOT="Z:\\never"))
         assert wait(copy.poll) == 3
     finally:
-        mr.DESKTOP_STATUS_WAIT = was
+        menu_copies.DESKTOP_STATUS_WAIT = was
 
 
-def the_option_is_refused_where_it_means_nothing(mr, link, d):
+def the_option_is_refused_where_it_means_nothing(link, d):
     for more, words in ((["--windows-desktop"], "only a Windows copy"),
                         (["--windows", "--windows-desktop", "wide"], "a size as WxH")):
         p = subprocess.run([sys.executable, os.path.join(HERE, "menu_run.py"), "--tag", "none", "--drive-d", d,
@@ -124,15 +119,14 @@ def the_option_is_refused_where_it_means_nothing(mr, link, d):
 
 
 def main():
-    mr = load()
-    link = mr.load("port_link", mr.LINK)
+    link = menu_run.load("port_link", menu_copies.LINK)
     link.child_subreaper(True)      # (as menu_run.py does, so a program's memory can be read)
     failed = 0
     with tempfile.TemporaryDirectory() as d:
         for check in (a_copy_runs_on_its_own_desktop, a_program_that_never_starts_ends_the_copy,
                       the_option_is_refused_where_it_means_nothing):
             try:
-                check(mr, link, d)
+                check(link, d)
                 print("ok      " + check.__name__)
             except AssertionError as e:
                 failed += 1

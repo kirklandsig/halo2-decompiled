@@ -31,26 +31,11 @@
                 line with how many passes there are and are made, and of the
                 shapes on the file's list how many there are and were made
                 by then */
-#include "test.h"
+#include "test_drawing.h"
 
 enum { WIDTH = 640, HEIGHT = 480, MOST = 192, SIDE = 60 };
 
-extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
-extern "C" int __cdecl atoi(const char *text);
-extern "C" int __cdecl strcmp(const char *a, const char *b);
-
-/* graphics.h's, in this program's words */
-struct level_pass
-{
-	int layer, stipple;
-	unsigned uses, rank, surfaces;
-	int one_level;
-	unsigned chance;
-};
-extern "C" int __cdecl port_own_passes(int when, int most_rank, int (__cdecl *pass)(level_pass const *, void *), void *context);
-extern "C" void __cdecl port_vulkan_own_counts(unsigned long counts[3]);
-extern "C" void __cdecl port_vulkan_shapes_counts(unsigned long counts[5]);
-extern "C" void __cdecl port_level_state_of(D3DPIXELSHADERDEF *program, D3DBaseTexture *textures[4]);
+typedef struct port_level_pass level_pass;
 
 /* the game's pointers to a level (graphics_level.c names them weakly):
    here one without a material */
@@ -60,7 +45,6 @@ struct s_scenario_globals;
 s_tag_instance *g_tag_instances;
 s_structure_bsp_tag *g_loaded_level_section;
 s_scenario_globals *g_scenario;
-extern "C" void __cdecl port_vulkan_pipeline_counts(unsigned long counts[5]);
 
 static void *g_device;
 static D3DSurface *back, *depth;
@@ -73,10 +57,10 @@ static DWORD const states[] = {
 	D3DRS_ZWRITEENABLE, D3DRS_SOLIDOFFSETENABLE, D3DRS_FOGENABLE, D3DRS_STIPPLEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_ALPHAFUNC,
 	D3DRS_STENCILENABLE, D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL, D3DRS_STENCILPASS, D3DRS_STENCILFUNC, D3DRS_STENCILMASK,
 	D3DRS_STENCILWRITEMASK };
-static DWORD const stage_states[] = {
+static DWORD const kept_stage_states[] = {
 	D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_ADDRESSW, D3DTSS_MAGFILTER, D3DTSS_MINFILTER, D3DTSS_MIPFILTER, D3DTSS_MIPMAPLODBIAS,
 	D3DTSS_MAXMIPLEVEL, D3DTSS_COLORSIGN, D3DTSS_ALPHAKILL };
-enum { STATES = sizeof(states) / sizeof(states[0]), STAGE_STATES = sizeof(stage_states) / sizeof(stage_states[0]) };
+enum { STATES = sizeof(states) / sizeof(states[0]), STAGE_STATES = sizeof(kept_stage_states) / sizeof(kept_stage_states[0]) };
 
 struct kept
 {
@@ -101,7 +85,7 @@ static int __cdecl keep(level_pass const *told, void *)
 	for (int s = 0; s < 4; s++)
 	{
 		for (int i = 0; i < STAGE_STATES; i++)
-			k.stage[s][i] = D3D__TextureState[s][stage_states[i]];
+			k.stage[s][i] = D3D__TextureState[s][kept_stage_states[i]];
 		k.format[s] = textures[s] ? ((D3DPixelContainer *)textures[s])->Format : 0;
 		k.size[s] = textures[s] ? ((D3DPixelContainer *)textures[s])->Size : 0;
 	}
@@ -113,12 +97,12 @@ static int __cdecl keep(level_pass const *told, void *)
 
 enum { SURFACE, SURFACE_SQUARE, SURFACE_SWIZZLED, WORDS, WORDS_SQUARE, WORDS_FOUR, BITMAP, BITMAP_565, BITMAP_4444, BITMAP_1555,
 	PICTURES };
-static D3DTexture linear[PICTURES], *swizzled[PICTURES];
+static D3DTexture linear[PICTURES], *swizzled_picture[PICTURES];
 static D3DSurface targets[PICTURES], *level;
 
 static D3DBaseTexture *picture(int which)
 {
-	return (D3DBaseTexture *)(swizzled[which] ? swizzled[which] : &linear[which]);
+	return (D3DBaseTexture *)(swizzled_picture[which] ? swizzled_picture[which] : &linear[which]);
 }
 
 /* which picture a pass's stage has: from the header its row set and
@@ -135,50 +119,19 @@ static int picture_of(kept const &k, int stage)
 	return drawn ? (square ? SURFACE_SQUARE : SURFACE) : square ? WORDS_SQUARE : WORDS;
 }
 
-static void viewport(DWORD width, DWORD height)
-{
-	D3DVIEWPORT8 v = { 0, 0, width, height, 0.0f, 1.0f };
-	D3DDevice_SetViewport(&v);
-}
-
 /* ---- drawing ---- */
 
-/* a vertex program that ends as the game's programs do: the place, v2 to
-   v5 to the four texture coordinates, v9 to both colours */
+/* a corner's colour (v9) is the front's and the back's alike, and v2 to v5 the four texture
+   coordinates; its place is given in pixels */
 static void use_own_program(void)
 {
-	enum { MOVES = 6, INSTRUCTIONS = MOVES + 3 };
-	static DWORD own[1 + 4 * INSTRUCTIONS];
-	static int const from[MOVES] = { 2, 3, 4, 5, 9, 9 }, to[MOVES] = { 9, 10, 11, 12, 3, 4 };
-	DWORD *words = own + 1;
+	static own_move const moves[5] = { { 2, 9 }, { 3, 10 }, { 4, 11 }, { 5, 12 }, { 9, 4 } };
 	float constants[48];
-	own[0] = INSTRUCTIONS << 16;
-	for (int i = 0; i < MOVES; i++, words += 4)
-	{
-		words[0] = 0;
-		words[1] = (1u << 21) | ((DWORD)from[i] << 9) | 0x1bu;
-		words[2] = 2u << 26;
-		words[3] = (0xfu << 12) | (1u << 11) | ((DWORD)to[i] << 3);
-	}
-	/* the place, times the scale over its w, plus the centre */
-	words[0] = 0;
-	words[1] = (1u << 21) | (0u << 9) | 0x1bu;
-	words[2] = 2u << 26;
-	words[3] = (0xfu << 24) | (12u << 20);
-	words[4] = 0;
-	words[5] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-	words[6] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[7] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-	words[8] = 0;
-	words[9] = (4u << 21) | (11u << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[11] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	load_own_program(moves, 5);
 	memset(constants, 0, sizeof(constants));
 	constants[40] = 1.0f;
 	constants[41] = 1.0f;
-	constants[42] = 16777215.0f;
+	constants[42] = DEPTH_STEPS;
 	constants[44] = 0.5f;
 	constants[45] = 0.5f;
 	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
@@ -252,28 +205,28 @@ static void pictures(void)
 	linear_picture(WORDS, 0x12, SIDE);
 	linear_picture(WORDS_SQUARE, 0x12, 64);
 	linear_picture(WORDS_FOUR, 0x1d, 64);
-	swizzled[SURFACE_SWIZZLED] = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-	level = D3DTexture_GetSurfaceLevel2(swizzled[SURFACE_SWIZZLED], 0);
-	swizzled[BITMAP] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	swizzled_picture[SURFACE_SWIZZLED] = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	level = D3DTexture_GetSurfaceLevel2(swizzled_picture[SURFACE_SWIZZLED], 0);
+	swizzled_picture[BITMAP] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	for (int i = 0; i < 6; i++)
 	{
 		D3DLOCKED_RECT r;
-		D3DTexture_LockRect(swizzled[BITMAP], i, &r, NULL, 0);
+		D3DTexture_LockRect(swizzled_picture[BITMAP], i, &r, NULL, 0);
 		for (int k = 0; k < (32 >> i) * (32 >> i); k++)
 			((DWORD *)r.pBits)[k] = (DWORD)(k + 1) * 2246822519u ^ i * 0x00283c50u;
-		D3DTexture_UnlockRect(swizzled[BITMAP], i);
+		D3DTexture_UnlockRect(swizzled_picture[BITMAP], i);
 	}
 	for (int which = BITMAP_565; which <= BITMAP_1555; which++)
 	{
-		swizzled[which] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, (D3DFORMAT)(which == BITMAP_565 ? 0x05 : which == BITMAP_4444 ?
+		swizzled_picture[which] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, (D3DFORMAT)(which == BITMAP_565 ? 0x05 : which == BITMAP_4444 ?
 			0x04 : 0x02), D3DRTYPE_TEXTURE);
 		for (int i = 0; i < 6; i++)
 		{
 			D3DLOCKED_RECT r;
-			D3DTexture_LockRect(swizzled[which], i, &r, NULL, 0);
+			D3DTexture_LockRect(swizzled_picture[which], i, &r, NULL, 0);
 			for (int k = 0; k < (32 >> i) * (32 >> i); k++)
 				((WORD *)r.pBits)[k] = (WORD)((DWORD)(k + 1) * 2246822519u >> 16 ^ i * 0x2851u);
-			D3DTexture_UnlockRect(swizzled[which], i);
+			D3DTexture_UnlockRect(swizzled_picture[which], i);
 		}
 	}
 	/* the three the game draws into */
@@ -281,12 +234,12 @@ static void pictures(void)
 	{
 		int const side = i == SURFACE ? SIDE : 64;
 		D3DDevice_SetRenderTarget(i == SURFACE_SWIZZLED ? level : &targets[i], NULL);
-		viewport(side, side);
+		set_viewport(0, 0, side, side);
 		D3DDevice_Clear(0, NULL, 0xf0, 0xff102030, 1.0f, 0);
 		colours(0.0f, 0.0f, (float)side, (float)side, i * 0x00301020);
 	}
 	D3DDevice_SetRenderTarget(back, depth);
-	viewport(WIDTH, HEIGHT);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 }
 
 static void pass_draw(kept const &k, float x, float y)
@@ -307,7 +260,7 @@ static void pass_draw(kept const &k, float x, float y)
 		int const which = picture_of(k, s);
 		D3DDevice_SetTexture(s, picture(which));
 		for (int i = 0; i < STAGE_STATES; i++)
-			D3DDevice_SetTextureStageState(s, (D3DTEXTURESTAGESTATETYPE)stage_states[i], k.stage[s][i]);
+			D3DDevice_SetTextureStageState(s, (D3DTEXTURESTAGESTATETYPE)kept_stage_states[i], k.stage[s][i]);
 		D3DDevice_SetTextureStageState(s, D3DTSS_BORDERCOLOR, 0);
 		sides[s] = which == SURFACE_SWIZZLED || which >= BITMAP ? 1.0f : which == SURFACE || which == WORDS ? (float)SIDE : 64.0f;
 	}
@@ -423,7 +376,7 @@ int main(int count, char **words)
 	D3DDevice_SetRenderTarget(back, depth);
 	use_own_program();
 	/* (the first clear puts the passes on the backend's list) */
-	viewport(WIDTH, HEIGHT);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_Clear(0, NULL, 0xf3, 0xff000000, 1.0f, 0);
 	D3DDevice_Swap(0);
 	pictures();

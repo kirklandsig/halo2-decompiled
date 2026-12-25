@@ -80,7 +80,8 @@ and the first steps in the game, and at the end how it ended.
   decoder it shows its loading screen for some seconds, at every start: it copies the menu's map then, which the film
   would hide. After three dark seconds the title waits for the start button (Escape on the keyboard).
 - The opening scene of a campaign level is skipped with A (the space bar or Enter), but only once the game has copied the
-  next level to its cache: up to 3.5 minutes at a level's first start, at once later.
+  next level to its cache: half a minute at a level's first start, a minute from a USB stick, two from a slow network
+  folder, at once later.
 - The main menu has no line that ends the program: close the window, or press Ctrl+C in the terminal (twice: at once).
 - Your saves, profile and settings are in `build/port/window-drives` and stay for the next start.
 
@@ -632,7 +633,8 @@ a Windows build of the port needs"). It takes the lists and commands from their 
 A name that one of the port's own files uses and an image lacks fails the step, each on a line of its own (status 4),
 as a function of the game's does ("A program with a function missing"); `--allow-missing` goes on. A port file that
 does not compile, for Linux or for Windows, fails its link too (status 3), named with the compiler's first error;
-`--allow-left-out` goes on without it. GCC alone leaves out a port file that reads one of the game's headers with inline
+`--allow-left-out` goes on without it. A program that is not made for any other reason, such as a name defined twice
+or a tool that is missing, fails the link as well (status 7). GCC alone leaves out a port file that reads one of the game's headers with inline
 assembly, as it does the game's own files.
 
 **Both programs are held against each other at every such link** (`two_programs_test.py`, a few seconds), because one
@@ -663,8 +665,8 @@ static objects, 64-bit division).
 
 Where such a link ends:
 
-- clang's Linux target compiles 1,829 of the 1,833 files. Five compile-time size checks in the source fail (a pointer
-  to a member function is 8 bytes there and 4 in Microsoft's layout), and 28 names of those four files are missing.
+- clang's Linux target compiles 1,828 of the 1,833 files. Five compile-time size checks in the source fail (a pointer
+  to a member function is 8 bytes there and 4 in Microsoft's layout), and the names of those five files are missing.
 - Past them, a class with a virtual destructor has one slot more than in Microsoft's layout, and the source has
   classes that name such slots by number. A build that plays the game would need these declarations changed, class
   by class.

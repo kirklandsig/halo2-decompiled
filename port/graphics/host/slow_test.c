@@ -16,16 +16,10 @@
 
 #include "../graphics.h"
 
+#define TEST_NAME "slow"
+#include "host_test.h"
+
 #define MS 1000000ull
-
-static int test_failures;
-
-static void test_check(char const *what, int good)
-{
-	printf("%s slow %s\n", good ? "PASS" : "FAIL", what);
-	if (!good)
-		test_failures++;
-}
 
 /* what WORK writes on the error output of a process of its own, its
    exit-time functions run */
@@ -221,6 +215,6 @@ int main(void)
 		port_slow_text(small, sizeof(small) - 8, &f);
 		test_check("a line too long for its room is cut", strlen(small) == sizeof(small) - 9 && small[sizeof(small) - 8] == 'x');
 	}
-	printf("slow frames' lines checked\ndone %d\n", test_failures);
-	return test_failures != 0;
+	printf("slow frames' lines checked\n");
+	return test_done();
 }

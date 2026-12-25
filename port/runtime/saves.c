@@ -359,6 +359,56 @@ static int port_old_open(const char *host_path, unsigned int mode)
 	}
 }
 
+/* puts FILE among the saves being written, by the name it is to have. 0 where
+   that one is being written already, or the memory is short */
+static int port_side_enter(struct port_file *file, const char *host_path)
+{
+	struct port_file *other;
+	file->side_target = strdup(host_path);
+	pthread_mutex_lock(&port_save_files_lock);
+	for (other = port_save_files; other && file->side_target && strcmp(other->side_target, host_path) != 0;)
+		other = other->next_save;
+	if (!other && file->side_target)
+	{
+		file->next_save = port_save_files;
+		port_save_files = file;
+		pthread_mutex_unlock(&port_save_files_lock);
+		return 1;
+	}
+	pthread_mutex_unlock(&port_save_files_lock);
+	free(file->side_target);
+	file->side_target = NULL;
+	return 0;
+}
+
+/* makes the side file SIDE of a save, with what FROM holds in it (-1: empty):
+   its descriptor, or -1. On a full disk it tries once more with the room kept
+   for a save, where the file may have that */
+static int port_side_make(const struct port_file *file, const char *host_path, const char *side, int from)
+{
+	for (;;)
+	{
+		const int to = open(side, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+		int e = to < 0 ? errno : 0;
+		if (!e)
+			port_side_clear(host_path, to);
+		if (!e && from >= 0)
+			e = port_file_copy(from, to);
+		if (!e && lseek(to, 0, SEEK_SET) == 0)
+			return to;
+		if (to >= 0)
+			close(to);
+		if (e != ENOSPC || !file->may_have_room || !port_save_room_give(host_path))
+		{
+			if (to >= 0)
+				unlink(side);
+			return -1;
+		}
+		if (from >= 0)
+			lseek(from, 0, SEEK_SET);
+	}
+}
+
 /* the side file for a save's file, holding what the one that is there does
    (newest: port_file_settle) unless it is to be emptied: its descriptor, or
    -1 when the game's file is to be written in place. One that is not there
@@ -367,9 +417,8 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 {
 	char side[PORT_SAVE_PATH_SIZE];
 	struct stat status;
-	struct port_file *other;
 	const int there = lstat(host_path, &status) == 0;
-	int from = -1, to, e;
+	int from = -1, to;
 	/* a link is not replaced: the file it names is the player's choice */
 	if (there ? !S_ISREG(status.st_mode) : errno != ENOENT || !(open_flags & O_CREAT) || strcmp(newest, host_path) != 0)
 		return -1;
@@ -385,53 +434,20 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 		if (from < 0)
 			return -1;
 	}
-	file->side_target = strdup(host_path);
-	pthread_mutex_lock(&port_save_files_lock);
-	for (other = port_save_files; other && file->side_target && strcmp(other->side_target, host_path) != 0;)
-		other = other->next_save;
-	if (other || !file->side_target)
+	if (!port_side_enter(file, host_path))
+		to = -1;
+	else
 	{
-		/* open for writing twice at once */
-		pthread_mutex_unlock(&port_save_files_lock);
-		free(file->side_target);
-		file->side_target = NULL;
-		if (from >= 0)
-			close(from);
-		return -1;
-	}
-	file->next_save = port_save_files;
-	port_save_files = file;
-	pthread_mutex_unlock(&port_save_files_lock);
-	port_side_name(host_path, side, sizeof(side));
-	for (;;)
-	{
-		to = open(side, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-		e = to < 0 ? errno : 0;
-		if (!e)
-			port_side_clear(host_path, to);
-		if (!e && there && !(open_flags & O_TRUNC))
-			e = port_file_copy(from, to);
-		if (e != ENOSPC || !file->may_have_room || !port_save_room_give(host_path))
-			break;
-		if (to >= 0)
-			close(to);
-		if (from >= 0)
-			lseek(from, 0, SEEK_SET);
+		port_side_name(host_path, side, sizeof(side));
+		to = port_side_make(file, host_path, side, open_flags & O_TRUNC ? -1 : from);
 	}
 #ifndef _WIN32
-	if (!e && there)
+	if (to >= 0 && there)
 		(void)!fchmod(to, status.st_mode & 0777);
 #endif
 	if (from >= 0)
 		close(from);
-	if (!e && lseek(to, 0, SEEK_SET) == 0)
-		return to;
-	if (to >= 0)
-	{
-		close(to);
-		unlink(side);
-	}
-	return -1;
+	return to;
 }
 
 /* a save that has to be written in place: its bytes in memory, for the game to

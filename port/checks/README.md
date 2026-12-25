@@ -16,6 +16,7 @@ Each checker is an option of one command and is off unless asked for. With none 
 
     python3 port/checks/run.py --address --undefined -- --script title --seconds 150 --data DIR
     python3 port/checks/run.py --address --undefined --build-only       # the program alone
+    python3 port/checks/run.py --address --undefined --command -- python3 port/runtime/test.py     # a test of the port's
     python3 port/checks/run.py --sort LOG...                            # sort reports that are there
 
 What follows `--` goes to `port/play/run.py` as it is (the script, the seconds, the game's data, the player's
@@ -31,15 +32,18 @@ executable). The exit status is 0 when every finding is in the list of known one
 | `--game-opt L` | the game files' optimisation level (1 with a checker; see below) |
 | `--tag T`, `--name N`, `--jobs J` | the build's folder under `build/port`, the run's under `build/checks` and `build/play`, files compiled at once (6). Two runs at once need a tag each |
 | `--known FILE` | another list than `known.tsv` |
+| `--command` | what follows `--` is another command of the port's, such as the test of a folder: see "The port's own tests" |
 | `--build-only`, `--sort LOG...`, `--dry-run` | build and run nothing; sort reports and do nothing else; say the commands only |
 | `HALO2_PORT_CHECKS_POOLS` | read by a checked game. Unset: every pool whose memory can be followed is marked. `state`: only the pools in the game state. `0`: none, as with `--no-pools`, without a new link |
 | `HALO2_PORT_CHECKS_CACHES` | read by a checked game. Unset: a page cache's free pages are closed, and a new entry is opened in the bytes asked for, to the end of their last 512 (8 in the two small caches). `pages`: an entry's pages are opened whole. `0`: the caches stay unmarked |
 | `HALO2_PORT_CHECKS_HEAPS` | read by a checked game. `0`: the game's heaps of blocks stay unmarked |
 | `HALO2_PORT_CHECKS_LEVEL` | read by a checked game. `0`: a level's own data stays unmarked |
+| `HALO2_PORT_CHECKS_REPORTS` | read by a checked Windows program: the file its findings go to (unset: the standard error) |
 | `HALO2_PORT_CHECKS_STATES`, `HALO2_PORT_CHECKS_STATES_DUMP` | read by a game that `states.py` built ("Two builds compared"): the file a line of the game's state goes to after every tick, and the tick after which the whole state is written once, to that name with `.state` behind it. Unset: neither is written |
 | `HALO2_PORT_CHECKS_STATES_PLAY` | read by the same game, set by `states.py --play PADS`: how many gamepads play in a level by the tick, 0 to 4 (unset: none) |
-| `HALO2_PORT_CHECKS_STATES_LEVEL` | read by the same game, set by `states.py --levels TICKS`: after so many ticks of a campaign level it is won and the next begins, and after the last one the program ends (unset: never) |
+| `HALO2_PORT_CHECKS_STATES_LEVEL` | read by the same game, set by `states.py --levels TICKS`: after so many ticks of a campaign level it is won and the next begins, and after the last one the program ends; a game of several players is over after as many (unset: never) |
 | `HALO2_PORT_CHECKS_STATES_MAP` | read by the same game, set by `states.py --map NUMBER`: only the level of that map has those ticks, the levels before it are won after 30 (unset: every level) |
+| `HALO2_PORT_CHECKS_STATES_GAMES` | read by the same game, set by `states.py --split-screen`: the program ends in the last of so many games of several players (unset: it goes on) |
 
 ## How the checked game is made
 
@@ -141,9 +145,9 @@ refuses such a read would stop while the title screen's map loads, at the first 
 
 Nearly all are 4-byte values 2 past a multiple of 4, and they have few roots:
 
-- the blocks an object carries behind its record. The game's function that adds such a block (0xbc380) places it
-  by the alignment its caller asks for; the callers ask for none, but for the two blocks of node orientations,
-  and a block of 10 bytes a region comes before the animation's and the unit's;
+- the blocks an object carries behind its record. The game's function that adds such a block (`object_memory_append`)
+  places it by the alignment its caller asks for; the callers ask for none, but for the two blocks of node
+  orientations, and a block of 10 bytes a region comes before the animation's and the unit's;
 - a script's stack, where a frame's values follow its header of 14 bytes;
 - the network's byte streams, read wherever their cursor stands;
 - some blocks of the drawing code in the console's memory.
@@ -153,14 +157,15 @@ floating-point load or store, at a pair of words and at several registers at onc
 one with clang, at three levels of optimisation, stop in 42 of the 208 functions in which the runs above and those
 below read or write such a value:
 
-| What stops | Functions (a number is the game's address, `function_` before it in the source) |
+| What stops | Functions |
 | --- | --- |
-| a floating-point load or store, 33 functions | the script functions 2a1720, 2a2280, 2a22d0, 2a2320, 2a2760, 2a2f80, 2a3c30, 2a4730, 2a48c0, 2a8c20, 2a9640, 2a9690, 2a9960, 2a9e00, 2aa2c0, 2aa590, 2ab270; units and their animations: e4c50, c7840, cba50, 1bf50, eac90, e5040, 10ff40, 112070, 1cd8a0, 208310, `channel_elapsed_seconds_get`, `unit_animation_periodic_layer_active`, `c_animation_channel_advance`; 10dc70, 10eaf0, `overlay_channel_reset_playback` |
-| two or more words the compiler reads with one instruction, 9 functions, optimised builds only | the script functions 2a1770, 2a1c30, 2a3520, 2a3600, 2a8aa0, 2ac4b0; 111650, `network_session_player_add`, `render_model_choose_permutations` |
+| a floating-point load or store, 33 functions | the script functions `hs_object_blend_named_value`, `hs_evaluate_primary_light`, `hs_evaluate_secondary_light`, `hs_lighting_set_ambient`, `hs_units_can_see_object`, `hs_shadow_marker_set`, `hs_unit_blend_named_channel`, `hs_device_change_power`, `hs_device_snap_position`, `hs_camera_set_view_angle`, `hs_screen_fade_from_color`, `hs_screen_fade_to_color`, `hs_cutscene_show_subtitle`, `hs_sound_play_impulse`, `hs_sound_class_fade_gain`, `hs_hud_fade`, `hs_effect_fade_saved_frame`, `hs_evaluate_combine_numeric_operands`; units and their animations: `biped_play_pivot_effect`, `unit_turn_direction_within_limits`, `unit_clamp_aim_direction`, `unit_action_exit_with_velocity`, `biped_on_footstep_event`, `unit_animation_play_hit_reaction`, `unit_adjust_node_orientations`, `animation_blend_by_speed`, `unit_animation_periodic_layer_update`, `unit_animation_channel_blend_update`, `channel_elapsed_seconds_get`, `unit_animation_periodic_layer_active`, `c_animation_channel_advance`, `overlay_channel_reset_playback`; and `material_choose_detail_pass` |
+| two or more words the compiler reads with one instruction, 9 functions, optimised builds only | the script functions `hs_object_clear_named_value`, `hs_evaluate_object_attachment`, `hs_unit_play_animation`, `hs_unit_play_relative`, `hs_camera_play_relative_animation`, `hs_model_request_resources`; `unit_animation_advance_channels`, `network_session_player_add`, `render_model_choose_permutations` |
 
 Seven more copy a real by whole words with this compiler, which another may do through a floating-point register:
-2a3f60, 2ac700, 2ac750, 114240, `unit_animation_periodic_layer_reset`, `c_animation_channel::copy_from` and
-`s_animation_state::channel_start`. This is read from the compiled code; nothing was run on such a processor.
+`hs_unit_set_health_limits`, `hs_bloom_set_brightness_threshold`, `hs_bloom_set_strength`, `unit_animation_stop_overlays`,
+`unit_animation_periodic_layer_reset`, `c_animation_channel::copy_from` and `s_animation_state::channel_start`. This is
+read from the compiled code; nothing was run on such a processor.
 
 The moves that need a 16-byte boundary are another matter: they stop an x86 too, and `port/runtime` makes them
 itself (`sse_fixup.c`).
@@ -201,6 +206,8 @@ states part. What the language leaves open, a compiler may answer another way wh
     python3 port/checks/states.py --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
     python3 port/checks/states.py --rounded --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
     python3 port/checks/states.py --windows --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
+    python3 port/checks/states.py --windows --split-screen --levels 3000 --data DIR --xbe FILE -- --seconds 1500
+    python3 port/checks/states.py --checked --split-screen --levels 900 --data DIR --xbe FILE -- --seconds 1500
     python3 port/checks/states.py --game-opt 0 --flag=-ftrivial-auto-var-init=zero --data DIR
     python3 port/checks/states.py --compare FIRST.tsv OTHER.tsv [AGAIN.tsv]
 
@@ -209,15 +216,24 @@ each level of the campaign is won after 3,000 ticks by the game's own function, 
 The menus' presses are a script's, each made as its screen comes: `port/play`'s for one player, `host/two_players.txt`
 for two, or the one named behind the `--`.
 
+With `--split-screen` four gamepads play games of several players on one screen instead: one of each of the seven types,
+each on another map and over after its ticks (`host/split_screen.txt`, and `host/split_screen_game.txt` once a game).
+
+`--checked` compares nothing. It plays the same levels or games once on a build with both checkers, and sorts the
+reports as `run.py` does. No driver and no person is needed, so after a change this is the quick way to have the checkers
+see every level and every type of game. `--checked --windows` does it on the Windows program ("The Windows program
+checked").
+
 The game is built with `host/states.cpp` beside its start-up, which writes a line after every tick: the map's number,
-the random seed, and for each table of the game's state the number of its records and a sum of their bytes. The usual
-build plays twice: what differs between those two runs is the clock's or the machine's doing and is left out. What
-differs between the two builds alone is named with its first tick, and each level gets a line that says whether the seed
-and the objects' places stayed the same in it. Each run also writes its whole state once, at the tick `--whole` names,
-and the fields that differ there are named by their table, record and place; where a table parts earlier than that, the
-three are played once more with the whole state written at that tick. Those files hold what the game made of the player's
-data and are deleted. The exit status is 1 when the builds differ. `build/checks/states/` keeps the lines and
-`summary.txt`.
+the random seed, for each table of the game's state the number of its records and a sum of their bytes, a sum of the
+objects and one of their places, and the places of the cameras that players aim through. The usual build plays twice:
+what differs between those two runs is the clock's or the machine's doing and is left out. What differs between the two
+builds alone is named with its first tick, and each level gets a line that says whether the seed and the objects' places
+stayed the same in it. Each run also writes its whole state once, at the tick `--whole` names, and the fields that
+differ there are named by their table, record and place; where a table parts earlier than that, the three are played once
+more with the whole state written at that tick. Those files hold what the game made of the player's data and are
+deleted. The exit status is 1 when a table's lines differ between the builds alone; the whole state also has addresses
+of code in it, which are others in any two builds. `build/checks/states/` keeps the lines and `summary.txt`.
 
 What the clock would decide is held still in every run (`host/states.cpp` says how for each):
 
@@ -225,7 +241,8 @@ What the clock would decide is held still in every run (`host/states.cpp` says h
 | --- | --- |
 | a frame is one tick long, and in a level no frame waits for the screen | how many ticks a second there are does not matter to the play, and a run takes less time |
 | the random seeds are set until a map's first tick has ended, and with them the number by which several players get their starting places | the game takes them from the clock |
-| the second seed, for what is only seen and heard, is set again before each tick, for each object, effect, choice of an animation and of a sound's recording, and before a tick's shots are fired | pictures and particles draw from it too, as often as the clock lets them. But an actor waits for as long as its line of speech lasts, and a shot starts where the drawn movement of its weapon has the muzzle |
+| the second seed, for what is only seen and heard, is set again before each tick, for each object and before a tick's shots; and a seed of its own has whatever draws for the play, or as often as there is room for it: a hit on a player, the shaking of a player's camera, the effects, their particles, a sound, a unit's next idle movement, the choice of an animation and of a sound's recording | pictures, particles and sounds draw from it too, as often as the clock lets them, and one draw more moves every draw behind it. But an actor waits for as long as its line of speech lasts, a shot starts where the drawn movement of its weapon has the muzzle, a hit turns the player's view by a drawn angle, the help with the aim measures from the place of the camera, and an actor sees another by a line to its head |
+| a voice moves nobody's face or hands | how far it has played is the sound device's time, and its data comes from the disk when it comes. The head goes with the face, and what an actor sees of another is a line to its head |
 | while a frame's gamepads are read the clock says one tick after the last reading | a button held for so many milliseconds takes a weapon or a seat |
 | with `--play`, what each gamepad holds on a tick is worked out from the tick alone (`host/states_play.h`: walks, turns, fire, grenades, blows, jumps, seats, a new choice every 24 ticks) | a person's or a script's press is read a frame earlier or later |
 
@@ -235,13 +252,16 @@ So the two differ in the last digit of some number from a level's first tick on,
 The other build is therefore made without that step (`-DPORT_PLAIN_FLOATS`), unless `--rounded` asks about the step
 itself: then both builds are optimised and have it.
 
-**What it shows today**, with two gamepads playing the levels that two can choose, at normal difficulty:
+**What it shows today**, at normal difficulty; two gamepads play the levels that two can choose, unless a row says
+otherwise:
 
 | Compared | Played | The random seed and every object's place |
 | --- | --- | --- |
 | the unoptimised build and `-O2`, each float rounded as clang does it | all 13 levels, 7,799 ticks | the same |
-| the player's Linux program and the player's Windows program under Wine | all 13 levels, 38,138 ticks | the same in the first eleven; in the last two they part as two runs of the Linux program did |
+| the player's Linux program and the player's Windows program under Wine | all 13 levels, 39,000 ticks | the same |
 | the same two programs with one player | all 15 levels, 29,156 ticks | the same |
+| the same two programs, four players on one screen | one game of each of the seven types, each on another map, 22,260 ticks | the same, and so is every table but those of what is only seen and heard |
+| the unoptimised build and `-O2`, as in the first row, four players on one screen | the same games, 7,560 ticks | the same, and so is every table but those |
 | `-O1` and `-O2`, both with the console's roundings | the third to the fifth level | apart within 64 to 315 ticks |
 
 The last row says that the rounding step's answer hangs on the level its file is optimised at. Only `-O2`, a player's,
@@ -259,12 +279,45 @@ puts a function in front of a C++ one, so the game's ones get another name in co
 The last but one command compares the usual build with one in which every variable that a function makes and does not
 set is cleared: what differs then was made from whatever the stack held.
 
-No two runs agree in the tables of what is only seen and heard (lights, decals, particles, effects, trails, looping
-sounds, lines of speech): the summary names them in one line, and they never count as a difference between the builds.
-The actors' table and the firing points' hold copied places, whose last two bytes nobody sets and nothing reads. Two
-runs of one build can also agree by chance where the clock decides. Play the pair again before believing a small
-difference that comes late. In the campaign's fourteenth level the clock still reaches the play: with some seven times
-as many pictures drawn, a second run of one build lay apart there for 714 of 3,000 ticks, and in no other level.
+No two runs agree in the tables of what is only seen and heard (lights, decals, particles, effects, trails, cloth,
+looping sounds, lines of speech): the summary names them in one line, and they never count as a difference between the
+builds. An object is summed without what only a picture makes of it: some of a biped's bones are worked out when it is
+drawn and not before. The actors' table and the firing points' hold copied places, whose last two bytes nobody sets
+and nothing reads. Two runs of one build can also agree by chance where the clock decides, and a difference that comes
+late is the clock's more often than the compiler's: play the pair again before believing it.
+
+## The Windows program checked
+
+The compiler has no library of its checkers for a 32-bit Windows program. The undefined-behaviour checker has a small
+form that needs none: at a finding it calls a function named after the kind, and says nothing else. `undefined.c` has
+those functions. Each writes the place it was called from once, to the file `HALO2_PORT_CHECKS_REPORTS` names, and
+`run.py` finds the function in the program's map and sorts it against the same list.
+
+    python3 port/checks/states.py --checked --windows --play 2 --levels 900 --data DIR --xbe FILE -- --seconds 1500
+
+It looks for six of the kinds: `shift`, `overflow`, `divide`, `null`, `bounds` and `bool`. A float outside a whole
+number's range is left out, since without its value it cannot be told from the many that fit 32 bits; so are the
+promises, which Linux asks of the same source. What it adds to a run on Linux is the port's own files for Windows.
+
+There is no address checker. In its place the program has the C library look through its heap after every tick, under
+Wine with marked bytes behind each block. A `heap` finding says that something was written past a block since the tick
+before; Wine's line in `run.log` names the block. Which function did it is not known, and a read past a block is not
+found.
+
+## The port's own tests
+
+What a gamepad or another copy of the game sends can be cut short or make no sense, but in a played game it is all in
+order. The tests of `runtime/`, `online/` and the other folders send the rest. With `--command` such a test runs as it is,
+with the checkers in each of its compiler calls, and the reports of all its programs are sorted as a game's are:
+
+    python3 port/checks/run.py --address --undefined --command -- python3 port/runtime/test.py
+    python3 port/checks/run.py --address --undefined --command -- python3 port/online/online_host_test.py
+
+The exit status says whether a finding is new. The test's own answer counts without the checkers only: the address
+checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that a
+test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions of its
+own, and the `promises`. The test of `graphics/` runs out of addresses with the address checker, and with the other alone
+it takes more than a quarter of an hour. The parts of `library/` and `sound/` that are built from a game file do not link.
 
 ## Tests
 
@@ -273,9 +326,11 @@ as many pictures drawn, a second run of one build lay apart there for 714 of 3,0
 builds a small program from the game's own pool code with `checks.c` in front of it and runs one case for each thing
 the marks must and must not report (a pool in the state, in a block of the page allocator and over the console's
 memory, an entry of a page cache, a block of a heap, a level's own data, and each way such memory goes to a new owner),
-one for each check of both checkers, the thread start with and without this folder's form, the command's settings and
-its reading and sorting of reports, the table by function, the list (each row must name a function that is in its file)
-and each fault that was mended, from the game's own file. It needs no game data.
+one for each check of both checkers, the thread start with and without this folder's form, the command's settings,
+another command with the checkers, the reading and sorting of reports, a Windows program's too, the table by function,
+the list (each row must name a function that is in its file), the names of the game's functions that `checks.c` and
+`host/states.cpp` stand in front of (after a renaming the linker would leave such a function alone and say nothing) and
+each fault that was mended, from the game's own file. It needs no game data.
 
 ## Not done, or never tried
 
@@ -287,7 +342,8 @@ and each fault that was mended, from the game's own file. It needs no game data.
 - The values at odd addresses are counted and sorted and nothing is changed for them.
 - The address checker keeps 25 places a run and ends the program at the next one: list or mend what a run finds,
   and run again.
-- Only Linux. The Windows program was never built with the checkers.
+- The Windows program under the address checker: the compiler has no library of it for one. With the other it has played
+  the campaign for two and the games of four, by the tick, and nothing was found that Linux had not found.
 - The menus draw 5 to 8 frames a second in a run, where a d-pad press held a second or more is several moves of a
   menu's focus: a script for these runs makes each move a tap, and begins on a cache no run has used (on a used
   one the main menu was seen to open on another entry than the first).
@@ -296,17 +352,19 @@ and each fault that was mended, from the game's own file. It needs no game data.
   trigger volume to trigger volume by a test's hand; stretches of the third to the fifteenth level along their own
   way, walked, driven and fought by the driver of `play/` with a unit that nothing harms, so that their scripts,
   fights, lifts, doors and checkpoints run as in play, and of five of them with one that can be killed, four on the
-  hardest difficulty; the campaign with two players on one screen, stretches of every level that two can choose (the
-  third to the fifteenth), who are killed one at a time and together and come back beside each other or at the last
-  checkpoint, and who go on from the level they had come to in a later sitting, the third level on the hardest
-  difficulty too, where one death sends both back; a saved game loaded and saved again; a split-screen game; system
-  link games of two and three copies on twelve multiplayer maps in the seven kinds of game: fire on foot with both
-  weapons, grenades and blows, a third player who joins a game in progress, a host that vanishes and one that leaves
-  by its pause list, a game that ends by its score, by its time limit and by its host, the results, and a second game
-  after it; and vehicles in split screen and over system link: a driver with a gunner, with a passenger and with both,
-  driven, fired from and blown up with all aboard, and a vehicle whose driver, gunner or passenger is thrown out by
-  another player, who may be thrown out in turn. Never played: the parts of the levels between those stretches, where
-  only the places a test's hand put the unit have run.
+  hardest difficulty; the campaign with two players on one screen, the third level, the first that two can choose, to
+  its end by its own way and stretches of the twelve behind it, with players who are killed one at a time and together
+  and come back beside each other or at the last checkpoint, and who go on from the level they had come to in a later
+  sitting, the third level on the hardest difficulty too, where one death sends both back; a saved game loaded and
+  saved again; games of four on one screen in the seven types, each on another map, with the Vulkan renderer and the
+  wide picture under the undefined-behaviour checker alone; system link games of two and three copies on twelve
+  multiplayer maps in the seven kinds of game: fire on foot with both weapons, grenades and blows, a third player who
+  joins a game in progress, a host that vanishes and one that leaves by its pause list, a game that ends by its score,
+  by its time limit and by its host, the results, and a second game after it, and a stranger's packets, damaged and
+  made up, sent at a host and at a client by the ten thousand; and vehicles in split screen and over system link: a
+  driver with a gunner, with a passenger and with both, driven, fired from and blown up with all aboard, and a vehicle
+  whose driver, gunner or passenger is thrown out by another player, who may be thrown out in turn. Never played: the
+  parts of the levels between those stretches, where only the places a test's hand put the unit have run.
 - Checked copies on a loaded machine can be too slow for one check of the online part's test, that a client has the
   players where the host has them: it fails in some runs and passes when the same game is played again. The checkers
   found nothing in either.

@@ -472,6 +472,9 @@ silence. The Linux packages, by the distributions' lists of December 2026:
 On Ubuntu, Mint and Debian allow the 32-bit packages once first: `sudo dpkg
 --add-architecture i386`, then `sudo apt update`.
 
+**Where there is none.** The list of system link games and the lobby have no music: the game ends its
+menu music there (`main_menu_music_check_screen`), at the soonest six seconds after it began.
+
 **When the music stops for a moment.** The game feeds its music piece by piece, two
 pieces of 64 KiB at a time, 0.37 s each, and hands on the next one when the device
 says that one is over. So the game must come by within 0.74 s. That is the
@@ -572,12 +575,12 @@ and the centre at full level, near and far, and the mix is 0.07 to 0.15 dB off t
 the middle. It stops after 10 s, the game's own limit.
 
 **Lost datagrams.** The engine in `port/online` holds the pieces after a lost one back
-for 0.2 s, unless it knows that the talk is about to run dry. Without a headset it does
-not know: it has yet to ask `sound_voice_left`. Its own code for the order of the
-pieces, the codec and this folder's queue, together over made-up networks, twelve
-talks of 57 s each, say what that costs:
+for 0.2 s, unless the talk is about to run dry: it asks `sound_voice_left` how long the
+speakers have sound left. Its own code for the order of the pieces, the codec and this
+folder's queue, together over made-up networks, twelve talks of 57 s each, say what the
+question saves:
 
-| Network | Silence inside words in a talk, as it is | with the question asked |
+| Network | Silence inside words in a talk, without the question | as it is |
 | --- | --- | --- |
 | up to 5 ms late, 1 datagram in 100 lost | 0.32 s | 0.05 s |
 | up to 60 ms late, 1 in 100 lost | 0.35 s | 0.10 s |

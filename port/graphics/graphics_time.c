@@ -1,37 +1,34 @@
-/* port/graphics/graphics_time.c: where a frame's time goes.
-   The drawing thread's time is split into the device's parts (the
-   vertex stage, a draw's triangles, the backend's recording, its texture
-   uploads and pipelines, the game's memory to and from the backend's
-   images, the waits for the host device, the software rasteriser, the
-   clears, the present, the check, the frame file and the wait for the
-   presentation interval); the time in no part is the game's own (its
-   code, and the device's calls too small to have a part). Each part's
-   time is its own: a part entered inside another is taken out of the
-   outer one's. A frame runs from the end of one D3DDevice_Swap to the
-   end of the next; the first from the first part entered.
+/* port/graphics/graphics_time.c: where a frame's time goes. The drawing
+   thread's time is split into the device's parts (the vertex stage, a draw's
+   triangles, the backend's recording, its texture uploads and pipelines, the
+   game's memory to and from the backend's images, the waits for the host
+   device, the software rasteriser, the clears, the present, the check, the
+   frame file and the wait for the presentation interval); the time in no part
+   is the game's own (its code, and the device's calls too small to have a
+   part). Each part's time is its own: a part entered inside another is taken
+   out of the outer one's. A frame runs from the end of one D3DDevice_Swap to
+   the end of the next; the first from the first part entered.
 
-   Only one thread is measured: the first to enter a part (the game's
-   main thread, which creates the device and draws every frame); another
-   thread's parts are counted, not timed. The notes (graphics_target.c)
-   give the totals; with HALO2_PORT_GRAPHICS_TIMES naming a file, a row
-   per presented frame is written to it (a header line first, then each
-   frame's number, its time and each part's, in microseconds, its waits
-   for the host device, its draws and triangles, and what the backend
-   recorded: render passes, passes on another framebuffer than the pass
-   before, layout changes and copies, which a host device may have to
-   finish one by one). Measuring costs two clock reads per part entered,
-   a few per draw.
+   Only one thread is measured: the first to enter a part (the game's main
+   thread, which creates the device and draws every frame); another thread's
+   parts are counted, not timed. The notes (graphics_target.c) give the totals;
+   with HALO2_PORT_GRAPHICS_TIMES naming a file, a row per presented frame is
+   written to it (a header line first, then each frame's number, its time and
+   each part's, in microseconds, its waits for the host device, its draws and
+   triangles, and what the backend recorded: render passes, passes on another
+   framebuffer than the pass before, layout changes and copies, which a host
+   device may have to finish one by one). Measuring costs two clock reads per
+   part entered, a few per draw.
 
-   Two clock reads for each part of each draw are 4% of the Vulkan path's
-   main thread, so all parts are timed only when something reads their
-   times: the Android report, the frame times file or the frame notes
-   (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). Else only
-   the rare and long steps are (port_time_rare: a shader made, a texture
-   made ready, a wait for the card), some tens of clock reads in a frame,
-   for the log's lines about slow frames (graphics_slow.c); the other
-   parts' time is then the game's. With HALO2_PORT_SLOW_FRAMES=0 too no
-   clock is read. The notes' other counts (passes, layout changes, copies)
-   are kept in any case. */
+   Two clock reads for each part of each draw are 4% of the Vulkan path's main
+   thread, so all parts are timed only when something reads their times: the
+   Android report, the frame times file or the frame notes
+   (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). Else only the
+   rare and long steps are (port_time_rare: a shader made, a texture made ready,
+   a wait for the card), some tens of clock reads in a frame, for the log's
+   lines about slow frames (graphics_slow.c); the other parts' time is then the
+   game's. With HALO2_PORT_SLOW_FRAMES=0 too no clock is read. The notes' other
+   counts (passes, layout changes, copies) are kept in any case. */
 
 #define _GNU_SOURCE
 #include <pthread.h>

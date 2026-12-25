@@ -1,0 +1,136 @@
+"""port/winplay/fault_places.py: words for the addresses in a fault's record.
+
+An address lies in the image, whose map names the function, in a mapped file of the host's, whose own table of names may, in
+memory that no file backs, or in no mapped range. A file of the user's data or of the run's own folders is not named."""
+
+import bisect
+import os
+import struct
+
+from winplay.elf import LOADED, ElfFile
+from winplay.image import IMAGE_BASE, image_header
+
+NAMES_MOST = 400000             # the names read from one library at most
+# a library's full table of names, or else the one it gives other files
+NAME_TABLES = ((2, "its full table of names"), (11, "the names it gives other files"))
+
+
+def image_extent(image):
+    """How many bytes of memory the image takes once loaded, by its own head; 0 when that cannot be read."""
+    at, header = image_header(image) if image else (None, None)
+    if header is None:
+        return 0
+    try:
+        with open(image, "rb") as f:
+            f.seek(at + 24 + 56)
+            return struct.unpack("<I", f.read(4))[0]
+    except (OSError, struct.error):
+        return 0
+
+
+class HostNames:
+    """The functions of the host's libraries, by the libraries' own files; nothing of the process is read."""
+
+    def __init__(self):
+        self.tables = {}
+
+    def table(self, path):
+        """(the library's loaded parts [(place in the file, address, bytes)], its functions [(address, bytes, name)], which
+        table they are from), or None for a file that is no library or names none."""
+        if path not in self.tables:
+            got = None
+            try:
+                with open(path, "rb") as f:
+                    elf = ElfFile(f)
+                    loads = [(at, address, filed) for kind, _, at, address, filed, _ in elf.parts() if kind == LOADED]
+                    for wanted, words in NAME_TABLES:
+                        names = elf.functions(wanted, NAMES_MOST)
+                        if loads and names:
+                            got = (loads, names, words)
+                            break
+            except (OSError, ValueError, struct.error):
+                got = None
+            self.tables[path] = got
+        return self.tables[path]
+
+    def name(self, path, offset):
+        """Words for the place OFFSET bytes into the file PATH: the function it is in and how far; or None."""
+        loads, names, which = self.table(path) or ((), (), "")
+        address = next((base + offset - at for at, base, filed in loads if at <= offset < at + filed), None)
+        i = -1 if address is None else bisect.bisect_right(names, (address, 1 << 62, "")) - 1
+        if i < 0:
+            return None
+        value, length, word = names[i]
+        if length and address - value >= length:
+            return "0x%x past the end of %s, the nearest function under it by %s" % (address - value - length, word, which)
+        return "%s+0x%x by %s" % (word, address - value, which)
+
+
+class FaultPlaces:
+    """The addresses of a fault's RECORD. PLACES: the image's map (faults.Places); BASE: where the image was, when the record
+    does not say; HIDE: the folders whose files are not named."""
+
+    def __init__(self, record, image, places, base=None, hide=()):
+        self.record, self.places, self.host = record, places, HostNames()
+        self.hide = [os.path.realpath(h) for h in hide if h]
+        real = os.path.realpath(image) if image else None
+        firsts = [start for start, _, offset, name in record["files"] if name == real and offset == 0]
+        self.base = min(firsts) if firsts else base if base is not None else IMAGE_BASE
+        self.extent = image_extent(image)
+        self.starts = [r[0] for r in record["ranges"]]
+
+    def hidden(self, path):
+        real = os.path.realpath(path) if path.startswith("/") else path
+        return any(real == h or real.startswith(h + os.sep) for h in self.hide)
+
+    def name(self, path):
+        if self.hidden(path):
+            return "a file of the run's own folders or the user's data (not named)"
+        return "the file %s" % os.path.basename(path)
+
+    def range_at(self, address):
+        """The mapped range that holds ADDRESS, or None."""
+        i = bisect.bisect_right(self.starts, address) - 1
+        return self.record["ranges"][i] if i >= 0 and address < self.record["ranges"][i][1] else None
+
+    def file_at(self, address):
+        """The mapped file that holds ADDRESS: (start, end, offset, name), or None."""
+        return next((f for f in self.record["files"] if f[0] <= address < f[1]), None)
+
+    def kind(self, address):
+        """image, file, memory or none, with the file's name for a file."""
+        if 0 <= address - self.base < self.extent:
+            return "image", None
+        file = self.file_at(address)
+        if file:
+            return "file", file[3]
+        return ("memory", None) if self.range_at(address) else ("none", None)
+
+    def words(self, address):
+        """The kind of an address in a few words, for a count of the threads."""
+        kind, name = self.kind(address)
+        return {"image": "the image", "memory": "memory no file backs", "none": "no mapped range"}.get(kind) or self.name(name)
+
+    def where(self, address):
+        """Where an address lies, in full."""
+        kind, name = self.kind(address)
+        if kind == "image":
+            at = address - self.base + IMAGE_BASE
+            self.places.learn([at])
+            return "in the image, %s" % self.places.where(at)["text"]
+        if kind == "file":
+            start, _, offset, _ = self.file_at(address)
+            first = min(f[0] for f in self.record["files"] if f[3] == name)
+            function = self.host.name(name, address - start + offset) if name.startswith("/") and not self.hidden(name) else None
+            return "in %s, 0x%x above where its first mapped range begins%s" % (
+                self.name(name), address - first, "" if function is None else ": %s" % function)
+        r = self.range_at(address)
+        if r:
+            flags = "".join(c if r[2] & bit else "-" for c, bit in (("r", 4), ("w", 2), ("x", 1)))
+            return "in memory no file backs (a range of 0x%x bytes, %s, 0x%x into it)" % (r[1] - r[0], flags, address - r[0])
+        i, near = bisect.bisect_right(self.starts, address), []
+        if i > 0:
+            near.append("0x%x above the end of the range under it" % (address - self.record["ranges"][i - 1][1]))
+        if i < len(self.starts):
+            near.append("0x%x under the start of the range above it" % (self.starts[i] - address))
+        return "in no mapped range" + (" (%s)" % ", ".join(near) if near else "")

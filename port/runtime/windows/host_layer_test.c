@@ -1386,13 +1386,14 @@ static void test_strict_player(void)
 	TEST_CHECK("clock_gettime", "a Windows before 8 lacks the exact clock's call and gets the older one", port_strict_lacked >= 1);
 }
 
-/* a file another program holds for a moment, a file system without
-   POSIX's delete, and the names' forms so far */
-static void test_strict_system(const char *root)
+/* another program holds the file for a moment, or for good; and a file
+   system without the POSIX delete */
+static void test_held_files(const char *root)
 {
 	static char path[1100], other[1100];
 	struct stat status;
 	struct timespec from, to;
+	FILE *stream;
 	int fd, good;
 	snprintf(path, sizeof(path), "%s/held.bin", root);
 	snprintf(other, sizeof(other), "%s/held_other.bin", root);
@@ -1426,6 +1427,22 @@ static void test_strict_system(const char *root)
 	good = make_file(path, "abc") && chmod(path, 0400) == 0;
 	TEST_CHECK("unlink", "and a read-only one", good && unlink(path) == 0 && stat(path, &status) != 0);
 	port_strict_old = 0;
+	make_file(path, "abc");
+	port_strict_hold = 3;
+	stream = fopen(path, "rb");
+	TEST_CHECK("fopen", "tries again when another program holds the file for a moment", stream && port_strict_hold == 0);
+	if (stream)
+		fclose(stream);
+	port_strict_hold = 0;
+	unlink(path);
+}
+
+/* a link, by the file it names */
+static void test_links(const char *root)
+{
+	static char other[1100];
+	struct stat status;
+	int good;
 	/* two.bin of the times folder test.py makes: 1766454400 s and 9999999
 	   units of 100 ns, five bytes */
 	snprintf(other, sizeof(other), "%s/times/two.bin", root);
@@ -1440,19 +1457,15 @@ static void test_strict_system(const char *root)
 	good = lstat(root, &status) == 0 && !S_ISDIR(status.st_mode) && !S_ISREG(status.st_mode);
 	TEST_CHECK("stat", "lstat gives the link's own entry, which is no folder", good);
 	port_strict_link = 0;
-	/* the same of a stream, and of a rename where the system knows no
-	   POSIX rename; a failed delete's marks put back */
-	snprintf(other, sizeof(other), "%s/held_other.bin", root);
+}
+
+/* which file systems write a longer length out */
+static void test_disk_kinds(const char *root)
+{
+	static char path[1100];
+	int fd, good;
+	snprintf(path, sizeof(path), "%s/held.bin", root);
 	make_file(path, "abc");
-	{
-		FILE *stream;
-		port_strict_hold = 3;
-		stream = fopen(path, "rb");
-		TEST_CHECK("fopen", "tries again when another program holds the file for a moment", stream && port_strict_hold == 0);
-		if (stream)
-			fclose(stream);
-		port_strict_hold = 0;
-	}
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 	good = fd >= 0;
 	port_strict_disk = "FAT32";
@@ -1467,6 +1480,17 @@ static void test_strict_system(const char *root)
 	TEST_CHECK("port_host_disk_fills_room", "FAT alone writes a longer length out", good && !port_host_disk_fills_room(-1));
 	if (fd >= 0)
 		close(fd);
+	unlink(path);
+}
+
+/* a rename over an open file where the system knows no POSIX rename */
+static void test_old_renames(const char *root)
+{
+	static char path[1100], other[1100];
+	int fd = -1, good;
+	snprintf(path, sizeof(path), "%s/held.bin", root);
+	snprintf(other, sizeof(other), "%s/held_other.bin", root);
+	make_file(path, "abc");
 	port_strict_old = 1;
 	good = make_file(other, "new") && (fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0;
 	good = good && rename(other, path) == 0 && holds(path, "new");
@@ -1496,36 +1520,51 @@ static void test_strict_system(const char *root)
 		close(fd);
 	TEST_CHECK("rename", "that fails half way tries again to put the old file back", good && holds(path, "new") &&
 		holds(other, "newer"));
-	/* and as it is deleted, once the new one has its name (two calls) */
+	port_strict_old = 0;
 	unlink(other);
 	unlink(path);
-	{
-		static char folder[1100];
-		snprintf(folder, sizeof(folder), "%s/asides", root);
-		snprintf(path, sizeof(path), "%s/asides/held.bin", root);
-		snprintf(other, sizeof(other), "%s/asides/held_other.bin", root);
-		mkdir(folder, 0777);
-		good = make_file(path, "old") && make_file(other, "new") && (fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0;
-		port_strict_hold = 2;
-		port_strict_let = 4;
-		good = good && rename(other, path) == 0 && port_strict_hold == 0 && holds(path, "new");
-		port_strict_hold = port_strict_let = 0;
-		if (fd >= 0)
-			close(fd);
-		TEST_CHECK("rename", "leaves no old file behind when another program holds it for a moment",
-			good && count_names(folder) == 1);
-		unlink(path);
-		TEST_CHECK("rename", "replaces two open files of a folder there too", replace_two_open_files(folder));
-		TEST_CHECK("rename", "replaces an open file 300 times with the first 20 old ones still open",
-			replace_with_old_ones_open(folder, 300) && count_names(folder) == 0);
-		port_strict_old = 0;
-		test_folder_lock(folder);
-		port_strict_old = 1;
-		empty_folder(folder);
-		rmdir(folder);
-	}
+}
+
+/* the same with other programs at the old file as it is deleted, once the new
+   one has its name (two calls) */
+static void test_old_files_aside(const char *root)
+{
+	static char folder[1100], path[1100], other[1100];
+	int fd = -1, good;
+	snprintf(folder, sizeof(folder), "%s/asides", root);
+	snprintf(path, sizeof(path), "%s/asides/held.bin", root);
+	snprintf(other, sizeof(other), "%s/asides/held_other.bin", root);
+	mkdir(folder, 0777);
+	port_strict_old = 1;
+	good = make_file(path, "old") && make_file(other, "new") && (fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0;
+	port_strict_hold = 2;
+	port_strict_let = 4;
+	good = good && rename(other, path) == 0 && port_strict_hold == 0 && holds(path, "new");
+	port_strict_hold = port_strict_let = 0;
+	if (fd >= 0)
+		close(fd);
+	TEST_CHECK("rename", "leaves no old file behind when another program holds it for a moment",
+		good && count_names(folder) == 1);
+	unlink(path);
+	TEST_CHECK("rename", "replaces two open files of a folder there too", replace_two_open_files(folder));
+	TEST_CHECK("rename", "replaces an open file 300 times with the first 20 old ones still open",
+		replace_with_old_ones_open(folder, 300) && count_names(folder) == 0);
+	port_strict_old = 0;
+	test_folder_lock(folder);
+	port_strict_old = 1;
+	empty_folder(folder);
+	rmdir(folder);
+	port_strict_old = 0;
+}
+
+/* a failed delete's marks */
+static void test_marks_put_back(const char *root)
+{
+	static char path[1100];
+	struct stat status;
+	int good;
 	snprintf(path, sizeof(path), "%s/held.bin", root);
-	snprintf(other, sizeof(other), "%s/held_other.bin", root);
+	port_strict_old = 1;
 	make_file(path, "new");
 	chmod(path, 0400);
 	port_strict_hold = 1000;
@@ -1535,7 +1574,16 @@ static void test_strict_system(const char *root)
 		!(status.st_mode & 0200) && holds(path, "new"));
 	port_strict_old = 0;
 	unlink(path);
-	/* a name whose file is deleted and still open somewhere */
+}
+
+/* a name whose file is deleted and still open somewhere */
+static void test_pending_names(const char *root)
+{
+	static char path[1100], other[1100];
+	struct stat status;
+	int fd, good;
+	snprintf(path, sizeof(path), "%s/held.bin", root);
+	snprintf(other, sizeof(other), "%s/held_other.bin", root);
 	make_file(path, "abc");
 	port_strict_pending = 1000;
 	errno = 0;
@@ -1564,6 +1612,13 @@ static void test_strict_system(const char *root)
 	errno = 0;
 	TEST_CHECK("mkdir", "says that a name that stays on its way out is taken (EEXIST)", mkdir(path, 0777) != 0 && errno == EEXIST);
 	port_strict_pending = 0;
+}
+
+/* a drive that lists nothing, not even itself */
+static void test_empty_folder(const char *root)
+{
+	static char other[1100];
+	int good;
 	port_strict_empty = 1;
 	good = count_names(root) == 0;
 	snprintf(other, sizeof(other), "%s/no_such_folder", root);
@@ -1571,6 +1626,18 @@ static void test_strict_system(const char *root)
 	good = good && count_names(other) == -1 && errno == ENOENT;
 	port_strict_empty = 0;
 	TEST_CHECK("opendir", "lists an empty drive as an empty folder, and fails for a folder that is not there", good);
+}
+
+static void test_strict_system(const char *root)
+{
+	test_held_files(root);
+	test_links(root);
+	test_disk_kinds(root);
+	test_old_renames(root);
+	test_old_files_aside(root);
+	test_marks_put_back(root);
+	test_pending_names(root);
+	test_empty_folder(root);
 	TEST_CHECK("rename", "went by POSIX's rule where the system has it", port_strict_renames > 200);
 	printf("NOTE %d renames by POSIX's rule\n", port_strict_renames);
 	TEST_CHECK("port_host_wide_name", "no call gave the system a path in a form Windows refuses", port_strict_refused == 0);

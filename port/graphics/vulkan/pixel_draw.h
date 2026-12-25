@@ -54,7 +54,7 @@ static int port_vk_draw_shape(struct port_vk_draw *draw, uint64_t number)
 	}
 	pixel = draw->pixel;
 	port_vk_key_of(pixel, !draw->depth_only, shape);
-	shape->stipple = (DWORD)port_vk_stipple_of(draw->stipple);
+	shape->stipple = (DWORD)port_stipple_rows(draw->stipple);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		DWORD const mode = shape->modes[stage];
@@ -231,7 +231,7 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 	port_vk_uniforms_now ^= 1;
 	port_vk_pixel_uniforms(draw->pixel, draw->textures, port_vk_uniforms[port_vk_uniforms_now]);
 	if (draw->shape.stipple)
-		memcpy(port_vk_uniforms[port_vk_uniforms_now] + 4 * 54, draw->stipple, sizeof(draw->stipple));
+		memcpy(port_vk_uniforms[port_vk_uniforms_now] + 4 * PORT_U_STIPPLE, draw->stipple, sizeof(draw->stipple));
 	merged = !draw->serial && port_vk_held_takes(draw->pipeline, &scissor, draw->blend_color, draw->stencil, draw->image,
 		draw->depth, draw->textures, first_vertex);
 	if (!merged && !port_vk_pixel_set(draw->textures, draw->image ? draw->image->view : VK_NULL_HANDLE,

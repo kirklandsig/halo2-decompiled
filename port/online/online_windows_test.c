@@ -230,11 +230,16 @@ static int __stdcall fake_close(test_socket s)
 	return real_close(s);
 }
 
+/* the last address that was asked for the way there; and the address the
+   system sends from to member, which a private network joins one by one */
+static unsigned char asked[4];
+static const unsigned char member[4] = { 198, 51, 100, 212 }, *member_way;
+
 static int __stdcall fake_connect(test_socket s, const void *address, int length)
 {
 	(void)s;
-	(void)address;
 	(void)length;
+	memcpy(asked, (const char *)address + 4, 4);
 	set_error(0);
 	if (way_out)
 		return 0;
@@ -249,7 +254,7 @@ static int __stdcall fake_own(test_socket s, void *address, int *length)
 	set_error(0);
 	memset(address, 0, 16);
 	memcpy(address, &family, 2);
-	memcpy((char *)address + 4, way_out, 4);
+	memcpy((char *)address + 4, member_way && !memcmp(asked, member, 4) ? member_way : way_out, 4);
 	*length = 16;
 	return 0;
 }
@@ -671,6 +676,14 @@ static void test_adapters(void)
 		"a tunnel that cannot broadcast is not taken, though it is the way out: no search for games would get through");
 	check(port_net_host_holds(private_network[0].own) && port_net_host_holds(private_network[1].own),
 		"an address is held while an adapter that is up has it");
+	check(port_net_place(member) == PORT_NET_PLACE_FAR, "through a way that takes everything, everybody is far");
+	way_out = private_network[1].own;
+	member_way = private_network[0].own;
+	port_net_host_scan(address);
+	check(port_net_place(member) == PORT_NET_PLACE_NEAR && port_net_place(tunnel) == PORT_NET_PLACE_FAR,
+		"a PC that the system has a way of its own to is near, and any other far one is not");
+	member_way = NULL;
+	way_out = private_network[0].own;
 	adapter_count = 1;
 	check(!port_net_host_holds(private_network[1].own), "and not once it has gone");
 	check(!port_net_host_scan(address) && !memcmp(address, private_network[0].own, 4), "a tunnel is taken when there is no other");

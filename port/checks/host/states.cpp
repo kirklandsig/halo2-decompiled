@@ -7,7 +7,6 @@
    anything. The linker puts these functions of this file in front of the
    game's (states.py has their names, and does it for a Windows program):
 
-   - the one that takes the memory of the game's state, for its address;
    - the one that says how long the last frame took. It says one tick,
      whatever the clock says, so that every frame runs one tick and a run
      on a busy machine goes the way of one on a quiet machine;
@@ -18,21 +17,22 @@
      are drawn. A game of several players draws its starting places from the
      number the game itself gets by chance, which is set to one number too;
    - the one that ends a tick. After it the line is written.
-   - seven by which the clock would reach the play all the same: the one that
+   - those by which the clock would reach the play all the same: the one that
      reads the gamepads, with the clock it asks; the two that are an object's
      part of a tick, before the physics and after them; the one that fires a
-     tick's shots; the one that moves an effect on; and the two that choose
-     which of like animations is played and which of its recordings a sound is. What each of them holds still is said where it stands below;
+     tick's shots; the two by which a voice moves its speaker's face and
+     hands; and those that draw random numbers from the seed that pictures
+     draw from. What each of them holds still is said where it stands below;
    - the one that waits for the screen between two frames. In a level it does
      not wait: as many ticks a second as the processor makes.
 
    A line holds the tick, the map's number, the random seed the game draws
    from, and for each table of records in the state how many records are
-   taken and a sum of their bytes. Beside the tables: the objects' places
-   alone, and the first 0x130 bytes of every object but for its row in the
-   table of what was drawn; objects lie in a heap and not in a table. A sum is
-   of whole words, in the records' order, and says only whether two states are
-   the same.
+   taken and a sum of their bytes. Beside the tables: the objects, which lie
+   in a heap and not in a table, and their places alone. And the places of
+   the cameras that players aim through, which are no part of the state: the
+   help with the aim measures from them. A sum is of whole words, in the
+   records' order, and says only whether two states are the same.
 
    A level's ticks begin again from 1 when a level starts, when it goes back
    to a checkpoint and when an opening ends. Each such beginning counts one
@@ -51,6 +51,10 @@
    and leaves each at the same tick as every other run. After the last one
    the program ends. With HALO2_PORT_CHECKS_STATES_MAP=NUMBER beside it the
    levels before that map's are won after their 30th tick, and it is the last.
+   A game of several players is over after as many ticks: the same function
+   starts the count of seven seconds that ends one, and the script goes on to
+   the next. With HALO2_PORT_CHECKS_STATES_GAMES=COUNT the program ends in the
+   last of so many games.
 
    HALO2_PORT_CHECKS_STATES_DUMP=KEY writes the whole state once, after the
    tick with that first column, to the file's name with .state behind it.
@@ -61,7 +65,13 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "camera_modes.h"
+#include "game_loop.h"
+#include "game_state_cache.h"
 #include "input_gamepads.h"
+#include "level_catalog.h"
+#include "object_datum.h"
+#include "unit_record.h"
 #include "counters_storage.h"
 #include "hs_game_evaluators.h"
 
@@ -87,6 +97,10 @@ unsigned long __cdecl states_thread(void) STATES_HOST("pthread_self", "_GetCurre
 /* port/runtime/host_input.h: a keyboard's place beside a gamepad, which this file takes for its own */
 void __cdecl states_pad(int port, unsigned short buttons, const unsigned char analog[8], short left_x, short left_y,
 	short right_x, short right_y) STATES_HOST("port_gamepad_beside", "_port_gamepad_beside");
+#ifdef PORT_CHECKS_MINIMAL
+/* port/checks/undefined.c: whether something was written past a block of memory since the last tick */
+void __cdecl states_heap(void) STATES_HOST("port_checks_heap", "_port_checks_heap");
+#endif
 }
 
 /* write only, made, emptied, and on Windows its bytes as they are: the host's values */
@@ -95,21 +109,20 @@ enum { STATES_NEW_FILE = 01 | 0100 | 01000 };
 #else
 enum { STATES_NEW_FILE = 0x1 | 0x100 | 0x200 | 0x8000 };
 #endif
-enum { STATES_POOLS = 96, STATES_BEGINNING = 100000, STATES_OBJECT = 0x130, STATES_PLACE = 0x64, STATES_DRAWN = 0xcc, STATES_PASSED = 30 };
+enum { STATES_POOLS = 96, STATES_BEGINNING = 100000, STATES_PLACE = 0x64, STATES_DRAWN = 0xcc, STATES_HALF_SET = 0x148,
+	STATES_GROUND_KEY = 0x364, STATES_PASSED = 30 };
 
-static byte *states_memory;
-static long states_size;
 static int states_file = -2;		/* -2: the setting is not read yet; -1: nothing is written */
 static s_record_pool *states_pools[STATES_POOLS];
 static long states_pool_count;
 static bool states_first_tick;		/* a map has its options and has not run a tick */
 static long states_key = -1;		/* the first column of the last line */
 static long states_map = -2, states_ticks;	/* the level, and how many ticks it has run, those that a return to a checkpoint took back too */
+static long states_games;		/* the games of several players that have begun */
+static bool states_pads_held;		/* the gamepads that play hold what the last tick gave them */
 static char states_line[16384];
 static int states_used;
 
-void *states_real_take(long size, long fast_size) __asm__("__real_?game_state_cache_allocate@@YIPAXJJ@Z");
-void *states_take(long size, long fast_size) __asm__("__wrap_?game_state_cache_allocate@@YIPAXJJ@Z");
 real states_real_frame_time(void) __asm__("__real_?main_time_advance_frame@@YIMXZ");
 real states_frame_time(void) __asm__("__wrap_?main_time_advance_frame@@YIMXZ");
 void states_real_options(const void *options) __asm__("__real_?game_options_apply@@YIXPBUs_game_options@@@Z");
@@ -126,15 +139,11 @@ void __stdcall states_real_object_after(long object_index) __asm__("__real_?obje
 void __stdcall states_object_after(long object_index) __asm__("__wrap_?object_update_after_physics@@YGXJ@Z");
 void states_real_shots(void) __asm__("__real_?weapons_fire_pending_shots@@YIXXZ");
 void states_shots(void) __asm__("__wrap_?weapons_fire_pending_shots@@YIXXZ");
-bool states_real_effect(long effect_index, real dt) __asm__("__real_?effect_advance_events@@YI_NJM@Z");
-bool states_effect(long effect_index, real dt) __asm__("__wrap_?effect_advance_events@@YI_NJM@Z");
-struct s_graph_tag;
-/* (an animation's number in its graph is passed by value, four bytes) */
-void *states_real_animation(s_graph_tag *graph, void *chosen, dword animation, bool first_seed) __asm__("__real_?animation_graph_choose_variant@@YIPAUc_animation_in_graph@@PAUs_graph_tag@@PAU1@U1@_N@Z");
-void *states_animation(s_graph_tag *graph, void *chosen, dword animation, bool first_seed) __asm__("__wrap_?animation_graph_choose_variant@@YIPAUc_animation_in_graph@@PAUs_graph_tag@@PAU1@U1@_N@Z");
-struct s_sound_permutation_reference;
-void states_real_recording(long sound, s_sound_permutation_reference *chosen, bool *all_used) __asm__("__real_?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z");
-void states_recording(long sound, s_sound_permutation_reference *chosen, bool *all_used) __asm__("__wrap_?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z");
+real states_real_voice_weight(long tag_index, short set_index, short permutation_index, long sample_index) __asm__("__real_?sound_permutation_sample_weight@@YIMJFFJ@Z");
+real states_voice_weight(long tag_index, short set_index, short permutation_index, long sample_index) __asm__("__wrap_?sound_permutation_sample_weight@@YIMJFFJ@Z");
+struct s_sound_animation_curve_set;
+void states_real_voice_curves(long object_index, long tag_index, s_sound_animation_curve_set *curves, real time) __asm__("__real_?unit_animation_apply_sound_curves@@YIXJJPAUs_sound_animation_curve_set@@M@Z");
+void states_voice_curves(long object_index, long tag_index, s_sound_animation_curve_set *curves, real time) __asm__("__wrap_?unit_animation_apply_sound_curves@@YIXJJPAUs_sound_animation_curve_set@@M@Z");
 void states_real_run_ticks(long count, real *elapsed) __asm__("__real_?game_loop_run_ticks@@YIXJPAM@Z");
 void states_run_ticks(long count, real *elapsed) __asm__("__wrap_?game_loop_run_ticks@@YIXJPAM@Z");
 
@@ -159,15 +168,15 @@ static bool states_wanted(void)
 	return states_file >= 0;
 }
 
-void *states_take(long size, long fast_size)
+/* the game's state in memory, without its last part, which the graphics device writes */
+static byte *states_memory(void)
 {
-	void *memory = states_real_take(size, fast_size);
-	if (!states_memory)
-	{
-		states_memory = (byte *)memory;
-		states_size = size > fast_size ? size : fast_size;
-	}
-	return memory;
+	return (byte *)g_game_state_cache.memory;
+}
+
+static long states_size(void)
+{
+	return g_game_state_cache.size - 0x40000;
 }
 
 static void states_seeds(void)
@@ -186,11 +195,11 @@ real states_frame_time(void)
 	return 1.0f / 30.0f;
 }
 
-/* the campaign (1) or a game of several players (2), whose ticks are written; 3 are the menus */
+/* a level of the campaign, or a game of several players: their ticks are written, the menus' are not */
 static bool states_in_level(void)
 {
 	return g_game_globals && g_game_globals->is_running &&
-		(g_game_globals->game_type == 1 || g_game_globals->game_type == 2);
+		(g_game_globals->game_type == _game_state_campaign || g_game_globals->game_type == _game_state_multiplayer);
 }
 
 /* The menus keep the screen's pace, since a script's presses come at their seconds. */
@@ -226,6 +235,8 @@ static bool states_reading;
 static unsigned long states_reader;
 static dword states_reading_time;
 
+static void states_play(long key);
+
 dword __stdcall states_clock(void)
 {
 	return states_reading && states_thread() == states_reader ? states_reading_time : states_real_clock();
@@ -235,6 +246,9 @@ void states_input(void)
 {
 	if (states_wanted())
 	{
+		/* (behind a level come menus, where only the script presses) */
+		if (states_pads_held && !states_in_level())
+			states_play(NONE);
 		states_reader = states_thread();
 		states_reading_time = states_real_clock();
 		g_input_globals.update_time = states_reading_time - STATES_FRAME_MS;
@@ -247,16 +261,13 @@ void states_input(void)
 /* The second seed is meant for what is only seen and heard. Pictures draw from it, as many times as the clock lets
    them, and so do the ticks: for the particles, for which of several like animations a unit plays, and for which of its
    recordings a line of speech is. A line's length is what the actors wait for, so left alone it takes two runs of a
-   campaign level apart. It is set from the tick before each tick runs; again for each object before the physics and
-   after them, since the draws before an object's own are as many as there are particles; for the shots, since how a
-   weapon moves as it fires is drawn, and with it the place a shot starts from; for each effect, which draws when its
-   events come; and for the choice of an animation or of a recording, which leave it as it was. */
-static bool states_seed(dword part)
+   campaign level apart. It is set from the tick before each tick runs, again for each object before the physics and
+   after them, and for the shots: the draws before an object's own are as many as there are particles. Within an object's
+   part the same goes for one draw behind another, so the calls below have a seed of their own. */
+static void states_seed(dword part)
 {
-	if (states_key < 0 || !states_wanted())
-		return false;
-	g_random_seeds->seed = states_second_seed((unsigned)states_key, part);
-	return true;
+	if (states_key >= 0 && states_wanted())
+		g_random_seeds->seed = states_second_seed((unsigned)states_key, part);
 }
 
 void states_run_ticks(long count, real *elapsed)
@@ -284,31 +295,103 @@ void states_shots(void)
 	states_real_shots();
 }
 
-bool states_effect(long effect_index, real dt)
+/* A voice moves its speaker's face and hands, by where in it the device is and once its data is read from the disk: by the
+   clock, both. The head goes with them, and what an actor sees of another is a line to its head. So nobody's face moves. */
+real states_voice_weight(long tag_index, short set_index, short permutation_index, long sample_index)
 {
-	states_seed(~(dword)effect_index);
-	return states_real_effect(effect_index, dt);
+	return states_wanted() ? 0.0f : states_real_voice_weight(tag_index, set_index, permutation_index, sample_index);
 }
 
-void states_recording(long sound, s_sound_permutation_reference *chosen, bool *all_used)
+void states_voice_curves(long object_index, long tag_index, s_sound_animation_curve_set *curves, real time)
 {
-	dword before = g_random_seeds->seed;
-	bool set = states_seed((dword)sound);
-	states_real_recording(sound, chosen, all_used);
-	if (set)
-		g_random_seeds->seed = before;
+	if (!states_wanted())
+		states_real_voice_curves(object_index, tag_index, curves, time);
 }
 
-/* which of several like animations a unit or a weapon plays; where a shot starts comes from it too */
-void *states_animation(s_graph_tag *graph, void *chosen, dword animation, bool first_seed)
+/* A function of the game's that draws from the second seed, with one of this file's in front of it: for the length of the
+   call the seed is the call's own, and then it is as it was. */
+struct states_own_seed
 {
-	dword before = g_random_seeds->seed;
-	bool set = !first_seed && states_seed(animation ^ 0x20000000);
-	void *result = states_real_animation(graph, chosen, animation, first_seed);
-	if (set)
-		g_random_seeds->seed = before;
-	return result;
-}
+	dword before;
+
+	states_own_seed(dword part) : before(g_random_seeds->seed) { states_seed(part); }
+	~states_own_seed()
+	{
+		if (states_wanted())
+			g_random_seeds->seed = before;
+	}
+};
+#define STATES_OWN_SEED(result, name, symbol, parameters, arguments, part) \
+	result states_real_##name parameters __asm__("__real_" symbol); \
+	result states_##name parameters __asm__("__wrap_" symbol); \
+	result states_##name parameters \
+	{ \
+		states_own_seed own(part); \
+		return states_real_##name arguments; \
+	}
+
+/* which of several like animations a unit or a weapon plays, by its number in the graph; where a shot starts comes from it */
+STATES_OWN_SEED(void *, animation, "?animation_graph_choose_variant@@YIPAUc_animation_in_graph@@PAUs_graph_tag@@PAU1@U1@_N@Z",
+	(struct s_graph_tag *graph, void *chosen, dword animation, bool first_seed), (graph, chosen, animation, first_seed), animation)
+/* when a unit that stands idle moves next */
+STATES_OWN_SEED(bool, idle, "?unit_animation_periodic_layer_update@@YI_NJ@Z", (long unit_index), (unit_index), (dword)unit_index)
+/* the angle by which a hit turns the view of the player who sees it, and so the aim */
+STATES_OWN_SEED(void __stdcall, hit, "?camera_effects_on_damage@@YGXJJPAX0JMM_N@Z",
+	(long user, long damage, void *owner, void *direction, long unused, real scale, real priority, bool directional),
+	(user, damage, owner, direction, unused, scale, priority, directional), (dword)user)
+/* where a hit's kick, and a shake that goes on, has moved a player's camera in this frame. The help with the aim measures
+   from the camera */
+STATES_OWN_SEED(void __stdcall, shake, "?camera_effects_apply_motion@@YGXJPAUtransform4x3f@@@Z",
+	(long user, transform4x3f *view), (user, view), (dword)user)
+/* which of its recordings a sound is */
+STATES_OWN_SEED(void, recording, "?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z",
+	(long sound, struct s_sound_permutation_reference *chosen, bool *all_used), (sound, chosen, all_used), (dword)sound)
+/* how loud and how high a sound is. It draws only if it can be heard and one of those that play makes room for it, and
+   those end by the clock */
+STATES_OWN_SEED(long, sound, "?sound_play_with_effect@@YIJPAUs_sound_play_state@@J@Z",
+	(struct s_sound_play_state *state, long sound), (state, sound), (dword)sound)
+/* A new effect, by each way there is to make one, and the tick of all there are. An effect draws its delays, and which of
+   its events it leaves out; damage is an event too. */
+STATES_OWN_SEED(void, effects, "?effects_advance_tick@@YIXXZ", (void), (), 1)
+STATES_OWN_SEED(long __stdcall, effect_from_parameters, "?effect_new_from_parameters@@YGJPAUs_effect_parameters@@@Z",
+	(struct s_effect_parameters *parameters), (parameters), 1)
+STATES_OWN_SEED(long, effect_from_impact, "?effect_new_from_impact@@YIJPBTpoint3f@@PBTvector3f@@1JJJ@Z",
+	(point3f const *point, vector3f const *direction, vector3f const *normal, long tag, long mode, long deterministic),
+	(point, direction, normal, tag, mode, deterministic), 1)
+STATES_OWN_SEED(long, effect_at_position, "?effect_start_at_object_position@@YIJJPBUs_effect_owner@@JMMPBTpoint3f@@PBTvector3f@@@Z",
+	(long tag, struct s_effect_owner const *owner, long object, real a, real b, point3f const *origin, vector3f const *direction),
+	(tag, owner, object, a, b, origin, direction), 1)
+STATES_OWN_SEED(long, effect_attachment, "?effect_new_as_object_attachment@@YIJJJJJF@Z",
+	(long object, long tag, long scale_a, long scale_b, short color), (object, tag, scale_a, scale_b, color), 1)
+STATES_OWN_SEED(void, effect_at_marker, "?effect_start_at_named_marker@@YIXPBUs_effect_owner@@JJMJFMPBTpoint3f@@PBTvector3f@@@Z",
+	(struct s_effect_owner const *owner, long object, long marker, real a, long tag, short node, real b, point3f const *origin,
+		vector3f const *direction), (owner, object, marker, a, tag, node, b, origin, direction), 1)
+STATES_OWN_SEED(void, effect_on_node,
+	"?effect_new_on_object_node@@YIXPBUs_effect_owner@@MJJFFPAUs_effect_marker@@MPBTpoint3f@@PBTvector3f@@_N@Z",
+	(struct s_effect_owner const *owner, real a, long tag, long object, short node, short count, struct s_effect_marker *markers,
+		real b, point3f const *origin, vector3f const *direction, bool follows),
+	(owner, a, tag, object, node, count, markers, b, origin, direction, follows), 1)
+STATES_OWN_SEED(void, effect_moving,
+	"?effect_new_moving_at_markers@@YIXPBUs_effect_owner@@PBTvector3f@@JPAUs_effect_marker@@JJMMPBTpoint3f@@1J@Z",
+	(struct s_effect_owner const *owner, vector3f const *velocity, long count, struct s_effect_marker *markers, long tag,
+		long object, real a, real b, point3f const *origin, vector3f const *direction, long mode),
+	(owner, velocity, count, markers, tag, object, a, b, origin, direction, mode), 1)
+STATES_OWN_SEED(void, effect_at_markers, "?effect_new_at_markers@@YIXPBUs_effect_owner@@JPAUs_effect_marker@@JJ@Z",
+	(struct s_effect_owner const *owner, long count, struct s_effect_marker *markers, long mode, long tag),
+	(owner, count, markers, mode, tag), 1)
+/* The particles that an effect makes and moves on between those draws, and its marks on the ground: there are as many as
+   there is room for. */
+STATES_OWN_SEED(long, particles_new, "?particle_system_create@@YIJPAUs_effect_particle_system_definition@@JJFJ@Z",
+	(struct s_effect_particle_system_definition *definition, long effect, long tag, short index, long event),
+	(definition, effect, tag, index, event), 2)
+STATES_OWN_SEED(void, particles_emitted,
+	"?particle_system_emit_at_transform@@YIXPAUs_particle_system_datum@@PAUs_particle_system_spawn@@PBUtransform4x3f@@_N@Z",
+	(struct s_particle_system_datum *system, struct s_particle_system_spawn *spawn, transform4x3f const *place, bool flag),
+	(system, spawn, place, flag), 3)
+STATES_OWN_SEED(void __stdcall, particles_tick, "?particle_systems_advance_roots@@YGXM@Z", (real dt), (dt), 4)
+STATES_OWN_SEED(void, decal, "?decal_place_at_point@@YIXPBTpoint3f@@PAUs_effect_source@@JPBTvector3f@@M_NJJ@Z",
+	(point3f const *point, struct s_effect_source *source, long tag, vector3f const *direction, real radius, bool deterministic,
+		long a, long b), (point, source, tag, direction, radius, deterministic, a, b), 5)
 
 static dword states_sum(dword sum, const void *data, long size)
 {
@@ -316,6 +399,44 @@ static dword states_sum(dword sum, const void *data, long size)
 	for (long i = 0; i < size / 4; i++)
 		sum = (sum ^ words[i]) * 16777619u + (sum >> 15);
 	return sum;
+}
+
+/* the sum goes on from *at to a piece of the object that is left out, and *at behind the piece (one without a size is not there) */
+static dword states_sum_to(dword sum, const byte *object, long *at, long offset, long size)
+{
+	if (size <= 0)
+		return sum;
+	sum = states_sum(sum, object + *at, offset - *at);
+	*at = offset + size;
+	return sum;
+}
+
+/* An object's memory but for what is only seen and heard: its row in the table of what was drawn, which it gets when a
+   picture first shows it; the numbers of the lights, sounds and effects on it; its bones and the list of those it blends
+   from (root_node in the header), some of which the game works out only for a picture
+   (object_nodes_complete_for_rendering); and what a biped or a vehicle says, with the sound that plays. And but for two
+   words that hold what the stack held: half of one of a projectile's, and a biped's ground_bsp_key, which is set and read
+   only where the biped stands on an object. */
+static dword states_sum_object(dword sum, const s_object_header_datum *header)
+{
+	const byte *object = (const byte *)header->object;
+	const s_object_common_datum *common = header->object;
+	long size = *(const word *)header->unknown06, at = 0;
+	sum = states_sum_to(sum, object, &at, STATES_DRAWN, 4);
+	if (header->type == 5)
+		sum = states_sum_to(sum, object, &at, STATES_HALF_SET, 4);
+	if (header->type == 0)
+		sum = states_sum_to(sum, object, &at, STATES_GROUND_KEY, 4);
+	sum = states_sum_to(sum, object, &at, common->attachments_offset, common->attachments_size);
+	sum = states_sum_to(sum, object, &at, common->node_matrices_offset, common->node_matrices_size);
+	sum = states_sum_to(sum, object, &at, common->orientations_offset, common->orientations_size);
+	sum = states_sum_to(sum, object, &at, common->root_node_offset, common->root_node_size);
+	if (header->type <= 1)
+	{
+		const s_unit_record *unit = (const s_unit_record *)object;
+		sum = states_sum_to(sum, object, &at, unit->dialogue_offset, unit->unknown340);
+	}
+	return states_sum(sum, object + at, size - at);
 }
 
 static void states_put(const char *text)
@@ -335,13 +456,14 @@ static void states_line_end(void)
 	states_used = 0;
 }
 
-/* the tables of the state, by the mark each has in its head, and the first line: their names */
-static void states_find_pools(void)
+/* the tables of the state, by the mark each has in its head, and the first line: their names. (The search goes over free
+   records too, which a checked program has closed.) */
+__attribute__((no_sanitize("address"))) static void states_find_pools(void)
 {
-	states_put("tick\tmap\tseed\tobjects\tplaces");
-	for (long at = 0; at + (long)sizeof(s_record_pool) <= states_size && states_pool_count < STATES_POOLS; at += 4)
+	states_put("tick\tmap\tseed\tobjects\tplaces\tcameras");
+	for (long at = 0; at + (long)sizeof(s_record_pool) <= states_size() && states_pool_count < STATES_POOLS; at += 4)
 	{
-		s_record_pool *pool = (s_record_pool *)(states_memory + at);
+		s_record_pool *pool = (s_record_pool *)(states_memory() + at);
 		if (pool->signature != 0x64407440 || !pool->data || pool->size <= 0 || pool->size > 0x10000 ||
 			pool->maximum_count > 0x2000)
 			continue;
@@ -365,83 +487,104 @@ static void states_dump(long key)
 	char path[1024];
 	states_format(path, sizeof(path), "%s.state", states_setting("HALO2_PORT_CHECKS_STATES"));
 	int file = states_open(path, STATES_NEW_FILE, 0600);
-	states_write(file, states_memory, states_size);
+	states_write(file, states_memory(), states_size());
 	states_close(file);
 }
 
-/* the gamepads that play: what each holds in the tick after this one */
+/* a setting that is a number (0: not set) */
+static long states_number_of(const char *name)
+{
+	const char *text = states_setting(name);
+	return text ? states_number(text) : 0;
+}
+
+/* the gamepads that play: what each holds in the tick after this one, or nothing (key NONE) */
 static void states_play(long key)
 {
 	static long pads = -1;
+	static const struct states_held nothing = {0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0};
 	if (pads < 0)
-	{
-		const char *text = states_setting("HALO2_PORT_CHECKS_STATES_PLAY");
-		pads = text ? states_number(text) : 0;
-	}
+		pads = states_number_of("HALO2_PORT_CHECKS_STATES_PLAY");
 	for (int port = 0; port < pads && port < 4; port++)
 	{
-		struct states_held held = states_hold((unsigned)key, (unsigned)port);
+		struct states_held held = key == NONE ? nothing : states_hold((unsigned)key, (unsigned)port);
 		states_pad(port, held.buttons, held.analog, held.left_x, held.left_y, held.right_x, held.right_y);
 	}
+	states_pads_held = key != NONE;
 }
 
-/* src/level_catalog.cpp: the next level of a campaign by the maps' numbers, or NONE */
-long level_next_campaign_map(long campaign, long map);
-
-/* how many ticks the level that runs is given (0: no end), and whether it is the last one */
+/* how many ticks the level that runs, or the game of several players, is given (0: no end), and whether it is the last one */
 static long states_length(bool *last)
 {
-	static long length = -1, only;
+	static long length = -1, only, games;
 	if (length < 0)
 	{
-		const char *text = states_setting("HALO2_PORT_CHECKS_STATES_LEVEL"), *map = states_setting("HALO2_PORT_CHECKS_STATES_MAP");
-		length = text ? states_number(text) : 0;
-		only = map ? states_number(map) : 0;
+		length = states_number_of("HALO2_PORT_CHECKS_STATES_LEVEL");
+		only = states_number_of("HALO2_PORT_CHECKS_STATES_MAP");
+		games = states_number_of("HALO2_PORT_CHECKS_STATES_GAMES");
+	}
+	if (g_game_globals->game_type == _game_state_multiplayer)
+	{
+		*last = states_games == games;
+		return length;
 	}
 	*last = only ? g_game_globals->map_id == only :
 		level_next_campaign_map(g_game_globals->campaign_id, g_game_globals->map_id) == NONE;
 	return only && !*last ? STATES_PASSED : length;
 }
 
-void states_tick_end(void)
+/* The first column of this tick's line. A tick that is not behind the last one begins something: a level, a game, or the
+   way on from a checkpoint. */
+static long states_new_key(void)
 {
 	static long last = -1, beginnings = -1;
-	states_real_tick_end();
-	if (!states_wanted() || !states_memory || !states_in_level())
-		return;
 	long tick = g_game_time_globals->game_time;
-	if (beginnings < 0)
-		states_find_pools();
-	if (beginnings < 0 || tick < last)
+	bool begins = beginnings < 0 || tick < last, several = g_game_globals->game_type == _game_state_multiplayer;
+	if (begins)
 	{
 		beginnings++;
 		states_seeds();
+		states_games += several;
 	}
 	last = tick;
-	/* (a level's own number, since a return to a checkpoint takes ticks back and is no new level) */
-	states_ticks = g_game_globals->map_id == states_map ? states_ticks + 1 : 1;
+	/* (a level's ticks go on behind a checkpoint, so its map's number tells it from the next; a game of several players
+	   has no checkpoints, and the next may be on the same map) */
+	bool goes_on = g_game_globals->map_id == states_map && !(several && begins);
+	states_ticks = goes_on ? states_ticks + 1 : 1;
 	states_map = g_game_globals->map_id;
-	states_first_tick = false;
+	return beginnings * STATES_BEGINNING + tick;
+}
 
+/* the line's first columns: the tick, the map, the random seed, the objects and their places, and those of the players' cameras */
+static void states_put_objects(void)
+{
 	char text[96];
-	dword objects = 0, places = 0;
+	dword objects = 0, places = 0, cameras = 0;
 	long count = 0;
 	for (long i = 0; i < g_object_headers->high_water_index; i++)
 	{
-		byte *header = g_object_headers->data + i * g_object_headers->size;
-		byte *object = *(word *)header ? *(byte **)(header + 8) : NULL;
-		if (!object)
+		const s_object_header_datum *header = (const s_object_header_datum *)(g_object_headers->data + i * g_object_headers->size);
+		if (!header->identifier || !header->object)
 			continue;
 		count++;
-		places = states_sum(places, object + STATES_PLACE, sizeof(point3f));
-		/* (but for its row in the table of what was drawn last, which it gets when a picture first shows it) */
-		objects = states_sum(objects, object, STATES_DRAWN);
-		objects = states_sum(objects, object + STATES_DRAWN + 4, STATES_OBJECT - STATES_DRAWN - 4);
+		places = states_sum(places, (const byte *)header->object + STATES_PLACE, sizeof(point3f));
+		objects = states_sum_object(objects, header);
 	}
-	long key = states_key = beginnings * STATES_BEGINNING + tick;
-	states_format(text, sizeof(text), "%ld\t%ld\t%lx\t%ld:%lx\t%lx", key, g_game_globals->map_id,
-		(unsigned long)g_random_seeds->deterministic_seed, count, (unsigned long)objects, (unsigned long)places);
+	/* (a player aims in the first person and from behind; a scene's camera and that of a player who is down are only seen) */
+	for (long i = 0; i < 4; i++)
+	{
+		if (camera_get_view_type(i) <= 1)
+			cameras = states_sum(cameras, &g_camera_observer_cameras[i].state.position, sizeof(point3f));
+	}
+	states_format(text, sizeof(text), "%ld\t%ld\t%lx\t%ld:%lx\t%lx\t%lx", states_key, states_map,
+		(unsigned long)g_random_seeds->deterministic_seed, count, (unsigned long)objects, (unsigned long)places, (unsigned long)cameras);
 	states_put(text);
+}
+
+/* a column for each table of the state: its records and a sum of their bytes */
+static void states_put_tables(void)
+{
+	char text[96];
 	for (long k = 0; k < states_pool_count; k++)
 	{
 		s_record_pool *pool = states_pools[k];
@@ -459,14 +602,35 @@ void states_tick_end(void)
 		states_format(text, sizeof(text), "\t%ld:%lx", taken, (unsigned long)sum);
 		states_put(text);
 	}
+}
+
+/* ends a level that has run its ticks; behind the last one the program */
+static void states_end_level(void)
+{
+	bool is_last;
+	if (states_ticks != states_length(&is_last))
+		return;
+	if (is_last)
+		states_exit(0);
+	game_finish();
+}
+
+void states_tick_end(void)
+{
+	states_real_tick_end();
+	if (!states_wanted() || !states_memory() || !states_in_level())
+		return;
+	if (!states_pool_count)
+		states_find_pools();
+	states_first_tick = false;
+	states_key = states_new_key();
+	states_put_objects();
+	states_put_tables();
 	states_line_end();
-	states_dump(key);
-	states_play(key);
-	bool ends;
-	if (g_game_globals->game_type == 1 && states_ticks == states_length(&ends))
-	{
-		if (ends)
-			states_exit(0);
-		game_finish();
-	}
+	states_dump(states_key);
+	states_play(states_key);
+#ifdef PORT_CHECKS_MINIMAL
+	states_heap();
+#endif
+	states_end_level();
 }

@@ -3,7 +3,7 @@
 (online_offline.cpp) and their test (online_offline_test.cpp) as game files
 are built, link them with the host's C library, run the test, and list the
 names the stand-ins define. With --native, build the native networking too
-(online_native.cpp as a game file, and the host side's files; all with
+(NATIVE_GAME_SIDE as game files, and the host side's files; all with
 PORT_ONLINE_NATIVE), and run both
 tests: the offline one checks that every family not yet native still
 answers offline, and online_native_test.cpp drives the native families on
@@ -38,8 +38,8 @@ Windows C library after it when that is not the default one, so that two
 kinds can be built in one tree at the same time): the objects, the test
 programs, build.log (every command and its output) and defined.txt (the
 external names the game-side objects define, as the linker sees them:
-online_offline.o, and online_native.o with --native; native-defined.txt
-lists online_native.o's alone). Exit status: 0 when every step succeeds
+online_offline.o, and with --native the native files'; native-defined.txt
+lists the native ones' alone). Exit status: 0 when every step succeeds
 and every check passes.
 
 With --windows (and clang) the native families are built as a Windows
@@ -81,8 +81,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.dirname(HERE))
 import test_settings  # noqa: E402  (port/test_settings.py)
 SOURCES = ("online_offline.cpp", "online_offline_test.cpp")
-NATIVE_SOURCES = ("online_offline.cpp", "online_native.cpp", "online_offline_test.cpp",
-                  "online_native_test.cpp")
+# the native families' game side (online_native.h)
+NATIVE_GAME_SIDE = ("online_native.cpp", "online_machines.cpp", "online_sockets.cpp", "online_probes.cpp",
+                    "online_accounts.cpp", "voice_engine.cpp")
+NATIVE_SOURCES = ("online_offline.cpp",) + NATIVE_GAME_SIDE + ("online_offline_test.cpp", "online_native_test.cpp")
 # both hosts' parts are built on every host: the one that is not this
 # host's is an empty object
 # (voice_speakers_test_stand_in.c stands in for the sound device's voice
@@ -276,7 +278,7 @@ def windows(args, tree, probe, out, step, log, env):
                 found.append(parts[1])
         return found
 
-    game_side = [built["online_offline.cpp"], built["online_native.cpp"]]
+    game_side = [built[src] for src in ("online_offline.cpp",) + NATIVE_GAME_SIDE]
     host_side = [built[src] for src in HOST_SOURCES]
     # the name rule on the objects: no host object refers to a C name the
     # game side defines, in any form (_Name, _Name@N, __imp__Name@N)
@@ -551,7 +553,7 @@ def main():
                     "-pthread"]
         port = [built["online_offline.cpp"]]
         if args.native:
-            port += [built["online_native.cpp"]] + [built[src] for src in PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
+            port += [built[src] for src in NATIVE_GAME_SIDE + PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
         programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
         if args.native:
             programs.append(("online_native_test", port + [built["online_native_test_host.c"],
@@ -591,14 +593,14 @@ def main():
                                     text=True, env=env)
                 names.update(l.split()[-1] for l in nm.stdout.splitlines() if l.strip())
             return sorted(names)
-        game_side = [built["online_offline.cpp"]] + \
-            ([built["online_native.cpp"]] if args.native else [])
+        native_side = [built[src] for src in NATIVE_GAME_SIDE] if args.native else []
+        game_side = [built["online_offline.cpp"]] + native_side
         names = defined(game_side)
         with open(os.path.join(out, "defined.txt"), "w") as f:
             f.write("".join(n + "\n" for n in names))
         print("defined: %d external names (defined.txt)" % len(names))
         if args.native:
-            native = defined([built["online_native.cpp"]])
+            native = defined(native_side)
             with open(os.path.join(out, "native-defined.txt"), "w") as f:
                 f.write("".join(n + "\n" for n in native))
             print("of them native: %d (native-defined.txt)" % len(native))
