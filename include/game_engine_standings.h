@@ -6,6 +6,12 @@
 
 struct s_score_display;
 
+enum e_standings_mode
+{
+	_rank_current_round = 0,
+	_rank_whole_game = 1
+};
+
 /* Returns the rank of a team among all eight: twice the number of teams ahead, plus 1 for a tie. */
 long __fastcall game_engine_get_team_rank(long team, long mode);
 
@@ -17,9 +23,7 @@ long __fastcall game_engine_get_player_rank(long player, long excluded_team, lon
    and with their ranks. */
 void __fastcall game_engine_build_standings(s_score_display *display, long mode, bool fallback);
 
-/* While a round is played, makes new standings if a score has changed (bit 5 of the first flags of the
-   match), sends the events for a new leader and keeps the standings at 0x74 of the match for the next
-   comparison. */
+/* A score change during play triggers a comparison with the previous standings. */
 void __fastcall game_engine_refresh_round_leaders();
 
 #endif

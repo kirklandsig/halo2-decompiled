@@ -27,10 +27,18 @@ struct name \
 	void initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag); \
 }
 
-TEXT_WIDGET(s_text_widget_a, 6);
-TEXT_WIDGET(s_text_widget_b, 20);
-TEXT_WIDGET(s_text_widget_c, 2);
-TEXT_WIDGET(s_text_widget_d, 80);
+enum
+{
+	k_scoreboard_value_capacity = 6,
+	k_scoreboard_label_capacity = 20,
+	k_scoreboard_connection_capacity = 2,
+	k_scoreboard_title_capacity = 80
+};
+
+TEXT_WIDGET(s_text_widget_a, k_scoreboard_value_capacity);
+TEXT_WIDGET(s_text_widget_b, k_scoreboard_label_capacity);
+TEXT_WIDGET(s_text_widget_c, k_scoreboard_connection_capacity);
+TEXT_WIDGET(s_text_widget_d, k_scoreboard_title_capacity);
 
 struct s_text_buffer
 {

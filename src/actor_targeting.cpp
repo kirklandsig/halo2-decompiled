@@ -260,26 +260,6 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 	return result;
 }
 
-/* the state of the iterator over the actors near a point */
-struct s_actor_point_request
-{
-	byte field_0[0x14];
-	s_record_pool *pool;
-	long iterator_index;
-	long datum_index;
-	long group_index;
-	long actor_index;
-	long next_actor_index;
-	short type;
-	short mode;
-	real radius;
-	real radius_squared;
-	long index;
-	point3f point;
-	long result_index;
-	real squared_distance;
-};
-
 // Rejects a nonhostile actor or player inside friendly_radius. All players count as team 1 here.
 // count_out optionally receives the enemy count inside enemy_radius, including the whole swarm for
 // each nearby swarm actor. The count can be incomplete on failure.
@@ -294,7 +274,7 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 	short count = 0;
 	s_actor_point_request request;
 #pragma inline_depth(0)
-	actor_radius_iterator_initialize(&request, actor->team, point, 2, radius);
+	actor_radius_iterator_initialize(&request, actor->team, point, _actor_radius_all, radius);
 #pragma inline_depth()
 	s_actor_view *other = (s_actor_view *)actor_find_next_nearby(&request);
 	while (other)

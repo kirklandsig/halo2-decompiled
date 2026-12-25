@@ -298,7 +298,9 @@ def the_vehicle_steps_judge_a_made_up_level():
             and "0 tries" in str(results)), (ticks, results)
     code = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
     code = code[code.index("static inline bool game_engine_carrier_barred_from_vehicles()"):][:500]
-    assert code.index("mode == 1 || mode == 9") < code.index(
-            "!g_current_game->flags22c_bits.bit4") < code.index(
-            "mode == 3") < code.index("!g_current_game->flags22c_bits.bit0")
+    order = [code.index(words) for words in (
+            "mode == _match_engine_capture_the_flag || mode == _match_engine_assault",
+            "!g_current_game->flags22c_bits.bit4", "mode == _match_engine_oddball",
+            "!g_current_game->flags22c_bits.bit0")]
+    assert order == sorted(order), order
     assert [FIELDS[RIDES[e]][2] for e in (CTF, ASSAULT, ODDBALL)] == [4, 4, 0]

@@ -4,6 +4,8 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+enum { k_jump_height_count = 6 };
+
 /* the ai's settings in the globals tag; the threats are the thresholds for lines of dialogue */
 struct s_ai_globals_definition
 {
@@ -22,8 +24,9 @@ struct s_ai_globals_definition
 	byte unknown30[0x64 - 0x30];
 	long dialogue_tag_index;
 	byte unknown68[0x80 - 0x68];
-	real jump_speeds[6];
-	byte unknown98[0x120 - 0x98];
+	real jump_speeds[k_jump_height_count];
+	real jump_heights[k_jump_height_count];
+	byte unknownb0[0x120 - 0xb0];
 	/* The time_limits entries are in seconds. Entry 0 limits time out of sight when a target comes
 	   back into view. Entry 1 limits time out of sight on any tick. Entry 2 limits assault duration. */
 	long timing_block_count;
@@ -45,6 +48,7 @@ CHECK_OFFSET(s_ai_globals_definition, light_body_damage_threat, 0x28);
 CHECK_OFFSET(s_ai_globals_definition, heavy_body_damage_threat, 0x2c);
 CHECK_OFFSET(s_ai_globals_definition, dialogue_tag_index, 0x64);
 CHECK_OFFSET(s_ai_globals_definition, jump_speeds, 0x80);
+CHECK_OFFSET(s_ai_globals_definition, jump_heights, 0x98);
 CHECK_OFFSET(s_ai_globals_definition, timing_block_count, 0x120);
 CHECK_OFFSET(s_ai_globals_definition, time_limits, 0x124);
 CHECK_OFFSET(s_ai_globals_definition, actor_threshold, 0x158);

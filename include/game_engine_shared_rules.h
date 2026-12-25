@@ -7,6 +7,32 @@
 #include "globals.h"
 #include "game_engine_interface.h"
 
+enum e_match_round_state
+{
+	_match_round_active = 1,
+	_match_round_ended,
+	_match_round_waiting
+};
+
+enum
+{
+	k_netgame_placement_count = 100,
+	k_objective_item_limit = 8,
+	k_scoreboard_number_capacity = 8,
+	k_engine_text_capacity = 256,
+	k_player_respawn_hold_bit = 14,
+	k_player_respawn_hold_flag = 1 << k_player_respawn_hold_bit,
+	k_player_connected_flag = 1,
+	k_marker_activity_damaged = 3,
+	k_betrayer_changed = 0x40,
+	k_scores_changed = 0x20,
+	k_aim_fade_ticks = 256,
+	_match_event_group = 0,
+	k_appearance_colors = 4
+};
+
+#define k_scoreboard_open_rate 4.0f
+
 /* A map has up to nine team designators, which mark the bases. present_teams has a bit for each designator of
    the map and assigned_teams for each that was given to a team; team_designators has these teams, or NONE.
    The other masks have a bit for each team, and selectable_teams are the teams that got a designator. round_time is
@@ -14,6 +40,11 @@
    has faded to black, 0 to 1. */
 struct s_game_engine_globals
 {
+	enum
+	{
+		k_team_designator_count = 9
+	};
+
 	dword flags;
 	word present_teams;
 	word teams_in_play;
@@ -23,29 +54,31 @@ struct s_game_engine_globals
 	word participating_teams;
 	union
 	{
-		short team_designators[9];
+		short team_designators[k_team_designator_count];
 		s_name18 name;
 	};
 	byte unknown22[2];
 	long globals_entity_index;
 	long statborg_entity_index;
-	long slots[16];
+	long slots[k_variant_player_limit];
 	short round_state;
 	word current_round_index;
-	byte round_start_time[0xe0 - 0x70];
+	long round_start_time;
+	s_score_display previous_standings;
 	short round_time;
 	byte unknowne2[2];
 	real timers[4];
 	byte timer_flags;
-	byte unknownf5[0xfc - 0xf5];
+	byte geometry_wait_ticks[4];
+	byte unknownf9[3];
 	s_stats stats;
 	byte unknown120[0x304 - 0x120];
 	s_statborg statborg;
-	s_game_engine_player_state players[16];
+	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;
 	long connection_statistics[4];
 	byte unknown6ec[0x7dc - 0x6ec];
-	s_netgame_entry_state netgame_entries[100];
+	s_netgame_entry_state netgame_entries[k_netgame_placement_count];
 	s_teleporter teleporters[16];
 	long teleporter_count;
 	byte unknownc00[4];
@@ -54,9 +87,12 @@ struct s_game_engine_globals
 	byte unknownc09[0xc14 - 0xc09];
 	long engine_index;
 	long object_count;
-	s_game_engine_object_entry objects[8];
+	s_game_engine_object_entry objects[k_objective_item_limit];
 };
 CHECK_SIZE(s_game_engine_globals, 0xc9c);
+CHECK_OFFSET(s_game_engine_globals, round_start_time, 0x70);
+CHECK_OFFSET(s_game_engine_globals, previous_standings, 0x74);
+CHECK_OFFSET(s_game_engine_globals, geometry_wait_ticks, 0xf5);
 CHECK_OFFSET(s_game_engine_globals, statborg, 0x304);
 CHECK_OFFSET(s_game_engine_globals, players, 0x558);
 CHECK_OFFSET(s_game_engine_globals, objects, 0xc1c);
@@ -151,7 +187,7 @@ bool __fastcall game_engine_is_active(void);
 
 /* Asks for the state the round should change to, except on a client: 1 runs the round, 2 ends it and 3
    waits for the next one. */
-void __fastcall game_engine_request_round_state(long value);
+void __fastcall game_engine_request_round_state(long request);
 
 /* Tells whether the game options give a player the motion sensor, with an option of its own for
    juggernauts. */
@@ -174,10 +210,10 @@ void __fastcall player_block_vehicle_entry(long player_index);
 void __fastcall game_engine_update_objective_holder(long object_index);
 
 /* Records the unit and the player that took an objective item and tells the engine. */
-void __fastcall game_engine_on_objective_picked_up(long object_index, long other_index);
+void __fastcall game_engine_on_objective_picked_up(long object_index, long unit_index);
 
 /* Records that nobody holds an objective item any more and tells the engine who dropped it. */
-void __fastcall game_engine_on_objective_dropped(long object_index, long value);
+void __fastcall game_engine_on_objective_dropped(long object_index, long unit_index);
 
 /* Tells whether a player has shields by the game options, which can give them to juggernauts alone. */
 bool __fastcall game_engine_player_has_shields(long player_index);
@@ -189,10 +225,10 @@ void __fastcall game_engine_render_world_for_player(void);
 void __fastcall game_engine_render_hud_for_player(long player_index);
 
 /* Tells the engine a player is at an objective item, or restarts the cleanup time of a plain weapon. */
-void __fastcall game_engine_on_player_at_weapon(long object_index, long value);
+void __fastcall game_engine_on_player_at_weapon(long object_index, long player_index);
 
 /* Adds an item to the list of up to eight objective items, with the team or place it belongs to. */
-void __fastcall game_engine_register_objective(long object_index, short value);
+void __fastcall game_engine_register_objective(long object_index, short objective_slot);
 
 /* Takes an item off the list of objective items, after noting that its holder lost it. */
 void __fastcall game_engine_unregister_objective(long object_index);
@@ -225,11 +261,11 @@ void __fastcall player_weaken_camouflage(long player_index);
 void __fastcall game_engine_finish_game(void);
 
 /* Writes a score as text: as a time in the games that count seconds, else as a number. */
-void __fastcall game_engine_score_to_text(long value, word *text);
+void __fastcall game_engine_score_to_text(long score, word *text);
 
-/* Credits the winner in field 7 (rounds won). Reaching the round or win limit, finishing round 32 or
-   passing true for value starts the end-of-game countdown on the host. Otherwise only the round ends. */
-void __fastcall game_engine_win_round(long player_or_team, bool value);
+/* Credits a round win. Reaching the round or win limit, finishing round 32 or
+   passing true for finish_game starts the end-of-game countdown on the host. Otherwise only the round ends. */
+void __fastcall game_engine_win_round(long player_or_team, bool finish_game);
 
 /* Writes the time on the round clock as the text for its special character. */
 void __fastcall game_engine_get_clock_text(long code, word *buffer, long maximum_count);
@@ -287,7 +323,7 @@ void __fastcall game_engine_update_status_messages(void);
 void __fastcall game_engine_player_death(long attacker_index, long victim_index, bool betrayal, byte damage);
 
 /* Fills in the score display of a local player: own and best rival score, clock, charge and territories.
-   The scores are rounds won if the score to win is 1. Returns false without a game engine, a player or
+   The scores are rounds won if the score to win is 1. Returns false without a score table, a player or
    a team. */
 bool __fastcall game_engine_build_score_display(long local_index, s_player_score_display *display);
 
@@ -323,9 +359,7 @@ void __fastcall game_engine_prepare_round(void);
    the view has been drawn more times than there are ticks in three seconds. */
 void __fastcall game_engine_render_overlay(void);
 
-/* Checks each map item placement once a second, and brings back what was taken or left behind. The options
-   at +0x208 (vehicles) and +0x211 (weapons) set how fast: 1 never, 2 in half the time, 3 in twice the
-   time. */
+/* Checks each placement once a second and replaces items according to the variant respawn rates. */
 void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries);
 
 void __fastcall game_engine_start_game(void);

@@ -151,6 +151,13 @@ struct s_unit_request
 		{
 			long flipper_index;
 		} vehicle_flip;
+		/* A climb. When immediate it skips the entry animation, as a takeoff does. */
+		struct
+		{
+			point3f point;
+			point2f facing;
+			byte immediate;
+		} vertical;
 		/* type 0x26 */
 		struct
 		{
@@ -218,6 +225,10 @@ CHECK_OFFSET(s_unit_request, weapon_pickup.weapon_index, 0x4);
 CHECK_OFFSET(s_unit_request, weapon_pickup.mode, 0x8);
 CHECK_OFFSET(s_unit_request, weapon_trade.player_index, 0x4);
 CHECK_OFFSET(s_unit_request, vehicle_flip.flipper_index, 0x4);
+CHECK_OFFSET(s_unit_request, vertical.point, 0x4);
+CHECK_OFFSET(s_unit_request, vertical.facing, 0x10);
+CHECK_OFFSET(s_unit_request, vertical.immediate, 0x18);
+CHECK_OFFSET(s_unit_request, takeoff.immediate, 0x4);
 CHECK_OFFSET(s_unit_request, named_pose.mode, 0x4);
 CHECK_OFFSET(s_unit_request, named_pose.state_name, 0x8);
 CHECK_OFFSET(s_unit_request, obstacle.mode, 0x4);

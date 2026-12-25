@@ -26,8 +26,6 @@ enum
 	k_variant_juggernaut_mask = 0x7f,
 	k_variant_setting_0e_limit = 2,
 	k_variant_setting_0f_limit = 0x10,
-	k_variant_player_limit = 0x10,
-	k_variant_team_limit = 8,
 	k_variant_max_seconds = 0x7fff,
 	k_variant_max_bomb_seconds = 0xf
 };

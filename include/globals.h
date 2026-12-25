@@ -350,6 +350,24 @@ struct s_teleporter
 };
 CHECK_SIZE(s_teleporter, 0x10);
 
+enum
+{
+	k_variant_player_limit = 0x10,
+	k_variant_team_limit = 8
+};
+
+// The lists are in display order. Each rank is twice the number ahead plus one for a tie.
+struct s_score_display
+{
+	long players[k_variant_player_limit];
+	short teams[k_variant_team_limit];
+	char player_ranks[k_variant_player_limit];
+	char team_ranks[k_variant_team_limit];
+	short player_count;
+	short team_count;
+};
+CHECK_SIZE(s_score_display, 0x6c);
+
 /* The score lookup steps from the table header in row-sized strides, then reads four bytes ahead. */
 struct s_player_score_view
 {
@@ -368,8 +386,8 @@ struct s_team_score_view
 /* the scores of the 16 players and the 8 teams */
 struct s_statborg_score_view
 {
-	s_player_score_view players[16];
-	s_team_score_view teams[8];
+	s_player_score_view players[k_variant_player_limit];
+	s_team_score_view teams[k_variant_team_limit];
 	byte unknown250[0x254 - 0x250];
 };
 CHECK_SIZE(s_player_score_view, 0x1c);
@@ -382,7 +400,13 @@ struct s_statborg_player
 {
 	short round_score;
 	short total_score;
-	byte unknown04[0x12 - 4];
+	short kills;
+	short deaths;
+	short suicides;
+	short betrayals;
+	short assists;
+	short rounds_won;
+	byte unknown10[2];
 	short kill_streak;
 	short kill_chain;
 	byte unknown16[2];
@@ -393,7 +417,13 @@ struct s_statborg_team
 {
 	short round_score;
 	short total_score;
-	byte unknown04[0x12 - 4];
+	short kills;
+	short deaths;
+	short suicides;
+	short betrayals;
+	short assists;
+	short rounds_won;
+	byte unknown10[2];
 };
 
 /* The kill counter steps from the header in strides of 0x1c. Its player starts four bytes later. */
@@ -409,11 +439,23 @@ struct s_statborg
 {
 	bool valid;
 	byte unknown01[3];
-	s_statborg_player players[16];
-	s_statborg_team teams[8];
+	s_statborg_player players[k_variant_player_limit];
+	s_statborg_team teams[k_variant_team_limit];
 };
 CHECK_SIZE(s_statborg_player, 0x1c);
 CHECK_OFFSET(s_statborg_player, total_score, 2);
+CHECK_OFFSET(s_statborg_player, kills, 0x4);
+CHECK_OFFSET(s_statborg_player, deaths, 0x6);
+CHECK_OFFSET(s_statborg_player, suicides, 0x8);
+CHECK_OFFSET(s_statborg_player, betrayals, 0xa);
+CHECK_OFFSET(s_statborg_player, assists, 0xc);
+CHECK_OFFSET(s_statborg_player, rounds_won, 0xe);
+CHECK_OFFSET(s_statborg_team, kills, 0x4);
+CHECK_OFFSET(s_statborg_team, deaths, 0x6);
+CHECK_OFFSET(s_statborg_team, suicides, 0x8);
+CHECK_OFFSET(s_statborg_team, betrayals, 0xa);
+CHECK_OFFSET(s_statborg_team, assists, 0xc);
+CHECK_OFFSET(s_statborg_team, rounds_won, 0xe);
 CHECK_OFFSET(s_statborg_player, kill_streak, 0x12);
 CHECK_OFFSET(s_statborg_player, kill_chain, 0x14);
 CHECK_OFFSET(s_statborg_player, last_kill_time, 0x18);
@@ -511,10 +553,20 @@ extern c_game_engine_interface *g_game_engine_table[k_match_engine_table_size];
    s_players_globals (player_lifecycle.cpp). */
 struct s_index_table
 {
-	byte local_player_header[0xc];
+	union
+	{
+		byte local_player_header[0xc];
+		struct
+		{
+			byte unknown00[6];
+			byte allow_actor_control;
+			byte unknown07[5];
+		};
+	};
 	long entries[4];
 };
 
+CHECK_OFFSET(s_index_table, allow_actor_control, 0x6);
 extern s_index_table *g_local_player_assignments;
 
 /* Gets the next local user that has a player, starting with the first for NONE, or NONE after the last. It
@@ -1413,7 +1465,24 @@ struct s_ai_globals
 	bool enabled;
 	bool active;
 	bool was_enabled;
-	byte unknown03[0x14 - 0x3];
+	union
+	{
+		byte unknown03[2];
+		struct
+		{
+			byte searched_firing_positions;
+			byte unknown04;
+		};
+	};
+	byte unknown05;
+	short path_wait_threshold;
+	short longest_path_wait;
+	byte path_update_used;
+	byte unknown0b;
+	short tracking_wait_threshold;
+	short longest_tracking_wait;
+	byte tracking_update_used;
+	byte unknown11[3];
 	long first_unassigned_actor_index;
 	long maximum_clump_wait_count;
 	real substitution_balance;
@@ -1427,12 +1496,20 @@ struct s_ai_globals
 	bool grenades_enabled;
 	byte unknown341[0x364 - 0x341];
 	long last_spawned_index;
-	byte unknown368[2];
+	short sight_check_cursor;
 	short awake_actor_count;
 	long last_player_shot_time;
 	long next_prop_reclaim_time;
 };
 
+CHECK_OFFSET(s_ai_globals, searched_firing_positions, 0x3);
+CHECK_OFFSET(s_ai_globals, path_wait_threshold, 0x6);
+CHECK_OFFSET(s_ai_globals, longest_path_wait, 0x8);
+CHECK_OFFSET(s_ai_globals, path_update_used, 0xa);
+CHECK_OFFSET(s_ai_globals, tracking_wait_threshold, 0xc);
+CHECK_OFFSET(s_ai_globals, longest_tracking_wait, 0xe);
+CHECK_OFFSET(s_ai_globals, tracking_update_used, 0x10);
+CHECK_OFFSET(s_ai_globals, sight_check_cursor, 0x368);
 CHECK_OFFSET(s_ai_globals, maximum_clump_wait_count, 0x18);
 CHECK_OFFSET(s_ai_globals, substitution_balance, 0x1c);
 CHECK_OFFSET(s_ai_globals, awake_actor_count, 0x36a);
@@ -1819,11 +1896,15 @@ struct s_local_engine_player
 struct s_local_engine_state
 {
 	byte timers[4];
-	byte scoreboard_state[0x18 - 4];
+	byte round_end_updates;
+	byte unknown05[3];
+	real scoreboard_scroll[4];
 	s_local_engine_player players[4];
 	short talking_frames[4][16];
 };
 
+CHECK_OFFSET(s_local_engine_state, round_end_updates, 4);
+CHECK_OFFSET(s_local_engine_state, scoreboard_scroll, 8);
 CHECK_OFFSET(s_local_engine_state, talking_frames, 0x48);
 CHECK_SIZE(s_local_engine_state, 0xc8);
 
