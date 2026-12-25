@@ -1,0 +1,107 @@
+/* Included by graphics_time.c in the Android image. The drawing thread
+   owns the frame numbers. Only totals cross into the app's status. */
+#include "../../compat/not_x86/app_internal.h"
+
+/* main_map_activate_caches sets the state to 2. The old map can still
+   be active while map_request_and_wait draws copy progress. Only test
+   whether the request is present, never read its name. */
+extern volatile int port_map_state __asm__("?g_main_map_state@@3JA");
+extern volatile uint32_t port_map_request __asm__("?g_loading_awaited_map_name@@3PBDB");
+
+enum picture_kind { LOADING, MENU, LEVEL };
+static enum picture_kind current_picture;
+static unsigned long first_frame;
+
+static int playing_film(void)
+{
+	pthread_mutex_lock(&session->input);
+	int film = session->film;
+	pthread_mutex_unlock(&session->input);
+	return film;
+}
+
+/* Called before the first clear can wait for the driver. Use the game's
+   clock here and below. It already excludes pauses. */
+void port_android_begin_picture(void)
+{
+	enum picture_kind kind = port_map_state != 2 || port_map_request || playing_film() ? LOADING :
+		port_level_menus() ? MENU : LEVEL;
+	if (kind == current_picture)
+		return;
+	current_picture = kind;
+	first_frame = kind == LOADING ? 0 : port_graphics.swaps + 1;
+	uint64_t now = port_monotonic_ns();
+	pthread_mutex_lock(&session->lock);
+	session->progress.pictures.waiting_since = first_frame ? now - session->began : 0;
+	pthread_mutex_unlock(&session->lock);
+}
+
+/* Ignore alpha. A black frame during the fade can be opaque. */
+static int has_colour(const void *pixels, unsigned width, unsigned height, unsigned pitch)
+{
+	for (unsigned y = 0; y < height; y++)
+	{
+		const unsigned char *row = (const unsigned char *)pixels + y * pitch;
+		for (unsigned x = 0; x < width; x++, row += 4)
+			if (row[0] | row[1] | row[2])
+				return 1;
+	}
+	return 0;
+}
+
+/* The surface can be a frame behind the game. A queued copy from the
+   loading screen cannot end the wait for a menu or level. */
+void port_android_shown(unsigned long frame, const void *pixels, unsigned width, unsigned height, unsigned pitch)
+{
+	if (!first_frame || frame < first_frame || playing_film() || !has_colour(pixels, width, height, pitch))
+		return;
+	first_frame = 0;
+	uint64_t now = port_monotonic_ns();
+	pthread_mutex_lock(&session->lock);
+	struct port_pictures *p = &session->progress.pictures;
+	if (!p->first_ns)
+		p->first_ns = now - session->began;
+	p->waiting_since = 0;
+	pthread_mutex_unlock(&session->lock);
+}
+
+int port_android_preparing(void)
+{
+	pthread_mutex_lock(&session->lock);
+	int preparing = session->progress.pictures.waiting_since || session->pause;
+	pthread_mutex_unlock(&session->lock);
+	return preparing;
+}
+
+/* Workers make programs too, even when the driver offers no cache. */
+void port_android_program_made(void)
+{
+	pthread_mutex_lock(&session->lock);
+	if (!session->progress.pictures.first_ns)
+		session->progress.pictures.programs++;
+	pthread_mutex_unlock(&session->lock);
+}
+
+static void measure_picture(uint64_t frame, const uint64_t ns[PORT_TIME_PARTS])
+{
+	pthread_mutex_lock(&session->lock);
+	struct port_pictures *p = &session->progress.pictures;
+	if (current_picture != LOADING)
+	{
+		struct port_picture_times *group = current_picture == MENU ? &p->menus : &p->levels;
+		group->count++;
+		group->ns += frame;
+	}
+	/* These parts are exclusive. The window handoff is timed with the
+	   frame file. Pacing is a separate wait imposed by the game. */
+	p->game += ns[PORT_TIME_GAME];
+	p->vertex += ns[PORT_TIME_VERTEX];
+	p->draw += ns[PORT_TIME_PUSH] + ns[PORT_TIME_DRAW] + ns[PORT_TIME_RECORD] +
+		ns[PORT_TIME_HASH] + ns[PORT_TIME_TEXTURE] + ns[PORT_TIME_MEMORY] +
+		ns[PORT_TIME_RASTER] + ns[PORT_TIME_CLEAR];
+	p->driver += ns[PORT_TIME_PIPELINE];
+	p->wait += ns[PORT_TIME_WAIT];
+	p->show += ns[PORT_TIME_PRESENT] + ns[PORT_TIME_FILE];
+	p->pace += ns[PORT_TIME_PACE];
+	pthread_mutex_unlock(&session->lock);
+}

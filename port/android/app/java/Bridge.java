@@ -17,6 +17,7 @@ final class Bridge {
     static native int resume();
     static native int stop();
     static native boolean ended();
+    static native boolean preparing();
     static native int result();
     static native byte[] last();
     static native void window(Object surface);

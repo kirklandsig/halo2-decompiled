@@ -1,9 +1,8 @@
 # Android on 64-bit ARM
 
-**Halo 2 (native port)** needs Android 11 or later, Vulkan for the screen
+**Halo 2 (native port)** needs Android 11 or later, a compatible graphics driver
 and your own copy of the game. The package contains the program
-and no game data. It has been built and checked on Linux. Play on a phone
-still needs testing.
+and no game data. The build and the automated checks run on Linux.
 
 ## Put the files on the phone
 
@@ -46,6 +45,14 @@ Up to four gamepads can play.
   or hold it to use something or get in a vehicle. Hold **Crouch** or tap
   **Zoom**. Labels assume the game's default controls.
 
+At the first menu and when a level opens, the driver may spend several
+seconds making drawing programs. The previous picture can stay on screen
+or the screen can be black. After two seconds the app says “Preparing
+the graphics. This takes longer the first time.” The message stays until
+the first visible picture reaches the screen. Films have no such message.
+The app saves the work the driver makes available, including on pause,
+so the next start can reuse it.
+
 Home pauses and returning resumes. The phone's Back action pauses too
 and asks before it ends the game.
 The **Back** button on the picture belongs to the gamepad. After losing
@@ -56,11 +63,26 @@ The only manifest permission is vibration for gamepads. There is no
 runtime permission prompt. The picker gives read access to the selected
 tree for the copy, released on completion or deletion. There is no
 network permission or analytics. **Share report** opens Android's share
-sheet with the build, phone model, Android version, page size, Vulkan
-details and filtered recent diagnostics. A memory placement failure can
-include low address ranges without file names. Nothing is sent automatically.
+sheet with the build, phone model, Android version, page size, graphics
+details and filtered diagnostics from the last run. A memory placement
+failure can include low address ranges without file names. Nothing is
+sent automatically.
 
-Sound uses AAudio. With the decoder included, the game plays music and
+The app keeps one report in its private folder. A separate thread saves
+the filtered lines at launch, then every ten seconds. A final save says
+whether the player or the game ended the run. If Android stops the process,
+the last complete snapshot says the run was cut off. Share it before
+starting another game. The report includes
+
+* total pictures and the mean time per picture in menus and levels.
+  Loading and films are outside those two averages.
+* time on the drawing thread for the game, vertex programs, other drawing,
+  making programs, waiting for the chip, showing pictures and pacing.
+  Work done in parallel appears only where this thread waits for it.
+* active time from launch to the first visible menu or level picture and
+  the number of drawing programs made by then. Pauses stop the clock.
+
+With the decoder included, the game plays music and
 any films in `bink`. Tap anywhere or press a gamepad button to skip a film.
 There are no keyboard controls, network play or disc image import.
 The app can pause a live game. If Android kills its process, play starts
@@ -137,6 +159,8 @@ Keep the same signing key to update in place.
 [app.h](../compat/not_x86/app.h) is the C interface. There is one game
 per process. [Play](app/java/Play.java) owns the surface and serializes
 control calls. [Main](app/java/Main.java) owns file selection and reports.
+Build the bridge and library together so they agree on the picture
+counters in `port_progress`.
 
 [Overlay](app/java/Overlay.java) draws over the surface inside the safe
 edges. [Touch](app/java/Touch.java) keeps each finger on its first control.
@@ -218,7 +242,10 @@ port_last(tail, sizeof tail);
   2. A loader failure gives 125 and a permanent presentation failure
   gives 126. Save the tail before the next start.
   Room failures include the low mappings as hexadecimal start+byte
-  counts when the process map is readable. Long maps can be truncated.
+  counts when the process map is readable, with Android's names for the
+  Java runtime's larger ranges. Long maps can be truncated. The game
+  [borrows its place](../compat/not_x86/README.md#a-library-loaded-by-a-running-app-on-64-bit-linux) from
+  the Java runtime's range for large objects where that range covers it.
 
 ## Driver checks
 
@@ -285,7 +312,9 @@ validation when installed and reports a skip without the driver.
 
 The tests cover surface ownership and fitting, sound loss and reopening,
 touch layout, simultaneous fingers, drags at 30 and 60 reads per second,
-a tap during a film, four pad slots and rumble. A phone is still needed
+a tap during a film, four pad slots and rumble. They check saved reports,
+black and delayed frames and whether a fresh driver gets the programs
+saved during preparation, at pause and on exit. A phone is still needed
 for touch feel, the system linker, runtime address layout, page permissions,
 graphics driver and display, film sync, sound routing, real controllers,
 backgrounding and sustained level play.

@@ -66,6 +66,58 @@ static int descriptors(void)
 	return n;
 }
 
+/* A range like the one that Android's Java runtime keeps for its large
+   objects, from start to the end of the game's place and beyond it, around
+   the page that this test holds there. A file's name stands in for the
+   name that Android gives the memory. */
+#define PLACE_END 0x84000000ul
+#define RANGE_TAIL (PLACE_END + 16384)
+static unsigned char *java_range(uintptr_t start)
+{
+	int file = memfd_create("dalvik-free list large object space", MFD_CLOEXEC);
+	const int mode = PROT_READ | PROT_WRITE, flags = MAP_PRIVATE | MAP_FIXED_NOREPLACE;
+	CHECK(file >= 0 && !ftruncate(file, PLACE_END - start));
+	unsigned char *range = mmap((void *)start, PLACE_END - start, mode, flags, file, 0);
+	CHECK(range == (void *)start);
+	CHECK(mmap((void *)RANGE_TAIL, 16384, mode, flags, file, 0) == (void *)RANGE_TAIL);
+	close(file);
+	*range = 42;
+	return range;
+}
+
+/* The game starts inside such a range, twice, and leaves it whole and
+   empty. It keeps away from pages in use and from the range's beginning. */
+static void check_java_range(void *lib, const struct port_setting_pair *settings, size_t count)
+{
+	static const struct { uintptr_t start, used; int runs; } cases[] = {
+		{0x78000000, 0x81000000, 0}, {0x7e000000, 0, 0}, {0x78000000, 0, 2}
+	};
+	GET(port_start);
+	GET(port_status);
+	GET(port_stop);
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++)
+	{
+		unsigned char *range = java_range(cases[i].start), *used = (unsigned char *)cases[i].used;
+		if (used)
+			*used = 43;
+		for (int run = 0; run < (cases[i].runs ? cases[i].runs : 1); run++)
+		{
+			CHECK(!port_start(settings, count));
+			while (port_status().state != PORT_ENDED && port_status().frames < 2)
+				usleep(20000);
+			CHECK((port_status().state != PORT_ENDED) == (cases[i].runs > 0));
+			CHECK(!port_stop());
+			CHECK(port_status().result == (cases[i].runs ? 0 : 2) && !port_status().mappings);
+		}
+		CHECK(*range == 42 && (!used || *used == 43));
+		for (uintptr_t at = 0x80060000; at < PLACE_END; at += 16384)
+			CHECK(at == cases[i].used || !*(unsigned *)at);
+		*(unsigned *)0x83000000 = 1;
+		CHECK(!munmap(range, PLACE_END - cases[i].start) && !munmap((void *)RANGE_TAIL, 16384));
+	}
+	puts("PASS the game's place borrowed from a Java range and given back, twice");
+}
+
 int main(int argc, char **argv)
 {
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -240,6 +292,7 @@ int main(int argc, char **argv)
 			CHECK(!strstr(map, "occupied-by-host") && !strstr(map, "rw-"));
 			munmap(fixed, 16384);
 			puts("PASS occupied graphics page preserved, no exec");
+			check_java_range(lib, settings, argc - 2);
 			CHECK(!dlclose(lib));
 		}
 	}

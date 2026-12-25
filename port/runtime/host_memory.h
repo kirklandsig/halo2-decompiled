@@ -132,7 +132,7 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    memory itself, so only the Linux image ran them.
    This call gives the same memory on both hosts.
 
-   port_host_code_memory gives length bytes, rounded up to whole 4 KB
+   port_host_code_memory gives length bytes, rounded up to whole host
    pages, zero-filled, that the program may read, write and run, all three
    at once for as long as the block lives: a thread may write new
    instructions into one part while other threads run those written
@@ -154,7 +154,7 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    writable and runnable at once (EACCES or EPERM, by the rule). A caller
    then goes on without written code.
 
-   The hosts are x86: nothing has to be said between writing instructions
+   On x86 nothing has to be said between writing instructions
    and running them, as long as no thread is running the bytes being
    written. What differs between the hosts is the caller's own code, not
    the memory: C code of the Linux image calls a function with the stack
@@ -166,7 +166,8 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    are never writable and runnable at once: all of it may be written and
    none of it run, until port_host_code_pages_run says of a part that it
    is written (run not 0: it may be run and read, not written), and back
-   (run 0). It works on whole pages, every page the part touches, so no
+   (run 0). On ARM64 making code runnable also clears the instruction
+   cache for the written bytes. The call covers every page touched, so no
    thread may run code in a page that is made writable. For code written
    once and run often this is the call to use: a virus scanner takes
    memory that can be written and run at once for a sign of a program that

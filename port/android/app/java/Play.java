@@ -6,7 +6,7 @@ import android.hardware.input.InputManager;
 import android.os.*;
 import android.view.*;
 import android.widget.FrameLayout;
-import java.nio.charset.StandardCharsets;
+import android.widget.TextView;
 import java.util.concurrent.*;
 
 public final class Play extends Activity implements SurfaceHolder.Callback {
@@ -16,6 +16,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     // the previous one's stop, even when Android replaces the activity.
     private static final ExecutorService control = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private TextView preparing;
+    private LastRun lastRun;
     private Sound audio;
     private AlertDialog interrupted;
     private Pads pads;
@@ -35,9 +37,19 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         FrameLayout screen = new FrameLayout(this);
         screen.addView(view);
         screen.addView(overlay);
+        // Independent of the touch controls, which disappear for a gamepad.
+        preparing = new TextView(this);
+        preparing.setText(R.string.preparing);
+        preparing.setGravity(Gravity.CENTER);
+        preparing.setBackgroundColor(0xcc000000);
+        preparing.setTextColor(0xffffffff);
+        preparing.setVisibility(View.GONE);
+        int wrap = FrameLayout.LayoutParams.WRAP_CONTENT;
+        screen.addView(preparing, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
         setContentView(screen);
         pads = new Pads(getSystemService(InputManager.class), overlay);
         audio = new Sound(this);
+        lastRun = new LastRun(getFilesDir());
         try {
             Bridge.load();
         } catch (LinkageError error) {
@@ -75,7 +87,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         if (message != 0 && !leaving && (interrupted == null || !interrupted.isShowing()))
             interrupted = new AlertDialog.Builder(this).setMessage(message).setCancelable(false)
                     .setPositiveButton(R.string.resume, (dialog, which) -> ui.post(audio::request))
-                    .setNegativeButton(R.string.exit, (dialog, which) -> end()).show();
+                    .setNegativeButton(R.string.exit, (dialog, which) -> end(true)).show();
     }
 
     public void surfaceCreated(SurfaceHolder holder) {}
@@ -118,6 +130,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         if (run) {
             control.execute(this::start);
         } else {
+            preparing.setVisibility(View.GONE);
             pads.close();
             ui.removeCallbacks(poll);
             control.execute(() -> {
@@ -137,6 +150,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
                 ui.post(this::end);
                 return;
             }
+            lastRun.start();
         }
         attach();
         if (resume && Bridge.resume() != 0) {
@@ -156,6 +170,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             end();
             return;
         }
+        preparing.setVisibility(Bridge.preparing() ? View.VISIBLE : View.GONE);
         pads.poll();
         ui.postDelayed(poll, 50);
     }
@@ -189,11 +204,14 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         super.onDestroy();
     }
 
-    private void end() {
+    private void end() { end(false); }
+
+    private void end(boolean player) {
         if (leaving)
             return;
         leaving = true;
         playing = false;
+        preparing.setVisibility(View.GONE);
         ui.removeCallbacks(poll);
         pads.close();
         control.execute(() -> {
@@ -202,10 +220,13 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
                 ui.post(() -> finishGame(0, ""));
                 return;
             }
+            LastRun.Ending ending = LastRun.Ending.GAME;
+            if (started && !Bridge.ended())
+                ending = player ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
             int stopped = Bridge.stop();
             int result = stopped == 0 ? Bridge.result() : -1;
             started = false;
-            String log = Report.tail(new String(Bridge.last(), StandardCharsets.UTF_8), result);
+            String log = lastRun.finish(ending, result);
             ui.post(() -> finishGame(result, log));
         });
     }

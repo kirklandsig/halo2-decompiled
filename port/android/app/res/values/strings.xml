@@ -30,6 +30,7 @@
         <item>LT\nGrenade</item>
         <item>RT\nFire</item>
     </string-array>
+    <string name="preparing">Preparing the graphics. This takes longer the first time.</string>
     <string name="play">Play</string>
     <string name="replace">Replace game files</string>
     <string name="delete">Delete game files</string>
@@ -50,7 +51,7 @@
     <string name="resume">Resume</string>
     <string name="exit">End game</string>
     <string name="ended">The game ended.</string>
-    <string name="address">The game needs a memory address already in use. Close the app and try again.</string>
+    <string name="address">Android uses the memory that the game needs. Restart the phone and try again. If it stays like this, please share a report.</string>
     <string name="loader">The phone could not load the game into memory. Restart the app and try again.</string>
     <string name="display">The graphics driver could not show the game on this screen.</string>
     <string name="error">The game stopped unexpectedly (code %1$d). Check the game files or share a report.</string>

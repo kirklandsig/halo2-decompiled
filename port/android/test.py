@@ -69,11 +69,14 @@ def main():
         ("sound", [HOST + "sound_test.c", HOST + "audio_test.c", "port/sound/android/aaudio.c",
                    "port/sound/output.c", "port/sound/wave_file.c",
                    "port/sound/host_output.c"]),
+        ("preparation", [HOST + "preparation_test.c", "port/graphics/graphics_code.c"]),
         ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c",
                      HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c", "port/window/window.c"])
     ):
         subprocess.run(["clang", *cc, *flags, *common, *sources, "-pthread", "-lm", "-o", out / name], check=True)
-        run(name, answers.one_processor() + qemu + [out / name])
+        with tempfile.TemporaryDirectory(dir=out) as folder:
+            args_for_test = [folder] if name == "preparation" else []
+            run(name, answers.one_processor() + qemu + [out / name] + args_for_test)
     driver = headless_driver()
     if driver:
         subprocess.run(["clang", *common, HOST + "surface_test.c", HOST + "screen.c", HOST + "window.c",

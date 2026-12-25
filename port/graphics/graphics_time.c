@@ -24,7 +24,7 @@
 
    Two clock reads for each part of each draw are 4% of the Vulkan path's
    main thread, so all parts are timed only when something reads their
-   times: the frame times' file or the frame file's notes
+   times: the Android report, the frame times file or the frame notes
    (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). Else only
    the rare and long steps are (port_time_rare: a shader made, a texture
    made ready, a wait for the card), some tens of clock reads in a frame,
@@ -41,6 +41,9 @@
 #include <time.h>
 
 #include "graphics.h"
+#ifdef PORT_ANDROID_APP
+#include "../android/host/pictures.h"
+#endif
 
 /* the parts' names in the file's header and the notes, in their order */
 static char const *const port_time_names[PORT_TIME_PARTS] = {
@@ -97,7 +100,12 @@ static uint64_t port_time_now(void)
 
 /* which parts are timed: 0 none, 1 the rare ones, 2 all; -1 until asked.
    Two threads asking at once both find the same answer */
+#ifdef PORT_ANDROID_APP
+/* The shared report needs the vertex and drawing clocks even without a file. */
+static int volatile port_time_wanted = 2;
+#else
 static int volatile port_time_wanted = -1;
+#endif
 
 static int port_time_asked(void)
 {
@@ -254,6 +262,9 @@ void port_time_frame(void)
 		ns[i] = port_time_all.ns[i] - port_time_at_frame.ns[i];
 		waits += port_time_all.waits[i] - port_time_at_frame.waits[i];
 	}
+#ifdef PORT_ANDROID_APP
+	measure_picture(frame, ns);
+#endif
 	draws = port_target_counts.backend_draws + port_target_counts.software_draws;
 	triangles = port_target_counts.triangles;
 	if (port_slow_over())

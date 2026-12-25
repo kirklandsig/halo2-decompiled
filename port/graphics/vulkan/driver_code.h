@@ -115,6 +115,26 @@ static void port_vk_code_write(void)
 	free(bytes);
 }
 
+#ifdef PORT_ANDROID_APP
+/* A paused app can disappear without a normal device close. Ask the
+   writer for everything made so far before acknowledging the pause. */
+static int port_vk_code_requested, port_vk_code_writing;
+
+void port_android_keep_programs(void)
+{
+	pthread_mutex_lock(&port_vk_code_lock);
+	if (port_vk_code_runs == 1 && !port_vk_code_ends)
+	{
+		port_vk_code_requested = port_vk_code_made != port_vk_code_kept;
+		pthread_cond_signal(&port_vk_code_signal);
+		while (port_vk_code_requested || port_vk_code_writing)
+			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
+	}
+	pthread_mutex_unlock(&port_vk_code_lock);
+}
+
+#endif
+
 static void *port_vk_code_main(void *unused)
 {
 	(void)unused;
@@ -126,6 +146,12 @@ static void *port_vk_code_main(void *unused)
 			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
 		/* (the others that a level brings come right behind the first) */
 		clock_gettime(CLOCK_MONOTONIC, &until);
+#ifdef PORT_ANDROID_APP
+		/* The first frame itself can hold up a pause request. */
+		if (!port_vk_code_counts[2] || port_android_preparing())
+			until.tv_sec++;
+		else
+#endif
 		until.tv_sec += PORT_VK_CODE_REST / 1000;
 		until.tv_nsec += PORT_VK_CODE_REST % 1000 * 1000000;
 		if (until.tv_nsec >= 1000000000)
@@ -134,15 +160,26 @@ static void *port_vk_code_main(void *unused)
 			until.tv_sec++;
 		}
 		while (!port_vk_code_ends &&
+#ifdef PORT_ANDROID_APP
+			!port_vk_code_requested &&
+#endif
 			pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock, CLOCK_MONOTONIC, &until) == 0)
 		{
 		}
 		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_kept)
 			break;
 		port_vk_code_kept = port_vk_code_made;
+#ifdef PORT_ANDROID_APP
+		port_vk_code_requested = 0;
+		port_vk_code_writing = 1;
+#endif
 		pthread_mutex_unlock(&port_vk_code_lock);
 		port_vk_code_write();
 		pthread_mutex_lock(&port_vk_code_lock);
+#ifdef PORT_ANDROID_APP
+		port_vk_code_writing = 0;
+		pthread_cond_broadcast(&port_vk_code_signal);
+#endif
 	}
 	pthread_mutex_unlock(&port_vk_code_lock);
 	__atomic_store_n(&port_vk_code_alive, 0, __ATOMIC_RELEASE);

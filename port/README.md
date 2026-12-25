@@ -33,7 +33,7 @@ work](#first-steps-for-work) and all that follows it.
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
 | [Mac](macos/README.md) | Apple Silicon, built on a Mac. It has been played past the first level on one, with sound and a gamepad; no network play yet |
-| [Android](android/README.md) | 64-bit ARM, touch or gamepads. Build with `--decoder` for music and films. Still to try on a phone |
+| [Android](android/README.md) | 64-bit ARM, touch or gamepads. Build with `--decoder` for music and films. It has run on one phone, slowly. Use **Share report** after a slow or interrupted run |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 | The game's films | play with sound when `bink` is beside `maps` and the decoder is available. Linux uses the system's decoder. On Windows include it when building the folder (below). Otherwise the game skips the films |
 

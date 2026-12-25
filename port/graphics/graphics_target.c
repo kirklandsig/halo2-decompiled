@@ -3102,6 +3102,9 @@ static int port_window_show(void const *pixels, DWORD width, DWORD height, DWORD
 	pixels = port_gamma_picture(pixels, width, height, &pitch, frame);
 	if (!port_window_present(pixels, width, height, pitch, format))
 		return 0;
+#ifdef PORT_ANDROID_APP
+	port_android_shown(frame, pixels, width, height, pitch);
+#endif
 	port_window_frame_file(pixels, width, height, pitch, frame);
 	return 1;
 }
@@ -3347,6 +3350,9 @@ static void port_target_present_timed(void)
 #ifdef PORT_APP
 void port_app_drain(void)
 {
+#ifdef __ANDROID__
+	port_android_keep_programs();
+#endif
 	port_raster_wait(PORT_STEP_FRAME);
 	if (port_frame_writer > 0)
 		port_frame_writer_finish();

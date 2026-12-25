@@ -1,5 +1,7 @@
 #include <jni.h>
 #include <string.h>
+#include <stdio.h>
+#include <inttypes.h>
 #include "app.h"
 #ifdef __ANDROID__
 #include <android/native_window_jni.h>
@@ -34,6 +36,13 @@ METHOD(jint, pause)(CLASS) { return port_pause(); }
 METHOD(jint, resume)(CLASS) { return port_resume(); }
 METHOD(jint, stop)(CLASS) { return port_stop(); }
 METHOD(jboolean, ended)(CLASS) { return port_status().state == PORT_ENDED; }
+METHOD(jboolean, preparing)(CLASS)
+{
+	struct port_progress status = port_status();
+	uint64_t since = status.pictures.waiting_since;
+	return status.state == PORT_RUNNING && since && status.nanoseconds >= since + 2000000000 && !port_film(0);
+}
+
 METHOD(jint, result)(CLASS) { return port_status().result; }
 
 static jbyteArray utf8(JNIEnv *env, const char *text)
@@ -45,10 +54,33 @@ static jbyteArray utf8(JNIEnv *env, const char *text)
 	return bytes;
 }
 
+static uint64_t ms(uint64_t ns) { return (ns + 500000) / 1000000; }
+
+static uint64_t mean(struct port_picture_times group)
+{
+	return group.count ? ms(group.ns / group.count) : 0;
+}
+
 METHOD(jbyteArray, last)(CLASS)
 {
-	char text[4096];
-	port_last(text, sizeof(text));
+	char text[4096 + 512], first[32];
+	struct port_progress status = port_status();
+	struct port_pictures p = status.pictures;
+	if (p.first_ns)
+		snprintf(first, sizeof(first), "%" PRIu64 " ms", ms(p.first_ns));
+	else
+		strcpy(first, "pending");
+	/* The game's circular log can wrap in the middle of a frame. Keep
+	   the three complete lines separate until the reader asks for them. */
+	port_last(text, 4096);
+	size_t used = strlen(text);
+	snprintf(text + used, sizeof(text) - used,
+		"\nPictures %" PRIu64 ", menus %" PRIu64 " mean %" PRIu64 " ms, levels %" PRIu64 " mean %" PRIu64 " ms\n"
+		"Time in ms, game %" PRIu64 ", vertex %" PRIu64 ", drawing %" PRIu64 ", driver %" PRIu64
+		", chip wait %" PRIu64 ", showing %" PRIu64 ", pacing %" PRIu64 "\n"
+		"First picture %s, programs %" PRIu64 "\n",
+		status.frames, p.menus.count, mean(p.menus), p.levels.count, mean(p.levels),
+		ms(p.game), ms(p.vertex), ms(p.draw), ms(p.driver), ms(p.wait), ms(p.show), ms(p.pace), first, p.programs);
 	return utf8(env, text);
 }
 
