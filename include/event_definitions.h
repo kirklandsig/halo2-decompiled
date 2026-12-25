@@ -266,7 +266,7 @@ class c_projectile_object_impact_effect_event : public c_projectile_impact_event
 public:
 	virtual long v0() { return 6; }
 	virtual long v3() { return 1; }
-	virtual bool v11(long a, long const *entities, long c, void const *data);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *payload);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 	virtual const char *v1();
@@ -314,7 +314,7 @@ class c_weapon_fire_event : public c_event_definition
 public:
 	virtual long v0() { return 0xc; }
 	virtual long v3() { return 2; }
-	virtual bool v11(long a, long const *entities, long c, void const *data);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *payload);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 	virtual const char *v1();
@@ -343,7 +343,7 @@ public:
 	virtual long v0() { return 0xa; }
 	virtual long v2() { return 0x10; }
 	virtual long v3() { return 1; }
-	virtual bool v11(long a, long const *entities, long c, void const *data);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *payload);
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);

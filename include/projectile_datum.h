@@ -183,7 +183,7 @@ struct s_projectile_definition
 			word impact_noise;
 			byte unknownc4[4];
 			real collision_radius;
-			byte unknowncc[4];
+			real arming_seconds;
 			real hazard_radius;
 			byte unknownd4[4];
 			real maximum_fuse_time;
@@ -270,6 +270,7 @@ CHECK_OFFSET(s_projectile, rigid_body_flags, 0xc0);
 CHECK_OFFSET(s_projectile, lifetime_fraction, 0x158);
 CHECK_OFFSET(s_projectile, distance_traveled, 0x168);
 CHECK_OFFSET(s_projectile_definition, flags, 0xbc);
+CHECK_OFFSET(s_projectile_definition, arming_seconds, 0xcc);
 CHECK_OFFSET(s_projectile_definition, hazard_radius, 0xd0);
 CHECK_SIZE(s_projectile, 0x1ac);
 CHECK_OFFSET(s_projectile, material_index, 0x132);

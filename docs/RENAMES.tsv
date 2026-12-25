@@ -28234,3 +28234,4 @@ identifier	DEFAULT_WEAPON_NAME	_string_id_any
 identifier	k_object_type_creature	_object_kind_creature
 identifier	DEVICE_TYPE_MASK	k_object_device_mask
 identifier	SOUND_TAG	_tag_code_sound
+field	s_projectile_definition.unknowncc	arming_seconds

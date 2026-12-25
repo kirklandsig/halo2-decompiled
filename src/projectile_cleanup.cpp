@@ -7,22 +7,26 @@
 #include "projectile_cleanup.h"
 #include "object_deletion.h"
 
-struct s_projectile_cleanup_iterator
+enum
 {
-    s_object *datum;
-    s_object_table_cursor iterator;
+	_simulation_network_client = 4
 };
 
-// Asks for the deletion of every projectile (object type 5, mask 0x20). A network client (mode 4) leaves them
-// to the host.
+struct s_projectile_cleanup_iterator
+{
+	s_object *datum;
+	s_object_table_cursor iterator;
+};
+
+// Clients leave the cleanup to the host.
 // @retail 0xf8190
 void projectile_delete_all(void)
 {
-    if (g_current_game->simulation_mode != 4)
-    {
-        s_projectile_cleanup_iterator iterator;
-        object_iterator_new(&iterator.iterator, k_object_projectile_flag, 0);
-        while (iterator.datum = object_advance_walk(&iterator.iterator))
-            object_request_deletion(iterator.iterator.object_index);
-    }
+	if (g_current_game->simulation_mode != _simulation_network_client)
+	{
+		s_projectile_cleanup_iterator iterator;
+		object_iterator_new(&iterator.iterator, k_object_projectile_flag, 0);
+		while ((iterator.datum = object_advance_walk(&iterator.iterator)) != NULL)
+			object_request_deletion(iterator.iterator.object_index);
+	}
 }
