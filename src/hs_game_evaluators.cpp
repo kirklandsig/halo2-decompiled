@@ -2515,7 +2515,8 @@ void __stdcall hs_evaluate_object_place_at_flag(short function_index, long threa
 	{
 		hs_object_apply_cutscene_flag(arguments[0], *(short *)&arguments[1], true, true);
 #if GAME_BUILD /* scripts place two players: a third and a fourth come along */
-		campaign_players_follow_placed_unit(arguments[0]);
+		if (*(short *)&arguments[1] != NONE)
+			campaign_players_follow_placed_unit(arguments[0]);
 #endif
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -2531,6 +2532,10 @@ void __stdcall hs_evaluate_object_orientation(short function_index, long thread_
 	if (arguments)
 	{
 		hs_object_apply_cutscene_flag(arguments[0], *(short *)&arguments[1], false, true);
+#if GAME_BUILD
+		if (*(short *)&arguments[1] != NONE)
+			hs_object_apply_cutscene_flag(campaign_script_partner(arguments[0]), *(short *)&arguments[1], false, true);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3773,6 +3778,9 @@ void __stdcall hs_unit_request_exit(short function_index, long thread_index, boo
 			if (unit->parent_index != NONE && ((s_unit *)unit)->parent_seat_index != NONE)
 				unit_request_by_type(unit_index, 0x1d);
 		}
+#if GAME_BUILD
+		unit_leave_seat_by_mode(campaign_script_partner(unit_index), 0);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3787,6 +3795,9 @@ void __stdcall hs_unit_exit_by_mode(short function_index, long thread_index, boo
 	if (arguments)
 	{
 		unit_leave_seat_by_mode(arguments[0], *(short *)&arguments[1]);
+#if GAME_BUILD
+		unit_leave_seat_by_mode(campaign_script_partner(arguments[0]), *(short *)&arguments[1]);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4081,6 +4092,9 @@ void __stdcall hs_unit_set_motion_stopped(short function_index, long thread_inde
 	if (arguments)
 	{
 		unit_set_motion_stopped(arguments[0], *(bool *)&arguments[1]);
+#if GAME_BUILD
+		unit_set_motion_stopped(campaign_script_partner(arguments[0]), *(bool *)&arguments[1]);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4097,6 +4111,9 @@ void __stdcall hs_unit_apply_starting_profile(short function_index, long thread_
 	if (arguments)
 	{
 		unit_apply_starting_profile(arguments[0], *(short *)&arguments[1], *(bool *)&arguments[2], *(bool *)&arguments[3]);
+#if GAME_BUILD
+		unit_apply_starting_profile(campaign_script_partner(arguments[0]), *(short *)&arguments[1], *(bool *)&arguments[2], *(bool *)&arguments[3]);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8894,6 +8911,9 @@ void __stdcall hs_player_mark_flag(short function_index, long thread_index, bool
 		long player_index = unit_get_player_index(unit_index);
 		if (player_index != NONE)
 			hud_nav_set_player_waypoint(player_index, type, false, cutscene_flag_index, vertical_offset);
+#if GAME_BUILD
+		unit_activate_nav_point(type, campaign_script_partner(unit_index), false, cutscene_flag_index, vertical_offset);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8908,6 +8928,9 @@ void __stdcall hs_player_mark_object(short function_index, long thread_index, bo
 	if (arguments)
 	{
 		unit_activate_nav_point(*(short *)&arguments[0], arguments[1], true, arguments[2], *(real *)&arguments[3]);
+#if GAME_BUILD
+		unit_activate_nav_point(*(short *)&arguments[0], campaign_script_partner(arguments[1]), true, arguments[2], *(real *)&arguments[3]);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8955,6 +8978,9 @@ void __stdcall hs_player_unmark_flag(short function_index, long thread_index, bo
 		long player_index = unit_get_player_index(unit_index);
 		if (player_index != NONE)
 			hud_nav_remove_player_waypoint(player_index, false, cutscene_flag_index);
+#if GAME_BUILD
+		unit_deactivate_nav_point(campaign_script_partner(unit_index), false, cutscene_flag_index);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8969,6 +8995,9 @@ void __stdcall hs_player_unmark_object(short function_index, long thread_index, 
 	if (arguments)
 	{
 		unit_deactivate_nav_point(arguments[0], true, arguments[1]);
+#if GAME_BUILD
+		unit_deactivate_nav_point(campaign_script_partner(arguments[0]), true, arguments[1]);
+#endif
 		hs_thread_return_value(thread_index, 0);
 	}
 }

@@ -157,6 +157,11 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
+#if GAME_BUILD
+		// The tick can end the search before the controls run.
+		if (!view)
+			return;
+#endif
 		s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
 
 		actor->wants_weapon_raised = true;

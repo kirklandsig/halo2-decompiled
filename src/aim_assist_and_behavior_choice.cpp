@@ -2278,10 +2278,6 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 		{
 			s_sort_candidate_view candidate;
 
-#if GAME_BUILD
-			/* the shot goes where the player aims */
-			if (!port_mouse_aims(player_index))
-#endif
 			if (aim_assist_evaluate_target(target, &position, &forward, player->unit_index, player->team, &candidate) && !candidate.is_nonhostile)
 			{
 				vector3d_from_points3d(point, &candidate.point, &target_direction);
@@ -2331,6 +2327,12 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 		bool accepted;
 		{
 			vector3f result_direction;
+#if GAME_BUILD
+			// Keep the full-strength target for actors that hear the shot.
+			if (shot_tracks_only(player_index, target->flags))
+				result_direction = aim_direction;
+			else
+#endif
 			vector3f_interpolate(&aim_direction, &target_direction, fraction, &result_direction);
 
 			real length_squared = length_sq3f(&result_direction);

@@ -152,9 +152,13 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                     if (source != NONE)
                     {
 #if GAME_BUILD
-                        if (shot_target_is_sent(EVENT_UNIT(source)->controlling_player, entry))
-#endif
+                        s_unit_record *unit = EVENT_UNIT(source);
+                        s_object_relevance_source *aim = (s_object_relevance_source *)&unit->aim_target;
+                        if (shot_target_is_sent(unit->controlling_player, entry, aim))
+                            send_shot_target(unit->controlling_player, aim, &data.relevance);
+#else
                         simulation_aim_target_to_entity((s_object_relevance_source *)&EVENT_UNIT(source)->aim_target, &data.relevance);
+#endif
                         unit_get_aim_direction(source, &data.direction);
                     }
                     if ((bool)((*(dword *)entry >> 13) & 1))

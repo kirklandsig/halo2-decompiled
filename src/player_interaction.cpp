@@ -20,6 +20,10 @@
 #include "object_queries.h"
 #include "simulation_entity_create.h"
 #include "player_lifecycle.h"
+#if GAME_BUILD
+#include "player_datum.h"
+#include "player_relocation.h"
+#endif
 #include "player_control_view.h"
 #include "player_interaction.h"
 #include "biped_interactions.h"
@@ -344,6 +348,12 @@ void players_update_dead_flags(void)
 		{
 			census->all_without_units = false;
 		}
+#if GAME_BUILD
+		else if (((s_player_datum *)player)->kept_unit_index != NONE)
+		{
+			census->all_without_units = false;
+		}
+#endif
 		else if (player->flags & 8)
 		{
 			census->all_without_units = false;
@@ -559,6 +569,10 @@ void __stdcall players_on_object_deleted(long object_index)
 				player_set_unit(iterator.datum_index, NONE);
 				players_update_dead_flags();
 			}
+#if GAME_BUILD
+			if (((s_player_datum *)player)->kept_unit_index == object_index)
+				((s_player_datum *)player)->kept_unit_index = NONE;
+#endif
 			if (player->last_shot_target_index == object_index)
 			{
 				player->last_shot_target_index = NONE;
@@ -778,6 +792,9 @@ void player_leave_game(long player_index)
 				state.unit->replicated_player_index = NONE;
 		}
 	}
+#if GAME_BUILD
+	campaign_release_kept_unit(*player_reference);
+#endif
 	player_set_unit(*player_reference, NONE);
 	player->previous_unit_index = NONE;
 	/* the flag is read through its address; written this way to match the original's code */

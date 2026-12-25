@@ -1199,6 +1199,10 @@ static inline s_players_globals *players_get_globals()
 bool __stdcall player_spawn_unit(long player_index)
 {
 	s_player_spawn_view *player = (s_player_spawn_view *)player_get(player_index);
+#if GAME_BUILD
+	bool start_beside_teammate = player->kept_unit_index != NONE && player->is_initial_spawn &&
+		campaign_find_unit_to_start_beside(player_index) != NONE;
+#endif
 	bool result = false;
 	long unit_index;
 
@@ -1245,9 +1249,12 @@ bool __stdcall player_spawn_unit(long player_index)
 			player_get_representation(player_index, &tag_index, &third_person);
 			short location_index = (short)player_choose_spawn_location(player_index, tag_index, true, false);
 #if GAME_BUILD /* a level has two starting places: a third and a fourth player begin beside a teammate */
-			long teammate_unit_index = location_index == NONE ? campaign_find_unit_to_start_beside(player_index) : NONE;
-			if (teammate_unit_index != NONE)
+			if (location_index == NONE && ((s_scenario_spawn_view *)g_scenario)->starting_location_count > 0 &&
+				campaign_find_unit_to_start_beside(player_index) != NONE)
+			{
 				location_index = 0;
+				start_beside_teammate = player->is_initial_spawn;
+			}
 #endif
 			if (location_index != NONE && tag_index != NONE)
 			{
@@ -1334,18 +1341,16 @@ bool __stdcall player_spawn_unit(long player_index)
 						}
 					}
 					result = true;
-#if GAME_BUILD // from the first starting place, where the unit was made, to the teammate
-					if (teammate_unit_index != NONE)
-					{
-						point3f position = ((s_object_common_datum *)object_get_unchecked(teammate_unit_index))->bounds_center;
-						result = player_teleport_biped(player_index, teammate_unit_index, &position);
-					}
-#endif
 				}
 			}
 		}
 	}
 
+#if GAME_BUILD
+	// On later spawns the countdown already chose a grounded teammate.
+	if (result && start_beside_teammate)
+		result = campaign_start_beside_teammate(player_index);
+#endif
 	if (result)
 	{
 		memset(&player->effect_timers, 0, sizeof(player->effect_timers));
@@ -1587,6 +1592,9 @@ void player_release_slot(long player_index)
 	player_set_unit(player_index, NONE);
 	player_set_local_user(player_index, NONE);
 	player_update_controller_binding(player_index, NONE);
+#if GAME_BUILD
+	campaign_release_kept_unit(player_index);
+#endif
 	record_pool_release(g_player_records, player_index);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
@@ -2472,6 +2480,10 @@ void players_update_respawn_countdown(void)
             if (!(player->flags_word & 2) && (player->flags_word & 1) && player->unit_index == NONE)
             {
                 long index = iterator.datum_index;
+#if GAME_BUILD
+                // Initial placement already tried all teammates this tick.
+                if ((player->flags_word & 8) && campaign_find_unit_to_start_beside(index) != NONE) continue;
+#endif
                 if (!player_spawn_unit(index) || !player_teleport_biped(index, last_unit, &last_position)) failed = true;
             }
         }
@@ -2518,7 +2530,11 @@ struct s_damage_event
 	short material_index;
 	short unknown7e;
 	byte unknown80[4];
+#if GAME_BUILD
+	byte attack_category;
+#else
 	bool attack_category;
+#endif
 	byte unknown85[3];
 };
 

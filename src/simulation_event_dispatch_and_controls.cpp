@@ -3,6 +3,9 @@
    unit controls and motion between machines in a distributed game. */
 
 #include "simulation_aim_target.h"
+#if GAME_BUILD
+#include "mouse_aim.h"
+#endif
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
@@ -469,7 +472,9 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
 // @retail 0x82b30
 void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_relevance_source *result)
 {
+#if !GAME_BUILD
  if (source->primary_strength > 0.0f || source->secondary_strength > 0.0f)
+#endif
  {
   long index = source->entity_identifier;
   if (index != NONE)
@@ -481,6 +486,13 @@ void simulation_aim_target_to_object(const s_aim_target_result *source, s_object
     result->identifier = source->marker_index;
     result->first = source->primary_strength;
     result->second = source->secondary_strength;
+#if GAME_BUILD
+    if (!result->first && !result->second)
+    {
+     result->first = 1.0f;
+     result->flags |= k_aim_tracking_only;
+    }
+#endif
    }
   }
  }

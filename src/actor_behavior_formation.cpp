@@ -396,6 +396,11 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 		else
 		{
 			s_actor_view *actor = actor_get(actor_index);
+#if GAME_BUILD
+			// Alertness can outlast the target used to choose a side.
+			if (actor->prop_ref_index == NONE)
+				break;
+#endif
 			point3f *target = &prop_node_state(prop_node_get(actor->prop_ref_index))->position;
 			point2f direction;
 

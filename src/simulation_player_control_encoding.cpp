@@ -133,7 +133,15 @@ PRIVATE inline void z_write_blend_fraction(s_bitstream *stream, real value)
 // @retail 0xab5e0
 void simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream)
 {
+#if GAME_BUILD
+ // A target with two zero weights means tracking only. Omit gamepad
+ // weights that round to two zeros, which the receiver used to ignore.
+ bool tracking = state->primary_strength == 0.0f && state->secondary_strength == 0.0f;
+ if (state->entity_identifier != NONE && (tracking ||
+     PORT_ROUNDED(state->primary_strength * 15.0f) > 0.5f || PORT_ROUNDED(state->secondary_strength * 15.0f) > 0.5f))
+#else
  if ((state->primary_strength > 0.0f || state->secondary_strength > 0.0f) && state->entity_identifier != NONE)
+#endif
  {
   stream_write_bit(stream, true);
   real first = state->primary_strength > 0.0f ? state->primary_strength : 0.0f;

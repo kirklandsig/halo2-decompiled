@@ -48,12 +48,6 @@ BLOCK real inverse_sqrt(real value)
 #include IN(inverse_sqrt)
 	return result;
 }
-BLOCK real inverse_sqrt_two_ways(real value)
-{
-	real result;
-#include IN(inverse_sqrt_two_ways)
-	return result;
-}
 BLOCK real reciprocal(real value)
 {
 	real result;

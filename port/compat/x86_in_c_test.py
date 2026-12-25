@@ -49,7 +49,6 @@ BLOCKS = {
     "first_bit_or_none": ("lowest_bit_or_none", 0, "mask result"),
     "highest_bit": ("highest_bit", 0, "value result"),
     "inverse_sqrt": ("inverse_root", 0, "value result"),
-    "inverse_sqrt_two_ways": ("inverse_root", 1, "value result"),
     "reciprocal": ("inverse", 0, "value result"),
     "pack_alpha": ("pack_alpha", 0, "alpha scale pixel"),
     "pack_color3f": ("pack_color3", 0, "color scale pixel"),

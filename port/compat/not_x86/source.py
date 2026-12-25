@@ -61,7 +61,6 @@ CALLS = [
     ("lowest_bit", "bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, 0);"),
     ("lowest_bit_or_none", "mov ecx, -1 ; bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, -1);"),
     ("highest_bit", "bsr eax, $1 ; mov $2, eax", "$2 = x86_bsr($1, $2);"),
-    ("inverse_root", "rsqrtss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rsqrtss($1);"),
     ("inverse_root", "PORT_RSQRTSS_XMM0_FROM($1) ; rsqrtss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rsqrtss($1);"),
     ("inverse", "rcpss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rcpss($1);"),
     ("inverse", "PORT_RCPSS_XMM0_FROM($1) ; movss $2, xmm0", "$2 = x86_rcpss($1);"),
