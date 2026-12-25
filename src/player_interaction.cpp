@@ -71,29 +71,6 @@
 #include "player_on_foot.h"
 #include "unit_facing_axes.h"
 
-// The HUD uses the same priorities to choose a prompt. Higher priorities win.
-enum e_interaction_kind
-{
-	_interaction_none = 0,
-	_interaction_weapon,
-	_interaction_trade_weapons,
-	_interaction_control,
-	_interaction_first_seat_kind,
-	_interaction_second_seat_kind,
-	_interaction_third_seat_kind,
-	_interaction_objective_weapon,
-	_interaction_flip_vehicle
-};
-
-/* For a weapon, the flags tell which hand can take it or swap for it. */
-enum e_interaction_weapon_flags
-{
-	k_interaction_pickup_flag = 1 << 0,
-	k_interaction_swap_flag = 1 << 1,
-	k_interaction_second_hand_pickup_flag = 1 << 2,
-	k_interaction_second_hand_swap_flag = 1 << 3
-};
-
 enum
 {
 	_seat_rank_friendly_occupant = 1,
@@ -127,21 +104,6 @@ enum
 #define k_interaction_search_margin 3.0f
 #define k_charge_to_percent 100.0f
 #define k_percent_to_charge 0.01f
-
-// The first part of s_player_action_target holds either weapon flags or a seat index.
-struct s_target_candidate
-{
-	short priority;
-	union
-	{
-		byte flags;
-		short seat_index;
-	};
-	long object_index;
-};
-CHECK_SIZE(s_target_candidate, sizeof(s_player_action_target_reference));
-CHECK_OFFSET(s_target_candidate, seat_index, 2);
-CHECK_OFFSET(s_target_candidate, object_index, 4);
 
 enum
 {
@@ -835,13 +797,13 @@ static __forceinline void player_evaluate_vehicle_interaction(long object_index,
 					switch (rank)
 					{
 					case _seat_rank_friendly_occupant:
-						candidate.priority = _interaction_first_seat_kind;
+						candidate.priority = _interaction_friendly_occupied_seat;
 						break;
 					case _seat_rank_available:
-						candidate.priority = _interaction_second_seat_kind;
+						candidate.priority = _interaction_available_seat;
 						break;
 					case _seat_rank_boarding:
-						candidate.priority = _interaction_third_seat_kind;
+						candidate.priority = _interaction_boarding_seat;
 						break;
 					}
 					candidate.object_index = target_index;
@@ -1240,9 +1202,9 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 			result = true;
 		}
 		break;
-	case _interaction_first_seat_kind:
-	case _interaction_second_seat_kind:
-	case _interaction_third_seat_kind:
+	case _interaction_friendly_occupied_seat:
+	case _interaction_available_seat:
+	case _interaction_boarding_seat:
 		if (player_interaction_target_has_type(candidate, k_object_unit_mask))
 		{
 			short seat = candidate->seat_index;

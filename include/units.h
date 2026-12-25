@@ -6,6 +6,7 @@
 
 #include "layout_checks.h"
 #include "real_math_types.h"
+#include "tag_links.h"
 
 // Project acceleration onto forward, left and up. Either limit can be disabled with zero.
 struct s_unit_seat_acceleration
@@ -18,12 +19,24 @@ CHECK_OFFSET(s_unit_seat_acceleration, action_limit, 0xc);
 CHECK_OFFSET(s_unit_seat_acceleration, attach_limit, 0x10);
 CHECK_SIZE(s_unit_seat_acceleration, 0x14);
 
+// A rider uses the seat camera in place of the one on the unit.
+struct s_unit_definition_camera
+{
+	long camera_marker_name;                            /* +0x00 */
+	long camera_submerged_marker_name;                  /* +0x04 */
+	real pitch_auto_level;                              /* +0x08 */
+	real_bounds vertical_aim_bounds;                            /* +0x0c */
+	s_tag_array camera_tracks;                          /* +0x14, tag references */
+};
+CHECK_SIZE(s_unit_definition_camera, 0x1c);
+
 struct s_seat_definition_flags
 {
 	dword unknown0 : 2;
 	dword can_steer : 1;
 	dword controls_weapon : 1;
-	dword unknown4 : 7;
+	dword uses_vehicle_center : 1;
+	dword unknown5 : 6;
 	dword is_boarding_seat : 1;
 	dword bit12 : 1;
 	dword unknown13 : 19;
@@ -63,7 +76,8 @@ struct s_unit_seat_definition
 	real blend_speed_lower;
 	real blend_speed_upper;
 	real blend_power;
-	byte unknown60[0x84 - 0x60];
+	s_unit_definition_camera camera_settings;
+	byte unknown7c[0x84 - 0x7c];
 	long entry_message;
 	real minimum_yaw;
 	real maximum_yaw;
@@ -85,6 +99,7 @@ CHECK_OFFSET(s_unit_seat_definition, inverted_exit_delay, 0x20);
 CHECK_OFFSET(s_unit_seat_definition, acceleration, 0x24);
 CHECK_OFFSET(s_unit_seat_definition, combat_strength, 0x38);
 CHECK_OFFSET(s_unit_seat_definition, boarding_target_seat, 0x3e);
+CHECK_OFFSET(s_unit_seat_definition, camera_settings, 0x60);
 CHECK_OFFSET(s_unit_seat_definition, entry_message, 0x84);
 CHECK_OFFSET(s_unit_seat_definition, minimum_yaw, 0x88);
 CHECK_OFFSET(s_unit_seat_definition, maximum_yaw, 0x8c);

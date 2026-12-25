@@ -8,7 +8,7 @@
 struct s_player_settings_block
 {
 	byte unknown00[0x44];
-	char representation_index;
+	union { char representation_index; byte representation_byte; };
 	byte unknown45[0x7c - 0x45];
 	char team_index;
 	char handicap;
@@ -23,6 +23,7 @@ struct s_player_settings_block
 	long rating_points;
 };
 CHECK_SIZE(s_player_settings_block, 0x90);
+CHECK_OFFSET(s_player_settings_block, representation_byte, 0x44);
 CHECK_OFFSET(s_player_settings_block, team_index, 0x7c);
 
 #pragma pack(push, 1)
@@ -42,6 +43,16 @@ enum
 	k_player_initial_spawn_flag = 8
 };
 
+// player_shot_log_add reuses a slot when its identifier is NONE or the shot has expired.
+struct s_player_shot
+{
+	short identifier;
+	byte code;
+	byte unknown03;
+	long time;
+};
+CHECK_SIZE(s_player_shot, 8);
+
 /* A player record (0x21c bytes). */
 struct s_player_datum
 {
@@ -51,7 +62,8 @@ struct s_player_datum
 		k_appearance_size = 0x10,
 		k_active_camouflage_effect = 0,
 		k_second_timed_effect = 1,
-		k_timed_effect_count = 2
+		k_timed_effect_count = 2,
+		k_shot_log_capacity = 8
 	};
 
 	short identifier;
@@ -156,9 +168,12 @@ struct s_player_datum
 	byte unknown1ae[2];
 	long betrayer_player_index;
 	long death_round_ticks;
-	byte unknown1b8[0x1c4 - 0x1b8];
+	// The current game type owns these bytes. Slayer tracks its target here.
+	long slayer_target_player_index;
+	byte unknown1bc[0x1c4 - 0x1bc];
 	short uncredited_kills;
-	byte unknown1c6[0x218 - 0x1c6];
+	byte unknown1c6[0x1d8 - 0x1c6];
+	s_player_shot marks[k_shot_log_capacity];
 	short spawn_count;
 	byte unknown21a[2];
 };
@@ -218,7 +233,9 @@ CHECK_OFFSET(s_player_datum, alive_ticks, 0x1a8);
 CHECK_OFFSET(s_player_datum, remaining_life_count, 0x1ac);
 CHECK_OFFSET(s_player_datum, betrayer_player_index, 0x1b0);
 CHECK_OFFSET(s_player_datum, death_round_ticks, 0x1b4);
+CHECK_OFFSET(s_player_datum, slayer_target_player_index, 0x1b8);
 CHECK_OFFSET(s_player_datum, uncredited_kills, 0x1c4);
+CHECK_OFFSET(s_player_datum, marks, 0x1d8);
 CHECK_OFFSET(s_player_datum, spawn_count, 0x218);
 
 CHECK_OFFSET(s_player_datum, effect_timers, 0x198);

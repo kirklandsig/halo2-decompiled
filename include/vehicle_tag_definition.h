@@ -110,7 +110,8 @@ struct s_vehicle_tag_definition : s_unit_definition
 	real maximum_turn_rate;
 	real region_switch_speed;
 	short specific_type;
-	byte unknown21a[6];
+	byte unknown21a[2];
+	long flip_prompt;
 	real steering_scale;
 	byte unknown224[8];
 	s_vehicle_rates slide;
@@ -173,6 +174,7 @@ CHECK_OFFSET(s_vehicle_tag_definition, wheel_spin_limit, 0x20c);
 CHECK_OFFSET(s_vehicle_tag_definition, maximum_turn_rate, 0x210);
 CHECK_OFFSET(s_vehicle_tag_definition, region_switch_speed, 0x214);
 CHECK_OFFSET(s_vehicle_tag_definition, specific_type, 0x218);
+CHECK_OFFSET(s_vehicle_tag_definition, flip_prompt, 0x21c);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_scale, 0x220);
 CHECK_OFFSET(s_vehicle_tag_definition, slide.maximum, 0x22c);
 CHECK_OFFSET(s_vehicle_tag_definition, slide.minimum, 0x230);

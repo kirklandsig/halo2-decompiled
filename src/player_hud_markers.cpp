@@ -6,87 +6,94 @@
 #include "base_definitions.h"
 #include "font_loading.h"
 #include "globals.h"
-#include "actor_shared_records.h"
+#include "object_markers.h"
+#include "player_datum.h"
+#include "game_engine_shared_rules.h"
 #include "map_marker_lists.h"
 #include "network_voice_state.h"
-
 #include "view_context_storage.h"
 #include "player_hud_markers.h"
 
-/* the players (0x21c bytes each), as this file sees them */
-struct s_marker_player
+enum
 {
-	byte unknown00[0x2c];
-	long unit_index;
-	byte unknown30[0x88 - 0x30];
-	byte type;
-	byte unknown89[0x21c - 0x89];
+	k_in_game_voice_mode = 1,
+	k_player_marker_label = 1,
+	k_player_marker_icon = 3,
+	k_death_marker_icon = 4,
+	k_split_screen_marker_font = 5,
+	k_full_screen_marker_font = 6,
+	k_default_marker_height = 10,
+	k_first_alternate_style_model = 1,
+	k_second_alternate_style_model = 3,
+	k_no_marker_activity = 0,
+	k_marker_activity_firing = 1,
+	k_marker_activity_white = 2
 };
 
-/* the constant colors (pointers to white, grey, black, red, blue, yellow) */
-extern point3f *g_color_rgb_white;
+#define k_head_marker_lift 0.05f
+
 color3f *g_color_rgb_gray = (color3f *)&g_color_opaque_gray.red;
 color3f *g_color_rgb_red = (color3f *)&g_color_opaque_red.red;
 color3f *g_color_rgb_blue = (color3f *)&g_color_opaque_blue.red;
 color3f *g_color_rgb_yellow = (color3f *)&g_color_opaque_yellow.red;
 
-/* the voice object; its initialized flag is at +4 (network_voice.h) */
-class c_voice_xhv;
-extern c_voice_xhv g_voice_xhv;
 extern long g_render_player_view_count;
 
+// The full c_voice_xhv declaration changes the order of loads in player_marker_build.
+class c_voice_xhv;
+extern c_voice_xhv g_voice_xhv;
 bool voice_player_is_speaking(long player_index);
 
-/* whether voice chat runs in its mode for a running game */
-static inline bool engine_mode_one_active()
+struct s_voice_engine_prefix
+{
+	void *vtable;
+	bool initialized;
+};
+CHECK_OFFSET(s_voice_engine_prefix, initialized, 4);
+
+static inline bool game_voice_is_active()
 {
 	bool result = false;
 
-	if (g_voice_globals.initialized && (*(bool *)((byte *)&g_voice_xhv + 4)))
-		result = g_voice_globals.mode == 1;
+	if (g_voice_globals.initialized && ((s_voice_engine_prefix *)&g_voice_xhv)->initialized)
+		result = g_voice_globals.mode == k_in_game_voice_mode;
 	return result;
 }
 
-static inline s_marker_player *marker_player_get(long player_index)
-{
-	return (s_marker_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_marker_player));
-}
-
-/* the line height of a font of the font table, or 10 if it is not loaded */
 static inline long player_marker_get_font_height(long font)
 {
 	long index = g_font_index_table[font];
 	s_font_header *header = font_get(index);
-	long result = 10;
+	long result = k_default_marker_height;
 
 	if (header)
 		result = header->leading_height + header->descending_height + header->ascending_height;
 	return result;
 }
 
-// Builds a marker for hud_marker_draw_list. The viewer's type sets the head marker's primary color.
-// Speaking in game chat overrides the marker state's secondary color with white. Without a unit,
-// the marker needs a valid death position and nonzero respawn time. It fills in red as time runs out.
+// Follow the unit's head while it lives. Without a unit, show the last death position while its timer runs.
 // @retail 0x162550
 bool player_marker_build(long player_index, s_marker_list *list)
 {
 	long absolute_index = player_index & 0xffff;
-	s_marker_player *player = marker_player_get(player_index);
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	s_game_engine_player_state *info = &g_multiplayer_match_state->players[absolute_index];
 	bool result = true;
-	short height = (short)player_marker_get_font_height(g_render_player_view_count > 1 ? 5 : 6);
+	short height = (short)player_marker_get_font_height(g_render_player_view_count > 1 ?
+		k_split_screen_marker_font : k_full_screen_marker_font);
 
-	list->base_height = 0.05f;
+	// Start with a single icon and shift it up by one line of text.
+	list->base_height = k_head_marker_lift;
 	list->b0 = false;
 	list->b1 = false;
-	list->label_index = 1;
+	list->label_index = k_player_marker_label;
 	list->maximum_lift = 0.0f;
 	list->screen_height_offset = (real)height;
 	list->ignored_object_index = player->unit_index;
 	list->alpha = 1.0f;
 	list->fill_fraction = 1.0f;
 	list->count = 1;
-	list->items[0].kind = 3;
+	list->items[0].kind = k_player_marker_icon;
 	list->items[0].a = *(s_color_bits *)g_color_rgb_black;
 	list->items[0].b = *(s_color_bits *)g_color_rgb_black;
 	list->items[0].r = 0.0f;
@@ -96,10 +103,11 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	{
 		s_object_marker marker;
 
-		list->b0 = info->waypoint_action != 0;
+		list->b0 = info->waypoint_action != k_no_marker_activity;
 		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 		list->position = marker.matrix.position;
 
+		// The viewer's model selects the HUD style, even when looking at another player.
 		s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[0].red;
 		if (g_render_view_storage.view_context.local_user != NONE)
 		{
@@ -107,15 +115,17 @@ bool player_marker_build(long player_index, s_marker_list *list)
 
 			if (local_player_index != NONE)
 			{
-				s_marker_player *local_player = marker_player_get(local_player_index);
+				s_player_datum *local_player = PLAYER_DATUM_AT(local_player_index);
 
-				if (local_player->type == 1 || local_player->type == 3)
+				if (local_player->settings.representation_byte == k_first_alternate_style_model ||
+					local_player->settings.representation_byte == k_second_alternate_style_model)
 					color = (s_color_bits *)&g_hud_marker_style_colors[1].red;
 			}
 		}
 		list->primary_color = *color;
 
-		if (engine_mode_one_active() && voice_player_is_speaking(absolute_index))
+		// Speech takes precedence over the activity border.
+		if (game_voice_is_active() && voice_player_is_speaking(absolute_index))
 		{
 			list->b1 = true;
 			list->secondary_color = *(s_color_bits *)g_color_rgb_white;
@@ -124,26 +134,26 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		{
 			switch ((char)info->waypoint_action)
 			{
-			case 0:
+			case k_no_marker_activity:
 				list->secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 				break;
-			case 1:
+			case k_marker_activity_firing:
 				list->b1 = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_yellow;
 				break;
-			case 2:
+			case k_marker_activity_white:
 				list->b1 = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_white;
 				break;
-			case 3:
+			case k_marker_activity_damaged:
 				list->b1 = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_red;
 				break;
-			case 4:
+			case k_marker_activity_lean_right:
 				list->b1 = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_blue;
 				break;
-			case 5:
+			case k_marker_activity_lean_left:
 				list->b1 = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_gray;
 				break;
@@ -156,11 +166,12 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	}
 	else if (info->has_death_marker && info->death_marker_duration_ticks)
 	{
+		// The shrinking time left fills the marker from empty to solid red.
 		list->position = info->death_position;
 		list->primary_color = *(s_color_bits *)g_color_rgb_red;
 		list->secondary_color = *(s_color_bits *)g_color_rgb_red;
 		list->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks / (real)(short)info->death_marker_duration_ticks;
-		list->items[0].kind = 4;
+		list->items[0].kind = k_death_marker_icon;
 		list->items[0].a = *(s_color_bits *)g_color_rgb_red;
 		list->items[0].b = *(s_color_bits *)g_color_rgb_red;
 	}

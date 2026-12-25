@@ -10,6 +10,8 @@
 #include "weapon_definition.h"
 #include "object_datum.h"
 #include "globals.h"
+#include "player_datum.h"
+#include "object_placement_data.h"
 #include "unit_weapon_views.h"
 #include "object_transforms.h"
 #include "object_creation.h"
@@ -18,51 +20,29 @@
 #include "player_lifecycle.h"
 #include "local_player_lookup.h"
 
-struct s_object_pool_entry_view
+__forceinline s_object_common_datum *object_pool_get_object(s_record_pool *objects, long object_index)
 {
-	byte field_0[3];
-	byte object_type;
-	byte field_4[4];
-	byte *instance;
-};
-
-struct s_object_flag_bits_view
-{
-	byte field_0[0x10a];
-	word field_10a0 : 1;
-	word field_10a1 : 1;
-	word body_depleted : 1;
-	word field_10a3 : 13;
-};
-
-__forceinline byte *object_pool_get_object(s_record_pool *objects, long object_index)
-{
-	return ((s_object_pool_entry_view *)objects->data)[object_index & 0xffff].instance;
+	return ((s_object_header_datum *)objects->data)[object_index & 0xffff].object;
 }
 
-struct s_player_controlled_unit
-{
-	byte unknown000[0x2c];
-	long unit_index;
-	byte unknown030[0x21c - 0x30];
-};
-
-__forceinline bool object_flag_bits_is_dead(s_object_flag_bits_view const *object)
+__forceinline bool object_flag_bits_is_dead(s_object_common_datum const *object)
 {
 	return TEST_FIELD_BIT(object->body_depleted);
 }
 
-/* The two weapons of a starting profile of the scenario (s_unit_starting_profile in unit_object_type.cpp). */
+// The first two weapon references in the scenario's starting profile each include magazine counts.
 struct s_starting_profile_weapons_view
 {
 	byte unknown00[0x28];
 	struct
 	{
-		byte unknown00[4];
-		long tag_index;
-		byte rounds[4];
+		s_tag_reference weapon;
+		short rounds_loaded;
+		word rounds_total;
 	} weapons[2];
 };
+CHECK_OFFSET(s_starting_profile_weapons_view, weapons, 0x28);
+CHECK_SIZE(s_starting_profile_weapons_view, 0x40);
 
 /* The kinds of weapon (s_weapon_definition::animation_weapon_class) by the rank in which they are chosen. One of the
    best kind is taken at once. */
@@ -89,18 +69,18 @@ struct s_tag_candidates
 void __stdcall object_attach_player_weapon(long object_index, long object_marker_name, long weapon_marker_name)
 {
 	s_tag_candidates candidates;
-	byte placement[0xc4];
+	byte placement[sizeof(s_object_placement_data)];
 	if (object_index != NONE)
 	{
-		/* the weapons of the first local player with a living unit */
+		// Stop at the first living local unit, even if its inventory is empty.
 		candidates.count = 0;
 		long local_player_index = players_first_active_local_player();
 		for (; local_player_index != NONE; local_player_index = local_player_next_inline(local_player_index))
 		{
 			if (local_player_is_active(local_player_index))
 			{
-				long player_unit = ((s_player_controlled_unit *)g_player_records->data)[player_get_index(local_player_index) & 0xffff].unit_index;
-				if (player_unit != NONE && !object_flag_bits_is_dead((s_object_flag_bits_view *)object_pool_get_object(g_object_headers, player_unit)))
+				long player_unit = PLAYER_DATUM_AT(player_get_index(local_player_index))->unit_index;
+				if (player_unit != NONE && !object_flag_bits_is_dead(object_pool_get_object(g_object_headers, player_unit)))
 				{
 					long current_weapon = unit_get_current_weapon(player_unit);
 					/* The unit is looked up twice here to match the original's code. */
@@ -109,37 +89,38 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 					if (current_weapon != NONE)
 					{
 						long position = candidates.count++;
-						candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, current_weapon))->definition_index;
+						candidates.tags[position] = object_pool_get_object(g_object_headers, current_weapon)->definition_index;
 					}
 					if (next_weapon != NONE)
 					{
 						long position = candidates.count++;
-						candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, next_weapon))->definition_index;
+						candidates.tags[position] = object_pool_get_object(g_object_headers, next_weapon)->definition_index;
 					}
 					if (unused_weapon != NONE)
 					{
 						long position = candidates.count++;
-						candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, unused_weapon))->definition_index;
+						candidates.tags[position] = object_pool_get_object(g_object_headers, unused_weapon)->definition_index;
 					}
 					break;
 				}
 			}
 		}
 
-		/* or those that the level starts a player with */
+		// Fall back to the first starting profile on the map.
 		if (candidates.count == 0)
 		{
 			s_loaded_scenario *scenario = g_scenario;
 			if (scenario->starting_profile_count > 0)
 			{
-				byte *starting_profile = scenario->starting_profiles;
-				long profile_weapon_tag = *(long *)(starting_profile + (long)offsetof(s_starting_profile_weapons_view, weapons[0].tag_index));
+				s_starting_profile_weapons_view const *starting_profile =
+					(s_starting_profile_weapons_view const *)scenario->starting_profiles;
+				long profile_weapon_tag = starting_profile->weapons[0].weapon.tag_index;
 				if (profile_weapon_tag != NONE)
 				{
 					long position = candidates.count++;
 					candidates.tags[position] = profile_weapon_tag;
 				}
-				profile_weapon_tag = *(long *)(starting_profile + (long)offsetof(s_starting_profile_weapons_view, weapons[1].tag_index));
+				profile_weapon_tag = starting_profile->weapons[1].weapon.tag_index;
 				if (profile_weapon_tag != NONE)
 				{
 					long position = candidates.count++;
@@ -147,17 +128,18 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 				}
 			}
 
-			/* or those that a character like the object carries */
+			// A biped can also supply weapons from its own tag.
 			if (candidates.count == 0)
 			{
-				s_object_pool_entry_view *header = &((s_object_pool_entry_view *)g_object_headers->data)[object_index & 0xffff];
-				if (header->object_type == _object_kind_biped)
+				s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+				if (header->type == _object_kind_biped)
 				{
-					byte *definition = (byte *)g_tag_instances[*(long *)header->instance & 0xffff].bytes;
-					long weapon_count = *(long *)(definition + (long)offsetof(s_unit_definition, unit.weapons.count));
+					s_unit_definition const *definition =
+						(s_unit_definition const *)g_tag_instances[header->object->definition_index & 0xffff].bytes;
+					long weapon_count = definition->unit.weapons.count;
 					for (long entry_index = 0; entry_index < weapon_count; entry_index++)
 					{
-						long definition_weapon_tag = *(long *)(*(byte **)(definition + (long)offsetof(s_unit_definition, unit.weapons.address)) + entry_index * (long)sizeof(s_tag_reference) + (long)offsetof(s_tag_reference, tag_index));
+						long definition_weapon_tag = ((s_tag_reference const *)definition->unit.weapons.address)[entry_index].tag_index;
 						if (definition_weapon_tag != NONE)
 						{
 							long position = candidates.count++;
@@ -168,9 +150,9 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 			}
 		}
 
-		/* Take the weapon whose class ranks first, or the first of several. */
+		// Keep the first weapon in a tie. The best class ends the search immediately.
 		long chosen_tag = NONE;
-		long best = NONE;
+		long best_tag = NONE;
 		long best_rank = LONG_MAX;
 		for (long index = 0; index < candidates.count; index++)
 		{
@@ -196,17 +178,17 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 				rank = 4;
 				break;
 			}
-			if (best == NONE || rank < best_rank)
+			if (best_tag == NONE || rank < best_rank)
 			{
 				best_rank = rank;
-				best = candidate_tag;
+				best_tag = candidate_tag;
 			}
 		}
 choice_made:
 
-		/* Make the weapon and put it on the object. */
+		// Attach a fresh instance so the player keeps the original.
 		if (chosen_tag == NONE)
-			chosen_tag = best;
+			chosen_tag = best_tag;
 		if (chosen_tag != NONE)
 		{
 			object_placement_set_defaults(placement, chosen_tag, object_index, 0);

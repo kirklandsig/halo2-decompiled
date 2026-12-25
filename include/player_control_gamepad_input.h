@@ -4,7 +4,7 @@
 #define PLAYER_CONTROL_GAMEPAD_INPUT_H
 
 #include "base_definitions.h"
-
+#include "globals.h"
 #include "input_gamepads.h"
 #include "vector_magnitudes.h"
 #include "player_action.h"
@@ -24,6 +24,12 @@ enum
 	k_input_zoom_press = 1 << _input_zoom_press_bit,
 	k_input_zoom_hold = 1 << _input_zoom_hold_bit,
 	k_input_lower_weapon = 1 << _input_lower_weapon_bit,
+	_interaction_use_down_bit = 0,
+	_interaction_use_held_bit = 1,
+	_interaction_use_pressed_bit = 2,
+	_interaction_use_released_bit = 3,
+	_interaction_switch_down_bit = 4,
+	_interaction_switch_held_bit = 5,
 	_interaction_confirm_bit = 8,
 	k_interaction_confirm = 1 << _interaction_confirm_bit,
 	k_restrict_look = 1
@@ -67,7 +73,8 @@ struct s_player_look_settings
 	real ramp_threshold;
 	s_player_turn_ramp yaw_ramp;
 	s_player_turn_ramp pitch_ramp;
-	byte unknown5c[0x6e - 0x5c];
+	real pitch_recenter_rate;
+	byte unknown60[0x6e - 0x60];
 	short recenter_delay_frames;
 	byte unknown70[4];
 	short response_curve_count;
@@ -78,6 +85,7 @@ struct s_player_look_settings
 CHECK_OFFSET(s_player_look_settings, ramp_threshold, 0x48);
 CHECK_OFFSET(s_player_look_settings, yaw_ramp, 0x4c);
 CHECK_OFFSET(s_player_look_settings, pitch_ramp, 0x54);
+CHECK_OFFSET(s_player_look_settings, pitch_recenter_rate, 0x5c);
 CHECK_OFFSET(s_player_look_settings, recenter_delay_frames, 0x6e);
 CHECK_OFFSET(s_player_look_settings, response_curve_count, 0x74);
 CHECK_OFFSET(s_player_look_settings, response_curve, 0x78);
@@ -131,10 +139,13 @@ struct s_player_control_action_state
 	dword action_buttons;
 	short interaction_flags;
 	byte unknown0a[2];
-	word blocked_buttons;
-	word blocked_until_release;
-	real facing_yaw;
-	real facing_pitch;
+	union { word blocked_buttons; short signed_blocked_buttons; };
+	union { word blocked_until_release; short signed_blocked_until_release; };
+	union
+	{
+		struct { real facing_yaw, facing_pitch; };
+		s_view_angles facing;
+	};
 	vector2f movement;
 	real main_fire_pressure;
 	real offhand_fire_pressure;
@@ -143,7 +154,7 @@ struct s_player_control_action_state
 	char offhand_slot;
 	short next_grenade_index;
 	short desired_zoom_level;
-	bool can_recenter_pitch;
+	union { bool can_recenter_pitch; byte can_recenter_pitch_byte; };
 	char recenter_frame_count;
 	byte unknown32[2];
 	vector3f carrier_forward;
@@ -157,7 +168,7 @@ struct s_player_control_action_state
 	real minimum_pitch;
 	real maximum_pitch;
 	byte is_crouch_held;
-	bool is_zoom_held;
+	union { bool is_zoom_held; byte zoom_held_byte; };
 	short previous_zoom_level;
 	short zoom_hold_frame_count;
 	byte is_weapon_switch_held;

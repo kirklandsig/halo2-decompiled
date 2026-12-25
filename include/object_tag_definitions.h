@@ -85,16 +85,6 @@ CHECK_OFFSET(s_object_definition, preload_list, 0xb4);
 
 /* ---- unit ('unit', 0x1ec bytes) ---- */
 
-struct s_unit_definition_camera
-{
-	long camera_marker_name;                            /* +0x00 */
-	long camera_submerged_marker_name;                  /* +0x04 */
-	real pitch_auto_level;                              /* +0x08 */
-	real_bounds vertical_aim_bounds;                            /* +0x0c */
-	s_tag_array camera_tracks;                          /* +0x14, tag references */
-};
-CHECK_SIZE(s_unit_definition_camera, 0x1c);
-
 /* the damage tags for boarding a vehicle and for melee attacks */
 struct s_unit_boarding_melee
 {

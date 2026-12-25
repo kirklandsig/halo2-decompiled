@@ -37,18 +37,18 @@ CHECK_OFFSET(s_player_action_target, reference, 0x0);
 CHECK_OFFSET(s_player_action_target, melee_target_index, 0x8);
 
 /* The targeting weights of a player's input (0xc bytes at +0x4c). Both scores are from 0 to 1. */
-struct s_player_action_unknown4c
+struct s_player_targeting_weights
 {
 	union { word flags; short signed_flags; };
 	byte unknown02[2];
 	real primary_score;
 	real secondary_score;
 };
-CHECK_SIZE(s_player_action_unknown4c, 0xc);
-CHECK_OFFSET(s_player_action_unknown4c, flags, 0x0);
-CHECK_OFFSET(s_player_action_unknown4c, signed_flags, 0x0);
-CHECK_OFFSET(s_player_action_unknown4c, primary_score, 0x4);
-CHECK_OFFSET(s_player_action_unknown4c, secondary_score, 0x8);
+CHECK_SIZE(s_player_targeting_weights, 0xc);
+CHECK_OFFSET(s_player_targeting_weights, flags, 0x0);
+CHECK_OFFSET(s_player_targeting_weights, signed_flags, 0x0);
+CHECK_OFFSET(s_player_targeting_weights, primary_score, 0x4);
+CHECK_OFFSET(s_player_targeting_weights, secondary_score, 0x8);
 
 /* The buttons of a player's input as bits. */
 struct s_player_action_buttons
@@ -119,7 +119,7 @@ struct s_player_action
 	long target_marker_index;
 	long aimed_player_index;
 	byte unknown40[0x4c - 0x40];
-	s_player_action_unknown4c targeting_weights;
+	s_player_targeting_weights targeting_weights;
 	byte motion_sensor_active;
 	byte unknown59[3];
 };

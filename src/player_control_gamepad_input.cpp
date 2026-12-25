@@ -34,11 +34,7 @@ enum
 	k_turn_axis_count = 2,
 	k_first_button_frame = 1,
 	k_zoom_trigger_limit = 0x7f,
-	_lower_weapon_button = _gamepad_button_pad_down - k_gamepad_analog_button_count,
-	_interaction_use_down_bit = 0,
-	_interaction_use_held_bit = 1,
-	_interaction_switch_down_bit = 4,
-	_interaction_switch_held_bit = 5
+	_lower_weapon_button = _gamepad_button_pad_down - k_gamepad_analog_button_count
 };
 
 #define k_diagonal_stick_threshold 0.1f

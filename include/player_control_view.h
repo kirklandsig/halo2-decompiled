@@ -31,7 +31,7 @@ real __fastcall player_control_zoomed_view_angle(long player_index);
 void player_control_reset_users(void);
 
 /* Maps a stick position from -1 to 1 through a response curve of evenly spaced values, keeping its sign. */
-real __fastcall player_control_sample_response_curve(short count, real const *values, real t);
+real __fastcall player_control_sample_response_curve(short count, real const *samples, real deflection);
 
 /* Returns the higher of the two scores of a local player's aim target. */
 real __fastcall player_control_get_aim_score(long player_index);
@@ -47,7 +47,7 @@ void __fastcall player_control_on_object_deleted(long datum_index);
 
 /* Records input in action_mask before applying script restrictions. */
 void __fastcall player_control_update_action_flags(
-	s_player_input_sample_view *action, s_player_menu_buttons const *triggers);
+	s_player_input_sample_view *action, s_player_menu_buttons const *menu_buttons);
 
 /* Limits yaw relative to the seat marker and moves each pitch limit by at most 1/512 turn per call. */
 void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta);
