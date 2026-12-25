@@ -5,8 +5,8 @@
 
 #include "base_definitions.h"
 
-/* The first seven entries select layouts for the unit, seat, four weapons and score display. A missing
-   layout stays at NONE. Multiplayer uses the second unit and seat layouts when available. */
+/* Fills in the s_hud_player_status of a local player. A missing layout stays at NONE. Multiplayer uses the
+   second unit and seat layouts when available. */
 void __fastcall hud_player_status_build(byte *status_data, long local_player_index);
 
 #endif

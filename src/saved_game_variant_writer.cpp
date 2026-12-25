@@ -11,7 +11,7 @@
 #include "saved_game_variant_task.h"
 #include "saved_game_catalog.h"
 
-class c_saved_game_request_group;
+#define k_saving_variant_title 0x13000714
 
 // If allocation fails, the game saves synchronously. A standalone save also retries
 // synchronously if the write fails to start. Otherwise its progress screen handles cleanup.
@@ -19,24 +19,24 @@ class c_saved_game_request_group;
 // @retail 0x215367
 void __stdcall saved_game_store_variant(long controller, long file_index, void *variant, long slots)
 {
-    s_storage_request *pending_request = NULL;
-    s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots, 2);
-    pending_request = request;
-    if (request)
-    {
-        s_game_variant *variant_copy = (s_game_variant *)((byte *)request + 0x114);
-        memcpy(variant_copy, variant, sizeof(*variant_copy));
-        if (game_variant_store_async(file_index, variant_copy, (s_saved_game_file_task *)request))
-        {
-            if (!slots)
-                saved_game_show_progress(controller, request, 0x13000714);
-        }
-        else if (!slots)
-        {
-            saved_game_request_free(request);
-            pending_request = NULL;
-        }
-    }
-    if (!pending_request)
-        game_variant_store((s_game_variant *)variant, file_index);
+	s_storage_request *pending_request = NULL;
+	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots, _storage_request_variant);
+	pending_request = request;
+	if (request)
+	{
+		s_game_variant *variant_copy = (s_game_variant *)request->data;
+		memcpy(variant_copy, variant, sizeof(*variant_copy));
+		if (game_variant_store_async(file_index, variant_copy, (s_saved_game_file_task *)request))
+		{
+			if (!slots)
+				saved_game_show_progress(controller, request, k_saving_variant_title);
+		}
+		else if (!slots)
+		{
+			saved_game_request_free(request);
+			pending_request = NULL;
+		}
+	}
+	if (!pending_request)
+		game_variant_store((s_game_variant *)variant, file_index);
 }

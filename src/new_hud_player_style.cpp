@@ -4,18 +4,18 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "player_datum.h"
 #include "new_hud_player_style.h"
 #include "local_player_lookup.h"
 
-/* the parts of a player record read here */
-struct s_new_hud_player_type
+/* The player models whose HUD has the second style. */
+enum
 {
-	byte unknown00[0x88];
-	byte type;
-	byte unknown89[0x21c - 0x89];
+	k_first_alternate_style_model = 1,
+	k_second_alternate_style_model = 3
 };
 
-// Tells if a local player sees the second hud style, which belongs to the player models 1 and 3.
+// Tells if a local player sees the second hud style.
 // @retail 0x22acb4
 bool new_hud_is_alternate_style(long local_player_index)
 {
@@ -24,9 +24,10 @@ bool new_hud_is_alternate_style(long local_player_index)
 
 	if (player_index != NONE)
 	{
-		s_new_hud_player_type *player = (s_new_hud_player_type *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
+		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 
-		if (player->type == 1 || player->type == 3)
+		if (player->settings.representation_index == k_first_alternate_style_model ||
+			player->settings.representation_index == k_second_alternate_style_model)
 		{
 			result = true;
 		}

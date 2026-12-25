@@ -104,8 +104,8 @@ void c_session_joining_screen::update_tree()
 	{
 		if (simulation_is_waiting_to_run())
 		{
-			c_label_widget_base *text = (c_label_widget_base *)find_child(6, 1, false);
-			c_ui_image *join_progress = (c_ui_image *)find_child(8, 0, false);
+			c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
+			c_ui_image *join_progress = (c_ui_image *)find_child(_ui_widget_image, 0, false);
 			long string_handle = 0;
 			real progress = 0.0f;
 

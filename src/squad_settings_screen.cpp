@@ -122,7 +122,7 @@ void c_squad_settings_screen::load(void *parameters)
 	build(&layout);
 	focus_first_child(&list);
 	c_ui_widget::initialize();
-	text = (c_label_widget_base *)find_child(6, 1, false);
+	text = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
 	if (text)
 	{
 		if (session_lobby_is_offline())
@@ -147,10 +147,10 @@ screen_load_proc c_squad_settings_screen::get_load_proc()
 void c_squad_settings_screen::update_tree()
 {
 	long setting = squad_settings_get_focused_item(&list);
-	c_label_widget_base *name_text = (c_label_widget_base *)find_child(6, 2, false);
-	c_label_widget_base *description_text = (c_label_widget_base *)find_child(6, 3, false);
-	c_label_widget_base *value_text = (c_label_widget_base *)find_child(6, 4, false);
-	s_picture_widget_view *bitmap = (s_picture_widget_view *)find_child(8, 4, false);
+	c_label_widget_base *name_text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+	c_label_widget_base *description_text = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
+	c_label_widget_base *value_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
+	s_picture_widget_view *bitmap = (s_picture_widget_view *)find_child(_ui_widget_image, 4, false);
 	long name;
 	long description;
 	long value;
@@ -328,7 +328,7 @@ done:
 // @retail 0x2bbed0
 bool c_squad_settings_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5 && event->param == 2 && !session_lobby_is_offline())
+	if (event->type == _widget_event_button && event->param == _gamepad_button_x && !session_lobby_is_offline())
 	{
 		squad_settings_open_privacy((s_controller_reference **)&event);
 		return true;

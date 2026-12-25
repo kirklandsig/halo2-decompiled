@@ -11,22 +11,24 @@
 #include "hud_marker_pointer.h"
 #include "interface_bitmap_quad.h"
 
-struct s_float_rect;
 #include "interface_draw_inputs.h"
 
-/* The marker list supplies both colors. The point field holds the secondary color. */
+/* An s_marker_list as the pointer reads it. */
 struct s_hud_marker_pointer_view
 {
-	bool use_full_alpha;
+	bool never_fades;
 	byte unknown01[3];
-	long kind;
+	long label_index;
 	byte unknown08[0x24 - 8];
-	color3f color;
-	point3f point;
+	color3f primary_color;
+	point3f secondary_color;
 	real alpha;
 	real fill_fraction;
 };
+CHECK_OFFSET(s_hud_marker_pointer_view, primary_color, offsetof(s_marker_list, primary_color));
+CHECK_OFFSET(s_hud_marker_pointer_view, fill_fraction, offsetof(s_marker_list, fill_fraction));
 
+/* An s_hud_marker_icon_placement as the pointer reads it. */
 struct s_hud_marker_pointer_placement
 {
 	real forward_i;
@@ -34,27 +36,28 @@ struct s_hud_marker_pointer_placement
 	real x;
 	real y;
 	real size;
-	bool hidden;
+	bool is_at_edge;
 	byte unknown15[3];
 	real fade;
 	real unknown1c;
 	real scale;
 };
+CHECK_OFFSET(s_hud_marker_pointer_placement, scale, offsetof(s_hud_marker_icon_placement, scale));
 
-/* The result is the scaled height in pixels, or zero if no bitmap is available.
+/* Draws the pointer of a marker. The result is its scaled height in pixels, or zero if no bitmap is available.
    Even a fully transparent pointer reserves its height. */
 // @retail 0x24e9c7
 real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement)
 {
 	real result = 0.0f;
-	if (g_hud_tag_settings && marker->kind >= 0 && marker->kind < g_hud_tag_settings->label_count)
+	if (g_hud_tag_settings && marker->label_index >= 0 && marker->label_index < g_hud_tag_settings->label_count)
 	{
-		s_hud_marker_label_definition *kind = &g_hud_tag_settings->labels[marker->kind];
-		long bitmap_index = kind->bitmap_index;
-		if (bitmap_index != NONE && kind->shader_index != NONE)
+		s_hud_marker_label_definition *label = &g_hud_tag_settings->labels[marker->label_index];
+		long bitmap_tag_index = label->bitmap_index;
+		if (bitmap_tag_index != NONE && label->shader_index != NONE)
 		{
-			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_index & 0xffff].bytes;
-			short sequence_index = kind->sequence_index;
+			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_tag_index & 0xffff].bytes;
+			short sequence_index = label->sequence_index;
 			box2f bounds;
 			long first_bitmap = NONE;
 			bounds.x0 = 0.0f;
@@ -78,6 +81,8 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 			if (first_bitmap != NONE)
 			{
 				s_bitmap_element *bitmap = &group->bitmaps[first_bitmap];
+
+				/* The size of the pointer and the direction across it. */
 				real scale = placement->scale;
 				point2f across;
 				across.x = -placement->forward_j;
@@ -87,6 +92,9 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				planar_scale(&across, size, &across);
 				long height = (long)((bounds.y1 - bounds.y0) * bitmap->height * scale);
 				long half_width = (long)((bounds.x1 - bounds.x0) * bitmap->width * scale) / 2;
+
+				/* Its corners: the tip's side of the bitmap lies on the marker's point and the other side a height
+				   away from it, against the forward direction. */
 				point2f points[4];
 				result = (real)height;
 				real offset_x, offset_y;
@@ -114,21 +122,22 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				offset_y = -((real)half_width * across.y);
 				points[3].x += offset_x;
 				points[3].y += offset_y;
-				g_interface_draw_inputs.marker_color = marker->color;
-				g_interface_draw_inputs.secondary_marker_color = marker->point;
+
+				g_interface_draw_inputs.marker_color = marker->primary_color;
+				g_interface_draw_inputs.secondary_marker_color = marker->secondary_color;
 				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_fill_fraction = marker->fill_fraction;
 				real alpha;
-				// Full alpha skips hiding and fading but keeps the player's HUD opacity.
-				if (marker->use_full_alpha)
+				// A marker that never fades shows at the edge too but keeps the player's HUD opacity.
+				if (marker->never_fades)
 					alpha = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
-				else if (!placement->hidden)
+				else if (!placement->is_at_edge)
 					alpha = (1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else
 					alpha = 0.0f;
 				g_interface_draw_inputs.marker_opacity = alpha;
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
-					bitmap_index, first_bitmap, kind->shader_index);
+					bitmap_tag_index, first_bitmap, label->shader_index);
 			}
 		}
 	}

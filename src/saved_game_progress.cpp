@@ -5,12 +5,30 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "saved_game_progress.h"
+#include "saved_game_storage.h"
+#include "screen_widgets.h"
+#include "game_loop.h"
 #include "saved_game_request_release.h"
 #include "ui_heap_release_block.h"
 #include "profile_selection_callbacks.h"
 #include "game_loop_status.h"
 #include "player_slot_state.h"
 #include "user_interface_allocator.h"
+
+enum
+{
+	k_saved_game_batch_size = 8,
+
+	/* A save that takes longer than half a second shows its message for at least three, all in milliseconds. */
+	k_progress_hidden_time = 500,
+	k_progress_shown_time = 3000,
+	k_batch_first_message_time = 1000
+};
+
+/* The messages while saves are under way. */
+#define k_saving_message 0x13000159
+#define k_batch_first_message 0x15000717
+#define k_batch_later_message 0x14000718
 
 class c_saved_game_request_group
 {
@@ -19,7 +37,7 @@ public:
 	void saved_game_batch_add_request(void *entry);
 	long saved_game_batch_is_done(void);
 	long start_time;
-	void *entries[8];
+	void *entries[k_saved_game_batch_size];
 };
 
 void async_wait_until_done(bool volatile *done, bool idle);
@@ -38,7 +56,7 @@ void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *slots)
 // @retail 0x215513
 __stdcall c_saved_game_request_group::~c_saved_game_request_group()
 {
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < k_saved_game_batch_size; i++)
 	{
 		if (entries[i])
 		{
@@ -53,7 +71,7 @@ __stdcall c_saved_game_request_group::~c_saved_game_request_group()
 // @retail 0x215541
 void c_saved_game_request_group::saved_game_batch_add_request(void *entry)
 {
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < k_saved_game_batch_size; i++)
 	{
 		if (!entries[i])
 		{
@@ -68,7 +86,7 @@ void c_saved_game_request_group::saved_game_batch_add_request(void *entry)
 long c_saved_game_request_group::saved_game_batch_is_done(void)
 {
 	long result = 1;
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < k_saved_game_batch_size; i++)
 	{
 		if (entries[i])
 		{
@@ -91,27 +109,12 @@ long c_saved_game_request_group::saved_game_batch_is_done(void)
 long __stdcall saved_game_progress_can_finish(dword elapsed)
 {
 	long result;
-	if (elapsed > 500 && elapsed < 3000)
+	if (elapsed > k_progress_hidden_time && elapsed < k_progress_shown_time)
 		result = 0;
 	else
 		result = 1;
 	return result;
 }
-
-struct s_storage_request
-{
-	bool done;
-	byte unknown01;
-	bool cancelled;
-	byte unknown03;
-	long result;
-	byte unknown008[0x10c - 8];
-	char controller;
-	byte option;
-	byte unknown10e[2];
-	dword started;
-	byte unknown114[0x2f4 - 0x114];
-};
 
 #if !GAME_BUILD // The game reads this clock from the window manager.
 extern dword g_window_manager_time_ms;
@@ -130,7 +133,7 @@ long __stdcall saved_game_request_on_poll(void *context, long *description, real
 	if (request->done && (byte)saved_game_progress_can_finish(g_window_manager_time_ms - request->started))
 	{
 		if (request->cancelled)
-			*error = 0;
+			*error = _saved_game_error_none;
 		else
 			*error = request->result;
 		result = 1;
@@ -138,7 +141,7 @@ long __stdcall saved_game_request_on_poll(void *context, long *description, real
 	else
 	{
 		result = 0;
-		*description = 0x13000159;
+		*description = k_saving_message;
 	}
 	return result;
 }
@@ -157,8 +160,8 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 {
 	request->controller = (char)controller;
 	long index;
-	if (game_loop_running() && g_current_game->game_type == 3)
-		index = 4;
+	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu)
+		index = k_window_channel_shared_window;
 	else
 		index = controller_get_window_index(controller);
 	progress_screen_show(index, 1 << controller, title, (storage_progress_callback)saved_game_request_on_poll,
@@ -179,7 +182,7 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 			g_saved_game_request_count++;
 			request->done = true;
 			request->cancelled = false;
-			request->result = 4;
+			request->result = _saved_game_error_failed;
 			request->option = option;
 			request->started = g_window_manager_time_ms;
 		}
@@ -199,6 +202,6 @@ long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long 
 	dword elapsed = g_window_manager_time_ms - (*slots_reference)->start_time;
 	if (done && (byte)saved_game_progress_can_finish(elapsed))
 		result = 1;
-	*description = elapsed > 1000 ? 0x14000718 : 0x15000717;
+	*description = elapsed > k_batch_first_message_time ? k_batch_later_message : k_batch_first_message;
 	return result;
 }

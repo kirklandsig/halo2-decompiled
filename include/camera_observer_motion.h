@@ -54,7 +54,7 @@ void __stdcall visibility_find_clusters_through_portals(
 bool __fastcall camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow);
 
 /* Builds a local player's view from the camera channels: limits them, follows the matrix that the command
-   may attach the camera to, and keeps the view clear of walls unless bit 4 of the flags is set. */
+   may attach the camera to, and keeps the view clear of walls unless the command ignores them. */
 void __stdcall camera_observer_build_view(long user_index);
 
 extern short g_camera_observer_curve_stride_table[6];

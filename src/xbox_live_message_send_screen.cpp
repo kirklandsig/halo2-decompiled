@@ -138,9 +138,9 @@ bool c_xbox_live_message_send_screen::handle_event(s_widget_event *event)
 // @retail 0x2b81cb
 void c_xbox_live_message_send_screen::update_tree()
 {
-	c_ui_widget *text = find_child(6, 2, false);
-	c_ui_image *meter = (c_ui_image *)find_child(8, 6, false);
-	c_label_widget_base *length_text = (c_label_widget_base *)find_child(6, 4, false);
+	c_ui_widget *text = find_child(_ui_widget_label, 2, false);
+	c_ui_image *meter = (c_ui_image *)find_child(_ui_widget_image, 6, false);
+	c_label_widget_base *length_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 
 	switch (list.type)
 	{
@@ -321,7 +321,7 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 	{
 		set_default_text();
 	}
-	virtual_keyboard_open((*controller)->controller_index, 0xe, text, 0x100);
+	virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_message_text, text, 0x100);
 }
 
 /* Drops the last recording and opens the voice recording screen, if the controller's user can talk. */
@@ -334,7 +334,7 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 		s_voice_record_screen_view *screen;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 1, 4, (long)voice_message_record_screen_load);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_dialog, k_window_channel_shared_window, (long)voice_message_record_screen_load);
 		screen = (s_voice_record_screen_view *)parameters.load(&parameters);
 		g_voice_message_size = 0;
 		g_voice_message_length = 0;

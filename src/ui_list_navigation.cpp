@@ -177,24 +177,24 @@ bool c_widget::widget_has_overlying_window()
 	switch (screen->get_channel())
 	{
 	case 3:
-		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
-			window_manager_channel_window_in_use(2, 4);
+		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
+			window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
 		break;
 	case 5:
 	case 6:
-		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
-			window_manager_channel_window_in_use(3, index) || window_manager_channel_window_in_use(4, index) ||
-			window_manager_channel_window_in_use(2, 4);
+		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
+			window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+			window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
 		break;
 	case 4:
-		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
-			window_manager_channel_window_in_use(3, index) || window_manager_channel_window_in_use(2, 4);
+		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
+			window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
 		break;
 	case 2:
-		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next;
+		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next;
 		break;
 	case 1:
-		result = window_manager_channel_window_in_use(0, index);
+		result = window_manager_channel_window_in_use(_window_channel_priority_dialog, index);
 		break;
 	case 0:
 		result = false;
@@ -206,33 +206,33 @@ bool c_widget::widget_has_overlying_window()
 	return result;
 }
 
-/* Up (1) and down (3) request a move. With no window in front, a press (5) of A (0) or Start (12)
-   counts as handled even without a focused item. If present, its record goes to the item handlers.
-   Other events go to the parent. The two stores to key match the original's code. */
+/* Up and down move the selection. With no window in front, a press of A or Start counts as handled even
+   without a focused item. If present, its record goes to the item handlers. Other events go to the parent.
+   The two stores to key match the original's code. */
 // @retail 0x24c024
 bool c_ui_item_list::handle_event(s_widget_event *event)
 {
 	bool handled = false;
 	switch (event->type)
 	{
-	case 1:
+	case _widget_event_up:
 		list_move_selection((c_widget *)(void *)this, -1);
 		handled = true;
 		break;
-	case 3:
+	case _widget_event_down:
 		list_move_selection((c_widget *)(void *)this, 1);
 		handled = true;
 		break;
-	case 5:
+	case _widget_event_button:
 		{
 			long button = event->param;
-			if ((button == 0 || button == 12) && !((c_widget *)(void *)this)->widget_has_overlying_window())
+			if ((button == _gamepad_button_a || button == _gamepad_button_start) && !((c_widget *)(void *)this)->widget_has_overlying_window())
 			{
 				c_ui_widget *item = get_focused_item();
 				if (item)
 				{
-					long type = *(long *)((byte *)item + 4);
-					long datum = *(long *)((byte *)item + 0x70);
+					long type = item->type;
+					long datum = ((c_ui_list_entry *)item)->datum_index;
 					volatile long key = type;
 					key = datum;
 					delegate_broadcast_widget_activation(&item_handlers, (s_widget_event **)&event, (long *)&key);

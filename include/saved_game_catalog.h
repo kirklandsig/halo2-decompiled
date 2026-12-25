@@ -9,6 +9,44 @@
 struct s_game_variant;
 struct s_saved_game_read;
 
+/* A controller index that stands for no controller, as NONE does. */
+enum { k_saved_game_no_controller = 0xff };
+
+/* The matchmaking variants, by the names that g_matchmaking_ruleset_table gives them. */
+enum e_matchmaking_preset
+{
+	_matchmaking_preset_slayer_duel = 0,
+	_matchmaking_preset_rumble_slayer = 1,
+	_matchmaking_preset_team_slayer = 2,
+	_matchmaking_preset_rumble_rockets = 3,
+	_matchmaking_preset_team_rockets = 4,
+	_matchmaking_preset_rumble_shotguns = 5,
+	_matchmaking_preset_pistols = 6,
+	_matchmaking_preset_rifle_duel = 7,
+	_matchmaking_preset_brutes = 8,
+	_matchmaking_preset_sword_duel = 9,
+	_matchmaking_preset_snipers = 10,
+	_matchmaking_preset_elimination = 11,
+	_matchmaking_preset_multi_flag = 12,
+	_matchmaking_preset_classic_flag = 13,
+	_matchmaking_preset_shotgun_flag = 14,
+	_matchmaking_preset_one_flag = 15,
+	_matchmaking_preset_one_flag_fast = 16,
+	_matchmaking_preset_multi_bomb = 17,
+	_matchmaking_preset_assault = 18,
+	_matchmaking_preset_rapid_assault = 19,
+	_matchmaking_preset_major_assault = 20,
+	_matchmaking_preset_minor_assault = 21,
+	_matchmaking_preset_crazy_king = 22,
+	_matchmaking_preset_team_crazy_king = 23,
+	_matchmaking_preset_oddball = 24,
+	_matchmaking_preset_teamball = 25,
+	_matchmaking_preset_three_plots = 26,
+	_matchmaking_preset_land_grab = 27,
+
+	k_matchmaking_preset_count = 28
+};
+
 /* Checks whether a nonempty proposed name differs from the stored display name. */
 bool __fastcall saved_game_has_name_change(long file_index, word const *name);
 
@@ -25,9 +63,9 @@ void __fastcall saved_game_add_default_profile(void);
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
 
 /* Lists files of a type on the hard disk and controller memory units, optionally including built-ins. NONE
-   and 0xff skip memory units. The caller supplies the capacity and gets back the number listed. */
+   and k_saved_game_no_controller skip memory units. The caller supplies the capacity and gets back the number listed. */
 void __stdcall saved_game_list_by_type(
-	long controller, long type, word *capacity, long *indices, bool include_cached);
+	long controller, long type, word *capacity, long *indices, bool include_builtin);
 
 /* Reads a game variant by file index and validates a copy so the loaded settings remain unchanged. */
 bool __fastcall game_variant_load(long file_index, s_game_variant *variant);

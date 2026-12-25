@@ -14,9 +14,10 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* What a screen is loaded with, as the channels keep it. Bit 0 of the type marks a return to an earlier
-   screen, bit 1 keeps the screen that is replaced out of the history, and bit 2 clears the history. The type
-   0x7fff marks a request kept to load the current screen again. */
+/* What a screen is loaded with, as the channels keep it. This type marks a request kept to load the current
+   screen again. */
+enum { k_screen_reload_type = 0x7fff };
+
 struct s_screen_request : s_screen_parameters
 {
 	s_screen_request()
@@ -210,7 +211,15 @@ struct s_player_name_request
 };
 CHECK_SIZE(s_player_name_request, 0x70);
 
-/* Type 1 selects a user, 2 a friend and 3 a typed gamertag. Both online records start with the same ID. */
+/* What s_target_player_selection holds. */
+enum e_target_player_type
+{
+	_target_player_user = 1,
+	_target_player_friend,
+	_target_player_typed_gamertag
+};
+
+/* The player that the online menu works on. Both online records start with the same ID. */
 #pragma pack(push, 4)
 struct s_target_player_selection
 {

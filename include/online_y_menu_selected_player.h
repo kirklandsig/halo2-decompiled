@@ -7,8 +7,17 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
-/* The list of actions (vtable 0x45bb78). mode is the mode of its screen: 0 any player, 1 a friend, 2 a clan
-   member, 3 a recent player, 4 a player of the postgame statistics. */
+/* Where the player was selected. The screen and its list of actions keep it as their mode. */
+enum e_selected_player_source
+{
+	_selected_player_any = 0,
+	_selected_player_friend,
+	_selected_player_clan_member,
+	_selected_player_recent,
+	_selected_player_postgame
+};
+
+/* The list of actions. mode is an e_selected_player_source. */
 class c_y_menu_player_selected_list : public c_ui_item_list
 {
 public:
@@ -30,9 +39,8 @@ public:
 	bool has_built_actions;
 };
 
-/* Opens the message screen for the selected player. The value tells it which list the player came
-   from, using the selection modes above. */
-c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long value);
+/* Opens the message screen for the selected player. The mode is an e_selected_player_source. */
+c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long mode);
 
 /* Opens the selected player screen in its default mode. */
 c_ui_screen *__stdcall y_menu_load_default_actions(s_screen_parameters *parameters);

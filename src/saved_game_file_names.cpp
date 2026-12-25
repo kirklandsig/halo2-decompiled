@@ -3,6 +3,8 @@
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
+#include "game_variant_validation.h"
+#include "player_profile_storage.h"
 #include "input_gamepads.h"
 #include "saved_game_storage.h"
 #include <string.h>
@@ -35,14 +37,14 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 			s_saved_game_name full_name;
 			full_name.text[0] = 0;
 			full_name.fill(type, name, g_saved_game_storage_globals.language);
-			if (XCreateSaveGame(root, full_name.text, 3, 0, path, sizeof(path)) != 0)
+			if (XCreateSaveGame(root, full_name.text, OPEN_EXISTING, 0, path, sizeof(path)) != 0)
 				break;
 			index++;
 		}
-		while (index < 4096);
-		if (index == 4096)
+		while (index < k_saved_game_location_count);
+		if (index == k_saved_game_location_count)
 		{
-			g_saved_game_storage_globals.last_error = 1;
+			g_saved_game_storage_globals.last_error = _saved_game_error_too_many_files;
 			name[0] = 0;
 		}
 	}
@@ -64,7 +66,7 @@ bool saved_game_name_is_available(word *string, long type)
 		name.text[0] = 0;
 		if (name.fill(type, string, g_saved_game_storage_globals.language))
 		{
-			if (XCreateSaveGame(saved_game_storage_get_root(0, root, 8), name.text, 3, 0, path, sizeof(path)) != 0)
+			if (XCreateSaveGame(saved_game_storage_get_root(0, root, 8), name.text, OPEN_EXISTING, 0, path, sizeof(path)) != 0)
 				result = true;
 		}
 	}
@@ -73,14 +75,15 @@ bool saved_game_name_is_available(word *string, long type)
 
 __declspec(noinline) long saved_game_type_size_bytes(long type);
 
+// The size of the data in a save file. Types that are neither a profile nor a variant count as a playlist.
 // @retail 0x217480
 long saved_game_type_size_bytes(long type)
 {
 	if (type != _saved_game_type_profile)
 	{
-		return type > k_saved_game_file_last_variant_type ? 0x15cb8 : 0x130;
+		return type > k_saved_game_file_last_variant_type ? k_saved_playlist_size : sizeof(s_game_variant);
 	}
-	return 0x1e0;
+	return sizeof(s_player_profile);
 }
 
 word const *g_saved_game_name_separator = g_saved_game_type_separator_literal;
@@ -137,9 +140,9 @@ void __stdcall saved_game_parse_display_name(word const *display_name, long type
 	name[16] = 0;
 	long string_handle = saved_game_type_get_name_id(type);
 	long first_language = g_saved_game_storage_globals.language;
-	for (long i = 0; i < 9; i++)
+	for (long i = 0; i < k_saved_game_name_language_count; i++)
 	{
-		long current_language = (first_language + i) % 9;
+		long current_language = (first_language + i) % k_saved_game_name_language_count;
 		s_localized_text prefix;
 		prefix.text[0] = 0;
 		prefix.fill(string_handle, current_language);

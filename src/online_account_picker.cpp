@@ -118,7 +118,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)passcode_screen_load);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)passcode_screen_load);
 				parameters.load(&parameters);
 			}
 			else
@@ -252,7 +252,7 @@ void c_gamertag_select_list::initialize()
 // @retail 0x24b2ac
 void c_gamertag_select_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_ui_widget *text = widget->find_child(6, 0, false);
+	c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -319,7 +319,7 @@ void c_gamertag_select_list::reload_if_changed()
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 6, 0, (short)user_flags, 3, 4, (long)online_open_account_picker);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_skips_history_flag | k_screen_clears_history_flag, 0, (short)user_flags, _window_channel_3, k_window_channel_shared_window, (long)online_open_account_picker);
 		parameters.load(&parameters);
 	}
 }
@@ -364,7 +364,7 @@ bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 {
 	bool result;
 
-	if (event->type == 5 && (event->param == 0xd || event->param == 1))
+	if (event->type == _widget_event_button && (event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
 		start_animation(3);
 		if (g_window_manager.profile_edit.profile_index != NONE)
@@ -389,7 +389,7 @@ void c_gamertag_select_screen::update_tree()
 
 	list.reload_if_changed();
 	region = console_get_region();
-	text = find_child(6, 2, false);
+	text = find_child(_ui_widget_label, 2, false);
 	if (text)
 	{
 		text->is_visible = region == 0;

@@ -212,7 +212,7 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 
 		for (widget = child; widget; widget = widget->next)
 		{
-			if (widget->type == 1)
+			if (widget->type == _ui_widget_list)
 			{
 				break;
 			}
@@ -231,12 +231,12 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 // @retail 0x2300ea
 bool c_ui_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			window_manager_go_back(get_channel(), get_window_slot());
 			return true;
 		}
@@ -294,23 +294,23 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 		switch (channel)
 		{
 		case 0:
-			result = window_manager_channel_window_in_use(1, index) || window_manager_channel_window_in_use(3, index) ||
-				window_manager_channel_window_in_use(2, index) || window_manager_channel_window_in_use(4, index) ||
-				window_manager_channel_window_in_use(5, index);
+			result = window_manager_channel_window_in_use(_window_channel_dialog, index) || window_manager_channel_window_in_use(_window_channel_3, index) ||
+				window_manager_channel_window_in_use(_window_channel_2, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+				window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
 		case 1:
-			result = window_manager_channel_window_in_use(3, index) || window_manager_channel_window_in_use(2, index) ||
-				window_manager_channel_window_in_use(4, index) || window_manager_channel_window_in_use(5, index);
+			result = window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_2, index) ||
+				window_manager_channel_window_in_use(_window_channel_online_menu, index) || window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
 		case 3:
-			result = window_manager_channel_window_in_use(2, index) || window_manager_channel_window_in_use(4, index) ||
-				window_manager_channel_window_in_use(5, index);
+			result = window_manager_channel_window_in_use(_window_channel_2, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+				window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
 		case 2:
-			result = window_manager_channel_window_in_use(4, index) || window_manager_channel_window_in_use(5, index);
+			result = window_manager_channel_window_in_use(_window_channel_online_menu, index) || window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
 		case 4:
-			result = window_manager_channel_window_in_use(5, index);
+			result = window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
 		default:
 			result = false;

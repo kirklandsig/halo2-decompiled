@@ -113,7 +113,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 				player = (s_friend_view *)record_pool_lookup(players, reference->player_index);
 			}
 		}
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, 0);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, 0);
 		if (player)
 		{
 			if (player->xuid == 0)
@@ -127,9 +127,9 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 
 					if (player_slot_get_clan_roster_entry(controller_index, &block) && ((s_player_status_view *)&block)->clan_rank >= 1)
 					{
-						window_manager_set_target_player(0, 1);
+						window_manager_set_target_player(0, _target_player_clan_forget);
 						name[0] = 0;
-						virtual_keyboard_open((*controller)->controller_index, 0xd, name, 0x10);
+						virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_clan_invite_gamertag, name, XONLINE_GAMERTAG_SIZE);
 					}
 					else
 					{
@@ -138,16 +138,16 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 				}
 				else if (!player_slot_live_tasks_pending(controller_index))
 				{
-					virtual_keyboard_open(controller_index, 0x10, 0, 0);
+					virtual_keyboard_open(controller_index, _virtual_keyboard_new_clan_name, 0, 0);
 				}
 			}
 			else
 			{
 				s_target_player_selection request;
 
-				request.type = 2;
+				request.type = _target_player_friend;
 				friend_get_online_friend((s_friend const *)player, &request.friend_record);
-				window_manager_set_target_player(&request, 0);
+				window_manager_set_target_player(&request, _target_player_clan_look_up);
 				parameters.load = y_menu_select_clan_member;
 				parameters.load(&parameters);
 			}

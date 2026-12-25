@@ -3,6 +3,7 @@
    along with an object, the other orbits the point that a local player looks from. Each update turns the
    input of the frame into a command for the camera observer. */
 #include "camera_modes.h"
+#include "camera_command.h"
 #include "projection_storage.h"
 
 #include "base_definitions.h"
@@ -21,6 +22,7 @@
 #include "matrix_products.h"
 #include "camera_director_and_spectator.h"
 
+/* What player_control_get_camera tells: what a local player looks from. */
 struct s_player_control_camera
 {
 	long unit_index;
@@ -28,32 +30,6 @@ struct s_player_control_camera
 	byte unknown06[2];
 	void *camera;
 	point3f position;
-};
-
-struct s_camera_director_input
-{
-	long player_index;
-	byte active;
-	byte unknown05[7];
-	real yaw;
-	real pitch;
-	byte unknown14[0x24 - 0x14];
-	real zoom;
-};
-
-struct s_camera_director_command
-{
-	dword flags;
-	point3f position;
-	vector3f offset;
-	byte unknown1c[8];
-	real distance;
-	real field_of_view;
-	vector3f forward;
-	vector3f up;
-	vector3f velocity;
-	byte unknown50[0x88 - 0x50];
-	real timer;
 };
 
 /* The state of either camera: the free camera's position or the orbit camera's distance, then the view angles
@@ -89,39 +65,49 @@ PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state c
 	direction->k = (real)sin(state->pitch);
 }
 
-// Orbits the player's viewpoint at a distance of at least 0.6 units. Active look input clamps pitch
-// to 72 degrees above or below level and sets byte +0x56 in the player's camera mode entry.
-// player_control_build_action then drops all input but the confirm button.
+/* The orbit camera stays this far away at least and turns no further up or down than 72 degrees, in radians.
+   A second of full zoom input moves it by a third of a unit. */
+#define k_orbit_minimum_distance 0.6f
+#define k_orbit_maximum_pitch 1.2566371f
+#define k_orbit_zoom_scale (1.f / 3.f)
+#define k_orbit_blend_seconds 0.5f
+
+/* The free camera stops just short of vertical, where its yaw would lose its meaning. */
+#define k_free_maximum_pitch 1.56765485f
+#define k_free_blend_seconds 0.3f
+
+// Orbits the player's viewpoint. While the look input is active, the player's own controls are blocked:
+// player_control_build_action drops all input but the confirm button.
 // @retail 0x23d790
 void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 {
 	s_player_control_camera camera;
-	s_camera_director_input *controls = (s_camera_director_input *)input;
+	s_camera_update_input *controls = (s_camera_update_input *)input;
 	s_camera_director_state *values = (s_camera_director_state *)state;
-	s_camera_director_command *command = (s_camera_director_command *)output;
-	player_control_get_camera(controls->player_index, &camera);
+	s_observer_command *command = (s_observer_command *)output;
+	player_control_get_camera(controls->local_player_index, &camera);
 	command->position = camera.position;
-	if (controls->active)
+	if (controls->is_active)
 	{
 		values->yaw += controls->yaw;
 		real pitch = values->pitch + controls->pitch;
-		values->pitch = pitch < -1.2566371f ? -1.2566371f : pitch > 1.2566371f ? 1.2566371f : pitch;
-		((byte *)g_camera_modes.entries)[controls->player_index * 0x140 + 0x56] = 1;
+		values->pitch = pitch < -k_orbit_maximum_pitch ? -k_orbit_maximum_pitch : pitch > k_orbit_maximum_pitch ? k_orbit_maximum_pitch : pitch;
+		((byte *)g_camera_modes.entries)[controls->local_player_index * sizeof(s_camera_mode_state) + k_camera_mode_blocks_input_offset] = 1;
 	}
-	real distance = values->distance - controls->zoom * (1.f / 3.f);
-	values->distance = distance > 0.6f ? distance : 0.6f;
+	real distance = values->distance - controls->zoom * k_orbit_zoom_scale;
+	values->distance = distance > k_orbit_minimum_distance ? distance : k_orbit_minimum_distance;
 	if (camera.unit_index != NONE)
 	{
 		camera_director_get_forward(values, &command->forward);
 		vector3f_get_up_for_forward(&command->forward, &command->up);
 		object_root_read_velocities(camera.unit_index, &command->velocity, 0);
-		command->flags = 1;
+		command->flags = k_camera_command_sets_view_flag;
 	}
 	command->offset = *g_real_math_zero_vector3d;
 	command->distance = values->distance;
 	command->field_of_view = g_camera_default_fov;
-	command->timer = 0.5f;
-	camera_command_make_valid((s_observer_command *)command);
+	command->timer = k_orbit_blend_seconds;
+	camera_command_make_valid(command);
 }
 
 /* The position in the director's camera state (NULL before there is one), the object that the free camera
@@ -133,26 +119,28 @@ point3f g_camera_free_object_offset;
 byte g_camera_free_roll_enabled;
 real g_camera_free_speed = 1.f;
 
-// Active look input limits pitch to just short of vertical. Movement follows yaw alone, even when look
-// input is inactive. With a reference object the camera keeps its offset in that object's coordinates.
-// While g_camera_free_snap_frames_remaining lasts, the view jumps to the camera without a blend.
+// Turns and moves the free camera. Movement follows yaw alone, even when the look input is inactive. With a
+// reference object the camera keeps its offset in that object's coordinates. While
+// g_camera_free_snap_frames_remaining lasts, the view jumps to the camera without a blend.
 // @retail 0x23d260
 void __stdcall camera_free_on_update(void *state, void *input, void *output)
 {
 	s_camera_director_state *camera = (s_camera_director_state *)state;
-	s_camera_director_input *controls = (s_camera_director_input *)input;
-	s_camera_director_command *command = (s_camera_director_command *)output;
-	if (controls->active)
+	s_camera_update_input *controls = (s_camera_update_input *)input;
+	s_observer_command *command = (s_observer_command *)output;
+	if (controls->is_active)
 	{
 		camera->yaw += controls->yaw;
 		real pitch = camera->pitch + controls->pitch;
-		camera->pitch = pitch < -1.56765485f ? -1.56765485f : pitch > 1.56765485f ? 1.56765485f : pitch;
+		camera->pitch = pitch < -k_free_maximum_pitch ? -k_free_maximum_pitch : pitch > k_free_maximum_pitch ? k_free_maximum_pitch : pitch;
 		if (g_camera_free_roll_enabled)
-			camera->roll += *(real *)((byte *)input + 0x14);
+			camera->roll += controls->roll;
 		else
 			camera->roll = 0.f;
 	}
-	command->timer = 0.3f;
+
+	/* The axes of the view: the up vector stands straight, then turns about the forward vector by the roll. */
+	command->timer = k_free_blend_seconds;
 	camera_director_get_forward(camera, &command->forward);
 	vector3f *forward = &command->forward;
 	vector3f side;
@@ -165,7 +153,6 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 		side.j = side.k = 0.f;
 	}
 	cross3f_staged(&side, forward, &command->up);
-	/* turns the up vector about the forward vector by the roll */
 	{
 		vector3f const *axis = &command->forward;
 		vector3f *v = &command->up;
@@ -192,12 +179,14 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 		rotated_k -= cross_k * sine;
 		v->k = rotated_k;
 	}
+
+	/* The movement, in the world or along with the reference object. */
 	vector3f movement;
 	real yaw_cosine = (real)cos(camera->yaw);
 	real yaw_sine = (real)sin(camera->yaw);
-	movement.i = (real)(yaw_cosine * *(real *)((byte *)input + 0x18) - yaw_sine * *(real *)((byte *)input + 0x1c));
-	movement.j = (real)(yaw_sine * *(real *)((byte *)input + 0x18) + yaw_cosine * *(real *)((byte *)input + 0x1c));
-	movement.k = *(real *)((byte *)input + 0x20);
+	movement.i = (real)(yaw_cosine * controls->move_forward - yaw_sine * controls->move_left);
+	movement.j = (real)(yaw_sine * controls->move_forward + yaw_cosine * controls->move_left);
+	movement.k = controls->move_up;
 	point3f position;
 	if (g_camera_free_reference_object != NONE)
 	{
@@ -241,19 +230,20 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 		position.y = speed * movement.j + camera->position.y;
 		position.z = speed * movement.k + camera->position.z;
 	}
+
 	camera->position = position;
 	command->position = position;
 	command->offset = *g_real_math_zero_vector3d;
 	command->distance = 0.f;
 	command->field_of_view = g_camera_default_fov;
-	command->flags = 1;
+	command->flags = k_camera_command_sets_view_flag;
 	if (g_camera_free_snap_frames_remaining > 0)
 	{
 		command->timer = 0.f;
-		command->flags = 9;
+		command->flags = k_camera_command_sets_view_flag | k_camera_command_cuts_flag;
 		g_camera_free_snap_frames_remaining--;
 	}
-	camera_command_make_valid((s_observer_command *)command);
+	camera_command_make_valid(command);
 }
 
 /* Attaches the free camera to an object, or detaches it with NONE. The camera's present position is stored in

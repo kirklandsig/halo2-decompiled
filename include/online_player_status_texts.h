@@ -1,0 +1,165 @@
+/* What the online menus say about another player: the flags and the presence of a friend, and the texts for them.
+   The rows of the player lists and the screen of the selected player share these. */
+
+#ifndef ONLINE_PLAYER_STATUS_TEXTS_H
+#define ONLINE_PLAYER_STATUS_TEXTS_H
+
+/* Bits of the flags that the online menus keep of a friend or a clan member. The first nine come from
+   online_friend_get_flags. The one for a message is added for a row, and the last two are for the clan. What was
+   received came to the user from that player. */
+enum e_friend_flag_bit
+{
+	_friend_flag_online_bit = 0,
+	_friend_flag_has_voice_bit,
+	_friend_flag_playing_bit,
+	_friend_flag_joinable_bit,
+	_friend_flag_received_friend_request_bit,
+	_friend_flag_sent_friend_request_bit,
+	_friend_flag_received_game_invite_in_this_title_bit,
+	_friend_flag_received_game_invite_bit,
+	_friend_flag_sent_game_invite_bit,
+	_friend_flag_has_message_bit,
+	_friend_flag_received_clan_invite_bit,
+	_friend_flag_sent_clan_invite_bit
+};
+
+/* s_friend_presence_status::state */
+enum
+{
+	_friend_presence_in_menus = 1,
+	_friend_presence_in_campaign = 5,
+	_friend_presence_in_multiplayer = 6
+};
+
+/* s_friend_presence_status::lobby_privacy, the party's privacy plus one, or 0 without a party. */
+enum
+{
+	_friend_lobby_none = 0,
+	_friend_lobby_open,
+	_friend_lobby_invite_only,
+	_friend_lobby_closed
+};
+
+/* s_friend_presence_status::multiplayer_mode: whether the friend's game comes from a hopper of the matchmaking, and
+   whether that hopper limits the size of a party. */
+enum
+{
+	_friend_plays_without_hopper = 1,
+	_friend_plays_in_limited_hopper,
+	_friend_plays_in_open_hopper
+};
+
+/* The texts that tell about a player of the online lists. */
+enum
+{
+	_player_text_offline = 0x700024e,
+	_player_text_not_a_contact = 0x12000280,
+	_player_text_no_activity = 0xe00024f,
+	_player_text_name_and_clan = 0x220006bd,
+	_player_text_name_and_clan_rank = 0x280006be,
+	_player_text_activity_time = 0x13000264,
+	_player_text_session_time = 0x15000265,
+	_player_text_playing_title = 0x1500025d,
+	_player_text_last_title = 0x1400025c,
+
+	_player_text_in_lobby = 0x11000253,
+	_player_text_in_menus = 0xe000258,
+	_player_text_in_campaign = 0x17000259,
+	_player_text_in_multiplayer_game = 0x1900025a,
+	_player_text_in_hopper_game = 0x1500025b,
+	_player_text_invite_only = 0x12000255,
+	_player_text_closed = 0xd000254,
+	_player_text_joinable = 0xf000256,
+	_player_text_not_joinable = 0x13000257,
+
+	/* added to the last title of a player who is not in this game now, by e_friend_presence_state */
+	_player_text_last_state_1 = 0x1200025e,
+	_player_text_last_state_2 = 0x1600025f,
+	_player_text_last_state_3 = 0x11000260,
+	_player_text_last_state_4 = 0x1e000261,
+	_player_text_last_state_5 = 0x14000262,
+	_player_text_last_state_6 = 0x1b000263,
+
+	_player_text_recent_player = 0xd00027f,
+
+	/* the requests and invitations that a row tells about */
+	_player_text_received_friend_request = 0x16000266,
+	_player_text_sent_friend_request = 0x12000267,
+	_player_text_invite_from_other_title = 0x1a000268,
+	_player_text_invite_from_this_title = 0x15000269,
+	_player_text_received_clan_invite = 0x140002e8,
+	_player_text_sent_clan_invite = 0x100002e9,
+
+	/* the empty row at the end of a list */
+	_player_text_add_friend = 0x1600029e,
+	_player_text_empty_row_with_clan = 0x180002a2,
+	_player_text_empty_row_without_clan = 0xb0002e7,
+
+	_player_text_same_leader_machine = 0x18000250,
+	_player_text_in_your_party = 0x14000251,
+	_player_text_in_your_session = 0x13000252,
+
+	_player_text_pre_game_open_slots = 0x1500026b,
+	_player_text_pre_game_used_slots = 0x1700026c,
+	_player_text_in_game_open_slots = 0x1500026f,
+	_player_text_in_game_used_slots = 0x17000270,
+	_player_text_post_game_open_slots = 0x1600026d,
+	_player_text_post_game_used_slots = 0x1800026e,
+	_player_text_joining = 0xe000271,
+	_player_text_matchmaking_used_slots = 0x1300043d,
+	_player_text_in_match_used_slots = 0x16000272,
+
+	_player_text_campaign = 0xe000276,
+	_player_text_variant_1 = 0x12000273,
+	_player_text_variant_3 = 0xe000274,
+	_player_text_variant_other = 0xf000275,
+	_player_text_level = 0x30005f4,
+	_player_text_teams_and_game = 0x9000277,
+	_player_text_teams = 0x4000278,
+	_player_text_no_teams = 0x3000279,
+	_player_text_time_left = 0x1400027c,
+	_player_text_time_played = 0x1200027d,
+	_player_text_player_scores = 0xc00027a,
+	_player_text_team_scores = 0xa00027b,
+	_player_text_player_name = 0x1200027e
+};
+
+/* The parts of a row: its two labels and its three icons. */
+enum
+{
+	_row_label_name = 0,
+	_row_label_status = 1,
+	_row_image_messages = 3,
+	_row_image_voice = 4,
+	_row_image_session = 5
+};
+
+/* The frames of the message icon. From two messages on it shows their number, up to nine. */
+enum
+{
+	_message_frame_received_request = 1,
+	_message_frame_sent_request = 2,
+	_message_frame_one_message = 6,
+	_message_frame_sent_game_invite = 7,
+	k_message_frame_count_offset = 7,
+	_message_frame_many_messages = 17,
+	_message_frame_game_invite = 18,
+	k_message_frame_invite_count_offset = 18,
+	_message_frame_many_messages_with_invite = 28,
+	k_first_many_messages = 10
+};
+
+/* The frames of the session icon and of the voice icon. */
+enum
+{
+	_session_frame_online = 0,
+	_session_frame_in_party = 19,
+	_session_frame_on_leader_machine = 29,
+
+	_voice_frame_muted = 3,
+	_voice_frame_can_talk = 4,
+	_voice_frame_cannot_talk = 5,
+	_voice_frame_speaking = 30
+};
+
+#endif

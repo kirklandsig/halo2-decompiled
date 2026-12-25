@@ -275,7 +275,7 @@ void window_manager_online_menu_close()
 			{
 				for (dword j = 0; j < NUMBEROF(screen_ids); j++)
 				{
-					if (window_manager_window_has_dialog(1, i, screen_ids[j]))
+					if (window_manager_window_has_dialog(_window_channel_dialog, i, screen_ids[j]))
 					{
 						window_channel_close_current_screen(&g_window_manager.windows_1[i]);
 						break;
@@ -377,7 +377,7 @@ void dialog_show_online_logon_error(long error, bool keep)
 		dialog_id = 0xb8;
 		first = pause_game_quit_confirmed;
 	}
-	if (!window_manager_window_has_dialog(1, 4, dialog_id))
+	if (!window_manager_window_has_dialog(_window_channel_dialog, k_window_channel_shared_window, dialog_id))
 	{
 		if (choice)
 		{
@@ -621,7 +621,7 @@ void game_variant_commit_changes()
 {
 	if (g_window_manager.edited_variant_file_index != NONE)
 	{
-		if (!(bool)(((dword)g_window_manager.edited_variant_file_index >> 21) & 1))
+		if (!SAVED_GAME_INDEX_IS_BUILTIN(g_window_manager.edited_variant_file_index))
 		{
 			saved_game_store_variant(NONE, g_window_manager.edited_variant_file_index, g_window_manager.variant_edit_buffer, 0);
 		}
@@ -690,7 +690,7 @@ void profile_edit_save()
 				return;
 			}
 		}
-		if (!(bool)(((dword)profile_index >> 21) & 1))
+		if (!SAVED_GAME_INDEX_IS_BUILTIN(profile_index))
 		{
 			player_game_store_profile(player, profile_index, &g_window_manager.profile_edit.settings, 0);
 		}
@@ -727,7 +727,7 @@ void game_variant_remove_custom()
 {
 	if (g_window_manager.edited_variant_file_index != NONE)
 	{
-		if (!(bool)(((dword)g_window_manager.edited_variant_file_index >> 21) & 1))
+		if (!SAVED_GAME_INDEX_IS_BUILTIN(g_window_manager.edited_variant_file_index))
 		{
 			saved_game_delete_and_reindex(g_window_manager.edited_variant_file_index);
 		}
@@ -745,7 +745,7 @@ void profile_edit_delete()
 {
 	if (g_window_manager.profile_edit.profile_index != NONE)
 	{
-		if (!(bool)(((dword)g_window_manager.profile_edit.profile_index >> 21) & 1))
+		if (!SAVED_GAME_INDEX_IS_BUILTIN(g_window_manager.profile_edit.profile_index))
 		{
 			saved_game_delete_and_reindex(g_window_manager.profile_edit.profile_index);
 		}
@@ -866,7 +866,7 @@ void online_task_screen_open(long controller_index, long task_index, long callba
 	s_online_task_screen_view *screen;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < 4 ? 1 << controller_index : 0xff, 1, 4, (long)online_task_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < 4 ? 1 << controller_index : 0xff, _window_channel_dialog, k_window_channel_shared_window, (long)online_task_screen_load);
 	screen = (s_online_task_screen_view *)parameters.load(&parameters);
 	screen->task_index = task_index;
 	screen->callback = callback;
@@ -895,12 +895,12 @@ struct _XUID;
 long player_slot_find_signed_in(long mode);
 
 /* Selects the player the online screens act on, or nobody without a request. The clan lookups and their
-   results are dropped unless mode is 2. Mode 0 requests the player's clans for a nonzero user or friend
-   ID with both low flag bits clear, provided a signed-in controller is available that is not a guest. */
+   results are dropped unless the caller keeps them (e_target_player_clan). A new lookup needs a nonzero user or
+   friend ID with both low flag bits clear, and a signed-in controller that is not a guest. */
 // @retail 0x148893
-void __stdcall window_manager_set_target_player(s_target_player_selection *request, long mode)
+void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan)
 {
-	if (mode != 2)
+	if (clan != _target_player_clan_keep)
 	{
 		if (g_window_manager.team_task != NONE)
 		{
@@ -920,7 +920,7 @@ void __stdcall window_manager_set_target_player(s_target_player_selection *reque
 		s_target_player_selection *selection = (s_target_player_selection *)&g_window_manager.target_player;
 
 		g_window_manager.target_player = *(s_target_player_selection *)request;
-		if (!mode)
+		if (clan == _target_player_clan_look_up)
 		{
 			XUID *xuid = selection_get_xuid(selection);
 
@@ -1030,7 +1030,7 @@ void window_manager_open_postgame_statistics(void)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 4, 0, player_slots_signed_in_mask(), 5, 4, (long)postgame_create_match_report);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_clears_history_flag, 0, player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window, (long)postgame_create_match_report);
 	parameters.load(&parameters);
 }
 
@@ -1540,7 +1540,7 @@ void __stdcall window_manager_update(real elapsed)
         }
     }
     session_lobby_update_screen();
-    if (g_window_manager_shell_mode == 2 && g_scenario && !bink_playback_has_open_movie() &&
+    if (g_window_manager_shell_mode == _shell_mode_main_menu && g_scenario && !bink_playback_has_open_movie() &&
         !g_window_manager.windows_5[4].current && !g_window_manager.windows_5[4].next)
     {
         window_manager_open_initial_screen(0);
@@ -1648,7 +1648,7 @@ void window_manager_initialize_for_map()
 {
     s_scenario_ui_type *scenario = (s_scenario_ui_type *)g_scenario;
     if (!g_window_manager.pending_join_type)
-        window_manager_set_target_player(NULL, 1);
+        window_manager_set_target_player(NULL, _target_player_clan_forget);
     long type = scenario ? scenario->type : NONE;
     g_window_manager_shell_mode = (char)type;
     g_window_manager.opening_fade_start_time = g_window_manager_time_ms;
@@ -1659,7 +1659,7 @@ void window_manager_initialize_for_map()
         ((c_window_channel *)&g_window_manager.windows_3[i])->v2();
         ((c_window_channel *)&g_window_manager.windows_1[i])->v2();
     }
-    if (g_window_manager_shell_mode == 2)
+    if (g_window_manager_shell_mode == _shell_mode_main_menu)
     {
         s_ui_saved_game_strings_view *globals = (s_ui_saved_game_strings_view *)ui_definition_get();
         if (globals)

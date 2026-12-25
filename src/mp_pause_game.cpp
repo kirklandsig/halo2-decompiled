@@ -60,7 +60,7 @@ bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
 {
 	bool result;
 
-	if (event->type == 5 && (event->param == 13 || event->param == 1))
+	if (event->type == _widget_event_button && (event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
 		start_animation(3);
 		result = true;
@@ -77,7 +77,7 @@ void c_mp_pause_game_screen::load(void *parameters)
 {
 	c_screen_with_menu::load(parameters);
 
-	c_long_label_widget *text = (c_long_label_widget *)find_child(6, 1, false);
+	c_long_label_widget *text = (c_long_label_widget *)find_child(_ui_widget_label, 1, false);
 	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
 	{
 		widget_text_set_subtitle(text, 14);
@@ -344,7 +344,7 @@ c_mp_pause_game_list_item::c_mp_pause_game_list_item()
 // @retail 0x2326ce
 bool c_mp_pause_game_list_item::handle_event(s_widget_event *event)
 {
-	if (event->type == 5 && (event->param == 0xc || event->param == 0xd || event->param == 1))
+	if (event->type == _widget_event_button && (event->param == _gamepad_button_start || event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
 		get_screen()->start_animation(3);
 		return true;
@@ -422,7 +422,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 // @retail 0x23296e
 void c_mp_pause_game_screen::update_tree()
 {
-	c_ui_widget *bitmap = find_child(8, 4, false);
+	c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
 
 	if (bitmap)
 	{

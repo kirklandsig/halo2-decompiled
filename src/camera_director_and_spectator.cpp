@@ -29,6 +29,9 @@
 #include "view_limits.h"
 #include "camera_free_and_orbit.h"
 #include "camera_modes.h"
+#include "camera_command.h"
+#include "camera_director_and_spectator.h"
+#include "game_loop.h"
 #include "cutscene_camera_motion.h"
 #include "object_queries.h"
 #include "render_light_setup.h"
@@ -154,24 +157,31 @@ byte g_effect_sprite_draw_enabled = 1;
 
 void __stdcall camera_orbit_on_exit(s_view_state *state);
 
-/* Mode 0 flies freely and mode 1 circles the player. Only orbit mode has callbacks to save the view
-   on exit (set_state) and restore it on entry (report_state). The mode stays at 0 in this file. */
+/* What the director's camera does (g_camera_director_mode), which stays at the first in this file. */
+enum
+{
+	_camera_director_mode_free = 0,
+	_camera_director_mode_orbit,
+	k_camera_director_mode_count
+};
+
+/* Only the orbit camera has callbacks to save the view on exit and restore it on entry. */
 typedef void (__stdcall *camera_update_proc)(void *, void *, void *);
 typedef void (__stdcall *camera_state_proc)(s_view_state *);
 
 struct s_camera_state_procs
 {
-	camera_state_proc set_state;
-	camera_state_proc report_state;
+	camera_state_proc on_leave;
+	camera_state_proc on_enter;
 };
 
-camera_update_proc const g_camera_director_update_table[2] =
+camera_update_proc const g_camera_director_update_table[k_camera_director_mode_count] =
 {
 	camera_free_on_update,
 	camera_orbit_on_update
 };
 
-s_camera_state_procs const g_camera_director_state_table[2] =
+s_camera_state_procs const g_camera_director_state_table[k_camera_director_mode_count] =
 {
 	{ 0, 0 },
 	{ camera_orbit_on_exit, camera_orbit_on_enter }
@@ -221,7 +231,7 @@ void camera_director_initialize(s_view_state *state, long local_user_index)
 	if (!local_user_index)
 		g_camera_director_primary_state = (point3f *)state;
 	if (g_camera_director_mode)
-		g_camera_director_state_table[g_camera_director_mode].report_state(state);
+		g_camera_director_state_table[g_camera_director_mode].on_enter(state);
 	g_camera_free_snap_frames_remaining = g_camera_director_snap_ticks;
 	memset(&g_camera_director_last_view, 0, sizeof(g_camera_director_last_view));
 	g_camera_director_last_view.forward = *g_real_math_forward3d;
@@ -231,15 +241,15 @@ void camera_director_initialize(s_view_state *state, long local_user_index)
 /* the object the camera keeps its point relative to (camera_free_and_orbit.cpp) */
 extern long g_camera_free_reference_object;
 
-// With scripting enabled and input byte 4 clear, the director copies camera 0 after the script runs.
-// It assumes a structure is loaded and dereferences start even if it is null. Active input restores
-// the saved position and facing to the primary view and requests an immediate cut with flag mask 9.
+// Runs the director's camera. While a script has the camera and the player gives no input, the director copies
+// the first user's view after the script has run. It assumes that a level part is loaded and reads start even if
+// it is null. Active input takes the view over from where the script left it, with a cut.
 // @retail 0x23d090
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {
 	if (g_camera_director_scripting_enabled)
 	{
-		if (!((byte *)input)[4])
+		if (!((s_camera_update_input *)input)->is_active)
 		{
 			camera_scripting_on_director_update(0, (long)input, command);
 			s_director_camera const *start = 0;
@@ -253,19 +263,19 @@ void __stdcall camera_director_on_update(void *state, void *input, s_observer_co
 		view_face_direction(kept, &g_camera_director_last_view.forward);
 		camera_free_set_reference_object(g_camera_free_reference_object);
 		if (g_camera_director_mode)
-			g_camera_director_state_table[g_camera_director_mode].report_state(kept);
+			g_camera_director_state_table[g_camera_director_mode].on_enter(kept);
 	}
 	g_camera_director_update_table[g_camera_director_mode](state, input, command);
 	if (g_camera_director_scripting_enabled)
 	{
-		dword flags = *(dword *)command | 9;
-		*(real *)((byte *)command + 0x88) = 0.f;
-		*(dword *)command = flags;
+		dword flags = command->flags | (k_camera_command_sets_view_flag | k_camera_command_cuts_flag);
+		command->timer = 0.f;
+		command->flags = flags;
 	}
 	g_camera_director_last_view.position = *(point3f *)state;
-	g_camera_director_last_view.forward = *(vector3f *)((byte *)command + 0x2c);
-	g_camera_director_last_view.up = *(vector3f *)((byte *)command + 0x38);
-	g_camera_director_last_view.field_of_view = *(real *)((byte *)command + 0x28);
+	g_camera_director_last_view.forward = command->forward;
+	g_camera_director_last_view.up = command->up;
+	g_camera_director_last_view.field_of_view = command->field_of_view;
 finished:
 	g_camera_director_start_pose.position = g_camera_director_last_view.position;
 	view_face_direction(&g_camera_director_start_pose, &g_camera_director_last_view.forward);
@@ -275,7 +285,7 @@ finished:
 
 PRIVATE __forceinline bool camera_spectator_is_multiplayer(void)
 {
-	return g_current_game->game_type == 2;
+	return g_current_game->game_type == _game_state_multiplayer;
 }
 
 PRIVATE __forceinline s_player *camera_spectator_get_player(long player_index)
@@ -429,25 +439,30 @@ long camera_spectator_find_scenery(void)
 	return result;
 }
 
-/* The state of the spectator camera. timer is the time left of the move to a new target and delay the time
-   until the next target, in seconds. fall_ticks counts camera updates after the fall flag appears.
-   At the tick count for 0.33 seconds, locked_position takes the previous camera position. */
-struct s_observer_state
-{
-	point3f position;
-	byte locked_position[0x18 - 0xc];
-	real yaw;
-	real pitch;
-	real distance;
-	real field_of_view;
-	real timer;
-	long player_index;
-	long target_player_index;
-	long target_unit_index;
-	real delay;
-	byte fall_ticks;
-	char local_index;
-};
+/* A new target is shown for so long before the spectator goes to the next one. */
+#define k_spectator_seconds_per_target 3.f
+#define k_spectator_multiplayer_seconds_per_target 15.f
+
+/* The A button goes on at once, but not in the first second of a target. */
+#define k_spectator_skip_wait_seconds 1.f
+
+/* A target that is never left by itself. */
+#define k_spectator_never 3.402823466e+38f
+
+#define k_two_pi_radians 6.2831855f
+
+/* The move to a new target takes this long and starts this far from it. */
+#define k_spectator_blend_seconds 3.f
+#define k_spectator_start_distance 0.5f
+
+/* The camera follows a target that falls for this long, and then looks after it from where it is. */
+#define k_spectator_fall_seconds 0.33f
+
+/* Where the spectator stands at first: 27 to 63 degrees above the target, in radians, and 2 to 6 units away. */
+#define k_spectator_least_pitch 0.47123894f
+#define k_spectator_greatest_pitch 1.0995574f
+#define k_spectator_least_distance 2.f
+#define k_spectator_greatest_distance 6.f
 
 void camera_spectator_advance_target(s_observer_state *observer);
 
@@ -457,8 +472,8 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 	return minimum + (maximum - minimum) * random;
 }
 
-// Starts at the local camera and aims 27 to 63 degrees down, with a desired distance of 2 to 6 units.
-// A value other than NONE disables automatic target changes until the next search.
+// Starts the spectator where the local camera is, and picks at random from where it looks at its target. A value
+// other than NONE disables automatic target changes until the next search.
 // @retail 0x23da00
 void camera_spectator_initialize(s_observer_state *observer, long local_index, long suppress_auto_advance)
 {
@@ -467,15 +482,15 @@ void camera_spectator_initialize(s_observer_state *observer, long local_index, l
 		position = &g_camera_observer_cameras[local_index].state.position;
 	observer->position = *position;
 	observer->field_of_view = g_camera_default_fov;
-	observer->distance = camera_spectator_random_range(2.f, 6.f);
-	observer->yaw = camera_spectator_random_range(0.f, 6.2831855f);
-	observer->pitch = (real)(-(double)camera_spectator_random_range(0.47123894f, 1.0995574f));
-	observer->timer = 3.f;
-	real delay = 3.f;
+	observer->distance = camera_spectator_random_range(k_spectator_least_distance, k_spectator_greatest_distance);
+	observer->yaw = camera_spectator_random_range(0.f, k_two_pi_radians);
+	observer->pitch = (real)(-(double)camera_spectator_random_range(k_spectator_least_pitch, k_spectator_greatest_pitch));
+	observer->timer = k_spectator_blend_seconds;
+	real delay = k_spectator_seconds_per_target;
 	if (suppress_auto_advance != NONE)
-		delay = 3.402823466e+38f;
+		delay = k_spectator_never;
 	else if (camera_spectator_is_multiplayer())
-		delay = 15.f;
+		delay = k_spectator_multiplayer_seconds_per_target;
 	observer->delay = delay;
 	long player_index = NONE;
 	if (local_index != NONE)
@@ -512,7 +527,7 @@ PRIVATE inline bool camera_spectator_is_team_game(s_current_game *options)
 }
 
 // Goes on to the next player. Only teammates are watched in a team game and, outside multiplayer, when the
-// player has any. A new target starts a move of three seconds.
+// player has any. The move to a new target takes some time.
 // @retail 0x23dda0
 void camera_spectator_advance_target(s_observer_state *observer)
 {
@@ -520,7 +535,7 @@ void camera_spectator_advance_target(s_observer_state *observer)
 	long unit_index = NONE;
 	bool same_team;
 
-	if (options->game_type == 2)
+	if (options->game_type == _game_state_multiplayer)
 	{
 		same_team = camera_spectator_is_team_game(options);
 	}
@@ -533,44 +548,22 @@ void camera_spectator_advance_target(s_observer_state *observer)
 	if (observer->target_player_index != NONE)
 		unit_index = camera_spectator_get_player(observer->target_player_index)->unit_index;
 
-	real delay = 3.f;
+	real delay = k_spectator_seconds_per_target;
 	if (unit_index != observer->target_unit_index && unit_index != NONE)
 	{
 		observer->timer = delay;
 		observer->target_unit_index = unit_index;
 		observer->fall_ticks = false;
 	}
-	if (options->game_type == 2)
-		delay = 15.f;
+	if (options->game_type == _game_state_multiplayer)
+		delay = k_spectator_multiplayer_seconds_per_target;
 	observer->delay = delay;
 }
 
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 
-/* The view that a camera asks for: it looks along forward at position from the given distance. timer is the
-   length of the move there in seconds, and modes and timers do the same for single parts of the view. */
-struct s_camera_spectator_command
-{
-	dword flags;
-	point3f position;
-	vector3f offset;
-	byte unknown1c[8];
-	real distance;
-	real field_of_view;
-	vector3f forward;
-	vector3f up;
-	vector3f velocity;
-	byte unknown50[0x88 - 0x50];
-	real timer;
-	byte modes[8];
-	real timers[6];
-};
-
-struct s_camera_spectator_input
-{
-	byte unknown00[8];
-	real dt;
-};
+/* The bit of s_biped_record::biped_flags for a fall to the death. */
+enum { _biped_falls_to_death_bit = 15 };
 
 PRIVATE __forceinline void camera_spectator_get_forward(s_observer_state const *observer, vector3f *direction)
 {
@@ -610,21 +603,21 @@ PRIVATE __forceinline s_input_state *camera_get_gamepad_state(short slot)
 	return result;
 }
 
-PRIVATE __forceinline void camera_spectator_set_command_flag(s_camera_spectator_command *command, long bit)
+PRIVATE __forceinline void camera_spectator_set_command_flag(s_observer_command *command, long bit)
 {
 	command->flags |= (1u << bit);
 }
 
-PRIVATE __forceinline void camera_spectator_set_channel(s_camera_spectator_command *command, long channel, byte mode, real timer)
+PRIVATE __forceinline void camera_spectator_set_channel(s_observer_command *command, long channel, byte flags, real timer)
 {
 	switch (channel)
 	{
-	case 0: command->timers[0] = timer; command->modes[0] = mode; break;
-	case 1: command->timers[1] = timer; command->modes[1] = mode; break;
-	case 2: command->timers[2] = timer; command->modes[2] = mode; break;
-	case 3: command->timers[3] = timer; command->modes[3] = mode; break;
-	case 4: command->timers[4] = timer; command->modes[4] = mode; break;
-	case 5: command->timers[5] = timer; command->modes[5] = mode; break;
+	case _camera_channel_position: command->channel_timers[_camera_channel_position] = timer; command->channel_flags[_camera_channel_position] = flags; break;
+	case _camera_channel_offset: command->channel_timers[_camera_channel_offset] = timer; command->channel_flags[_camera_channel_offset] = flags; break;
+	case _camera_channel_screen_shift: command->channel_timers[_camera_channel_screen_shift] = timer; command->channel_flags[_camera_channel_screen_shift] = flags; break;
+	case _camera_channel_distance: command->channel_timers[_camera_channel_distance] = timer; command->channel_flags[_camera_channel_distance] = flags; break;
+	case _camera_channel_field_of_view: command->channel_timers[_camera_channel_field_of_view] = timer; command->channel_flags[_camera_channel_field_of_view] = flags; break;
+	case _camera_channel_orientation: command->channel_timers[_camera_channel_orientation] = timer; command->channel_flags[_camera_channel_orientation] = flags; break;
 	}
 }
 
@@ -635,12 +628,12 @@ PRIVATE __forceinline bool camera_game_time_is_paused(void)
 
 PRIVATE __forceinline dword camera_spectator_target_is_biped(byte const *object)
 {
-	return (1u << object[0xaa]) & 1u;
+	return (1u << object[offsetof(s_object_common_datum, object_type)]) & 1u;
 }
 
 PRIVATE __forceinline bool camera_target_has_fall_flag(byte const *object)
 {
-	return (bool)(((dword)((s_biped_record *)object)->biped_flags >> 15) & 1);
+	return (bool)(((dword)((s_biped_record *)object)->biped_flags >> _biped_falls_to_death_bit) & 1);
 }
 
 PRIVATE __forceinline point3f const *camera_spectator_get_root_position(long object_index)
@@ -662,7 +655,7 @@ PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
 
 PRIVATE __forceinline vector3f camera_spectator_get_previous_up(long local_index)
 {
-	return *(vector3f *)((byte *)local_player_state(local_index) + 0x2c);
+	return *(vector3f *)((byte *)local_player_state(local_index) + offsetof(s_director_camera, up));
 }
 
 PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_index)
@@ -670,16 +663,18 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 	return object_try_get(object_index, -1);
 }
 
-// Starts a move half a unit from the target. Once the fall counter reaches its limit, the camera
-// looks at the target from the previous view position. The delay expires even while paused, but only
-// button 0 can advance then. It works when the delay is over a second below the usual starting value.
+// Shows a target from a distance and moves on to the next one after a while. Once a falling target has fallen
+// for long enough, the camera stays where it is and looks after it. The delay expires even while the game is
+// paused, but only the A button can move on then.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {
 	s_observer_state *observer = (s_observer_state *)state;
-	s_camera_spectator_input *controls = (s_camera_spectator_input *)input;
-	s_camera_spectator_command *command = (s_camera_spectator_command *)output;
+	s_camera_update_input *controls = (s_camera_update_input *)input;
+	s_observer_command *command = (s_observer_command *)output;
 	bool advance = false;
+
+	/* The target. Without another one the spectator finds a piece of scenery to look at. */
 	if (observer->target_unit_index != NONE && !camera_spectator_get_target_object(observer->target_unit_index))
 		observer->target_unit_index = NONE;
 	if (observer->target_unit_index == NONE)
@@ -693,6 +688,8 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 				observer->target_unit_index = camera_spectator_find_scenery();
 		}
 	}
+
+	/* Where the target is, and for how long it has been falling. */
 	if (observer->target_unit_index != NONE)
 	{
 		byte *object = (byte *)camera_spectator_get_target_object(observer->target_unit_index);
@@ -703,11 +700,11 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 			{
 				if (camera_target_has_fall_flag(object) || observer->fall_ticks > 0)
 				{
-					long maximum = real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f));
+					long maximum = real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds));
 					if (observer->fall_ticks < maximum)
 						observer->fall_ticks++;
 				}
-				if (observer->fall_ticks == real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f)))
+				if (observer->fall_ticks == real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds)))
 					*(point3f *)observer->locked_position = camera_observer_player_get_view_state(observer->local_index)->position;
 			}
 		}
@@ -719,7 +716,9 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 	}
 	else
 		command->position = observer->position;
-	if (observer->fall_ticks == real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f)))
+
+	/* The view: from the last place after a fall, or else from the spectator's angles. */
+	if (observer->fall_ticks == real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds)))
 	{
 		vector3f previous_up = camera_spectator_get_previous_up(observer->local_index);
 		vector3f direction;
@@ -734,9 +733,9 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		command->offset = *g_real_math_zero_vector3d;
 		command->velocity = *g_real_math_zero_vector3d;
 		command->flags = 0;
-		camera_spectator_set_command_flag(command, 0);
-		camera_spectator_set_command_flag(command, 3);
-		camera_spectator_set_command_flag(command, 4);
+		camera_spectator_set_command_flag(command, _camera_command_sets_view_bit);
+		camera_spectator_set_command_flag(command, _camera_command_cuts_bit);
+		camera_spectator_set_command_flag(command, _camera_command_ignores_walls_bit);
 		command->timer = 0.f;
 	}
 	else
@@ -748,17 +747,19 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		command->offset = *g_real_math_zero_vector3d;
 		command->velocity = *g_real_math_zero_vector3d;
 		command->flags = 0;
-		camera_spectator_set_command_flag(command, 0);
+		camera_spectator_set_command_flag(command, _camera_command_sets_view_bit);
 		command->timer = 0.f > observer->timer ? 0.f : observer->timer;
 	}
-	camera_spectator_set_channel(command, 0, 3, 0.f);
-	if (observer->timer == 3.f)
+	camera_spectator_set_channel(command, _camera_channel_position, k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
+	if (observer->timer == k_spectator_blend_seconds)
 	{
-		command->distance = 0.5f;
-		camera_spectator_set_channel(command, 3, 3, 0.f);
+		command->distance = k_spectator_start_distance;
+		camera_spectator_set_channel(command, _camera_channel_distance, k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
 	}
-	observer->timer -= controls->dt;
-	observer->delay = 0.f > observer->delay - controls->dt ? 0.f : observer->delay - controls->dt;
+
+	/* Move on when the time is up or the player asks for it. */
+	observer->timer -= controls->elapsed_seconds;
+	observer->delay = 0.f > observer->delay - controls->elapsed_seconds ? 0.f : observer->delay - controls->elapsed_seconds;
 	if (observer->player_index != NONE)
 	{
 		s_player *player = camera_spectator_get_player(observer->player_index);
@@ -766,12 +767,12 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		{
 			short slot = (short)((s_player_datum *)player)->controller_index;
 			s_input_state *gamepad = camera_get_gamepad_state(slot);
-			if (gamepad && gamepad->values[0] == 1)
+			if (gamepad && gamepad->values[_gamepad_button_a] == 1)
 			{
-				real delay = 3.f;
+				real delay = k_spectator_seconds_per_target;
 				if (camera_spectator_is_multiplayer())
-					delay = 15.f;
-				if (delay > observer->delay + 1.f)
+					delay = k_spectator_multiplayer_seconds_per_target;
+				if (delay > observer->delay + k_spectator_skip_wait_seconds)
 					advance = true;
 			}
 		}
@@ -795,7 +796,7 @@ bool input_is_button_down(long index)
 {
 	bool result = false;
 
-	for (long i = 0; i != NONE; i = next_index(i, 3))
+	for (long i = 0; i != NONE; i = next_index(i, k_maximum_gamepads - 1))
 	{
 		short slot = (short)i;
 		s_input_state *state = camera_get_gamepad_state(slot);

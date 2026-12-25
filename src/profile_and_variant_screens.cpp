@@ -668,9 +668,9 @@ bool online_message_download_get_results(long task_index, DWORD *received_size, 
 // @retail 0x2c74f9
 void c_xbox_live_message_display_screen::update_details()
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 3, false);
-	c_label_widget_base *time_text = (c_label_widget_base *)find_child(6, 2, false);
-	c_label_widget_base *voice_text = (c_label_widget_base *)find_child(6, 5, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
+	c_label_widget_base *time_text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+	c_label_widget_base *voice_text = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
 
 	read_details();
 	if (text)
@@ -899,7 +899,7 @@ void c_xbox_live_message_display_screen::show_next_message()
 	shows_voice_status = false;
 	if (next_message_index < message_count) do
 	{
-		c_label_widget_base *text = (c_label_widget_base *)find_child(6, 0, false);
+		c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
 		long controller_index = get_controller_index();
 		s_online_message_view *message = &messages[next_message_index];
 		XUID const *xuid = NULL;
@@ -1057,18 +1057,18 @@ bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 	c_xbox_live_message_display_screen *screen = (c_xbox_live_message_display_screen *)get_screen();
 	bool handled = false;
 
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
+		case _gamepad_button_b:
 			if (screen)
 			{
 				handled = true;
 				screen->is_return_pending = handled;
 			}
 			break;
-		case 2:
+		case _gamepad_button_x:
 			message_list_play_voice(this, (s_controller_reference **)&event);
 			handled = true;
 			break;
@@ -1086,7 +1086,7 @@ bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 // @retail 0x2c7410
 void c_xbox_live_message_display_screen::update_tree()
 {
-	c_ui_image *meter = (c_ui_image *)find_child(8, 6, false);
+	c_ui_image *meter = (c_ui_image *)find_child(_ui_widget_image, 6, false);
 
 	if (meter)
 	{
@@ -1102,7 +1102,7 @@ void c_xbox_live_message_display_screen::update_tree()
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << get_controller_index()), 3, 4, (long)y_menu_load_default_actions);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << get_controller_index()), _window_channel_3, k_window_channel_shared_window, (long)y_menu_load_default_actions);
 		switch (menu_mode)
 		{
 		case 0:
@@ -1272,18 +1272,18 @@ c_variant_category_options_screen::c_variant_category_options_screen(long channe
 // @retail 0x2c7ec0
 bool c_variant_category_options_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			if (list.alternate)
 			{
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index, 3, 4, (long)squad_settings_screen_load);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index, _window_channel_3, k_window_channel_shared_window, (long)squad_settings_screen_load);
 				parameters.load(&parameters);
 			}
 			break;
@@ -1408,8 +1408,8 @@ void c_variant_category_options_list::bind_item_row(c_ui_widget *item, long unus
 	if (datum_index != NONE)
 	{
 		s_variant_category_option_datum *datum = (s_variant_category_option_datum *)record_pool_lookup(data, datum_index);
-		c_ui_widget *name_text = item->find_child(6, 0, false);
-		c_ui_widget *value_text = item->find_child(6, 1, false);
+		c_ui_widget *name_text = item->find_child(_ui_widget_label, 0, false);
+		c_ui_widget *value_text = item->find_child(_ui_widget_label, 1, false);
 
 		if (datum && datum->value && ((s_variant_setting_definition *)datum->value)->string_list_index != NONE)
 		{
@@ -1486,7 +1486,7 @@ void c_variant_parameter_setting_list::bind_item_row(c_ui_widget *item, long unu
 	if (datum_index != NONE)
 	{
 		s_variant_setting_datum *datum = (s_variant_setting_datum *)record_pool_lookup(data, datum_index);
-		c_ui_widget *text = item->find_child(6, 0, false);
+		c_ui_widget *text = item->find_child(_ui_widget_label, 0, false);
 
 		if (definition && definition->string_list_index != NONE && datum && text && datum->option)
 		{
@@ -1597,8 +1597,8 @@ c_variant_parameter_setting_screen::c_variant_parameter_setting_screen(long chan
 void c_variant_parameter_setting_screen::on_loaded()
 {
 	word buffer[0x100];
-	c_ui_widget *title = find_child(6, 0, false);
-	c_ui_widget *description = find_child(6, 2, false);
+	c_ui_widget *title = find_child(_ui_widget_label, 0, false);
+	c_ui_widget *description = find_child(_ui_widget_label, 2, false);
 	long setting_index = list.setting_index;
 	s_variant_setting_definition *definition = (s_variant_setting_definition *)game_variant_settings_find_setting(setting_index);
 
@@ -1688,12 +1688,12 @@ c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel,
 // @retail 0x2c87fe
 bool c_profile_setting_screen::handle_event(s_widget_event *event)
 {
-    if (event->type == 5)
+    if (event->type == _widget_event_button)
     {
         switch (event->param)
         {
-        case 1:
-        case 13:
+        case _gamepad_button_b:
+        case _gamepad_button_back:
             if (changed)
                 memcpy(&g_window_manager.profile_edit.settings, settings, sizeof(g_window_manager.profile_edit.settings));
             break;
@@ -1783,7 +1783,7 @@ bool c_player_emblem_screen::handle_event(s_widget_event *event)
 	case 5:
 		switch (event->param)
 		{
-		case 2:
+		case _gamepad_button_x:
 			if (mode == 0)
 			{
 				g_window_manager.profile_edit.settings.flag ^= true;
@@ -1846,7 +1846,7 @@ void c_player_emblem_screen::update_tree()
 				__assume(0);
 			}
 		}
-		emblem = (s_picture_widget_view *)find_child(9, 0, false);
+		emblem = (s_picture_widget_view *)find_child(_ui_widget_emblem, 0, false);
 		if (emblem)
 		{
 			emblem_widget_set_appearance(emblem, NONE, NONE, g_window_manager.profile_edit.settings.colors);
@@ -2100,7 +2100,7 @@ void c_xbox_live_appear_offline_list::initialize()
 // @retail 0x2c5c23
 void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2199,7 +2199,7 @@ void c_controller_settings_edit_list::handle_item(s_controller_reference **contr
 
 		parameters.field_c = 0;
 		long const &controller_mask = 1 << (*controller)->controller_index;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask, 5, 4, 0);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask, _window_channel_menu, k_window_channel_shared_window, 0);
 		switch (index)
 		{
 		case 0:
@@ -2312,7 +2312,7 @@ void c_voice_mask_list::initialize()
 // @retail 0x2c5e02
 void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2382,7 +2382,7 @@ void c_voice_through_tv_list::initialize()
 // @retail 0x2c5f56
 void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2456,7 +2456,7 @@ c_thumbstick_settings_edit_list::c_thumbstick_settings_edit_list(word user_flags
 // @retail 0x2c60c3
 void c_thumbstick_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2534,7 +2534,7 @@ c_look_sensitivity_settings_edit_list::c_look_sensitivity_settings_edit_list(wor
 // @retail 0x2c6264
 void c_look_sensitivity_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2625,7 +2625,7 @@ c_invert_look_settings_edit_list::c_invert_look_settings_edit_list(word user_fla
 // @retail 0x2c63f1
 void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2692,7 +2692,7 @@ c_button_settings_edit_list::c_button_settings_edit_list(word user_flags) :
 // @retail 0x2c6512
 void c_button_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2770,7 +2770,7 @@ c_auto_level_settings_edit_list::c_auto_level_settings_edit_list(word user_flags
 /* the original shares this code with c_invert_look_settings_edit_list's */
 void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2837,7 +2837,7 @@ c_vibration_settings_edit_list::c_vibration_settings_edit_list(word user_flags) 
 // @retail 0x2c6797
 void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -2929,7 +2929,7 @@ void c_subtitle_setting_list::initialize()
 // @retail 0x2c8eaa
 void c_subtitle_setting_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -3129,7 +3129,7 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long index)
 	if (datum != NONE)
 	{
 		s_multiplayer_level_entry *map = level_find_multiplayer_map(((s_map_entry *)data->data)[datum & 0xffff].map_id);
-		c_ui_widget *text = widget->find_child(6, 0, false);
+		c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 
 		if (text)
 		{
@@ -3202,7 +3202,7 @@ void c_difficulty_list::initialize()
 // @retail 0x2c9ce7
 void c_difficulty_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 	long string_handle;
 
 	switch (((short)widget_item(widget)->datum_index))
@@ -3261,7 +3261,7 @@ void c_difficulty_list::handle_item(s_controller_reference **controller, long *i
 
 		global_preferences_set_solo_difficulty(difficulty);
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)campaign_loading_screen_load);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)campaign_loading_screen_load);
 		screen = (s_campaign_load_screen_view *)parameters.load(&parameters);
 		screen->loading_mode = 0;
 	}
@@ -3431,7 +3431,7 @@ void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long inde
 
 		if (level)
 		{
-			c_ui_widget *text = widget->find_child(6, 0, false);
+			c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 			wchar_t *name = localized_name_get((s_localized_name *)level);
 
 			text->widget_get_text_buffer()->set_text((word *)name);
@@ -3481,7 +3481,7 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)difficulty_screen_load_campaign);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)difficulty_screen_load_campaign);
 				parameters.load(&parameters);
 			}
 		}
@@ -3500,8 +3500,8 @@ void c_level_select_screen::update_tree()
 
 		if (level)
 		{
-			c_ui_widget *bitmap = find_child(8, 0, false);
-			c_ui_widget *text = find_child(6, 2, false);
+			c_ui_widget *bitmap = find_child(_ui_widget_image, 0, false);
+			c_ui_widget *text = find_child(_ui_widget_label, 2, false);
 
 			if (bitmap)
 			{
@@ -3685,7 +3685,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			{
 				g_window_manager.edited_variant_file_index = file_index;
 				memcpy(&g_window_manager.edited_variant, &variant, sizeof(g_window_manager.edited_variant));
-				virtual_keyboard_open((*controller)->controller_index, 5, g_window_manager.edited_variant.name, 0x20);
+				virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_new_variant_name, g_window_manager.edited_variant.name, 0x20);
 			}
 			else
 			{
@@ -3698,7 +3698,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 
 			parameters.field_c = 0;
 			long const &controller_mask = 1 << (*controller)->controller_index;
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask, 5, 4, 0);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask, _window_channel_menu, k_window_channel_shared_window, 0);
 			switch (type)
 			{
 			case 0:
@@ -3913,7 +3913,7 @@ struct s_player_color
 // @retail 0x2cb2d5
 void c_choose_player_color_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -3927,7 +3927,7 @@ void c_choose_player_color_list::bind_item_row(c_ui_widget *widget, long index)
 // @retail 0x2cb0d3
 void c_choose_emblem_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -3938,7 +3938,7 @@ void c_choose_emblem_list::bind_item_row(c_ui_widget *widget, long index)
 // @retail 0x2cb470
 void c_choose_model_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -3950,8 +3950,8 @@ void c_choose_model_list::bind_item_row(c_ui_widget *widget, long index)
 // @retail 0x2c8548
 void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *name = (c_label_widget_base *)widget->find_child(6, 0, false);
-	c_label_widget_base *value = (c_label_widget_base *)widget->find_child(6, 1, false);
+	c_label_widget_base *name = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
+	c_label_widget_base *value = (c_label_widget_base *)widget->find_child(_ui_widget_label, 1, false);
 	long name_handle;
 	long value_handle;
 
@@ -4073,8 +4073,8 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 // @retail 0x2c8bf5
 void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *name = (c_label_widget_base *)widget->find_child(6, 0, false);
-	c_label_widget_base *value = (c_label_widget_base *)widget->find_child(6, 1, false);
+	c_label_widget_base *name = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
+	c_label_widget_base *value = (c_label_widget_base *)widget->find_child(_ui_widget_label, 1, false);
 
 	if (name && value)
 	{

@@ -52,6 +52,7 @@
 #include "level_catalog.h"
 #include "matchmaking_hopper_list.h"
 #include "saved_game_catalog.h"
+#include "saved_game_storage.h"
 #include "network_session_leader_query.h"
 #include "session_lobby_hosting.h"
 #include "party_and_match_sessions.h"
@@ -550,7 +551,7 @@ void clan_member_privileges_screen_open(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)clan_member_privileges_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)clan_member_privileges_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -562,7 +563,7 @@ c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long value)
 	s_message_display_screen_view *screen;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, 3, 4, (long)message_display_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_3, k_window_channel_shared_window, (long)message_display_screen_load);
 	screen = (s_message_display_screen_view *)parameters.load(&parameters);
 	if (screen)
 		screen->value = value;
@@ -575,7 +576,7 @@ void squad_settings_open_maps(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)custom_game_maps_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)custom_game_maps_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -585,7 +586,7 @@ void squad_settings_open_game_types(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)variant_game_engine_type_screen_load_squad);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)variant_game_engine_type_screen_load_squad);
 	parameters.load(&parameters);
 }
 
@@ -595,7 +596,7 @@ void squad_settings_open_levels(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)level_select_screen_load_squad);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)level_select_screen_load_squad);
 	parameters.load(&parameters);
 }
 
@@ -605,7 +606,7 @@ void squad_settings_open_difficulty(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)difficulty_screen_load_squad);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)difficulty_screen_load_squad);
 	parameters.load(&parameters);
 }
 
@@ -615,7 +616,7 @@ void squad_settings_open_privacy(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)squad_privacy_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)squad_privacy_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -626,7 +627,7 @@ void playlist_listing_screen_open(long controller_index, bool alternate)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index, 3, 4, (long)(alternate ? playlist_listing_screen_load_matchmaking : playlist_listing_screen_load_saved));
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index, _window_channel_3, k_window_channel_shared_window, (long)(alternate ? playlist_listing_screen_load_matchmaking : playlist_listing_screen_load_saved));
 	parameters.load(&parameters);
 }
 
@@ -803,17 +804,17 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 			{
 				goto animate;
 			}
-			if ((bool)(((dword)player_slot_get_single_profile_index() >> 21) & 1))
+			if (SAVED_GAME_INDEX_IS_BUILTIN(player_slot_get_single_profile_index()))
 			{
 				profile_edit_prompt_new_name((*controller)->controller_index, 3);
 				return;
 			}
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << (*controller)->controller_index), 5, 4, (long)level_select_screen_load_campaign);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << (*controller)->controller_index), _window_channel_menu, k_window_channel_shared_window, (long)level_select_screen_load_campaign);
 			parameters.load(&parameters);
 			goto animate;
 		case 2:
 		case 4:
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << (*controller)->controller_index), 5, 4, (long)signin_screen_load_campaign);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << (*controller)->controller_index), _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_campaign);
 			parameters.load(&parameters);
 			goto animate;
 		}
@@ -855,7 +856,7 @@ void c_campaign_options_list::update_tree()
 			window_manager_set_campaign_difficulty(difficulty);
 			g_window_manager.is_campaign_resume_requested = true;
 			parameters.field_c = 0;
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, 5, 4, (long)campaign_loading_screen_load);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_menu, k_window_channel_shared_window, (long)campaign_loading_screen_load);
 			screen = (c_campaign_loading_screen *)parameters.load(&parameters);
 			screen->loading_mode = 0;
 			get_screen()->start_animation(3);
@@ -1720,7 +1721,7 @@ void c_notification_screen::set_text(const char *string)
 // @retail 0x2b746e
 void c_notification_screen::set_bitmap(short index)
 {
-	s_picture_widget_view *bitmap = (s_picture_widget_view *)find_child(8, 0, false);
+	s_picture_widget_view *bitmap = (s_picture_widget_view *)find_child(_ui_widget_image, 0, false);
 
 	if (bitmap)
 	{
@@ -1735,7 +1736,7 @@ void c_notification_screen::update_tree()
 	c_ui_widget::update_tree();
 	if (text[0])
 	{
-		c_ui_widget *widget = find_child(6, 1, false);
+		c_ui_widget *widget = find_child(_ui_widget_label, 1, false);
 
 		if (widget)
 		{
@@ -2104,7 +2105,7 @@ c_feedback_list::~c_feedback_list()
 // @retail 0x2b88d1
 void c_feedback_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, widget_item(widget)->datum_index);
 
 	if (text && datum)
@@ -2314,7 +2315,7 @@ c_multiple_choice_screen::c_multiple_choice_screen(long channel, long window_slo
 // @retail 0x2b8bad
 void c_multiple_choice_screen::on_loaded()
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 
 	if (text)
 	{
@@ -2424,18 +2425,18 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 {
 	switch (event->param)
 	{
-	case 1:
-	case 13:
+	case _gamepad_button_b:
+	case _gamepad_button_back:
 		start_animation(3);
 		break;
-	case 2:
-	case 3:
-	case 6:
-	case 7:
-	case 8:
-	case 9:
-	case 10:
-	case 11:
+	case _gamepad_button_x:
+	case _gamepad_button_y:
+	case _gamepad_button_left_trigger:
+	case _gamepad_button_right_trigger:
+	case _gamepad_button_pad_up:
+	case _gamepad_button_pad_down:
+	case _gamepad_button_pad_left:
+	case _gamepad_button_pad_right:
 		if ((dword)entered_count < 4)
 		{
 			byte buttons[18] = { 0xff, 0xff, 2, 3, 0xff, 0xff, 6, 7, 8, 9, 10, 11, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
@@ -2490,7 +2491,7 @@ void c_passcode_screen::load(void *parameters)
 	build(&layout);
 	for (i = 0; i < 4; i++)
 	{
-		bitmaps[i] = find_child(8, i + 4, false);
+		bitmaps[i] = find_child(_ui_widget_image, i + 4, false);
 	}
 	c_ui_widget::initialize();
 }
@@ -2518,8 +2519,22 @@ screen_load_proc c_passcode_screen::get_load_proc()
 	return passcode_screen_load;
 }
 
-/* The actions menu works on a player profile in mode 0 and a game variant in mode 1.
-   The screen uses the mode for its prompts and the list uses it to select the editor. */
+/* What the actions menu works on. The screen uses the mode for its prompts and the list uses it to select the
+   editor. */
+enum e_actions_screen_mode
+{
+	_actions_screen_profile = 0,
+	_actions_screen_game_variant = 1
+};
+
+/* The rows of the actions menu. */
+enum
+{
+	_actions_row_edit = 0,
+	_actions_row_rename = 1,
+	_actions_row_delete = 2
+};
+
 class c_actions_list : public c_ui_item_list
 {
 public:
@@ -2554,8 +2569,8 @@ c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *paramete
 {
 	c_actions_screen *screen = new c_actions_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
-	screen->mode = 0;
-	screen->list.mode = 0;
+	screen->mode = _actions_screen_profile;
+	screen->list.mode = _actions_screen_profile;
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
@@ -2567,8 +2582,8 @@ c_ui_screen *__stdcall actions_screen_load_game_variant(s_screen_parameters *par
 	c_actions_screen *screen = new c_actions_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->mode = 1;
-	screen->list.mode = 1;
+	screen->mode = _actions_screen_game_variant;
+	screen->list.mode = _actions_screen_game_variant;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -2577,7 +2592,7 @@ c_ui_screen *__stdcall actions_screen_load_game_variant(s_screen_parameters *par
 // @retail 0x2baba2
 void c_actions_screen::on_loaded()
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 
 	if (text)
 	{
@@ -2586,11 +2601,11 @@ void c_actions_screen::on_loaded()
 
 		switch (mode)
 		{
-		case 0:
+		case _actions_screen_profile:
 			string_handle = 0x1e000199;
 			title_id = 0xe00019d;
 			break;
-		case 1:
+		case _actions_screen_game_variant:
 			string_handle = 0x2300019a;
 			title_id = 0xe00019c;
 			break;
@@ -2607,7 +2622,7 @@ void c_actions_screen::on_loaded()
 // @retail 0x2bab33
 c_actions_screen::c_actions_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(0xc2, channel, window_slot, user_flags, &list),
-	mode(0),
+	mode(_actions_screen_profile),
 	list(user_flags)
 {
 }
@@ -2620,18 +2635,18 @@ c_actions_screen::c_actions_screen(long channel, long window_slot, word user_fla
 // @retail 0x2bac18
 bool c_actions_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 			switch (mode)
 			{
-			case 0:
+			case _actions_screen_profile:
 				profile_edit_cancel();
 				break;
-			case 1:
+			case _actions_screen_game_variant:
 				game_variant_edit_cancel();
 				break;
 			default:
@@ -2650,10 +2665,10 @@ screen_load_proc c_actions_screen::get_load_proc()
 
 	switch (mode)
 	{
-	case 0:
+	case _actions_screen_profile:
 		result = actions_screen_load_profile;
 		break;
-	case 1:
+	case _actions_screen_game_variant:
 		result = actions_screen_load_game_variant;
 		break;
 	default:
@@ -2783,8 +2798,8 @@ struct s_map_description_view
 // @retail 0x2c9b7c
 void c_custom_game_maps_screen::update_tree()
 {
-	c_ui_widget *bitmap = find_child(8, 1, false);
-	c_ui_widget *text = find_child(6, 2, false);
+	c_ui_widget *bitmap = find_child(_ui_widget_image, 1, false);
+	c_ui_widget *text = find_child(_ui_widget_label, 2, false);
 	s_record_pool *data = list.data;
 	s_map_list_item *datum = (s_map_list_item *)record_pool_lookup(data, list.get_focused_datum());
 
@@ -2870,11 +2885,11 @@ void c_profile_variant_menu::handle_item(s_controller_reference **controller, lo
 		switch (*(short *)item)
 		{
 		case 0:
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)profile_select_screen_load);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)profile_select_screen_load);
 			parameters.load(&parameters);
 			break;
 		case 1:
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)variant_game_engine_type_screen_load_edit);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)variant_game_engine_type_screen_load_edit);
 			parameters.load(&parameters);
 			break;
 		}
@@ -3118,7 +3133,7 @@ void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long in
 
 	if (datum != NONE)
 	{
-		c_ui_widget *text = widget->find_child(6, 0, false);
+		c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 
 		if (text)
 		{
@@ -3245,8 +3260,8 @@ void c_playlist_listing_screen::update_tree()
 
 			if (valid)
 			{
-				c_ui_widget *name_text = find_child(6, 3, false);
-				c_ui_widget *description_text = find_child(6, 4, false);
+				c_ui_widget *name_text = find_child(_ui_widget_label, 3, false);
+				c_ui_widget *description_text = find_child(_ui_widget_label, 4, false);
 
 				if (name_text)
 				{
@@ -3541,7 +3556,7 @@ c_actions_list::c_actions_list(word user_flags) :
 // @retail 0x2ba798
 void c_actions_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -3549,13 +3564,13 @@ void c_actions_list::bind_item_row(c_ui_widget *widget, long index)
 
 		switch ((short)widget_item(widget)->datum_index)
 		{
-		case 0:
+		case _actions_row_edit:
 			string_handle = 0x400019e;
 			break;
-		case 1:
+		case _actions_row_rename:
 			string_handle = 0x600019f;
 			break;
-		case 2:
+		case _actions_row_delete:
 			string_handle = 0x60001a0;
 			break;
 		default:
@@ -3570,7 +3585,7 @@ void c_actions_list::bind_item_row(c_ui_widget *widget, long index)
    on these files. */
 static inline bool saved_game_file_is_builtin(long file_index)
 {
-	return (bool)(((dword)file_index >> 21) & 1);
+	return SAVED_GAME_INDEX_IS_BUILTIN(file_index);
 }
 
 bool player_slot_profile_in_use(long profile_index);
@@ -3602,12 +3617,12 @@ void actions_list_edit_profile(long controller)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, 5, 4, (long)profile_edit_screen_load_existing);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, _window_channel_menu, k_window_channel_shared_window, (long)profile_edit_screen_load_existing);
 		parameters.load(&parameters);
 	}
 }
 
-/* Keyboard mode 4 renames the current profile. The game first checks for enough free space
+/* Opens the keyboard to rename the current profile. The game first checks for enough free space
    to store a profile and offers to open the dashboard if space runs short. */
 // @retail 0x2ba8e9
 void actions_list_copy_profile(long controller)
@@ -3621,7 +3636,7 @@ void actions_list_copy_profile(long controller)
 	}
 	else if (saved_game_storage_has_free_blocks(blocks))
 	{
-		virtual_keyboard_open(controller, 4, g_window_manager.profile_edit.settings.name, 0x20);
+		virtual_keyboard_open(controller, _virtual_keyboard_profile_name, g_window_manager.profile_edit.settings.name, 0x20);
 	}
 	else
 	{
@@ -3661,13 +3676,13 @@ void actions_list_edit_game_variant(long controller)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, 5, 4, (long)variant_editing_screen_load);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, _window_channel_menu, k_window_channel_shared_window, (long)variant_editing_screen_load);
 		parameters.load(&parameters);
 	}
 }
 
-/* The space check uses the same size for every variant. Keyboard mode 6 saves the edited variant
-   with the name the player enters. */
+/* The space check uses the same size for every variant. The keyboard saves the edited variant with the name
+   that the player enters. */
 // @retail 0x2ba9f4
 void actions_list_copy_game_variant(long controller)
 {
@@ -3679,7 +3694,7 @@ void actions_list_copy_game_variant(long controller)
 	}
 	else if (saved_game_storage_has_free_blocks(blocks))
 	{
-		virtual_keyboard_open_for_variant(controller, 6, saved_game_file_type_from_variant(&g_window_manager.edited_variant), (word *)g_window_manager.edited_variant.name, 0x20);
+		virtual_keyboard_open_for_variant(controller, _virtual_keyboard_saved_variant_name, saved_game_file_type_from_variant(&g_window_manager.edited_variant), (word *)g_window_manager.edited_variant.name, 0x20);
 	}
 	else
 	{
@@ -3708,35 +3723,35 @@ void c_actions_list::handle_item(s_controller_reference **controller, long *item
 	{
 		switch ((short)*item)
 		{
-		case 0:
+		case _actions_row_edit:
 			switch (mode)
 			{
-			case 0:
+			case _actions_screen_profile:
 				actions_list_edit_profile((*controller)->controller_index);
 				break;
-			case 1:
+			case _actions_screen_game_variant:
 				actions_list_edit_game_variant((*controller)->controller_index);
 				break;
 			}
 			break;
-		case 1:
+		case _actions_row_rename:
 			switch (mode)
 			{
-			case 0:
+			case _actions_screen_profile:
 				actions_list_copy_profile((*controller)->controller_index);
 				break;
-			case 1:
+			case _actions_screen_game_variant:
 				actions_list_copy_game_variant((*controller)->controller_index);
 				break;
 			}
 			break;
-		case 2:
+		case _actions_row_delete:
 			switch (mode)
 			{
-			case 0:
+			case _actions_screen_profile:
 				actions_list_delete_profile((*controller)->controller_index);
 				break;
-			case 1:
+			case _actions_screen_game_variant:
 				actions_list_delete_game_variant(this, (*controller)->controller_index);
 				break;
 			}
@@ -3801,7 +3816,7 @@ c_handicap_settings_edit_list::c_handicap_settings_edit_list(word user_flags) :
 // @retail 0x2b4bf0
 void c_handicap_settings_edit_list::bind_item_row(c_ui_widget *item, long unused)
 {
-	c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -4085,7 +4100,7 @@ c_player_profile_edit_list::c_player_profile_edit_list(word user_flags) :
 // @retail 0x2b7990
 void c_player_profile_edit_list::bind_item_row(c_ui_widget *item, long unused)
 {
-	c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -4151,7 +4166,7 @@ void c_player_profile_edit_list::handle_item(s_controller_reference **controller
 			break;
 		case 4:
 			parameters.field_c = 0;
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)xbox_live_appear_offline_screen_load);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)xbox_live_appear_offline_screen_load);
 			parameters.load(&parameters);
 			break;
 		case 5:
@@ -4397,7 +4412,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 			if (name)
 			{
 				name[0] = 0;
-				virtual_keyboard_open((*controller)->controller_index, 0xd, name, 0x10);
+				virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_clan_invite_gamertag, name, XONLINE_GAMERTAG_SIZE);
 			}
 			break;
 		case 2:
@@ -4439,7 +4454,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 				{
 					s_message_send_screen_view *screen;
 
-					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)xbox_live_message_send_screen_load_type3);
+					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)xbox_live_message_send_screen_load_type3);
 					screen = (s_message_send_screen_view *)parameters.load(&parameters);
 					if (screen)
 					{
@@ -4488,7 +4503,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 				{
 					s_message_send_screen_view *screen;
 
-					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)xbox_live_message_send_screen_load_type4);
+					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)xbox_live_message_send_screen_load_type4);
 					screen = (s_message_send_screen_view *)parameters.load(&parameters);
 					if (screen)
 					{
@@ -4543,9 +4558,9 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 		case 0:
 			if (name)
 			{
-				window_manager_set_target_player(0, 1);
+				window_manager_set_target_player(0, _target_player_clan_forget);
 				name[0] = 0;
-				virtual_keyboard_open((*controller)->controller_index, 0xc, name, 0x10);
+				virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_friend_gamertag, name, XONLINE_GAMERTAG_SIZE);
 			}
 			break;
 		case 2:
@@ -4586,7 +4601,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 				{
 					s_message_send_screen_view *screen;
 
-					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)xbox_live_message_send_screen_load_type3);
+					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)xbox_live_message_send_screen_load_type3);
 					screen = (s_message_send_screen_view *)parameters.load(&parameters);
 					if (screen)
 					{
@@ -4640,7 +4655,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 				{
 					s_message_send_screen_view *screen;
 
-					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)xbox_live_message_send_screen_load_type4);
+					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)xbox_live_message_send_screen_load_type4);
 					screen = (s_message_send_screen_view *)parameters.load(&parameters);
 					if (screen)
 					{
@@ -4663,7 +4678,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 			s_screen_parameters screen_parameters;
 
 			screen_parameters.field_c = 0;
-			screen_parameters_initialize((s_screen_parameters *)&screen_parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)voice_through_tv_screen_load);
+			screen_parameters_initialize((s_screen_parameters *)&screen_parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)voice_through_tv_screen_load);
 			screen_parameters.load(&screen_parameters);
 			break;
 		}
@@ -4672,7 +4687,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 			s_screen_parameters screen_parameters;
 
 			screen_parameters.field_c = 0;
-			screen_parameters_initialize((s_screen_parameters *)&screen_parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)voice_mask_screen_load);
+			screen_parameters_initialize((s_screen_parameters *)&screen_parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)voice_mask_screen_load);
 			screen_parameters.load(&screen_parameters);
 			break;
 		}
@@ -4681,7 +4696,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 			s_screen_parameters screen_parameters;
 
 			screen_parameters.field_c = 0;
-			screen_parameters_initialize((s_screen_parameters *)&screen_parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)xbox_live_appear_offline_screen_load);
+			screen_parameters_initialize((s_screen_parameters *)&screen_parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)xbox_live_appear_offline_screen_load);
 			screen_parameters.load(&screen_parameters);
 			break;
 		}
@@ -4795,7 +4810,7 @@ void c_mp_change_teams_list::handle_item(s_controller_reference **controller, lo
 // @retail 0x2b1d6e
 void c_profile_variant_menu::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -4836,7 +4851,7 @@ struct s_multiple_choice_item
 // @retail 0x2b8ccf
 void c_multiple_choice_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -4873,7 +4888,7 @@ struct s_squad_leader_datum
 // @retail 0x2b83db
 void c_potential_squad_leader_player_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	c_ui_widget *text = widget->find_child(6, 0, false);
+	c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 
 	if (text && widget_item(widget)->datum_index != NONE)
 	{
@@ -5200,7 +5215,7 @@ short list_options_focused_option(c_ui_item_list *list)
 void c_campaign_options_dialog::update_tree()
 {
 	short item = list_options_focused_option(&list);
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	long string_handle;
 
 	switch (item)
@@ -5712,7 +5727,7 @@ void c_campaign_loading_screen::update_tree()
                 campaign_loading_update_progress(map_name);
             // The indicator slides across the screen at a fixed width.
             short width = bounds.right - bounds.left;
-            c_ui_widget *bitmap = find_child(8, 1, false);
+            c_ui_widget *bitmap = find_child(_ui_widget_image, 1, false);
             if (bitmap)
             {
                 s_widget_bounds rectangle;
@@ -5953,12 +5968,12 @@ void c_multiplayer_settings_screen::update_tree()
 	s_widget_item item;
 	memcpy(item.appearance, g_window_manager.profile_edit.settings.colors, sizeof(item.appearance));
 	item.display_text = (long)g_window_manager.profile_edit.settings.name;
-	item.flags = 3;
+	item.flags = k_widget_item_has_text_flag | k_widget_item_has_appearance_flag;
 	widget_populate_item_groups(&item, this, 1);
-	c_ui_model_view *model = (c_ui_model_view *)find_child(7, 0, false);
+	c_ui_model_view *model = (c_ui_model_view *)find_child(_ui_widget_model, 0, false);
 	// Written this way to match the original's code.
 	c_ui_model_view **model_reference = &model;
 	model_widget_show_player(*model_reference, (dword const *)g_window_manager.profile_edit.settings.colors, 0);
-	model = (c_ui_model_view *)find_child(7, 1, false);
+	model = (c_ui_model_view *)find_child(_ui_widget_model, 1, false);
 	model_widget_show_player(*model_reference, (dword const *)g_window_manager.profile_edit.settings.colors, 1);
 }

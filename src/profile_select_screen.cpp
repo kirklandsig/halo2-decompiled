@@ -110,7 +110,7 @@ s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_
 // @retail 0x24a7bf
 void c_profile_mode_screen::on_loaded()
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 1, true);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 1, true);
 	long index;
 	if (network_session_manager_has_active_party())
 		index = 1;
@@ -149,7 +149,7 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long)
 	long datum_index = ((c_ui_list_entry *)item)->datum_index;
 	if (datum_index != NONE)
 	{
-		c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
+		c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
 		s_profile_list_datum *datum = &((s_profile_list_datum *)data->data)[datum_index & 0xffff];
 		if (text)
 		{
@@ -165,11 +165,11 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long)
 			{
 				void const *appearance = profile_list_get_appearance(datum->index);
 				layout.display_text = (long)profile_list_get_display_name(datum->index, online_can_sign_in_automatically());
-				layout.flags |= 1;
+				layout.flags |= k_widget_item_has_text_flag;
 				if (appearance)
 				{
 					memcpy(layout.appearance, appearance, sizeof(layout.appearance));
-					layout.flags |= 2;
+					layout.flags |= k_widget_item_has_appearance_flag;
 				}
 				text->is_visible = false;
 			}
@@ -363,10 +363,11 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 					s_screen_parameters actions_parameters;
 					actions_parameters.field_c = 0;
 					profile_edit_begin((*controller)->controller_index, &settings, datum->index);
-					screen_parameters_initialize((s_screen_parameters *)&actions_parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)actions_screen_load_profile);
+					screen_parameters_initialize((s_screen_parameters *)&actions_parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)actions_screen_load_profile);
 					c_ui_screen *screen = actions_parameters.load(&actions_parameters);
 					if (screen)
 					{
+						// The modes of the c_actions_screen and of its list: the actions are for a profile.
 						*(long *)((byte *)screen + 0x614) = 0;
 						*(long *)((byte *)screen + 0x6a0) = 0;
 					}
@@ -390,7 +391,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 							{
 								s_screen_parameters sign_in_parameters;
 								sign_in_parameters.field_c = 0;
-								screen_parameters_initialize((s_screen_parameters *)&sign_in_parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)online_open_account_picker);
+								screen_parameters_initialize((s_screen_parameters *)&sign_in_parameters, k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)online_open_account_picker);
 								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
@@ -398,7 +399,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 							{
 								s_screen_parameters sign_in_parameters;
 								sign_in_parameters.field_c = 0;
-								screen_parameters_initialize((s_screen_parameters *)&sign_in_parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)passcode_screen_load);
+								screen_parameters_initialize((s_screen_parameters *)&sign_in_parameters, k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)passcode_screen_load);
 								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
@@ -494,11 +495,11 @@ void c_profile_select_screen::update_tree()
 	{
 		layout.display_text = (long)entry->base_name;
 		memcpy(layout.appearance, player_appearance, sizeof(player_appearance));
-		layout.flags = 3;
+		layout.flags = k_widget_item_has_text_flag | k_widget_item_has_appearance_flag;
 	}
 	widget_populate_item_groups(&layout, this, 1);
 	set_child_visible(6, 3, false);
-	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 4, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 	if (text)
 	{
 		long shown_id = _string_id_default;
@@ -516,7 +517,7 @@ void c_profile_select_screen::update_tree()
 		text->widget_text_set_from_screen(shown_id);
 		text->is_visible = true;
 	}
-	text = (c_label_widget_base *)find_child(6, 5, false);
+	text = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
 	if (text)
 	{
 		long shown_id = _string_id_default;
@@ -534,7 +535,7 @@ void c_profile_select_screen::update_tree()
 		text->widget_text_set_from_screen(shown_id);
 		text->is_visible = true;
 	}
-	text = (c_label_widget_base *)find_child(6, 6, false);
+	text = (c_label_widget_base *)find_child(_ui_widget_label, 6, false);
 	if (text)
 	{
 		if (!is_new_entry)
@@ -558,7 +559,7 @@ void c_profile_select_screen::update_tree()
 		text->widget_text_set_from_screen(default_string_handle);
 	}
 level_text_done:
-	text = (c_label_widget_base *)find_child(6, 7, false);
+	text = (c_label_widget_base *)find_child(_ui_widget_label, 7, false);
 	if (text)
 	{
 		long shown_id = 0x60000b8;
@@ -577,6 +578,6 @@ level_text_done:
 		text->widget_text_set_from_screen(shown_id);
 	}
 	set_child_visible(8, 6, is_new_entry);
-	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(7, 0, false), 0, is_new_entry);
-	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(7, 1, false), 1, is_new_entry);
+	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(_ui_widget_model, 0, false), 0, is_new_entry);
+	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(_ui_widget_model, 1, false), 1, is_new_entry);
 }

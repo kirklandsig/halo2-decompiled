@@ -1,5 +1,5 @@
 /* The console stores cache settings, menu choices and bandwidth samples in z:\preferences.dat.
-   The first four names belong to controllers. The fifth identifies the last game variant. */
+   The first four names are the profiles of the controllers. The fifth is the last game variant. */
 #ifndef SAVED_PREFERENCES_H
 #define SAVED_PREFERENCES_H
 
@@ -9,6 +9,15 @@
 #include <stddef.h>
 #include "layout_checks.h"
 
+enum
+{
+	k_preferences_controller_count = 4,
+	/* The place of the last game variant in s_global_preferences.names, after the profiles of the controllers. */
+	k_preferences_game_variant_name = 4,
+	k_preferences_name_count = 5,
+	k_preferences_name_length = 31
+};
+
 struct s_global_preferences
 {
 	XCALCSIG_SIGNATURE signature;
@@ -17,7 +26,7 @@ struct s_global_preferences
 	long font_cache_language;
 	long last_campaign_level;
 	byte font_table_time[8];
-	wchar_t names[5][32];
+	wchar_t names[k_preferences_name_count][k_preferences_name_length + 1];
 	long last_map_id;
 	long last_playlist_selection;
 	long solo_difficulty;
@@ -80,12 +89,12 @@ void __fastcall global_preferences_set_game_variant_name(wchar_t const *name);
 /* Remembers the index of the playlist chosen last, unless it is -1. */
 void __fastcall global_preferences_set_playlist(long value);
 
-/* Remembers the difficulty chosen for the solo campaign, kept between 0 and 3. */
+/* Remembers the difficulty chosen for the solo campaign, kept between easy and legendary. */
 void __fastcall global_preferences_set_solo_difficulty(long value);
 
 void __fastcall global_preferences_get_solo_difficulty(long *value);
 
-/* Remembers the campaign difficulty chosen in the lobby, kept between 0 and 3. */
+/* Remembers the campaign difficulty chosen in the lobby, kept between easy and legendary. */
 void __fastcall global_preferences_set_lobby_difficulty(long value);
 
 void __fastcall global_preferences_get_lobby_difficulty(long *value);

@@ -6,6 +6,47 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+/* The local players that can each have a HUD on the screen. */
+enum { k_hud_user_count = 4 };
+
+/* The weapons of a HUD status. A layout of the unit, its seat or the score display belongs to none. */
+enum e_hud_weapon_role
+{
+	_hud_weapon_none = 0,
+	_hud_weapon_primary,
+	_hud_weapon_secondary,
+	_hud_weapon_stowed,
+	_hud_weapon_vehicle
+};
+
+/* s_hud_player_status::game_mode */
+enum e_hud_game_mode
+{
+	_hud_game_mode_campaign = 0,
+	_hud_game_mode_cooperative,
+	_hud_game_mode_free_for_all,
+	_hud_game_mode_teams
+};
+
+/* s_hud_player_status::vitality_flags, copied from the unit. */
+enum e_hud_vitality_flags
+{
+	k_hud_vitality_body_depleted_flag = 1 << 2,
+	k_hud_vitality_shield_recharging_flag = 1 << 9
+};
+
+/* s_hud_player_status::target_flags. The two marks come from the target on the model that the unit aims at.
+   Nothing sets the second flag. */
+enum e_hud_target_flags
+{
+	k_hud_target_not_hostile_flag = 1 << 0,
+	k_hud_target_unset_flag = 1 << 1,
+	k_hud_target_second_mark_flag = 1 << 2,
+	k_hud_target_trackable_flag = 1 << 3,
+	k_hud_target_first_mark_flag = 1 << 4
+};
+
+/* What a weapon record describes: one weapon that the player or the vehicle holds. */
 struct s_hud_weapon_record
 {
 	long object_index;
@@ -84,8 +125,8 @@ struct s_hud_player_status
 		long shield_vitality_bits;
 		real shield_vitality;
 	};
-	byte has_primary_weapon;
-	byte has_secondary_weapon;
+	byte holds_one_weapon;
+	byte holds_two_weapons;
 	byte seat_disallows_weapons;
 	byte unknown33[0x1];
 	short selected_grenade_count;
@@ -159,8 +200,8 @@ CHECK_OFFSET(s_hud_player_status, body_vitality_bits, 0x28);
 CHECK_OFFSET(s_hud_player_status, body_vitality, 0x28);
 CHECK_OFFSET(s_hud_player_status, shield_vitality_bits, 0x2c);
 CHECK_OFFSET(s_hud_player_status, shield_vitality, 0x2c);
-CHECK_OFFSET(s_hud_player_status, has_primary_weapon, 0x30);
-CHECK_OFFSET(s_hud_player_status, has_secondary_weapon, 0x31);
+CHECK_OFFSET(s_hud_player_status, holds_one_weapon, 0x30);
+CHECK_OFFSET(s_hud_player_status, holds_two_weapons, 0x31);
 CHECK_OFFSET(s_hud_player_status, seat_disallows_weapons, 0x32);
 CHECK_OFFSET(s_hud_player_status, selected_grenade_count, 0x34);
 CHECK_OFFSET(s_hud_player_status, selected_grenade_type, 0x36);
@@ -201,6 +242,14 @@ CHECK_OFFSET(s_hud_player_status, zone_count, 0x22c);
 CHECK_OFFSET(s_hud_player_status, zone_colors, 0x230);
 CHECK_OFFSET(s_hud_player_status, zone_progress, 0x250);
 
+/* Which warning an ammunition_warning_state last gave (warning_kind). */
+enum e_ammunition_warning_kind
+{
+	_ammunition_warning_none = 0,
+	_ammunition_warning_rounds,
+	_ammunition_warning_battery
+};
+
 struct s_ammunition_warning_state
 {
 	long weapon_index;
@@ -213,19 +262,35 @@ CHECK_OFFSET(s_ammunition_warning_state, weapon_index, 0x0);
 CHECK_OFFSET(s_ammunition_warning_state, warning_kind, 0x4);
 CHECK_OFFSET(s_ammunition_warning_state, repeat_ticks, 0x5);
 
-/* a warning icon: ticks left of the current flash, ticks left of its fade out, and flashes left */
+/* The warning icons in the order of s_hud_globals_definition::warning_icons. The flag icons appear for the
+   players whose own flag was dropped or is carried, and the last one for the team a planted bomb threatens. */
+enum e_hud_warning_icon
+{
+	_hud_warning_no_grenade = 0,
+	_hud_warning_low_reserve,
+	_hud_warning_no_reserve,
+	_hud_warning_low_battery,
+	_hud_warning_empty_battery,
+	_hud_warning_flag_dropped,
+	_hud_warning_flag_carried,
+	_hud_warning_reload,
+	_hud_warning_bomb_planted,
+	k_hud_warning_icon_count
+};
+
+/* The timers of a warning icon that flashes and then fades out. */
 struct s_interface_pulse
 {
-	char delay;
-	union { char ticks; bool is_fading; };
-	char repeats;
+	char flash_ticks;       /* left of the current flash */
+	union { char fade_ticks; bool is_fading; };
+	char flashes_left;
 	byte unknown03;
 };
 CHECK_SIZE(s_interface_pulse, 0x4);
-CHECK_OFFSET(s_interface_pulse, delay, 0x0);
-CHECK_OFFSET(s_interface_pulse, ticks, 0x1);
+CHECK_OFFSET(s_interface_pulse, flash_ticks, 0x0);
+CHECK_OFFSET(s_interface_pulse, fade_ticks, 0x1);
 CHECK_OFFSET(s_interface_pulse, is_fading, 0x1);
-CHECK_OFFSET(s_interface_pulse, repeats, 0x2);
+CHECK_OFFSET(s_interface_pulse, flashes_left, 0x2);
 
 struct s_new_hud_user
 {
@@ -236,7 +301,7 @@ struct s_new_hud_user
 	s_ammunition_warning_state primary_warning;
 	s_ammunition_warning_state secondary_warning;
 	real shown_lead;
-	s_interface_pulse pulses[9];
+	s_interface_pulse pulses[k_hud_warning_icon_count];
 	long warning_sound_indices[6];
 	long active_sound_mask;
 };
@@ -251,10 +316,11 @@ CHECK_OFFSET(s_new_hud_user, pulses, 0x2c);
 CHECK_OFFSET(s_new_hud_user, warning_sound_indices, 0x50);
 CHECK_OFFSET(s_new_hud_user, active_sound_mask, 0x68);
 
-/* the HUD's part of the game state (g_new_hud_state, 0x1e4 bytes); a shown shield of -1 means none yet */
+/* The HUD's part of the game state (g_new_hud_state). A shown shield of -1 means none yet. The opacity
+   belongs to the whole HUD and moves towards its target by opacity_step each tick. */
 struct s_new_hud_globals
 {
-	s_new_hud_user users[4];
+	s_new_hud_user users[k_hud_user_count];
 	long text_count;
 	long player_index;
 	long spectated_player;
@@ -265,9 +331,9 @@ struct s_new_hud_globals
 	bool unknown1d3;
 	bool unknown1d4;
 	byte unknown1d5[0x1d8 - 0x1d5];
-	real current;
-	real target;
-	real rate;
+	real opacity;
+	real target_opacity;
+	real opacity_step;
 };
 CHECK_SIZE(s_new_hud_globals, 0x1e4);
 CHECK_OFFSET(s_new_hud_globals, users, 0x0);
@@ -281,8 +347,8 @@ CHECK_OFFSET(s_new_hud_globals, quantity, 0x1d0);
 CHECK_OFFSET(s_new_hud_globals, is_visible, 0x1d2);
 CHECK_OFFSET(s_new_hud_globals, unknown1d3, 0x1d3);
 CHECK_OFFSET(s_new_hud_globals, unknown1d4, 0x1d4);
-CHECK_OFFSET(s_new_hud_globals, current, 0x1d8);
-CHECK_OFFSET(s_new_hud_globals, target, 0x1dc);
-CHECK_OFFSET(s_new_hud_globals, rate, 0x1e0);
+CHECK_OFFSET(s_new_hud_globals, opacity, 0x1d8);
+CHECK_OFFSET(s_new_hud_globals, target_opacity, 0x1dc);
+CHECK_OFFSET(s_new_hud_globals, opacity_step, 0x1e0);
 
 #endif

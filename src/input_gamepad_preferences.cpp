@@ -4,49 +4,58 @@
 
 #include "base_definitions.h"
 #include "unit_record.h"
+#include "units.h"
+#include "player_datum.h"
+#include "object_tag_definitions.h"
+#include "vehicle_tag_definition.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
 #include "data_array.h"
 #include "input_gamepad_preferences.h"
+#include "gamepad_preferences.h"
 #include "movie_player.h"
 
-/* Each player's settings take 0x1c bytes. The look speeds are in degrees per second. */
-struct s_gamepad_preferences
-{
-	real look_sensitivity_horizontal;
-	real look_sensitivity_vertical;
-	char button_map[16];
-	short stick_layout;
-	bool is_look_inverted;
-	bool is_flight_look_inverted;
-};
+/* The look speeds of sensitivity 3, in degrees per second. */
+#define k_default_look_sensitivity_horizontal 120.0f
+#define k_default_look_sensitivity_vertical 60.0f
 
-/* The default speeds match sensitivity 3. The left stick moves the player and the right stick aims.
-   Each entry in button_map selects the physical button for one action. */
+/* A gamepad that comes or goes does not end a movie before this time. */
+enum { k_gamepad_change_grace_milliseconds = 2000 };
+
+/* The bits that input_on_gamepad_change takes for gamepads that were plugged in. */
+enum { k_gamepad_insertions_mask = 0xfff000 };
+
+/* A movie with one of these flags goes on when a gamepad comes or goes. */
+enum { k_movie_ignores_gamepad_changes_mask = 0x500 };
+
+/* The byte of g_input_gamepad_globals that input_gamepad_state_initialize sets. */
+enum { k_input_gamepad_is_initialized_offset = 0x1b8 };
+
+/* The left stick moves the player and the right stick aims. */
 // @retail 0x218420
 void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 {
-	preferences->look_sensitivity_horizontal = 120.0f;
-	preferences->look_sensitivity_vertical = 60.0f;
+	preferences->look_sensitivity_horizontal = k_default_look_sensitivity_horizontal;
+	preferences->look_sensitivity_vertical = k_default_look_sensitivity_vertical;
 	memset(preferences->button_map, NONE, sizeof(preferences->button_map));
-	preferences->button_map[0] = 0;
-	preferences->button_map[1] = 4;
-	preferences->button_map[2] = 2;
-	preferences->button_map[3] = 3;
-	preferences->button_map[4] = 1;
-	preferences->button_map[5] = 5;
-	preferences->button_map[6] = 6;
-	preferences->button_map[7] = 7;
-	preferences->button_map[8] = 12;
-	preferences->button_map[9] = 13;
-	preferences->button_map[10] = 14;
-	preferences->button_map[11] = 15;
-	preferences->button_map[12] = 10;
-	preferences->button_map[13] = 11;
-	preferences->button_map[14] = 0;
-	preferences->button_map[15] = 1;
-	preferences->stick_layout = 0;
+	preferences->button_map[_gamepad_action_jump] = _gamepad_button_a;
+	preferences->button_map[_gamepad_action_switch_grenade] = _gamepad_button_black;
+	preferences->button_map[_gamepad_action_use_or_reload] = _gamepad_button_x;
+	preferences->button_map[_gamepad_action_switch_weapon] = _gamepad_button_y;
+	preferences->button_map[_gamepad_action_melee] = _gamepad_button_b;
+	preferences->button_map[_gamepad_action_flashlight] = _gamepad_button_white;
+	preferences->button_map[_gamepad_action_throw_grenade] = _gamepad_button_left_trigger;
+	preferences->button_map[_gamepad_action_fire] = _gamepad_button_right_trigger;
+	preferences->button_map[_gamepad_action_start] = _gamepad_button_start;
+	preferences->button_map[_gamepad_action_back] = _gamepad_button_back;
+	preferences->button_map[_gamepad_action_crouch] = _gamepad_button_left_stick;
+	preferences->button_map[_gamepad_action_zoom] = _gamepad_button_right_stick;
+	preferences->button_map[_gamepad_action_lean_left] = _gamepad_button_pad_left;
+	preferences->button_map[_gamepad_action_lean_right] = _gamepad_button_pad_right;
+	preferences->button_map[_gamepad_action_accept] = _gamepad_button_a;
+	preferences->button_map[_gamepad_action_cancel] = _gamepad_button_b;
+	preferences->stick_layout = _stick_layout_default;
 	preferences->is_look_inverted = false;
 	preferences->is_flight_look_inverted = false;
 }
@@ -57,70 +66,50 @@ dword g_input_gamepad_change_grace_start_time;
 #endif
 dword g_input_gamepad_first_change_time;
 
-/* input_gamepad_state_initialize enables this movie check. A gamepad change can end a movie
-   once two seconds have passed since either the start of the grace period or the first insertion.
-   Either movie flag 0x100 or 0x400 prevents this. */
+/* Ends the movie that plays when a gamepad comes or goes. That can happen once the grace time has passed since
+   either the start of the game or the first gamepad was plugged in. */
 // @retail 0x2184a0
 void input_on_gamepad_change(dword device_changes)
 {
-	if (g_input_gamepad_globals[0x1b8])
+	if (g_input_gamepad_globals[k_input_gamepad_is_initialized_offset])
 	{
 		if (device_changes)
 		{
-			if (GetTickCount() - g_input_gamepad_change_grace_start_time >= 2000 || (g_input_gamepad_first_change_time && GetTickCount() - g_input_gamepad_first_change_time >= 2000))
+			if (GetTickCount() - g_input_gamepad_change_grace_start_time >= k_gamepad_change_grace_milliseconds || (g_input_gamepad_first_change_time && GetTickCount() - g_input_gamepad_first_change_time >= k_gamepad_change_grace_milliseconds))
 			{
-				if (g_movie_player_state.initialized && !(g_movie_player_state.flags & 0x500))
+				if (g_movie_player_state.initialized && !(g_movie_player_state.flags & k_movie_ignores_gamepad_changes_mask))
 				{
 					bink_playback_end();
 				}
 			}
 		}
-		if ((device_changes & 0xfff000) && !g_input_gamepad_first_change_time)
+		if ((device_changes & k_gamepad_insertions_mask) && !g_input_gamepad_first_change_time)
 		{
 			g_input_gamepad_first_change_time = GetTickCount();
 		}
 	}
 }
 
-/* Each local slot holds a player index or NONE. */
+/* The part of g_local_player_assignments with the player of each controller, or NONE. */
 struct s_local_player_table_view
 {
 	byte unknown00[0x1c];
 	long player_indices[4];
 };
 
-/* Player records are 0x21c bytes apart. */
-struct s_input_player_view
+/* The kinds of vehicle that fly (s_vehicle_tag_definition::type). */
+enum
 {
-	byte unknown00[0x2c];
-	long unit_index;
-	byte unknown30[0x21c - 0x30];
+	_vehicle_type_first_flying = 3,
+	_vehicle_type_second_flying = 5
 };
 
-/* The low 16 bits of an object index select a 12-byte header. */
-struct s_input_object_header
+static inline s_object_common_datum *input_object_get(long object_index)
 {
-	byte unknown00[8];
-	byte *object;
-};
-
-/* Each seat in the unit definition occupies 0xb0 bytes. */
-struct s_input_unit_seat
-{
-	dword flag0 : 1;
-	dword flag1 : 1;
-	dword controls_player : 1;
-	dword unknown03 : 29;
-	byte unknown04[0xb0 - 4];
-};
-
-static inline byte *input_object_get(long object_index)
-{
-	return ((s_input_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	return OBJECT_DATUM_AT(object_index);
 }
 
-/* Flight inversion applies to vehicles of type 3 or 5 only when the seat allows steering
-   (seat flag bit 2). */
+/* Tells whether a local player steers a vehicle that flies, for the setting that inverts the look only then. */
 // @retail 0x218510
 bool input_is_using_flight_controls(long local_player_index)
 {
@@ -142,7 +131,7 @@ bool input_is_using_flight_controls(long local_player_index)
 	}
 	else
 	{
-		unit_index = ((s_input_player_view *)g_player_records->data)[player_index & 0xffff].unit_index;
+		unit_index = ((s_player_datum *)g_player_records->data)[player_index & 0xffff].unit_index;
 	}
 
 	result = false;
@@ -157,15 +146,15 @@ bool input_is_using_flight_controls(long local_player_index)
 
 			if (seat_index != NONE)
 			{
-				s_object_common_datum *parent = (s_object_common_datum *)input_object_get(parent_index);
+				s_object_common_datum *parent = input_object_get(parent_index);
 				byte *definition = g_tag_instances[parent->definition_index & 0xffff].bytes;
-				short type = *(short *)(definition + 0x1f0);
+				short type = *(short *)(definition + offsetof(s_vehicle_tag_definition, type));
 
-				if (type == 3 || type == 5)
+				if (type == _vehicle_type_first_flying || type == _vehicle_type_second_flying)
 				{
-					s_input_unit_seat *seats = *(s_input_unit_seat **)(definition + 0x1cc);
+					s_unit_seat_definition *seats = *(s_unit_seat_definition **)(definition + offsetof(s_unit_definition, unit.seats.address));
 
-					if (TEST_FIELD_BIT(seats[seat_index].controls_player))
+					if (TEST_FIELD_BIT(seats[seat_index].flags.can_steer))
 					{
 						result = true;
 					}

@@ -7,6 +7,7 @@
 #include "ui_widget_base.h"
 #include "window_channels.h"
 #include "globals.h"
+#include "bitmap_sequences.h"
 #include "render_view_records.h"
 #include "slot_handler.h"
 
@@ -33,7 +34,7 @@ struct s_button_bitmap_group
 
 // @retail 0x253c8b
 c_menu_push_button::c_menu_push_button(short valuef8, word user_flags) :
-	c_ui_widget(3, user_flags),
+	c_ui_widget(_ui_widget_button, user_flags),
 	navigation_block_flags(0),
 	button_index(valuef8)
 {
@@ -197,7 +198,7 @@ void c_menu_push_button::render(long screen_rect_address)
     {
         short frame = (short)v17();
         byte *tag = g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
-        s_sprite_element *element = (s_sprite_element *)(*(byte **)(tag + 0x48) + frame * 0x74);
+        s_sprite_element *element = (s_sprite_element *)&((s_bitmap_tag *)tag)->bitmaps[frame];
         long opacity = real_to_long(alpha * 255.0f);
         s_float_rect from, to;
         real offset_x, offset_y;
@@ -205,8 +206,8 @@ void c_menu_push_button::render(long screen_rect_address)
         from.x1 = (real)element->width;
         from.y1 = (real)element->height;
         get_real_bounds((box2f *)&to);
-        to.x0 += *(short *)definition->bitmap_offset;
-        to.y0 -= *(short *)(definition->bitmap_offset + 2);
+        to.x0 += definition->bitmap_offset_x;
+        to.y0 -= definition->bitmap_offset_y;
         to.y1 = to.y0 - element->height;
         to.x1 = to.x0 + element->width;
         offset_y = (real)y;
@@ -356,12 +357,12 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 {
 	long sound;
 
-	if (event->type == 5 && (event->param == 0 || event->param == 12))
+	if (event->type == _widget_event_button && (event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 	{
 		delegate_broadcast_widget_activation(&handlers, (s_widget_event **)&event, (long *)&button_index);
 		sound = 1;
 	}
-	else if (event->type == 3)
+	else if (event->type == _widget_event_down)
 	{
 		if (navigation_block_flags & 1)
 		{
@@ -370,7 +371,7 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 		focus_next_sibling();
 		sound = 0;
 	}
-	else if (event->type == 1)
+	else if (event->type == _widget_event_up)
 	{
 		if (navigation_block_flags & 1)
 		{
@@ -379,7 +380,7 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 		focus_previous_sibling();
 		sound = 0;
 	}
-	else if (event->type == 4)
+	else if (event->type == _widget_event_right)
 	{
 		if (navigation_block_flags & 2)
 		{
@@ -388,7 +389,7 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 		focus_next_sibling();
 		sound = 0;
 	}
-	else if (event->type == 2)
+	else if (event->type == _widget_event_left)
 	{
 		if (navigation_block_flags & 2)
 		{

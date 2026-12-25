@@ -5,6 +5,180 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+/* new_hud_get_layout_size picks one of these for the viewport. Widgets keep an offset, a font and an image
+   for each. */
+enum e_hud_layout_size
+{
+	_hud_layout_full_screen = 0,
+	_hud_layout_half_screen,
+	_hud_layout_quarter_screen,
+	k_hud_layout_size_count
+};
+
+/* The screen points that new_hud_get_anchor_position gives. Any other value follows the target that the
+   primary weapon locks on to. */
+enum e_hud_anchor
+{
+	_hud_anchor_top_right = 0,
+	_hud_anchor_top_left,
+	_hud_anchor_bottom_left,
+	_hud_anchor_bottom_right,
+	_hud_anchor_center
+};
+
+/* The four numbers that a widget selects for its functions and shader (new_hud_widget_get_inputs). The weapon
+   inputs are zero for a layout without a weapon. */
+enum e_hud_widget_input
+{
+	_hud_input_zero = 0,
+	_hud_input_one,
+	_hud_input_game_seconds,
+	_hud_input_opacity,
+
+	_hud_input_shield = 16,
+	_hud_input_body,
+	_hud_input_aims_at_target,
+	_hud_input_out_of_grenades,
+	_hud_input_first_grenade_count,
+	_hud_input_second_grenade_count,
+	_hud_input_seconds_while_shield_low,
+	_hud_input_camouflage_left = 24,
+	_hud_input_unused_32 = 32,
+	_hud_input_unused_33,
+
+	_hud_input_loaded_rounds = 48,
+	_hud_input_heat,
+	_hud_input_battery_percent,
+	_hud_input_reserve_rounds,
+	_hud_input_barrel_cycle,
+	_hud_input_is_overheated,
+	_hud_input_loaded_fraction,
+	_hud_input_seconds_while_overheated,
+	_hud_input_battery_fraction,
+	_hud_input_target_fraction,
+
+	_hud_input_score_fraction = 64,
+	_hud_input_rival_score_fraction,
+	_hud_input_shown_lead,
+	_hud_input_charge_fraction,
+
+	k_hud_widget_input_count = 4
+};
+
+/* The four masks of s_condition_masks::required and excluded. */
+enum e_hud_condition_mask
+{
+	_hud_conditions_unit = 0,
+	_hud_conditions_target,
+	_hud_conditions_weapon,
+	_hud_conditions_game,
+	k_hud_condition_mask_count
+};
+
+enum e_hud_unit_conditions
+{
+	k_hud_unit_always_flag = 1 << 0,
+	k_hud_unit_no_grenade_type_flag = 1 << 1,
+	k_hud_unit_first_grenade_type_flag = 1 << 2,
+	k_hud_unit_second_grenade_type_flag = 1 << 3,
+	k_hud_unit_holds_one_weapon_flag = 1 << 4,
+	k_hud_unit_holds_two_weapons_flag = 1 << 5,
+	k_hud_unit_not_zoomed_flag = 1 << 6,
+	k_hud_unit_first_zoom_step_flag = 1 << 7,
+	k_hud_unit_second_zoom_step_flag = 1 << 8,
+	k_hud_unit_seat_disallows_weapons_flag = 1 << 9,
+	k_hud_unit_zoom_without_weapon_flag = 1 << 10,
+	k_hud_unit_has_motion_sensor_flag = 1 << 11,
+	k_hud_unit_has_shields_flag = 1 << 12,
+	k_hud_unit_alternate_style_flag = 1 << 13
+};
+
+enum e_hud_target_conditions
+{
+	k_hud_aims_at_not_hostile_flag = 1 << 0,
+	k_hud_aims_at_trackable_flag = 1 << 1,
+	k_hud_aims_at_first_mark_flag = 1 << 2,
+	k_hud_aims_at_second_mark_flag = 1 << 3,
+	k_hud_aims_at_unset_flag = 1 << 4
+};
+
+enum e_hud_weapon_conditions
+{
+	k_hud_weapon_is_primary_flag = 1 << 0,
+	k_hud_weapon_is_secondary_flag = 1 << 1,
+	k_hud_weapon_is_stowed_flag = 1 << 2,
+	k_hud_weapon_battery_below_limit_flag = 1 << 3,
+	k_hud_weapon_loaded_below_limit_flag = 1 << 4,
+	k_hud_weapon_reserve_below_limit_flag = 1 << 5,
+	k_hud_weapon_overheated_flag = 1 << 6,
+	k_hud_weapon_depleted_flag = 1 << 7,
+	k_hud_weapon_can_lock_on_flag = 1 << 8,
+	k_hud_weapon_locking_on_flag = 1 << 9,
+	k_hud_weapon_target_locked_flag = 1 << 10
+};
+
+enum e_hud_game_conditions
+{
+	k_hud_game_campaign_flag = 1 << 0,
+	k_hud_game_cooperative_flag = 1 << 1,
+	k_hud_game_free_for_all_flag = 1 << 2,
+	k_hud_game_teams_flag = 1 << 3,
+	k_hud_game_leading_flag = 1 << 4,
+	k_hud_game_not_leading_flag = 1 << 5,
+	k_hud_game_has_timer_flag = 1 << 6,
+	k_hud_game_no_timer_flag = 1 << 7,
+	k_hud_game_has_rival_flag = 1 << 8,
+	k_hud_game_no_rival_flag = 1 << 9,
+	k_hud_game_shows_charge_flag = 1 << 10,
+	k_hud_game_has_talker_flag = 1 << 11
+};
+
+/* s_new_hud_bitmap_widget::flags. The two mirrored copies continue the image to the right and below. */
+enum e_hud_bitmap_widget_flags
+{
+	k_hud_bitmap_flip_horizontal_flag = 1 << 0,
+	k_hud_bitmap_flip_vertical_flag = 1 << 1,
+	k_hud_bitmap_mirror_right_flag = 1 << 2,
+	k_hud_bitmap_mirror_below_flag = 1 << 3,
+	k_hud_bitmap_extend_flag = 1 << 4
+};
+
+/* s_new_hud_bitmap_widget::color_source: which values of the status the shader gets as its colors. */
+enum e_hud_color_source
+{
+	_hud_color_player_appearance = 1,
+	_hud_color_rival_appearance,
+	_hud_color_player,
+	_hud_color_rival,
+	_hud_color_shield_layers,
+	_hud_color_zones = 7
+};
+
+/* s_text_widget::flags */
+enum e_hud_text_widget_flags
+{
+	k_hud_text_shows_number_flag = 1 << 0,
+	k_hud_text_two_digits_flag = 1 << 1,
+	k_hud_text_three_digits_flag = 1 << 2,
+	k_hud_text_shows_talker_flag = 1 << 3
+};
+
+/* s_text_widget::alignment: where the anchor lies on the line of text. */
+enum e_hud_text_alignment
+{
+	_hud_text_starts_at_anchor = 0,
+	_hud_text_centered_on_anchor,
+	_hud_text_ends_at_anchor
+};
+
+/* s_widget_transform::flags */
+enum e_hud_transform_flags
+{
+	k_hud_transform_scale_flag = 1 << 0,
+	k_hud_transform_rotation_flag = 1 << 1,
+	k_hud_transform_offset_flag = 1 << 2
+};
+
 struct s_widget_transform;
 
 struct s_widget_transform_block
@@ -16,34 +190,37 @@ CHECK_SIZE(s_widget_transform_block, 0x8);
 CHECK_OFFSET(s_widget_transform_block, count, 0x0);
 CHECK_OFFSET(s_widget_transform_block, address, 0x4);
 
+/* A widget shows if one of the required conditions holds and none of the excluded ones. The limits
+   apply to the weapon of the layout and set three bits of its weapon conditions. */
 struct s_condition_masks
 {
-	word required[4];
-	word excluded[4];
-	byte minimum_value;
-	byte minimum_a;
-	byte minimum_b;
+	word required[k_hud_condition_mask_count];
+	word excluded[k_hud_condition_mask_count];
+	byte battery_used_limit;
+	byte loaded_round_limit;
+	byte reserve_round_limit;
 	byte unknown13[0x1];
 };
 CHECK_SIZE(s_condition_masks, 0x14);
 CHECK_OFFSET(s_condition_masks, required, 0x0);
 CHECK_OFFSET(s_condition_masks, excluded, 0x8);
-CHECK_OFFSET(s_condition_masks, minimum_value, 0x10);
-CHECK_OFFSET(s_condition_masks, minimum_a, 0x11);
-CHECK_OFFSET(s_condition_masks, minimum_b, 0x12);
+CHECK_OFFSET(s_condition_masks, battery_used_limit, 0x10);
+CHECK_OFFSET(s_condition_masks, loaded_round_limit, 0x11);
+CHECK_OFFSET(s_condition_masks, reserve_round_limit, 0x12);
 
+/* The start that all widgets of a layout share. */
 struct s_hud_widget
 {
 	byte unknown00[0x4];
-	byte selectors[4];
+	byte input_selectors[k_hud_widget_input_count];
 	s_condition_masks conditions;
-	word mode;
+	word anchor;
 	word flags;
 };
 CHECK_SIZE(s_hud_widget, 0x20);
-CHECK_OFFSET(s_hud_widget, selectors, 0x4);
+CHECK_OFFSET(s_hud_widget, input_selectors, 0x4);
 CHECK_OFFSET(s_hud_widget, conditions, 0x8);
-CHECK_OFFSET(s_hud_widget, mode, 0x1c);
+CHECK_OFFSET(s_hud_widget, anchor, 0x1c);
 CHECK_OFFSET(s_hud_widget, flags, 0x1e);
 
 struct s_new_hud_bitmap_widget : s_hud_widget
@@ -52,7 +229,7 @@ struct s_new_hud_bitmap_widget : s_hud_widget
 	long bitmap_tag;
 	byte unknown28[0x4];
 	long shader_index;
-	char sequences[3];
+	char sequences[k_hud_layout_size_count];
 	byte unknown33[0x1];
 	short full_x;
 	short full_y;
@@ -60,9 +237,10 @@ struct s_new_hud_bitmap_widget : s_hud_widget
 	short half_y;
 	short quarter_x;
 	short quarter_y;
-	point2f full_anchor;
-	point2f half_anchor;
-	point2f quarter_anchor;
+	/* The point of the image that lies on the anchor, as parts of its width and height. */
+	point2f full_pivot;
+	point2f half_pivot;
+	point2f quarter_pivot;
 	s_widget_transform_block transform;
 	word color_source;
 	byte unknown62[0x2];
@@ -74,9 +252,9 @@ CHECK_OFFSET(s_new_hud_bitmap_widget, sequences, 0x30);
 CHECK_OFFSET(s_new_hud_bitmap_widget, full_x, 0x34);
 CHECK_OFFSET(s_new_hud_bitmap_widget, half_x, 0x38);
 CHECK_OFFSET(s_new_hud_bitmap_widget, quarter_x, 0x3c);
-CHECK_OFFSET(s_new_hud_bitmap_widget, full_anchor, 0x40);
-CHECK_OFFSET(s_new_hud_bitmap_widget, half_anchor, 0x48);
-CHECK_OFFSET(s_new_hud_bitmap_widget, quarter_anchor, 0x50);
+CHECK_OFFSET(s_new_hud_bitmap_widget, full_pivot, 0x40);
+CHECK_OFFSET(s_new_hud_bitmap_widget, half_pivot, 0x48);
+CHECK_OFFSET(s_new_hud_bitmap_widget, quarter_pivot, 0x50);
 CHECK_OFFSET(s_new_hud_bitmap_widget, transform, 0x58);
 CHECK_OFFSET(s_new_hud_bitmap_widget, color_source, 0x60);
 
@@ -87,7 +265,7 @@ struct s_text_widget : s_hud_widget
 	long text;
 	word alignment;
 	byte unknown2e[0x2];
-	char fonts[3];
+	char fonts[k_hud_layout_size_count];
 	byte unknown33[0xd];
 	short full_x;
 	short full_y;
@@ -106,5 +284,57 @@ CHECK_OFFSET(s_text_widget, full_x, 0x40);
 CHECK_OFFSET(s_text_widget, half_x, 0x44);
 CHECK_OFFSET(s_text_widget, quarter_x, 0x48);
 CHECK_OFFSET(s_text_widget, transform, 0x4c);
+
+/* An overlay draws a screen effect of its own for each layout size. */
+struct s_new_hud_overlay_widget : s_hud_widget
+{
+	byte unknown20[0x4];
+	long bitmap_tag_index;
+	byte unknown28[0x4];
+	long full_screen_effect_index;
+	byte unknown30[0x4];
+	long half_screen_effect_index;
+	byte unknown38[0x4];
+	long quarter_screen_effect_index;
+	char sequences[k_hud_layout_size_count];
+	byte unknown43;
+	short full_x;
+	short full_y;
+	short half_x;
+	short half_y;
+	short quarter_x;
+	short quarter_y;
+};
+CHECK_SIZE(s_new_hud_overlay_widget, 0x50);
+CHECK_OFFSET(s_new_hud_overlay_widget, bitmap_tag_index, 0x24);
+CHECK_OFFSET(s_new_hud_overlay_widget, full_screen_effect_index, 0x2c);
+CHECK_OFFSET(s_new_hud_overlay_widget, half_screen_effect_index, 0x34);
+CHECK_OFFSET(s_new_hud_overlay_widget, quarter_screen_effect_index, 0x3c);
+CHECK_OFFSET(s_new_hud_overlay_widget, sequences, 0x40);
+CHECK_OFFSET(s_new_hud_overlay_widget, full_x, 0x44);
+
+/* The tag of a HUD layout. A weapon, a unit, a seat and the score display each name one. The thresholds
+   say when a weapon with this layout warns of low ammunition. The code steps through the widgets by bytes:
+   s_new_hud_bitmap_widget, s_text_widget and s_new_hud_overlay_widget. */
+struct s_new_hud_layout_definition
+{
+	byte unknown00[0x8];
+	long bitmap_widget_count;
+	byte *bitmap_widgets;
+	long text_widget_count;
+	byte *text_widgets;
+	short low_magazine_threshold;
+	short low_reserve_threshold;
+	real low_battery_percent;
+	long overlay_widget_count;
+	byte *overlay_widgets;
+};
+CHECK_OFFSET(s_new_hud_layout_definition, bitmap_widget_count, 0x8);
+CHECK_OFFSET(s_new_hud_layout_definition, text_widget_count, 0x10);
+CHECK_OFFSET(s_new_hud_layout_definition, low_magazine_threshold, 0x18);
+CHECK_OFFSET(s_new_hud_layout_definition, low_reserve_threshold, 0x1a);
+CHECK_OFFSET(s_new_hud_layout_definition, low_battery_percent, 0x1c);
+CHECK_OFFSET(s_new_hud_layout_definition, overlay_widget_count, 0x20);
+CHECK_OFFSET(s_new_hud_layout_definition, overlay_widgets, 0x24);
 
 #endif

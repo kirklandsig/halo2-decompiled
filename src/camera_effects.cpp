@@ -559,6 +559,14 @@ struct s_player_view_axes
 	vector3f up;
 };
 
+/* Where the last damage came from, in the space of the player's view (s_player_camera_effects). */
+enum
+{
+	k_damage_direction_side_offset = 0x8c,
+	k_damage_direction_up_offset = 0x90,
+	k_damage_direction_forward_offset = 0x94
+};
+
 // The first response matching the shields supplies rumble and sound. Flash color and timing are set
 // here, with a blue flash for shields and red otherwise. Directional hits use the object in the second
 // long of owner. Flag 0x100 lights only the lower indicator when that index is present.
@@ -681,9 +689,9 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
                 relative.j = forward->k * delta.k + forward->j * delta.j;
                 relative.j += forward->i * delta.i;
                 relative.k = up->k * delta.k + up->j * delta.j + up->i * delta.i;
-                *(real *)((byte *)slot + 0x8c) = relative.i;
-                *(real *)((byte *)slot + 0x90) = relative.k;
-                *(real *)((byte *)slot + 0x94) = relative.j;
+                *(real *)((byte *)slot + k_damage_direction_side_offset) = relative.i;
+                *(real *)((byte *)slot + k_damage_direction_up_offset) = relative.k;
+                *(real *)((byte *)slot + k_damage_direction_forward_offset) = relative.j;
                 slot->damage_direction_intensity = 0xff;
                 if (vector3f_normalize_get_length(&relative) != 0.0f)
                 {

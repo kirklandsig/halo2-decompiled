@@ -100,7 +100,7 @@ void screen_remove_pane_widgets(c_ui_screen *screen)
 
 		/* The two lower bounds on the widget type match the original's code. */
 		if (widget->type > 1 && widget->type > 5 &&
-			(widget->type != 6 || widget != &screen->title && widget != &screen->subtitle))
+			(widget->type != _ui_widget_label || widget != &screen->title && widget != &screen->subtitle))
 		{
 			screen->remove_child(widget);
 			widget->dispose();

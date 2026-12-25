@@ -5,7 +5,37 @@
 
 #include "base_definitions.h"
 
-struct s_nav_points;
+/* What a waypoint marks. NONE marks a free slot. */
+enum e_nav_point_target
+{
+	_nav_point_target_cutscene_flag = 0,
+	_nav_point_target_object
+};
+
+/* s_nav_point::occlusion: whether something stands between the player's head and the target. */
+enum e_nav_point_occlusion
+{
+	_nav_point_in_sight = 0,
+	_nav_point_blocked = 2
+};
+
+enum { k_nav_points_per_player = 4 };
+
+struct s_nav_point
+{
+	short type;
+	short target_type : 4;
+	short occlusion : 4;
+	short unknown : 8;
+	real vertical_offset;
+	long target_index;
+};
+
+/* The waypoints of one local player. */
+struct s_nav_points
+{
+	s_nav_point points[k_nav_points_per_player];
+};
 
 void __fastcall hud_nav_points_initialize();
 

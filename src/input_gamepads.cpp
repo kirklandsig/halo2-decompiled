@@ -20,12 +20,39 @@
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 #endif
 
+/* The margins keep a button down until its pressure has dropped, and up until it has grown, by that much. */
 enum
 {
 	k_maximum_update_milliseconds = 100,
 	k_thumbstick_dead_zone = 9000,
+	k_thumbstick_maximum = 32767,
+	k_thumbstick_minimum = -32768,
 	k_analog_button_release_margin = 0x20,
-	k_analog_button_press_margin = 0x40
+	k_analog_button_press_margin = 0x40,
+	k_maximum_frames_down = 0xff,
+	k_maximum_msec_down = 0xffff,
+	k_analog_button_maximum = 0xff
+};
+
+/* What input_get_gamepad_type gives for a pad. */
+enum
+{
+	_gamepad_type_none = 0,
+	_gamepad_type_standard,
+	_gamepad_type_alternate
+};
+
+/* The devices that came or went, as input_on_gamepad_change takes them: a bit for each port. */
+enum
+{
+	k_gamepad_0_removed_flag = 1 << 0,
+	k_gamepad_1_removed_flag = 1 << 1,
+	k_gamepad_2_removed_flag = 1 << 2,
+	k_gamepad_3_removed_flag = 1 << 3,
+	k_gamepad_0_inserted_flag = 1 << 12,
+	k_gamepad_1_inserted_flag = 1 << 13,
+	k_gamepad_2_inserted_flag = 1 << 14,
+	k_gamepad_3_inserted_flag = 1 << 15
 };
 
 XINPUT_FEEDBACK g_input_gamepad_feedback[k_maximum_gamepads];
@@ -35,7 +62,7 @@ s_input_globals g_input_globals;
 extern byte const g_input_analog_button_index_table[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
 extern byte const g_input_digital_button_mask_table[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
-// The first input sample follows setup for four gamepads and four headsets.
+// Sets up the gamepads and headsets and takes the first input sample.
 // @retail 0x1248b0
 bool input_open_devices(void)
 {
@@ -48,7 +75,7 @@ bool input_open_devices(void)
 
 	XInitDevices(sizeof(device_types) / sizeof(device_types[0]), device_types);
 	memset(&g_input_globals, 0, sizeof(g_input_globals));
-	g_input_globals.memory_units |= 1;
+	g_input_globals.memory_units |= 1; /* the utility drive, which is built in */
 	g_input_globals.initialized = true;
 	input_update_all();
 
@@ -68,8 +95,8 @@ void input_close_all(void)
 	}
 }
 
-// Bits 0 through 3 report removals and bits 12 through 15 report insertions, one bit per port.
-// Memory unit changes have their own timestamp and do not affect movie playback.
+// Opens the gamepads that were plugged in, closes those that were pulled out and passes the changes on. Memory
+// units only leave the time of their last change.
 // @retail 0x124aa0
 void input_update_device_changes(void)
 {
@@ -92,7 +119,7 @@ void input_update_device_changes(void)
 			}
 			if (insertions & mask)
 			{
-				g_input_globals.gamepad_types[i] = 0;
+				g_input_globals.gamepad_types[i] = _gamepad_type_none;
 				g_input_globals.gamepads[i] = XInputOpen(XDEVICE_TYPE_GAMEPAD, i, XDEVICE_NO_SLOT, NULL);
 				if (g_input_globals.gamepads[i])
 				{
@@ -101,30 +128,30 @@ void input_update_device_changes(void)
 					if (XInputGetCapabilities(g_input_globals.gamepads[i], &capabilities) == ERROR_SUCCESS)
 					{
 						if (capabilities.SubType == XINPUT_DEVSUBTYPE_GC_GAMEPAD)
-							g_input_globals.gamepad_types[i] = 1;
+							g_input_globals.gamepad_types[i] = _gamepad_type_standard;
 						else if (capabilities.SubType == XINPUT_DEVSUBTYPE_GC_GAMEPAD_ALT)
-							g_input_globals.gamepad_types[i] = 2;
+							g_input_globals.gamepad_types[i] = _gamepad_type_alternate;
 					}
 				}
 			}
 		}
 
 		if (removals & 1)
-			device_changes = 0x1;
+			device_changes = k_gamepad_0_removed_flag;
 		if (removals & 2)
-			device_changes |= 0x2;
+			device_changes |= k_gamepad_1_removed_flag;
 		if (removals & 4)
-			device_changes |= 0x4;
+			device_changes |= k_gamepad_2_removed_flag;
 		if (removals & 8)
-			device_changes |= 0x8;
+			device_changes |= k_gamepad_3_removed_flag;
 		if (insertions & 1)
-			device_changes |= 0x1000;
+			device_changes |= k_gamepad_0_inserted_flag;
 		if (insertions & 2)
-			device_changes |= 0x2000;
+			device_changes |= k_gamepad_1_inserted_flag;
 		if (insertions & 4)
-			device_changes |= 0x4000;
+			device_changes |= k_gamepad_2_inserted_flag;
 		if (insertions & 8)
-			device_changes |= 0x8000;
+			device_changes |= k_gamepad_3_inserted_flag;
 	}
 
 	if (XGetDeviceChanges(XDEVICE_TYPE_MEMORY_UNIT, &memory_unit_insertions, &memory_unit_removals))
@@ -133,20 +160,21 @@ void input_update_device_changes(void)
 	input_on_gamepad_change(device_changes);
 }
 
-// Readings from -9000 through 9000 give zero. Rescaling the rest preserves both ends of the axis.
+// Readings inside the dead zone give zero. Rescaling the rest preserves both ends of the axis.
 PRIVATE inline short input_thumbstick_dead_zone(short value)
 {
 	short result = 0;
 
 	if (value > k_thumbstick_dead_zone)
-		result = (short)((value - k_thumbstick_dead_zone) * 32767 / (32767 - k_thumbstick_dead_zone));
+		result = (short)((value - k_thumbstick_dead_zone) * k_thumbstick_maximum / (k_thumbstick_maximum - k_thumbstick_dead_zone));
 	if (value < -k_thumbstick_dead_zone)
-		result = (short)((value + k_thumbstick_dead_zone) * -32768 / (-32768 + k_thumbstick_dead_zone));
+		result = (short)((value + k_thumbstick_dead_zone) * k_thumbstick_minimum / (k_thumbstick_minimum + k_thumbstick_dead_zone));
 
 	return result;
 }
 
-// Hold times stop at 255 frames and 65535 milliseconds. A failed read leaves the last sample intact.
+// Reads the pads: pressures, sticks, and how long each button has been down, up to a maximum. A failed read
+// leaves the last sample intact.
 // @retail 0x124c00
 void input_read_gamepads(long milliseconds)
 {
@@ -168,8 +196,8 @@ void input_read_gamepads(long milliseconds)
 			byte threshold;
 
 			gamepad->analog_buttons[j] = state.Gamepad.bAnalogButtons[g_input_analog_button_index_table[j]];
-			gamepad->analog_button_frames_down[j] = down ? MIN(gamepad->analog_button_frames_down[j] + 1, 0xff) : 0;
-			gamepad->analog_button_msec_down[j] = down ? MIN(gamepad->analog_button_msec_down[j] + milliseconds, 0xffff) : 0;
+			gamepad->analog_button_frames_down[j] = down ? MIN(gamepad->analog_button_frames_down[j] + 1, k_maximum_frames_down) : 0;
+			gamepad->analog_button_msec_down[j] = down ? MIN(gamepad->analog_button_msec_down[j] + milliseconds, k_maximum_msec_down) : 0;
 
 			byte value = gamepad->analog_buttons[j];
 			if (down)
@@ -181,7 +209,7 @@ void input_read_gamepads(long milliseconds)
 			}
 			else
 			{
-				threshold = value > 0xff - k_analog_button_press_margin ? 0xff :
+				threshold = value > k_analog_button_maximum - k_analog_button_press_margin ? k_analog_button_maximum :
 					value + k_analog_button_press_margin;
 				if (threshold < gamepad->analog_button_thresholds[j])
 					gamepad->analog_button_thresholds[j] = threshold;
@@ -192,8 +220,8 @@ void input_read_gamepads(long milliseconds)
 		{
 			bool down = (word)(g_input_digital_button_mask_table[j] & state.Gamepad.wButtons) > 0;
 
-			gamepad->button_frames_down[j] = down ? MIN(gamepad->button_frames_down[j] + 1, 0xff) : 0;
-			gamepad->button_msec_down[j] = down ? MIN(gamepad->button_msec_down[j] + milliseconds, 0xffff) : 0;
+			gamepad->button_frames_down[j] = down ? MIN(gamepad->button_frames_down[j] + 1, k_maximum_frames_down) : 0;
+			gamepad->button_msec_down[j] = down ? MIN(gamepad->button_msec_down[j] + milliseconds, k_maximum_msec_down) : 0;
 		}
 
 		gamepad->thumbsticks[0] = input_thumbstick_dead_zone(state.Gamepad.sThumbLX);
@@ -203,7 +231,8 @@ void input_read_gamepads(long milliseconds)
 	}
 }
 
-// Both motors stop outside play, during a pause or while input or feedback is suppressed.
+// Sends the rumble settings to the pads. Both motors stop outside play, during a pause or while input or feedback
+// is suppressed.
 // A pending request must finish before the next one can use its buffer.
 // @retail 0x124ee0
 void input_send_rumble(void)
@@ -233,7 +262,7 @@ void input_send_rumble(void)
 	}
 }
 
-// Suppression lasts until the next update. Each update adds at most 100 ms to button hold times.
+// Runs one input update. Suppression lasts until the next one. A long frame adds only so much to the hold times.
 // @retail 0x124950
 void input_update_all(void)
 {
@@ -251,6 +280,7 @@ void input_update_all(void)
 	input_send_rumble();
 }
 
+// Gives the sample of a pad: a blank one while input is suppressed, or NULL without a pad.
 // @retail 0x1249a0
 s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index)
 {
@@ -266,13 +296,13 @@ s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_
 	return result;
 }
 
-/* A standard gamepad returns 1, the alternate model returns 2 and an absent or unknown one returns 0. */
+/* Tells the standard gamepad from the alternate model. An absent or unknown one has no type. */
 // @retail 0x1249d0
 long input_get_gamepad_type(short gamepad_index)
 {
 	if (g_input_globals.gamepads[gamepad_index])
 		return g_input_globals.gamepad_types[gamepad_index];
-	return 0;
+	return _gamepad_type_none;
 }
 
 // Drive 0 is the built-in utility drive. An unmounted drive clears the letter and returns false.

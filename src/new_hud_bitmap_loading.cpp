@@ -6,6 +6,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "bitmap_texture_fetch.h"
+#include "bitmap_sequences.h"
 #include "new_hud_bitmap_loading.h"
 #include "new_hud_bitmap_and_sound.h"
 
@@ -27,7 +28,7 @@ bool new_hud_bitmap_is_ready(long index, byte const *unused, s_new_hud_bitmap_wi
 		if (index != NONE)
 		{
 			byte *tag = g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
-			if (!bitmap_predict_texture((s_bitmap_data *)(*(byte **)(tag + 0x48) + index * 0x74)))
+			if (!bitmap_predict_texture((s_bitmap_data *)&((s_bitmap_tag *)tag)->bitmaps[index]))
 				result = false;
 		}
 	}

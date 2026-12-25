@@ -6,8 +6,7 @@
 
 #include "base_definitions.h"
 
-/* Places the bitmap relative to the anchor at +0x1c using the layout offsets and pivots from +0x34 and the
-   transform at +0x58. */
+/* Draws an s_new_hud_bitmap_widget in the colors that it selects from an s_hud_player_status. */
 void __fastcall new_hud_draw_bitmap_widget(
 	long local_player_index, byte const *status_data, byte const *widget_data, real const *widget_inputs);
 

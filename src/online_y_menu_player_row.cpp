@@ -16,6 +16,7 @@
 #include <wchar.h>
 
 #include "online_y_menu_player_row.h"
+#include "online_player_status_texts.h"
 #include "friends_and_clan_lists.h"
 #include "name_buffer.h"
 #include "player_slot_online_status.h"
@@ -35,21 +36,30 @@
 #include "widget_item_range.h"
 #include "ui_widgets.h"
 
+enum { k_row_text_length = 256 };
+
+/* s_online_message_entry::flags: the messages that belong to the other list. */
+enum
+{
+	_message_flag_friend_request_bit = 10,
+	_message_flag_clan_invite_bit = 12
+};
+
 /* Returns the party player index or NONE. A party that has begun leaving counts as inactive. */
 PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *active)
 {
- long result;
- if (network_session_manager_has_active_party() && session_party_has_xuid(xuid))
- {
-  *active = true;
-  result = session_party_find_xuid(xuid);
- }
- else
- {
-  *active = false;
-  result = NONE;
- }
- return result;
+	long result;
+	if (network_session_manager_has_active_party() && session_party_has_xuid(xuid))
+	{
+		*active = true;
+		result = session_party_find_xuid(xuid);
+	}
+	else
+	{
+		*active = false;
+		result = NONE;
+	}
+	return result;
 }
 
 /* Fills in one row of the friends list (friends is true) or the clan members list: the name, the status
@@ -57,378 +67,384 @@ PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *acti
    instead, with one text for the friends and two for the clan, depending on whether the user has one. */
 // @retail 0x2b2ed4
 void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
-    c_ui_widget *item, s_friend *datum)
+	c_ui_widget *item, s_friend *datum)
 {
-    if (!datum) return;
-    struct s_string_buffer
-    {
-        word text[0x100];
-        void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
-    };
-    c_ui_widget *name = item->find_child(6, 0, false);
-    c_label_widget_base *status = (c_label_widget_base *)item->find_child(6, 1, false);
-    c_ui_widget *invite = item->find_child(8, 3, false);
-    c_ui_widget *session = item->find_child(8, 5, false);
-    c_ui_widget *voice = item->find_child(8, 4, false);
-    s_string_buffer display_name;
-    display_name.text[0] = 0;
-    long invitations = 0;
-    bool online, voice_enabled, pending, outgoing;
-    bool player_pending, player_outgoing, received, has_waiting_message, has_pending_sent_invite;
-    bool in_session, voice_available, voice_disabled, muted;
-    bool active, is_on_leader_machine, self;
-    if (empty)
-    {
-        s_local_clan_info request;
-        if (friends)
-            display_name.load((c_widget *)list->get_screen(), 0x1600029e);
-        else if (local_clan_get(&request))
-            display_name.load((c_widget *)list->get_screen(), 0x180002a2);
-        else
-            display_name.load((c_widget *)list->get_screen(), 0xb0002e7);
-        online = false;
-        voice_enabled = false;
-        pending = false;
-        outgoing = false;
-        received = false;
-        has_waiting_message = false;
-        player_pending = false;
-        player_outgoing = false;
-        in_session = false;
-        voice_available = false;
-        voice_disabled = false;
-        muted = false;
-        active = false;
-        is_on_leader_machine = false;
-        self = false;
-        has_pending_sent_invite = false;
-    }
-    else
-    {
-        dword flags = *(dword *)((byte *)datum + 0x20);
-        dword identity[28];
-        player_slot_get_online_user(list->get_controller_index(), identity);
-        XUID const *xuid = (XUID const *)((byte *)datum + 4);
-        self = xuid_equal(xuid, (XUID *)identity, false);
-        if (!self)
-        {
-            /* Counts the messages from the player: all but clan invitations for a friend, all but friend
-               requests for a clan member. */
-            long count;
-            s_online_message_entry *items = (s_online_message_entry *)list->get_items(&count);
-            for (long i = 0; i < count; ++i)
-            {
-                s_online_message_entry *entry = &items[i];
-                XUID const *other = NULL;
-                if (entry) other = (XUID const *)entry;
-                if (xuid_equal(xuid, other, false))
-                {
-                    dword entry_flags = entry->flags;
-                    if ((friends && !(bool)((entry_flags >> 12) & 1)) ||
-                        (!friends && !(bool)((entry_flags >> 10) & 1)))
-                    {
-                        flags |= 0x200;
-                        ++invitations;
-                    }
-                }
-            }
-        }
-        name_buffer_set((s_name_buffer *)display_name.text, (wchar_t *)((byte *)datum + 0x3c));
-        /* pending and outgoing mark received and sent friend requests. player_pending and
-           player_outgoing do the same for clan invitations. A waiting message uses 0x200,
-           a received game invitation 0x80 and a sent invitation still pending 0x100. */
-        pending = (bool)((flags >> 4) & 1);
-        outgoing = (bool)((flags >> 5) & 1);
-        player_pending = (bool)((flags >> 10) & 1);
-        player_outgoing = (bool)((flags >> 11) & 1);
-        in_session = network_session_interface_has_user(xuid);
-        long player = in_session ? session_active_find_xuid(xuid) : NONE;
-        long local = voice_find_player(list->controller_index);
-        voice_available = player != NONE ? voice_player_can_talk(player) : false;
-        voice_disabled = !voice_available || (player != NONE ? voice_player_has_disabled_voice(player) : false);
-        muted = player != NONE && local != NONE ? voice_player_is_muted(local, player) : false;
-        long active_player = y_menu_find_party_player(xuid, &active);
-        is_on_leader_machine = active_player != NONE && active && session_leader_has_player(active_player);
-        bool allowed = friends ? !outgoing && !pending : !player_outgoing && !player_pending;
-        online = allowed && (flags & 1);
-        voice_enabled = online && (flags & 2);
-        received = online && (flags & 0x80);
-        has_waiting_message = allowed && (flags & 0x200);
-        has_pending_sent_invite = allowed && (flags & 0x100);
-    }
-    if (name) name->widget_get_text_buffer()->set_text(display_name.text);
-    if (status)
-    {
-        s_string_buffer message;
-        message.text[0] = 0;
-        status->is_visible = (!empty && !self) ? true : false;
-        long text = NONE;
-        if (pending && friends) text = 0x16000266;
-        else if (player_pending && !friends) text = 0x140002e8;
-        else if (received && invitations > 0)
-        {
-            XONLINE_FRIEND friend_;
-            friend_get_online_friend(datum, &friend_);
-            if (online_friend_is_in_this_title(&friend_)) text = 0x15000269;
-            else text = 0x1a000268;
-        }
-        else if (player_outgoing && !friends) text = 0x100002e9;
-        else if (outgoing && friends) text = 0x12000267;
-        else if (online)
-        {
-            word title[256];
-            s_string_buffer suffix;
-            title[0] = 0;
-            suffix.text[0] = 0;
-            XONLINE_FRIEND friend_;
-            friend_get_online_friend(datum, &friend_);
-            online_friend_get_title_name(&friend_, (wchar_t *)title, 256);
-            s_friend_presence_status presence;
-            bool known = online_friend_get_presence_status(&friend_, &presence);
-            if (online_title_is_this_title(friend_.dwTitleID) && known)
-            {
-                XNKID zero = {0};
-                bool can_join = memcmp(&friend_.sessionID, &zero, sizeof(zero)) != 0 &&
-                    (*(dword *)((byte *)datum + 0x20) & 8) && !active;
-                if (is_on_leader_machine) message.load((c_widget *)list->get_screen(), 0x18000250);
-                else if (active) message.load((c_widget *)list->get_screen(), 0x14000251);
-                else if (in_session) message.load((c_widget *)list->get_screen(), 0x13000252);
-                else if (presence.state == 1)
-                {
-                    if (presence.lobby_privacy)
-                    {
-                        message.load((c_widget *)list->get_screen(), 0x11000253);
-                        switch (presence.lobby_privacy)
-                        {
-                        case 2:
-                            suffix.load((c_widget *)list->get_screen(), 0x12000255);
-                            unicode_string_append(message.text, suffix.text, 256);
-                            message.text[255] = 0;
-                            break;
-                        case 3:
-                            suffix.load((c_widget *)list->get_screen(), 0xd000254);
-                            unicode_string_append(message.text, suffix.text, 256);
-                            message.text[255] = 0;
-                            break;
-                        default:
-                            if (!can_join)
-                            {
-                                suffix.load((c_widget *)list->get_screen(), 0x13000257);
-                                unicode_string_append(message.text, suffix.text, 256);
-                                message.text[255] = 0;
-                            }
-                            else
-                            {
-                                suffix.load((c_widget *)list->get_screen(), 0xf000256);
-                                unicode_string_append(message.text, suffix.text, 256);
-                                message.text[255] = 0;
-                            }
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        message.load((c_widget *)list->get_screen(), 0xe000258);
-                        suffix.load((c_widget *)list->get_screen(), 0x13000257);
-                        unicode_string_append(message.text, suffix.text, 256);
-                        message.text[255] = 0;
-                    }
-                }
-                else if (presence.state == 5)
-                {
-                    message.load((c_widget *)list->get_screen(), 0x17000259);
-                    suffix.load((c_widget *)list->get_screen(), 0x13000257);
-                    unicode_string_append(message.text, suffix.text, 256);
-                    message.text[255] = 0;
-                }
-                else if (presence.multiplayer_mode == 1)
-                {
-                    message.load((c_widget *)list->get_screen(), 0x1900025a);
-                    switch (presence.lobby_privacy)
-                    {
-                    case 2:
-                        suffix.load((c_widget *)list->get_screen(), 0x12000255);
-                        unicode_string_append(message.text, suffix.text, 256);
-                        message.text[255] = 0;
-                        break;
-                    case 3:
-                        suffix.load((c_widget *)list->get_screen(), 0xd000254);
-                        unicode_string_append(message.text, suffix.text, 256);
-                        message.text[255] = 0;
-                        break;
-                    default:
-                        if (can_join)
-                        {
-                            suffix.load((c_widget *)list->get_screen(), 0xf000256);
-                            unicode_string_append(message.text, suffix.text, 256);
-                            message.text[255] = 0;
-                        }
-                        else
-                        {
-                            suffix.load((c_widget *)list->get_screen(), 0x13000257);
-                            unicode_string_append(message.text, suffix.text, 256);
-                            message.text[255] = 0;
-                        }
-                        break;
-                    }
-                }
-                else if (presence.multiplayer_mode == 2 || presence.multiplayer_mode == 3)
-                {
-                    message.load((c_widget *)list->get_screen(), 0x1500025b);
-                    suffix.load((c_widget *)list->get_screen(), 0x13000257);
-                    unicode_string_append(message.text, suffix.text, 256);
-                    message.text[255] = 0;
-                }
-                else message.load((c_widget *)list->get_screen(), 0xe00024f);
-            }
-            else if (known && (long)unicode_string_length_bounded(title) > 0)
-            {
-                suffix.load((c_widget *)list->get_screen(), 0x1400025c);
-                unicode_string_format(message.text, suffix.text, title);
-                switch (presence.state)
-                {
-                case 1:
-                    suffix.load((c_widget *)list->get_screen(), 0x1200025e);
-                    unicode_string_append(message.text, suffix.text, 256);
-                    message.text[255] = 0;
-                    break;
-                case 2:
-                    suffix.load((c_widget *)list->get_screen(), 0x1600025f);
-                    unicode_string_append(message.text, suffix.text, 256);
-                    message.text[255] = 0;
-                    break;
-                case 3:
-                    suffix.load((c_widget *)list->get_screen(), 0x11000260);
-                    unicode_string_append(message.text, suffix.text, 256);
-                    message.text[255] = 0;
-                    break;
-                case 4:
-                    suffix.load((c_widget *)list->get_screen(), 0x1e000261);
-                    unicode_string_append(message.text, suffix.text, 256);
-                    message.text[255] = 0;
-                    break;
-                case 5:
-                    suffix.load((c_widget *)list->get_screen(), 0x14000262);
-                    unicode_string_append(message.text, suffix.text, 256);
-                    message.text[255] = 0;
-                    break;
-                case 6:
-                    suffix.load((c_widget *)list->get_screen(), 0x1b000263);
-                    unicode_string_append(message.text, suffix.text, 256);
-                    message.text[255] = 0;
-                    break;
-                }
-            }
-            else if ((long)unicode_string_length_bounded(title) > 0)
-            {
-                if ((bool)((*(dword *)((byte *)datum + 0x20) >> 2) & 1))
-                    suffix.load((c_widget *)list->get_screen(), 0x1500025d);
-                else
-                    suffix.load((c_widget *)list->get_screen(), 0x1400025c);
-                unicode_string_format(message.text, suffix.text, title);
-            }
-            else text = 0xe00024f;
-        }
-        else text = 0x700024e;
-        if (text != NONE) status->widget_text_set_from_screen(text);
-        else status->widget_get_text_buffer()->set_text(message.text);
-    }
-    /* Counts of 2 to 9 use frames 9 to 16, and 10 or more use 17. With a received game invitation
-       these become 20 to 27 and 28. For lower counts, frames 1 and 2 show incoming and outgoing requests,
-       18 a received game invitation with a message, 6 a waiting message and 7 a sent game invitation. */
-    if (invite)
-    {
-        if (self) invite->is_visible = false;
-        else if (invitations >= 10)
-        {
-            invite->is_visible = true;
-            if (received) bitmap_widget_set_frame((s_picture_widget_view *)invite, 28);
-            else bitmap_widget_set_frame((s_picture_widget_view *)invite, 17);
-        }
-        else if (invitations > 1)
-        {
-            invite->is_visible = true;
-            if (received) bitmap_widget_set_frame((s_picture_widget_view *)invite, (short)(invitations + 18));
-            else bitmap_widget_set_frame((s_picture_widget_view *)invite, (short)(invitations + 7));
-        }
-        else if ((player_pending && !friends) || (pending && friends))
-        {
-            invite->is_visible = true;
-            bitmap_widget_set_frame((s_picture_widget_view *)invite, 1);
-        }
-        else if (received && invitations > 0)
-        {
-            invite->is_visible = true;
-            bitmap_widget_set_frame((s_picture_widget_view *)invite, 18);
-        }
-        else if (has_waiting_message)
-        {
-            invite->is_visible = true;
-            bitmap_widget_set_frame((s_picture_widget_view *)invite, 6);
-        }
-        else if ((player_outgoing && !friends) || (outgoing && friends))
-        {
-            invite->is_visible = true;
-            bitmap_widget_set_frame((s_picture_widget_view *)invite, 2);
-        }
-        else if (has_pending_sent_invite)
-        {
-            invite->is_visible = true;
-            bitmap_widget_set_frame((s_picture_widget_view *)invite, 7);
-        }
-        else invite->is_visible = false;
-    }
-    /* Frame 29: the player's machine leads the party; 19: the player is in the party; 0: online. */
-    if (session)
-    {
-        if (online)
-        {
-            session->is_visible = true;
-            if (is_on_leader_machine) bitmap_widget_set_frame((s_picture_widget_view *)session, 29);
-            else if (active) bitmap_widget_set_frame((s_picture_widget_view *)session, 19);
-            else bitmap_widget_set_frame((s_picture_widget_view *)session, 0);
-        }
-        else session->is_visible = false;
-    }
-    /* Frame 3: muted by the user; 5: the player cannot talk or has voice off; 4: the player can talk. */
-    if (voice)
-    {
-        if (in_session)
-        {
-            if (muted)
-            {
-                voice->is_visible = true;
-                bitmap_widget_set_frame((s_picture_widget_view *)voice, 3);
-            }
-            else if (voice_disabled)
-            {
-                voice->is_visible = true;
-                bitmap_widget_set_frame((s_picture_widget_view *)voice, 5);
-            }
-            else if (voice_available)
-            {
-                voice->is_visible = true;
-                bitmap_widget_set_frame((s_picture_widget_view *)voice, 4);
-            }
-            else voice->is_visible = false;
-        }
-        else if (voice_enabled)
-        {
-            voice->is_visible = true;
-            bitmap_widget_set_frame((s_picture_widget_view *)voice, 4);
-        }
-        else voice->is_visible = false;
-    }
-    s_recent_player player;
-    s_widget_item layout;
-    dword values[4];
-    layout.flags = 0;
-    player_configuration_cache_get_player((s_cached_player_identity *)((byte *)datum + 4), &player);
-    player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source *)&player);
-    widget_item_set_value_range(empty ? NONE : *(signed char *)((byte *)&player + 0x56), &layout);
-    memcpy(layout.appearance, values, sizeof(values));
-    layout.flags |= 2;
-    layout.display_text = 0;
-    layout.flags |= 1;
-    widget_populate_item_groups(&layout, item, 1);
+	if (!datum) return;
+	struct s_string_buffer
+	{
+		word text[k_row_text_length];
+		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
+	};
+	c_ui_widget *name = item->find_child(_ui_widget_label, _row_label_name, false);
+	c_label_widget_base *status = (c_label_widget_base *)item->find_child(_ui_widget_label, _row_label_status, false);
+	c_ui_widget *invite = item->find_child(_ui_widget_image, _row_image_messages, false);
+	c_ui_widget *session = item->find_child(_ui_widget_image, _row_image_session, false);
+	c_ui_widget *voice = item->find_child(_ui_widget_image, _row_image_voice, false);
+	s_string_buffer display_name;
+	display_name.text[0] = 0;
+	long invitations = 0;
+	bool online, voice_enabled, pending, outgoing;
+	bool player_pending, player_outgoing, received, has_waiting_message, has_pending_sent_invite;
+	bool in_session, voice_available, voice_disabled, muted;
+	bool active, is_on_leader_machine, self;
+
+	/* What the player is to the user: requests, messages, the session and the voice. */
+	if (empty)
+	{
+		s_local_clan_info request;
+		if (friends)
+			display_name.load((c_widget *)list->get_screen(), _player_text_add_friend);
+		else if (local_clan_get(&request))
+			display_name.load((c_widget *)list->get_screen(), _player_text_empty_row_with_clan);
+		else
+			display_name.load((c_widget *)list->get_screen(), _player_text_empty_row_without_clan);
+		online = false;
+		voice_enabled = false;
+		pending = false;
+		outgoing = false;
+		received = false;
+		has_waiting_message = false;
+		player_pending = false;
+		player_outgoing = false;
+		in_session = false;
+		voice_available = false;
+		voice_disabled = false;
+		muted = false;
+		active = false;
+		is_on_leader_machine = false;
+		self = false;
+		has_pending_sent_invite = false;
+	}
+	else
+	{
+		dword flags = *(dword *)((byte *)datum + 0x20);
+		dword identity[28];
+		player_slot_get_online_user(list->get_controller_index(), identity);
+		XUID const *xuid = (XUID const *)((byte *)datum + 4);
+		self = xuid_equal(xuid, (XUID *)identity, false);
+		if (!self)
+		{
+			/* Counts the messages from the player: all but clan invitations for a friend, all but friend
+			   requests for a clan member. */
+			long count;
+			s_online_message_entry *items = (s_online_message_entry *)list->get_items(&count);
+			for (long i = 0; i < count; ++i)
+			{
+				s_online_message_entry *entry = &items[i];
+				XUID const *other = NULL;
+				if (entry) other = (XUID const *)entry;
+				if (xuid_equal(xuid, other, false))
+				{
+					dword entry_flags = entry->flags;
+					if ((friends && !(bool)((entry_flags >> _message_flag_clan_invite_bit) & 1)) ||
+						(!friends && !(bool)((entry_flags >> _message_flag_friend_request_bit) & 1)))
+					{
+						flags |= 1 << _friend_flag_has_message_bit;
+						++invitations;
+					}
+				}
+			}
+		}
+		name_buffer_set((s_name_buffer *)display_name.text, (wchar_t *)((byte *)datum + 0x3c));
+		/* pending and outgoing mark received and sent friend requests. player_pending and
+		   player_outgoing do the same for clan invitations. */
+		pending = (bool)((flags >> _friend_flag_received_friend_request_bit) & 1);
+		outgoing = (bool)((flags >> _friend_flag_sent_friend_request_bit) & 1);
+		player_pending = (bool)((flags >> _friend_flag_received_clan_invite_bit) & 1);
+		player_outgoing = (bool)((flags >> _friend_flag_sent_clan_invite_bit) & 1);
+		in_session = network_session_interface_has_user(xuid);
+		long player = in_session ? session_active_find_xuid(xuid) : NONE;
+		long local = voice_find_player(list->controller_index);
+		voice_available = player != NONE ? voice_player_can_talk(player) : false;
+		voice_disabled = !voice_available || (player != NONE ? voice_player_has_disabled_voice(player) : false);
+		muted = player != NONE && local != NONE ? voice_player_is_muted(local, player) : false;
+		long active_player = y_menu_find_party_player(xuid, &active);
+		is_on_leader_machine = active_player != NONE && active && session_leader_has_player(active_player);
+		bool allowed = friends ? !outgoing && !pending : !player_outgoing && !player_pending;
+		online = allowed && (flags & (1 << _friend_flag_online_bit));
+		voice_enabled = online && (flags & (1 << _friend_flag_has_voice_bit));
+		received = online && (flags & (1 << _friend_flag_received_game_invite_bit));
+		has_waiting_message = allowed && (flags & (1 << _friend_flag_has_message_bit));
+		has_pending_sent_invite = allowed && (flags & (1 << _friend_flag_sent_game_invite_bit));
+	}
+	if (name) name->widget_get_text_buffer()->set_text(display_name.text);
+
+	/* The status text. */
+	if (status)
+	{
+		s_string_buffer message;
+		message.text[0] = 0;
+		status->is_visible = (!empty && !self) ? true : false;
+		long text = NONE;
+		if (pending && friends) text = _player_text_received_friend_request;
+		else if (player_pending && !friends) text = _player_text_received_clan_invite;
+		else if (received && invitations > 0)
+		{
+			XONLINE_FRIEND friend_;
+			friend_get_online_friend(datum, &friend_);
+			if (online_friend_is_in_this_title(&friend_)) text = _player_text_invite_from_this_title;
+			else text = _player_text_invite_from_other_title;
+		}
+		else if (player_outgoing && !friends) text = _player_text_sent_clan_invite;
+		else if (outgoing && friends) text = _player_text_sent_friend_request;
+		else if (online)
+		{
+			word title[k_row_text_length];
+			s_string_buffer suffix;
+			title[0] = 0;
+			suffix.text[0] = 0;
+			XONLINE_FRIEND friend_;
+			friend_get_online_friend(datum, &friend_);
+			online_friend_get_title_name(&friend_, (wchar_t *)title, k_row_text_length);
+			s_friend_presence_status presence;
+			bool known = online_friend_get_presence_status(&friend_, &presence);
+			if (online_title_is_this_title(friend_.dwTitleID) && known)
+			{
+				XNKID zero = {0};
+				bool can_join = memcmp(&friend_.sessionID, &zero, sizeof(zero)) != 0 &&
+					(*(dword *)((byte *)datum + 0x20) & (1 << _friend_flag_joinable_bit)) && !active;
+				if (is_on_leader_machine) message.load((c_widget *)list->get_screen(), _player_text_same_leader_machine);
+				else if (active) message.load((c_widget *)list->get_screen(), _player_text_in_your_party);
+				else if (in_session) message.load((c_widget *)list->get_screen(), _player_text_in_your_session);
+				else if (presence.state == _friend_presence_in_menus)
+				{
+					if (presence.lobby_privacy)
+					{
+						message.load((c_widget *)list->get_screen(), _player_text_in_lobby);
+						switch (presence.lobby_privacy)
+						{
+						case _friend_lobby_invite_only:
+							suffix.load((c_widget *)list->get_screen(), _player_text_invite_only);
+							unicode_string_append(message.text, suffix.text, k_row_text_length);
+							message.text[k_row_text_length - 1] = 0;
+							break;
+						case _friend_lobby_closed:
+							suffix.load((c_widget *)list->get_screen(), _player_text_closed);
+							unicode_string_append(message.text, suffix.text, k_row_text_length);
+							message.text[k_row_text_length - 1] = 0;
+							break;
+						default:
+							if (!can_join)
+							{
+								suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
+								unicode_string_append(message.text, suffix.text, k_row_text_length);
+								message.text[k_row_text_length - 1] = 0;
+							}
+							else
+							{
+								suffix.load((c_widget *)list->get_screen(), _player_text_joinable);
+								unicode_string_append(message.text, suffix.text, k_row_text_length);
+								message.text[k_row_text_length - 1] = 0;
+							}
+							break;
+						}
+					}
+					else
+					{
+						message.load((c_widget *)list->get_screen(), _player_text_in_menus);
+						suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
+						unicode_string_append(message.text, suffix.text, k_row_text_length);
+						message.text[k_row_text_length - 1] = 0;
+					}
+				}
+				else if (presence.state == _friend_presence_in_campaign)
+				{
+					message.load((c_widget *)list->get_screen(), _player_text_in_campaign);
+					suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
+					unicode_string_append(message.text, suffix.text, k_row_text_length);
+					message.text[k_row_text_length - 1] = 0;
+				}
+				else if (presence.multiplayer_mode == _friend_plays_without_hopper)
+				{
+					message.load((c_widget *)list->get_screen(), _player_text_in_multiplayer_game);
+					switch (presence.lobby_privacy)
+					{
+					case _friend_lobby_invite_only:
+						suffix.load((c_widget *)list->get_screen(), _player_text_invite_only);
+						unicode_string_append(message.text, suffix.text, k_row_text_length);
+						message.text[k_row_text_length - 1] = 0;
+						break;
+					case _friend_lobby_closed:
+						suffix.load((c_widget *)list->get_screen(), _player_text_closed);
+						unicode_string_append(message.text, suffix.text, k_row_text_length);
+						message.text[k_row_text_length - 1] = 0;
+						break;
+					default:
+						if (can_join)
+						{
+							suffix.load((c_widget *)list->get_screen(), _player_text_joinable);
+							unicode_string_append(message.text, suffix.text, k_row_text_length);
+							message.text[k_row_text_length - 1] = 0;
+						}
+						else
+						{
+							suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
+							unicode_string_append(message.text, suffix.text, k_row_text_length);
+							message.text[k_row_text_length - 1] = 0;
+						}
+						break;
+					}
+				}
+				else if (presence.multiplayer_mode == _friend_plays_in_limited_hopper || presence.multiplayer_mode == _friend_plays_in_open_hopper)
+				{
+					message.load((c_widget *)list->get_screen(), _player_text_in_hopper_game);
+					suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
+					unicode_string_append(message.text, suffix.text, k_row_text_length);
+					message.text[k_row_text_length - 1] = 0;
+				}
+				else message.load((c_widget *)list->get_screen(), _player_text_no_activity);
+			}
+			else if (known && (long)unicode_string_length_bounded(title) > 0)
+			{
+				suffix.load((c_widget *)list->get_screen(), _player_text_last_title);
+				unicode_string_format(message.text, suffix.text, title);
+				switch (presence.state)
+				{
+				case _friend_presence_in_menus:
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_1);
+					unicode_string_append(message.text, suffix.text, k_row_text_length);
+					message.text[k_row_text_length - 1] = 0;
+					break;
+				case 2:
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_2);
+					unicode_string_append(message.text, suffix.text, k_row_text_length);
+					message.text[k_row_text_length - 1] = 0;
+					break;
+				case 3:
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_3);
+					unicode_string_append(message.text, suffix.text, k_row_text_length);
+					message.text[k_row_text_length - 1] = 0;
+					break;
+				case 4:
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_4);
+					unicode_string_append(message.text, suffix.text, k_row_text_length);
+					message.text[k_row_text_length - 1] = 0;
+					break;
+				case _friend_presence_in_campaign:
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_5);
+					unicode_string_append(message.text, suffix.text, k_row_text_length);
+					message.text[k_row_text_length - 1] = 0;
+					break;
+				case _friend_presence_in_multiplayer:
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_6);
+					unicode_string_append(message.text, suffix.text, k_row_text_length);
+					message.text[k_row_text_length - 1] = 0;
+					break;
+				}
+			}
+			else if ((long)unicode_string_length_bounded(title) > 0)
+			{
+				if ((bool)((*(dword *)((byte *)datum + 0x20) >> _friend_flag_playing_bit) & 1))
+					suffix.load((c_widget *)list->get_screen(), _player_text_playing_title);
+				else
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_title);
+				unicode_string_format(message.text, suffix.text, title);
+			}
+			else text = _player_text_no_activity;
+		}
+		else text = _player_text_offline;
+		if (text != NONE) status->widget_text_set_from_screen(text);
+		else status->widget_get_text_buffer()->set_text(message.text);
+	}
+
+	/* The message icon. The number of messages goes before a request or an invitation. */
+	if (invite)
+	{
+		if (self) invite->is_visible = false;
+		else if (invitations >= k_first_many_messages)
+		{
+			invite->is_visible = true;
+			if (received) bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_many_messages_with_invite);
+			else bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_many_messages);
+		}
+		else if (invitations > 1)
+		{
+			invite->is_visible = true;
+			if (received) bitmap_widget_set_frame((s_picture_widget_view *)invite, (short)(invitations + k_message_frame_invite_count_offset));
+			else bitmap_widget_set_frame((s_picture_widget_view *)invite, (short)(invitations + k_message_frame_count_offset));
+		}
+		else if ((player_pending && !friends) || (pending && friends))
+		{
+			invite->is_visible = true;
+			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_received_request);
+		}
+		else if (received && invitations > 0)
+		{
+			invite->is_visible = true;
+			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_game_invite);
+		}
+		else if (has_waiting_message)
+		{
+			invite->is_visible = true;
+			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_one_message);
+		}
+		else if ((player_outgoing && !friends) || (outgoing && friends))
+		{
+			invite->is_visible = true;
+			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_sent_request);
+		}
+		else if (has_pending_sent_invite)
+		{
+			invite->is_visible = true;
+			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_sent_game_invite);
+		}
+		else invite->is_visible = false;
+	}
+
+	/* The session icon. */
+	if (session)
+	{
+		if (online)
+		{
+			session->is_visible = true;
+			if (is_on_leader_machine) bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_on_leader_machine);
+			else if (active) bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_in_party);
+			else bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_online);
+		}
+		else session->is_visible = false;
+	}
+
+	/* The voice icon. */
+	if (voice)
+	{
+		if (in_session)
+		{
+			if (muted)
+			{
+				voice->is_visible = true;
+				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_muted);
+			}
+			else if (voice_disabled)
+			{
+				voice->is_visible = true;
+				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_cannot_talk);
+			}
+			else if (voice_available)
+			{
+				voice->is_visible = true;
+				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_can_talk);
+			}
+			else voice->is_visible = false;
+		}
+		else if (voice_enabled)
+		{
+			voice->is_visible = true;
+			bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_can_talk);
+		}
+		else voice->is_visible = false;
+	}
+
+	/* The player's emblem and level. */
+	s_recent_player player;
+	s_widget_item layout;
+	dword values[4];
+	layout.flags = 0;
+	player_configuration_cache_get_player((s_cached_player_identity *)((byte *)datum + 4), &player);
+	player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source *)&player);
+	widget_item_set_value_range(empty ? NONE : *(signed char *)((byte *)&player + 0x56), &layout);
+	memcpy(layout.appearance, values, sizeof(values));
+	layout.flags |= k_widget_item_has_appearance_flag;
+	layout.display_text = 0;
+	layout.flags |= k_widget_item_has_text_flag;
+	widget_populate_item_groups(&layout, item, 1);
 }

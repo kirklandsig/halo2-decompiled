@@ -1,6 +1,5 @@
-// The catalog lists built-in and stored saves and manages game variants.
-// File indices pack the type into bits 0 to 3, the device into 4 to 7 and the slot into 8 to 20.
-// Bit 21 marks built-in files. Bits 22 to 30 hold the cache generation.
+// The catalog lists built-in and stored saves and manages game variants. saved_game_storage.h tells how a
+// file index is made up.
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -33,7 +32,7 @@ public:
 struct s_location_record_table
 {
 	long count;
-	c_location_record entries[0x1000];
+	c_location_record entries[k_saved_game_location_count];
 };
 
 // @retail 0x215b40
@@ -66,8 +65,8 @@ bool saved_game_storage_add_location(long unit, c_location_record const *record,
 	bool result = false;
 	if (g_saved_game_storage_cache)
 	{
-		s_location_record_table *table = (s_location_record_table *)((byte *)g_saved_game_storage_cache + 0xbef8) + unit;
-		if (table->count != 0x1000)
+		s_location_record_table *table = (s_location_record_table *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations + unit;
+		if (table->count != k_saved_game_location_count)
 		{
 			long slot = table->count++;
 			table->entries[slot] = *record;
@@ -84,8 +83,8 @@ void saved_game_storage_remove_location(long file_index)
 {
 	if (g_saved_game_storage_cache)
 	{
-		long unit = (file_index >> 4) & 0xf;
-		long index = (file_index >> 8) & 0x1fff;
+		long unit = SAVED_GAME_INDEX_UNIT(file_index);
+		long index = SAVED_GAME_INDEX_SLOT(file_index);
 		s_saved_game_location_table *table = &saved_game_storage_get_cache()->locations + unit;
 		long count = table->count;
 		long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
@@ -105,22 +104,24 @@ void saved_game_storage_remove_location(long file_index)
 // @retail 0x217300
 long saved_game_reindex_after_removal(long file_index, long removed_index)
 {
-	if (!((bool)(((dword)file_index >> 21) & 1)))
+	if (!SAVED_GAME_INDEX_IS_BUILTIN(file_index))
 	{
-		void *storage = g_saved_game_storage_cache;
+		s_saved_game_storage_cache *storage = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 		if (storage)
 		{
-			long unit = (file_index >> 4) & 0xf;
-			long removed_unit = (removed_index >> 4) & 0xf;
+			long unit = SAVED_GAME_INDEX_UNIT(file_index);
+			long removed_unit = SAVED_GAME_INDEX_UNIT(removed_index);
 			if (removed_unit == unit)
 			{
-				long index = (file_index >> 8) & 0x1fff;
-				long removed = (removed_index >> 8) & 0x1fff;
+				long index = SAVED_GAME_INDEX_SLOT(file_index);
+				long removed = SAVED_GAME_INDEX_SLOT(removed_index);
 				if (index > removed)
 				{
-					long generation = *(long *)((byte *)storage + 0x4befc);
-					file_index = (file_index & 0xf) | ((unit & 0xf) << 4) |
-						(((index - 1) & 0x1fff) << 8) | ((generation & 0x1ff) << 22);
+					long generation = storage->generation;
+					file_index = SAVED_GAME_INDEX_TYPE(file_index) |
+						((unit & k_saved_game_index_unit_mask) << k_saved_game_index_unit_shift) |
+						(((index - 1) & k_saved_game_index_slot_mask) << k_saved_game_index_slot_shift) |
+						((generation & k_saved_game_index_generation_mask) << k_saved_game_index_generation_shift);
 				}
 			}
 		}
@@ -128,22 +129,13 @@ long saved_game_reindex_after_removal(long file_index, long removed_index)
 	return file_index;
 }
 
-struct s_cached_location_entry
-{
-	long type;
-	byte data[0x1e0];
-};
+enum { k_saved_game_title_length = 0x7f };
 
-struct s_cached_location_table
-{
-	long count;
-	s_cached_location_entry entries[1];
-};
-
+// Copies a name of up to 127 characters.
 PRIVATE __forceinline word *copy_location_name(word *destination, word const *source)
 {
-	wcsncpy(destination, source, 0x7f);
-	destination[0x7f] = 0;
+	wcsncpy(destination, source, k_saved_game_title_length);
+	destination[k_saved_game_title_length] = 0;
 	return destination;
 }
 
@@ -152,26 +144,26 @@ PRIVATE __forceinline word *copy_location_name(word *destination, word const *so
 word *saved_game_copy_file_title(long file_index, word *name)
 {
 	word *result = name;
-	s_cached_location_table *files = (s_cached_location_table *)g_saved_game_storage_cache;
+	s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 	name[0] = 0;
-	if (files && (bool)(((dword)file_index >> 21) & 1))
+	if (files && SAVED_GAME_INDEX_IS_BUILTIN(file_index))
 	{
-		long type = file_index & 0xf;
-		long index = (file_index >> 8) & 0x1fff;
-		long bounded_index = index < 0 ? 0 : index > files->count - 1 ? files->count - 1 : index;
+		long type = SAVED_GAME_INDEX_TYPE(file_index);
+		long index = SAVED_GAME_INDEX_SLOT(file_index);
+		long bounded_index = index < 0 ? 0 : index > files->builtin_file_count - 1 ? files->builtin_file_count - 1 : index;
 		if (bounded_index == index)
 		{
-			s_cached_location_entry *entry = &files->entries[index];
+			s_saved_game_builtin_file *entry = &files->builtin_files[index];
 			if (type == _saved_game_type_profile)
 			{
-				return copy_location_name(result, (word *)(entry->data + 8));
+				return copy_location_name(result, ((s_player_profile *)entry->data)->name_words);
 			}
 			else
 			{
 				long bounded_type = type < k_saved_game_file_first_variant_type ? k_saved_game_file_first_variant_type : type > k_saved_game_file_last_variant_type ? k_saved_game_file_last_variant_type : type;
 				if (bounded_type == type)
 				{
-					return copy_location_name(result, (word *)(entry->data + 4));
+					return copy_location_name(result, (word *)((s_game_variant *)entry->data)->name);
 				}
 			}
 		}
@@ -189,15 +181,13 @@ word *saved_game_copy_file_title(long file_index, word *name)
 	return result;
 }
 
-struct s_player_profile;
-
 // Appends a default player profile with its localized name to the built-in file list.
 // @retail 0x216760
 void saved_game_add_default_profile(void)
 {
-	if (g_saved_game_storage_cache && ((s_cached_location_table *)g_saved_game_storage_cache)->count != 0x65)
+	if (g_saved_game_storage_cache && ((s_saved_game_storage_cache *)g_saved_game_storage_cache)->builtin_file_count != k_saved_game_builtin_file_count)
 	{
-		s_cached_location_entry entry;
+		s_saved_game_builtin_file entry;
 		word name[0x100];
 		entry.type = _saved_game_type_profile;
 		name[0] = 0;
@@ -206,11 +196,11 @@ void saved_game_add_default_profile(void)
 		wcsncpy(name, *name_reference, 0xff);
 		name[0xff] = 0;
 		player_profile_clear_to_defaults((s_player_profile *)entry.data);
-		wcsncpy((word *)(entry.data + 8), name, 0x1f);
-		((word *)(entry.data + 8))[0x1f] = 0;
-		s_cached_location_table *files = (s_cached_location_table *)g_saved_game_storage_cache;
-		long index = files->count++;
-		files->entries[index] = entry;
+		wcsncpy(((s_player_profile *)entry.data)->name_words, name, 0x1f);
+		((s_player_profile *)entry.data)->name_words[0x1f] = 0;
+		s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
+		long index = files->builtin_file_count++;
+		files->builtin_files[index] = entry;
 	}
 }
 
@@ -219,20 +209,20 @@ void saved_game_add_default_profile(void)
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 {
 	s_game_variant const *const *variant_reference = &variant;
-	if (g_saved_game_storage_cache && ((s_cached_location_table *)g_saved_game_storage_cache)->count != 0x65)
+	if (g_saved_game_storage_cache && ((s_saved_game_storage_cache *)g_saved_game_storage_cache)->builtin_file_count != k_saved_game_builtin_file_count)
 	{
-		// The union is written this way to match the original's code.
+		// The union aligns the entry to eight bytes, as the original's code does.
 		union
 		{
-			s_cached_location_entry entry;
+			s_saved_game_builtin_file entry;
 			unsigned __int64 words[0x1e8 / 8];
 		} value;
-		s_cached_location_table *files = (s_cached_location_table *)g_saved_game_storage_cache;
+		s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 		*(s_game_variant *)value.entry.data = **variant_reference;
 		value.entry.type = saved_game_file_type_from_variant((s_game_variant *)value.entry.data);
-		long index = files->count;
-		files->count = index + 1;
-		files->entries[index] = value.entry;
+		long index = files->builtin_file_count;
+		files->builtin_file_count = index + 1;
+		files->builtin_files[index] = value.entry;
 	}
 }
 
@@ -243,25 +233,26 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 bool __stdcall saved_game_compare_file_indices(long first, long second, void const *context)
 {
 	bool result;
-	dword first_cached = (dword)first >> 21;
-	dword second_cached = (dword)second >> 21;
-	if (!((first_cached ^ second_cached) & 1))
+	dword first_builtin = (dword)first >> k_saved_game_index_builtin_bit;
+	dword second_builtin = (dword)second >> k_saved_game_index_builtin_bit;
+	if (!((first_builtin ^ second_builtin) & 1))
 		result = first > second;
 	else
-		result = (bool)((byte)first_cached & 1);
+		result = (bool)((byte)first_builtin & 1);
 	return result;
 }
 
 // Lists files of a type on the hard disk and controller memory units, optionally including built-ins.
-// NONE and 0xff skip memory units. The caller supplies the capacity and gets back the number listed.
+// NONE and k_saved_game_no_controller skip memory units. The caller supplies the capacity and gets back the number listed.
 // @retail 0x215900
-void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached)
+void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_builtin)
 {
 	long count;
 	if (g_saved_game_storage_cache)
 	{
 		count = 0;
-		long units = controller == NONE || controller == 0xff ? 1 : 3;
+		// The hard disk comes first, then the two memory units of the controller.
+		long units = controller == NONE || controller == k_saved_game_no_controller ? 1 : 3;
 		long unit = 0;
 		for (long pass = 0; pass < units && count < *capacity; pass++)
 		{
@@ -279,7 +270,11 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 					long current = iterator.index++;
 					if (location.type == type)
 					{
-						indices[count++] = (((((saved_game_storage_get_cache()->generation & 0x1ff) << 14) | (current & 0x1fff)) << 4 | (unit & 0xf)) << 4) | (type & 0xf);
+						indices[count++] =
+							(((((saved_game_storage_get_cache()->generation & k_saved_game_index_generation_mask) << (k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
+							(current & k_saved_game_index_slot_mask)) << (k_saved_game_index_slot_shift - k_saved_game_index_unit_shift) |
+							(unit & k_saved_game_index_unit_mask)) << k_saved_game_index_unit_shift) |
+							SAVED_GAME_INDEX_TYPE(type);
 					}
 				} while (count < *capacity);
 			}
@@ -290,22 +285,24 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 			case 2: unit = pass + 5; break;
 			case 3: unit = pass + 7; break;
 			case NONE:
-			case 0xff: unit++; break;
+			case k_saved_game_no_controller: unit++; break;
 			default: __assume(0); break;
 			}
 		}
-		if (include_cached)
+		if (include_builtin)
 		{
-			s_cached_location_table *files = (s_cached_location_table *)g_saved_game_storage_cache;
+			s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 			long index = 0;
-			long cached_count = files->count;
-			for (; count < *capacity && index < cached_count; index++)
+			long builtin_count = files->builtin_file_count;
+			for (; count < *capacity && index < builtin_count; index++)
 			{
-				if (files->entries[index].type == type)
+				if (files->builtin_files[index].type == type)
 				{
-					long generation = *(long *)((byte *)files + 0x4befc);
-					indices[count++] = (type & 0xf) | ((index & 0x1fff) << 8) |
-						(1 << 21) | ((generation & 0x1ff) << 22);
+					long generation = files->generation;
+					indices[count++] = SAVED_GAME_INDEX_TYPE(type) |
+						((index & k_saved_game_index_slot_mask) << k_saved_game_index_slot_shift) |
+						(1 << k_saved_game_index_builtin_bit) |
+						((generation & k_saved_game_index_generation_mask) << k_saved_game_index_generation_shift);
 				}
 			}
 			c_array_sorter sorter;
@@ -351,9 +348,9 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 		for (long type = k_saved_game_file_first_variant_type; type <= k_saved_game_file_last_variant_type && !result; type++)
 		{
 			word candidate[0x80];
-			long indices[0x1000];
-			long capacity = 0x1000;
-			saved_game_list_by_type(0xff, type, (word *)&capacity, indices, true);
+			long indices[k_saved_game_location_count];
+			long capacity = k_saved_game_location_count;
+			saved_game_list_by_type(k_saved_game_no_controller, type, (word *)&capacity, indices, true);
 			for (long index = 0; index < (word)capacity; index++)
 			{
 				word const *candidate_name = saved_game_copy_file_title(indices[index], candidate);
@@ -377,126 +374,278 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 	return result;
 }
 
-struct s_matchmaking_ruleset_entry { word const *name; long index; long type; };
-PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[28] =
+/* The rules that the matchmaking presets switch: bits of rule_flags and of engine_flags. The names are those of
+   e_variant_rule_bit and e_variant_engine_bit in game_variant_fields.cpp. */
+enum
 {
-    { L"Slayer Duel", 0, _variant_defaults_slayer },
-    { L"Rumble Slayer", 1, _variant_defaults_slayer },
-    { L"Team Slayer", 2, _variant_defaults_slayer },
-    { L"Rumble Rockets", 3, _variant_defaults_slayer },
-    { L"Team Rockets", 4, _variant_defaults_slayer },
-    { L"Rumble Shotguns", 5, _variant_defaults_slayer },
-    { L"Pistols", 6, _variant_defaults_slayer },
-    { L"Rifle Duel", 7, _variant_defaults_slayer },
-    { L"Brutes", 8, _variant_defaults_slayer },
-    { L"Sword Duel", 9, _variant_defaults_slayer },
-    { L"Snipers", 10, _variant_defaults_slayer },
-    { L"Elimination", 11, _variant_defaults_slayer },
-    { L"Multi Flag CTF", 12, _variant_defaults_capture_the_flag },
-    { L"Classic CTF", 13, _variant_defaults_capture_the_flag },
-    { L"Shotgun CTF", 14, _variant_defaults_capture_the_flag },
-    { L"1 Flag CTF", 15, _variant_defaults_capture_the_flag },
-    { L"1 Flag CTF Fast", 16, _variant_defaults_capture_the_flag },
-    { L"Multi Bomb", 17, _variant_defaults_assault },
-    { L"Assault", 18, _variant_defaults_assault },
-    { L"Rapid Assault", 19, _variant_defaults_assault },
-    { L"Major Assault", 20, _variant_defaults_assault },
-    { L"Minor Assault", 21, _variant_defaults_assault },
-    { L"Crazy King", 22, _variant_defaults_king_of_the_hill },
-    { L"Team Crazy King", 23, _variant_defaults_king_of_the_hill },
-    { L"Oddball", 24, _variant_defaults_oddball },
-    { L"Teamball", 25, _variant_defaults_oddball },
-    { L"Three Plots", 26, _variant_defaults_territories },
-    { L"Land Grab", 27, _variant_defaults_territories },
+	_variant_teams_bit = 0,
+	_variant_motion_sensor_bit = 1,
+
+	_variant_touch_return_bit = 2,
+	_variant_home_flag_bit = 3
+};
+
+/* Values of primary_starting_weapon and secondary_starting_weapon, by the names of the presets that use them.
+   multiplayer_weapon_from_setting finds the weapon of each. */
+enum
+{
+	_starting_weapon_none = 1,
+	_starting_weapon_pistol = 4,
+	_starting_weapon_rocket_launcher = 8,
+	_starting_weapon_shotgun = 9,
+	_starting_weapon_sniper_rifle = 10,
+	_starting_weapon_brute = 11,
+	_starting_weapon_rifle = 13,
+	_starting_weapon_sword = 17
+};
+
+/* Values of map_pickup_palette, by the names of the same presets. game_engine_apply_weapon_set puts these
+   weapons in place of those that lie on the map. */
+enum
+{
+	_map_pickups_rocket_launcher = 2,
+	_map_pickups_shotgun = 3,
+	_map_pickups_sword = 4,
+	_map_pickups_brute = 5,
+	_map_pickups_rifles = 11,
+	_map_pickups_sniper_rifles = 12,
+	_map_pickups_pistols = 14
+};
+
+/* The choice that leaves a vehicle out. Its value depends on how many vehicles a kind of placement can have. */
+enum
+{
+	_first_or_second_vehicle_none = 7,
+	_third_to_fifth_vehicle_none = 4,
+	_sixth_or_seventh_vehicle_none = 6
+};
+
+struct s_matchmaking_ruleset_entry
+{
+	word const *name;
+	/* e_matchmaking_preset. Nothing reads it. */
+	long index;
+	/* e_variant_defaults */
+	long type;
+};
+
+PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[k_matchmaking_preset_count] =
+{
+	{ L"Slayer Duel", _matchmaking_preset_slayer_duel, _variant_defaults_slayer },
+	{ L"Rumble Slayer", _matchmaking_preset_rumble_slayer, _variant_defaults_slayer },
+	{ L"Team Slayer", _matchmaking_preset_team_slayer, _variant_defaults_slayer },
+	{ L"Rumble Rockets", _matchmaking_preset_rumble_rockets, _variant_defaults_slayer },
+	{ L"Team Rockets", _matchmaking_preset_team_rockets, _variant_defaults_slayer },
+	{ L"Rumble Shotguns", _matchmaking_preset_rumble_shotguns, _variant_defaults_slayer },
+	{ L"Pistols", _matchmaking_preset_pistols, _variant_defaults_slayer },
+	{ L"Rifle Duel", _matchmaking_preset_rifle_duel, _variant_defaults_slayer },
+	{ L"Brutes", _matchmaking_preset_brutes, _variant_defaults_slayer },
+	{ L"Sword Duel", _matchmaking_preset_sword_duel, _variant_defaults_slayer },
+	{ L"Snipers", _matchmaking_preset_snipers, _variant_defaults_slayer },
+	{ L"Elimination", _matchmaking_preset_elimination, _variant_defaults_slayer },
+	{ L"Multi Flag CTF", _matchmaking_preset_multi_flag, _variant_defaults_capture_the_flag },
+	{ L"Classic CTF", _matchmaking_preset_classic_flag, _variant_defaults_capture_the_flag },
+	{ L"Shotgun CTF", _matchmaking_preset_shotgun_flag, _variant_defaults_capture_the_flag },
+	{ L"1 Flag CTF", _matchmaking_preset_one_flag, _variant_defaults_capture_the_flag },
+	{ L"1 Flag CTF Fast", _matchmaking_preset_one_flag_fast, _variant_defaults_capture_the_flag },
+	{ L"Multi Bomb", _matchmaking_preset_multi_bomb, _variant_defaults_assault },
+	{ L"Assault", _matchmaking_preset_assault, _variant_defaults_assault },
+	{ L"Rapid Assault", _matchmaking_preset_rapid_assault, _variant_defaults_assault },
+	{ L"Major Assault", _matchmaking_preset_major_assault, _variant_defaults_assault },
+	{ L"Minor Assault", _matchmaking_preset_minor_assault, _variant_defaults_assault },
+	{ L"Crazy King", _matchmaking_preset_crazy_king, _variant_defaults_king_of_the_hill },
+	{ L"Team Crazy King", _matchmaking_preset_team_crazy_king, _variant_defaults_king_of_the_hill },
+	{ L"Oddball", _matchmaking_preset_oddball, _variant_defaults_oddball },
+	{ L"Teamball", _matchmaking_preset_teamball, _variant_defaults_oddball },
+	{ L"Three Plots", _matchmaking_preset_three_plots, _variant_defaults_territories },
+	{ L"Land Grab", _matchmaking_preset_land_grab, _variant_defaults_territories },
 };
 
 // Builds one of 28 named matchmaking variants by applying preset rules to the game type defaults.
 // @retail 0x212f40
 void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 {
-    s_matchmaking_ruleset_entry const *entry = &g_matchmaking_ruleset_table[preset];
-    word const *source = entry->name;
-    game_variant_initialize_defaults(variant, entry->type);
-    wchar_t *name = variant->name;
-    wcsncpy(name, source, 31);
-    name[31] = 0;
-    variant->living_player_limit = 16;
-    variant->unknown74 = 16;
-    switch (preset)
-    {
-    case 0: variant->score_limit = 10; break;
-    case 2: dword_flag_set(&variant->rule_flags, 0, true); break;
-    case 7:
-        variant->score_limit = 10; variant->map_pickup_palette = 11; variant->primary_starting_weapon = 13; variant->secondary_starting_weapon = 4;
-        variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
-        break;
-    case 3:
-    case 4:
-        dword_flag_set(&variant->rule_flags, 0, preset == 4);
-        variant->round_time_limit = 360;
-        variant->map_pickup_palette = 2;
-        dword_flag_set(&variant->rule_flags, 1, false);
-        variant->suicide_penalty_time = 0;
-        variant->primary_starting_weapon = 8;
-        variant->secondary_starting_weapon = 1;
-        break;
-    case 5:
-        variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
-        variant->round_time_limit = 360; variant->map_pickup_palette = 3; variant->primary_starting_weapon = 9; variant->secondary_starting_weapon = 1;
-        variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
-        break;
-    case 9:
-        variant->map_pickup_palette = 4; variant->score_limit = 10; variant->primary_starting_weapon = 17; variant->secondary_starting_weapon = 1;
-        variant->shield_mode = 2; variant->first_vehicle_choice = 7; variant->second_vehicle_choice = 7; variant->third_vehicle_choice = 4;
-        variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4; variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
-        break;
-    case 6: variant->map_pickup_palette = 14; variant->primary_starting_weapon = 4; variant->secondary_starting_weapon = 1; break;
-    case 8: variant->map_pickup_palette = 5; variant->primary_starting_weapon = 11; variant->secondary_starting_weapon = 1; break;
-    case 10:
-        variant->map_pickup_palette = 12; dword_flag_set(&variant->rule_flags, 1, false); variant->secondary_starting_weapon = 4; variant->primary_starting_weapon = 10;
-        variant->first_vehicle_choice = 7; variant->second_vehicle_choice = 7; variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4;
-        variant->fifth_vehicle_choice = 4; variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
-        break;
-    case 11: variant->score_limit = 0; variant->round_limit = 5; variant->starting_lives = 1; break;
-    case 1: variant->round_time_limit = 360; break;
-    case 24: variant->round_time_limit = 360; break;
-    case 25: dword_flag_set(&variant->rule_flags, 0, true); variant->team_respawn_mode = 0; variant->respawn_time = 10; break;
-    case 22: variant->team_respawn_mode = 0; variant->round_time_limit = 360; break;
-    case 23:
-        dword_flag_set(&variant->rule_flags, 0, true); variant->team_respawn_mode = 0; variant->respawn_time = 10;
-        variant->engine_flags |= 1; variant->score_limit = 60;
-        break;
-    case 13: variant->engine_flags |= 12; break;
-    case 14:
-        variant->engine_flags |= 12; variant->map_pickup_palette = 3; variant->primary_starting_weapon = 9; variant->secondary_starting_weapon = 1;
-        variant->third_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
-        break;
-    case 15:
-        variant->round_limit = 2; variant->round_time_limit = 180; variant->score_limit = 1; variant->flag.objective_mode = 1;
-        break;
-    case 16:
-        variant->round_limit = 2; variant->round_time_limit = 120; variant->respawn_time = 5; variant->score_limit = 1;
-        variant->suicide_penalty_time = 5; variant->flag.objective_mode = 1; variant->flag.reset_time = 15;
-        break;
-    case 18:
-        variant->round_limit = 2; variant->score_limit = 1; variant->round_time_limit = 180; variant->flag.objective_mode = 1;
-        break;
-    case 19:
-        variant->round_limit = 2; variant->respawn_time = 5; variant->round_time_limit = 120; variant->score_limit = 1;
-        variant->suicide_penalty_time = 5; variant->flag.objective_mode = 1; variant->flag.reset_time = 20;
-        break;
-    case 21: variant->flag.objective_mode = 2; variant->flag.bomb_arming_time = 10; break;
-    case 12: variant->round_time_limit = 720; break;
-    case 17: variant->round_time_limit = 720; break;
-    case 20: variant->flag.objective_mode = 2; variant->flag.bomb_arming_time = 10; variant->round_time_limit = 720; break;
-    case 26:
-        dword_flag_set(&variant->rule_flags, 0, true); variant->team_respawn_mode = 0; variant->suicide_penalty_time = 5;
-        variant->territories.neutralization_time = 3; variant->score_limit = 180;
-        break;
-    case 27:
-        dword_flag_set(&variant->rule_flags, 0, true); variant->round_time_limit = 720; variant->territories.territory_count = 5; variant->team_respawn_mode = 0;
-        break;
-    }
+	s_matchmaking_ruleset_entry const *entry = &g_matchmaking_ruleset_table[preset];
+	word const *source = entry->name;
+	game_variant_initialize_defaults(variant, entry->type);
+	wchar_t *name = variant->name;
+	wcsncpy(name, source, 31);
+	name[31] = 0;
+	variant->living_player_limit = 16;
+	variant->unknown74 = 16;
+	switch (preset)
+	{
+	case _matchmaking_preset_slayer_duel:
+		variant->score_limit = 10;
+		break;
+	case _matchmaking_preset_team_slayer:
+		dword_flag_set(&variant->rule_flags, _variant_teams_bit, true);
+		break;
+	case _matchmaking_preset_rifle_duel:
+		variant->score_limit = 10;
+		variant->map_pickup_palette = _map_pickups_rifles;
+		variant->primary_starting_weapon = _starting_weapon_rifle;
+		variant->secondary_starting_weapon = _starting_weapon_pistol;
+		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fourth_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fifth_vehicle_choice = _third_to_fifth_vehicle_none;
+		break;
+	case _matchmaking_preset_rumble_rockets:
+	case _matchmaking_preset_team_rockets:
+		dword_flag_set(&variant->rule_flags, _variant_teams_bit, preset == _matchmaking_preset_team_rockets);
+		variant->round_time_limit = 360;
+		variant->map_pickup_palette = _map_pickups_rocket_launcher;
+		dword_flag_set(&variant->rule_flags, _variant_motion_sensor_bit, false);
+		variant->suicide_penalty_time = 0;
+		variant->primary_starting_weapon = _starting_weapon_rocket_launcher;
+		variant->secondary_starting_weapon = _starting_weapon_none;
+		break;
+	case _matchmaking_preset_rumble_shotguns:
+		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fourth_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fifth_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->round_time_limit = 360;
+		variant->map_pickup_palette = _map_pickups_shotgun;
+		variant->primary_starting_weapon = _starting_weapon_shotgun;
+		variant->secondary_starting_weapon = _starting_weapon_none;
+		variant->sixth_vehicle_choice = _sixth_or_seventh_vehicle_none;
+		variant->seventh_vehicle_choice = _sixth_or_seventh_vehicle_none;
+		break;
+	case _matchmaking_preset_sword_duel:
+		variant->map_pickup_palette = _map_pickups_sword;
+		variant->score_limit = 10;
+		variant->primary_starting_weapon = _starting_weapon_sword;
+		variant->secondary_starting_weapon = _starting_weapon_none;
+		variant->shield_mode = _variant_triple_shields;
+		variant->first_vehicle_choice = _first_or_second_vehicle_none;
+		variant->second_vehicle_choice = _first_or_second_vehicle_none;
+		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fourth_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fifth_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->sixth_vehicle_choice = _sixth_or_seventh_vehicle_none;
+		variant->seventh_vehicle_choice = _sixth_or_seventh_vehicle_none;
+		break;
+	case _matchmaking_preset_pistols:
+		variant->map_pickup_palette = _map_pickups_pistols;
+		variant->primary_starting_weapon = _starting_weapon_pistol;
+		variant->secondary_starting_weapon = _starting_weapon_none;
+		break;
+	case _matchmaking_preset_brutes:
+		variant->map_pickup_palette = _map_pickups_brute;
+		variant->primary_starting_weapon = _starting_weapon_brute;
+		variant->secondary_starting_weapon = _starting_weapon_none;
+		break;
+	case _matchmaking_preset_snipers:
+		variant->map_pickup_palette = _map_pickups_sniper_rifles;
+		dword_flag_set(&variant->rule_flags, _variant_motion_sensor_bit, false);
+		variant->secondary_starting_weapon = _starting_weapon_pistol;
+		variant->primary_starting_weapon = _starting_weapon_sniper_rifle;
+		variant->first_vehicle_choice = _first_or_second_vehicle_none;
+		variant->second_vehicle_choice = _first_or_second_vehicle_none;
+		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fourth_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fifth_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->sixth_vehicle_choice = _sixth_or_seventh_vehicle_none;
+		variant->seventh_vehicle_choice = _sixth_or_seventh_vehicle_none;
+		break;
+	case _matchmaking_preset_elimination:
+		variant->score_limit = 0;
+		variant->round_limit = 5;
+		variant->starting_lives = 1;
+		break;
+	case _matchmaking_preset_rumble_slayer:
+		variant->round_time_limit = 360;
+		break;
+	case _matchmaking_preset_oddball:
+		variant->round_time_limit = 360;
+		break;
+	case _matchmaking_preset_teamball:
+		dword_flag_set(&variant->rule_flags, _variant_teams_bit, true);
+		variant->team_respawn_mode = _variant_respawn_with_teammate;
+		variant->respawn_time = 10;
+		break;
+	case _matchmaking_preset_crazy_king:
+		variant->team_respawn_mode = _variant_respawn_with_teammate;
+		variant->round_time_limit = 360;
+		break;
+	case _matchmaking_preset_team_crazy_king:
+		dword_flag_set(&variant->rule_flags, _variant_teams_bit, true);
+		variant->team_respawn_mode = _variant_respawn_with_teammate;
+		variant->respawn_time = 10;
+		// Bit 0 lets nobody score while players of several teams are on the hill.
+		variant->engine_flags |= 1;
+		variant->score_limit = 60;
+		break;
+	case _matchmaking_preset_classic_flag:
+		variant->engine_flags |= (1 << _variant_touch_return_bit) | (1 << _variant_home_flag_bit);
+		break;
+	case _matchmaking_preset_shotgun_flag:
+		variant->engine_flags |= (1 << _variant_touch_return_bit) | (1 << _variant_home_flag_bit);
+		variant->map_pickup_palette = _map_pickups_shotgun;
+		variant->primary_starting_weapon = _starting_weapon_shotgun;
+		variant->secondary_starting_weapon = _starting_weapon_none;
+		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;
+		variant->fifth_vehicle_choice = _third_to_fifth_vehicle_none;
+		break;
+	case _matchmaking_preset_one_flag:
+		variant->round_limit = 2;
+		variant->round_time_limit = 180;
+		variant->score_limit = 1;
+		variant->flag.objective_mode = _variant_one_team_objective;
+		break;
+	case _matchmaking_preset_one_flag_fast:
+		variant->round_limit = 2;
+		variant->round_time_limit = 120;
+		variant->respawn_time = 5;
+		variant->score_limit = 1;
+		variant->suicide_penalty_time = 5;
+		variant->flag.objective_mode = _variant_one_team_objective;
+		variant->flag.reset_time = 15;
+		break;
+	case _matchmaking_preset_assault:
+		variant->round_limit = 2;
+		variant->score_limit = 1;
+		variant->round_time_limit = 180;
+		variant->flag.objective_mode = _variant_one_team_objective;
+		break;
+	case _matchmaking_preset_rapid_assault:
+		variant->round_limit = 2;
+		variant->respawn_time = 5;
+		variant->round_time_limit = 120;
+		variant->score_limit = 1;
+		variant->suicide_penalty_time = 5;
+		variant->flag.objective_mode = _variant_one_team_objective;
+		variant->flag.reset_time = 20;
+		break;
+	case _matchmaking_preset_minor_assault:
+		variant->flag.objective_mode = _variant_neutral_objective;
+		variant->flag.bomb_arming_time = 10;
+		break;
+	case _matchmaking_preset_multi_flag:
+		variant->round_time_limit = 720;
+		break;
+	case _matchmaking_preset_multi_bomb:
+		variant->round_time_limit = 720;
+		break;
+	case _matchmaking_preset_major_assault:
+		variant->flag.objective_mode = _variant_neutral_objective;
+		variant->flag.bomb_arming_time = 10;
+		variant->round_time_limit = 720;
+		break;
+	case _matchmaking_preset_three_plots:
+		dword_flag_set(&variant->rule_flags, _variant_teams_bit, true);
+		variant->team_respawn_mode = _variant_respawn_with_teammate;
+		variant->suicide_penalty_time = 5;
+		variant->territories.neutralization_time = 3;
+		variant->score_limit = 180;
+		break;
+	case _matchmaking_preset_land_grab:
+		dword_flag_set(&variant->rule_flags, _variant_teams_bit, true);
+		variant->round_time_limit = 720;
+		variant->territories.territory_count = 5;
+		variant->team_respawn_mode = _variant_respawn_with_teammate;
+		break;
+	}
 }
 
 #include <xtl.h>
@@ -505,58 +654,58 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 // @retail 0x2160b0
 bool saved_game_get_directory(long file_index, char *path)
 {
-    bool result = false;
-    if (!((bool)(((dword)file_index >> 21) & 1)))
-    {
-        s_saved_game_file_location location;
-        location.name[0] = 0;
-        location.display_name[0] = 0;
-        async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
-        if (saved_game_file_get_location(file_index, &location))
-        {
-            strncpy(path, location.name, 0x100);
-            path[0xff] = 0;
-            result = true;
-        }
-    }
-    return result;
+	bool result = false;
+	if (!SAVED_GAME_INDEX_IS_BUILTIN(file_index))
+	{
+		s_saved_game_file_location location;
+		location.name[0] = 0;
+		location.display_name[0] = 0;
+		async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
+		if (saved_game_file_get_location(file_index, &location))
+		{
+			strncpy(path, location.name, 0x100);
+			path[0xff] = 0;
+			result = true;
+		}
+	}
+	return result;
 }
 
 // Removes the cached location even if the device is unavailable or deletion fails.
 // @retail 0x215e60
 void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
-    if (file_index != NONE)
-    {
-        async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
-        long unit = (file_index >> 4) & 15;
-        struct
-        {
-            s_saved_game_file_location location;
-            byte unknown40[4];
-            s_saved_game_name name;
-        } save_record;
-        s_saved_game_file_location &location = save_record.location;
-        location.name[0] = 0;
-        location.display_name[0] = 0;
-        if (saved_game_file_get_location(file_index, &location))
-        {
-            if (!((bool)(((dword)file_index >> 21) & 1)))
-            {
-                char root[8] = "";
-                char drive;
-                if (memory_unit_get_drive_letter(unit, &drive))
-                {
-                    save_record.name.text[0] = 0;
-                    long type = file_index & 15;
-                    long const &kept = type;
-                    save_record.name.fill(kept, location.display_name, location.language);
-                    XDeleteSaveGame(saved_game_storage_get_root(unit, root, 8), save_record.name.text);
-                }
-            }
-            saved_game_storage_remove_location(file_index);
-        }
-    }
+	if (file_index != NONE)
+	{
+		async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
+		long unit = SAVED_GAME_INDEX_UNIT(file_index);
+		struct
+		{
+			s_saved_game_file_location location;
+			byte unknown40[4];
+			s_saved_game_name name;
+		} save_record;
+		s_saved_game_file_location &location = save_record.location;
+		location.name[0] = 0;
+		location.display_name[0] = 0;
+		if (saved_game_file_get_location(file_index, &location))
+		{
+			if (!SAVED_GAME_INDEX_IS_BUILTIN(file_index))
+			{
+				char root[8] = "";
+				char drive;
+				if (memory_unit_get_drive_letter(unit, &drive))
+				{
+					save_record.name.text[0] = 0;
+					long type = SAVED_GAME_INDEX_TYPE(file_index);
+					long const &kept = type;
+					save_record.name.fill(kept, location.display_name, location.language);
+					XDeleteSaveGame(saved_game_storage_get_root(unit, root, 8), save_record.name.text);
+				}
+			}
+			saved_game_storage_remove_location(file_index);
+		}
+	}
 }
 
 #include "files.h"
@@ -565,75 +714,80 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 // @retail 0x215c00
 long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 {
-    long result = NONE;
-    async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
-    if (g_saved_game_storage_cache)
-    {
-        long count = saved_game_storage_count_directories(0);
-        if ((!g_saved_game_storage_cache || *(long *)((byte *)g_saved_game_storage_cache + 0xbef8) < 0x1000) && count < 0x1000)
-        {
-            long index = g_saved_game_storage_globals.language;
-            s_saved_game_name name;
-            name.text[0] = 0;
-            if (name.fill(type, display_name, index))
-            {
-                char directory[256] = "";
-                char root[8];
-                saved_game_storage_get_root(0, root, 8);
-                if (!XCreateSaveGame(root, name.text, 1, 0, directory, sizeof(directory)))
-                {
-                    struct
-                    {
-                        s_saved_game_file_location location;
-                        byte unknown40[4];
-                    } new_entry;
-                    s_saved_game_file_location &location = new_entry.location;
-                    memset(&location, 0, sizeof(location));
-                    char path[256];
-                    path[0] = 0;
-                    wcsncpy(location.display_name, display_name, 16);
-                    location.display_name[16] = 0;
-                    location.type = type;
-                    location.language = (char)index;
-                    strncpy(location.name, directory, sizeof(location.name));
-                    location.name[sizeof(location.name) - 1] = 0;
-                    saved_game_compose_file_path(location.name, path, type);
-                    struct
-                    {
-                        dword signature;
-                        word flags;
-                        short location;
-                        char path[256];
-                        __int64 state;
-                    } file;
-                    if (file_ref_create((s_file_location *)&file, false, path) &&
-                        file_ref_create_on_disk((s_file_location *)&file) &&
-                        saved_game_file_write_save_image(type, (s_saved_game_file_location *)directory) &&
-                        saved_game_storage_add_location(0, (c_location_record const *)&location, &index))
-                    {
-                        long generation = *(long *)((byte *)g_saved_game_storage_cache + 0x4befc);
-                        result = (((generation & 0x1ff) << 14 | (index & 0x1fff)) << 8) | (type & 15);
-                    }
-                    else
-                    {
-                        s_saved_game_name remove_name;
-                        remove_name.text[0] = 0;
-                        remove_name.fill(type, display_name, location.language);
-                        XDeleteSaveGame(root, remove_name.text);
-                    }
-                }
-                if (result == NONE)
-                    g_saved_game_storage_globals.last_error = saved_game_storage_has_free_blocks(saved_game_file_type_size_in_blocks(type)) ? 4 : 2;
-                else
-                    g_saved_game_storage_globals.last_error = 0;
-            }
-        }
-        else
-        {
-            g_saved_game_storage_globals.last_error = 1;
-        }
-    }
-    return result;
+	long result = NONE;
+	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
+	if (g_saved_game_storage_cache)
+	{
+		long count = saved_game_storage_count_directories(0);
+		if ((!g_saved_game_storage_cache || ((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations.count < k_saved_game_location_count) &&
+			count < k_saved_game_location_count)
+		{
+			long index = g_saved_game_storage_globals.language;
+			s_saved_game_name name;
+			name.text[0] = 0;
+			if (name.fill(type, display_name, index))
+			{
+				char directory[256] = "";
+				char root[8];
+				saved_game_storage_get_root(0, root, 8);
+				if (!XCreateSaveGame(root, name.text, 1, 0, directory, sizeof(directory)))
+				{
+					struct
+					{
+						s_saved_game_file_location location;
+						byte unknown40[4];
+					} new_entry;
+					s_saved_game_file_location &location = new_entry.location;
+					memset(&location, 0, sizeof(location));
+					char path[256];
+					path[0] = 0;
+					wcsncpy(location.display_name, display_name, 16);
+					location.display_name[16] = 0;
+					location.type = type;
+					location.language = (char)index;
+					strncpy(location.name, directory, sizeof(location.name));
+					location.name[sizeof(location.name) - 1] = 0;
+					saved_game_compose_file_path(location.name, path, type);
+					struct
+					{
+						dword signature;
+						word flags;
+						short location;
+						char path[256];
+						__int64 state;
+					} file;
+					if (file_ref_create((s_file_location *)&file, false, path) &&
+						file_ref_create_on_disk((s_file_location *)&file) &&
+						saved_game_file_write_save_image(type, (s_saved_game_file_location *)directory) &&
+						saved_game_storage_add_location(0, (c_location_record const *)&location, &index))
+					{
+						// The device bits stay 0, which is the hard disk.
+						long generation = ((s_saved_game_storage_cache *)g_saved_game_storage_cache)->generation;
+						result = (((generation & k_saved_game_index_generation_mask) << (k_saved_game_index_generation_shift - k_saved_game_index_slot_shift) |
+							(index & k_saved_game_index_slot_mask)) << k_saved_game_index_slot_shift) |
+							SAVED_GAME_INDEX_TYPE(type);
+					}
+					else
+					{
+						s_saved_game_name remove_name;
+						remove_name.text[0] = 0;
+						remove_name.fill(type, display_name, location.language);
+						XDeleteSaveGame(root, remove_name.text);
+					}
+				}
+				if (result == NONE)
+					g_saved_game_storage_globals.last_error = saved_game_storage_has_free_blocks(saved_game_file_type_size_in_blocks(type)) ?
+						_saved_game_error_failed : _saved_game_error_no_space;
+				else
+					g_saved_game_storage_globals.last_error = _saved_game_error_none;
+			}
+		}
+		else
+		{
+			g_saved_game_storage_globals.last_error = _saved_game_error_too_many_files;
+		}
+	}
+	return result;
 }
 
 struct s_saved_game_read;
@@ -642,49 +796,49 @@ struct s_saved_game_read;
 // @retail 0x2174b0
 bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task)
 {
-    bool result = false;
-    char path[256];
-    path[0] = 0;
-    if (saved_game_get_directory(file_index, path))
-    {
-        string_append_suffix(path, "auxilary.bin");
-        result = signed_file_read_begin(path, header, header_size, body, body_size, false, (s_saved_game_file_task *)task);
-    }
-    return result;
+	bool result = false;
+	char path[256];
+	path[0] = 0;
+	if (saved_game_get_directory(file_index, path))
+	{
+		string_append_suffix(path, "auxilary.bin");
+		result = signed_file_read_begin(path, header, header_size, body, body_size, false, (s_saved_game_file_task *)task);
+	}
+	return result;
 }
 
 // Starts a signed write of the auxiliary file header and body in a saved game directory.
 // @retail 0x217520
 bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body, long body_size, s_saved_game_read *task)
 {
-    bool result = false;
-    char path[256];
-    path[0] = 0;
-    if (saved_game_get_directory(file_index, path))
-    {
-        string_append_suffix(path, "auxilary.bin");
-        result = signed_file_write_begin(path, (void *)header, header_size, (void *)body, body_size, false, (s_saved_game_file_task *)task);
-    }
-    return result;
+	bool result = false;
+	char path[256];
+	path[0] = 0;
+	if (saved_game_get_directory(file_index, path))
+	{
+		string_append_suffix(path, "auxilary.bin");
+		result = signed_file_write_begin(path, (void *)header, header_size, (void *)body, body_size, false, (s_saved_game_file_task *)task);
+	}
+	return result;
 }
 
 // With no file selected, this succeeds immediately. Otherwise it validates the variant and saves a copy.
 // @retail 0x212ec0
 bool game_variant_store(s_game_variant *variant, long file_index)
 {
-    long const *selected_file = &file_index;
-    bool success = true;
-    if (*selected_file != NONE)
-    {
-        game_variant_validate_or_reset(variant);
-        // The union is written this way to match the original's code.
-        union
-        {
-            s_game_variant variant;
-            unsigned __int64 field_8[0x130 / 8];
-        } copy;
-        copy.variant = *variant;
-        success = saved_game_file_write_synchronous(*selected_file, &copy.variant, sizeof(copy), variant->name);
-    }
-    return success;
+	long const *selected_file = &file_index;
+	bool success = true;
+	if (*selected_file != NONE)
+	{
+		game_variant_validate_or_reset(variant);
+		// The union is written this way to match the original's code.
+		union
+		{
+			s_game_variant variant;
+			unsigned __int64 field_8[0x130 / 8];
+		} copy;
+		copy.variant = *variant;
+		success = saved_game_file_write_synchronous(*selected_file, &copy.variant, sizeof(copy), variant->name);
+	}
+	return success;
 }

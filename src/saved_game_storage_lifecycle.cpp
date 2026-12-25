@@ -24,7 +24,7 @@ void saved_game_initialize_for_menu(long saved_game_type_strings)
 		g_saved_game_storage_globals.type_names_index = saved_game_type_strings;
 	if (g_saved_game_storage_cache)
 	{
-		*(long *)g_saved_game_storage_cache = 0;
+		((s_saved_game_storage_cache *)g_saved_game_storage_cache)->builtin_file_count = 0;
 		saved_game_add_default_profile();
 	}
 }
@@ -37,12 +37,12 @@ void sound_system_update_while_waiting(void);
 // @retail 0x215730
 void saved_game_storage_dispose(void)
 {
-    if (g_saved_game_storage_globals.is_initialized)
-    {
-        async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
-        memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
-        g_saved_game_storage_globals.is_initialized = false;
-        g_saved_game_storage_globals.type_names_index = NONE;
-    }
-    saved_game_memory_dispose();
+	if (g_saved_game_storage_globals.is_initialized)
+	{
+		async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
+		memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
+		g_saved_game_storage_globals.is_initialized = false;
+		g_saved_game_storage_globals.type_names_index = NONE;
+	}
+	saved_game_memory_dispose();
 }

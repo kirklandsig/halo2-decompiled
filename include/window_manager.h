@@ -120,9 +120,17 @@ void __fastcall window_manager_sign_out();
 void __fastcall online_task_screen_open(
 	long controller_index, long task_index, long callback, long value, long context);
 
-/* Mode 2 keeps the previous clan details and lookups. Modes 1 and 0 clear them. Mode 0 also starts a
-   lookup for a non-guest player with a valid ID if a signed-in controller is available. */
-void __stdcall window_manager_set_target_player(s_target_player_selection *request, long mode);
+/* What becomes of the clan details of the player selected before. */
+enum e_target_player_clan
+{
+	_target_player_clan_look_up = 0,
+	_target_player_clan_forget,
+	_target_player_clan_keep
+};
+
+/* Selects the player that the online screens act on, or nobody without a request. A lookup of the player's clan
+   needs a player with a valid ID who is not a guest, and a signed-in controller. */
+void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan);
 
 void window_manager_dispose(void);
 

@@ -16,16 +16,6 @@ struct s_profile_file_location : s_saved_game_file_location
 	byte unknown40[4];
 };
 
-struct s_cached_profile_files
-{
-	long count;
-	struct
-	{
-		long unknown0;
-		byte profile[0x1e0];
-	} entries[1];
-};
-
 void sound_system_update_while_waiting(void);
 bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task);
 
@@ -70,17 +60,17 @@ bool saved_game_file_read_async(long file_index, void *buffer, long size, s_save
 {
 	bool result = false;
 
-	if ((bool)(((dword)file_index >> 21) & 1) && g_saved_game_storage_cache)
+	if (SAVED_GAME_INDEX_IS_BUILTIN(file_index) && g_saved_game_storage_cache)
 	{
-		s_cached_profile_files *files = (s_cached_profile_files *)g_saved_game_storage_cache;
-		long index = (file_index >> 8) & 0x1fff;
-		long bounded_index = index < 0 ? 0 : index > files->count - 1 ? files->count - 1 : index;
-		if (bounded_index == index && (dword)size <= 0x1e0)
+		s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
+		long index = SAVED_GAME_INDEX_SLOT(file_index);
+		long bounded_index = index < 0 ? 0 : index > files->builtin_file_count - 1 ? files->builtin_file_count - 1 : index;
+		if (bounded_index == index && (dword)size <= sizeof(files->builtin_files[index].data))
 		{
-			memcpy(buffer, files->entries[index].profile, size);
+			memcpy(buffer, files->builtin_files[index].data, size);
 			task->done = true;
 			task->succeeded = true;
-			task->state = 0;
+			task->state = _saved_game_error_none;
 			task->progress = 1.0f;
 			result = true;
 		}

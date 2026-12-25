@@ -5,6 +5,7 @@
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "camera_modes.h"
+#include "camera_command.h"
 #include "player_datum.h"
 #include "unit_record.h"
 #include "projection_storage.h"
@@ -77,6 +78,9 @@ struct s_camera_defaults
 	real first_person_transition_time;
 	real follow_transition_time;
 };
+
+/* How long the camera stays with a unit that falls to its death before the spectator goes on. */
+#define k_fall_observer_seconds 2.0f
 
 struct s_camera_globals_view
 {
@@ -384,7 +388,7 @@ void camera_start_fall_observer(long unit_index)
             s_camera_mode_state *entry = &g_camera_modes.entries[local_index];
             s_observer_state *state = (s_observer_state *)&entry->mode_state_data;
             camera_spectator_initialize(state, local_index, NONE);
-            *(real *)((byte *)state + 0x38) = 2.0f;
+            state->delay = k_fall_observer_seconds;
             /* The steps of camera_install_update_callback, written out to match the original's code. The two
                comparisons are never true. */
             g_camera_modes.entries[local_index].proc = camera_spectator_on_update;
@@ -449,7 +453,9 @@ struct c_camera_axis_defaults_initializer
 };
 static c_camera_axis_defaults_initializer initialize_camera_axis_defaults;
 
-/* the state of an input axis, from +0x110 of the camera mode entry on */
+/* The state of an input axis. Each entry of the camera modes has one for every axis. */
+enum { k_camera_axis_count = 4 };
+
 struct s_camera_axis_state
 {
     dword value;
@@ -457,13 +463,13 @@ struct s_camera_axis_state
     real target;
 };
 
-// Sets up each local player's camera and input axes and clears the scripted camera's mode and object.
-// The mode is 0 here, so each camera starts in first person and the other cases never run.
+// Sets up each local player's camera and input axes and clears the scripted camera's mode and object. Each
+// camera starts in first person: the players control the cameras here, and the other cases never run.
 // @retail 0x155380
 void camera_modes_reset(void)
 {
     memset(g_camera_modes.data, 0, sizeof(g_camera_modes.data));
-    g_camera_modes.mode = 0;
+    g_camera_modes.mode = _camera_control_player;
     g_camera_modes.reset_pending = 0;
     for (long index = 0; index < 4; index++)
     {
@@ -476,8 +482,8 @@ void camera_modes_reset(void)
             entry->transition_time_remaining = 0.0f;
             switch (g_camera_modes.mode)
             {
-            case 0:
-            case 1:
+            case _camera_control_player:
+            case _camera_control_player_1:
             {
                 real *second_state_word = &entry->second_state_word;
                 *second_state_word = 0.0f;
@@ -485,11 +491,11 @@ void camera_modes_reset(void)
                 camera_install_update_callback(index, camera_apply_player_look, false);
                 break;
             }
-            case 2:
+            case _camera_control_director:
                 camera_director_initialize((s_view_state *)&entry->mode_state_data, index);
                 camera_install_update_callback(index, camera_director_on_update, false);
                 break;
-            case 4:
+            case _camera_control_first_person:
             {
                 real *second_state_word = &entry->second_state_word;
                 *second_state_word = 0.0f;
@@ -497,21 +503,21 @@ void camera_modes_reset(void)
                 camera_install_update_callback(index, camera_apply_player_look, false);
                 break;
             }
-            case 3:
+            case _camera_control_unchanged:
                 break;
             }
             /* The initial values lie eight words apart in the table; walked this way to match the original's
                code. */
             dword const *value = ((dword const (*)[8])&g_camera_axis_defaults_table[0].initial_value)[0];
-            real *target = (real *)((byte *)entry + 0x118);
-            long remaining = 4;
+            real *target = (real *)((byte *)entry + k_camera_mode_axes_offset + offsetof(s_camera_axis_state, target));
+            long remaining = k_camera_axis_count;
             do
             {
-                *(dword *)(target - 2) = *value;
+                *(dword *)(target - 2) = *value; /* s_camera_axis_state::value */
                 *target = 0.0f;
-                target[-1] = 0.0f;
+                target[-1] = 0.0f; /* s_camera_axis_state::current */
                 value += 8;
-                target += 3;
+                target += sizeof(s_camera_axis_state) / sizeof(real);
             } while (--remaining);
             entry->initialized[0] = 1;
         }
@@ -522,34 +528,16 @@ void camera_modes_reset(void)
     *object = NONE;
 }
 
-/* What a camera asks of the camera observer. Bit 0 of flags marks a command that sets the view. timer is the
-   blend time in seconds; a channel with a set bit 0 in channel_flags uses its own time instead. The channels
-   are position, offset and screen offset, then distance, field of view and orientation. */
-struct s_observer_command
-{
-    dword flags;
-    byte unknown004[0x88 - 0x4];
-    real timer;
-    byte channel_flags[0x94 - 0x8c];
-    vector3f position_channel_timers;
-    vector3f view_channel_timers;
-};
-
-struct s_camera_update_input
-{
-    long local_index;
-    long unknown04;
-    real elapsed;
-    byte unknown0c[0x2c - 0xc];
-};
+/* The end of a transition to first person is cut: position and distance are set at once. */
+#define k_first_person_cut_seconds 0.2f
 
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
 // camera_modes_update calls camera_activate_free_view in the original, so it must not be expanded there.
 __declspec(noinline) void camera_activate_free_view(long local_index, bool force);
 
-// Submits a command for each assigned local player. Only the first assigned slot sees a pending reset
-// or runs the scripted callback directly. A camera that sets no view leaves the last command with bit 0
-// cleared.
+// Runs the camera of each assigned local player and passes its command to the observer. Only the first assigned
+// slot sees a pending reset or runs the scripted callback directly. A camera that sets no view leaves the last
+// command without its flag for a view.
 // @retail 0x1554b0
 void camera_modes_update(real elapsed)
 {
@@ -563,23 +551,23 @@ void camera_modes_update(real elapsed)
         if (valid)
         {
             s_camera_update_input input;
-            ((byte *)entry)[0x55] = 0;
-            ((byte *)entry)[0x56] = 0;
+            ((byte *)entry)[k_camera_mode_blocks_look_offset] = 0;
+            ((byte *)entry)[k_camera_mode_blocks_input_offset] = 0;
             memset(&input, 0, sizeof(input));
-            input.local_index = index;
-            input.elapsed = *(real *)g_camera_modes.data;
+            input.local_player_index = index;
+            input.elapsed_seconds = *(real *)g_camera_modes.data;
             switch (g_camera_modes.mode)
             {
-            case 0:
-            case 1:
+            case _camera_control_player:
+            case _camera_control_player_1:
                 camera_update_player_mode(index, g_camera_modes.reset_pending);
                 break;
-            case 2:
+            case _camera_control_director:
                 camera_activate_free_view(index, g_camera_modes.reset_pending);
                 break;
-            case 3:
+            case _camera_control_unchanged:
                 break;
-            case 4:
+            case _camera_control_first_person:
                 if (g_camera_modes.reset_pending)
                 {
                     entry->mode_state_data = 0.0f;
@@ -606,36 +594,36 @@ void camera_modes_update(real elapsed)
                             break;
                         }
                     }
-                    if (index != first) goto command_ready;
+                    if (index != first)
+                        goto command_ready;
                 }
                 ((void (__stdcall *)(void *, void *, s_observer_command *))entry->proc)(&entry->mode_state_data, &input, &command);
             }
         command_ready:
-            if (command.flags & 1)
+            if (command.flags & k_camera_command_sets_view_flag)
             {
                 if (entry->transition_time_remaining != 0.0f)
                 {
-                    /* The last 0.2 seconds of a transition to first person are cut: position and distance
-                       are set at once. */
-                    if (entry->transition_time_remaining < 0.2f && entry->proc == camera_apply_player_look)
+                    if (entry->transition_time_remaining < k_first_person_cut_seconds && entry->proc == camera_apply_player_look)
                     {
                         entry->transition_time_remaining = 0.0f;
-                        command.position_channel_timers.i = 0.0f;
-                        command.channel_flags[0] = 3;
-                        command.view_channel_timers.i = 0.0f;
-                        command.channel_flags[3] = 3;
+                        command.channel_timers[_camera_channel_position] = 0.0f;
+                        command.channel_flags[_camera_channel_position] = k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
+                        command.channel_timers[_camera_channel_distance] = 0.0f;
+                        command.channel_flags[_camera_channel_distance] = k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
                     }
                     else if (!(command.timer > entry->transition_time_remaining))
                         command.timer = entry->transition_time_remaining;
                     real remaining = entry->transition_time_remaining - elapsed;
-                    if (remaining < 0.0f) remaining = 0.0f;
+                    if (remaining < 0.0f)
+                        remaining = 0.0f;
                     entry->transition_time_remaining = remaining;
                 }
-                *(s_observer_command *)((byte *)entry + 0x5c) = command;
+                *(s_observer_command *)((byte *)entry + k_camera_mode_command_offset) = command;
             }
             else
-                ((s_observer_command *)((byte *)entry + 0x5c))->flags &= ~1;
-            camera_observer_submit_command(index, (s_observer_command *)((byte *)entry + 0x5c));
+                ((s_observer_command *)((byte *)entry + k_camera_mode_command_offset))->flags &= ~k_camera_command_sets_view_flag;
+            camera_observer_submit_command(index, (s_observer_command *)((byte *)entry + k_camera_mode_command_offset));
         }
     }
 }

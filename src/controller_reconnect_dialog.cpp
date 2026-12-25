@@ -4,11 +4,12 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_loop.h"
 #include "controller_reconnect_dialog.h"
 #include "cutscene_state.h"
 #include "game_loop_status.h"
 
-/* False during a cutscene, but always true while the game loop runs the main menu (state 3). */
+/* False during a cutscene, but always true in the main menu. */
 // @retail 0x2365f7
 bool controller_reconnect_dialog_allowed(void)
 {
@@ -18,7 +19,7 @@ bool controller_reconnect_dialog_allowed(void)
 	{
 		result = false;
 	}
-	if (game_loop_running() && g_current_game->game_type == 3)
+	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu)
 	{
 		result = true;
 	}

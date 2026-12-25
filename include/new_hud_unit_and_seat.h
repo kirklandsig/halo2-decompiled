@@ -11,6 +11,6 @@ long __fastcall new_hud_get_unit_layout(s_new_hud_unit_definition const *definit
 
 /* Returns the HUD layout of a seat, preferring the second entry if asked, or -1 if the list is empty. */
 long __fastcall new_hud_get_seat_layout(
-	s_new_hud_seat_table const *definition, short element_index, char second);
+	s_new_hud_seat_table const *definition, short seat_index, char second);
 
 #endif

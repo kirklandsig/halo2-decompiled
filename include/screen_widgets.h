@@ -7,6 +7,7 @@
 #define SCREEN_WIDGETS_H
 
 #include "base_definitions.h"
+#include "gamepad_buttons.h"
 #include "data_array.h"
 #include "real_math_types.h"
 #include "game_variant_validation.h"
@@ -73,9 +74,31 @@ typedef c_ui_screen *(__stdcall *screen_load_proc)(s_screen_parameters *paramete
 
 /* Window channels queue these 0x20-byte requests. The load procedure passes the
    controller mask, window channel and window slot to the screen constructor. */
+
+/* s_screen_parameters::type */
+enum e_screen_open_flags
+{
+	k_screen_is_return_flag = 1 << 0,
+	k_screen_skips_history_flag = 1 << 1, /* the screen that is replaced stays out of the history */
+	k_screen_clears_history_flag = 1 << 2
+};
+
+/* The windows in which the screens show, from the front to the back. Channels 1, 3 and 5 have a window for each
+   controller and one that all controllers share. The others have only the shared one. */
+enum e_window_channel
+{
+	_window_channel_priority_dialog = 0,
+	_window_channel_dialog,
+	_window_channel_2,
+	_window_channel_3,
+	_window_channel_online_menu,
+	_window_channel_menu,
+	k_window_channel_shared_window = 4
+};
+
 struct s_screen_parameters
 {
-	/* Bit 0 marks a return, bit 1 keeps the outgoing screen out of history and bit 2 clears history. */
+	/* e_screen_open_flags */
 	union
 	{
 		word type;
@@ -164,7 +187,9 @@ struct s_button_block
 	s_widget_bounds bounds;
 	byte unknown24[4];
 	long bitmap_tag_index;
-	byte bitmap_offset[4];
+	/* moves the picture right and up, in pixels */
+	short bitmap_offset_x;
+	short bitmap_offset_y;
 	long string_handle;
 	short layer;
 	byte unknown36[2];
@@ -287,7 +312,30 @@ struct s_controller_reference
 	long controller_index;
 };
 
-/* Event types 1 through 4 move focus. Type 5 is a button press, with the button number in param. */
+/* What a widget is (c_ui_widget::type). Only the types up to 5 can take the focus. */
+enum e_ui_widget_type
+{
+	_ui_widget_screen = 0,
+	_ui_widget_list,
+	_ui_widget_list_row,
+	_ui_widget_button,
+	_ui_widget_label = 6,
+	_ui_widget_model,
+	_ui_widget_image,
+	_ui_widget_emblem,
+	_ui_widget_group
+};
+
+/* The first four move the focus. For a button press, param is an e_gamepad_button. */
+enum e_widget_event_type
+{
+	_widget_event_up = 1,
+	_widget_event_left,
+	_widget_event_down,
+	_widget_event_right,
+	_widget_event_button
+};
+
 struct s_widget_event
 {
 	long type;
@@ -523,7 +571,7 @@ public:
 	   any ancestors that lose focus receive a call to on_focus_lost. */
 	void set_focus(bool focus);
 
-	/* Only widget types 0 through 5 can take focus. */
+	/* Whether a widget of this type can take the focus. */
 	bool has_valid_type();
 	real get_depth();
 
@@ -610,7 +658,7 @@ public:
 	byte unknown6f;
 };
 
-/* Labels have widget type 6. Slot 15 gives the drawing code access to the label's text. */
+/* Slot 15 gives the drawing code access to the label's text. */
 class c_label_widget_base : public c_ui_widget
 {
 public:
@@ -1189,6 +1237,14 @@ public:
 /* Each 0x74-byte item supplies the contents of a widget group. Flags mark which fields
    are present. The function widget_group_apply_item hides a label, icon or emblem
    when the item has no data for it. */
+/* s_widget_item::flags: which of the values below a row shows. */
+enum
+{
+	k_widget_item_has_text_flag = 1 << 0,
+	k_widget_item_has_appearance_flag = 1 << 1,
+	k_widget_item_has_placeholder_flag = 1 << 5
+};
+
 struct s_widget_item
 {
 	union

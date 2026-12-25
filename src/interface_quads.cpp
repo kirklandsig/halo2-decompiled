@@ -3,6 +3,7 @@
 // bitmaps such as teammate markers around a fixed point on the screen.
 
 #include "interface_rectangle.h"
+#include "bitmap_sequences.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <string.h>
@@ -116,10 +117,10 @@ void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const
 	{
 		real u = ((corner + 1) & 2) ? bounds->x1 : bounds->x0;
 		real v = corner > 1 ? bounds->y1 : bounds->y0;
-		real width = *(short const *)(bitmap + 4);
-		real registration_x = *(short const *)(bitmap + 0x10);
-		real height = *(short const *)(bitmap + 6);
-		real registration_y = *(short const *)(bitmap + 0x12);
+		real width = ((s_bitmap_element const *)bitmap)->width;
+		real registration_x = ((s_bitmap_element const *)bitmap)->registration_point[0];
+		real height = ((s_bitmap_element const *)bitmap)->height;
+		real registration_y = ((s_bitmap_element const *)bitmap)->registration_point[1];
 		real screen_x = screen_position->x;
 		real screen_y = screen_position->y;
 		point2f offset;

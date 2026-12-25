@@ -20,10 +20,9 @@
 #include "color_conversion.h"
 #include "new_hud_anchors.h"
 
-struct s_text_widget;
-struct s_widget_transform_block;
-struct s_interface_function_context;
-struct s_shader_player_values;
+/* The size of the space in which a text is measured, before it is placed. */
+enum { k_text_measure_size = 1000 };
+
 class c_text_string
 {
 public:
@@ -31,7 +30,6 @@ public:
 };
 
 // Draws a text widget at its anchor, moved by the offset for the layout size and by the widget's functions.
-// The word at +0x2c aligns the text: 0 starts at that point, 1 is centered on it, 2 ends there.
 // @retail 0x22aa16 standard
 void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data, real const *input_values)
 {
@@ -42,7 +40,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 	if (widget->text && widget->shader_tag_index != NONE)
 	{
 		long font = NONE;
-		word text[256];
+		word text[k_hud_message_text_length];
 
 		text[0] = 0;
 		new_hud_prepare_widget_text(widget, status,
@@ -50,7 +48,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 		text_set_style(font, NONE, 0, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
 		if (text_string_is_ready(text, g_text_draw_state.font))
 		{
-			long layout_size = new_hud_get_layout_size(widget->mode);
+			long layout_size = new_hud_get_layout_size(widget->anchor);
 			point2f forward;
 			point2f up;
 			point2f origin;
@@ -58,6 +56,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			short_rectangle2d text_bounds;
 			short_rectangle2d placed_bounds;
 
+			/* The shader and the color of the text. */
 			shader_inputs_mark_light_changed();
 			shader_inputs_set_context(0);
 			shader_inputs_set_context(&g_new_hud_function_context);
@@ -67,33 +66,36 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			g_text_draw_state.first_line_indent = 0;
 			g_text_draw_state.hanging_indent = 0;
 
+			/* Place the text: the anchor, the offset for the layout size, then the widget's functions. */
 			forward.x = 1.0f;
 			forward.y = 0.0f;
 			up.x = 0.0f;
 			up.y = 1.0f;
-			new_hud_get_anchor_position(widget->mode, &origin);
+			new_hud_get_anchor_position(widget->anchor, &origin);
 			switch (layout_size)
 			{
-			case 0:
-				origin.x += *(short const *)(widget_data + 0x40);
-				origin.y += *(short const *)(widget_data + 0x42);
+			case _hud_layout_full_screen:
+				origin.x += ((s_text_widget const *)widget_data)->full_x;
+				origin.y += *(short const *)(widget_data + offsetof(s_text_widget, full_y));
 				break;
-			case 1:
-				origin.x += *(short const *)(widget_data + 0x44);
-				origin.y += *(short const *)(widget_data + 0x46);
+			case _hud_layout_half_screen:
+				origin.x += ((s_text_widget const *)widget_data)->half_x;
+				origin.y += *(short const *)(widget_data + offsetof(s_text_widget, half_y));
 				break;
-			case 2:
-				origin.x += *(short const *)(widget_data + 0x48);
-				origin.y += *(short const *)(widget_data + 0x4a);
+			case _hud_layout_quarter_screen:
+				origin.x += ((s_text_widget const *)widget_data)->quarter_x;
+				origin.y += *(short const *)(widget_data + offsetof(s_text_widget, quarter_y));
 				break;
 			}
 			new_hud_apply_widget_transform(&widget->transform, &origin, &forward, &up);
 			origin.x -= g_render_view_storage.camera.left;
 			origin.y -= g_render_view_storage.camera.top;
+
+			/* Measure it and draw it on the side of the point that the widget asks for. */
 			clip.left = 0;
 			clip.top = 0;
-			clip.right = 1000;
-			clip.bottom = 1000;
+			clip.right = k_text_measure_size;
+			clip.bottom = k_text_measure_size;
 
 			text_measure_string(text, &clip, &text_bounds, &placed_bounds, 1.0f);
 			long width = (short)(text_bounds.right - text_bounds.left);
@@ -102,19 +104,19 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			text_set_shadow_color((color4f const *)g_color_argb_black);
 			switch (widget->alignment)
 			{
-			case 0:
+			case _hud_text_starts_at_anchor:
 				clip.left = (short)origin.x;
 				clip.top = (short)origin.y;
 				clip.right = (short)(origin.x + width);
 				clip.bottom = (short)(origin.y + height);
 				break;
-			case 1:
+			case _hud_text_centered_on_anchor:
 				clip.left = (short)(origin.x - (width >> 1));
 				clip.top = (short)origin.y;
 				clip.right = (short)(origin.x + (width - (width >> 1)));
 				clip.bottom = (short)(origin.y + height);
 				break;
-			case 2:
+			case _hud_text_ends_at_anchor:
 				clip.left = (short)(origin.x - width);
 				clip.top = (short)origin.y;
 				clip.right = (short)origin.x;

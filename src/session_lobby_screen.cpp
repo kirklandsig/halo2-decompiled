@@ -135,7 +135,7 @@ void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 // @retail 0x24ff61
 void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party, s_game_variant *variant)
 {
-	c_label_widget_base *text = (c_label_widget_base *)screen->find_child(6, 1, false);
+	c_label_widget_base *text = (c_label_widget_base *)screen->find_child(_ui_widget_label, 1, false);
 	if (text)
 	{
 		long string_handle;

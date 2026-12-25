@@ -152,8 +152,8 @@ c_dialog_screen::c_dialog_screen(long screen_id, long channel, long window_slot,
 // @retail 0x19b682
 void c_dialog_screen::update_tree()
 {
-	c_ui_widget *title_widget = find_child(6, 0, false);
-	c_ui_widget *message_widget = find_child(6, 2, false);
+	c_ui_widget *title_widget = find_child(_ui_widget_label, 0, false);
+	c_ui_widget *message_widget = find_child(_ui_widget_label, 2, false);
 
 	((c_widget *)(void *)this)->widget_update_tree();
 	if (title_widget)
@@ -170,13 +170,13 @@ bool c_dialog_screen::handle_event(s_widget_event *event)
 {
 	bool result = false;
 
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 3:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_y:
+		case _gamepad_button_back:
 			result = true;
 			break;
 		}
@@ -313,7 +313,7 @@ c_dialog_choice_list::c_dialog_choice_list(word user_flags) :
 // @retail 0x19ba9c
 void c_dialog_choice_list::bind_item_row(c_ui_widget *item, long unused)
 {
-	c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)item->find_child(_ui_widget_label, 0, false);
 
 	if (text)
 	{
@@ -423,12 +423,12 @@ void c_dialog_choice_screen::on_loaded()
 // @retail 0x19bc8e
 bool c_dialog_choice_screen::handle_event(s_widget_event *event)
 {
-	if (event->type == 5)
+	if (event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
-		case 1:
-		case 13:
+		case _gamepad_button_b:
+		case _gamepad_button_back:
 		{
 			long item = 1;
 

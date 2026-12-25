@@ -14,8 +14,8 @@ void __stdcall hud_message_expire_item_count(long player_index, long definition_
 
 void __stdcall hud_message_show_item_pickup(long definition_index, long player_index);
 
-/* Camera modes 2 and 3 hide the markers but still allow prompt updates. The new HUD checks its own
-   visibility after the messages and markers. */
+/* Draws the HUD of the player whose view is being rendered. The markers show only in a first person or a
+   following view. */
 void __fastcall hud_draw_for_current_player(void);
 
 #endif

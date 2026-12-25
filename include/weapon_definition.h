@@ -95,7 +95,9 @@ struct s_weapon_definition
 	byte unknown296[0x2a8 - 0x296];
 	long player_animation_count;
 	s_weapon_player_animation *player_animations;
-	byte unknown2b0[0x2c0 - 0x2b0];
+	byte unknown2b0[4];
+	long hud_layout_index;
+	byte unknown2b8[0x2c0 - 0x2b8];
 	long magazine_count;
 	s_weapon_magazine_definition *magazines;
 	long trigger_count;
@@ -131,6 +133,7 @@ CHECK_OFFSET(s_weapon_definition, animation_weapon_class, 0x288);
 CHECK_OFFSET(s_weapon_definition, animation_weapon_type, 0x28c);
 CHECK_OFFSET(s_weapon_definition, objective_type, 0x290);
 CHECK_OFFSET(s_weapon_definition, reload_style, 0x292);
+CHECK_OFFSET(s_weapon_definition, hud_layout_index, 0x2b4);
 CHECK_OFFSET(s_weapon_definition, magazine_count, 0x2c0);
 CHECK_OFFSET(s_weapon_definition, deployed_definition_index, 0x2f4);
 CHECK_OFFSET(s_weapon_definition, depleted_definition_index, 0x304);
