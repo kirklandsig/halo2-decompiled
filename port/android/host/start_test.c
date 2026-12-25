@@ -1,9 +1,12 @@
 /* The library's real outer link with static Bionic. No window, log
    service or audio server in qemu-user. */
+#define _GNU_SOURCE
 #include "app.h"
 #include "screen.h"
 #include <assert.h>
+#include <pthread.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -22,10 +25,43 @@ int __android_log_print(int priority, const char *tag, const char *format, ...)
 void port_window(struct ANativeWindow *window) { (void)window; }
 int port_android_show(const struct port_frame *frame) { (void)frame; return 0; }
 
+/* The log line buffer belongs to a single unbuffered Bionic stream. */
+static int write_chunk(void *cookie, const char *bytes, int size)
+{
+	atomic_int *inside = cookie;
+	(void)bytes;
+	assert(atomic_fetch_add(inside, 1) == 0);
+	usleep(50);
+	atomic_fetch_sub(inside, 1);
+	return size;
+}
+
+static void *write_lines(void *stream)
+{
+	for (int i = 0; i < 200; i++)
+		fprintf(stream, "number %d\n", i);
+	return NULL;
+}
+
+static void check_log_stream(void)
+{
+	atomic_int inside = 0;
+	pthread_t writers[4];
+	FILE *stream = funopen(&inside, NULL, write_chunk, NULL, NULL);
+	assert(stream && !setvbuf(stream, NULL, _IONBF, 0));
+	for (int i = 0; i < 4; i++)
+		assert(!pthread_create(&writers[i], NULL, write_lines, stream));
+	for (int i = 0; i < 4; i++)
+		assert(!pthread_join(writers[i], NULL));
+	assert(!fclose(stream));
+	puts("PASS Bionic serializes log callbacks from four writers");
+}
+
 int main(int argc, char **argv)
 {
 	if (argc != 4)
 		return 2;
+	check_log_stream();
 	struct port_setting_pair settings[] = {
 		{"HALO2_PORT_ROOT", argv[1]}, {"HALO2_PORT_DRIVE_D", argv[2]},
 		{"HALO2_PORT_FRAME_FILE", argv[3]}, {"HALO2_PORT_FRAME_FILE_SECONDS", "0.15"},

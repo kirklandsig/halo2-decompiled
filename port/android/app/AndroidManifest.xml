@@ -9,14 +9,14 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:allowBackup="false" android:extractNativeLibs="false">
         <activity android:name=".Main" android:exported="true"
-            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|keyboard|keyboardHidden|navigation|touchscreen">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".Play" android:exported="false"
+        <activity android:name=".Play" android:process=":game" android:exported="false"
             android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|keyboard|keyboardHidden|navigation|touchscreen" />
     </application>
 </manifest>

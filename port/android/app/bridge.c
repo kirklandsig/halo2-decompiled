@@ -35,7 +35,11 @@ METHOD(jboolean, film)(CLASS, jboolean tap) { return port_film(tap); }
 METHOD(jint, pause)(CLASS) { return port_pause(); }
 METHOD(jint, resume)(CLASS) { return port_resume(); }
 METHOD(jint, stop)(CLASS) { return port_stop(); }
-METHOD(jboolean, ended)(CLASS) { return port_status().state == PORT_ENDED; }
+METHOD(jboolean, ended)(CLASS)
+{
+	enum port_app_state state = port_status().state;
+	return state == PORT_STOPPING || state == PORT_ENDED;
+}
 METHOD(jboolean, preparing)(CLASS)
 {
 	struct port_progress status = port_status();

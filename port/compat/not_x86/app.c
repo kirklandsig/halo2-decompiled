@@ -117,7 +117,7 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 		goto bad;
 	app.progress = (struct port_progress){.state = PORT_STARTING};
 	app.last[0] = 0;
-	app.pause = app.stop = 0;
+	app.pause = app.stop = app.worker_failed = 0;
 	app.began = port_monotonic_ns();
 	app.pause_start = app.paused_duration = 0;
 	if (pthread_create(&monitor, NULL, run_game, NULL))
@@ -177,6 +177,20 @@ int port_stop(void)
 		pthread_mutex_lock(&app.lock);
 		app.stop = 1;
 		pthread_cond_broadcast(&app.changed);
+		while (!app.worker_failed && app.progress.state != PORT_ENDED)
+			pthread_cond_wait(&app.changed, &app.lock);
+		if (app.worker_failed)
+		{
+			/* A failed worker can strand a mutex. Never unload live code. */
+			struct timespec until = port_monotonic_time();
+			until.tv_sec += 3;
+			while (app.progress.state != PORT_ENDED)
+				if (pthread_cond_clockwait(&app.changed, &app.lock, CLOCK_MONOTONIC, &until))
+				{
+					pthread_mutex_unlock(&app.lock);
+					return -1;
+				}
+		}
 		pthread_mutex_unlock(&app.lock);
 		if (pthread_join(monitor, NULL))
 			return -1;

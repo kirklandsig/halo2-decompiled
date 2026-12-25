@@ -1621,7 +1621,7 @@ static int port_evdev_add(int fd, dev_t device, int is_virtual)
 	}
 	/* A blocking read would hold the device lock. Check before
 	   announcing a connection or taking ownership of the stream. */
-	flags = pad ? fcntl(fd, F_GETFL) : -1;
+	flags = pad && port_evdev_wake[1] >= 0 ? fcntl(fd, F_GETFL) : -1;
 	port = -1;
 	if (flags >= 0 && (flags & O_ACCMODE) != O_WRONLY &&
 		((flags & O_NONBLOCK) || fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0))
@@ -1654,6 +1654,7 @@ static int port_evdev_add(int fd, dev_t device, int is_virtual)
 	port_evdev_sync(pad);
 	pad->down = port_evdev_down(pad);
 	port_evdev_publish(pad);
+	port_evdev_wake_thread();
 	pthread_mutex_unlock(&port_evdev_lock);
 	if (waits)
 		fprintf(stderr, "port runtime: gamepads: a program shows one more gamepad (%04x:%04x) beside yours. It may be the same one "
@@ -1664,7 +1665,6 @@ static int port_evdev_add(int fd, dev_t device, int is_virtual)
 		fprintf(stderr, "port runtime: gamepads: the gamepad in port %d follows the map for \"%.*s\" (%d elements)\n",
 			port + 1, (int)(name_end ? (size_t)(name_end - name) : strlen(name)), name, bind_count);
 	}
-	port_evdev_wake_thread();
 	return port;
 }
 
@@ -2083,6 +2083,21 @@ static int port_evdev_watch(void)
 	return watch;
 }
 
+#ifdef PORT_APP
+static void port_evdev_close(void)
+{
+	int i;
+	pthread_mutex_lock(&port_evdev_lock);
+	close(port_evdev_wake[0]);
+	close(port_evdev_wake[1]);
+	port_evdev_wake[0] = port_evdev_wake[1] = -1;
+	for (i = 0; i < PORT_EVDEV_MAX; i++)
+		if (port_evdev_pads[i].fd >= 0)
+			port_evdev_remove(&port_evdev_pads[i]);
+	pthread_mutex_unlock(&port_evdev_lock);
+}
+#endif
+
 static void *port_evdev_thread(void *unused)
 {
 	long long searched = 0;
@@ -2126,11 +2141,7 @@ static void *port_evdev_thread(void *unused)
 		{
 			if (watch >= 0)
 				close(watch);
-			close(port_evdev_wake[0]);
-			close(port_evdev_wake[1]);
-			for (i = 0; i < PORT_EVDEV_MAX; i++)
-				if (port_evdev_pads[i].fd >= 0)
-					close(port_evdev_pads[i].fd);
+			port_evdev_close();
 			break;
 		}
 #endif

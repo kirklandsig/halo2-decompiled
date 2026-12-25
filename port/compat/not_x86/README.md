@@ -16,7 +16,7 @@ repository's source. There are two kinds of ARM program:
 
 | File | What it is for |
 | --- | --- |
-| `source.py` | copies of the 86 source files that have such blocks, with a call of a C body in the place of each block, known by its instructions whatever its variables are called, of two in which a member that threads share is made volatile, and of four that call a function by a declaration that only an x86 lets pass; and the option that makes the compiler read them. `source.py OUT --list` prints every place |
+| `source.py` | Prepares copies for ARM. It replaces inline assembly with C calls, marks shared values volatile and corrects declarations that rely on the x86 calling convention. `source.py OUT --list` prints each change. |
 | `emmintrin.h`, `xmmintrin.h` | the vector calls that the port's own C files make, in plain C. On the include path of a build for another processor only |
 | `x86_names.h` | clang's names of single x86 instructions that the port's C files use, put in front of each of them |
 | `link_arm.py` | the whole game for either kind of ARM, out of a PC link's folder |
@@ -228,6 +228,7 @@ optimiser.
 | What goes over | How |
 | --- | --- |
 | whole numbers, 64-bit numbers, floats, `bool`, `short` | as between two C functions: eight registers for numbers, eight for floats, then the stack. The side that receives a narrow one widens it itself |
+| a length passed as a native `size_t` | The game has a four-byte count. Before a direct call, `arm64.py` clears the upper half of each size register listed in `SIZE_REGISTERS`, including for tail calls. |
 | an address | zero above bit 31. The app checks native pointer returns and stores before the game takes the low word |
 | a function's address, either way | the same; both sides' code lies in the low image, placed there by Linux or by `loader.c` |
 | a record of up to four floats, by value or returned | as between two C functions |
@@ -349,7 +350,9 @@ page (`HALO2_PORT_TEST_OCCUPY=1`) and asks the emulator for 16 KB host pages
 (`-p 16384`). See `link-start` and `link-moved` in `build/port/arm64-loader/tests`.
 This exercises the alignment of the two graphics views too. On a 16 KB kernel
 the last 4 KB of the game's range share a page with the picture and cannot
-be protected separately. A real kernel of that kind remains to be tried.
+be protected separately. A read-only request protects only the complete
+host pages inside the requested range so adjacent game data stays writable.
+A real kernel of that kind remains to be tried.
 
 ### A library loaded by a running app on 64-bit Linux
 
@@ -373,10 +376,15 @@ return zero on success and -1 on failure. Status and text can be read at any tim
   or `PORT_ENDED`. Read `result` at the end. It counts frames, elapsed nanoseconds
   excluding pauses, live low stacks and owned mappings apart from the image.
 * `port_pause()` waits for a frame boundary, drawing and sound writes to finish
-  and the game clock to stop. `port_resume()` waits for it to run again.
+  and the game clock to stop. It allows up to three seconds for saves,
+  including short gaps between files. File ages and flush deadlines use the
+  host clock throughout. `port_resume()` waits for the game clock to run again.
 * `port_stop()` wakes a paused game and joins the monitor. Call it even after
   the game ends by itself, before another start or `dlclose`. Each start gets
   a fresh image. Shutdown is cooperative. A stuck frame can hold up a caller.
+  If a worker fails and the game cannot finish within three seconds of a
+  stop request, stop returns -1. Keep the library loaded until a retry succeeds.
+  Teardown discards unfinished save replacements after the workers leave.
 * `port_last(buffer, size)` copies the tail of the game's diagnostics, including
   a terminating zero if size permits. Use 4096 bytes to get all that is kept.
 
@@ -386,11 +394,13 @@ The app searches for the image, heap blocks and individual stacks below
 needed. The sizes and search ranges are in `app_space.h`.
 
 Android's Java runtime keeps a range of 256 or 512 MB below 4 GB for large Java
-objects, and on most phones it lies across the game's own addresses. The runtime
-fills it from its start, and this app's Java side never gets far into it. Where the
-game's place lies at least 64 MB behind that start and no page of it was ever
-written, the game borrows it for the run and gives back empty pages
-(`app_mappings.h`). Anything else in that place still ends the start.
+objects. On many phones it overlaps the game's fixed addresses. The game
+borrows pages only within one named mapping, at least 64 MB from the start
+of the range, when none of the requested pages are resident. On Android it
+returns empty pages and asks the kernel to restore the name
+(`app_mappings.h`). File import and reports run in a different process.
+The Java runtime in the game process can still allocate the same addresses
+after the check.
 
 It joins even detached threads before reusing their stacks. A driver callback
 borrows a low stack on its own thread through `port_app_callback`. The process

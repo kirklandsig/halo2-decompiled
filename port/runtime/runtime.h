@@ -290,6 +290,10 @@ void port_linux_places(char **argv, char *holder);
    and lets no other thread begin one: an exit-time function, and on Linux
    called before the interrupt's signal */
 void port_files_finish(void);
+void port_file_close(void *object);
+#ifdef PORT_APP
+void port_file_abort(void *object);
+#endif
 /* around each step the end must not cut; begun before any lock the call
    takes, since it may not come back. save: 1 for a file or folder of a
    save, whose next file may follow; the same at both ends. What the port's

@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+python3 test/manifest.py
+if test -f "${ANDROID_HOME:-}/platforms/android-35/data/api-versions.xml"; then
+    python3 test/api.py "$out"
+fi
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -d "$out" java/Bridge.java java/GameFiles.java java/Copy.java \
     java/Slots.java java/Pad.java java/Touch.java java/Report.java java/LastRun.java test/Test.java test/TouchTest.java
 clang -shared -fPIC -DPORT_ANDROID_TEST -Wall -Wextra -Werror -I../../compat/not_x86 \
@@ -11,3 +15,8 @@ clang -shared -fPIC -DPORT_ANDROID_TEST -Wall -Wextra -Werror -I../../compat/not
     -Djava.io.tmpdir="$out" -cp "$out" io.github.kirklandsig.halo2port.Test
 clang -Wall -Werror -rdynamic test/drawing.c -ldl -o "$out/drawing"
 "$out/drawing"
+if test -f "${ANDROID_HOME:-}/platforms/android-35/android.jar"; then
+    sdk="$ANDROID_HOME/platforms/android-35/android.jar"
+    "$JAVA_HOME/bin/javac" -cp "$sdk" -d "$out/pads" java/Pads.java java/Pad.java java/Slots.java test/pads/*.java
+    "$JAVA_HOME/bin/java" -ea -cp "$out/pads:$sdk" io.github.kirklandsig.halo2port.PadsTest
+fi

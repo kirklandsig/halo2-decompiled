@@ -153,7 +153,12 @@ static int open_swapchain(ANativeWindow *window)
 		return failed("surface does not accept transfers", 0);
 	view.extent = caps.currentExtent;
 	if (view.extent.width == UINT32_MAX)
-		view.extent = (VkExtent2D){ANativeWindow_getWidth(window), ANativeWindow_getHeight(window)};
+	{
+		int width = ANativeWindow_getWidth(window), height = ANativeWindow_getHeight(window);
+		if (width <= 0 || height <= 0)
+			return 0;
+		view.extent = (VkExtent2D){width, height};
+	}
 	if (!view.extent.width || !view.extent.height)
 		return 0;
 	if (view.extent.width > 16384 || view.extent.height > 16384 ||
@@ -218,8 +223,8 @@ static int open_surface(ANativeWindow *window)
 	TRY(vkCreateAndroidSurfaceKHR(view.instance, &android, NULL, &view.surface));
 	if (!device_for_window() || !open_swapchain(window) || !open_frames())
 		return 0;
-	/* Android may choose a matching refresh rate. The game keeps time. */
-	ANativeWindow_setFrameRate(window, 30.0f, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
+	/* Menus can present on every refresh, and Android chooses the display rate. */
+	ANativeWindow_setFrameRate(window, 60.0f, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
 	return 1;
 }
 

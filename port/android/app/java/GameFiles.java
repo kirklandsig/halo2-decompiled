@@ -45,6 +45,8 @@ final class GameFiles {
             throw new IOException();
         Set<String> names = new HashSet<>();
         for (Entry item : tree.children(folder)) {
+            if (item.name == null || item.id == null)
+                continue;
             String name = item.name.toLowerCase(Locale.ROOT);
             if (prefix.isEmpty() && !name.equals("default.xbe") && !name.equals("maps") && !name.equals("bink"))
                 continue;

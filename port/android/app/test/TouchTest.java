@@ -80,6 +80,10 @@ final class TouchTest {
         touch.down(21, 600, 900, 0);
         touch.down(0, 1900, 900, 0);
         press(touch, 7, X);
+        press(touch, 8, FIRE);
+        touch.up(8, true);
+        assert touch.snapshot(10)[3] == 255 && touch.snapshot(10)[8] == 0;
+        assert touch.places[MOVE].owner == 21 && touch.places[LOOK].owner == 0;
         touch.move(21, 600, 600);
         touch.move(7, touch.places[A].x, touch.places[A].y);
         touch.move(0, 1920, 895);

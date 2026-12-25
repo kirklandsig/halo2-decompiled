@@ -31,6 +31,8 @@ public class Test {
                 list.add(new GameFiles.Entry(name.toUpperCase(Locale.ROOT), folder + name + (directory ? "/" : ""),
                         directory, files.get(path).length, 0));
             }
+            list.add(new GameFiles.Entry(null, "empty", false, 0, 0));
+            list.add(new GameFiles.Entry("no-id", null, true, 0, 0));
             if (folder.equals("maps/") && extra != null)
                 list.add(new GameFiles.Entry(extra, extra, false, 1, 0));
             return list;

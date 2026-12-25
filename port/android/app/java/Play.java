@@ -2,6 +2,7 @@ package io.github.kirklandsig.halo2port;
 
 import android.app.*;
 import android.content.Intent;
+import android.graphics.Insets;
 import android.hardware.input.InputManager;
 import android.os.*;
 import android.view.*;
@@ -37,6 +38,16 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         FrameLayout screen = new FrameLayout(this);
         screen.addView(view);
         screen.addView(overlay);
+        screen.setOnApplyWindowInsetsListener((parent, insets) -> {
+            Insets safe = insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout());
+            FrameLayout.LayoutParams box = (FrameLayout.LayoutParams)view.getLayoutParams();
+            if (box.leftMargin != safe.left || box.topMargin != safe.top ||
+                    box.rightMargin != safe.right || box.bottomMargin != safe.bottom) {
+                box.setMargins(safe.left, safe.top, safe.right, safe.bottom);
+                view.setLayoutParams(box);
+            }
+            return insets;
+        });
         // Independent of the touch controls, which disappear for a gamepad.
         preparing = new TextView(this);
         preparing.setText(R.string.preparing);
@@ -131,7 +142,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             control.execute(this::start);
         } else {
             preparing.setVisibility(View.GONE);
-            pads.close();
+            pads.pause();
             ui.removeCallbacks(poll);
             control.execute(() -> {
                 if (started && Bridge.pause() != 0)
@@ -213,7 +224,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         playing = false;
         preparing.setVisibility(View.GONE);
         ui.removeCallbacks(poll);
-        pads.close();
+        pads.pause();
         control.execute(() -> {
             detach();
             if (!attempted) {

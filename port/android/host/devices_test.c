@@ -17,6 +17,8 @@ int port_gamepad_script_start(void) { return 0; }
 unsigned port_gamepad_script_ports(void) { return 0; }
 void port_set_error(DWORD value) { (void)value; }
 
+static int stalled;
+
 static int game(struct port_session *host, port_init *starts, size_t count)
 {
 	(void)starts;
@@ -24,7 +26,7 @@ static int game(struct port_session *host, port_init *starts, size_t count)
 	pthread_mutex_lock(&host->lock);
 	session = host;
 	host->progress.state = PORT_RUNNING;
-	while (!host->stop)
+	while (!host->stop || stalled)
 		pthread_cond_wait(&host->changed, &host->lock);
 	pthread_mutex_unlock(&host->lock);
 	return 0;
@@ -144,5 +146,19 @@ int main(void)
 	puts("PASS a tap presses A once during a film and never carries over");
 	assert(!port_stop());
 	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
+	stalled = 1;
+	assert(!port_start(NULL, 0));
+	while (port_status().state != PORT_RUNNING)
+		usleep(1000);
+	pthread_mutex_lock(&session->lock);
+	session->worker_failed = 1;
+	pthread_mutex_unlock(&session->lock);
+	assert(port_stop() == -1 && port_start(NULL, 0) == -1);
+	pthread_mutex_lock(&session->lock);
+	stalled = 0;
+	pthread_cond_broadcast(&session->changed);
+	pthread_mutex_unlock(&session->lock);
+	assert(!port_stop());
+	puts("PASS failed worker bounds stop and keeps a live image until joined");
 	return 0;
 }

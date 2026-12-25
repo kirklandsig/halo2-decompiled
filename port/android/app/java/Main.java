@@ -29,7 +29,6 @@ public final class Main extends Activity {
         super.onCreate(state);
         setContentView(R.layout.main);
         preferences = getPreferences(MODE_PRIVATE);
-        parent = getExternalFilesDir(null);
         status = findViewById(R.id.status);
         progress = findViewById(R.id.progress);
         choose = findViewById(R.id.choose);
@@ -100,6 +99,7 @@ public final class Main extends Activity {
     }
 
     private void check() {
+        parent = getExternalFilesDir(null);
         copy = null;
         checking();
         worker.execute(() -> {
@@ -220,8 +220,11 @@ public final class Main extends Activity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null)
             return;
-        if (request == PICK && parent != null && data.getData() != null)
-            copy(data.getData(), true);
+        if (request == PICK && data.getData() != null) {
+            parent = getExternalFilesDir(null);
+            if (parent != null)
+                copy(data.getData(), true);
+        }
         if (request == PLAY) {
             last = data.getStringExtra("log");
             int code = data.getIntExtra("result", -1);

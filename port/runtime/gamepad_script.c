@@ -681,14 +681,9 @@ volatile port_game_address port_script_game_time __asm__("?g_game_time_globals@@
    globals above: a program without the game has no screen and no session. */
 unsigned char port_script_windows[PORT_GAME_WINDOWS_SIZE] __asm__("?g_window_manager@@3Vc_window_manager@@A")
 	__attribute__((weak)) = {0};
-#ifdef __APPLE__
-#define PORT_SCRIPT_PLAYERS int /* the game's long */
-#else
-#define PORT_SCRIPT_PLAYERS long
-#endif
-PORT_SCRIPT_PLAYERS __attribute__((fastcall)) port_script_players(void) __asm__("?session_party_player_count@@Y" PORT_CC("I") "JXZ")
+LONG __attribute__((fastcall)) port_script_players(void) __asm__("?session_party_player_count@@Y" PORT_CC("I") "JXZ")
 	__attribute__((weak));
-PORT_SCRIPT_PLAYERS __attribute__((fastcall)) port_script_players(void)
+LONG __attribute__((fastcall)) port_script_players(void)
 {
 	return 0;
 }
@@ -876,8 +871,9 @@ static void port_script_sleep_until(double at)
    network's ticks, or the game's unlimited flag) can run more. */
 static double port_script_ticks_within(const unsigned char *globals, double seconds)
 {
-	short per_second = *(const volatile short *)(globals + PORT_SCRIPT_GAME_RATE);
-	float scale = *(const volatile float *)(globals + PORT_SCRIPT_GAME_SCALE);
+	short per_second = __atomic_load_n((const short *)(globals + PORT_SCRIPT_GAME_RATE), __ATOMIC_RELAXED);
+	float scale;
+	__atomic_load((const float *)(globals + PORT_SCRIPT_GAME_SCALE), &scale, __ATOMIC_RELAXED);
 	double pace = per_second > 0 && scale > 0.0f ? (double)per_second * (double)scale : 30.0;
 	double frame = scale >= 1.0f ? (scale <= 5.0f ? (double)scale : 5.0) : 1.0;
 	return pace * (seconds > 0 ? seconds : 0.0) + 1.0 + 2.0 * frame;
@@ -902,7 +898,8 @@ static double port_script_ticks_within(const unsigned char *globals, double seco
    The lock is held. */
 static void port_script_game_look(void)
 {
-	const unsigned char *globals = (const unsigned char *)(uintptr_t)port_script_game_time;
+	port_game_address address = __atomic_load_n(&port_script_game_time, __ATOMIC_ACQUIRE);
+	const unsigned char *globals = PORT_LOAD(const unsigned char *, address);
 	long tick;
 	double now = port_script_now();
 	double since = port_script_last_look >= 0 ? now - port_script_last_look : 0.0;
@@ -911,18 +908,13 @@ static void port_script_game_look(void)
 	   the level's start restored */
 	int began = 0;
 	port_script_last_look = now;
-	if (!globals || !*(const volatile unsigned char *)globals)
+	if (!globals || !__atomic_load_n(globals, __ATOMIC_ACQUIRE))
 	{
 		port_script_in_level = 0;
 		port_script_game_seen = 1;
 		return;
 	}
-#ifdef __APPLE__
-	/* the game's long has 4 bytes; this one has 8 */
-	tick = *(const volatile int *)(globals + PORT_SCRIPT_GAME_TICK);
-#else
-	tick = *(const volatile long *)(globals + PORT_SCRIPT_GAME_TICK);
-#endif
+	tick = __atomic_load_n((const LONG *)(globals + PORT_SCRIPT_GAME_TICK), __ATOMIC_RELAXED);
 	if (!port_script_in_level)
 		began = 1;
 	else if (tick < port_script_level_tick)

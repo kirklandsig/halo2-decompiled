@@ -182,6 +182,20 @@ def tool(name):
     sys.exit("arm64.py: no %s found (Debian and Ubuntu: the package llvm)" % name)
 
 
+# A host size_t takes all 64 bits. A game call can still have the
+# high half of a truncated value in the register, even in a tail call.
+SIZE_REGISTERS = {
+    (0,): b'malloc "??2@YAPAXI@Z" "??_U@YAPAXI@Z"',
+    (0, 1): b"calloc",
+    (1,): b"_vsnprintf _vsnwprintf",
+    (1, 2): b"fread fwrite port_qsort",
+    (2,): b"memcpy port_memcpy memmove memset memcmp bcmp strncpy strncmp _strnicmp port_wcsncpy port_wcsncat port_wcsncmp",
+}
+SIZE_MOVES = {name: b"".join(b"\tmov\tw%d, w%d\n" % (i, i) for i in registers)
+              for registers, names in SIZE_REGISTERS.items() for name in names.split()}
+SIZE_CALL = re.compile(rb"^\tbl?\t(" + b"|".join(map(re.escape, SIZE_MOVES)) + rb")(?=\s|$)", re.M)
+
+
 def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=None, sections=False):
     """OBJ from the first step's text. Returns the exit code and the messages of the step that failed, or of the last.
     keep: a file for the assembly text"""
@@ -210,6 +224,8 @@ def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=
         # and their relocations are eight bytes, also for a low address.
         if step is steps[-1] and b":got_lo12:" in data:
             data = re.sub(rb"(\bldr\s+)w(\d+,\s*\[x\d+,\s*:got_lo12:)", rb"\1x\2", data)
+        if step is steps[-1]:
+            data = SIZE_CALL.sub(lambda m: SIZE_MOVES[m[1]] + m[0], data)
         if keep and step is steps[-1]:
             Path(keep).write_bytes(data)
         done = subprocess.run(step, input=data, capture_output=True, env=env)

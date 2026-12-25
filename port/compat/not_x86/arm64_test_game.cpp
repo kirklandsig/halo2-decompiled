@@ -21,6 +21,12 @@ static void keep(test_values *out, TEST_VALUES)
 	out->last = m;
 }
 
+SIDE int memcmp(const void *, const void *, unsigned);
+SIDE int game_compare(const void *a, const void *b, unsigned long long count)
+{
+	return memcmp(a, b, (unsigned)count);
+}
+
 SIDE int game_pointer_size() { return sizeof(void *) + 16 * sizeof(test_record); }
 SIDE void game_take(test_values *out, TEST_VALUES) { keep(out, a, b, c, d, e, f, g, h, i, j, k, l, m); }
 
