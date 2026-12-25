@@ -4,9 +4,11 @@
  * zero upper half can only be the game's: it gets the window's base before memory is reached through it, before a call
  * through it, and when it is handed to a system function. An address of the host's own keeps its upper half and is left
  * alone. */
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/NoFolder.h"
+#include "llvm/IR/Verifier.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Support/raw_ostream.h"
@@ -19,6 +21,70 @@ using namespace llvm;
 
 namespace {
 struct HostBiasPass : PassInfoMixin<HostBiasPass> {
+    /* The address a memory access is to use in place of pointer. The test is made once, on the pointer the access's
+       address is counted from, right where that comes to be, and the counting is done again from the result: a
+       field, an element or a loop's next step costs what it did without the pass. An address and what is counted from
+       it lie on the same side of 4 GB (a game's object ends in the window, the host has nothing below 4 GB). */
+    struct Moved {
+        Function &f;
+        DenseMap<Value *, Value *> done{};
+
+        Value *test(IRBuilder<NoFolder> &b, Value *pointer, uint64_t least) {
+            Value *value = b.CreatePtrToInt(pointer, b.getInt64Ty());
+            Value *low = b.CreateICmpULT(b.CreateSub(value, b.getInt64(least)), b.getInt64(0x100000000ULL - least));
+            Value *moved = b.CreateIntToPtr(b.CreateOr(value, b.getInt64(GUEST_BIAS)), pointer->getType());
+            return b.CreateSelect(low, moved, pointer);
+        }
+
+        Value *of(Value *pointer) {
+            auto found = done.find(pointer);
+            if (found != done.end())
+                return found->second;
+            if (isa<AllocaInst>(pointer) || isa<GlobalValue>(pointer))
+                return done[pointer] = pointer;
+            if (auto *gep = dyn_cast<GetElementPtrInst>(pointer)) {
+                /* the copy is noted before its base is looked at: a loop's step may be met before its phi, and the
+                   phi's copy then has to take this copy, not the step it is made from */
+                auto *copy = cast<GetElementPtrInst>(gep->clone());
+                copy->setNoWrapFlags(GEPNoWrapFlags::none());
+                copy->insertAfter(gep->getIterator());
+                done[pointer] = copy;
+                copy->setOperand(0, of(gep->getPointerOperand()));
+                return copy;
+            }
+            if (auto *phi = dyn_cast<PHINode>(pointer)) {
+                PHINode *copy = PHINode::Create(phi->getType(), phi->getNumIncomingValues(), "", phi->getIterator());
+                done[pointer] = copy; /* a loop comes back to it */
+                for (unsigned i = 0; i < phi->getNumIncomingValues(); ++i)
+                    copy->addIncoming(of(phi->getIncomingValue(i)), phi->getIncomingBlock(i));
+                return copy;
+            }
+            if (auto *select = dyn_cast<SelectInst>(pointer)) {
+                Value *yes = of(select->getTrueValue()), *no = of(select->getFalseValue());
+                IRBuilder<NoFolder> b(select);
+                return done[pointer] = b.CreateSelect(select->getCondition(), yes, no);
+            }
+            IRBuilder<NoFolder> b(f.getContext());
+            if (auto *at = dyn_cast<Instruction>(pointer)) {
+                auto place = at->getInsertionPointAfterDef();
+                if (!place) /* C has no such value */
+                    report_fatal_error("host-bias: a pointer with no one place after it");
+                b.SetInsertPoint(*place);
+                b.SetCurrentDebugLocation(at->getDebugLoc());
+            } else {
+                b.SetInsertPoint(f.getEntryBlock().getFirstNonPHIOrDbgOrAlloca());
+            }
+            return done[pointer] = test(b, pointer, 0);
+        }
+    };
+
+    static void access(Moved &moved, Use &use) {
+        Value *pointer = use.get();
+        if (!pointer->getType()->isPointerTy() || pointer->getType()->getPointerAddressSpace() != 0)
+            return;
+        use.set(moved.of(pointer));
+    }
+
     /* least: below it a value is no address (null, and for arguments small handles) */
     static void operand(Instruction &at, Use &use, uint64_t least) {
         Value *pointer = use.get();
@@ -28,10 +94,8 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         if (isa<AllocaInst>(base) || isa<GlobalValue>(base))
             return;
         IRBuilder<NoFolder> b(&at);
-        Value *value = b.CreatePtrToInt(pointer, b.getInt64Ty());
-        Value *low = b.CreateICmpULT(b.CreateSub(value, b.getInt64(least)), b.getInt64(0x100000000ULL - least));
-        Value *moved = b.CreateIntToPtr(b.CreateOr(value, b.getInt64(GUEST_BIAS)), pointer->getType());
-        use.set(b.CreateSelect(low, moved, pointer));
+        Moved none{*at.getFunction()};
+        use.set(none.test(b, pointer, least));
     }
 
     /* shared.h: the variable becomes the window's fixed place; what it starts as is copied there before main */
@@ -155,36 +219,48 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         later(m);
         for (Function &f : m)
             widths(f);
-        for (Function &f : m)
+        for (Function &f : m) {
+            if (f.isDeclaration())
+                continue;
+            /* the accesses are listed first: the pass adds instructions of its own behind them */
+            SmallVector<Instruction *, 64> all;
             for (BasicBlock &block : f)
-                for (Instruction &at : make_early_inc_range(block)) {
-                    if (isa<LoadInst>(at))
-                        operand(at, at.getOperandUse(LoadInst::getPointerOperandIndex()), 0);
-                    else if (isa<StoreInst>(at))
-                        operand(at, at.getOperandUse(StoreInst::getPointerOperandIndex()), 0);
-                    else if (isa<AtomicRMWInst>(at))
-                        operand(at, at.getOperandUse(AtomicRMWInst::getPointerOperandIndex()), 0);
-                    else if (isa<AtomicCmpXchgInst>(at))
-                        operand(at, at.getOperandUse(AtomicCmpXchgInst::getPointerOperandIndex()), 0);
-                    else if (auto *mem = dyn_cast<MemIntrinsic>(&at)) {
-                        operand(at, mem->getArgOperandUse(0), 0);
-                        if (isa<MemTransferInst>(mem))
-                            operand(at, mem->getArgOperandUse(1), 0);
-                    } else if (auto *call = dyn_cast<CallBase>(&at)) {
-                        if (call->isInlineAsm() || isa<IntrinsicInst>(call))
-                            continue;
-                        Function *direct = dyn_cast<Function>(call->getCalledOperand()->stripPointerCasts());
-                        if (!direct) {
-                            call->removeRetAttr(Attribute::ZExt);
-                            call->removeRetAttr(Attribute::SExt);
-                            operand(at, call->getCalledOperandUse(), 0x10000);
-                        }
-                        /* a system function, or one reached through a pointer, does not pass through this pass */
-                        if (!direct || (direct->isDeclaration() && !direct->getName().starts_with("port_")))
-                            for (unsigned i = 0; i < call->arg_size(); ++i)
-                                operand(at, call->getArgOperandUse(i), 0x10000);
+                for (Instruction &at : block)
+                    all.push_back(&at);
+            Moved moved{f};
+            for (Instruction *one : all) {
+                Instruction &at = *one;
+                if (isa<LoadInst>(at))
+                    access(moved, at.getOperandUse(LoadInst::getPointerOperandIndex()));
+                else if (isa<StoreInst>(at))
+                    access(moved, at.getOperandUse(StoreInst::getPointerOperandIndex()));
+                else if (isa<AtomicRMWInst>(at))
+                    access(moved, at.getOperandUse(AtomicRMWInst::getPointerOperandIndex()));
+                else if (isa<AtomicCmpXchgInst>(at))
+                    access(moved, at.getOperandUse(AtomicCmpXchgInst::getPointerOperandIndex()));
+                else if (auto *mem = dyn_cast<MemIntrinsic>(&at)) {
+                    access(moved, mem->getArgOperandUse(0));
+                    if (isa<MemTransferInst>(mem))
+                        access(moved, mem->getArgOperandUse(1));
+                } else if (auto *call = dyn_cast<CallBase>(&at)) {
+                    if (call->isInlineAsm() || isa<IntrinsicInst>(call))
+                        continue;
+                    Function *direct = dyn_cast<Function>(call->getCalledOperand()->stripPointerCasts());
+                    if (!direct) {
+                        call->removeRetAttr(Attribute::ZExt);
+                        call->removeRetAttr(Attribute::SExt);
+                        operand(at, call->getCalledOperandUse(), 0x10000);
                     }
+                    /* a system function, or one reached through a pointer, does not pass through this pass */
+                    if (!direct || (direct->isDeclaration() && !direct->getName().starts_with("port_")))
+                        for (unsigned i = 0; i < call->arg_size(); ++i)
+                            operand(at, call->getArgOperandUse(i), 0x10000);
                 }
+            }
+        }
+        for (Function &f : m)
+            if (!f.isDeclaration() && verifyFunction(f, &errs()))
+                report_fatal_error("host-bias: the pass left a function that is not right");
         return PreservedAnalyses::none();
     }
     static bool isRequired() { return true; }
