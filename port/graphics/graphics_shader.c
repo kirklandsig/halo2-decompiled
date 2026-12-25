@@ -73,6 +73,7 @@ struct port_spirv
 	int ints;
 	uint32_t true_id;
 	uint32_t t_int_pair;           /* a structure of two 32-bit integers (a wide product), made when first needed */
+	uint32_t t_uint;               /* a 32-bit integer without a sign (port_remainder_ids), made when first needed */
 	int input_attachment;          /* the module reads an input attachment (its capability) */
 	int first_lane;                /* the module reads a value of its subgroup's first lane (SPIR-V
 	                                  1.3 and its two capabilities) */
@@ -137,7 +138,7 @@ enum
 	OP_FUNCTION = 54, OP_FUNCTION_END = 56, OP_VARIABLE = 59, OP_LOAD = 61, OP_STORE = 62, OP_ACCESS = 65,
 	OP_DECORATE = 71, OP_MEMBER_DECORATE = 72, OP_CONSTRUCT = 80, OP_EXTRACT = 81, OP_CONSTANT_COMPOSITE = 44,
 	OP_IMAGE_FETCH = 95, OP_IMAGE_OF = 100, OP_CONVERT_F_TO_S = 110, OP_FCONVERT = 115, OP_RUNTIME_ARRAY = 29,
-	OP_CONVERT_S_TO_F = 111, OP_BITCAST = 124, OP_IADD = 128, OP_ISUB = 130, OP_SMOD = 139,
+	OP_CONVERT_S_TO_F = 111, OP_BITCAST = 124, OP_IADD = 128, OP_ISUB = 130, OP_UMOD = 137,
 	OP_VECTOR_TIMES_SCALAR = 142, OP_SGREATEREQUAL = 175, OP_SLESS = 177, OP_SHIFT_RIGHT_LOGICAL = 194,
 	OP_BITWISE_OR = 197, OP_BITWISE_AND = 199,
 	OP_FNEGATE = 127, OP_FADD = 129, OP_FSUB = 131, OP_FMUL = 133, OP_FDIV = 136, OP_OR = 166, OP_AND = 167,
@@ -145,7 +146,7 @@ enum
 	OP_FLESSEQUAL = 188, OP_FGREATEREQUAL = 190, OP_PHI = 245, OP_MERGE = 247, OP_LABEL = 248, OP_BRANCH = 249,
 	OP_BRANCH_IF = 250, OP_KILL = 252, OP_RETURN = 253, OP_IMAGE_READ = 98,
 	OP_IMUL = 132, OP_SDIV = 135, OP_SMUL_EXTENDED = 152, OP_BITWISE_XOR = 198, OP_IEQUAL = 170, OP_INOTEQUAL = 171, OP_UGREATER = 172, OP_SGREATER = 173, OP_ULESS = 176,
-	OP_SHIFT_LEFT_LOGICAL = 196,
+	OP_SHIFT_RIGHT_ARITHMETIC = 195, OP_SHIFT_LEFT_LOGICAL = 196,
 	OP_BROADCAST_FIRST = 338       /* OpGroupNonUniformBroadcastFirst */
 };
 /* the GLSL450 extended instructions used */
@@ -1072,52 +1073,61 @@ static uint32_t port_vselect(struct port_fragment *f, uint32_t condition, uint32
 	return id;
 }
 
-/* port_address: a whole texel coordinate i through the address mode (1
-   wrap, 2 mirror, 4 border, any other clamp) on a level n texels long;
-   *inside: false where it lands on the border (0, true always, where
-   only clamp is asked for: a cube map's faces) */
-static uint32_t port_address_ids(struct port_fragment *f, uint32_t mode, uint32_t i, uint32_t n, int clamp,
-	uint32_t *inside)
+/* a whole number's remainder by n (1 or more), never below 0: i % n, then n
+   added where that is below 0, as port_address has it. Vulkan's rules leave
+   the answer of a signed remainder open where either number is below 0: a PC's
+   driver gives the expected one, a phone's need not. So the number divided is
+   never below 0: one that is has its bits turned round (-1 is then 0, -2 is
+   1), and its remainder counts back from the last texel */
+static uint32_t port_remainder_ids(struct port_spirv *s, uint32_t i, uint32_t n)
 {
-	struct port_spirv *s = &f->s;
-	uint32_t zero = port_i(s, 0), one = port_i(s, 1);
-	uint32_t below = port_bin(s, OP_SLESS, s->t_bool, i, zero);
-	uint32_t above = port_bin(s, OP_SGREATEREQUAL, s->t_bool, i, n);
-	uint32_t clamped = port_iselect(s, below, zero, port_iselect(s, above, port_ibin(s, OP_ISUB, n, one), i));
-	uint32_t wrapped, period, folded, mirrored;
-	*inside = 0;
-	if (clamp)
-		return clamped;
-	/* the remainder with the divisor's sign: i % n, then n added where
-	   that is below 0, as port_address does it */
-	wrapped = port_ibin(s, OP_SMOD, i, n);
-	period = port_ibin(s, OP_IADD, n, n);
-	folded = port_ibin(s, OP_SMOD, i, period);
-	mirrored = port_iselect(s, port_bin(s, OP_SGREATEREQUAL, s->t_bool, folded, n),
-		port_ibin(s, OP_ISUB, port_ibin(s, OP_ISUB, period, one), folded), folded);
-	*inside = port_bool2(s, OP_OR, port_cmp(s, OP_FNOTEQUAL, mode, port_f(s, 4.0f)),
-		port_not(s, port_bool2(s, OP_OR, below, above)));
-	return port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 1.0f)), wrapped,
-		port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 2.0f)), mirrored, clamped));
+	uint32_t below = port_ibin(s, OP_SHIFT_RIGHT_ARITHMETIC, i, port_i(s, 31));   /* every bit set below 0, else none */
+	uint32_t from_nought = port_ibin(s, OP_BITWISE_XOR, i, below), rest;
+	if (!s->t_uint)
+	{
+		s->t_uint = port_id(s);
+		PORT_OP(s, &s->globals, OP_INT, s->t_uint, 32, 0);
+	}
+	rest = port_bin(s, OP_UMOD, s->t_uint, port_un(s, OP_BITCAST, s->t_uint, from_nought), port_un(s, OP_BITCAST, s->t_uint, n));
+	rest = port_ibin(s, OP_BITWISE_XOR, port_un(s, OP_BITCAST, s->t_int, rest), below);
+	return port_ibin(s, OP_IADD, rest, port_ibin(s, OP_BITWISE_AND, n, below));
 }
 
-/* port_address_ids's choice from the two remainders given (speed: port_level_ids works them out behind a branch, below): the same
-   steps after them */
-static uint32_t port_address_rest_ids(struct port_fragment *f, uint32_t mode, uint32_t i, uint32_t n,
-	uint32_t wrapped, uint32_t folded, uint32_t *inside)
+/* a place's two remainders for the address modes: by the level's size, n (the
+   wrap), and by twice it (the mirror). powers: the size is a power of two, whose
+   remainder is the place's low bits; else each is a division for every pixel */
+static void port_place_remainders_ids(struct port_spirv *s, int powers, uint32_t i, uint32_t n, uint32_t out[2])
 {
-	struct port_spirv *s = &f->s;
+	uint32_t const by[2] = { n, port_ibin(s, OP_IADD, n, n) };
+	int k;
+	for (k = 0; k < 2; k++)
+		out[k] = powers ? port_ibin(s, OP_BITWISE_AND, i, port_ibin(s, OP_ISUB, by[k], port_i(s, 1))) :
+			port_remainder_ids(s, i, by[k]);
+}
+
+/* a whole texel coordinate i held within a level n texels long */
+static uint32_t port_held_ids(struct port_spirv *s, uint32_t i, uint32_t n)
+{
 	uint32_t zero = port_i(s, 0), one = port_i(s, 1);
 	uint32_t below = port_bin(s, OP_SLESS, s->t_bool, i, zero);
 	uint32_t above = port_bin(s, OP_SGREATEREQUAL, s->t_bool, i, n);
-	uint32_t clamped = port_iselect(s, below, zero, port_iselect(s, above, port_ibin(s, OP_ISUB, n, one), i));
-	uint32_t period = port_ibin(s, OP_IADD, n, n), mirrored;
-	mirrored = port_iselect(s, port_bin(s, OP_SGREATEREQUAL, s->t_bool, folded, n),
-		port_ibin(s, OP_ISUB, port_ibin(s, OP_ISUB, period, one), folded), folded);
-	*inside = port_bool2(s, OP_OR, port_cmp(s, OP_FNOTEQUAL, mode, port_f(s, 4.0f)),
-		port_not(s, port_bool2(s, OP_OR, below, above)));
-	return port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 1.0f)), wrapped,
-		port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 2.0f)), mirrored, clamped));
+	return port_iselect(s, below, zero, port_iselect(s, above, port_ibin(s, OP_ISUB, n, one), i));
+}
+
+/* port_address: a whole texel coordinate i through the address mode (1
+   wrap, 2 mirror, 4 border, any other clamp) on a level n texels long, from
+   its remainders (port_place_remainders_ids); *inside: false where it lands on
+   the border */
+static uint32_t port_address_ids(struct port_fragment *f, uint32_t mode, uint32_t i, uint32_t n,
+	uint32_t const remainders[2], uint32_t *inside)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t held = port_held_ids(s, i, n), last = port_ibin(s, OP_ISUB, port_ibin(s, OP_IADD, n, n), port_i(s, 1));
+	uint32_t mirrored = port_iselect(s, port_bin(s, OP_SGREATEREQUAL, s->t_bool, remainders[1], n),
+		port_ibin(s, OP_ISUB, last, remainders[1]), remainders[1]);
+	*inside = port_bool2(s, OP_OR, port_cmp(s, OP_FNOTEQUAL, mode, port_f(s, 4.0f)), port_cmp(s, OP_IEQUAL, held, i));
+	return port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 1.0f)), remainders[0],
+		port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 2.0f)), mirrored, held));
 }
 
 /* port_texel_at: the texel at x, y of a level (and a layer: a cube map's
@@ -1294,53 +1304,33 @@ static void port_overs_ids(struct port_fragment *f, uint32_t divisor, uint32_t o
 	}
 }
 
-/* The remainders of the places for the wrap ([0], by the size) and the mirror
-   ([1], by twice the size), behind a branch: where both of the level 0's sizes
-   are powers of two (powers), so every level's is, as the low bits (the
-   remainder of a power of two with its sign is exactly that), else by the
-   remainder: the host device's is a division for each pixel, the low bits one
-   step. labels: the blocks of the two ways and the one after them, which the
-   code goes on in */
+/* Each place's two remainders (port_place_remainders_ids), behind a branch: by the
+   low bits where both of level 0's sizes are powers of two (powers), so every
+   level's is, else by the division. labels: the blocks of the two ways and the one
+   after them, which the code goes on in */
 static void port_remainders_ids(struct port_spirv *s, uint32_t const labels[3], uint32_t powers, uint32_t const sizes[2],
-	uint32_t places[2][2], uint32_t bits[2][2][2])
+	uint32_t places[2][2], uint32_t remainders[2][2][2])
 {
-	uint32_t const by_bits = labels[0], by_division = labels[1], joined = labels[2], one = port_i(s, 1);
-	uint32_t divided[2][2][2];
-	int k, i, j;
+	uint32_t const joined = labels[2];
+	uint32_t ways[2][2][2][2];           /* by the low bits and by the division: each axis, each place, its two */
+	int way, k, i, j;
 	PORT_OP(s, &s->code, OP_MERGE, joined, 0);
-	PORT_OP(s, &s->code, OP_BRANCH_IF, powers, by_bits, by_division);
-	PORT_OP(s, &s->code, OP_LABEL, by_bits);
-	for (k = 0; k < 2; k++)
+	PORT_OP(s, &s->code, OP_BRANCH_IF, powers, labels[0], labels[1]);
+	for (way = 0; way < 2; way++)
 	{
-		uint32_t low_bits = port_ibin(s, OP_ISUB, sizes[k], one);
-		uint32_t period_bits = port_ibin(s, OP_ISUB, port_ibin(s, OP_IADD, sizes[k], sizes[k]), one);
-		for (i = 0; i < 2; i++)
-		{
-			bits[k][i][0] = port_ibin(s, OP_BITWISE_AND, places[k][i], low_bits);
-			bits[k][i][1] = port_ibin(s, OP_BITWISE_AND, places[k][i], period_bits);
-		}
+		PORT_OP(s, &s->code, OP_LABEL, labels[way]);
+		for (k = 0; k < 2; k++)
+			for (i = 0; i < 2; i++)
+				port_place_remainders_ids(s, !way, places[k][i], sizes[k], ways[way][k][i]);
+		PORT_OP(s, &s->code, OP_BRANCH, joined);
 	}
-	PORT_OP(s, &s->code, OP_BRANCH, joined);
-	PORT_OP(s, &s->code, OP_LABEL, by_division);
-	for (k = 0; k < 2; k++)
-	{
-		uint32_t period = port_ibin(s, OP_IADD, sizes[k], sizes[k]);
-		for (i = 0; i < 2; i++)
-		{
-			divided[k][i][0] = port_ibin(s, OP_SMOD, places[k][i], sizes[k]);
-			divided[k][i][1] = port_ibin(s, OP_SMOD, places[k][i], period);
-		}
-	}
-	PORT_OP(s, &s->code, OP_BRANCH, joined);
 	PORT_OP(s, &s->code, OP_LABEL, joined);
-	/* the block's PHIs first, then the rest */
 	for (k = 0; k < 2; k++)
 		for (i = 0; i < 2; i++)
 			for (j = 0; j < 2; j++)
 			{
-				uint32_t value = port_id(s);
-				PORT_OP(s, &s->code, OP_PHI, s->t_int, value, bits[k][i][j], by_bits, divided[k][i][j], by_division);
-				bits[k][i][j] = value;
+				remainders[k][i][j] = port_id(s);
+				PORT_OP(s, &s->code, OP_PHI, s->t_int, remainders[k][i][j], ways[0][k][i][j], labels[0], ways[1][k][i][j], labels[1]);
 			}
 }
 
@@ -1355,7 +1345,7 @@ static void port_level_places_ids(struct port_fragment *f, DWORD stage, uint32_t
 	int const at = PORT_U_TEXEL + 3 * (int)stage;
 	int k, i;
 	uint32_t by_bits = port_id(s), by_division = port_id(s), joined = port_id(s), one = port_i(s, 1), powers;
-	uint32_t bits[2][2][2];
+	uint32_t remainders[2][2][2];
 	/* two quick ways first, each behind a branch on the draw's
 	   uniforms. Both address modes wrap on sizes that are powers of
 	   two: each place's low bits (the wrap's remainder as below),
@@ -1408,19 +1398,13 @@ static void port_level_places_ids(struct port_fragment *f, DWORD stage, uint32_t
 	PORT_OP(s, &s->code, OP_LABEL, clamp_fast);
 	for (k = 0; k < 2; k++)
 		for (i = 0; i < 2; i++)
-		{
-			uint32_t below = port_bin(s, OP_SLESS, s->t_bool, places[k][i], port_i(s, 0));
-			uint32_t above = port_bin(s, OP_SGREATEREQUAL, s->t_bool, places[k][i], sizes[k]);
-			xc[k][i] = port_iselect(s, below, port_i(s, 0),
-				port_iselect(s, above, port_ibin(s, OP_ISUB, sizes[k], one), places[k][i]));
-		}
+			xc[k][i] = port_held_ids(s, places[k][i], sizes[k]);
 	PORT_OP(s, &s->code, OP_BRANCH, rest_done);
 	PORT_OP(s, &s->code, OP_LABEL, other);
-	port_remainders_ids(s, (uint32_t const[3]){ by_bits, by_division, joined }, powers, sizes, places, bits);
+	port_remainders_ids(s, (uint32_t const[3]){ by_bits, by_division, joined }, powers, sizes, places, remainders);
 	for (k = 0; k < 2; k++)
 		for (i = 0; i < 2; i++)
-			xo[k][i] = port_address_rest_ids(f, port_uniform(f, at, 2 + k), places[k][i], sizes[k], bits[k][i][0],
-				bits[k][i][1], &io[k][i]);
+			xo[k][i] = port_address_ids(f, port_uniform(f, at, 2 + k), places[k][i], sizes[k], remainders[k][i], &io[k][i]);
 	PORT_OP(s, &s->code, OP_BRANCH, rest_done);
 	/* the three ways joined: each place and whether it is inside */
 	PORT_OP(s, &s->code, OP_LABEL, rest_done);
@@ -1574,7 +1558,7 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 		{
 			places[k][i] = i ? port_ibin(s, OP_IADD, first, port_i(s, 1)) : first;
 			if (cube)
-				x[k][i] = port_address_ids(f, 0, places[k][i], size, cube, &inside[k][i]);
+				x[k][i] = port_held_ids(s, places[k][i], size);
 		}
 	}
 	if (!cube && !quick)
@@ -1608,7 +1592,7 @@ static uint32_t port_level3_ids(struct port_fragment *f, DWORD stage, uint32_t i
 	uint32_t v, uint32_t w, uint32_t linear)
 {
 	struct port_spirv *s = &f->s;
-	int at = PORT_U_TEXEL + 3 * (int)stage, k, i, j, n;
+	int at = PORT_U_TEXEL + 3 * (int)stage, powers = (f->key->fixed[stage] & PORT_FIXED_POWERS) != 0, k, i, j, n;
 	uint32_t coord[3], size, weight[3], x[3][2], inside[3][2], slices[2], border;
 	uint32_t zero = port_f(s, 0.0f), half = port_f(s, 0.5f), offset = port_select(s, linear, half, zero);
 	uint32_t texels = port_cmp(s, OP_FGREATER, port_uniform(f, at + 1, 2), half);
@@ -1618,7 +1602,7 @@ static uint32_t port_level3_ids(struct port_fragment *f, DWORD stage, uint32_t i
 	for (k = 0; k < 3; k++)
 	{
 		uint32_t whole = port_whole(s,
-			k < 2 ? port_uniform(f, at, k) : port_uniform(f, PORT_U_DEPTH, (int)stage)), place, low, first;
+			k < 2 ? port_uniform(f, at, k) : port_uniform(f, PORT_U_DEPTH, (int)stage)), place, low, first, mode;
 		whole = port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, whole, level);
 		size = port_iselect(s, port_bin(s, OP_SLESS, s->t_bool, whole, port_i(s, 1)), port_i(s, 1), whole);
 		place = port_xmul(s, coord[k], port_un(s, OP_CONVERT_S_TO_F, s->t_float, size));
@@ -1628,9 +1612,13 @@ static uint32_t port_level3_ids(struct port_fragment *f, DWORD stage, uint32_t i
 		low = port_ext1(s, GLSL_FLOOR, place);
 		weight[k] = port_select(s, linear, port_xsub(s, place, low), zero);
 		first = port_whole(s, low);
+		mode = k < 2 ? port_uniform(f, at, 2 + k) : port_uniform(f, PORT_U_ADDRESS_W, (int)stage);
 		for (i = 0; i < 2; i++)
-			x[k][i] = port_address_ids(f, k < 2 ? port_uniform(f, at, 2 + k) : port_uniform(f, PORT_U_ADDRESS_W, (int)stage),
-				i ? port_ibin(s, OP_IADD, first, port_i(s, 1)) : first, size, 0, &inside[k][i]);
+		{
+			uint32_t texel = i ? port_ibin(s, OP_IADD, first, port_i(s, 1)) : first, remainders[2];
+			port_place_remainders_ids(s, powers, texel, size, remainders);
+			x[k][i] = port_address_ids(f, mode, texel, size, remainders, &inside[k][i]);
+		}
 	}
 	border = port_id(s);
 	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, border, port_uniform(f, at + 2, 0), port_uniform(f, at + 2, 1),

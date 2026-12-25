@@ -391,6 +391,13 @@ a uniform slot of 1,024 bytes.
   spared that. A whole number over a constant is two products and a sum
   (`port_over_ids`), one over a triangle's plane comes with the triangle, and
   the logarithm of a level is a polynomial.
+- **No remainder of a number below 0.** Texels are counted from 0 both ways, and a
+  wrap or a mirror takes the remainder of a place by the size. Vulkan leaves a signed
+  remainder's answer open where either number is below 0. A PC's driver gives the
+  expected one, a phone's need not. Every volume, and a flat texture whose sides are
+  powers of two, keeps the place's low bits. For other sides the number divided is
+  never below 0 (`port_remainder_ids`). The noise of the characters' shields lies on
+  both sides of 0, one on each half of the body.
 - **The card needs no vertex inputs.** A triangle is 160 floats in the corners'
   buffer: three corners of 32, then 64 of its own numbers. The vertex shader
   finds its corner by the vertex's number; the pixel shader reads them again.
@@ -781,7 +788,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 | numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
 | geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives of every kind the game gives, lines (48 anywhere against the console's rule), points, push words, streams, reused vertices |
-| the pixel stage | `pixel_test.cpp`, the same ways and the backend's settings | formats, filters, levels, cube maps, volumes, programs, tests and blends, targets read as textures, shared memory, swizzled targets, shadow maps, visibility tests, the offset of a mark on a surface to the step of the depth word, on both depth formats |
+| the pixel stage | `pixel_test.cpp`, the same ways and the backend's settings | formats, filters, levels, cube maps, volumes, also at places below 0, programs, tests and blends, targets read as textures, shared memory, swizzled targets, shadow maps, visibility tests, the offset of a mark on a surface to the step of the depth word, on both depth formats |
 | behind | `behind_test.cpp` | the drawing thread is behind at a present, a lock and a busy test: nothing is handed on or written over too early |
 | equal depth | `depth_test.cpp`, ten runs | surfaces drawn, cleared or written through a lock, then drawn again where the depth is equal: no pixel is missed, on both depth formats, also when all shaders or some divide by the reciprocal; a depth offset of so many steps moves each word by that many, in each of the software path's loops too |
 | stipple, outside | `stipple_test.cpp`, `outside_test.cpp` | random patterns, with depth, stencil and counts; triangles left out change no pixel |
@@ -805,14 +812,14 @@ run that only turns a setting must leave the very same pictures and depth words.
 | the game's code | `game_graphics_test.cpp` | two of the game's own source files on the device |
 
 **The watch** (`host/vulkan_watch.c`; a program asks and tells it things through
-`host/watch_ask.c`) is a stand-in for the Vulkan loader that every run of `test.py`
-on the backend goes through. It passes each call on to the real one and holds the
-rules on the way: orders, layouts, objects gone or in use, what an image holds,
-formats, features, memory, counts, a shader's sums, no call once its own data is gone
-(the list is at its head). By its settings (`WATCH_...`) it also loses the device,
-hangs, refuses, gives out less memory, slows a call down, shows several cards,
-writes each shader to a file, or plays a card that is not here: one of the three
-made-up ones, the least the specification allows, or a driver open without its card.
+`host/watch_ask.c`) is a stand-in for the Vulkan loader that every run of `test.py` on
+the backend goes through. It passes each call on to the real one and holds the rules on
+the way: orders, layouts, objects gone or in use, what an image holds, formats,
+features, memory, counts, a shader's sums and remainders, no call once its own data is
+gone (the list is at its head). By its settings (`WATCH_...`) it also loses the device,
+hangs, refuses, gives out less memory, slows a call down, shows several cards, writes
+each shader to a file, or plays a card that is not here: one of the three made-up ones,
+the least the specification allows, or a driver open without its card.
 
 **On the whole game**, run with the check for some levels
 (`HALO2_PORT_GRAPHICS_CHECK=1`): the notes beside the frame file count the

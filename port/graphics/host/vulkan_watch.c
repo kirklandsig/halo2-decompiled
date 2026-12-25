@@ -17,6 +17,9 @@
      step of its own (NoContraction) is reported: the specification lets a
      driver join it with the next one or turn it round, and the pixels are
      then no longer the software path's;
+   - a shader's signed remainder is reported: the specification leaves its
+     answer open where either number is below 0, and phones' drivers give
+     another one than PCs' do;
    - it can stand for host devices this machine has not, named by its
      environment:
        WATCH_LAZY=1          every submission is held back until something
@@ -3106,6 +3109,8 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 		if (own && (op == 129 || op == 131 || op == 133 || op == 136 || op == 142 || op == 148) && i->pCode[k + 2] < names &&
 			!(own[i->pCode[k + 2] / 32] >> i->pCode[k + 2] % 32 & 1))
 			report("a shader's sum, product or quotient that a card may join with another (instruction %u, stage %u)", op, stage);
+		if (op == 138 || op == 139)
+			report("a shader's signed remainder, which a card may answer as it likes below 0 (instruction %u, stage %u)", op, stage);
 		/* what every card must have: a shader and its input attachments */
 		if (o_least && op == 17 && i->pCode[k + 1] != 1 && i->pCode[k + 1] != 40)
 			report("a shader that asks for what this card does not have");
