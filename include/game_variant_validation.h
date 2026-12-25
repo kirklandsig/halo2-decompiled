@@ -4,14 +4,33 @@
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
 #include "localized_string_tables.h"
-/* The game variant that the variant menus, the saved games and the network session pass around: its layout,
-   the ranges of its settings, its defaults for each game type and its checks. */
 
 #include "base_definitions.h"
 #include <stddef.h>
 #include <string.h>
 #include <wchar.h>
 #include "globals.h"
+
+enum
+{
+	k_variant_name_capacity = 0x20,
+	k_variant_name_limit = k_variant_name_capacity - 1,
+	k_variant_localized_name_capacity = 0x100,
+	k_variant_header_flag_mask = 1,
+	k_variant_rule_mask = 0x7fff,
+	k_variant_teams_flag = 1,
+	k_variant_flag_mode_mask = 0xff,
+	k_variant_slayer_mask = 7,
+	k_variant_ball_mask = 7,
+	k_variant_hill_mask = 0x1f,
+	k_variant_juggernaut_mask = 0x7f,
+	k_variant_setting_0e_limit = 2,
+	k_variant_setting_0f_limit = 0x10,
+	k_variant_player_limit = 0x10,
+	k_variant_team_limit = 8,
+	k_variant_max_seconds = 0x7fff,
+	k_variant_max_bomb_seconds = 0xf
+};
 
 /* The settings of capture the flag (engine type 1) and assault (9). Times are in seconds. */
 struct s_game_variant_flag_settings
@@ -60,7 +79,7 @@ struct s_game_variant
 	word flags;
 	byte unknown02;
 	char preset_text_index;
-	wchar_t name[0x20];
+	wchar_t name[k_variant_name_capacity];
 	/* 1 capture the flag, 2 slayer, 3 oddball, 4 king of the hill, 7 juggernaut, 8 territories, 9 assault */
 	long engine_type;
 	union
@@ -115,7 +134,14 @@ struct s_game_variant
 	};
 };
 
-s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long type);
+CHECK_SIZE(s_game_variant, 0x130);
+CHECK_OFFSET(s_game_variant, rule_flags, 0x48);
+CHECK_OFFSET(s_game_variant, engine_settings, 0xf0);
+CHECK_OFFSET(s_game_variant, ball.ball_count, 0xf4);
+CHECK_OFFSET(s_game_variant, territories.capture_time, 0xf4);
+CHECK_OFFSET(s_game_variant, king.mode_parameter, 0xf4);
+
+s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
 bool game_variant_is_valid(s_game_variant *variant);
 
 /* The multiplayer globals tag that the globals tag refers to. Its first block element holds the string list
@@ -132,18 +158,70 @@ struct s_multiplayer_globals
 	s_multiplayer_globals_element *elements;
 };
 
-/* Fills a variant with the defaults of a variant type: 0 slayer, 1 oddball, 2 juggernaut, 3 king of the hill,
-   4 capture the flag, 5 assault, 6 territories. These numbers are not the engine types. The body is in the
-   header because the original also has it expanded in place in other files. */
-__forceinline s_game_variant *variant_defaults_initialize(s_game_variant *variant, long type)
+// The default rules clear camouflage, optional teams, team switching, the damage modifiers
+// and respawn balancing. They enable the sensor, map reset, tiebreaker, friendly fire,
+// pickups and starting grenades. The team bit depends on the game type.
+#define k_variant_default_keep_mask 0xffff8f9b
+
+enum
+{
+	k_variant_default_rules = 0xf9a,
+	k_variant_default_slayer_score = 0x19,
+	k_variant_default_juggernaut_score = 0xf,
+	k_variant_default_hill_score = 0x78,
+	k_variant_default_ball_score = 0x78,
+	k_variant_default_territories_score = 0x12c,
+	k_variant_default_ctf_score = 3,
+	k_variant_default_assault_score = 3,
+	k_variant_default_juggernaut_speed = 2,
+	k_variant_default_ball_count = 1,
+	k_variant_default_territory_count = 3,
+	_variant_single_round = 0,
+	_variant_unlimited_lives = 0,
+	_variant_normal_shields = 0,
+	_variant_add_team_points = 0,
+	_variant_individual_respawn = 2,
+	_variant_normal_respawn_rate = 0,
+	_variant_map_vehicle = 0,
+	_variant_map_pickups = 0,
+	_variant_map_weapon = 0,
+	_variant_carrier_extra_damage = 0,
+	_variant_carrier_speed_75_percent = 0,
+	_variant_team_objectives = 0,
+	k_variant_default_ball_marker = 0,
+	k_variant_default_assault_marker = 1,
+	k_variant_default_ctf_marker = 0,
+	k_variant_default_round_seconds = 0x1e0,
+	k_variant_default_team_respawn_seconds = 10,
+	k_variant_default_respawn_seconds = 5,
+	k_variant_default_betrayal_seconds = 10,
+	k_variant_default_hill_seconds = 0x3c,
+	k_variant_default_arm_seconds = 5,
+	k_variant_default_fuse_seconds = 3,
+	k_variant_default_reset_seconds = 0x1e,
+	k_variant_default_capture_seconds = 5,
+	k_variant_default_neutralization_seconds = 5,
+	k_slayer_default_off = 5,
+	k_slayer_default_on = 2,
+	k_juggernaut_default_off = 0x24,
+	k_juggernaut_default_on = 0x1b,
+	k_assault_default_off = 0xdc,
+	k_assault_default_on = 0x22,
+	k_ctf_default_off = 0xfc,
+	k_ctf_default_on = 2
+};
+
+// The defaults table, game engine and saved file each use a different order for game types.
+__forceinline s_game_variant *variant_defaults_initialize(s_game_variant *variant, long defaults_index)
 {
 	s_game_variant result;
 	long engine = _match_engine_slayer;
 	long string_handle = 0;
-	word name[0x100];
+	word name[k_variant_localized_name_capacity];
 
+	// Choose the engine and the string for the default name.
 	memset(&result, 0, sizeof(result));
-	switch (type)
+	switch (defaults_index)
 	{
 	case _variant_defaults_slayer:
 		engine = _match_engine_slayer;
@@ -174,6 +252,8 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 		string_handle = _variant_default_name_territories;
 		break;
 	}
+
+	// The saved name has less room than the translation buffer.
 	name[0] = 0;
 	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
@@ -184,117 +264,126 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 			localized_text_copy(elements->string_list_tag_index, string_handle, name);
 		}
 	}
-	wcsncpy(result.name, name, 0x1f);
-	result.name[0x1f] = 0;
+	wcsncpy(result.name, name, k_variant_name_limit);
+	result.name[k_variant_name_limit] = 0;
 	result.engine_type = engine;
 	result.preset_text_index = -1;
-	/* Capture the flag, assault and territories have teams by default (bit 0 of rule_flags). */
-	bool teams_by_default = type >= _variant_defaults_capture_the_flag && type <= _variant_defaults_territories;
+
+	// The last three defaults use teams. Other modes start with individual scoring.
+	bool teams_by_default = defaults_index >= _variant_defaults_capture_the_flag && defaults_index <= _variant_defaults_territories;
 
 	if (teams_by_default)
 	{
-		result.rule_flags |= 1;
+		result.rule_flags |= k_variant_teams_flag;
 	}
 	else
 	{
-		result.rule_flags &= ~1;
+		result.rule_flags &= ~k_variant_teams_flag;
 	}
-	/* On: motion sensor, map reset, tiebreaker, friendly fire, the three pickup flags and starting grenades.
-	   Off: camouflage, choosing no team, team switching, damage boost, damage resistance, respawn balance. */
-	result.rule_flags = (result.rule_flags & 0xffff8f9b) | 0xf9a;
-	result.round_limit = 0;
-	switch (type)
+	result.rule_flags = (result.rule_flags & k_variant_default_keep_mask) | k_variant_default_rules;
+
+	// The score needed to win depends on the mode.
+	result.round_limit = _variant_single_round;
+	switch (defaults_index)
 	{
 	case _variant_defaults_slayer:
-		result.score_limit = 0x19;
+		result.score_limit = k_variant_default_slayer_score;
 		break;
 	case _variant_defaults_juggernaut:
-		result.score_limit = 0xf;
+		result.score_limit = k_variant_default_juggernaut_score;
 		break;
 	case _variant_defaults_king_of_the_hill:
-		result.score_limit = 0x78;
+		result.score_limit = k_variant_default_hill_score;
 		break;
 	case _variant_defaults_oddball:
-		result.score_limit = 0x78;
+		result.score_limit = k_variant_default_ball_score;
 		break;
 	case _variant_defaults_territories:
-		result.score_limit = 0x12c;
+		result.score_limit = k_variant_default_territories_score;
 		break;
 	case _variant_defaults_capture_the_flag:
-		result.score_limit = 3;
+		result.score_limit = k_variant_default_ctf_score;
 		break;
 	case _variant_defaults_assault:
-		result.score_limit = 3;
+		result.score_limit = k_variant_default_assault_score;
 		break;
 	}
-	result.round_time_limit = 0x1e0;
+
+	// Team modes start with longer respawn and suicide delays.
+	result.round_time_limit = k_variant_default_round_seconds;
 	result.unknown58 = 0;
-	result.unknown74 = 0x10;
-	result.living_player_limit = 0x10;
-	result.starting_lives = 0;
-	result.respawn_time = type >= _variant_defaults_capture_the_flag && type <= _variant_defaults_territories ? 10 : 5;
-	result.suicide_penalty_time = type >= _variant_defaults_capture_the_flag && type <= _variant_defaults_territories ? 10 : 5;
-	result.shield_mode = 0;
-	result.team_scoring = 0;
-	result.team_respawn_mode = 2;
-	result.betrayal_penalty_time = 10;
+	result.unknown74 = k_variant_setting_0f_limit;
+	result.living_player_limit = k_variant_player_limit;
+	result.starting_lives = _variant_unlimited_lives;
+	result.respawn_time = defaults_index >= _variant_defaults_capture_the_flag && defaults_index <= _variant_defaults_territories ?
+		k_variant_default_team_respawn_seconds : k_variant_default_respawn_seconds;
+	result.suicide_penalty_time = defaults_index >= _variant_defaults_capture_the_flag && defaults_index <= _variant_defaults_territories ?
+		k_variant_default_team_respawn_seconds : k_variant_default_respawn_seconds;
+	result.shield_mode = _variant_normal_shields;
+	result.team_scoring = _variant_add_team_points;
+	result.team_respawn_mode = _variant_individual_respawn;
+	result.betrayal_penalty_time = k_variant_default_betrayal_seconds;
 	result.unknownb0 = 0;
-	result.vehicle_respawn_rate = 0;
-	result.first_vehicle_choice = 0;
-	result.second_vehicle_choice = 0;
-	result.third_vehicle_choice = 0;
-	result.fourth_vehicle_choice = 0;
-	result.fifth_vehicle_choice = 0;
-	result.sixth_vehicle_choice = 0;
-	result.seventh_vehicle_choice = 0;
-	result.map_pickup_palette = 0;
-	result.weapon_respawn_rate = 0;
-	result.primary_starting_weapon = 0;
-	result.secondary_starting_weapon = 0;
-	switch (type)
+
+	// Start with the map's vehicle and weapon choices.
+	result.vehicle_respawn_rate = _variant_normal_respawn_rate;
+	result.first_vehicle_choice = _variant_map_vehicle;
+	result.second_vehicle_choice = _variant_map_vehicle;
+	result.third_vehicle_choice = _variant_map_vehicle;
+	result.fourth_vehicle_choice = _variant_map_vehicle;
+	result.fifth_vehicle_choice = _variant_map_vehicle;
+	result.sixth_vehicle_choice = _variant_map_vehicle;
+	result.seventh_vehicle_choice = _variant_map_vehicle;
+	result.map_pickup_palette = _variant_map_pickups;
+	result.weapon_respawn_rate = _variant_normal_respawn_rate;
+	result.primary_starting_weapon = _variant_map_weapon;
+	result.secondary_starting_weapon = _variant_map_weapon;
+
+	// Only the selected mode owns the last part of the variant.
+	switch (defaults_index)
 	{
 	case _variant_defaults_slayer:
-		result.engine_flags = (result.engine_flags & ~5) | 2;
+		result.engine_flags = (result.engine_flags & ~k_slayer_default_off) | k_slayer_default_on;
 		break;
 	case _variant_defaults_juggernaut:
-		result.king.mode_parameter = 2;
-		result.king.flags = (result.king.flags & ~0x24) | 0x1b;
+		result.king.mode_parameter = k_variant_default_juggernaut_speed;
+		result.king.flags = (result.king.flags & ~k_juggernaut_default_off) | k_juggernaut_default_on;
 		break;
 	case _variant_defaults_king_of_the_hill:
-		result.king.flags &= ~0x1f;
-		result.king.mode_parameter = 0x3c;
+		result.king.flags &= ~k_variant_hill_mask;
+		result.king.mode_parameter = k_variant_default_hill_seconds;
 		break;
 	case _variant_defaults_oddball:
-		result.ball.flags &= ~7;
-		result.ball.ball_count = 1;
-		result.ball.carrier_damage = 0;
-		result.ball.carrier_speed = 0;
-		result.ball.marker_mode = 0;
+		result.ball.flags &= ~k_variant_ball_mask;
+		result.ball.ball_count = k_variant_default_ball_count;
+		result.ball.carrier_damage = _variant_carrier_extra_damage;
+		result.ball.carrier_speed = _variant_carrier_speed_75_percent;
+		result.ball.marker_mode = k_variant_default_ball_marker;
 		break;
 	case _variant_defaults_assault:
-		result.flag.flags = (result.flag.flags & ~0xdc) | 0x22;
-		result.flag.carrier_damage = 0;
-		result.flag.bomb_arming_time = 5;
-		result.flag.bomb_fuse_time = 3;
-		result.flag.reset_time = 0x1e;
-		result.flag.carrier_speed = 0;
-		result.flag.objective_mode = 0;
-		result.flag.marker_mode = 1;
+		result.flag.flags = (result.flag.flags & ~k_assault_default_off) | k_assault_default_on;
+		result.flag.carrier_damage = _variant_carrier_extra_damage;
+		result.flag.bomb_arming_time = k_variant_default_arm_seconds;
+		result.flag.bomb_fuse_time = k_variant_default_fuse_seconds;
+		result.flag.reset_time = k_variant_default_reset_seconds;
+		result.flag.carrier_speed = _variant_carrier_speed_75_percent;
+		result.flag.objective_mode = _variant_team_objectives;
+		result.flag.marker_mode = k_variant_default_assault_marker;
 		break;
 	case _variant_defaults_capture_the_flag:
-		result.flag.flags = (result.flag.flags & ~0xfc) | 2;
-		result.flag.carrier_damage = 0;
+		result.flag.flags = (result.flag.flags & ~k_ctf_default_off) | k_ctf_default_on;
+		result.flag.carrier_damage = _variant_carrier_extra_damage;
 		result.flag.bomb_arming_time = 0;
 		result.flag.bomb_fuse_time = 0;
-		result.flag.reset_time = 0x1e;
-		result.flag.carrier_speed = 0;
-		result.flag.objective_mode = 0;
-		result.flag.marker_mode = 0;
+		result.flag.reset_time = k_variant_default_reset_seconds;
+		result.flag.carrier_speed = _variant_carrier_speed_75_percent;
+		result.flag.objective_mode = _variant_team_objectives;
+		result.flag.marker_mode = k_variant_default_ctf_marker;
 		break;
 	case _variant_defaults_territories:
-		result.territories.capture_time = 5;
-		result.territories.territory_count = 3;
-		result.territories.neutralization_time = 5;
+		result.territories.capture_time = k_variant_default_capture_seconds;
+		result.territories.territory_count = k_variant_default_territory_count;
+		result.territories.neutralization_time = k_variant_default_neutralization_seconds;
 		break;
 	}
 	*variant = result;

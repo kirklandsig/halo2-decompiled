@@ -6,7 +6,6 @@
 
 #include "base_definitions.h"
 
-struct s_vocalization_weighted_entry;
 struct s_vocalization_queue;
 struct s_pair_table;
 union point3f;
@@ -21,7 +20,7 @@ struct s_output_entry;
 void machine_portals_initialize_for_bsp(void);
 
 /* Picks a candidate at random by weight and returns its index, or -1 without candidates. */
-short __fastcall vocalization_choose_weighted_candidate(s_vocalization_weighted_entry *entries, short count);
+short __fastcall vocalization_choose_weighted_candidate(s_vocalization_selection *entries, short count);
 
 /* Takes the marked lines out of the queue and frees their records. A speaker that still names a freed
    record forgets it. */

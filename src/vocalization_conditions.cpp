@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The conditions that the rules for spoken lines put on the speaker, the target and other objects, and the
-   lookup of the lines that units say by themselves. */
+// Dialogue rules can restrict both the speaker and the subject of a line.
+
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -14,278 +14,349 @@
 #include "actor_behavior_vehicle_enter.h"
 #include "unit_object_type.h"
 #include "unit_spoken_lines.h"
+#include "ai_globals_definition.h"
+#include "object_datum.h"
+#include "player_datum.h"
+#include "projectile_datum.h"
+#include "vehicle_tag_definition.h"
+#include "units.h"
 
-struct s_audio_object_header
+enum e_vocalization_object_condition
 {
-	byte unknown00[8];
-	long *object;
+	_dialogue_any_object = 0,
+	_dialogue_player_unit = 1,
+	_dialogue_actor_unit = 2,
+	_dialogue_living_biped = 3,
+	_dialogue_dead_biped = 4,
+	_dialogue_vehicle_except_turret = 5,
+	_dialogue_projectile = 6,
+	_dialogue_player_or_actor = 7,
+	_dialogue_turret_vehicle = 8,
+	_dialogue_seated_unit = 9,
+	_dialogue_turret_occupant = 10,
+	_dialogue_driver = 11,
+	_dialogue_gunner = 12,
+	_dialogue_passenger = 13,
+	_dialogue_postcombat = 14,
+	_dialogue_postcombat_light_losses = 15,
+	_dialogue_postcombat_heavy_losses = 16,
+	_dialogue_player_representation_0 = 17,
+	_dialogue_player_representation_1 = 18,
+	_dialogue_actor_team_6 = 19,
+	_dialogue_high_base_strength = 20,
+	_dialogue_only_driver_or_gunner = 21,
+	_dialogue_voice_bit_clear = 22,
+	_dialogue_voice_bit_set = 23,
+	_dialogue_projectile_reports_21_or_22 = 24
 };
 
-struct s_audio_object_definition
+enum
 {
-	byte unknown000[0x1f0];
-	short type;
+	k_turret_vehicle_type = 6,
+	k_dialogue_seat_limit = 64,
+	k_dialogue_voice_flag = 1,
+	_clump_postcombat = 1,
+	_clump_light_losses = 1,
+	_clump_heavy_losses = 2,
+	k_first_player_representation = 0,
+	k_second_player_representation = 1,
+	k_dialogue_actor_team_6 = 6,
+	k_projectile_report_21 = 0x15,
+	k_projectile_report_22 = 0x16
 };
 
-struct s_audio_lookup_root
-{
-	byte unknown00[0xc8];
-	long count;
-	byte *entries;
-};
+#define k_unspecified_object_weight 0.8f
 
-struct s_audio_lookup_entry
+// The global dialogue tag maps fallback requests such as pain cries to line types.
+struct s_dialogue_fallback_entry
 {
-	short value;
+	short line_type;
 	short unknown02;
 };
+CHECK_SIZE(s_dialogue_fallback_entry, 4);
 
-struct s_audio_lookup_table
+struct s_dialogue_fallback_table
 {
 	byte unknown00[0x24];
 	long count;
-	s_audio_lookup_entry *entries;
+	s_dialogue_fallback_entry *entries;
 };
+CHECK_SIZE(s_dialogue_fallback_table, 0x2c);
+CHECK_OFFSET(s_dialogue_fallback_table, count, 0x24);
+CHECK_OFFSET(s_dialogue_fallback_table, entries, 0x28);
 
-// Returns the line type for one of the lines that units say by themselves, such as cries of pain or death, or
-// NONE if there is none. The dialogue tag that the game globals name holds the table.
+// This flag belongs to the unit's own dialogue tag.
+struct s_dialogue_voice
+{
+	byte unknown00[8];
+	byte flags;
+};
+CHECK_OFFSET(s_dialogue_voice, flags, 8);
+CHECK_OFFSET(s_clump, state, 0x26);
+CHECK_OFFSET(s_player_datum, settings.representation_index, 0x88);
+
 // @retail 0x20ba00
 short unit_dialogue_get_fallback_entry(short index)
 {
 	short result = NONE;
-	s_audio_lookup_root *root = (s_audio_lookup_root *)g_globals_tag;
-	if (root && root->count > 0)
+	s_tag_header_globals *globals = g_globals_tag;
+	if (globals && globals->ai_globals_count > 0)
 	{
-		long definition_index = *(long *)(root->entries + 0x64);
+		long definition_index = globals->ai_globals->dialogue_tag_index;
 		if (definition_index != NONE)
 		{
-			s_audio_lookup_table *table = (s_audio_lookup_table *)g_tag_instances[definition_index & 0xffff].data;
+			s_dialogue_fallback_table *table = (s_dialogue_fallback_table *)g_tag_instances[definition_index & 0xffff].data;
 			if (table && index >= 0 && index < table->count)
-				result = table->entries[index].value;
+				result = table->entries[index].line_type;
 		}
 	}
 	return result;
 }
 
-// Tells whether a vehicle is a turret (vehicle type 6).
 // @retail 0x20bb70
 bool vocalization_is_turret(long object_index)
 {
 	bool result = false;
-	long definition_index = *((s_audio_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	s_audio_object_definition *definition = (s_audio_object_definition *)g_tag_instances[definition_index & 0xffff].data;
-	if (definition->type == 6)
+	long definition_index = OBJECT_DATUM_AT(object_index)->definition_index;
+	s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[definition_index & 0xffff].data;
+	if (definition->type == k_turret_vehicle_type)
 		result = true;
 	return result;
 }
 
-#include "units.h"
-
-PRIVATE inline byte *audio_condition_object(long index)
+// Pass the index by value so the seat is read before the object pool.
+PRIVATE inline s_unit_record *dialogue_unit_get(long unit_index)
 {
-    return (byte *)((s_audio_object_header *)g_object_headers->data)[index & 0xffff].object;
+	return (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 }
 
-/* Tells whether a unit sits in a vehicle. */
-PRIVATE __forceinline bool audio_condition_parent(s_unit_record *unit)
+PRIVATE __forceinline bool dialogue_unit_in_vehicle(s_unit_record *unit)
 {
-    return unit->parent_seat_index != NONE &&
-        (g_object_headers->data + (unit->parent_index & 0xffff) * 12)[3] == 1;
+	return unit->parent_seat_index != NONE &&
+		((s_object_header_datum *)g_object_headers->data)[unit->parent_index & 0xffff].type == _object_kind_vehicle;
 }
 
-// Tests an object against a vocalization rule. Condition 0 accepts any object and multiplies its weight
-// by 0.8 to favor more specific rules. With no object only condition 0 passes and the weight stays unchanged.
+// Dialogue compares the stored representation as an unsigned byte.
+PRIVATE __forceinline byte dialogue_player_representation(long player_index)
+{
+	return *(byte *)&((s_player_datum *)g_player_records->data)[player_index & 0xffff].settings.representation_index;
+}
+
+// A general rule loses weight when a specific object is available.
+// With no object, only the general rule passes and it keeps its full weight.
 // @retail 0x20bbb0
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight)
 {
-    bool result = true;
-    if (object_index != NONE)
-    {
-        s_object_common_datum *object = (s_object_common_datum *)audio_condition_object(object_index);
-        s_unit_record *unit = NULL;
-        s_actor_view *actor = NULL;
-        if ((1 << object->object_type) & k_object_unit_mask)
-        {
-            unit = (s_unit_record *)object;
-            long actor_index = unit->actor_index;
-            if (actor_index != NONE)
-                actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
-        }
-        result = false;
-        switch (condition)
-        {
-        case 0: // any object
-            if (weight)
-                *weight *= 0.8f;
-            result = true;
-            break;
-        case 1: // controlled by a player
-            if (unit)
-                result = unit->controlling_player != NONE;
-            break;
-        case 2: // has an actor
-            result = actor != NULL;
-            break;
-        case 3: // a living biped
-            result = object->object_type == _object_kind_biped && !TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
-            break;
-        case 4: // a dead biped
-            result = object->object_type == _object_kind_biped && TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
-            break;
-        case 5: // a vehicle, but not a turret
-            result = object->object_type == _object_kind_vehicle && !vocalization_is_turret(object_index);
-            break;
-        case 6: // a projectile
-            result = object->object_type == _object_kind_projectile;
-            break;
-        case 7: // controlled by a player or an actor
-            if (unit)
-                result = unit->controlling_player != NONE || unit->actor_index != NONE;
-            break;
-        case 8: // The vehicle resolves to a turret after checking its controlling parent.
-            if (unit && unit->object_type == _object_kind_vehicle)
-                result = vocalization_is_turret(ai_resolve_vehicle_parent(object_index));
-            break;
-        case 9: // sits in a seat
-            if (unit)
-                result = unit->parent_seat_index != NONE;
-            break;
-        case 10: // The seat belongs to a vehicle that resolves to a turret.
-            if (unit && audio_condition_parent(unit))
-                result = vocalization_is_turret(ai_resolve_vehicle_parent(unit->parent_index));
-            break;
-        case 11: // the driver of a vehicle
-            if (unit)
-            {
-                if (audio_condition_parent(unit))
-                {
-                    byte *parent = audio_condition_object(unit->parent_index);
-                    result = ((s_unit_record *)parent)->driver_index == object_index;
-                }
-            }
-            break;
-        case 12: // the gunner of a vehicle
-            if (unit)
-            {
-                if (audio_condition_parent(unit))
-                {
-                    byte *parent = audio_condition_object(unit->parent_index);
-                    result = ((s_unit_record *)parent)->gunner_index == object_index;
-                }
-            }
-            break;
-        case 13: // a passenger who is neither the driver nor the gunner
-            if (unit)
-            {
-                if (audio_condition_parent(unit))
-                {
-                    byte *parent = audio_condition_object(unit->parent_index);
-                    result = ((s_unit_record *)parent)->driver_index != object_index && ((s_unit_record *)parent)->gunner_index != object_index;
-                }
-            }
-            break;
-        case 14: // its clump has just been in a fight (state 1)
-            if (actor)
-            {
-                long clump = actor->clump_index;
-                if (clump != NONE)
-                    result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1;
-            }
-            break;
-        case 15: // the same, with few losses on its side
-            if (actor)
-            {
-                long clump = actor->clump_index;
-                if (clump != NONE)
-                    result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)clump_classify_side_losses(clump) == 1;
-            }
-            break;
-        case 16: // the same, with heavy losses on its side
-            if (actor)
-            {
-                long clump = actor->clump_index;
-                if (clump != NONE)
-                    result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)clump_classify_side_losses(clump) == 2;
-            }
-            break;
-        case 17: // a player whose byte 0x88 is 0
-            if (unit)
-            {
-                long player = unit->controlling_player;
-                if (player != NONE)
-                    result = g_player_records->data[(player & 0xffff) * 0x21c + 0x88] == 0;
-            }
-            break;
-        case 18: // a player whose byte 0x88 is 1
-            if (unit)
-            {
-                long player = unit->controlling_player;
-                if (player != NONE)
-                    result = g_player_records->data[(player & 0xffff) * 0x21c + 0x88] == 1;
-            }
-            break;
-        case 19: // an actor of team 6
-            if (actor)
-                result = actor->team == 6;
-            break;
-        case 20: // an actor of a strong character
-            if (actor)
-                result = actor_has_high_base_strength(unit->actor_index);
-            break;
-        case 21: // the driver or gunner, with nobody else at the wheel or a gun of the joined vehicles
-            if (unit)
-            {
-                byte *parent;
-                if (audio_condition_parent(unit) &&
-                    (parent = audio_condition_object(unit->parent_index),
-                    ((s_unit_record *)parent)->gunner_index == object_index || ((s_unit_record *)parent)->driver_index == object_index))
-                {
-                    s_object_seat seats[64];
-                    result = true;
-                    short count = unit_get_seat_list(vehicle_get_outermost(unit->parent_index), seats, 64);
-                    for (short i = 0; i < count; i++)
-                    {
-                        long occupant = unit_seat_find_seated_child(seats[i].object_index, seats[i].seat_index);
-                        if (occupant != NONE && occupant != object_index)
-                        {
-                            s_unit_record *vehicle = (s_unit_record *)audio_condition_object(seats[i].object_index);
-                            if (vehicle->gunner_index == occupant || vehicle->driver_index == occupant)
-                            {
-                                result = false;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            break;
-        case 22: // its dialogue tag does not have flag 1
-            if (unit)
-            {
-                long definition_index = unit_dialogue_get_definition(object_index);
-                if (definition_index != NONE)
-                    result = !(g_tag_instances[definition_index & 0xffff].bytes[8] & 1);
-            }
-            break;
-        case 23: // its dialogue tag has flag 1
-            if (unit)
-            {
-                long definition_index = unit_dialogue_get_definition(object_index);
-                if (definition_index != NONE)
-                    result = (g_tag_instances[definition_index & 0xffff].bytes[8] & 1) != 0;
-            }
-            break;
-        case 24: // a projectile whose attack category byte is exactly 0x15 or 0x16
-            if (object->object_type == _object_kind_projectile)
-            {
-                byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-                if (definition[0x128] == 0x15 || definition[0x128] == 0x16)
-                    result = true;
-            }
-            break;
-        }
-    }
-    else if (condition != 0)
-        result = false;
-    return result;
+	bool result = true;
+	if (object_index != NONE)
+	{
+		// Only a unit can supply player or actor information.
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+		s_unit_record *unit = NULL;
+		s_actor_view *actor = NULL;
+		if ((1 << object->object_type) & k_object_unit_mask)
+		{
+			unit = (s_unit_record *)object;
+			long actor_index = unit->actor_index;
+			if (actor_index != NONE)
+				actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+		}
+
+		// Check who controls the object and what kind of object it is.
+		result = false;
+		switch (condition)
+		{
+		case _dialogue_any_object:
+			if (weight)
+				*weight *= k_unspecified_object_weight;
+			result = true;
+			break;
+		case _dialogue_player_unit:
+			if (unit)
+				result = unit->controlling_player != NONE;
+			break;
+		case _dialogue_actor_unit:
+			result = actor != NULL;
+			break;
+		case _dialogue_living_biped:
+			result = object->object_type == _object_kind_biped && !TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
+			break;
+		case _dialogue_dead_biped:
+			result = object->object_type == _object_kind_biped && TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
+			break;
+		case _dialogue_vehicle_except_turret:
+			result = object->object_type == _object_kind_vehicle && !vocalization_is_turret(object_index);
+			break;
+		case _dialogue_projectile:
+			result = object->object_type == _object_kind_projectile;
+			break;
+		case _dialogue_player_or_actor:
+			if (unit)
+				result = unit->controlling_player != NONE || unit->actor_index != NONE;
+			break;
+
+		// Resolve attached vehicles before testing for a turret.
+		case _dialogue_turret_vehicle:
+			if (unit && unit->object_type == _object_kind_vehicle)
+				result = vocalization_is_turret(ai_resolve_vehicle_parent(object_index));
+			break;
+		case _dialogue_seated_unit:
+			if (unit)
+				result = unit->parent_seat_index != NONE;
+			break;
+		case _dialogue_turret_occupant:
+			if (unit && dialogue_unit_in_vehicle(unit))
+				result = vocalization_is_turret(ai_resolve_vehicle_parent(unit->parent_index));
+			break;
+		case _dialogue_driver:
+			if (unit)
+			{
+				if (dialogue_unit_in_vehicle(unit))
+				{
+					s_unit_record *parent = dialogue_unit_get(unit->parent_index);
+					result = parent->driver_index == object_index;
+				}
+			}
+			break;
+		case _dialogue_gunner:
+			if (unit)
+			{
+				if (dialogue_unit_in_vehicle(unit))
+				{
+					s_unit_record *parent = dialogue_unit_get(unit->parent_index);
+					result = parent->gunner_index == object_index;
+				}
+			}
+			break;
+		case _dialogue_passenger:
+			if (unit)
+			{
+				if (dialogue_unit_in_vehicle(unit))
+				{
+					s_unit_record *parent = dialogue_unit_get(unit->parent_index);
+					result = parent->driver_index != object_index && parent->gunner_index != object_index;
+				}
+			}
+			break;
+
+		// Losses count across all clumps on the same side.
+		case _dialogue_postcombat:
+			if (actor)
+			{
+				long clump_index = actor->clump_index;
+				if (clump_index != NONE)
+					result = ((s_clump *)g_clumps->data)[clump_index & 0xffff].state == _clump_postcombat;
+			}
+			break;
+		case _dialogue_postcombat_light_losses:
+			if (actor)
+			{
+				long clump_index = actor->clump_index;
+				if (clump_index != NONE)
+					result = ((s_clump *)g_clumps->data)[clump_index & 0xffff].state == _clump_postcombat &&
+						(short)clump_classify_side_losses(clump_index) == _clump_light_losses;
+			}
+			break;
+		case _dialogue_postcombat_heavy_losses:
+			if (actor)
+			{
+				long clump_index = actor->clump_index;
+				if (clump_index != NONE)
+					result = ((s_clump *)g_clumps->data)[clump_index & 0xffff].state == _clump_postcombat &&
+						(short)clump_classify_side_losses(clump_index) == _clump_heavy_losses;
+			}
+			break;
+
+		// Some lines depend on player appearance, team or character strength.
+		case _dialogue_player_representation_0:
+			if (unit)
+			{
+				long player_index = unit->controlling_player;
+				if (player_index != NONE)
+					result = dialogue_player_representation(player_index) == k_first_player_representation;
+			}
+			break;
+		case _dialogue_player_representation_1:
+			if (unit)
+			{
+				long player_index = unit->controlling_player;
+				if (player_index != NONE)
+					result = dialogue_player_representation(player_index) == k_second_player_representation;
+			}
+			break;
+		case _dialogue_actor_team_6:
+			if (actor)
+				result = actor->team == k_dialogue_actor_team_6;
+			break;
+		case _dialogue_high_base_strength:
+			if (actor)
+				result = actor_has_high_base_strength(unit->actor_index);
+			break;
+
+		// No other driver or gunner may occupy any of the joined vehicles.
+		case _dialogue_only_driver_or_gunner:
+			if (unit)
+			{
+				s_unit_record *parent;
+				if (dialogue_unit_in_vehicle(unit) &&
+					(parent = dialogue_unit_get(unit->parent_index),
+					parent->gunner_index == object_index || parent->driver_index == object_index))
+				{
+					s_object_seat seats[k_dialogue_seat_limit];
+					result = true;
+					short seat_count = unit_get_seat_list(vehicle_get_outermost(unit->parent_index),
+						seats, k_dialogue_seat_limit);
+					for (short i = 0; i < seat_count; i++)
+					{
+						long occupant_index = unit_seat_find_seated_child(seats[i].object_index, seats[i].seat_index);
+						if (occupant_index != NONE && occupant_index != object_index)
+						{
+							s_unit_record *vehicle = dialogue_unit_get(seats[i].object_index);
+							if (vehicle->gunner_index == occupant_index || vehicle->driver_index == occupant_index)
+							{
+								result = false;
+								break;
+							}
+						}
+					}
+				}
+			}
+			break;
+
+		// The voice tests require a dialogue tag even when the flag must be clear.
+		case _dialogue_voice_bit_clear:
+			if (unit)
+			{
+				long definition_index = unit_dialogue_get_definition(object_index);
+				if (definition_index != NONE)
+					result = !(((s_dialogue_voice *)g_tag_instances[definition_index & 0xffff].bytes)->flags &
+						k_dialogue_voice_flag);
+			}
+			break;
+		case _dialogue_voice_bit_set:
+			if (unit)
+			{
+				long definition_index = unit_dialogue_get_definition(object_index);
+				if (definition_index != NONE)
+					result = (((s_dialogue_voice *)g_tag_instances[definition_index & 0xffff].bytes)->flags &
+						k_dialogue_voice_flag) != 0;
+			}
+			break;
+
+		// This rule accepts just two damage reporting types.
+		case _dialogue_projectile_reports_21_or_22:
+			if (object->object_type == _object_kind_projectile)
+			{
+				s_projectile_definition *definition =
+					(s_projectile_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+				if (definition->damage_reporting_type == k_projectile_report_21 ||
+					definition->damage_reporting_type == k_projectile_report_22)
+					result = true;
+			}
+			break;
+		}
+	}
+	else if (condition != _dialogue_any_object)
+		result = false;
+	return result;
 }

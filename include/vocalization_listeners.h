@@ -7,6 +7,6 @@
 /* While AI is active, looks for a reply if the line has a record and sends its message to listeners. A
    line cut off or dropped can still send a message with both line_type and record_index set to NONE. */
 void __stdcall vocalization_notify_listeners(
-	short line_type, long record_index, long speaker_index, void *source_data);
+	short line_type, long record_index, long speaker_index, void *context_data);
 
 #endif

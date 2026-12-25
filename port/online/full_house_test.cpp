@@ -488,9 +488,9 @@ static void choose_the_variant(void)
 	for (long i = 0; settings && i < settings->preset_count; i++)
 	{
 		s_game_variant_preset *one = &settings->presets[i];
-		if (one->engine_index != objective_kind || ++count != preset)	/* its kinds are numbered as here */
+		if (one->defaults_index != objective_kind || ++count != preset)	/* its kinds are numbered as here */
 			continue;
-		ui_game_variant_build_default(&house_variant, game_variant_get_file_type(one->engine_index));
+		ui_game_variant_build_default(&house_variant, game_variant_get_file_type(one->defaults_index));
 		for (long k = 0; k < one->setting_count; k++)
 			game_variant_set_setting(one->settings[k].setting_index, &house_variant, one->settings[k].value);
 		built = game_variant_validate_or_reset(&house_variant) && (long)house_variant.engine_type == objective_engines[objective_kind];

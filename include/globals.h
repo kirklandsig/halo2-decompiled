@@ -66,6 +66,8 @@ struct s_game_options_player
 	byte unknownac[0xe4 - 0xac];
 };
 
+enum { k_game_cluster_mask_words = 16 };
+
 /* The game in progress: its options, which game_options_apply fills in from offset 8 on, and what goes on
    in it. game_type is 1 for a campaign, 2 for a multiplayer game and 3 for the main menu. simulation_mode is 2 to 5 in a
    game that runs over the network, and 4 on a client that leaves the outcome of events to the host. id_a
@@ -176,9 +178,9 @@ struct s_current_game
 	/* game_clusters_update keeps one bit per cluster for visibility to any player and to local players.
 	   Both masks use the camera in the main menu and can include the scripted camera's view.
 	   Active clusters include the first mask, clusters with actors and those visible from the focus. */
-	dword visible_clusters[16];
-	dword locally_visible_clusters[16];
-	dword active_clusters[16];
+	dword visible_clusters[k_game_cluster_mask_words];
+	dword locally_visible_clusters[k_game_cluster_mask_words];
+	dword active_clusters[k_game_cluster_mask_words];
 	bool includes_camera_visibility;
 	byte unknown11f9;
 	short focus_type;
@@ -188,6 +190,7 @@ struct s_current_game
 		short focus_cluster_index;
 	};
 };
+CHECK_SIZE(s_current_game, 0x1200);
 CHECK_OFFSET(s_current_game, game_type, 8);
 CHECK_OFFSET(s_current_game, is_cooperative_byte, 0x134);
 CHECK_OFFSET(s_current_game, engine_index, 0x180);
@@ -209,6 +212,7 @@ CHECK_OFFSET(s_current_game, bomb_arming_time, 0x244);
 CHECK_OFFSET(s_current_game, active_ragdoll_count, 0x1130);
 CHECK_OFFSET(s_current_game, revert_ticks_left, 0x1124);
 CHECK_OFFSET(s_current_game, visible_clusters, 0x1138);
+CHECK_OFFSET(s_current_game, locally_visible_clusters, 0x1178);
 CHECK_OFFSET(s_current_game, active_clusters, 0x11b8);
 CHECK_OFFSET(s_current_game, includes_camera_visibility, 0x11f8);
 

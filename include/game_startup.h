@@ -3,8 +3,14 @@
 #ifndef GAME_STARTUP_H
 #define GAME_STARTUP_H
 
-/* Takes the 0x1200 bytes of the game globals from the game state, so that they are part of every save, and
-   calls the startup function of every subsystem in the order of the table. */
+/* Use 53-bit precision, round to nearest and mask all x87 exceptions. */
+enum
+{
+	k_game_x87_control = 0x9001f,
+	k_game_x87_control_mask = 0xfffff
+};
+
+/* Reserve the game globals in the saved state before starting the subsystems. */
 void __fastcall game_start_subsystems(void);
 
 #endif
