@@ -404,7 +404,7 @@ static volatile long port_places_owner;
 
 static char *port_decimal(char *text, unsigned long value);
 
-/* ---- 1. the crash filter ---- */
+/* ---- the crash filter ---- */
 
 /* whether an access violation (its record: what it did at word 5, the address
    at 6, the instruction's at 3) is the run of a place that holds no code. The
@@ -917,7 +917,7 @@ int __cdecl on_exit(port_on_exit_function function, void *data)
 	return atexit(port_on_exit_runners[place]) == 0 ? 0 : -1;
 }
 
-/* ---- 4. Ctrl+C and the console's other events ---- */
+/* ---- Ctrl+C and the console's other events ---- */
 
 /* the status the system's default handler ends a program with */
 #define PORT_STATUS_CONSOLE_EVENT 0xc000013aul
@@ -1234,6 +1234,88 @@ static void port_threads_places(const struct port_thread_context *crashed, unsig
 	port_say(text);
 }
 
+/* the fallback, started before the places are read: should the places
+   not be done in PORT_PLACES_SECONDS (a thread held still that never
+   gives its registers), or the exit-time functions after them not in
+   PORT_TIME_FALLBACK_SECONDS, the process ends at once with the time
+   limit's status, saying which */
+static void __cdecl port_time_fallback(void *unused)
+{
+	char text[160], *at = text;
+	int waited;
+	(void)unused;
+	__atomic_store_n(&port_fallback_thread_id, port_thread_id(), __ATOMIC_SEQ_CST);
+	__atomic_store_n(&port_fallback_running, 1, __ATOMIC_SEQ_CST);
+	for (waited = 0; waited < PORT_PLACES_SECONDS * 100 && !__atomic_load_n(&port_places_done, __ATOMIC_SEQ_CST);
+		waited++)
+		SleepEx(10, 0);
+	if (!__atomic_load_n(&port_places_done, __ATOMIC_SEQ_CST))
+	{
+		at = port_text(at, "port windows: the threads' places were not done in ");
+		at = port_decimal(at, PORT_PLACES_SECONDS);
+		at = port_text(at, " s; the process ends at once\n");
+		*at = 0;
+		port_say(text);
+		port_motors_off();
+		port_end_process(PORT_TIME_STATUS);
+	}
+	SleepEx(PORT_TIME_FALLBACK_SECONDS * 1000u, 0);
+	at = port_text(at, "port windows: the exit-time functions did not finish in ");
+	at = port_decimal(at, PORT_TIME_FALLBACK_SECONDS);
+	at = port_text(at, " s; the process ends at once\n");
+	*at = 0;
+	port_say(text);
+	port_motors_off();
+	port_end_process(PORT_TIME_STATUS);
+}
+
+static void __cdecl port_watchdog(void *seconds)
+{
+	char text[160], *at = text;
+	long none = 0;
+	int waited;
+	__atomic_store_n(&port_watchdog_running, 1, __ATOMIC_SEQ_CST);
+	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
+	/* a crash's report is being written: it ends the program, with its
+	   own list of the threads and its own time limits. Otherwise the
+	   run's one list of threads is the time limit's from here (a crash
+	   from now on writes its line alone) */
+	if (__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST) ||
+		!__atomic_compare_exchange_n(&port_places_owner, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+		for (;;)
+			SleepEx(0xfffffffful, 0);
+	at = port_text(at, "port windows: still running after ");
+	at = port_decimal(at, (unsigned long)(size_t)seconds);
+	at = port_text(at, " s; the program ends itself through exit\n");
+	*at = 0;
+	port_log_ready();
+	port_say(text);
+	/* the fallback's thread first, then the places, then the motors at
+	   once (no lock: a thread of the game's may hold one) and exit. Should
+	   the thread not start, the places are read with no guard, and the
+	   process ends at once after them */
+	if (_beginthread(port_time_fallback, 0, 0) == (unsigned long)-1)
+	{
+		port_places_take(2000);
+		port_main_thread_place();
+		port_threads_places(0, 0);
+		port_motors_off();
+		_flushall();
+		port_end_process(PORT_TIME_STATUS);
+	}
+	/* Let the fallback thread start before exit for the same reason as
+	   the exit watchdog. */
+	for (waited = 0; waited < 2000 && !__atomic_load_n(&port_fallback_running, __ATOMIC_SEQ_CST); waited++)
+		SleepEx(1, 0);
+	/* a request's list being written is let finish (two seconds at most) */
+	port_places_take(2000);
+	port_main_thread_place();
+	port_threads_places(0, 0);
+	__atomic_store_n(&port_places_done, 1, __ATOMIC_SEQ_CST);
+	port_motors_off();
+	exit(PORT_TIME_STATUS);
+}
+
 /* ---- the threads as they start ---- */
 
 /* the threads kept (each later one still gets its line) */
@@ -1329,88 +1411,6 @@ static void port_seen_threads_start(void)
 	for (i = 0; i < count && i < PORT_SEEN_THREADS; i++)
 		if (__atomic_load_n(&port_seen[i].ready, __ATOMIC_SEQ_CST))
 			port_seen_say(&port_seen[i]);
-}
-
-/* the fallback, started before the places are read: should the places
-   not be done in PORT_PLACES_SECONDS (a thread held still that never
-   gives its registers), or the exit-time functions after them not in
-   PORT_TIME_FALLBACK_SECONDS, the process ends at once with the time
-   limit's status, saying which */
-static void __cdecl port_time_fallback(void *unused)
-{
-	char text[160], *at = text;
-	int waited;
-	(void)unused;
-	__atomic_store_n(&port_fallback_thread_id, port_thread_id(), __ATOMIC_SEQ_CST);
-	__atomic_store_n(&port_fallback_running, 1, __ATOMIC_SEQ_CST);
-	for (waited = 0; waited < PORT_PLACES_SECONDS * 100 && !__atomic_load_n(&port_places_done, __ATOMIC_SEQ_CST);
-		waited++)
-		SleepEx(10, 0);
-	if (!__atomic_load_n(&port_places_done, __ATOMIC_SEQ_CST))
-	{
-		at = port_text(at, "port windows: the threads' places were not done in ");
-		at = port_decimal(at, PORT_PLACES_SECONDS);
-		at = port_text(at, " s; the process ends at once\n");
-		*at = 0;
-		port_say(text);
-		port_motors_off();
-		port_end_process(PORT_TIME_STATUS);
-	}
-	SleepEx(PORT_TIME_FALLBACK_SECONDS * 1000u, 0);
-	at = port_text(at, "port windows: the exit-time functions did not finish in ");
-	at = port_decimal(at, PORT_TIME_FALLBACK_SECONDS);
-	at = port_text(at, " s; the process ends at once\n");
-	*at = 0;
-	port_say(text);
-	port_motors_off();
-	port_end_process(PORT_TIME_STATUS);
-}
-
-static void __cdecl port_watchdog(void *seconds)
-{
-	char text[160], *at = text;
-	long none = 0;
-	int waited;
-	__atomic_store_n(&port_watchdog_running, 1, __ATOMIC_SEQ_CST);
-	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
-	/* a crash's report is being written: it ends the program, with its
-	   own list of the threads and its own time limits. Otherwise the
-	   run's one list of threads is the time limit's from here (a crash
-	   from now on writes its line alone) */
-	if (__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST) ||
-		!__atomic_compare_exchange_n(&port_places_owner, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
-		for (;;)
-			SleepEx(0xfffffffful, 0);
-	at = port_text(at, "port windows: still running after ");
-	at = port_decimal(at, (unsigned long)(size_t)seconds);
-	at = port_text(at, " s; the program ends itself through exit\n");
-	*at = 0;
-	port_log_ready();
-	port_say(text);
-	/* the fallback's thread first, then the places, then the motors at
-	   once (no lock: a thread of the game's may hold one) and exit. Should
-	   the thread not start, the places are read with no guard, and the
-	   process ends at once after them */
-	if (_beginthread(port_time_fallback, 0, 0) == (unsigned long)-1)
-	{
-		port_places_take(2000);
-		port_main_thread_place();
-		port_threads_places(0, 0);
-		port_motors_off();
-		_flushall();
-		port_end_process(PORT_TIME_STATUS);
-	}
-	/* Let the fallback thread start before exit for the same reason as
-	   the exit watchdog. */
-	for (waited = 0; waited < 2000 && !__atomic_load_n(&port_fallback_running, __ATOMIC_SEQ_CST); waited++)
-		SleepEx(1, 0);
-	/* a request's list being written is let finish (two seconds at most) */
-	port_places_take(2000);
-	port_main_thread_place();
-	port_threads_places(0, 0);
-	__atomic_store_n(&port_places_done, 1, __ATOMIC_SEQ_CST);
-	port_motors_off();
-	exit(PORT_TIME_STATUS);
 }
 
 /* ---- the threads on request ---- */

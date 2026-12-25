@@ -2562,6 +2562,11 @@ static void mode_beside()
 	Sleep(50);
 	if (!open_window_and_pad(0))
 		return;
+	/* the first press is the keyboard's, so it stays the first gamepad (port/runtime/input.c) */
+	push_key(KEY_SPACE, true);
+	read_pad(g_pad);
+	push_key(KEY_SPACE, false);
+	read_pad(g_pad);
 	int fds[2];
 	host_pipe(fds);
 	int pad_port = port_evdev_attach(fds[0]);

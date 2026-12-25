@@ -207,7 +207,7 @@ void port_saves_start(void);
 #ifndef _WIN32
 /* a folder for this program alone until it is let go or the program ends: 1
    with its lock, 0 when it is held, by this program too, -1 when it cannot
-   be locked (on Windows: host_windows.c) */
+   be locked (on Windows: host_windows_files.c) */
 int port_host_folder_take(const char *folder, intptr_t *lock);
 void port_host_folder_let_go(intptr_t lock);
 /* what a folder is, whatever name it is given: 0, or -1 when the system

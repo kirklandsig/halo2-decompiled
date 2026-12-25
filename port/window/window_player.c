@@ -32,6 +32,7 @@
 extern __typeof__(port_gamepad_away) port_gamepad_away __attribute__((weak));
 extern __typeof__(port_gamepad_forgotten) port_gamepad_forgotten __attribute__((weak));
 extern __typeof__(port_gamepad_lend) port_gamepad_lend __attribute__((weak));
+extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 
 /* keys the window takes for itself (USB HID usages): F11, which a setting can
    change, and Enter and the keypad's Enter with one of the two Alt keys */
@@ -564,7 +565,7 @@ int PORT_WINDOW_CALL port_window_mouse_aims(int port)
 	int aims;
 	pthread_mutex_lock(&port_window_player_lock);
 	aims = port_window_player.mouse_aims && !port_window_player.ended && port_window_player.port >= 0 &&
-		port == port_window_player.port;
+		port == (port_gamepad_seat ? port_gamepad_seat(port_window_player.port) : port_window_player.port);
 	pthread_mutex_unlock(&port_window_player_lock);
 	return aims;
 }

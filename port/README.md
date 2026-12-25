@@ -27,7 +27,7 @@ work](#first-steps-for-work) and all that follows it.
 | --- | --- |
 | The menus | all of them, with profiles, settings, game types and the lobbies |
 | The campaign | fifteen levels with scenes and saves, alone or in split screen for two (as an experiment for three or four, by a [setting](#settings)). The [driver](play/README.md) finished the first seven on easy. Runs of the last eight used test settings and help with movement |
-| Split screen | up to four players on one PC, a gamepad each or the keyboard for player one |
+| Split screen | up to four players on one PC, a gamepad each or the keyboard for one of them |
 | System link | up to four players per copy, sixteen in all (for example, twelve on three PCs). Two Windows PCs have played together. Tests on one PC mix Linux and Windows copies ("System link", below) |
 | Map packs you own | the game's own feature for downloaded maps: put yours into a folder ([Map packs](#map-packs)). Tried with packs made from the disc's maps. Whether the ones that came with the game's later updates run on the disc's version, nobody has tried yet |
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
@@ -155,8 +155,8 @@ and `play.cmd` in the folder start the same game. `READ ME FIRST.txt` has the co
 | full screen | F11 or Alt+Enter |
 
 The keys stand for a gamepad's controls ([window/README.md](window/README.md) has each, and how to
-change them). The keyboard is player one and the first gamepad player two, unless
-`HALO2_PORT_WINDOW_PLAYER=first` gives both to one player. A fourth gamepad is player one's too.
+change them). Whoever presses first at the title, keyboard or gamepad, is player one. A fourth
+gamepad is the keyboard's player's too; with `HALO2_PORT_WINDOW_PLAYER=first` the first one is.
 
 **To quit**, close the game window once and wait. Leave the text window open. In a solo campaign this saves your last
 checkpoint. In System Link it leaves the session. Ctrl+C skips both steps.
@@ -270,7 +270,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | the game says that the disc is dirty or damaged, that you failed to load the map, or that there are too many profiles | the disk is full, or the saves' folder (`u` for the profiles) cannot be written to. The log says which |
 | the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
 | after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
-| a gamepad does nothing | See [who controls player one](#the-keys). Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense, Switch Pro Controller and Joy-Con (a left and a right one together), by cable or wireless, and, without rumble, pads made like a PlayStation's: other makers' for the PlayStation 3 and 4, those with a cable for the Switch, Logitech's with their switch at D; on Linux also the pads that the window library SDL has a line for. For any other put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
+| a gamepad does nothing | In a game begun with the keyboard, go back to the title and press start on the gamepad. Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense, Switch Pro Controller and Joy-Con (a left and a right one together), by cable or wireless, and, without rumble, pads made like a PlayStation's: other makers' for the PlayStation 3 and 4, those with a cable for the Switch, Logitech's with their switch at D; on Linux also the pads that the window library SDL has a line for. For any other put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
 | the voices are there and the music is not | the decoder is missing: `check-pc` says so, and what to install |
 | no sound at all | The start files and `demo.py` use `auto`. Check the log and `check-pc` for a missing library or device. In `demo.py`, remove `--no-sound` or a silent `--driver`. For a direct run set `HALO2_PORT_SOUND_OUTPUT=auto` |
 | the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
@@ -278,8 +278,8 @@ before you send it. Make it before you play twice more: the words of two games a
 | "The game's program ... is not the one of ..." | `play.cmd` or `play.sh` and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
 | black bars beside the picture, and above and below a scene | no fault: a console that was told nothing else shows 4:3, and its scenes have bars. `HALO2_PORT_WIDESCREEN = 1` in `settings.txt` is the console's wide picture, without either |
 | the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
-| a setting does nothing | its line still has a `#` in front, or it cannot be used: the log says why, "port runtime: settings: ...", and on Windows the text window after the game |
-| the game is gone | the last line of the log says why, in words. Send `report.txt`, not the log itself: that has names of your folders in it |
+| a setting does nothing | its line still has a `#` in front, or it cannot be used: the log says why, "port runtime: settings: ...", and after the game the text window on Windows or a message on Linux |
+| the game is gone | the last line of the log says why, in words. Where Linux ended it, mostly for want of memory, a message or `check-pc.sh` says so. Send `report.txt`, not the log itself: that has names of your folders in it |
 
 The log is `log.txt`: beside the program on Windows, with the saves on Linux; a game started in a
 terminal says its lines there. Among the first are the build's name and the settings of that start.
@@ -349,7 +349,7 @@ the file with any editor, take the `#` away, put your value behind the `=` and s
 | `HALO2_PORT_WINDOW_MOUSE_AIM` | `1`: the mouse aims by itself, by an angle for each step of its motion: 20 steps are one degree at a mouse's speed of 1, and the look sensitivity in the game's menu does not count. The game then gives no help with the aim. `0`: the mouse stands for the right stick | `0` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys: a button of the gamepad, a colon and the key, with commas between, such as `lefttrigger:f, white:v, rightstick:mouseright`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/README.md`, "Your own keys"), and the log says which part it could not use. The second one is a file of such lines |  |
-| `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's; unset: the keyboard is player one and the first gamepad player two |  |
+| `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's; unset: each is a player of its own |  |
 | `HALO2_PORT_GAMEPADS` | `0`: no gamepad of the PC is looked for | `1` |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `1`: X and Y the other way round; `0`: never; unset: as each kind of pad needs it |  |
 | `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | lines for a pad of another layout, in the form of SDL's list of game controllers; the same in a file |  |
@@ -563,7 +563,7 @@ It is made on Linux with LLVM's tools; `link.py --windows` does all of it.
 - The game's files compiled for `i686-pc-windows-msvc`, with `link.py`'s own units for the inline
   functions other files call.
 - The port's C files with `-Iport/runtime/windows` first: small headers there stand for the C and
-  POSIX ones and lead to `runtime/host_windows.c`, so the sound, graphics and library files
+  POSIX ones and lead to `runtime/host_windows*.c`, so the sound, graphics and library files
   compile unchanged.
 - The program's start, `runtime/windows/start.c`, with `start_msvcrt.c` or `start_ucrtbase.c` for
   one of Windows's two C libraries. It stands for the static part of Microsoft's library: the
@@ -605,16 +605,16 @@ and the others by the kind of their first error. Each file has a log in `build/p
 
 ### Current numbers
 
-Of the 1,871 game files:
+Of the 1,872 game files:
 
 | Compiler | Files that compile | What stops the others |
 | --- | --- | --- |
-| clang 18, Microsoft's layout, for Windows and for Linux | 1,871, all to objects | |
-| clang 18, the host's layout | 1,866 | five size checks: a pointer to a member function takes 8 bytes |
-| GCC 13, `__asm` blocks taken out | 1,862 | the same five; three explicit constructor calls; one `ui64` number |
-| GCC 13 | 353 | `__asm` blocks |
-| clang 18, 32-bit ARM | 1,871 | with C calls in the place of the `__asm` blocks ("Another processor: ARM"); 1,483 without (`--as-written`) |
-| clang 18, 64-bit ARM with addresses of 4 bytes | 1,871 | `--target arm64-32`, the same C calls |
+| clang 18, Microsoft's layout, for Windows and for Linux | 1,872, all to objects | |
+| clang 18, the host's layout | 1,865 | size checks in seven files: a pointer to a member function takes 8 bytes |
+| GCC 13, `__asm` blocks taken out | 1,861 | the same seven; three explicit constructor calls; one `ui64` number |
+| GCC 13 | 345 | `__asm` blocks |
+| clang 18, 32-bit ARM | 1,872 | with C calls in the place of the `__asm` blocks ("Another processor: ARM"); 1,486 without (`--as-written`) |
+| clang 18, 64-bit ARM with addresses of 4 bytes | 1,872 | `--target arm64-32`, the same C calls |
 
 ## What each compiler does with Microsoft's rules
 
@@ -625,7 +625,7 @@ be the port's compiler for want of the first three; it stays as a second reader:
 | --- | --- | --- |
 | `__asm { }` (75 source files and 11 headers) | cannot read it | reads it |
 | fastcall as the default | has no option; `compat/msvc.h` leaves the word out, so that all functions are alike | has it |
-| a pointer to a member function in 4 bytes (five classes hold one; every screen has the first) | 8 bytes, so those classes grow and five files' size checks fail | the same |
+| a pointer to a member function in 4 bytes (five classes hold one; every screen has the first) | 8 bytes, so those classes grow and seven files' size checks fail | the same |
 | `goto` past a variable with a first value (about 20 files) | an error no option turns off. `compat/msvc.h` writes each `goto label;` as `goto *&&label;`, which is not checked and compiles to the same jump | taken |
 | a byte after `dword` bit fields starts a new `dword` (6 structures) | it shares theirs, and no size check sees it; `-mms-bitfields` gives Microsoft's rule | the same |
 | the padding at a base class's end stays empty (the session states) | the next class's first field goes there; no option changes it | the same |

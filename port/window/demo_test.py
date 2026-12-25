@@ -53,7 +53,7 @@ def demo_checks(log):
     checks += demo_kept_drives(log, demo, env, data, fake)
     checks += demo_windows_run(log, demo, env, data, fake)
     checks += demo_windows_folder(log, demo, env, fake)
-    checks += demo_build_name(demo) + demo_cards(log, demo, env, data)
+    checks += demo_cards(log, demo, env, data)
     shutil.rmtree(fake)
     shutil.rmtree(data)
     p = run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(OUT / "demo-data"), "--driver", "dummy"],
@@ -486,22 +486,6 @@ def demo_card_line(demo, base):
                    "FAIL", "demo",
                    "after a run demo.py prints the graphics device's own line on what drew it, from the run's log, "
                    "and says what it means when no device did"))
-    return checks
-
-
-def demo_build_name(demo):
-    """the start file for Windows of a build that has a name"""
-    checks = []
-    named, plain = demo.windows_texts({}, "test build 5")[0], demo.windows_texts({})[0]
-    look = named.find('find.exe" "port build: test build 5" <')
-    checks.append(("PASS" if "echo Halo 2, the native port: test build 5." in named and
-                   named.find('set "HALO2_PORT_DATA_CHECK=1"') < look < named.find("goto samebuild") and
-                   "%s, is not the one of test build 5." % demo.WINDOWS_PROGRAM in named and "port build" not in plain and
-                   "goto done" in named[look:named.find(":samebuild\r\n")] and
-                   not re.search(r"@[A-Z_]+@", named + plain) else "FAIL", "demo",
-                   "the start file of a build with a name says it, and looks for it in the program's first line, so "
-                   "that an older program that stayed in the folder is told and not started; one without a name has none "
-                   "of it"))
     return checks
 
 

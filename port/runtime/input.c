@@ -140,12 +140,17 @@ static void (PORT_HOST_CALL *port_gamepad_port_before_read[PORT_GAMEPAD_PORTS])(
 static unsigned long port_gamepad_changes[PORT_GAMEPAD_PORTS];
 static unsigned long port_gamepad_read_change[PORT_GAMEPAD_PORTS];
 /* a film is shown (port_gamepad_film), since when (milliseconds), how often
-   the presses that were over have been forgotten for one, and what each
-   port's last two reads gave the game, the newest first; lock held */
+   the presses that were over have been forgotten for one, and what the
+   last two reads of each of the game's ports gave it, the newest first; lock held */
 static int port_input_film;
 static uint64_t port_input_film_from;
 static unsigned port_input_forgets;
 static struct port_input_gamepad port_input_given[PORT_GAMEPAD_PORTS][2];
+/* which gamepad the game reads as its first, second, third and fourth: each
+   as its own port, until the first press ("who is player one", below); and
+   whether that has been. Lock held */
+static int port_input_seats[PORT_GAMEPAD_PORTS] = {0, 1, 2, 3};
+static int port_input_seated;
 
 /* ---- the backend's side ---- */
 
@@ -751,6 +756,144 @@ static void port_input_register_exit(void)
 	atexit(port_input_at_exit);
 }
 
+/* ---- who is player one ----
+
+   The game remembers for each of its ports which profile was played there
+   last, and offers that one first. The keyboard and a gamepad have ports by the
+   order in which they came: a gamepad that was plugged in before the start is
+   first and the keyboard second, and one that is switched on later the other
+   way round. So a player alone would be offered no profile, now and then. On a
+   console the player chooses the port; here the first press at the title does,
+   of start or A, which open it: whoever makes it, the keyboard or a gamepad, is
+   the game's first gamepad from then on, and the one that was first takes that
+   one's place.
+
+   Until then the game reads the others as still, since it must not see the
+   press where it came. Any other button chooses nothing (a click into the window
+   is one), nor does a press that ends a film. A gamepad script has its own order,
+   and so has a program in which the keyboard has no port to itself. */
+
+/* the two buttons, in a gamepad's record of presses */
+#define PORT_INPUT_A 0
+#define PORT_INPUT_START (8 + 4)
+
+/* whether the first press is still to come; lock held */
+static int port_input_is_unseated(void)
+{
+	return !port_input_seated && port_gamepad_lent >= 0 && !port_input_film;
+}
+
+/* the game's port that reads a gamepad; lock held */
+static int port_input_seat_of(int port)
+{
+	int seat = 0;
+	while (port_input_seats[seat] != port)
+		seat++;
+	return seat;
+}
+
+int PORT_HOST_CALL port_gamepad_seat(int port)
+{
+	int seat;
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return port;
+	pthread_mutex_lock(&port_input_lock);
+	seat = port_input_seat_of(port);
+	pthread_mutex_unlock(&port_input_lock);
+	return seat;
+}
+
+/* the ports of a mask as the game knows them; lock held */
+static DWORD port_input_seats_of(DWORD ports)
+{
+	DWORD seats = 0;
+	int seat;
+	for (seat = 0; seat < PORT_GAMEPAD_PORTS; seat++)
+		if (ports >> port_input_seats[seat] & 1)
+			seats |= 1u << seat;
+	return seats;
+}
+
+/* whether a gamepad is there and the game has been told so; lock held */
+static int port_input_is_known(int port)
+{
+	return port_gamepads[port].connected && !((port_gamepad_insertions | port_gamepad_removals) >> port & 1);
+}
+
+/* whether a gamepad has a press of start or A that the game has not had, with
+   the player at the game; lock held */
+static int port_input_opens(int port)
+{
+	struct port_input_presses *presses = &port_gamepads[port].presses;
+	if (!port_input_is_known(port) || port_gamepad_away_ports >> port & 1)
+		return 0;
+	port_input_look(presses, &port_gamepads[port].state.Gamepad);
+	return presses->button[PORT_INPUT_A].waiting || presses->button[PORT_INPUT_START].waiting;
+}
+
+/* a gamepad as the game reads it before the first press: still. A press of
+   start or A waits for its place, and any other is over; lock held */
+static void port_input_read_still(int port, XINPUT_STATE *state)
+{
+	struct port_input_presses *presses = &port_gamepads[port].presses;
+	int i;
+	memset(state, 0, sizeof(*state));
+	port_input_look(presses, &port_gamepads[port].state.Gamepad);
+	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
+		if (i != PORT_INPUT_A && i != PORT_INPUT_START)
+			presses->button[i].waiting = 0;
+	presses->read = presses->look = port_monotonic_ns();
+}
+
+/* brings a gamepad up to date, just before it is read: its port's own call
+   first (port_gamepad_port_calls), then the backend's, which may also find it
+   gone and take it out. Outside the lock, since they set the state through it */
+static void port_input_bring_up_to_date(int port)
+{
+	void (PORT_HOST_CALL *port_call)(int port);
+	void (PORT_HOST_CALL *backend)(int port);
+	pthread_mutex_lock(&port_input_lock);
+	port_call = port_gamepad_port_before_read[port];
+	backend = port_gamepad_before_read;
+	pthread_mutex_unlock(&port_input_lock);
+	if (port_call)
+		port_call(port);
+	if (backend)
+		backend(port);
+}
+
+/* before the game reads its gamepads: the first press gives whoever made it
+   the first place. (One that comes in between is given to the game in its next
+   picture; and a press of the first one's own needs no change, as with nobody
+   else there.) */
+static void port_input_take_seat(void)
+{
+	int seat, unseated, others = 0;
+	pthread_mutex_lock(&port_input_lock);
+	unseated = port_input_is_unseated();
+	for (seat = 1; seat < PORT_GAMEPAD_PORTS; seat++)
+		others += port_gamepads[port_input_seats[seat]].connected;
+	pthread_mutex_unlock(&port_input_lock);
+	if (!unseated || !others)
+		return;
+	for (seat = 0; seat < PORT_GAMEPAD_PORTS; seat++)
+		port_input_bring_up_to_date(seat);
+	pthread_mutex_lock(&port_input_lock);
+	if (port_input_is_known(port_input_seats[0]) && !port_input_opens(port_input_seats[0]))
+	{
+		for (seat = 1; seat < PORT_GAMEPAD_PORTS && !port_input_opens(port_input_seats[seat]); seat++)
+			;
+		if (seat < PORT_GAMEPAD_PORTS)
+		{
+			const int port = port_input_seats[seat];
+			port_input_seats[seat] = port_input_seats[0];
+			port_input_seats[0] = port;
+			port_input_seated = 1;
+		}
+	}
+	pthread_mutex_unlock(&port_input_lock);
+}
+
 /* ---- the game's side ---- */
 
 /* the game asks for four gamepads and voice devices at startup
@@ -769,7 +912,12 @@ void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 	(void)types;
 	pthread_once(&port_input_exit_once, port_input_register_exit);
 	if (port_gamepad_script_start())
+	{
+		pthread_mutex_lock(&port_input_lock);
+		port_input_seated = 1; /* (its pads have the ports its file gives them) */
+		pthread_mutex_unlock(&port_input_lock);
 		return;
+	}
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	extern void port_android_pads(void);
 	port_android_pads();
@@ -796,20 +944,32 @@ BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insert
 	port_android_changes();
 #endif
 	pthread_mutex_lock(&port_input_lock);
-	*insertions = port_gamepad_insertions;
-	*removals = port_gamepad_removals;
+	*insertions = port_input_seats_of(port_gamepad_insertions);
+	*removals = port_input_seats_of(port_gamepad_removals);
 	port_gamepad_insertions = 0;
 	port_gamepad_removals = 0;
 	changed = *insertions != 0 || *removals != 0;
 	pthread_mutex_unlock(&port_input_lock);
+	port_input_take_seat(); /* (the game asks once a picture, before its reads) */
 	return changed;
 }
 
-/* a device handle's object is its port plus one */
-static int port_device_port(HANDLE device)
+/* a device handle's object is the game's port plus one; -1 for no such handle */
+static int port_device_seat(HANDLE device)
 {
 	void *object = port_handle_object(device, PORT_HANDLE_DEVICE);
 	return object ? (int)(uintptr_t)object - 1 : -1;
+}
+
+/* the gamepad the game reads there, or -1 */
+static int port_device_port(HANDLE device)
+{
+	int port = port_device_seat(device);
+	pthread_mutex_lock(&port_input_lock);
+	if (port >= 0)
+		port = port_input_seats[port];
+	pthread_mutex_unlock(&port_input_lock);
+	return port;
 }
 
 PORT_EXPORT(XInputOpen, "_XInputOpen@16");
@@ -826,7 +986,7 @@ HANDLE WINAPI port_XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD 
 	}
 	pthread_mutex_lock(&port_input_lock);
 	port_input_picture = fifty ? PORT_INPUT_PICTURE_50 : PORT_INPUT_PICTURE_60;
-	connected = port_gamepads[port].connected || port_gamepad_second[port].there;
+	connected = port_gamepads[port_input_seats[port]].connected || port_gamepad_second[port_input_seats[port]].there;
 	pthread_mutex_unlock(&port_input_lock);
 	if (!connected)
 	{
@@ -861,29 +1021,26 @@ DWORD WINAPI port_XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capa
 PORT_EXPORT(XInputGetState, "_XInputGetState@8");
 DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 {
-	int port = port_device_port(device), away;
+	const int seat = port_device_seat(device), port = port_device_port(device);
+	int away, unseated;
 	DWORD result = (DWORD)E_FAIL;
-	void (PORT_HOST_CALL *port_call)(int port);
-	void (PORT_HOST_CALL *backend)(int port);
 	if (port < 0)
 		return result;
-	/* the port's own call first (port_gamepad_port_calls), then the
-	   backend's: each brings the port up to date (the backend may also find
-	   the gamepad gone and take it out). Both are made outside the lock,
-	   since they set the state through it */
 	pthread_mutex_lock(&port_input_lock);
 	port_input_film_read(port);
-	port_call = port_gamepad_port_before_read[port];
-	backend = port_gamepad_before_read;
 	pthread_mutex_unlock(&port_input_lock);
-	if (port_call)
-		port_call(port);
-	if (backend)
-		backend(port);
+	port_input_bring_up_to_date(port);
 	away = port_gamepad_is_away(port);
 	pthread_mutex_lock(&port_input_lock);
-	if (port_gamepads[port].connected || port_gamepad_second[port].there)
+	unseated = port_input_is_unseated();
+	if (unseated && seat && port_gamepads[port].connected && port_gamepads[port_input_seats[0]].connected)
 	{
+		port_input_read_still(port, state);
+		result = ERROR_SUCCESS;
+	}
+	else if (port_gamepads[port].connected || port_gamepad_second[port].there)
+	{
+		port_input_seated |= unseated && port_input_opens(port);
 		*state = port_gamepads[port].state;
 		state->Gamepad = port_input_taken(&port_gamepads[port].presses, port_gamepads[port].device, &port_gamepads[port].state.Gamepad);
 		port_input_leave_out(&port_gamepads[port].presses, &state->Gamepad, away);
@@ -892,8 +1049,8 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 			const struct port_input_gamepad second = port_input_taken(&port_gamepad_second[port].presses, 0, &port_gamepad_second[port].state);
 			port_gamepad_join(&state->Gamepad, &second);
 		}
-		port_input_given[port][1] = port_input_given[port][0];
-		port_input_given[port][0] = state->Gamepad;
+		port_input_given[seat][1] = port_input_given[seat][0];
+		port_input_given[seat][0] = state->Gamepad;
 		port_gamepad_read_change[port] = port_gamepad_changes[port];
 		result = ERROR_SUCCESS;
 	}

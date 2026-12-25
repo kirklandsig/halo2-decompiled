@@ -77,6 +77,9 @@ int __cdecl __wrap_port_host_rename(const char *from, const char *to)
 	}
 	return __real_port_host_rename(from, to);
 }
+void port_make_folders(const char *folder);
+void port_make_folders(const char *folder)
+{ mkdir(folder, 0777); }
 #else
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64
@@ -170,7 +173,7 @@ int main(void)
 	return 0;
 }
 /* PORT_TEST_ENDS, a status and a line: the program ends before the look at the data, as one does whose places are taken,
-   or that is ended while it copies */
+   or that is ended while it copies. With a - for the status it says the line and goes on */
 static void __attribute__((constructor(120))) end_early(void)
 {
 	const char *ends = getenv("PORT_TEST_ENDS");
@@ -178,7 +181,8 @@ static void __attribute__((constructor(120))) end_early(void)
 		return;
 	fprintf(stderr, "%s\\n", strchr(ends, ' ') + 1);
 	fflush(stderr);
-	_exit((int)strtol(ends, NULL, 10));
+	if (strncmp(ends, "- ", 2) != 0)
+		_exit((int)strtol(ends, NULL, 10));
 }
 """
 
@@ -1038,7 +1042,8 @@ def build_windows(port, defines=()):
     for cc, src in ((probe.WINDOWS_PORT_CC + names, port / "link" / "first_start.c"),
                     (probe.WINDOWS_PORT_CC, port / "link" / "disc_image.c"),
                     (probe.WINDOWS_PORT_CC, port / "link" / "data_folder.c"), (probe.WINDOWS_PORT_CC, OUT / "host.c"),
-                    (rt.WINDOWS_CC, ROOT / "port" / "runtime" / "host_windows.c"),
+                    *((rt.WINDOWS_CC, ROOT / "port" / "runtime" / name) for name in rt.WINDOWS_HOST_LAYER),
+                    (rt.WINDOWS_CC, ROOT / "port" / "runtime" / "settings.c"),
                     (rt.WINDOWS_CC + list(defines), ROOT / "port" / "runtime" / "launch_windows.c"), (probe.WINDOWS_PORT_CC, out / "ask.c"),
                     (probe.WINDOWS_PORT_CC, out / "player.c"), (probe.WINDOWS_PORT_CC, port / "link" / "first_start.c")):
         obj = out / ("%d-%s.obj" % (len(objects), Path(src).stem))   # first_start.c twice: with the test's windows, with the system's
@@ -1053,7 +1058,7 @@ def build_windows(port, defines=()):
     c_library = probe.windows_import_libraries(tools, dll_dir, out, run)["msvcrt"][0]
     system = probe.windows_decorated_libraries(tools, dll_dir, out, run, objects + list(starts.values()))[0]
     exe = out / "first.exe"
-    host = [o for o in objects if o.stem.endswith("host_windows")]
+    host = [o for o in objects if "host_windows" in o.stem]
     begin = ["/ENTRY:" + rt.WINDOWS_ENTRY]
     wrap = ["/WRAP:port_host_rename"]
     for words in (begin + wrap + ["/OUT:" + str(exe)] + objects + [starts["start"], starts["msvcrt"]],

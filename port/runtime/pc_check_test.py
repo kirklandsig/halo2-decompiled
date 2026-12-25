@@ -69,12 +69,9 @@ FIRST_PORT, PORT_STEP = 31000, 1000
 PORTS_SECONDS = 600
 
 
-def start_files():
-    """the two start files the port makes, for a build's name or None: port/window/demo.py's, which keeps the saves in a folder
-    drives beside itself, and the one of a player's folder, whose saves are among the user's own data"""
-    maker = pc_check.load("port_link_player_folder", "port/link/player_folder.py")
-    demo = maker.demo_module()
-    return {"beside": lambda build: demo.windows_texts({}, build)[0].replace("\r\n", "\n"), "player": maker.windows_start}
+def start_file(build):
+    """the start file of a player's folder, for a build's name or None"""
+    return pc_check.load("port_link_player_folder", "port/link/player_folder.py").windows_start(build)
 
 
 def by_batch(changes):
@@ -117,27 +114,28 @@ class MadeFolders:
     def __init__(self, folder, changes):
         # (a case started by a batch file has plain names: Wine's batch files read no other letters)
         plain = by_batch(changes)
-        self.layout = changes.get("layout", "beside")
         self.folder, self.local = folder, folder / LOCAL
         self.own = folder / (FOLDER_WORD if plain else FOLDER_WORD + " \u0418\u0433\u0440\u044b")
         self.data = folder / (FOLDER_WORD + "data" if plain else FOLDER_WORD + " data")
-        self.saves = self.local / "halo2-port" if self.layout == "player" else self.own / "drives"
+        # a player's saves lie among the user's own data; with a folder drives beside the program, as here in most cases, in that
+        self.among_users = changes.get("layout") == "player"
+        self.saves = self.local / "halo2-port" if self.among_users else self.own / "drives"
         self.program = self.own / GAME_PROGRAM
         self.film = self.data / "bink" / (FILE_WORD + ".bik")
 
     def map(self, letter):
         return self.data / "maps" / (FILE_WORD + letter + ".map")
 
-    def make(self, images, changes, starts):
+    def make(self, images, changes):
         """makes them; the folder the check is given for the player's files, or None"""
         shutil.rmtree(self.folder, ignore_errors=True)   # (of a run before it, where the case is run again)
         self.own.mkdir(parents=True)
         self.local.mkdir()
         self.put_saves(changes)
-        self.put_programs(images, changes, starts[self.layout.split()[0]])
+        self.put_programs(images, changes)
         self.put_copy()
         change = changes.get("folder")
-        if change:
+        if change in FOLDER_CHANGES:
             FOLDER_CHANGES[change](self)
         for key, name in (("log", "log.txt"), ("window", "window.txt")):
             if key in changes:
@@ -148,13 +146,19 @@ class MadeFolders:
                 settings = settings.replace("@ADDRESS@", own_address())
             (self.saves / "settings.txt").write_bytes(settings.encode())
         if change == "read only":
-            self.own.chmod(0o555)
+            self.shut(0o555)
         return {"whole": self.data, "gone": self.folder / (FOLDER_WORD + " gone"), "maps itself": self.data / "maps",
                 "a file": self.map("a"), "default.xbe": self.data / "default.xbe", "one further out": self.folder,
                 None: None}[changes.get("data", "whole")]
 
+    def shut(self, rights):
+        """what may be done in the folder with the game, and with the saves in it"""
+        for folder in (self.own / "drives", self.own):
+            if folder.is_dir():
+                folder.chmod(rights)
+
     def put_saves(self, changes):
-        if self.layout != "player" or "last copy" in changes:
+        if not self.among_users or "last copy" in changes:
             (self.saves / "u").mkdir(parents=True)
             (self.saves / "u" / "kept.bin").write_bytes(BYTES_WORD)
             (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (every game leaves this one: files.c)
@@ -168,11 +172,10 @@ class MadeFolders:
             place = self.data if changes["last copy"] == "whole" else self.folder / "no copy"
             (self.saves / "data-folder.txt").write_text(windows_path(place) + "\n")
 
-    def put_programs(self, images, changes, start):
-        """the start file (start: made for a build's name), the check, the stand-ins and the game's program, each with its
-        build's name"""
+    def put_programs(self, images, changes):
+        """the start file, the check, the stand-ins and the game's program, each with its build's name"""
         name, start_name = changes.get("build", (None, None))
-        (self.own / "play.cmd").write_bytes((start(start_name) + "rem %s\n" % FILE_WORD).replace("\n", "\r\n").encode("ascii"))
+        (self.own / "play.cmd").write_bytes((start_file(start_name) + "rem %s\n" % FILE_WORD).replace("\n", "\r\n").encode("ascii"))
         names = {GAME_STAND_IN: GAME_PROGRAM, SITS_PROGRAM: PROGRAM if "sits" in changes else None, DECODER_LIBRARY: None}
         for decoder in changes.get("decoder", DECODER):
             shutil.copyfile(next(image for image in images if image.name == DECODER_LIBRARY), self.own / decoder)
@@ -217,7 +220,7 @@ def leave_half_written_files(made):
         (made.own / "drives" / name).write_bytes(BYTES_WORD)
 
 
-# what a case's "folder" does to the made folders ("read only": they are shut after everything else is in them)
+# what a case's "folder" does to the made folders ("read only" is not here: that comes after everything is in them)
 FOLDER_CHANGES = {
     "alone": leave_the_check_alone,
     "other files": rename_the_maps,
@@ -232,7 +235,6 @@ FOLDER_CHANGES = {
     "empty image": lambda made: made.program.write_bytes(b""),
     "half image": lambda made: cut(made.program, 600),
     "names left": leave_half_written_files,
-    "read only": lambda made: shutil.rmtree(made.own / "drives", ignore_errors=True),
 }
 
 
@@ -279,17 +281,17 @@ class CaseRun:
         self.temporary = self.folder / "temp" if self.changes.get("temp") == "own" else self.folder
         self.report = (self.temporary if self.changes.get("temp") == "own" else self.made.own) / REPORT
 
-    def run(self, images, wine, before_start, starts):
+    def run(self, images, wine, before_start):
         """before_start: the host's address randomisation off, without which Wine's own host side sits in the graphics memory's
         place in some starts (test_tools.py)"""
-        data = self.made.make(images, self.changes, starts)
+        data = self.made.make(images, self.changes)
         before = listing(self.made.own) + listing(self.made.local)
         env, command = self.environment(), self.command(wine, data)
         held = self.hold_port()
         status, self.seconds = self.start(command, env, before_start)
         if held:
             held.close()
-        self.made.own.chmod(0o755)
+        self.made.shut(0o755)
         self.made.local.chmod(0o755)
         self.check_words()
         self.check_lines(status)
@@ -306,7 +308,8 @@ class CaseRun:
             env["PORT_PC_CHECK_REGISTRY"] = windows_path(folder / "settings.txt")
         for key, value in changes.items():
             if key.isupper() or key.startswith("HALO2"):
-                env[key] = value.replace("@USER@", user).replace("@COMPUTER@", socket.gethostname())
+                env[key] = value.replace("@USER@", user).replace("@COMPUTER@", socket.gethostname()).replace(
+                    "@FOLDER@", windows_path(folder))
         if "sits" in changes:
             env["PORT_PC_CHECK_SITS"] = windows_path(folder / changes["sits"].replace("@USER@", user))
         if "synced" in changes:
@@ -389,10 +392,8 @@ class CaseRun:
                 any(len(line) > 96 for line in aloud.splitlines() if FOLDER_WORD not in line):
             self.problems.append("the words on the copy at the window's end: %r" % aloud)
         # what to do next, where the game's program is
-        next_steps = ["drag the folder that holds the game's own maps folder onto play.cmd", "double-click halo2-port.exe"]
-        said = [words in screen for words in next_steps]
-        if said != [self.made.program.is_file() and bool(self.changes.get("layout")) == player for player in (False, True)]:
-            self.problems.append("what to do next is not said, or wrong: %s" % said)
+        if ("double-click halo2-port.exe" in screen) != self.made.program.is_file():
+            self.problems.append("what to do next is not said, or said with no program there")
         self.check_private("text file", text)
         self.check_private("screen", screen)
 
@@ -461,8 +462,9 @@ REPORT_SETTINGS = [
     ("HALO2_PORT_GAMEPADS = 0", "HALO2_PORT_GAMEPADS = 0 (settings.txt)")]
 # (what the test itself sets)
 REPORT_OWN_SETTINGS = ("HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_GAMEPAD_LIBRARY", "PORT_ONLINE_PORT_BASE")
-# what is changed in the folder: nothing; it may not be written in; the check is not there; a log that is far too long
-REPORT_RUNS = ("as it is", "read only", "no check", "a long log")
+# what is changed in the folder: nothing; it may not be written in; the check is not there; Windows does not run it, for want
+# of a library; a log that is far too long
+REPORT_RUNS = ("as it is", "read only", "no check", "a check without its library", "a long log")
 # the names of the builds of the program and of play.cmd in them, and what the file says of them
 REPORT_BUILDS = {"as it is": (("test build 5", "test build 5"), "The build's name: test build 5"),
                  "a long log": (("test build 4", "test build 5"), "NOT OF ONE BUILD: the program is test build 4, play.cmd is test build 5")}
@@ -482,13 +484,16 @@ class ReportRun:
         self.home = own if how == "read only" else "C:\\users\\" + report_cases.USER
         self.places = {"own": own, "saves": windows_path(self.made.saves), "copy": windows_path(self.made.data), "home": self.home}
 
-    def run(self, images, wine, before_start, starts):
-        self.made.make(images, self.changes, starts)
+    def run(self, images, wine, before_start):
+        self.made.make(images, self.changes)
         of_the_game = report_cases.put_game(self.made.data)
         self.put_texts()
         pc_check.put_report_files(self.made.own)
         if self.how == "no check":
             (self.made.own / PROGRAM).unlink()
+        if self.how == "a check without its library":
+            program = self.made.own / PROGRAM
+            program.write_bytes(re.sub(rb"(?i)winmm\.dll\0", b"nowmm.dll\0", program.read_bytes()))
         if self.how == "read only":
             self.made.own.chmod(0o555)
         self.temporary.mkdir()
@@ -529,9 +534,10 @@ class ReportRun:
 
     def check(self, status, screen, of_the_game):
         path = (self.temporary if self.how == "read only" else self.made.own) / REPORT_WHOLE
-        if self.how == "no check":
-            if status != 1 or "check-pc.exe is not beside this file" not in screen or path.exists():
-                self.problems.append("with no check beside it: status %d, %r" % (status, screen[-300:]))
+        lacks = {"no check": "check-pc.exe is not beside this file", "a check without its library": "The file was not made."}.get(self.how)
+        if lacks:
+            if status != 1 or lacks not in screen or path.exists():
+                self.problems.append("%s: status %d, %r" % (self.how, status, screen[-300:]))
             return
         if not path.is_file():
             self.problems.append("no %s (status %d, %r)" % (REPORT_WHOLE, status, screen[-600:]))
@@ -641,7 +647,7 @@ def build(library, windows_dlls):
     music = builder.compile("port/sound/music_test_windows.c", sound_flags, "stand_in_music")
     card, pad, game, sits = (builder.compile(STAND_INS, FLAGS + ["-DPORT_PC_CHECK_" + define], name) for define, name in (
         ("STAND_IN", "stand_in_card"), ("PAD", "stand_in_pad"), ("GAME", "stand_in_game"), ("SITS", "stand_in_sits")))
-    shared = [builder.host_layer] + ([out / "compat_msvc_runtime.obj"] if library == "ucrtbase" else [])
+    shared = builder.host_layer + ([out / "compat_msvc_runtime.obj"] if library == "ucrtbase" else [])
     # (the programs first: a library's import lists take the programs' place)
     images = [image, builder.link(SITS_PROGRAM, builder.objects + [sits]),
               builder.link(GAME_STAND_IN, [game] + builder.runtime_objects),
@@ -656,7 +662,7 @@ class Suite:
     """every run of the chosen cases, side by side"""
 
     def __init__(self, built, wine, jobs):
-        self.built, self.wine, self.jobs, self.starts = built, wine, jobs, start_files()
+        self.built, self.wine, self.jobs = built, wine, jobs
         self.free, self.taking = (first for first in range(20000, 31000, 10) if ports_free(first)), threading.Lock()
         self.began, self.unchecked = time.time(), []
 
@@ -668,7 +674,7 @@ class Suite:
         builder, images = self.built[library]
         run = kind(case, OUT / library, first_port)
         run.library = library
-        run.run(images, self.wine, builder.runtime.no_randomisation, self.starts)
+        run.run(images, self.wine, builder.runtime.no_randomisation)
         return run
 
     def one_with_own_ports(self, kind, library, case):

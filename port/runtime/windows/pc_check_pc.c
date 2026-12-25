@@ -501,8 +501,9 @@ static void tell_sound_and_network(const unsigned long *log)
 			"whether it is there under just that name: Windows may hide the end of a name, so that a file shown as keys.txt is "
 			"keys.txt.txt.");
 	if (log[NO_MUSIC])
-		result(FAILED, "The last game had no music: this Windows has no decoder for it. On an edition with an N in its name, "
-			"install the Media Feature Pack from the optional features in Windows's settings.");
+		result(FAILED, "The last game had no music: this Windows has no decoder for it, or one that does not take it. On an "
+			"edition with an N in its name, install the Media Feature Pack from the optional features in Windows's settings, on "
+			"another one Windows's updates. Then restart the PC.");
 }
 
 void part_last(void)
@@ -731,7 +732,7 @@ static int choose_copy(char *folder, size_t size)
 	/* default.xbe, which the game's own question asks for, stands for the folder it is in */
 	if (is_file(folder) && length > 12 && strcasecmp(folder + length - 11, "default.xbe") == 0 &&
 		(folder[length - 12] == '\\' || folder[length - 12] == '/'))
-		folder[length - 12] = 0;
+		folder[length > 14 ? length - 12 : 3] = 0; /* (C:\ keeps its mark) */
 	if (!is_folder(folder))
 	{
 		result(FAILED, !is_file(folder) ? "The folder given for the game's files is not there, or may not be opened." :
@@ -1108,17 +1109,8 @@ void part_drives(void)
 	}
 	if (!was_there && mkdir(root, 0777) != 0)
 	{
-		int no = errno;
-		if (kind == SAVES_USERS)
-			result(FAILED, USERS_WORDS, no);
-		else if (folders_protected())
-			result(FAILED, PROTECTED_WORDS);
-		else if (no == EACCES || no == EPERM || no == EROFS)
-			result(FAILED, "Windows does not let a program write here (as under Program Files), so the game could keep no saves. "
-				"Copy the game's folder to a place of your own, such as Documents.");
-		else
-			result(FAILED, "The folder for saves and settings could not be made (error %d). "
-			"Copy the game's folder to a place of your own, such as Documents.", no);
+		result(FAILED, kind == SAVES_USERS ? USERS_WORDS : "The folder that HALO2_PORT_ROOT names for saves and settings is not there "
+			"and could not be made (error %d). Name another one, or take the setting away.", errno);
 		return;
 	}
 	snprintf(folder, sizeof(folder), "%s\\%s", root, letters);

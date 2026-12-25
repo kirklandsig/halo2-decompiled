@@ -24,7 +24,9 @@
 # this file chose, so that the program puts the settings file before them.
 #
 # With no terminal everything it says is a message window. When the program
-# cannot start, or has no window to open, check-pc.sh says why.
+# cannot start, or has no window to open, check-pc.sh says why. After a game
+# that had no sound or no music, or that could not use something of the
+# player's settings file, one message says so (after_game).
 #
 # A build with a name (such as "test build 5"): the program has it, and says it
 # first in its log (port/link/data_folder.c). The script that makes the folder
@@ -47,6 +49,8 @@ read_by_somebody()
 	[ -t 2 ] || [ -p /dev/stderr ] || [ -f /dev/stderr ]
 }
 
+# (apart: a command that the message window is started with, or nothing)
+apart=
 say()
 {
 	printf '%s\n' "$1" >&2
@@ -54,13 +58,13 @@ say()
 	[ "$DISPLAY$WAYLAND_DISPLAY" ] || return
 	if command -v zenity > /dev/null
 	then
-		zenity --error --no-markup --width=520 --title="$title" --text="$1"
+		$apart zenity --error --no-markup --width=520 --title="$title" --text="$1"
 	elif command -v kdialog > /dev/null
 	then
-		kdialog --title "$title" --error "$1"
+		$apart kdialog --title "$title" --error "$1"
 	elif command -v xmessage > /dev/null
 	then
-		xmessage -center "$(printf '%s\n' "$1" | fold -s -w 72)"
+		$apart xmessage -center "$(printf '%s\n' "$1" | fold -s -w 72)"
 	fi > /dev/null 2>&1
 }
 
@@ -222,11 +226,61 @@ fi
 # (some ways of unpacking lose the mark of a program)
 [ -x "$program" ] || chmod u+x "$program" 2> /dev/null
 
+# ---- after the game ----
+
+# what the game's log says of one thing: under a heading, each line once and
+# five at most, without the words that say which part of the program wrote it
+part()
+{
+	lines=$(grep -a "$2" "$log" | awk '!said[$0]++' | head -n 5 |
+		sed 's/^sound: music: //; s/^sound: //; s/^port runtime: settings: //; s/^port window: map: //')
+	[ -z "$lines" ] || printf '%s\n%s\n\n' "$1" "$lines"
+}
+
+# One message for a player who could not read the game's own lines, when the
+# next game could be better. The text window on Windows tells the same, by the
+# same lines (port/runtime/launch_windows.c). A program that starts the game by
+# itself says whether there is a window, and gets no message. It stays when
+# this file has ended, so nothing waits for the player to close it
+after_game()
+{
+	read_by_somebody && return
+	case " ${HALO2_PORT_FILE_FIRST:-} " in *" HALO2_PORT_WINDOW "*) ;; *) return ;; esac
+	log=$saves/log.txt
+	# (a game that kept no log has left the one of the game before)
+	[ -r "$log" ] && [ "$(ls -i "$log")" != "$log_before" ] || return
+	silent=', using silence\|silence, as no way to the speakers opened'
+	[ "$(grep -a -c 'output: no sound device now' "$log")" -le "$(grep -a -c 'output: a sound device opened' "$log")" ] ||
+		silent="$silent\\|output: no sound device now"
+	words=$(
+		part "The game had no sound as it ended:" "$silent"
+		part "The game had no music:" 'music is silent'
+		part "What the game could not use of your settings file:" '^port runtime: settings: '
+		part "What it could not use of your own keys in that file:" '^port window: map: "'
+		part "What was wrong with your file of keys:" '^port window: map: the file '
+	)
+	[ "$words" ] || return
+	# (exec: whoever reads what this file writes is not kept waiting either)
+	(exec < /dev/null > /dev/null 2>&1; say "$words
+
+The game's log: $log") &
+}
+
+log_before=$(ls -i "$saves/log.txt" 2> /dev/null)
+
+# When a program is ended for want of memory, many desktops (systemd's rule for
+# each start of a program) ask all that was started with it to end too: this
+# file stays to say why the game is gone
+trap ':' TERM
 # 126 and 127: the kernel or the loader could not start it; 4, its own: it
-# had no window to open
+# had no window to open; 137: it was killed, and could not say so itself
 "$program"
 status=$?
 case $status in
+0 | 130)
+	# (the game's own end, and its window's close)
+	after_game
+	;;
 4 | 99 | 126 | 127)
 	# (99 is a fault, which the log has. One of them the check knows more of:
 	# a window library that is made on SDL 3 ends the program where that lacks)
@@ -241,6 +295,12 @@ case $status in
 	else
 		say "The game's program does not start on this PC (status $status). check-pc.sh, which says why, is not beside play.sh: unpack the whole folder again and start play.sh there."
 	fi
+	;;
+137)
+	# (the message in a group of its own, which nobody asks to end)
+	group="systemd-run --user --scope --quiet --collect"
+	$group true 2> /dev/null && apart=$group
+	say "The system ended the game at once, as it does when the PC has no memory left. Close other programs, a web browser first, and start the game again."
 	;;
 esac
 exit $status

@@ -12,7 +12,7 @@ import tempfile
 import textwrap
 import time
 
-from runner import MENUS, ROOT
+from runner import MENUS, PLAYERS_GAME, ROOT
 from runner.commands import FOLLOW_ENV
 from runner.gamepads import INPUT, INPUT_STATES, READ_BUTTONS
 from runner.linux_program import LinuxProgram, symbol_address
@@ -30,6 +30,7 @@ from tests.stand_ins import (
     GAME_C, GAME_START_C, GUARD_PLAY, GUARD_SCRIPT, HELD_GAME_C, HELD_SCRIPT, LOBBY_GAME_C, READY_GAME_C,
     READY_PLAY, READY_SCRIPT, SCRIPT, STAND_IN, WHOLE_GAME_C, WHOLE_PLAY, WHOLE_SCRIPT, WINDOWS_GAME_AT,
     WINDOWS_GAME_C, WINE_SH, build_game)
+from winplay import image as winplay_image
 
 # what a table says of the preferences where port/play began the run on new ones
 FORGOTTEN = "reset (port/play's --forget-preferences: no word in its report)"
@@ -448,7 +449,7 @@ def a_path_plays_on_the_windows_program():
             for name in (MANAGER, INPUT):
                 at = symbol_address(game, name) - WINDOWS_GAME_AT + winplay_image.IMAGE_BASE
                 f.write(" 0003:00000000       ?%s@@3PADA  %08x     x.obj\n" % (name, at))
-        args = argparse.Namespace(port_opt=winplay_image.DEFAULT_PORT_OPT, define=[], link_arg=[])
+        args = argparse.Namespace(port_opt=winplay_image.DEFAULT_PORT_OPT, define=[], link_arg=list(PLAYERS_GAME))
         with open(note, "w") as f:
             json.dump(winplay_image.build_settings(args), f)
         path, mout, tools = os.path.join(d, "still.txt"), os.path.join(d, "menus"), os.path.join(d, "bin")

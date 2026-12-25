@@ -28,10 +28,6 @@ extern "C" long __cdecl strtol(const char *text, char **end, int base);
 
 /* ---- what the host put there ---- */
 
-/* 1 when the test took the address in this start, 0 when it could not, -1
-   when it did not try */
-static int g_sits = -1;
-
 /* where to sit and in how many of the first starts, "f3800000 1"; this is
    start number so many (0: the first) */
 static DWORD sits_at(const char *setting, const char *again)
@@ -47,10 +43,16 @@ static DWORD sits_at(const char *setting, const char *again)
 
 #ifdef __ELF__
 extern "C" void *__cdecl mmap(void *address, unsigned long length, int protection, int flags, int fd, long offset);
-
-/* a file's mapping, so that it has a name (the program's own file):
-   readable, private, never over something else */
 extern "C" int __cdecl open(const char *path, int flags, ...);
+
+/* 64 KB of the test's own at an address, or anywhere for a null one; a null pointer where something else is there. It is
+   a file's mapping, so that it has a name: the program's own file, readable, private */
+#define OWN_MEMORY "places_test"
+static void *own_memory(void *address)
+{
+	void *got = mmap(address, 0x10000, 1, 0x02 | (address ? 0x100000 : 0), open("/proc/self/exe", 0), 0);
+	return got == (void *)-1 ? NULL : got;
+}
 
 /* the value of a setting in the list the loader gives: the C library has
    not read its environment yet */
@@ -73,7 +75,7 @@ static void __cdecl sit(int, char **, char **list)
 {
 	DWORD address = sits_at(given(list, "PORT_TEST_SITS"), given(list, "HALO2_PORT_START_AGAIN"));
 	if (address)
-		g_sits = mmap((void *)address, 0x10000, 1, 0x02 | 0x100000, open("/proc/self/exe", 0), 0) == (void *)address;
+		own_memory((void *)address);
 }
 __attribute__((section(".preinit_array"), used)) static void (__cdecl *const g_first)(int, char **, char **) = sit;
 
@@ -90,6 +92,14 @@ static bool randomised() { return !(__real_personality(0xffffffff) & 0x0040000);
 extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, unsigned long size,
 	unsigned long type, unsigned long protection);
+/* 64 KB of the test's own at an address, or anywhere for a null one, reserved without access; a null pointer where
+   something else is there */
+#define OWN_MEMORY "other memory of the program"
+static void *own_memory(void *address)
+{
+	return VirtualAllocEx(GetCurrentProcess(), address, 0x10000, 0x2000, 1);
+}
+
 extern "C" int __cdecl _write(int file, const void *data, unsigned int size);
 extern "C" __declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned int status);
 extern "C" __declspec(dllimport) long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable,
@@ -146,13 +156,16 @@ static int close_the_starter(unsigned int status)
    program without it */
 extern "C" int port_strict_stopped __attribute__((weak));
 
+/* whether the test took the address in this start */
+static bool g_sits;
+
 static void __stdcall sit(void *, unsigned long reason, void *)
 {
 	if (reason != 1) /* the process's beginning */
 		return;
 	DWORD address = sits_at(getenv("PORT_TEST_SITS"), getenv("HALO2_PORT_START_AGAIN"));
 	if (address)
-		g_sits = VirtualAllocEx(GetCurrentProcess(), (void *)address, 0x10000, 0x2000, 1 /* no access */) == (void *)address;
+		g_sits = own_memory((void *)address) != NULL;
 	char *rest;
 	if (getenv("PORT_TEST_STOPPED") && &port_strict_stopped)
 		port_strict_stopped = strtol(getenv("PORT_TEST_STOPPED"), &rest, 10);
@@ -259,19 +272,19 @@ static void check_both_places()
 static void check_lacking_place()
 {
 	const int mapped = port_host_map_twin(g_first_view, g_second_view, g_view_length);
-	char words_there[96];
 	/* asked twice, and said once (test.py) */
 	TEST_CHECK("port_host_map_twin", "taken, with nothing mapped", mapped == PORT_HOST_TWIN_TAKEN &&
 		port_host_map_twin(g_first_view, g_second_view, g_view_length) == PORT_HOST_TWIN_TAKEN && port_host_map_twin(g_first_view, NULL, g_view_length) == 0);
-	port_host_place_holder((void *)sits_at(getenv("PORT_TEST_SITS"), NULL), 0x10000, words_there, sizeof(words_there));
-#ifdef __ELF__
-	/* (in some of the layouts a library of the system's lies there already, and the test's own file does not) */
-	TEST_CHECK("port_host_place_holder", "says what sits in a place", g_sits == 1 ?
-		test_same(words_there, "places_test sits there") : !test_same(words_there, "nothing sits there now"));
-#else
-	TEST_CHECK("port_host_place_holder", "says what sits in a place",
-		test_same(words_there, "other memory of the program sits there"));
-#endif
+}
+
+/* what sits in a range, asked of one that only the test's own memory can hold: the system chooses where it lies. (In a
+   fixed place one of the system's libraries may have been first) */
+static void check_holder()
+{
+	char words[96];
+	void *own = own_memory(NULL);
+	port_host_place_holder(own, 0x10000, words, sizeof(words));
+	TEST_CHECK("port_host_place_holder", "says what sits in a place", own && test_same(words, OWN_MEMORY " sits there"));
 }
 
 /* ---- the ends a run is asked for ---- */
@@ -338,12 +351,13 @@ int main(int count, char **words)
 	check_layout(again, mode, lacking);
 #else
 	if (again && !lacking)
-		TEST_CHECK("port_host_places", "what is put into the program in a start of its own finds them held", g_sits != 1);
+		TEST_CHECK("port_host_places", "what is put into the program in a start of its own finds them held", !g_sits);
 #endif
 	if (lacking)
 		check_lacking_place();
 	else
 		check_both_places();
+	check_holder();
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	fflush(NULL);
 #ifndef __ELF__

@@ -170,12 +170,15 @@ def check_what_is_in(check, made):
 def check_windows_folder(check, folder, packed, files):
     texts = [n for n in WINDOWS_FILES if not n.endswith((".exe", ".json"))]
     check("windows: line ends", all(files[n].count(b"\n") == files[n].count(b"\r\n") > 0 for n in texts))
-    # the launcher starts the start file with the copy's folder and the saves' given, and nobody at a keyboard
-    launcher = json.loads(files["recomplauncher.json"])["start"]
+    # the launcher starts the start file with the folder it puts the copy in and the saves' given, and nobody at a keyboard
+    launcher = json.loads(files["recomplauncher.json"])
+    begins, drives = launcher["start"], launcher["start"]["env"].get("HALO2_PORT_ROOT", "")
     start = files["play.cmd"].decode("ascii").split("\r\n")
     pauses = [line for line in start if "pause" in line.split() and not line.startswith("rem")]
-    check("windows: what the launcher starts", launcher["program"] == ["play.cmd"] and set(launcher["env"]) == {
-        "HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT"} and all(line.startswith("if not defined RECOMPLAUNCHER ") for line in pauses) and pauses, launcher, pauses)
+    check("windows: what the launcher starts", begins["program"] == ["play.cmd"] and begins["env"] == {
+        "HALO2_PORT_DRIVE_D": "{install}/" + launcher["inputs"][0]["into"], "HALO2_PORT_ROOT": drives} and drives.startswith("{data}/") and
+        launcher["saves"][0] == drives + "/u" and all(place.startswith(drives + "/") for place in launcher["saves"]) and
+        all(line.startswith("if not defined RECOMPLAUNCHER ") for line in pauses) and pauses, launcher, pauses)
     with zipfile.ZipFile(io.BytesIO(packed)) as z:
         check("windows: the ZIP file", z.testzip() is None and {n: z.read(n) for n in z.namelist()} ==
               {folder.name + "/" + n: data for n, data in files.items()}, z.namelist())
@@ -501,7 +504,8 @@ WINDOWS_BUILD = "test build 7"
 LOOKS_ENDED = {"broken off": "1 port link: disc image: half is copied",
                "broken off by hand": "-1073741510 port link: disc image: half is copied",
                "taken": "2 port runtime: a place is taken: the game cannot run without it", "blocked": "-1073741790 nothing",
-               "whole, then a fault": "3 port link: disc image: all files are copied, and whole"}
+               "whole, then a fault": "3 port link: disc image: all files are copied, and whole",
+               "one failed, another chosen": "- port link: disc image: half is copied"}
 
 
 class WindowsPlayer:
@@ -550,6 +554,11 @@ class WindowsPlayer:
             WindowsStart("dropped signs", w(self.signs), how="drop"),
             WindowsStart("chosen", whole, settings=chosen),
             WindowsStart("the player's", whole, settings=dict(chosen, HALO2_PORT_GRAPHICS="software", HALO2_PORT_VULKAN_DEVICE="mine")),
+            # (their settings.txt, or what else lies among their saves: make_folder)
+            WindowsStart("another in the settings", whole),
+            WindowsStart("not written down", answers=[w(self.iso)]),
+            WindowsStart("no card's loader", whole, settings={"WINEDLLOVERRIDES": "vulkan-1="}),
+            WindowsStart("the processor by the settings", whole, settings={"WINEDLLOVERRIDES": "vulkan-1="}),
             WindowsStart("another build", whole),
             WindowsStart("faulty", w(self.faulty)),
             WindowsStart("launcher", settings={"HALO2_PORT_DRIVE_D": w(self.faulty), "RECOMPLAUNCHER": "1"}),
@@ -573,6 +582,13 @@ class WindowsPlayer:
         if name != "itself zipped":
             build = "test build 8" if name == "another build" else WINDOWS_BUILD
             (folder / "play.cmd").write_bytes(maker.windows_start(build).replace("\n", "\r\n").encode("ascii"))
+        saves, own = self.base / name / "saves", {"another in the settings": "HALO2_PORT_DRIVE_D = " + first.windows_path(self.faulty),
+                                                  "the processor by the settings": "HALO2_PORT_GRAPHICS = software"}
+        if name in own:
+            saves.mkdir()
+            (saves / "settings.txt").write_text(own[name] + "\n")
+        if name == "not written down":
+            (saves / "data-folder.txt.part").mkdir(parents=True)
 
     def run(self, start):
         """One start, by a batch file of its own. Wine is waited for, never stopped: every program here ends by itself."""
@@ -580,6 +596,7 @@ class WindowsPlayer:
         command = w(top / "halo2 (new)" / ("halo2-port.exe" if start.how == "itself" else "play.cmd"))
         screen, status = w(at.with_name(start.name + ".screen")), w(at.with_name(start.name + ".status"))
         env = {k: v for k, v in first.test_settings.fresh(windows=True).items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        env.update({k: v for k, v in start.settings.items() if k.startswith("WINE")})        # (Wine's own are not a program's)
         env.update(WINEDEBUG="-all", PORT_TEST_ASKED=w(at.with_name(start.name + ".asked")), PORT_TEST_ANSWERS="|".join(start.answers))
         settings = dict({"HALO2_PORT_ROOT": w(top / "saves"), "LOCALAPPDATA": w(top / "local")}, **start.settings)
         lines = ["@echo off"] + ['set "%s=%s"' % pair for pair in settings.items()]
@@ -644,6 +661,15 @@ def check_start_file(player, check):
          saves.get("u/a profile/name") == b"mine" and "z/x" not in saves, sorted(saves))
     said("an image dropped on it", "dropped", went("dropped", left["dropped"].top / "saves" / "d"))
     said("a name with the interpreter's signs", "dropped signs", went("dropped signs", player.signs))
+    said("a folder behind it, and another one in the settings file", "another in the settings", went("another in the settings", whole))
+    said("a copy whose place cannot be written down", "not written down",
+         went("not written down", left["not written down"].top / "saves" / "d") and left["not written down"].asked.count("MESSAGE|") == 1)
+    off, loader = "was broken off before its end", "has no Vulkan loader for 32-bit programs"
+    said("an image that failed, then a folder", "one failed, another chosen", went("one failed, another chosen", whole) and
+         off not in left["one failed, another chosen"].screen)
+    said("a PC without the graphics cards' loader", "no card's loader", went("no card's loader", whole, [loader]))
+    said("the same, where the settings file has the processor draw", "the processor by the settings",
+         went("the processor by the settings", whole) and loader not in left["the processor by the settings"].screen)
     other = left["another build"]
     said("another build's program", "another build", other.status == "2" and "is not the one of this file's" in other.screen and
          not other.output and not (player.folder("another build") / "log.txt").exists())

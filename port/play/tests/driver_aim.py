@@ -96,7 +96,7 @@ def fire_on_the_move():
     assert "+0 down right-trigger" in sent and d.s["trigger"], sent
     assert not d.face((9.0, 0.0, 0.0), ORIGIN, (0.0, 1.0, 0.0), 111)
     del sent[:]
-    d.s["actors"] = []
+    d.s["actors"], d.now = [], 9.0
     assert not d.moving(124, ORIGIN) and sent == ["+0 up right-trigger"] and not d.s["trigger"], sent
 
 
@@ -108,6 +108,20 @@ def feet_on_the_move():
         assert d.moving(106, ORIGIN)
         right, ahead = next(walk_of(*l.split()[3:]) for l in sent if l.startswith("+0 stick left"))
         assert abs(math.degrees(math.atan2(right, ahead)) - view) < 0.5, (view, sent)
+
+
+@check
+def view_stops_with_the_target():
+    """The one fired at is gone while the view still turns to it: the look stick is let go, or the walk's next push
+    would lead off beside its way. Once, and not when that turn is over or another has begun."""
+    for later, more, stops in ((0.2, {}, True), (3.0, {}, False), (0.2, {"turn": {"t0": 108, "n": 9}}, False)):
+        d, sent = on_the_move()
+        assert d.moving(106, ORIGIN)
+        del sent[:]
+        d.now += later
+        d.s.update(actors=[], **more)
+        for tick in (109, 112):
+            assert not d.moving(tick, ORIGIN) and sent == ["+0 stick right 0 0"] * stops, (later, more, sent)
 
 
 @check

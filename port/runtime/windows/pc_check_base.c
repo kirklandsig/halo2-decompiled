@@ -206,24 +206,6 @@ int is_file(const char *path)
 	return stat(path, &status) == 0 && S_ISREG(status.st_mode);
 }
 
-/* whether the start file beside this program makes the folder drives beside
-   itself (port/window/demo.py's does); the one of a player's folder only
-   takes one that is there (port/link/player_folder.py) */
-int start_file_makes_drives(const char *own)
-{
-	static const char words[] = "if not defined HALO2_PORT_ROOT set \"HALO2_PORT_ROOT=%HERE%\\drives\"";
-	char path[PATH_ROOM + 32], line[1024];
-	FILE *file;
-	int makes = 0;
-	snprintf(path, sizeof(path), "%s\\play.cmd", own);
-	file = fopen(path, "rb");
-	while (file && !makes && fgets(line, sizeof(line), file))
-		makes = strncmp(line, words, sizeof(words) - 1) == 0;
-	if (file)
-		fclose(file);
-	return makes;
-}
-
 int port_root_folder(char *folder, size_t size); /* port/runtime/paths.c */
 
 /* the kind, or -1 when the name is too long or has letters the process lacks */
@@ -236,7 +218,7 @@ int saves_folder(char *folder, size_t size)
 		return snprintf(folder, size, "%s", set) < (int)size ? SAVES_NAMED : -1;
 	if (own_folder(own, sizeof(own)) != 0 || snprintf(folder, size, "%s\\drives", own) >= (int)size)
 		return -1;
-	if (is_folder(folder) || start_file_makes_drives(own))
+	if (is_folder(folder))
 		return SAVES_BESIDE;
 	if (port_root_folder(folder, size) != 0)
 		return -1;
@@ -367,8 +349,9 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 	*text = 0;
 	if (file_name && *file_name)
 	{
-		/* the test's settings */
+		/* the test's settings, their letters as Windows gives them */
 		static char line[SETTING_ROOM];
+		static port_wide letters_of_line[SETTING_ROOM];
 		char start[400];
 		FILE *file = fopen(file_name, "rb");
 		int found = 0;
@@ -384,7 +367,8 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 			*end = 0;
 			if (name ? strcmp(at, name) != 0 : index-- != 0)
 				continue;
-			snprintf(text, size, "%s", end + 1);
+			bytes = (unsigned long)MultiByteToWideChar(65001, 0, end + 1, -1, letters_of_line, SETTING_ROOM) * sizeof(port_wide);
+			value_text(text, size, 1, letters_of_line, bytes);
 			found = 1;
 		}
 		if (file)

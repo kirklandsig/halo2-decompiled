@@ -30,6 +30,7 @@ NAMESAKES_TEST = "namesakes_test.cpp"
 FAMILIES = [
     ("the scripted gamepad", "gamepad_script_test.cpp"),
     ("input", "input_test.cpp"),
+    ("who is player one", "gamepad_first_test.cpp"),
     ("times", "times_test.cpp"),
     ("clock and threads", "clock_threads_test.cpp"),
     ("the processor's time stamp counter", "time_stamp_test.cpp"),
@@ -84,6 +85,7 @@ def pads(shows, mode, **more):
 # folder by the name of the same name below. A test that is not here runs once, with HALO2_PORT_GAMEPADS=0, so that none
 # sees the PC's own gamepads.
 RUNS = {
+    "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
     "drives_test.cpp": output_checks.DRIVES_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "log_test.cpp": output_checks.LOG_RUNS_WINDOWS,
@@ -191,7 +193,7 @@ WINDOWS_SYSTEM = ("kernel32", "ntdll", "ws2_32", "winmm")
 HOST_TEST_LIBRARY = ("port_host_layer_library.dll", "-DPORT_HOST_LAYER_LIBRARY", "port_library_entry@12",
                      {"port_library_sum": "_port_library_sum@8", "port_library_mode": "port_library_mode,DATA",
                       "waveOutOpen": "_port_library_wave_open@24"})
-# A Windows as strict as its documents: the header in front of host_windows.c, the test's define, the stand-ins. The linker
+# A Windows as strict as its documents: the header in front of the host layer, the test's define, the stand-ins. The linker
 # would remark that a call declared as a DLL's is in the program itself.
 STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/strict_system.c")
 STRICT_LINK = ["/IGNORE:4217"]
@@ -205,7 +207,7 @@ WRAPS = {"saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS
          "files_test.cpp": ["/WRAP:_write", "/WRAP:port_host_user_folder", "/WRAP:_commit", "/WRAP:port_host_clock_gettime",
                             "/WRAP:port_host_opendir", "/WRAP:port_host_ftruncate",
                             "/WRAP:port_host_disk_fills_room", "/WRAP:port_copies_fit"]}
-# the C library's calls that take a file's name as bytes, or have a fault of their own (host_windows.c, "names"): no file of
+# the C library's calls that take a file's name as bytes, or have a fault of their own (host_windows_files.c, "names"): no file of
 # the runtime's may call one
 PLAIN_FILE_CALLS = ("fopen", "remove", "rename", "_open", "_unlink", "_mkdir", "_rmdir", "_chsize", "_chsize_s",
                     "_stat64", "_stat", "_findfirst64", "_access")
@@ -297,8 +299,10 @@ class WindowsBuild:
         # the host layer over a Windows as strict as its documents, for what Wine lets pass
         header, _, source = STRICT
         front = ["-include", "port/runtime/" + header]
-        self.strict = [self.host_object("host_windows.c", front, "host_windows_strict"), self.host_object(source)]
+        self.strict = [self.host_object(name, front, pathlib.Path(name).stem + "_strict") for name in self.lists.WINDOWS_HOST_LAYER]
+        self.strict.append(self.host_object(source))
         self.strict_places = self.host_object("places_windows.c", front, "places_windows_strict")
+        self.host_layer = [obj for obj in self.runtime if obj.with_suffix(".c").name in self.lists.WINDOWS_HOST_LAYER]
         self.start_library = self.host_object(windows_start_tests.TEST,
                                               [windows_start_tests.TEST_LIBRARY[1]], "port_start_library")
 
@@ -330,8 +334,8 @@ class WindowsBuild:
 
     def launch_files(self, library):
         """what a program with a player's start in it needs beside the start's own files (launch_windows.c)"""
-        objects = [obj for obj in self.runtime if obj.stem in ("launch_windows", "host_windows")]
-        return objects + [self.compiler_runtime] * (library == "ucrtbase")
+        launch = [obj for obj in self.runtime if obj.stem == "launch_windows"]
+        return launch + self.host_layer + [self.compiler_runtime] * (library == "ucrtbase")
 
     def try_link(self, objects, program, extra=(), library=None, log=None):
         """lld-link's own answer"""
@@ -565,7 +569,7 @@ class FamilyTest:
             return pathlib.Path(shutil.copyfile(self.program, root / self.program.name))
         if mode not in LOW_MODES + STOPPED_MODES:
             return self.program
-        own = [obj for obj in build.runtime if obj.name not in ("host_windows.obj", "places_windows.obj")]
+        own = [obj for obj in build.runtime if obj not in build.host_layer and obj.stem != "places_windows"]
         return build.link([*self.objects, *own, *build.strict, build.strict_places, *build.start_files()],
                           build.out / ("%s_%s.exe" % (self.stem, mode)),
                           ["/LARGEADDRESSAWARE:NO"] * (mode in LOW_MODES) + STRICT_LINK, log=log)
@@ -600,7 +604,7 @@ class FamilyTest:
 # The host layer's test
 
 class HostLayerTest:
-    """Plain host C over the stand-in headers of windows/, linked with host_windows.c alone, and once more over a Windows
+    """Plain host C over the stand-in headers of windows/, linked with the host layer alone, and once more over a Windows
     as strict as its documents. Its folder's name has a space and letters outside ASCII, and so has every path in it."""
 
     PROGRAMS = (("host_layer_test", ""), ("host_layer_strict", ", over a Windows as strict as its documents"))
@@ -611,8 +615,7 @@ class HostLayerTest:
         header_folder = "-Iport/runtime/windows"
         plain = build.host_object(tools.HOST_TEST, [header_folder], "host_layer_test")
         strict = build.host_object(tools.HOST_TEST, [header_folder, STRICT[1]], "host_layer_strict")
-        layer = next(obj for obj in build.runtime if obj.name == "host_windows.obj")
-        build.link([plain, layer, *build.start_files()], self.folder / "host_layer_test.exe")
+        build.link([plain, *build.host_layer, *build.start_files()], self.folder / "host_layer_test.exe")
         build.link([strict, *build.strict, *build.start_files()], self.folder / "host_layer_strict.exe", STRICT_LINK)
         library, define, entry, exports = HOST_TEST_LIBRARY
         build.link_dll(build.host_object(tools.HOST_TEST, [header_folder, define], pathlib.Path(library).stem),

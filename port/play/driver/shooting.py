@@ -320,9 +320,15 @@ class Shooting:
             s.pop(k, None)
 
     def moving_over(self, tick, g):
-        """Nobody to fire at: the trigger let go; ten ticks later what it did is told and forgotten."""
-        if self.s.get("trigger") and not (self.s.get("fight") or {}).get("on"):
+        """Nobody to fire at: the trigger let go, and the look stick, or the view would turn on under the walk's next
+        push; ten ticks later what it did is told and forgotten."""
+        fights = (self.s.get("fight") or {}).get("on")
+        if self.s.get("trigger") and not fights:
             self.send(["+0 " + line for _, line in self.let_go()])
+        aim = g.pop("aim", None)
+        if aim and not fights and not self.s.keys() & {"turn", "tilt"} and \
+                self.now < aim["at"] + self.felt_after(self.running_pace()) + aim["long"]:
+            self.send(["+0 stick right 0 0"])
         if g.get("since") is None or tick - g["last"] <= 10:
             return
         if g["n"] >= 5:

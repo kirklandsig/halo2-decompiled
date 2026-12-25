@@ -13,6 +13,7 @@ stand-in for the message program writes down what it was given.
 """
 
 import concurrent.futures
+import fcntl
 import getpass
 import os
 import re
@@ -242,8 +243,13 @@ def run_case(shell, number, case):
     command = [shutil.which(shell), "check-pc.sh"] + words
     # with no reader: the null device, or the file of every program's words
     out = open(str(folder / ".xsession-errors") if pc["window"] == "file" else os.devnull, "w") if pc["window"] else subprocess.PIPE
+    game = open(str(folder / "home/.local/share/halo2-port/log.txt")) if pc["runs"] else None
+    if game:
+        fcntl.flock(game, fcntl.LOCK_EX)     # as the game holds its log
     p = subprocess.run(command, env=env, cwd=str(place), stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=60,
                        stdout=out, stderr=subprocess.PIPE)
+    if game:
+        game.close()
     if pc["window"]:
         out.close()
     text = (place / "pc-check.txt").read_text() if (place / "pc-check.txt").exists() else ""

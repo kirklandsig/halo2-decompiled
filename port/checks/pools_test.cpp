@@ -1,4 +1,4 @@
-/* port/checks/pools_test.cpp: the cases of port/checks/test.py that are built
+/* port/checks/pools_test.cpp: the cases of pools_test.py, built
    as a game file is, with the port's compiler and the checkers on: they use
    the game's own pool code (src/record_pool.cpp), a block of the host's
    allocator and their own variables the way a fault would, and the test
@@ -227,6 +227,9 @@ __declspec(noinline) long port_checks_test_member(s_test_object *object)
 	return object->get();
 }
 
+/* a name that is none of a function's cases */
+enum { NO_SUCH_CASE = -2 };
+
 /* the two page managers over memory that is no cache of the console's: the
    font's pixels in a block of the page allocator, the decals' vertices in the
    game state (the second half of the test's) */
@@ -364,7 +367,7 @@ static long heap_case(const char *name, char *state)
 		game_state_cache_write(0);
 		return port_checks_test_read((byte *)block[1] + 4);
 	}
-	return -2;
+	return NO_SUCH_CASE;
 }
 
 /* a level of three parts: its table, the room of its structures, its tags
@@ -414,97 +417,129 @@ static long level_case(const char *name)
 		cache_files_dispose_map();
 		return port_checks_test_read(base + 0x1c00);
 	}
-	return -2;
+	return NO_SUCH_CASE;
 }
 
-extern "C" long __cdecl port_checks_test_case(const char *name)
+/* the game's page manager over a piece of the console's memory, as a cache's owner sets it up, and one entry of 100 bytes */
+static long cache_case(const char *name)
 {
-	long whole;
-	char *state = port_checks_test_state(&whole);
-	if (strcmp(name, "unnamed") != 0 && game_state_cache_allocate(whole - 0x100, 0x100) != state)
-		return -3;
-	if (strncmp(name, "font", 4) == 0 || strncmp(name, "decal", 5) == 0)
-		return small_cache_case(name, state);
-	if (strncmp(name, "heap-", 5) == 0 || strncmp(name, "object", 6) == 0)
-		return heap_case(name, state);
-	if (strncmp(name, "level", 5) == 0)
-		return level_case(name);
-	if (strncmp(name, "cache", 5) == 0)
+	long size, handle;
+	byte *piece = (byte *)port_checks_test_console(&size), *entry;
+	s_page_cache_allocator *cache;
+	s_physical_block *block;
+	if (!piece)
+		return -5;
+	cache = physical_memory_new("xbox animation cache", 0, CACHE_SHIFT, 0x20, block_gone, block_busy, 0,
+		&pages_allocator);
+	XPhysicalProtect(piece, size, PAGE_READWRITE);
+	g_animation_cache_memory = (dword)piece;
+	cache->set_page_count(size >> CACHE_SHIFT);
+	handle = physical_memory_allocator_reserve(cache, ENTRY_BYTES, 1);
+	if (handle == NONE)
+		return -4;
+	block = &((s_physical_block *)cache->blocks->data)[handle & 0xffff];
+	entry = piece + (block->offset << CACHE_SHIFT);
+	if (strcmp(name, "cache") == 0 || strcmp(name, "cache-sector") == 0)
 	{
-		/* the game's page manager over a piece of the console's memory,
-		   as a cache's owner sets it up, and one entry of 100 bytes */
-		long size, handle;
-		byte *piece = (byte *)port_checks_test_console(&size), *entry;
-		s_page_cache_allocator *cache;
-		s_physical_block *block;
-		if (!piece)
-			return -5;
-		cache = physical_memory_new("xbox animation cache", 0, CACHE_SHIFT, 0x20, block_gone, block_busy, 0,
-			&pages_allocator);
-		XPhysicalProtect(piece, size, PAGE_READWRITE);
-		g_animation_cache_memory = (dword)piece;
-		cache->set_page_count(size >> CACHE_SHIFT);
-		handle = physical_memory_allocator_reserve(cache, ENTRY_BYTES, 1);
+		/* the entry's own bytes, filled, or the whole sector they end
+		   in, as the game's read of an entry fills it: no finding */
+		port_checks_test_fill(entry, strcmp(name, "cache") == 0 ? ENTRY_BYTES : ENTRY_SECTOR);
+		return 0;
+	}
+	if (strcmp(name, "cache-past") == 0 || strcmp(name, "cache-pages") == 0)
+		/* the byte behind the entry's last sector, in its last page: a
+		   finding, unless a block's pages are opened whole */
+		return port_checks_test_read(entry + ENTRY_SECTOR);
+	if (strcmp(name, "cache-free") == 0 || strcmp(name, "cache-off") == 0)
+		/* a page no block has: a finding, unless the caches are unmarked */
+		return port_checks_test_read(entry + (block->pages << CACHE_SHIFT) + 8);
+	if (strcmp(name, "cache-deleted") == 0)
+	{
+		cache->block_delete(handle);
+		return port_checks_test_read(entry + 4);
+	}
+	if (strcmp(name, "cache-flushed") == 0)
+	{
+		physical_memory_flush(cache);
+		return port_checks_test_read(entry + 4);
+	}
+	if (strcmp(name, "cache-again") == 0)
+	{
+		/* thrown out and its pages taken by a longer entry, filled whole: no finding */
+		cache->block_delete(handle);
+		handle = physical_memory_allocator_reserve(cache, 3000, 1);
 		if (handle == NONE)
 			return -4;
 		block = &((s_physical_block *)cache->blocks->data)[handle & 0xffff];
-		entry = piece + (block->offset << CACHE_SHIFT);
-		if (strcmp(name, "cache") == 0 || strcmp(name, "cache-sector") == 0)
-		{
-			/* the entry's own bytes, filled, or the whole sector they end
-			   in, as the game's read of an entry fills it: no finding */
-			port_checks_test_fill(entry, strcmp(name, "cache") == 0 ? ENTRY_BYTES : ENTRY_SECTOR);
-			return 0;
-		}
-		if (strcmp(name, "cache-past") == 0 || strcmp(name, "cache-pages") == 0)
-			/* the byte behind the entry's last sector, in its last page: a
-			   finding, unless a block's pages are opened whole */
-			return port_checks_test_read(entry + ENTRY_SECTOR);
-		if (strcmp(name, "cache-free") == 0 || strcmp(name, "cache-off") == 0)
-			/* a page no block has: a finding, unless the caches are unmarked */
-			return port_checks_test_read(entry + (block->pages << CACHE_SHIFT) + 8);
-		if (strcmp(name, "cache-deleted") == 0)
-		{
-			cache->block_delete(handle);
-			return port_checks_test_read(entry + 4);
-		}
-		if (strcmp(name, "cache-flushed") == 0)
-		{
-			physical_memory_flush(cache);
-			return port_checks_test_read(entry + 4);
-		}
-		if (strcmp(name, "cache-again") == 0)
-		{
-			/* thrown out and its pages taken by a longer entry, filled whole: no finding */
-			cache->block_delete(handle);
-			handle = physical_memory_allocator_reserve(cache, 3000, 1);
-			if (handle == NONE)
-				return -4;
-			block = &((s_physical_block *)cache->blocks->data)[handle & 0xffff];
-			port_checks_test_fill(piece + (block->offset << CACHE_SHIFT), 3000);
-			return 0;
-		}
-		if (strcmp(name, "cache-given-up") == 0)
-		{
-			/* the cache gives its memory up, and the next owner fills it: no finding */
-			cache->set_page_count(0);
-			g_animation_cache_memory = 0;
-			port_checks_test_fill(piece, size);
-			return 0;
-		}
-		if (strcmp(name, "cache-handed") == 0)
-		{
-			/* the piece gets a new owner with no word from the cache: no finding */
-			XPhysicalProtect(piece, size, PAGE_READWRITE);
-			port_checks_test_fill(piece, size);
-			return 0;
-		}
-		return -2;
+		port_checks_test_fill(piece + (block->offset << CACHE_SHIFT), 3000);
+		return 0;
 	}
-	pool_begin(strcmp(name, "other") == 0 ? (c_data_allocator *)&host_allocator :
-		strncmp(name, "pages", 5) == 0 ? (c_data_allocator *)&pages_allocator : (c_data_allocator *)&state_allocator);
-	if (!pool || first == NONE || second == NONE || third == NONE)
-		return -1;
+	if (strcmp(name, "cache-given-up") == 0)
+	{
+		/* the cache gives its memory up, and the next owner fills it: no finding */
+		cache->set_page_count(0);
+		g_animation_cache_memory = 0;
+		port_checks_test_fill(piece, size);
+		return 0;
+	}
+	if (strcmp(name, "cache-handed") == 0)
+	{
+		/* the piece gets a new owner with no word from the cache: no finding */
+		XPhysicalProtect(piece, size, PAGE_READWRITE);
+		port_checks_test_fill(piece, size);
+		return 0;
+	}
+	return NO_SUCH_CASE;
+}
+
+/* a pool of the game state's, but for "off", "other" and "unnamed": its records given back, handed out, read and written */
+static long record_case(const char *name)
+{
+	if (strcmp(name, "none") == 0)
+		return 0;
+	if (strcmp(name, "free") == 0 || strcmp(name, "off") == 0 || strcmp(name, "other") == 0 ||
+		strcmp(name, "unnamed") == 0)
+	{
+		/* a record given back, and read: a finding, unless the pools are
+		   left unmarked, the pool lies outside the game state, or the
+		   game has not taken the state's memory */
+		record_pool_release(pool, second);
+		return port_checks_test_read(record_at(second) + 12);
+	}
+	if (strcmp(name, "salt") == 0)
+	{
+		/* its mark of being free is read by every walk: no finding */
+		record_pool_release(pool, second);
+		return port_checks_test_read(record_at(second)) + (record_pool_lookup(pool, second) ? 100 : 0) +
+			(record_pool_next_used(pool, first) == third ? 0 : 200);
+	}
+	if (strcmp(name, "again") == 0)
+	{
+		/* given back, handed out again and filled whole: no finding */
+		long again;
+		record_pool_release(pool, second);
+		again = record_pool_allocate(pool);
+		port_checks_test_fill(record_at(again), RECORD_SIZE);
+		return (again & 0xffff) == (second & 0xffff) ? 0 : 100;
+	}
+	if (strcmp(name, "past") == 0)
+	{
+		/* the last record of all, and the first of the free ones behind
+		   the three in use: a write past a record's end into a free one */
+		port_checks_test_fill(record_at(third), RECORD_SIZE + 16);
+		return 0;
+	}
+	if (strcmp(name, "all") == 0)
+	{
+		record_pool_release_all(pool);
+		return port_checks_test_read(record_at(first) + 12);
+	}
+	return NO_SUCH_CASE;
+}
+
+/* a pool in a block of the page allocator, and one made anew over the console's memory */
+static long followed_pool_case(const char *name)
+{
 	if (strcmp(name, "pages") == 0 || strcmp(name, "pages-state") == 0)
 	{
 		/* a pool in a block of the game's page allocator: a free record
@@ -547,38 +582,12 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 		port_checks_test_fill(piece, RECORDS * RECORD_SIZE);
 		return 0;
 	}
-	if (strcmp(name, "free") == 0 || strcmp(name, "off") == 0 || strcmp(name, "other") == 0 ||
-		strcmp(name, "unnamed") == 0)
-	{
-		/* a record given back, and read: a finding, unless the pools are
-		   left unmarked, the pool lies outside the game state, or the
-		   game has not taken the state's memory */
-		record_pool_release(pool, second);
-		return port_checks_test_read(record_at(second) + 12);
-	}
-	if (strcmp(name, "salt") == 0)
-	{
-		/* its mark of being free is read by every walk: no finding */
-		record_pool_release(pool, second);
-		return port_checks_test_read(record_at(second)) + (record_pool_lookup(pool, second) ? 100 : 0) +
-			(record_pool_next_used(pool, first) == third ? 0 : 200);
-	}
-	if (strcmp(name, "again") == 0)
-	{
-		/* given back, handed out again and filled whole: no finding */
-		long again;
-		record_pool_release(pool, second);
-		again = record_pool_allocate(pool);
-		port_checks_test_fill(record_at(again), RECORD_SIZE);
-		return (again & 0xffff) == (second & 0xffff) ? 0 : 100;
-	}
-	if (strcmp(name, "past") == 0)
-	{
-		/* the last record of all, and the first of the free ones behind
-		   the three in use: a write past a record's end into a free one */
-		port_checks_test_fill(record_at(third), RECORD_SIZE + 16);
-		return 0;
-	}
+	return NO_SUCH_CASE;
+}
+
+/* the passes over the whole game state: its writes and its loads */
+static long whole_state_case(const char *name, char *state, long whole)
+{
 	if (strcmp(name, "save") == 0)
 	{
 		/* a save reads the whole state, free records too: no finding */
@@ -645,11 +654,12 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 		game_state_modules_call_after_load(0);
 		return port_checks_test_read(record_at(second) + 12);
 	}
-	if (strcmp(name, "all") == 0)
-	{
-		record_pool_release_all(pool);
-		return port_checks_test_read(record_at(first) + 12);
-	}
+	return NO_SUCH_CASE;
+}
+
+/* what the checkers know by themselves: the host's blocks, the stack, and one place for each kind of the other checker */
+static long host_case(const char *name)
+{
 	if (strcmp(name, "heap") == 0)
 	{
 		byte *block = (byte *)port_checks_test_block(24);
@@ -684,7 +694,31 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 		return port_checks_test_whole(1e20f) & 0;
 	if (strcmp(name, "null") == 0)
 		return port_checks_test_member((s_test_object *)(atoi("0"))) & 0;
-	if (strcmp(name, "none") == 0)
-		return 0;
-	return -2;
+	return NO_SUCH_CASE;
+}
+
+extern "C" long __cdecl port_checks_test_case(const char *name)
+{
+	long whole;
+	char *state = port_checks_test_state(&whole);
+	if (strcmp(name, "unnamed") != 0 && game_state_cache_allocate(whole - 0x100, 0x100) != state)
+		return -3;
+	if (strncmp(name, "font", 4) == 0 || strncmp(name, "decal", 5) == 0)
+		return small_cache_case(name, state);
+	if (strncmp(name, "heap-", 5) == 0 || strncmp(name, "object", 6) == 0)
+		return heap_case(name, state);
+	if (strncmp(name, "level", 5) == 0)
+		return level_case(name);
+	if (strncmp(name, "cache", 5) == 0)
+		return cache_case(name);
+	pool_begin(strcmp(name, "other") == 0 ? (c_data_allocator *)&host_allocator :
+		strncmp(name, "pages", 5) == 0 ? (c_data_allocator *)&pages_allocator : (c_data_allocator *)&state_allocator);
+	if (!pool || first == NONE || second == NONE || third == NONE)
+		return -1;
+	long result = record_case(name);
+	if (result == NO_SUCH_CASE)
+		result = followed_pool_case(name);
+	if (result == NO_SUCH_CASE)
+		result = whole_state_case(name, state, whole);
+	return result == NO_SUCH_CASE ? host_case(name) : result;
 }

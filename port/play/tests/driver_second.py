@@ -182,6 +182,26 @@ def second_leaves_a_place_out():
 
 
 @check
+def second_goes_back_to_the_foot():
+    """Pushed off a ramp that the first one has gone up, onto the floor beside it, where nothing leads on: back to the
+    ramp's foot by the places it came by, and up once more."""
+    up = [(0.5 * k, 0.0, 0.0) for k in range(7)] + [(3.0, 0.5 * k, 0.2 * k) for k in range(1, 17)]
+    two, at, fell = other_player.OtherPlayer(lambda lines: None, lambda text: None, 2), ORIGIN, False
+
+    def free(q):
+        """On the ramp not over its sides; on the floor not into it."""
+        beside = abs(q[0] - 3.0) > 0.4
+        return not beside or q[1] < 0.3 if at[2] > 0.0 else beside or q[1] < 0.3 or at[1] < 0.3
+    for n in range(1000):
+        two.look(n * 0.13, 4 * n, reads_of(at), up[min(n // 4, len(up) - 1)])
+        at = step_from(at, two.stick, AHEAD, free)
+        if not fell and at[1] > 3.0:
+            at, fell = (4.0, 3.0, 0.0), True
+        at = at[:2] + (0.4 * max(at[1], 0.0) if abs(at[0] - 3.0) <= 0.4 else 0.0,)
+    assert fell and math.dist(at, up[-1]) < other_player.NEAR, (at, two.trail[:2])
+
+
+@check
 def second_falls_and_comes_back():
     """A fall, the return beside the first, and a script that puts it on ahead: told, and counted."""
     def own(t, at):

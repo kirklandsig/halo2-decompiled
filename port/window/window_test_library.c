@@ -136,7 +136,7 @@ void PORT_HOST_CALL port_host_interrupt(void)
 {
 	interrupts++;
 }
-void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
+void PORT_HOST_CALL port_player_say_end(const char *prefix, const char *text)
 {
 	fprintf(stderr, "message: %s%s\n", prefix, text);
 }

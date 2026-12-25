@@ -4410,79 +4410,10 @@ static void *test_moments(void *unused)
 	return unused;
 }
 
-/* the C library's, which the port's own headers for Windows do not declare */
-int __cdecl _putenv(const char *setting);
-int __cdecl system(const char *command);
-
-/* the start file of a Windows PC's folder (demo.py --windows-folder), with
-   this program in the game's place and started as the start file starts the
-   game, with no argument: PORT_WINDOW_TEST_PLAY says how it ends ("own",
-   "closed" as at the window's close, "fault", "limit", the status of a time
-   limit, or "held", the same one with no window's line, as when the system
-   does not let the program start) and what it says of the graphics
-   device ("on" or "off"). It writes the settings it was given, the window's
-   state file as the game's window would, and the lines of the log the start
-   file looks for ("data": two on the folder of the game's data, as
-   port/link/data_folder.c writes them; "drives": one on a folder the game
-   writes in, as port/runtime/drives.c does; "music": the line on a PC without
-   the music's decoder, as port/sound/music.c writes it; "second": the status of
-   a second copy on the same folder). With "again" it starts the start file a second time while
-   it runs itself, as a player's second click would */
-static int play_stand_in(const char *how, const char *self)
-{
-	static const char *const names[] = { "HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT", "HALO2_PORT_GRAPHICS",
-		"HALO2_PORT_WINDOW", "HALO2_PORT_WINDOW_SCALE", "HALO2_PORT_WINDOW_TITLE_RATE" };
-	const char *state = getenv("HALO2_PORT_WINDOW_STATE_FILE");
-	FILE *file = state && !strstr(how, "held") ? fopen(state, "w") : NULL;
-	unsigned i;
-	/* U with two dots, "karty" in Russian letters and "Japan" in Japanese
-	   ones, as the port writes every name: in UTF-8 */
-	const char *const letters = "\xc3\x9c" "bung \xd0\xba\xd0\xb0\xd1\x80\xd1\x82\xd1\x8b \xe6\x97\xa5\xe6\x9c\xac";
-	if (file)
-	{
-		fprintf(file, "open: a stand-in's window%s%s\n", strstr(how, "page") ? " in " : "",
-			strstr(how, "page") ? letters : "");
-		fclose(file);
-	}
-	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
-		printf("PLAY %s=%s\n", names[i], getenv(names[i]) ? getenv(names[i]) : "(none)");
-	fflush(stdout);
-	fprintf(stderr, "graphics: Vulkan backend %s (a stand-in)\n", strstr(how, "off") ? "off" : "on");
-	if (strstr(how, "fault"))
-		fputs("port library: the start-up values were not found (a stand-in)\n", stderr);
-	if (strstr(how, "data"))
-		fputs("port link: game data: a stand-in's file is cut short\n"
-			"port link: game data: a stand-in's folder is missing\n", stderr);
-	if (strstr(how, "drives"))
-		fputs("port runtime: drives: a stand-in's disk is full\n", stderr);
-	if (strstr(how, "music"))
-		fputs("sound: music: the game's music is silent: this Windows has no decoder for it (a stand-in)\n", stderr);
-	if (strstr(how, "piece"))
-		fputs("sound: music: a stand-in does not take the game's music, the music is silent\n", stderr);
-	if (strstr(how, "page"))
-		fprintf(stderr, "port link: game data: there is no maps folder in \"%s\", a stand-in's\n", letters);
-	fflush(stderr);
-	if (strstr(how, "again") && strrchr(self, '\\'))
-	{
-		char command[600];
-		int status;
-		/* a second game, if the start file did start one, must not go on */
-		_putenv("PORT_WINDOW_TEST_PLAY=own on");
-		snprintf(command, sizeof(command), "\"\"%.*s\\play.cmd\"\"", (int)(strrchr(self, '\\') - self), self);
-		status = system(command);
-		printf("the second start's status %d\n", status);
-		fflush(stdout);
-	}
-	return strstr(how, "fault") ? 3 : strstr(how, "closed") ? (int)0xC000013Au : 
-		strstr(how, "limit") || strstr(how, "held") ? 5 : strstr(how, "second") ? 2 : 0;
-}
-
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
 	pthread_t thread;
-	if (argc == 1 && getenv("PORT_WINDOW_TEST_PLAY"))
-		return play_stand_in(getenv("PORT_WINDOW_TEST_PLAY"), argv[0]);
 	if (argc > 2)
 		test_out = fopen(argv[2], "w");
 	if (!test_out)

@@ -209,12 +209,18 @@ def parts_come_before_all_else():
 @check
 def down_from_the_top_floor():
     """To the plate, the action button at its control every 120 ticks, over once it is below; a unit on the floor, which
-    hangs 2.5 lower after the third cut, is not on its way down."""
+    hangs 2.5 lower after the third cut, is not on its way down. Whoever stands beside it is struck first."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1))
     w = Top("down7", objects, globals={3: 1}, dev={372: 1.0})
     plate = level7.CORE_LIFT[:2]
     w.d.down7(1.0, 1500, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.walked[-1] == "the plate" and not w.pressed
+    w.reads.update({watches.BLADE_TYPE: 0xe0010004, watches.magazine_specs(1)[0]: 0xe0010004, watches.HELD: 1})
+    w.walked.clear()
+    w.d.s["actors"] = [(7, 70, 4, (8.6, 6.0, 93.65), 3, 1.0)]
+    w.d.down7(1.0, 1540, w.reads, (8.0, 6.0, 93.65), NORTH)
+    assert w.presses("press right-trigger") == 1 and not w.walked, (w.pressed, w.walked)
+    w.d.s["actors"] = []
     for tick, presses in ((1600, 1), (1660, 1), (1730, 2)):
         w.d.down7(1.0, tick, w.reads, plate + (92.1,), NORTH)
         assert w.presses("press x-button") == presses, (tick, w.pressed)

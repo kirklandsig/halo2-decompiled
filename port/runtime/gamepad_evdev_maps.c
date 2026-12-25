@@ -127,7 +127,6 @@ static void port_evdev_maps_add_file(const char *name)
 	const char *path = port_setting(name);
 	FILE *file;
 	char *text;
-	long length;
 	if (!path)
 		return;
 	file = fopen(path, "rb");
@@ -136,19 +135,13 @@ static void port_evdev_maps_add_file(const char *name)
 		fprintf(stderr, "port runtime: gamepads: %s names a file that does not open (%s)\n", name, path);
 		return;
 	}
-	if (fseek(file, 0, SEEK_END) == 0 && (length = ftell(file)) > 0 && length <= 16 * 1024 * 1024 &&
-		fseek(file, 0, SEEK_SET) == 0 && (text = malloc((size_t)length)) != NULL)
-	{
-		if (fread(text, 1, (size_t)length, file) == (size_t)length)
-		{
-			const size_t plain = port_map_plain(text, (size_t)length);
-			port_evdev_maps_add_text(text, plain);
-			if (port_evdev_own_setting(name))
-				port_map_tell(name, text, plain, "Linux");
-		}
-		free(text);
-	}
-	fclose(file);
+	text = port_map_file_text(file);
+	if (!text)
+		return;
+	port_evdev_maps_add_text(text, strlen(text));
+	if (port_evdev_own_setting(name))
+		port_map_tell(name, text, strlen(text), "Linux");
+	free(text);
 }
 
 /* ---- the window library's own list ---- */

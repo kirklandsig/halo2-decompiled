@@ -186,10 +186,13 @@ static void look_at_firewall(void)
 	static const char *const key = "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules";
 	static char rule[SETTING_ROOM * 2];
 	char image[PATH_ROOM + 300], word[PATH_ROOM + 310];
+	port_wide wide[PATH_ROOM + 300];
 	unsigned long i, rules = 0;
 	int allowed = 0, refused = 0;
-	if (find_image(image, sizeof(image)) <= 0)
+	if (find_image(image, sizeof(image)) <= 0 || !MultiByteToWideChar(0, 0, image, -1, wide, PATH_ROOM + 300))
 		return;
+	/* with its letters as the rules' text has them (value_text) */
+	narrow(image, sizeof(image), wide);
 	snprintf(word, sizeof(word), "|App=%s|", image);
 	for (i = 0; i < 20000 && setting_at(1, key, NULL, i, rule, sizeof(rule)); i++)
 	{

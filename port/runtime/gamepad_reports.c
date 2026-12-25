@@ -663,7 +663,7 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 		if (port_report_refused(pad))
 			return;
 	}
-	if (silent || pad->refused >= PORT_REPORT_REFUSED_MOST || port_report_begin(pad, port, now))
+	if (silent || pad->refused >= PORT_REPORT_REFUSED_MOST || port_report_begin(pad, port_gamepad_seat(port), now))
 		return;
 	/* (one whose port another has now: its motors stop) */
 	if (port >= 0)
@@ -920,7 +920,7 @@ void port_report_pads_search(void *library)
 	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
 	struct port_host_pad pads[PORT_HOST_PADS];
 	const int count = port_host_other_gamepads(library, pads, PORT_HOST_PADS);
-	int i, opened;
+	int i;
 	for (i = 0; i < count && i < PORT_HOST_PADS; i++)
 	{
 		const struct port_report_kind *kind = port_report_kind_of(pads[i].model);
@@ -928,10 +928,7 @@ void port_report_pads_search(void *library)
 		if (!kind || port_joypad_chosen(pads[i].model) || !port_report_load(library))
 			continue;
 		pad = port_report_new(&pads[i], kind, swap && swap[0] == '1');
-		if (!pad)
-			continue;
-		opened = port_report_open(pad);
-		if (opened == 0)
+		if (pad && port_report_open(pad) == 0)
 			port_report_tell_kept(&pads[i], kind);
 	}
 }

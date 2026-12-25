@@ -8,7 +8,7 @@ import signal
 import sys
 import time
 
-from runner import PORT_OUT, ROOT, WINPLAY_OUT, WINPLAY_RUN
+from runner import PLAYERS_GAME, PORT_OUT, ROOT, WINPLAY_OUT, WINPLAY_RUN
 from runner.press_times import windows_counter
 from runner.processes import descendants
 from winplay import image
@@ -16,10 +16,9 @@ from winplay.faults import ErrorReader
 from winplay.memory import Watcher
 from winplay.paths import LINK, wine_path
 
-# the link tags of the Windows images: one for the paths that play alone, off the network (NETWORK_OFF below), one for
-# those whose copies meet on it (port/play's --online-loopback). One image serves any number of copies: each run has a
-# folder of its own under build/winplay.
-WINDOWS_TAG, WINDOWS_TAG_NATIVE = "menus-win", "menus-win-native"
+# the Windows image's link tag. One image serves any number of copies: each run has a folder of its own under
+# build/winplay.
+WINDOWS_TAG = "menus-win"
 WINDOWS_LIBRARY = "msvcrt"
 # the start-up's line when the program is asked to end (port/runtime/README.md, "Ctrl+C and the console's other events")
 INTERRUPT_TEXT = "port windows: Ctrl+C; the program ends through exit"
@@ -28,29 +27,26 @@ GRACE_SECONDS = 60
 # a look for the game's process reads every process's state: not each tick
 FIND_EVERY = 0.2
 OWN_SECOND_RE = re.compile(r"^(?P<own>[\d.]+) s: ")
-# port/link.py's option for an image on the native network
-NATIVE = "--online-native"
 # a run on its own is kept off the network, as port/link.py keeps a Linux run with no window: on it, the game asks for
 # an online account after a profile is chosen, which no path without other copies expects. A path that gives a setting
 # of the network's itself is left as it asks.
 NETWORK_SETTINGS, NETWORK_OFF = "PORT_ONLINE_", "PORT_ONLINE_ADDRESS=off"
 
 
-def build_windows_image(native, port_out=None, again=False):
-    """Links the image a run needs (NATIVE: on the native network), by port/winplay's own functions, so that its runs
-    find it built with their settings; an image that is there is linked again only with AGAIN (the game's or the port's
-    files changed). Returns None or why there is none."""
-    args = argparse.Namespace(port_opt=image.DEFAULT_PORT_OPT, define=[], link_arg=[NATIVE] if native else [], link=LINK,
-                              jobs=12, port_out=port_out or PORT_OUT)
-    tag = WINDOWS_TAG_NATIVE if native else WINDOWS_TAG
-    if not again and image.image_ready(args, tag, WINDOWS_LIBRARY)[0]:
+def build_windows_image(port_out=None, again=False):
+    """Links the runs' image by port/winplay's own functions, so that its runs find it built with their settings; an
+    image that is there is linked again only with AGAIN (the game's or the port's files changed). Returns None or why
+    there is none."""
+    args = argparse.Namespace(port_opt=image.DEFAULT_PORT_OPT, define=[], link_arg=list(PLAYERS_GAME),
+                              link=LINK, jobs=12, port_out=port_out or PORT_OUT)
+    if not again and image.image_ready(args, WINDOWS_TAG, WINDOWS_LIBRARY)[0]:
         return None
     os.makedirs(WINPLAY_OUT, exist_ok=True)
-    log = os.path.join(WINPLAY_OUT, "%s-link.out" % tag)
-    status = image.build_image(args, tag, log)
-    if status or not image.image_ready(args, tag, WINDOWS_LIBRARY)[0]:
+    log = os.path.join(WINPLAY_OUT, "%s-link.out" % WINDOWS_TAG)
+    status = image.build_image(args, WINDOWS_TAG, log)
+    if status or not image.image_ready(args, WINDOWS_TAG, WINDOWS_LIBRARY)[0]:
         return "port/link.py made no Windows image for the tag %s (exit %s; %s)" % (
-            tag, status, image.link_refusal(log) or os.path.relpath(log, ROOT))
+            WINDOWS_TAG, status, image.link_refusal(log) or os.path.relpath(log, ROOT))
     return None
 
 
@@ -61,8 +57,8 @@ def winplay_command(play, path, name, settings, env, cache=None, data=None, look
     cmd = [sys.executable, harness, "--script", path, "--script-delay", "0", "--name", "menus-" + name,
            "--tag", settings["tag"], "--library", WINDOWS_LIBRARY, "--seconds", "%g" % settings["seconds"],
            "--grace", "%d" % GRACE_SECONDS, "--every", str(settings["every"])]
+    cmd += ["--link-arg=" + word for word in PLAYERS_GAME]
     if settings.get("bases"):
-        cmd += ["--link-arg=" + NATIVE]
         env = play.loopback_env(settings["bases"]) + env
     elif not any(e.startswith(NETWORK_SETTINGS) for e in env):
         env = [NETWORK_OFF] + env

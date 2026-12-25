@@ -15,7 +15,7 @@
    (setenv is test.h's) */
 extern "C" char *__cdecl getenv(const char *name);
 /* the host's C library, as the compiler layer's fopen reaches it: on
-   Windows through the runtime's own (host_windows.c) */
+   Windows through the runtime's own (host_windows_files.c) */
 #ifndef __ELF__
 #define fopen port_host_fopen
 #endif
@@ -285,6 +285,32 @@ static const char *host(const char *relative)
 	test_copy(path + test_length(path), "/");
 	test_copy(path + test_length(path), relative);
 	return path;
+}
+
+/* a drive that is all of a disk, whose name has to keep its last mark (C: alone
+   is whichever folder of it the program is in), and folders made with their
+   parents, named as the host's own programs name them */
+extern "C" void __cdecl port_make_folders(const char *folder);
+static void disks_and_folders()
+{
+	static char mapped[600], made[600];
+#ifdef __ELF__
+	const char *const disk = "/", *const there = "etc", *const top = "/", *const folder = "/etc", *const nested = "/new above/new below";
+#else
+	const char *const disk = "C:\\", *const there = "windows", *const top = "C:/", *const folder = "C:/windows", *const nested = "\\new above\\new below";
+#endif
+	char inside[32] = "x:\\";
+	setenv("HALO2_PORT_DRIVE_X", disk, 1);
+	test_copy(inside + 3, there);
+	TEST_CHECK("port_host_path", "a drive that is a whole disk is its top folder", port_host_path("x:\\", mapped, sizeof(mapped)) == 0 &&
+		test_same(mapped, top));
+	TEST_CHECK("port_host_path", "and a folder in it is found there", port_host_path(inside, mapped, sizeof(mapped)) == 0 &&
+		host_same_path(test_same(disk, "/") && mapped[1] == '/' ? mapped + 1 : mapped, folder) && access(mapped, 0) == 0);
+	setenv("HALO2_PORT_DRIVE_X", "", 1);
+	test_copy(made, g_root);
+	test_copy(made + test_length(made), nested);
+	port_make_folders(made);
+	TEST_CHECK("port_make_folders", "a folder in a new folder, named as the host names it", access(made, 0) == 0);
 }
 
 static HANDLE create(const char *path, DWORD access_mode, DWORD disposition, DWORD flags)
@@ -1020,6 +1046,7 @@ int main()
 #ifndef __ELF__
 	roots();
 #endif
+	disks_and_folders();
 	for (long i = 0; i < (long)sizeof(g_bytes); i++)
 		g_bytes[i] = (char)(i * 7 + 3);
 	made_folders();

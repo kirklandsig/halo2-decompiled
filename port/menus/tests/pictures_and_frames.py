@@ -9,7 +9,7 @@ import time
 
 import pictures
 from runner import MENUS, ROOT
-from runner.linux_program import image_data_symbols
+from runner.linux_program import image_symbols
 from runner.press_times import (
     FrameWatcher, frame_lines, linux_counter, press_frames, read_parts, read_samples, timed_presses,
     windows_counter, write_samples)
@@ -195,7 +195,7 @@ def the_devices_count_of_frames_is_found_in_both_programs():
         p = subprocess.run(["clang", "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
         if p.returncode:
             not_built("clang", p)
-        starts = dict((name, at) for at, name in image_data_symbols(image))["port_graphics"]
+        starts = dict((name, at) for at, name in image_symbols(image))["port_graphics"]
         at, kind = linux_counter(image, d)
         assert 0 <= at - starts < 0x10000 and kind in ("<I", "<Q"), (at, starts, kind)
         row = " 0003:00000000       _port_graphics      00500000     device.obj\n"

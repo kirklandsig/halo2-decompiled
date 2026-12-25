@@ -96,7 +96,7 @@ A player needs none of these. Every name begins with `HALO2_PORT_SOUND_`.
 
 | Setting | What it does | Unset |
 | --- | --- | --- |
-| `OUTPUT` | `auto`: the first way to the speakers that is there. By name: `pulse`, the Linux sound server; `alsa`, a Linux sound card without one; `windows`; `coreaudio` on a Mac; `aaudio` on a phone. `off`: silence | nothing is heard, but on a phone, where it is `auto`. `play.sh` and the folders made by `port/window/demo.py` set it |
+| `OUTPUT` | `auto`: the first way to the speakers that is there. By name: `pulse`, the Linux sound server; `alsa`, a Linux sound card without one; `windows`; `coreaudio` on a Mac; `aaudio` on a phone. `off`: silence | nothing is heard, but on a phone, where it is `auto`. The Windows program's own start, `play.sh` and the folders made by `port/window/demo.py` choose `auto` |
 | `CHANNELS` | `2`: the front pair; `6`: six speakers; `auto`: as many as the PC says it has when the game starts | `auto`; the pair for a wave file |
 | `ALSA_DEVICE` | the sound card's name for `alsa` | the system's default |
 | `QUEUE_MS` | how much sound may wait for the card, 40 to 10,000 ms; the sound is heard half of it later | 200 |
@@ -185,7 +185,8 @@ frames that gave way, if any (`sound: NAME output: N underruns, M frames dropped
 those the device says it has yet to play. On Windows the playback position can
 show a delay even after the driver has returned the blocks. A film's pictures
 follow that count (`port/library/README.md`). A headset may add a delay the
-driver cannot report. The game's other pictures go on at their own pace.
+driver cannot report. Through PipeWire, the sound server of most Linux desktops, it is
+off by up to 40 ms in the first 20 s, then by 10. Other pictures keep their own pace.
 
 **The card's own clock** (`clock_follow.c`) runs a little fast or slow beside the
 PC's. The queue's level shows by how much, and the thread leaves out or repeats
@@ -542,5 +543,6 @@ device are given back only by the game's own shutdown.
   of the opening scene from a console would settle the cut at full scale, the lowest
   tones, the rooms, the rear speakers and what two speakers get of them.
 - The console's own effects program is not run (see [Rooms](#rooms)).
-- The outputs were tried with a real sound server, but not at a real sound card, a
-  wireless headset or six speakers.
+- The outputs were tried with a real sound server (PipeWire 1.0) and made-up speakers,
+  six too, whose devices came and went; the Windows output there through Wine. None was
+  tried at a real sound card, a wireless headset or a Windows PC.

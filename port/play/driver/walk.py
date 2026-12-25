@@ -289,7 +289,7 @@ class Walk:
         self.log("t%d known way to volume %s: point %d of %d, %.2f away, from %s" % (
             tick, goal, s["hint_i"] + 1, len(way), away, self.where(pos)))
         # (a landing about 1.0 up is jumped up to in one push, crouched in the air: that reaches 1.3 and not 1.08)
-        jump = "crouched" if up else s["hint_fail"] > 0 and not self.brink(pos)
+        jump = "crouched" if up else s["hint_fail"] > 0 and not self.brink(pos) and goal not in levels.NO_HOP
         # (long pushes where the unit runs through under fire; short ones on the top floor of the seventh level, whose
         # walks are narrow and tilt)
         most = PUSH_LEVEL if len(w) == 3 and goal not in level7.UP or goal == "web" else PUSH
@@ -392,6 +392,7 @@ class Walk:
         on it, six times. True when the sample is used."""
         s, spot = self.s, self.unframe(way[self.s["hint_i"]])
         away, done = self.away_from(way, pos), s.get("detours", 0)
+        s["needs_room"] = tick              # (it may be another player)
         if own and self.rejoin(lines, pos, tick, goal, away):
             return True
         if self.in_shaft(pos) and done < 6:

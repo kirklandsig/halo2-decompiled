@@ -8,8 +8,9 @@ builds port/runtime/windows/pc_check.c with its parts (pc_check_*.c) as check-pc
 FOLDER with by-hand.txt, the list of what only a person can see (the items
 under "What a person looks at" in port/README.md), make-report.cmd, which
 starts it to make the one file to send to a helper (windows/report.c), and
-version.txt. FOLDER is best the one port/window/demo.py --windows-folder made:
-the check then looks at the game's program beside it too. The player starts check-pc.exe with a double
+version.txt. FOLDER is best a player's folder (port/link/player_folder.py, which
+has this one's files in it already): the check then looks at the game's program
+beside it too. The player starts check-pc.exe with a double
 click, or drags the folder that holds the game's maps folder onto it, and
 sends pc-check.txt, which it leaves beside itself.
 
@@ -144,7 +145,7 @@ class Builder:
             obj = self.out / "compat_msvc_runtime.obj"
             self.quiet(self.probe.windows_runtime_command(self.probe.settings(), obj), warnings=False)
             objects.append(obj)
-        self.host_layer = self.out / "host_windows.obj"
+        self.host_layer = [self.out / name.replace(".c", ".obj") for name in self.runtime.WINDOWS_HOST_LAYER]
         self.libraries = self.import_libraries(objects)
         self.objects = objects
         beside = [pathlib.Path(source).stem for source in (*own, *MUSIC)]
@@ -173,7 +174,8 @@ MAKE_REPORT_TEXT = """@echo off
 rem Makes report.txt, the one file to send when you ask for help.
 if not exist "%~dp0check-pc.exe" goto alone
 "%~dp0check-pc.exe" --report
-if errorlevel 2 goto none
+rem (0 and 1 are the program's own ends. Windows ends a program with a number below 0)
+if not "%errorlevel%"=="0" if not "%errorlevel%"=="1" goto none
 echo.
 pause
 exit /b 0

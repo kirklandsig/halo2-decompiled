@@ -116,7 +116,7 @@ extern int port_strict_shared;
 extern uint64_t port_strict_time;
 extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
-extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
+extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked, port_strict_room;
 extern volatile int port_strict_selecting;
 /* the message window the player has open now, those opened so far, the most
    at once, and the last one's text */
@@ -280,7 +280,7 @@ static void *sleep_a_while(void *argument)
 }
 
 /* ---- names, open files and waits, as a real Windows PC has them
-   (host_windows.c, "names") ---- */
+   (host_windows_files.c, "names") ---- */
 
 /* whether a folder lists a name, byte for byte */
 static int is_listed(const char *folder, const char *name)
@@ -1445,6 +1445,27 @@ static void test_held_files(const char *root)
 	unlink(path);
 }
 
+/* a disk that fills up in the middle of a write, after a call that failed for another reason */
+static void test_full_disk(const char *root)
+{
+	static char path[1100], back[16];
+	struct stat status;
+	int fd, good;
+	snprintf(path, sizeof(path), "%s/none.bin", root);
+	good = stat(path, &status) != 0;
+	snprintf(path, sizeof(path), "%s/full.bin", root);
+	fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0666);
+	port_strict_room = 5;
+	TEST_CHECK("write", "gives the part that a disk took as it filled up", good && fd >= 0 && write(fd, "12345678", 8) == 5);
+	errno = 0;
+	TEST_CHECK("write", "and fails for want of room after it (ENOSPC)", write(fd, "678", 3) < 0 && errno == ENOSPC);
+	port_strict_room = -1;
+	TEST_CHECK("write", "the rest goes behind that part once there is room", write(fd, "678", 3) == 3 &&
+		pread(fd, back, sizeof(back), 0) == 8 && memcmp(back, "12345678", 8) == 0);
+	close(fd);
+	unlink(path);
+}
+
 /* a link, by the file it names */
 static void test_links(const char *root)
 {
@@ -1645,6 +1666,7 @@ static void test_empty_folder(const char *root)
 static void test_strict_system(const char *root)
 {
 	test_held_files(root);
+	test_full_disk(root);
 	test_links(root);
 	test_disk_kinds(root);
 	test_old_renames(root);

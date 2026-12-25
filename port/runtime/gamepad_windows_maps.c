@@ -181,16 +181,9 @@ static const char *port_joy_file_text(const char *name)
 {
 	const char *path = port_setting(name);
 	FILE *file = path ? fopen(path, "rb") : NULL;
-	char *text = NULL;
-	long length;
+	const char *text = file ? port_map_file_text(file) : NULL;
 	if (path && !file)
 		fprintf(stderr, "port runtime: gamepads: %s names a file that does not open\n", name);
-	if (!file)
-		return "";
-	if (fseek(file, 0, SEEK_END) == 0 && (length = ftell(file)) > 0 && length <= 16 * 1024 * 1024 &&
-		fseek(file, 0, SEEK_SET) == 0 && (text = (char *)malloc((size_t)length + 1)) != NULL)
-		text[port_map_plain(text, fread(text, 1, (size_t)length, file))] = 0;
-	fclose(file);
 	return text ? text : "";
 }
 

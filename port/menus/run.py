@@ -17,6 +17,7 @@ the row it came on beside those its line names, and a picture's numbers after it
 
 The status is 0 only when every path went as written. The parts are in runner/, by subject, and what a step measures in
 a running game in measures/. Python 3, standard library only."""
+import contextlib
 import glob
 import os
 import signal
@@ -34,6 +35,7 @@ from runner.arguments import listed  # noqa: E402
 from runner.commands import last_of  # noqa: E402
 from runner.loading import load_play_run  # noqa: E402
 from runner.path_run import PathRun, path_name  # noqa: E402
+from runner.port_bases import bases_of, free_shift, moved  # noqa: E402
 from runner.processes import STOPPING, stop_on_term  # noqa: E402
 from runner.ready import ReadyClock, ready_steps, ready_times  # noqa: E402
 from runner.screen_names import screen_names  # noqa: E402
@@ -115,11 +117,24 @@ class Pass:
         return own
 
     def build_windows(self):
-        """Links the Windows images that these paths need."""
-        for native in sorted(set("--online-loopback" in own for own in self.own.values())):
-            problem = build_windows_image(native, self.args.port_out, self.args.relink)
-            if problem:
-                raise Refused(problem)
+        """Links the Windows image, unless it is there."""
+        problem = build_windows_image(self.args.port_out, self.args.relink)
+        if problem:
+            raise Refused(problem)
+
+    def play_on_free_ports(self):
+        """Plays every path, those of copies that play together on network ports that nobody else on this PC uses."""
+        bases = sorted(set(base for own in self.own.values() for base in bases_of(own)))
+        with free_shift(self.play, bases) if bases else contextlib.nullcontext(0) as shift:
+            if shift is None:
+                raise Refused("the ports of these copies' bases (%s) are in use, and so are the next ones that they "
+                              "could move to" % ", ".join(map(str, bases)))
+            self.own = {path: moved(own, shift) for path, own in self.own.items()}
+            names = screen_names(self.args.src)
+            if self.args.parallel:
+                self.play_side_by_side(names)
+            else:
+                self.play_paths(self.scripts, names)
 
     def path_run(self, path, steps):
         return PathRun(self.args, self.play, path, steps, self.own[path], self.clocks.get(os.path.basename(path)),
@@ -177,15 +192,14 @@ def play_pass(args):
         return 0
     if args.windows and args.plays:
         one_pass.build_windows()
-    if args.windows and args.relink:
-        return 0
+        if args.relink:
+            return 0
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, stop_on_term)
-    names = screen_names(args.src)
-    if args.parallel and args.plays:
-        one_pass.play_side_by_side(names)
+    if args.plays:
+        one_pass.play_on_free_ports()
     else:
-        one_pass.play_paths(one_pass.scripts, names)
+        one_pass.play_paths(one_pass.scripts, screen_names(args.src))
     if one_pass.results:
         one_pass.write_summary()
     good = sum(not table["wrong"] for table in one_pass.results)

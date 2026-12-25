@@ -576,6 +576,17 @@ ALONE_SAYS = "Halo 2, the native port."
 ALONE_PLACE = "its folder"  # a setting's value: the folder the copy is in
 ALONE_GAME = "has all the controls"  # the last words before the game
 ALONE_STATUS = {"game": 0, "player": 0, "told": 1, "advised": 0, "stopped": 0, "other build": 2}
+# a line of the game's log for each thing that a player can have better: any one of them keeps the window
+ALONE_ADVICE = [
+    ("a game without sound", "sound: windows output: no sound device now, silence until one opens."),
+    ("a game without music", "sound: music: a stand-in does not take the game's music, the music is silent. Install another"),
+    ("a game that the processor drew", "graphics: Vulkan backend off: a stand-in's"),
+    ("a map cut short", "port link: game data: a stand-in's shared.map is cut short"),
+    ("a full disk", "port runtime: drives: the disk of a stand-in's folder is full: the profile could not be written."),
+    ("a slip in the settings file", "port runtime: settings: a stand-in's settings.txt, line 3: no setting has this name"),
+    ("a file of keys that is not there",
+     "port window: map: the file a stand-in's keys.txt cannot be read, so its keys do not count."),
+]
 ALONE_RUNS = [
     ("beside play.cmd", "image-test.exe", True, {}, False, "play-fine", "player"),
     ("beside play.cmd, by the name a player has it under", "Halo2-Port.exe", True, {}, False, "play-fine", "player"),
@@ -583,7 +594,9 @@ ALONE_RUNS = [
     ("by a double click", "halo2-port.exe", False, {}, True, "play-fine", "player"),
     ("by a double click, a folder for the saves set", "halo2-port.exe", True, {"HALO2_PORT_ROOT": ALONE_PLACE}, True, "play-fine", "player"),
     ("by a double click, and a crash", "halo2-port.exe", True, {}, True, "play-crash", "told"),
-    ("by a double click, and a game without sound", "halo2-port.exe", True, {}, True, "play-advice", "advised"),
+    *(("by a double click, and " + what, "halo2-port.exe", True, {"HALO2_PORT_TEST_LINE": line}, True, "play-line", "advised")
+      for what, line in ALONE_ADVICE),
+    ("by a double click, and a game that closed itself", "halo2-port.exe", True, {}, True, "play-addresses", "advised"),
     ("by a double click, and ended by Ctrl+C", "halo2-port.exe", True, {}, True, "play-wait", "stopped"),
     ("with the player's copy set", "image-test.exe", True, {"HALO2_PORT_DRIVE_D": ALONE_PLACE}, False, "play-fine", "game"),
     ("with a drives folder set", "image-test.exe", True, {"HALO2_PORT_ROOT": ALONE_PLACE}, False, "play-fine", "game"),
@@ -600,25 +613,34 @@ ALONE_RUNS = [
 # it must say, words it must not say, whether a crash is in log.txt
 # afterwards, and in log-before.txt). Before PLAY_CLOSED's the folder
 # is as a player leaves it who closed the text window while it told them what
-# is wrong with their files: that log is no game's, and the crash's stays. In
+# is wrong with their files: that log is no game's, and the crash's stays.
+# Before PLAY_HELD's another program opens log-before.txt for a second. In
 # the folders after PLAY_BARE the program has no launch_windows.c in
 # it, so the status is that of a program that Windows did not let begin, or of
 # an older one
 PLAY_HELP = "To ask for help, "
 PLAY_CLOSED = "closed while it spoke"
+PLAY_HELD = "while a reader has the log before it open"
 PLAY_BARE = "bare"
 PLAY_LOOK = "port start: this start got as far as the look at your copy of the game"
 PLAY_RUNS = [
     ("a first game", "play-fine", 0, 0, ["Close the game's window to end", "not this text window", "The game ended by itself."],
-     [PLAY_HELP, "the program crashed", "ended with status", "had no sound", "settings file"], False, False),
+     [PLAY_HELP, "the program crashed", "ended with status", "had no sound", "settings file", "Something was wrong"], False, False),
     ("a crash", "play-crash", 0, 1, ["The game stopped at a fault: the end of", "port windows: the program crashed: ",
                                      "in the program itself, exception 0xc0000005", PLAY_HELP], ["ended by itself"], True, False),
     ("a start after the crash", "play-fine", 0, 0, ["The game ended by itself."], [PLAY_HELP, "the program crashed"], False, True),
-    ("a game without sound", "play-advice", 0, 0, [
-        "The game had no sound as it ended.", "What the game could not use of your settings file, settings.txt:",
-        "line 3: no setting has this name", "\"keybord\" is left out", "The game ended by itself."], [PLAY_HELP], False, False),
+    ("a game that could be better", "play-advice", 0, 0, [
+        "What is wrong with the folder of the game's files:", "shared.map is cut short",
+        "Something was wrong with a disk or a folder", "The game had no sound as it ended.", "What the game could not use of your settings file, settings.txt:",
+        "line 3: no setting has this name", "What it could not use of your own keys in that file:", "\"keybord\" is left out",
+        "What was wrong with your file of keys:", "keys.txt cannot be read", "The game ended by itself."],
+     [PLAY_HELP, "no key is left"], False, False),
+    ("a game that closed itself", "play-addresses", 0, 0, ["The game closed itself"], ["ended by its window's close", PLAY_HELP],
+     False, False),
     ("a second crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),
     ("a start that was " + PLAY_CLOSED, "play-fine", 0, 0, ["The game ended by itself."], [], False, True),
+    ("a third crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),
+    ("a start " + PLAY_HELD, "play-fine", 0, 0, ["The game ended by itself."], [], False, True),
     None,
     ("no fixed place", "play-refused", 0, 1, ["The game cannot run on this PC as it is now:",
                                               "port runtime: a place of the test's is taken", PLAY_HELP], ["may say why"], False, False),
@@ -710,6 +732,9 @@ def start_file_problems(launching, bare, library, wine, env):
                 # the player's files, spoke, and was closed
                 (top / "look.txt").write_bytes((PLAY_LOOK + "\nport link: game data: a stand-in's\n").encode())
                 lines += ["move /y log.txt log-before.txt > nul", "copy /y ..\\look.txt log.txt > nul"]
+            if name.endswith(PLAY_HELD):
+                # (for a second; the crash's log has to take that one's place all the same)
+                lines += ["start /b cmd /c \"ping -n 2 127.0.0.1 < log-before.txt > nul\""]
             lines += ["set HALO2_PORT_TEST_MODE=" + mode, "set HALO2_PORT_TEST_STATUS=%d" % (ends - (1 << 32) if ends >> 31 else ends),
                       "cmd /c play.cmd \"%%~dp0data\" < nul > ..\\screen-%d.txt 2>&1" % at,
                       "(echo status %%errorlevel%%)> ..\\status-%d.txt" % at,

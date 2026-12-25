@@ -270,5 +270,8 @@ static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound
     }
 }
 
-const struct sound_music_host sound_music_host = {"wmadmod.dll", load, open_decoder, decode, close_decoder};
+const struct sound_music_host sound_music_host = {
+    "Windows' own decoder (wmadmod.dll)",
+    "Let Windows Update bring this Windows up to date, then restart the PC",
+    load, open_decoder, decode, close_decoder};
 #endif

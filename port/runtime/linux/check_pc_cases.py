@@ -56,7 +56,7 @@ ORDER = {
     "beside": None,           # what one beside the game's program can play
     "copies": 0,              # how many of the game's six copies of its maps are there, 250 MB each here
     "cards": ("0x1002",), "nvidia": None, "drivers": ("libvulkan_radeon.so", "libvulkan_lvp.so"), "node": 0o666,
-    "pads": (("event5", 0o644),), "line": None, "room": 90000, "writes": True, "log": None,
+    "pads": (("event5", 0o644),), "line": None, "room": 90000, "writes": True, "log": None, "runs": False,
     "desktop": True, "window": False,
     "started": "with words",  # or "a double click": the program and the copy found by the script itself
     "program": "starts",      # the game's program: None: not given
@@ -85,9 +85,12 @@ NO_PACKAGE = ("to know", "This check does not know the decoder's package on this
 
 # the last game's log: a good one, with a folder's name in it, and one in which much went wrong
 GAME_LOG = "port build: 5\nport runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan\n"
+# the line that every game ends with, but for one that crashed or was ended from outside
+END_LINE = "port link: sse fix-up: 0 moves made unaligned in the run, at 0 places\n"
+SHORT_LOG = GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n"
 GOOD_LOG = GAME_LOG + "graphics: Vulkan backend on (A Card), depth buffer: 24-bit depth\n" + "".join(
     "port window: %d00 frames shown (%s a second over the last 100), 2 events\n" % row for row in enumerate(
-        ("29.97", "4.43", "26.86", "30.00", "26.10", "11.45"), 1))
+        ("29.97", "4.43", "26.86", "30.00", "26.10", "11.45"), 1)) + END_LINE
 KEYS_LINE = "port window: map: \"lefttriger:f\" is left out: the part before the colon is no button of the gamepad.\n"
 KEYS_FILE_LINE = "port window: map: the file /made/up/keys.txt cannot be read, so its keys do not count. See whether it is there under that name\n"
 BAD_LOG = GAME_LOG + "graphics: Vulkan backend on (llvmpipe (LLVM 20.1.2, 256 bits)), depth buffer: 24-bit depth\n" \
@@ -275,23 +278,27 @@ CASES = [
         ("to know", "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (parts of "
                     "the line: 2)."),
         ("to know", "The last game could use nothing of your file of keys")], None),
-    ("a game whose sound went and came back", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n" +
-                                               SOUND_LOST + SOUND_BACK}, [
+    ("a game whose sound went and came back", {"log": SHORT_LOG + SOUND_LOST + SOUND_BACK + END_LINE}, [
         ("passed", "The last game opened its window."),
         ("to know", "The last game was without a sound device for a while (1) and found one again each time.")], None),
-    ("a game with no sound server", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n" + SOUND_LOST}, [
+    ("a game with no sound server", {"log": SHORT_LOG + SOUND_LOST + END_LINE}, [
         ("passed", "The last game opened its window."),
         ("DID NOT PASS", "The last game had no sound device at its end")], None),
-    ("a game with no way to the speakers", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n"
-                                            "sound: auto output: silence, as no way to the speakers opened: check-pc, beside the program, says "
-                                            "what is missing\n"}, [
+    ("a game with no way to the speakers", {"log": SHORT_LOG + "sound: auto output: silence, as no way to the speakers opened: "
+                                                    "check-pc, beside the program, says what is missing\n" + END_LINE}, [
         ("passed", "The last game opened its window."),
         ("DID NOT PASS", "The last game had no sound: no way to the speakers opened.")], None),
-    ("a game whose music the decoder refused", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n"
-                                                "sound: music: libavcodec.so.60 does not take the game's music, the music is silent. Install "
-                                                "your system's newest one\n"}, [
+    ("a game whose music the decoder refused", {"log": SHORT_LOG + "sound: music: libavcodec, the 32-bit one does not take the game's "
+                                                         "music, the music is silent. Install your system's newest one\n" + END_LINE}, [
         ("passed", "The last game opened its window."),
         ("DID NOT PASS", "The last game had no music.")], None),
+    ("a game that was ended from outside", {"log": SHORT_LOG}, [
+        ("passed", "The last game opened its window."),
+        ("to know", "The last game was gone all at once, without a word of its own.")], None),
+    ("a game that still runs", {"log": SHORT_LOG, "runs": True}, [("passed", "The last game opened its window.")], None),
+    ("a game that crashed in play", {"log": SHORT_LOG + "port runtime: the game crashed: a bad address (signal 11), a read of 0x0, at 0x8050000\n"}, [
+        ("to know", "The last game started with no terminal ended in a crash: a bad address (signal 11)."),
+        ("passed", "The last game opened its window.")], None),
     ("a game that ended at once", {"log": GAME_LOG}, [("DID NOT PASS", "The last game ended before its window opened")], None),
     ("a program with no mark", {"program": "no mark"}, [("DID NOT PASS", "The game's program is not marked as one")], None),
     ("a disk that runs no programs", {"program": "no programs"}, [("DID NOT PASS", "This folder is on a disk that runs no programs")], None),

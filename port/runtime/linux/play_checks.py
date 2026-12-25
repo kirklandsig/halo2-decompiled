@@ -4,6 +4,7 @@ it was started with."""
 
 import concurrent.futures
 import os
+import select
 import shutil
 import subprocess
 import sys
@@ -38,17 +39,20 @@ class Play:
         self.game()
         self.window("exit 1")
 
-    def game(self, status=0, build=None):
-        """the stand-in for the game's program; build: whose it is, when not this folder's"""
+    def game(self, status=0, build=None, log=None):
+        """the stand-in for the game's program; build: whose it is, when not this folder's; log: the lines of a game that
+        keeps a log, as the real one does: the last game's gets another name first"""
         name = build or self.build
+        keeps = "cd \"$HOME/.local/share/halo2-port\" || exit 1\n[ ! -s log.txt ] || mv -f log.txt log-before.txt\n" \
+                "cat > log.txt << 'END'\n%s\nEND\n" % "\n".join(log) if log else ""
         script(self.folder / "halo2-port", ("# port build: %s\n" % name if name else "") +
-               "env | grep '^HALO2_PORT_' | sort > \"$PORT_TEST_STARTED\"\nexit %d\n" % status)
+               "env | grep '^HALO2_PORT_' | sort > \"$PORT_TEST_STARTED\"\n%sexit %d\n" % (keeps, status))
 
-    def window(self, asked):
-        """the stand-in for the message program; asked: its answer when it
-        asks for a folder"""
-        script(self.tools / "zenity", "case $1 in --file-selection) %s ;; esac\n{ printf '%%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n"
-               % asked)
+    def window(self, asked, before="true"):
+        """the stand-in for the message program; asked: its answer when it asks for a folder; before: what it does before it
+        shows a message"""
+        script(self.tools / "zenity", "case $1 in --file-selection) %s ;; esac\n%s\n{ printf '%%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n"
+               % (asked, before))
 
     def start(self, *words, desktop=True, errors=subprocess.PIPE, command=None, cwd=None, **settings):
         for file in (self.started, self.shown):
@@ -58,9 +62,16 @@ class Play:
                "PORT_TEST_SHOWN": str(self.shown), "LANG": "C.UTF-8"}
         if desktop:
             env["DISPLAY"] = ":port-test"
+        # everything that is started has the pipe's one end: at the other the end comes when the last of them has gone, a
+        # message window too, for which the start file does not wait
+        open_until, kept_open = os.pipe()
         p = subprocess.run((command or [shutil.which(self.shell), str(self.folder / "play.sh")]) + list(words),
                            env=dict(env, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
-                           cwd=str(cwd or self.base), timeout=60)
+                           cwd=str(cwd or self.base), timeout=60, pass_fds=(kept_open,))
+        self.waited = self.shown.exists()
+        os.close(kept_open)
+        select.select([open_until], [], [], 60)
+        os.close(open_until)
         self.status, self.said, self.output, self.given = p.returncode, p.stderr or "", p.stdout, settings
         self.window_text = self.shown.read_text() if self.shown.exists() else ""
         rows = self.started.read_text().splitlines() if self.started.exists() else None
@@ -154,6 +165,86 @@ def status_checks(shell):
         if report.exists():
             report.unlink()
     log.unlink()
+    words = "The system ended the game at once, as it does when the PC has no memory left."
+    play.game(137)
+    check("status 137, a game that the system killed: the start file says so", play.start().status == 137 and
+          play.said.startswith(words) and not report.exists(), play)
+    check("and with no terminal it is a message window", play.start(errors=subprocess.DEVNULL).status == 137 and
+          "--text=" + words in play.window_text, play)
+    # the desktop asks the start file to end too, as systemd does with all of a start when one of its programs lacked memory
+    script(play.folder / "halo2-port", "kill -TERM $PPID\nkill -KILL $$\n")
+    apart = play.base / "apart.txt"
+    script(play.tools / "systemd-run", "while case $1 in --*) ;; *) false ;; esac; do shift; done\necho \"$1\" >> '%s'\nexec \"$@\"\n" % apart)
+    check("and so it is when the start file was asked to end with the game: the window is in a group of its own",
+          play.start(errors=subprocess.DEVNULL).status == 137 and "--text=" + words in play.window_text and
+          apart.read_text() == "true\nzenity\n", play)
+    script(play.tools / "systemd-run", "exit 1\n")
+    check("and with no such groups on this PC, a window like any other",
+          play.start(errors=subprocess.DEVNULL).status == 137 and "--text=" + words in play.window_text, play)
+    return check
+
+
+# what a game's log has of each thing that the message after it tells: (what, the log's lines, the message's)
+AFTER = (
+    ("no way to the speakers", ["sound: auto output: silence, as no way to the speakers opened: check-pc, beside the program, says "
+                                "what is missing"],
+     ["The game had no sound as it ended:", "auto output: silence, as no way to the speakers opened: check-pc, beside the "
+      "program, says what is missing"]),
+    ("a sound device that went and did not come back",
+     ["sound: pulse output: no sound device now, silence until one opens. Plug one in",
+      "sound: pulse output: a sound device opened, playing on it",
+      "sound: pulse output: no sound device now, silence until one opens. Plug one in"],
+     ["The game had no sound as it ended:", "pulse output: no sound device now, silence until one opens. Plug one in"]),
+    ("no decoder for the music", ["sound: music: the game's music is silent: the 32-bit libavcodec is not installed. Install it"],
+     ["The game had no music:", "the game's music is silent: the 32-bit libavcodec is not installed. Install it"]),
+    ("lines of the settings file", ["port runtime: settings: /a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 8)],
+     ["What the game could not use of your settings file:"] +
+     ["/a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 6)]),
+    ("an own key", ["port window: map: \"lefttriger:f\" is left out: the part before the colon is no button of the gamepad."],
+     ["What it could not use of your own keys in that file:",
+      "\"lefttriger:f\" is left out: the part before the colon is no button of the gamepad."]),
+    ("a file of keys", ["port window: map: the file /a b/keys.txt cannot be read, so its keys do not count."],
+     ["What was wrong with your file of keys:", "the file /a b/keys.txt cannot be read, so its keys do not count."]),
+)
+GOOD_GAME = ["port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan", "graphics: Vulkan backend on (a card)",
+             "sound: pulse output: no sound device now, silence until one opens. Plug one in",
+             "sound: pulse output: a sound device opened, playing on it",
+             "port window: map: no key is left for white, since other buttons were given theirs"]
+
+
+def after_checks(shell):
+    """after a game: one message for a player who could not read its lines, when the next one could be better"""
+    check = Checks()
+    play = Play(shell, 13)
+    log = play.home / ".local/share/halo2-port/log.txt"
+    log.parent.mkdir(parents=True)
+
+    def message(parts):
+        return "--text=%s\n\nThe game's log: %s\n" % ("\n\n".join("\n".join(part) for part in parts), log)
+
+    def quiet(what, status=0, errors=subprocess.DEVNULL, **settings):
+        play.start(errors=errors, **settings)
+        check("no message " + what, play.status == status and play.settings and not play.window_text and not play.said, play)
+
+    for what, lines, said in AFTER:
+        play.game(log=GOOD_GAME + lines)
+        check("a game with %s is followed by a message" % what, play.start(errors=subprocess.DEVNULL).status == 0 and
+              play.window_text.endswith(message([said])), play)
+    everything = [line for _, lines, _ in AFTER[1:] for line in lines]
+    play.game(130, log=GOOD_GAME + everything)
+    play.window("exit 1", before="sleep 1")
+    check("all of it is one message, after a game whose window was closed too, and the start file does not wait for it",
+          play.start(errors=subprocess.DEVNULL).status == 130 and not play.waited and
+          play.window_text.endswith(message([said for _, _, said in AFTER[1:]])), play)
+    play.window("exit 1")
+    quiet("where a program said that the game has a window", 130, HALO2_PORT_WINDOW="1")
+    quiet("in a terminal's place", 130, errors=subprocess.PIPE)
+    play.game()
+    quiet("by the last game's log, where this one kept none")
+    play.game(log=GOOD_GAME)
+    quiet("after a good game")
+    play.game(99, log=GOOD_GAME + everything)
+    quiet("after a crash, which the game has told itself", 99)
     return check
 
 
@@ -345,7 +436,7 @@ def home_checks(shell):
 
 def play_checks(shell):
     """play.sh in every situation, each with a folder of its own"""
-    situations = (start_checks, status_checks, no_program_checks, settings_checks, drives_checks, build_checks, maps_checks,
+    situations = (start_checks, status_checks, after_checks, no_program_checks, settings_checks, drives_checks, build_checks, maps_checks,
                   alone_checks, menu_checks, home_checks)
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         return [one for found in pool.map(lambda checks: checks(shell), situations) for one in found]

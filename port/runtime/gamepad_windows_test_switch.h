@@ -153,11 +153,23 @@ static bool switch_pads_there(void *library)
 	return there;
 }
 
-/* a pad on a cable: it says nothing by itself. Gives the game's handle */
-static HANDLE check_switch_start()
+/* the player goes to another program and comes back, as when one opens its
+   window for the pad that was plugged in */
+static void __cdecl away_and_back(void)
+{
+	port_gamepad_away(15);
+	port_gamepad_away(0);
+}
+
+/* a pad on a cable: it says nothing by itself. Gives the game's handle. The PC
+   has a hundred other input devices, and the player is away for a moment while
+   the pad is being opened */
+static HANDLE check_switch_start(void *library)
 {
 	DWORD seen_in, seen_out;
 	fake_switch_pad &one = g_switch_pads[0];
+	*(long *)GetProcAddress(library, "port_fake_keyboards") = 100;
+	*(void (__cdecl **)(void))GetProcAddress(library, "port_fake_open_hook") = away_and_back;
 	switch_pad_in(0);
 	XInitDevices(3, g_device_types);
 	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
@@ -277,7 +289,7 @@ static int run_switch(const char *, void *library)
 {
 	if (!switch_pads_there(library))
 		return 1;
-	HANDLE pad = check_switch_start();
+	HANDLE pad = check_switch_start(library);
 	if (!pad)
 		return 1;
 	check_switch_motors(pad);

@@ -12,6 +12,9 @@ from runner.memory import read_block
 MARKS, MARK_HEIGHT = {1: 0x3a, 9: 0x43, 3: 0x2f}, {1: 0.8, 9: 0.1, 3: 0.1}
 # how much of a stack's end is read; how large a piece of memory with threads' records may be
 STACK_READ, RECORDS_MOST = 0x8000, 0x200000
+# the function that has a game's type draw its marks for one player of the screen (draw_player_hud's only caller), and
+# more bytes than it is long
+DRAWS_FOR, DRAWS_MOST = "game_engine_render_hud_for_player", 0x40
 
 
 def marker_due(engine, value, side, state, carrier, own):
@@ -64,23 +67,35 @@ def stacks(probe):
     return probe.kept["stacks"]
 
 
+def drawn_for(raw, at, code):
+    """The gamepad of the player for whom the record at AT of the stack's end RAW was made, or None: what the function
+    at CODE (DRAWS_FOR) gave the call that made it, which lies next to the place that call returns to."""
+    words = struct.unpack_from("<%dI" % ((len(raw) - at) // 4), raw, at)
+    return next((player for back, player in zip(words, words[1:]) if code <= back < code + DRAWS_MOST), None)
+
+
 def find_records(probe, records, seconds):
-    """Reads the ends of the game's stacks over and over for so many real SECONDS: ({the record's number: where it
-    stood}, the readings). A record is there only while its marker is drawn, a small part of each picture's time."""
+    """Reads the ends of the game's stacks over and over for so many real SECONDS: ({the number of a record made for
+    the probe's player: where it stood}, the readings). A record is there only while its marker is drawn, a small part
+    of each picture's time, and the players of one screen have theirs in the same place, one after another. One thread
+    draws them all: once the run has found a marker, only that thread's stack is read, which is many times quicker."""
     found, count, end = {}, 0, time.time() + seconds
     while time.time() < end and len(found) < len(records):
         count += 1
-        for top in stacks(probe):
+        for top in probe.kept.get("marked in") or stacks(probe):
             raw = read_block(probe.mem, top - STACK_READ, STACK_READ) or b""
             for n, (first, record) in enumerate(records):
                 at = raw.find(record)
-                if at >= len(first) and all(x is None or raw[at - len(first) + i] == x for i, x in enumerate(first)):
+                before = raw[max(0, at - len(first)):max(0, at)]
+                if (len(before) == len(first) and all(want in (None, byte) for want, byte in zip(first, before))
+                        and drawn_for(raw, at, probe.at(DRAWS_FOR)) == probe.pad):
                     found[n] = top - STACK_READ + at
+                    probe.kept["marked in"] = [top]
     return found, count
 
 
 def watch_markers(probe, seconds):
-    """For so many SECONDS: over which flags, bombs and balls the game draws a marker for the player of the screen. It
+    """For so many SECONDS: over which flags, bombs and balls the game draws a marker for the step's player. It
     builds the marker's record on its stack just before it draws it, once a picture, and the runner reads the stack as
     fast as it can: none is there where none is drawn. That proves nothing before the run has found its first marker."""
     me = player_at(probe)
@@ -104,10 +119,9 @@ def watch_markers(probe, seconds):
                         if things else ({}, 0))
         for n in found:
             seen[things[n]] = seen.get(things[n], 0) + 1
-            probe.kept["marker"] = True
         looks, reads = looks + 1, reads + count
         yield probe.ticks(2)
-    known = "marker" in probe.kept
+    known = "marked in" in probe.kept
     out = [("the things", "in the level", "%d in %d looks" % (len(asks), looks), bool(asks) and looks > 5)]
     for thing, those in sorted(asks.items(), key=lambda row: sorted(row[1])):
         side, due = min(those)

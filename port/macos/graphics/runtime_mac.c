@@ -132,6 +132,7 @@ void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const 
 }
 int PORT_HOST_CALL port_gamepad_beside_there(int port) { (void)port; return 0; }
 void PORT_HOST_CALL port_gamepad_away(unsigned ports) { (void)ports; }
+int PORT_HOST_CALL port_gamepad_seat(int port) { return port; }
 int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y)
 {

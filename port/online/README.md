@@ -198,8 +198,8 @@ from. A copy that hears another writes "heard another copy of the game":
 
 **7. A headset.** Three lines of `settings.txt` make the PC's microphone and
 sound the headset of one player. They are in the file (`port/README.md`,
-"Settings") with a `#` in front, which has to go. The number 0 is who plays with
-the keyboard, 1 the first gamepad:
+"Settings") with a `#` in front, which has to go. The number 0 is who pressed
+first at the title, 1 the next one:
 
     PORT_ONLINE_HEADSET = 0
     PORT_ONLINE_HEADSET_MICROPHONE = host

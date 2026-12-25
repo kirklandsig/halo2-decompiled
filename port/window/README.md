@@ -170,13 +170,14 @@ another speed, and the game's own look sensitivity applies on top. With
 `HALO2_PORT_WINDOW_MOUSE_AIM=1` the mouse is no stick and turns the view itself
 ("Aiming with the mouse itself").
 
-The keyboard is a player of its own, in the lowest free port. The window opens before
-the game asks for its gamepads, so that is player one, and the first gamepad is player
-two, plugged in before the start or later. With `HALO2_PORT_WINDOW_PLAYER=first` the
-keyboard and the first gamepad are one player: the game reads both. With four gamepads
+The keyboard is a player of its own, in the lowest free port. Whoever presses first at the
+title, the keyboard or a gamepad, is the game's first gamepad all the same
+([runtime/README.md](../runtime/README.md#gamepads)). With `HALO2_PORT_WINDOW_PLAYER=first`
+the keyboard and the first gamepad are one player: the game reads both. With four gamepads
 plugged in it is the same for the fourth: it finds the three other ports taken and shares
-the keyboard's (`port_gamepad_lend`). When the game asks for a gamepad that was pulled out, a key, a button or the wheel answers; the mouse moved alone,
-as on a desk that is bumped, does not.
+the keyboard's (`port_gamepad_lend`). When the game asks for a gamepad that was pulled
+out, a key, a button or the wheel answers; the mouse moved alone, as on a desk that is
+bumped, does not.
 
 With another program in front the game goes on, as the console would, and nothing the
 player does there reaches it. The keys and buttons are let go, the mouse is free, and the
@@ -830,7 +831,6 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 
 | Mode | What it checks |
 | --- | --- |
-| `play` | `play.cmd` by Wine's command interpreter, with the test's program in the game's place: folder names, the settings, the last words, a second start |
 | `wide` | the wide picture in the window, in a size of the player's and in full screen |
 | `fullscreen-display`, `display-fail`, `display-none`, `cut` | "Full screen and the display's size": each reading made to fail, a size cut to nothing |
 | `pc`, `pc-old`, `pc-refused`, `session-end`, `text-window-front` and its three others | "What a real Windows PC does", on today's Windows, one without the newer calls and one whose calls refuse; the program's text window in front |

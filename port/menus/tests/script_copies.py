@@ -3,23 +3,29 @@ import json
 import os
 import re
 import shutil
+import socket
 import tempfile
 import textwrap
+import types
 
-from runner import PLAY_OUT, PLAY_RUN, ROOT, SCRIPTS, WINPLAY_RUN
+import linker  # noqa: F401  (puts port/link on the path, where player_folder is)
+import player_folder
+from runner import PLAYERS_GAME, PLAY_OUT, PLAY_RUN, ROOT, SCRIPTS, WINPLAY_RUN
 from runner.commands import FOLLOW_ENV, PREFERENCES_OPTIONS
+from runner.port_bases import SHIFTS, bases_of, free_shift, moved
 from runner.run_report import PLAY_PREFERENCES, play_preferences
 from runner.script_copies import PACE_ROOM, pace_copy, slack_copies
 from runner.scripts import CAMPAIGN, GAME_START, PREFERENCES, check_script, level_offsets, read_steps, script_settings
 from runner.table_text import table_text
 from runner.windows_program import (
-    NETWORK_OFF, NETWORK_SETTINGS, WINDOWS_TAG, WINDOWS_TAG_NATIVE, HeldCache, stop_text, winplay_command)
+    NETWORK_OFF, NETWORK_SETTINGS, WINDOWS_LIBRARY, WINDOWS_TAG, HeldCache, stop_text, winplay_command)
 from tests.common import (
     PLAY, check, dry_run, read_file, replaced, run_py, scratch_root, script_header, scripts, written)
 from tests.script_links import (
     a_lobby_back_from_a_game_takes_a_guest_or_a_new_type, a_new_hosts_second_game_keeps_its_order,
     handed_on_lead_and_two_player_leaders_quit_keep_their_order, lead_and_two_player_games_keep_their_order,
     link_games_keep_their_order)
+from winplay.image import DEFAULT_PORT_OPT
 
 
 @check
@@ -306,28 +312,67 @@ def kept_cache_preferences_through_port_play():
 
 
 @check
+def every_path_plays_what_a_player_gets():
+    """The options with which port/link/player_folder.py links a player's programs, in the commands for both systems."""
+    players = " ".join(player_folder.LINK)
+    assert all(word.replace("=", " ") in players for word in PLAYERS_GAME), (PLAYERS_GAME, players)
+    for system in ((), ("--windows",)):
+        lines = dry_run("--ready", "90", *system)
+        assert len(lines) == len(scripts()) and all(
+            "--link-arg=" + word in line.split() for line in lines for word in PLAYERS_GAME), lines
+    assert "--port-opt %s " % DEFAULT_PORT_OPT in players and WINDOWS_LIBRARY in player_folder.WINDOWS_LINK
+    assert re.search(r'"--port-opt", default="%s"' % DEFAULT_PORT_OPT, read_file(
+        os.path.join(ROOT, "port", "play", "harness", "arguments.py")))
+
+
+@check
+def a_call_moves_its_copies_to_free_ports():
+    """The bases of a call's copies stay as the scripts give them while their ports are free. Where another program uses
+    one of the ports, or another runner plays there, all of them move up together; a call that ends gives its own back,
+    and one that finds none is told so."""
+    own = {"--online-loopback": ["47100,47200"], "--tag": ["t"]}
+    bases = bases_of(own)
+    assert bases == [47100, 47200] and bases_of({"--tag": ["t"]}) == []
+    assert moved(own, 20) == {"--online-loopback": ["47120,47220"], "--tag": ["t"]} and moved({}, 20) == {}
+    # (a scratch folder for the runners' marks: a set may be going on this PC)
+    with tempfile.TemporaryDirectory() as d, replaced(tempfile=types.SimpleNamespace(gettempdir=lambda: d)):
+        with free_shift(PLAY, bases) as first, free_shift(PLAY, bases) as second:
+            assert [first, second] == [0, 10], (first, second)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
+            other.bind(("0.0.0.0", bases[1] + 1006))
+            with free_shift(PLAY, bases) as shift:
+                assert shift == 10, shift
+        with free_shift(PLAY, bases) as shift, replaced(SHIFTS=(0,)), free_shift(PLAY, bases) as none:
+            assert (shift, none) == (0, None), (shift, none)
+    # seven ports a copy, and the scripts' bases far enough apart for every move
+    apart = sorted(set(base for path in scripts() for base in bases_of(script_settings(path)[0])))
+    assert SHIFTS.step >= len(PLAY.network.GAME_PORTS) and all(
+        b - a >= SHIFTS.stop for a, b in zip(apart, apart[1:])), apart
+
+
+@check
 def the_windows_commands():
     """The harness's command for a path on the native network that starts a game: port/play's settings for the loopback
-    copies, the native link and its own tag, the kept cache's drives spelled for the Windows program, the settings a
-    Linux run gets, and no title delay; a path with none of these has the other tag, none of those settings, and no
-    network."""
+    copies, the kept cache's drives spelled for the Windows program, the settings a
+    Linux run gets, and no title delay; a path with none of these has none of those settings, and no network. Both
+    play the one image."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         p = run_py("--windows", "--dry-run", "--ready", "90", "--draw-frames", "1s", "--pace", "0.2", "--caches",
                    "c1,c2", "--menus-out", d, "game-link-guest", "settings")
     assert p.returncode == 0, p.stdout + p.stderr
     link, plain = [line.split() for line in p.stdout.strip().splitlines()]
     cache = os.path.join(PLAY_OUT, "cache", "c1")
-    for word in ("--script-delay", "--tag", "--env=PORT_ONLINE_PORT_BASE=51600", "--link-arg=--online-native",
+    for word in ("--script-delay", "--tag", "--env=PORT_ONLINE_PORT_BASE=51600",
                  "--env=PORT_ONLINE_LINK_BASES=51500", "--env=HALO2_PORT_DRIVE_Z=Z:%s/z" % cache,
                  "--env=HALO2_PORT_DRIVE_N=Z:%s/n" % cache, "--env=HALO2_PORT_KEEP_COPIES=1",
                  "--env=HALO2_PORT_DRAW_FRAMES=1s", "--env=" + FOLLOW_ENV):
         assert word in link, (word, link)
     assert link[1] == WINPLAY_RUN and link[link.index("--script-delay") + 1] == "0", link
-    assert link[link.index("--tag") + 1] == WINDOWS_TAG_NATIVE and plain[plain.index("--tag") + 1] == WINDOWS_TAG
+    assert link[link.index("--tag") + 1] == WINDOWS_TAG == plain[plain.index("--tag") + 1], (link, plain)
     # alone it is off the network, as port/link.py keeps a Linux run with no window; a path's own word on it stays
     assert [w for w in plain if "ONLINE" in w] == ["--env=PORT_ONLINE_ADDRESS=off"], plain
     assert not [w for w in link if w.endswith("=off")], link
-    assert not [w for w in plain if "DRIVE_Z" in w or "KEEP" in w or "native" in w], plain
+    assert not [w for w in plain if "DRIVE_Z" in w or "KEEP" in w], plain
     alone = dict(tag="t", seconds=9.0, every=1, bases=[])
     given = winplay_command(None, "p", "n", alone, ["PORT_ONLINE_ADDRESS=192.0.2.1"])
     assert [w for w in given if "ONLINE" in w] == ["--env=PORT_ONLINE_ADDRESS=192.0.2.1"], given

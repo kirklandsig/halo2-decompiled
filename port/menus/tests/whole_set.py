@@ -53,13 +53,6 @@ def the_set_has_every_path_with_its_partners():
         assert (sum(g["part"] == part for part, v in parts.items() for g in v) == len(groups) - left
                 and all(parts.values())), parts
         assert [g["names"] for g in suite.chosen(groups, apart[:1], [])] == [apart[:1]]
-    # two groups on the same network ports are never played at once: the later game would take its network for unplugged
-    alone = [g for g in groups if g["ports"] == ["51300"]]
-    assert len(alone) > 2 and all(g["native"] == bool(g["ports"]) for g in groups)
-    assert (suite.next_group(alone, 2, True, False, [alone[0]]) is None
-            and suite.next_group(alone, 2, True, False, []) is alone[0])
-    other = next(g for g in groups if g["part"] == "menus" and not g["ports"])
-    assert suite.next_group(alone[1:] + [other], 2, True, False, [alone[0], other]) is other
     # a path on kept saves brings the one that makes them, from any part
     for g in (g for g in groups if g["needs"]):
         maker = [x for x in groups if x["makes"] == g["needs"]]
@@ -252,7 +245,7 @@ def a_set_that_cannot_play_says_so():
         p = play_stand_in_set(d, {}, "--windows", "settings", "online-native")
         assert p.returncode == 0 and "on the Windows program" in p.stdout, p.stdout + p.stderr
         log = set_log(d)
-        assert [e[0] for e in log[:2]] == ["relink", "relink"] and [e[0] for e in log].count("relink") == 2, log
+        assert log[0][0] == "relink" and [e[0] for e in log].count("relink") == 1, log
         assert all(e[6] and e[4] is None for e in log if e[0] == "start"), log
         assert sorted(n for n in os.listdir(os.path.join(d, "set")) if n.endswith("jsonl")) == [
             "linux.jsonl", "windows.jsonl"]

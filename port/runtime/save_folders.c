@@ -51,7 +51,7 @@ static size_t port_wide_length(const WCHAR *text)
    copies of the game on one drive folder, so the folder is locked against
    other programs too for as long as one call takes: on Linux the folder
    itself (drives.c), on Windows by a file in it that goes with the lock
-   (host_windows.c). The system lets the lock of a program that ended go. A
+   (host_windows_files.c). The system lets the lock of a program that ended go. A
    lock that another program keeps longer than a save call takes (it was
    stopped in the middle) is waited for this long, and then the call goes on
    without it, as it does on a drive that cannot be locked */

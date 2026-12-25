@@ -122,6 +122,11 @@ void PORT_HOST_CALL port_gamepad_away(unsigned ports);
    (port_gamepad_beside). */
 int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
+/* which of the game's gamepads, 0 to 3, the one in PORT is. It is PORT until the
+   first press at the title, which makes the keyboard or gamepad it comes from
+   the game's first (input.c, "who is player one"). For whoever shows or is asked
+   for the game's number; every other call here takes the port that was claimed. */
+int PORT_HOST_CALL port_gamepad_seat(int port);
 /* every motor off: zeroes the speeds the game asked for in all four ports
    and at exit has the backend send them before the call returns.
    On Windows an earlier stop goes through the worker. For the way out

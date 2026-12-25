@@ -233,8 +233,7 @@ def scripts_never_start_a_lobby_game():
 def native_network_stays_on_loopback():
     """A script that turns the native network on keeps it on the loopback address, with a port base of its own: through
     port/play's --online-loopback (which puts the game on 127.0.0.1 and refuses a base whose ports another process
-    holds), on a base that none of port/play's files uses (its two-copy runs take 47300 to 47600), and never the raw
-    --online-native link option."""
+    holds), on a base that none of port/play's files uses (its two-copy runs take 47300 to 47600)."""
     its_bases = read_file(os.path.join(ROOT, "port", "play", "README.md"))
     its_bases += read_file(PLAY_RUN)
     taken = set(int(x) for x in re.findall(r"\b(4[5-9]\d\d\d)\b", its_bases))
@@ -242,14 +241,13 @@ def native_network_stays_on_loopback():
     bases_by_tag, others = {}, []
     for path in scripts():
         own, _ = script_settings(path)
-        assert not any("online-native" in v for v in own.get("--link-arg", [])), os.path.basename(path)
         env = dict(v.partition("=")[::2] for v in own.get("--env", []))
         assert "PORT_ONLINE_PORT_BASE" not in env and "PORT_ONLINE_ADDRESS" not in env, os.path.basename(path)
         if "--online-loopback" in own:
             native += 1
             bases = PLAY.online_loopback(own["--online-loopback"][-1])
             assert bases[0] not in taken, "%s: base %d is port/play's" % (os.path.basename(path), bases[0])
-            assert own.get("--tag", [""])[-1] != DEFAULTS["tag"], "a native build needs a tag of its own"
+            assert own.get("--tag", [""])[-1] != DEFAULTS["tag"], "a copy that plays with others needs its own tag"
             # scripts on two tags may run at once: one base per tag
             tag = own["--tag"][-1]
             assert bases_by_tag.setdefault(tag, bases[0]) == bases[0], "%s: two bases on tag %s" % (

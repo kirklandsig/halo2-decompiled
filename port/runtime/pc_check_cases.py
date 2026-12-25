@@ -130,7 +130,7 @@ CASES = [
      ["to know:The last game was without a sound device 1 time and found one again 1 time."], []),
     ("a last game with no way to the speakers, and a decoder that refused its music", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: Windows wave output unavailable, using silence. Restart the PC\n"
-        "sound: music: a decoder does not take the game's music, the music is silent. Install your system's newest one\n"},
+        "sound: music: a decoder does not take the game's music, the music is silent. Let Windows Update bring it up to date\n"},
      ["The last game had no sound: no way to the speakers opened.", "The last game had no music"], []),
     ("a last game that the processor drew", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_KEYS + LOG_KEYS_FILE +
@@ -168,7 +168,7 @@ CASES = [
     ("the game's program is no whole program", {"folder": "half image"}, ["The game's program is not whole"], ["start"]),
     ("a folder Windows protects", {"folder": "read only", "temp": "own", "settings": [PROTECTED % 1]},
      ["Windows keeps programs from writing here", "not checked:Two copies on one folder were not tried"],
-     ["drives", "replaced", "files", "room", "lock", "left"]),
+     ["drives", "replaced", "files", "room", "lock"]),
     ("a missing folder of the game's files", {"data": "gone", "log": "port link: game data: there is no folder\n"},
      ["The folder given for the game's files is not there", "not checked:No game was played from this folder yet."],
      ["data", "executable", "films"]),
@@ -229,7 +229,7 @@ CASES = [
       "The disk ran full in the last game.", "passed:The last game opened its window.",
       "passed:The last game was drawn through the graphics driver."],
      ["data", "executable", "films", "room"]),
-    ("a player's folder with a folder drives in it", {"layout": "player with drives", "data": None, "last copy": "whole"}, [], []),
+    ("a player's folder with a folder drives in it", {"data": None, "last copy": "whole"}, [], []),
     ("a player's folder that cannot be written to", {
         "layout": "player", "data": None, "last copy": "whole", "folder": "read only", "temp": "own",
         "log": LOG_START + LOG_CARD + "port window: 100 frames shown (26.86 a second over the last 100), 2 events\n"},
@@ -248,7 +248,11 @@ CASES = [
     ("no folder given", {"data": None}, ["not checked:No folder with the game's files was given."],
      ["data", "executable", "films"]),
     ("a folder that cannot be written to", {"folder": "read only", "temp": "own"},
-     ["Windows does not let a program write here (as under Program Files)", "not checked:Two copies on one folder were not tried"],
+     ["Windows does not let a program write into the folder for saves and settings.",
+      "not checked:Two copies on one folder were not tried"],
+     ["drives", "replaced", "files", "room", "lock"]),
+    ("a folder for the saves that cannot be made", {"HALO2_PORT_ROOT": "@FOLDER@\\not there\\saves"},
+     ["The folder that HALO2_PORT_ROOT names for saves and settings is not there", "not checked:Two copies on one folder were not tried"],
      ["drives", "replaced", "files", "room", "lock", "left"]),
     ("opened inside a ZIP file", {"folder": "alone", "temp": "around", "data": None},
      ["This program runs from Windows's temporary folder", "not checked:No folder with the game's files was given."],

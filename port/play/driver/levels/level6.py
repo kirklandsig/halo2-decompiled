@@ -275,6 +275,8 @@ class Level6:
             return
         if s.get("hall6") is None and (self.device(221 if side > 0 else 215) or 0.0) >= 0.9:
             s["hall6"] = side
+        if "search" in s:
+            self.reset_walk()               # (somebody stood in the way: nothing leads up there but that)
         way = [(x, y * side, z) for x, y, z in WAYS["halls6"]]
         x, y, z = way[-1] if s.get("hall6") else way[-2]
         if flat(pos, (x, y)) <= 0.5:

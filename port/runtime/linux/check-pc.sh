@@ -744,6 +744,11 @@ then
 	if told " frames shown (" || told "^port window: [0-9]* x [0-9]* ("
 	then
 		passed "The last game opened its window."
+		# (each end of the game's own leaves one of these lines; a game that
+		# runs now has the log locked)
+		told " moves made unaligned in the run" || told "^port runtime: the game crashed: " || told "the program's end did not finish" ||
+			! flock -n "$log" true 2> /dev/null ||
+			to_know "The last game was gone all at once, without a word of its own. The system ends a program like that when the PC has no memory left: close other programs, a web browser first. (It looks the same when somebody ended it in a list of programs, or when the PC lost its power.)"
 	elif told "the game's window could not be opened"
 	then
 		failed "The last game could open no window. Look above, under \"The window\"."

@@ -32,4 +32,5 @@ DASH, RUSH, RUSH_DRY, NO_BACK, NO_SHOTS = joined("DASH"), joined("RUSH"), gather
         gathered("NO_SHOTS")
 TURNED_BACK, EDGES, NO_PEN, FIGHT_FOR = gathered("TURNED_BACK"), gathered("EDGES"), gathered("NO_PEN"), \
         gathered("FIGHT_FOR")
+NO_HOP = gathered("NO_HOP")
 FOR_BOTH = gathered("FOR_BOTH") + tuple(n for level in later.LEVELS.values() for n in level.get("both", ()))

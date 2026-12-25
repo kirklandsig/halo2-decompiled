@@ -6,14 +6,13 @@ import functools
 import json
 import os
 import pathlib
-import re
 import shutil
 import signal
 import subprocess
 import sys
 import time
 
-from test_tools import environment, OUT, PLAY_LOG_WORDS, ROOT, run, STATE_SETTING, WINDOW
+from test_tools import environment, OUT, ROOT, run, STATE_SETTING, WINDOW
 
 
 def said_line(p, start):
@@ -683,249 +682,117 @@ if not os.environ.get("PORT_WINDOW_TEST_SILENT"):
 sys.exit(int(os.environ.get("PORT_WINDOW_TEST_STATUS", "0")))
 '''
 
-# and the check of the PC in the same tree: its two files, or the status asked for
-DEMO_FOLDER_CHECK = '''import os, pathlib, sys
-if os.environ.get("PORT_WINDOW_TEST_CHECK"):
-    sys.exit(int(os.environ["PORT_WINDOW_TEST_CHECK"]))
-for name in ("check-pc.exe", "by-hand.txt"):
-    (pathlib.Path(sys.argv[1]) / name).write_text("made up")
-'''
-
-# and port/link/player_folder.py's, which makes the folder in a tree that has
-# it: it keeps the words it was given
+# and one for port/link/player_folder.py, which makes the folder: it keeps the words it was given
 DEMO_FOLDER_MAKER = '''import json, os, pathlib, sys
 pathlib.Path("maker.json").write_text(json.dumps(sys.argv[1:]))
 sys.exit(int(os.environ.get("PORT_WINDOW_TEST_MAKER", "0")))
 '''
 
 
-def demo_folder_made(demo, fake, folder, make):
-    """the Windows program put in the folder with a start file and a guide in Windows's line ends, demo.py's options in the
-    start file, the folder's other files left alone. Gives the checks, and the words of the dry run and of the run"""
-    dry = make("folder-dry", ["--windows-folder", str(folder / "dry"), "--dry-run"])
+class FolderRuns:
+    """demo.py --windows-folder in a made-up tree with those two stand-ins"""
+
+    def __init__(self, log, env, fake):
+        self.log, self.env, self.fake, self.folder = log, env, fake, OUT / "demo-windows-pc"
+
+    def make(self, tag, words, folder=None, **settings):
+        """one start: (what came of it, the words the maker was given, or None)"""
+        words = [sys.executable, "port/window/demo.py", "--tag", tag, "--windows-folder", str(folder or self.folder)] + words
+        given = self.fake / "maker.json"
+        given.unlink(missing_ok=True)
+        p = subprocess.run(words, cwd=self.fake, capture_output=True, text=True, errors="replace", env=dict(self.env, **settings),
+                           timeout=60)
+        self.log.append("$ (in %s, the stand-in link) %s\n%s%s" % (self.fake, " ".join(words), p.stdout, p.stderr))
+        return p, json.loads(given.read_text()) if given.exists() else None
+
+    def link_words(self, tag):
+        words = self.fake / "build" / "port" / tag / "windows" / "words.txt"
+        return words.read_text() if words.exists() else ""
+
+
+def demo_folder_made(runs):
+    """the maker gets the program that was built, and demo.py's options as the game's settings"""
+    checks = []
+    dry, none = runs.make("folder-dry", ["--dry-run"])
     # (the sound's and the title's settings here are for the PC this runs on)
-    p = make("folder-made", ["--windows-folder", str(folder), "--walk", "0.4", "--fullscreen", "--card", "50% Card"],
-             {"HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_QUEUE_MS": "300", "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
-    start = (folder / demo.WINDOWS_START).read_bytes() if (folder / demo.WINDOWS_START).exists() else b""
-    guide = (folder / demo.WINDOWS_GUIDE).read_bytes() if (folder / demo.WINDOWS_GUIDE).exists() else b""
-    made = fake / "build" / "port" / "folder-made" / "windows" / "words.txt"
-    words = made.read_text() if made.exists() else ""
-    wanted = [b'if not defined %s set "%s=%s"\r\n' % (name, name, value) for name, value in (
-        (b"HALO2_PORT_GRAPHICS", b"vulkan"), (b"HALO2_PORT_SOUND_OUTPUT", b"auto"),
-        (b"HALO2_PORT_VULKAN_DEVICE", b"50%% Card"), (b"HALO2_PORT_WINDOW_FULLSCREEN", b"1"),
-        (b"HALO2_PORT_WINDOW_SCALE", b"auto"), (b"HALO2_PORT_WINDOW_TITLE_RATE", b"0"),
-        (b"HALO2_PORT_WINDOW_WALK", b"0.4"))]
-    image = folder / demo.WINDOWS_PROGRAM
-    checks = [("PASS" if p.returncode == 0 and image.exists() and image.read_bytes() == b"made up" and
-                   all(line in start for line in wanted) and b"HALO2_PORT_SOUND_QUEUE_MS=300" not in start and
-                   b"@" not in start.replace(b"@echo off", b"") and b"@" not in guide and all(text.count(b"\n") == text.count(b"\r\n") > 20 for text in (start, guide))
-                   and all(word.encode() in guide for keys, _, element, does in demo.CONTROLS for word in
-                       (keys, element, does.split(" (--walk")[0])) and
-                   "\r\n".join(demo.OPENING_SCENE).encode() in guide and
-                   words.endswith("--windows --windows-library msvcrt") and "--run" not in words and
-                   (folder / "drives" / "kept.txt").read_text() == "a saved game" and
-                   "%s is ready" % folder in p.stdout and dry.returncode == 0 and
-                   not (folder / "dry").exists() and not (fake / "build" / "port" / "folder-dry").exists()
-                   else "FAIL", "demo",
-                   "demo.py --windows-folder: the Windows program with a start file holding the options given, the "
-                   "sound on and no frame rate in the title whatever this PC's own settings are, and a "
-                   "guide with the controls and how an opening scene is skipped, in Windows's line ends, the drives "
-                   "kept there left alone; the dry run "
-                   "makes nothing (exit %d)" % p.returncode)]
-    return checks, dry.stdout, p.stdout
-
-
-def demo_folder_guide(demo, folder, make, start, guide):
-    """what the guide says of the copy's three parts, the films, the sound, a game that was not let start, and where the
-    report goes"""
-    checks = []
-    silent = make("folder-silent", ["--windows-folder", str(folder / "silent"), "--no-sound", "--title-rate"])
-    quiet, words = [(folder / "silent" / name).read_text() if (folder / "silent" / name).exists() else "" for name in
-                    (demo.WINDOWS_START, demo.WINDOWS_GUIDE)]
-    said = " ".join(guide.decode("ascii").split())
-    told = [part for part in ("maps the folder with", demo.XBE_NAME + " the game's executable", "bink the folder with",
-                              "no decoder for the game's films", "The sound is on, as on the console",
-                              "type set HALO2_PORT_SOUND_OUTPUT=off in", '"Status 5" means that the game was not allowed to',
-                              "allow %s there" % demo.WINDOWS_PROGRAM, "double-click make-report.cmd", demo.HELP_PAGE,
-                              "drop report.txt onto the box") if part not in said]
-    page = demo.HELP_PAGE in (ROOT / "port" / "README.md").read_text() and ("Where to send it: " + demo.HELP_PAGE).encode() in start
-    checks.append(("PASS" if not told and page and silent.returncode == 0 and
-                   'if not defined HALO2_PORT_SOUND_OUTPUT set "HALO2_PORT_SOUND_OUTPUT=off"' in quiet and
-                   'if not defined HALO2_PORT_WINDOW_TITLE_RATE set "HALO2_PORT_WINDOW_TITLE_RATE=1"' in quiet and
-                   "made without the sound" in words and "The sound is on" not in words else "FAIL", "demo",
-                   "demo.py --windows-folder: the guide names the three parts of the player's copy, says what plays the "
-                   "films, how to be without the sound, what status 5 means and where the report goes, the page that "
-                   "port/README.md links; --no-sound makes a silent folder whose guide says so%s" % (
-                       " (not there: %s)" % "; ".join(told) if told else "")))
+    p, given = runs.make("folder-made", ["--walk", "0.4", "--fullscreen", "--card", "50% Card", "--build-name", "test build 5"],
+                         HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_SOUND_QUEUE_MS="300", HALO2_PORT_WINDOW_TITLE_RATE="1")
+    given = given or []
+    sets = {given[i + 1] for i, word in enumerate(given) if word == "--set"}
+    wanted = {"HALO2_PORT_GRAPHICS=vulkan", "HALO2_PORT_SOUND_OUTPUT=auto", "HALO2_PORT_VULKAN_DEVICE=50% Card",
+              "HALO2_PORT_WINDOW_FULLSCREEN=1", "HALO2_PORT_WINDOW_SCALE=auto", "HALO2_PORT_WINDOW_TITLE_RATE=0",
+              "HALO2_PORT_WINDOW_WALK=0.4"}
+    words = runs.link_words("folder-made")
+    checks.append(("PASS" if p.returncode == 0 and given[:4] == ["--built", "folder-made", "--windows", str(runs.folder)] and
+                   wanted <= sets and "HALO2_PORT_SOUND_QUEUE_MS=300" not in sets and
+                   given[-2:] == ["--build-name", "test build 5"] and "--run" not in words and
+                   "--online-native --windows --windows-library msvcrt --define PORT_BUILD_NAME=\"test build 5\"" in words and
+                   dry.returncode == 0 and none is None and not runs.link_words("folder-dry") else "FAIL", "demo",
+                   "demo.py --windows-folder: port/link/player_folder.py makes the folder from the build with networking, with "
+                   "the options given, the sound on and no frame rate in the title whatever this PC's own settings are, and the "
+                   "build's name; the dry run makes nothing (exit %d)" % p.returncode))
+    p, given = runs.make("folder-no-sound", ["--no-sound", "--title-rate"], PORT_WINDOW_TEST_MAKER="3")
+    checks.append(("PASS" if p.returncode == 3 and {"HALO2_PORT_SOUND_OUTPUT=off", "HALO2_PORT_WINDOW_TITLE_RATE=1"} <= set(given or ())
+                   else "FAIL", "demo", "demo.py --windows-folder: --no-sound makes a silent folder, --title-rate one with the "
+                   "frame rate in the title, and the maker's status is demo.py's (exit %d)" % p.returncode))
     return checks
 
 
-def demo_folder_launcher(demo, folder, start):
-    """RecompLauncher's file: beside the start file, which it starts, with the folder it puts the player's copy in and the
-    drives' folder given in the variables the start file reads; under it nothing waits for a key"""
-    checks = []
-    kept = folder / demo.WINDOWS_LAUNCHER.name
-    launcher = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
-    begin, game = launcher.get("start", {}), (launcher.get("inputs") or [{}])[0]
-    drives = begin.get("env", {}).get("HALO2_PORT_ROOT", "")
-    waits = [line for line in start.split(b"\r\n") if re.search(rb"\bpause\b", line) and not line.startswith(b"rem")]
-    checks.append(("PASS" if begin.get("program") == [demo.WINDOWS_START] and (folder / demo.WINDOWS_START).exists() and
-                   begin["env"].get("HALO2_PORT_DRIVE_D") == "{install}/" + game.get("into", "") and
-                   all(b"%" + name.encode() + b"%" in start or b"if not defined " + name.encode() in start
-                       for name in begin["env"]) and
-                   drives.startswith("{data}/") and launcher.get("saves", [""])[0] == drives + "/u" and
-                   all(place.startswith(drives + "/") for place in launcher["saves"]) and
-                   len(waits) == 3 and set(waits) == {b"if not defined RECOMPLAUNCHER pause"} else "FAIL", "demo",
-                   "demo.py --windows-folder: RecompLauncher's file beside the start file, which reads the folders it "
-                   "gives and waits for no key under it"))
-    return checks
+def demo_folder_refused(runs):
+    """no folder made when the link fails or makes no program; options that mean nothing there refused before the build"""
+    failed, none = [runs.make("folder-" + name, [], **{"PORT_WINDOW_TEST_" + name.upper(): value})
+                    for name, value in (("status", "3"), ("silent", "1"))]
+    a_file = runs.fake / "a file"
+    a_file.write_bytes(b"")
+    refused = [runs.make("folder-refused", words, folder)[0] for words, folder in (
+        (["--driver", "dummy"], None), (["--sound", "pulse"], None), (["--card", 'a "card"'], None), ([], a_file),
+        (["--", "--windows", "--windows-run", "5"], None), (["--windows-folder", ""], None), (["--build-name", "a/b"], None))]
+    return [("PASS" if failed[0].returncode == 3 and "nothing was put in" in failed[0].stderr and none[0].returncode == 1 and
+             "made no Windows program" in none[0].stderr and failed[1] is None and none[1] is None and
+             [p.returncode for p in refused] == [2] * 7 and not runs.link_words("folder-refused") else "FAIL", "demo",
+             "demo.py --windows-folder makes no folder when the link fails (its status) or makes no Windows program (1), and "
+             "refuses what means nothing there before the build (%s)" % [p.returncode for p in refused])]
 
 
-def demo_folder_pc_check(demo, folder, make, guide, said):
-    """the check of the PC: beside the start file in every folder, the guide's first step, and a folder without it is a
-    failed one. said: the words of the run that made the folder"""
-    checks = []
-    unchecked = make("folder-unchecked", ["--windows-folder", str(folder / "unchecked")],
-                     {"PORT_WINDOW_TEST_CHECK": "4"})
-    first, play = guide.find(b"check-pc.exe"), guide.find(b"play.cmd")
-    checks.append(("PASS" if all((folder / name).read_bytes() == b"made up" for name in ("check-pc.exe", "by-hand.txt")
-                                 if (folder / name).exists()) and
-                   (folder / "check-pc.exe").exists() and (folder / "by-hand.txt").exists() and
-                   0 < first < play and said.find("start check-pc.exe first") > 0 and
-                   unchecked.returncode == 1 and "ended with status 4" in unchecked.stderr and
-                   (folder / "unchecked" / demo.WINDOWS_START).exists() else "FAIL", "demo",
-                   "demo.py --windows-folder: check-pc.exe and by-hand.txt beside the start file, check-pc.exe the "
-                   "guide's first step (byte %d, play.cmd at %d); where they cannot be made, status %d and the reason, "
-                   "the game's own files there" % (first, play, unchecked.returncode)))
-    return checks
-
-
-def demo_folder_log_words(demo, start):
-    """the words the start file looks for in the game's log are the ones the game writes there"""
-    checks = []
-    there = [(name, file) for name, file, came in PLAY_LOG_WORDS if (ROOT / came).exists()]
-    lacking = [name for name, file in there if getattr(demo, name) not in (ROOT / file).read_text(errors="replace") or
-               getattr(demo, name).strip().encode() not in start]
-    checks.append(("PASS" if not lacking else "FAIL", "demo",
-                   "the start file looks in the game's log for words the game writes there: %d of %d looked up%s%s" % (
-                       len(there), len(PLAY_LOG_WORDS),
-                       "".join(", %s in %s" % one for one in there),
-                       "; not there: " + ", ".join(lacking) if lacking else "")))
-    return checks
-
-
-def demo_folder_refused(demo, fake, folder, make):
-    """nothing put there when the link fails or makes no program; options that mean nothing there refused"""
-    checks = []
-    failed = make("folder-failed", ["--windows-folder", str(folder / "failed")], {"PORT_WINDOW_TEST_STATUS": "3"})
-    none = make("folder-none", ["--windows-folder", str(folder / "none")], {"PORT_WINDOW_TEST_SILENT": "1"})
-    refused = [make("folder-refused", words) for words in (
-        ["--windows-folder", str(folder / "no"), "--driver", "dummy"], ["--windows-folder", ""],
-        ["--windows-folder", str(folder / "no"), "--sound", "pulse"],
-        ["--windows-folder", str(folder / "no"), "--card", 'a "card"'],
-        ["--windows-folder", str(folder / demo.WINDOWS_PROGRAM)],
-        ["--windows-folder", str(folder / "no"), "--", "--windows", "--windows-run", "5"])]
-    checks.append(("PASS" if failed.returncode == 3 and "nothing was put in" in failed.stderr and
-                   none.returncode == 1 and "made no Windows program" in none.stderr and
-                   [p.returncode for p in refused] == [2] * 6 and
-                   not any((folder / name).exists() for name in ("failed", "none", "no")) and
-                   not (fake / "build" / "port" / "folder-refused").exists() else "FAIL", "demo",
-                   "demo.py --windows-folder puts nothing there when the link fails (its status) or makes no Windows "
-                   "program (1), and refuses what means nothing there before the build (%s)" % [
-                       p.returncode for p in refused]))
-    return checks
-
-
-def demo_folder_films(demo, fake, folder, make, decoder, said):
-    """the films' decoder: its four files, as the build script leaves them, go beside the program when their folder is named;
-    a folder that lacks one, or has two of a library, is refused before the build. said: the words of the runs without it"""
-    checks = []
+def demo_folder_films(demo, runs):
+    """the films' decoder: its folder is handed on with all four files, as the build script leaves them; one that lacks a file,
+    or has two of a library, is refused before the build"""
+    decoder = OUT / "demo-film-decoder"
     shutil.rmtree(decoder, ignore_errors=True)
     decoder.mkdir(parents=True)
-    names = ("avcodec-62.dll", "avutil-60.dll") + demo.FILM_DECODER_TEXTS
-    for name in names:
-        (decoder / name).write_bytes(b"made up: " + name.encode())
-    films = make("folder-films", ["--windows-folder", str(folder / "films"), "--film-decoder", str(decoder)])
-    carried = all((folder / "films" / name).exists() and
-                  (folder / "films" / name).read_bytes() == b"made up: " + name.encode() for name in names)
+    for name in ("avcodec-62.dll", "avutil-60.dll") + demo.FILM_DECODER_TEXTS:
+        (decoder / name).write_bytes(b"made up")
+    words = ["--film-decoder", str(decoder)]
+    films, given = runs.make("folder-films", words)
+    without, _ = runs.make("folder-films", ["--dry-run"])
     (decoder / "avcodec-61.dll").write_bytes(b"another")
-    twice = make("folder-refused", ["--windows-folder", str(folder / "no"), "--film-decoder", str(decoder)])
+    twice, _ = runs.make("folder-refused", words)
     (decoder / "avcodec-61.dll").unlink()
     (decoder / demo.FILM_DECODER_TEXTS[0]).unlink()
-    lacking = make("folder-refused", ["--windows-folder", str(folder / "no"), "--film-decoder", str(decoder)])
-    alone = make("folder-refused", ["--film-decoder", str(decoder), "--dry-run"])
-    checks.append(("PASS" if films.returncode == 0 and carried and "their decoder goes beside the program" in films.stdout
-                   and all("passed over on the Windows PC" in words for words in said) and
-                   not any((folder / name).exists() for name in names) and
-                   [q.returncode for q in (twice, lacking, alone)] == [2] * 3 and "more than one file" in twice.stderr and
-                   demo.FILM_DECODER_TEXTS[0] in lacking.stderr and "--windows-folder" in alone.stderr and
-                   not (folder / "no").exists() and not (fake / "build" / "port" / "folder-refused").exists() and
-                   b"The films play from the folder bink" in (folder / "films" / demo.WINDOWS_GUIDE).read_bytes()
-                   else "FAIL", "demo",
-                   "demo.py --windows-folder --film-decoder DIR: the films' decoder (two libraries, their licence text "
-                   "and their note) beside the program, and the guide says that they play; without it the folder has "
-                   "none and the output says the films are passed over; a folder with two of a library or without a text, and the option without "
-                   "--windows-folder, refused before the build (%s)" % [q.returncode for q in (twice, lacking, alone)]))
-    (decoder / demo.FILM_DECODER_TEXTS[0]).write_bytes(b"made up")
-    return checks
-
-
-def demo_folder_handed_on(demo, fake, folder, make, decoder):
-    """a tree with the maker of the folder to hand on: that one makes it, from the same build, with every setting and the
-    films' decoder named"""
-    checks = []
-    maker = fake / "port" / "link" / demo.PLAYER_FOLDER.name
-    maker.parent.mkdir(exist_ok=True)
-    maker.write_text(DEMO_FOLDER_MAKER)
-    runs = []
-    for extra, status in ((["--no-sound"], "0"), (["--film-decoder", str(decoder)], "3")):
-        q = make("folder-maker", ["--windows-folder", str(folder / "handed")] + extra, {"PORT_WINDOW_TEST_MAKER": status})
-        given = json.loads((fake / "maker.json").read_text()) if (fake / "maker.json").exists() else []
-        sets = {given[i + 1] for i, word in enumerate(given) if word == "--set"}
-        runs.append(given[:4] == ["--built", "folder-maker", "--windows", str(folder / "handed")] and
-                    q.returncode == int(status) and "HALO2_PORT_WINDOW_TITLE_RATE=0" in sets and
-                    ("HALO2_PORT_SOUND_OUTPUT=off" if status == "0" else "HALO2_PORT_SOUND_OUTPUT=auto") in sets and
-                    (given[-2:] == ["--film-decoder", str(decoder)]) == (status == "3") and
-                    "--online-native" in (fake / "build" / "port" / "folder-maker" / "windows" / "words.txt").read_text())
-        (fake / "maker.json").unlink(missing_ok=True)
-    checks.append(("PASS" if runs == [True, True] and not (folder / "handed").exists() else "FAIL", "demo",
-                   "demo.py --windows-folder in a tree with port/link/player_folder.py: that one makes the folder from the "
-                   "build with networking, is given every setting (silence too) and the films' decoder, and its status is "
-                   "demo.py's (%s)" % runs))
-    shutil.rmtree(maker.parent, ignore_errors=True)
-    return checks
+    lacking, _ = runs.make("folder-refused", words)
+    alone = subprocess.run([sys.executable, "port/window/demo.py", "--dry-run"] + words, cwd=runs.fake, capture_output=True,
+                           text=True, env=runs.env, timeout=60)
+    shutil.rmtree(decoder)
+    return [("PASS" if films.returncode == 0 and (given or [])[-2:] == words and
+             "their decoder goes beside the program" in films.stdout and "passed over on the Windows PC" in without.stdout and
+             [q.returncode for q in (twice, lacking, alone)] == [2] * 3 and "more than one file" in twice.stderr and
+             demo.FILM_DECODER_TEXTS[0] in lacking.stderr and "--windows-folder" in alone.stderr and
+             not runs.link_words("folder-refused") else "FAIL", "demo",
+             "demo.py --windows-folder --film-decoder DIR: the maker gets the films' decoder; without it the output says the films "
+             "are passed over; a folder with two of a library or without a text, and the option without --windows-folder, "
+             "refused before the build (%s)" % [q.returncode for q in (twice, lacking, alone)])]
 
 
 def demo_windows_folder(log, demo, env, fake):
-    """demo.py --windows-folder (README.md "On a Windows PC"), with a stand-in for the link. What the start file does is
-    tested under Wine (wine_test.py, play)"""
+    """demo.py --windows-folder (README.md "On a Windows PC"), with stand-ins for the link and for the maker of the folder,
+    whose own test is port/link/player_folder_test.py"""
+    runs = FolderRuns(log, env, fake)
+    maker = fake / "port" / "link" / demo.PLAYER_FOLDER.name
+    maker.parent.mkdir()
+    maker.write_text(DEMO_FOLDER_MAKER)
     (fake / "port" / "link.py").write_text(DEMO_FOLDER_LINK)
-    (fake / "port" / "runtime").mkdir(exist_ok=True)
-    (fake / "port" / "runtime" / "pc_check.py").write_text(DEMO_FOLDER_CHECK)
-    shutil.copy(ROOT / "recomplauncher.json", fake / "recomplauncher.json")
-    folder = OUT / "demo-windows-pc"
-    shutil.rmtree(folder, ignore_errors=True)
-    (folder / "drives").mkdir(parents=True)
-    (folder / "drives" / "kept.txt").write_text("a saved game")
-
-    def make(tag, words, settings=()):
-        words = [sys.executable, "port/window/demo.py", "--tag", tag] + words
-        p = subprocess.run(words, cwd=fake, capture_output=True, text=True, errors="replace",
-                           env=dict(env, **dict(settings)), timeout=60)
-        log.append("$ (in %s, the stand-in link) %s\n%s%s" % (fake, " ".join(words), p.stdout, p.stderr))
-        return p
-
-    checks, dry, said = demo_folder_made(demo, fake, folder, make)
-    start, guide = [(folder / name).read_bytes() if (folder / name).exists() else b"" for name in
-                    (demo.WINDOWS_START, demo.WINDOWS_GUIDE)]
-    checks += demo_folder_guide(demo, folder, make, start, guide) + demo_folder_launcher(demo, folder, start)
-    checks += demo_folder_pc_check(demo, folder, make, guide, said) + demo_folder_log_words(demo, start)
-    checks += demo_folder_refused(demo, fake, folder, make)
-    decoder = OUT / "demo-film-decoder"
-    checks += demo_folder_films(demo, fake, folder, make, decoder, (said, dry))
-    checks += demo_folder_handed_on(demo, fake, folder, make, decoder)
-    shutil.rmtree(decoder, ignore_errors=True)
-    shutil.rmtree(folder, ignore_errors=True)
+    checks = demo_folder_made(runs) + demo_folder_refused(runs) + demo_folder_films(demo, runs)
+    shutil.rmtree(maker.parent)
     return checks
 
 

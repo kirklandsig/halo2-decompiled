@@ -27,9 +27,9 @@ class SharedCampaign:
 
     @property
     def wingman(self):
-        """The player who flies the vehicle that the levels park beside the first one's, or None. The last one: scripts
-        ask after two players' units, and the game lists the last player's first."""
-        return self.followers[-1] if self.followers else None
+        """The player who flies the vehicle that the levels park beside the first one's, or None. The second one: the
+        levels' scripts ask after the first two players' units alone."""
+        return self.followers[0] if self.followers else None
 
     def lead_others(self, seconds, tick, reads, pos):
         """The other players' own looks at the run, with what the first one does."""
@@ -69,7 +69,8 @@ class SharedCampaign:
         free = [v for v in self.vehicles(reads) if v.handle not in others and not self.friends_take(v)]
         if not free:
             return None
-        v, was = min(free, key=lambda v: math.dist(v.place, wingman.own)), self.s.get("other_car") or {}
+        was = self.s.get("other_car") or {}
+        v = min(free, key=lambda v: (v.handle != was.get("handle"), math.dist(v.place, wingman.own)))
         since = min(was.get("since", tick), tick) if was.get("handle") == v.handle else tick
         return {"handle": v.handle, "place": v.place, "forward": (math.cos(v.heading), math.sin(v.heading), 0.0),
                 "own": True, "since": since}

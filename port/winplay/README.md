@@ -164,7 +164,7 @@ The harness itself is for Linux. It finds the game's process and reads it throug
 and every answer that steers the gamepad work on a Linux host only.
 
 The image it runs is the player's, and needs nothing of this folder. A person on Windows gets the program in a folder
-with its `play.cmd`: `port/link.py --windows-folder` makes the folder, `port/link/README.md` says how, and
+with its `play.cmd`: `port/link/player_folder.py --windows DIR` makes it, `port/link/README.md` says how, and
 `port/README.md` has the list of things to try on a real Windows PC. **This folder's runs are all under Wine. None has
 been made on a real Windows PC.**
 

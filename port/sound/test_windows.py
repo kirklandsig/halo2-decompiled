@@ -28,17 +28,18 @@ class WindowsBench:
             raise NotRun("needs lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit Windows DLLs")
         self.wine, self.no_wine = probe.wine_ready()
         self.folder = fresh_folder(OUT / "windows")
-        self.host_layer = self.compile("port/runtime/host_windows.c", probe.WINDOWS_START_CC)
+        self.host_layer = [self.compile("port/runtime/" + name, probe.WINDOWS_START_CC)
+                           for name in probe.load_runtime_test().WINDOWS_HOST_LAYER]
         self.start_up = [self.compile(source, probe.WINDOWS_START_CC)
                          for source in (probe.WINDOWS_START, probe.WINDOWS_START_LIBRARY["msvcrt"])]
         self.libraries = [probe.windows_import_libraries(self.tools, dlls, self.folder, self.tool)["msvcrt"][0]]
         self.libraries += probe.windows_decorated_libraries(self.tools, dlls, self.folder, self.tool,
-                                                            [self.host_layer, *self.start_up])[0]
+                                                            [*self.host_layer, *self.start_up])[0]
         stand_ins = [self.compile(f"port/sound/{name}.c") for name in ("outputs_test_wave", "music_test_windows")]
         self.build([self.tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO",
                     f"/OUT:{self.folder / WINDOWS_STAND_IN}"] +
                    ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_STAND_IN_EXPORTS.items())] +
-                   stand_ins + [self.host_layer] + self.libraries)
+                   stand_ins + self.host_layer + self.libraries)
 
     # the port's own command for a sound file on Windows, over the runtime's stand-in headers
     port_cc = [word for word in probe.WINDOWS_PORT_CC if word != "-w"] + [
@@ -71,7 +72,7 @@ class WindowsBench:
             made = self.folder / (name + ".exe")
             self.build([self.tools["lld"]] + probe.WINDOWS_LINK_FLAGS + [f"/ENTRY:{probe.WINDOWS_ENTRY}", f"/OUT:{made}"] +
                        ["/WRAP:" + call for call in wrap] +
-                       objects + [self.host_layer] + self.start_up + self.libraries)
+                       objects + self.host_layer + self.start_up + self.libraries)
             self.programs[name] = made
         if not self.wine:
             raise NotRun("built, but " + self.no_wine)

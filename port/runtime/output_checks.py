@@ -612,6 +612,16 @@ def places_line_checks(output, errors, mode):
 
 
 # ---------------------------------------------------------------------------
+# gamepad_first_test.cpp
+
+# who is player one: a run for each way to begin, as the first press comes once in a program
+FIRST_RUNS = [(shows, {"HALO2_PORT_TEST_MODE": mode}) for shows, mode in (
+    ("a gamepad that comes late, pressed first", "keyboard-first"), ("one that was there, and a key first", "gamepad-first"),
+    ("one that was there, pressed first", "same"), ("one pressed for another program", "away"),
+    ("one alone, and another long after", "alone"), ("the first one pulled out before any press", "gone"),
+    ("one that comes with its button held", "unknown"))]
+
+# ---------------------------------------------------------------------------
 # finish_test.cpp
 
 # finish_test.cpp's runs, on both hosts: the program ended in the middle of

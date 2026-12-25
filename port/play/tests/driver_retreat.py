@@ -3,7 +3,7 @@ import math
 import struct
 
 from driver import levels, watches
-from driver.levels import level3, level4
+from driver.levels import level3, level4, level5
 from tests.common import AHEAD, ORIGIN, box_reads, check, fighter, framed, in_world, load_drive
 
 
@@ -135,6 +135,17 @@ def cover_of_other_goals():
                         (31, (-7.6, -66.9, -13.0), 2), (31, (-12.4, -65.0, -13.4), 3), (21, (7.5, -76.2, -13.4), 0)):
         assert len(cover_from(goal, at)) == n, (goal, at)
     assert cover_from(17, (18.5, -45.6, -4.0)) and not cover_from(17, (18.5, -45.6, -4.0), foe=(17.0, -43.3, -4.0))
+
+
+@check
+def cover_in_the_yard():
+    """Before the fifth level's volume 24: from the way through the yard behind the passage's wall, but not from the far
+    end, where the group stands."""
+    for at, n in (((847.0, 775.0, -21.76), 3), ((852.0, 773.6, -21.7), 3), ((858.0, 771.0, -21.82), 0)):
+        d, _, _ = fighter([])
+        d.begin_level(1.0, 4000, d.unframe(at) + at[2:], 2024, "a check")
+        d.s["actors"] = []
+        assert len(d.cover(d.unframe(at) + (at[2] + d.s["origin"][2],)) or ()) == n, at
 
 
 @check

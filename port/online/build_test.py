@@ -93,7 +93,7 @@ NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
 # aligned SSE moves and port_host_fault_stack; read, not changed), which
 # the native programs link since voice_sound.c's threads call it;
 # it needs the C library and the threads' only. On Windows the call
-# is the host layer's (port/runtime/host_windows.c).
+# is the host layer's (port/runtime/host_windows_threads.c).
 RUNTIME_FAULTS = "port/runtime/sse_fixup.c"
 # the stand-in sound library's setting that runs a stream's thread's stack
 # out (online_native_test_server.c), its two kinds, and the runtime's line

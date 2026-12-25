@@ -1033,7 +1033,13 @@ static void __attribute__((constructor(210))) data_folder_start(void)
 	int wrong = look_at_data_folder();
 	if (check && *check)
 #ifdef _WIN32
+	{
+		/* the start file's program takes the copy from here (port/runtime/launch_windows.c) */
+		const char *folder = getenv(DATA_SETTING);
+		if (folder)
+			printf("%s\n", folder);
 		exit(wrong != 0);
+	}
 #else
 		_exit(wrong != 0);
 #endif

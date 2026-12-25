@@ -52,9 +52,8 @@ def parser(summary):
     ap.add_argument("--windows", action="store_true", help="play the paths on the port's Windows program under Wine, "
                     "through port/winplay, in place of the Linux one (needs --ready; its tables go to "
                     "build/menus/windows)")
-    ap.add_argument("--relink", action="store_true", help="with --windows: link the images these paths need again, "
-                    "from the files as they are now, and end (a Linux run always does; a Windows run takes the "
-                    "image that is there)")
+    ap.add_argument("--relink", action="store_true", help="with --windows: link the image again, from the files as "
+                    "they are now, and end (a Linux run always does; a Windows run takes the image that is there)")
     ap.add_argument("--tags", metavar="TAG[,TAG...]", help="the link tag of each script in the order given, in place "
                     "of its own (port/menus/suite.py's places)")
     ap.add_argument("--caches", metavar="NAME[,NAME...]", help="the kept cache of each script in the order given, in "

@@ -1,4 +1,5 @@
 """The steps with a flag, a bomb or a ball, on a made-up field."""
+import glob
 import itertools
 import math
 import os
@@ -14,7 +15,8 @@ from measures.game import (
     GOALS_AT, GOAL_BOUNDS, GOING, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, SCORES, SCORE_SIZE, THINGS,
     THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE)
 from measures.layout import HEADER_SIZE, MAP_GLOBALS, OBJECTS, SCENARIO, UNIT_WEAPONS
-from measures.markers import MARKS, MARK_HEIGHT, STACK_READ, marker_due, stack_ends, watch_markers
+from measures.markers import (
+    DRAWS_FOR, DRAWS_MOST, MARKS, MARK_HEIGHT, STACK_READ, marker_due, stack_ends, watch_markers)
 from measures.probe import Probe
 from measures.variant import FIELDS, OFFERED, VARIANT_AT
 from measures.words import measurement_faults
@@ -385,8 +387,8 @@ def the_flag_and_bomb_table_is_where_the_source_keeps_it():
 @check
 def a_marker_is_found_where_its_setting_wants_one():
     """{game marks N}: the rules of who sees a marker over what, and the step on made-up stacks: a marker that is there
-    or is not, one of another thing, and one that is there where none may be. A run that has found none yet proves
-    nothing by finding none."""
+    or is not, one of another thing, one for another player of the screen, and one that is there where none may be. A
+    run that has found none yet proves nothing by finding none."""
     N = NEUTRAL
     for engine, value, side, state, carrier, wants in (
             (CTF, 0, 0, 0, None, 0), (CTF, 1, 0, 0, None, 1), (CTF, 2, 0, 1, 1, 1), (CTF, 2, 0, 0, None, 0),
@@ -398,22 +400,25 @@ def a_marker_is_found_where_its_setting_wants_one():
             (ODDBALL, 0, 0, 0, 1, 1), (ODDBALL, 0, 0, 0, 0, 0), (ODDBALL, 1, 0, 0, 1, 0), (ODDBALL, 2, 0, 0, None, 0)):
         assert marker_due(engine, value, side, state, carrier, 0) == bool(wants), (engine, value, side, state, carrier)
 
-    def record(thing, height, first=b"\1\0"):
-        return first + bytes(2) + struct.pack("<i3f3fi", 1, 4.0, 5.0, 6.0, height, 0.1, 0.0, thing)
-    with replaced(player_at=lambda probe, pad=None: 0, stacks=lambda probe: [0x90000],
+    def record(thing, height, first=b"\1\0", pad=0):
+        return first + bytes(2) + struct.pack("<i3f3fi", 1, 4.0, 5.0, 6.0, height, 0.1, 0.0, thing) + struct.pack(
+            "<4I", 3, 0x8001000 + DRAWS_MOST, 0x8001033, pad)
+    with replaced(player_at=lambda probe, pad=None: 0, stacks=lambda probe: [0x70000, 0x90000, 0xa0000],
                   time=types.SimpleNamespace(time=lambda: next(clock) * 0.05)):
         for engine, value, there, known, wants in (
                 (CTF, 1, record(0x5001, 0.8), False, []), (CTF, 1, record(0x5002, 0.8), False, ["the marker"]),
                 (CTF, 1, record(0x5001, 0.1), False, ["the marker"]),
                 (CTF, 1, record(0x5001, 0.8, b"\0\0"), False, ["the marker"]), (CTF, 0, b"", True, []),
+                (CTF, 1, record(0x5001, 0.8, pad=1), False, ["the marker"]),
+                (CTF, 0, record(0x5001, 0.8, pad=1), True, []),
                 (CTF, 0, b"", False, ["the marker"]), (CTF, 0, record(0x5001, 0.8), True, ["the marker"]),
                 (ODDBALL, 0, record(0x5001, 0.1), False, []), (ODDBALL, 2, b"", True, [])):
             game = PlayedGame(engine, {MARKS[engine]: value}, players=1)
             game.put(game.ENGINE + THINGS, "<I", 1)
             game.put(game.ENGINE + THINGS + 4, "<ih2xii", 0x5001, 0, 0, -1)
-            probe = Probe(None, game.names.get, lambda mem: None)
+            probe = Probe(None, dict(game.names, **{DRAWS_FOR: 0x8001000}).get, lambda mem: None)
             probe.mem, wait = game, lambda: True
-            probe.kept.update({"marker": True} if known else {})
+            probe.kept.update({"marked in": [0x90000]} if known else {})
             stack, clock = bytearray(STACK_READ), itertools.count()
             stack[0x1000:0x1000 + len(there)] = there
             look, game.read = game.read, lambda size: bytes(stack) if game.at == 0x90000 - STACK_READ else look(size)
@@ -427,6 +432,7 @@ def a_marker_is_found_where_its_setting_wants_one():
                         break
             assert [w.split(",")[0] for w in measurement_faults(probe.results)] == wants, (
                     engine, value, there, known, probe.results)
+            assert probe.kept.get("marked in", [0x90000]) == [0x90000], probe.kept
     # where the stacks are looked for: the one the system names, and a thread's by its own record, not by a page that
     # only looks like one
     pages = {0x7ffd0000: bytearray(0x3000), 0x10000: bytearray(0x1000)}
@@ -447,6 +453,11 @@ def a_marker_is_found_where_its_setting_wants_one():
     places = field_places("map_marker_lists.h", "s_marker_list", ["b0", "label_index", "base_height", "maximum_lift",
                                                                   "screen_height_offset", "ignored_object_index"])
     assert not places or list(places.values()) == [0, 4, 0x14, 0x18, 0x1c, 0x20], places
+    calls = [name for name in glob.glob(os.path.join(ROOT, "src", "*.cpp")) if "->draw_player_hud(" in read_file(name)]
+    code = " ".join(read_file(calls[0]).split())
+    assert len(calls) == 1 and ("void %s(long player_index) { c_game_engine_interface *engine = game_engine_get(); "
+                                "if (engine && player_index != NONE) { engine->draw_player_hud(player_index); } }" %
+                                DRAWS_FOR) in code, calls
 
 
 @check
