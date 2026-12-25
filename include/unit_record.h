@@ -5,6 +5,18 @@
 #include "object_datum.h"
 #include "layout_checks.h"
 
+enum { k_unit_damage_source_count = 4 };
+
+struct s_unit_damage_source
+{
+	long time;
+	real amount;
+	long object_index;
+	long player_index;
+};
+
+CHECK_SIZE(s_unit_damage_source, 0x10);
+
 /* A unit, the data of the object. Weapons, grenades and other objects are read through this struct too, for
    the fields that all objects have. type: 0 a biped, 1 a vehicle, 2 a weapon, 7 a machine.
    state_flags: bit 1 something controls the unit, so its controls are not reset each tick, bits 3 and 4 fade
@@ -80,6 +92,7 @@ struct s_unit_record : s_object_common_datum
 			{
 				struct { char current_weapon_index, secondary_weapon_index; };
 				signed char weapon_slots[2];
+				char current_weapon_indices[2];
 			};
 		};
 	};
@@ -89,8 +102,11 @@ struct s_unit_record : s_object_common_datum
 		struct
 		{
 			short weapon_selection_version;
-			char desired_primary_slot;
-			char desired_secondary_slot;
+			union
+			{
+				struct { char desired_primary_slot, desired_secondary_slot; };
+				char desired_slots[2];
+			};
 		};
 	};
 	long weapon_object_indices[4];
@@ -106,8 +122,9 @@ struct s_unit_record : s_object_common_datum
 	long last_weapon_input_time;
 	long driver_index;
 	long gunner_index;
-	long unknown250;
-	long unknown254;
+	// Both leaving a seat and flipping a vehicle update this pair.
+	long last_vehicle_index;
+	long last_vehicle_interaction_time;
 	byte seat_impulse_ticks;
 	byte unknown259;
 	short last_squad_index;
@@ -144,19 +161,26 @@ struct s_unit_record : s_object_common_datum
 	short stun_ticks;
 	short recent_enemy_kill_count;
 	long last_enemy_kill_time;
-	byte unknown2f0[0x330 - 0x2f0];
-	byte damage_codes[4];
+	s_unit_damage_source damage_sources[k_unit_damage_source_count];
+	byte damage_codes[k_unit_damage_source_count];
 	real boost_cycle_time;
 	real boost_cooldown_time;
-	short unknown33c;
+	short animation_control_size;
 	short animation_control_offset;
-	short unknown340;
+	short dialogue_size;
 	short dialogue_offset;
 	short actions_size;
 	short actions_offset;
 };
 CHECK_OFFSET(s_unit_record, look_vector, 0x18c);
+CHECK_OFFSET(s_unit_record, primary_fire_blend_ticks, 0x1fa);
+CHECK_OFFSET(s_unit_record, secondary_fire_blend_ticks, 0x1fb);
+CHECK_OFFSET(s_unit_record, desired_slots, 0x216);
+CHECK_OFFSET(s_unit_record, seat_impulse_ticks, 0x258);
+CHECK_OFFSET(s_unit_record, smoothed_ride_acceleration, 0x288);
+CHECK_OFFSET(s_unit_record, local_ride_acceleration, 0x294);
 CHECK_SIZE(s_unit_record, 0x348);
+CHECK_OFFSET(s_unit_record, damage_sources, 0x2f0);
 CHECK_OFFSET(s_unit_record, actor_index, 0x12c);
 CHECK_OFFSET(s_unit_record, actor_slot_index, 0x130);
 CHECK_OFFSET(s_unit_record, actor_slot, 0x130);
@@ -209,8 +233,8 @@ CHECK_OFFSET(s_unit_record, zoom_level, 0x240);
 CHECK_OFFSET(s_unit_record, last_weapon_input_time, 0x244);
 CHECK_OFFSET(s_unit_record, driver_index, 0x248);
 CHECK_OFFSET(s_unit_record, gunner_index, 0x24c);
-CHECK_OFFSET(s_unit_record, unknown250, 0x250);
-CHECK_OFFSET(s_unit_record, unknown254, 0x254);
+CHECK_OFFSET(s_unit_record, last_vehicle_index, 0x250);
+CHECK_OFFSET(s_unit_record, last_vehicle_interaction_time, 0x254);
 CHECK_OFFSET(s_unit_record, replicated_parent_index, 0x2a0);
 CHECK_OFFSET(s_unit_record, replicated_seat_index, 0x2a4);
 CHECK_OFFSET(s_unit_record, replicated_player_index, 0x2a8);
@@ -228,7 +252,8 @@ enum e_biped_physics_mode
 	_biped_physics_flying = 2,
 	_biped_physics_ragdoll = 3,
 	_biped_physics_animation = 4,
-	_biped_physics_vertical_animation = 5
+	_biped_physics_vertical_animation = 5,
+	_biped_physics_lunge = 6
 };
 
 struct s_biped_record : s_unit_record
@@ -283,10 +308,15 @@ CHECK_OFFSET(s_biped_record, flight_recovery_ticks, 0x3ec);
 
 struct s_vehicle_record : s_unit_record
 {
-	byte vehicle_flags_low;
-	byte unknown349[3];
+	union
+	{
+		byte vehicle_flags_low;
+		word driving_flags;
+	};
+	byte unknown34a[2];
 	byte airborne_ticks;
-	byte unknown34d[2];
+	byte flip_mode;
+	byte flip_ticks;
 	byte contact_ticks;
 	byte unknown350[0x370 - 0x350];
 	real unknown370;
@@ -295,6 +325,9 @@ struct s_vehicle_record : s_unit_record
 	long next_squad_vehicle_index;
 	long starting_location_name;
 };
+CHECK_OFFSET(s_vehicle_record, driving_flags, 0x348);
+CHECK_OFFSET(s_vehicle_record, flip_mode, 0x34d);
+CHECK_OFFSET(s_vehicle_record, flip_ticks, 0x34e);
 CHECK_SIZE(s_vehicle_record, 0x3ac);
 CHECK_OFFSET(s_vehicle_record, airborne_ticks, 0x34c);
 CHECK_OFFSET(s_vehicle_record, unknown370, 0x370);

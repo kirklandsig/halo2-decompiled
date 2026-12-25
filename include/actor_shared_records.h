@@ -6,6 +6,7 @@
 #define ACTOR_SHARED_RECORDS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "real_math_types.h"
 #include "object_markers.h"
 #include "slot_handler.h"
@@ -27,8 +28,11 @@ struct s_character_melee_settings
 	real pursuit_range;
 	long maximum_approach_time;
 	real cooldown_time;
-	byte unknown1c[0x40 - 0x1c];
+	byte unknown1c[0x3c - 0x1c];
+	long flinch_weapon_index;
 };
+CHECK_OFFSET(s_character_melee_settings, flinch_weapon_index, 0x3c);
+CHECK_SIZE(s_character_melee_settings, 0x40);
 
 /* collision_trace_line needs a 0x5c-byte result. On a miss, point holds the line's end.
    On a hit, surface_type_index holds the material type. */

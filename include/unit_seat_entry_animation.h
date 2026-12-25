@@ -3,9 +3,10 @@
 #ifndef UNIT_SEAT_ENTRY_ANIMATION_H
 #define UNIT_SEAT_ENTRY_ANIMATION_H
 
-/* Tells whether the unit's present animation is one of the five entry animations. */
+enum { k_seat_entry_animation_count = 5 };
+
 bool __fastcall unit_animation_is_seat_entry(long object_index);
 
-extern const long g_unit_seat_entry_animation_table[5];
+extern const long g_unit_seat_entry_animation_table[k_seat_entry_animation_count];
 
 #endif

@@ -28246,3 +28246,8 @@ identifier	t_subsystem_440dd8_callback	t_subsystem_callback
 field	s_subsystem_callbacks.field_4	dispose
 field	s_subsystem_callbacks.field_8	map_begin
 field	s_subsystem_callbacks.field_c	map_end
+field	s_unit_record.unknown250	last_vehicle_index
+field	s_unit_record.unknown254	last_vehicle_interaction_time
+field	s_unit_record.unknown33c	animation_control_size
+field	s_unit_record.unknown340	dialogue_size
+field	s_unit_record.unknown2f0	damage_sources
