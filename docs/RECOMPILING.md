@@ -701,11 +701,10 @@ reference to unnamed data after a symbol also shows as a disagreement.
 
 ### Taking on game-build work
 
-Claim it in [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9)
-the same way as functions, and within the same two-claim limit: name the table
-(by its retail address), the object or block of globals, or the class. Machine
-3's lanes skip claimed items. Push to a draft pull request early; a draft with
-no new work for five days is closed, and its work and credit stay.
+Say in a draft pull request what you are taking: the table (by its retail
+address), the object or block of globals, or the class. Machine 3's lanes then
+leave it alone. A draft with no new work for five days is closed, and its work
+and credit stay.
 
 ### Rules for game-build changes
 

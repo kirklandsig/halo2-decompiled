@@ -68,56 +68,27 @@ are responsible for complying with the law that applies to you.
 The README's [Build and check](README.md#build-and-check) section has the
 setup steps.
 
-## Claim before you start
+## Say what you are working on
 
-Several people and automated lanes work at once, so we split the game by
-address range or by source file:
+Every function matches, so there are no address ranges left to claim. Two
+people can still change the same file without knowing of each other:
 
-1. Check the pinned
-   [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
-   issue, which lists every range being worked on (contributors' and our
-   own), and the open pull requests, each of which names its range.
-2. Pick something nobody else holds. The maintainers' automated lanes cover
-   the whole game, but **they make way for contributors**:
-   - You may claim one source file, or an address range of up to 0x2000
-     bytes, inside any maintainer lane, and the lanes then leave it alone.
-   - Only another person's claim (an `@user` row) is off limits.
-   - A claim stays held while it shows work: a pushed change to one of its
-     functions that still matches, within 48 hours of the claim, and again within
-     every 48 hours after that. Otherwise it lapses and its functions are
-     open to everyone. Earlier work and credit stay, and it can be claimed
-     again.
-   - Each person holds at most two claims at a time, so there is open work
-     for everyone; finish or release one to take another. A draft pull
-     request with no new work for five days is closed. Its work and credit
-     stay.
-   - Havok, the physics library (rows with `owner` `third:havok`), is
-     finished: all 1436 of its functions match.
-   - The whole-game build is claimable too: a retail table, a block of
-     globals or a class's layout.
-     [docs/RECOMPILING.md](docs/RECOMPILING.md#what-is-needed-now) lists
-     what is open and the rules for that work.
-   - Merged work is open for follow-up, but ask its author first, on the
-     issue or on their pull request. If they haven't answered within 48 hours,
-     others may go ahead. The author's work and credit stay, and the change
-     is noted on the issue. Functions in merged work that don't match yet
-     follow the 48-hour rule above: without a pushed match or score gain
-     on them, they open to everyone.
+1. Look through the [open pull
+   requests](https://github.com/kirklandsig/halo2-decompiled/pulls). Each one
+   names the files it changes.
+2. Open a **draft pull request** early, with the files you are taking and what
+   you want to do in its description. The maintainer's automated lanes then
+   leave them alone. A draft with no new work for five days is closed; its work
+   and credit stay.
+3. Do you want to rewrite something that another person matched lately? Ask on
+   their pull request first. If there is no answer within 48 hours, go ahead.
+   Their credit stays.
 
-   `python tools/matching/open_work.py --claims claims.md` lists what is open, with
-   the claim line to use. It takes a saved copy of the issue. A group of
-   related functions, for example one object type's callbacks found through
-   its type table in the executable, is a good unit. Every function matches
-   today, so the tool finds nothing here until one is reopened: claim a file
-   whose workarounds you want to remove, or a part of the whole-game build. In a
-   fork with functions of its own, `python tools/matching/ready.py` lists those whose
-   callees are done, and `--claims` leaves every claimed address out.
-   Neither tool reads GitHub, and neither treats the Finished section as
-   claimed.
-3. Open a **draft pull request** early with the range in its description,
-   for example "Retail range claimed: `0xd5990`–`0xd9fff` (damage code)".
-   We keep our own work out of claimed ranges. If something you need is
-   already claimed, say so in the pull request and we'll sort it out.
+Good things to take: a file whose workarounds could go, raw offsets that could
+be named fields, a part of the
+[whole-game build](docs/RECOMPILING.md#what-is-needed-now), or the
+[port](port/README.md). In a fork with functions of its own that don't match
+yet, `python tools/matching/ready.py` lists those whose callees are done.
 
 ## Working
 
@@ -133,8 +104,8 @@ address range or by source file:
 - If a near miss gets a call's argument registers wrong, the callee probably
   doesn't match yet (see
   [Calling conventions under LTCG](docs/DECOMPILING.md#calling-conventions-under-ltcg)).
-  If someone else holds that callee, say so in your pull request or on the
-  Active claims issue, and we'll sort it out with them.
+  If someone else is working on that callee, say so in your pull request, and
+  we'll sort it out with them.
 - You don't need to commit `config/functions.csv`; we regenerate its
   statuses when we merge.
 

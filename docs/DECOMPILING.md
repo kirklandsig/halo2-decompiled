@@ -18,9 +18,7 @@ This is the procedure for one function, written for a person or a subagent.
   of its own. There, take one from `python tools/matching/ready.py` (or, for Havok,
   `python tools/matching/ready.py --owner third:havok`; see [Havok](#havok)). Every function
   it calls is already matched, is library code, or is in the same recursion
-  group, so the function's own code is the only unknown. Pass
-  `--claims` a saved copy of the Active claims table to skip ranges that
-  issue already lists.
+  group, so the function's own code is the only unknown.
 - **In a git worktree,** `orig/` and `sdk/` are not there: set `RETAIL_XBE`
   to the retail XBE and `XDK_DIR` to the SDK's `xbox` folder.
 

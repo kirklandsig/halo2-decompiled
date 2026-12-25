@@ -2,7 +2,7 @@
 
 <!-- The functions or files involved, what matches and what is near, and any
 change outside your own files (shared headers, stubs, other files' flags).
-If you are claiming an address range, give it here. -->
+In a draft, name the files you are taking. -->
 
 ## Provenance
 
