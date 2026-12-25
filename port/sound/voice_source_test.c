@@ -75,10 +75,8 @@ static double expected(const int16_t *s, unsigned count, unsigned frame)
 
 static void silent_frames(unsigned frames)
 {
-    for (unsigned part; frames; frames -= part, sound_device.frame += part) {
-        part = frames < sound_block_frames ? frames : sound_block_frames;
-        sound_voice_mix(NULL, part);
-    }
+    sound_voice_mix(NULL, frames);
+    sound_device.frame += frames;
 }
 
 /* A talk begins once the fades of the ones before it are over. */
@@ -553,16 +551,27 @@ static void one_second_limit(void)
     verdict("one_second_limit_oldest_give_way", differs(left, sound_voice_rate * ratio, want_a, close), -1);
 }
 
-/* The silent output moves a talker on at the same pace. */
+/* With no output one call of the game can cover many mixer blocks. */
 static void silent_pace(void)
 {
+    LPDIRECTSOUND sound = NULL;
+    fill(sound_a, 4800, first_signal, 0);
+    test_clock(0);
+    DirectSoundCreate(NULL, &sound, NULL);
+    check("silent_device", sound && !sound_output_active(), NULL);
     sound_voice_enable(9, 1);
-    talk(9, sound_a, 4800);
-    silent_frames(6000);
-    unsigned after_6000 = sound_voice_held(9);
-    silent_frames(sound_output_rate);
-    snprintf(detail_of, sizeof(detail_of), "(held %u, then %u)", after_6000, sound_voice_held(9));
-    check("silent_output_same_pace", after_6000 == 4800 - 6000 / ratio && sound_voice_held(9) == 0, detail_of);
+    sound_voice_enable(sound_voice_mail, 1);
+    sound_voice_feed(9, sound_a, 4800);
+    sound_voice_feed(sound_voice_mail, sound_a, 480);
+    test_advance(125);
+    sound_pump();
+    check("silent_output_same_pace", sound_voice_held(9) == 3800, NULL);
+    check("silent_mail_after_lead", sound_voice_held(sound_voice_mail) == 440, NULL);
+    test_advance(500);
+    check("silent_word_ran_dry", !sound_voice_held(9) && sound_voice_left(9) == 0, NULL);
+    test_advance(500);
+    check("silent_talk_over", sound_voice_left(9) == -1 && sound_voice_left(sound_voice_mail) == -1, NULL);
+    IDirectSound_Release(sound);
 }
 
 static void turned_off(void)
@@ -644,12 +653,12 @@ static void unit(void)
     what_is_left();
     long_talk(15, 310, 120, "wait_gets_shorter_in_a_long_talk");
     long_talk(14, 200, 140, "wait_stays_longer_in_a_short_talk");
-    silent_pace();
     turned_off();
     voice_mail();
     moving_talker();
     everybody_talks();
     talker_out_of_range();
+    silent_pace();
 }
 
 static int16_t quantized(double value)

@@ -35,6 +35,7 @@ static int own_sleep(const struct timespec *time, struct timespec *left);
 static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static uint64_t now_us = 1000000, wakes;
+static unsigned tick_us;
 
 static int own_clock(clockid_t which, struct timespec *now)
 {
@@ -59,7 +60,11 @@ static void sleep_until(uint64_t when)
 static int own_sleep(const struct timespec *time, struct timespec *left)
 {
     (void)left;
-    sleep_until(now_us + (uint64_t)time->tv_sec * 1000000 + (unsigned long)time->tv_nsec / 1000);
+    uint64_t us = (uint64_t)time->tv_sec * 1000000 + time->tv_nsec / 1000;
+    if (tick_us)
+        now_us += (us + tick_us - 1) / tick_us * tick_us;
+    else
+        sleep_until(now_us + us);
     return 0;
 }
 
@@ -119,6 +124,25 @@ static void finish(int played)
     (void)played;
 }
 
+static int available(void)
+{
+    return 1;
+}
+
+/* Before the writer starts, give its retry a clock with coarse ticks.
+   Counting sleeps would keep the player waiting over half a second more. */
+static int retry(const struct sound_host *device)
+{
+    uint64_t before = now_us;
+    tick_us = 15625;
+    open_again = available;
+    pthread_mutex_lock(&lock);
+    int opened = reopen(device);
+    pthread_mutex_unlock(&lock);
+    printf("RETRY %d %llu\nDONE\n", opened, (unsigned long long)(now_us - before));
+    return 0;
+}
+
 /* What a frame made now waits for: the queue, the write that waits for room
    and the device, on the test's own books. Asked just after a write, so the
    newest frame is new. */
@@ -156,8 +180,10 @@ int main(int argc, char **argv)
 {
     static const struct sound_host device = {"test", play, finish, 0, sound_host_reserve, holding};
     static const int16_t frames[2 * sound_host_period];
+    if (argc == 2 && !strcmp(argv[1], "retry"))
+        return retry(&device);
     if (argc < 3) {
-        printf("usage: follow_test PPM SECONDS [on|off [A:MS:B|asleep:A]]\n");
+        printf("usage: follow_test retry | PPM SECONDS [on|off [A:MS:B|asleep:A]]\n");
         return 2;
     }
     frame_us = 1e6 / (sound_output_rate * (1 + atof(argv[1]) * 1e-6));

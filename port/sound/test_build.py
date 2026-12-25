@@ -37,6 +37,7 @@ WINDOWS_STAND_IN_EXPORTS = {"waveOutOpen": "_stand_in_open@24", "waveOutPrepareH
                             "waveOutUnprepareHeader": "_stand_in_unprepare@12", "waveOutWrite": "_stand_in_write@12",
                             "waveOutReset": "_stand_in_reset@4", "waveOutClose": "_stand_in_close@4",
                             "waveOutPause": "_stand_in_pause@4", "waveOutRestart": "_stand_in_restart@4",
+                            "waveOutGetPosition": "_stand_in_position@12",
                             "CoInitializeEx": "_stand_in_setup@8", "CoUninitialize": "_stand_in_let_go@0",
                             "CoCreateInstance": "_stand_in_make@20", "CoTaskMemFree": "_stand_in_free@4",
                             # and the music decoder's one call (music_test_windows.c)

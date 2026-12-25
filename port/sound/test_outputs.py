@@ -117,6 +117,9 @@ def linux_outputs(bench, check):
     """Gives what checks the long runs once they are done"""
     bench.program("outputs_test", FILES, WRAPS["linux"])
     bench.program("follow_test", ("clock_follow",))
+    retry = bench.start("follow_test", ["retry"]).finish().value("RETRY")
+    check("on a coarse clock a lost device is tried again after one second",
+          [] if retry == ["1", "1000000"] else [f"opened, microseconds waited: {retry}"])
     runs = Runs(bench, check)
     for kind in bench.outputs:
         long_runs(runs, kind)
@@ -197,6 +200,11 @@ def windows_outputs(bench, check):
     bench.program("outputs_test", FILES, WRAPS["windows"])
     runs = Runs(bench, check)
     long_runs(runs, "windows")
+    # The usual 100 ms in the queue and wave device, then 400 ms to the headset.
+    run = runs.run("windows", "steps", "open", "write:3500", "behind", "close", SOUND_STAND_IN_DELAY_MS="400")
+    delay = run.number("BEHIND") / 48
+    check("windows: the film clock includes the delay reported after blocks come back",
+          [] if 460 <= delay <= 560 else [f"heard {delay:.1f} ms behind"])
     for name, pace in (("mix-check.wav", []), ("game-impulse.wav", ["paced"])):
         run = runs.run("windows", "replay", f"{bench.drive}{OUT / name}", *pace)
         wanted = (OUT / name).read_bytes()[WAVE_HEADER_BYTES[2]:]

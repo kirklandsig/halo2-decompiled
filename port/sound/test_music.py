@@ -143,6 +143,9 @@ def music_cases(bench):
              Case("a header cut short", whole[:200], b"", said=NOT_READ),
              # (the callback gives less than was asked for, so the first read is the last, filled up)
              Case("no container: silence", bytes(range(256)) * 300, bytes(65536))]
+    if bench.system == "windows":
+        cases.append(Case("a piece opens on another thread while the game waits", whole, sound, opened,
+                          MUSIC_TEST_OTHER_THREAD="1"))
     if bench.system == "linux":
         cases += [Case(f"samples of kind {kind}", whole, sound, opened, MUSIC_STAND_IN_KIND=kind) for kind in ("1", "3", "6")]
         cases.append(Case("the older versions' channel setting", whole, sound, opened, MUSIC_STAND_IN_OLDER="1"))

@@ -2616,9 +2616,10 @@ static const struct
 	{"waveOutClose", offsetof(struct port_wave_calls, out_close)},
 	{"waveOutPause", offsetof(struct port_wave_calls, out_pause)},
 	{"waveOutRestart", offsetof(struct port_wave_calls, out_restart)},
+	{"waveOutGetPosition", offsetof(struct port_wave_calls, out_position)},
 };
 #define PORT_WAVE_INPUT_CALLS 7  /* the first seven are the input's set */
-#define PORT_WAVE_OUTPUT_CALLS 6 /* the next six the output's; the last two are more */
+#define PORT_WAVE_OUTPUT_CALLS 6 /* the next six the output's; the rest are optional */
 #define PORT_WAVE_CALLS ((int)(sizeof(port_wave_names) / sizeof(port_wave_names[0])))
 
 const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *library)

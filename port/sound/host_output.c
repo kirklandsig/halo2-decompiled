@@ -96,11 +96,11 @@ static void rest(unsigned long us)
 }
 
 /* Until the thread sets DONE, US at most: whether it did (under the lock). */
-static int wait_for(const int *done, unsigned long us)
+static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
 {
     uint64_t before = port_monotonic_us();
     for (unsigned long waited = 0; !*done && waited < us;) {
-        rest(1000);
+        rest(poll_us);
         uint64_t now = port_monotonic_us();
         waited += now - before < look_ms * 1000 ? (unsigned long)(now - before) : look_ms * 1000ul;
         before = now;
@@ -204,14 +204,10 @@ static int reopen(const struct sound_host *output)
     pthread_mutex_unlock(&lock);
     output->finish(0);
     pthread_mutex_lock(&lock);
-    while (!opened && !failed && !closing) {
-        for (unsigned waited = 0; waited < reopen_ms * 1000 && !closing; waited += hold_check_us)
-            rest(hold_check_us);
-        if (!closing) {
-            pthread_mutex_unlock(&lock);
-            opened = sound_output_channels() == width && open_again() > 0;
-            pthread_mutex_lock(&lock);
-        }
+    while (!opened && !failed && !wait_for(&closing, reopen_ms * 1000ul, hold_check_us)) {
+        pthread_mutex_unlock(&lock);
+        opened = sound_output_channels() == width && open_again() > 0;
+        pthread_mutex_lock(&lock);
     }
     return opened;
 }
@@ -477,7 +473,7 @@ int sound_host_call(void (*function)(const char *), const char *name, unsigned c
         call_name = name;
         answered = 0;
         pthread_cond_signal(&wake);
-        wait_for(&answered, call_patience_ms * 1000ul);
+        wait_for(&answered, call_patience_ms * 1000ul, 1000);
         while (host && !answered) /* it has just started an output: the answer is on its way */
             rest(1000);
         came = answered;
@@ -533,7 +529,7 @@ static void queue_close(void)
     closing = 1;
     pthread_cond_signal(&wake);
     /* (a call still out has nothing of this queue's to play: not waited for) */
-    int done = name ? wait_for(&finished, close_grace_ms * 1000ul + frames_us(count + host->reserve)) : finished;
+    int done = name ? wait_for(&finished, close_grace_ms * 1000ul + frames_us(count + host->reserve), 1000) : finished;
     unsigned long lost = underruns, gone = dropped, out = drift_left_out, again = drift_repeated, stopped = stops;
     if (done || !name)
         clear_output();

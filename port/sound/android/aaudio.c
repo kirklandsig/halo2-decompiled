@@ -6,6 +6,7 @@
 #include <time.h>
 
 static AAudioStream *stream;
+static unsigned device_channels;
 /* A write that finds no room for so long has lost its device. A wireless
    headset can take some hundreds of milliseconds until it plays. */
 static const int64_t patience_ns = 2000000000;
@@ -21,7 +22,7 @@ static void finish(int played)
 	}
 }
 
-int sound_aaudio_open(void)
+static int open_stream(unsigned channels)
 {
 	AAudioStreamBuilder *builder;
 	if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK)
@@ -30,14 +31,21 @@ int sound_aaudio_open(void)
 	AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
 	AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
 	AAudioStreamBuilder_setSampleRate(builder, sound_output_rate);
-	AAudioStreamBuilder_setChannelCount(builder, sound_output_channels());
+	AAudioStreamBuilder_setChannelCount(builder, channels);
 	AAudioStreamBuilder_setBufferCapacityInFrames(builder, sound_host_reserve);
 	AAudioStream *opened;
 	aaudio_result_t result = AAudioStreamBuilder_openStream(builder, &opened);
 	AAudioStreamBuilder_delete(builder);
 	if (result != AAUDIO_OK)
 		return 0;
-	/* (it has the rate, the format and the channels it was asked for, or does not open) */
+	if (AAudioStream_getFormat(opened) != AAUDIO_FORMAT_PCM_I16 ||
+		AAudioStream_getSampleRate(opened) != sound_output_rate ||
+		AAudioStream_getChannelCount(opened) != (int32_t)channels)
+	{
+		AAudioStream_close(opened);
+		return 0;
+	}
+	device_channels = channels;
 	stream = opened;
 	AAudioStream_setBufferSizeInFrames(stream, sound_host_reserve);
 	if (AAudioStream_requestStart(stream) != AAUDIO_OK)
@@ -48,16 +56,33 @@ int sound_aaudio_open(void)
 	return 1;
 }
 
+int sound_aaudio_open(void)
+{
+	unsigned channels = sound_output_channels();
+	if (open_stream(channels))
+		return 1;
+	if (channels != 6 || !open_stream(2))
+		return 0;
+	sound_tell_folded("aaudio");
+	return 1;
+}
+
 static int play(const int16_t *samples, unsigned frames)
 {
+	int16_t pair[2 * sound_host_period];
 	if (!stream)
 		return 0;
+	if (device_channels != sound_output_channels())
+	{
+		sound_fold_down(pair, samples, frames);
+		samples = pair;
+	}
 	while (frames)
 	{
 		int written = AAudioStream_write(stream, samples, frames, patience_ns);
 		if (written <= 0)
 			return 0;
-		samples += written * sound_output_channels();
+		samples += written * device_channels;
 		frames -= written;
 	}
 	return 1;

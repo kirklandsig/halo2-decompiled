@@ -796,7 +796,7 @@ def windows(folder):
     probe = trouble.load("probe", ROOT / "port" / "probe.py")
     listed = subprocess.run([probe.windows_tools()["readobj"], "--coff-exports", str(folder / "card.dll")], capture_output=True, text=True).stdout
     return bad + check(set(re.findall(r"Name: (wave\w+)", listed)) == {"waveOut" + n for n in (
-        "Open", "PrepareHeader", "UnprepareHeader", "Write", "Reset", "Close", "Pause", "Restart")},
+        "Open", "PrepareHeader", "UnprepareHeader", "Write", "Reset", "Close", "Pause", "Restart", "GetPosition")},
         "the sound card as the wave library of Windows", listed[-200:])
 
 

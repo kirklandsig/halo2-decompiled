@@ -1,8 +1,7 @@
 /* The game's music on Windows: the system's own decoder for it (the file
    wmadmod.dll, in every Windows since Vista but the N editions, sold
    without the media player, which can add it), loaded at run time. The
-   file gives its decoder through one call by name, so nothing is set up
-   on the game's thread and no list of components is asked. Its objects
+   file gives its decoder through one call by name. Its objects
    begin with a pointer to their table of calls, each call taking the
    object first; the places and the records are the public description's.
    Windows only. */
@@ -142,7 +141,7 @@ enum { block_whole = 1, more_waits = 0x1000000 };
    (the sound test's stand-in). The file stays loaded. */
 static class_call find_class;
 
-static void *make_decoder(void)
+static void *try_decoder(void)
 {
     void *factory = NULL, *decoder = NULL;
     if (find_class(&decoder_class, &factory_kind, &factory) >= 0 && factory) {
@@ -153,21 +152,38 @@ static void *make_decoder(void)
     return decoder;
 }
 
+/* Wine's decoder needs COM on the thread that opens the piece.
+   During a long draw that can be the sound clock's thread. */
+static void *make_decoder(void)
+{
+    static void *components;
+    void *decoder = try_decoder();
+    if (decoder)
+        return decoder;
+    if (!components)
+        components = dlopen("ole32.dll", RTLD_NOW);
+    if (!components)
+        return NULL;
+    setup_call setup = (setup_call)dlsym(components, "CoInitializeEx");
+    undo_call undo = (undo_call)dlsym(components, "CoUninitialize");
+    if (!setup || !undo)
+        return NULL;
+    long result = setup(NULL, 0);
+    if (result < 0)
+        return NULL;
+    decoder = try_decoder();
+    /* Keep the first successful setup for this thread's lifetime. */
+    if (!decoder || result != 0)
+        undo();
+    return decoder;
+}
+
 static const char *load(void)
 {
     const char *path = port_setting("HALO2_PORT_SOUND_MUSIC_LIBRARY");
     void *library = dlopen(path ? path : "wmadmod.dll", RTLD_NOW), *decoder;
     find_class = library ? (class_call)dlsym(library, "DllGetClassObject") : NULL;
     decoder = find_class ? make_decoder() : NULL;
-    if (find_class && !decoder) {
-        /* Wine's file of that name makes its decoder through the component
-           library, which has to be set up on the thread first */
-        void *components = dlopen("ole32.dll", RTLD_NOW);
-        setup_call setup = components ? (setup_call)dlsym(components, "CoInitializeEx") : NULL;
-        undo_call undo = components ? (undo_call)dlsym(components, "CoUninitialize") : NULL;
-        if (setup && undo && setup(NULL, 0) >= 0 && !(decoder = make_decoder()))
-            undo();
-    }
     if (!decoder)
         return "Windows' own decoder for it (wmadmod.dll) is missing or does not start. On an N edition of Windows, "
                "add the Media Feature Pack in Settings, under Optional features, then restart the PC";

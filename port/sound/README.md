@@ -181,11 +181,11 @@ later for it: through a real sound server, 119 to 131 ms after it was mixed, wit
 at the server as with 100. At the end of a run one line gives the dry spells and the
 frames that gave way, if any (`sound: NAME output: N underruns, M frames dropped`).
 
-**How far behind.** `sound_output_behind` says how many frames after the mixer the
-card plays: what waits in the queue and what the card still holds, right within 2 ms,
-and again within a few seconds of a change of devices; a PC's sleep is no delay. A
-film's pictures go by it (`port/library/README.md`). Nothing else is moved for it, so
-the game's sounds are heard about 0.1 s after their pictures.
+**How far behind.** `sound_output_behind` counts the frames in the queue and
+those the device says it has yet to play. On Windows the playback position can
+show a delay even after the driver has returned the blocks. A film's pictures
+follow that count (`port/library/README.md`). A headset may add a delay the
+driver cannot report. The game's other pictures go on at their own pace.
 
 **The card's own clock** (`clock_follow.c`) runs a little fast or slow beside the
 PC's. The queue's level shows by how much, and the thread leaves out or repeats

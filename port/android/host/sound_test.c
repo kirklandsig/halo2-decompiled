@@ -6,9 +6,10 @@
 #include <unistd.h>
 
 extern atomic_int closed, played;
+int next_device(void);
 int port_host_fault_stack(void) { return 0; }
 
-int main(void)
+static void headset(void)
 {
 	int16_t frames[960] = {0};
 	sound_output_open();
@@ -30,6 +31,32 @@ int main(void)
 	sound_output_close();
 	assert(closed == 2);
 	puts("PASS automatic AAudio, short write, disconnect, failed reopen, a headset that starts late, recovery and close");
+}
+
+/* The centre contributes 181 to both sides of a folded pair. The
+   front channels tell the two frames apart after a short write. */
+static void six_channels(void)
+{
+	closed = 0;
+	setenv("HALO2_PORT_SOUND_CHANNELS", "6", 1);
+	while (next_device())
+	{
+		const int16_t six[] = {0, 0, 256, 0, 0, 0, 1, -1, 256, 0, 0, 0};
+		played = 0;
+		sound_output_open();
+		assert(sound_output_channels() == 6);
+		sound_output_write(six, 2);
+		sound_output_close();
+		assert(played == 2);
+	}
+	assert(closed == 8); /* five played and three mismatched */
+	puts("PASS six channels, stereo fallback, wrong format, rate and channels, short writes");
+}
+
+int main(void)
+{
+	headset();
+	six_channels();
 	setenv("HALO2_PORT_SOUND_OUTPUT", "off", 1);
 	sound_output_open();
 	assert(!sound_output_live());

@@ -8,9 +8,12 @@
    than 7,000 bytes a call (so a packet comes in pieces, as it may where
    the game's cache ends one); REQUEST is the bytes asked for at a time
    (the game: 65,536). Prints the bytes, the calls and the longest call.
-   MUSIC_TEST_NO_OUTPUT=1 says that no output plays. */
+   MUSIC_TEST_NO_OUTPUT=1 says that no output plays.
+   MUSIC_TEST_OTHER_THREAD=1 prepares the decoder on a separate thread. */
 #define _POSIX_C_SOURCE 200809L
 #include "music.h"
+#include "../runtime/host_faults.h"
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "../runtime/monotonic.h"
@@ -47,6 +50,15 @@ struct methods {
     HRESULT (METHOD *process)(struct XMediaObject *, XMEDIAPACKET *, XMEDIAPACKET *);
 };
 
+/* The device can start on one thread and ask for music on another. */
+static void *prepare(void *unused)
+{
+    port_host_fault_stack();
+    (void)unused;
+    sound_music_prepare();
+    return NULL;
+}
+
 int main(int argc, char **argv)
 {
     struct file file = {NULL, 0};
@@ -61,7 +73,13 @@ int main(int argc, char **argv)
     if (!buffer)
         return 2;
     double began = now_ms();
-    sound_music_prepare();
+    if (getenv("MUSIC_TEST_OTHER_THREAD")) {
+        pthread_t thread;
+        if (pthread_create(&thread, NULL, prepare, NULL) || pthread_join(thread, NULL))
+            return 2;
+    } else {
+        sound_music_prepare();
+    }
     double loaded = now_ms() - began, longest = 0, whole = 0;
     WAVEFORMATEX format;
     struct XMediaObject *decoder = NULL;
