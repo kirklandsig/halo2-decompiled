@@ -64,6 +64,8 @@ struct s_frame_storage
                         transform4x3f transform;
                         struct { byte unknownc0[4]; real rotation[9]; };
                     };
+                    /* the edges of the view, at one unit ahead of the camera */
+                    real view_left_edge, view_right_edge, view_bottom_edge, view_top_edge;
                 };
             };
 
@@ -120,6 +122,7 @@ CHECK_LAYOUT(offsetof(s_frame_storage, camera) == 0x18 &&
     offsetof(s_frame_storage, projection) == 0x8c &&
     offsetof(s_frame_storage, transform) == 0xc0 &&
     offsetof(s_frame_storage, rotation) == 0xc4 &&
+    offsetof(s_frame_storage, view_left_edge) == 0xf4 &&
     offsetof(s_frame_storage, fog_mode) == 0x14c &&
     offsetof(s_frame_storage, tag_index) == 0x1b8 &&
     offsetof(s_frame_storage, bounds) == 0x1dc &&
