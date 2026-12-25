@@ -8,6 +8,7 @@ game on Windows PCs, Macs, Linux and Android.
 | | |
 | --- | --- |
 | **Is it finished?** | The decompilation is, since 24 December 2026: all 11,326 of the game's own functions match byte for byte, and all 1,436 of Havok, its physics library |
+| **Is it the first?** | As far as we know, it is the first complete decompilation of the retail Xbox game. [#2330](https://github.com/kirklandsig/halo2-decompiled/pull/2330) brought in the last function on 24 December 2026 at 01:50 UTC, by GitHub's own clock |
 | **Which version?** | The retail disc release for the original Xbox (2004), without title updates |
 | **Can I play it?** | Yes, as [test builds](#play-it) for Windows, Mac and Android, and on Linux from source |
 | **Is the game included?** | No. You bring your own copy of the disc |
