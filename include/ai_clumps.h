@@ -16,22 +16,36 @@ struct s_clump
 	short team;
 	long first_prop;
 	long first_actor_index;
-	bool active;
-	byte unknown1d[3];
+	union { bool active; byte active_flag; };
+	byte unknown1d;
+	short update_wait_count;
 	long active_time;
 	short minimum_prop_priority;
 	short state;
 	long state_time;
-	byte unknown2c[4];
-	byte has_seen_enemy;
-	byte unknown31[7];
+	real prop_priority_range;
+	union { byte has_seen_enemy; bool enemy_seen; };
+	byte unknown31[3];
+	long last_enemy_sighting_time;
 	long last_player_contact_time;
-	byte unknown3c[2];
-	word casualty_count;
+	union { byte cleanup_pending; bool has_marked_actors; };
+	byte unknown3d;
+	union { word casualty_count; short signed_casualty_count; };
 	long last_grenade_throw_time;
 	byte unknown44[0xc];
 };
 CHECK_SIZE(s_clump, 0x50);
+CHECK_OFFSET(s_clump, member_count, 0x10);
+CHECK_OFFSET(s_clump, team, 0x12);
+CHECK_OFFSET(s_clump, first_actor_index, 0x18);
+CHECK_OFFSET(s_clump, active_flag, 0x1c);
+CHECK_OFFSET(s_clump, update_wait_count, 0x1e);
+CHECK_OFFSET(s_clump, prop_priority_range, 0x2c);
+CHECK_OFFSET(s_clump, has_seen_enemy, 0x30);
+CHECK_OFFSET(s_clump, last_enemy_sighting_time, 0x34);
+CHECK_OFFSET(s_clump, last_player_contact_time, 0x38);
+CHECK_OFFSET(s_clump, cleanup_pending, 0x3c);
+CHECK_OFFSET(s_clump, signed_casualty_count, 0x3e);
 
 /* The shared prop links the references held by individual actors. */
 struct s_clump_prop

@@ -4,10 +4,29 @@
 #ifndef FIRING_POSITION_APPROACHES_H
 #define FIRING_POSITION_APPROACHES_H
 
+#include "layout_checks.h"
+
 struct s_path_node_position;
 union point3f;
 union vector3f;
-struct s_flight_point_list;
+
+/* access_state is 0 while the way to the point is untested, then 1 for clear or 2 for blocked. */
+struct s_flight_point_candidate
+{
+	short group_index;
+	short point_index;
+	short access_state;
+};
+
+struct s_flight_point_list
+{
+	s_flight_point_candidate points[30];
+	short point_count;
+};
+CHECK_SIZE(s_flight_point_candidate, 6);
+CHECK_OFFSET(s_flight_point_candidate, access_state, 4);
+CHECK_SIZE(s_flight_point_list, 0xb6);
+CHECK_OFFSET(s_flight_point_list, point_count, 0xb4);
 
 /* Tests whether the actor can reach the start of cover pose 1, 2 or 3 or its alternate animation. */
 bool __stdcall firing_position_find_cover_start(

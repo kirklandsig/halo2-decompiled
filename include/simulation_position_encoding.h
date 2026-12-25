@@ -4,9 +4,18 @@
 #define SIMULATION_POSITION_ENCODING_H
 
 #include "base_definitions.h"
+#include "machine_address.h"
 
 struct s_bitstream;
-struct s_simulation_machine_list;
+
+/* the machines of a game: a mask of those present and their addresses */
+struct s_simulation_machine_list
+{
+	dword mask;
+	union { byte addresses[16][6]; s_machine_address machines[16]; };
+};
+CHECK_SIZE(s_simulation_machine_list, 0x64);
+CHECK_OFFSET(s_simulation_machine_list, addresses, 4);
 
 /* With keep_inside, rounding an interior point outside the world triggers a search for the first interior
    neighbour in g_simulation_position_nudge_table. */

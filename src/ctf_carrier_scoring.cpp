@@ -74,7 +74,7 @@ void c_game_engine_markers::update_player(long player_index)
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
 			}
-			long limit = (short)*(short *)((byte *)g_game_globals + 0x244) * g_game_time_globals->ticks_per_second;
+			long limit = (short)g_game_globals->bomb_arming_time * g_game_time_globals->ticks_per_second;
 			long ticks = MIN(g_ctf_objective_table->e[slot] + 1, limit);
 			g_ctf_objective_table->e[slot] = (short)ticks;
 			if ((short)ticks == limit)
@@ -98,7 +98,7 @@ void c_game_engine_markers::update_player(long player_index)
 	if (marker == NONE)
 		return;
 	bool allowed = true;
-	if ((g_game_globals->engine_flags & 8) && *(long *)((byte *)g_game_globals + 0x240) != 1 && *(long *)((byte *)g_game_globals + 0x240) != 2 && g_game_globals->engine_index != 9)
+	if ((g_game_globals->engine_flags & 8) && g_game_globals->team_mode != 1 && g_game_globals->team_mode != 2 && g_game_globals->engine_index != 9)
 	{
 		signed char team = player->signed_team;
 		allowed = game_engine_find_objective_entry(team) ? ctf_flag_is_home(g_ctf_objective_table, team) : false;

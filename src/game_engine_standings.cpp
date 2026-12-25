@@ -253,7 +253,7 @@ PRIVATE inline const byte *score_criteria(long mode)
 		criteria = g_game_engine_round_ranking_criteria;
 		break;
 	case 1:
-		if ((bool)((*(dword *)((byte *)g_game_globals + 0x184) >> 4) & 1))
+		if ((bool)((g_game_globals->rule_flags >> 4) & 1))
 			criteria = g_game_engine_tiebreaker_criteria_table;
 		else
 			criteria = g_game_engine_final_criteria_table;

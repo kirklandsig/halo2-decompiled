@@ -28128,3 +28128,12 @@ field	s_unit_melee_damage_event_data.response	collision_surface_index
 field	s_unit_melee_damage_event_data.region	kind_and_modifier
 field	s_surface_damage_event_data.object_name	damage_definition_index
 field	s_light_definition.unknowna4	game_type_restriction
+field	s_prop_view_fields.unknown72	investigation_cluster_index
+field	s_firing_position_definition_view.unknown14	sector_index
+field	s_clump.unknown2c	prop_priority_range
+field	s_clump.unknown3c	cleanup_pending
+field	s_ai_globals.unknown18	maximum_clump_wait_count
+field	s_players_globals.unknowna6	bsp_switch_ticks
+field	s_game_globals.unknown188	round_limit
+field	s_game_globals.unknown190	round_time_limit
+field	s_game_globals.unknown1bc	respawn_time

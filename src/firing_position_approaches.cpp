@@ -64,20 +64,6 @@ done:
 	return result;
 }
 
-/* access_state is 0 while the way to the point is untested, then 1 for clear or 2 for blocked. */
-struct s_flight_point_candidate
-{
-	short group_index;
-	short point_index;
-	short access_state;
-};
-
-struct s_flight_point_list
-{
-	s_flight_point_candidate points[30];
-	short point_count;
-};
-
 struct s_flight_group_descriptor
 {
 	long point_count;

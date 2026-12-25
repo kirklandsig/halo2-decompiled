@@ -163,7 +163,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 					path_point_get_world_position(&view->investigation_destination, &point);
 					actor_predict_aim_origin(actor->unit_index, 1, &point, NULL, NULL, &position);
 					cluster = view->investigation_destination.output_index == NONE ?
-						*(short *)((byte *)view + 0x72) : structure_find_cluster_above_point(g_loaded_level_section, &point);
+						view->investigation_cluster_index : structure_find_cluster_above_point(g_loaded_level_section, &point);
 					state->is_finished = ai_rate_line_of_sight(actor->object_location.cluster_index,
 						(point3f const *)((byte *)actor + 0x22c), &position, cluster, NONE, count, false,
 						actor->vehicle_index != NONE, true, NULL) == 0;
@@ -209,7 +209,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 		else if (type == 1)
 		{
 			actor_claim_firing_position(actor_index, g_firing_position_none);
-			result = actor_set_point_goal(actor_index, &view->investigation_destination, *(long *)((byte *)view + 0x74), NONE, false);
+			result = actor_set_point_goal(actor_index, &view->investigation_destination, view->investigation_sector_index, NONE, false);
 			target = view->investigation_destination;
 		}
 		else
@@ -330,7 +330,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
     {
         byte *character = (byte *)actor_get_character_tracking_settings(actor_index);
         duration = character ? random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, *(real *)(character + 4), *(real *)(character + 8)) : 8.0f;
-        if (!squad_has_nearby_firing_position(actor_index, &view->investigation_destination, *(long *)((byte *)view + 0x74),
+        if (!squad_has_nearby_firing_position(actor_index, &view->investigation_destination, view->investigation_sector_index,
             actor->vehicle_index == NONE ? 2.0f : 5.0f, 0.0f))
             goto failed;
     }

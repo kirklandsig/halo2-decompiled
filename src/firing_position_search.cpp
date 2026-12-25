@@ -631,7 +631,7 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
                 firing_position_candidate_initialize(reference, &entries[(short)count]))
             {
                 if (*(short *)(list + 2) == 1)
-                    *(short *)((byte *)&entries[(short)count] + 0x5c) = ((short *)(list + 0x444))[index];
+                    entries[(short)count].cover_side = ((short *)(list + 0x444))[index];
                 ++count;
             }
         }
@@ -670,21 +670,21 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	parameters->needs_target_path = parameters->type == 5 || parameters->type == 8 || parameters->type == 3;
 	parameters->has_point = false;
 	if (parameters->type == 4) parameters->has_point = false;
-	else if (parameters->has_explicit_point[0])
+	else if (parameters->explicit_point_flag)
 	{
-		parameters->point = *(point3f *)((byte *)parameters + 0x24);
-		memcpy(parameters->location, (byte *)parameters + 0x30, 0x10);
-		parameters->node_index = *(long *)((byte *)parameters + 0x40);
+		parameters->point = parameters->explicit_point;
+		memcpy(parameters->location, &parameters->explicit_location.point, 0x10);
+		parameters->node_index = parameters->explicit_location.sector_index;
 		parameters->has_point = true;
-		*(short *)parameters->target_cluster_index = *(short *)((byte *)parameters + 0x44);
+		parameters->target_cluster_index = parameters->explicit_cluster_index;
 		vector3f delta;
 		vector3d_from_points3d(&actor->position, &parameters->point, &delta);
 		parameters->prop_ref_index = NONE;
-		*(long *)((byte *)parameters + 0x648) = NONE;
+		parameters->target_root_index = NONE;
 		context->character_minimum_range = 0.0f;
 		context->target_distance = magnitude3d(&delta);
-		actor_predict_aim_origin(actor->unit_index, 1, &parameters->point, NULL, NULL, (point3f *)parameters->target_aim_origin);
-		*(point3f *)((byte *)parameters + 0x638) = *(point3f *)parameters->target_aim_origin;
+		actor_predict_aim_origin(actor->unit_index, 1, &parameters->point, NULL, NULL, &parameters->target_aim_origin);
+		parameters->visibility_point = parameters->target_aim_origin;
 	}
 	else
 	{
@@ -704,25 +704,25 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			parameters->point = state->position;
 			memcpy(parameters->location, &state->path_point, 0x10);
 			parameters->node_index = state->sector_index;
-			*(short *)parameters->target_cluster_index = state->location.cluster_index;
+			parameters->target_cluster_index = state->location.cluster_index;
 			context->target_distance = node->distance;
 			parameters->prop_ref_index = prop_ref_index;
-			*(point3f *)parameters->target_aim_origin = state->sight_point;
-			*(long *)((byte *)parameters + 0x648) = NONE;
+			parameters->target_aim_origin = state->sight_point;
+			parameters->target_root_index = NONE;
 			long root;
 			if (object->type || (root = object->parent_index) == NONE) root = node->object_index;
-			*(long *)((byte *)parameters + 0x648) = object_get_root(root);
+			parameters->target_root_index = object_get_root(root);
 			// For an unseen biped or vehicle, type 2 can test visibility at its last known location.
 			// The search point itself stays at the observed position.
 			if (parameters->type == 2 && ((1 << object->type) & 3) && node->visual_detection_level < 1 && tracking && tracking->last_seen_time >= 0)
 			{
 				point3f point;
 				path_point_get_world_position((s_path_node_position *)tracking->last_seen_position, &point);
-				actor_predict_aim_origin(node->object_index, 1, &point, NULL, NULL, (point3f *)((byte *)parameters + 0x638));
-				long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)((byte *)parameters + 0x638));
-				if (leaf != NONE) *(short *)parameters->target_cluster_index = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0x30) + leaf * 8);
+				actor_predict_aim_origin(node->object_index, 1, &point, NULL, NULL, &parameters->visibility_point);
+				long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, &parameters->visibility_point);
+				if (leaf != NONE) parameters->target_cluster_index = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0x30) + leaf * 8);
 			}
-			else *(point3f *)((byte *)parameters + 0x638) = state->torso_marker_point;
+			else parameters->visibility_point = state->torso_marker_point;
 			byte *definition = (byte *)character_vitality_settings_get(actor->character_index);
 			context->character_minimum_range = 0.0f;
 			if (definition) context->character_minimum_range = *(real *)(definition + 0x64);
@@ -830,5 +830,5 @@ weapon_done:
 		}
 		break;
 	}
-	*(short *)((byte *)parameters + 0x754) = 0;
+	parameters->flight_point_cache.point_count = 0;
 }

@@ -170,7 +170,7 @@ static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 {
 	simulation_distribute_tick_update((byte *)block);
-	return block->bytes[0] != 0;
+	return block->running_byte != 0;
 }
 
 /* Applies and distributes the tick update even when the first byte after the tick number is zero.
@@ -183,7 +183,7 @@ void game_loop_tick(void)
 	_control87(0x9001f, 0xfffff);
 	simulation_get_next_tick_update(&block);
 	simulation_apply_tick_update((byte *)&block);
-	if (block.bytes[0])
+	if (block.running_byte)
 		game_loop_tick_update(&block);
 	if (game_loop_tick_end(&block))
 		g_game_time_globals->game_time++;

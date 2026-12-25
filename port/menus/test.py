@@ -7457,9 +7457,11 @@ def a_carrier_scores_by_where_its_own_flag_is():
         assert found == wants, (on, own_away, wrong, got)
     with open(os.path.join(ROOT, "src", "ctf_carrier_scoring.cpp")) as f:
         code = f.read()
-    assert re.search(r"if \(\(g_game_globals->engine_flags & 8\) && [^\n]*\+ 0x240\) != 1 && [^\n]*\+ 0x240\) != 2 && [^\n]*engine_index != 9\)", code)
+    assert re.search(r"if \(\(g_game_globals->engine_flags & 8\) && [^\n]*->team_mode != 1 && [^\n]*->team_mode != 2 && [^\n]*engine_index != 9\)", code)
     m = measuring
     assert [m.FIELDS[n] for n in (0x35, 0x32, 0x3f)] == [("bit", 0xf0, 3), ("long", 0x240 - m.VARIANT_AT), ("word", 0x244 - m.VARIANT_AT)]
+    with open(os.path.join(ROOT, "include", "globals.h")) as f:
+        assert "CHECK_OFFSET(s_game_globals, team_mode, 0x240);" in f.read()
 
 
 @check
@@ -8503,8 +8505,10 @@ def who_may_come_back_and_when_is_held_to_the_variant():
     g = playing
     with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
         code = " ".join(f.read().split())
-    assert "if (game_engine_is_team_variant()) mode = *(long *)((byte *)g_game_globals + 0x%x);" % (
-        measuring.VARIANT_AT + measuring.FIELDS[0x19][1]) in code
+    assert "if (game_engine_is_team_variant()) mode = g_game_globals->team_respawn_mode;" in code
+    with open(os.path.join(ROOT, "include", "globals.h")) as f:
+        assert "CHECK_OFFSET(s_game_globals, team_respawn_mode, 0x%x);" % (
+            measuring.VARIANT_AT + measuring.FIELDS[0x19][1]) in f.read()
     assert "long next = (now / interval + 1) * interval; while (next < now + delay) next += interval;" in code
     with open(os.path.join(ROOT, "src", "game_engine_respawn_rules.cpp")) as f:
         code = " ".join(f.read().split())

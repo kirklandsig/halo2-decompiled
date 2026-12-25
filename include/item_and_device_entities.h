@@ -9,6 +9,40 @@
 #include "simulation_objects.h"
 #include "event_definitions.h"
 
+/* The creation data of a projectile (0x20 bytes). The player is an index without its salt, and the target is
+   given by its simulation entity. */
+struct s_projectile_creation_fields
+{
+	long firing_player_index;
+	long target_entity_index;
+	union
+	{
+		long target_node_index;
+		short target_node_index_low;
+	};
+	byte is_tracer;
+	byte has_speed_override;
+	byte unknown0e[2];
+};
+CHECK_SIZE(s_projectile_creation_fields, 0x10);
+CHECK_OFFSET(s_projectile_creation_fields, firing_player_index, 0);
+CHECK_OFFSET(s_projectile_creation_fields, target_entity_index, 4);
+CHECK_OFFSET(s_projectile_creation_fields, target_node_index, 8);
+CHECK_OFFSET(s_projectile_creation_fields, target_node_index_low, 8);
+CHECK_OFFSET(s_projectile_creation_fields, is_tracer, 0xc);
+CHECK_OFFSET(s_projectile_creation_fields, has_speed_override, 0xd);
+
+struct s_projectile_state
+{
+	long placement_index;
+	long definition_index;
+	byte map_item_index;
+	long emblem_settings;
+	s_projectile_creation_fields projectile;
+};
+CHECK_SIZE(s_projectile_state, 0x20);
+CHECK_OFFSET(s_projectile_state, projectile, 0x10);
+
 /* When an entity is removed, v30 returns true to keep its object. A true result from v33 asks the update
    writer to keep the decoded position inside the world even after creation. v34 reads the smoothed motion
    kept with the state and returns false if unavailable. v35 stores it. */

@@ -598,7 +598,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 
 		if (multiplayer_flags != 0 && multiplayer_flags != 0x7f)
 		{
-			switch (*(long *)((byte *)g_game_globals + 0x180))
+			switch (g_game_globals->engine_index)
 			{
 			case 1:
 				create = (byte)datum->multiplayer_flags & 1;

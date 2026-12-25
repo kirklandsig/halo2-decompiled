@@ -264,14 +264,14 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
             request.type = 3;
             if (view && view->search_mode == 1)
             {
-                path_point_get_world_position(&view->investigation_destination, (point3f *)((byte *)&request + 0x24));
-                short sector = *(short *)((byte *)view + 0x84) == NONE ?
-                    *(short *)((byte *)view + 0x72) :
-                    structure_find_cluster_above_point(g_loaded_level_section, (point3f *)((byte *)&request + 0x24));
-                *((bool *)&request + 0x20) = true;
-                *(s_path_node_position *)((byte *)&request + 0x30) = view->investigation_destination;
-                *(long *)((byte *)&request + 0x40) = *(long *)((byte *)view + 0x74);
-                *(short *)((byte *)&request + 0x44) = sector;
+                path_point_get_world_position(&view->investigation_destination, &request.explicit_point);
+                short cluster = view->investigation_destination.output_index == NONE ?
+                    view->investigation_cluster_index :
+                    structure_find_cluster_above_point(g_loaded_level_section, &request.explicit_point);
+                request.has_explicit_point = true;
+                request.explicit_location.point = view->investigation_destination;
+                request.explicit_location.sector_index = view->investigation_sector_index;
+                request.explicit_cluster_index = cluster;
                 distance = path_point_world_distance(&view->investigation_destination, &actor->position);
             }
             else
@@ -285,31 +285,31 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
         if (movement)
         {
             minimum = (long)(movement->minimum_inspection_distance > distance ? distance : movement->minimum_inspection_distance);
-            *(long *)((byte *)&request + 0x684) = minimum;
-            *(long *)((byte *)&request + 0x688) = (long)movement->full_score_distance;
+            request.minimum_inspection_distance = minimum;
+            request.preferred_inspection_distance = (long)movement->full_score_distance;
     }
         else
         {
             minimum = 0;
-            *(long *)((byte *)&request + 0x684) = 0;
-            *(long *)((byte *)&request + 0x688) = 100;
+            request.minimum_inspection_distance = 0;
+            request.preferred_inspection_distance = 100;
     }
-        *(real *)((byte *)&request + 0x48) = 2.0f;
-        *((bool *)&request + 0x46) = true;
-        *(real *)((byte *)&request + 0x4c) = (real)minimum;
-        *((bool *)&request + 0x50) = true;
+        request.pull_weight = 2.0f;
+        request.uses_target_attractor = true;
+        request.attractor_radius = (real)minimum;
+        request.allows_traversing_attractor = true;
         *((bool *)&request + 0x59) = character && (*character & 1);
         s_object_marker *request_markers = has_markers ? markers : NULL;
-        *(s_object_marker **)((byte *)&request + 0x64) = request_markers;
+        request.cover_markers = request_markers;
         if (state->maximum_distance != 0.0f)
-            *(real *)((byte *)&request + 0x1c) = state->maximum_distance;
+            request.maximum_distance = state->maximum_distance;
         if (actor->has_valid_path && actor_get(actor_index)->route_status != 2)
         {
             s_reference actor_reference = actor->claimed_firing_position;
             if (!REFERENCE_EQUAL(actor_reference, g_firing_position_none))
             {
-                *((bool *)&request + 0x692) = true;
-                *(s_reference *)((byte *)&request + 0x694) = actor_reference;
+                request.has_preferred_position = true;
+                request.preferred_reference = actor_reference;
             }
     }
 
@@ -320,7 +320,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
             bool unknown;
             s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request, actor_index,
                 &entry, &other_actor, scratch, &unknown);
-            if (REFERENCE_EQUAL(reference, g_firing_position_none) || *(short *)((byte *)&entry + 8) > 1)
+            if (REFERENCE_EQUAL(reference, g_firing_position_none) || entry.visibility_rating > 1)
             {
                 state->is_finished = true;
                 g_actor_behavior_handler_table[0x23]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
@@ -330,9 +330,9 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
                 s_firing_position_definition_view *location = firing_position_resolve_reference(reference);
                 bool available = false;
                 bool success = false;
-                if (*(short *)((byte *)&entry + 0x5c) != 0 &&
-                    *(long *)((byte *)location + 0x14) != NONE &&
-                    *(long *)((byte *)location + 0x14) != 0xffff)
+                if (entry.cover_side != 0 &&
+                    location->sector_index != NONE &&
+                    location->sector_index != 0xffff)
                 {
                     success = actor_set_cover_pose_goal((s_actor_cover_pose const *)&entry, actor_index, reference,
                         (s_actor_cover_marker const *)request_markers, true, &state->point, &state->facing,

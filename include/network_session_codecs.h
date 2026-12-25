@@ -4,16 +4,72 @@
 #define NETWORK_SESSION_CODECS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct s_network_address_and_port;
 struct s_bitstream;
 struct s_player_appearance;
-struct s_session_description_payload;
 struct s_message_identities;
 struct s_message_identity;
 struct s_member_quality_collection;
 class c_network_game_session;
 struct s_matchmaking_ratings;
+
+/* The host sends this description in its reply to a matchmaking probe. */
+struct s_session_description_payload
+{
+	short version;
+	short uses_local_transport;
+	long protocol;
+	long build;
+	long compatible_build;
+	long language;
+	byte session_id[8];
+	byte session_key[16];
+	byte host_address[36];
+	long host_downstream_bandwidth;
+	long host_upstream_bandwidth;
+	long public_player_count;
+	long private_player_count;
+	long open_public_slot_count;
+	long available_slot_count;
+	union { dword party_size_mask; long signed_party_size_mask; };
+	union { dword team_size_mask; long signed_team_size_mask; };
+	long matchmaking_list_index;
+	long elapsed_time;
+	long average_level;
+	long maximum_level;
+	long minimum_level;
+	long adjusted_minimum_level;
+	long group_count;
+	dword identities[16][3];
+};
+CHECK_SIZE(s_session_description_payload, 0x14c);
+CHECK_OFFSET(s_session_description_payload, version, 0x0);
+CHECK_OFFSET(s_session_description_payload, uses_local_transport, 0x2);
+CHECK_OFFSET(s_session_description_payload, protocol, 0x4);
+CHECK_OFFSET(s_session_description_payload, build, 0x8);
+CHECK_OFFSET(s_session_description_payload, compatible_build, 0xc);
+CHECK_OFFSET(s_session_description_payload, language, 0x10);
+CHECK_OFFSET(s_session_description_payload, session_id, 0x14);
+CHECK_OFFSET(s_session_description_payload, session_key, 0x1c);
+CHECK_OFFSET(s_session_description_payload, host_address, 0x2c);
+CHECK_OFFSET(s_session_description_payload, host_downstream_bandwidth, 0x50);
+CHECK_OFFSET(s_session_description_payload, host_upstream_bandwidth, 0x54);
+CHECK_OFFSET(s_session_description_payload, public_player_count, 0x58);
+CHECK_OFFSET(s_session_description_payload, private_player_count, 0x5c);
+CHECK_OFFSET(s_session_description_payload, open_public_slot_count, 0x60);
+CHECK_OFFSET(s_session_description_payload, available_slot_count, 0x64);
+CHECK_OFFSET(s_session_description_payload, party_size_mask, 0x68);
+CHECK_OFFSET(s_session_description_payload, team_size_mask, 0x6c);
+CHECK_OFFSET(s_session_description_payload, matchmaking_list_index, 0x70);
+CHECK_OFFSET(s_session_description_payload, elapsed_time, 0x74);
+CHECK_OFFSET(s_session_description_payload, average_level, 0x78);
+CHECK_OFFSET(s_session_description_payload, maximum_level, 0x7c);
+CHECK_OFFSET(s_session_description_payload, minimum_level, 0x80);
+CHECK_OFFSET(s_session_description_payload, adjusted_minimum_level, 0x84);
+CHECK_OFFSET(s_session_description_payload, group_count, 0x88);
+CHECK_OFFSET(s_session_description_payload, identities, 0x8c);
 
 /* Each call retries a pending or unsuccessful lookup. Once the console has an address,
    is_title_address_resolved keeps later calls from repeating the lookup. */

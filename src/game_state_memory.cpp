@@ -387,7 +387,7 @@ long player_slot_get_single_profile_index(void);
 // @retail 0x1241b0
 void game_state_save_to_profile(s_saved_game_read *task)
 {
-	if (*(long *)((byte *)g_game_globals + 8) != 1 || *((byte *)g_game_globals + 0x134))
+	if (g_game_globals->game_type != 1 || g_game_globals->is_cooperative_byte)
 		return;
 	long slot_index = player_slot_get_single_profile();
 	long profile_index = player_slot_get_single_profile_index();

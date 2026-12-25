@@ -2638,7 +2638,7 @@ PRIVATE inline bool ctf_team_is_enemy(short team, short other_team)
 
 // Carriers and teammates in their vehicle see scoring goals. Items carried by teammates appear
 // on player markers. Other teams' flags and the local team's bomb always qualify for separate
-// markers. The option at +0x23c controls visibility for the remaining items.
+// markers. The objective marker mode controls visibility for the remaining items.
 // @retail 0x2419c0
 void c_game_engine_markers::draw_player_hud(long local_player_index)
 {
@@ -2684,10 +2684,10 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 				if (ctf_options()->engine_type == 9)
 				{
 					if (neutral_is_at_home || neutral_is_dropped)
-						shows_neutral = *(long *)((byte *)g_game_globals + 0x23c) != 3;
+						shows_neutral = g_game_globals->objective_marker_mode != 3;
 					else if (neutral_is_carried && !neutral_carrier_is_friend)
 					{
-						switch (*(long *)((byte *)g_game_globals + 0x23c))
+						switch (g_game_globals->objective_marker_mode)
 						{
 						case 0: shows_neutral = true; break;
 						case 2: shows_neutral = neutral_is_armed; break;
@@ -2695,10 +2695,10 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 					}
 				}
 				else if (neutral_is_at_home || neutral_is_dropped)
-					shows_neutral = *(long *)((byte *)g_game_globals + 0x23c) != 3;
+					shows_neutral = g_game_globals->objective_marker_mode != 3;
 				else if (neutral_is_carried && !neutral_carrier_is_friend)
 				{
-					switch (*(long *)((byte *)g_game_globals + 0x23c))
+					switch (g_game_globals->objective_marker_mode)
 					{
 					case 1: shows_neutral = true; break;
 					case 2: shows_neutral = true; break;
@@ -2764,7 +2764,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 							shows_item = true;
 						else
 						{
-							switch (*(long *)((byte *)g_game_globals + 0x23c))
+							switch (g_game_globals->objective_marker_mode)
 							{
 							case 0: shows_item = true; break;
 							case 1: shows_item = is_dropped; break;
@@ -2776,7 +2776,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 						shows_item = true;
 					else
 					{
-						switch (*(long *)((byte *)g_game_globals + 0x23c))
+						switch (g_game_globals->objective_marker_mode)
 						{
 						case 0: if (is_dropped) shows_item = true; break;
 						case 1: shows_item = true; break;

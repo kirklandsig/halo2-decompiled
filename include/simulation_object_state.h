@@ -25,7 +25,11 @@ struct s_z_initial_state
 	real scale;
 	vector3f linear_velocity;
 	vector3f angular_velocity;
-	real body_vitality;
+	union
+	{
+		real body_vitality;
+		long body_vitality_bits;
+	};
 	union
 	{
 		bool body_recharge_enabled;
@@ -38,7 +42,11 @@ struct s_z_initial_state
 		bool shield_recharge_enabled;
 		byte can_recharge_shield;
 	};
-	bool dead;
+	union
+	{
+		bool dead;
+		byte dead_byte;
+	};
 	byte unknown4e[0x2];
 	byte region_count;
 	byte region_states[16];
@@ -61,6 +69,8 @@ CHECK_OFFSET(s_z_initial_state, shield_vitality, 0x48);
 CHECK_OFFSET(s_z_initial_state, shield_recharge_enabled, 0x4c);
 CHECK_OFFSET(s_z_initial_state, can_recharge_shield, 0x4c);
 CHECK_OFFSET(s_z_initial_state, dead, 0x4d);
+CHECK_OFFSET(s_z_initial_state, dead_byte, 0x4d);
+CHECK_OFFSET(s_z_initial_state, body_vitality_bits, 0x40);
 CHECK_OFFSET(s_z_initial_state, region_count, 0x50);
 CHECK_OFFSET(s_z_initial_state, region_states, 0x51);
 CHECK_OFFSET(s_z_initial_state, joint_count, 0x61);

@@ -1114,7 +1114,6 @@ void c_session_listing::update()
 
 #include "language.h"
 #include <time.h>
-struct s_matchmaking_ratings;
 
 #pragma inline_depth(0)
 // Builds the description of the match session, laid out as s_session_description_payload: version, language,
@@ -1124,18 +1123,19 @@ struct s_matchmaking_ratings;
 void matchmaking_session_build_description(c_session_listing *helper, void *description)
 {
 	c_network_game_session *session = helper->source->session_b;
-	long member = *(long *)((byte *)session + 0x40);
+	long member = session->host_member_index;
 	long variant_index = NONE;
 	if (session->state > 2 && session->state <= 8)
-		variant_index = *(long *)((byte *)session + 0x49c8);
+		variant_index = session->matchmaking_list_index;
 	s_matchmaking_hopper *variant = matchmaking_hopper_get(variant_index);
-	byte *output = (byte *)description;
-	memset(output, 0, 0x14c);
-	*(word *)(output + 2) = 0;
-	*(long *)(output + 8) = 0x2651;
-	*(long *)(output + 0xc) = 0x2651;
-	*(word *)output = 2;
-	*(long *)(output + 4) = 4;
+	byte *bytes = (byte *)description;
+	memset(bytes, 0, 0x14c);
+	*(word *)(bytes + 2) = 0;
+	*(long *)(bytes + 8) = 0x2651;
+	*(long *)(bytes + 0xc) = 0x2651;
+	*(word *)bytes = 2;
+	*(long *)(bytes + 4) = 4;
+	s_session_description_payload *output = (s_session_description_payload *)description;
 	long language = g_game_language;
 	if (language == NONE)
 	{
@@ -1143,51 +1143,51 @@ void matchmaking_session_build_description(c_session_listing *helper, void *desc
 		g_game_language = language;
 	}
 	if (session->state > 2 && session->state <= 8)
-		language = *(long *)((byte *)session + 0x4988);
-	*(long *)(output + 0x10) = language;
-	XNKEY *key = (XNKEY *)(output + 0x1c);
-	s_session_id *id = (s_session_id *)(output + 0x14);
+		language = session->language;
+	output->language = language;
+	XNKEY *key = (XNKEY *)(bytes + 0x1c);
+	s_session_id *id = (s_session_id *)(bytes + 0x14);
 	if (session->state && session->has_session_key)
 	{
-		if (id) *id = *(s_session_id *)((byte *)session + 0x1c);
-		if (key) *key = *(XNKEY *)((byte *)session + 0x25);
+		if (id) *id = *(s_session_id *)&session->session_id_low;
+		if (key) *key = *(XNKEY *)session->session_key;
 	}
-	memcpy(output + 0x2c, (byte *)session + 0x58 + member * 0x10c, sizeof(XNADDR));
-	*(long *)(output + 0x70) = variant_index;
+	memcpy(output->host_address, session->members[member].words, sizeof(XNADDR));
+	output->matchmaking_list_index = variant_index;
 	long started = session->creation_time;
-	*(long *)(output + 0x74) = time(NULL) - started;
+	output->elapsed_time = time(NULL) - started;
 	long ratings[0x364 / 4];
 	if (matchmaking_session_rate_players(session, (s_matchmaking_ratings *)ratings))
 	{
 		network_session_choose_best_host(member, (const s_member_quality_collection *)&session->membership_version,
-			NULL, (long *)(output + 0x50), (long *)(output + 0x54), NULL);
-		*(long *)(output + 0x58) = ratings[3];
+			NULL, &output->host_downstream_bandwidth, &output->host_upstream_bandwidth, NULL);
+		output->public_player_count = ratings[3];
 		long available = 16;
 		long minimum = ratings[2];
 		if (session->state > 2 && session->state <= 8)
-			available = *(long *)((byte *)session + 0x4994);
+			available = session->max_player_count;
 		available -= ratings[3];
-		*(long *)(output + 0x60) = available;
-		*(long *)(output + 0x7c) = ratings[1];
-		*(long *)(output + 0x80) = minimum;
-		*(long *)(output + 0x78) = ratings[0];
-		*(long *)(output + 0x68) = ratings[0x35c / 4];
-		*(long *)(output + 0x6c) = ratings[0x360 / 4];
+		output->open_public_slot_count = available;
+		output->maximum_level = ratings[1];
+		output->minimum_level = minimum;
+		output->average_level = ratings[0];
+		output->signed_party_size_mask = ratings[0x35c / 4];
+		output->signed_team_size_mask = ratings[0x360 / 4];
 		if (minimum != NONE)
-			*(long *)(output + 0x84) = minimum > matchmaking_hopper_lowest_matched_rating(ratings[1], variant) ? minimum : matchmaking_hopper_lowest_matched_rating(ratings[1], variant);
+			output->adjusted_minimum_level = minimum > matchmaking_hopper_lowest_matched_rating(ratings[1], variant) ? minimum : matchmaking_hopper_lowest_matched_rating(ratings[1], variant);
 		else
-			*(long *)(output + 0x84) = NONE;
-		*(long *)(output + 0x64) = available;
-		*(long *)(output + 0x88) = 0;
-		if (*(long *)variant == 5)
+			output->adjusted_minimum_level = NONE;
+		output->available_slot_count = available;
+		output->group_count = 0;
+		if (variant->type == 5)
 		{
 			long group_count = ratings[0x1d4 / 4];
-			*(long *)(output + 0x88) = group_count;
+			output->group_count = group_count;
 			if (group_count > 0)
 			{
 				struct s_group_identity { dword words[3]; };
 				for (long i = 0; i < group_count; i++)
-					((s_group_identity *)(output + 0x8c))[i] =
+					((s_group_identity *)(bytes + 0x8c))[i] =
 						((const s_group_identity *)&ratings[0x298 / 4])[i];
 			}
 		}
@@ -1201,20 +1201,20 @@ void matchmaking_session_build_description(c_session_listing *helper, void *desc
 // @retail 0x733f0
 void c_match_listing::fill_properties(s_session_listing_properties *out)
 {
-	long description[0x14c / 4];
-	matchmaking_session_build_description((c_session_listing *)this, description);
+	s_session_description_payload description;
+	matchmaking_session_build_description((c_session_listing *)this, &description);
 	memset(out, 0, sizeof(*out));
 	out->private_open_count = 0;
-	out->public_open_count = description[0x60 / 4];
-	out->private_filled_count = description[0x5c / 4];
-	out->public_filled_count = description[0x58 / 4];
-	out->properties.hopper_identifier = description[0x70 / 4];
-	out->properties.party_size_mask = description[0x68 / 4];
-	out->properties.available_slot_count = description[0x64 / 4];
-	out->properties.average_level = description[0x78 / 4];
-	out->properties.maximum_level = description[0x7c / 4];
-	out->properties.adjusted_minimum_level = description[0x84 / 4];
-	out->properties.session_age = description[0x74 / 4];
+	out->public_open_count = description.open_public_slot_count;
+	out->private_filled_count = description.private_player_count;
+	out->public_filled_count = description.public_player_count;
+	out->properties.hopper_identifier = description.matchmaking_list_index;
+	out->properties.party_size_mask = description.signed_party_size_mask;
+	out->properties.available_slot_count = description.available_slot_count;
+	out->properties.average_level = description.average_level;
+	out->properties.maximum_level = description.maximum_level;
+	out->properties.adjusted_minimum_level = description.adjusted_minimum_level;
+	out->properties.session_age = description.elapsed_time;
 }
 
 // Writes the match session's description as the data of a probe reply. Returns its size in bytes, or 0 when
@@ -1222,12 +1222,12 @@ void c_match_listing::fill_properties(s_session_listing_properties *out)
 // @retail 0x73480
 long c_match_listing::write_probe_reply(long size, void *data)
 {
-	long description[0x14c / 4];
+	s_session_description_payload description;
 	s_bitstream stream;
 	stream.data = (byte *)data;
 	stream.size_in_bytes = size;
 	long result = 0;
-	matchmaking_session_build_description((c_session_listing *)this, description);
+	matchmaking_session_build_description((c_session_listing *)this, &description);
 	stream.byte_alignment = 1;
 	stream.mode = 1;
 	memset(data, 0, size);
@@ -1236,7 +1236,7 @@ long c_match_listing::write_probe_reply(long size, void *data)
 	stream.error = false;
 	stream.discarded_bit_count = 0;
 	stream.rollback_count = 0;
-	matchmaking_session_encode(&stream, (const s_session_description_payload *)description);
+	matchmaking_session_encode(&stream, &description);
 	if (stream.bit_position <= (stream.size_in_bytes << 3))
 		result = (stream.bit_position + 7) / 8;
 	return result;

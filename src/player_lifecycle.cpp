@@ -61,34 +61,6 @@
 #include "loading.h"
 #include "player_betrayal_limits.h"
 
-/* The globals the players share (0x130 bytes). globals.h declares them as s_index_table. */
-struct s_players_globals
-{
-	long player_count;
-	byte unknown04[4];
-	short user_count;
-	short bound_gamepad_count;
-	long players_by_user[4];
-	long controller_player_indices[4];
-	/* the machines in the game: a bit for each one that is present, and their addresses */
-	dword machine_valid_mask;
-	s_machine_address machine_addresses[16];
-	bool local_machine_valid;
-	s_machine_address local_machine_address;
-	byte unknown97;
-	long local_machine_index;
-	/* why the cooperative respawn waits: 0 nothing, 2 a cutscene, 3 the delay, 4 a unit that attacks or
-	   dies, 5 an enemy threat, 6 a teammate in the air, 8 a revert of the game */
-	short respawn_block_reason;
-	bool is_respawn_pending;
-	bool bypass_respawn_checks;
-	long respawn_delay_ticks;
-	short bsp_switch_trigger_index;
-	byte unknowna6[0xac - 0xa6];
-	long reserved_unit_index;
-	byte unknownb0[0x130 - 0xb0];
-};
-
 /* Set while the current map restarts. The players are then kept as they are. */
 bool g_main_map_restart_in_progress;
 
@@ -1808,8 +1780,8 @@ static __forceinline void player_configuration_apply(long player_index, dword co
     wcsncmp((wchar_t const *)&previous, (wchar_t const *)current, 0x20);
     if (previous.team_index != ((s_player_datum *)player)->team)
         game_engine_on_player_team_changed(player_index, ((s_player_datum *)player)->team);
-    if (previous.handicap != *(char *)((byte *)player + 0xc1))
-        game_engine_on_player_handicap_changed(previous.handicap, *(char *)((byte *)player + 0xc1), player_index);
+    if (previous.handicap != ((s_player_datum *)player)->handicap)
+        game_engine_on_player_handicap_changed(previous.handicap, ((s_player_datum *)player)->handicap, player_index);
     if (player->unit_index != NONE)
         player_apply_object_appearance(player_index, player->unit_index);
 }
@@ -1974,21 +1946,21 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
     {
         player_set_local_user(index, record->user_index);
         long controller = record->controller_index;
-        byte *current = (byte *)player_get(index);
-        long old_controller = *(long *)(current + 0x24);
+        s_player_datum *current = (s_player_datum *)player_get(index);
+        long old_controller = current->controller_index;
         if (old_controller != controller)
         {
             if (controller == NONE)
             {
                 ((s_players_globals *)g_local_player_assignments)->controller_player_indices[old_controller] = NONE;
                 --((s_players_globals *)g_local_player_assignments)->bound_gamepad_count;
-                *(long *)(current + 0x24) = NONE;
+                current->controller_index = NONE;
             }
             else
             {
                 long none_controller = NONE;
                 player_update_controller_binding(index, none_controller);
-                *(long *)(current + 0x24) = controller;
+                current->controller_index = controller;
                 ((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller] = index;
                 ++((s_players_globals *)g_local_player_assignments)->bound_gamepad_count;
             }
@@ -2680,16 +2652,16 @@ void players_late_update(void)
                 s_scenario_globals *scenario = g_scenario;
                 for (short trigger = 0; trigger < scenario->relocation_count; ++trigger)
                 {
-                    byte *volume = scenario->relocations + trigger*0xe;
-                    if (*(short *)(volume + 2) == g_scenario_loaded_structure)
+                    s_bsp_switch_trigger *volume = (s_bsp_switch_trigger *)(scenario->relocations + trigger*0xe);
+                    if (volume->source_bsp_index == g_scenario_loaded_structure)
                     {
-                        if (trigger_volume_contains_object(player->unit_index, *(short *)volume))
+                        if (trigger_volume_contains_object(player->unit_index, volume->trigger_volume_index))
                         {
-                            byte *globals = (byte *)g_local_player_assignments;
-                            *(short *)(globals + 0xa4) = trigger;
-                            *(short *)(globals + 0xa6) = 0;
-                            *(long *)(globals + 0xa8) = index;
-                            main_ask_to_change_bsp(*(short *)(volume + 4));
+                            s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
+                            globals->bsp_switch_trigger_index = trigger;
+                            globals->bsp_switch_ticks = 0;
+                            globals->bsp_switch_player_index = index;
+                            main_ask_to_change_bsp(volume->destination_bsp_index);
                         }
                     }
                 }
@@ -2698,11 +2670,11 @@ void players_late_update(void)
         player_touch_nearby_items(index);
         if (player->user_index != NONE) player_hint_update(index);
     }
-    byte *globals = (byte *)g_local_player_assignments;
-    if (*(long *)(globals + 0xa8) != NONE && ++*(short *)(globals + 0xa6) > 12)
+    s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
+    if (globals->bsp_switch_player_index != NONE && ++globals->bsp_switch_ticks > 12)
     {
-        *(long *)(globals + 0xa8) = NONE;
-        *(short *)(globals + 0xa6) = 0;
+        globals->bsp_switch_player_index = NONE;
+        globals->bsp_switch_ticks = 0;
     }
 }
 
@@ -2721,12 +2693,12 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
     long count = 0;
     s_player_update_iterator iterator;
     iterator.cursor.data = g_player_records; iterator.cursor.index = NONE; iterator.cursor.datum_index = NONE;
-    byte *player;
-    while ((player = iterator.current = data_iterator_next_inlined(&iterator.cursor)) != NULL)
+    s_player_datum *player;
+    while ((player = (s_player_datum *)(iterator.current = data_iterator_next_inlined(&iterator.cursor))) != NULL)
     {
         long index = iterator.cursor.datum_index;
-        word flags = *(word *)(player + 2);
-        if ((flags & 2) || !(flags & 1) || *(long *)(player + 0x2c) != NONE) continue;
+        word flags = player->flags_word;
+        if ((flags & 2) || !(flags & 1) || player->unit_index != NONE) continue;
         if (g_game_globals->game_type == 2)
         {
             if (g_game_globals->simulation_mode != 4 && game_engine_update_player_respawn(index)) pending[count++] = index;
@@ -2754,35 +2726,35 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
         }
         else
         {
-            player = (byte *)player_get(index);
-            if (player[2] & 8)
-                *(long *)(player + 0x164) = player_round_ticks((real)*(long *)((byte *)g_game_globals + 0x1bc) * (real)g_game_time_globals->ticks_per_second);
+            player = (s_player_datum *)player_get(index);
+            if (player->flags & 8)
+                player->respawn_ticks = player_round_ticks((real)g_game_globals->respawn_time * (real)g_game_time_globals->ticks_per_second);
         }
         if (selected != count-1) pending[selected] = pending[count-1];
         --count;
     }
     players_update_respawn_countdown();
     iterator.cursor.data = g_player_records; iterator.cursor.index = NONE; iterator.cursor.datum_index = NONE;
-    while ((player = iterator.current = data_iterator_next_inlined(&iterator.cursor)) != NULL)
+    while ((player = (s_player_datum *)(iterator.current = data_iterator_next_inlined(&iterator.cursor))) != NULL)
     {
-        long unit = *(long *)(player + 0x2c);
-        if (unit == NONE) unit = *(long *)(player + 0x30);
+        long unit = player->unit_index;
+        if (unit == NONE) unit = player->previous_unit_index;
         if (unit == NONE) continue;
         long root = NONE;
         for (long current = unit; current != NONE; current = ((s_object_common_datum *)object_get_unchecked(current))->parent_index) root = current;
-        byte *root_object = object_get_unchecked(root);
-        if (*(short *)(root_object + 0x2c) != NONE) *(short *)(player + 0x2a) = *(short *)(root_object + 0x2c);
+        s_object_common_datum *root_object = (s_object_common_datum *)object_get_unchecked(root);
+        if (root_object->location.cluster_index != NONE) *(short *)((byte *)player + 0x2a) = root_object->location.cluster_index;
     }
     iterator.cursor.data = g_player_records; iterator.cursor.index = NONE; iterator.cursor.datum_index = NONE;
-    while ((player = iterator.current = data_iterator_next_inlined(&iterator.cursor)) != NULL)
+    while ((player = (s_player_datum *)(iterator.current = data_iterator_next_inlined(&iterator.cursor))) != NULL)
     {
         long index = iterator.cursor.datum_index;
         long absolute = index & 0xffff;
         byte const *source = *input_reference;
-        if (!(*(dword *)(source + 8) & (1 << absolute))) continue;
+        if (!(((s_simulation_tick_controls const *)source)->player_mask & (1 << absolute))) continue;
         s_player_action const *action = (s_player_action const *)(source + 0xc + absolute*0x5c);
         if (!player_action_input_has_valid_values(action) || !action) continue;
-        long unit = *(long *)(player + 0x2c);
+        long unit = player->unit_index;
         byte *object = NULL;
         if (unit != NONE) object = object_get_unchecked(unit);
         if (unit != NONE && (((s_unit_record *)object)->state_flags & 1))
@@ -2811,17 +2783,17 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
                 }
                 player_action_update_latches(index, &current);
                 player_hint_record_action(index, &current);
-                player_apply_unit_action(index, *(long *)(player + 0x2c), &current);
-                player_apply_action_to_unit(index, *(long *)(player + 0x2c), (byte const *)&current);
+                player_apply_unit_action(index, player->unit_index, &current);
+                player_apply_action_to_unit(index, player->unit_index, (byte const *)&current);
             }
-            else if (((s_unit_record *)object)->actor_index == NONE) unit_apply_idle_control(*(long *)(player + 0x2c));
+            else if (((s_unit_record *)object)->actor_index == NONE) unit_apply_idle_control(player->unit_index);
         }
-        else if (*(short *)(player + 0x28) != NONE)
+        else if (player->user_index != NONE)
         {
             long spectated;
             if (game_engine_has_betrayal_prompt(index, &spectated) && player_can_boot_betrayer(index))
             {
-                word &flags = *(word *)(player + 2);
+                word &flags = player->flags_word;
                 if (action->flags & 2)
                 {
                     if (!(flags & 0x200) && (flags & 0x400))
@@ -2831,7 +2803,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
                         if (g_game_globals->simulation_mode == 4) simulation_event_request_player_boot(spectated, index);
                         else game_engine_boot_player(spectated);
                     }
-                    player[3] &= ~4;
+                    player->flags_high &= ~4;
                 }
                 else flags = (flags & 0xfdff) | 0x400;
             }

@@ -21,14 +21,14 @@ PRIVATE byte *simulation_object_get_update_target(long index)
 	return (byte *)OBJECT_DATUM_AT(index);
 }
 
-// Applies the fields selected by mask in the layout of s_object_state in simulation_object_changes.cpp.
+// Applies the fields selected by mask in the shared object state.
 // Attached objects skip motion updates (0x36). For other objects, simulation_object_choose_correction
 // decides how to apply the motion.
 // @retail 0xa6430
 void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index, long state_address)
 {
-	byte *state = (byte *)state_address;
-	if ((mask & 1) && state[0x4d])
+	s_z_initial_state *state = (s_z_initial_state *)state_address;
+	if ((mask & 1) && state->dead_byte)
 		damage_force_object_death(object_index);
 	if ((mask & 2) || (mask & 0x34))
 	{
@@ -43,43 +43,43 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 			vector3f const *angular = NULL;
 			if (mask & 2)
 			{
-				position = (point3f const *)state;
+				position = &state->position;
 				// A position update clears the flag that says an item rests on another object.
 				if ((1 << header[3]) & 0x1c)
 					object[0x12c] &= 0xbf;
 			}
 			if (mask & 4)
 			{
-				forward = (vector3f const *)(state + 0xc);
-				up = (vector3f const *)(state + 0x18);
+				forward = &state->forward;
+				up = &state->up;
 			}
-			if (mask & 0x10) linear = (vector3f const *)(state + 0x28);
-			if (mask & 0x20) angular = (vector3f const *)(state + 0x34);
+			if (mask & 0x10) linear = &state->linear_velocity;
+			if (mask & 0x20) angular = &state->angular_velocity;
 			long mode = simulation_unit_is_local_on_client(object_index, 0) ? 1 : 0;
 			long selection = simulation_object_choose_correction(object_index, mode, position);
 			simulation_object_correct_motion(selection, object_index, linear, mode, position, forward, up, angular);
 		}
 	}
 	if (mask & 8)
-		object_change_scale(object_index, *(real *)(state + 0x24), 0.0f);
+		object_change_scale(object_index, state->scale, 0.0f);
 	if (mask & 0x40)
 	{
-		short value = state[0x44] == 0;
+		short value = state->can_recharge_body == 0;
 		byte *object = simulation_object_get_update_target(object_index);
-		((s_object_common_datum *)object)->body_vitality_bits = *(long *)(state + 0x40);
+		((s_object_common_datum *)object)->body_vitality_bits = state->body_vitality_bits;
 		((s_object_common_datum *)object)->body_stun_ticks = value;
 	}
 	if (mask & 0x80)
-		object_set_shield_vitality(object_index, *(real *)(state + 0x48), state[0x4c] == 0);
+		object_set_shield_vitality(object_index, state->shield_vitality, state->can_recharge_shield == 0);
 	// Region and constraint updates each require a count that matches the local model.
 	if (mask & 0x100)
 	{
 		long region_count;
 		object_get_region_arrays(object_index, &region_count, NULL, NULL, NULL);
 		// The reference to the region count and the order of reads match the original's code.
-		long const &expected = state[0x50];
+		long const &expected = state->region_count;
 		if (region_count == expected)
-			object_set_region_states(object_index, state + 0x51);
+			object_set_region_states(object_index, state->region_states);
 	}
 	if (mask & 0x200)
 	{
@@ -92,12 +92,12 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 			if (*(long *)(model_tag_bytes + 0x60) > 0)
 				count = *(long *)(*(byte **)(model_tag_bytes + 0x64) + 0xe0);
 		}
-		if (state[0x61] == count)
+		if (state->joint_count == count)
 		{
-			word first = *(word *)(state + 0x62);
-			if (first || *(word *)(state + 0x64))
+			word first = state->broken_constraint_mask;
+			if (first || state->loosened_constraint_mask)
 			{
-				word second = *(word *)(state + 0x64);
+				word second = state->loosened_constraint_mask;
 				damage_apply_constraint_changes(object_index, first, second);
 				object_set_physics_at_rest(object_index, false);
 			}

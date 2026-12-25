@@ -86,21 +86,6 @@ struct s_projectile_object
 	short target_node_index;
 };
 
-/* The creation data of a projectile (0x20 bytes). The player is an index without its salt, and the target is
-   given by its simulation entity. */
-struct s_projectile_state
-{
-	long placement_index;
-	long definition_index;
-	byte map_item_index;
-	long emblem_settings;
-	long firing_player_index;
-	long target_entity_index;
-	long target_node_index;
-	byte is_tracer;
-	byte has_speed_override;
-};
-
 /* Items, weapons and devices share 0x10 bytes of creation data. */
 struct s_simple_state
 {
@@ -300,18 +285,18 @@ void c_projectile_type::v26(long index, long b, s_entity_state *state)
 	s->map_item_index = object->map_item_index;
 	s->emblem_settings = object->emblem;
 	if (definition->firing_player_index != NONE)
-		s->firing_player_index = definition->firing_player_index & 0xffff;
+		s->projectile.firing_player_index = definition->firing_player_index & 0xffff;
 	else
-		s->firing_player_index = NONE;
-	s->target_entity_index = NONE;
-	s->target_node_index = NONE;
+		s->projectile.firing_player_index = NONE;
+	s->projectile.target_entity_index = NONE;
+	s->projectile.target_node_index = NONE;
 	if (definition->target_object_index != NONE)
 	{
-		s->target_entity_index = ((s_projectile_object *)OBJECT_FROM_INDEX(definition->target_object_index))->replicated_object_index;
-		s->target_node_index = definition->target_node_index;
+		s->projectile.target_entity_index = ((s_projectile_object *)OBJECT_FROM_INDEX(definition->target_object_index))->replicated_object_index;
+		s->projectile.target_node_index = definition->target_node_index;
 	}
-	s->is_tracer = (definition->flight_flags >> 1) & 1;
-	s->has_speed_override = (definition->flight_flags >> 8) & 1;
+	s->projectile.is_tracer = (definition->flight_flags >> 1) & 1;
+	s->projectile.has_speed_override = (definition->flight_flags >> 8) & 1;
 }
 
 // Raises the pending end action to at least 2 (delete). Returning false lets the caller request

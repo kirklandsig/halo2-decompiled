@@ -1234,7 +1234,7 @@ struct s_short_point2d
 /* Shows the rounds won if the options have more than one round, for the players only without teams. */
 PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboard *panel)
 {
-	if (*(long *)((byte *)g_game_globals + 0x188))
+	if (g_game_globals->round_limit)
 	{
 		panel->rounds_won = true;
 		panel->player_rounds_won = !game_engine_is_team_game();

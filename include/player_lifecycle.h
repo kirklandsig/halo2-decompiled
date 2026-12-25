@@ -4,10 +4,45 @@
 #define PLAYER_LIFECYCLE_H
 
 #include "base_definitions.h"
+#include "machine_address.h"
+
+/* The globals the players share (0x130 bytes). globals.h declares them as s_index_table. */
+struct s_players_globals
+{
+	long player_count;
+	byte unknown04[4];
+	short user_count;
+	short bound_gamepad_count;
+	long players_by_user[4];
+	long controller_player_indices[4];
+	/* the machines in the game: a bit for each one that is present, and their addresses */
+	dword machine_valid_mask;
+	s_machine_address machine_addresses[16];
+	bool local_machine_valid;
+	s_machine_address local_machine_address;
+	byte unknown97;
+	long local_machine_index;
+	/* why the cooperative respawn waits: 0 nothing, 2 a cutscene, 3 the delay, 4 a unit that attacks or
+	   dies, 5 an enemy threat, 6 a teammate in the air, 8 a revert of the game */
+	short respawn_block_reason;
+	bool is_respawn_pending;
+	bool bypass_respawn_checks;
+	long respawn_delay_ticks;
+	short bsp_switch_trigger_index;
+	short bsp_switch_ticks;
+	long bsp_switch_player_index;
+	long reserved_unit_index;
+	byte unknownb0[0x130 - 0xb0];
+};
+CHECK_SIZE(s_players_globals, 0x130);
+CHECK_OFFSET(s_players_globals, respawn_delay_ticks, 0xa0);
+CHECK_OFFSET(s_players_globals, bsp_switch_trigger_index, 0xa4);
+CHECK_OFFSET(s_players_globals, bsp_switch_ticks, 0xa6);
+CHECK_OFFSET(s_players_globals, bsp_switch_player_index, 0xa8);
+CHECK_OFFSET(s_players_globals, reserved_unit_index, 0xac);
 
 struct s_player_appearance;
 struct s_player_action;
-struct s_machine_address;
 struct s_player_creation_record;
 
 /* Allocates the player pool and globals and clears the local user and controller mappings. */

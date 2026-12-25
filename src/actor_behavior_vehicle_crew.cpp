@@ -349,8 +349,8 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 		}
 		else
 		{
-			*((bool *)&request + 0x692) = true;
-			*(s_reference *)((byte *)&request + 0x694) = actor->claimed_firing_position;
+			request.has_preferred_position = true;
+			request.preferred_reference = actor->claimed_firing_position;
 		}
 		byte *scratch = ai_scratch_buffer_get();
 		long other_index;

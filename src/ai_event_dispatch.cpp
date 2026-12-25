@@ -389,11 +389,11 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 		clump_walk_begin(&iterator);
 		while ((clump = clump_walk_step(&iterator)) != NULL)
 		{
-			if (actor_index != NONE && mode < 3 && team != *(short *)((byte *)clump + 0x12) &&
-				game_is_team_hostile(team, *(short *)((byte *)clump + 0x12)))
+			if (actor_index != NONE && mode < 3 && team != clump->team &&
+				game_is_team_hostile(team, clump->team))
 				continue;
 
-			point3f const *center = (point3f const *)((byte *)clump + 4);
+			point3f const *center = &clump->center;
 			real dx = position.x - center->x;
 			real dy = position.y - center->y;
 			real dz = position.z - center->z;

@@ -118,31 +118,31 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
     {
         memset(&request, 0, sizeof(request));
         request.type = 5;
-        *(long *)((byte *)&request + 8) = actor->prop_ref_index;
-        *((bool *)&request + 4) = true;
-        *(long *)((byte *)&request + 0xc) = *(long *)((byte *)view + 0xc);
-        *((bool *)&request + 0x10) = false;
+        request.search_prop_ref_index = actor->prop_ref_index;
+        request.checks_visited_areas = true;
+        request.last_detection_time = view->last_detection_time;
+        request.allows_visible_points = false;
         vector3f *direction = (vector3f *)((byte *)view + 0x94);
         if (direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0f)
         {
-            *((bool *)&request + 0x668) = true;
-            *(vector3f *)((byte *)&request + 0x66c) = *direction;
-            *((bool *)&request + 0x54) = true;
-            *((bool *)&request + 0x55) = true;
+            request.has_preferred_direction = true;
+            request.preferred_direction = *direction;
+            request.needs_target_path_direction = true;
+            request.needs_direct_target_direction = true;
             if (view->search_mode == 1)
             {
                 s_path_node_position *point = &view->investigation_destination;
-                path_point_get_world_position(point, (point3f *)((byte *)&request + 0x24));
-                short cluster = *(short *)((byte *)view + 0x84) == NONE ?
-                    *(short *)((byte *)view + 0x72) : structure_find_cluster_above_point(g_loaded_level_section, (point3f *)((byte *)&request + 0x24));
-                *((bool *)&request + 0x20) = true;
-                *(s_path_node_position *)((byte *)&request + 0x30) = *point;
-                *(long *)((byte *)&request + 0x40) = *(long *)((byte *)view + 0x74);
-                *(short *)((byte *)&request + 0x44) = cluster;
+                path_point_get_world_position(point, &request.explicit_point);
+                short cluster = view->investigation_destination.output_index == NONE ?
+                    view->investigation_cluster_index : structure_find_cluster_above_point(g_loaded_level_section, &request.explicit_point);
+                request.has_explicit_point = true;
+                request.explicit_location.point = *point;
+                request.explicit_location.sector_index = view->investigation_sector_index;
+                request.explicit_cluster_index = cluster;
             }
         }
         s_firing_position_candidate entry;
-        *(real *)((byte *)&request + 0x1c) = 20.0f;
+        request.maximum_distance = 20.0f;
         bool unknown;
         byte *scratch = ai_scratch_buffer_get();
         /* The owner index that the call reports is written into reference itself, and the result then
@@ -153,8 +153,8 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
             s_firing_position_source_record const *definition = entry.definition;
             view->search_mode = 1;
             view->investigation_destination = *(s_path_node_position const *)definition;
-            *(short *)((byte *)view + 0x72) = definition->cluster_index;
-            *(long *)((byte *)view + 0x74) = definition->sector_index;
+            view->investigation_cluster_index = definition->cluster_index;
+            view->investigation_sector_index = definition->sector_index;
             short type = NONE;
             s_firing_position_definition_view *target = firing_position_resolve_reference(reference);
 
