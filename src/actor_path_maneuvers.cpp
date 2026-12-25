@@ -987,7 +987,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
     /* The two actor lookups match the original's code. */
     s_actor_moving *moving = actor_moving_get(actor_index);
     s_slot_object_view *object = object_get(object_index);
-    byte *settings = (byte *)actor_get_character_vehicle_entry(actor_index, object->tag_index);
+    s_tag_element *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
     real speed_scale;
     real facing_scale = 1.0f;
     real turning_scale = 1.0f;
@@ -996,7 +996,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
     speed_scale = actor->speed_scale != 0.0f ? actor->speed_scale : 1.0f;
     if (!ignore_facing)
     {
-        real minimum = *(real *)(settings + 0x5c);
+        real minimum = settings->minimum_facing_scale;
         real dot = facing->j * desired->j + facing->i * desired->i;
         if (dot < 0.0f)
             dot = 0.0f;
@@ -1005,12 +1005,11 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
         planar_normalize(&velocity);
         velocity_scale = (dot_product2d_stepwise(desired, &velocity) + 2.0f) * 0.3333333432674408f;
     }
-    /* Turns slow the actor within twice this radius. Approach and following use one radius.
-       Vehicle settings at +0x5c, +0x58 and +0x54 give the facing, turn and approach minima. */
-    real radius = *(real *)(settings + 0x1c);
+    /* Turns slow the actor within twice this radius. Approach and following use one radius. */
+    real radius = settings->slowdown_radius;
     if (next_direction && radius * 2.0f > distance)
     {
-        real minimum = *(real *)(settings + 0x58);
+        real minimum = settings->minimum_turn_scale;
         real angle = arccosine_clamped((real)CLAMP_TO_RANGE(desired->j * next_direction->j +
             desired->i * next_direction->i, -1.0, 1.0)) * 0.31830987334251404f;
         real fraction = 1.0f - (angle > 1.0f ? 1.0f : angle);
@@ -1025,7 +1024,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
         real remaining = (real)sqrt(y * y + x * x);
         if (radius > remaining)
         {
-            real minimum = *(real *)(settings + 0x54);
+            real minimum = settings->minimum_approach_scale;
             approach_scale = (1.0f - minimum) / radius * remaining + minimum;
         }
     }
@@ -1047,16 +1046,16 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
         real x = object->bounds_center.x - other->bounds_center.x;
         real y = object->bounds_center.y - other->bounds_center.y;
         real z = object->bounds_center.z - other->bounds_center.z;
-        real gap = (real)sqrt(z * z + y * y + x * x) - (other->bounds_radius + *(real *)(settings + 0x14));
+        real gap = (real)sqrt(z * z + y * y + x * x) - (other->bounds_radius + settings->clearance_radius);
         if (!(gap > 0.0f))
             gap = 0.0f;
-        if (*(real *)(settings + 0x1c) > gap)
+        if (settings->slowdown_radius > gap)
         {
             real closing = dot_product2d((vector2f const *)&object->velocity, path_direction) -
                 dot_product2d(path_direction, (vector2f const *)&other->velocity);
             if (closing > 0.0f)
             {
-                real fraction = (*(real *)(settings + 0x1c) - gap) / *(real *)(settings + 0x1c);
+                real fraction = (settings->slowdown_radius - gap) / settings->slowdown_radius;
                 fraction = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
                 following_scale = (real)pow(1.0f - fraction, closing * 0.5f);
             }
@@ -1260,9 +1259,9 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short type, 
     point2f const *const *origin_reference = &origin;
     point2f const *start_point = *origin_reference;
     s_actor_view *actor = actor_get(actor_index);
-    byte *entry = (byte *)actor_get_character_vehicle_entry(actor_index, object_get(object_index)->tag_index);
+    s_tag_element *entry = actor_get_character_vehicle_entry(actor_index, object_get(object_index)->tag_index);
     real result = 0.0f;
-    real radius = *(real *)(entry + 0x28);
+    real radius = entry->waypoint_turn_radius;
     point2f direction;
     vector2d_from_points2d(start_point, target, &direction);
     movement_normalize2d(&direction);
@@ -1313,7 +1312,7 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short type, 
         {
             s_avoidance_trace trace;
             if (avoidance_trace_obstacles((s_pathfinding_data *)pathfinding_get_current_block(), obstacles, NONE, (point2f *)&local_origin, sector, NONE,
-                (point2f *)&local_direction, *(real *)(entry + 0x14), distance, false, false, false, &trace))
+                (point2f *)&local_direction, entry->clearance_radius, distance, false, false, false, &trace))
                 goto done;
         }
         real cosine = dot_product2d((vector2f const *)&desired, (vector2f const *)&direction);

@@ -3,6 +3,7 @@
    place of the point in it, so that the baked lighting there can be sampled (object_surface_lighting.cpp). */
 
 #include "base_definitions.h"
+#include "geometry_materials.h"
 #include "object_datum.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -210,21 +211,6 @@ bool lightmap_triangle_from_collision(s_structure_collision_result const *collis
         result = structure_get_lightmap_triangle(collision, triangle);
     return result;
 }
-
-/* the parts of a section, each a range of its strip indices (the same types as in resource_requests.cpp) */
-struct s_geometry_part_range
-{
-	byte unknown00[6];
-	word first;
-	word count;
-	byte unknown0a[0x48 - 0xa];
-};
-
-struct s_geometry_part_list
-{
-	long count;
-	s_geometry_part_range *ranges;
-};
 
 /* Copies a vertex position from the first block if the vertex array exists and the index is in range. */
 static inline bool structure_section_get_vertex(s_structure_section const *section, long index, point3f *point)

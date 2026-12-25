@@ -686,11 +686,11 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 #pragma inline_depth()
         if (view && view->visibility_rating == 3 && view->last_seen_time >= 0)
         {
-            byte *entry = (byte *)actor_get_current_grenade_settings(actor_index);
-            if (entry && *(short *)(entry + 6) != NONE &&
+            s_character_grenade_settings *entry = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
+            if (entry && *(short *)((byte *)entry + 6) != NONE &&
                 (actor->last_throw_time == NONE ||
-                 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= *(real *)(entry + 0x28)) &&
-                random_draw_fraction(&g_random_seeds->deterministic_seed) < *(real *)(entry + 0x2c) && actor->clump_index != NONE &&
+                 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= entry->throw_cooldown_time) &&
+                random_draw_fraction(&g_random_seeds->deterministic_seed) < entry->probe_throw_chance && actor->clump_index != NONE &&
                 actor_plan_grenade_throw(actor_index, &view->last_seen_position, NONE, false))
             {
                 ai_dialogue_request_actor_line(0x21, actor_index, 0, node->object_index, NONE);

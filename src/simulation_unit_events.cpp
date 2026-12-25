@@ -5,6 +5,7 @@
    simulation_damage_events_apply.cpp handles damage events. */
 
 #include "base_definitions.h"
+#include "weapon_definition.h"
 #include "unit_record.h"
 #include "x87_round.h"
 #include "globals.h"
@@ -1707,37 +1708,12 @@ __forceinline long event_read_scenario_object_name(s_bitstream *stream)
 	return result;
 }
 
-/* The data of a pickup event. The type is 0 for a weapon, 1 for ammunition, 2 for a grenade, 3 for equipment
-   that acts at once and 4 for a blocked teleporter. object_name is the definition of the item and extra the
-   number of rounds, which only type 1 has. */
-struct s_unit_pickup_event_data
-{
-	short type;
-	long object_name;
-	byte extra[2];
-};
-
-/* In a melee hit, object_name identifies the damage definition. The fields damage_type, material and
-   response identify the breakable surface, its instance and its collision surface. All three are NONE
-   without a surface. The location field gives the material number, scale gives the strength from 0 to 1
-   and region holds the damage kind in its low six bits and the modifier in its high two bits. */
-struct s_unit_melee_damage_event_data
-{
-	long object_name;
-	long damage_type;
-	long material;
-	long response;
-	byte location[2];
-	real scale;
-	byte region;
-};
-
 // @retail 0x9feb0
 void c_unit_pickup_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
 	s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)data;
 	stream_write_checked(stream, event->type, 3);
-	scenario_object_name_encode(event->object_name, stream);
+	scenario_object_name_encode(event->item_definition_index, stream);
 	if (event->type == 1)
 		bitstream_write_buffer(stream, event->extra, 16);
 }
@@ -1748,40 +1724,25 @@ void c_unit_pickup_event_definition::v9(long a, void const *data, s_bitstream *s
 void c_unit_melee_damage_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
 	s_unit_melee_damage_event_data const *event = (s_unit_melee_damage_event_data const *)data;
-	scenario_object_name_encode(event->object_name, stream);
-	stream_write_bit(stream, event->damage_type != NONE);
-	if (event->damage_type != NONE)
+	scenario_object_name_encode(event->damage_definition_index, stream);
+	stream_write_bit(stream, event->breakable_index != NONE);
+	if (event->breakable_index != NONE)
 	{
-		stream_write_checked(stream, event->damage_type, 8);
-		stream_write_bit(stream, event->material != NONE);
-		if (event->material != NONE)
-			stream_write_checked(stream, event->material, 10);
-		stream_write_checked(stream, event->response, 17);
+		stream_write_checked(stream, event->breakable_index, 8);
+		stream_write_bit(stream, event->instance_index != NONE);
+		if (event->instance_index != NONE)
+			stream_write_checked(stream, event->instance_index, 10);
+		stream_write_checked(stream, event->collision_surface_index, 17);
 	}
 	bitstream_write_buffer(stream, event->location, 16);
 	bitstream_write_number(stream, real_to_long(event->scale * 255.0f), 8);
-	stream_write_checked(stream, event->region, 8);
+	stream_write_checked(stream, event->kind_and_modifier, 8);
 }
 
 static inline void event_write_direction(s_bitstream *stream, vector3f const *direction)
 {
 	bitstream_write_direction(stream, direction);
 }
-
-/* A broken surface event identifies the geometry instance (NONE for the structure itself), the breakable
-   surface and the collision surface. The payload gives the leaf and cluster. The event also carries the
-   hit position, the damage definition and an optional direction. */
-struct s_surface_damage_event_data
-{
-	long instance_index;
-	long intact_bit_index;
-	long collision_surface_index;
-	byte payload[8];
-	bool no_direction;
-	vector3f direction;
-	vector3f position;
-	long object_name;
-};
 
 // Adding one reserves zero for NONE in each surface index. The pointer to a pointer matches the
 // original's code.
@@ -1799,7 +1760,7 @@ void c_breakable_surface_damage_event_definition::v9(long a, void const *data, s
 	real const *components = &event->position.i;
 	real const *const *components_reference = &components;
 	simulation_write_position(stream, *components_reference, 13, false);
-	scenario_object_name_encode(event->object_name, stream);
+	scenario_object_name_encode(event->damage_definition_index, stream);
 }
 
 // @retail 0x9f3a0
@@ -1860,7 +1821,7 @@ bool c_breakable_surface_damage_event_definition::v10(long a, void *data, s_bits
 	long index = bitstream_read_number(stream, 9) - 1;
 	if (index != NONE)
 		object_name = event_scenario_object_name(index);
-	event->object_name = object_name;
+	event->damage_definition_index = object_name;
 	return true;
 }
 
@@ -1988,7 +1949,7 @@ bool c_unit_pickup_event_definition::v10(long a, void *data, s_bitstream *stream
 {
 	s_unit_pickup_event_data *event = (s_unit_pickup_event_data *)data;
 	event->type = (short)bitstream_read_number(stream, 3);
-	event->object_name = event_read_scenario_object_name(stream);
+	event->item_definition_index = event_read_scenario_object_name(stream);
 	if (event->type == 1)
 		bitstream_read_buffer(stream, event->extra, 16);
 	return true;
@@ -2000,30 +1961,30 @@ bool c_unit_pickup_event_definition::v10(long a, void *data, s_bitstream *stream
 bool c_unit_melee_damage_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	s_unit_melee_damage_event_data *event = (s_unit_melee_damage_event_data *)data;
-	event->object_name = event_read_scenario_object_name(stream);
+	event->damage_definition_index = event_read_scenario_object_name(stream);
 	if (bitstream_read_flag(stream))
 	{
-		event->damage_type = bitstream_read_number(stream, 8);
+		event->breakable_index = bitstream_read_number(stream, 8);
 		if (bitstream_read_flag(stream))
 		{
-			event->material = bitstream_read_number(stream, 10);
-			event->response = bitstream_read_number(stream, 17);
+			event->instance_index = bitstream_read_number(stream, 10);
+			event->collision_surface_index = bitstream_read_number(stream, 17);
 		}
 		else
 		{
-			event->material = NONE;
-			event->response = bitstream_read_number(stream, 17);
+			event->instance_index = NONE;
+			event->collision_surface_index = bitstream_read_number(stream, 17);
 		}
 	}
 	else
 	{
-		event->damage_type = NONE;
-		event->material = NONE;
-		event->response = NONE;
+		event->breakable_index = NONE;
+		event->instance_index = NONE;
+		event->collision_surface_index = NONE;
 	}
 	bitstream_read_buffer(stream, event->location, 16);
 	event->scale = event_dequantize_real(bitstream_read_number(stream, 8), 255, 0.0f, 1.0f);
-	event->region = (byte)bitstream_read_number(stream, 8);
+	event->kind_and_modifier = (byte)bitstream_read_number(stream, 8);
 	return true;
 }
 
@@ -2132,8 +2093,8 @@ long c_unit_type::v27(long object_index, long requested_flags, long state_size, 
 				definition_index = weapon->definition_index;
 				objective_index = *(short *)((byte *)weapon + 0x17e);
 				battery_used_fraction = *(real *)((byte *)weapon + 0x184);
-				byte *weapon_definition = g_tag_instances[definition_index & 0xffff].bytes;
-				if (*(long *)(weapon_definition + 0x2c0) > 0)
+				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[definition_index & 0xffff].bytes;
+				if (weapon_definition->magazine_count > 0)
 				{
 					loaded_rounds = *(short *)((byte *)weapon + 0x22c);
 					reserve_rounds = *(short *)((byte *)weapon + 0x22a);

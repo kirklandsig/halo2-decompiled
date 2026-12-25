@@ -21,10 +21,46 @@ CHECK_SIZE(s_character_block, 8);
 /* an element of the weapons block, keyed by the weapon's tag */
 struct s_character_weapon_settings
 {
-	byte unknown00[8];
+	byte flags_low;
+	byte unknown01[7];
 	long weapon_tag_index;
-	byte unknown0c[0xcc - 0xc];
+	real maximum_firing_range;
+	real minimum_range;
+	real default_minimum_range;
+	real default_maximum_range;
+	real scatter_distance;
+	real target_marker_range;
+	real first_override_minimum_range;
+	real first_override_maximum_range;
+	real second_override_minimum_range;
+	real second_override_maximum_range;
+	byte unknown34[0x58 - 0x34];
+	real death_fire_chance;
+	real death_fire_duration;
+	byte unknown60[0x8c - 0x60];
+	real minimum_ammunition_fraction;
+	real maximum_ammunition_fraction;
+	short minimum_rounds;
+	short maximum_rounds;
+	byte unknown98[0xcc - 0x98];
 };
+CHECK_OFFSET(s_character_weapon_settings, flags_low, 0x0);
+CHECK_OFFSET(s_character_weapon_settings, maximum_firing_range, 0xc);
+CHECK_OFFSET(s_character_weapon_settings, minimum_range, 0x10);
+CHECK_OFFSET(s_character_weapon_settings, default_minimum_range, 0x14);
+CHECK_OFFSET(s_character_weapon_settings, default_maximum_range, 0x18);
+CHECK_OFFSET(s_character_weapon_settings, scatter_distance, 0x1c);
+CHECK_OFFSET(s_character_weapon_settings, target_marker_range, 0x20);
+CHECK_OFFSET(s_character_weapon_settings, first_override_minimum_range, 0x24);
+CHECK_OFFSET(s_character_weapon_settings, first_override_maximum_range, 0x28);
+CHECK_OFFSET(s_character_weapon_settings, second_override_minimum_range, 0x2c);
+CHECK_OFFSET(s_character_weapon_settings, second_override_maximum_range, 0x30);
+CHECK_OFFSET(s_character_weapon_settings, death_fire_chance, 0x58);
+CHECK_OFFSET(s_character_weapon_settings, death_fire_duration, 0x5c);
+CHECK_OFFSET(s_character_weapon_settings, minimum_ammunition_fraction, 0x8c);
+CHECK_OFFSET(s_character_weapon_settings, maximum_ammunition_fraction, 0x90);
+CHECK_OFFSET(s_character_weapon_settings, minimum_rounds, 0x94);
+CHECK_OFFSET(s_character_weapon_settings, maximum_rounds, 0x96);
 CHECK_SIZE(s_character_weapon_settings, 0xcc);
 
 /* an element of the weapon_extras block, keyed by the weapon's tag: the firing patterns for that weapon */
@@ -41,8 +77,33 @@ struct s_character_grenade_settings
 {
 	byte unknown00[4];
 	short grenade_type;
-	byte unknown06[0x3c - 0x6];
+	byte unknown06[0xc - 0x6];
+	real enemy_radius;
+	byte unknown10[0x14 - 0x10];
+	real throw_speed;
+	real minimum_distance;
+	real maximum_distance;
+	real friend_radius;
+	real infantry_throw_chance;
+	real throw_cooldown_time;
+	real probe_throw_chance;
+	real vehicle_throw_chance;
+	short minimum_count;
+	short maximum_count;
+	real discard_chance;
 };
+CHECK_OFFSET(s_character_grenade_settings, enemy_radius, 0xc);
+CHECK_OFFSET(s_character_grenade_settings, throw_speed, 0x14);
+CHECK_OFFSET(s_character_grenade_settings, minimum_distance, 0x18);
+CHECK_OFFSET(s_character_grenade_settings, maximum_distance, 0x1c);
+CHECK_OFFSET(s_character_grenade_settings, friend_radius, 0x20);
+CHECK_OFFSET(s_character_grenade_settings, infantry_throw_chance, 0x24);
+CHECK_OFFSET(s_character_grenade_settings, throw_cooldown_time, 0x28);
+CHECK_OFFSET(s_character_grenade_settings, probe_throw_chance, 0x2c);
+CHECK_OFFSET(s_character_grenade_settings, vehicle_throw_chance, 0x30);
+CHECK_OFFSET(s_character_grenade_settings, minimum_count, 0x34);
+CHECK_OFFSET(s_character_grenade_settings, maximum_count, 0x36);
+CHECK_OFFSET(s_character_grenade_settings, discard_chance, 0x38);
 CHECK_SIZE(s_character_grenade_settings, 0x3c);
 
 /* the number of style_blocks, and the size of an element of situation_entries */
@@ -56,7 +117,13 @@ struct s_character_definition
 {
 	byte unknown00[8];
 	long parent_index;                       /* the character it inherits from, or -1 */
-	byte unknown0c[0x34 - 0xc];
+	byte unknown0c[0x10 - 0xc];
+	long unit_definition_index;
+	byte unknown14[0x18 - 0x14];
+	long creature_definition_index;
+	byte unknown1c[0x28 - 0x1c];
+	long substitute_character_index;
+	byte unknown2c[0x34 - 0x2c];
 	s_character_block general_settings;      /* starts with flags */
 	s_character_block vitality_settings;
 	s_character_block difficulty_values;     /* for replacing the character, per difficulty */
@@ -76,6 +143,9 @@ struct s_character_definition
 	s_character_block grenades;              /* s_character_grenade_settings */
 	s_character_block vehicle_entries;        /* s_tag_element, keyed by a vehicle's definition */
 };
+CHECK_OFFSET(s_character_definition, unit_definition_index, 0x10);
+CHECK_OFFSET(s_character_definition, creature_definition_index, 0x18);
+CHECK_OFFSET(s_character_definition, substitute_character_index, 0x28);
 CHECK_OFFSET(s_character_definition, style_blocks, 0x64);
 CHECK_OFFSET(s_character_definition, weapons, 0xcc);
 CHECK_SIZE(s_character_definition, 0xec);

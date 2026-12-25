@@ -170,11 +170,27 @@ struct s_light_placement
 {
 	short palette_index;
 	short name_index;
-	byte unknown04[0x3c - 4];
+	byte unknown04[4];
+	point3f position;
+	real orientation[3];
+	byte unknown20[0x3c - 0x20];
 	short kind;
-	byte flags_and_target[0x58 - 0x3e];
+	byte flags_low;
+	byte unknown3f;
+	short creation_mode;
+	byte unknown42[0x4c - 0x42];
+	point3f target;
 	s_light_cone cone;
 };
+
+CHECK_SIZE(s_light_placement, 0x6c);
+CHECK_OFFSET(s_light_placement, position, 0x8);
+CHECK_OFFSET(s_light_placement, orientation, 0x14);
+CHECK_OFFSET(s_light_placement, kind, 0x3c);
+CHECK_OFFSET(s_light_placement, flags_low, 0x3e);
+CHECK_OFFSET(s_light_placement, creation_mode, 0x40);
+CHECK_OFFSET(s_light_placement, target, 0x4c);
+CHECK_OFFSET(s_light_placement, cone, 0x58);
 
 // Copies the kind and sizes of a light shape from the light definition.
 // @retail 0xc1930
@@ -285,7 +301,7 @@ void light_get_shape(long light_index, s_light_shape *shape)
     if (light->scenario_index != NONE)
     {
         placement = &((s_light_scenario *)g_scenario)->lights[light->scenario_index];
-        if (placement->flags_and_target[0] & 1)
+        if (placement->flags_low & 1)
             from_definition = false;
     }
     if (from_definition)
@@ -730,10 +746,10 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 {
     long absolute_index = light_index & 0xffff;
     byte *light = g_lights->data + absolute_index * 0x110;
-    byte *definition = g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
+    s_light_definition *definition = (s_light_definition *)g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
     if (light_allowed_in_view_mode(light_index) && (light[2] & 2))
     {
-        if (*(long *)(definition + 0x94) != NONE)
+        if (definition->lens_flare_index != NONE)
         {
             if (*(short *)(light + 0x54) != NONE)
             {
@@ -759,18 +775,18 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
                 long i = 0;
                 while (i < count)
                 {
-                    lens_flare_queue_for_view(*(long *)(definition + 0x94), object_is_in_first_person_view(*(long *)(light + 0x4c)), 2, absolute_index, i, &marker->matrix.position, &marker->matrix.forward, (color3f *)(light + 0xd4), 1.0f - *(real *)(light + 0xc8), *(real *)(light + 0xd0), 1.0f);
+                    lens_flare_queue_for_view(definition->lens_flare_index, object_is_in_first_person_view(*(long *)(light + 0x4c)), 2, absolute_index, i, &marker->matrix.position, &marker->matrix.forward, (color3f *)(light + 0xd4), 1.0f - *(real *)(light + 0xc8), *(real *)(light + 0xd0), 1.0f);
                     ++i;
                     ++marker;
                 }
             }
             else
-                lens_flare_queue_for_view(*(long *)(definition + 0x94), object_is_in_first_person_view(*(long *)(light + 0x4c)), 2, absolute_index, 0, (point3f *)(light + 0x84), (vector3f *)(light + 0xac), (color3f *)(light + 0xd4), 1.0f - *(real *)(light + 0xc8), *(real *)(light + 0xd0), 1.0f);
+                lens_flare_queue_for_view(definition->lens_flare_index, object_is_in_first_person_view(*(long *)(light + 0x4c)), 2, absolute_index, 0, (point3f *)(light + 0x84), (vector3f *)(light + 0xac), (color3f *)(light + 0xd4), 1.0f - *(real *)(light + 0xc8), *(real *)(light + 0xd0), 1.0f);
         }
-        if ((light[2] & 2) && *(long *)(definition + 0xa0) != NONE)
+        if ((light[2] & 2) && definition->beam_index != NONE)
         {
             real opacity = PIN((1.0f - *(real *)(light + 0xc8)) * *(real *)(light + 0xd0), 0.0f, 1.0f);
-            light_beam_queue_draw(*(long *)(light + 0x4c), *(long *)(definition + 0xa0),
+            light_beam_queue_draw(*(long *)(light + 0x4c), definition->beam_index,
                 (point3f *)(light + 0x84), (vector3f *)(light + 0xac), (vector3f *)(light + 0xb8),
                 1.0f, opacity, (vector3f *)((byte *)g_color_argb_white + 4));
         }
@@ -1172,11 +1188,10 @@ void __stdcall light_update_color_and_intensity(long light_index);
 long __stdcall light_create_from_placement(long tag_index, long placement_index, bool force,
     s_light_placement *placement)
 {
-    byte const *source = (byte const *)placement;
     s_light_definition const *definition = (s_light_definition const *)g_tag_instances[tag_index & 0xffff].bytes;
     long result = NONE;
     bool create = true;
-    if ((definition->flags_low & 1) || (*(short const *)(source + 0x40) == 3 && !force))
+    if ((definition->flags_low & 1) || (placement->creation_mode == 3 && !force))
         create = false;
     if (definition->lens_flare_index != NONE || create)
     {
@@ -1197,23 +1212,23 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
             light->tag_index = tag_index;
             light->fraction = 1.0f;
             light->scale = 1.0f;
-            SET_FLAG(light->flags, 5, source[0x3e] & 4);
+            SET_FLAG(light->flags, 5, placement->flags_low & 4);
             light->first_cluster_reference = NONE;
             s_light_shape shape;
             light_get_shape(result, &shape);
             transform4x3f matrix;
-            matrix4x3_from_euler_angles(*(real const *)(source + 0x14), *(real const *)(source + 0x18),
-                *(real const *)(source + 0x1c), &matrix);
+            matrix4x3_from_euler_angles(placement->orientation[0], placement->orientation[1],
+                placement->orientation[2], &matrix);
             point3f *position = &light->frame.position;
-            *position = *(point3f const *)(source + 8);
+            *position = placement->position;
             vector3f *forward = &light->frame.forward;
             *forward = matrix.up;
             light->frame.up = matrix.left;
-            point3f const *source_point = (point3f const *)(source + 8);
+            point3f const *source_point = &placement->position;
             vector3f direction;
-            direction.i = *(real const *)(source + 0x4c) - source_point->x;
-            direction.j = *(real const *)(source + 0x50) - source_point->y;
-            direction.k = *(real const *)(source + 0x54) - source_point->z;
+            direction.i = placement->target.x - source_point->x;
+            direction.j = placement->target.y - source_point->y;
+            direction.k = placement->target.z - source_point->z;
             real length = vector3f_normalize_get_length(&direction);
             if (!(length != 0.0f))
                 direction = matrix.up;
@@ -1307,7 +1322,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
         byte unknownf8[0x110 - 0xf8];
     };
     s_light_dynamic *light = &((s_light_dynamic *)g_lights->data)[light_index & 0xffff];
-    byte *definition = g_tag_instances[light->tag_index & 0xffff].bytes;
+    s_light_definition *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
     long object_index = NONE;
     byte *object = NULL;
     if (light->owner_index != NONE)
@@ -1325,45 +1340,45 @@ void __stdcall light_update_color_and_intensity(long light_index)
         color3f tint;
         color4f second, first, pair_second, pair_first;
         tint = *(color3f *)g_color_rgb_white;
-        *(color3f *)&first.red = *(color3f *)(definition + 0x58);
-        *(color3f *)&second.red = *(color3f *)(definition + 0x64);
+        *(color3f *)&first.red = definition->first_primary_color;
+        *(color3f *)&second.red = definition->second_primary_color;
         second.alpha = 1.0f;
         first.alpha = 1.0f;
-        *(color3f *)&pair_first.red = *(color3f *)(definition + 0x40);
-        *(color3f *)&pair_second.red = *(color3f *)(definition + 0x4c);
+        *(color3f *)&pair_first.red = definition->first_secondary_color;
+        *(color3f *)&pair_second.red = definition->second_secondary_color;
         pair_second.alpha = 1.0f;
         pair_first.alpha = 1.0f;
         real *fraction = &light->fraction;
         object_find_named_value(object_index, light->name, fraction);
         object_get_tint_color(object_index, light->color_index, (point3f *)&tint);
-        color_interpolate_with_tint(&first, &second, *(dword *)(definition + 0x34),
+        color_interpolate_with_tint(&first, &second, definition->interpolation_flags,
             &light->primary_color, &tint, *fraction);
-        color_interpolate_with_tint(&pair_first, &pair_second, *(dword *)(definition + 0x34),
+        color_interpolate_with_tint(&pair_first, &pair_second, definition->interpolation_flags,
             &light->secondary_color, &tint, light->fraction);
         real blend = light->fraction;
         light->intensity = (1.0f - blend) *
-            *(real *)(definition + 0x70) + *(real *)(definition + 0x74) * blend;
+            definition->first_intensity + definition->second_intensity * blend;
     }
     else if (light->flags & 0x10)
     {
         real elapsed = (real)(g_game_time_globals->game_time - light->start_time);
-        real duration = (real)g_game_time_globals->ticks_per_second * *(real *)(definition + 0xb0);
-        real fraction = curve_evaluate_transition(elapsed / duration, *(short *)(definition + 0xb6));
+        real duration = (real)g_game_time_globals->ticks_per_second * definition->duration;
+        real fraction = curve_evaluate_transition(elapsed / duration, definition->transition);
         light->fraction = (1.0f - fraction) * light->scale;
-        color_interpolate(&light->primary_color, (color3f *)(definition + 0x58), (color3f *)(definition + 0x64), *(dword *)(definition + 0x34), light->fraction);
-        color_interpolate(&light->secondary_color, (color3f *)(definition + 0x40), (color3f *)(definition + 0x4c), *(dword *)(definition + 0x34), light->fraction);
+        color_interpolate(&light->primary_color, &definition->first_primary_color, &definition->second_primary_color, definition->interpolation_flags, light->fraction);
+        color_interpolate(&light->secondary_color, &definition->first_secondary_color, &definition->second_secondary_color, definition->interpolation_flags, light->fraction);
         real blend = light->fraction;
         light->intensity = (1.0f - blend) *
-            *(real *)(definition + 0x70) + *(real *)(definition + 0x74) * blend;
+            definition->first_intensity + definition->second_intensity * blend;
     }
     else
     {
         light->fraction = light->scale;
-        *&light->primary_color = *(color3f *)(definition + 0x64);
-        *&light->secondary_color = *(color3f *)(definition + 0x4c);
-        light->intensity = *(real *)(definition + 0x74);
+        light->primary_color = definition->second_primary_color;
+        light->secondary_color = definition->second_secondary_color;
+        light->intensity = definition->second_intensity;
     }
-    light_animation_apply((s_light_animation *)(definition + 0xc0), light_index,
+    light_animation_apply(&definition->animation, light_index,
         light->fraction, &light->intensity, (vector3f *)&light->primary_color, light->texture_offsets);
     light->camouflage_fade = 0.0f;
     if (object)
@@ -1391,8 +1406,8 @@ void __stdcall light_update_color_and_intensity(long light_index)
     light->secondary_color.blue = PIN(light->secondary_color.blue, 0.0f, 1.0f);
     real intensity = light->intensity * 2.0f;
     light->intensity = PIN(intensity, 0.0f, 4.0f);
-    light->radius = (1.0f - light->fraction) * *(real *)(definition + 8) +
-        *(real *)(definition + 0xc) * light->fraction;
+    light->radius = (1.0f - light->fraction) * definition->initial_radius_scale +
+        definition->radius_scale * light->fraction;
     if ((light->flags & 1) && light->radius > 0.0f &&
         (light->primary_color.red != 0.0f || light->primary_color.green != 0.0f || light->primary_color.blue != 0.0f ||
             light->secondary_color.red != 0.0f || light->secondary_color.green != 0.0f || light->secondary_color.blue != 0.0f))
@@ -1442,7 +1457,7 @@ long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_pa
     iterator.index = NONE;
     while (data_datum_iterator_next_inlined(&iterator))
     {
-        if (*(long *)(iterator.datum + 0x58) == object_index)
+        if (((s_light_datum *)iterator.datum)->parent_index == object_index)
         {
             if (remove_from_partition)
                 light_partition_clear(iterator.datum_index);
@@ -1467,11 +1482,12 @@ struct s_light_flag_bits
 // @retail 0xc0230
 long __stdcall light_create_for_attachment(long tag_index, long object_index, short node_index, long name, short value)
 {
-    byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
+    byte *data = g_tag_instances[tag_index & 0xffff].bytes;
+    s_light_definition const *definition = (s_light_definition const *)data;
     long result = NONE;
     bool permitted = g_game_globals->game_type == 5 || g_game_globals->game_type == 4;
-    bool limited = *(short *)(definition + 0xa4) == 2;
-    if ((definition[0] & 1) && *(long *)(definition + 0x94) == NONE)
+    bool limited = definition->game_type_restriction == 2;
+    if ((data[0] & 1) && definition->lens_flare_index == NONE)
         goto done;
     if (!permitted && limited)
         goto done;
@@ -1492,7 +1508,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
         light->parent_node_index = (short)NONE;
         light->fraction = 1.0f;
         light->scale = 1.0f;
-        byte flag = (byte)((~definition[0]) & 1);
+        byte flag = (byte)((~data[0]) & 1);
         *flags = (word)flag;
         ((s_light_flag_bits *)&light->flags)->has_lifetime = 0;
         light->first_cluster_reference = NONE;
@@ -1533,7 +1549,7 @@ void lights_advance_tick()
             }
         }
         if ((light->flags_low & 0x10) && (real)(time - light->start_time)
-            > (real)*(short *)((byte *)g_game_time_globals + 2) * definition->duration)
+            > (real)g_game_time_globals->ticks_per_second * definition->duration)
             light_disconnect_and_release(index, true);
         index = data_datum_index(g_lights, data_find_index(g_lights, index == NONE ? 0 : (index & 0xffff) + 1));
     }

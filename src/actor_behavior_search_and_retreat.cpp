@@ -120,7 +120,10 @@ struct s_character_retreat_settings
 	real leader_loss_chance;
 	real peer_loss_chance;
 	real repeated_loss_chance;
+	byte unknown38[0x40 - 0x38];
+	real grenade_throw_chance;
 };
+CHECK_OFFSET(s_character_retreat_settings, grenade_throw_chance, 0x40);
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
@@ -811,16 +814,16 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
     s_actor_view *actor = actor_get(actor_index);
     if (actor->threat_prop_ref_index != NONE)
     {
-        byte *entry = (byte *)actor_get_current_grenade_settings(actor_index);
+        s_character_grenade_settings *entry = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
         s_prop_node_view *node = prop_node_get(actor->threat_prop_ref_index);
-        if (g_ai_shared_state->grenades_enabled && entry && *(short *)(entry + 6) != NONE &&
-            *(signed char *)((byte *)node + 0x27) >= 1 && node->distance > *(real *)(entry + 0x18) &&
+        if (g_ai_shared_state->grenades_enabled && entry && *(short *)((byte *)entry + 6) != NONE &&
+            *(signed char *)((byte *)node + 0x27) >= 1 && node->distance > entry->minimum_distance &&
             actor->grenade_attempt_ticks <= 0 &&
             (actor->last_throw_time == NONE ||
-             (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= *(real *)(entry + 0x28)))
+             (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= entry->throw_cooldown_time))
         {
-            byte *character = (byte *)actor_get_character_retreat_settings(actor_index);
-            if (random_draw_fraction(&g_random_seeds->deterministic_seed) < *(real *)(character + 0x40) && actor->clump_index != NONE)
+            s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
+            if (random_draw_fraction(&g_random_seeds->deterministic_seed) < character->grenade_throw_chance && actor->clump_index != NONE)
             {
                 s_prop_state_view *state = (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
                 vector3f direction;
@@ -828,10 +831,10 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
                 real distance = vector3f_normalize_get_length(&direction);
                 if (distance > 0.0f)
                 {
-                    if (distance > *(real *)(entry + 0x18) * 2.0f)
+                    if (distance > entry->minimum_distance * 2.0f)
                         distance *= 0.5f;
                     else
-                        distance = *(real *)(entry + 0x18);
+                        distance = entry->minimum_distance;
                     s_path_node_position point;
                     point.point.x = actor->position.x + direction.i * distance;
                     point.point.y = actor->position.y + direction.j * distance;

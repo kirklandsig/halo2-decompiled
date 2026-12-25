@@ -5,6 +5,7 @@
 
 #include "scenario_squads.h"
 #include "base_definitions.h"
+#include "scenario_object_placement.h"
 #include "projectile_datum.h"
 #include "vehicle_tag_definition.h"
 #include "player_datum.h"
@@ -135,13 +136,13 @@ void squad_create_from_definition(byte const *data)
 			long *palette = (long *)(scenario->characters + palette_index * 8);
 			if (palette[1] != NONE)
 			{
-				byte *tag = g_tag_instances[palette[1] & 0xffff].bytes;
-				long unit_index = *(long *)(tag + 0x10);
+				s_character_definition *tag = character_definition_get(palette[1]);
+				long unit_index = tag->unit_definition_index;
 				if (unit_index != NONE)
 					squad->team_byte = g_tag_instances[unit_index & 0xffff].bytes[0xc0];
 				else
 				{
-					unit_index = *(long *)(tag + 0x18);
+					unit_index = tag->creature_definition_index;
 					if (unit_index != NONE)
 						squad->team_byte = g_tag_instances[unit_index & 0xffff].bytes[0xc0];
 				}
@@ -2195,7 +2196,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
             if (order->low_flags & 0x10)
                 squad_select_target_areas((short)order_index, squad_index);
             ai_order_start_script((short)order_index, squad_index & 0xffff);
-            short style_index = *(short *)((byte *)order + 0x20);
+            short style_index = order->style_index;
             if (style_index == NONE)
             {
                 memset((byte *)squad + 0x84, 0xff, sizeof(s_flag_bits));
@@ -2207,8 +2208,8 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
                 if (style_tag_index != NONE)
                     *(s_flag_bits *)((byte *)squad + 0x84) = *(s_flag_bits const *)(g_tag_instances[style_tag_index & 0xffff].bytes + 0x38);
             }
-            // A positive value at +0x28 resets clump alertness to state zero before reevaluation.
-            if (*(short *)((byte *)order + 0x28) > 0)
+            // A positive minimum alertness resets clump alertness to state zero before reevaluation.
+            if (order->minimum_alertness > 0)
             {
                 long last_clump_index = NONE;
                 squad_begin_member_walk(&iterator, squad_index);
@@ -2218,9 +2219,9 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
                     long clump_index = clump_member->clump_index;
                     if (clump_index != NONE && clump_index != last_clump_index)
                     {
-                        byte *clump = g_clumps->data + (clump_index & 0xffff) * 0x50;
-                        *(short *)(clump + 0x26) = 0;
-                        *(long *)(clump + 0x28) = 0;
+                        s_clump *clump = (s_clump *)g_clumps->data + (clump_index & 0xffff);
+                        clump->state = 0;
+                        clump->state_time = 0;
                         clump_evaluate_alertness(clump_member->clump_index);
                         last_clump_index = clump_member->clump_index;
                     }
@@ -2706,7 +2707,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                     if (vehicle_index == NONE)
                     {
                         byte creation[0xc4];
-                        object_placement_set_defaults(creation, *(long *)(*(byte **)(((byte *)g_scenario) + 0x7c) + vehicle_type_index * 0x28 + 4), NONE, NULL);
+                        object_placement_set_defaults(creation, ((s_scenario_palette_entry *)g_scenario->vehicle_palette)[vehicle_type_index].tag_index, NONE, NULL);
                         path_point_get_world_position((s_path_node_position const *)((byte *)placement_entry + 4), (point3f *)(creation + 0x1c));
                         yaw_pitch_get_forward_and_up((vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34), (vector2f const *)((byte *)placement_entry + 0x14));
                         long field = *(long *)((byte *)placement_entry + 0x34);

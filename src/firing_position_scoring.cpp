@@ -942,7 +942,7 @@ void __stdcall firing_position_score_weapon_range(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	s_character_weapon *weapon = (s_character_weapon *)actor_get_current_weapon_settings(actor_index);
+	s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 
 	if (!weapon)
 	{
@@ -968,7 +968,7 @@ void __stdcall firing_position_score_weapon_range(
 				{
 					long tag_index = unit_weapon_view_get(unit_weapon_index)->tag_index;
 					long owner_index = ((s_unit_actor_view *)unit)->actor_index;
-					s_character_weapon *candidate = (s_character_weapon *)actor_get_character_weapon_settings(owner_index != NONE ? owner_index : actor_index,
+					s_character_weapon_settings *candidate = (s_character_weapon_settings *)actor_get_character_weapon_settings(owner_index != NONE ? owner_index : actor_index,
 						tag_index);
 
 					if (candidate && (!weapon || weapon->maximum_firing_range > candidate->maximum_firing_range))
@@ -1128,7 +1128,7 @@ void __stdcall firing_position_score_squad_spacing(
 	{
 		/* Written this way to match the original's code. */
 #pragma inline_depth(0)
-		s_character_weapon *weapon = (s_character_weapon *)actor_get_current_weapon_settings(actor_index);
+		s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 #pragma inline_depth()
 
 		if (weapon)
@@ -1867,8 +1867,8 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 			facing = NULL;
 			weapon_offset = NULL;
 		}
-		byte *weapon_settings = (byte *)actor_get_current_weapon_settings(actor_index);
-		if (weapon_settings && (*weapon_settings & 2))
+		s_character_weapon_settings *weapon_settings = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
+		if (weapon_settings && (weapon_settings->flags_low & 2))
 			aim_mode = 2;
 		point3f aim_origin;
 		actor_predict_aim_origin(actor->unit_index, aim_mode, &candidate->position, facing, weapon_offset, &aim_origin);

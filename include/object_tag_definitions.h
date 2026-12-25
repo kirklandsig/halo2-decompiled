@@ -203,6 +203,10 @@ CHECK_OFFSET(s_unit_definition, unit.boost.dead_time, 0x1e0);
 CHECK_OFFSET(s_unit_definition, unit.boost.boost_fall_power, 0x1dc);
 CHECK_OFFSET(s_unit_definition, unit.boost.boost_rise_power, 0x1d4);
 CHECK_OFFSET(s_unit_definition, unit.boost.boost_peak_time, 0x1d8);
+CHECK_OFFSET(s_unit_definition, unit.right_hand_node, 0x158);
+CHECK_OFFSET(s_unit_definition, unit.left_hand_node, 0x15c);
+CHECK_OFFSET(s_unit_definition, unit.preferred_gun_node, 0x160);
+CHECK_OFFSET(s_unit_definition, unit.seats.count, 0x1c8);
 CHECK_SIZE(s_unit_definition, 0x1ec);
 
 /* ---- biped ('bipd', 0x314 bytes) ---- */
@@ -315,7 +319,7 @@ struct s_biped_struct_definition
 	s_tag_array contact_points;                         /* 0x2f8, marker names (longs) */
 	s_tag_reference reanimation_character;              /* 0x300 */
 	s_tag_reference death_spawn_character;              /* 0x308 */
-	short death_spawn_count;                            /* 0x310 */
+	union { short death_spawn_count; word death_spawn_count_unsigned; }; /* 0x310 */
 	byte pad_312[2];
 };
 
@@ -336,6 +340,8 @@ CHECK_OFFSET(s_biped_definition, biped.flags, 0x1f0);
 CHECK_OFFSET(s_biped_definition, biped.maximum_hard_landing_time, 0x200);
 CHECK_OFFSET(s_biped_definition, biped.maximum_soft_landing_time, 0x1fc);
 CHECK_OFFSET(s_biped_definition, biped.minimum_hard_landing_velocity, 0x208);
+CHECK_OFFSET(s_biped_definition, biped.death_spawn_character.tag_index, 0x30c);
+CHECK_OFFSET(s_biped_definition, biped.death_spawn_count_unsigned, 0x310);
 CHECK_SIZE(s_biped_definition, 0x314);
 
 /* checks that the fields bipeds.cpp reads are at their offsets in the tag */

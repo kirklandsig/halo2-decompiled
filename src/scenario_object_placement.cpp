@@ -79,14 +79,6 @@ struct s_scenario_object_placement
 	word multiplayer_flags;
 };
 
-/* Each 0x28-byte palette entry identifies a tag. */
-struct s_scenario_palette_entry
-{
-	byte unknown00[4];
-	long tag_index;
-	byte unknown08[0x28 - 0x8];
-};
-
 struct s_placement_object
 {
 	long tag_index;

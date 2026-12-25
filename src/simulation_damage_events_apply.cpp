@@ -4,6 +4,7 @@
    of v11, so even a successful hit or pickup can return false. */
 
 #include "base_definitions.h"
+#include "simulation_unit_events.h"
 #include "object_tag_definitions.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -110,20 +111,20 @@ struct s_surface_break_parameters
 // @retail 0x9cca0
 bool c_breakable_surface_damage_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
-    byte const *event = (byte const *)event_data;
-    if (cache_tag_get_in_group(0x6a707421, *(long const *)(event + 0x30)))
+    s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)event_data;
+    if (cache_tag_get_in_group(0x6a707421, event->damage_definition_index))
     {
         s_surface_break_parameters damage;
         memset((byte *)&damage + 4, 0, 0x78);
         memset(damage.field_7e, 0, sizeof(damage.field_7e));
-        damage.leaf_index = *(long const *)(event + 0xc);
-        damage.cluster_and_bsp = *(long const *)(event + 0x10);
-        damage.position = *(vector3f const *)(event + 0x24);
+        damage.leaf_index = event->leaf_index;
+        damage.cluster_and_bsp = event->cluster_and_bsp;
+        damage.position = event->position;
         damage.material_index = -1;
-        damage.definition_index = *(long const *)(event + 0x30);
-        damage.direction = *(vector3f const *)(event + 0x18);
+        damage.definition_index = event->damage_definition_index;
+        damage.direction = event->direction;
         if (*g_breakable_surface_state && damage.definition_index != NONE)
-            breakable_surface_play_effects(*(long const *)event, *(long const *)(event + 4), (s_surface_shatter_event const *)&damage, *(long const *)(event + 8));
+            breakable_surface_play_effects(event->instance_index, event->intact_bit_index, (s_surface_shatter_event const *)&damage, event->collision_surface_index);
     }
     return false;
 }
@@ -162,23 +163,23 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
 {
     long attacker_index = simulation_entity_get_object(entities[0]);
     long target_index = simulation_entity_get_object(entities[1]);
-    byte const *event = (byte const *)event_data;
-    long breakable_slot = *(long const *)(event + 4);
-    long owner_index = *(long const *)(event + 8);
-    long surface_index = *(long const *)(event + 0xc);
+    s_unit_melee_damage_event_data const *event = (s_unit_melee_damage_event_data const *)event_data;
+    long breakable_slot = event->breakable_index;
+    long owner_index = event->instance_index;
+    long surface_index = event->collision_surface_index;
     if (breakable_slot != NONE && !breakable_surface_has_slot(owner_index, surface_index, breakable_slot))
     {
         breakable_slot = NONE;
         owner_index = NONE;
         surface_index = NONE;
     }
-    byte kind_and_modifier = event[0x18];
+    byte kind_and_modifier = ((byte const *)event)[0x18];
     if ((kind_and_modifier & 0x3f) >= 0x2a)
         kind_and_modifier &= 0xc0;
     /* Written this way to match the original's code. */
     struct s_melee_material_index { signed short material_index : 16; };
     s_melee_material_index material;
-    material.material_index = *(short const *)(event + 0x10);
+    material.material_index = event->material_index;
     byte *material_definition = 0;
     if (material.material_index != -1 && material.material_index >= 0 && material.material_index < g_globals_tag->material_count)
         material_definition = g_globals_tag->materials + material.material_index * 0xb4;
@@ -188,7 +189,7 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
     {
         byte *attacker = (byte *)((s_object_header *)g_object_headers->data)[attacker_index & 0xffff].object;
         if (attacker[0xaa] == 0 && !TEST_FIELD_BIT(((s_melee_attacker_view *)attacker)->vitality_state.body_depleted) &&
-            (target_index != NONE || breakable_slot != NONE) && cache_tag_get_in_group(0x6a707421, *(long const *)event))
+            (target_index != NONE || breakable_slot != NONE) && cache_tag_get_in_group(0x6a707421, event->damage_definition_index))
         {
             s_melee_event_hit hit;
             hit.object_index = target_index;
@@ -196,9 +197,9 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
             hit.instance_index = owner_index;
             hit.bsp_surface_index = surface_index;
             hit.material_index = material.material_index;
-            hit.scale = *(real const *)(event + 0x14);
+            hit.scale = event->scale;
             hit.damage_kind = kind_and_modifier;
-            unit_apply_melee_damage(attacker_index, *(long const *)event, (s_unit_melee_hit const *)&hit);
+            unit_apply_melee_damage(attacker_index, event->damage_definition_index, (s_unit_melee_hit const *)&hit);
         }
     }
     return false;
@@ -314,7 +315,7 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
 }
 
 /* Shows a local player a weapon (0), ammunition (1), grenade (2) or powerup (3) pickup, or a blocked
-   teleporter message (4). The item tag is at +4 and the round count at +8. Only shield overcharge,
+   teleporter message (4). Only shield overcharge,
    healing and camouflage request a screen flash. */
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
@@ -333,22 +334,22 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
             long local_index = PLAYER_DATUM_AT(player_index)->user_index;
             if (local_index != NONE)
             {
-                byte const *event = (byte const *)event_data;
-                                if (*(short const *)event == 4 || (*(long const *)(event + 4) != NONE && cache_tag_get_in_group(0x6974656d, *(long const *)(event + 4))))
+                s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)event_data;
+                if (event->type == 4 || (event->item_definition_index != NONE && cache_tag_get_in_group(0x6974656d, event->item_definition_index)))
                 {
-                    switch (*(short const *)event)
+                    switch (event->type)
                     {
                     case 0:
-                        hud_message_show_item_pickup(*(long const *)(event + 4), local_index);
+                        hud_message_show_item_pickup(event->item_definition_index, local_index);
                         break;
                     /* Grenades, ammunition and powerups play pickup sounds here. */
                     case 2:
-                        hud_message_item_announce_single(*(long const *)(event + 4), local_index);
-                        equipment_play_tag_pickup_sound(*(long const *)(event + 4));
+                        hud_message_item_announce_single(event->item_definition_index, local_index);
+                        equipment_play_tag_pickup_sound(event->item_definition_index);
                         break;
                     case 1:
                     {
-                        byte *item_definition = g_tag_instances[*(long const *)(event + 4) & 0xffff].bytes;
+                        byte *item_definition = g_tag_instances[event->item_definition_index & 0xffff].bytes;
                         if ((1 << item_definition[0]) & 4)
                         {
                             long pickup_sound_index = *(long *)(item_definition + 0x268);
@@ -356,13 +357,13 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
                                 sound_play_nonspatial(1.0f, pickup_sound_index);
                         }
                         else
-                            equipment_play_tag_pickup_sound(*(long const *)(event + 4));
-                        hud_message_item_announce_quantity(local_index, *(long const *)(event + 4), *(short const *)(event + 8));
+                            equipment_play_tag_pickup_sound(event->item_definition_index);
+                        hud_message_item_announce_quantity(local_index, event->item_definition_index, event->rounds);
                         break;
                     }
                     case 3:
                     {
-                        byte *equipment_definition = g_tag_instances[*(long const *)(event + 4) & 0xffff].bytes;
+                        byte *equipment_definition = g_tag_instances[event->item_definition_index & 0xffff].bytes;
                         short equipment_kind = *(short *)(equipment_definition + 0x12c);
                         s_unit_record *receiving_unit = (s_unit_record *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
                         long receiving_player_index = receiving_unit->controlling_player;
@@ -372,8 +373,8 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
                             player_request_healing_flash(receiving_player_index);
                         else if (equipment_kind == 3)
                             player_request_camouflage_flash(receiving_player_index);
-                        equipment_play_tag_pickup_sound(*(long const *)(event + 4));
-                        hud_message_show_item_pickup(*(long const *)(event + 4), local_index);
+                        equipment_play_tag_pickup_sound(event->item_definition_index);
+                        hud_message_show_item_pickup(event->item_definition_index, local_index);
                         break;
                     }
                     case 4:

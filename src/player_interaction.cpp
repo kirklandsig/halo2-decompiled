@@ -4,6 +4,7 @@
    hands a player's action to its unit and takes players out of the game. */
 
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
 #include "unit_record.h"
 #include "x87_round.h"
 #include "segment_sphere.h"
@@ -1271,8 +1272,8 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 			{
 				long target = candidate->object_index;
 				long definition = ((s_object_common_datum *)tail_object_get(g_object_headers, target))->definition_index;
-				byte *tag = g_tag_instances[definition & 0xffff].bytes;
-				if (seat < *(long *)(tag + 0x1c8))
+				s_unit_definition *tag = (s_unit_definition *)g_tag_instances[definition & 0xffff].bytes;
+				if (seat < tag->unit.seats.count)
 				{
 					long blocker = NONE;
 					bool grouped;

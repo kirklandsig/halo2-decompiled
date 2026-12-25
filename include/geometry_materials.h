@@ -5,6 +5,7 @@
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_material_bitmap
 {
@@ -31,14 +32,52 @@ struct s_material_shader
 };
 CHECK_OFFSET(s_material_shader, data, 0x24);
 
-/* This covers only the start of a geometry material through its shader tag index.
-   A whole material takes 0x20 bytes in the arrays that callers index. */
+/* A part selects a material and a range of strip indices. Visibility is tracked per subpart. */
+struct s_geometry_part_range
+{
+	word type;
+	byte unknown02[2];
+	short material_index;
+	word first;
+	word count;
+	short first_subpart;
+	short subpart_count;
+	byte unknown0e[2];
+	point3f position;
+	byte unknown1c[0x2c - 0x1c];
+	real sort_priority;
+	byte unknown30[0x48 - 0x30];
+};
+CHECK_SIZE(s_geometry_part_range, 0x48);
+CHECK_OFFSET(s_geometry_part_range, type, 0x0);
+CHECK_OFFSET(s_geometry_part_range, material_index, 0x4);
+CHECK_OFFSET(s_geometry_part_range, first, 0x6);
+CHECK_OFFSET(s_geometry_part_range, count, 0x8);
+CHECK_OFFSET(s_geometry_part_range, first_subpart, 0xa);
+CHECK_OFFSET(s_geometry_part_range, subpart_count, 0xc);
+CHECK_OFFSET(s_geometry_part_range, position, 0x10);
+CHECK_OFFSET(s_geometry_part_range, sort_priority, 0x2c);
+
+struct s_geometry_part_list
+{
+	long count;
+	s_geometry_part_range *ranges;
+};
+CHECK_SIZE(s_geometry_part_list, 8);
+CHECK_OFFSET(s_geometry_part_list, count, 0);
+CHECK_OFFSET(s_geometry_part_list, ranges, 4);
+
 struct s_material_shader_reference
 {
 	byte unknown00[0xc];
 	long shader_tag_index;
+	byte unknown10[0x1c - 0x10];
+	byte breakable_surface_bit;
+	byte unknown1d[3];
 };
+CHECK_SIZE(s_material_shader_reference, 0x20);
 CHECK_OFFSET(s_material_shader_reference, shader_tag_index, 0xc);
+CHECK_OFFSET(s_material_shader_reference, breakable_surface_bit, 0x1c);
 
 /* For types 4 and 5, surface_lighting_sample_triangle skips the lightmap and returns success. It writes a
    fixed gray only when the caller requests a value. The type is the first word of a 0x48-byte part. */

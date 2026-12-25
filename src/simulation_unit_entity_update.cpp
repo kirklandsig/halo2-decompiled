@@ -4,6 +4,7 @@
    simulation_unit_events.cpp. */
 
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
 #include "unit_player_and_surface_entities.h"
@@ -488,7 +489,7 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
             byte *vehicle = unit_update_get_object(vehicle_index);
             // The seat must exist in the definition of a unit; otherwise the unit is taken to be on foot.
             if (!((1 << vehicle[0xaa]) & 3) || vehicle_seat_index < 0 ||
-                vehicle_seat_index >= *(long *)(g_tag_instances[*(long *)vehicle & 0xffff].bytes + 0x1c8))
+                vehicle_seat_index >= ((s_unit_definition *)g_tag_instances[*(long *)vehicle & 0xffff].bytes)->unit.seats.count)
             {
                 vehicle_index = NONE;
                 vehicle_seat_index = -1;

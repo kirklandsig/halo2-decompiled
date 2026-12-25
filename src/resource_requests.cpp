@@ -6,6 +6,7 @@
 #include "first_person_storage.h"
 
 #include "base_definitions.h"
+#include "geometry_materials.h"
 #include "globals.h"
 #include "object_queries.h"
 #include "real_math_types.h"
@@ -761,21 +762,6 @@ void camera_observer_cameras_reset_all(void)
 		g_camera_observer_saved_clusters[i] = NONE;
 	}
 }
-
-/* Each geometry part describes an index range in a 0x48-byte record. */
-struct s_geometry_part_range
-{
-	byte unknown00[6];
-	word first;
-	word count;
-	byte unknown0a[0x48 - 0xa];
-};
-
-struct s_geometry_part_list
-{
-	long count;
-	s_geometry_part_range *ranges;
-};
 
 // Reports the matching part and the offset within it. A miss sets the part to NONE and leaves offset alone.
 // @retail 0x16e1b0

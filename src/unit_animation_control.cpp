@@ -6,6 +6,7 @@
 
 #include "unit_dialogue_state.h"
 #include "base_definitions.h"
+#include "units.h"
 #include "unit_record.h"
 #include "globals.h"
 #include "animation_graph_lookups.h"
@@ -1669,8 +1670,8 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 	if (unit_channel_has_animation(&control->flinch_channel))
 	{
 		s_unit_seat_definition *seat = unit_get_seat_definition(unit_index);
-		if (unit_is_playing_hit_reaction(unit_index) && seat && *(real *)((byte *)seat + 0x1c) > 0.0f)
-			control->flinch_channel.sample(render_model, *(real *)((byte *)seat + 0x1c), node_mask, node_count, transforms, 0, unit_index);
+		if (unit_is_playing_hit_reaction(unit_index) && seat && seat->flinch_weight > 0.0f)
+			control->flinch_channel.sample(render_model, seat->flinch_weight, node_mask, node_count, transforms, 0, unit_index);
 		else
 			control->flinch_channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	}
@@ -2377,8 +2378,8 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
                     if (ridden_index != NONE && unit_animation_is_seat_entry(unit_index))
                     {
                         s_unit_definition *ridden_definition = (s_unit_definition *)TAG_BYTES(UNIT_ANIMATION_OBJECT(ridden_index)->definition_index);
-                        byte *seat = (byte *)ridden_definition->unit.seats.address + ((s_unit_record *)unit_data)->parent_seat_index * 0xb0;
-                        if ((bool)((*(dword *)seat >> 11) & 1) && *(short *)(seat + 0x3e) != NONE)
+                        s_unit_seat_definition *seat = (s_unit_seat_definition *)ridden_definition->unit.seats.address + ((s_unit_record *)unit_data)->parent_seat_index;
+                        if ((bool)((seat->flag_bits >> 11) & 1) && seat->boarding_target_seat != NONE)
                         {
                             change_flags = 4;
                             next_mode = 0x7000101;

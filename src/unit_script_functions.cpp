@@ -3,6 +3,7 @@
    animations, camouflage and single flags. The script evaluators in hs_game_evaluators.cpp call these. */
 
 #include "base_definitions.h"
+#include "weapon_definition.h"
 #include "globals.h"
 #include "unit_script_functions.h"
 #include "script_object_list.h"
@@ -932,9 +933,9 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 				long weapon_index = unit->weapon_object_indices[unit->current_weapon_index];
 				if (weapon_index != NONE)
 				{
-					byte *definition = g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
-					state_name = dual_wielding ? 0x400054b : *(long *)(definition + 0x288);
-					weapon_name = *(long *)(definition + 0x28c);
+					s_weapon_definition const *definition = (s_weapon_definition const *)g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
+					state_name = dual_wielding ? 0x400054b : definition->animation_weapon_class;
+					weapon_name = definition->animation_weapon_type;
 				}
 			}
 			s_unit_current_animation_view *animation_state = (s_unit_current_animation_view *)((byte *)unit + unit->animation_offset);
@@ -946,9 +947,9 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 				long weapon_index = unit->weapon_object_indices[unit->secondary_weapon_index];
 				if (weapon_index != NONE)
 				{
-					byte *definition = g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
-					long secondary_state_name = dual_wielding ? 0x400054b : *(long *)(definition + 0x288);
-					unit_animation_set_weapon(unit_index, *(long *)(definition + 0x28c), secondary_state_name, false);
+					s_weapon_definition const *definition = (s_weapon_definition const *)g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
+					long secondary_state_name = dual_wielding ? 0x400054b : definition->animation_weapon_class;
+					unit_animation_set_weapon(unit_index, definition->animation_weapon_type, secondary_state_name, false);
 				}
 			}
 

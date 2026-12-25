@@ -6,14 +6,14 @@
 #include "base_definitions.h"
 
 struct s_actor_vehicle_turn;
-struct s_actor_vehicle_turn_settings;
+struct s_tag_element;
 union point3f;
 union vector3f;
 struct s_vehicle_turn_obstacles;
 
 /* Traces up to 45 degrees per step. */
 bool __fastcall actor_vehicle_is_turn_clear(
-	long actor_index, s_actor_vehicle_turn *turn, s_actor_vehicle_turn_settings const *settings,
+	long actor_index, s_actor_vehicle_turn *turn, s_tag_element const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left, real turn_radius,
 	s_vehicle_turn_obstacles const *obstacle_list);
 

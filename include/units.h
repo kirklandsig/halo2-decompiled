@@ -20,9 +20,25 @@ struct s_seat_definition_flags
 /* Each seat occupies 0xb0 bytes in the unit tag. */
 struct s_unit_seat_definition
 {
-	s_seat_definition_flags flags;
+	union
+	{
+		s_seat_definition_flags flags;
+		dword flag_bits;
+		byte flags_low;
+	};
 	long label;
-	byte unknown08[0x44 - 0x8];
+	long marker_name;
+	long entry_marker_name;
+	long grenade_marker_name;
+	long grenade_message;
+	long boarding_message;
+	real flinch_weight;
+	real inverted_exit_delay;
+	byte unknown24[0x38 - 0x24];
+	real combat_strength;
+	byte unknown3c[2];
+	short boarding_target_seat;
+	byte unknown40[4];
 	/* These rates are in degrees per second at full stick deflection. The seated unit's parent
 	   supplies the speed used to blend each pair. The player's setting applies on an axis unless
 	   at least one rate on that axis is positive. */
@@ -35,8 +51,31 @@ struct s_unit_seat_definition
 	real blend_speed_lower;
 	real blend_speed_upper;
 	real blend_power;
-	byte unknown60[0xb0 - 0x60];
+	byte unknown60[0x84 - 0x60];
+	long entry_message;
+	byte unknown88[0x98 - 0x88];
+	real entry_distance;
+	real maximum_approach_angle;
+	real maximum_aim_angle;
+	real maximum_relative_speed;
+	byte unknowna8[4];
+	long affected_part_index;
 };
+CHECK_OFFSET(s_unit_seat_definition, marker_name, 0x8);
+CHECK_OFFSET(s_unit_seat_definition, entry_marker_name, 0xc);
+CHECK_OFFSET(s_unit_seat_definition, grenade_marker_name, 0x10);
+CHECK_OFFSET(s_unit_seat_definition, grenade_message, 0x14);
+CHECK_OFFSET(s_unit_seat_definition, boarding_message, 0x18);
+CHECK_OFFSET(s_unit_seat_definition, flinch_weight, 0x1c);
+CHECK_OFFSET(s_unit_seat_definition, inverted_exit_delay, 0x20);
+CHECK_OFFSET(s_unit_seat_definition, combat_strength, 0x38);
+CHECK_OFFSET(s_unit_seat_definition, boarding_target_seat, 0x3e);
+CHECK_OFFSET(s_unit_seat_definition, entry_message, 0x84);
+CHECK_OFFSET(s_unit_seat_definition, entry_distance, 0x98);
+CHECK_OFFSET(s_unit_seat_definition, maximum_approach_angle, 0x9c);
+CHECK_OFFSET(s_unit_seat_definition, maximum_aim_angle, 0xa0);
+CHECK_OFFSET(s_unit_seat_definition, maximum_relative_speed, 0xa4);
+CHECK_OFFSET(s_unit_seat_definition, affected_part_index, 0xac);
 CHECK_SIZE(s_unit_seat_definition, 0xb0);
 
 /* Each entry from unit_collect_seats identifies the object that owns the seat. */

@@ -160,7 +160,7 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
         if (*(short *)(definition + 0x1f0) != 6 || vehicle->parent_index != NONE)
         {
             s_tag_element *entry = actor_get_character_vehicle_entry(actor_index, tag_index);
-            if (entry && (*(byte *)((byte *)entry + 0x10) & 1) && actor->reassignment_squad_index != NONE)
+            if (entry && (entry->flags_low & 1) && actor->reassignment_squad_index != NONE)
                 actor_reassign_squad_membership(actor_index, (short)actor->reassignment_squad_index);
             else
             {

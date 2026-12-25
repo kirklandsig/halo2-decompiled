@@ -98,7 +98,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 	path_node_vector_from_world(point->output_index, direction, &local_direction);
 	if (element)
 	{
-		real distance = *(real *)((byte *)element + 0x14) * 0.8f;
+		real distance = element->clearance_radius * 0.8f;
 		s_trace_path_globals *globals = (s_trace_path_globals *)g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
 		if (globals->count > 0)

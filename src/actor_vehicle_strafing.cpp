@@ -25,16 +25,6 @@
 #include "actor_vehicle_turns.h"
 #include "actor_state_and_controls.h"
 
-/* The character sets yaw and yaw change per tick in degrees. Nonpositive limits default to 90 degrees
-   of yaw and 360 degrees of change. Only a positive scale multiplies the requested yaw. */
-struct s_actor_vehicle_yaw_limits
-{
-	byte field_0[0x30];
-	real maximum_yaw;
-	real maximum_yaw_change;
-	real yaw_scale;
-};
-
 // Limits a control input to the range -1 to 1.
 __forceinline real actor_vehicle_clamp_input(real input)
 {
@@ -58,14 +48,15 @@ __forceinline void actor_vehicle_rotate_direction(vector3f const *direction, vec
 	result->k = axis->k * axis_scale + cosine * direction->k - cross.k * sine;
 }
 
-// Turns the facing toward the desired direction. yaw_offset is a correction in radians added to the angle
-// between them. The settings limit the angle and its change since the last tick.
+// Turns the facing toward the desired direction. yaw_offset is a correction in radians.
+// The yaw limit and the change per tick are in degrees. Nonpositive limits default to 90 and
+// 360 degrees respectively. Only a positive scale multiplies the requested yaw.
 // @retail 0x29c860
 void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_offset, point2f const *current_facing,
 	point2f const *desired_direction, vector3f *facing_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_vehicle_yaw_limits const *limits = (s_actor_vehicle_yaw_limits const *)actor_get_character_vehicle_entry(actor_index, ((s_object_common_datum *)object_get(object_index))->definition_index);
+	s_tag_element const *limits = actor_get_character_vehicle_entry(actor_index, ((s_object_common_datum *)object_get(object_index))->definition_index);
 	real desired_yaw = vector2f_signed_angle_between((vector2f const *)current_facing, (vector2f const *)desired_direction);
 	desired_yaw += yaw_offset;
 	if (limits->yaw_scale > 0.0f)
@@ -110,7 +101,6 @@ turn:
 	actor_vehicle_turn_toward(actor_index, object_index, 0.0f, current_facing, (point2f *)&desired_direction, facing_out);
 }
 
-struct s_actor_vehicle_turn_settings;
 struct s_vehicle_turn_obstacles;
 /* The turn follows a circle beside the vehicle as in actor_vehicle_turns.cpp. */
 struct s_actor_vehicle_turn
@@ -155,7 +145,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
 	long tag_index = ((s_object_common_datum *)object)->definition_index;
-	byte const *settings = (byte const *)actor_get_character_vehicle_entry(actor_index, tag_index);
+	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, tag_index);
 	bool should_jump = false;
 	bool has_next_direction = false;
 	bool is_last_waypoint = true;
@@ -227,7 +217,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				if (vector3f_normalize_get_length(&next_direction) == 0.0f)
 					has_next_direction = false;
 			}
-			real goal_facing_distance = *(real *)(settings + 0x44);
+			real goal_facing_distance = settings->goal_facing_distance;
 			bool faces_aim = actor->movement_aiming_valid;
 			// Ignore aim when its horizontal projection along the path exceeds half the full distance.
 			// For level travel and a horizontal aim this means an angle under 60 degrees.
@@ -275,7 +265,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				obstacles->flag3_count = 0;
 				*(short *)obstacles->unknown08 = 0;
 				obstacle_list_collect_nearby(actor_index, true, &path_settings, &obstacle_list, 0, &position, 20.0f, waypoint_offset, 0, object_index, NONE);
-				real group_radius = *(real *)(settings + 0x14);
+				real group_radius = settings->clearance_radius;
 				obstacle_list_group(&obstacle_list, group_radius);
 			}
 			if (travel_mode == 1)
@@ -291,8 +281,8 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 					turn.ends_moving_away = false;
 					turn.score = 1.0f;
 					turn.steering_state[10] = true;
-					real turn_radius = *(real *)(settings + 0x20);
-					actor_vehicle_is_turn_clear(actor_index, &turn, (s_actor_vehicle_turn_settings const *)settings, &position, &forward, &left,
+					real turn_radius = settings->turn_radius;
+					actor_vehicle_is_turn_clear(actor_index, &turn, settings, &position, &forward, &left,
 						turn_radius, (s_vehicle_turn_obstacles const *)obstacles);
 					if (0.9f > turn.score)
 					{
@@ -323,29 +313,29 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				real facing_speed = ((s_object_common_datum *)object)->linear_velocity.k * facing.k;
 				facing_speed += ((s_object_common_datum *)object)->linear_velocity.j * facing.j;
 				facing_speed += ((s_object_common_datum *)object)->linear_velocity.i * facing.i;
-				real full_throttle_speed = *(real *)(settings + 0x68);
+				real full_throttle_speed = settings->full_throttle_speed;
 				real correction_gain;
 				if (full_throttle_speed > 0.0f)
-					correction_gain = *(real *)(settings + 0x6c);
+					correction_gain = settings->correction_gain;
 				else
 				{
 					correction_gain = 4.019999980926514f;
 					full_throttle_speed = 6.0f;
 				}
 				throttle_scale = (speed_scale - facing_speed / full_throttle_speed) * correction_gain + speed_scale;
-				if (throttle_scale > 0.0f && *(real *)(settings + 0x60) > 0.0f)
+				if (throttle_scale > 0.0f && settings->maximum_throttle_increase > 0.0f)
 				{
 					real throttle_change = throttle_scale - actor->previous_strafing_throttle;
-					if (throttle_change > *(real *)(settings + 0x60))
-						throttle_change = *(real *)(settings + 0x60);
+					if (throttle_change > settings->maximum_throttle_increase)
+						throttle_change = settings->maximum_throttle_increase;
 					throttle_scale = actor->previous_strafing_throttle + throttle_change;
 				}
 				real new_speed = 0.0f > throttle_scale ? 0.0f : throttle_scale;
 				actor->forward_throttle = new_speed;
-				if (-*(real *)(settings + 0x50) > throttle_scale)
-					throttle_scale = -*(real *)(settings + 0x50);
-				else if (throttle_scale > *(real *)(settings + 0x50))
-					throttle_scale = *(real *)(settings + 0x50);
+				if (-settings->maximum_throttle > throttle_scale)
+					throttle_scale = -settings->maximum_throttle;
+				else if (throttle_scale > settings->maximum_throttle)
+					throttle_scale = settings->maximum_throttle;
 				throttle.i = 1.0f;
 			}
 			throttle.i *= throttle_scale;

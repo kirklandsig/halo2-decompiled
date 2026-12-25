@@ -1,4 +1,4 @@
-/* The weapons that a unit holds, and how the character of an actor uses its weapon. The small lookups here
+/* The weapons that a unit holds. The small lookups here
    are shared by the code of units, weapons, players and actors. */
 
 #ifndef UNIT_WEAPON_VIEWS_H
@@ -71,23 +71,6 @@ static __forceinline long unit_weapon_in_slot(s_unit_weapon_view const *unit, sh
         result = unit->weapon_indices[slot];
     return result;
 }
-
-/* how a character uses a weapon of the given tag (0xcc bytes) */
-struct s_character_weapon
-{
-	byte unknown00[8];
-	long weapon_tag_index;
-	real maximum_firing_range;
-	real unknown10;
-	real default_minimum_range;
-	real default_maximum_range;
-	byte unknown1c[0x24 - 0x1c];
-	real first_override_minimum_range;
-	real first_override_maximum_range;
-	real second_override_minimum_range;
-	real second_override_maximum_range;
-	byte unknown34[0xcc - 0x34];
-};
 
 long unit_find_controlled_weapon(long unit_index);
 
