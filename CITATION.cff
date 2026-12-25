@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: If you use or write about this project, please cite it as below.
+title: Halo 2 decompilation
+abstract: >-
+  The complete matching decompilation of Halo 2 for the original Xbox: the
+  retail game of 2004 recreated as readable C and C++ source, every function of
+  which compiles to exactly the bytes on the disc, and a native port of it.
+type: software
+authors:
+  - name: The contributors of halo2-decompiled
+    website: https://github.com/kirklandsig/halo2-decompiled#the-community
+repository-code: https://github.com/kirklandsig/halo2-decompiled
+license: GPL-3.0-or-later
+date-released: 2026-12-24
+keywords:
+  - Halo 2
+  - matching decompilation
+  - original Xbox
+  - software preservation
+  - reverse engineering

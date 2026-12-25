@@ -3,23 +3,52 @@
   "system": "Xbox",
   "type": "decomp",
   "project": "halo2-decompiled",
-  "status": "in-progress",
-  "approach": "Matching decompilation of the retail Xbox executable: each function is rebuilt with the period-correct compiler and must produce exactly the same bytes.",
-  "notes": "An independent, non-commercial preservation project, not affiliated with or endorsed by Microsoft, Bungie or 343 Industries. Source only: the repository contains no game assets and no SDK files. Progress is tracked in README.md and docs/PROGRESS.md. New contributors: start with docs/START_HERE.md, and claim a range in issue #9 before you begin.",
+  "status": "complete",
+  "approach": "Matching decompilation of the retail Xbox executable: every function is rebuilt with the period-correct compiler and produces exactly the same bytes. A native port is built from the same source.",
+  "notes": "All 11,326 functions of the game and all 1,436 of its physics library match since 2026-12-24. The native port is playable as test builds. An independent, non-commercial preservation project, not affiliated with or endorsed by Microsoft, Bungie or 343 Industries. The repository contains no game files and no SDK files: bring your own disc.",
   "help": [
-    "Matching near-miss functions",
-    "Writing unwritten functions",
-    "Naming types and structure fields",
-    "Documenting game systems"
+    "Playing the test builds and reporting how they run",
+    "Work on the native port",
+    "Named fields in place of raw offsets, with the bytes unchanged"
   ],
-  "tags": ["matching", "msvc", "cpp"],
+  "tags": [
+    "matching",
+    "native port",
+    "msvc",
+    "cpp"
+  ],
   "maintainers": [
-    { "name": "kirklandsig", "link": "https://github.com/kirklandsig" }
+    {
+      "name": "kirklandsig",
+      "link": "https://github.com/kirklandsig"
+    }
   ],
   "links": [
-    { "label": "Start here", "url": "https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/START_HERE.md" },
-    { "label": "Progress", "url": "https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/PROGRESS.md" },
-    { "label": "Active claims", "url": "https://github.com/kirklandsig/halo2-decompiled/issues/9" },
-    { "label": "Legal and scope", "url": "https://github.com/kirklandsig/halo2-decompiled/blob/main/LEGAL.md" }
+    {
+      "label": "Downloads",
+      "url": "https://github.com/kirklandsig/halo2-decompiled/releases"
+    },
+    {
+      "label": "Testers' thread",
+      "url": "https://github.com/kirklandsig/halo2-decompiled/issues/2316"
+    },
+    {
+      "label": "Start here",
+      "url": "https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/START_HERE.md"
+    },
+    {
+      "label": "How it was finished",
+      "url": "https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/POSTMORTEM.md"
+    },
+    {
+      "label": "Legal and scope",
+      "url": "https://github.com/kirklandsig/halo2-decompiled/blob/main/LEGAL.md"
+    }
+  ],
+  "targets": [
+    "Windows",
+    "macOS",
+    "Linux",
+    "Android"
   ]
 }

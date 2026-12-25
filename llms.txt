@@ -1,0 +1,25 @@
+# Halo 2 decompilation (halo2-decompiled)
+
+> The complete matching decompilation of Halo 2 for the original Xbox (Bungie, 2004): the retail game recreated as readable C and C++ source, every function of which compiles to exactly the bytes on the disc, and a native port of it for Windows, Mac, Linux and Android. No game files are included.
+
+## Key facts
+
+- Game: Halo 2 for the original Xbox, the retail disc release of 2004, linked 2004-09-28, without title updates.
+- Status: complete since 2026-12-24. All 11,326 of the game's own functions (2,786,206 bytes) and all 1,436 functions of Havok, its physics library, match byte for byte. The Xbox SDK's libraries are not decompiled; the native port replaces them.
+- What "matching" means: built with the compiler of the time (Visual C++ 7.1, with link-time code generation), each function gives exactly the bytes of the retail executable. `tools/check.py` checks that for the whole game.
+- Native port: playable as test builds on Windows, Mac (Apple Silicon) and Android, and on Linux from source. Campaign, split screen, system link and films work. It draws with Vulkan and needs no emulator.
+- Needed to play: your own copy of the Xbox disc. The repository and the downloads hold no game data.
+- Origin: new source, written by a community of contributors and AI coding agents by analysing the retail executable. None of the original source is in it. PROVENANCE.md tells where everything comes from, and which early names were replaced.
+- License: GPL-3.0-or-later. Not affiliated with or endorsed by Microsoft, Bungie or 343 Industries.
+
+## Documents
+
+- [README](https://github.com/kirklandsig/halo2-decompiled/blob/main/README.md): overview, downloads, questions and answers, status, everyone who took part
+- [Releases](https://github.com/kirklandsig/halo2-decompiled/releases): the test builds
+- [The native port](https://github.com/kirklandsig/halo2-decompiled/blob/main/port/README.md): how it works, how to build it, what is missing
+- [How the last functions were matched](https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/POSTMORTEM.md): the post-mortem by andrewnakas
+- [Decompiling](https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/DECOMPILING.md): how a function is matched, conventions, the compiler's habits
+- [Reading the source](https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/READING_THE_SOURCE.md): a guide to the code
+- [Recompiling](https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/RECOMPILING.md): the whole-game build
+- [Start here](https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/START_HERE.md): for contributors, with a prompt for AI coding agents
+- [Provenance](https://github.com/kirklandsig/halo2-decompiled/blob/main/PROVENANCE.md) and [Legal](https://github.com/kirklandsig/halo2-decompiled/blob/main/LEGAL.md): where the information comes from, scope and rules

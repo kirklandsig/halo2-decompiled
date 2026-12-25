@@ -1,15 +1,25 @@
 # Halo 2 Decompilation
 
-**This repository is a software preservation project.** It holds the program
-of **Halo 2 for the original Xbox**, the retail disc release of 2004, recreated
-as human-readable C and C++ through independent analysis of the retail
-executable. Every recreated function is checked against that executable: built
-with the period-correct compiler, it must produce exactly the same bytes. That
-check is what makes the recreated source a faithful record of the original.
+**Halo 2 for the original Xbox, completely decompiled:** the retail game of
+2004, recreated as readable C and C++ source, every function of which compiles
+to exactly the bytes on the disc. A native port built from that source runs the
+game on Windows PCs, Macs, Linux and Android.
 
-**It is complete: all 11,326 of the game's own functions match, byte for
-byte**, and so do all 1,436 functions of **Havok**, the physics library linked
-into the game. The last and hardest stretch was carried by
+| | |
+| --- | --- |
+| **Is it finished?** | The decompilation is, since 24 December 2026: all 11,326 of the game's own functions match byte for byte, and all 1,436 of Havok, its physics library |
+| **Which version?** | The retail disc release for the original Xbox (2004), without title updates |
+| **Can I play it?** | Yes, as [test builds](#play-it) for Windows, Mac and Android, and on Linux from source |
+| **Is the game included?** | No. You bring your own copy of the disc |
+| **License** | [GPL-3.0-or-later](#license) |
+
+This is a software preservation project, made through independent analysis of
+the retail executable. Every recreated function is checked against that
+executable: built with the period-correct compiler, it must produce exactly the
+same bytes. That check is what makes the source a faithful record of the
+original.
+
+The last and hardest stretch was carried by
 [@andrewnakas](https://github.com/andrewnakas):
 [How it was finished](#how-it-was-finished) tells that story.
 [Status](#status) has the numbers, and [The community](#the-community) names
@@ -80,7 +90,7 @@ files in it. These are test builds, so expect faults.
 | --- | --- | --- |
 | Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | The most tested. On testers' own PCs the campaign runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
 | Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad |
-| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Very early. Touch controls or a gamepad. The first two reports from real phones came in: the game ran on one, slowly, and could not start on the other. We would love to hear from yours |
+| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
 | Linux | build it yourself: [port/README.md](port/README.md) says how | What the port is developed on |
 
 Each release page says what the build needs and how to start it. For the films
@@ -110,6 +120,32 @@ There is still work for everybody who likes the game: playing the test build,
 the port, and source that reads better. **New here? See
 [How to help](#how-to-help)**, then [docs/START_HERE.md](docs/START_HERE.md)
 and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Questions and answers
+
+**Is this the source code that Bungie wrote?** No. It is new source, written by
+analysing the retail executable, and none of the original source is in it. Names
+say what the code does. Early on, some names had come from material that this
+project does not allow; they were found and replaced, and
+[PROVENANCE.md](PROVENANCE.md) tells openly where everything comes from.
+
+**How is it different from other Halo 2 projects?** It covers the retail game,
+as it was sold, down to the last function, and the result links and runs. That
+executable was optimized as one program, so how a function compiles can depend
+on the functions around it. Versions made before the game's release are other
+programs, with other code. A *static recompilation* translates the machine code
+automatically and gives no readable source.
+
+**Is there a native Halo 2 PC port?** Yes, this one: [Play it](#play-it) has
+the downloads. It needs no emulator. Campaign, split screen, system link and
+films work, on Windows with the graphics card's own Vulkan driver.
+
+**Can I play it online?** System link works between PCs on one network. The
+console's online service was shut down in 2010, and the port doesn't replace
+it.
+
+**May I use this for a mod or a port of my own?** Yes, that is what it is for,
+under the terms of the [license](#license).
 
 ## What this repository does not contain
 
@@ -585,13 +621,18 @@ People who took part without a merged pull request of their own:
   four gamepads on each PC (#2316), which the build after theirs has.
 - [iSupersniper](https://github.com/iSupersniper): reported a virus scanner's
   false alarm (#2340) and looked at the next build with it.
+- [RickyDub30](https://github.com/RickyDub30): the first to run the game on an
+  Android phone and tell us how it went (#2385).
+- [TannTheMann96](https://github.com/TannTheMann96): found that the game could
+  not start on a Retroid Pocket 6 (#2387), then confirmed the mend (#2391) with
+  the first report of the console's speed on Android.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
-build, and reviews and merges every pull request. Much of the maintainer's own decompilation ran in automated lanes driven by
-**Claude** (Anthropic), **Codex** (OpenAI) and **Gemini** (Google): AI coding
+build, and reviews and merges every pull request. Much of the maintainer's own
+decompilation ran in automated lanes driven by **Claude** (Anthropic), **Codex** (OpenAI) and **Gemini** (Google): AI coding
 agents that write and tune the source under the same checks and provenance
 rules as everyone else, with each batch reviewed before it lands. The same
 lanes build the native port now. Many contributors use the same tools. The
