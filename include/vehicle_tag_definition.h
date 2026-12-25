@@ -13,8 +13,6 @@ struct s_vehicle_gear;
 struct s_hover_point_definition;
 struct s_friction_point_definition;
 struct c_physics_model_sphere_set;
-struct s_vehicle_friction_point;
-struct s_vehicle_contact_definition;
 
 /* The limits of a speed in the vehicle definition, forward or left (maximum) and in reverse or right
    (minimum), and the rates at which it changes away from zero and back. */
@@ -91,18 +89,9 @@ struct s_vehicle_physics_definition
 	real lift;
 	byte unknown38[4];
 	long point_count;
-	union
-	{
-		s_vehicle_friction_point *grip_points;
-		s_hover_point_definition *points;
-	};
+	s_hover_point_definition *points;
 	long contact_count;
-	union
-	{
-		s_vehicle_contact_definition *contacts;
-		byte *contact_data;
-		s_friction_point_definition *friction_points;
-	};
+	s_friction_point_definition *friction_points;
 	long geometry_count;
 	s_vehicle_contact_geometry *geometry;
 };
@@ -163,9 +152,9 @@ CHECK_OFFSET(s_vehicle_physics_definition, bank_scale, 0x30);
 CHECK_OFFSET(s_vehicle_physics_definition, flags, 0x0);
 CHECK_OFFSET(s_vehicle_physics_definition, lift, 0x34);
 CHECK_OFFSET(s_vehicle_physics_definition, point_count, 0x3c);
-CHECK_OFFSET(s_vehicle_physics_definition, grip_points, 0x40);
+CHECK_OFFSET(s_vehicle_physics_definition, points, 0x40);
 CHECK_OFFSET(s_vehicle_physics_definition, contact_count, 0x44);
-CHECK_OFFSET(s_vehicle_physics_definition, contacts, 0x48);
+CHECK_OFFSET(s_vehicle_physics_definition, friction_points, 0x48);
 CHECK_OFFSET(s_vehicle_physics_definition, geometry_count, 0x4c);
 CHECK_OFFSET(s_vehicle_physics_definition, geometry, 0x50);
 CHECK_SIZE(s_vehicle_tag_definition, 0x300);
@@ -208,9 +197,9 @@ CHECK_OFFSET(s_vehicle_tag_definition, engine_wash_effect_index, 0x2a0);
 CHECK_OFFSET(s_vehicle_tag_definition, physics.flags_low, 0x2ac);
 CHECK_OFFSET(s_vehicle_tag_definition, physics.lift, 0x2e0);
 CHECK_OFFSET(s_vehicle_tag_definition, physics.point_count, 0x2e8);
-CHECK_OFFSET(s_vehicle_tag_definition, physics.grip_points, 0x2ec);
+CHECK_OFFSET(s_vehicle_tag_definition, physics.points, 0x2ec);
 CHECK_OFFSET(s_vehicle_tag_definition, physics.contact_count, 0x2f0);
-CHECK_OFFSET(s_vehicle_tag_definition, physics.contact_data, 0x2f4);
+CHECK_OFFSET(s_vehicle_tag_definition, physics.friction_points, 0x2f4);
 CHECK_OFFSET(s_vehicle_tag_definition, unit.boost.boost_peak_power, 0x1d0);
 
 #endif

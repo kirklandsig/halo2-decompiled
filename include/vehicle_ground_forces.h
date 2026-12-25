@@ -14,6 +14,16 @@ enum
 	k_vehicle_main_body = 0
 };
 
+// object_get_region_arrays returns one record per damage region.
+struct s_vehicle_damage_region
+{
+	char permutation;
+	char state;
+	byte unknown02[6];
+};
+CHECK_SIZE(s_vehicle_damage_region, 8);
+CHECK_OFFSET(s_vehicle_damage_region, state, 1);
+
 /* Compression is full within radius and falls to zero over the next height units. Its square scales
    the gravity term. The vertical component of the vehicle's up axis scales the damped lift between
    slope_none and slope_full. */
@@ -49,7 +59,11 @@ struct s_friction_point_flags
 struct s_friction_point_definition
 {
 	long marker_name;
-	s_friction_point_flags flags;
+	union
+	{
+		s_friction_point_flags flags;
+		dword flag_bits;
+	};
 	real mass_fraction;
 	real radius;
 	real damaged_radius;
@@ -108,7 +122,11 @@ CHECK_SIZE(s_hover_point, 0xa8);
 struct s_friction_point
 {
 	s_physics_point base;
-	bool surface_moving;
+	union
+	{
+		bool surface_moving;
+		byte surface_moving_byte;
+	};
 	byte unknown71[3];
 	vector3f ground_velocity;
 	bool touching;
@@ -122,7 +140,8 @@ struct s_friction_point
 	vector3f support;
 	vector3f normal;
 	long contact_handle;
-	c_surface_material_index material;
+	// The driver clears these explicitly. A material constructor would also write them on entry.
+	short material_index;
 	byte unknownb2;
 	bool destroyed;
 	byte unknownb4[0xd8 - 0xb4];
@@ -160,6 +179,9 @@ CHECK_OFFSET(s_hover_point, node_local_position.y, 0x88);
 CHECK_OFFSET(s_friction_point, touching, 0x80);
 CHECK_OFFSET(s_friction_point, sliding, 0x81);
 CHECK_OFFSET(s_friction_point, braking, 0x82);
+CHECK_OFFSET(s_friction_point, locked, 0x83);
+CHECK_OFFSET(s_friction_point, speed, 0x8c);
+CHECK_OFFSET(s_friction_point, material_index, 0xb0);
 CHECK_OFFSET(s_friction_point, destroyed, 0xb3);
 CHECK_OFFSET(s_vehicle_physics_state, matrix.rotation, 0xc);
 CHECK_OFFSET(s_vehicle_physics_state, world_inertia_tensor, 0x3c);

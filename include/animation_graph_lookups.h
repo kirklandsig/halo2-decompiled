@@ -70,11 +70,18 @@ struct s_animation
 	short frame_count;
 	byte internal_flags;
 	byte unknown17;
-	byte disables_blend_in : 1;
-	byte disables_blend_out : 1;
-	byte unknown18_2 : 4;
-	byte disables_transition_offset : 1;
-	byte unknown18_7 : 1;
+	union
+	{
+		byte playback_flags;
+		struct
+		{
+			byte disables_blend_in : 1;
+			byte disables_blend_out : 1;
+			byte unknown18_2 : 4;
+			byte disables_transition_offset : 1;
+			byte unknown18_7 : 1;
+		};
+	};
 	byte unknown19[3];
 	real weight;
 	byte unknown20[4];

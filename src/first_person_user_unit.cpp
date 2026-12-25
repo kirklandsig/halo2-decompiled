@@ -1,37 +1,18 @@
 // @flags /O1 /Oi /arch:SSE /Ob1 /Gr
-/* Choosing the unit whose first person view a local user sees. The rest of that state is in
-   first_person_users.cpp. */
+/* Choosing the unit whose first person view a local user sees. */
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
 #include "first_person_users.h"
 
-#define MAXIMUM_FIRST_PERSON_WEAPONS 2
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-enum
-{
-	_first_person_user_active_bit = 0
-};
-
-/* the start of a local user's first person state (s_first_person_user in first_person_users.cpp) */
-struct s_first_person_user_head
-{
-	dword flags;
-	long unit_index;
-	long character_index;
-	byte unknown00c[0x20cc - 0xc];
-};
-
-#define first_person_users ((s_first_person_user_head *)g_first_person_users)
-
-/* Changing units rebuilds both weapon slots. NONE clears the unit. A change to character_index alone
-   has no effect, even if first_person_character_from_player now gives a different representation. */
+// Only a unit change rebuilds the slots. A new character for the same unit has no effect.
 // @retail 0x1682bf
 inline void first_person_user_set_unit(long unit_index, long user_index, long character_index)
 {
-	s_first_person_user_head *user = &first_person_users[user_index];
+	s_first_person_user *user = &first_person_users[user_index];
 
 	if (user->unit_index != unit_index)
 	{

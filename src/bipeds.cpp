@@ -170,8 +170,6 @@ enum
 
 enum
 {
-	_animation_turn_left = 0x900000e,
-	_animation_turn_right = 0xa00000f,
 	_animation_scripted_base = 0xe0000c2,
 	_animation_suppress_fall_dialogue = 0xe0000c3,
 	_animation_on_dead_biped = 0x700003d,
@@ -405,14 +403,6 @@ struct s_biped_scenario
 	byte palette[8];
 };
 
-struct s_biped_placement
-{
-	byte common[0x4c];
-	byte unit[8];
-};
-CHECK_SIZE(s_biped_placement, 0x54);
-CHECK_OFFSET(s_biped_placement, unit, 0x4c);
-
 struct s_biped_surface
 {
 	byte unknown00[4];
@@ -645,7 +635,7 @@ struct s_biped_header
 // @retail 0xdc4a0
 void __stdcall biped_place(long biped_object_index, byte const *placement)
 {
-	unit_apply_placement(biped_object_index, placement + (long)offsetof(s_biped_placement, unit));
+	unit_apply_placement(biped_object_index, placement + (long)offsetof(s_scenario_unit_placement, unit));
 }
 
 /* Gives a new biped the same clean state as one whose physics is detached. */
@@ -4766,7 +4756,7 @@ s_biped_type_definition_view g_object_type_biped =
 	sizeof(s_biped),
 	offsetof(s_biped_scenario, placements),
 	offsetof(s_biped_scenario, palette),
-	sizeof(s_biped_placement),
+	sizeof(s_scenario_unit_placement),
 	{
 		(void *)callback_empty, (void *)callback_empty, (void *)callback_empty, (void *)callback_empty,
 		(void *)callback_ignore_argument, (void *)biped_on_bsp_unload, (void *)biped_offset_spawn_by_radius, (void *)biped_on_create,

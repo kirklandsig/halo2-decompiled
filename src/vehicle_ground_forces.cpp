@@ -331,7 +331,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			contact_count++;
 			contact_cross(&angular_velocity, &contact->base.offset, &contact->base.velocity);
 			contact_add(&linear_velocity, &contact->base.velocity, &contact->base.velocity);
-			vehicle_apply_contact_result(state, i, (s_vehicle_contact_result const *)result);
+			vehicle_apply_contact_result(state, i, result);
 
 			// Measure slip relative to a moving surface and rule out parking.
 			if (contact->surface_moving)
@@ -449,8 +449,10 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					point_offset_along_vector(&contact->base.position, &contact->normal,
 						0.0f - (contact_definition->radius - contact->compression - k_real_epsilon), &position);
 					s_impact_data impact_data;
+					// The material is read through a cast to match the original's code. A constructor call changes it.
 					impact_data_set(&impact_data, false, object->havok_component_index, k_vehicle_main_body,
-						contact_definition->material, NONE, NONE, contact->material, &position, &contact->normal, i, NULL);
+						contact_definition->material, NONE, NONE, *(c_surface_material_index const *)&contact->material_index,
+						&position, &contact->normal, i, NULL);
 
 					/* Each point has its own impact. Points with the same materials share a sound. */
 					vehicle_update_contact_impact(&state->object_index,

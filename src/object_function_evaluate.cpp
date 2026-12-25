@@ -3,7 +3,6 @@
 // value that drives effects, colors, sounds and the like.
 
 #include "base_definitions.h"
-#include "real_math_types.h"
 #include "globals.h"
 #include "object_regions.h"
 #include "object_function_evaluate.h"
@@ -11,6 +10,15 @@
 #include "object_interpolated_values.h"
 #include "tag_function.h"
 #include "object_function_lookup.h"
+
+enum
+{
+	_function_periodic = 3,
+	k_function_invert_input = 1,
+	_function_require_enabled_input_bit = 1,
+	k_function_force_enabled = 4,
+	k_function_offset_by_object = 8
+};
 
 // Written this way to match the original's code.
 #pragma inline_depth(0)
@@ -20,63 +28,60 @@
 // @retail 0xba8c0
 bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out)
 {
-    bool implicit_enable = !(bool)((function->flags >> 1) & 1);
-    bool enabled = false;
-    real value = 0.0f;
-    bool periodic = function->curve.address[0] == 3;
-    long input_name = function->input_name;
-    s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    if ((bool)(((dword)object->physics_and_script_flags >> 9) & 1))
-    {
-        long index;
-        if (object_interpolated_value_get(object_index, input_name, out, &index))
-            return true;
-    }
-    object_dispatch_query_function_value(object_index, function->input_name, &value, &enabled);
-    // For nonperiodic curves, mask 1 inverts the input. Mask 2 requires the input to be on.
-    // Otherwise a positive curve result turns the function on.
-    if ((enabled || implicit_enable) && !periodic)
-    {
-        if (function->flags & 1)
-            value = 1.0f - value;
-        value = tag_function_evaluate(&function->curve, value, 1.0f);
-        if (implicit_enable)
-            enabled = value > 0.0f;
-    }
-    else if (periodic)
-    {
-        // A periodic curve (type 3) uses game time in seconds and multiplies the input by the
-        // result, keeping the input's on/off state. Mask 8 adds a fixed offset of up to one second
-        // for each object.
-        real time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
-        if (function->flags & 8)
-        {
-            dword random = ((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16;
-            time += random * 0.000015259021893143654f;
-        }
-        value *= tag_function_evaluate(&function->curve, time, 1.0f);
-    }
-    if (function->scale_name)
-    {
-        real scale;
-        bool scale_enabled = object_find_named_value(object_index, function->scale_name, &scale);
-        value = scale * value;
-        enabled = enabled && scale_enabled;
-    }
-    if (enabled && function->threshold > 0.0f)
-        enabled = value > function->threshold;
-    // Mask 4 overrides the input, scale and threshold tests. The named gate still applies.
-    if (function->flags & 4)
-        enabled = true;
-    if (function->enable_name && enabled)
-    {
-        real ignored = 0.0f;
-        bool gate = false;
-        object_dispatch_query_function_value(object_index, function->enable_name, &ignored, &gate);
-        if (!gate)
-            enabled = false;
-    }
-    *out = !enabled ? 0.0f : value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
-    return enabled;
+	bool implicit_enable = !(bool)((function->flags >> _function_require_enabled_input_bit) & 1);
+	bool enabled = false;
+	real value = 0.0f;
+	bool periodic = function->curve.address[0] == _function_periodic;
+	long input_name = function->input_name;
+	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	if ((bool)(((dword)object->physics_and_script_flags >> _object_has_interpolated_values_bit) & 1))
+	{
+		long blend_index;
+		if (object_interpolated_value_get(object_index, input_name, out, &blend_index))
+			return true;
+	}
+	object_dispatch_query_function_value(object_index, function->input_name, &value, &enabled);
+	// With implicit enable, the curve can turn a disabled input on.
+	if ((enabled || implicit_enable) && !periodic)
+	{
+		if (function->flags & k_function_invert_input)
+			value = 1.0f - value;
+		value = tag_function_evaluate(&function->curve, value, 1.0f);
+		if (implicit_enable)
+			enabled = value > 0.0f;
+	}
+	else if (periodic)
+	{
+		// A periodic curve keeps the input's on/off state. Each object can start up to a second ahead.
+		real time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
+		if (function->flags & k_function_offset_by_object)
+		{
+			dword random = ((dword)object_index * k_object_random_multiplier + k_object_random_increment) >> k_object_random_shift;
+			time += random * k_object_random_scale;
+		}
+		value *= tag_function_evaluate(&function->curve, time, 1.0f);
+	}
+	if (function->scale_name)
+	{
+		real scale;
+		bool scale_enabled = object_find_named_value(object_index, function->scale_name, &scale);
+		value = scale * value;
+		enabled = enabled && scale_enabled;
+	}
+	if (enabled && function->threshold > 0.0f)
+		enabled = value > function->threshold;
+	// Even a forced result must pass the named gate.
+	if (function->flags & k_function_force_enabled)
+		enabled = true;
+	if (function->enable_name && enabled)
+	{
+		real ignored = 0.0f;
+		bool gate = false;
+		object_dispatch_query_function_value(object_index, function->enable_name, &ignored, &gate);
+		if (!gate)
+			enabled = false;
+	}
+	*out = !enabled ? 0.0f : value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
+	return enabled;
 }
 #pragma inline_depth()

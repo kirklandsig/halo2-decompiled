@@ -486,25 +486,6 @@ struct s_damage_info_region
 	byte unknown36[2];
 };
 
-/* The state of one damage region of an object (8 bytes, from region_states_offset on). damage_level goes from
-   0 to 255 on the way to the next stage. pending holds a delayed stage and the ticks until it comes. */
-struct s_object_region_state
-{
-	word destroyed_permutations;
-	byte damage_level;
-	byte unknown03;
-	union
-	{
-		word pending;
-		struct
-		{
-			word pending_permutation : 3;
-			word pending_ticks : 13;
-		};
-	};
-	short damage_level_ticks;
-};
-
 enum
 {
 	k_damage_info_shield_covers_children = 0x1,
@@ -587,7 +568,6 @@ CHECK_OFFSET(s_damage_info, seats, 0xdc);
 CHECK_OFFSET(s_damage_info, joint_count, 0xe0);
 CHECK_OFFSET(s_damage_info, constraints, 0xe4);
 CHECK_SIZE(s_damage_info_permutation, 0x50);
-CHECK_SIZE(s_object_region_state, 8);
 
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);

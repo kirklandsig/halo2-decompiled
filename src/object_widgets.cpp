@@ -38,25 +38,6 @@ typedef void (__stdcall *t_transparent_draw_callback)(void *);
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
 	dword value, t_transparent_draw_callback callback, void *context, point3f const *position);
 
-/* A widget type pairs its tag group with the routines that update and draw its instances. */
-struct s_widget_type
-{
-	long key;
-	long unknown04;
-	void (*initialize)(void);
-	void (*activate)(void);
-	void (*deactivate)(void);
-	void *dispose_type;
-	long (__stdcall *create)(long arg, long object_index);
-	void (__stdcall *dispose)(long handle);
-	void (__stdcall *advance_simulation)(long elapsed_seconds_bits);
-	long catch_up;
-	long draw_pass_function;
-	t_transparent_draw_callback callback;
-	long (__stdcall *get_material)(long handle);
-	void (__stdcall *draw)(short group, long handle);
-};
-
 /* One widget of an object. handle is its index in the pool of its type; next is the object's next widget. */
 struct s_widget
 {
@@ -100,7 +81,7 @@ struct s_widget_object
 static void __stdcall widget_null_callback(long, long) {}
 
 /* antenna, cloth and liquid */
-s_widget_type g_object_widget_type_table[3] =
+s_widget_type g_object_widget_type_table[k_object_widget_type_count] =
 {
 	{
 		_tag_code_antenna,
@@ -157,7 +138,7 @@ PRIVATE short widget_type_find(long key)
 {
 	short i;
 
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < k_object_widget_type_count; i++)
 	{
 		if (g_object_widget_type_table[i].key == key)
 			return i;
@@ -174,7 +155,7 @@ void object_widgets_initialize(void)
 
 	g_object_widgets = data_new_inlined("widget", 0x40, sizeof(s_widget), 0, g_game_state_allocator);
 
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < k_object_widget_type_count; i++)
 	{
 		if (g_object_widget_type_table[i].initialize)
 			g_object_widget_type_table[i].initialize();
@@ -190,7 +171,7 @@ void object_widgets_on_map_load(void)
 	g_object_widgets->valid = 1;
 	record_pool_release_all(g_object_widgets);
 
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < k_object_widget_type_count; i++)
 	{
 		if (g_object_widget_type_table[i].activate)
 			g_object_widget_type_table[i].activate();
@@ -203,7 +184,7 @@ void object_widgets_on_map_unload(void)
 {
 	short i;
 
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < k_object_widget_type_count; i++)
 	{
 		if (g_object_widget_type_table[i].deactivate)
 			g_object_widget_type_table[i].deactivate();
@@ -219,7 +200,7 @@ void __stdcall object_widgets_update_frame(long elapsed_seconds_bits)
 	long const *elapsed_seconds_reference = &elapsed_seconds_bits;
 	s_widget_type *entry = g_object_widget_type_table;
 
-	for (long remaining = 3; remaining != 0; --remaining, ++entry)
+	for (long remaining = k_object_widget_type_count; remaining != 0; --remaining, ++entry)
 	{
 		if (entry->advance_simulation)
 			entry->advance_simulation(*elapsed_seconds_reference);

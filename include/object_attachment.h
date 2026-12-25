@@ -4,6 +4,33 @@
 #define OBJECT_ATTACHMENT_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+// Function names drive light and sound levels and the two scales of an effect.
+struct s_attachment_definition
+{
+	dword group;
+	long tag_index;
+	byte unknown08[4];
+	word tint_index;
+	byte unknown0e[2];
+	long function_name;
+	long second_function_name;
+};
+CHECK_SIZE(s_attachment_definition, 0x18);
+CHECK_OFFSET(s_attachment_definition, tint_index, 0xc);
+CHECK_OFFSET(s_attachment_definition, function_name, 0x10);
+CHECK_OFFSET(s_attachment_definition, second_function_name, 0x14);
+
+// Each slot pairs a live attachment with its kind so it can be released with the object.
+struct s_object_attachment_slot
+{
+	byte kind;
+	byte unknown01[3];
+	long index;
+};
+CHECK_SIZE(s_object_attachment_slot, 8);
+CHECK_OFFSET(s_object_attachment_slot, index, 4);
 
 union vector3f;
 union point3f;

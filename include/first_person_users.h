@@ -12,6 +12,8 @@ enum e_held_weapon_view_state
 	_first_person_fire_1 = 2,
 	_first_person_failed_shot_0 = 3,
 	_first_person_failed_shot_1 = 4,
+	_first_person_from_idle_5 = 5,
+	_first_person_from_idle_6 = 6,
 	_first_person_reload_empty = 7,
 	_first_person_reload_partial = 8,
 	_first_person_reload_first_stage = 9,
@@ -73,7 +75,7 @@ s_animation const *__fastcall first_person_weapon_animation_get(
 	long weapon_index, long animation_name, long *first_sound_tag_index_out);
 
 /* Converts frames at 30 per second to ticks. */
-short __fastcall first_person_weapon_animation_ticks(long weapon_index, long animation_name, short type);
+short __fastcall first_person_weapon_animation_ticks(long weapon_index, long animation_name, short timing);
 
 /* Gives the place and axes, in the world, of a marker on the first weapon of the player to whom the object
    or its topmost parent belongs. False if no local user sees that weapon in first person. */
@@ -92,8 +94,8 @@ void __stdcall first_person_weapons_on_object_deleted(long weapon_index);
 /* Follows each local user's unit and weapon slots, and updates the first person weapons for a tick. */
 void __fastcall first_person_users_tick_all(void);
 
-/* Plays the state in the user's view or on the weapon if there is no local user. State 1 adds recoil.
-   States 20, 21, 24 and 25 rebuild both slots. Reload states 10 to 12 suppress the sound fade. */
+/* Primary fire adds recoil. Drawing or removing a weapon rebuilds both slots.
+   Later reload stages let the previous sound continue. */
 void __fastcall first_person_weapon_play_state(
 	long user_index, long weapon_index, long equipped_slot_index, long state);
 

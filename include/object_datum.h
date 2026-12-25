@@ -73,7 +73,8 @@ struct s_object_common_datum
 			word : 1;
 			word was_carried_by_platform : 1;
 			word carried_by_platform : 1;
-			word : 3;
+			word in_carrier_list_word : 1;
+			word : 2;
 			word physics_active : 1;
 			word : 9;
 		};

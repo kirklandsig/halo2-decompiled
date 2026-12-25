@@ -289,7 +289,6 @@ enum
 enum
 {
 	_unit_function_living = 0x90005a1,
-	_unit_function_boost = 0x5000581,
 	_unit_function_open = 0x90006aa,
 	_unit_function_closed = 0xb0006ab,
 	_unit_function_aim_speed = 0xd00059d,
@@ -313,9 +312,6 @@ enum
 #define k_light_grace_seconds 4.0f
 #define k_strong_death_impulse 10.0f
 #define k_damage_blend_seconds 0.1335f
-#define k_unit_half_turn 3.1415927f
-#define k_unit_full_turn 6.2831855f
-#define k_unit_eighth_turn 0.7853982f
 #define k_unit_toss_cone 0.3926991f
 #define k_unit_hit_side_limit 2.159845f
 #define k_unit_movement_wander_range 0.43633232f
@@ -358,7 +354,6 @@ enum
 	k_unit_hit_lethal_region = 0x8000000,
 	k_forced_primary_fire = 1 << _unit_input_main_primary_bit,
 	k_unit_reload_button = 0x10000000,
-	k_unit_boost_button = 0x800,
 	k_unit_lower_weapon = 0x8000000,
 	k_biped_lower_weapon = 0x4000,
 	k_unit_weapon_version_mask = 0xf,
@@ -2384,12 +2379,6 @@ bool unit_can_zoom(long unit_index)
 	}
 	return result;
 }
-
-struct s_unit_placement
-{
-	real initial_body_vitality;
-	byte flags;
-};
 
 /* Applies the scenario's placement to the unit. A unit placed dead loses its weapons, equipment and
    grenades. If it plays the ground death animation, playback jumps to 0.1 seconds before the end. */

@@ -155,12 +155,7 @@ enum
 	k_exit_hurried = 1,
 	_ejection_request_death_bit = 1,
 	k_ejection_request_death = 1 << _ejection_request_death_bit,
-	k_biped_force_hard_landing = 0x40,
-	k_vehicle_flipping = 0x40,
-	_flip_forward_negative = 1,
-	_flip_forward_positive = 2,
-	_flip_side_negative = 3,
-	_flip_side_positive = 4
+	k_biped_force_hard_landing = 0x40
 };
 
 enum

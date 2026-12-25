@@ -9,39 +9,19 @@
 #include "first_person_weapon_slot.h"
 #include "matrix_products.h"
 
-/* Each key holds the weapon_index of an s_first_person_weapon in first_person_users.cpp. */
-struct s_first_person_weapon_nodes_view
-{
-	long weapon_index;
-	byte unknown04[0x304 - 4];
-	transform4x3f nodes[1];
-	byte unknown338[0x1010 - 0x338];
-};
-
-struct s_first_person_user_nodes_view
-{
-	byte unknown00[0x10];
-	s_first_person_weapon_nodes_view entries[2];
-	byte unknown2030[0x30];
-	transform4x3f matrix;
-	byte unknown2094[0x20cc - 0x2094];
-};
-
-#define GROUPS ((s_first_person_user_nodes_view *)g_first_person_users)
-
 // Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too.
 // @retail 0x166244
 long first_person_find_user_of_weapon(long weapon_index)
 {
 	long matching_group_index = NONE;
 
-	for (long i = 0; i < 4; i++)
+	for (long user_index = 0; user_index < MAXIMUM_FIRST_PERSON_USERS; user_index++)
 	{
-		for (long j = 0; j < 2; j++)
+		for (long slot_index = 0; slot_index < MAXIMUM_FIRST_PERSON_WEAPONS; slot_index++)
 		{
-			if (weapon_index == GROUPS[i].entries[j].weapon_index)
+			if (weapon_index == first_person_users[user_index].weapons[slot_index].weapon_index)
 			{
-				matching_group_index = i;
+				matching_group_index = user_index;
 				break;
 			}
 		}
@@ -62,22 +42,21 @@ bool first_person_user_has_weapon(long user_index, long weapon_index)
 	return result;
 }
 
-// Returns the matrix of a node of a first person weapon, relative to the view. The user must hold the weapon;
-// this is not checked.
+// The caller must already have found the weapon on this user. The node is relative to the view.
 // @retail 0x1664a5
 transform4x3f *first_person_node_matrix_pointer(long user_index, long weapon_index, short node_index)
 {
-	long entry_index = first_person_user_find_weapon_slot(user_index, weapon_index);
+	long slot_index = first_person_user_find_weapon_slot(user_index, weapon_index);
 
-	return &GROUPS[user_index].entries[entry_index].nodes[node_index];
+	return &first_person_users[user_index].weapons[slot_index].nodes[node_index];
 }
 
-// Gives the matrix of a node of a first person weapon in the world. The user must hold the weapon here too.
+// Apply the view transform to place the weapon node in the world.
 // @retail 0x1664da
 void first_person_node_matrix_to_world(long user_index, long weapon_index, short node_index, transform4x3f *out)
 {
-	s_first_person_user_nodes_view *group = &GROUPS[user_index];
-	long entry_index = first_person_user_find_weapon_slot(user_index, weapon_index);
+	s_first_person_user *user = &first_person_users[user_index];
+	long slot_index = first_person_user_find_weapon_slot(user_index, weapon_index);
 
-	matrix4x3_concatenate(&group->matrix, &group->entries[entry_index].nodes[node_index], out);
+	matrix4x3_concatenate(&user->matrix, &user->weapons[slot_index].nodes[node_index], out);
 }

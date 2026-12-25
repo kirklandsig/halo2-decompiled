@@ -4,6 +4,38 @@
 #define UNIT_OBJECT_TYPE_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+#define k_unit_half_turn 3.1415927f
+#define k_unit_full_turn 6.2831855f
+#define k_unit_eighth_turn 0.7853982f
+
+enum
+{
+	k_unit_boost_button = 0x800,
+	k_unit_placement_closed = 2,
+	_vehicle_flipping_bit = 6,
+	k_vehicle_flipping = 1 << _vehicle_flipping_bit,
+	_flip_forward_negative = 1,
+	_flip_forward_positive = 2,
+	_flip_side_negative = 3,
+	_flip_side_positive = 4
+};
+
+struct s_unit_placement
+{
+	real initial_body_vitality;
+	byte flags;
+};
+
+struct s_scenario_unit_placement
+{
+	byte common[0x4c];
+	s_unit_placement unit;
+};
+CHECK_SIZE(s_scenario_unit_placement, 0x54);
+CHECK_OFFSET(s_scenario_unit_placement, unit, 0x4c);
+CHECK_OFFSET(s_scenario_unit_placement, unit.flags, 0x50);
 
 // The pickup options describe the available hands. The request tells unit_give_weapon how to use them.
 enum

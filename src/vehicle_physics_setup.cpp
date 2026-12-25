@@ -15,16 +15,6 @@
 #include "render_light_setup.h"
 #include "havok_vehicle_query_bounds.h"
 
-// object_get_region_arrays returns one record per damage region.
-struct s_vehicle_damage_region
-{
-	char permutation;
-	char state;
-	byte unknown02[6];
-};
-CHECK_SIZE(s_vehicle_damage_region, 8);
-CHECK_OFFSET(s_vehicle_damage_region, state, 1);
-
 struct s_vehicle_contact_brake_flags
 {
 	word : 5;
