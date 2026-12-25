@@ -70,7 +70,9 @@ struct s_weapon_firing_view
 			word : 1;
 			word is_overheated : 1;
 			word has_started_overheat_recovery : 1;
-			word : 13;
+			word : 3;
+			word is_objective : 1;
+			word : 9;
 		};
 	};
 	short input_commands;

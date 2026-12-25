@@ -20,7 +20,6 @@
 #include "axis_rotation.h"
 #include "collision_test_points.h"
 #include "game_time_step.h"
-
 #include "items.h"
 #include "record_pool.h"
 #include "object_attachment.h"
@@ -53,6 +52,90 @@
 #include "game_havok_world.h"
 #include "damage.h"
 #include "object_deletion.h"
+#include "game_loop.h"
+#include "unit_record.h"
+#include "effects.h"
+#include "impacts.h"
+#include "physics_globals.h"
+#include "matrix_products.h"
+#include "matrix_transform.h"
+#include "object_queries.h"
+#include "damage_report.h"
+#include "layout_checks.h"
+#include <math.h>
+#include <stddef.h>
+
+enum
+{
+	k_item_callback_count = 29,
+	k_item_type_count = 2,
+	k_object_header_active = 1,
+	k_object_hidden = 1,
+	k_object_removed_from_world = 0x80,
+	_object_in_clusters_bit = 8,
+	k_object_item_creation_flag = 0x1000,
+	_object_on_garbage_list_bit = 14,
+	_object_preserve_pose_bit = 29,
+	k_object_preserve_pose = 1 << _object_preserve_pose_bit,
+	_object_motion_at_rest_bit = 0,
+	k_motion_at_rest = 1 << _object_motion_at_rest_bit,
+	k_remove_attached_lights = 1,
+	k_add_attached_lights = 1,
+	_request_without_bitmaps = 1
+};
+
+enum
+{
+	k_item_carried_flag = 1,
+	k_item_stowed_flag = 2,
+	k_item_held_by_player_flag = 8,
+	_item_rests_on_structure_bit = 5,
+	_item_rests_on_object_bit = 6,
+	k_item_drop_mask = 0xff & ~(k_item_carried_flag | k_item_held_by_player_flag),
+	k_item_allow_cleanup_high = 1, // Bit 8 in the item flags.
+	k_item_upright = 1,
+	_item_no_gravity_bit = 2,
+	_damage_kind_item_detonation = 4
+};
+
+enum
+{
+	_hit_level = 1,
+	_hit_geometry_instance = 3,
+	_hit_object = 4,
+	_definition_carries_objects_bit = 6,
+	k_surface_breakable = 8,
+	_surface_scroll_bit = 5,
+	k_surface_scroll = 1 << _surface_scroll_bit,
+	k_first_material_impact_entry = 10,
+	k_slow_bounces_before_rest = 4,
+	k_maximum_slow_impact_count = 0xfe
+};
+
+#define k_object_iterator_signature 0x86868686
+#define k_item_support_type_mask ~0UL
+#define k_item_epsilon 0.0001f
+#define k_minimum_spin_speed 0.001f
+#define k_support_trace_depth 0.1f
+#define k_minimum_item_scale 0.5f
+#define k_maximum_item_scale 3.0f
+#define k_wake_impulse_squared 0.0001f
+#define k_item_surface_clearance 0.05f
+#define k_item_spin_factor 1.5707964f
+#define k_full_impact_sound_speed 3.0f
+#define k_campaign_drop_seconds 30.0f
+#define k_moving_item_cleanup_seconds 15.0f
+#define k_minimum_support_normal_z 0.7071f
+#define k_slow_impact_speed 1.5f
+#define k_hard_impact_speed 1.0f
+#define k_normal_bounce_factor -1.4f
+#define k_glancing_bounce_factor -1.8f
+#define k_maximum_object_bounce 15.0f
+#define k_scroll_acceleration 12.0f
+#define k_scroll_side_speed_limit 3.25f
+#define k_minimum_scroll_bounce_speed 1.5f
+#define k_scroll_bounce_factor 1.8f
+#define k_rest_spin_decay 0.9f
 
 struct s_object_axes
 {
@@ -66,15 +149,19 @@ struct s_object_velocities
 	vector3f angular;
 };
 
-/* The first 0x12c bytes are common to all objects. Bit 8 of flags marks an object in the
-   level's clusters, where the game checks the item's motion and support. */
+// Grouping the axes keeps the compiler's address calculations in order during rotation.
 struct s_item_object
 {
 	long definition_index;
 	union
 	{
 		dword flags;
-		struct { dword : 7; dword is_removed_from_world : 1; };
+		byte flags_low;
+		struct
+		{
+			dword : 7;
+			dword is_removed_from_world : 1;
+		};
 	};
 	byte unknown008[0x14 - 8];
 	long parent_index;
@@ -84,7 +171,8 @@ struct s_item_object
 	point3f position;
 	s_object_axes axes;
 	s_object_velocities velocities;
-	byte unknown0a0[0xc1 - 0xa0];
+	real scale;
+	byte unknown0a4[0xc1 - 0xa4];
 	byte physics_state_flags;
 	short owner_team;
 	long damage_player_index;
@@ -94,15 +182,24 @@ struct s_item_object
 	byte unknown114[0x12c - 0x114];
 };
 
+CHECK_SIZE(s_item_object, sizeof(s_object_common_datum));
+CHECK_OFFSET(s_item_object, flags, 4);
+CHECK_OFFSET(s_item_object, location, 0x28);
+CHECK_OFFSET(s_item_object, axes, 0x70);
+CHECK_OFFSET(s_item_object, velocities, 0x88);
+CHECK_OFFSET(s_item_object, scale, 0xa0);
+CHECK_OFFSET(s_item_object, physics_state_flags, 0xc1);
+CHECK_OFFSET(s_item_object, node_orientations_offset, 0x112);
+
 /* A surface belongs to the level itself when instance_index is NONE. For a breakable surface,
-   plane_index selects the bit that tells whether the surface is still intact. */
+   breakable_surface_index selects the bit that tells whether the surface is still intact. */
 struct s_item_surface
 {
 	short bsp_index;
 	short instance_index;
 	short surface_index;
 	byte surface_flags;
-	byte plane_index;
+	byte breakable_surface_index;
 };
 
 /* The contact point stays in the supporting node's coordinates so the item can follow the node. */
@@ -120,8 +217,7 @@ struct s_item_spin
 	real cosine;
 };
 
-/* Item flag 5 marks a rest on level geometry and flag 6 marks a rest on another object.
-   The impact count tracks consecutive slow bounces before the next contact. */
+// Slow bounces count toward settling even on a steep surface.
 struct s_item_rest
 {
 	s_item_surface surface;
@@ -131,13 +227,16 @@ struct s_item_rest
 	s_item_support support;
 };
 
-/* A stowed item still belongs to its carrier. The weapon flags at offset 0x16c tell the
-   game whether a weapon counts as an objective. */
+// A stowed item still belongs to its carrier.
 struct s_item_data
 {
 	union
 	{
-		byte flag_byte;
+		struct
+		{
+			byte flags_low;
+			byte flags_high;
+		};
 		word flags;
 		struct
 		{
@@ -158,38 +257,23 @@ struct s_item_data
 	long creation_time;
 	long unit_index;
 	s_item_spin spin;
-	word flag16c_0 : 1;
-	word flag16c_1 : 1;
-	word flag16c_2 : 1;
-	word flag16c_3 : 1;
-	word flag16c_4 : 1;
-	word flag16c_5 : 1;
-	word is_objective : 1;
-	word flag16c_7 : 1;
-	word : 8;
 };
+CHECK_SIZE(s_item_data, 0x40);
 
 struct s_item
 {
 	s_item_object object;
 	s_item_data item;
 };
+CHECK_SIZE(s_item, 0x16c);
+CHECK_OFFSET(s_item, item.flags, 0x12c);
+CHECK_OFFSET(s_item, item.flags_high, 0x12d);
+CHECK_OFFSET(s_item, item.rest.support_node_index, 0x13b);
+CHECK_OFFSET(s_item, item.rest.support.object_index, 0x13c);
+CHECK_OFFSET(s_item, item.rest.support.point, 0x140);
+CHECK_OFFSET(s_item, item.unit_index, 0x154);
 
-struct s_item_header
-{
-	byte unknown00[3];
-	byte type;
-	byte unknown04[4];
-	s_item *item;
-};
-
-struct s_item_unit
-{
-	byte unknown000[0x13c];
-	long player_index;
-};
-
-#define ITEM_GET(index) (((s_item_header *)g_object_headers->data)[(index) & 0xffff].item)
+#define ITEM_GET(index) ((s_item *)OBJECT_DATUM_AT(index))
 
 /* A missing named marker returns false even though object_find_markers supplies the first node's
    transform as a fallback. */
@@ -207,7 +291,7 @@ void item_wake_from_rest(long item_index)
 
 	object_set_physics_at_rest(item_index, false);
 	item->item.rest.slow_impact_count = 0;
-	word_flags_set(&item->item.flags, 5, false);
+	word_flags_set(&item->item.flags, _item_rests_on_structure_bit, false);
 }
 
 // A hidden weapon still counts as held in hand until the carrier stows or drops it.
@@ -241,19 +325,18 @@ void item_get_carried_position(long item_index, point3f *position)
 	}
 }
 
-/* Normalize in place and return the old length. Lengths below 0.0001 return zero
-   and leave the vector unchanged. */
-static inline real item_axis_normalize(vector3f *v)
+// Sum the squares directly before the square root. A near-zero axis stays unchanged.
+static inline real item_axis_normalize(vector3f *axis)
 {
-	real length = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
+	real length = (real)sqrt(axis->i * axis->i + axis->j * axis->j + axis->k * axis->k);
 
-	if (fabs(length) < 0.0001f)
+	if (fabs(length) < k_item_epsilon)
 	{
 		length = 0.0f;
 	}
 	else
 	{
-		vector3f_scale_in_place(v, 1.0f / length);
+		vector3f_scale_in_place(axis, 1.0f / length);
 	}
 	return length;
 }
@@ -268,7 +351,7 @@ void item_update_spin(long item_index)
 	real length = item_axis_normalize(&axis);
 
 	/* Both branches store the flag before the rotation data to match the original's code. */
-	if (length > 0.001f && !(item->object.physics_state_flags & 1))
+	if (length > k_minimum_spin_speed && !(item->object.physics_state_flags & k_motion_at_rest))
 	{
 		real angle = length * g_game_time_globals->seconds_per_tick;
 
@@ -299,9 +382,13 @@ struct s_collision_test_result
 	short surface_index;
 	byte unknown52[0x58 - 0x52];
 	byte surface_flags;
-	byte support_bit_index;
+	byte breakable_surface_index;
 	byte unknown5a[2];
 };
+CHECK_SIZE(s_collision_test_result, 0x5c);
+CHECK_OFFSET(s_collision_test_result, instance_index, 0x3c);
+CHECK_OFFSET(s_collision_test_result, surface_index, 0x50);
+CHECK_OFFSET(s_collision_test_result, breakable_surface_index, 0x59);
 
 // After a change of level geometry, trace 0.1 world units down from a resting item.
 // Wake it if neither the level nor a geometry instance supports it there.
@@ -310,23 +397,25 @@ void __stdcall item_on_structure_loaded(long item_index)
 {
 	s_item *item = ITEM_GET(item_index);
 
-	if (item->object.parent_index == NONE && (item->object.physics_state_flags & 1) && TEST_FIELD_BIT(item->item.rests_on_structure) && item->item.rest.surface.bsp_index != g_scenario_loaded_structure)
+	if (item->object.parent_index == NONE && (item->object.physics_state_flags & k_motion_at_rest) &&
+		TEST_FIELD_BIT(item->item.rests_on_structure) && item->item.rest.surface.bsp_index != g_scenario_loaded_structure)
 	{
 		vector3f vector;
 		s_collision_test_result collision;
 
-		vector.i = g_real_math_down3d->i * 0.1f;
-		vector.j = g_real_math_down3d->j * 0.1f;
-		vector.k = g_real_math_down3d->k * 0.1f;
+		vector.i = g_real_math_down3d->i * k_support_trace_depth;
+		vector.j = g_real_math_down3d->j * k_support_trace_depth;
+		vector.k = g_real_math_down3d->k * k_support_trace_depth;
 		collision.surface_type_index = NONE;
-		if (collision_trace_line(k_collision_item_placement_mask, &item->object.position, &vector, item->item.ignore_object_index, NONE, &collision) &&
-			(collision.type == 1 || collision.type == 3))
+		if (collision_trace_line(k_collision_item_placement_mask, &item->object.position, &vector,
+			item->item.ignore_object_index, NONE, &collision) &&
+			(collision.type == _hit_level || collision.type == _hit_geometry_instance))
 		{
 			item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
 			item->item.rest.surface.instance_index = collision.instance_index;
 			item->item.rest.surface.surface_index = collision.surface_index;
 			item->item.rest.surface.surface_flags = collision.surface_flags;
-			item->item.rest.surface.plane_index = collision.support_bit_index;
+			item->item.rest.surface.breakable_surface_index = collision.breakable_surface_index;
 		}
 		else
 		{
@@ -339,11 +428,11 @@ void item_update_scale(long item_index);
 
 // New items start without a carrier or spin. Their age starts at the current game tick.
 // @retail 0x10b2c0
-bool __stdcall item_create(long item_index, long a, long b)
+bool __stdcall item_create(long item_index, long placement, long failed)
 {
 	s_item *item = ITEM_GET(item_index);
 
-	ITEM_GET(item_index)->object.flags |= 0x1000;
+	ITEM_GET(item_index)->object.flags |= k_object_item_creation_flag;
 	item->item.spin.sine = 0.0f;
 	item->item.spin.cosine = 1.0f;
 	item->item.ignore_object_index = NONE;
@@ -361,12 +450,16 @@ struct s_item_type_definition
 	char const *name;
 	dword group_tag;
 	short datum_size;
-	short unknown0a;
-	long unknown0c;
-	void *functions[29];
-	void *types[2];
+	short scenario_datums_offset;
+	long scenario_palette_offset_and_size;
+	void *functions[k_item_callback_count]; // Through the slot before type_hierarchy in s_object_type_definition.
+	void *types[k_item_type_count];
 	byte unknown8c[0xc8 - 0x8c];
 };
+
+CHECK_OFFSET(s_item_type_definition, functions, 0x10);
+CHECK_OFFSET(s_item_type_definition, types, 0x84);
+CHECK_SIZE(s_item_type_definition, 0xc8);
 
 bool __stdcall item_advance_tick(long object_index);
 
@@ -374,7 +467,7 @@ s_item_type_definition g_object_type_item =
 {
 	"item",
 	_tag_code_item,
-	0x16c,
+	sizeof(s_item),
 	NONE,
 	NONE,
 	{
@@ -388,30 +481,41 @@ s_item_type_definition g_object_type_item =
 
 struct s_item_definition
 {
-	byte unknown000[0xbc];
+	s_object_definition object;
 	union
 	{
 		dword flags;
+		byte flags_low;
 		struct
 		{
-			dword flag0 : 1;
+			dword : 1;
 			dword detonates_on_impulse : 1;
-			dword flag2 : 1;
-			dword flag3 : 1;
-			dword flag4 : 1;
-			dword hides_attached_items : 1;
-			dword : 26;
+			dword : 30;
 		};
 	};
 	byte unknown0c0[4];
 	real scale_multiplayer;
 	real scale;
-	byte unknown0cc[0x114 - 0xcc];
+	byte unknown0cc[0xfc - 0xcc];
+	s_tag_reference impact_sound;
+	s_tag_array bitmaps;
+	s_tag_reference detonation_damage;
 	real delay_lower;
 	real delay_upper;
-	byte unknown11c[4];
-	long effect_tag_index;
+	s_tag_reference countdown_effect;
+	s_tag_reference detonation_effect;
 };
+CHECK_OFFSET(s_item_definition, flags, 0xbc);
+CHECK_OFFSET(s_item_definition, scale_multiplayer, 0xc4);
+CHECK_OFFSET(s_item_definition, scale, 0xc8);
+CHECK_OFFSET(s_item_definition, impact_sound.tag_index, 0x100);
+CHECK_OFFSET(s_item_definition, bitmaps, 0x104);
+CHECK_OFFSET(s_item_definition, detonation_damage.tag_index, 0x110);
+CHECK_OFFSET(s_item_definition, delay_lower, 0x114);
+CHECK_OFFSET(s_item_definition, delay_upper, 0x118);
+CHECK_OFFSET(s_item_definition, countdown_effect.tag_index, 0x120);
+CHECK_OFFSET(s_item_definition, detonation_effect.tag_index, 0x128);
+CHECK_SIZE(s_item_definition, 0x12c);
 
 // Carried items keep scale 1. A loose item uses its game mode's scale, limited to 0.5 through 3.
 // A nonpositive setting also gives scale 1.
@@ -424,20 +528,21 @@ void item_update_scale(long item_index)
 	if (!TEST_FIELD_BIT(item->item.is_carried))
 	{
 		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
-		real value = g_current_game->game_type == 2 ? definition->scale_multiplayer : definition->scale;
+		real tag_scale = g_current_game->game_type == _game_state_multiplayer ? definition->scale_multiplayer : definition->scale;
 
-		if (value > 0.0f)
-			scale = value < 0.5f ? 0.5f : (value > 3.0f ? 3.0f : value);
+		if (tag_scale > 0.0f)
+			scale = tag_scale < k_minimum_item_scale ? k_minimum_item_scale :
+				(tag_scale > k_maximum_item_scale ? k_maximum_item_scale : tag_scale);
 	}
 	object_change_scale(item_index, scale, 0.0f);
 }
 
-/* Mask 0x1c selects weapons, equipment and garbage from the object table. */
+// The search for countdowns visits active items only.
 PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 {
-	iterator->signature = 0x86868686;
+	iterator->signature = k_object_iterator_signature;
 	iterator->type_mask = k_object_item_mask;
-	iterator->flags = 1;
+	iterator->flags = k_object_header_active;
 	iterator->index = 0;
 	iterator->object_index = NONE;
 }
@@ -472,7 +577,7 @@ static inline bool item_held_by_player(long item_index)
 	s_item *item = ITEM_GET(item_index);
 	bool result = false;
 	if (TEST_FIELD_BIT(item->item.is_carried))
-		result = ((s_item_unit *)ITEM_GET(item->item.unit_index))->player_index != NONE;
+		result = UNIT_RECORD_AT(item->item.unit_index)->controlling_player != NONE;
 	return result;
 }
 
@@ -488,14 +593,12 @@ void item_update_held_by_player(long item_index)
 		item->item.is_held_by_player = true;
 	else
 		item->item.is_held_by_player = false;
-	if (((1 << ((s_item_header *)g_object_headers->data)[item_index & 0xffff].type) & k_object_weapon_flag) && TEST_FIELD_BIT(item->item.is_objective))
+	if (((1 << ((s_object_header_datum *)g_object_headers->data)[item_index & 0xffff].type) & k_object_weapon_flag) &&
+		TEST_FIELD_BIT(((s_weapon_firing_view *)item)->is_objective))
 		game_engine_update_objective_holder(item_index);
 }
 
-#include "effects.h"
-#include "slot_handler.h"
-
-/* This is the inline form of random_real_between using the game's deterministic seed. */
+// Countdown delays use the deterministic seed so every machine draws the same interval.
 inline real item_real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -520,13 +623,16 @@ void item_start_detonation(long item_index)
 		owner.object_index = owner_item->object.owner_object_index;
 		owner.player_index = owner_item->object.damage_player_index;
 		owner.team = owner_item->object.owner_team;
-		effect_start_at_object_position(item_index, &owner, 0.0f, definition->effect_tag_index, 0.0f, NULL, NULL);
+		effect_start_at_object_position(item_index, &owner, 0.0f, definition->countdown_effect.tag_index, 0.0f, NULL, NULL);
 		item->item.detonation_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * delay);
 	}
 }
 
-struct s_predicted_resource_block;
-struct s_object_globals;
+// The structure load and unload callbacks in object_attachment.cpp set this byte.
+struct s_item_object_globals
+{
+	byte structure_loaded;
+};
 
 // Taking out a stowed item requests its resources and restores its links to clusters and lights.
 // @retail 0x10cdf0
@@ -534,18 +640,20 @@ void item_take_out_of_inventory(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
 	if (item->object.definition_index != NONE)
-		predicted_resources_request((s_predicted_resource_block *)(g_tag_instances[item->object.definition_index & 0xffff].bytes + 0xb4), 1);
+		predicted_resources_request((s_predicted_resource_block *)&((s_object_definition *)
+			g_tag_instances[item->object.definition_index & 0xffff].bytes)->preload_list, _request_without_bitmaps);
 	item->item.is_stowed = false;
 	item = ITEM_GET(object_index);
-	item->object.flags &= ~0x80;
-	if (!(bool)((item->object.flags >> 8) & 1) && g_object_globals && *(byte *)g_object_globals)
+	item->object.flags &= ~k_object_removed_from_world;
+	if (!(bool)((item->object.flags >> _object_in_clusters_bit) & 1) &&
+		g_object_globals && ((s_item_object_globals *)g_object_globals)->structure_loaded)
 		object_add_to_clusters(object_index, 0);
 	item = ITEM_GET(object_index);
-	if (*(byte *)&item->object.flags & 1)
+	if (item->object.flags_low & k_object_hidden)
 	{
-		item->object.flags &= ~1;
+		item->object.flags &= ~k_object_hidden;
 		if (object_root_is_in_clusters(object_index))
-			object_relink_attached_lights(object_index, 0, 1, 0, false);
+			object_relink_attached_lights(object_index, 0, k_add_attached_lights, 0, false);
 		object_refresh_cluster_record(object_index);
 	}
 }
@@ -559,43 +667,43 @@ void item_put_in_inventory(long item_index)
 
 	if (item->object.parent_index != NONE)
 		object_detach_from_parent(item_index);
-	item->item.flag_byte |= 2;
+	item->item.flags_low |= (long)k_item_stowed_flag;
 	item = ITEM_GET(item_index);
-	if (!(item->object.flags & 1))
+	if (!(item->object.flags & k_object_hidden))
 	{
 		if (object_root_is_in_clusters(item_index))
-			object_relink_attached_lights(item_index, 1, 0, 0, false);
-		item->object.flags |= 1;
+			object_relink_attached_lights(item_index, k_remove_attached_lights, 0, 0, false);
+		item->object.flags |= k_object_hidden;
 		object_refresh_cluster_record(item_index);
 	}
 	item = ITEM_GET(item_index);
 	object_make_inactive(item_index);
-	if ((bool)((item->object.flags >> 8) & 1))
+	if ((bool)((item->object.flags >> _object_in_clusters_bit) & 1))
 		object_remove_from_clusters(item_index);
-	item->object.flags |= 0x80;
+	item->object.flags |= k_object_removed_from_world;
 	object_make_active(item_index);
 }
 
-/* Computing j and k before writing the cross product lets either input double as the result. */
-static inline void item_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
+// Compute j and k before storing i so either input can also hold the result.
+static inline void item_cross_product(vector3f const *left, vector3f const *right, vector3f *result)
 {
-	real k = a->i * b->j - a->j * b->i;
-	real j = a->k * b->i - a->i * b->k;
+	real k = left->i * right->j - left->j * right->i;
+	real j = left->k * right->i - left->i * right->k;
 
-	result->i = a->j * b->k - a->k * b->j;
+	result->i = left->j * right->k - left->k * right->j;
 	result->j = j;
 	result->k = k;
 }
 
-// Definition bit 0 keeps a loose item upright. Project its heading onto the horizontal plane
+// If the item must stay upright, project its heading onto the horizontal plane
 // and use world forward if the old heading was vertical.
 // @retail 0x10b360
 void item_stand_upright(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
-	byte *definition = g_tag_instances[item->object.definition_index & 0xffff].bytes;
+	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 	if (item->object.parent_index == NONE && !TEST_FIELD_BIT(item->object.is_removed_from_world) &&
-		(definition[0xbc] & 1) && !(fabs(item->object.axes.up.k - 1.0f) < 0.0001f))
+		(definition->flags_low & k_item_upright) && !(fabs(item->object.axes.up.k - 1.0f) < k_item_epsilon))
 	{
 		item->object.axes.up = *g_real_math_up3d;
 		vector3f *up = &item->object.axes.up;
@@ -625,17 +733,32 @@ struct s_item_collision_data
 struct s_item_collision_instance
 {
 	transform4x3f matrix;
-	short section_index;
+	short definition_index;
 	byte unknown36[0x58 - 0x36];
 };
+
+struct s_item_instance_definition
+{
+	byte unknown00[0x70];
+	s_item_collision_data collision;
+	byte unknowna0[0xc8 - 0xa0];
+};
+CHECK_SIZE(s_item_collision_surface, 8);
+CHECK_OFFSET(s_item_collision_data, surfaces, 0x2c);
+CHECK_SIZE(s_item_collision_instance, 0x58);
+CHECK_OFFSET(s_item_collision_instance, definition_index, 0x34);
+CHECK_SIZE(s_item_instance_definition, 0xc8);
+CHECK_OFFSET(s_item_instance_definition, collision, 0x70);
 
 struct s_item_collision_bsp
 {
 	byte unknown000[0x13c];
-	byte *sections;
+	s_item_instance_definition *definitions;
 	byte unknown140[4];
 	s_item_collision_instance *instances;
 };
+CHECK_OFFSET(s_item_collision_bsp, definitions, 0x13c);
+CHECK_OFFSET(s_item_collision_bsp, instances, 0x144);
 
 /* Level planes already use world coordinates. An instance's plane needs its rotation, scale
    and translation before the item can measure its distance from the surface. */
@@ -651,7 +774,7 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 	{
 		s_item_collision_bsp *bsp = (s_item_collision_bsp *)g_loaded_level_section;
 		s_item_collision_instance const &instance = bsp->instances[instance_index];
-		s_item_collision_data *collision = (s_item_collision_data *)(bsp->sections + instance.section_index * 0xc8 + 0x70);
+		s_item_collision_data *collision = &bsp->definitions[instance.definition_index].collision;
 		bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
 		matrix_transform_vector(&instance.matrix, &plane.n, &plane.n);
 		plane.d = dot3f((vector3f const *)&instance.matrix.position, &plane.n) + instance.matrix.scale * plane.d;
@@ -664,10 +787,11 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
 {
 	s_item *item = ITEM_GET(item_index);
-	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE || (item->item.flag_byte & 1))
+	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE || (item->item.flags_low & k_item_carried_flag))
 		return;
 
-	if (trigger_effect && g_current_game->game_type != 2)
+	// Only a hit that can trigger effects may start a countdown.
+	if (trigger_effect && g_current_game->game_type != _game_state_multiplayer)
 	{
 		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 		if (TEST_FIELD_BIT(definition->detonates_on_impulse))
@@ -679,16 +803,16 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 
 	if (TEST_FIELD_BIT(item->item.rests_on_structure))
 	{
-		if (!(0.0001f > length_sq3f(impulse)))
+		if (!(k_wake_impulse_squared > length_sq3f(impulse)))
 		{
 			// Lift the item clear of its support using a point 0.05 world units above the plane.
-			if (item_marker_get(item_index, 0xc0000c1, &marker))
+			if (item_marker_get(item_index, _marker_item_ground, &marker))
 			{
 				plane3f plane;
 				item_get_support_plane(*item, plane);
 				real distance = plane_distance_to_point(&plane, &marker.matrix.position);
 				point3f position;
-				point_offset_along_vector(&marker.matrix.position, &plane.n, 0.05f - distance, &position);
+				point_offset_along_vector(&marker.matrix.position, &plane.n, k_item_surface_clearance - distance, &position);
 				object_set_position_and_axes(item_index, &position, NULL, NULL, NULL, false);
 			}
 			item_wake_from_rest(item_index);
@@ -699,16 +823,17 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 		item_wake_from_rest(item_index);
 	}
 
+	// A supported item can turn about its ground marker. In flight the impulse sets the spin axis.
 	real spin_scale;
-	if (item->item.ignore_object_index == NONE && (item->object.physics_state_flags & 1) &&
+	if (item->item.ignore_object_index == NONE && (item->object.physics_state_flags & k_motion_at_rest) &&
 		(TEST_FIELD_BIT(item->item.rests_on_structure) || TEST_FIELD_BIT(item->item.rests_on_object)))
 	{
 		vector3f axis;
-		if (item_marker_get(item_index, 0xc0000c1, &marker))
+		if (item_marker_get(item_index, _marker_item_ground, &marker))
 			axis = marker.matrix.up;
 		else
 			axis = *g_real_math_up3d;
-		spin_scale = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -1.5707964f, 1.5707964f);
+		spin_scale = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -k_item_spin_factor, k_item_spin_factor);
 		vector3f_scale(&axis, spin_scale, &spin);
 	}
 	else
@@ -716,7 +841,7 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 		dword *seed = &g_random_seeds->deterministic_seed;
 		// A nearly zero impulse still gives the item a random spin.
 		real speed = (real)sqrt((impulse->j * impulse->j + impulse->k * impulse->k) + impulse->i * impulse->i);
-		if (speed < 0.0001f)
+		if (speed < k_item_epsilon)
 		{
 			*seed = *seed * 0x19660d + 0x3c6ef35f;
 			speed = (real)(*seed >> 16) * (1.0f / 65535.0f);
@@ -727,9 +852,10 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 		*seed = *seed * 0x19660d + 0x3c6ef35f;
 		spin_scale = (real)(*seed >> 16) * (1.0f / 65535.0f);
 		spin_scale *= speed;
-		spin_scale *= 1.5707964f;
+		spin_scale *= k_item_spin_factor;
 		vector3f_scale(&spin, spin_scale, &spin);
 	}
+	// Add the impulse and spin to the motion the item already has.
 	{
 		vector3f velocity;
 		vector3f angular_velocity;
@@ -742,17 +868,7 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 	item_update_spin(item_index);
 }
 
-struct s_item_impact_definition
-{
-	byte unknown000[0x1a];
-	byte kind;
-	byte unknown01b[0x58 - 0x1b];
-	long effect_index;
-	byte unknown05c[0x100 - 0x5c];
-	long sound_index;
-};
-
-#include "impacts.h"
+// The motion trace constructs its material at NONE and keeps full surface and instance indices.
 struct s_item_impact
 {
 	long type;
@@ -772,43 +888,56 @@ struct s_item_impact
 	long surface_index;
 	byte unknown54[4];
 	byte surface_flags;
-	byte plane_index;
+	byte breakable_surface_index;
 	byte unknown5a[2];
 };
 
-// The impact effect and sound reach full strength at 3 world units per second.
+CHECK_SIZE(s_item_impact, 0x5c);
+CHECK_OFFSET(s_item_impact, material, 0x24);
+CHECK_OFFSET(s_item_impact, normal, 0x28);
+CHECK_OFFSET(s_item_impact, breakable_surface_index, 0x59);
+
+// Impact sounds reach full volume at 3 world units per second.
 // When two objects collide, the smaller impact sound size selects the material effect.
 // @retail 0x10c880
 void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_impact const *impact, point3f const *point)
 {
-	s_item_header *headers = (s_item_header *)g_object_headers->data;
-	s_item *item = headers[item_index & 0xffff].item;
-	s_item_impact_definition *definition = (s_item_impact_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+	s_item *item = (s_item *)headers[item_index & 0xffff].object;
+	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 	vector3f direction = *velocity;
-	real scale = vector3f_normalize_or_default(&direction, g_real_math_down3d) * (1.0f / 3.0f);
+	real scale = vector3f_normalize_or_default(&direction, g_real_math_down3d) * (1.0f / k_full_impact_sound_speed);
 	scale = scale < 0.0f ? 0.0f : (scale > 1.0f ? 1.0f : scale);
-	long effect_index = definition->effect_index;
+	long effect_index = definition->object.footstep_effects.tag_index;
 	if (effect_index != NONE)
 	{
-		long kind = definition->kind;
-		if (impact->type == 4)
+		long sound_size = definition->object.impact_sound_size;
+		if (impact->type == _hit_object)
 		{
-			s_item_impact_definition *other_definition = (s_item_impact_definition *)g_tag_instances[headers[impact->object_index & 0xffff].item->object.definition_index & 0xffff].bytes;
-			kind = definition->kind > other_definition->kind ? other_definition->kind : definition->kind;
+			s_object_definition *other_definition = (s_object_definition *)
+				g_tag_instances[headers[impact->object_index & 0xffff].object->definition_index & 0xffff].bytes;
+			sound_size = definition->object.impact_sound_size > other_definition->impact_sound_size ?
+				other_definition->impact_sound_size : definition->object.impact_sound_size;
 		}
-		material_effects_play(effect_index, item_index, kind + 10, kind, impact->material,
+		material_effects_play(effect_index, item_index, sound_size + (long)k_first_material_impact_entry, sound_size, impact->material,
 			&impact->point, &impact->normal, (long)&direction, &impact->location, scale);
 	}
-	if (definition->sound_index != NONE)
+	if (definition->impact_sound.tag_index != NONE)
 	{
 		s_sound_position sound;
 		sound.position = *point;
 		sound.compressed_forward = vector3d_compress(&impact->normal);
 		sound.velocity = *g_real_math_zero_vector3d;
 		sound.location = item->object.location;
-		sound_play_at_position(&sound, scale, definition->sound_index);
+		sound_play_at_position(&sound, scale, definition->impact_sound.tag_index);
 	}
 }
+
+// The owner change uses byte strides. Indexing the header array changes the order of loads.
+#define ITEM_HEADER_BYTES(headers, index) ((headers) + ((index) & 0xffff) * (long)sizeof(s_object_header_datum))
+#define ITEM_FROM_HEADERS(headers, index) \
+	(*(s_item **)(ITEM_HEADER_BYTES(headers, index) + (long)offsetof(s_object_header_datum, object)))
+#define ITEM_TYPE(index) (ITEM_HEADER_BYTES(g_object_headers->data, index)[offsetof(s_object_header_datum, type)])
 
 // Picking up an item clears its support, removes it from cleanup and releases its simulation entity.
 // Passing NONE drops the item and resets its creation time. Both changes update the item's scale
@@ -816,84 +945,96 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 // @retail 0x10ca80
 void item_set_owner_unit(long object_index, long owner_index)
 {
-    long const *owner_reference = &owner_index;
-    s_record_pool *objects = g_object_headers;
-    byte *data = objects->data;
-    s_item *item = *(s_item **)(data + (object_index & 0xffff) * 12 + 8);
-    byte *header = objects->data + (object_index & 0xffff) * 12;
-    byte *item_flags = (byte *)item + 0x12c;
-    struct s_node_flags { unsigned long : 29; unsigned long dirty : 1; unsigned long : 2; };
-    s_node_flags *node_flags = (s_node_flags *)((byte *)item + 4);
-    if (*owner_reference != NONE)
-    {
-        if (TEST_FIELD_BIT(node_flags->dirty) && object_index != NONE &&
-            *(short *)((byte *)item + 0x112) != NONE)
-        {
-            // The repeated test of bit 29 matches the original's code.
-            if ((bool)((item->object.flags >> 29) & 1))
-                object_orientations_from_matrices(object_index, 0);
-            item->object.flags &= ~0x20000000;
-        }
-        item->item.is_carried = true;
-        item->item.was_picked_up = true;
-        item->item.unit_index = *owner_reference;
-        data = objects->data;
-        byte *current = *(byte **)(data + (object_index & 0xffff) * 12 + 8);
-        if (current[4] & 1)
-        {
-            *(dword *)(current + 4) &= ~1;
-            if (object_root_is_in_clusters(object_index))
-                object_relink_attached_lights(object_index, 0, 1, 0, false);
-            object_refresh_cluster_record(object_index);
-        }
-        item->item.is_stowed = false;
-        object_garbage_update(object_index, false, NONE);
-        item->item.rests_on_structure = false;
-        item->item.rests_on_object = false;
-        item->item.does_not_accelerate = false;
-        *(long *)((byte *)item + 0x28) = NONE;
-        *(short *)((byte *)item + 0x2c) = NONE;
-        *(short *)((byte *)item + 0x2e) = g_scenario_loaded_structure;
-        item_update_scale(object_index);
-        simulation_object_release_entity(object_index);
-        byte type = g_object_headers->data[(object_index & 0xffff) * 12 + 3];
-        if ((1 << type) & k_object_weapon_flag)
-        {
-            if (TEST_FIELD_BIT(item->item.is_objective))
-                game_engine_on_objective_picked_up(object_index, *owner_reference);
-            weapon_request_animations(object_index, *owner_reference);
-            item_update_held_by_player(object_index);
-            return;
-        }
-    }
-    else
-    {
-        long old_owner = item->item.unit_index;
-        if (g_current_game->game_type == 1)
-        {
-            // Campaign drops get at least 30 seconds before cleanup. A player's weapon with
-            // ammunition stays off the list if item flag 8 is clear.
-            bool add = true;
-            if (TEST_FIELD_BIT(item->item.is_held_by_player) && header[3] == _object_kind_weapon && weapon_has_ammunition(object_index) &&
-                !(((byte *)item)[0x12d] & 1))
-                add = false;
-            object_garbage_update(object_index, add, real_to_long((real)g_game_time_globals->ticks_per_second * 30.0f));
-        }
-        data = objects->data;
-        s_item *current = *(s_item **)(data + (object_index & 0xffff) * 12 + 8);
-        current->item.creation_time = g_game_time_globals->game_time;
-        *item_flags &= 0xf6;
-        item->item.unit_index = NONE;
-        item_update_scale(object_index);
-        simulation_object_create_entities(object_index);
-        byte type = g_object_headers->data[(object_index & 0xffff) * 12 + 3];
-        if (((1 << type) & k_object_weapon_flag) && TEST_FIELD_BIT(item->item.is_objective) && g_game_engine_table[g_multiplayer_match_state->engine_index])
-            game_engine_on_objective_dropped(object_index, old_owner);
-    }
-    item_update_held_by_player(object_index);
+	// Keep the owner argument addressable across the pickup callbacks.
+	long const *owner_reference = &owner_index;
+	s_record_pool *objects = g_object_headers;
+	byte *headers = objects->data;
+	s_item *item = ITEM_FROM_HEADERS(headers, object_index);
+	byte *header = ITEM_HEADER_BYTES(objects->data, object_index);
+	byte *item_flags = (byte *)item + (long)offsetof(s_item, item.flags_low);
+	struct s_node_flags
+	{
+		unsigned long : 29;
+		unsigned long preserve_pose : 1;
+		unsigned long : 2;
+	};
+	s_node_flags *node_flags = (s_node_flags *)&item->object.flags;
+	if (*owner_reference != NONE)
+	{
+		// Hand the last physics pose back to animation before attaching the item.
+		if (TEST_FIELD_BIT(node_flags->preserve_pose) && object_index != NONE &&
+			item->object.node_orientations_offset != NONE)
+		{
+			// The repeated test of bit 29 matches the original's code.
+			if ((bool)((item->object.flags >> _object_preserve_pose_bit) & 1))
+				object_orientations_from_matrices(object_index, 0);
+			item->object.flags &= ~k_object_preserve_pose;
+		}
+		// Make a hidden item visible again, including its lights.
+		item->item.is_carried = true;
+		item->item.was_picked_up = true;
+		item->item.unit_index = *owner_reference;
+		headers = objects->data;
+		s_item_object *current = (s_item_object *)ITEM_FROM_HEADERS(headers, object_index);
+		if (current->flags_low & k_object_hidden)
+		{
+			current->flags &= ~k_object_hidden;
+			if (object_root_is_in_clusters(object_index))
+				object_relink_attached_lights(object_index, 0, k_add_attached_lights, 0, false);
+			object_refresh_cluster_record(object_index);
+		}
+		// The carrier now supplies the item's location and simulation state.
+		item->item.is_stowed = false;
+		object_garbage_update(object_index, false, NONE);
+		item->item.rests_on_structure = false;
+		item->item.rests_on_object = false;
+		item->item.does_not_accelerate = false;
+		item->object.location.leaf_index = NONE;
+		item->object.location.cluster_index = NONE;
+		item->object.location.bsp_index = g_scenario_loaded_structure;
+		item_update_scale(object_index);
+		simulation_object_release_entity(object_index);
+		// Weapon pickup also selects animations and can change the objective holder.
+		byte type = ITEM_TYPE(object_index);
+		if ((1 << type) & k_object_weapon_flag)
+		{
+			if (TEST_FIELD_BIT(((s_weapon_firing_view *)item)->is_objective))
+				game_engine_on_objective_picked_up(object_index, *owner_reference);
+			weapon_request_animations(object_index, *owner_reference);
+			item_update_held_by_player(object_index);
+			return;
+		}
+	}
+	else
+	{
+		long old_owner = item->item.unit_index;
+		if (g_current_game->game_type == _game_state_campaign)
+		{
+			// Campaign drops get at least 30 seconds before cleanup. A player's weapon with
+			// ammunition can stay off the list.
+			bool add_to_cleanup = true;
+			if (TEST_FIELD_BIT(item->item.is_held_by_player) &&
+				header[offsetof(s_object_header_datum, type)] == _object_kind_weapon && weapon_has_ammunition(object_index) &&
+				!(((byte *)item)[offsetof(s_item, item.flags_high)] & k_item_allow_cleanup_high))
+				add_to_cleanup = false;
+			object_garbage_update(object_index, add_to_cleanup,
+				real_to_long((real)g_game_time_globals->ticks_per_second * k_campaign_drop_seconds));
+		}
+		// A drop starts a new lifetime for the loose item and restores its simulation entity.
+		headers = objects->data;
+		s_item *current = ITEM_FROM_HEADERS(headers, object_index);
+		current->item.creation_time = g_game_time_globals->game_time;
+		*item_flags &= (long)k_item_drop_mask;
+		item->item.unit_index = NONE;
+		item_update_scale(object_index);
+		simulation_object_create_entities(object_index);
+		byte type = ITEM_TYPE(object_index);
+		if (((1 << type) & k_object_weapon_flag) && TEST_FIELD_BIT(((s_weapon_firing_view *)item)->is_objective) &&
+			g_game_engine_table[g_multiplayer_match_state->engine_index])
+			game_engine_on_objective_dropped(object_index, old_owner);
+	}
+	item_update_held_by_player(object_index);
 }
-
-#include <math.h>
 
 // Only an unattached, uncarried item with a ground marker moves or writes to position.
 // Align the marker's up axis with the surface normal and move it to origin, or leave it in place if origin is null.
@@ -901,42 +1042,44 @@ void item_set_owner_unit(long object_index, long owner_index)
 // @retail 0x10d710
 void item_align_to_surface(long object_index, vector3f const *surface_normal, point3f const *origin, point3f *position)
 {
-    s_item *item = ITEM_GET(object_index);
-    if (item->object.parent_index == NONE && !(item->item.flag_byte & 1))
-    {
-        s_object_marker marker;
-        if (item_marker_get(object_index, 0xc0000c1, &marker))
-        {
-            if (!origin) origin = &marker.matrix.position;
-            if (!position) position = &marker.matrix.position;
-            vector3f forward;
-            real dot = dot3f(surface_normal, &marker.matrix.up);
-            real square = (dot + 1.0f) * 2.0f;
-            if (square > 0.0001f)
-            {
-                real root = (real)sqrt(square);
-                quaternionf rotation;
-                vector3f axis;
-                cross3f(&marker.matrix.up, surface_normal, &axis);
-                vector3f_scale(&axis, 1.0f / root, &rotation.vector);
-                rotation.scalar = root * 0.5f;
-                quaternion_rotate_point(&rotation, (point3f const *)&marker.matrix.forward, (point3f *)&forward);
-            }
-            else
-            {
-                // Opposite normals give no unique turn axis. Project the old heading onto the surface.
-                vector3f side;
-                cross3f(surface_normal, &marker.matrix.forward, &side);
-                cross3f(&side, surface_normal, &forward);
-            }
-            vector3f_normalize_get_length(&forward);
-            transform4x3f transform;
-            matrix4x3_from_position_and_axes(&transform, origin, &forward, surface_normal);
-            transform.scale = *(real *)((byte *)item + 0xa0);
-            object_move_by_marker(object_index, &marker, &transform);
-            *position = item->object.position;
-        }
-    }
+	s_item *item = ITEM_GET(object_index);
+	if (item->object.parent_index == NONE && !(item->item.flags_low & k_item_carried_flag))
+	{
+		s_object_marker marker;
+		if (item_marker_get(object_index, _marker_item_ground, &marker))
+		{
+			if (!origin)
+				origin = &marker.matrix.position;
+			if (!position)
+				position = &marker.matrix.position;
+			vector3f forward;
+			real dot = dot3f(surface_normal, &marker.matrix.up);
+			real square = (dot + 1.0f) * 2.0f;
+			if (square > k_item_epsilon)
+			{
+				real root = (real)sqrt(square);
+				quaternionf rotation;
+				vector3f axis;
+				cross3f(&marker.matrix.up, surface_normal, &axis);
+				vector3f_scale(&axis, 1.0f / root, &rotation.vector);
+				rotation.scalar = root * 0.5f;
+				quaternion_rotate_point(&rotation, (point3f const *)&marker.matrix.forward, (point3f *)&forward);
+			}
+			else
+			{
+				// Opposite normals give no unique turn axis. Project the old heading onto the surface.
+				vector3f side;
+				cross3f(surface_normal, &marker.matrix.forward, &side);
+				cross3f(&side, surface_normal, &forward);
+			}
+			vector3f_normalize_get_length(&forward);
+			transform4x3f transform;
+			matrix4x3_from_position_and_axes(&transform, origin, &forward, surface_normal);
+			transform.scale = item->object.scale;
+			object_move_by_marker(object_index, &marker, &transform);
+			*position = item->object.position;
+		}
+	}
 }
 
 // Bring the weapon out of inventory and join its marker to the unit's marker.
@@ -944,28 +1087,24 @@ void item_align_to_surface(long object_index, vector3f const *surface_normal, po
 // @retail 0x10cec0
 void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_marker_name, long marker_name)
 {
-    item_take_out_of_inventory(weapon_index);
-    object_attach_by_markers(unit_index, parent_marker_name, weapon_index, marker_name);
-    s_object_common_datum *unit = (s_object_common_datum *)ITEM_GET(unit_index);
-    s_item_definition *definition = (s_item_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
-    if (TEST_FIELD_BIT(definition->hides_attached_items))
-    {
-        s_item *item = ITEM_GET(weapon_index);
-        if (!(*(byte *)&item->object.flags & 1))
-        {
-            if (object_root_is_in_clusters(weapon_index)) object_relink_attached_lights(weapon_index, 1, 0, 0, false);
-            item->object.flags |= 1;
-            object_refresh_cluster_record(weapon_index);
-        }
-    }
+	item_take_out_of_inventory(weapon_index);
+	object_attach_by_markers(unit_index, parent_marker_name, weapon_index, marker_name);
+	s_object_common_datum *unit = (s_object_common_datum *)ITEM_GET(unit_index);
+	s_unit_definition *definition = (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+	if (TEST_FIELD_BIT(definition->unit.hides_attached_items))
+	{
+		s_item *item = ITEM_GET(weapon_index);
+		if (!(item->object.flags_low & k_object_hidden))
+		{
+			if (object_root_is_in_clusters(weapon_index))
+				object_relink_attached_lights(weapon_index, k_remove_attached_lights, 0, 0, false);
+			item->object.flags |= k_object_hidden;
+			object_refresh_cluster_record(weapon_index);
+		}
+	}
 }
 
-#include "physics_globals.h"
-#include "matrix_products.h"
-transform4x3f *object_node_transform(long, short);
-
-/* Bit 29 keeps the stored node orientations while physics moves the item. As in
-   biped_orientation_flag_set, the game rebuilds them from the node matrices before clearing a set bit. */
+// Keep the pose while physics moves the item. Rebuild orientations from the matrices on release.
 static inline void item_node_orientations_set_valid(long object_index, bool valid)
 {
 	s_item *item = ITEM_GET(object_index);
@@ -974,13 +1113,13 @@ static inline void item_node_orientations_set_valid(long object_index, bool vali
 	{
 		if (valid)
 		{
-			bit_vector_set(&item->object.flags, 29, true);
+			bit_vector_set(&item->object.flags, _object_preserve_pose_bit, true);
 		}
 		else
 		{
-			if (bit_vector_test(&item->object.flags, 29))
+			if (bit_vector_test(&item->object.flags, _object_preserve_pose_bit))
 				object_orientations_from_matrices(object_index, 0);
-			bit_vector_set(&item->object.flags, 29, false);
+			bit_vector_set(&item->object.flags, _object_preserve_pose_bit, false);
 		}
 	}
 }
@@ -1000,17 +1139,18 @@ void __stdcall item_update_motion(long object_index)
 	s_item *item = ITEM_GET(object_index);
 	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 
-	bool is_in_clusters = bit_vector_test(&item->object.flags, 8);
+	// Only items linked to the level take part in physics.
+	bool is_in_clusters = bit_vector_test(&item->object.flags, _object_in_clusters_bit);
 	if (is_in_clusters)
 	{
-		bool orientations_valid = bit_vector_test(&ITEM_GET(object_index)->object.flags, 29);
+		bool orientations_valid = bit_vector_test(&ITEM_GET(object_index)->object.flags, _object_preserve_pose_bit);
 		if (!orientations_valid)
 			item_node_orientations_set_valid(object_index, true);
 		item_stand_upright(object_index);
-		if (!field_bit_test(item->object.physics_state_flags, 0))
+		if (!field_bit_test(item->object.physics_state_flags, _object_motion_at_rest_bit))
 		{
 			real seconds = component_time_step();
-			vector3f carrier_delta;
+			vector3f platform_velocity;
 			vector3f velocity;
 			vector3f angular_velocity;
 			point3f end_point;
@@ -1018,36 +1158,39 @@ void __stdcall item_update_motion(long object_index)
 			vector3f relative_velocity = item->object.velocities.linear;
 			s_item_impact collision;
 
-			bool carried = object_move_with_platform(object_index, &carrier_delta, true, &relative_velocity);
+			// Keep the velocity relative to the platform for the landing and bounce tests.
+			bool moved_with_platform = object_move_with_platform(object_index, &platform_velocity, true, &relative_velocity);
 			velocity = item->object.velocities.linear;
 			angular_velocity = item->object.velocities.angular;
-			bool no_gravity = bit_vector_test(&definition->flags, 2);
+			bool no_gravity = bit_vector_test(&definition->flags, _item_no_gravity_bit);
 			if (!no_gravity)
 			{
 				velocity.k -= physics_gravity_get() * seconds;
 				relative_velocity.k -= physics_gravity_get() * seconds;
 			}
+			// Sweep to the end of the tick. A hit shortens the move to the contact point.
 			point_offset_along_vector(&item->object.position, &velocity, seconds, &end_point);
-			bool moved = true;
-			if (collision_test_points(k_collision_item_placement_mask, &item->object.position, &end_point, item->item.ignore_object_index, NONE,
-				(s_collision_test_result *)&collision))
+			bool update_position = true;
+			if (collision_test_points(k_collision_item_placement_mask, &item->object.position, &end_point,
+				item->item.ignore_object_index, NONE, (s_collision_test_result *)&collision))
 			{
-				// A hit is slow below 1.5 world units per second into the surface.
-				bool flat = collision.normal.k > 0.7071f;
-				bool slow = -dot3f(&collision.normal, &relative_velocity) < 1.5f;
+				// Only the component into the surface counts toward a slow landing.
+				bool flat = collision.normal.k > k_minimum_support_normal_z;
+				bool slow = -dot3f(&collision.normal, &relative_velocity) < k_slow_impact_speed;
 				bool can_rest = false;
 
-				vector3f_add_scaled((vector3f *)&end_point, &collision.normal, 0.05f, (vector3f *)&end_point);
+				vector3f_add_scaled((vector3f *)&end_point, &collision.normal, k_item_surface_clearance, (vector3f *)&end_point);
 				item_play_impact_effects(object_index, &velocity, &collision, &end_point);
+				// Level geometry always qualifies as support. Objects have their own rules.
 				switch (collision.type)
 				{
-				case 1:
-				case 3:
+				case _hit_level:
+				case _hit_geometry_instance:
 					can_rest = true;
 					break;
-				case 4:
+				case _hit_object:
 					{
-						s_item_header *header = &((s_item_header *)g_object_headers->data)[collision.object_index & 0xffff];
+						s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[collision.object_index & 0xffff];
 
 						// Scenery, machines, controls and light fixtures
 						// can support items regardless of their tag flags.
@@ -1058,46 +1201,48 @@ void __stdcall item_update_motion(long object_index)
 						}
 						else
 						{
-							s_item *other = header->item;
-							s_object_definition *other_definition = (s_object_definition *)g_tag_instances[other->object.definition_index & 0xffff].bytes;
+							s_object_common_datum *other = header->object;
+							s_object_definition *other_definition = (s_object_definition *)g_tag_instances[other->definition_index & 0xffff].bytes;
 
-							can_rest = field_bit_test(other_definition->flags, 6);
+							can_rest = field_bit_test(other_definition->flags, _definition_carries_objects_bit);
 						}
 					}
 					break;
 				}
 				// A slow hit can settle on a flat support at once. After four slow
 				// bounces the next slow hit ignores slope and support.
-				// Surface bit 5 always prevents rest.
-				if (((can_rest && flat && slow) || (slow && item->item.rest.slow_impact_count >= 4)) && !(collision.surface_flags & 0x20))
+				// A scrolling surface keeps the item moving in either case.
+				if (((can_rest && flat && slow) || (slow && item->item.rest.slow_impact_count >= k_slow_bounces_before_rest)) &&
+					!(collision.surface_flags & k_surface_scroll))
 				{
 					item->item.rest.slow_impact_count = 0;
 					end_point = collision.point;
 					item_align_to_surface(object_index, &collision.normal, &collision.point, &end_point);
 					velocity = *g_real_math_zero_vector3d;
-					moved = false;
+					update_position = false;
 					vector3f_scale(&collision.normal, dot3f(&angular_velocity, &collision.normal), &angular_velocity);
 					item->item.spin.axis = collision.normal;
 					came_to_rest = true;
 					object_set_physics_at_rest(object_index, true);
+					// Remember the surface to check for breakage or the node to follow as it moves.
 					switch (collision.type)
 					{
-					case 1:
-					case 3:
-						word_flags_set(&item->item.flags, 5, true);
-						word_flags_set(&item->item.flags, 6, false);
+					case _hit_level:
+					case _hit_geometry_instance:
+						word_flags_set(&item->item.flags, _item_rests_on_structure_bit, true);
+						word_flags_set(&item->item.flags, _item_rests_on_object_bit, false);
 						item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
 						item->item.rest.surface.instance_index = (short)collision.instance_index;
 						item->item.rest.surface.surface_index = (short)collision.surface_index;
 						item->item.rest.surface.surface_flags = collision.surface_flags;
-						item->item.rest.surface.plane_index = collision.plane_index;
+						item->item.rest.surface.breakable_surface_index = collision.breakable_surface_index;
 						break;
-					case 4:
+					case _hit_object:
 						{
 							transform4x3f *matrix = object_node_transform(collision.object_index, collision.node_index);
 
-							word_flags_set(&item->item.flags, 5, false);
-							word_flags_set(&item->item.flags, 6, true);
+							word_flags_set(&item->item.flags, _item_rests_on_structure_bit, false);
+							word_flags_set(&item->item.flags, _item_rests_on_object_bit, true);
 							item->item.rest.support.object_index = collision.object_index;
 							item->item.rest.support_node_index = (byte)collision.node_index;
 							matrix4x3_unapply_point(matrix, &collision.point, &item->item.rest.support.point);
@@ -1109,74 +1254,82 @@ void __stdcall item_update_motion(long object_index)
 				}
 				else
 				{
-					real scale;
+					real bounce;
 
-					item->item.rest.slow_impact_count = slow ? (item->item.rest.slow_impact_count + 1 > 0xfe ? 0xfe : item->item.rest.slow_impact_count + 1) : 0;
+					// A fast hit resets the count. Glancing blows bounce harder off a steep face.
+					item->item.rest.slow_impact_count = slow ?
+						(item->item.rest.slow_impact_count + 1 > k_maximum_slow_impact_count ?
+							k_maximum_slow_impact_count : item->item.rest.slow_impact_count + 1) : 0;
 					real approach = dot3f(&collision.normal, &relative_velocity);
-					if ((can_rest && flat) || -approach > 1.0f)
-						scale = approach * -1.4f;
+					if ((can_rest && flat) || -approach > k_hard_impact_speed)
+						bounce = approach * k_normal_bounce_factor;
 					else
-						scale = approach * -1.8f;
-					if (collision.type != 1 && collision.type != 3)
+						bounce = approach * k_glancing_bounce_factor;
+					if (collision.type != _hit_level && collision.type != _hit_geometry_instance)
 					{
-						if (scale > 15.0f)
-							scale = 15.0f;
+						if (bounce > k_maximum_object_bounce)
+							bounce = k_maximum_object_bounce;
 					}
-					if (field_bit_test(collision.surface_flags, 5) && collision.type == 1)
+					if (field_bit_test(collision.surface_flags, _surface_scroll_bit) && collision.type == _hit_level)
 					{
 						// Texture scrolling sets the surface velocity.
 						vector3f flow;
 
-						if (structure_get_surface_velocity(((s_item_collision_data *)g_structure_collision_bsp)->surfaces[collision.surface_index].material_index, &flow))
+						if (structure_get_surface_velocity(
+							((s_item_collision_data *)g_structure_collision_bsp)->surfaces[collision.surface_index].material_index, &flow))
 						{
 							real length = vector3f_normalize_get_length(&flow);
 
 							if (length != 0.0f)
 							{
-								real step = component_time_step() * 12.0f;
+								real step = component_time_step() * k_scroll_acceleration;
 								vector3f side;
 
 								item_cross_product(&collision.normal, &flow, &side);
 								real side_speed = dot3f(&side, &relative_velocity);
-								if ((side_speed >= 0.0f ? side_speed : -side_speed) < 3.25f)
+								if ((side_speed >= 0.0f ? side_speed : -side_speed) < k_scroll_side_speed_limit)
 									vector3f_add_scaled(&velocity, &side, side_speed < 0.0f ? -step : step, &velocity);
 								real flow_speed = dot3f(&flow, &velocity);
 								if (flow_speed < length)
 									vector3f_add_scaled(&velocity, &flow, flow_speed < 0.0f ? -step : step, &velocity);
-								scale = -approach;
-								scale = (scale < 1.5f ? 1.5f : scale) * 1.8f;
+								bounce = -approach;
+								bounce = (bounce < k_minimum_scroll_bounce_speed ?
+									k_minimum_scroll_bounce_speed : bounce) * k_scroll_bounce_factor;
 							}
 						}
 					}
-					vector3f_add_scaled(&velocity, &collision.normal, scale, &velocity);
+					vector3f_add_scaled(&velocity, &collision.normal, bounce, &velocity);
 					end_point = collision.point;
 					// If the hit lies inside solid geometry, step out along the
 					// normal before falling back to the previous position.
 					if (collision_point_is_inside_solid(k_collision_item_placement_mask, (s_vehicle_ray *)&end_point, object_index, NONE))
-						vector3f_add_scaled((vector3f *)&collision.point, &collision.normal, 0.05f, (vector3f *)&end_point);
+						vector3f_add_scaled((vector3f *)&collision.point, &collision.normal, k_item_surface_clearance, (vector3f *)&end_point);
 					if (collision_point_is_inside_solid(k_collision_item_placement_mask, (s_vehicle_ray *)&end_point, object_index, NONE))
 						end_point = item->object.position;
 				}
 				item->item.ignore_object_index = NONE;
 			}
-			if (moved)
+			// Restore the platform contribution before giving the new velocity to Havok.
+			if (update_position)
 				object_set_position_and_axes(object_index, &end_point, NULL, NULL, &collision.location, false);
-			if (carried)
-				vector3f_add(&carrier_delta, &velocity, &velocity);
+			if (moved_with_platform)
+				vector3f_add(&platform_velocity, &velocity, &velocity);
 			object_store_velocities(object_index, &velocity, &angular_velocity, false);
 			havok_object_set_velocity(object_index, &velocity, &angular_velocity, true);
 			if (came_to_rest)
 				item_update_spin(object_index);
 			// A moving item on the cleanup list gets at least another 15 seconds.
-			bool keeps_active = bit_vector_test(&item->object.flags, 14);
-			if (keeps_active)
-				object_garbage_update(object_index, true, real_to_long((real)g_game_time_globals->ticks_per_second * 15.0f));
+			bool on_garbage_list = bit_vector_test(&item->object.flags, _object_on_garbage_list_bit);
+			if (on_garbage_list)
+				object_garbage_update(object_index, true, real_to_long((real)g_game_time_globals->ticks_per_second * k_moving_item_cleanup_seconds));
 		}
+		// At rest rotate about the ground marker when possible. In flight rotate the axes directly.
 		if (TEST_FIELD_BIT(item->item.is_spinning))
 		{
 			s_object_marker marker;
 
-			if (field_bit_test(item->object.physics_state_flags, 0) && item_marker_get(object_index, 0xc0000c1, &marker))
+			if (field_bit_test(item->object.physics_state_flags, _object_motion_at_rest_bit) &&
+				item_marker_get(object_index, _marker_item_ground, &marker))
 			{
 				transform4x3f matrix = marker.matrix;
 
@@ -1203,44 +1356,31 @@ void __stdcall item_update_motion(long object_index)
 	}
 }
 
-struct s_damage_owner
-{
-	long player_index;
-	long object_index;
-	short team;
-};
-
-/* An item detonation fills a 0x88-byte damage event centered on the item. */
+// Damage uses the item's position both to find targets and to measure blast distance.
 struct s_damage_event
 {
 	long definition_index;
-	union
-	{
-		byte unknown04[4];
-		dword flags;
-	};
+	dword flags;
 	s_damage_owner owner;
 	long owner_object_index;
-	long unknown18;
-	long leaf_index;
-	short unknown20;
-	short unknown22;
+	long ignored_object_index;
+	s_location location;
 	point3f position;
 	point3f origin;
 	vector3f direction;
 	vector3f node_direction;
 	real scale;
-	real unknown58;
-	real unknown5c;
+	real feedback_scale;
+	real damage_multiplier;
 	real distance;
 	real distance_scale;
 	bool in_unknown_radius;
 	byte unknown69[3];
 	vector3f cone_direction;
-	real unknown78;
-	c_surface_material_index unknown7c;
-	short unknown7e;
-	byte unknown80[4];
+	real remaining_vitality;
+	c_surface_material_index material_index;
+	short shot_identifier;
+	void const *material_response;
 #if GAME_BUILD
 	/* The PC version copies the whole byte to preserve the six-bit damage kind and both flags. */
 	byte attack_category;
@@ -1249,8 +1389,10 @@ struct s_damage_event
 #endif
 	byte unknown85[3];
 };
-
-#include "object_queries.h"
+CHECK_SIZE(s_damage_event, 0x88);
+CHECK_OFFSET(s_damage_event, location, 0x1c);
+CHECK_OFFSET(s_damage_event, material_index, 0x7c);
+CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
 /* Each tick checks the support under a resting item, damps its spin and advances the detonation
    timer. If the support breaks or disappears, gravity can start the item falling again.
@@ -1258,101 +1400,107 @@ struct s_damage_event
 // @retail 0x10b4d0
 bool __stdcall item_advance_tick(long object_index)
 {
-    s_item *item;
-    byte *definition;
-    item = ITEM_GET(object_index);
-    definition = g_tag_instances[item->object.definition_index & 0xffff].bytes;
-    bool result = false;
-    if ((bool)((item->object.flags >> 8) & 1))
-    {
-        if (item->object.physics_state_flags & 1)
-        {
-            if (!(bool)((*(dword *)(definition + 0xbc) >> 2) & 1))
-            {
-                if (TEST_FIELD_BIT(item->item.rests_on_structure) && item->item.rest.surface.bsp_index == g_scenario_loaded_structure)
-                {
-                    if (item->item.rest.surface.surface_flags & 8)
-                    {
-                        if (!(byte)breakable_surface_is_intact(item->item.rest.surface.instance_index, item->item.rest.surface.plane_index))
-                        {
-                            vector3f velocity;
+	s_item *item;
+	s_item_definition *definition;
+	item = ITEM_GET(object_index);
+	definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+	bool keep_awake = false;
+	if ((bool)((item->object.flags >> _object_in_clusters_bit) & 1))
+	{
+		if (item->object.physics_state_flags & k_motion_at_rest)
+		{
+			if (!(bool)((definition->flags >> _item_no_gravity_bit) & 1))
+			{
+				if (TEST_FIELD_BIT(item->item.rests_on_structure) && item->item.rest.surface.bsp_index == g_scenario_loaded_structure)
+				{
+					// A broken support releases the item with one tick of gravity.
+					if (item->item.rest.surface.surface_flags & k_surface_breakable)
+					{
+						if (!(byte)breakable_surface_is_intact(item->item.rest.surface.instance_index, item->item.rest.surface.breakable_surface_index))
+						{
+							vector3f velocity;
 
-                            word_flags_set(&item->item.flags, 5, false);
-                            vector3f_scale(g_real_math_down3d, g_game_time_globals->seconds_per_tick * g_physics_globals->gravity, &velocity);
-                            item_apply_impulse(&velocity, object_index, false);
-                        }
-                        result = true;
-                    }
-                }
-                else if (TEST_FIELD_BIT(item->item.rests_on_object))
-                {
-                    long other = *(long *)((byte *)item + 0x13c);
-                    if (object_try_get(other, ~0UL))
-                    {
-                        point3f point;
-                        transform4x3f_apply_point(object_node_transform(other, *((byte *)item + 0x13b)),
-                            (point3f *)((byte *)item + 0x140), &point);
-                        item_align_to_surface(object_index, &item->item.spin.axis, &point, NULL);
-                    }
-                    else
-                    {
-                        vector3f velocity;
+							word_flags_set(&item->item.flags, _item_rests_on_structure_bit, false);
+							vector3f_scale(g_real_math_down3d, g_game_time_globals->seconds_per_tick * g_physics_globals->gravity, &velocity);
+							item_apply_impulse(&velocity, object_index, false);
+						}
+						keep_awake = true;
+					}
+				}
+				else if (TEST_FIELD_BIT(item->item.rests_on_object))
+				{
+					// Follow the point saved in the supporting node until that object disappears.
+					long support_index = item->item.rest.support.object_index;
+					if (object_try_get(support_index, k_item_support_type_mask))
+					{
+						point3f point;
+						transform4x3f_apply_point(object_node_transform(support_index, item->item.rest.support_node_index),
+							&item->item.rest.support.point, &point);
+						item_align_to_surface(object_index, &item->item.spin.axis, &point, NULL);
+					}
+					else
+					{
+						vector3f velocity;
 
-                        vector3f_scale(g_real_math_down3d, g_game_time_globals->seconds_per_tick * g_physics_globals->gravity, &velocity);
-                        word_flags_set(&item->item.flags, 6, false);
-                        item_apply_impulse(&velocity, object_index, false);
-                    }
-                    result = true;
-                }
-            }
-            if (TEST_FIELD_BIT(item->item.is_spinning))
-            {
-                vector3f_scale(&item->object.velocities.angular, 0.9f, &item->object.velocities.angular);
-                item_update_spin(object_index);
-                result = true;
-            }
-        }
-        if (!(item->object.physics_state_flags & 1))
-        {
-            object_request_late_update(object_index);
-            result = true;
-        }
-        if (item->item.detonation_ticks > 0)
-        {
-            --item->item.detonation_ticks;
-            // When the timer reaches zero, clients leave the blast, damage and deletion to the host.
-            if (g_current_game->simulation_mode != 4 && item->item.detonation_ticks == 0)
-            {
-                s_damage_owner owner;
-                object_get_owner(object_index, &owner);
-                long damage_index = *(long *)(definition + 0x110);
-                if (damage_index != NONE)
-                {
-                    point3f position;
-                    s_damage_event data;
-                    object_get_world_position(object_index, &position);
-                    damage_event_initialize(&data, damage_index);
-                    *(byte *)&data.attack_category = 4;
-                    data.owner = owner;
-                    data.scale = 1.0f;
-                    object_get_root_location(object_index, (s_location *)&data.leaf_index);
-                    data.origin = position;
-                    data.position = position;
-                    damage_apply_in_radius(&data, NONE);
-                }
-                effect_start_at_object_position(object_index, (s_effect_owner const *)&owner, 0.0f, *(long *)(definition + 0x128), 0.0f, NULL, NULL);
-                object_request_deletion(object_index);
-            }
-            result = true;
-        }
-        if (item->object.owner_object_index != NONE && *(long *)(definition + 0x104) > 0)
-            bitmap_references_request_textures((s_bitmap_tag_reference_list *)(definition + 0x104));
-    }
-    else
-    {
-        if (item->object.parent_index != NONE && *(long *)(definition + 0x104) > 0)
-            bitmap_references_request_textures((s_bitmap_tag_reference_list *)(definition + 0x104));
-    }
-    item_update_motion(object_index);
-    return result;
+						vector3f_scale(g_real_math_down3d, g_game_time_globals->seconds_per_tick * g_physics_globals->gravity, &velocity);
+						word_flags_set(&item->item.flags, _item_rests_on_object_bit, false);
+						item_apply_impulse(&velocity, object_index, false);
+					}
+					keep_awake = true;
+				}
+			}
+			// Dampen any remaining angular velocity before updating the spin flag.
+			if (TEST_FIELD_BIT(item->item.is_spinning))
+			{
+				vector3f_scale(&item->object.velocities.angular, k_rest_spin_decay, &item->object.velocities.angular);
+				item_update_spin(object_index);
+				keep_awake = true;
+			}
+		}
+		// Moving items need another update after the physics step.
+		if (!(item->object.physics_state_flags & k_motion_at_rest))
+		{
+			object_request_late_update(object_index);
+			keep_awake = true;
+		}
+		if (item->item.detonation_ticks > 0)
+		{
+			--item->item.detonation_ticks;
+			// When the timer reaches zero, clients leave the blast, damage and deletion to the host.
+			if (g_current_game->simulation_mode != _simulation_distributed_client && item->item.detonation_ticks == 0)
+			{
+				s_damage_owner owner;
+				object_get_owner(object_index, &owner);
+				long damage_index = definition->detonation_damage.tag_index;
+				if (damage_index != NONE)
+				{
+					point3f position;
+					s_damage_event blast;
+					object_get_world_position(object_index, &position);
+					damage_event_initialize(&blast, damage_index);
+					*(byte *)&blast.attack_category = _damage_kind_item_detonation;
+					blast.owner = owner;
+					blast.scale = 1.0f;
+					object_get_root_location(object_index, &blast.location);
+					blast.origin = position;
+					blast.position = position;
+					damage_apply_in_radius(&blast, NONE);
+				}
+				effect_start_at_object_position(object_index, (s_effect_owner const *)&owner, 0.0f,
+					definition->detonation_effect.tag_index, 0.0f, NULL, NULL);
+				object_request_deletion(object_index);
+			}
+			keep_awake = true;
+		}
+		// Owned items can request textures here. Outside the clusters they need a parent.
+		if (item->object.owner_object_index != NONE && definition->bitmaps.count > 0)
+			bitmap_references_request_textures((s_bitmap_tag_reference_list *)&definition->bitmaps);
+	}
+	else
+	{
+		if (item->object.parent_index != NONE && definition->bitmaps.count > 0)
+			bitmap_references_request_textures((s_bitmap_tag_reference_list *)&definition->bitmaps);
+	}
+	item_update_motion(object_index);
+	return keep_awake;
 }

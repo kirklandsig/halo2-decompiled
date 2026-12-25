@@ -124,7 +124,16 @@ CHECK_SIZE(s_unit_definition_lipsync, 0x8);
 /* the unit tag's own fields, after the object's */
 struct s_unit_struct_definition
 {
-	dword flags;                                        /* 0xbc */
+	union
+	{
+		dword flags;                                    /* 0xbc */
+		struct
+		{
+			dword : 5;
+			dword hides_attached_items : 1;
+			dword : 26;
+		};
+	};
 	short default_team;                                 /* 0xc0 */
 	short constant_sound_volume;                        /* 0xc2 */
 	s_tag_reference integrated_light_toggle;            /* 0xc4 */
@@ -351,6 +360,13 @@ CHECK_OFFSET(s_biped_definition, biped.standing_camera_height, 0x218);
 CHECK_OFFSET(s_biped_definition, biped.crouching_camera_height, 0x21c);
 CHECK_OFFSET(s_biped_definition, biped.cosine_stationary_turning_threshold, 0x24c);
 CHECK_OFFSET(s_biped_definition, biped.headshot_acceleration_scale, 0x258);
+CHECK_OFFSET(s_biped_definition, biped.camera_interpolation_start, 0x224);
+CHECK_OFFSET(s_biped_definition, biped.camera_interpolation_end, 0x228);
+CHECK_OFFSET(s_biped_definition, biped.camera_forward_movement_scale, 0x22c);
+CHECK_OFFSET(s_biped_definition, biped.camera_side_movement_scale, 0x230);
+CHECK_OFFSET(s_biped_definition, biped.camera_vertical_movement_scale, 0x234);
+CHECK_OFFSET(s_biped_definition, biped.camera_exclusion_distance, 0x238);
+CHECK_OFFSET(s_biped_definition, biped.physics.mass, 0x274);
 CHECK_OFFSET(s_biped_definition, biped.physics.flags, 0x264);
 CHECK_OFFSET(s_biped_definition, biped.physics.height_standing, 0x268);
 CHECK_OFFSET(s_biped_definition, biped.physics.height_crouching, 0x26c);

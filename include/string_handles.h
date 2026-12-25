@@ -147,6 +147,7 @@ enum string_handle
 	_animation_airborne_lunge_strike = 0x140005b3,
 
 	/* Markers used for sound, effects and unit actions. */
+	_marker_item_ground = 0xc0000c1,
 	_marker_head = 0x4000095,
 	_marker_unspecified = 0x600008a,
 	_marker_grenade = 0x9000100,

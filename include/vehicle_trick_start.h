@@ -5,6 +5,6 @@
 
 /* Starts the vehicle's trick and requests a network event. The sender decides whether to transmit it.
    Trick 1 is a roll to the left, 2 a roll to the right and 3 a loop. Always returns true. */
-bool __fastcall vehicle_start_trick(long unit_index, long trick);
+bool __fastcall vehicle_start_trick(long vehicle_index, long trick);
 
 #endif

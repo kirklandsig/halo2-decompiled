@@ -9,8 +9,9 @@
 struct s_impact_data;
 union vector3f;
 
-/* Returns an existing or new impact index, or NONE if there is no room. data->type is the point index. */
+// Returns the impact index or NONE if there is no room. contact->type selects the friction point.
 long __fastcall vehicle_update_contact_impact(
-	long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag);
+	long const *object_index, s_impact_data const *contact, vector3f const *slip_direction,
+	real excess_slip_speed, bool braking_or_locked);
 
 #endif

@@ -31,8 +31,8 @@ void __fastcall item_take_out_of_inventory(long object_index);
    while the item is out of the world. */
 void __fastcall item_put_in_inventory(long item_index);
 
-/* Definition bit 0 keeps a loose item upright. Project its heading onto the horizontal plane and use world
-   forward if the old heading was vertical. */
+/* When the tag calls for an upright item, keep its horizontal heading or use world forward
+   if the old heading was vertical. */
 void __fastcall item_stand_upright(long object_index);
 
 /* An impulse adds velocity and random spin to a loose item. Outside multiplayer, trigger_effect also

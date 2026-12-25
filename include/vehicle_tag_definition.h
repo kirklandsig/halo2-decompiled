@@ -5,6 +5,9 @@
 #include "layout_checks.h"
 
 struct s_vehicle_gear;
+struct s_hover_point_definition;
+struct s_friction_point_definition;
+struct c_physics_model_sphere_set;
 struct s_vehicle_friction_point;
 struct s_vehicle_contact_definition;
 
@@ -18,20 +21,88 @@ struct s_vehicle_rates
 	real deceleration;
 };
 
-/* Bit 0 of the physics flags starts the vehicle at rest and skips the driving and suspension updates. */
+enum
+{
+	k_vehicle_disable_physics_step = 1,
+	k_vehicle_has_query_bounds = 1,
+	k_vehicle_shape_children = 4
+};
+
+struct s_vehicle_sphere_set_child
+{
+	c_physics_model_sphere_set *sphere_set;
+	long collision_filter;
+};
+CHECK_SIZE(s_vehicle_sphere_set_child, 8);
+
+// Each local axis contributes a lower and an upper limit, in x, y, z order.
+struct s_vehicle_query_bounds
+{
+	real_bounds x;
+	real_bounds y;
+	real_bounds z;
+};
+CHECK_SIZE(s_vehicle_query_bounds, 0x18);
+
+// The list is constructed over its header and inline children at map load.
+// Its sphere sets occupy the storage immediately after this record.
+struct s_vehicle_contact_geometry
+{
+	byte list_header[0x18];
+	s_vehicle_sphere_set_child children[k_vehicle_shape_children];
+	long sphere_set_count;
+	union
+	{
+		dword flags;
+		byte flags_low;
+	};
+	byte unknown40[8];
+	s_vehicle_query_bounds bounds;
+};
+CHECK_OFFSET(s_vehicle_contact_geometry, children, 0x18);
+CHECK_OFFSET(s_vehicle_contact_geometry, sphere_set_count, 0x38);
+CHECK_OFFSET(s_vehicle_contact_geometry, flags, 0x3c);
+CHECK_OFFSET(s_vehicle_contact_geometry, bounds, 0x48);
+CHECK_SIZE(s_vehicle_contact_geometry, 0x60);
+
+// At rest, a contact compressed by ground_depth supports the weight of the vehicle.
+// The slope thresholds are the vertical components of the normal at full and zero grip.
 struct s_vehicle_physics_definition
 {
-	union { dword flags; byte flags_low; };
-	byte unknown04[0x34 - 0x4];
+	union
+	{
+		dword flags;
+		byte flags_low;
+	};
+	real ground_friction;
+	real ground_depth;
+	real ground_damping;
+	real ground_sliding_friction;
+	real slope_full;
+	real slope_none;
+	byte unknown1c[0x2c - 0x1c];
+	real bank_lift;
+	real bank_scale;
 	real lift;
 	byte unknown38[4];
 	long point_count;
-	struct s_vehicle_friction_point *grip_points;
+	union
+	{
+		s_vehicle_friction_point *grip_points;
+		s_hover_point_definition *points;
+	};
 	long contact_count;
-	union { struct s_vehicle_contact_definition *contacts; byte *contact_data; };
+	union
+	{
+		s_vehicle_contact_definition *contacts;
+		byte *contact_data;
+		s_friction_point_definition *friction_points;
+	};
+	long geometry_count;
+	s_vehicle_contact_geometry *geometry;
 };
 
-/* All vehicle physics types share this layout. maximum_steering is in degrees, maximum_turn_rate in degrees
+/* All vehicle physics types share this layout. maximum_steering_angle is in degrees, maximum_turn_rate in degrees
    per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_impulse and the
    lift that opposes it in flight. */
 struct s_vehicle_tag_definition : s_unit_definition
@@ -62,7 +133,8 @@ struct s_vehicle_tag_definition : s_unit_definition
 	long gear_count;
 	s_vehicle_gear *gears;
 	real turn_torque_scale;
-	byte unknown274[8];
+	real seat_entry_impulse_scale;
+	real seat_exit_impulse_scale;
 	real idle_friction_scale;
 	real traction;
 	byte unknown284[4];
@@ -78,14 +150,22 @@ CHECK_OFFSET(s_vehicle_rates, maximum, 0x0);
 CHECK_OFFSET(s_vehicle_rates, minimum, 0x4);
 CHECK_OFFSET(s_vehicle_rates, acceleration, 0x8);
 CHECK_OFFSET(s_vehicle_rates, deceleration, 0xc);
-CHECK_SIZE(s_vehicle_physics_definition, 0x4c);
+CHECK_SIZE(s_vehicle_physics_definition, 0x54);
+CHECK_OFFSET(s_vehicle_physics_definition, ground_friction, 0x4);
+CHECK_OFFSET(s_vehicle_physics_definition, slope_none, 0x18);
+CHECK_OFFSET(s_vehicle_physics_definition, bank_lift, 0x2c);
+CHECK_OFFSET(s_vehicle_physics_definition, bank_scale, 0x30);
 CHECK_OFFSET(s_vehicle_physics_definition, flags, 0x0);
 CHECK_OFFSET(s_vehicle_physics_definition, lift, 0x34);
 CHECK_OFFSET(s_vehicle_physics_definition, point_count, 0x3c);
 CHECK_OFFSET(s_vehicle_physics_definition, grip_points, 0x40);
 CHECK_OFFSET(s_vehicle_physics_definition, contact_count, 0x44);
 CHECK_OFFSET(s_vehicle_physics_definition, contacts, 0x48);
-CHECK_SIZE(s_vehicle_tag_definition, 0x2f8);
+CHECK_OFFSET(s_vehicle_physics_definition, geometry_count, 0x4c);
+CHECK_OFFSET(s_vehicle_physics_definition, geometry, 0x50);
+CHECK_SIZE(s_vehicle_tag_definition, 0x300);
+CHECK_OFFSET(s_vehicle_tag_definition, physics.geometry_count, 0x2f8);
+CHECK_OFFSET(s_vehicle_tag_definition, physics.geometry, 0x2fc);
 CHECK_OFFSET(s_vehicle_tag_definition, object.model_tag_index, 0x38);
 CHECK_OFFSET(s_vehicle_tag_definition, flags, 0x1ec);
 CHECK_OFFSET(s_vehicle_tag_definition, type, 0x1f0);
@@ -114,6 +194,8 @@ CHECK_OFFSET(s_vehicle_tag_definition, maximum_angular_velocity, 0x264);
 CHECK_OFFSET(s_vehicle_tag_definition, gear_count, 0x268);
 CHECK_OFFSET(s_vehicle_tag_definition, gears, 0x26c);
 CHECK_OFFSET(s_vehicle_tag_definition, turn_torque_scale, 0x270);
+CHECK_OFFSET(s_vehicle_tag_definition, seat_entry_impulse_scale, 0x274);
+CHECK_OFFSET(s_vehicle_tag_definition, seat_exit_impulse_scale, 0x278);
 CHECK_OFFSET(s_vehicle_tag_definition, idle_friction_scale, 0x27c);
 CHECK_OFFSET(s_vehicle_tag_definition, traction, 0x280);
 CHECK_OFFSET(s_vehicle_tag_definition, suspension_sound_index, 0x288);

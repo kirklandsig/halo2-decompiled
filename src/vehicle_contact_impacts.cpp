@@ -1,10 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
-/* Keeps the impact, with its sound and effect, that a vehicle makes where one of its friction points touches
-   something. */
+// Friction points have individual slip effects and can share a sound.
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "data_array.h"
+#include "object_datum.h"
 #include "havok_components.h"
 #include "impacts.h"
 #include "havok_component_impact_list.h"
@@ -12,38 +11,44 @@
 #include "game_state_module_callbacks.h"
 #include "havok_component_impacts.h"
 
-// Returns an existing or new impact index, or NONE if there is no room. data->type is the point index.
-// Shared sounds match by material pair across points. The caller updates their motion.
-// Otherwise vector gives slip direction, scale gives excess slip speed and flag marks braking or locking.
+enum
+{
+	_vehicle_contact_impact = 1
+};
+
+// Reuse a matching impact or make room for one by camera distance.
+// The ground force update handles motion for sounds shared by a material pair.
 // @retail 0x2078f0
-long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag)
+long vehicle_update_contact_impact(long const *object_index, s_impact_data const *contact,
+	vector3f const *slip_direction, real excess_slip_speed, bool braking_or_locked)
 {
 	// Written this way to match the original's code.
 	(void)&object_index;
-	(void)&data;
-	(void)&vector;
-	(void)&scale;
-	(void)&flag;
-	s_impact_object_view *object = ((s_impact_object_header *)g_object_headers->data)[*object_index & 0xffff].object;
-	s_havok_component *component = havok_component_get(object->component_index);
-	long index = havok_component_impact_find(component, (s_havok_impact_contact const *)data, false);
-	if (index == NONE)
+	(void)&contact;
+	(void)&slip_direction;
+	(void)&excess_slip_speed;
+	(void)&braking_or_locked;
+	s_object_common_datum *object = OBJECT_DATUM_AT(*object_index);
+	s_havok_component *component = havok_component_get(object->havok_component_index);
+	long impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)contact, false);
+
+	if (impact_index == NONE)
 	{
-		real strength = impact_distance_squared_to_nearest_player(&data->position, 1);
+		real camera_distance_squared = impact_distance_squared_to_nearest_player(&contact->position, _vehicle_contact_impact);
 		// Unless the sound is shared, release a reference to earlier impacts for this point.
-		vehicle_release_contact_impacts(object_index, data->type, data->is_shared_sound);
-		if (!havok_component_impact_make_room(NONE, component, strength))
+		vehicle_release_contact_impacts(object_index, contact->type, contact->is_shared_sound);
+		if (!havok_component_impact_make_room(NONE, component, camera_distance_squared))
 			goto done;
-		index = impact_new(data, 1);
-		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[index & 0xffff];
-		havok_component_impact_add(component, index);
+		impact_index = impact_new(contact, _vehicle_contact_impact);
+		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & 0xffff];
+		havok_component_impact_add(component, impact_index);
 		impact->count++;
 	}
-	if (index != NONE && !data->is_shared_sound)
+	if (impact_index != NONE && !contact->is_shared_sound)
 	{
-		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[index & 0xffff];
-		impact_set_contact((s_impact *)impact, data, vector, scale, flag);
+		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & 0xffff];
+		impact_set_contact((s_impact *)impact, contact, slip_direction, excess_slip_speed, braking_or_locked);
 	}
 done:
-	return index;
+	return impact_index;
 }
