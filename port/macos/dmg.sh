@@ -46,7 +46,7 @@ A DualSense over USB works (cross = A, circle = B, Options = Start), or keyboard
 Full screen: Option+Return.
 
 WHAT TO EXPECT
-The first level has been played on one Mac (M3 Pro). Later levels and online play are untried or missing.
+It has been played past the first level on one Mac (M3 Pro). Most later levels are untried; no online play.
 The first visit to a place can stutter while shaders are made. The first start can take half a minute.
 
 REPORTING

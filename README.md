@@ -79,7 +79,7 @@ files in it. These are test builds, so expect faults.
 | System | Download | How far it is |
 | --- | --- | --- |
 | Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | The most tested. On testers' own PCs the campaign runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
-| Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. The first level has been played on one Mac, with sound and a gamepad |
+| Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad |
 | Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Very early. Touch controls or a gamepad; so far it has only run in an emulator, so we would love to hear from a real phone |
 | Linux | build it yourself: [port/README.md](port/README.md) says how | What the port is developed on |
 
