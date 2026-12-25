@@ -454,7 +454,7 @@ are the processor's instructions, as on the console (`compat/math.h`). Both buil
 
 Approximate reciprocals and inverse roots can differ between processors. With `HALO2_PORT_RECIPROCAL=table`, the
 intrinsics and the assembly replacements in `compat/runtime/reciprocal_blocks.h` use one Intel processor's
-results (`compat/reciprocal.h`). One block in `src/view_projection_and_weather.cpp` still uses the processor.
+results (`compat/reciprocal.h`).
 The console's results are unknown.
 
 The game's waits for graphics memory count on a processor clock of 733 MHz; a 3 GHz one would cut them to a

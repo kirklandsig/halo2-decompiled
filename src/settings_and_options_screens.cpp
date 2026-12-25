@@ -3133,9 +3133,15 @@ void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long in
 			{
 				word *name = (word *)L"";
 
+#if GAME_BUILD
+				// The text widget copies the name below both branches.
+				word variant_label[0x10];
+#endif
 				if (item->variant)
 				{
+#if !GAME_BUILD
 					word variant_label[0x10];
+#endif
 
 					if (matchmaking_hopper_get_name(item->index, variant_label))
 					{

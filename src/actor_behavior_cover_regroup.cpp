@@ -234,19 +234,14 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 #if GAME_BUILD
-	// The original has no such test and reads outside the prop array when the actor has no target. On a PC
-	// that memory is not always mapped, and the game would crash.
-	if (actor->prop_ref_index == NONE)
-	{
-		actor->aiming_mode = 3;
-		actor->aiming_direction_type = 2;
-		actor->wants_weapon_lowered = true;
-		return;
-	}
-#endif
+	// A target can be gone or have no tracking record.
+	s_prop_view_fields *view = actor->prop_ref_index == NONE ? NULL : prop_node_view(prop_node_get(actor->prop_ref_index));
+	if (!view || (view->last_position_sight <= 0 && !view->is_last_position_checked))
+#else
 	s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 
 	if (view->last_position_sight <= 0 && !view->is_last_position_checked)
+#endif
 	{
 		actor->aiming_mode = 3;
 		actor->aiming_direction_type = 2;

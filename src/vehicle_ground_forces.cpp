@@ -309,7 +309,12 @@ static __inline real contact_normalize(vector3f *v)
 {
 #if GAME_BUILD
 	/* On the PC, calling contact_dot would round the sum before the square root. */
+#ifdef PORT_X86_IN_C_H
+	// Keep the order in contact_dot on ARM and the existing x86 rounding on PC.
+	real m = (real)sqrt(v->j * v->j + v->k * v->k + v->i * v->i);
+#else
 	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
+#endif
 #else
 	real m = (real)sqrt(contact_dot(v, v));
 #endif

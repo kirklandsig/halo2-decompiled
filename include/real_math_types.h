@@ -83,11 +83,15 @@ struct plane3f
 /* Converts a real to an integer, dropping the fraction. The assembly block matches the original's code. */
 #if GAME_BUILD
 #include "float_rounding.h"
-/* The PC version uses a plain cast, for compilers that do not accept the assembly block. The block reads x
-   from memory, so x is rounded first. */
+/* The instruction reads a float from memory. On ARM the port also supplies
+   its result for a NaN or a number outside the range of a signed long. */
 __forceinline long real_truncate(real x)
 {
+#ifdef PORT_TRUNCATE
+	return PORT_TRUNCATE(PORT_ROUNDED(x));
+#else
 	return (long)PORT_ROUNDED(x);
+#endif
 }
 #else
 __forceinline long real_truncate(real x)

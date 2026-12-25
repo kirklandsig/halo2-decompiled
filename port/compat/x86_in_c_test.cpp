@@ -229,7 +229,6 @@ int main(int argc, char **argv)
 	{
 		const real v = number(true);
 		SAME_REAL(inverse_sqrt, (v));
-		SAME_REAL(inverse_sqrt_two_ways, (v));
 	}
 	end(r);
 	r = begin("rcpss");

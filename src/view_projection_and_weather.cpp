@@ -970,7 +970,11 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
     real result;
     __asm
     {
+#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM)
+        PORT_RSQRTSS_XMM0_FROM(magnitude)
+#else
         rsqrtss xmm0, magnitude
+#endif
         movss result, xmm0
     }
     return result;

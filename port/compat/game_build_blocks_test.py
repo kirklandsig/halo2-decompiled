@@ -30,7 +30,14 @@ TESTS = ((1, "the Live player's name"), (2, "the clock's block"), (3, "the empty
          (7, "a damage report's kind"), (8, "a melee hit's kind"), (9, "a melee hit's kind, for other machines"),
          (10, "a unit's aiming mode"), (11, "a light's kind with no case"), (12, "the waits for memory"),
          (13, "the fog of a model in the menus"), (14, "a sound's marker"),
-         (15, "a blow's sound"), (16, "a body without its component"))
+         (15, "a blow's sound"), (16, "a body without its component"),
+         (17, "cover without tracking"), (18, "a wedge without a target"), (19, "close approach after losing a target"),
+         (20, "the names sent to the browser"), (21, "an empty welded contact"),
+         (22, "the weather's inverse root"), (23, "a teleporter's damage category"),
+         (24, "conversion to a whole number"), (25, "a wheel's direction"),
+         (26, "two weapons with one target"), (27, "a shot with the mouse"),
+         (28, "the rounded shapes' destructors"), (29, "inspection without tracking"),
+         (30, "stalking without tracking"))
 # what a part needs of the port's own code, built for the host
 HOST_SOURCES = {12: ["port/runtime/clock_threads.c", "port/compat/msvc_runtime.c"], 13: ["port/compat/msvc_runtime.c"]}
 
@@ -101,6 +108,18 @@ def build_and_run(command, stem, text=True, sources=()):
     return done
 
 
+def playlist_name_lifetime(probe, folder):
+    """A stack slot can still hold the right letters after its lifetime ends. Check the compiler's
+    lifetime marker against the last virtual call, where the widget takes its copy."""
+    source = "src/settings_and_options_screens.cpp"
+    command = probe.command(probe.settings(plain_floats=True), source, Path(folder))
+    command.remove("-fsyntax-only")
+    code = subprocess.run(command + ["-O2", "-S", "-emit-llvm", "-o", "-"], text=True, capture_output=True, check=True).stdout
+    row = re.search(r"^define [^\n]*bind_item_row@c_playlist_saved_game_file_list.*?^}", code, re.M | re.S).group()
+    end = row.index("@llvm.lifetime.end.p0(i64 32,")
+    return row.index("matchmaking_hopper_get_name") < row.rindex("call x86_thiscallcc void %") < end
+
+
 def main(tests=TESTS, source="port/compat/game_build_blocks_test.cpp", number_name="PORT_BLOCK_TEST", title="game build blocks",
          sources=HOST_SOURCES):
     """Also console_data_test.py's, with its own parts and file."""
@@ -112,7 +131,14 @@ def main(tests=TESTS, source="port/compat/game_build_blocks_test.cpp", number_na
     failed = 0
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(4) as pool:
         base = game_command(probe, source, folder)
-        runs = [(what, level, pool.submit(build_and_run, base + flags + ["-D%s=%d" % (number_name, number)],
+        def options(number):
+            if number_name == "PORT_BLOCK_TEST" and number == 21:
+                return ["-ftrivial-auto-var-init=pattern"]
+            if number_name == "PORT_BLOCK_TEST" and number in (24, 25):
+                return ["-DPORT_X86_IN_C"]
+            return []
+
+        runs = [(what, level, pool.submit(build_and_run, base + flags + options(number) + ["-D%s=%d" % (number_name, number)],
                                           "%s/%d%s" % (folder, number, level[1:3]), True, sources.get(number, ())))
                 for number, what in tests for level, flags in levels]
         for what, level, run in runs:
@@ -121,7 +147,13 @@ def main(tests=TESTS, source="port/compat/game_build_blocks_test.cpp", number_na
             for line in (done.stdout + done.stderr[-2000:]).strip().splitlines():
                 print("    " + line)
             failed += done.returncode != 0
-    print("%s: %d of %d runs pass" % (title, len(runs) - failed, len(runs)))
+        count = len(runs)
+        if tests is TESTS:
+            good = playlist_name_lifetime(probe, folder)
+            print("the playlist name lives through the copy: %s" % ("ok" if good else "FAIL"))
+            failed += not good
+            count += 1
+    print("%s: %d of %d runs pass" % (title, count - failed, count))
     return 1 if failed else 0
 
 

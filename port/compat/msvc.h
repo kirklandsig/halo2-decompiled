@@ -182,6 +182,10 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
 
+#ifdef PORT_X86_IN_C_H
+#define PORT_TRUNCATE(x) x86_cvttss2si(x)
+#endif
+
 /* float_unit.py uses the contraction flag to identify game arithmetic.
    xmmintrin.h clears it around the individually rounded vector calls.
    PORT_ROUNDED forces the precision of a float store. */

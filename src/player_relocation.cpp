@@ -25,6 +25,7 @@
 #include "simulation_entity_create.h"
 #if GAME_BUILD // how many players a campaign on one screen takes
 #include "campaign_players.h"
+#include "object_deletion.h"
 #endif
 
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
@@ -52,9 +53,11 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 }
 
 #if GAME_BUILD // a campaign on one screen for three or four, whose levels and scripts are made for two
-static bool campaign_takes_more_than_two_players()
+void player_reserve_unit_for_respawn(long player_index, long target_index);
+
+static bool campaign_has_extra_players()
 {
-	return g_game_globals->game_type == 1 && port_campaign_players() > 2;
+	return g_game_globals->game_type == 1 && port_campaign_players() > 2 && *(long *)g_local_player_assignments > 2;
 }
 
 static void players_iterator_begin(s_data_datum_iterator *iterator)
@@ -76,7 +79,7 @@ static long next_player_unit(s_data_datum_iterator *iterator)
    unit of the first teammate who has one, or NONE. */
 long campaign_find_unit_to_start_beside(long player_index)
 {
-	if (!campaign_takes_more_than_two_players())
+	if (!campaign_has_extra_players())
 		return NONE;
 	s_data_datum_iterator iterator;
 	players_iterator_begin(&iterator);
@@ -84,42 +87,89 @@ long campaign_find_unit_to_start_beside(long player_index)
 	return iterator.datum_index == player_index ? next_player_unit(&iterator) : unit_index;
 }
 
-/* Scripts know two players: the first two units in the list of the players' units, which has the last player first
-   (object_list_from_players). Gives the players before those two, if the unit is a player's, and their number. */
-static long campaign_players_unknown_to_scripts(long unit_index, long players[MAXIMUM_CAMPAIGN_PLAYERS])
+/* An initial spawn has no countdown to pick a teammate. Keep the new unit until every
+   place has been tried, then keep it for the next tick if none was clear. */
+bool campaign_start_beside_teammate(long player_index)
 {
-	if (!campaign_takes_more_than_two_players())
-		return 0;
-	s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, 3);
-	if (!unit || unit->controlling_player == NONE)
-		return 0;
 	s_data_datum_iterator iterator;
-	long count = 0;
 	players_iterator_begin(&iterator);
-	while (count < MAXIMUM_CAMPAIGN_PLAYERS && next_player_unit(&iterator) != NONE)
-		players[count++] = iterator.datum_index;
-	return count > 2 ? count - 2 : 0;
+	long last = NONE;
+	long unit_index;
+	while ((unit_index = next_player_unit(&iterator)) != NONE)
+	{
+		if (iterator.datum_index == player_index)
+			continue;
+		s_object_common_datum *unit = (s_object_common_datum *)object_try_get(unit_index, 3);
+		if (!unit)
+			continue;
+		last = unit_index;
+		point3f position = unit->bounds_center;
+		if (player_teleport_biped(player_index, last, &position))
+			return true;
+	}
+	player_reserve_unit_for_respawn(player_index, last);
+	return false;
 }
 
-// Puts the players whom scripts do not know beside a player's unit that a script has put at a place.
-void campaign_players_follow_placed_unit(long unit_index)
+void campaign_release_kept_unit(long player_index)
 {
-	long players[MAXIMUM_CAMPAIGN_PLAYERS];
-	long count = campaign_players_unknown_to_scripts(unit_index, players);
-	for (long i = 0; i < count; i++)
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
+	if (player->kept_unit_index != NONE && g_game_globals->game_type == 1 && port_campaign_players() > 2)
 	{
-		point3f position = ((s_object_common_datum *)object_try_get(unit_index, 3))->bounds_center;
-		player_teleport_biped(players[i], unit_index, &position);
+		long unit_index = player->kept_unit_index;
+		player->kept_unit_index = NONE;
+		object_request_deletion(unit_index);
 	}
 }
 
-// Hides or shows them with a player's unit that a script has hidden for a scene or shown again.
+/* object_list_from_players puts the last living player first. Pair the first two
+   script entries with one extra player each, in player order. */
+long campaign_script_partner(long unit_index)
+{
+	if (unit_index == NONE || !campaign_has_extra_players())
+		return NONE;
+
+	long units[MAXIMUM_CAMPAIGN_PLAYERS];
+	long count = 0;
+	s_data_datum_iterator iterator;
+	players_iterator_begin(&iterator);
+	while (count < MAXIMUM_CAMPAIGN_PLAYERS && (units[count] = next_player_unit(&iterator)) != NONE)
+		++count;
+	for (long i = 0; i < count - 2; ++i)
+		if (units[count - 1 - i] == unit_index)
+			return units[i];
+	return NONE;
+}
+
+static void campaign_retry_placement()
+{
+	// As after a BSP switch, wait for the scene to end even on difficulties
+	// where a dead player cannot respawn.
+	byte *state = (byte *)g_local_player_assignments;
+	state[0x9e] = true;
+	state[0x9f] = true;
+	*(long *)(state + 0xa0) = 0;
+}
+
+void campaign_players_follow_placed_unit(long unit_index)
+{
+	long partner = campaign_script_partner(unit_index);
+	if (partner == NONE || object_get_root(partner) == object_get_root(unit_index))
+		return;
+	s_unit_record *unit = (s_unit_record *)object_try_get(partner, 3);
+	s_object_common_datum *placed = (s_object_common_datum *)object_try_get(unit_index, 3);
+	if (!unit || unit->controlling_player == NONE || !placed)
+		return;
+	point3f position = placed->bounds_center;
+	if (!player_teleport_biped(unit->controlling_player, unit_index, &position))
+		campaign_retry_placement();
+}
+
 void campaign_players_hide_with_unit(long unit_index, bool hidden)
 {
-	long players[MAXIMUM_CAMPAIGN_PLAYERS];
-	long count = campaign_players_unknown_to_scripts(unit_index, players);
-	for (long i = 0; i < count; i++)
-		object_hide_or_show(PLAYER_DATUM_AT(players[i])->unit_index, hidden);
+	long partner = campaign_script_partner(unit_index);
+	if (partner != NONE)
+		object_hide_or_show(partner, hidden);
 }
 #endif
 
@@ -206,6 +256,18 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
         state[5] = false;
         if (unit->parent_index != NONE)
             object_detach_by_type(unit_index);
+#if GAME_BUILD
+        // Two players can need their units back at the same time. The player's own
+        // kept unit follows the player through a slot swap and a checkpoint.
+        if (campaign_has_extra_players())
+        {
+            player->kept_unit_index = unit_index;
+            players_update_dead_flags();
+            if (target_index == NONE && !player->is_initial_spawn)
+                campaign_retry_placement();
+            return;
+        }
+#endif
         *(long *)((byte *)g_local_player_assignments + 0xac) = unit_index;
     }
 }
@@ -389,6 +451,11 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
     }
     else
     {
+#if GAME_BUILD
+        // At the start of a level another teammate may still have room.
+        if (target_index != NONE && !play_effect && player->is_initial_spawn && campaign_has_extra_players())
+            return false;
+#endif
         player_reserve_unit_for_respawn(player_index, target_index);
     }
     return result;

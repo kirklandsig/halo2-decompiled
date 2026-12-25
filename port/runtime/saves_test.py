@@ -97,23 +97,28 @@ def steps(part, mode="steps"):
 
 def cut(host):
     def run(part):
-        last, tries, in_place = None, 0, 0
+        last, tries, ends = None, 0, []
         while not last and tries < MOST_CALLS:
             tries += 1
             output = part.start("cut", host, tries)[0]
             last = re.search(r"^CALLS (\d+)$", output, re.M)
-            in_place += bool(re.search(r"^CUT in the save itself$", output, re.M))
+            ends.append(output)
         part.start("cut")                   # what the last one left
         calls, tally = int(last.group(1)) if last else 0, part.tally
         good = calls >= 8 and tries > calls    # (a slow machine's run may take a call twice that the next one does not)
         if host == "no room":
-            # written in place, in one go at the close: an end in that write costs the save, and the next one has to work. Two runs can
-            # end in it, where a slow machine's took a call twice, so each such end is counted
-            lost = sum(state != "whole" for state in tally.get("campaign", []))
-            part.note(good and tally.get("campaign", [""])[-1] == "whole" and in_place >= 1 and lost <= in_place and
+            # written in place, in one go at the close: an end in that write costs the save, and the next one that is written works.
+            # So a save may be lost after such an end, or where it was lost before and the run ended before its own write. (The first
+            # start has no save to look at: what is found at place N is what run N left)
+            found = tally.get("campaign", [])
+            in_place = sum("CUT in the save itself" in end for end in ends)
+            wrong = [end.strip().split("\n")[-1] for end, before, after in zip(ends, ["whole"] + found, found)
+                     if after != "whole" and "CUT in the save itself" not in end
+                     and (before == "whole" or "WROTE the save itself" in end)]
+            part.note(good and found[-1:] == ["whole"] and in_place >= 1 and not wrong and
                       set(tally.get("profile", [])) == {"whole"}, "WriteFile",
-                      "ended %s (%d; in the write itself: %d): only such an end costs one, and the next works (%s)" % (
-                          HOSTS[host], calls, in_place, said(tally)))
+                      "ended %s (%d; in the write itself: %d): only such an end costs one, and the next works (%s)%s" % (
+                          HOSTS[host], calls, in_place, said(tally), "; lost by: " + ", ".join(wrong) if wrong else ""))
         elif host.startswith("first"):
             part.note(good and set(tally.get("campaign", [])) == {"NONE", "whole"} and set(tally.get("profile", [])) == {"whole"},
                       "WriteFile", "ended %s (%d): it is whole or not there (%s)" % (HOSTS[host], calls, said(tally)))

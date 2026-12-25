@@ -337,10 +337,10 @@ players on the same screen keep their help; a gamepad that is one player with th
 **In a game with other PCs** each PC draws every shot, and the host decides what it hits, so
 both would bend it anew towards the target that is sent along. For a player who aims with the
 mouse the target is sent only with a shot whose projectiles track it. Every other shot goes
-without one, and flies on all PCs where the player aimed. What is sent has the same form as
-before, so PCs with another version of the port play along. One case is left: with a tracking
-weapon in one hand and another kind in the other, both firing at once, the target goes out for
-the first, and the other PCs may bend the second one's shots.
+without one, and flies on all PCs where the player aimed. Both hands share a target in a
+control packet. A target with two zero strengths lets a tracking weapon follow it without
+helping the other hand. Older versions can read the packet but ignore such a target, so
+use the same version on all PCs for tracking shots.
 
 ## The picture: resizing and full screen
 

@@ -273,7 +273,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
       {
        result->active[hand][trigger_index] = true;
 #if GAME_BUILD
-       if (shot_target_is_sent(control_unit_get(object_index)->controller, definition->barrels + trigger->barrel * 0xec))
+       if (shot_target_is_sent(unit->controller, definition->barrels + trigger->barrel * 0xec, source))
 #endif
        result->update_relevance = true;
       }
@@ -284,7 +284,11 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
   }
  }
  if (result->update_relevance)
+#if GAME_BUILD
+  send_shot_target(unit->controller, source, &result->relevance);
+#else
   simulation_aim_target_to_entity(source, &result->relevance);
+#endif
 }
 
 // The unit supplies the current weapon slots and zoom unless the player requests a change.

@@ -229,7 +229,11 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 		if (i < description->player_count)
 		{
 			identifier = description->player_id_list[i];
+#if GAME_BUILD
+			memset(name_buffer, 0, sizeof(name_buffer));
+#else
 			memcpy(name_buffer, description->player_names[i], sizeof(name_buffer));
+#endif
 			utf16_string_to_utf8_string((const word *)description->player_names[i], name_buffer, 32);
 			score = description->player_scores[i];
 			team = description->player_teams[i];

@@ -235,9 +235,9 @@ static void watch()
 	g_watch = true;
 }
 
-/* a watched call; true at the one the program ends at (it ends here, but for
-   a write, which gets half way) */
-static bool counted(bool write = false)
+/* a watched call, by its name; true at the one the program ends at (it ends
+   here, but for a write, which gets half way) */
+static bool counted(const char *call)
 {
 	if (!g_watch)
 		return false;
@@ -245,7 +245,9 @@ static bool counted(bool write = false)
 		g_filled = true;
 	if (g_calls != g_last_call)
 		return false;
-	if (!write)
+	printf("ENDED at call %d: %s\n", g_calls, call);
+	fflush(NULL);
+	if (!test_same(call, "write"))
 		end_here();
 	return true;
 }
@@ -308,7 +310,7 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 {
 	if (file >= 0 && file < 4096 && g_saves_file[file])
 	{
-		if (counted(true))
+		if (counted("write"))
 		{
 			if (!g_second_file[file])
 				printf("CUT in the save itself\n"); /* this end costs it */
@@ -344,7 +346,15 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 		return -1;
 	}
 	if (file < 0 || file >= 4096 || !g_recorded[file])
-		return HOST_WRITE(__real_)(file, bytes, size);
+	{
+		const host_write_result done = HOST_WRITE(__real_)(file, bytes, size);
+		if (g_watch && file >= 0 && file < 4096 && g_saves_file[file] && !g_second_file[file])
+		{
+			printf("WROTE the save itself\n"); /* no end after this one costs it */
+			fflush(NULL);
+		}
+		return done;
+	}
 	const long long place = HOST_PLACE(file, 0, 1);
 	const host_write_result done = HOST_WRITE(__real_)(file, bytes, size);
 	if (done > 0)
@@ -360,7 +370,7 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 {
 	if (file >= 0 && file < 4096 && g_saves_file[file])
 	{
-		counted();
+		counted("flush");
 		if (g_fail_flush || g_server)
 		{
 			host_error(g_server ? HOST_NO_CALL : HOST_FAILS);
@@ -386,7 +396,7 @@ int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 	{
 		int *refuse = ends_so(to, ".port-whole") ? &g_refuse_whole : &g_refuse_name;
 		if (!*refuse || !g_refused)
-			counted(); /* (one that is tried again counts once) */
+			counted("rename"); /* (one that is tried again counts once) */
 		if (*refuse)
 		{
 			g_refused = true;
@@ -416,7 +426,7 @@ int __cdecl HOST_UNLINK(__wrap_)(const char *path)
 {
 	if (in_save(path))
 	{
-		counted();
+		counted("unlink");
 		gives_room(path);
 		if (g_power && host_there(path))
 		{
@@ -441,7 +451,7 @@ int __cdecl HOST_MAKE_FOLDER(__wrap_)(const char *path, unsigned int mode)
 {
 	if (in_save(path) && !host_there(path))
 	{
-		counted();
+		counted("make folder");
 		if (g_filled)
 		{
 			host_error(HOST_NO_ROOM);
@@ -458,7 +468,7 @@ int __cdecl HOST_REMOVE_FOLDER(__real_)(const char *path);
 int __cdecl HOST_REMOVE_FOLDER(__wrap_)(const char *path)
 {
 	if (in_save(path))
-		counted();
+		counted("remove folder");
 	const int result = HOST_REMOVE_FOLDER(__real_)(path);
 	if (result == 0)
 		recorded("rmdir", -1, 0, 0, path);
@@ -482,7 +492,7 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 	int file;
 	if (save && (flags & 3) != HOST_READ_ONLY)
 	{
-		counted();
+		counted("open");
 		if (g_refuse_open && !second)
 		{
 			host_error(HOST_REFUSED);
@@ -528,7 +538,7 @@ int __cdecl HOST_CLOSE(__wrap_)(int file)
 {
 	if (file >= 0 && file < 4096 && g_saves_file[file])
 	{
-		counted();
+		counted("close");
 		g_saves_file[file] = g_second_file[file] = false;
 	}
 	if (file >= 0 && file < 4096 && g_recorded[file])
@@ -554,7 +564,7 @@ int __cdecl HOST_CUT(__wrap_)(int file, long long size)
 {
 	if (file >= 0 && file < 4096 && g_saves_file[file])
 	{
-		counted();
+		counted("length");
 		if (size < g_has[file])
 			g_has[file] = (long)size;
 #ifndef __ELF__
@@ -574,7 +584,7 @@ int __cdecl __wrap_fallocate64(int file, int mode, long long offset, long long s
 {
 	if (file >= 0 && file < 4096 && g_saves_file[file])
 	{
-		counted();
+		counted("room");
 		if (!takes_room(file, (long)(offset + size)))
 			return -1;
 		g_reserved++;
