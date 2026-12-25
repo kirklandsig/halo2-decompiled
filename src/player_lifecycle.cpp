@@ -2446,6 +2446,10 @@ void players_update_respawn_countdown(void)
     if (last_unit != NONE)
     {
         bool failed = false;
+#if GAME_BUILD
+        // Asked before anybody comes back: one who falls from beside a machine in flight must not take the others along.
+        bool all_ride = campaign_all_players_ride();
+#endif
         iterator.data = g_player_records;
         iterator.index = NONE;
         iterator.datum_index = NONE;
@@ -2458,6 +2462,15 @@ void players_update_respawn_countdown(void)
 #if GAME_BUILD
                 // Initial placement already tried all teammates this tick.
                 if ((player->flags_word & 8) && campaign_find_unit_to_start_beside(index) != NONE) continue;
+                bool *waits_for_ride = &((s_player_datum *)player)->waits_for_ride;
+                if (*waits_for_ride && all_ride)
+                {
+                    globals->bypass_respawn_checks = false;
+                    globals->respawn_delay_ticks = game_seconds_to_ticks_round(3.0f);
+                    failed = true;
+                    continue;
+                }
+                *waits_for_ride = false;
 #endif
                 if (!player_spawn_unit(index) || !player_teleport_biped(index, last_unit, &last_position)) failed = true;
             }

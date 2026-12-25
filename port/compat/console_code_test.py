@@ -35,7 +35,6 @@ KNOWN = {
     "actor_formation_place_member": "the console works the wedge's second distance out on the float unit and never rounds it",
     "axes_rotate_by_vector": "the console adds the three products in another order for the first of the two vectors",
     "exposure_histogram_measure_range": "made-up counts below nothing; for them the console returns a variable that nobody set",
-    "point_to_segment_distance_squared": "the console adds the three products in another order",
     "polygon_clip_to_plane": "the console's loop is written out four times, and each copy adds in an order of its own",
     "quaternion_blend_spherical": "the console reads the angle back from memory, rounded, behind a branch",
     "quaternion_transform_invert": "the console adds up y and z in another order",

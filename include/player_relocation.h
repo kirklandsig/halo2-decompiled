@@ -42,7 +42,10 @@ void __stdcall player_relocate_on_bsp_switch(
 long campaign_find_unit_to_start_beside(long player_index);
 bool campaign_start_beside_teammate(long player_index);
 void campaign_release_kept_unit(long player_index);
+bool campaign_list_player_units(long list_index);
 long campaign_script_partner(long unit_index);
+void campaign_players_wait_for_rider(long rider_index);
+bool campaign_all_players_ride();
 void campaign_players_follow_placed_unit(long unit_index);
 void campaign_players_hide_with_unit(long unit_index, bool hidden);
 #endif

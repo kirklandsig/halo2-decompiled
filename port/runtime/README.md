@@ -274,6 +274,11 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 - **The copies' full length**, 1.5 GB in all, is given before the first picture. A FAT stick writes it out as zeros,
   and Windows takes its room at once. On such a stick, and on Windows with less room than that, the runtime keeps the
   length itself (`port_copy_promise` in `files.c`): each file is as long as what was written to it.
+- **The game copies its maps ahead by itself** while the menus and the levels are shown, one step for each picture.
+  That kept a console's disc busy; a PC's disk stands idle most of that time. So in the menus the port asks for the
+  next piece of a map, 1 MB, as soon as the last one is there, and the loading screen holds the copy up no longer
+  between two pictures (`map_copy_advance_for_picture` in `src/loading.cpp`). In a level, and for each step that is no
+  piece of a map, the pace is the original's; so a copy that failed is tried again no sooner than there.
 - **The copies go to the disk as they are written**, as on the console: a thread of the runtime's (`port_flusher` in
   `files.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The game has one thread for files,
   textures and sounds alike. It waits 0.15 s at most for such a flush, and not for the next four where that was too

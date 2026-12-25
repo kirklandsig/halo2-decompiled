@@ -94,7 +94,11 @@ void main_loop_run_frame(void)
 	// Each frame starts the count at the number of tasks still queued. async_task_submit adds to it.
 	async_globals.tasks_added = async_count_pending_tasks();
 	if (g_cache_copy_globals.done)
+#if GAME_BUILD
+		map_copy_advance_for_picture();
+#else
 		cache_copy_advance();
+#endif
 	map_load_request_update();
 	if (!g_main_loop_suspended)
 	{

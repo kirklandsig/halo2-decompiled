@@ -616,6 +616,10 @@ inline void object_list_prepend_player_unit(long list_index, long object_index)
 long object_list_from_players(void)
 {
 	long list_index = object_list_create();
+#if GAME_BUILD
+	if (campaign_list_player_units(list_index))
+		return list_index;
+#endif
 	s_record_pool *players = g_player_records;
 	long player_index = data_datum_index(players, record_pool_get_next_used_index(players, 0));
 	while (player_index != NONE)
@@ -3881,6 +3885,13 @@ void __stdcall hs_vehicle_load_units(short function_index, long thread_index, bo
 	if (arguments)
 	{
 		*(short *)&result = vehicle_load_units_from_list(arguments[0], arguments[1], arguments[2]);
+#if GAME_BUILD /* scripts have a machine for each of two players: a third and a fourth wait for them */
+		if (*(short *)&result > 0)
+		{
+			long reference_index;
+			campaign_players_wait_for_rider(script_list_head_object(arguments[2], &reference_index));
+		}
+#endif
 		hs_thread_return_value(thread_index, result);
 	}
 }

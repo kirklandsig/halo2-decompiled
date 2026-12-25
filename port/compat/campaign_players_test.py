@@ -6,8 +6,9 @@ The game's own session, spawn, relocation and script functions run on a made-up 
 
 - how many players the options of a campaign may have, which the game asks as a level begins and at each checkpoint;
 - beside whom a player begins who found no free starting place;
-- who acts with each of the two players a script knows;
-- which unit a player gets back after a move fails.
+- that a script's two players are the first two, and who acts with each of them;
+- which unit a player gets back after a move fails;
+- who rides where a script has a machine for each of two, how the others wait, and when they come back.
 
     python3 port/compat/campaign_players_test.py
 
@@ -22,7 +23,8 @@ from pathlib import Path
 import game_tests
 
 SOURCES = ("src/session_options.cpp", "src/player_relocation.cpp", "src/record_pool.cpp", "src/hs_game_evaluators.cpp",
-           "src/player_lifecycle.cpp")
+           "src/player_lifecycle.cpp", "src/player_interaction.cpp", "src/object_list_creation.cpp",
+           "src/object_list_storage.cpp", "src/script_object_list.cpp")
 TEST = r"""
 #include "base_definitions.h"
 #include "globals.h"
@@ -35,8 +37,12 @@ TEST = r"""
 #include "player_lifecycle.h"
 #include "object_deletion.h"
 #include "hs_game_evaluators.h"
+#include "object_list_creation.h"
+#include "script_object_list.h"
+#include "unit_script_functions.h"
 #include <string.h>
 extern "C" int __cdecl printf(char const *format, ...);
+extern "C" int __cdecl fflush(void *file);
 
 /* the setting, as port/runtime/console.c would answer it */
 static long setting;
@@ -49,6 +55,7 @@ static void check(bool right, char const *what, long asked, long players)
 		return;
 	failed++;
 	printf("FAIL: %s (setting %ld, %ld players)\n", what, asked, players);
+	fflush(0);
 }
 
 /* ---- the options of a campaign ---- */
@@ -91,12 +98,14 @@ s_loaded_scenario *g_scenario;
 s_record_pool *g_player_records, *g_object_headers;
 vector3f *g_real_math_up3d = &up, *g_real_math_zero_vector3d = &zero;
 short g_scenario_loaded_structure;
-static s_unit_record units[MOST + 1];           /* the last is nobody's */
+static s_vehicle_record units[MOST + 1];        /* the last is nobody's: a machine */
 static byte headers[(MOST + 1) * 12], records[MOST * sizeof(s_player_datum)];
 static dword used[1];
 static long blocked, riding, attempts;
 static bool scene;
 bool cutscene_is_playing() { return scene; }
+bool __stdcall units_find_attacking_or_dying(long *) { return false; }
+bool ai_is_respawn_blocked() { return false; }
 bool biped_is_airborne(long index) { return index == (UNIT | 3); }
 void players_update_respawn_countdown();
 static long globals[0x130 / 4];
@@ -112,10 +121,16 @@ __attribute__((used)) bool data_datum_iterator_next(s_data_datum_iterator *itera
 	iterator->datum_index = iterator->index == NONE ? NONE : UNIT | iterator->index;
 	return iterator->datum != NULL;
 }
-s_object *object_try_get(long index, dword kinds) { return index == NONE ? NULL : (s_object *)&units[index & 0xffff]; }
+s_object *object_try_get(long index, dword kinds)
+{
+	bool machine = (index & 0xffff) == MOST;
+	if (index == NONE || (kinds == k_object_biped_flag && machine) || (kinds == k_object_vehicle_flag && !machine))
+		return NULL;
+	return (s_object *)&units[index & 0xffff];
+}
 long object_get_root(long index) { return riding & (1 << (index & 0xffff)) ? UNIT | MOST : index; }
 void player_set_unit(long player, long index) { PLAYER_DATUM_AT(player)->unit_index = index; }
-void players_update_dead_flags() {}
+void players_update_dead_flags();
 void object_make_inactive(long) {}
 s_object *object_get(long index) { return object_try_get(index, 3); }
 static void record(long unit);
@@ -136,6 +151,45 @@ bool __stdcall object_move_to_clear_spot(long index, long, point3f const *positi
 	return true;
 }
 bool object_get_platform_velocity(long, vector3f *, bool) { return false; }
+/* a place beside a machine: its middle, as nothing here has a size */
+static byte machine_definition[0x300];
+static s_tag_instance machine_tag;
+s_tag_instance *g_tag_instances = &machine_tag;
+static s_random_globals random_globals;
+s_random_globals *g_random_seeds = &random_globals;
+vector3f g_random_unit_vector_table[1026];
+real vector3f_normalize_get_length(vector3f *) { return 1.0f; }
+void matrix4x3_from_position_and_axes(transform4x3f *frame, point3f const *position, vector3f const *, vector3f const *)
+{
+	memset(frame, 0, sizeof(*frame));
+	frame->position = *position;
+}
+void player_reserve_unit_for_respawn(long player_index, long target_index);
+
+/* the lists of objects that scripts work with: the game's own, of the sizes it gives them */
+static s_record_pool list_heads, list_references;
+s_record_pool *g_object_list_headers = &list_heads, *g_object_list_references = &list_references;
+static byte head_records[48 * 12], reference_records[128 * 12];
+static dword heads_used[2], references_used[4];
+
+static void object_pool_begin(s_record_pool *pool, byte *data, dword *bitmap, long count)
+{
+	memset(pool, 0, sizeof(*pool));
+	memset(data, 0, count * 12);
+	memset(bitmap, 0, (count + 31) / 32 * 4);
+	pool->maximum_count = count;
+	pool->size = 12;
+	pool->valid = true;
+	pool->next_salt = 1;
+	pool->data = data;
+	pool->bitmap = bitmap;
+}
+
+static void object_lists_begin()
+{
+	object_pool_begin(&list_heads, head_records, heads_used, 48);
+	object_pool_begin(&list_references, reference_records, references_used, 128);
+}
 
 static void game_begin(long state, long players, long without_unit)
 {
@@ -164,6 +218,7 @@ static void game_begin(long state, long players, long without_unit)
 		*(byte **)(headers + i * 12 + 8) = (byte *)&units[i];
 		((s_object_common_datum *)&units[i])->bounds_center.x = (real)i;
 		((s_object_common_datum *)&units[i])->parent_index = NONE;
+		units[i].airborne_ticks = 0;
 		units[i].controlling_player = i < players ? UNIT | i : NONE;
 	}
 	for (long i = 0; i < players; i++)
@@ -177,6 +232,8 @@ static void game_begin(long state, long players, long without_unit)
 	}
 	hidden = moved = 0;
 	moved_to = -1.0f;
+	object_lists_begin();
+	machine_tag.bytes = machine_definition;
 }
 
 /* Give each script call the same four arguments and record which units it reaches. */
@@ -215,7 +272,7 @@ static void script_actions()
 	{
 		g_hs_functions_table[0] = (s_hs_builtin_signature *)actions[i];
 		affected = calls = 0;
-		for (long player = 3; player >= 2; --player)
+		for (long player = 0; player < 2; ++player)
 		{
 			arguments[0] = arguments[1] = 0;
 			bool mark = actions[i] == &g_hs_player_mark_flag_signature || actions[i] == &g_hs_player_mark_object_signature;
@@ -224,11 +281,156 @@ static void script_actions()
 		}
 		check(affected == 15 && calls == 4, "each player gets the script action once", 4, 4);
 	}
-	arguments[0] = UNIT | 3;
+	arguments[0] = UNIT;
 	arguments[1] = NONE;
 	g_hs_functions_table[0] = (s_hs_builtin_signature *)&g_hs_place_at_flag_builtin;
 	g_hs_place_at_flag_builtin.evaluate(0, 0, false);
 	check(!attempts, "no partner moves for a missing flag", 4, 4);
+}
+
+/* ---- a flight: a script puts each of its two players into a machine ---- */
+
+long object_list_from_players();
+static long seated;                            /* bits: whom the script seated */
+
+static void ride(long player, bool on)
+{
+	riding = on ? riding | 1 << player : riding & ~(1 << player);
+	((s_object_common_datum *)&units[player])->parent_index = on ? UNIT | MOST : NONE;
+}
+
+short vehicle_load_units_from_list(long, long, long list)
+{
+	long reference, unit = script_list_head_object(list, &reference);
+	if (unit == NONE)
+		return 0;
+	seated |= 1 << (unit & 0xffff);
+	ride(unit & 0xffff, true);
+	return 1;
+}
+
+/* the player that a script finds at a place of its list, or -1 */
+static long script_player(long place)
+{
+	long reference, unit = script_list_head_object(object_list_from_players(), &reference);
+	while (place-- > 0 && unit != NONE)
+		unit = object_list_advance_reference(&reference);
+	return unit == NONE ? -1 : unit & 0xffff;
+}
+
+static void script_seats(long place)
+{
+	arguments[0] = UNIT | MOST;
+	arguments[2] = object_list_create();
+	object_list_prepend(arguments[2], UNIT | script_player(place));
+	g_hs_functions_table[0] = (s_hs_builtin_signature *)&g_hs_vehicle_load_units_signature;
+	g_hs_vehicle_load_units_signature.evaluate(0, 0, false);
+}
+
+/* the ticks of so many seconds, for the wait of the players who have no unit */
+static void wait_seconds(long seconds)
+{
+	for (long tick = 0; tick < seconds * 30; ++tick)
+		players_update_respawn_countdown();
+}
+
+static long players_without_unit()
+{
+	long who = 0;
+	for (long i = 0; i < *globals; ++i)
+		if (PLAYER_DATUM_AT(UNIT | i)->unit_index == NONE)
+			who |= 1 << i;
+	return who;
+}
+
+static void flights()
+{
+	byte *state = (byte *)globals;
+	game_time.ticks_per_second = 30.0f;
+	for (setting = 2; setting <= 4; setting++)
+		for (long players = 2; players <= setting; players++)
+		{
+			long others = (1 << players) - 1 & ~3;
+			game_begin(1, players, NONE);
+			check(script_player(0) == 1 && script_player(1) == 0, "a script's two players are the first two", setting, players);
+			check(script_player(players) == -1 && (players < 4 || (script_player(2) == 3 && script_player(3) == 2)),
+				"the others come behind them, each once", setting, players);
+
+			seated = 0;
+			script_seats(1);
+			script_seats(0);
+			check(seated == 3, "the first two get the machines", setting, players);
+			check(players_without_unit() == others && hidden == others, "the others wait, and nobody sees them", setting, players);
+			check(state[0x9e] == (others != 0), "their wait has begun", setting, players);
+			check(!state[4] && !state[5], "none of them counts as fallen", setting, players);
+
+			attempts = 0;
+			wait_seconds(10);
+			check(!attempts && players_without_unit() == others, "nobody comes back beside a machine on the ground", setting, players);
+			units[MOST].airborne_ticks = 200;
+			wait_seconds(10);
+			check(!attempts && *(short *)(state + 0x9c) == (others ? 6 : 0), "nor in the air, and the screen says why", setting, players);
+
+			ride(0, false);
+			wait_seconds(1);
+			check(!players_without_unit() && moved == others && (!others || moved_to == 0.0f),
+				"they come back beside the first who gets out", setting, players);
+			check(!state[0x9e] && PLAYER_DATUM_AT(UNIT | (players - 1))->unit_index == (UNIT | (players - 1)),
+				"each in the same unit", setting, players);
+		}
+
+	/* the team has fallen when both riders have: the game then goes back to the last checkpoint */
+	setting = 4;
+	game_begin(1, 4, NONE);
+	script_seats(1);
+	script_seats(0);
+	player_set_unit(UNIT, NONE);
+	players_update_dead_flags();
+	check(!state[4] && state[5], "one rider has fallen", 4, 4);
+	player_set_unit(UNIT | 1, NONE);
+	players_update_dead_flags();
+	check(state[4], "with both riders the team has fallen", 4, 4);
+
+	/* one rider got out where there was no room, and comes back beside the other's machine as it touches a wall */
+	game_begin(1, 4, NONE);
+	script_seats(1);
+	script_seats(0);
+	units[MOST].airborne_ticks = 200;
+	player_set_unit(UNIT, NONE);
+	PLAYER_DATUM_AT(UNIT)->kept_unit_index = UNIT;
+	state[0x9f] = true;
+	ride(0, false);
+	wait_seconds(5);
+	check(players_without_unit() == 13, "nobody comes back beside a machine in the air", 4, 4);
+	units[MOST].airborne_ticks = 0;
+	wait_seconds(1);
+	check(players_without_unit() == 12 && moved == 1, "only the rider comes back as it touches a wall", 4, 4);
+	wait_seconds(4);
+	check(!players_without_unit(), "and the others some seconds later, with a teammate on foot", 4, 4);
+
+	/* no room beside a car whose riders all stay in it: that is no flight to wait for */
+	game_begin(1, 4, NONE);
+	ride(0, true);
+	ride(1, true);
+	ride(2, true);
+	player_reserve_unit_for_respawn(UNIT | 3, UNIT);
+	state[0x9e] = true;
+	blocked = 31;
+	players_update_respawn_countdown();
+	blocked = 0;
+	check(players_without_unit() == 8, "no room beside a car", 4, 4);
+	players_update_respawn_countdown();
+	check(!players_without_unit() && moved_to == (real)MOST, "and the next try comes at once", 4, 4);
+
+	/* the place before the flight had no room for one of them, whose retry is still to come */
+	game_begin(1, 4, NONE);
+	blocked = 15;
+	campaign_players_follow_placed_unit(UNIT);
+	blocked = attempts = 0;
+	script_seats(1);
+	script_seats(0);
+	wait_seconds(10);
+	check(!attempts && players_without_unit() == 12, "a retry from before the flight waits as well", 4, 4);
 }
 
 int main_test()
@@ -239,14 +441,14 @@ int main_test()
 			check(campaign_is_valid(players) == (players <= setting), "the options of a campaign", setting, players);
 		for (long players = 1; players <= setting; players++)
 		{
-			long unknown = players > 2 ? 1 : 0;
+			long third = players > 2 ? 4 : 0;
 			game_begin(1, players, NONE);
-			campaign_players_hide_with_unit(UNIT | (players - 1), true);
-			check(hidden == unknown, "who is hidden with a unit that a scene hides", setting, players);
-			campaign_players_hide_with_unit(UNIT | (players - 1), false);
+			campaign_players_hide_with_unit(UNIT, true);
+			check(hidden == third, "who is hidden with a unit that a scene hides", setting, players);
+			campaign_players_hide_with_unit(UNIT, false);
 			check(hidden == 0, "and shown with it", setting, players);
-			campaign_players_follow_placed_unit(UNIT | (players - 1));
-			check(moved == unknown && (!unknown || moved_to == (real)(players - 1)), "who follows a unit that a script placed", setting, players);
+			campaign_players_follow_placed_unit(UNIT);
+			check(moved == third && (!third || moved_to == 0.0f), "who follows a unit that a script placed", setting, players);
 			game_begin(1, players, NONE);
 			campaign_players_follow_placed_unit(UNIT | MOST);
 			campaign_players_hide_with_unit(UNIT | MOST, true);
@@ -260,23 +462,23 @@ int main_test()
 			check(beside == (players > 2 ? UNIT | 1 : NONE), "beside whom the first player begins", setting, players);
 		}
 	}
-	/* one of four has fallen: scripts then know the last two who have a unit */
+	/* one of four has fallen: scripts then know the first two who have a unit */
 	setting = 4;
-	game_begin(1, 4, 3);
-	campaign_players_hide_with_unit(UNIT | 2, true);
-	check(hidden == 1, "with the fourth player fallen the first follows", 4, 4);
+	game_begin(1, 4, 0);
+	campaign_players_hide_with_unit(UNIT | 1, true);
+	check(hidden == 8, "with the first player fallen the fourth follows the second", 4, 4);
 	game_begin(1, 4, NONE);
 	script_actions();
 	game_begin(1, 4, NONE);
-	campaign_players_hide_with_unit(UNIT, true);
-	campaign_players_follow_placed_unit(UNIT | 1);
+	campaign_players_hide_with_unit(UNIT | 2, true);
+	campaign_players_follow_placed_unit(UNIT | 3);
 	check(!hidden && !attempts, "an extra player acts alone", 4, 4);
-	campaign_players_follow_placed_unit(UNIT | 3);
-	campaign_players_follow_placed_unit(UNIT | 2);
-	check(moved == 3 && moved_to == 2 && attempts == 2, "one companion per flag", 4, 4);
+	campaign_players_follow_placed_unit(UNIT);
+	campaign_players_follow_placed_unit(UNIT | 1);
+	check(moved == 12 && moved_to == 1 && attempts == 2, "one companion per flag", 4, 4);
 	game_begin(1, 4, NONE);
-	riding = 9;
-	campaign_players_follow_placed_unit(UNIT | 3);
+	riding = 5;
+	campaign_players_follow_placed_unit(UNIT);
 	check(!attempts, "riders on the same root stay together", 4, 4);
 	game_begin(1, 4, NONE);
 	PLAYER_DATUM_AT(UNIT | 3)->is_initial_spawn = true;
@@ -291,38 +493,40 @@ int main_test()
 		"retry the initial placement with the same unit", 4, 4);
 	game_begin(1, 4, NONE);
 	blocked = 15;
-	campaign_players_follow_placed_unit(UNIT | 3);
-	check(PLAYER_DATUM_AT(UNIT)->kept_unit_index == UNIT && globals[0xac / 4] == NONE,
+	campaign_players_follow_placed_unit(UNIT);
+	check(PLAYER_DATUM_AT(UNIT | 2)->kept_unit_index == (UNIT | 2) && globals[0xac / 4] == NONE,
 		"only the player who could not move keeps the unit", 4, 4);
 	byte *state = (byte *)globals;
 	check(state[0x9e] && state[0x9f] && !globals[0xa0 / 4], "a failed placement requests immediate respawn", 4, 4);
-	player_teleport_biped(UNIT | 1, UNIT | 2, &((s_object_common_datum *)&units[2])->bounds_center);
-	check(PLAYER_DATUM_AT(UNIT)->kept_unit_index == UNIT && PLAYER_DATUM_AT(UNIT | 1)->kept_unit_index == (UNIT | 1),
+	player_teleport_biped(UNIT | 3, UNIT | 1, &((s_object_common_datum *)&units[1])->bounds_center);
+	check(PLAYER_DATUM_AT(UNIT | 2)->kept_unit_index == (UNIT | 2) && PLAYER_DATUM_AT(UNIT | 3)->kept_unit_index == (UNIT | 3),
 		"two failures keep separate units", 4, 4);
 	blocked = 0;
-	check(player_spawn_unit(UNIT | 1) && player_spawn_unit(UNIT) && PLAYER_DATUM_AT(UNIT)->unit_index == UNIT &&
-		PLAYER_DATUM_AT(UNIT | 1)->unit_index == (UNIT | 1) && PLAYER_DATUM_AT(UNIT)->kept_unit_index == NONE,
+	check(player_spawn_unit(UNIT | 3) && player_spawn_unit(UNIT | 2) && PLAYER_DATUM_AT(UNIT | 2)->unit_index == (UNIT | 2) &&
+		PLAYER_DATUM_AT(UNIT | 3)->unit_index == (UNIT | 3) && PLAYER_DATUM_AT(UNIT | 2)->kept_unit_index == NONE,
 		"each gets the same unit back in reverse order", 4, 4);
 	blocked = 15;
-	campaign_players_follow_placed_unit(UNIT | 2);
-	campaign_release_kept_unit(UNIT | 1);
-	check(deleted == (UNIT | 1) && PLAYER_DATUM_AT(UNIT | 1)->kept_unit_index == NONE,
+	campaign_players_follow_placed_unit(UNIT | 1);
+	campaign_release_kept_unit(UNIT | 3);
+	check(deleted == (UNIT | 3) && PLAYER_DATUM_AT(UNIT | 3)->kept_unit_index == NONE,
 		"a player who leaves gives up the hidden unit", 4, 4);
 	game_begin(1, 4, NONE);
 	blocked = 15;
-	campaign_players_follow_placed_unit(UNIT | 3);
+	campaign_players_follow_placed_unit(UNIT);
 	blocked = attempts = 0;
 	scene = true;
 	players_update_respawn_countdown();
 	check(!attempts && state[0x9e], "a scene holds the retry", 4, 4);
 	scene = false;
 	players_update_respawn_countdown();
-	check(attempts == 1 && moved_to == 2 && !state[0x9e] && PLAYER_DATUM_AT(UNIT)->unit_index == UNIT,
+	check(attempts == 1 && moved_to == 1 && !state[0x9e] && PLAYER_DATUM_AT(UNIT | 2)->unit_index == (UNIT | 2),
 		"the countdown moves once beside the last grounded teammate", 4, 4);
+	flights();
 	/* a game of several players that is no campaign goes on as it was */
+	setting = 4;
 	game_begin(2, 4, NONE);
-	campaign_players_hide_with_unit(UNIT | 3, true);
-	campaign_players_follow_placed_unit(UNIT | 3);
+	campaign_players_hide_with_unit(UNIT, true);
+	campaign_players_follow_placed_unit(UNIT);
 	check(!hidden && !moved && campaign_find_unit_to_start_beside(UNIT | 3) == NONE, "a multiplayer game", 4, 4);
 	return failed;
 }
