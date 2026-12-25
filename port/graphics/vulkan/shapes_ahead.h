@@ -32,6 +32,7 @@
 #define PORT_VK_SHAPES_THREADS 8         /* the most threads that make them */
 #define PORT_VK_SHAPES_LATER 0x40000000u /* a turn after every one of a level's */
 #define PORT_VK_LEVEL_LATER 0x10000000u  /* and one after those of a level that are sure to be drawn */
+#define PORT_VK_LEVEL_SETTLED 0x20000000u /* and one the wait does not wait for (HALO2_PORT_SHAPES_OPEN_FIRST) */
 
 struct port_vk_shape_record
 {
@@ -297,7 +298,7 @@ static int port_vk_shapes_open(int level)
 {
 	int i, open = 0;
 	for (i = 0; i < port_vk_shapes_count; i++)
-		open += (port_vk_shapes[i].level || !level) &&
+		open += (!level || (port_vk_shapes[i].level && port_vk_shapes[i].turn < PORT_VK_LEVEL_SETTLED)) &&
 			(port_vk_shapes[i].state == PORT_VK_SHAPE_WAITS || port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND);
 	return open;
 }

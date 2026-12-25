@@ -530,6 +530,94 @@ static VkPipeline port_vk_pixel_pipeline_refused(struct port_vulkan_pipeline_key
 	return port_vk_pipeline_table[open].pipeline;
 }
 
+/* HALO2_PORT_SHAPES_WHY=1: a line for each pipeline a draw had to make itself: how long it took, whether its
+   shape was on the list, and where it was not, what sets it apart from the nearest one there (each word that
+   differs: the field, its place in it, the draw's value and the list's) */
+static int port_vk_why_wanted(void)
+{
+	static int wanted = -1;
+	if (wanted < 0)
+	{
+		char const *v = getenv("HALO2_PORT_SHAPES_WHY");
+		wanted = v && v[0] == '1' && !v[1];
+	}
+	return wanted;
+}
+
+static void port_vk_why_compiled(struct port_vk_shape_record const *record, int listed, int state, uint64_t ns)
+{
+#define PORT_VK_WHY(type, base, name) { (base) + offsetof(struct type, name), #name }
+#define PORT_VK_WHY_S(name) PORT_VK_WHY(port_shader_key, offsetof(struct port_vk_shape_record, shape), name)
+#define PORT_VK_WHY_P(name) PORT_VK_WHY(port_vulkan_pipeline_key, offsetof(struct port_vk_shape_record, pipeline), name)
+	static struct { size_t at; char const *name; } const fields[] = {
+		PORT_VK_WHY_S(program), PORT_VK_WHY_S(fog), PORT_VK_WHY_S(depth), PORT_VK_WHY_S(alpha_function),
+		PORT_VK_WHY_S(modes), PORT_VK_WHY_S(reads), PORT_VK_WHY_S(dot_mappings), PORT_VK_WHY_S(input_textures),
+		PORT_VK_WHY_S(combiners), PORT_VK_WHY_S(stage_rgb_in), PORT_VK_WHY_S(stage_rgb_out),
+		PORT_VK_WHY_S(stage_alpha_in), PORT_VK_WHY_S(stage_alpha_out), PORT_VK_WHY_S(final_abcd),
+		PORT_VK_WHY_S(final_efg), PORT_VK_WHY_S(shadow_functions), PORT_VK_WHY_S(blend), PORT_VK_WHY_S(blend_source),
+		PORT_VK_WHY_S(blend_destination), PORT_VK_WHY_S(blend_operation), PORT_VK_WHY_S(depth_read),
+		PORT_VK_WHY_S(first_lane), PORT_VK_WHY_S(stipple), PORT_VK_WHY_S(fixed), PORT_VK_WHY_S(kill),
+		PORT_VK_WHY_S(signs), PORT_VK_WHY_S(light),
+		PORT_VK_WHY_P(shader), PORT_VK_WHY_P(pass), PORT_VK_WHY_P(write), PORT_VK_WHY_P(blend), PORT_VK_WHY_P(source),
+		PORT_VK_WHY_P(destination), PORT_VK_WHY_P(operation), PORT_VK_WHY_P(depth_test), PORT_VK_WHY_P(depth_write),
+		PORT_VK_WHY_P(depth_compare), PORT_VK_WHY_P(stencil), PORT_VK_WHY_P(stencil_compare),
+		PORT_VK_WHY_P(stencil_fail), PORT_VK_WHY_P(stencil_depth_fail), PORT_VK_WHY_P(stencil_pass) };
+#undef PORT_VK_WHY_P
+#undef PORT_VK_WHY_S
+#undef PORT_VK_WHY
+	size_t const words = sizeof(*record) / 4;
+	int i, nearest = -1, fewest = 0, printed = 0;
+	size_t w, f;
+	uint32_t a, b;
+	fprintf(stderr, "shape at a draw: %lu ms, program %08lx, ", (unsigned long)(ns / 1000000u),
+		(unsigned long)port_vk_key_hash(&record->shape, sizeof(record->shape)));
+	if (listed >= 0)
+	{
+		fprintf(stderr, "on the list (%s, %s, turn %08x)\n",
+			state == PORT_VK_SHAPE_WAITS ? "not begun" : state == PORT_VK_SHAPE_GONE ? "given back or taken before" :
+			state == PORT_VK_SHAPE_REFUSED ? "refused" : "in a thread's hand", port_vk_shapes[listed].level ?
+			"the level's" : "not the level's", port_vk_shapes[listed].turn);
+		return;
+	}
+	/* (the records and the turns are the drawing thread's alone) */
+	for (i = 0; i < port_vk_shapes_count; i++)
+	{
+		int differ = 0;
+		for (w = 0; w < words; w++)
+		{
+			memcpy(&a, (char const *)record + 4 * w, 4);
+			memcpy(&b, (char const *)port_vk_shapes[i].record + 4 * w, 4);
+			differ += a != b;
+		}
+		if (nearest < 0 || differ < fewest)
+		{
+			nearest = i;
+			fewest = differ;
+		}
+	}
+	{
+		struct port_vk_shape_record open = *record;
+		int at = port_vk_open_shape(&open.shape) ? port_vk_shapes_find(&open) : -1;
+		int const its = port_vk_shapes_state(at);
+		fprintf(stderr, "open form %s, ", at < 0 ? "not listed" : its == PORT_VK_SHAPE_WAITS ? "not begun" :
+			its == PORT_VK_SHAPE_IN_HAND ? "in a thread's hand" : its == PORT_VK_SHAPE_MADE ? "made" : "gone");
+	}
+	fprintf(stderr, "not on the list of %d; the nearest differs in %d words:", port_vk_shapes_count, fewest);
+	for (w = 0; nearest >= 0 && w < words && printed < 12; w++)
+	{
+		memcpy(&a, (char const *)record + 4 * w, 4);
+		memcpy(&b, (char const *)port_vk_shapes[nearest].record + 4 * w, 4);
+		if (a == b)
+			continue;
+		for (f = sizeof(fields) / sizeof(fields[0]) - 1; f > 0 && fields[f].at > 4 * w; f--)
+		{
+		}
+		fprintf(stderr, " %s[%u] %08x/%08x", fields[f].name, (unsigned)((4 * w - fields[f].at) / 4), a, b);
+		printed++;
+	}
+	fprintf(stderr, "\n");
+}
+
 /* the pipeline of a shape and state, made the first time; its open shape's
    when the host device refused it; VK_NULL_HANDLE when that is not there or
    the table is full */
@@ -588,9 +676,12 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	entry->made = port_vk_shapes_take(&record, &entry->pipeline);
 	if (!entry->made)
 	{
+		uint64_t const before = port_vk_why_wanted() ? port_vk_nanoseconds() : 0;
 		port_slow_count(PORT_SLOW_SHADERS, 1);
 		entry->made = port_vk_make_key_pipeline(port_vk_shaders[key->shader].module, record.shape.depth_read != 0, key,
 			&entry->pipeline);
+		if (port_vk_why_wanted())
+			port_vk_why_compiled(&record, listed, state, port_vk_nanoseconds() - before);
 		port_vk_shapes_counts[4]++;
 		port_vk_level_now.own++;
 		if (!entry->made)
