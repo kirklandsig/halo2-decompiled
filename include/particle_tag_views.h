@@ -5,6 +5,9 @@
 #define PARTICLE_TAG_VIEWS_H
 
 #include "layout_checks.h"
+#include "geometry_cache.h"
+
+struct s_stream_description;
 
 struct s_effect_particle_system_definition;
 
@@ -36,8 +39,15 @@ struct s_interface_definition
 struct s_function_header
 {
 	byte unknown00;
-	byte unknown01 : 4;
-	byte type : 4;
+	union
+	{
+		byte flags;
+		struct
+		{
+			byte unknown01 : 4;
+			byte type : 4;
+		};
+	};
 	byte unknown02[2];
 	real minimum;
 	real maximum;
@@ -61,7 +71,11 @@ struct s_function_data
 /* a particle ('prt3') */
 struct s_particle_tag_view : s_interface_definition
 {
-	byte unknown04[0x44 - 0x04];
+	word shader_variant;
+	byte unknown06[2];
+	short first_sequence;
+	short sequence_count;
+	byte unknown0c[0x44 - 0xc];
 	s_function_data size_curve;
 	byte unknown4c[0x6c - 0x4c];
 	long impact_effect_group;
@@ -74,6 +88,8 @@ struct s_particle_tag_view : s_interface_definition
 	s_effect_particle_system_definition *system_entries;
 	long shader_count;
 	long const *shaders;
+	byte unknown94[4];
+	dword input_mask;
 };
 
 /* a particle model ('PRTM') */
@@ -91,6 +107,11 @@ struct s_particle_model_definition : s_interface_definition
 	long const *names;
 	long particle_system_count;
 	s_effect_particle_system_definition *system_entries;
+	byte unknown80[0x9c - 0x80];
+	s_stream_description const *vertex_stream;
+	s_geometry_block_info geometry;
+	byte unknownc4[0xd8 - 0xc4];
+	dword input_mask;
 };
 
 /* the tag that holds the geometry of a particle model */
@@ -102,9 +123,24 @@ struct s_particle_model_render_tag
 
 CHECK_SIZE(s_interface_definition, 4);
 CHECK_SIZE(s_function_header, 0xc);
+CHECK_OFFSET(s_function_header, flags, 1);
+CHECK_OFFSET(s_function_header, minimum, 4);
+CHECK_OFFSET(s_function_header, maximum, 8);
+CHECK_SIZE(s_particle_tag_view, 0x9c);
+CHECK_OFFSET(s_particle_tag_view, shader_variant, 4);
+CHECK_OFFSET(s_particle_tag_view, first_sequence, 8);
+CHECK_OFFSET(s_particle_tag_view, sequence_count, 0xa);
+CHECK_OFFSET(s_particle_tag_view, shader_count, 0x8c);
+CHECK_OFFSET(s_particle_tag_view, input_mask, 0x98);
 CHECK_OFFSET(s_particle_tag_view, size_curve, 0x44);
 CHECK_OFFSET(s_particle_tag_view, name_count, 0x7c);
 CHECK_OFFSET(s_particle_tag_view, shaders, 0x90);
+CHECK_SIZE(s_particle_model_definition, 0xdc);
+CHECK_OFFSET(s_particle_model_definition, vertex_stream, 0x9c);
+CHECK_OFFSET(s_particle_model_definition, geometry, 0xa0);
+CHECK_OFFSET(s_particle_model_definition, input_mask, 0xd8);
+CHECK_SIZE(s_particle_model_render_tag, 0x28);
+CHECK_OFFSET(s_particle_model_render_tag, shader_reference, 0x24);
 CHECK_OFFSET(s_particle_model_definition, render_tag_index, 0x1c);
 CHECK_OFFSET(s_particle_model_definition, system_entries, 0x7c);
 

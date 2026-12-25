@@ -11,6 +11,7 @@
 #include "globals.h"
 #include "object_queries.h"
 #include "biped_airborne.h"
+#include "particle_locations.h"
 
 /* a marker an effect is placed at: a point, a direction and the marker's
    name (a string id) */
@@ -127,14 +128,6 @@ struct s_effect_part
 	real radius_upper;
 	dword a_scales;
 	dword b_scales;
-};
-
-/* a beam of an effect event (0x3c bytes) */
-struct s_effect_beam
-{
-	byte unknown00[8];
-	short location;
-	byte unknown0a[0x3c - 0xa];
 };
 
 /* an acceleration an effect event applies to its object (0x14 bytes) */
@@ -322,17 +315,6 @@ struct s_particle_system_datum
 	void set_location(s_location const *location);
 	struct s_effect_particle_system_definition *particle_system_lookup_source_block();
 	void particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted);
-};
-
-/* the particle locations (g_particle_location_pool, 0x34 bytes each) */
-struct s_particle_location_datum
-{
-	short salt;
-	short unknown02;
-	byte unknown04[8];
-	long next_index;
-	point3f position;
-	byte unknown1c[0x34 - 0x1c];
 };
 
 extern s_record_pool *g_effects;

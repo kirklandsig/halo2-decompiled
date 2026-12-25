@@ -1047,7 +1047,9 @@ struct s_match_entry
    its clusters and the baked lighting of its objects. */
 struct s_structure_bsp_tag
 {
-	byte unknown00[0x10];
+	byte unknown00[8];
+	long checksum;
+	byte unknown0c[4];
 	s_tag_block_entry *entries;
 	byte unknown14[0x9c - 0x14];
 	long list_count;
@@ -1055,6 +1057,9 @@ struct s_structure_bsp_tag
 	long count;
 	s_match_entry *match_entries;
 };
+
+CHECK_SIZE(s_structure_bsp_tag, 0x234);
+CHECK_OFFSET(s_structure_bsp_tag, checksum, 8);
 
 extern s_structure_bsp_tag *g_loaded_level_section;
 
@@ -1719,16 +1724,25 @@ extern s_draw_string_globals g_text_draw_state;
    its array through a type of its own. */
 struct s_bsp_locations;
 struct s_lightmap_resources_view;
+struct s_surface_colour_group;
 struct s_lightmap_tag_view
 {
-	byte unknown00[0x80];
+	byte unknown00[0x34];
+	real sample_cycle_length;
+	byte unknown38[0x80 - 0x38];
 	long count;
 	union
 	{
 		s_bsp_locations *locations;
 		s_lightmap_resources_view *bsp;
+		s_surface_colour_group *lighting;
 	};
 };
+
+CHECK_SIZE(s_lightmap_tag_view, 0x88);
+CHECK_OFFSET(s_lightmap_tag_view, sample_cycle_length, 0x34);
+CHECK_OFFSET(s_lightmap_tag_view, count, 0x80);
+CHECK_OFFSET(s_lightmap_tag_view, lighting, 0x84);
 
 extern s_lightmap_tag_view *g_level_baked_lighting;
 

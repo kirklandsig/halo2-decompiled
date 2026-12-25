@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Loading what the first person view needs before it is drawn. */
 
+#include "geometry_materials.h"
 #include "bitmap_sequences.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -24,12 +25,12 @@ void first_person_models_request_resources(void)
 		}
 		for (long material = 0; material < *(long *)(definition + 0x60); ++material)
 		{
-			byte *entry = *(byte **)(definition + 0x64) + material * 0x20;
-			if (*(long *)(entry + 0xc) == NONE) continue;
-			byte *shader = *(byte **)(g_tag_instances[*(long *)(entry + 0xc) & 0xffff].bytes + 0x24);
-			for (long texture = 0; texture < *(long *)(shader + 4); ++texture)
+			s_material_shader_reference *entry = (s_material_shader_reference *)(*(byte **)(definition + 0x64) + material * 0x20);
+			if (entry->shader_tag_index == NONE) continue;
+			s_material_shader_data *shader = ((s_material_shader *)g_tag_instances[entry->shader_tag_index & 0xffff].bytes)->data;
+			for (long texture = 0; texture < shader->bitmap_count; ++texture)
 			{
-				long const &bitmap_tag = *(long *)(*(byte **)(shader + 8) + texture * 0xc);
+				long const &bitmap_tag = shader->bitmaps[texture].bitmap_tag_index;
 				if (bitmap_tag == NONE) continue;
 				s_bitmap_tag *bitmap = g_tag_instances[bitmap_tag & 0xffff].group;
 				for (long index = 0; index < bitmap->bitmap_count; ++index)

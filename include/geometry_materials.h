@@ -10,27 +10,78 @@
 struct s_material_bitmap
 {
 	long bitmap_tag_index;
-	byte unknown04[8];
+	short bitmap_index;
+	byte unknown06[6];
 };
 CHECK_SIZE(s_material_bitmap, 0xc);
+CHECK_OFFSET(s_material_bitmap, bitmap_tag_index, 0);
+CHECK_OFFSET(s_material_bitmap, bitmap_index, 4);
 
 /* The first table entry selects a bitmap from the shader's array. NONE skips the lookup. */
 struct s_material_shader_data
 {
-	byte unknown00[8];
+	long template_index;
+	long bitmap_count;
 	s_material_bitmap *bitmaps;
 	byte unknown0c[0x60 - 0xc];
 	short *bitmap_index_table;
 };
+CHECK_SIZE(s_material_shader_data, 0x64);
+CHECK_OFFSET(s_material_shader_data, template_index, 0);
+CHECK_OFFSET(s_material_shader_data, bitmap_count, 4);
 CHECK_OFFSET(s_material_shader_data, bitmaps, 0x8);
 CHECK_OFFSET(s_material_shader_data, bitmap_index_table, 0x60);
 
 struct s_material_shader
 {
-	byte unknown00[0x24];
+	byte unknown00[4];
+	long template_index;
+	byte unknown08[0x16 - 8];
+	union { word flags; byte low_flags; };
+	byte unknown18[0x24 - 0x18];
 	s_material_shader_data *data;
+	byte unknown28[0x3c - 0x28];
+	word detail_level;
+	word secondary_color_mode;
+	word material_switch;
+	byte unknown42[2];
+	real primary_light_scale;
+	real ambient_light_boost;
 };
+CHECK_SIZE(s_material_shader, 0x4c);
+CHECK_OFFSET(s_material_shader, template_index, 4);
+CHECK_OFFSET(s_material_shader, flags, 0x16);
+CHECK_OFFSET(s_material_shader, low_flags, 0x16);
 CHECK_OFFSET(s_material_shader, data, 0x24);
+CHECK_OFFSET(s_material_shader, detail_level, 0x3c);
+CHECK_OFFSET(s_material_shader, secondary_color_mode, 0x3e);
+CHECK_OFFSET(s_material_shader, material_switch, 0x40);
+CHECK_OFFSET(s_material_shader, primary_light_scale, 0x44);
+CHECK_OFFSET(s_material_shader, ambient_light_boost, 0x48);
+
+struct s_shader_pass_tables;
+
+/* The template can request two textures drawn at separate stages. */
+struct s_material_shader_template
+{
+	byte unknown00[0xe];
+	byte flags;
+	byte unknown0f[0x44 - 0xf];
+	long first_shader;
+	short first_mode;
+	byte unknown4a[6];
+	long second_shader;
+	short second_mode;
+	byte unknown56[6];
+	s_shader_pass_tables *tables;
+};
+CHECK_SIZE(s_material_shader_template, 0x60);
+CHECK_OFFSET(s_material_shader_template, flags, 0xe);
+CHECK_OFFSET(s_material_shader_template, first_shader, 0x44);
+CHECK_OFFSET(s_material_shader_template, first_mode, 0x48);
+CHECK_OFFSET(s_material_shader_template, second_shader, 0x50);
+CHECK_OFFSET(s_material_shader_template, second_mode, 0x54);
+CHECK_OFFSET(s_material_shader_template, tables, 0x5c);
 
 /* A part selects a material and a range of strip indices. Visibility is tracked per subpart. */
 struct s_geometry_part_range

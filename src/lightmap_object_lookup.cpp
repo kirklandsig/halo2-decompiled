@@ -14,15 +14,6 @@ struct s_scenery_location
 	byte placement_source;
 };
 
-struct s_bsp_location_entry
-{
-	long unique_id;
-	short origin_bsp;
-	byte object_type;
-	byte placement_source;
-	long model_checksum;
-};
-
 struct s_bsp_locations
 {
 	byte unknown00[0x58];

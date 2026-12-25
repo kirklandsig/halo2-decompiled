@@ -11,13 +11,6 @@
 struct s_recorded_animation_directions;
 struct playback_unit_control_view;
 
-/* The start of an event: its type and its delay in ticks after the event before it. */
-struct s_recorded_animation_legacy_header
-{
-    short type;
-    unsigned short ticks;
-};
-
 typedef void (__stdcall *legacy_event_handler)(playback_unit_control_view *,
     s_recorded_animation_legacy_header const *, byte const **);
 

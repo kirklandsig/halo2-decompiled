@@ -8,6 +8,7 @@
 #include "shader_pass_records.h"
 #include "render_geometry.h"
 #include "water_plane.h"
+#include "geometry_materials.h"
 #include "bitmap_sequences.h"
 #include "render_source_storage.h"
 #include "render_globals_definition.h"
@@ -276,7 +277,7 @@ PRIVATE __forceinline s_shader_pass_tables *record_format_groups(long tag_index)
 // @retail 0x15d70
 long material_stage_choose_variant(long tag, long stage, long pass, bool first, bool second)
 {
-	byte *definition = g_tag_instances[tag & 0xffff].bytes;
+	s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
 	long result = 0;
 	s_shader_pass_tables *tables = record_format_groups(tag);
 	s_shader_stage_group const *row = (s_shader_stage_group const *)((byte *)tables->groups + pass * 10);
@@ -287,9 +288,9 @@ long material_stage_choose_variant(long tag, long stage, long pass, bool first, 
 		switch (stage)
 		{
 		case 10: result = light_shadow_caster_pass_variant(second, first); break;
-		case 11: result = light_shadow_receiver_pass_variant(*(word *)(definition + 0x3e) != 0, true, second); break;
-		case 12: result = light_color_pass_variant(*(word *)(definition + 0x3e) != 0, true); break;
-		case 13: result = light_second_color_pass_variant(*(word *)(definition + 0x3e) != 0); break;
+		case 11: result = light_shadow_receiver_pass_variant(definition->secondary_color_mode != 0, true, second); break;
+		case 12: result = light_color_pass_variant(definition->secondary_color_mode != 0, true); break;
+		case 13: result = light_second_color_pass_variant(definition->secondary_color_mode != 0); break;
 		case 3: result = lightmap_matches_structure() ? NONE : 3; break;
 		}
 	}
@@ -832,31 +833,16 @@ void render_queue_add_material(short group, long tag, real screen_size_or_pass, 
 
 typedef void (__stdcall *t_transparent_draw_callback)(void *);
 
-/* An item of the transparent queue, whose items are drawn from back to front. */
-struct s_transparent_material_item
-{
-    long type;
-    real depth;
-    long flags;
-    byte active;
-    byte unknown0d[0x13];
-    void (__stdcall *callback)(void *);
-    long tag;
-    void *context;
-    byte unknown2c[0x38];
-    point3f position;
-};
-
-PRIVATE __forceinline byte *record_definition(long tag_index)
+PRIVATE __forceinline s_material_shader *record_definition(long tag_index)
 {
     long index = tag_index & 0xffff;
-    return g_tag_instances[index].bytes;
+    return (s_material_shader *)g_tag_instances[index].bytes;
 }
 
 /* The detail level of a material, which chooses the factor in material_choose_detail_pass. */
-PRIVATE __forceinline word record_definition_level(byte const *definition)
+PRIVATE __forceinline word record_definition_level(s_material_shader const *definition)
 {
-    return *(word const *)(definition + 0x3c);
+    return definition->detail_level;
 }
 
 /* The stages in which a pass draws, one bit for each. */
@@ -868,10 +854,10 @@ PRIVATE __forceinline dword record_pass_flags(s_shader_pass_tables const *tables
 }
 
 /* The sort type of a material, from two of its flags. */
-PRIVATE __forceinline long record_definition_sort_type(byte const *definition)
+PRIVATE __forceinline long record_definition_sort_type(s_material_shader const *definition)
 {
-    bool first = (*(word const *)(definition + 0x16) & 1) != 0;
-    bool second = ((*(word const *)(definition + 0x16) >> 1) & 1) != 0;
+    bool first = (definition->flags & 1) != 0;
+    bool second = ((definition->flags >> 1) & 1) != 0;
     return render_sort_type_from_flags(first, second);
 }
 
@@ -882,7 +868,7 @@ PRIVATE __forceinline long record_definition_sort_type(byte const *definition)
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
     dword value, t_transparent_draw_callback callback, void *context, point3f const *position)
 {
-    byte *definition = record_definition(tag);
+    s_material_shader *definition = record_definition(tag);
     long pass;
     material_choose_detail_pass(record_definition_level(definition), tag, screen_size, &pass);
     s_shader_pass_tables *tables = record_format_groups(tag);
@@ -1206,7 +1192,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     if (kind == 0 || kind == 5 || context->material == NONE) return;
     long material = material_override;
     if (material == NONE) material = context->material;
-    byte const *definition = record_definition(material);
+    s_material_shader const *definition = record_definition(material);
     long pass;
     material_choose_detail_pass(record_definition_level(definition), material, priority, &pass);
     s_shader_pass_tables const *tables = record_format_groups(material);
@@ -1283,8 +1269,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         break;
     case 18:
     {
-        byte *definition = g_tag_instances[tag & 0xffff].bytes;
-        if (!(definition[0x16] & 4))
+        s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
+        if (!(definition->low_flags & 4))
         {
             s_shader_pass_tables *tables = record_format_groups(tag);
             s_shader_stage_group *pass_entry = (s_shader_stage_group *)((byte *)tables->groups + pass * 10);
@@ -1301,8 +1287,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
     }
     case 19:
     {
-        byte *definition = g_tag_instances[tag & 0xffff].bytes;
-        if (!(definition[0x16] & 4))
+        s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
+        if (!(definition->low_flags & 4))
         {
             tag = render_globals_get()->default_material.tag_index;
             pass = 0;
@@ -1459,12 +1445,12 @@ bool __stdcall water_render(bool render, bool clear)
             tag = state->material_tag;
             if (tag != NONE)
             {
-                byte *references = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
-                for (long i = 0; i < *(long *)(references + 4); ++i)
+                s_material_shader_data *references = ((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data;
+                for (long i = 0; i < references->bitmap_count; ++i)
                 {
-                    byte *reference = *(byte **)(references + 8) + i * 12;
-                    if (*(long *)reference == NONE) continue;
-                    long bitmap_tag = *(long *)reference;
+                    s_material_bitmap *reference = &references->bitmaps[i];
+                    if (reference->bitmap_tag_index == NONE) continue;
+                    long bitmap_tag = reference->bitmap_tag_index;
                     s_bitmap_tag *definition = g_tag_instances[bitmap_tag & 0xffff].group;
                     for (long j = 0; j < definition->bitmap_count; ++j)
                     {
@@ -1579,17 +1565,17 @@ PRIVATE inline void *primitive_mask_get(s_lightmap_geometry_view *data, long ind
 void __stdcall visible_part_draw_record(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
 {
-    byte *definition = g_tag_instances[tag & 0xffff].bytes;
+    s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
     short part_index = (short)(packed & 0xff);
     short index = (short)(packed >> 8);
     byte screen_size_weight = (byte)(packed >> 24);
     *(long *)(g_reset_storage.data + 8) = tag;
-    if ((mode == 18 || mode == 19) && !(definition[0x16] & 4))
+    if ((mode == 18 || mode == 19) && !(definition->low_flags & 4))
     {
         tag = render_globals_get()->default_material.tag_index;
         second = 0;
     }
-    bool compound = (definition[0x16] & 1) != 0;
+    bool compound = (definition->low_flags & 1) != 0;
     long entry_index = index;
     dword entry_flags = g_material_records_storage.visible_geometry_entries[entry_index].render_flags;
     s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[entry_index];
@@ -1666,10 +1652,10 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     s_sorted_draw_record_view const *record = (s_sorted_draw_record_view const *)record_address;
     if (compound)
     {
-        byte *references = *(byte **)(definition + 0x24);
-        for (long i = 0; i < *(long *)(references + 4); ++i)
+        s_material_shader_data *references = definition->data;
+        for (long i = 0; i < references->bitmap_count; ++i)
         {
-            long const &bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
+            long const &bitmap_tag = references->bitmaps[i].bitmap_tag_index;
             if (bitmap_tag == NONE) continue;
             s_bitmap_tag *bitmap_definition = g_tag_instances[bitmap_tag & 0xffff].group;
             for (long j = 0; j < bitmap_definition->bitmap_count; ++j)

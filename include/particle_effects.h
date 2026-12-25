@@ -5,8 +5,22 @@
 #define PARTICLE_EFFECTS_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
+#include "layout_checks.h"
 
-struct s_particle_velocity_view;
+struct s_particle_velocity_view
+{
+	byte unknown00[4];
+	long next_index;
+	byte unknown08[0x1c - 8];
+	point3f position;
+	vector3f vector;
+};
+CHECK_SIZE(s_particle_velocity_view, 0x34);
+CHECK_OFFSET(s_particle_velocity_view, next_index, 4);
+CHECK_OFFSET(s_particle_velocity_view, position, 0x1c);
+CHECK_OFFSET(s_particle_velocity_view, vector, 0x28);
+
 struct s_particle_impact;
 
 /* Plays a sound at the particle's position with a scale from its speed. The sound does not move and always

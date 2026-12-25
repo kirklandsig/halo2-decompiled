@@ -4,7 +4,20 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-struct s_stream_description;
+struct s_stream_description
+{
+    byte format;
+    byte stride;
+    byte unknown02[6];
+    long offset;
+    long unknown0c;
+    long buffer;
+};
+CHECK_SIZE(s_stream_description, 0x14);
+CHECK_OFFSET(s_stream_description, format, 0);
+CHECK_OFFSET(s_stream_description, stride, 1);
+CHECK_OFFSET(s_stream_description, offset, 8);
+CHECK_OFFSET(s_stream_description, buffer, 0x10);
 
 struct s_draw_subpart
 {

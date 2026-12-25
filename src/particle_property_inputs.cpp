@@ -52,7 +52,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 	real result = 0.f;
 	s_particle_input_state const *particle = (s_particle_input_state const *)particle_data;
 	s_particle_system_datum *system = (s_particle_system_datum *)system_data;
-	byte const *location = (byte const *)location_data;
+	s_particle_location_datum const *location = (s_particle_location_datum const *)location_data;
 	switch (input_index)
 	{
 	case 0: // the particle's age, 0 to 1
@@ -92,7 +92,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 		}
 		break;
 	case 7: // the location's distance fade
-		if (location) result = *(real const *)(location + 0x1c);
+		if (location) result = location->distance_fade;
 		break;
 	case 8: // the game time in seconds
 		{
@@ -158,7 +158,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 		}
 		break;
 	case 16: // A new location draws 0 to 254 and divides by 255 here.
-		if (location) result = location[3] * (1.f / 255.f);
+		if (location) result = location->random * (1.f / 255.f);
 		break;
 	}
 	return result;

@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 #include <xtl.h>
 
 struct s_planar_camera_source;
@@ -14,6 +15,32 @@ struct s_sort_record;
 struct s_record_sources;
 struct s_visibility_slot;
 struct s_water_plane_view;
+
+/* An item of the transparent queue, whose items are drawn from back to front. */
+struct s_transparent_material_item
+{
+    long type;
+    real depth;
+    union { long flags; long material_tag; };
+    byte active;
+    byte unknown0d[0x13];
+    union
+    {
+        void (__stdcall *callback)(void *);
+        void (__stdcall *draw_beam)(long const *);
+    };
+    union { long tag; long beam_index; };
+    void *context;
+    byte unknown2c[0x38];
+    point3f position;
+};
+CHECK_SIZE(s_transparent_material_item, 0x70);
+CHECK_OFFSET(s_transparent_material_item, type, 0);
+CHECK_OFFSET(s_transparent_material_item, depth, 4);
+CHECK_OFFSET(s_transparent_material_item, material_tag, 8);
+CHECK_OFFSET(s_transparent_material_item, draw_beam, 0x20);
+CHECK_OFFSET(s_transparent_material_item, beam_index, 0x24);
+CHECK_OFFSET(s_transparent_material_item, position, 0x64);
 
 struct s_visible_part_sort_context
 {

@@ -4,6 +4,28 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+struct s_shader_entry
+{
+	long field_00;
+	dword input_count;
+	word *inputs;
+	long byte_count;
+	dword *program;
+	byte field_14[8];
+};
+
+struct s_shader_tag
+{
+	long field_00;
+	dword entry_count;
+	s_shader_entry *entries;
+};
+CHECK_SIZE(s_shader_entry, 0x1c);
+CHECK_OFFSET(s_shader_entry, byte_count, 0xc);
+CHECK_SIZE(s_shader_tag, 0xc);
+CHECK_OFFSET(s_shader_tag, entry_count, 4);
+CHECK_OFFSET(s_shader_tag, entries, 8);
+
 /* The low nine bits of a range give the first index, the upper seven its count. */
 #pragma pack(push, 2)
 struct s_shader_pass_program_view

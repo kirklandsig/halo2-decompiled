@@ -17,8 +17,15 @@ struct s_record_pool;
 struct s_contrail_datum
 {
 	short salt;
-	word is_emitting : 1;
-	word : 15;
+	union
+	{
+		word flags;
+		struct
+		{
+			word is_emitting : 1;
+			word : 15;
+		};
+	};
 	long tag_index;
 	long object_index;
 	short marker_index;
@@ -55,6 +62,29 @@ struct s_contrail_point_datum
 	long next_index;
 };
 
+struct s_contrail_object_marker
+{
+	byte unknown00[8];
+	long marker_name;
+	short tint_color_index;
+	byte unknown0e[2];
+	long scale_function_name;
+	byte unknown14[4];
+};
+
+struct s_contrail_shader
+{
+	byte unknown00[0x24];
+	short mode;
+	byte unknown26[2];
+	byte combiner_flags;
+	byte unknown29;
+	short blend_mode;
+	short angle_fade_mode;
+	byte sampler_flags;
+	byte unknown2f;
+};
+
 /* The contrail tag. scale_flags tells which values the contrail's scale multiplies: 1 the rate of points, 2
    the lowest velocity, 4 the range of velocities, 8 the cone, 0x10 the inherited velocity, 0x20 the frame
    rate, 0x40 the texture step and 0x80 the texture width. In scroll_scale_flags 1 is the scrolling along u and 2 along v. */
@@ -86,7 +116,8 @@ struct s_contrail_definition
 	long bitmap_index;
 	short sequence_first;
 	short sequence_count;
-	byte unknown3c[0xe8 - 0x3c];
+	s_contrail_shader shader;
+	byte unknown6c[0xe8 - 0x6c];
 	long state_count;
 	struct s_contrail_point_state *states;
 };
@@ -108,6 +139,23 @@ struct s_contrail_point_state
 };
 
 CHECK_SIZE(s_contrail_datum, 0x48);
+CHECK_OFFSET(s_contrail_datum, flags, 2);
+CHECK_OFFSET(s_contrail_datum, tag_index, 4);
+CHECK_OFFSET(s_contrail_datum, sequence_index, 0x18);
+CHECK_OFFSET(s_contrail_datum, frame_index, 0x1a);
+CHECK_SIZE(s_contrail_object_marker, 0x18);
+CHECK_OFFSET(s_contrail_object_marker, marker_name, 8);
+CHECK_OFFSET(s_contrail_object_marker, tint_color_index, 0xc);
+CHECK_OFFSET(s_contrail_object_marker, scale_function_name, 0x10);
+CHECK_SIZE(s_contrail_shader, 0x30);
+CHECK_OFFSET(s_contrail_shader, mode, 0x24);
+CHECK_OFFSET(s_contrail_shader, combiner_flags, 0x28);
+CHECK_OFFSET(s_contrail_shader, blend_mode, 0x2a);
+CHECK_OFFSET(s_contrail_shader, angle_fade_mode, 0x2c);
+CHECK_OFFSET(s_contrail_shader, sampler_flags, 0x2e);
+CHECK_SIZE(s_contrail_definition, 0xf0);
+CHECK_OFFSET(s_contrail_definition, bitmap_index, 0x34);
+CHECK_OFFSET(s_contrail_definition, shader, 0x3c);
 CHECK_SIZE(s_contrail_point_datum, 0x38);
 CHECK_SIZE(s_contrail_point_state, 0x40);
 CHECK_OFFSET(s_contrail_definition, states, 0xec);

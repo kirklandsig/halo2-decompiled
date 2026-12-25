@@ -4,13 +4,49 @@
 #define PARTICLE_LOCATIONS_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
+#include "layout_checks.h"
 
 struct s_particle_emitter_datum;
-struct s_particle_location_datum;
 struct matrix3x3;
 struct s_particle_frame;
-union point3f;
 struct s_distance_fade;
+
+/* Each location owns a chain of emitters. Its sphere includes their particles and the
+   location itself. First person locations use the view transform. */
+struct s_particle_location_datum
+{
+	short salt;
+	byte uses_view_transform;
+	byte random;
+	union
+	{
+		struct
+		{
+			long first_emitter_index;
+			long last_emitter_index;
+			long next_index;
+		};
+		long link_indices[3];
+	};
+	point3f position;
+	real distance_fade;
+	point3f bounds_center;
+	real bounds_radius;
+	union { dword last_visible_frame; long signed_last_visible_frame; };
+};
+CHECK_SIZE(s_particle_location_datum, 0x34);
+CHECK_OFFSET(s_particle_location_datum, uses_view_transform, 2);
+CHECK_OFFSET(s_particle_location_datum, random, 3);
+CHECK_OFFSET(s_particle_location_datum, first_emitter_index, 4);
+CHECK_OFFSET(s_particle_location_datum, last_emitter_index, 8);
+CHECK_OFFSET(s_particle_location_datum, next_index, 0xc);
+CHECK_OFFSET(s_particle_location_datum, position, 0x10);
+CHECK_OFFSET(s_particle_location_datum, distance_fade, 0x1c);
+CHECK_OFFSET(s_particle_location_datum, bounds_center, 0x20);
+CHECK_OFFSET(s_particle_location_datum, bounds_radius, 0x2c);
+CHECK_OFFSET(s_particle_location_datum, last_visible_frame, 0x30);
+CHECK_OFFSET(s_particle_location_datum, signed_last_visible_frame, 0x30);
 
 /* Releases all particles of an emitter without starting their death effects. */
 void __fastcall particle_emitter_clear_particles(s_particle_emitter_datum *emitter);
