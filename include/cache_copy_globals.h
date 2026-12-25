@@ -4,7 +4,7 @@
 #define CACHE_COPY_GLOBALS_H
 
 #include "base_definitions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include <xtl.h>
 #include "job_queue.h"
 
@@ -72,10 +72,10 @@ struct s_cache_copy_globals
 	dword checksum;
 };
 
-typedef char assert_cache_copy_globals_state[offsetof(s_cache_copy_globals, state) == 0x814 ? 1 : -1];
-typedef char assert_cache_copy_globals_path[offsetof(s_cache_copy_globals, path) == 0x831 ? 1 : -1];
-typedef char assert_cache_copy_globals_requests[offsetof(s_cache_copy_globals, requests) == 0x934 ? 1 : -1];
-typedef char assert_cache_copy_globals_size[sizeof(s_cache_copy_globals) == 0xb40 ? 1 : -1];
+CHECK_OFFSET(s_cache_copy_globals, state, 0x814);
+CHECK_OFFSET(s_cache_copy_globals, path, 0x831);
+CHECK_OFFSET(s_cache_copy_globals, requests, 0x934);
+CHECK_SIZE(s_cache_copy_globals, 0xb40);
 
 extern s_cache_copy_globals g_cache_copy_globals;
 

@@ -3,6 +3,7 @@
 // respond along a constraint axis. A separate stream tells the solver how to use the rows.
 #include "havok_solver_rows.h"
 #include "havok_constraint_dependencies.h"
+#include "layout_checks.h"
 #if GAME_BUILD
 #include "float_rounding.h"
 #endif
@@ -400,10 +401,10 @@ struct s_havok_contact_friction_operation
 	long result_stride;
 	float radius;
 };
-typedef char contact_property_size[sizeof(s_havok_solver_contact_properties) == 28 ? 1 : -1];
-typedef char friction_state_size[sizeof(s_havok_contact_friction_state) == 64 ? 1 : -1];
-typedef char contact_property_flags_offset[offsetof(s_havok_solver_contact_properties, flags) == 24 ? 1 : -1];
-typedef char contact_state_tangent_offset[offsetof(s_havok_contact_friction_state, tangent_a) == 32 ? 1 : -1];
+CHECK_SIZE(s_havok_solver_contact_properties, 28);
+CHECK_SIZE(s_havok_contact_friction_state, 64);
+CHECK_OFFSET(s_havok_solver_contact_properties, flags, 24);
+CHECK_OFFSET(s_havok_contact_friction_state, tangent_a, 32);
 
 // The aligned stores and inline helpers below match the original's code.
 static inline void havok_contact_store_local_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)

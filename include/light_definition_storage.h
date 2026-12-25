@@ -4,7 +4,7 @@
 #ifndef LIGHT_DEFINITION_STORAGE_H
 #define LIGHT_DEFINITION_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 struct s_light_definition_defaults
@@ -41,15 +41,14 @@ struct s_light_definition_storage
     };
 };
 
-typedef char assert_light_definition_fields[
-    offsetof(s_light_definition_defaults, cone) == 0x20 &&
+CHECK_LAYOUT(offsetof(s_light_definition_defaults, cone) == 0x20 &&
     offsetof(s_light_definition_defaults, projection_mode) == 0x8e &&
     offsetof(s_light_definition_defaults, shader_tag) == 0xdc &&
-    sizeof(s_light_definition_defaults) == 0xe4 ? 1 : -1];
+    sizeof(s_light_definition_defaults) == 0xe4);
 
 extern s_light_definition_storage g_light_definition_storage;
-typedef char assert_light_definition_offset_0[(offsetof(s_light_definition_storage, data) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_light_definition_storage, data, 0x0);
 
-typedef char assert_light_definition_size[(sizeof(s_light_definition_storage) == 0xe4) ? 1 : -1];
+CHECK_SIZE(s_light_definition_storage, 0xe4);
 
 #endif

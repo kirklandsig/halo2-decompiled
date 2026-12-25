@@ -2,6 +2,7 @@
 #define HAVOK_ARRAY_SERVICE_H
 // This reference-counted physics service holds a growable list of 8-byte elements.
 #include "havok_referenced_objects.h"
+#include "layout_checks.h"
 
 // An array of 8-byte elements, empty at first. The top bit of the capacity says that the array does not own
 // its storage; without it the destructor gives the storage back to the allocator.
@@ -31,5 +32,5 @@ public:
 	s_havok_service_array items;
 };
 
-typedef char assert_array_owner_2dc150_size[(sizeof(c_havok_array_service) == 0x14) ? 1 : -1];
+CHECK_SIZE(c_havok_array_service, 0x14);
 #endif

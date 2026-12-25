@@ -4,6 +4,7 @@
 #ifndef SPHERE_PAIR_AGENT_H
 #define SPHERE_PAIR_AGENT_H
 #include "pair_agent_base.h"
+#include "layout_checks.h"
 
 struct s_havok_sphere_overlap_body;
 class c_havok_sphere_overlap_collector;
@@ -63,5 +64,5 @@ public:
 	}
 };
 
-typedef char assert_sphere_pair_size[(sizeof(c_havok_sphere_pair_agent) == 0x10) ? 1 : -1];
+CHECK_SIZE(c_havok_sphere_pair_agent, 0x10);
 #endif

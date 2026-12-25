@@ -3,12 +3,12 @@
 // Both free and limited hinges import these settings at construction.
 
 #include "havok_joint_descriptions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
-typedef char limited_hinge_runtime_size[sizeof(c_havok_limited_hinge) == 0xe0 ? 1 : -1];
-typedef char hinge_runtime_size[sizeof(c_havok_hinge) == 0xa0 ? 1 : -1];
-typedef char limited_hinge_result_offset[offsetof(c_havok_limited_hinge, results) == 0x90 ? 1 : -1];
-typedef char hinge_result_offset[offsetof(c_havok_hinge, results) == 0x70 ? 1 : -1];
+CHECK_SIZE(c_havok_limited_hinge, 0xe0);
+CHECK_SIZE(c_havok_hinge, 0xa0);
+CHECK_OFFSET(c_havok_limited_hinge, results, 0x90);
+CHECK_OFFSET(c_havok_hinge, results, 0x70);
 
 
 // @retail 0x313550

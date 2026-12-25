@@ -3,6 +3,7 @@
 
 #include "object_queries.h"
 #include "object_tag_definitions.h"
+#include "layout_checks.h"
 
 /* What a guided projectile homes in on: an object, and its marker to aim at (NONE for the default one). */
 struct s_projectile_target
@@ -258,57 +259,57 @@ struct s_projectile_definition
 	};
 };
 
-typedef char assert_projectile_target_size[(sizeof(s_projectile_target) == 0x8) ? 1 : -1];
-typedef char assert_projectile_target_object_index[(offsetof(s_projectile_target, object_index) == 0x0) ? 1 : -1];
-typedef char assert_projectile_target_node_index[(offsetof(s_projectile_target, node_index) == 0x4) ? 1 : -1];
-typedef char assert_projectile_tag_index[(offsetof(s_projectile, tag_index) == 0x0) ? 1 : -1];
-typedef char assert_projectile_parent_object_index[(offsetof(s_projectile, parent_object_index) == 0x14) ? 1 : -1];
-typedef char assert_projectile_location[(offsetof(s_projectile, location) == 0x28) ? 1 : -1];
-typedef char assert_projectile_bounds_center[(offsetof(s_projectile, bounds_center) == 0x30) ? 1 : -1];
-typedef char assert_projectile_position[(offsetof(s_projectile, position) == 0x64) ? 1 : -1];
-typedef char assert_projectile_forward[(offsetof(s_projectile, forward) == 0x70) ? 1 : -1];
-typedef char assert_projectile_rigid_body_flags[(offsetof(s_projectile, rigid_body_flags) == 0xc0) ? 1 : -1];
-typedef char assert_projectile_lifetime_fraction[(offsetof(s_projectile, lifetime_fraction) == 0x158) ? 1 : -1];
-typedef char assert_projectile_distance_traveled[(offsetof(s_projectile, distance_traveled) == 0x168) ? 1 : -1];
-typedef char assert_projectile_definition_flags[(offsetof(s_projectile_definition, flags) == 0xbc) ? 1 : -1];
-typedef char assert_projectile_definition_hazard_radius[(offsetof(s_projectile_definition, hazard_radius) == 0xd0) ? 1 : -1];
-typedef char assert_projectile_size[(sizeof(s_projectile) == 0x1ac) ? 1 : -1];
-typedef char assert_projectile_material_index[(offsetof(s_projectile, material_index) == 0x132) ? 1 : -1];
-typedef char assert_projectile_surface_normal[(offsetof(s_projectile, surface_normal) == 0x134) ? 1 : -1];
-typedef char assert_projectile_ignore_object_index[(offsetof(s_projectile, ignore_object_index) == 0x140) ? 1 : -1];
-typedef char assert_projectile_lifetime_step[(offsetof(s_projectile, lifetime_step) == 0x15c) ? 1 : -1];
-typedef char assert_projectile_arming_step[(offsetof(s_projectile, arming_step) == 0x164) ? 1 : -1];
-typedef char assert_projectile_speed_scale[(offsetof(s_projectile, speed_scale) == 0x16c) ? 1 : -1];
-typedef char assert_projectile_damage_scale[(offsetof(s_projectile, damage_scale) == 0x188) ? 1 : -1];
-typedef char assert_projectile_guidance_angular_speed[(offsetof(s_projectile, guidance_angular_speed) == 0x18c) ? 1 : -1];
-typedef char assert_projectile_curve_speed[(offsetof(s_projectile, curve_speed) == 0x190) ? 1 : -1];
-typedef char assert_projectile_initial_position[(offsetof(s_projectile, initial_position) == 0x198) ? 1 : -1];
-typedef char assert_projectile_unknown1a4[(offsetof(s_projectile, unknown1a4) == 0x1a4) ? 1 : -1];
-typedef char assert_projectile_shot_id[(offsetof(s_projectile, shot_id) == 0x1a8) ? 1 : -1];
-typedef char assert_projectile_age_ticks[(offsetof(s_projectile, age_ticks) == 0x1aa) ? 1 : -1];
-typedef char assert_projectile_definition_size[(sizeof(s_projectile_definition) == 0x1a4) ? 1 : -1];
-typedef char assert_projectile_definition_collision_radius[(offsetof(s_projectile_definition, collision_radius) == 0xc8) ? 1 : -1];
-typedef char assert_projectile_definition_maximum_fuse_time[(offsetof(s_projectile_definition, maximum_fuse_time) == 0xd8) ? 1 : -1];
-typedef char assert_projectile_definition_detonation_noise[(offsetof(s_projectile_definition, detonation_noise) == 0xe4) ? 1 : -1];
-typedef char assert_projectile_definition_maximum_attached_count[(offsetof(s_projectile_definition, maximum_attached_count) == 0xe6) ? 1 : -1];
-typedef char assert_projectile_definition_attached_effect_index[(offsetof(s_projectile_definition, attached_effect_index) == 0xec) ? 1 : -1];
-typedef char assert_projectile_definition_airburst_effect_index[(offsetof(s_projectile_definition, airburst_effect_index) == 0xf4) ? 1 : -1];
-typedef char assert_projectile_definition_detonation_effect_index[(offsetof(s_projectile_definition, detonation_effect_index) == 0xfc) ? 1 : -1];
-typedef char assert_projectile_definition_area_damage_index[(offsetof(s_projectile_definition, area_damage_index) == 0x104) ? 1 : -1];
-typedef char assert_projectile_definition_direct_damage_index[(offsetof(s_projectile_definition, direct_damage_index) == 0x10c) ? 1 : -1];
-typedef char assert_projectile_definition_attached_detonation_effect_index[(offsetof(s_projectile_definition, attached_detonation_effect_index) == 0x114) ? 1 : -1];
-typedef char assert_projectile_definition_attached_area_damage_index[(offsetof(s_projectile_definition, attached_area_damage_index) == 0x11c) ? 1 : -1];
-typedef char assert_projectile_definition_detonation_sound_index[(offsetof(s_projectile_definition, detonation_sound_index) == 0x124) ? 1 : -1];
-typedef char assert_projectile_definition_damage_reporting_type[(offsetof(s_projectile_definition, damage_reporting_type) == 0x128) ? 1 : -1];
-typedef char assert_projectile_definition_attached_direct_damage_index[(offsetof(s_projectile_definition, attached_direct_damage_index) == 0x130) ? 1 : -1];
-typedef char assert_projectile_definition_airburst_probe_length[(offsetof(s_projectile_definition, airburst_probe_length) == 0x134) ? 1 : -1];
-typedef char assert_projectile_definition_material_effect_index[(offsetof(s_projectile_definition, material_effect_index) == 0x144) ? 1 : -1];
-typedef char assert_projectile_definition_damage_effect_index[(offsetof(s_projectile_definition, damage_effect_index) == 0x14c) ? 1 : -1];
-typedef char assert_projectile_definition_seat_grenade_fuse_time[(offsetof(s_projectile_definition, seat_grenade_fuse_time) == 0x150) ? 1 : -1];
-typedef char assert_projectile_definition_seat_grenade_area_damage_index[(offsetof(s_projectile_definition, seat_grenade_area_damage_index) == 0x158) ? 1 : -1];
-typedef char assert_projectile_definition_seat_grenade_direct_damage_index[(offsetof(s_projectile_definition, seat_grenade_direct_damage_index) == 0x160) ? 1 : -1];
-typedef char assert_projectile_definition_minimum_guidance_angular_speed[(offsetof(s_projectile_definition, minimum_guidance_angular_speed) == 0x184) ? 1 : -1];
-typedef char assert_projectile_definition_maximum_guidance_angular_speed[(offsetof(s_projectile_definition, maximum_guidance_angular_speed) == 0x188) ? 1 : -1];
-typedef char assert_projectile_definition_target_lead_factor[(offsetof(s_projectile_definition, target_lead_factor) == 0x198) ? 1 : -1];
+CHECK_SIZE(s_projectile_target, 0x8);
+CHECK_OFFSET(s_projectile_target, object_index, 0x0);
+CHECK_OFFSET(s_projectile_target, node_index, 0x4);
+CHECK_OFFSET(s_projectile, tag_index, 0x0);
+CHECK_OFFSET(s_projectile, parent_object_index, 0x14);
+CHECK_OFFSET(s_projectile, location, 0x28);
+CHECK_OFFSET(s_projectile, bounds_center, 0x30);
+CHECK_OFFSET(s_projectile, position, 0x64);
+CHECK_OFFSET(s_projectile, forward, 0x70);
+CHECK_OFFSET(s_projectile, rigid_body_flags, 0xc0);
+CHECK_OFFSET(s_projectile, lifetime_fraction, 0x158);
+CHECK_OFFSET(s_projectile, distance_traveled, 0x168);
+CHECK_OFFSET(s_projectile_definition, flags, 0xbc);
+CHECK_OFFSET(s_projectile_definition, hazard_radius, 0xd0);
+CHECK_SIZE(s_projectile, 0x1ac);
+CHECK_OFFSET(s_projectile, material_index, 0x132);
+CHECK_OFFSET(s_projectile, surface_normal, 0x134);
+CHECK_OFFSET(s_projectile, ignore_object_index, 0x140);
+CHECK_OFFSET(s_projectile, lifetime_step, 0x15c);
+CHECK_OFFSET(s_projectile, arming_step, 0x164);
+CHECK_OFFSET(s_projectile, speed_scale, 0x16c);
+CHECK_OFFSET(s_projectile, damage_scale, 0x188);
+CHECK_OFFSET(s_projectile, guidance_angular_speed, 0x18c);
+CHECK_OFFSET(s_projectile, curve_speed, 0x190);
+CHECK_OFFSET(s_projectile, initial_position, 0x198);
+CHECK_OFFSET(s_projectile, unknown1a4, 0x1a4);
+CHECK_OFFSET(s_projectile, shot_id, 0x1a8);
+CHECK_OFFSET(s_projectile, age_ticks, 0x1aa);
+CHECK_SIZE(s_projectile_definition, 0x1a4);
+CHECK_OFFSET(s_projectile_definition, collision_radius, 0xc8);
+CHECK_OFFSET(s_projectile_definition, maximum_fuse_time, 0xd8);
+CHECK_OFFSET(s_projectile_definition, detonation_noise, 0xe4);
+CHECK_OFFSET(s_projectile_definition, maximum_attached_count, 0xe6);
+CHECK_OFFSET(s_projectile_definition, attached_effect_index, 0xec);
+CHECK_OFFSET(s_projectile_definition, airburst_effect_index, 0xf4);
+CHECK_OFFSET(s_projectile_definition, detonation_effect_index, 0xfc);
+CHECK_OFFSET(s_projectile_definition, area_damage_index, 0x104);
+CHECK_OFFSET(s_projectile_definition, direct_damage_index, 0x10c);
+CHECK_OFFSET(s_projectile_definition, attached_detonation_effect_index, 0x114);
+CHECK_OFFSET(s_projectile_definition, attached_area_damage_index, 0x11c);
+CHECK_OFFSET(s_projectile_definition, detonation_sound_index, 0x124);
+CHECK_OFFSET(s_projectile_definition, damage_reporting_type, 0x128);
+CHECK_OFFSET(s_projectile_definition, attached_direct_damage_index, 0x130);
+CHECK_OFFSET(s_projectile_definition, airburst_probe_length, 0x134);
+CHECK_OFFSET(s_projectile_definition, material_effect_index, 0x144);
+CHECK_OFFSET(s_projectile_definition, damage_effect_index, 0x14c);
+CHECK_OFFSET(s_projectile_definition, seat_grenade_fuse_time, 0x150);
+CHECK_OFFSET(s_projectile_definition, seat_grenade_area_damage_index, 0x158);
+CHECK_OFFSET(s_projectile_definition, seat_grenade_direct_damage_index, 0x160);
+CHECK_OFFSET(s_projectile_definition, minimum_guidance_angular_speed, 0x184);
+CHECK_OFFSET(s_projectile_definition, maximum_guidance_angular_speed, 0x188);
+CHECK_OFFSET(s_projectile_definition, target_lead_factor, 0x198);
 
 #endif

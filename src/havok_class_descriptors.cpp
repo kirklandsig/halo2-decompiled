@@ -5,6 +5,7 @@
 #include "havok_tagged_objects.h"
 #include "descriptor_callbacks.h"
 #include <new>
+#include "layout_checks.h"
 
 #include "havok_class_descriptors.h"
 #include "havok_bsp_surface_keys.h"
@@ -97,7 +98,7 @@ struct s_havok_object_class_descriptor
 {
 	c_havok_type_descriptor fields;
 };
-typedef char assert_descriptor_size[sizeof(s_havok_object_class_descriptor) == 40 ? 1 : -1];
+CHECK_SIZE(s_havok_object_class_descriptor, 40);
 
 static s_havok_type_member const transform_members[] = {
 	{ "transform", 0, 16, 0, 0, 0x20 }

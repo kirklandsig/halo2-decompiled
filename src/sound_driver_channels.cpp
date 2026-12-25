@@ -20,10 +20,11 @@
 #include "biped_airborne.h"
 #include "sound_random_parameters.h"
 #include "sound_effects_image.h"
+#include "layout_checks.h"
 
-typedef char check_sound_driver_globals_size[sizeof(s_sound_driver_globals) == 0x2ad8 ? 1 : -1];
-typedef char check_sound_driver_direct_sound[offsetof(s_sound_driver_globals, direct_sound) == 0x2ab0 ? 1 : -1];
-typedef char check_sound_driver_reverbs[offsetof(s_sound_driver_globals, reverbs) == 0x2950 ? 1 : -1];
+CHECK_SIZE(s_sound_driver_globals, 0x2ad8);
+CHECK_OFFSET(s_sound_driver_globals, direct_sound, 0x2ab0);
+CHECK_OFFSET(s_sound_driver_globals, reverbs, 0x2950);
 
 /* the two codecs of the streams (sound_stream_codecs.cpp), used here as c_sound_stream_codec */
 class c_wma_codec;
@@ -594,7 +595,7 @@ struct s_sound_channel_parameters
 	dword effect_data_size;
 };
 
-typedef char check_channel_effect_size_offset[offsetof(s_sound_channel_parameters, effect_data_size) == 0x41c ? 1 : -1];
+CHECK_OFFSET(s_sound_channel_parameters, effect_data_size, 0x41c);
 
 // Sets the filter of a channel when interpolation has changed, and sends the effect data. With force, for a
 // new sound, it also sets the oscillations and clears everything that the sound does not use. Filter mode 2

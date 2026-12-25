@@ -7,6 +7,7 @@
 
 #include "globals.h"
 #include "input_record.h"
+#include "layout_checks.h"
 
 struct s_game_results
 {
@@ -61,24 +62,24 @@ struct s_game_results
 	s_input_address addresses[16];
 	byte unknowndce4[0xdce8 - 0xdce4];
 };
-typedef char assert_game_results_sample_index[(offsetof(s_game_results, sample_index) == 4) ? 1 : -1];
-typedef char assert_game_results_event_time[(offsetof(s_game_results, event_time) == 8) ? 1 : -1];
-typedef char assert_game_results_valid[(offsetof(s_game_results, valid) == 0x10) ? 1 : -1];
-typedef char assert_game_results_final[(offsetof(s_game_results, final) == 0x11) ? 1 : -1];
-typedef char assert_game_results_unknown12[(offsetof(s_game_results, is_incomplete) == 0x12) ? 1 : -1];
-typedef char assert_game_results_team_mode[(offsetof(s_game_results, team_mode) == 0x13b) ? 1 : -1];
-typedef char assert_game_results_id_a[(offsetof(s_game_results, round_id_low) == 0x140) ? 1 : -1];
-typedef char assert_game_results_id_b[(offsetof(s_game_results, round_id_high) == 0x144) ? 1 : -1];
-typedef char assert_game_results_game_type[(offsetof(s_game_results, game_type) == 0x18c) ? 1 : -1];
-typedef char assert_game_results_unknown0190[(offsetof(s_game_results, variant_flags) == 0x190) ? 1 : -1];
-typedef char assert_game_results_input[(offsetof(s_game_results, input) == 0x360) ? 1 : -1];
-typedef char assert_game_results_options[(offsetof(s_game_results, options) == 0x148) ? 1 : -1];
-typedef char assert_game_results_players[(offsetof(s_game_results, players) == 0x10 + 0x384) ? 1 : -1];
-typedef char assert_game_results_teams[(offsetof(s_game_results, teams) == 0xdd4) ? 1 : -1];
-typedef char assert_game_results_counters[(offsetof(s_game_results, counters) == 0xf54) ? 1 : -1];
-typedef char assert_game_results_samples[(offsetof(s_game_results, samples) == 0x4f94) ? 1 : -1];
-typedef char assert_game_results_addresses[(offsetof(s_game_results, addresses) == 0xdc34) ? 1 : -1];
-typedef char assert_game_results_size[(sizeof(s_game_results) == 0xdce8) ? 1 : -1];
+CHECK_OFFSET(s_game_results, sample_index, 4);
+CHECK_OFFSET(s_game_results, event_time, 8);
+CHECK_OFFSET(s_game_results, valid, 0x10);
+CHECK_OFFSET(s_game_results, final, 0x11);
+CHECK_OFFSET(s_game_results, is_incomplete, 0x12);
+CHECK_OFFSET(s_game_results, team_mode, 0x13b);
+CHECK_OFFSET(s_game_results, round_id_low, 0x140);
+CHECK_OFFSET(s_game_results, round_id_high, 0x144);
+CHECK_OFFSET(s_game_results, game_type, 0x18c);
+CHECK_OFFSET(s_game_results, variant_flags, 0x190);
+CHECK_OFFSET(s_game_results, input, 0x360);
+CHECK_OFFSET(s_game_results, options, 0x148);
+CHECK_LAYOUT(offsetof(s_game_results, players) == 0x10 + 0x384);
+CHECK_OFFSET(s_game_results, teams, 0xdd4);
+CHECK_OFFSET(s_game_results, counters, 0xf54);
+CHECK_OFFSET(s_game_results, samples, 0x4f94);
+CHECK_OFFSET(s_game_results, addresses, 0xdc34);
+CHECK_SIZE(s_game_results, 0xdce8);
 
 extern s_game_results g_game_results;
 

@@ -4,7 +4,7 @@
 #define HAVOK_DIAGONAL_MOTION_H
 #include "havok_motion_integration.h"
 #include "motion_dispatch.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 // The first three entries hold inverse moments about the body axes. The fourth holds inverse mass.
 struct s_havok_inverse_mass_properties
@@ -34,7 +34,7 @@ struct s_havok_solver_motion_result
 	char unknown60[0x20];
 };
 
-typedef char assert_diagonal_solver_stride[(sizeof(s_havok_solver_motion_result) == 0x80) ? 1 : -1];
+CHECK_SIZE(s_havok_solver_motion_result, 0x80);
 
 class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
@@ -90,8 +90,8 @@ public:
 	virtual long kind();
 };
 
-typedef char assert_motion_31ad80_size[(sizeof(c_havok_diagonal_inertia_motion) == 0x110) ? 1 : -1];
-typedef char assert_motion_31ad80_saved[(offsetof(c_havok_diagonal_inertia_motion,saved_linear) == 0xc0) ? 1 : -1];
-typedef char assert_motion_31ad80_factors[(offsetof(c_havok_diagonal_inertia_motion,diagonal) == 0xe0) ? 1 : -1];
-typedef char assert_motion_31a870_size[(sizeof(c_havok_mean_velocity_motion) == 0x110) ? 1 : -1];
+CHECK_SIZE(c_havok_diagonal_inertia_motion, 0x110);
+CHECK_OFFSET(c_havok_diagonal_inertia_motion, saved_linear, 0xc0);
+CHECK_OFFSET(c_havok_diagonal_inertia_motion, diagonal, 0xe0);
+CHECK_SIZE(c_havok_mean_velocity_motion, 0x110);
 #endif

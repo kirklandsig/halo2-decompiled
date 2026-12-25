@@ -3,7 +3,7 @@
 #ifndef HAVOK_SOLVER_ROWS_H
 #define HAVOK_SOLVER_ROWS_H
 #include <xmmintrin.h>
-#include <stddef.h>
+#include "layout_checks.h"
 
 // The fourth component of inverse inertia holds inverse mass. The transform starts with the center
 // position followed by the three rotation vectors.
@@ -53,11 +53,11 @@ struct s_havok_linear_axis_input { __m128 point_a, point_b, axis; };
 struct s_havok_linear_limit_input : s_havok_linear_axis_input { float minimum, maximum; };
 struct s_havok_joint_body_transform { __m128 rotation[3], translation; };
 
-typedef char solver_body_inverse_offset[offsetof(s_havok_jacobian_body_input, inverse_inertia) == 0x30 ? 1 : -1];
-typedef char solver_body_rotation_offset[offsetof(s_havok_jacobian_body_input, rotation) == 0x50 ? 1 : -1];
-typedef char solver_body_prefix_size[sizeof(s_havok_jacobian_body_input) == 0x80 ? 1 : -1];
-typedef char solver_angular_row_size[sizeof(s_havok_angular_jacobian_row) == 0x20 ? 1 : -1];
-typedef char solver_linear_row_size[sizeof(s_havok_linear_jacobian_row) == 0x30 ? 1 : -1];
+CHECK_OFFSET(s_havok_jacobian_body_input, inverse_inertia, 0x30);
+CHECK_OFFSET(s_havok_jacobian_body_input, rotation, 0x50);
+CHECK_SIZE(s_havok_jacobian_body_input, 0x80);
+CHECK_SIZE(s_havok_angular_jacobian_row, 0x20);
+CHECK_SIZE(s_havok_linear_jacobian_row, 0x30);
 
 void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);
 void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *, s_havok_constraint_row_input const *, s_havok_solver_output_cursors *);

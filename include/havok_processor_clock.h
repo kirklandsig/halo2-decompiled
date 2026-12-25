@@ -5,6 +5,7 @@
 #define HAVOK_PROCESSOR_CLOCK_H
 #include "havok_stream_services.h"
 #include "havok_array_service.h"
+#include "layout_checks.h"
 
 // havok_processor_clock_create builds the clock. Its original virtual table at 0x412248 starts
 // with the same deleting destructor as c_havok_startup_hook. Slots 1 and 2 read the count and rate.
@@ -16,5 +17,5 @@ public:
 	virtual unsigned __int64 havok_clock_get_ticks_per_second();
 };
 
-typedef char assert_empty_2da2a0_size[(sizeof(c_havok_processor_clock) == 8) ? 1 : -1];
+CHECK_SIZE(c_havok_processor_clock, 8);
 #endif

@@ -3,7 +3,7 @@
 #ifndef DISPLAY_TEXT_H
 #define DISPLAY_TEXT_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* The first four bytes are the string handle of the subtitle. age is the time it has left, in seconds: it
@@ -13,7 +13,7 @@ struct s_display_text
 	byte unknown00[4];
 	real age;
 };
-typedef char assert_display_text_age[(offsetof(s_display_text, age) == 0x4) ? 1 : -1];
+CHECK_OFFSET(s_display_text, age, 0x4);
 
 /* Opacity stays at 1 until the final 1.5 seconds. During the fade it equals the fraction of that interval
    remaining raised to the power of 1.9. */

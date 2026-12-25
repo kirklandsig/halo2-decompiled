@@ -28,6 +28,7 @@
 #include "fullscreen_passes.h"
 #include "vehicles.h"
 #include "vehicle_contact_impacts.h"
+#include "layout_checks.h"
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -128,7 +129,7 @@ struct s_hover_point
 	real wobble;
 	real compression;
 };
-typedef char assert_hover_point_size[(sizeof(s_hover_point) == 0xa8) ? 1 : -1];
+CHECK_SIZE(s_hover_point, 0xa8);
 
 /* speed is the signed rolling speed, supplied by the drive for powered contacts and measured along
    the ground for others. slip is the speed relative to the surface after subtracting rolling. */
@@ -154,7 +155,7 @@ struct s_friction_point
 	bool destroyed;
 	byte unknownb4[0xd8 - 0xb4];
 };
-typedef char assert_friction_point_size[(sizeof(s_friction_point) == 0xd8) ? 1 : -1];
+CHECK_SIZE(s_friction_point, 0xd8);
 
 /* The vehicle's physics state, which vehicle_prepare_physics_state fills. lean is the sideways control input,
    steering an angle in radians, and wheel_speed the load that the ground puts on the engine. */
@@ -203,7 +204,7 @@ struct s_impact
 	c_surface_material_index material_b;
 	byte unknown30[0xa0 - 0x30];
 };
-typedef char assert_impact_size[(sizeof(s_impact) == 0xa0) ? 1 : -1];
+CHECK_SIZE(s_impact, 0xa0);
 
 /* The component casts its rays within this part of the physics world. */
 class c_bounded_query_world

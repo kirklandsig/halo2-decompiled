@@ -57,7 +57,7 @@ c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_s
 /* The original capsule uses the virtual functions of c_part_c and its bases. The PC version returns
    the shape kind and vertex count directly. The other queries can use the same functions as c_part_c
    because the two layouts agree from the user value onward. */
-#include <stddef.h>
+#include "layout_checks.h"
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
 
@@ -76,10 +76,10 @@ struct s_havok_capsule_vertex_layout
 	}
 };
 
-typedef char assert_heap_capsule_radius[(offsetof(c_havok_allocated_capsule, radius) == offsetof(c_part_c, radius)) ? 1 : -1];
-typedef char assert_heap_capsule_first[(offsetof(c_havok_allocated_capsule, first) == offsetof(c_part_c, endpoint_a)) ? 1 : -1];
-typedef char assert_heap_capsule_second[(offsetof(c_havok_allocated_capsule, second) == offsetof(c_part_c, endpoint_b)) ? 1 : -1];
-typedef char assert_heap_capsule_size[(sizeof(c_havok_allocated_capsule) == sizeof(c_part_c)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, radius) == offsetof(c_part_c, radius));
+CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, first) == offsetof(c_part_c, endpoint_a));
+CHECK_LAYOUT(offsetof(c_havok_allocated_capsule, second) == offsetof(c_part_c, endpoint_b));
+CHECK_SIZE(c_havok_allocated_capsule, sizeof(c_part_c));
 
 static inline c_part_c *heap_capsule_segment(c_havok_allocated_capsule const *capsule)
 {

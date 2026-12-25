@@ -6,6 +6,7 @@
 #define POSTGAME_STATISTICS_STORAGE_H
 
 #include "ui_widget_base.h"
+#include "layout_checks.h"
 
 struct s_postgame_player
 {
@@ -61,8 +62,8 @@ struct s_postgame_team
 	word place[0x10];
 };
 
-typedef char assert_postgame_player_size[(sizeof(s_postgame_player) == 0x114) ? 1 : -1];
-typedef char assert_postgame_team_size[(sizeof(s_postgame_team) == 0x84) ? 1 : -1];
+CHECK_SIZE(s_postgame_player, 0x114);
+CHECK_SIZE(s_postgame_team, 0x84);
 
 extern s_postgame_player g_postgame_players[16];
 extern s_postgame_team g_postgame_teams[16];

@@ -7,6 +7,7 @@
 
 #include "base_definitions.h"
 #include <stddef.h>
+#include "layout_checks.h"
 
 enum
 {
@@ -86,12 +87,12 @@ struct s_surface_description
 };
 typedef s_surface_description s_matchmaking_hopper;
 
-typedef char assert_matchmaking_hopper_players_size[(sizeof(s_matchmaking_hopper_players) == 0x8) ? 1 : -1];
-typedef char assert_matchmaking_hopper_teams_size[(sizeof(s_matchmaking_hopper_teams) == 0x28) ? 1 : -1];
-typedef char assert_matchmaking_hopper_size[(sizeof(s_matchmaking_hopper) == 0x614) ? 1 : -1];
-typedef char assert_matchmaking_hopper_ratings[(offsetof(s_matchmaking_hopper, highest_matched_rating) == 0x51c) ? 1 : -1];
-typedef char assert_matchmaking_hopper_start_delays[(offsetof(s_matchmaking_hopper, start_delays) == 0x5a4) ? 1 : -1];
-typedef char assert_matchmaking_hopper_limits[(offsetof(s_matchmaking_hopper, required_level) == 0x5e4) ? 1 : -1];
+CHECK_SIZE(s_matchmaking_hopper_players, 0x8);
+CHECK_SIZE(s_matchmaking_hopper_teams, 0x28);
+CHECK_SIZE(s_matchmaking_hopper, 0x614);
+CHECK_OFFSET(s_matchmaking_hopper, highest_matched_rating, 0x51c);
+CHECK_OFFSET(s_matchmaking_hopper, start_delays, 0x5a4);
+CHECK_OFFSET(s_matchmaking_hopper, required_level, 0x5e4);
 
 /* Sign-in starts the hopper file request. The fields through size occupy the first 0x2c bytes
    of s_pending_message_header. Here count holds the request kind and flag 0x2 marks the hoppers as loaded. */

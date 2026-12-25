@@ -20,7 +20,7 @@ c_z_capsule_temp::c_z_capsule_temp(void const *first, void const *second, real r
 /* The original capsule table at 0x455458 shares functions with the segment table at 0x455500.
    The PC version forwards those calls to the segment methods because the two shapes have
    the same layout from the radius onward. */
-#include <stddef.h>
+#include "layout_checks.h"
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
 
@@ -39,10 +39,10 @@ struct s_havok_capsule_vertex_layout
 	}
 };
 
-typedef char assert_capsule_radius[(offsetof(c_z_capsule_temp, radius) == offsetof(c_part_c, radius)) ? 1 : -1];
-typedef char assert_capsule_first_point[(offsetof(c_z_capsule_temp, first_point) == offsetof(c_part_c, endpoint_a)) ? 1 : -1];
-typedef char assert_capsule_second_point[(offsetof(c_z_capsule_temp, second_point) == offsetof(c_part_c, endpoint_b)) ? 1 : -1];
-typedef char assert_capsule_size[(sizeof(c_z_capsule_temp) == sizeof(c_part_c)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_z_capsule_temp, radius) == offsetof(c_part_c, radius));
+CHECK_LAYOUT(offsetof(c_z_capsule_temp, first_point) == offsetof(c_part_c, endpoint_a));
+CHECK_LAYOUT(offsetof(c_z_capsule_temp, second_point) == offsetof(c_part_c, endpoint_b));
+CHECK_SIZE(c_z_capsule_temp, sizeof(c_part_c));
 
 static inline c_part_c *capsule_segment(c_z_capsule_temp const *capsule)
 {

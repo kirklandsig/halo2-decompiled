@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
-#include <stddef.h>
+#include "layout_checks.h"
 #include "globals.h"
 #include "screen_widgets.h"
 #include "dialog_screens.h"
@@ -42,7 +42,7 @@ struct s_bitmap_group_view
 	long bitmap_count;
 	s_bitmap_view *bitmaps;
 };
-typedef char assert_bitmap_group_view_bitmaps[(offsetof(s_bitmap_group_view, bitmaps) == 0x48) ? 1 : -1];
+CHECK_OFFSET(s_bitmap_group_view, bitmaps, 0x48);
 
 /* Requests the textures of all images of a bitmap tag, as ui_preload_bitmap_group does. */
 static __forceinline void bitmap_tag_load(long tag_index)
@@ -79,7 +79,7 @@ struct s_player_slot_signed_in_view
 	dword signed_in : 1;
 	byte unknown004[0xc70 - 4];
 };
-typedef char assert_player_slot_signed_in_view_size[(sizeof(s_player_slot_signed_in_view) == 0xc70) ? 1 : -1];
+CHECK_SIZE(s_player_slot_signed_in_view, 0xc70);
 
 class __single_inheritance c_press_start_screen;
 

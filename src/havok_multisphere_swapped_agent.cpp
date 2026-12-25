@@ -3,7 +3,7 @@
 // sphere tests and returns contacts in the caller's order.
 
 #include "havok_multisphere_agents.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
@@ -19,10 +19,9 @@ public:
 	void havok_collection_agent_cleanup();
 };
 
-typedef char assert_multisphere_children[
-	offsetof(c_havok_multisphere_agent, agents) == offsetof(c_havok_keyed_agent_owner, entries) &&
+CHECK_LAYOUT(offsetof(c_havok_multisphere_agent, agents) == offsetof(c_havok_keyed_agent_owner, entries) &&
 	offsetof(c_havok_multisphere_agent, agents) + offsetof(s_havok_entry_storage, entry_count) == offsetof(c_havok_keyed_agent_owner, count) &&
-	sizeof(s_havok_sphere_entry) == 8 && offsetof(s_havok_sphere_entry, agent) == 4 ? 1 : -1];
+	sizeof(s_havok_sphere_entry) == 8 && offsetof(s_havok_sphere_entry, agent) == 4);
 
 // The sphere entries share the collection layout, so collection cleanup can release the child
 // agents and then delete their owner.

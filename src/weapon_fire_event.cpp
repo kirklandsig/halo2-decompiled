@@ -16,6 +16,7 @@
 #include "matrix_products.h"
 #include "record_pool.h"
 #include "simulation_entity_object.h"
+#include "layout_checks.h"
 
 /* an entry of the object table */
 struct s_z_event_header
@@ -36,7 +37,7 @@ struct s_object_relevance_source
     word unknown1a;
     real first, second;
 };
-typedef char assert_object_relevance_source_size[(sizeof(s_object_relevance_source) == 0x24) ? 1 : -1];
+CHECK_SIZE(s_object_relevance_source, 0x24);
 
 /* The event carries the two aim values, the target's simulation entity and its marker index. */
 struct s_object_relevance_result
@@ -63,7 +64,7 @@ struct s_weapon_fire_event_data
     long attachment_object;
     long attachment;
 };
-typedef char assert_weapon_fire_event_data_size[(sizeof(s_weapon_fire_event_data) == 0x44) ? 1 : -1];
+CHECK_SIZE(s_weapon_fire_event_data, 0x44);
 
 /* The unit supplies the weapon slot. Its gunner, if present, receives the aim target. */
 struct s_fire_event_unit
@@ -98,7 +99,7 @@ struct s_fire_event_barrel
     dword unknown_bits14 : 18;
     byte unknown04[0xec - 4];
 };
-typedef char assert_fire_event_barrel_size[(sizeof(s_fire_event_barrel) == 0xec) ? 1 : -1];
+CHECK_SIZE(s_fire_event_barrel, 0xec);
 
 /* Replays a shot if the weapon definition and barrel match. The first entity names the weapon directly
    or a living unit whose slot selects it. Only the unit path applies the sender's aim and lock target.

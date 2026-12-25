@@ -12,6 +12,7 @@
 #include "actor_path_movement.h"
 #include "vector_magnitudes.h"
 #include "normalize3d.h"
+#include "layout_checks.h"
 
 #include "actor_aim_and_gaze.h"
 #include "vocalization_selection.h"
@@ -48,7 +49,7 @@ struct s_actor_look_path
 	s_actor_path_point points[4];
 };
 
-typedef char assert_path_size[(sizeof(s_actor_look_path) == 0xac) ? 1 : -1];
+CHECK_SIZE(s_actor_look_path, 0xac);
 
 /* The fields of an actor's record in g_actors that this file uses.
    aiming_mode: 0 along the movement, else idle; 1 idle; 2 to 4 as requested. Modes 3 and 4 also set the

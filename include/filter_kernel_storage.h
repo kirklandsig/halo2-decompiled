@@ -3,7 +3,7 @@
 
 #ifndef FILTER_KERNEL_STORAGE_H
 #define FILTER_KERNEL_STORAGE_H
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* Rows 1 to 4 hold one fog sheet each. Row 0 is unused. Each row starts with a bitmap index stored
@@ -21,7 +21,7 @@ struct s_filter_kernel_storage
 };
 
 extern s_filter_kernel_storage g_filter_kernel_storage;
-typedef char assert_filter_kernel_offset_118[(offsetof(s_filter_kernel_storage, render_target_index) == 0x118) ? 1 : -1];
-typedef char assert_filter_kernel_offset_128[(offsetof(s_filter_kernel_storage, cuts_sheets_separately) == 0x128) ? 1 : -1];
-typedef char assert_filter_kernel_size[(sizeof(s_filter_kernel_storage) == 0x12c) ? 1 : -1];
+CHECK_OFFSET(s_filter_kernel_storage, render_target_index, 0x118);
+CHECK_OFFSET(s_filter_kernel_storage, cuts_sheets_separately, 0x128);
+CHECK_SIZE(s_filter_kernel_storage, 0x12c);
 #endif

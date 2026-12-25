@@ -4,6 +4,7 @@
 #define BOX_SHAPE_H
 
 #include "convex_shape_queries.h"
+#include "layout_checks.h"
 
 struct c_box_shape : c_convex_shape
 {
@@ -25,7 +26,7 @@ struct c_box_shape : c_convex_shape
 	virtual long vertex_count() const { return -1; }
 };
 
-typedef char assert_box_extents[(offsetof(c_box_shape, half_extents) == 0x10) ? 1 : -1];
-typedef char assert_box_shape_size[(sizeof(c_box_shape) == 0x20) ? 1 : -1];
+CHECK_OFFSET(c_box_shape, half_extents, 0x10);
+CHECK_SIZE(c_box_shape, 0x20);
 
 #endif

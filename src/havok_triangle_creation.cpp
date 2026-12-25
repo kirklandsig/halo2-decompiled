@@ -4,6 +4,7 @@
 #include <new>
 #include "havok_shape_base.h"
 #include "havok_triangle_creation.h"
+#include "layout_checks.h"
 
 #if GAME_BUILD
 #include "triangle_shape.h"
@@ -114,9 +115,9 @@ public:
 private:
 	c_triangle_shape *part() const
 	{
-		typedef char assert_same_places[offsetof(c_havok_allocated_triangle, radius) == offsetof(c_triangle_shape, radius) &&
+		CHECK_LAYOUT(offsetof(c_havok_allocated_triangle, radius) == offsetof(c_triangle_shape, radius) &&
 			offsetof(c_havok_allocated_triangle, corners) == offsetof(c_triangle_shape, corners) &&
-			sizeof(c_havok_allocated_triangle) == sizeof(c_triangle_shape) ? 1 : -1];
+			sizeof(c_havok_allocated_triangle) == sizeof(c_triangle_shape));
 		return (c_triangle_shape *)(void *)this;
 	}
 #else

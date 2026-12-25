@@ -8,6 +8,7 @@
 #include <xtl.h>
 #include <xonline.h>
 #include "online_y_menu.h"
+#include "layout_checks.h"
 
 /* The start of a friend of the friends list (s_friend in friends_and_clan_lists.cpp). The list's empty
    item, which asks for a gamertag to send a friend request to, has the id 0. */
@@ -19,7 +20,7 @@ struct s_friend_list_entry
 	unsigned __int64 xuid;
 };
 #pragma pack(pop)
-typedef char assert_friend_list_entry_xuid[(offsetof(s_friend_list_entry, xuid) == 4) ? 1 : -1];
+CHECK_OFFSET(s_friend_list_entry, xuid, 4);
 
 /* One entry of the recent players list's data. */
 struct s_recent_player_datum
@@ -28,7 +29,7 @@ struct s_recent_player_datum
 	word unknown02;
 	s_recent_player player;
 };
-typedef char assert_recent_player_datum_size[(sizeof(s_recent_player_datum) == 0x5c) ? 1 : -1];
+CHECK_SIZE(s_recent_player_datum, 0x5c);
 
 /* A player's id (the XUID and its flags) and gamertag in ASCII, as a name request holds them. */
 struct s_player_name_request
@@ -37,7 +38,7 @@ struct s_player_name_request
 	char name[16];
 	byte unknown1c[0x70 - 0x1c];
 };
-typedef char assert_player_name_request_size[(sizeof(s_player_name_request) == 0x70) ? 1 : -1];
+CHECK_SIZE(s_player_name_request, 0x70);
 
 /* What window_manager_set_target_player takes to select the player the online screens act on: a player
    (type 1) or a friend (type 2). friend_xuid is the start of friend_. */
@@ -54,8 +55,8 @@ struct s_name_request
 	byte unknown74[4];
 };
 #pragma pack(pop)
-typedef char assert_name_request_size[(sizeof(s_name_request) == 0x78) ? 1 : -1];
-typedef char assert_name_request_friend[(offsetof(s_name_request, friend_) == 4) ? 1 : -1];
+CHECK_SIZE(s_name_request, 0x78);
+CHECK_OFFSET(s_name_request, friend_, 4);
 
 /* Gets the game's flags of the friend with this id (see online_friend_state_get_flags), or 0 for anyone
    else. */

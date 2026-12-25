@@ -10,7 +10,7 @@
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 #include "online_message_entries.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* What a screen is loaded with, as the channels keep it. Bit 0 of the type marks a return to an earlier
    screen, bit 1 keeps the screen that is replaced out of the history, and bit 2 clears the history. The type
@@ -322,9 +322,9 @@ public:
 	dword last_menu_focus_time;
 };
 
-typedef char assert_window_manager_input_time[(offsetof(c_window_manager, last_input_time) == 0x24) ? 1 : -1];
-typedef char assert_window_manager_menu_time[(offsetof(c_window_manager, last_menu_focus_time) == 0x1264) ? 1 : -1];
-typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1 : -1];
+CHECK_OFFSET(c_window_manager, last_input_time, 0x24);
+CHECK_OFFSET(c_window_manager, last_menu_focus_time, 0x1264);
+CHECK_SIZE(c_window_manager, 0x1268);
 
 extern c_window_manager g_window_manager;
 
@@ -334,11 +334,10 @@ extern c_window_manager g_window_manager;
 #if GAME_BUILD
 /* globals.h finds the fields by their addresses in the original; this checks them against the class */
 #include "globals.h"
-typedef char assert_window_manager_fields[
-	offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
+CHECK_LAYOUT(offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
 	offsetof(c_window_manager, depth_range) == 0x54d5ac - 0x54d598 && offsetof(c_window_manager, m20) == 0x54d5b8 - 0x54d598 &&
 	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 && offsetof(c_window_manager, is_campaign_resume_requested) == 0x54e7cc - 0x54d598 &&
-	offsetof(c_window_manager, was_campaign_chosen) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598 ? 1 : -1];
+	offsetof(c_window_manager, was_campaign_chosen) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598);
 #endif
 
 

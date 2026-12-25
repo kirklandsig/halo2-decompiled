@@ -4,7 +4,7 @@
 #ifndef ORIENTATIONS_STORAGE_H
 #define ORIENTATIONS_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 
@@ -21,8 +21,8 @@ struct s_orientations_storage
 };
 
 extern __declspec(align(16)) s_orientations_storage g_orientations_storage;
-typedef char assert_orientations_offset_0[(offsetof(s_orientations_storage, orientations) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_orientations_storage, orientations, 0x0);
 
-typedef char assert_orientations_size[(sizeof(s_orientations_storage) == 0x1fe0) ? 1 : -1];
+CHECK_SIZE(s_orientations_storage, 0x1fe0);
 
 #endif

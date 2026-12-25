@@ -5,6 +5,7 @@
 
 #include "havok_weld_entry.h"
 #include "havok_growable_array.h"
+#include "layout_checks.h"
 
 struct s_havok_weld_candidate;
 ELEMENTS_2D91D0_ALIGNED(s_havok_welds, s_havok_weld_entry_block);
@@ -42,6 +43,6 @@ struct s_havok_inline_weld_array : c_havok_weld_entry_array
 	~s_havok_inline_weld_array();
 };
 
-typedef char assert_welded_block_stride[sizeof(s_havok_weld_entry_block) == 0x80 ? 1 : -1];
+CHECK_SIZE(s_havok_weld_entry_block, 0x80);
 #include "../src/havok_weld_array_release.cpp"
 #endif

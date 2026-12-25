@@ -34,6 +34,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
+#include "layout_checks.h"
 
 #include "unit_object_type.h"
 #include "unit_animation_control.h"
@@ -134,50 +135,49 @@ struct s_unit_camera_data
 };
 
 /* checks that the fields lie where they do in the original */
-#define UNIT_OFFSET_CHECK(field, offset) typedef char unit_offset_check_##field[offsetof(s_unit_record, field) == (offset) ? 1 : -1]
-UNIT_OFFSET_CHECK(bounds_center, 0x30);
-UNIT_OFFSET_CHECK(position, 0x64);
-UNIT_OFFSET_CHECK(linear_velocity, 0x88);
-UNIT_OFFSET_CHECK(type, 0xaa);
-UNIT_OFFSET_CHECK(seat_power, 0x25c);
-UNIT_OFFSET_CHECK(default_overlay_weight, 0x208);
-UNIT_OFFSET_CHECK(aim_speed_fraction, 0x243);
-UNIT_OFFSET_CHECK(crouch, 0x2c4);
-UNIT_OFFSET_CHECK(flashlight_grace_time, 0x268);
-UNIT_OFFSET_CHECK(zoom_transition, 0x26c);
-UNIT_OFFSET_CHECK(aim_angular_velocity, 0x174);
-UNIT_OFFSET_CHECK(credited_player_index, 0xc4);
-UNIT_OFFSET_CHECK(lingering_body_damage, 0x100);
-UNIT_OFFSET_CHECK(look_angular_velocity, 0x198);
-UNIT_OFFSET_CHECK(primary_fire_blend_ticks, 0x1fa);
-UNIT_OFFSET_CHECK(horizontal_aim_speed_fraction, 0x1f8);
-UNIT_OFFSET_CHECK(havok_component_index, 0xb4);
-UNIT_OFFSET_CHECK(recent_body_damage, 0xf8);
-UNIT_OFFSET_CHECK(replication_entity_index, 0xd4);
-UNIT_OFFSET_CHECK(vitality_flags, 0x10a);
-UNIT_OFFSET_CHECK(actor_index, 0x12c);
-UNIT_OFFSET_CHECK(controlling_player, 0x13c);
-UNIT_OFFSET_CHECK(look_goal, 0x180);
-UNIT_OFFSET_CHECK(aim_target, 0x1c8);
-UNIT_OFFSET_CHECK(forced_button_ticks, 0x1ec);
-UNIT_OFFSET_CHECK(parent_seat_index, 0x1fc);
-UNIT_OFFSET_CHECK(weapon_object_indices, 0x218);
-UNIT_OFFSET_CHECK(equipment_index, 0x238);
-UNIT_OFFSET_CHECK(grenade_counts, 0x23e);
-UNIT_OFFSET_CHECK(replicated_parent_index, 0x2a0);
-UNIT_OFFSET_CHECK(camouflage_state, 0x2bc);
-UNIT_OFFSET_CHECK(wander_angle, 0x2d8);
-UNIT_OFFSET_CHECK(wander_turn_rate, 0x2dc);
-UNIT_OFFSET_CHECK(local_ride_acceleration, 0x294);
-UNIT_OFFSET_CHECK(last_enemy_kill_time, 0x2ec);
-UNIT_OFFSET_CHECK(damage_codes, 0x330);
-UNIT_OFFSET_CHECK(previous_player_index, 0x140);
-UNIT_OFFSET_CHECK(first_eye_node_index, 0x1f6);
-UNIT_OFFSET_CHECK(last_squad_index, 0x25a);
-UNIT_OFFSET_CHECK(death_time, 0x2e0);
-UNIT_OFFSET_CHECK(dialogue_offset, 0x342);
-UNIT_OFFSET_CHECK(stun_ticks, 0x2e8);
-UNIT_OFFSET_CHECK(actions_offset, 0x346);
+CHECK_OFFSET(s_unit_record, bounds_center, 0x30);
+CHECK_OFFSET(s_unit_record, position, 0x64);
+CHECK_OFFSET(s_unit_record, linear_velocity, 0x88);
+CHECK_OFFSET(s_unit_record, type, 0xaa);
+CHECK_OFFSET(s_unit_record, seat_power, 0x25c);
+CHECK_OFFSET(s_unit_record, default_overlay_weight, 0x208);
+CHECK_OFFSET(s_unit_record, aim_speed_fraction, 0x243);
+CHECK_OFFSET(s_unit_record, crouch, 0x2c4);
+CHECK_OFFSET(s_unit_record, flashlight_grace_time, 0x268);
+CHECK_OFFSET(s_unit_record, zoom_transition, 0x26c);
+CHECK_OFFSET(s_unit_record, aim_angular_velocity, 0x174);
+CHECK_OFFSET(s_unit_record, credited_player_index, 0xc4);
+CHECK_OFFSET(s_unit_record, lingering_body_damage, 0x100);
+CHECK_OFFSET(s_unit_record, look_angular_velocity, 0x198);
+CHECK_OFFSET(s_unit_record, primary_fire_blend_ticks, 0x1fa);
+CHECK_OFFSET(s_unit_record, horizontal_aim_speed_fraction, 0x1f8);
+CHECK_OFFSET(s_unit_record, havok_component_index, 0xb4);
+CHECK_OFFSET(s_unit_record, recent_body_damage, 0xf8);
+CHECK_OFFSET(s_unit_record, replication_entity_index, 0xd4);
+CHECK_OFFSET(s_unit_record, vitality_flags, 0x10a);
+CHECK_OFFSET(s_unit_record, actor_index, 0x12c);
+CHECK_OFFSET(s_unit_record, controlling_player, 0x13c);
+CHECK_OFFSET(s_unit_record, look_goal, 0x180);
+CHECK_OFFSET(s_unit_record, aim_target, 0x1c8);
+CHECK_OFFSET(s_unit_record, forced_button_ticks, 0x1ec);
+CHECK_OFFSET(s_unit_record, parent_seat_index, 0x1fc);
+CHECK_OFFSET(s_unit_record, weapon_object_indices, 0x218);
+CHECK_OFFSET(s_unit_record, equipment_index, 0x238);
+CHECK_OFFSET(s_unit_record, grenade_counts, 0x23e);
+CHECK_OFFSET(s_unit_record, replicated_parent_index, 0x2a0);
+CHECK_OFFSET(s_unit_record, camouflage_state, 0x2bc);
+CHECK_OFFSET(s_unit_record, wander_angle, 0x2d8);
+CHECK_OFFSET(s_unit_record, wander_turn_rate, 0x2dc);
+CHECK_OFFSET(s_unit_record, local_ride_acceleration, 0x294);
+CHECK_OFFSET(s_unit_record, last_enemy_kill_time, 0x2ec);
+CHECK_OFFSET(s_unit_record, damage_codes, 0x330);
+CHECK_OFFSET(s_unit_record, previous_player_index, 0x140);
+CHECK_OFFSET(s_unit_record, first_eye_node_index, 0x1f6);
+CHECK_OFFSET(s_unit_record, last_squad_index, 0x25a);
+CHECK_OFFSET(s_unit_record, death_time, 0x2e0);
+CHECK_OFFSET(s_unit_record, dialogue_offset, 0x342);
+CHECK_OFFSET(s_unit_record, stun_ticks, 0x2e8);
+CHECK_OFFSET(s_unit_record, actions_offset, 0x346);
 
 /* the animation state of a unit, animation_offset bytes from its start; name is the current animation */
 struct s_unit_animation
@@ -6655,11 +6655,11 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	}
 }
 
-typedef char unit_state_size_check[sizeof(s_unit_control_input) == 0x7c ? 1 : -1];
-typedef char unit_motion_offset_check[offsetof(s_unit_motion, braking_duration) == 0x1c ? 1 : -1];
-typedef char unit_motion_position_check[offsetof(s_unit_motion, position) == 0x4 ? 1 : -1];
-typedef char unit_damage_size_check[sizeof(s_damage_event) == 0x88 ? 1 : -1];
-typedef char unit_damage_report_check[offsetof(s_damage_report, reaction_type) == 0x50 ? 1 : -1];
+CHECK_SIZE(s_unit_control_input, 0x7c);
+CHECK_OFFSET(s_unit_motion, braking_duration, 0x1c);
+CHECK_OFFSET(s_unit_motion, position, 0x4);
+CHECK_SIZE(s_damage_event, 0x88);
+CHECK_OFFSET(s_damage_report, reaction_type, 0x50);
 
 extern short g_surface_material_none;
 
@@ -6932,8 +6932,8 @@ struct s_unit_melee_box
 	s_unit_melee_entry entries[4];
 	byte seat_group;
 };
-typedef char assert_unit_melee_entry_size[(sizeof(s_unit_melee_entry) == 0x10) ? 1 : -1];
-typedef char assert_unit_melee_box_seat[(offsetof(s_unit_melee_box, seat_group) == 0x4c) ? 1 : -1];
+CHECK_SIZE(s_unit_melee_entry, 0x10);
+CHECK_OFFSET(s_unit_melee_box, seat_group, 0x4c);
 
 /* Armed strikes cast a 5 by 5 grid of rays. The biped with the smallest ray fraction wins, then the
    first object, then a breakable surface. The animation name selects one of four attacks. Unarmed

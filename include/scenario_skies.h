@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <stddef.h>
+#include "layout_checks.h"
 
 /* Each sky reference occupies eight bytes. */
 struct s_scenario_sky_reference
@@ -14,7 +15,7 @@ struct s_scenario_sky_reference
 	byte unknown00[4];
 	long sky_index;
 };
-typedef char assert_scenario_sky_reference_size[(sizeof(s_scenario_sky_reference) == 8) ? 1 : -1];
+CHECK_SIZE(s_scenario_sky_reference, 8);
 
 struct s_scenario_skies_view
 {
@@ -24,8 +25,8 @@ struct s_scenario_skies_view
 	byte unknown10[2];
 	byte flags;
 };
-typedef char assert_scenario_skies_view_count[(offsetof(s_scenario_skies_view, sky_count) == 8) ? 1 : -1];
-typedef char assert_scenario_skies_view_flags[(offsetof(s_scenario_skies_view, flags) == 0x12) ? 1 : -1];
+CHECK_OFFSET(s_scenario_skies_view, sky_count, 8);
+CHECK_OFFSET(s_scenario_skies_view, flags, 0x12);
 
 /* Return NULL for an out-of-range sky index or a sky with no tag. */
 __forceinline byte *sky_surface_data(short index)

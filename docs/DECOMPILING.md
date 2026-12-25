@@ -509,8 +509,9 @@ must still match.
   the address of a named one from the functions that match.
 - **Data layouts:** put a subsystem's structs in a header named after it.
   Check every struct's size, and any offset you are unsure of, with
-  `typedef char assert_x[(cond) ? 1 : -1];` (the compiler has no
-  `static_assert`). Name a member `unknownNN` (its hex offset) only when
+  `CHECK_SIZE(s_foo, 0x40);` and `CHECK_OFFSET(s_foo, bar, 0x1c);` from
+  `include/layout_checks.h` (the compiler has no `static_assert`, and it takes
+  no element of an array there: check the array). Name a member `unknownNN` (its hex offset) only when
   nothing reads it.
 - **Declarations:** what other files use is declared once, in the header of
   the file that defines it (`src/foo.cpp` has `include/foo.h`), with its

@@ -3,7 +3,7 @@
 // The device palettes of the current level's lightmaps, 32 at most. lightmap_palettes_load fills them and
 // lightmap_palette_select sets one on a texture stage.
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "xtl.h"
 
@@ -13,8 +13,8 @@ struct s_palette_cache_storage
 };
 
 extern s_palette_cache_storage g_palette_cache_storage;
-typedef char assert_palette_cache_offset_0[(offsetof(s_palette_cache_storage, palettes) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_palette_cache_storage, palettes, 0x0);
 
-typedef char assert_palette_cache_size[(sizeof(s_palette_cache_storage) == 0x180) ? 1 : -1];
+CHECK_SIZE(s_palette_cache_storage, 0x180);
 
 #endif

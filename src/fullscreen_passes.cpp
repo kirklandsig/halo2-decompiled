@@ -31,6 +31,7 @@
 #include "sampler_state.h"
 #include "geometry_cache.h"
 #include "window_channels.h"
+#include "layout_checks.h"
 
 #include "record_pool.h"
 #include "view_projection_and_weather.h"
@@ -351,9 +352,9 @@ struct s_structure_light_sample
     byte unknownb0[0x2c];
 };
 
-typedef char assert_22850_sample_size[(sizeof(s_structure_light_sample) == 0xdc) ? 1 : -1];
-typedef char assert_22850_sample_axis[(offsetof(s_structure_light_sample, axis) == 0x94) ? 1 : -1];
-typedef char assert_22850_sample_angle[(offsetof(s_structure_light_sample, angle) == 0xa0) ? 1 : -1];
+CHECK_SIZE(s_structure_light_sample, 0xdc);
+CHECK_OFFSET(s_structure_light_sample, axis, 0x94);
+CHECK_OFFSET(s_structure_light_sample, angle, 0xa0);
 
 struct s_structure_light_samples_view
 {
@@ -362,7 +363,7 @@ struct s_structure_light_samples_view
     s_structure_light_sample *samples;
 };
 
-typedef char assert_22850_samples[(offsetof(s_structure_light_samples_view, samples) == 0x3c) ? 1 : -1];
+CHECK_OFFSET(s_structure_light_samples_view, samples, 0x3c);
 
 // Clears the list of lit objects and rotates each light sample by its angle for this frame.
 // A positive cycle length at offset 0x34 in the baked lighting makes all objects share the current light.

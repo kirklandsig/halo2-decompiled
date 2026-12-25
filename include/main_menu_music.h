@@ -4,13 +4,13 @@
 #ifndef MAIN_MENU_MUSIC_H
 #define MAIN_MENU_MUSIC_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "window_channels.h"
 
 /* The interface globals tag supplies the looping sound and the silence interval in milliseconds. */
-typedef char assert_ui_globals_main_menu_music[(offsetof(s_ui_globals_definition, main_menu_music.tag_index) == 0x1bc) ? 1 : -1];
-typedef char assert_ui_globals_main_menu_music_silence_time[(offsetof(s_ui_globals_definition, main_menu_music_silence_time) == 0x1c0) ? 1 : -1];
+CHECK_OFFSET(s_ui_globals_definition, main_menu_music.tag_index, 0x1bc);
+CHECK_OFFSET(s_ui_globals_definition, main_menu_music_silence_time, 0x1c0);
 
 /* This state starts at offset 0x1248 in g_window_manager. */
 struct s_main_menu_music
@@ -27,8 +27,8 @@ struct s_main_menu_music
 	/* Silence starts at the system tick count when the menu requests a stop. */
 	dword stop_tick;
 };
-typedef char assert_main_menu_music_size[(sizeof(s_main_menu_music) == 0x18) ? 1 : -1];
-typedef char assert_main_menu_music_sound_index[(offsetof(s_main_menu_music, sound_index) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_main_menu_music, 0x18);
+CHECK_OFFSET(s_main_menu_music, sound_index, 0x10);
 
 long main_menu_music_tag_index();
 dword main_menu_music_silence_time();

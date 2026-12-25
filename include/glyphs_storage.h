@@ -4,7 +4,7 @@
 #ifndef GLYPHS_STORAGE_H
 #define GLYPHS_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "font_render_cache.h"
 
@@ -33,14 +33,14 @@ struct s_glyphs_storage
 };
 
 extern s_glyphs_storage g_glyphs_storage;
-typedef char assert_glyphs_offset_0[(offsetof(s_glyphs_storage, active) == 0x0) ? 1 : -1];
-typedef char assert_glyphs_offset_2[(offsetof(s_glyphs_storage, oldest) == 0x2) ? 1 : -1];
-typedef char assert_glyphs_offset_4[(offsetof(s_glyphs_storage, cursor) == 0x4) ? 1 : -1];
-typedef char assert_glyphs_offset_8[(offsetof(s_glyphs_storage, y) == 0x8) ? 1 : -1];
-typedef char assert_glyphs_offset_a[(offsetof(s_glyphs_storage, line_height) == 0xa) ? 1 : -1];
-typedef char assert_glyphs_offset_c[(offsetof(s_glyphs_storage, bitmap) == 0xc) ? 1 : -1];
-typedef char assert_glyphs_offset_10[(offsetof(s_glyphs_storage, entries) == 0x10) ? 1 : -1];
+CHECK_OFFSET(s_glyphs_storage, active, 0x0);
+CHECK_OFFSET(s_glyphs_storage, oldest, 0x2);
+CHECK_OFFSET(s_glyphs_storage, cursor, 0x4);
+CHECK_OFFSET(s_glyphs_storage, y, 0x8);
+CHECK_OFFSET(s_glyphs_storage, line_height, 0xa);
+CHECK_OFFSET(s_glyphs_storage, bitmap, 0xc);
+CHECK_OFFSET(s_glyphs_storage, entries, 0x10);
 
-typedef char assert_glyphs_size[(sizeof(s_glyphs_storage) == 0x1010) ? 1 : -1];
+CHECK_SIZE(s_glyphs_storage, 0x1010);
 
 #endif

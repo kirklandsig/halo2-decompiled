@@ -9,6 +9,7 @@
 #include "player_team_colors.h"
 #include <stddef.h>
 #include <xtl.h>
+#include "layout_checks.h"
 
 struct s_bitstream;
 
@@ -69,10 +70,9 @@ struct s_session_description
 	byte optional_data[12];  /* The flag controls transmission. The host leaves both fields zero. */
 };
 
-typedef char assert_session_player_identifier_size[(sizeof(s_session_player_identifier) == 12) ? 1 : -1];
-typedef char assert_session_description_size[(sizeof(s_session_description) == 0x714) ? 1 : -1];
-typedef char assert_session_description_layout[(
-	offsetof(s_session_description, name) == 0x18 &&
+CHECK_SIZE(s_session_player_identifier, 12);
+CHECK_SIZE(s_session_description, 0x714);
+CHECK_LAYOUT(offsetof(s_session_description, name) == 0x18 &&
 	offsetof(s_session_description, session_id) == 0x58 &&
 	offsetof(s_session_description, key) == 0x60 &&
 	offsetof(s_session_description, host_address) == 0x70 &&
@@ -89,7 +89,7 @@ typedef char assert_session_description_layout[(
 	offsetof(s_session_description, team_mask) == 0x6e0 &&
 	offsetof(s_session_description, team_scores) == 0x6e4 &&
 	offsetof(s_session_description, optional_data_present) == 0x704 &&
-	offsetof(s_session_description, optional_data) == 0x705) ? 1 : -1];
+	offsetof(s_session_description, optional_data) == 0x705);
 
 bool session_description_valid(const s_session_description *description);
 bool __stdcall session_description_decode(s_bitstream *stream, void *description);

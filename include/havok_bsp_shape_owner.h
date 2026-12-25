@@ -5,7 +5,7 @@
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
 #include <xmmintrin.h>
-#include <stddef.h>
+#include "layout_checks.h"
 struct s_havok_bounds_transform;
 struct s_havok_local_bounds;
 struct s_surface_key_array;
@@ -34,8 +34,8 @@ struct c_shape_owner : c_shape_library_base_a
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
-typedef char assert_shape_owner_child[offsetof(c_shape_owner, user_data) + 4 == 0xc ? 1 : -1];
-typedef char assert_shape_owner_reference[offsetof(c_shape_owner, object) == 0x14 ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_shape_owner, user_data) + 4 == 0xc);
+CHECK_OFFSET(c_shape_owner, object, 0x14);
 
 /* Joins the collection with the search tree at +0x1e4 of the structure BSP's tag, and keeps the new shape
    in g_havok_bsp_shape_owner too. */

@@ -2,13 +2,13 @@
 // Physics entities store properties in an ordered array of keys and values.
 // Removing a property closes the gap and preserves the order of the remaining entries.
 #include "havok_components.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
-typedef char assert_property_word_size[(sizeof(s_havok_property_word) == 4) ? 1 : -1];
-typedef char assert_property_record_size[(sizeof(s_havok_entity_property) == 8) ? 1 : -1];
-typedef char assert_property_value_offset[(offsetof(s_havok_entity_property, m_value) == 4) ? 1 : -1];
-typedef char assert_entity_properties_offset[(offsetof(hkEntity, m_properties) == 0x30) ? 1 : -1];
-typedef char assert_entity_property_count_offset[(offsetof(hkEntity, m_property_count) == 0x34) ? 1 : -1];
+CHECK_SIZE(s_havok_property_word, 4);
+CHECK_SIZE(s_havok_entity_property, 8);
+CHECK_OFFSET(s_havok_entity_property, m_value, 4);
+CHECK_OFFSET(hkEntity, m_properties, 0x30);
+CHECK_OFFSET(hkEntity, m_property_count, 0x34);
 
 // The first matching key supplies the return value. A missing key returns zero.
 // @retail 0x3123a0

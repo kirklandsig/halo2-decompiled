@@ -4,6 +4,7 @@
 #ifndef HAVOK_CONVEX_SEARCH_H
 #define HAVOK_CONVEX_SEARCH_H
 #include <xmmintrin.h>
+#include "layout_checks.h"
 
 class c_havok_pair_support_shape;
 struct c_query_transform;
@@ -29,5 +30,5 @@ public:
 	int havok_convex_find_penetration_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state);
 };
 
-typedef char assert_search_size[(sizeof(c_havok_convex_feature_search) == 0x170) ? 1 : -1];
+CHECK_SIZE(c_havok_convex_feature_search, 0x170);
 #endif

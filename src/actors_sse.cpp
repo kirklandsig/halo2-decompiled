@@ -8,6 +8,7 @@
 #include "squads.h"
 #include "ai_actor.h"
 #include "props.h"
+#include "layout_checks.h"
 
 #include "actors_sse.h"
 #include "actor_unit_management.h"
@@ -28,7 +29,7 @@ struct s_actor_bsp_leaf
 	short cluster_index;
 	byte unknown2[6];
 };
-typedef char assert_actor_bsp_leaf_size[(sizeof(s_actor_bsp_leaf) == 8) ? 1 : -1];
+CHECK_SIZE(s_actor_bsp_leaf, 8);
 
 struct s_actor_structure_bsp
 {

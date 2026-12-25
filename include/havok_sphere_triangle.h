@@ -3,7 +3,7 @@
 #ifndef HAVOK_SPHERE_TRIANGLE_H
 #define HAVOK_SPHERE_TRIANGLE_H
 #include "single_contact_pair.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include <xmmintrin.h>
 #include "havok_triangle_distance_queries.h"
 
@@ -46,8 +46,8 @@ public:
 	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
-typedef char assert_triangle_terms_2f0e70_owner[(offsetof(c_havok_sphere_triangle_agent, owner) == 0x8) ? 1 : -1];
-typedef char assert_triangle_terms_2f0e70_id[(offsetof(c_havok_sphere_triangle_agent, id) == 0xc) ? 1 : -1];
-typedef char assert_triangle_terms_2f0e70_terms[(offsetof(c_havok_sphere_triangle_agent, terms) == 0x10) ? 1 : -1];
-typedef char assert_triangle_terms_2f0e70_size[(sizeof(c_havok_sphere_triangle_agent) == 0x20) ? 1 : -1];
+CHECK_OFFSET(c_havok_sphere_triangle_agent, owner, 0x8);
+CHECK_OFFSET(c_havok_sphere_triangle_agent, id, 0xc);
+CHECK_OFFSET(c_havok_sphere_triangle_agent, terms, 0x10);
+CHECK_SIZE(c_havok_sphere_triangle_agent, 0x20);
 #endif

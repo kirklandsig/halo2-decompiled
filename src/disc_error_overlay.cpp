@@ -17,6 +17,7 @@
 #include "zlib_block_decompress.h"
 #include "camera_director_and_spectator.h"
 #include "xbox_image_launch.h"
+#include "layout_checks.h"
 
 /* A cache file (0x804 bytes): its handle and the header of the map in it. */
 struct s_cache_file
@@ -173,8 +174,8 @@ struct s_cache_initial_state
 	s_cache_initial_state();
 };
 
-typedef char assert_cache_initial_file_size[sizeof(s_cache_initial_file) == 0x804 ? 1 : -1];
-typedef char assert_cache_initial_state_size[sizeof(s_cache_initial_state) == 0x385c ? 1 : -1];
+CHECK_SIZE(s_cache_initial_file, 0x804);
+CHECK_SIZE(s_cache_initial_state, 0x385c);
 
 // @retail 0x2135c0
 s_cache_initial_state::s_cache_initial_state()

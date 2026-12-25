@@ -4,6 +4,7 @@
 #include "physics_part_tables.h"
 #include "counted_reference_objects.h"
 #include "havok_reference.h"
+#include "layout_checks.h"
 
 // a transform as four columns: the three axes and the position
 struct s_havok_child_transform
@@ -61,7 +62,7 @@ public:
 	void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
 };
 
-typedef char assert_child_shape_offset[(offsetof(c_child_transform, child) == 0xc) ? 1 : -1];
-typedef char assert_child_transform_size[(sizeof(c_child_transform) == 0x50) ? 1 : -1];
+CHECK_OFFSET(c_child_transform, child, 0xc);
+CHECK_SIZE(c_child_transform, 0x50);
 
 #endif

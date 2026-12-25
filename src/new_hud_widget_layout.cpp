@@ -7,7 +7,7 @@
 #include "vector2f_products.h"
 #include "globals.h"
 #include <math.h>
-#include <stddef.h>
+#include "layout_checks.h"
 #include "new_hud_widget_layout.h"
 #include "new_hud_state_and_layouts.h"
 #include "user_interface_hud_functions.h"
@@ -43,8 +43,8 @@ struct s_shader_player_values
 	byte unknown40[0x40];
 };
 
-typedef char check_widget_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
-typedef char check_widget_interface_view_size[sizeof(s_shader_player_values) == 0x80 ? 1 : -1];
+CHECK_OFFSET(s_shader_player_values, color, 0x30);
+CHECK_SIZE(s_shader_player_values, 0x80);
 
 extern s_shader_player_values g_interface_draw_inputs;
 
@@ -183,9 +183,9 @@ struct s_widget_transform_block
 	s_widget_transform *address;
 };
 
-typedef char check_widget_transform_size[sizeof(s_widget_transform_function) == 0x14 ? 1 : -1];
-typedef char check_widget_rotation_offset[offsetof(s_widget_transform, rotation) == 0x2c ? 1 : -1];
-typedef char check_widget_font_offset[offsetof(s_text_widget, fonts) == 0x30 ? 1 : -1];
+CHECK_SIZE(s_widget_transform_function, 0x14);
+CHECK_OFFSET(s_widget_transform, rotation, 0x2c);
+CHECK_OFFSET(s_text_widget, fonts, 0x30);
 
 static __forceinline real widget_transform_value(s_widget_transform_function const *transform)
 {

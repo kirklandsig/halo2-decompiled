@@ -4,6 +4,7 @@
 #define SCENERY_ANIMATION_H
 
 #include "object_dispatch.h"
+#include "layout_checks.h"
 
 /* The scenery fields follow the common object data in the 0x13c-byte record. */
 struct s_scenery_object_datum : s_object_common_datum
@@ -12,8 +13,8 @@ struct s_scenery_object_datum : s_object_common_datum
 	byte unknown130[0x138 - 0x130];
 	long attached_object_index; /* NONE means no reference object. */
 };
-typedef char assert_scenery_object_datum_flags[(offsetof(s_scenery_object_datum, flags) == 0x12c) ? 1 : -1];
-typedef char assert_scenery_object_datum_size[(sizeof(s_scenery_object_datum) == 0x13c) ? 1 : -1];
+CHECK_OFFSET(s_scenery_object_datum, flags, 0x12c);
+CHECK_SIZE(s_scenery_object_datum, 0x13c);
 
 bool scenery_animation_begin(long scenery_index, long animation_name, short frame, long attached_object_index, bool interpolate, bool loop, long animation_graph_index);
 

@@ -4,7 +4,7 @@
 #include "havok_shape_list_agent.h"
 #include "havok_agent_table.h"
 #include "pair_symmetry.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_shape_list_registration.h"
 #include "havok_shape_list_agent_factory.h"
 #include "havok_collection_queries.h"
@@ -62,10 +62,10 @@ public:
 	}
 };
 
-typedef char assert_child_list_data_offset[(offsetof(c_havok_shape_list_agent_swapped, children) ==
-	offsetof(c_havok_shape_list_cleanup_view, objects)) ? 1 : -1];
-typedef char assert_child_list_count_offset[(offsetof(c_havok_shape_list_agent_swapped, children) +
-	offsetof(s_havok_list_child_agents, size) == offsetof(c_havok_shape_list_cleanup_view, count)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_shape_list_agent_swapped, children) ==
+	offsetof(c_havok_shape_list_cleanup_view, objects));
+CHECK_LAYOUT(offsetof(c_havok_shape_list_agent_swapped, children) +
+	offsetof(s_havok_list_child_agents, size) == offsetof(c_havok_shape_list_cleanup_view, count));
 
 // The swapped agent adds no data, so both destructors do the same work as those of the base agent.
 // @retail 0x2ee1c0 destructor c_havok_shape_list_agent_swapped

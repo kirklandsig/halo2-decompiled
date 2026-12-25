@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 #include <xtl.h>
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* the characters "filo" */
 #define FILE_REFERENCE_SIGNATURE 0x66696c6f
@@ -52,8 +52,8 @@ struct s_file_path_record
 	HANDLE handle;
 	dword position;
 };
-typedef char assert_file_reference_size[(sizeof(s_file_path_record) == 0x110) ? 1 : -1];
-typedef char assert_file_reference_handle[(offsetof(s_file_path_record, handle) == 0x108) ? 1 : -1];
+CHECK_SIZE(s_file_path_record, 0x110);
+CHECK_OFFSET(s_file_path_record, handle, 0x108);
 
 s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, const char *name);
 bool file_ref_create_on_disk(s_file_path_record *file);

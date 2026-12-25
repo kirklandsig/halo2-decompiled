@@ -4,7 +4,7 @@
 #ifndef FILTER_BUFFER_STORAGE_H
 #define FILTER_BUFFER_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* The passes draw nothing while neither blur nor distortion is enabled. The target indices are numbers of
@@ -46,8 +46,8 @@ struct s_filter_buffer_storage
 };
 
 extern s_filter_buffer_storage g_filter_buffer_storage;
-typedef char assert_filter_buffer_offset_0[(offsetof(s_filter_buffer_storage, data) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_filter_buffer_storage, data, 0x0);
 
-typedef char assert_filter_buffer_size[(sizeof(s_filter_buffer_storage) == 0x4c) ? 1 : -1];
+CHECK_SIZE(s_filter_buffer_storage, 0x4c);
 
 #endif

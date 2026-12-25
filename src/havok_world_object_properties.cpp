@@ -3,9 +3,10 @@
 // Entities also use individual properties to link a body to its game component.
 #include "havok_world_object_descriptions.h"
 #include "havok_components.h"
+#include "layout_checks.h"
 
 ELEMENTS_2D91D0(s_havok_entity_property_array, s_havok_entity_property);
-typedef char assert_array_312530_size[(sizeof(s_havok_entity_property_array) == sizeof(s_havok_array)) ? 1 : -1];
+CHECK_SIZE(s_havok_entity_property_array, sizeof(s_havok_array));
 
 // The copy appends property pairs to the description's list. It expects the empty list
 // that a new description provides.

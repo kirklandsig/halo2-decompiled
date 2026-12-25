@@ -17,6 +17,7 @@
 #include "normalize3d.h"
 #include "matrix_transform.h"
 #include "vector_products.h"
+#include "layout_checks.h"
 
 #include "object_queries.h"
 #include "simulation_entity_create.h"
@@ -3366,9 +3367,8 @@ struct s_effect_menu_screen
     byte unknown14[0x70 - 0x14];
     long screen_id;
 };
-typedef char assert_effect_preview_focus[
-    (offsetof(c_window_manager, windows_5) + 4 * sizeof(c_menu_window_channel)
-     + offsetof(c_window_channel, focus) == 0x1c8) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_window_manager, windows_5) + 4 * sizeof(c_menu_window_channel)
+     + offsetof(c_window_channel, focus) == 0x1c8);
 
 PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long index)
 {

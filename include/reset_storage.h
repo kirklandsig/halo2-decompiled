@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_light_color_pair
 {
@@ -75,12 +75,12 @@ struct s_reset_storage
 
 extern s_reset_storage g_reset_storage;
 
-typedef char assert_reset_size[(sizeof(s_reset_storage) == 0x1fc0 + 0x284) ? 1 : -1];
+CHECK_SIZE(s_reset_storage, 0x1fc0 + 0x284);
 
-typedef char assert_reset_light_block[(offsetof(s_reset_storage, unshifted_projection_rows) == 0x485a0c - 0x4858c4 &&
+CHECK_LAYOUT(offsetof(s_reset_storage, unshifted_projection_rows) == 0x485a0c - 0x4858c4 &&
     offsetof(s_reset_storage, casts_shadow) == 0x485a44 - 0x4858c4 &&
     offsetof(s_reset_storage, attached_object_index) == 0x4858cc - 0x4858c4 &&
-    offsetof(s_reset_storage, projection_constants) == 0x48597c - 0x4858c4) ? 1 : -1];
-typedef char assert_reset_input_masks[(offsetof(s_reset_storage, input_masks) == 0x284 + 0x30) ? 1 : -1];
-typedef char assert_reset_texture_masks[(offsetof(s_reset_storage, texture_masks) == 0x284 + 0x1740) ? 1 : -1];
+    offsetof(s_reset_storage, projection_constants) == 0x48597c - 0x4858c4);
+CHECK_LAYOUT(offsetof(s_reset_storage, input_masks) == 0x284 + 0x30);
+CHECK_LAYOUT(offsetof(s_reset_storage, texture_masks) == 0x284 + 0x1740);
 #endif

@@ -6,6 +6,7 @@
 
 #include "havok_shape_collection.h"
 #include "impacts.h"
+#include "layout_checks.h"
 
 struct s_vehicle_sphere_set_child;
 
@@ -104,6 +105,6 @@ struct c_physics_model_shape_list : c_havok_shape_list
 	virtual long child_count();
 };
 
-typedef char assert_child_list_1ea9a0_size[sizeof(c_physics_model_shape_list) == 0x38 ? 1 : -1];
+CHECK_SIZE(c_physics_model_shape_list, 0x38);
 
 #endif

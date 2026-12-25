@@ -3,7 +3,7 @@
 #ifndef SAVED_FRAMES_STORAGE_H
 #define SAVED_FRAMES_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 
@@ -28,8 +28,8 @@ struct s_saved_frames_storage
 };
 
 extern s_saved_frames_storage g_saved_frames_storage;
-typedef char assert_saved_frames_offset_0[(offsetof(s_saved_frames_storage, frames) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_saved_frames_storage, frames, 0x0);
 
-typedef char assert_saved_frames_size[(sizeof(s_saved_frames_storage) == 0x530) ? 1 : -1];
+CHECK_SIZE(s_saved_frames_storage, 0x530);
 
 #endif

@@ -50,8 +50,8 @@ A record that several files use is in `include/`; one that a single file uses st
 the functions that use it. The same memory is sometimes declared twice, once whole and once
 as a short "view" with the few members a file needs.
 
-Lines that begin with `typedef char assert_` check a size or an offset as the file is
-compiled. A union gives the same bytes more than one meaning.
+`CHECK_SIZE`, `CHECK_OFFSET` and `CHECK_LAYOUT` lines check, as the file is compiled, that a
+record lies in memory as it does in the console's program. A union gives the same bytes more than one meaning.
 
 ## Why the code looks the way it does
 

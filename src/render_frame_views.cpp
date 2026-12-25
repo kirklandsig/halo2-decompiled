@@ -18,6 +18,7 @@
 #include "simulation_world_and_updates.h"
 #include "main_frame_timing.h"
 #include "render_device.h"
+#include "layout_checks.h"
 
 struct short_rect
 {
@@ -60,7 +61,7 @@ struct s_display_setup
     short_rect_pair screen_rectangles;
 };
 extern long g_texture_cache_wait_frame_count, g_geometry_cache_wait_frame_count;
-typedef char assert_render_view_size[(sizeof(s_render_frame_view) == 0x118) ? 1 : -1];
+CHECK_SIZE(s_render_frame_view, 0x118);
 
 #define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, {0}, {0}, {0}, \
 	{ { 0.0f, 0.75f, 0.4f }, { 0.0f, 0.75f, 0.4f } }, NULL, 0, 0 }

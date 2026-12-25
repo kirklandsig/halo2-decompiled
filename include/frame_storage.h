@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 struct s_exposure_state;
 
@@ -26,7 +27,7 @@ struct s_frame_camera
     byte unknown48[0x74 - 0x48];
 };
 
-typedef char assert_frame_camera_size[(sizeof(s_frame_camera) == 0x74) ? 1 : -1];
+CHECK_SIZE(s_frame_camera, 0x74);
 
 /* view_stack_activate_frame copies a view into it in one piece, as the s_saved_frame_view that it was saved
    as. The rectangle of the camera is there a second time with unsigned fields, which some readers use.
@@ -113,8 +114,7 @@ struct s_frame_storage
 
 extern s_frame_storage g_frame_storage;
 
-typedef char assert_frame_size[(
-    offsetof(s_frame_storage, camera) == 0x18 &&
+CHECK_LAYOUT(offsetof(s_frame_storage, camera) == 0x18 &&
     offsetof(s_frame_storage, camera.angle) == 0x40 &&
     offsetof(s_frame_storage, top) == 0x48 &&
     offsetof(s_frame_storage, projection) == 0x8c &&
@@ -125,6 +125,6 @@ typedef char assert_frame_size[(
     offsetof(s_frame_storage, bounds) == 0x1dc &&
     offsetof(s_frame_storage, flash_color) == 0x278 &&
     offsetof(s_frame_storage, state) == 0x290 &&
-    sizeof(s_frame_storage) == 0x298) ? 1 : -1];
+    sizeof(s_frame_storage) == 0x298);
 
 #endif

@@ -7,6 +7,7 @@
 #include "havok_referenced_objects.h"
 #include "counted_reference_objects.h"
 #include "havok_world_body_access.h"
+#include "layout_checks.h"
 
 #include "havok_axis_sweep.h"
 
@@ -41,7 +42,7 @@ struct s_havok_sweep_grid_entry
 };
 
 typedef c_havok_axis_sweep c_havok_world_broadphase;
-typedef char assert_sweep_size[(sizeof(c_havok_axis_sweep) == 0x80) ? 1 : -1];
+CHECK_SIZE(c_havok_axis_sweep, 0x80);
 
 struct s_havok_body_description;
 

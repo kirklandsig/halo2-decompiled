@@ -6,7 +6,7 @@
 #define SWARM_H
 
 #include "ai_object_iterators.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* the object type of a swarm's creatures */
 enum
@@ -41,9 +41,9 @@ struct s_swarm
 	bool spawn_slot_reference;        /* a spawn slot may still name this swarm */
 	byte unknown32[2];
 };
-typedef char assert_swarm_size[(sizeof(s_swarm) == 0x34) ? 1 : -1];
-typedef char assert_swarm_first_creature[(offsetof(s_swarm, first_creature_index) == 0x18) ? 1 : -1];
-typedef char assert_swarm_spawn_slot_reference[(offsetof(s_swarm, spawn_slot_reference) == 0x31) ? 1 : -1];
+CHECK_SIZE(s_swarm, 0x34);
+CHECK_OFFSET(s_swarm, first_creature_index, 0x18);
+CHECK_OFFSET(s_swarm, spawn_slot_reference, 0x31);
 
 inline s_swarm *swarm_get(long swarm_handle)
 {
@@ -60,7 +60,7 @@ struct s_swarm_spawn_slot
 	short count;
 	byte unknown4e[2];
 };
-typedef char assert_swarm_spawn_slot_size[(sizeof(s_swarm_spawn_slot) == 0x50) ? 1 : -1];
+CHECK_SIZE(s_swarm_spawn_slot, 0x50);
 
 enum
 {
@@ -105,10 +105,10 @@ struct s_object_ai_data
 	long animation_name4;             /* the name of the pending animation */
 	long animation_name0;             /* its mode */
 };
-typedef char assert_object_ai_data_target_prop[(offsetof(s_object_ai_data, goal_prop_ref) == 0x50) ? 1 : -1];
-typedef char assert_object_ai_data_pending_velocity[(offsetof(s_object_ai_data, pending_velocity) == 0x58) ? 1 : -1];
-typedef char assert_object_ai_data_forward[(offsetof(s_object_ai_data, forward) == 0x80) ? 1 : -1];
-typedef char assert_object_ai_data_size[(sizeof(s_object_ai_data) == 0xb0) ? 1 : -1];
+CHECK_OFFSET(s_object_ai_data, goal_prop_ref, 0x50);
+CHECK_OFFSET(s_object_ai_data, pending_velocity, 0x58);
+CHECK_OFFSET(s_object_ai_data, forward, 0x80);
+CHECK_SIZE(s_object_ai_data, 0xb0);
 
 /* What a creature is asked to do: the animation, the direction to face and the movement.
    creature_control_set_defaults makes the default one. */
@@ -126,7 +126,7 @@ struct s_object_orientation_request
 	vector3f forward;
 	vector3f up;
 };
-typedef char assert_object_orientation_request_size[(sizeof(s_object_orientation_request) == 0x30) ? 1 : -1];
+CHECK_SIZE(s_object_orientation_request, 0x30);
 
 /* the fields of an object that the swarm code reads */
 struct s_swarm_object
@@ -151,8 +151,8 @@ struct s_swarm_object
 	byte unknown130[0x13c - 0x130];
 	s_object_orientation_request orientation;
 };
-typedef char assert_swarm_object_team[(offsetof(s_swarm_object, team) == 0x12e) ? 1 : -1];
-typedef char assert_swarm_object_orientation[(offsetof(s_swarm_object, orientation) == 0x13c) ? 1 : -1];
+CHECK_OFFSET(s_swarm_object, team, 0x12e);
+CHECK_OFFSET(s_swarm_object, orientation, 0x13c);
 
 /* what is known of a prop's object (prop_node_state) */
 struct s_swarm_prop_state
@@ -171,7 +171,7 @@ struct s_swarm_object_header
 	byte unknown4[4];
 	s_swarm_object *object;
 };
-typedef char assert_swarm_object_header_size[(sizeof(s_swarm_object_header) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_swarm_object_header, 0xc);
 
 inline s_swarm_object_header *swarm_object_header_get(long object_index)
 {
@@ -198,9 +198,9 @@ struct s_swarm_leader
 	long prop_index;
 	byte unknown33c[0x888 - 0x33c];
 };
-typedef char assert_swarm_actor_size[(sizeof(s_swarm_leader) == 0x888) ? 1 : -1];
-typedef char assert_swarm_actor_position[(offsetof(s_swarm_leader, position) == 0x238) ? 1 : -1];
-typedef char assert_swarm_actor_prop_index[(offsetof(s_swarm_leader, prop_index) == 0x338) ? 1 : -1];
+CHECK_SIZE(s_swarm_leader, 0x888);
+CHECK_OFFSET(s_swarm_leader, position, 0x238);
+CHECK_OFFSET(s_swarm_leader, prop_index, 0x338);
 
 inline s_swarm_leader *swarm_leader_get(long actor_index)
 {

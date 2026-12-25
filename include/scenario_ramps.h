@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 #include "particle_properties.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 enum
 {
@@ -22,9 +22,9 @@ struct s_scenario_interpolator
 	short input_index; /* NONE disables input accumulation. */
 	short scale_index; /* NONE disables output scaling. */
 };
-typedef char assert_scenario_interpolator_size[(sizeof(s_scenario_interpolator) == 0x18) ? 1 : -1];
-typedef char assert_scenario_interpolator_function[(offsetof(s_scenario_interpolator, function) == 0xc) ? 1 : -1];
-typedef char assert_scenario_interpolator_scale_index[(offsetof(s_scenario_interpolator, scale_index) == 0x16) ? 1 : -1];
+CHECK_SIZE(s_scenario_interpolator, 0x18);
+CHECK_OFFSET(s_scenario_interpolator, function, 0xc);
+CHECK_OFFSET(s_scenario_interpolator, scale_index, 0x16);
 
 struct s_scenario_interpolators_view
 {
@@ -32,7 +32,7 @@ struct s_scenario_interpolators_view
 	long interpolator_count;
 	s_scenario_interpolator *interpolators;
 };
-typedef char assert_scenario_interpolators_view_count[(offsetof(s_scenario_interpolators_view, interpolator_count) == 0x3c0) ? 1 : -1];
+CHECK_OFFSET(s_scenario_interpolators_view, interpolator_count, 0x3c0);
 
 /* Each 0x20-byte state records time in game seconds. */
 struct s_interpolator_state
@@ -50,8 +50,8 @@ struct s_interpolator_state
 	byte : 5;
 	byte unknown1d[3];
 };
-typedef char assert_interpolator_state_size[(sizeof(s_interpolator_state) == 0x20) ? 1 : -1];
-typedef char assert_interpolator_state_accumulated_input[(offsetof(s_interpolator_state, accumulated_input) == 0x18) ? 1 : -1];
+CHECK_SIZE(s_interpolator_state, 0x20);
+CHECK_OFFSET(s_interpolator_state, accumulated_input, 0x18);
 
 /* The last successful lookup selects the interpolator for the toggle command. */
 struct s_interpolator_globals
@@ -59,7 +59,7 @@ struct s_interpolator_globals
 	long last_name;
 	s_interpolator_state states[k_maximum_interpolators];
 };
-typedef char assert_interpolator_globals_size[(sizeof(s_interpolator_globals) == 0x204) ? 1 : -1];
+CHECK_SIZE(s_interpolator_globals, 0x204);
 
 extern s_interpolator_globals *g_interpolator_globals;
 

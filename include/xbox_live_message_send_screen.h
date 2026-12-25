@@ -9,6 +9,7 @@
 #include <xonline.h>
 #include "screen_widgets.h"
 #include "online_message_entries.h"
+#include "layout_checks.h"
 
 /* window_manager_get_target_player supplies a user (type 1) or a friend (type 2) as the recipient. */
 struct s_message_send_selection
@@ -21,7 +22,7 @@ struct s_message_send_selection
 	};
 	byte unknown[0x78 - 4 - sizeof(XONLINE_USER)];
 };
-typedef char assert_message_send_selection_size[(sizeof(s_message_send_selection) == 0x78) ? 1 : -1];
+CHECK_SIZE(s_message_send_selection, 0x78);
 
 /* These fields tell the screen from voice_message_record_screen_load where to store the recording. */
 struct s_voice_record_screen_view
@@ -32,7 +33,7 @@ struct s_voice_record_screen_view
 	dword *size;
 	dword *length;
 };
-typedef char assert_voice_record_screen_view_size[(sizeof(s_voice_record_screen_view) == 0x62c) ? 1 : -1];
+CHECK_SIZE(s_voice_record_screen_view, 0x62c);
 
 enum e_message_send_item
 {
@@ -97,8 +98,8 @@ public:
 	/* Title variants use 1 for friends options, 2 for clan options and 0 for other callers. */
 	long opener;
 };
-typedef char assert_message_send_screen_list[(offsetof(c_xbox_live_message_send_screen, list) + offsetof(c_xbox_live_message_send_list, recipients) == 0xa24) ? 1 : -1];
-typedef char assert_message_send_screen_opener[(offsetof(c_xbox_live_message_send_screen, opener) == 0xa50) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_xbox_live_message_send_screen, list) + offsetof(c_xbox_live_message_send_list, recipients) == 0xa24);
+CHECK_OFFSET(c_xbox_live_message_send_screen, opener, 0xa50);
 
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);
 void xbox_live_message_send_record_voice(s_controller_reference **controller);

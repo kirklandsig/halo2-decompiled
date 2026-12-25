@@ -3,11 +3,11 @@
 // filter share this agent.
 
 #include "empty_pair_agent.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_empty_agent_singleton.h"
 
-typedef char assert_empty_agent_size[(sizeof(s_havok_empty_agent_storage) == 0xc &&
-	offsetof(c_havok_empty_pair_agent, contact_manager) == 8) ? 1 : -1];
+CHECK_LAYOUT(sizeof(s_havok_empty_agent_storage) == 0xc &&
+	offsetof(c_havok_empty_pair_agent, contact_manager) == 8);
 s_havok_empty_agent_storage g_havok_empty_pair_agent;
 
 // @retail 0x301a40

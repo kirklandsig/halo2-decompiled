@@ -5,6 +5,7 @@
    drawn. render_mode_begin (selected_source_pass.h) reads from it how the pass of a mode starts. */
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 /* A target of NONE selects the main target except in mode 10, which selects a shadow map.
    Zero clear_flags skip clearing except in mode 10, which clears according to the shadow map.
@@ -22,6 +23,6 @@ struct s_render_mode_pass
 };
 
 extern s_render_mode_pass const g_render_mode_pass_table[25];
-typedef char assert_render_mode_size[(sizeof(s_render_mode_pass) == 0x24) ? 1 : -1];
+CHECK_SIZE(s_render_mode_pass, 0x24);
 
 #endif

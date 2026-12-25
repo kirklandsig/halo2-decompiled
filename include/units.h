@@ -4,6 +4,8 @@
 #ifndef UNITS_H
 #define UNITS_H
 
+#include "layout_checks.h"
+
 struct s_seat_definition_flags
 {
 	dword unknown0 : 2;
@@ -35,7 +37,7 @@ struct s_unit_seat_definition
 	real blend_power;
 	byte unknown60[0xb0 - 0x60];
 };
-typedef char assert_unit_seat_definition_size[(sizeof(s_unit_seat_definition) == 0xb0) ? 1 : -1];
+CHECK_SIZE(s_unit_seat_definition, 0xb0);
 
 /* Each entry from unit_collect_seats identifies the object that owns the seat. */
 struct s_object_seat

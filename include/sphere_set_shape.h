@@ -5,6 +5,7 @@
 #define SPHERE_SET_SHAPE_H
 
 #include "convex_shape_queries.h"
+#include "layout_checks.h"
 
 struct s_havok_multisphere_transform;
 struct s_havok_multisphere_bounds;
@@ -46,8 +47,8 @@ struct c_physics_model_sphere_set : c_sphere_set_shape
 	virtual ~c_physics_model_sphere_set();
 };
 
-typedef char assert_sphere_set_count[(offsetof(c_sphere_set_shape, count) == 0xc) ? 1 : -1];
-typedef char assert_sphere_set_data[(offsetof(c_sphere_set_shape, spheres) == 0x10) ? 1 : -1];
-typedef char assert_sphere_set_size[(sizeof(c_physics_model_sphere_set) == 0x90) ? 1 : -1];
+CHECK_OFFSET(c_sphere_set_shape, count, 0xc);
+CHECK_OFFSET(c_sphere_set_shape, spheres, 0x10);
+CHECK_SIZE(c_physics_model_sphere_set, 0x90);
 
 #endif

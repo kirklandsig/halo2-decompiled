@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include "data_array.h"
 #include "hs.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 enum
 {
@@ -26,7 +26,7 @@ enum
 	k_hs_function_sleep_until_condition = 21
 };
 
-typedef char assert_hs_type_count[(k_hs_type_count == _hs_type_scenery_name + 1) ? 1 : -1];
+CHECK_LAYOUT(k_hs_type_count == _hs_type_scenery_name + 1);
 
 /* A positive sleep_until is an absolute game tick. Zero lets the thread run at once.
    The scheduler skips dormant threads until a wake or a timed delay changes their sleep state.
@@ -78,7 +78,7 @@ struct s_hs_frame
 	short size;
 	byte data[2];
 };
-typedef char assert_hs_frame_size[(sizeof(s_hs_frame) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_hs_frame, 0x10);
 
 /* Each thread in g_hs_threads holds its own stack. New frames grow from stack into stack_bytes.
    The type and flags fields use e_hs_thread_kind and e_hs_thread_flags. */
@@ -95,8 +95,8 @@ struct s_hs_thread
 	s_hs_frame stack;
 	byte stack_bytes[0x418 - 0x28];
 };
-typedef char assert_hs_thread_size[(sizeof(s_hs_thread) == 0x418) ? 1 : -1];
-typedef char assert_hs_thread_frame[(offsetof(s_hs_thread, frame) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_hs_thread, 0x418);
+CHECK_OFFSET(s_hs_thread, frame, 0x10);
 
 /* The flags in e_hs_expression_node_flags determine whether the union identifies a function
    in g_hs_functions_table, a scenario script or a constant's original type. The type field
@@ -117,7 +117,7 @@ struct s_hs_expression_node
 	long source_offset;
 	long value;
 };
-typedef char assert_hs_expression_node_size[(sizeof(s_hs_expression_node) == 0x14) ? 1 : -1];
+CHECK_SIZE(s_hs_expression_node, 0x14);
 
 /* Scenario scripts and globals each name a root node to evaluate, either as a script body
    or as the initial value of a global. */
@@ -128,7 +128,7 @@ struct s_hs_script
 	short return_type;
 	long root_node_index;
 };
-typedef char assert_hs_script_size[(sizeof(s_hs_script) == 0x28) ? 1 : -1];
+CHECK_SIZE(s_hs_script, 0x28);
 
 struct s_hs_global
 {
@@ -137,7 +137,7 @@ struct s_hs_global
 	byte unknown22[2];
 	long initial_value_node_index;
 };
-typedef char assert_hs_global_size[(sizeof(s_hs_global) == 0x28) ? 1 : -1];
+CHECK_SIZE(s_hs_global, 0x28);
 
 /* The scheduler reads these blocks from g_scenario and uses its expression nodes in place. */
 struct s_hs_scenario
@@ -153,9 +153,9 @@ struct s_hs_scenario
 	long expression_node_count;
 	s_hs_expression_node *expression_nodes;
 };
-typedef char assert_hs_scenario_scripts[(offsetof(s_hs_scenario, scripts) == 0x1bc) ? 1 : -1];
-typedef char assert_hs_scenario_block_1d0[(offsetof(s_hs_scenario, block_1d0_count) == 0x1d0) ? 1 : -1];
-typedef char assert_hs_scenario_expression_nodes[(offsetof(s_hs_scenario, expression_nodes) == 0x23c) ? 1 : -1];
+CHECK_OFFSET(s_hs_scenario, scripts, 0x1bc);
+CHECK_OFFSET(s_hs_scenario, block_1d0_count, 0x1d0);
+CHECK_OFFSET(s_hs_scenario, expression_nodes, 0x23c);
 
 extern s_record_pool *g_hs_threads;
 extern s_record_pool *g_hs_global_values;

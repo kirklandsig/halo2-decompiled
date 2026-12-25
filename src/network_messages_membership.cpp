@@ -7,6 +7,7 @@
 #include "bitstream_vectors.h"
 #include "network_message_types.h"
 #include "network_session_codecs.h"
+#include "layout_checks.h"
 
 /* The first 64 bits of each message identify the session. */
 struct s_message_header
@@ -43,7 +44,7 @@ struct s_message_player
 	byte has_round_status;
 	long cell;
 };
-typedef char assert_message_player_size[(sizeof(s_message_player) == 0x104) ? 1 : -1];
+CHECK_SIZE(s_message_player, 0x104);
 
 /* Each 0x140-byte record in entries changes one player. Kind 0 removes the player, kind 1
    adds the player to a local slot and kind 2 updates an existing player. */
@@ -60,7 +61,7 @@ struct s_message_entry
 	byte properties[2][0x90];  /* Requested properties come first, then assigned properties. */
 	dword value;
 };
-typedef char assert_message_entry_size[(sizeof(s_message_entry) == 0x140) ? 1 : -1];
+CHECK_SIZE(s_message_entry, 0x140);
 
 struct s_message_membership_update
 {
@@ -74,7 +75,7 @@ struct s_message_membership_update
 	byte flag;
 	long leader_index;
 };
-typedef char assert_message_membership_update_size[(sizeof(s_message_membership_update) == 0x489c) ? 1 : -1];
+CHECK_SIZE(s_message_membership_update, 0x489c);
 
 struct s_message_peer_properties
 {
@@ -93,7 +94,7 @@ struct s_message_peer_properties
 	long values[4][4];
 	long cell;
 };
-typedef char assert_message_peer_properties_size[(sizeof(s_message_peer_properties) == 0xd0) ? 1 : -1];
+CHECK_SIZE(s_message_peer_properties, 0xd0);
 
 /* Delegating leadership and removing a machine both take the target member's 36-byte identity. */
 struct s_message_delegate_leader
@@ -101,7 +102,7 @@ struct s_message_delegate_leader
 	s_message_header header;
 	byte data[0x24];
 };
-typedef char assert_message_delegate_leader_size[(sizeof(s_message_delegate_leader) == 0x2c) ? 1 : -1];
+CHECK_SIZE(s_message_delegate_leader, 0x2c);
 
 /* Player requests and refusals use the four local slots on the requesting machine.
    The two-bit slot index is independent of the controller assigned to the player. */
@@ -114,7 +115,7 @@ struct s_message_player_add
 	byte properties[0x90];
 	dword value;
 };
-typedef char assert_message_player_add_size[(sizeof(s_message_player_add) == 0xb0) ? 1 : -1];
+CHECK_SIZE(s_message_player_add, 0xb0);
 
 struct s_message_player_refuse
 {
@@ -122,14 +123,14 @@ struct s_message_player_refuse
 	long index;
 	byte point[0xc];
 };
-typedef char assert_message_player_refuse_size[(sizeof(s_message_player_refuse) == 0x18) ? 1 : -1];
+CHECK_SIZE(s_message_player_refuse, 0x18);
 
 struct s_message_player_remove
 {
 	s_message_header header;
 	long index;
 };
-typedef char assert_message_player_remove_size[(sizeof(s_message_player_remove) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_message_player_remove, 0xc);
 
 struct s_message_player_properties
 {
@@ -139,7 +140,7 @@ struct s_message_player_properties
 	byte properties[0x90];
 	dword value;
 };
-typedef char assert_message_player_properties_size[(sizeof(s_message_player_properties) == 0xa4) ? 1 : -1];
+CHECK_SIZE(s_message_player_properties, 0xa4);
 
 /* The host sends a full roster when base_version is NONE. Otherwise it sends only changes
    since that version. A member can move to a new index without a change to its properties. */

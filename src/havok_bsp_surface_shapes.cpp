@@ -28,6 +28,7 @@
 #include "animation_frame_motion.h"
 #include "havok_scenery_map.h"
 #include "havok_contact_mass_scaling.h"
+#include "layout_checks.h"
 
 struct c_transformed_point
 {
@@ -895,10 +896,8 @@ void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_su
 	((c_surface_query_library *)this)->query_bounds(bounds, keys);
 }
 
-typedef char assert_part_child_storage[
-	(offsetof(c_child_transform, wrapped_shape) == offsetof(c_part_b, owner)) ? 1 : -1];
-typedef char assert_part_matrix_storage[
-	(offsetof(c_child_transform, transform) == offsetof(c_part_b, transform)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_child_transform, wrapped_shape) == offsetof(c_part_b, owner));
+CHECK_LAYOUT(offsetof(c_child_transform, transform) == offsetof(c_part_b, transform));
 
 float c_part_b::reach(__m128 const &direction) const
 {
@@ -921,8 +920,8 @@ struct c_havok_shape_descriptor_provider
 	s_havok_rounded_shape_type *havok_radius_shape_get_type();
 };
 
-typedef char assert_surface_shape_radius[(offsetof(c_vertex_shape, radius) == 0xc) ? 1 : -1];
-typedef char assert_surface_shape_vertices[(offsetof(c_vertex_shape, vertices_raw) == 0x20) ? 1 : -1];
+CHECK_OFFSET(c_vertex_shape, radius, 0xc);
+CHECK_OFFSET(c_vertex_shape, vertices_raw, 0x20);
 
 void *c_vertex_shape::v3()
 {

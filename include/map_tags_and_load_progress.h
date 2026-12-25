@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include <stddef.h>
+#include "layout_checks.h"
 
 struct s_cache_tag_group;
 struct s_cache_tag_instance;
@@ -59,13 +60,13 @@ struct s_cache_header
 	long footer_signature;
 };
 
-typedef char assert_current_map_size[(sizeof(s_current_map) == 0x178) ? 1 : -1];
-typedef char assert_current_map_map_name[(offsetof(s_current_map, map_name) == 0x78) ? 1 : -1];
-typedef char assert_loaded_header_size[(sizeof(s_cache_header) == 0x800) ? 1 : -1];
-typedef char assert_loaded_header_map[(offsetof(s_cache_header, current_map) == 0x144) ? 1 : -1];
-typedef char assert_loaded_header_short_name[(offsetof(s_cache_header, name) == 0x198) ? 1 : -1];
-typedef char assert_loaded_header_pixel_offset[(offsetof(s_cache_header, map_fields) + offsetof(s_cache_map_fields, shared_pixel_data_offset) == 0x158) ? 1 : -1];
-typedef char assert_loaded_header_pixel_size[(offsetof(s_cache_header, map_fields) + offsetof(s_cache_map_fields, shared_pixel_data_size) == 0x15c) ? 1 : -1];
+CHECK_SIZE(s_current_map, 0x178);
+CHECK_OFFSET(s_current_map, map_name, 0x78);
+CHECK_SIZE(s_cache_header, 0x800);
+CHECK_OFFSET(s_cache_header, current_map, 0x144);
+CHECK_OFFSET(s_cache_header, name, 0x198);
+CHECK_LAYOUT(offsetof(s_cache_header, map_fields) + offsetof(s_cache_map_fields, shared_pixel_data_offset) == 0x158);
+CHECK_LAYOUT(offsetof(s_cache_header, map_fields) + offsetof(s_cache_map_fields, shared_pixel_data_size) == 0x15c);
 
 struct s_cache_tags_header
 {
@@ -110,7 +111,7 @@ struct s_cache_file_globals
 	s_structure_bsp_header *bsp;
 };
 
-typedef char assert_loaded_header_offset[(offsetof(s_cache_file_globals, header) == 8) ? 1 : -1];
+CHECK_OFFSET(s_cache_file_globals, header, 8);
 
 extern s_cache_file_globals cache_file_globals;
 

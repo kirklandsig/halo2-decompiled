@@ -7,7 +7,7 @@
 #include "shape_user_value.h"
 #include "allocated_shape_queries.h"
 #include "shape_child_list.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 // The list retains the child shape. Its collision filter is optional.
 struct s_havok_referenced_child
@@ -109,9 +109,9 @@ private:
 	c_havok_shape_list const &list() const { return *(c_havok_shape_list const *)this; }
 };
 
-typedef char assert_allocated_list_array[offsetof(c_physics_shape_list, children) == offsetof(c_havok_shape_list_storage, pairs) ? 1 : -1];
-typedef char assert_allocated_list_count[offsetof(c_physics_shape_list, children.size) == offsetof(c_havok_shape_list, count) ? 1 : -1];
-typedef char assert_allocated_list_storage[offsetof(c_physics_shape_list, children.embedded) == offsetof(c_havok_shape_list, inline_children) ? 1 : -1];
-typedef char assert_allocated_list_size[sizeof(c_physics_shape_list) == 0x38 ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_physics_shape_list, children) == offsetof(c_havok_shape_list_storage, pairs));
+CHECK_LAYOUT(offsetof(c_physics_shape_list, children.size) == offsetof(c_havok_shape_list, count));
+CHECK_LAYOUT(offsetof(c_physics_shape_list, children.embedded) == offsetof(c_havok_shape_list, inline_children));
+CHECK_SIZE(c_physics_shape_list, 0x38);
 
 #endif

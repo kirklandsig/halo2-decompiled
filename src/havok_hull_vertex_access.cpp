@@ -3,6 +3,7 @@
 // component. Support and indexed queries use the same blocks and encode the vertex index instead.
 
 #include "convex_hull_shape.h"
+#include "layout_checks.h"
 
 struct s_havok_hull_coordinate_rows
 {
@@ -66,8 +67,7 @@ public:
 	}
 };
 
-typedef char assert_hull_support_blocks[
-	(offsetof(c_havok_hull_vertex_queries, blocks) == offsetof(c_shape_array_members, vertices)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_hull_vertex_queries, blocks) == offsetof(c_shape_array_members, vertices));
 
 void c_shape_array_members::get_support(__m128 const *direction, __m128 *out) const
 {

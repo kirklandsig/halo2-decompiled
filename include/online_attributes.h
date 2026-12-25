@@ -6,6 +6,7 @@
 #define ONLINE_ATTRIBUTES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct _XONLINE_ATTRIBUTE_SPEC;
 /* the types of the seven attributes of a search result, all integers */
@@ -19,7 +20,7 @@ struct s_entry_pair
 	long changed;
 	__int64 value;
 };
-typedef char assert_entry_pair_size[(sizeof(s_entry_pair) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_entry_pair, 0x10);
 
 /* A search always gives the playlist and the party's average level. It can also limit the lowest and
    highest levels and specify party size. Sizes 1 to 7 each have a flag and larger parties share one. */
@@ -42,7 +43,7 @@ struct s_property_entry
 	long changed;
 	__int64 value;
 };
-typedef char assert_property_entry_size[(sizeof(s_property_entry) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_property_entry, 0x10);
 
 /* The flags mask says which party sizes fit in the session. The service gets both the full mask and
    eight separate attributes to match the search, one per low bit through bit 6 and one for any higher bit. */

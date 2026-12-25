@@ -4,7 +4,7 @@
 
 #ifndef POOL_STORAGE_H
 #define POOL_STORAGE_H
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 struct s_pool_storage
 {
@@ -23,9 +23,9 @@ struct s_pool_storage
 };
 
 extern s_pool_storage g_game_state_block;
-typedef char assert_pool_flag_offset[(offsetof(s_pool_storage, flags) == 0) ? 1 : -1];
-typedef char assert_pool_base_offset[(offsetof(s_pool_storage, base) == 4) ? 1 : -1];
-typedef char assert_pool_size_offset[(offsetof(s_pool_storage, size) == 8) ? 1 : -1];
-typedef char assert_pool_checksum_offset[(offsetof(s_pool_storage, checksum) == 12) ? 1 : -1];
-typedef char assert_pool_size[(sizeof(s_pool_storage) == 0x10) ? 1 : -1];
+CHECK_OFFSET(s_pool_storage, flags, 0);
+CHECK_OFFSET(s_pool_storage, base, 4);
+CHECK_OFFSET(s_pool_storage, size, 8);
+CHECK_OFFSET(s_pool_storage, checksum, 12);
+CHECK_SIZE(s_pool_storage, 0x10);
 #endif

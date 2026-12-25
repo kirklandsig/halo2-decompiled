@@ -12,6 +12,7 @@
 #include "collision_queries.h"
 #include "render_light_setup.h"
 #include "biped_lunge_and_ragdoll.h"
+#include "layout_checks.h"
 
 /* The character's vehicle settings give the maximum turn angle in degrees. */
 struct s_actor_flight_avoidance_settings
@@ -35,7 +36,7 @@ struct s_collision_test_result
 	byte field_58[2];
 	short field_5a;
 };
-typedef char assert_collision_result_2922b0_size[(sizeof(s_collision_test_result) == 0x5c) ? 1 : -1];
+CHECK_SIZE(s_collision_test_result, 0x5c);
 
 extern real const g_real_math_highest_float;
 

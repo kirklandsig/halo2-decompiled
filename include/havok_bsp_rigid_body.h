@@ -4,7 +4,7 @@
 #define HAVOK_BSP_RIGID_BODY_H
 #include "shape_query_base.h"
 #include "havok_referenced_objects.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "havok_reference.h"
 struct c_shape_counted_base : c_a
 {
@@ -70,8 +70,8 @@ public:
 	static void *operator new(unsigned int, void *storage) { return storage; }
 };
 
-typedef char assert_child_holder_size[(sizeof(c_havok_child_shape_wrapper) == 0x10) ? 1 : -1];
-typedef char assert_child_holder_child[(offsetof(c_havok_child_shape_wrapper, wrapped_shape) == 0xc) ? 1 : -1];
+CHECK_SIZE(c_havok_child_shape_wrapper, 0x10);
+CHECK_OFFSET(c_havok_child_shape_wrapper, wrapped_shape, 0xc);
 
 void __fastcall havok_bsp_create_fixed_body();
 

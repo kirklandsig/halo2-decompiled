@@ -6,6 +6,7 @@
 #include <string.h>
 #include "object_render_request_submit.h"
 #include "visible_geometry_add.h"
+#include "layout_checks.h"
 
 struct s_object_render_request
 {
@@ -56,7 +57,7 @@ struct s_object_render_request
 	real group_depth;
 };
 
-typedef char t_object_render_request_size_check[sizeof(s_object_render_request) == 0x1e4 ? 1 : -1];
+CHECK_SIZE(s_object_render_request, 0x1e4);
 
 // With first_object_only, only models belonging to the first model's object are submitted. For a weapon
 // with a nonzero special kind at definition offset 0x290, a type 1 depth group is removed from a copy

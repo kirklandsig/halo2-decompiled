@@ -5,6 +5,7 @@
 #define AI_CLUMPS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct s_clump
 {
@@ -49,7 +50,7 @@ struct s_clump_node
 	long next;
 	byte unknown38[0x3c - 0x38];
 };
-typedef char assert_clump_node_tracking_index[((long)&((s_clump_node *)0)->tracking_index == 0x14) ? 1 : -1];
+CHECK_OFFSET(s_clump_node, tracking_index, 0x14);
 
 /* The same iterator visits a clump's actors, a clump's props or the references of an actor or prop. */
 struct s_iterator

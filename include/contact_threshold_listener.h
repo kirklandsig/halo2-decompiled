@@ -3,7 +3,7 @@
 #ifndef CONTACT_THRESHOLD_LISTENER_H
 #define CONTACT_THRESHOLD_LISTENER_H
 #include "havok_reference_base.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_havok_contact_threshold_event;
 
@@ -43,8 +43,8 @@ public:
 	virtual void slot_2(void *event) {}
 };
 
-typedef char assert_threshold_listener_size[sizeof(c_havok_contact_threshold_listener) == 0x14 ? 1 : -1];
-typedef char assert_threshold_listener_state[offsetof(c_havok_contact_threshold_listener, field_4) == 0xc ? 1 : -1];
-typedef char assert_threshold_listener_threshold[offsetof(c_havok_contact_threshold_listener, threshold) == 0x10 ? 1 : -1];
+CHECK_SIZE(c_havok_contact_threshold_listener, 0x14);
+CHECK_OFFSET(c_havok_contact_threshold_listener, field_4, 0xc);
+CHECK_OFFSET(c_havok_contact_threshold_listener, threshold, 0x10);
 
 #endif

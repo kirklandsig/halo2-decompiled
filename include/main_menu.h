@@ -5,6 +5,7 @@
 #define MAIN_MENU_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 /* The first three fields match s_widget_event. The source follows the button number. */
 struct s_main_menu_selection
@@ -14,7 +15,7 @@ struct s_main_menu_selection
 	long param;
 	short source;
 };
-typedef char assert_main_menu_selection_size[(sizeof(s_main_menu_selection) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_main_menu_selection, 0x10);
 
 class c_ui_screen;
 struct s_screen_parameters;

@@ -5,6 +5,7 @@
 #define HAVOK_TRANSFORM_SHAPE_H
 #include "havok_shape_base.h"
 #include "havok_reference.h"
+#include "layout_checks.h"
 #if GAME_BUILD // The PC build uses the child transform for virtual calls.
 #include "child_transform.h"
 #endif
@@ -74,12 +75,12 @@ public:
 private:
 	c_part_b *part() const
 	{
-		typedef char assert_same_places[offsetof(c_havok_transform_shape, child) == offsetof(c_part_b, owner) &&
-			offsetof(c_havok_transform_shape, transform) == offsetof(c_part_b, transform) ? 1 : -1];
+		CHECK_LAYOUT(offsetof(c_havok_transform_shape, child) == offsetof(c_part_b, owner) &&
+			offsetof(c_havok_transform_shape, transform) == offsetof(c_part_b, transform));
 		return (c_part_b *)(void *)this;
 	}
 #endif
 };
 
-typedef char assert_placed_child_allocation[sizeof(c_havok_transform_shape) == 0x50 ? 1 : -1];
+CHECK_SIZE(c_havok_transform_shape, 0x50);
 #endif

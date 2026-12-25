@@ -6,7 +6,7 @@
 #define OBJECT_SCRIPT_VALUES_H
 
 #include "base_definitions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 #ifndef NUMBEROF
 // The number of elements of an array. It must not be used on a pointer.
@@ -29,7 +29,7 @@ struct s_interpolated_values
 	s_interpolated_value entries[32];
 	long object_indices[32];
 };
-typedef char assert_interpolated_values_size[(sizeof(s_interpolated_values) == 0x300) ? 1 : -1];
+CHECK_SIZE(s_interpolated_values, 0x300);
 
 struct s_scripted_object
 {
@@ -48,9 +48,9 @@ struct s_scripted_object
 	word fading : 1;
 	word : 4;
 };
-typedef char assert_scripted_object_fade_value[(offsetof(s_scripted_object, fade_value) == 0xf4) ? 1 : -1];
-typedef char assert_scripted_object_fade_ticks[(offsetof(s_scripted_object, fade_ticks) == 0x108) ? 1 : -1];
-typedef char assert_scripted_object_size[(sizeof(s_scripted_object) == 0x10c) ? 1 : -1];
+CHECK_OFFSET(s_scripted_object, fade_value, 0xf4);
+CHECK_OFFSET(s_scripted_object, fade_ticks, 0x108);
+CHECK_SIZE(s_scripted_object, 0x10c);
 
 struct s_scripted_object_header
 {

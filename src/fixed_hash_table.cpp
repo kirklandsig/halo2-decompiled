@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "fixed_hash_table.h"
+#include "layout_checks.h"
 
 /* A node. next is the next node of its bucket or of the free list, and data holds data_size bytes. The key is
    only a pointer or a value: the table does not copy what it points to. */
@@ -18,7 +19,7 @@ struct hash_node
 	hash_node *next;
 	byte data[1];
 };
-typedef char assert_hash_node_data[(offsetof(hash_node, data) == 0xc) ? 1 : -1];
+CHECK_OFFSET(hash_node, data, 0xc);
 
 typedef dword (__stdcall *hash_table_hash_proc)(const void *key);
 typedef bool (__stdcall *hash_table_compare_proc)(const void *key_a, const void *key_b);
@@ -35,8 +36,8 @@ struct hash_table
 	hash_node *free_list;
 	hash_node *buckets[1];
 };
-typedef char assert_hash_table_buckets[(offsetof(hash_table, buckets) == 0x3c) ? 1 : -1];
-typedef char assert_hash_table_size[(sizeof(hash_table) == 0x40) ? 1 : -1];
+CHECK_OFFSET(hash_table, buckets, 0x3c);
+CHECK_SIZE(hash_table, 0x40);
 
 /* Empties the table and puts every node on the free list. A node has 12 bytes before its data. */
 // @retail 0x13e210

@@ -7,7 +7,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* the bits of a player's flags that the teleporters use; the host sends the first one to the clients */
 enum e_teleporter_player_flags
@@ -40,9 +40,9 @@ struct s_teleporter_player
 	long unit_index;
 	byte unknown30[0x21c - 0x30];
 };
-typedef char assert_teleporter_player_local_index[(offsetof(s_teleporter_player, local_index) == 0x28) ? 1 : -1];
-typedef char assert_teleporter_player_unit_index[(offsetof(s_teleporter_player, unit_index) == 0x2c) ? 1 : -1];
-typedef char assert_teleporter_player_size[(sizeof(s_teleporter_player) == 0x21c) ? 1 : -1];
+CHECK_OFFSET(s_teleporter_player, local_index, 0x28);
+CHECK_OFFSET(s_teleporter_player, unit_index, 0x2c);
+CHECK_SIZE(s_teleporter_player, 0x21c);
 
 /* the iterator of player_iterator_next_with_unit, which steps through the players who have a unit */
 struct s_teleporter_player_iterator
@@ -52,7 +52,7 @@ struct s_teleporter_player_iterator
 	long datum_index;
 	long index;
 };
-typedef char assert_teleporter_player_iterator_size[(sizeof(s_teleporter_player_iterator) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_teleporter_player_iterator, 0x10);
 
 /* an object as the teleporters read it */
 struct s_teleporter_object
@@ -70,10 +70,10 @@ struct s_teleporter_object
 		short player_index_short;
 	};
 };
-typedef char assert_teleporter_object_parent[(offsetof(s_teleporter_object, parent_index) == 0x14) ? 1 : -1];
-typedef char assert_teleporter_object_forward[(offsetof(s_teleporter_object, forward) == 0x70) ? 1 : -1];
-typedef char assert_teleporter_object_type[(offsetof(s_teleporter_object, type) == 0xaa) ? 1 : -1];
-typedef char assert_teleporter_object_player[(offsetof(s_teleporter_object, player_index) == 0x13c) ? 1 : -1];
+CHECK_OFFSET(s_teleporter_object, parent_index, 0x14);
+CHECK_OFFSET(s_teleporter_object, forward, 0x70);
+CHECK_OFFSET(s_teleporter_object, type, 0xaa);
+CHECK_OFFSET(s_teleporter_object, player_index, 0x13c);
 
 /* an element of g_object_headers */
 struct s_teleporter_object_header
@@ -81,7 +81,7 @@ struct s_teleporter_object_header
 	byte unknown00[8];
 	s_teleporter_object *object;
 };
-typedef char assert_teleporter_object_header_size[(sizeof(s_teleporter_object_header) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_teleporter_object_header, 0xc);
 
 /* the shape in which a point lies deepest (s_shape_result, collision_shape_tests.cpp), and the object it
    belongs to, or NONE */
@@ -90,7 +90,7 @@ struct s_teleporter_exit_shape
 	long object_index;
 	byte unknown04[0x30 - 0x4];
 };
-typedef char assert_teleporter_exit_shape_size[(sizeof(s_teleporter_exit_shape) == 0x30) ? 1 : -1];
+CHECK_SIZE(s_teleporter_exit_shape, 0x30);
 
 /* the constants of the multiplayer globals that the teleporters read */
 struct s_teleporter_constants
@@ -100,8 +100,8 @@ struct s_teleporter_constants
 	byte unknown08[0xf8 - 0x8];
 	long blocked_message; /* string handle shown when the exit is blocked */
 };
-typedef char assert_teleporter_constants_recharge[(offsetof(s_teleporter_constants, recharge_seconds) == 0x4) ? 1 : -1];
-typedef char assert_teleporter_constants_message[(offsetof(s_teleporter_constants, blocked_message) == 0xf8) ? 1 : -1];
+CHECK_OFFSET(s_teleporter_constants, recharge_seconds, 0x4);
+CHECK_OFFSET(s_teleporter_constants, blocked_message, 0xf8);
 
 /* the part of the multiplayer globals tag that points to the constants */
 struct s_teleporter_runtime
@@ -109,7 +109,7 @@ struct s_teleporter_runtime
 	byte unknown00[0x534];
 	s_teleporter_constants *constants;
 };
-typedef char assert_teleporter_runtime_constants[(offsetof(s_teleporter_runtime, constants) == 0x534) ? 1 : -1];
+CHECK_OFFSET(s_teleporter_runtime, constants, 0x534);
 
 /* the multiplayer globals tag, whose index is in g_globals_tag, as the teleporters read it */
 struct s_teleporter_globals_definition
@@ -118,7 +118,7 @@ struct s_teleporter_globals_definition
 	long runtime_count;
 	s_teleporter_runtime *runtime;
 };
-typedef char assert_teleporter_globals_definition_size[(sizeof(s_teleporter_globals_definition) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_teleporter_globals_definition, 0x10);
 
 /* Shows a local player the message that the exit of the teleporter is blocked. */
 void __fastcall teleporter_display_blocked_message(long player_index);

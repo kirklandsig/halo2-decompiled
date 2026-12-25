@@ -2,6 +2,7 @@
 #define UNIT_RECORD_H
 
 #include "object_datum.h"
+#include "layout_checks.h"
 
 /* what a unit's aim is locked on, and how strongly for each hand: the end of its control input
    (s_unit_control_input) */
@@ -16,9 +17,9 @@ struct s_unit_state_tail
 	real primary_aim_strength;
 	real secondary_aim_strength;
 };
-typedef char assert_unit_state_tail_size[(sizeof(s_unit_state_tail) == 0x24) ? 1 : -1];
-typedef char assert_unit_state_tail_primary_aim_strength[(offsetof(s_unit_state_tail, primary_aim_strength) == 0x1c) ? 1 : -1];
-typedef char assert_unit_state_tail_secondary_aim_strength[(offsetof(s_unit_state_tail, secondary_aim_strength) == 0x20) ? 1 : -1];
+CHECK_SIZE(s_unit_state_tail, 0x24);
+CHECK_OFFSET(s_unit_state_tail, primary_aim_strength, 0x1c);
+CHECK_OFFSET(s_unit_state_tail, secondary_aim_strength, 0x20);
 
 /* A unit, the data of the object. Weapons, grenades and other objects are read through this struct too, for
    the fields that all objects have. type: 0 a biped, 1 a vehicle, 2 a weapon, 7 a machine.
@@ -170,71 +171,71 @@ struct s_unit_record : s_object_common_datum
 	short actions_size;
 	short actions_offset;
 };
-typedef char assert_unit_record_look_vector[(offsetof(s_unit_record, look_vector) == 0x18c) ? 1 : -1];
-typedef char assert_unit_record_size[(sizeof(s_unit_record) == 0x348) ? 1 : -1];
-typedef char assert_unit_record_actor_index[(offsetof(s_unit_record, actor_index) == 0x12c) ? 1 : -1];
-typedef char assert_unit_record_actor_slot_index[(offsetof(s_unit_record, actor_slot_index) == 0x130) ? 1 : -1];
-typedef char assert_unit_record_actor_slot[(offsetof(s_unit_record, actor_slot) == 0x130) ? 1 : -1];
-typedef char assert_unit_record_state_flags[(offsetof(s_unit_record, state_flags) == 0x134) ? 1 : -1];
-typedef char assert_unit_record_team[(offsetof(s_unit_record, team) == 0x138) ? 1 : -1];
-typedef char assert_unit_record_controlling_player[(offsetof(s_unit_record, controlling_player) == 0x13c) ? 1 : -1];
-typedef char assert_unit_record_controlling_player_index[(offsetof(s_unit_record, controlling_player_index) == 0x13c) ? 1 : -1];
-typedef char assert_unit_record_previous_player_index[(offsetof(s_unit_record, previous_player_index) == 0x140) ? 1 : -1];
-typedef char assert_unit_record_input_button_bits[(offsetof(s_unit_record, input_button_bits) == 0x148) ? 1 : -1];
-typedef char assert_unit_record_facing_goal_i[(offsetof(s_unit_record, facing_goal.i) == 0x150) ? 1 : -1];
-typedef char assert_unit_record_facing_goal[(offsetof(s_unit_record, facing_goal) == 0x150) ? 1 : -1];
-typedef char assert_unit_record_facing_goal_j[(offsetof(s_unit_record, facing_goal.j) == 0x154) ? 1 : -1];
-typedef char assert_unit_record_facing_goal_k[(offsetof(s_unit_record, facing_goal.k) == 0x158) ? 1 : -1];
-typedef char assert_unit_record_aim_goal_i[(offsetof(s_unit_record, aim_goal.i) == 0x15c) ? 1 : -1];
-typedef char assert_unit_record_aim_goal[(offsetof(s_unit_record, aim_goal) == 0x15c) ? 1 : -1];
-typedef char assert_unit_record_aim_goal_j[(offsetof(s_unit_record, aim_goal.j) == 0x160) ? 1 : -1];
-typedef char assert_unit_record_aim_goal_k[(offsetof(s_unit_record, aim_goal.k) == 0x164) ? 1 : -1];
-typedef char assert_unit_record_aim_direction_i[(offsetof(s_unit_record, aim_direction.i) == 0x168) ? 1 : -1];
-typedef char assert_unit_record_aim_direction[(offsetof(s_unit_record, aim_direction) == 0x168) ? 1 : -1];
-typedef char assert_unit_record_aim_direction_j[(offsetof(s_unit_record, aim_direction.j) == 0x16c) ? 1 : -1];
-typedef char assert_unit_record_aim_direction_k[(offsetof(s_unit_record, aim_direction.k) == 0x170) ? 1 : -1];
-typedef char assert_unit_record_look_goal_i[(offsetof(s_unit_record, look_goal.i) == 0x180) ? 1 : -1];
-typedef char assert_unit_record_look_goal[(offsetof(s_unit_record, look_goal) == 0x180) ? 1 : -1];
-typedef char assert_unit_record_look_goal_j[(offsetof(s_unit_record, look_goal.j) == 0x184) ? 1 : -1];
-typedef char assert_unit_record_look_goal_k[(offsetof(s_unit_record, look_goal.k) == 0x188) ? 1 : -1];
-typedef char assert_unit_record_look_direction[(offsetof(s_unit_record, look_direction) == 0x18c) ? 1 : -1];
-typedef char assert_unit_record_throttle_i[(offsetof(s_unit_record, throttle.i) == 0x1b0) ? 1 : -1];
-typedef char assert_unit_record_throttle[(offsetof(s_unit_record, throttle) == 0x1b0) ? 1 : -1];
-typedef char assert_unit_record_throttle_j[(offsetof(s_unit_record, throttle.j) == 0x1b4) ? 1 : -1];
-typedef char assert_unit_record_throttle_k[(offsetof(s_unit_record, throttle.k) == 0x1b8) ? 1 : -1];
-typedef char assert_unit_record_aim_target_target_object_index[(offsetof(s_unit_record, aim_target.target_object_index) == 0x1c8) ? 1 : -1];
-typedef char assert_unit_record_primary_aim_strength_bits[(offsetof(s_unit_record, primary_aim_strength_bits) == 0x1e4) ? 1 : -1];
-typedef char assert_unit_record_aim_target_primary_aim_strength[(offsetof(s_unit_record, aim_target.primary_aim_strength) == 0x1e4) ? 1 : -1];
-typedef char assert_unit_record_secondary_aim_strength_bits[(offsetof(s_unit_record, secondary_aim_strength_bits) == 0x1e8) ? 1 : -1];
-typedef char assert_unit_record_signed_weapon_drop_ticks[(offsetof(s_unit_record, signed_weapon_drop_ticks) == 0x1f5) ? 1 : -1];
-typedef char assert_unit_record_parent_seat_index[(offsetof(s_unit_record, parent_seat_index) == 0x1fc) ? 1 : -1];
-typedef char assert_unit_record_default_overlay_weight[(offsetof(s_unit_record, default_overlay_weight) == 0x208) ? 1 : -1];
-typedef char assert_unit_record_weapon_set[(offsetof(s_unit_record, weapon_set) == 0x210) ? 1 : -1];
-typedef char assert_unit_record_weapon_set_version[(offsetof(s_unit_record, weapon_set_version) == 0x210) ? 1 : -1];
-typedef char assert_unit_record_current_weapon_index[(offsetof(s_unit_record, current_weapon_index) == 0x212) ? 1 : -1];
-typedef char assert_unit_record_primary_slot[(offsetof(s_unit_record, weapon_slots) == 0x212) ? 1 : -1];
-typedef char assert_unit_record_next_weapon_index[(offsetof(s_unit_record, next_weapon_index) == 0x213) ? 1 : -1];
-typedef char assert_unit_record_desired_weapon_set[(offsetof(s_unit_record, desired_weapon_set) == 0x214) ? 1 : -1];
-typedef char assert_unit_record_weapon_selection_version[(offsetof(s_unit_record, weapon_selection_version) == 0x214) ? 1 : -1];
-typedef char assert_unit_record_weapon_object_indices_0[(offsetof(s_unit_record, weapon_object_indices) == 0x218) ? 1 : -1];
-typedef char assert_unit_record_grenade_type[(offsetof(s_unit_record, grenade_type) == 0x23c) ? 1 : -1];
-typedef char assert_unit_record_both_grenade_counts[(offsetof(s_unit_record, both_grenade_counts) == 0x23e) ? 1 : -1];
-typedef char assert_unit_record_zoom_level[(offsetof(s_unit_record, zoom_level) == 0x240) ? 1 : -1];
-typedef char assert_unit_record_last_weapon_input_time[(offsetof(s_unit_record, last_weapon_input_time) == 0x244) ? 1 : -1];
-typedef char assert_unit_record_driver_index[(offsetof(s_unit_record, driver_index) == 0x248) ? 1 : -1];
-typedef char assert_unit_record_gunner_index[(offsetof(s_unit_record, gunner_index) == 0x24c) ? 1 : -1];
-typedef char assert_unit_record_unknown250[(offsetof(s_unit_record, unknown250) == 0x250) ? 1 : -1];
-typedef char assert_unit_record_unknown254[(offsetof(s_unit_record, unknown254) == 0x254) ? 1 : -1];
-typedef char assert_unit_record_replicated_parent_index[(offsetof(s_unit_record, replicated_parent_index) == 0x2a0) ? 1 : -1];
-typedef char assert_unit_record_replicated_seat_index[(offsetof(s_unit_record, replicated_seat_index) == 0x2a4) ? 1 : -1];
-typedef char assert_unit_record_replicated_player_index[(offsetof(s_unit_record, replicated_player_index) == 0x2a8) ? 1 : -1];
-typedef char assert_unit_record_replicated_actor_index[(offsetof(s_unit_record, replicated_actor_index) == 0x2ac) ? 1 : -1];
-typedef char assert_unit_record_camouflage_strength[(offsetof(s_unit_record, camouflage_strength) == 0x2b0) ? 1 : -1];
-typedef char assert_unit_record_camouflage_fade_rate[(offsetof(s_unit_record, camouflage_fade_rate) == 0x2b8) ? 1 : -1];
-typedef char assert_unit_record_death_time[(offsetof(s_unit_record, death_time) == 0x2e0) ? 1 : -1];
-typedef char assert_unit_record_stun_strength[(offsetof(s_unit_record, stun_strength) == 0x2e4) ? 1 : -1];
-typedef char assert_unit_record_dialogue_offset[(offsetof(s_unit_record, dialogue_offset) == 0x342) ? 1 : -1];
-typedef char assert_unit_record_actions_offset[(offsetof(s_unit_record, actions_offset) == 0x346) ? 1 : -1];
+CHECK_OFFSET(s_unit_record, look_vector, 0x18c);
+CHECK_SIZE(s_unit_record, 0x348);
+CHECK_OFFSET(s_unit_record, actor_index, 0x12c);
+CHECK_OFFSET(s_unit_record, actor_slot_index, 0x130);
+CHECK_OFFSET(s_unit_record, actor_slot, 0x130);
+CHECK_OFFSET(s_unit_record, state_flags, 0x134);
+CHECK_OFFSET(s_unit_record, team, 0x138);
+CHECK_OFFSET(s_unit_record, controlling_player, 0x13c);
+CHECK_OFFSET(s_unit_record, controlling_player_index, 0x13c);
+CHECK_OFFSET(s_unit_record, previous_player_index, 0x140);
+CHECK_OFFSET(s_unit_record, input_button_bits, 0x148);
+CHECK_OFFSET(s_unit_record, facing_goal.i, 0x150);
+CHECK_OFFSET(s_unit_record, facing_goal, 0x150);
+CHECK_OFFSET(s_unit_record, facing_goal.j, 0x154);
+CHECK_OFFSET(s_unit_record, facing_goal.k, 0x158);
+CHECK_OFFSET(s_unit_record, aim_goal.i, 0x15c);
+CHECK_OFFSET(s_unit_record, aim_goal, 0x15c);
+CHECK_OFFSET(s_unit_record, aim_goal.j, 0x160);
+CHECK_OFFSET(s_unit_record, aim_goal.k, 0x164);
+CHECK_OFFSET(s_unit_record, aim_direction.i, 0x168);
+CHECK_OFFSET(s_unit_record, aim_direction, 0x168);
+CHECK_OFFSET(s_unit_record, aim_direction.j, 0x16c);
+CHECK_OFFSET(s_unit_record, aim_direction.k, 0x170);
+CHECK_OFFSET(s_unit_record, look_goal.i, 0x180);
+CHECK_OFFSET(s_unit_record, look_goal, 0x180);
+CHECK_OFFSET(s_unit_record, look_goal.j, 0x184);
+CHECK_OFFSET(s_unit_record, look_goal.k, 0x188);
+CHECK_OFFSET(s_unit_record, look_direction, 0x18c);
+CHECK_OFFSET(s_unit_record, throttle.i, 0x1b0);
+CHECK_OFFSET(s_unit_record, throttle, 0x1b0);
+CHECK_OFFSET(s_unit_record, throttle.j, 0x1b4);
+CHECK_OFFSET(s_unit_record, throttle.k, 0x1b8);
+CHECK_OFFSET(s_unit_record, aim_target.target_object_index, 0x1c8);
+CHECK_OFFSET(s_unit_record, primary_aim_strength_bits, 0x1e4);
+CHECK_OFFSET(s_unit_record, aim_target.primary_aim_strength, 0x1e4);
+CHECK_OFFSET(s_unit_record, secondary_aim_strength_bits, 0x1e8);
+CHECK_OFFSET(s_unit_record, signed_weapon_drop_ticks, 0x1f5);
+CHECK_OFFSET(s_unit_record, parent_seat_index, 0x1fc);
+CHECK_OFFSET(s_unit_record, default_overlay_weight, 0x208);
+CHECK_OFFSET(s_unit_record, weapon_set, 0x210);
+CHECK_OFFSET(s_unit_record, weapon_set_version, 0x210);
+CHECK_OFFSET(s_unit_record, current_weapon_index, 0x212);
+CHECK_OFFSET(s_unit_record, weapon_slots, 0x212);
+CHECK_OFFSET(s_unit_record, next_weapon_index, 0x213);
+CHECK_OFFSET(s_unit_record, desired_weapon_set, 0x214);
+CHECK_OFFSET(s_unit_record, weapon_selection_version, 0x214);
+CHECK_OFFSET(s_unit_record, weapon_object_indices, 0x218);
+CHECK_OFFSET(s_unit_record, grenade_type, 0x23c);
+CHECK_OFFSET(s_unit_record, both_grenade_counts, 0x23e);
+CHECK_OFFSET(s_unit_record, zoom_level, 0x240);
+CHECK_OFFSET(s_unit_record, last_weapon_input_time, 0x244);
+CHECK_OFFSET(s_unit_record, driver_index, 0x248);
+CHECK_OFFSET(s_unit_record, gunner_index, 0x24c);
+CHECK_OFFSET(s_unit_record, unknown250, 0x250);
+CHECK_OFFSET(s_unit_record, unknown254, 0x254);
+CHECK_OFFSET(s_unit_record, replicated_parent_index, 0x2a0);
+CHECK_OFFSET(s_unit_record, replicated_seat_index, 0x2a4);
+CHECK_OFFSET(s_unit_record, replicated_player_index, 0x2a8);
+CHECK_OFFSET(s_unit_record, replicated_actor_index, 0x2ac);
+CHECK_OFFSET(s_unit_record, camouflage_strength, 0x2b0);
+CHECK_OFFSET(s_unit_record, camouflage_fade_rate, 0x2b8);
+CHECK_OFFSET(s_unit_record, death_time, 0x2e0);
+CHECK_OFFSET(s_unit_record, stun_strength, 0x2e4);
+CHECK_OFFSET(s_unit_record, dialogue_offset, 0x342);
+CHECK_OFFSET(s_unit_record, actions_offset, 0x346);
 
 struct s_biped_record : s_unit_record
 {
@@ -255,17 +256,17 @@ struct s_biped_record : s_unit_record
 	long settled_carrier_index;
 	long flight_recovery_ticks;
 };
-typedef char assert_biped_record_size[(sizeof(s_biped_record) == 0x3f0) ? 1 : -1];
-typedef char assert_biped_record_biped_flags_low[(offsetof(s_biped_record, biped_flags_low) == 0x348) ? 1 : -1];
-typedef char assert_biped_record_biped_flags[(offsetof(s_biped_record, biped_flags) == 0x348) ? 1 : -1];
-typedef char assert_biped_record_landing_kind[(offsetof(s_biped_record, landing_kind) == 0x34c) ? 1 : -1];
-typedef char assert_biped_record_landing_ticks[(offsetof(s_biped_record, landing_ticks) == 0x34e) ? 1 : -1];
-typedef char assert_biped_record_landing_duration_ticks[(offsetof(s_biped_record, landing_duration_ticks) == 0x34f) ? 1 : -1];
-typedef char assert_biped_record_airborne_ticks[(offsetof(s_biped_record, airborne_ticks) == 0x399) ? 1 : -1];
-typedef char assert_biped_record_character_definition_index[(offsetof(s_biped_record, character_definition_index) == 0x3d8) ? 1 : -1];
-typedef char assert_biped_record_carrier_object_index[(offsetof(s_biped_record, carrier_object_index) == 0x3e4) ? 1 : -1];
-typedef char assert_biped_record_settled_carrier_index[(offsetof(s_biped_record, settled_carrier_index) == 0x3e8) ? 1 : -1];
-typedef char assert_biped_record_flight_recovery_ticks[(offsetof(s_biped_record, flight_recovery_ticks) == 0x3ec) ? 1 : -1];
+CHECK_SIZE(s_biped_record, 0x3f0);
+CHECK_OFFSET(s_biped_record, biped_flags_low, 0x348);
+CHECK_OFFSET(s_biped_record, biped_flags, 0x348);
+CHECK_OFFSET(s_biped_record, landing_kind, 0x34c);
+CHECK_OFFSET(s_biped_record, landing_ticks, 0x34e);
+CHECK_OFFSET(s_biped_record, landing_duration_ticks, 0x34f);
+CHECK_OFFSET(s_biped_record, airborne_ticks, 0x399);
+CHECK_OFFSET(s_biped_record, character_definition_index, 0x3d8);
+CHECK_OFFSET(s_biped_record, carrier_object_index, 0x3e4);
+CHECK_OFFSET(s_biped_record, settled_carrier_index, 0x3e8);
+CHECK_OFFSET(s_biped_record, flight_recovery_ticks, 0x3ec);
 
 struct s_vehicle_record : s_unit_record
 {
@@ -281,14 +282,14 @@ struct s_vehicle_record : s_unit_record
 	long next_squad_vehicle_index;
 	long starting_location_name;
 };
-typedef char assert_vehicle_record_size[(sizeof(s_vehicle_record) == 0x3ac) ? 1 : -1];
-typedef char assert_vehicle_record_airborne_ticks[(offsetof(s_vehicle_record, airborne_ticks) == 0x34c) ? 1 : -1];
-typedef char assert_vehicle_record_unknown370[(offsetof(s_vehicle_record, unknown370) == 0x370) ? 1 : -1];
-typedef char assert_vehicle_record_squad_index[(offsetof(s_vehicle_record, squad_index) == 0x3a0) ? 1 : -1];
-typedef char assert_vehicle_record_squad_index_low[(offsetof(s_vehicle_record, squad_index_low) == 0x3a0) ? 1 : -1];
-typedef char assert_vehicle_record_next_squad_vehicle_index[(offsetof(s_vehicle_record, next_squad_vehicle_index) == 0x3a4) ? 1 : -1];
-typedef char assert_vehicle_record_vehicle_flags_low[(offsetof(s_vehicle_record, vehicle_flags_low) == 0x348) ? 1 : -1];
-typedef char assert_vehicle_record_contact_ticks[(offsetof(s_vehicle_record, contact_ticks) == 0x34f) ? 1 : -1];
+CHECK_SIZE(s_vehicle_record, 0x3ac);
+CHECK_OFFSET(s_vehicle_record, airborne_ticks, 0x34c);
+CHECK_OFFSET(s_vehicle_record, unknown370, 0x370);
+CHECK_OFFSET(s_vehicle_record, squad_index, 0x3a0);
+CHECK_OFFSET(s_vehicle_record, squad_index_low, 0x3a0);
+CHECK_OFFSET(s_vehicle_record, next_squad_vehicle_index, 0x3a4);
+CHECK_OFFSET(s_vehicle_record, vehicle_flags_low, 0x348);
+CHECK_OFFSET(s_vehicle_record, contact_ticks, 0x34f);
 
 #define UNIT_RECORD_AT(index) ((s_unit_record *)OBJECT_DATUM_AT(index))
 

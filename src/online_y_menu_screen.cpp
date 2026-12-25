@@ -12,6 +12,7 @@
 #include "user_interface_lists.h"
 #include "window_channels.h"
 #include "online_y_menu.h"
+#include "layout_checks.h"
 
 #include "online_y_menu_screen.h"
 #include "screen_parameters.h"
@@ -49,7 +50,7 @@ struct s_player_slot_messages_view
 	byte unknown000[0x46d];
 	bool messages_changed;
 };
-typedef char assert_player_slot_messages_changed[(offsetof(s_player_slot_messages_view, messages_changed) == 0x46d) ? 1 : -1];
+CHECK_OFFSET(s_player_slot_messages_view, messages_changed, 0x46d);
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern char g_window_manager_shell_mode;
@@ -73,8 +74,8 @@ struct s_y_menu_profile_view
 	bool voice_muted;
 	byte unknown151[0x1e0 - 0x151];
 };
-typedef char assert_y_menu_profile_view_size[(sizeof(s_y_menu_profile_view) == 0x1e0) ? 1 : -1];
-typedef char assert_y_menu_profile_voice_state[(offsetof(s_y_menu_profile_view, voice_state) == 0x14c) ? 1 : -1];
+CHECK_SIZE(s_y_menu_profile_view, 0x1e0);
+CHECK_OFFSET(s_y_menu_profile_view, voice_state, 0x14c);
 
 /* What the session knows of a user; second_name is the name of the user's clan. */
 struct s_y_menu_record_view
@@ -86,8 +87,8 @@ struct s_y_menu_record_view
 	char highest_level;
 	byte unknown80[0x90 - 0x80];
 };
-typedef char assert_y_menu_record_view_size[(sizeof(s_y_menu_record_view) == 0x90) ? 1 : -1];
-typedef char assert_y_menu_record_second_name[(offsetof(s_y_menu_record_view, second_name) == 0x50) ? 1 : -1];
+CHECK_SIZE(s_y_menu_record_view, 0x90);
+CHECK_OFFSET(s_y_menu_record_view, second_name, 0x50);
 
 /* A user's entry in the clan; state is the rank (clan_rank_get_name). */
 struct s_y_menu_status_view
@@ -97,7 +98,7 @@ struct s_y_menu_status_view
 	byte unknown20[0x92 - 0x20];
 };
 /* The data has 0x92 bytes; the long pads it to 0x94. */
-typedef char assert_y_menu_status_view_size[(sizeof(s_y_menu_status_view) == 0x94) ? 1 : -1];
+CHECK_SIZE(s_y_menu_status_view, 0x94);
 
 struct s_player_profile;
 struct s_profile_record;

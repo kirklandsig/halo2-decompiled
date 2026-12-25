@@ -3,7 +3,7 @@
 #ifndef HANDLES_STORAGE_H
 #define HANDLES_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* the index of the first decal of the group in each block, or NONE */
@@ -13,8 +13,8 @@ struct s_handles_storage
 };
 
 extern s_handles_storage g_handles_storage;
-typedef char assert_handles_offset_0[(offsetof(s_handles_storage, handles) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_handles_storage, handles, 0x0);
 
-typedef char assert_handles_size[(sizeof(s_handles_storage) == 0x1000) ? 1 : -1];
+CHECK_SIZE(s_handles_storage, 0x1000);
 
 #endif

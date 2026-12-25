@@ -5,6 +5,8 @@
 #ifndef PLACEMENT_IDENTIFIER_H
 #define PLACEMENT_IDENTIFIER_H
 
+#include "layout_checks.h"
+
 struct s_scenario_identifier_ab
 {
 	long unique_id;
@@ -12,7 +14,7 @@ struct s_scenario_identifier_ab
 	char type;
 	char source;
 };
-typedef char assert_scenario_identifier_ab_size[(sizeof(s_scenario_identifier_ab) == 8) ? 1 : -1];
+CHECK_SIZE(s_scenario_identifier_ab, 8);
 
 /* True when the unique id, type and source agree. The origin bsp counts only for source 0. */
 static inline bool placement_identifier_equal(s_scenario_identifier_ab const *identifier, s_scenario_identifier_ab const *other)

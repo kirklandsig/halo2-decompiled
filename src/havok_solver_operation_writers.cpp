@@ -2,6 +2,7 @@
 // The solver writers append joint headers, contact modifiers and callbacks to the operation stream.
 // The term cursors let the solver revisit rows independently of the operation stream.
 #include <xmmintrin.h>
+#include "layout_checks.h"
 struct s_havok_solver_linear_term
 {
 	__m128 linear, angular_a, angular_b;
@@ -37,9 +38,9 @@ struct s_havok_joint_operation_header
 	long body_b_offset;
 };
 struct s_havok_joint_solver_pair { long body_a, body_b; };
-typedef char angular_term_size[sizeof(s_havok_solver_angular_term) == 32 ? 1 : -1];
-typedef char linear_term_size[sizeof(s_havok_solver_linear_term) == 48 ? 1 : -1];
-typedef char joint_header_size[sizeof(s_havok_joint_operation_header) == 24 ? 1 : -1];
+CHECK_SIZE(s_havok_solver_angular_term, 32);
+CHECK_SIZE(s_havok_solver_linear_term, 48);
+CHECK_SIZE(s_havok_joint_operation_header, 24);
 
 // @retail 0x31c520
 s_havok_angular_term_cursor *s_havok_angular_term_cursor::offset(long index)

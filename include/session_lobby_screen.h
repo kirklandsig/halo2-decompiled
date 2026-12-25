@@ -4,7 +4,7 @@
 #ifndef SESSION_LOBBY_SCREEN_H
 #define SESSION_LOBBY_SCREEN_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "screen_widgets.h"
 #include "lobby_text_buffer.h"
 
@@ -17,7 +17,7 @@ public:
 	byte unknown01;
 	short team;
 };
-typedef char assert_session_lobby_local_team_size[(sizeof(c_session_lobby_local_team) == 4) ? 1 : -1];
+CHECK_SIZE(c_session_lobby_local_team, 4);
 
 typedef void (c_ui_screen::*session_choice_method)(s_controller_reference **controller, long *item);
 
@@ -39,8 +39,8 @@ struct s_session_lobby_session_view
 	long kind;	/* The screen ignores the variant if the game type is zero. */
 	byte flags;	/* Bit 0 enables teams. */
 };
-typedef char assert_session_lobby_session_view_kind[(offsetof(s_session_lobby_session_view, kind) == 0x44) ? 1 : -1];
-typedef char assert_session_lobby_session_view_flags[(offsetof(s_session_lobby_session_view, flags) == 0x48) ? 1 : -1];
+CHECK_OFFSET(s_session_lobby_session_view, kind, 0x44);
+CHECK_OFFSET(s_session_lobby_session_view, flags, 0x48);
 
 /* The lobby sorts players by the team in each 0x90-byte record from session_party_get_player_properties. */
 struct s_session_lobby_player_properties
@@ -49,8 +49,8 @@ struct s_session_lobby_player_properties
 	char team;
 	byte unknown7d[0x90 - 0x7d];
 };
-typedef char assert_session_lobby_player_properties_size[(sizeof(s_session_lobby_player_properties) == 0x90) ? 1 : -1];
-typedef char assert_session_lobby_player_properties_team[(offsetof(s_session_lobby_player_properties, team) == 0x7c) ? 1 : -1];
+CHECK_SIZE(s_session_lobby_player_properties, 0x90);
+CHECK_OFFSET(s_session_lobby_player_properties, team, 0x7c);
 
 /* Screen 0xe keeps its controls, team choices and text buffers in 0x1474 bytes. */
 class c_session_lobby_screen : public c_ui_screen
@@ -95,8 +95,8 @@ public:
 	long value146c;
 	dword state_shown_time;	/* The leader clears the shared status after three seconds. */
 };
-typedef char assert_session_lobby_screen_size[(sizeof(c_session_lobby_screen) == 0x1474) ? 1 : -1];
-typedef char assert_session_lobby_screen_teams[(offsetof(c_session_lobby_screen, teams) == 0x814) ? 1 : -1];
+CHECK_SIZE(c_session_lobby_screen, 0x1474);
+CHECK_OFFSET(c_session_lobby_screen, teams, 0x814);
 
 inline void c_session_choice_handler::invoke(s_controller_reference **controller, long *item)
 {

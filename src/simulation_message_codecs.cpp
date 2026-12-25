@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include "simulation_message_codecs.h"
 #include "simulation_update_encoding.h"
+#include "layout_checks.h"
 
 /* mode gives the state of the sender's view (0 to 5). value is its establishment number or NONE. */
 struct s_view_establishment_message
@@ -16,7 +17,7 @@ struct s_view_establishment_message
 	long mode;
 	long value;
 };
-typedef char assert_view_establishment_message_size[(sizeof(s_view_establishment_message) == 8) ? 1 : -1];
+CHECK_SIZE(s_view_establishment_message, 8);
 
 /* mask has a bit for each player that the sender knows, acknowledged for those of them that are in the game.
    An entry is the key of a player. */
@@ -26,7 +27,7 @@ struct s_player_acknowledge_message
 	dword acknowledged;
 	byte entries[16][12];
 };
-typedef char assert_player_acknowledge_message_size[(sizeof(s_player_acknowledge_message) == 0xc8) ? 1 : -1];
+CHECK_SIZE(s_player_acknowledge_message, 0xc8);
 
 /* What the up to four local players of a client do. value counts these messages, optional_value is the last
    simulation update that the client has received, or NONE, and flag tells the host that the client is out of
@@ -40,7 +41,7 @@ struct s_synchronous_actions_message
 	dword mask;
 	s_player_action actions[4];
 };
-typedef char assert_synchronous_actions_message_size[(sizeof(s_synchronous_actions_message) == 0x180) ? 1 : -1];
+CHECK_SIZE(s_synchronous_actions_message, 0x180);
 
 /* The host is about to send its game state to a client that joins. value is the number of the simulation
    update that follows this state. */
@@ -48,7 +49,7 @@ struct s_synchronous_join_message
 {
 	long value;
 };
-typedef char assert_synchronous_join_message_size[(sizeof(s_synchronous_join_message) == 4) ? 1 : -1];
+CHECK_SIZE(s_synchronous_join_message, 4);
 
 /* Each piece of the compressed game state starts at byte offset value. The 13-bit size allows up to
    8191 bytes, though simulation_view_queue_game_state sends at most 1024 per piece. A zero size ends
@@ -59,14 +60,14 @@ struct s_synchronous_gamestate_message
 	long size;
 	byte data[1];
 };
-typedef char assert_synchronous_gamestate_message_data[(offsetof(s_synchronous_gamestate_message, data) == 8) ? 1 : -1];
+CHECK_OFFSET(s_synchronous_gamestate_message, data, 8);
 
 /* simulation_update_encoding.cpp defines how the host sends one tick of the simulation. */
 struct s_synchronous_update_message
 {
 	byte unknown00[0x4048];
 };
-typedef char assert_synchronous_update_message_size[(sizeof(s_synchronous_update_message) == 0x4048) ? 1 : -1];
+CHECK_SIZE(s_synchronous_update_message, 0x4048);
 
 /* The two words identify the view's establishment and the change to the game results. */
 struct s_game_results_message
@@ -74,7 +75,7 @@ struct s_game_results_message
 	dword words[2];
 	byte results[0x4fb0];
 };
-typedef char assert_game_results_message_size[(sizeof(s_game_results_message) == 0x4fb8) ? 1 : -1];
+CHECK_SIZE(s_game_results_message, 0x4fb8);
 
 struct s_test_message
 {
@@ -82,7 +83,7 @@ struct s_test_message
 	byte unknown01[3];
 	long value;
 };
-typedef char assert_test_message_size[(sizeof(s_test_message) == 8) ? 1 : -1];
+CHECK_SIZE(s_test_message, 8);
 
 // @retail 0xb2440
 void __stdcall message_view_establishment_encode(s_bitstream *stream, long size, s_view_establishment_message *message)

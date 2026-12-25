@@ -4,7 +4,7 @@
 #ifndef TARGET_CACHE_STORAGE_H
 #define TARGET_CACHE_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 
@@ -26,8 +26,8 @@ struct s_target_cache_storage
 };
 
 extern s_target_cache_storage g_target_cache_storage;
-typedef char assert_target_cache_offset_0[(offsetof(s_target_cache_storage, models) == 0x8) ? 1 : -1];
+CHECK_OFFSET(s_target_cache_storage, models, 0x8);
 
-typedef char assert_target_cache_size[(sizeof(s_target_cache_storage) == 0x3438) ? 1 : -1];
+CHECK_SIZE(s_target_cache_storage, 0x3438);
 
 #endif

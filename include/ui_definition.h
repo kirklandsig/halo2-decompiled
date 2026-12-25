@@ -7,7 +7,7 @@
 #include "window_channels.h"
 #include "game_variant_validation.h"
 #include "game_variant_settings.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 /* The game modes. The mode of the scenario picks the shared globals (ui_mode_definition_get), that of the
    window manager picks the handler of its events (window_manager_handle_event). */
@@ -26,10 +26,10 @@ struct s_ui_tag_references
 	s_tag_reference_8 campaign_shared_globals;
 	s_tag_reference_8 multiplayer_shared_globals;
 };
-typedef char assert_interface_tag_references_size[(sizeof(s_ui_tag_references) == 0x98) ? 1 : -1];
-typedef char assert_interface_tag_references_main_menu[(offsetof(s_ui_tag_references, main_menu_shared_globals.tag_index) == 0x84) ? 1 : -1];
-typedef char assert_interface_tag_references_campaign[(offsetof(s_ui_tag_references, campaign_shared_globals.tag_index) == 0x8c) ? 1 : -1];
-typedef char assert_interface_tag_references_multiplayer[(offsetof(s_ui_tag_references, multiplayer_shared_globals.tag_index) == 0x94) ? 1 : -1];
+CHECK_SIZE(s_ui_tag_references, 0x98);
+CHECK_OFFSET(s_ui_tag_references, main_menu_shared_globals.tag_index, 0x84);
+CHECK_OFFSET(s_ui_tag_references, campaign_shared_globals.tag_index, 0x8c);
+CHECK_OFFSET(s_ui_tag_references, multiplayer_shared_globals.tag_index, 0x94);
 
 /* The block of interface tag references in g_globals_tag can be empty. */
 struct s_global_interface_tags_view
@@ -38,7 +38,7 @@ struct s_global_interface_tags_view
 	long interface_tag_count;
 	s_ui_tag_references *interface_tags;
 };
-typedef char assert_global_interface_tags_view_size[(sizeof(s_global_interface_tags_view) == 0x118) ? 1 : -1];
+CHECK_SIZE(s_global_interface_tags_view, 0x118);
 
 /* The shell_mode field of g_scenario holds an e_shell_mode value. */
 struct s_scenario_shell_mode_view
@@ -46,7 +46,7 @@ struct s_scenario_shell_mode_view
 	byte unknown00[0x10];
 	short shell_mode;
 };
-typedef char assert_scenario_shell_mode_view_offset[(offsetof(s_scenario_shell_mode_view, shell_mode) == 0x10) ? 1 : -1];
+CHECK_OFFSET(s_scenario_shell_mode_view, shell_mode, 0x10);
 
 /* Each game mode has its own shared globals tag. */
 struct s_user_interface_shared_globals
@@ -61,8 +61,8 @@ struct s_user_interface_shared_globals
 	/* matchmaking_hopper_build_common reads variant names and descriptions from this list. */
 	s_tag_reference_8 game_variant_strings;
 };
-typedef char assert_ui_mode_definition_size[(sizeof(s_user_interface_shared_globals) == 0x20) ? 1 : -1];
-typedef char assert_ui_mode_definition_settings[(offsetof(s_user_interface_shared_globals, game_variant_settings.tag_index) == 0x14) ? 1 : -1];
+CHECK_SIZE(s_user_interface_shared_globals, 0x20);
+CHECK_OFFSET(s_user_interface_shared_globals, game_variant_settings.tag_index, 0x14);
 
 /* window_channels.h declares ui_definition_get and ui_widget_base.h declares ui_definition_get_skin. */
 s_user_interface_shared_globals *ui_mode_definition_get(void);

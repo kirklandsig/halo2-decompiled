@@ -6,6 +6,7 @@
 #define ZLIB_INFLATE_STREAMS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 /* The memory callbacks get the stream's opaque value first, then the count and the size of the elements to
    allocate, or the address to free. */
@@ -47,7 +48,7 @@ struct s_block_state
 	block_checksum checksum_function;
 	dword checksum;
 };
-typedef char assert_block_state_size[(sizeof(s_block_state) == 0x40) ? 1 : -1];
+CHECK_SIZE(s_block_state, 0x40);
 
 /* The private state of an inflate stream. raw is set for data without header and checksum; the window has
    2^window_log bytes. */
@@ -88,8 +89,8 @@ struct s_inflate_stream
 	dword checksum;
 	dword reserved;
 };
-typedef char assert_inflate_stream_size[(sizeof(s_inflate_stream) == 0x38) ? 1 : -1];
-typedef char assert_inflate_state_size[(sizeof(s_inflate_state) == 0x18) ? 1 : -1];
+CHECK_SIZE(s_inflate_stream, 0x38);
+CHECK_SIZE(s_inflate_state, 0x18);
 
 /* Raw streams start at _inflate_block_data and skip the final checksum. In dictionary and check modes
    the suffix counts checksum bytes left to read, most significant byte first. */

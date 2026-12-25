@@ -5,6 +5,7 @@
 #define CONVEX_HULL_SHAPE_H
 
 #include "convex_shape_queries.h"
+#include "layout_checks.h"
 
 struct s_havok_hull_ray;
 struct s_havok_hull_ray_hit;
@@ -73,11 +74,11 @@ struct c_shape_array_members : c_model_shape
 	virtual long vertex_count() const { return -1; }
 };
 
-typedef char assert_hull_extents[(offsetof(c_shape_array_members, extent) == 0x10) ? 1 : -1];
-typedef char assert_hull_blocks[(offsetof(c_shape_array_members, vertices) == 0x30) ? 1 : -1];
-typedef char assert_hull_inline[(offsetof(c_shape_array_members, inline_vertices) == 0x40) ? 1 : -1];
-typedef char assert_hull_count[(offsetof(c_shape_array_members, point_count) == 0xd0) ? 1 : -1];
-typedef char assert_hull_planes[(offsetof(c_shape_array_members, planes) == 0xd4) ? 1 : -1];
-typedef char assert_hull_size[(sizeof(c_shape_array_members) == 0xe0) ? 1 : -1];
+CHECK_OFFSET(c_shape_array_members, extent, 0x10);
+CHECK_OFFSET(c_shape_array_members, vertices, 0x30);
+CHECK_OFFSET(c_shape_array_members, inline_vertices, 0x40);
+CHECK_OFFSET(c_shape_array_members, point_count, 0xd0);
+CHECK_OFFSET(c_shape_array_members, planes, 0xd4);
+CHECK_SIZE(c_shape_array_members, 0xe0);
 
 #endif

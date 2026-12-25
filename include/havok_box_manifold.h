@@ -4,7 +4,7 @@
 // manifold of up to eight contacts it holds. havok_box_box_agent_create in src/havok_box_box_queries.cpp
 // makes the agent.
 #include "havok_transform_agent.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 // The key of a contact: the two box features that touch, and the id the contact manager gave it.
 struct s_havok_box_manifold_entry
@@ -62,8 +62,8 @@ public:
 	virtual void update_filter(void const *a, void const *b, void const *input) { callback_ignore_three_arguments(a, b, input); }
 };
 
-typedef char assert_manifold_pair_2ef2f0_manifold[(offsetof(c_havok_box_pair_agent, manifold) == 0x10) ? 1 : -1];
-typedef char assert_manifold_pair_2ef2f0_entries[(offsetof(c_havok_box_pair_agent, manifold.entries) == 0x30) ? 1 : -1];
-typedef char assert_manifold_pair_2ef2f0_count[(offsetof(c_havok_box_pair_agent, manifold.count) == 0x64) ? 1 : -1];
-typedef char assert_manifold_pair_2ef2f0_size[(sizeof(c_havok_box_pair_agent) == 0x70) ? 1 : -1];
+CHECK_OFFSET(c_havok_box_pair_agent, manifold, 0x10);
+CHECK_OFFSET(c_havok_box_pair_agent, manifold.entries, 0x30);
+CHECK_OFFSET(c_havok_box_pair_agent, manifold.count, 0x64);
+CHECK_SIZE(c_havok_box_pair_agent, 0x70);
 #endif

@@ -4,6 +4,7 @@
 #define WORLD_PAIR_FILTER_H
 
 #include "havok_reference_base.h"
+#include "layout_checks.h"
 
 struct s_havok_pair_filter_result;
 struct s_havok_pair_filter_collidable;
@@ -16,6 +17,6 @@ public:
 	virtual s_havok_pair_filter_result query_pair(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const;
 };
 
-typedef char assert_world_pair_filter_size[(sizeof(c_havok_world_pair_filter) == 8) ? 1 : -1];
+CHECK_SIZE(c_havok_world_pair_filter, 8);
 
 #endif

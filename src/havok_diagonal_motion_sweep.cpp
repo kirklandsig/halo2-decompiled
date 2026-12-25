@@ -3,11 +3,11 @@
 // its saved velocities to reconstruct the pose at a requested fraction of the step.
 #include "havok_diagonal_motion.h"
 #include "havok_motion_force_view.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
-typedef char force_motion_size[sizeof(c_havok_motion_force_view) == 0x110 ? 1 : -1];
-typedef char force_motion_force[offsetof(c_havok_motion_force_view, force) == 0xf0 ? 1 : -1];
-typedef char force_motion_torque[offsetof(c_havok_motion_force_view, torque) == 0x100 ? 1 : -1];
+CHECK_SIZE(c_havok_motion_force_view, 0x110);
+CHECK_OFFSET(c_havok_motion_force_view, force, 0xf0);
+CHECK_OFFSET(c_havok_motion_force_view, torque, 0x100);
 
 // The fourth component tells the next velocity update to apply the accumulated torque.
 // @retail 0x31acd0

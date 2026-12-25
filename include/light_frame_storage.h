@@ -5,7 +5,7 @@
 #ifndef LIGHT_FRAME_STORAGE_H
 #define LIGHT_FRAME_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* The frame starts with s_light_frame_ab. When both points coincide, light_shape_compute_extents
@@ -52,16 +52,15 @@ struct s_light_frame_storage
     };
 };
 
-typedef char assert_light_frame_fields[
-    offsetof(s_light_frame_defaults, forward) == 0x28 &&
+CHECK_LAYOUT(offsetof(s_light_frame_defaults, forward) == 0x28 &&
     offsetof(s_light_frame_defaults, radius) == 0x40 &&
     offsetof(s_light_frame_defaults, first_colour) == 0x50 &&
     offsetof(s_light_frame_defaults, alpha) == 0x74 &&
-    sizeof(s_light_frame_defaults) == 0x88 ? 1 : -1];
+    sizeof(s_light_frame_defaults) == 0x88);
 
 extern s_light_frame_storage g_light_frame_storage;
-typedef char assert_light_frame_offset_0[(offsetof(s_light_frame_storage, data) == 0x0) ? 1 : -1];
+CHECK_OFFSET(s_light_frame_storage, data, 0x0);
 
-typedef char assert_light_frame_size[(sizeof(s_light_frame_storage) == 0x88) ? 1 : -1];
+CHECK_SIZE(s_light_frame_storage, 0x88);
 
 #endif

@@ -1,5 +1,6 @@
 // The fixed solver workspace owns a 16 KiB buffer aligned to a 16-byte boundary.
 #include "havok_solver_workspace.h"
+#include "layout_checks.h"
 
 struct s_havok_fixed_solver_workspace : s_havok_solver_workspace
 {
@@ -10,7 +11,7 @@ struct s_havok_fixed_solver_workspace : s_havok_solver_workspace
     s_havok_fixed_solver_workspace() : s_havok_solver_workspace(buffer, sizeof(buffer)) {}
 };
 
-typedef char fixed_workspace_size[sizeof(s_havok_fixed_solver_workspace) == 0x4020 ? 1 : -1];
+CHECK_SIZE(s_havok_fixed_solver_workspace, 0x4020);
 
 // @retail 0x3724b0
 c_sized_reference_base *__cdecl havok_solver_workspace_create()

@@ -5,7 +5,7 @@
 #define NETWORK_VOICE_STATE_H
 
 #include "base_definitions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 
 struct s_loop_allocator;
 
@@ -45,9 +45,9 @@ struct s_voice_globals
 	byte unknown141[3];
 };
 
-typedef char assert_voice_mode_offset[(offsetof(s_voice_globals, mode) == 0x10) ? 1 : -1];
-typedef char assert_voice_initialized_offset[(offsetof(s_voice_globals, initialized) == 0x140) ? 1 : -1];
-typedef char assert_voice_globals_size[(sizeof(s_voice_globals) == 0x144) ? 1 : -1];
+CHECK_OFFSET(s_voice_globals, mode, 0x10);
+CHECK_OFFSET(s_voice_globals, initialized, 0x140);
+CHECK_SIZE(s_voice_globals, 0x144);
 
 /* voice_reset_globals clears and initializes this state. */
 extern s_voice_globals g_voice_globals;

@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include "base_definitions.h"
 #include "saved_game_file_names.h"
+#include "layout_checks.h"
 
 /* The low four bits of a file index select the file type. These values also index the tables
    of storage names and localized labels. */
@@ -41,8 +42,8 @@ struct s_saved_game_file_location
 	char language;
 	byte unknown3e[2];
 };
-typedef char assert_saved_game_file_location_size[(sizeof(s_saved_game_file_location) == 0x40) ? 1 : -1];
-typedef char assert_saved_game_file_location_type[(offsetof(s_saved_game_file_location, type) == 0x38) ? 1 : -1];
+CHECK_SIZE(s_saved_game_file_location, 0x40);
+CHECK_OFFSET(s_saved_game_file_location, type, 0x38);
 
 enum
 {
@@ -56,14 +57,14 @@ struct s_saved_game_builtin_file
 	long type;
 	byte data[0x1e0];
 };
-typedef char assert_saved_game_builtin_file_size[(sizeof(s_saved_game_builtin_file) == 0x1e4) ? 1 : -1];
+CHECK_SIZE(s_saved_game_builtin_file, 0x1e4);
 
 struct s_saved_game_location_table
 {
 	long count;
 	s_saved_game_file_location entries[k_saved_game_location_count];
 };
-typedef char assert_saved_game_location_table_size[(sizeof(s_saved_game_location_table) == 0x40004) ? 1 : -1];
+CHECK_SIZE(s_saved_game_location_table, 0x40004);
 
 /* The iterator walks one device. The caller advances the index after copying each location. */
 struct s_saved_game_location_iterator
@@ -95,10 +96,10 @@ struct s_saved_game_storage_cache
 	long generation;
 	byte copy_buffer[0x20000];
 };
-typedef char assert_saved_game_storage_cache_size[(sizeof(s_saved_game_storage_cache) == 0x6bf00) ? 1 : -1];
-typedef char assert_saved_game_storage_cache_locations[(offsetof(s_saved_game_storage_cache, locations) == 0xbef8) ? 1 : -1];
-typedef char assert_saved_game_storage_cache_generation[(offsetof(s_saved_game_storage_cache, generation) == 0x4befc) ? 1 : -1];
-typedef char assert_saved_game_storage_cache_copy_buffer[(offsetof(s_saved_game_storage_cache, copy_buffer) == 0x4bf00) ? 1 : -1];
+CHECK_SIZE(s_saved_game_storage_cache, 0x6bf00);
+CHECK_OFFSET(s_saved_game_storage_cache, locations, 0xbef8);
+CHECK_OFFSET(s_saved_game_storage_cache, generation, 0x4befc);
+CHECK_OFFSET(s_saved_game_storage_cache, copy_buffer, 0x4bf00);
 
 /* Before releasing the cache, the game saves the directory details for signed-in profiles on disk. */
 struct s_saved_game_cached_profile
@@ -114,7 +115,7 @@ struct s_saved_game_profile_cache
 	long count;
 	s_saved_game_cached_profile entries[4];
 };
-typedef char assert_55c160_size[(sizeof(s_saved_game_profile_cache) == 0x114) ? 1 : -1];
+CHECK_SIZE(s_saved_game_profile_cache, 0x114);
 
 /* The lock records the file and owning thread. saved_game_file_acquire_lock returns
    the address of the free flag. */
@@ -124,7 +125,7 @@ struct s_saved_game_file_lock
 	long file_index;
 	dword thread;
 };
-typedef char assert_saved_game_file_lock_size[(sizeof(s_saved_game_file_lock) == 0xc) ? 1 : -1];
+CHECK_SIZE(s_saved_game_file_lock, 0xc);
 
 /* The cache pointer stays NULL until saved_game_cache_allocate runs. */
 extern void *g_saved_game_storage_cache;
@@ -152,9 +153,9 @@ struct s_saved_game_storage_globals
 	/* New files use this language for their names. */
 	long language;
 };
-typedef char assert_saved_game_storage_globals_size[(sizeof(s_saved_game_storage_globals) == 0x254) ? 1 : -1];
-typedef char assert_saved_game_storage_globals_table[(offsetof(s_saved_game_storage_globals, table) == 0x130) ? 1 : -1];
-typedef char assert_saved_game_storage_globals_file_lock[(offsetof(s_saved_game_storage_globals, file_lock) == 0x244) ? 1 : -1];
+CHECK_SIZE(s_saved_game_storage_globals, 0x254);
+CHECK_OFFSET(s_saved_game_storage_globals, table, 0x130);
+CHECK_OFFSET(s_saved_game_storage_globals, file_lock, 0x244);
 extern s_saved_game_storage_globals g_saved_game_storage_globals;
 
 

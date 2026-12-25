@@ -29,6 +29,7 @@
 #include "sound_listener_math.h"
 #include <math.h>
 #include <string.h>
+#include "layout_checks.h"
 
 #include "vehicles.h"
 #include "record_pool.h"
@@ -3847,7 +3848,7 @@ struct s_vehicle_seat_state
     word flags;
     word unknown06;
 };
-typedef char assert_vehicle_seat_state_size[(sizeof(s_vehicle_seat_state) == 8) ? 1 : -1];
+CHECK_SIZE(s_vehicle_seat_state, 8);
 
 /* A wreck with delayed damage pending blocks checkpoint_can_save if it is less than ten units from
    a player's unit. The search skips that unit's own parent vehicle. */

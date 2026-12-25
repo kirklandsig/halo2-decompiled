@@ -5,6 +5,7 @@
 #define HAVOK_TRANSFORM_QUERY_VOLUME_H
 #include "contact_volume_slots.h"
 #include "observed_query_volume.h"
+#include "layout_checks.h"
 
 struct c_contact_query_transform_info;
 
@@ -28,7 +29,7 @@ public:
 	char unknowncc[0xd0 - 0xcc];
 };
 
-typedef char assert_transform_volume_size[(sizeof(c_contact_query_transform_volume) == 0xd0) ? 1 : -1];
-typedef char assert_transform_volume_bodies[(offsetof(c_contact_query_transform_volume, bodies) == 0xc0) ? 1 : -1];
+CHECK_SIZE(c_contact_query_transform_volume, 0xd0);
+CHECK_OFFSET(c_contact_query_transform_volume, bodies, 0xc0);
 
 #endif

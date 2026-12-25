@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include <stddef.h>
+#include "layout_checks.h"
 
 /* a block of a character tag: its element count and its elements */
 struct s_character_block
@@ -15,7 +16,7 @@ struct s_character_block
 	long count;
 	byte *address;
 };
-typedef char assert_character_block_size[(sizeof(s_character_block) == 8) ? 1 : -1];
+CHECK_SIZE(s_character_block, 8);
 
 /* an element of the weapons block, keyed by the weapon's tag */
 struct s_character_weapon_settings
@@ -24,7 +25,7 @@ struct s_character_weapon_settings
 	long weapon_tag_index;
 	byte unknown0c[0xcc - 0xc];
 };
-typedef char assert_character_weapon_settings_size[(sizeof(s_character_weapon_settings) == 0xcc) ? 1 : -1];
+CHECK_SIZE(s_character_weapon_settings, 0xcc);
 
 /* an element of the weapon_extras block, keyed by the weapon's tag: the firing patterns for that weapon */
 struct s_character_weapon_extra
@@ -33,7 +34,7 @@ struct s_character_weapon_extra
 	long weapon_tag_index;
 	byte unknown08[8];
 };
-typedef char assert_character_weapon_extra_size[(sizeof(s_character_weapon_extra) == 0x10) ? 1 : -1];
+CHECK_SIZE(s_character_weapon_extra, 0x10);
 
 /* an element of the grenades block, keyed by the type of grenade that a unit has selected */
 struct s_character_grenade_settings
@@ -42,7 +43,7 @@ struct s_character_grenade_settings
 	short grenade_type;
 	byte unknown06[0x3c - 0x6];
 };
-typedef char assert_character_grenade_settings_size[(sizeof(s_character_grenade_settings) == 0x3c) ? 1 : -1];
+CHECK_SIZE(s_character_grenade_settings, 0x3c);
 
 /* the number of variant_blocks, and the size of an element of situation_entries */
 enum
@@ -75,9 +76,9 @@ struct s_character_definition
 	s_character_block grenades;              /* s_character_grenade_settings */
 	s_character_block object_entries;        /* s_tag_element, keyed by a vehicle's definition */
 };
-typedef char assert_character_definition_variant_blocks[(offsetof(s_character_definition, variant_blocks) == 0x64) ? 1 : -1];
-typedef char assert_character_definition_weapons[(offsetof(s_character_definition, weapons) == 0xcc) ? 1 : -1];
-typedef char assert_character_definition_size[(sizeof(s_character_definition) == 0xec) ? 1 : -1];
+CHECK_OFFSET(s_character_definition, variant_blocks, 0x64);
+CHECK_OFFSET(s_character_definition, weapons, 0xcc);
+CHECK_SIZE(s_character_definition, 0xec);
 
 inline s_character_definition *character_definition_get(long character_index)
 {

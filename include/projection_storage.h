@@ -5,7 +5,7 @@
 #ifndef PROJECTION_STORAGE_H
 #define PROJECTION_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 
@@ -40,18 +40,18 @@ struct s_projection_storage
 };
 
 #include "render_view_storage.h"
-typedef char assert_projection_offset_0[(offsetof(s_projection_storage, camera) == 0x0) ? 1 : -1];
-typedef char assert_projection_offset_c[(offsetof(s_projection_storage, camera.right.k) == 0xc) ? 1 : -1];
-typedef char assert_projection_offset_18[(offsetof(s_projection_storage, camera.up.k) == 0x18) ? 1 : -1];
-typedef char assert_projection_offset_24[(offsetof(s_projection_storage, camera.forward.k) == 0x24) ? 1 : -1];
-typedef char assert_projection_offset_30[(offsetof(s_projection_storage, camera.position.z) == 0x30) ? 1 : -1];
-typedef char assert_projection_offset_38[(offsetof(s_projection_storage, camera.world_right) == 0x38) ? 1 : -1];
-typedef char assert_projection_offset_44[(offsetof(s_projection_storage, camera.world_up) == 0x44) ? 1 : -1];
-typedef char assert_projection_offset_50[(offsetof(s_projection_storage, camera.world_backward) == 0x50) ? 1 : -1];
-typedef char assert_projection_offset_a0[(offsetof(s_projection_storage, field_a0) == 0xa0) ? 1 : -1];
-typedef char assert_projection_offset_b8[(offsetof(s_projection_storage, scale) == 0xb8) ? 1 : -1];
-typedef char assert_projection_offset_bc[(offsetof(s_projection_storage, scale.y) == 0xbc) ? 1 : -1];
+CHECK_OFFSET(s_projection_storage, camera, 0x0);
+CHECK_OFFSET(s_projection_storage, camera.right.k, 0xc);
+CHECK_OFFSET(s_projection_storage, camera.up.k, 0x18);
+CHECK_OFFSET(s_projection_storage, camera.forward.k, 0x24);
+CHECK_OFFSET(s_projection_storage, camera.position.z, 0x30);
+CHECK_OFFSET(s_projection_storage, camera.world_right, 0x38);
+CHECK_OFFSET(s_projection_storage, camera.world_up, 0x44);
+CHECK_OFFSET(s_projection_storage, camera.world_backward, 0x50);
+CHECK_OFFSET(s_projection_storage, field_a0, 0xa0);
+CHECK_OFFSET(s_projection_storage, scale, 0xb8);
+CHECK_OFFSET(s_projection_storage, scale.y, 0xbc);
 
-typedef char assert_projection_size[(sizeof(s_projection_storage) == 0xc0) ? 1 : -1];
+CHECK_SIZE(s_projection_storage, 0xc0);
 
 #endif

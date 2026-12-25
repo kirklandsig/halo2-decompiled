@@ -11,6 +11,7 @@
 #include "hs.h"
 #include <stddef.h>
 #include <string.h>
+#include "layout_checks.h"
 
 #include "hs_script_execution.h"
 #include "render_device.h"
@@ -1844,8 +1845,7 @@ struct s_hs_three_parameter_function
 	short parameter_count;
 	short parameter_types[3];
 };
-typedef char assert_hs_three_parameter_storage[
-	(sizeof(s_hs_three_parameter_function) == 20 &&
-	 offsetof(s_hs_three_parameter_function, parameter_types) == offsetof(s_hs_builtin_signature, parameter_types)) ? 1 : -1];
+CHECK_LAYOUT(sizeof(s_hs_three_parameter_function) == 20 &&
+	 offsetof(s_hs_three_parameter_function, parameter_types) == offsetof(s_hs_builtin_signature, parameter_types));
 
 extern s_hs_three_parameter_function const g_hs_no_operation_910_signature = { _hs_type_void, 0, hs_evaluate_no_operation, NULL, 3, { _hs_type_long_integer, _hs_type_long_integer, _hs_type_string } };

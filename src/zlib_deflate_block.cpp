@@ -3,6 +3,7 @@
    freeing a deflate stream. zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler. */
 
 #include "zlib_inflate_streams.h"
+#include "layout_checks.h"
 
 /* the state of a deflate stream, as far as it is read here */
 struct s_deflate_state
@@ -43,7 +44,7 @@ struct s_deflate_stream
 	dword checksum;
 	dword reserved;
 };
-typedef char assert_deflate_stream_size[(sizeof(s_deflate_stream) == 0x38) ? 1 : -1];
+CHECK_SIZE(s_deflate_stream, 0x38);
 
 /* With flush 4, zlib_deflate_stream_compress tries to finish the stream and returns 1 when all
    output has been written. */

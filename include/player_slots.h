@@ -11,6 +11,7 @@
 #include "screen_widgets.h"
 #include "player_slot_online_status.h"
 #include "player_slot_sign_in.h"
+#include "layout_checks.h"
 
 #define k_player_slot_count 4
 
@@ -22,7 +23,7 @@ struct s_player_profile
 {
 	dword data[0x78];
 };
-typedef char assert_player_profile_size[(sizeof(s_player_profile) == 0x1e0) ? 1 : -1];
+CHECK_SIZE(s_player_profile, 0x1e0);
 
 /* The clan record occupies 0x6a2 bytes at offset 0x4e0. A zero xuid means no clan. */
 #pragma pack(push, 2)
@@ -32,7 +33,7 @@ struct s_player_identity
 	byte data[0x6a2 - 8];
 };
 #pragma pack(pop)
-typedef char assert_player_identity_size[(sizeof(s_player_identity) == 0x6a2) ? 1 : -1];
+CHECK_SIZE(s_player_identity, 0x6a2);
 
 /* These masks select bits in s_player_slot_view::flags at offset zero. */
 enum e_player_slot_flags
@@ -88,15 +89,15 @@ struct s_player_slot_view
 	long live_task2;
 	byte unknownc1c[0xc70 - 0xc1c];
 };
-typedef char assert_player_slot_view_size[(sizeof(s_player_slot_view) == 0xc70) ? 1 : -1];
-typedef char assert_player_slot_view_profile[(offsetof(s_player_slot_view, profile) == 0x18) ? 1 : -1];
-typedef char assert_player_slot_view_profile_index[(offsetof(s_player_slot_view, profile_index) == 0x1f8) ? 1 : -1];
-typedef char assert_player_slot_view_team[(offsetof(s_player_slot_view, team) == 0x1fc) ? 1 : -1];
-typedef char assert_player_slot_view_sign_in_profile[(offsetof(s_player_slot_view, sign_in_profile) == 0x208) ? 1 : -1];
-typedef char assert_player_slot_view_user[(offsetof(s_player_slot_view, user) == 0x470) ? 1 : -1];
-typedef char assert_player_slot_view_identity[(offsetof(s_player_slot_view, identity) == 0x4e0) ? 1 : -1];
-typedef char assert_player_slot_view_online_status[(offsetof(s_player_slot_view, online_status) == 0xb82) ? 1 : -1];
-typedef char assert_player_slot_view_live_task[(offsetof(s_player_slot_view, live_task) == 0xc14) ? 1 : -1];
+CHECK_SIZE(s_player_slot_view, 0xc70);
+CHECK_OFFSET(s_player_slot_view, profile, 0x18);
+CHECK_OFFSET(s_player_slot_view, profile_index, 0x1f8);
+CHECK_OFFSET(s_player_slot_view, team, 0x1fc);
+CHECK_OFFSET(s_player_slot_view, sign_in_profile, 0x208);
+CHECK_OFFSET(s_player_slot_view, user, 0x470);
+CHECK_OFFSET(s_player_slot_view, identity, 0x4e0);
+CHECK_OFFSET(s_player_slot_view, online_status, 0xb82);
+CHECK_OFFSET(s_player_slot_view, live_task, 0xc14);
 
 /* Counts every slot with a signed-in profile, including offline players and guests. */
 short __fastcall player_slot_count_active(void);

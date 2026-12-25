@@ -2,7 +2,7 @@
 #ifndef TRANSACTION_STORAGE_H
 #define TRANSACTION_STORAGE_H
 
-#include <stddef.h>
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 struct s_upload_file_ab;
@@ -39,11 +39,11 @@ struct s_transaction_storage
    online_result_upload_start fills it in there and the connection sends it from there. */
 struct s_http_connection_ab;
 extern s_http_connection_ab g_online_result_upload_connection;
-typedef char assert_transaction_offset_0[(offsetof(s_transaction_storage, state.kind) == 0x0) ? 1 : -1];
-typedef char assert_transaction_offset_610[(offsetof(s_transaction_storage, state.content_type) == 0x610) ? 1 : -1];
-typedef char assert_transaction_offset_934[(offsetof(s_transaction_storage, state.memory) == 0x934) ? 1 : -1];
-typedef char assert_transaction_offset_93c[(offsetof(s_transaction_storage, state.file_length) == 0x93c) ? 1 : -1];
+CHECK_OFFSET(s_transaction_storage, state.kind, 0x0);
+CHECK_OFFSET(s_transaction_storage, state.content_type, 0x610);
+CHECK_OFFSET(s_transaction_storage, state.memory, 0x934);
+CHECK_OFFSET(s_transaction_storage, state.file_length, 0x93c);
 
-typedef char assert_transaction_size[(sizeof(s_transaction_storage) == 0x944) ? 1 : -1];
+CHECK_SIZE(s_transaction_storage, 0x944);
 
 #endif

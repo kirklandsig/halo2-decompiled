@@ -3,6 +3,7 @@
 #define TRIANGLE_SHAPE_H
 
 #include "convex_shape_queries.h"
+#include "layout_checks.h"
 
 // A triangle given by its three corners, which have two names here. The triangles of physics models
 // (c_physics_model_triangle) derive from it, and those created at run time (c_havok_allocated_triangle)
@@ -25,7 +26,7 @@ struct c_triangle_shape : c_convex_shape
 	virtual long vertex_count() const { return 3; }
 };
 
-typedef char assert_triangle_corners[(offsetof(c_triangle_shape, corners) == 0x10) ? 1 : -1];
-typedef char assert_triangle_shape_size[(sizeof(c_triangle_shape) == 0x40) ? 1 : -1];
+CHECK_OFFSET(c_triangle_shape, corners, 0x10);
+CHECK_SIZE(c_triangle_shape, 0x40);
 
 #endif

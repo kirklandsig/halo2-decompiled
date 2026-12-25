@@ -2,6 +2,7 @@
 // Havok (third-party physics library): a sphere on the heap, built from a description: a radius around its
 // own origin.
 #include "havok_shape_base.h"
+#include "layout_checks.h"
 #if GAME_BUILD // for the virtual functions below
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
@@ -73,8 +74,8 @@ public:
 private:
 	c_part_a *part() const
 	{
-		typedef char assert_same_places[offsetof(c_havok_allocated_sphere, radius) == offsetof(c_part_a, radius) &&
-			sizeof(c_havok_allocated_sphere) == sizeof(c_part_a) ? 1 : -1];
+		CHECK_LAYOUT(offsetof(c_havok_allocated_sphere, radius) == offsetof(c_part_a, radius) &&
+			sizeof(c_havok_allocated_sphere) == sizeof(c_part_a));
 		return (c_part_a *)(void *)this;
 	}
 #endif

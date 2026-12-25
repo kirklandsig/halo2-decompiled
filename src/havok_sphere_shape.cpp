@@ -5,6 +5,7 @@
 #include "havok_swept_shape.h"
 #include "havok_sphere_cast.h"
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct s_havok_sphere_vertex_layout
 {
@@ -58,8 +59,8 @@ public:
 	virtual long vertex_count() const { return ((c_part_a const *)this)->c_part_a::vertex_count(); }
 };
 
-typedef char assert_sphere_radius_offset[(offsetof(c_havok_sphere_shape, radius) == offsetof(c_part_a, radius)) ? 1 : -1];
-typedef char assert_sphere_size[(sizeof(c_havok_sphere_shape) == sizeof(c_part_a)) ? 1 : -1];
+CHECK_LAYOUT(offsetof(c_havok_sphere_shape, radius) == offsetof(c_part_a, radius));
+CHECK_SIZE(c_havok_sphere_shape, sizeof(c_part_a));
 
 // @retail 0x2def90
 c_havok_sphere_shape::c_havok_sphere_shape(real sphere_radius) : c_havok_sweep_radius_base(sphere_radius)

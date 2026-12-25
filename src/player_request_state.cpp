@@ -8,6 +8,7 @@
 #include <string.h>
 #include "player_request_state.h"
 #include "player_hints.h"
+#include "layout_checks.h"
 
 /* The state of a local player (0x1b0 bytes). player_hints.cpp uses the fields that are unknown here. */
 struct s_player_request_state
@@ -18,7 +19,7 @@ struct s_player_request_state
 	long profile_index;              /* the profile that the player's request flags are saved to */
 	byte unknown194[0x1b0 - 0x194];
 };
-typedef char assert_player_request_state_size[(sizeof(s_player_request_state) == 0x1b0) ? 1 : -1];
+CHECK_SIZE(s_player_request_state, 0x1b0);
 
 /* The states of the four local players, and what the scripts set for all of them. */
 struct s_player_request_globals
@@ -29,7 +30,7 @@ struct s_player_request_globals
 	byte hints_enabled;
 	byte unknown6c6[2];
 };
-typedef char assert_unknown_1e6a40_size[(sizeof(s_player_request_globals) == 0x6c8) ? 1 : -1];
+CHECK_SIZE(s_player_request_globals, 0x6c8);
 
 s_player_request_globals *g_player_request_globals;
 
