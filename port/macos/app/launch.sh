@@ -83,6 +83,11 @@ $(tail -n 3 "$support/logs/chooser.log" | cut -c 1-300)"
     fi
     folder=${folder%/}
     [ -n "$folder" ] || exit 0
+    # a folder that only holds the disc image (Downloads, say): take the image
+    if [ -d "$folder" ] && [ ! -d "$folder/maps" ] &&
+        [ "$(find "$folder" -maxdepth 1 -type f -iname '*.iso' 2>/dev/null | grep -c .)" = 1 ]; then
+        folder=$(find "$folder" -maxdepth 1 -type f -iname '*.iso')
+    fi
     # a disc image: copy the game out of it once, into the app's own folder
     if [ -f "$folder" ]; then
         rm -rf "$support/game.part"
