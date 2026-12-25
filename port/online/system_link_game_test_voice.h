@@ -1,16 +1,18 @@
-/* port: the system link game test: talk in the lobby.
-   system_link_game_test.cpp includes this file and nothing else does. */
+/* port: the system link game test: talk in the lobby. full_house_test.cpp
+   includes it too. */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_H
 
 /* ---- voice (PORT_TEST_VOICE 1): every copy has the scripted
    headset on its first port (PORT_ONLINE_HEADSET 0, online_host.h), and
    the copies talk through the game's own voice code: the engine hands
    the game a talker's frames (LocalChatDataReady 0x555f0), the game
    routes and queues them (voice_send_local_chat_data 0x53a20), its network carries
-   them with its packets (network_observer_channel_write_voice 0x765c0, voice_receive_packet
-   0x54810), and the far end's game hands them to its engine for the
-   talker it registered (voice_update_remote_talker 0x54410,
-   voice_xhv_submit_packet 0x553b0). The frames carry numbers, so a copy
-   knows how many of a talker's frames it heard and how many were lost.
+   them with its packets (network_observer_channel_write_voice 0x765c0,
+   voice_receive_packet 0x54810), and the far end's game hands them to its
+   engine for the talker it registered (voice_update_remote_talker 0x54410,
+   voice_xhv_submit_packet 0x553b0). The frames carry numbers, so a copy knows
+   how many of a talker's frames it heard and how many were lost.
 
    In the lobby, once every member is in and the host's game counts them
    all as connected, every copy talks at once for VOICE_LOBBY_TALK and
@@ -28,27 +30,27 @@
 
    In a game the voice goes by distance: the talker's own copy sends its
    frames to the players within the motion sensor's range and 1.5 more
-   (voice_player_settings_update_proximity 0x57080; the range is the hud globals', g_hud_tag_settings). So
-   the gamepads rest after the walk, and the host puts the other players
-   at a distance from each turn's talker when the turn begins: in the
-   first round (a turn each) they stay where they are, in the second they
-   stand VOICE_EDGE inside that distance, in the third VOICE_EDGE outside
-   it, and so on in turn (or 1.5 or 3 farther from it, where the level has
-   no level ground that near it). A copy must hear a talker that stays
-   inside and must hear nothing of one that stays outside.
+   (voice_player_settings_update_proximity 0x57080; the range is the hud
+   globals', g_hud_tag_settings). So the gamepads rest after the walk, and the
+   host puts the other players at a distance from each turn's talker when the
+   turn begins: in the first round (a turn each) they stay where they are, in
+   the second they stand VOICE_EDGE inside that distance, in the third
+   VOICE_EDGE outside it, and so on in turn (or 1.5 or 3 farther from it, where
+   the level has no level ground that near it). A copy must hear a talker that
+   stays inside and must hear nothing of one that stays outside.
 
    With PORT_TEST_RADIO 1, in a game of teams, the talker of a round
    outside holds the white button while it talks, and a moment before and
    after. The game then sends its voice to its whole team, however far away
-   (voice_observer_update_talk_button 0x57620 reads the button, voice_observer_update_local_talkers 0x57360 names
-   the players), and to nobody else: a copy whose player is on the talker's
-   team must hear it, and one whose player is not must hear nothing. Whether
-   two players are of one team is the game's own answer (voice_players_on_same_side
-   0x57270). Everybody starts on the first team, so with three machines or
-   more the last client takes the second once the session has teams
-   (radio_other_team). The lobby's screen stops the countdown when there are
-   more teams than the map's entry in the level tables takes, so the map
-   comes from the tables. */
+   (voice_observer_update_talk_button 0x57620 reads the button,
+   voice_observer_update_local_talkers 0x57360 names the players), and to nobody
+   else: a copy whose player is on the talker's team must hear it, and one whose
+   player is not must hear nothing. Whether two players are of one team is the
+   game's own answer (voice_players_on_same_side 0x57270). Everybody starts on
+   the first team, so with three machines or more the last client takes the
+   second once the session has teams (radio_other_team). The lobby's screen
+   stops the countdown when there are more teams than the map's entry in the
+   level tables takes, so the map comes from the tables. */
 
 bool voice_player_is_speaking(long player);
 bool voice_players_on_same_side(long player, long other);
@@ -84,8 +86,9 @@ static bool radio_alone(void)
 		port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
 }
 
-/* how far a talker's voice goes in a game, as voice_player_settings_update_proximity 0x57080 has
-   it: the motion sensor's range (8 without the hud globals) and 1.5 */
+/* how far a talker's voice goes in a game, as
+   voice_player_settings_update_proximity 0x57080 has it: the motion sensor's
+   range (8 without the hud globals) and 1.5 */
 static real voice_reach(void)
 {
 	return (g_hud_tag_settings ? g_hud_tag_settings->motion_sensor_range : 8.0f) + 1.5f;
@@ -151,10 +154,10 @@ static void voice_wait_in_the_lobby(const char *directory)
 	bool hosting = who[1] == 'h';
 	/* every copy first waits until its own game has every member's player
 	   among the voice players, its own among them, and counts every member
-	   as connected (the mask the routing sends by, voice_routing_build_route 0x565c0;
-	   on a slow or lossy link a client's game gets the session's
-	   updates later, and talks to nobody until then), and says so; the
-	   host waits for them all */
+	   as connected (the mask the routing sends by, voice_routing_build_route
+	   0x565c0; on a slow or lossy link a client's game gets the session's
+	   updates later, and talks to nobody until then), and says so; the host
+	   waits for them all */
 	dword everyone = (1 << members_expected) - 1;
 	unsigned int waited = port_link_test_milliseconds();
 	while (((voice_get_player_mask() & everyone) != everyone || !voice_get_local_player_mask() ||
@@ -206,18 +209,18 @@ static void voice_wait_in_the_lobby(const char *directory)
    is compared with the file by system_link_game_test.py.
 
    A client with PORT_TEST_SPEAKERS has no headset. In the
-   lobby its game routes a remote talker by voice_player_settings_update_passive (0x57960):
-   the local player's route is 1, a headset, only when the player has one
-   (voice_read_enabled_mask, voice_route_apply_port_state 0x57d60), so with none it is 2,
-   the radio, and voice_talker_apply_routes (0x57eb0) gives the talker bins 0 to 2
-   on port 4, the speakers, and priority 0 there; the profile's "voice
-   through TV" (port state 1, the default 0 here) gives the same, and only
-   port state 3 gives none. So the copy must see the talker on at the
-   speakers, the host side must feed them the talk (port_voice_speakers_fed),
-   and the voice source must have played it all by the end of the listen
-   (port_voice_speakers_held 0): it holds what it was fed until the sound
-   device's mixer takes it (sound_voice_mix). The script compares the
-   copy's whole sound output (speakers.wav) with the file as well. */
+   lobby its game routes a remote talker by voice_player_settings_update_passive
+   (0x57960): the local player's route is 1, a headset, only when the player has
+   one (voice_read_enabled_mask, voice_route_apply_port_state 0x57d60), so with
+   none it is 2, the radio, and voice_talker_apply_routes (0x57eb0) gives the
+   talker bins 0 to 2 on port 4, the speakers, and priority 0 there; the
+   profile's "voice through TV" (port state 1, the default 0 here) gives the
+   same, and only port state 3 gives none. So the copy must see the talker on at
+   the speakers, the host side must feed them the talk
+   (port_voice_speakers_fed), and the voice source must have played it all by
+   the end of the listen (port_voice_speakers_held 0): it holds what it was fed
+   until the sound device's mixer takes it (sound_voice_mix). The script
+   compares the copy's whole sound output (speakers.wav) with the file as well. */
 static long speak_milliseconds;
 static bool speakers_asked;
 /* a client: the player its game took as the talker in the lobby */
@@ -397,3 +400,5 @@ static void voice_in_the_lobby(const char *directory)
 	check(shown == others, "voice: the game takes every other member as talking while it talks (the engine's IsTalking, 0x551c0)");
 	check(still == 0, "voice: a second after the talk the game takes nobody as talking");
 }
+
+#endif

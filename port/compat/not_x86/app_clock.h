@@ -1,7 +1,7 @@
 /* The game's wall and elapsed clocks omit the pause. Absolute waits
    still have to use the system's clock. */
 #include "../../runtime/host_paths.h"
-extern void sound_lock(void), sound_unlock(void);
+extern void sound_lock_and_mix(void), sound_unlock(void);
 static unsigned outputs_in_progress;
 
 struct timespec port_wall_time(void)
@@ -129,7 +129,7 @@ void port_app_frame(void)
 		pthread_mutex_unlock(&session->lock);
 		port_app_drain();
 		wait_for_saves();
-		sound_lock();
+		sound_lock_and_mix();
 		pthread_mutex_lock(&session->lock);
 		struct timespec wall;
 		clock_gettime(CLOCK_REALTIME, &wall);

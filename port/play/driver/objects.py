@@ -52,8 +52,8 @@ class Objects:
             seats = self.seats_taken(pool, struct.unpack_from("<I", raw, CHILD)[0])
             if any(x != x or abs(x) > 1e5 for x in place) or 0 in seats and not every:
                 continue
-            why = \
-                    "a wreck" if raw[WRECK[0]] & WRECK[1] else "closed to the player" if raw[CLOSED[0]] & CLOSED[1] else None
+            why = "a wreck" if raw[WRECK[0]] & WRECK[1] else \
+                    "closed to the player" if raw[CLOSED[0]] & CLOSED[1] else None
             if why and not every:
                 barred.append((handle, kind, place, why))
             else:

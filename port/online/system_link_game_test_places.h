@@ -1,5 +1,7 @@
-/* port: the system link game test: where the host may put a player, and where
-   not. system_link_game_test.cpp includes this file and nothing else does. */
+/* port: the system link game test: where the host may put a player, and
+   where not. full_house_test.cpp includes it too. */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_PLACES_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_PLACES_H
 
 /* ---- the places the host gives in the seat tries and the vehicle fire
    keep the voice turns' rules: no place in a kill volume, and
@@ -81,9 +83,8 @@ static void place_rules_report(void)
    round takes the next place of the table: a side (eighths of a turn from
    the vehicle's left) and a distance from its origin, the places that got
    a seat most often first. A try at another vehicle is a long
-   way off, which matters for a client's player: in one run the
-   host's short moves of one (0.7 round the same vehicle) did not hold,
-   the unit was back at its place in the next frame (why is not known).
+   way off, which matters for a client's player: the host keeps no short move
+   of one (README.md, "The host's moves of a client's player").
    A place of the table that breaks the rules (place_refused) is passed
    over for the next one; when all 24 do, the player is not put in this
    try. placed_try is the last try that dealt with the player, put or not */
@@ -105,7 +106,8 @@ enum { BESIDE_PLACE_COUNT = sizeof(BESIDE_PLACES) / sizeof(BESIDE_PLACES[0]) };
 
 /* place n of the table beside a vehicle whose origin is centre: on the
    ground under it, or (none within 4 under the vehicle's origin and 1
-   above it) at the height of the origin; the angle of its side (put_beside_vehicle and the place survey share it) */
+   above it) at the height of the origin; the angle of its side
+   (put_beside_vehicle and the place survey share it) */
 static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
 {
 	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
@@ -249,3 +251,5 @@ static void place_by_vehicles(long this_try, long only, bool armed = false)
 			&given_count);
 	}
 }
+
+#endif

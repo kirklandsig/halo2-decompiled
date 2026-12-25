@@ -54,7 +54,7 @@ static void PORT_HOST_CALL backend_send_rumble(void)
 
 /* six gamepads that come and go in any order beside a keyboard with a port of
    its own, 20,000 steps: a backend's way of asking for ports (the one a
-   gamepad had, or any), window.c's way of giving the keyboard's state, and
+   gamepad had, or any), window_player.c's way of giving the keyboard's state, and
    the game's way of opening and closing its gamepads. No gamepad may find
    itself without a port while fewer than four have one. Whenever the game
    looks, it must have open just the ports that somebody plays in, each
@@ -106,7 +106,7 @@ static const char *walk(void)
 				last[k] = port[k];
 			refused = port[k] < 0;
 		}
-		/* the keyboard's state, as window.c gives it */
+		/* the keyboard's state, as window_player.c gives it */
 		if (!beside && port_gamepad_lend(own, (WORD)(key ? 16 : 0), none, 0, 0, 0, 0))
 			beside = 1;
 		if (beside && (key || port_gamepad_beside_there(own)))
@@ -240,13 +240,15 @@ static void change(int down, unsigned long ms, BYTE rest)
 	port_gamepad_set_state(2, down ? 0x10 : 0, analog, 0, 0, 0, 0);
 }
 
+/* milliseconds between the end of one press and the next */
+static const unsigned long let_go = 60;
+
 /* two presses of one button between two reads of the game's: the second
    comes after a read with the button up, and a button that is held is down
    at every read */
 static void check_two_taps(HANDLE pad)
 {
 	char found[16];
-	const unsigned long let_go = 60;
 	int i;
 	change(0, 0, 0);
 	reads(pad, found, 2);
@@ -293,7 +295,12 @@ static void check_two_taps(HANDLE pad)
 		!strcmp(found, "D.D..") && g_trigger_highest == 200);
 	change(0, 0, 0);
 	reads(pad, found, 1);
+}
 
+/* presses the game has not read yet */
+static void check_unread_presses(HANDLE pad)
+{
+	char found[16];
 	change(1, let_go, 0);
 	TEST_CHECK("port_gamepad_state_read", "a press waits to be read", !port_gamepad_state_read(2));
 	change(0, 5, 0);
@@ -305,15 +312,18 @@ static void check_two_taps(HANDLE pad)
 	TEST_CHECK("port_gamepad_state_read", "until its read", port_gamepad_state_read(2));
 	reads(pad, found, 1);
 
-	for (i = 0; i < 3; i++)
+	for (int i = 0; i < 3; i++)
 		change(1, let_go, 0), change(0, 5, 0);
 	Sleep(1100);
 	reads(pad, found, 4);
 	TEST_CHECK("XInputGetState", "of the presses made while the game read nothing for over a second one is left",
 		!strcmp(found, "D..."));
+}
 
-	/* a trigger that does not rest at 0 */
-	for (i = 0; i < 3; i++)
+/* a trigger that does not rest at 0 */
+static void check_trigger_rest(HANDLE pad)
+{
+	for (int i = 0; i < 3; i++)
 	{
 		static const BYTE rests[3] = {1, 30, 31};
 		XINPUT_STATE state;
@@ -325,9 +335,14 @@ static void check_two_taps(HANDLE pad)
 			"and one pulled further reads where it is", first == (i < 2 ? 0 : 31) && state.Gamepad.bAnalogButtons[6] == first);
 	}
 	change(0, let_go, 0);
+	char found[16];
 	reads(pad, found, 2);
+}
 
-	/* a film, which ends at any button that is down */
+/* a film, which ends at any button that is down */
+static void check_film(HANDLE pad)
+{
+	char found[16];
 	change(1, let_go, 0);
 	change(0, 5, 0);
 	const unsigned forgotten = port_gamepad_forgotten();
@@ -344,7 +359,12 @@ static void check_two_taps(HANDLE pad)
 	port_gamepad_film(1);
 	reads(pad, found, 2);
 	TEST_CHECK("port_gamepad_film", "a button that is still held as the film begins is down", !strcmp(found, "DD"));
-	char words[100];
+}
+
+/* what the last read had down, in words; the button of check_film is held yet */
+static void check_words(HANDLE pad)
+{
+	char found[16], words[100];
 	int count = port_gamepad_down(words, sizeof(words));
 	TEST_CHECK("port_gamepad_down", "says what the last read had down", count == 3 &&
 		!strcmp(words, "gamepad 3: a (255), gamepad 3: left trigger (200), gamepad 3: start"));
@@ -362,6 +382,12 @@ static void check_two_taps(HANDLE pad)
 	TEST_CHECK("port_gamepad_down", "an analog button counts one read longer, as the game takes it from the read before", count == 2 &&
 		!strcmp(words, "gamepad 3: a (255), gamepad 3: left trigger (200)"));
 	reads(pad, found, 2);
+}
+
+/* a film's end that hides a loading: the game reads nothing for over a second */
+static void check_film_loading(HANDLE pad)
+{
+	char found[16];
 	change(1, let_go, 0);
 	change(0, 5, 0);
 	Sleep(1100);
@@ -977,6 +1003,11 @@ int main()
 	test_first_state(pad);
 	test_presses_between_reads(pad);
 	check_two_taps(pad);
+	check_unread_presses(pad);
+	check_trigger_rest(pad);
+	check_film(pad);
+	check_words(pad);
+	check_film_loading(pad);
 	check_console_looks(pad);
 	test_motors_and_removal(pad);
 	test_backend_that_reads();

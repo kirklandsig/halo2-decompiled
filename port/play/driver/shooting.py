@@ -248,7 +248,8 @@ class Shooting:
             return
         f["said"], left = tick, self.left_of(a)
         self.log("t%d fighting actor %d (squad %s team %d) %.1f away: the view %+.0f degrees off to the side, %+.0f "
-                 "up; %d bursts so far; its sight of the unit %s, its body and shield %s; rounds %s, another weapon's %s" % (
+                 "up; %d bursts so far; its sight of the unit %s, its body and shield %s; rounds %s, another "
+                 "weapon's %s" % (
                      tick, a[0], a[1], a[2], d, *err, f["bursts"], "-" if len(a) < 5 or a[4] is None else a[4],
                      "-" if left is None else "%.2f" % left,
                      *("-" if n is None else n for n in self.s.get("rounds") or (None, None))))

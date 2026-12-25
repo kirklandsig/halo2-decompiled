@@ -464,7 +464,8 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
    (graphics_plan.c's port_wide_even.plain), which is where the time goes;
    the walk alone is not what such a pass waits for. The colours of the
    columns at hand are written before the run goes on to the next, as a draw
-   that weighs a colour needs its own at every group (even_test.c). */
+   that weighs a colour needs its own at every group
+   (port/speed/host/row_reads_test.c). */
 static __attribute__((noinline)) unsigned long PORT_W(even_run)(struct port_raster_wide const *w, long column, long row,
 	unsigned count)
 {

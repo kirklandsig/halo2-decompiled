@@ -7,12 +7,13 @@ With no names, all of them. Everything goes to build/port/macos-sound. No game i
 NO TEST OPENS A REAL AUDIO DEVICE: every program is checked (silent_program) before it can run, and they
 run one at a time."""
 from concurrent.futures import ThreadPoolExecutor
-import importlib.util
+import functools
 import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
+import threading
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -29,12 +30,27 @@ BASE = [str(LLVM / "clang"), "-isysroot", SDK]
 HOST = BASE + ["-std=c99", "-O1", "-ffp-contract=off", "-fms-extensions", "-Wall", "-Wextra", "-Werror",
                "-Wno-unused-parameter", "-Wno-ignored-attributes", "-I" + str(ROOT / "port" / "platform"),
                "-I" + str(SOUND), "-I" + str(HERE), "-include", str(HERE / "darwin.h")]
-DEVICE = ("buffer", "common", "decoder", "device", "effects", "environment", "filter", "host_output", "mixer",
-          "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "voice_source", "waits")
+DEVICE = ("buffer", "bus", "clock_follow", "common", "decoder", "device", "effects", "environment", "filter", "host_output",
+          "mixer", "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "voice_source", "waits")
 
-spec = importlib.util.spec_from_file_location("sound_test", SOUND / "test.py")
-T = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(T)
+sys.path.insert(0, str(SOUND))
+from test import part_checks  # noqa: E402  (port/sound/test.py and its parts)
+from test_bench import LIBRARY_SETTING, Bench  # noqa: E402
+from test_clock import clock_part, order_part, order_wave_part  # noqa: E402
+from test_levels import levels_part  # noqa: E402
+from test_numbers import echo_part, full_scale_part, numbers_part  # noqa: E402
+from test_positions import moving_part, positions_part, room_sends_part  # noqa: E402
+from test_queue import FOLLOW_CASES, follow_check  # noqa: E402
+from test_speakers import speaker_files_part, speakers_part  # noqa: E402
+from test_threads import voices_part  # noqa: E402
+
+# test.py's parts that run here. Clock edges, thread priorities and the rest ask for Linux or Windows.
+DEVICE_PARTS = (("device clock", clock_part), ("device order", order_part), ("order in a wave file", order_wave_part),
+                ("six speakers", speakers_part), ("speakers in wave files", speaker_files_part),
+                ("positions", positions_part), ("room sends", room_sends_part), ("gliding gains", moving_part),
+                ("gliding levels", levels_part), ("full scale", full_scale_part), ("the rooms' echo", echo_part),
+                ("the game's numbers", numbers_part), ("voices", voices_part))
+STAND_IN = BASE + ["-std=gnu99", "-O1", "-dynamiclib"]
 
 
 def run(command, **kwargs):
@@ -57,16 +73,43 @@ def silent_program(path, stand_in=None):
     return path
 
 
-class OneAtATime(T.BackgroundRun):
-    """test.py's background runs, done before anything else starts."""
-    def __init__(self, *arguments):
-        super().__init__(*arguments)
+class Finished:
+    """A run that has ended: here no program starts before the one before it is over"""
+    def __init__(self, started):
+        limit = threading.Timer(120, started.process.kill)
+        limit.start()
         try:
-            self.process.wait(timeout=120)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait()
-            raise
+            self.run = started.finish()
+        finally:
+            limit.cancel()
+
+    def finish(self):
+        return self.run
+
+
+class MacBench(Bench):
+    """The sound test's bench on a Mac: one program at a time, each checked (silent_program) before it can run"""
+    out = OUT / "hostwidth"
+    jobs = 1
+
+    @functools.cached_property
+    def stand_ins(self):
+        made = {}
+        for kind in self.outputs:
+            library = self.folder / f"stand_in_{kind}.dylib"
+            self.run(STAND_IN + ["-o", library, SOUND / f"outputs_test_{kind}.c"])
+            made[LIBRARY_SETTING[kind]] = str(library)
+        return made
+
+    def program(self, name, files=None, wrap=()):
+        if name not in self.programs:
+            made, path = self.folder / (name + ".o"), self.folder / name
+            self.run(self.host + ["-c", SOUND / (name + ".c"), "-o", made])
+            self.run(BASE + [NO_GAME, "-o", path, made, *self.device])
+            self.programs[name] = silent_program(path)
+
+    def start(self, name, arguments, **settings):
+        return Finished(super().start(name, arguments, **settings))
 
 
 def compile_device(folder, extra=(), per_file=None, linux_outputs=False):
@@ -113,21 +156,20 @@ def outputs():
     out = OUT / "queue"
     out.mkdir(parents=True, exist_ok=True)
     objects = {}
-    for source in ([SOUND / n for n in ("output.c", "host_output.c", "pulse.c", "alsa.c", "outputs_test.c",
+    for source in ([SOUND / n for n in ("output.c", "host_output.c", "clock_follow.c", "pulse.c", "alsa.c", "outputs_test.c",
                                         "follow_test.c")] + [HERE / "host_faults_darwin.c"]):
         objects[source.stem] = out / (source.stem + ".o")
         run(HOST + ["-DPORT_SOUND_LINUX_OUTPUTS", "-c", source, "-o", objects[source.stem]])
     driver, follow = out / "outputs_test", out / "follow_test"
     run(BASE + ["-o", driver] + [o for n, o in objects.items() if n != "follow_test"])
-    run(BASE + ["-o", follow, objects["follow_test"], objects["host_faults_darwin"]])
+    run(BASE + ["-o", follow, objects["follow_test"], objects["clock_follow"], objects["host_faults_darwin"]])
     silent_program(driver)
     silent_program(follow)
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_SOUND", "SOUND_STAND"))}
     failed = 0
     for kind in ("alsa", "pulse"):
         library = out / f"stand_in_{kind}.dylib"
-        run(BASE + ["-std=gnu99", "-O1", "-dynamiclib", f"-DSTAND_IN_{kind.upper()}", "-o", library,
-                    SOUND / "outputs_test_library.c"])
+        run(STAND_IN + ["-o", library, SOUND / f"outputs_test_{kind}.c"])
         for label, arguments in (("burst 9600", ["burst", "9600"]), ("gap", ["gap"])):
             record = out / "record.pcm"
             record.unlink(missing_ok=True)
@@ -140,11 +182,11 @@ def outputs():
             good = not p.returncode and got == list(range(9600))
             failed += not good
             print(f"  {'PASS' if good else 'FAIL'} {kind} stand-in, {label}: {len(got)} of 9600 frames in order")
-    # judged by test.py's own follow_check; the last case changes to a device 200 ms further away for a while
-    for case in T.FOLLOW_CASES:
+    # judged as the sound test does; the last cases change to a device further away for a while
+    for case in FOLLOW_CASES:
         arguments = [str(x) for x in case[:3]] + ([case[3]] if case[3] else [])
         p = subprocess.run([follow, *arguments], env=clean, capture_output=True, text=True, timeout=240)
-        label, problems = T.follow_check(*case, p.stdout)
+        label, problems = follow_check(*case, p.stdout)
         problems = [f"exit {p.returncode}"] if p.returncode else problems
         failed += bool(problems)
         print(f"  {'FAIL' if problems else 'PASS'} follow_test: {label}" + (f": {problems}" if problems else ""))
@@ -159,8 +201,8 @@ def coreaudio():
     run(BASE + ["-std=gnu11", "-O1", "-Wall", "-dynamiclib", HERE / "coreaudio_stand_in.c", "-o", stand_in,
                 "-framework", "CoreFoundation"])
     objects = []
-    for source in (SOUND / "output.c", SOUND / "host_output.c", SOUND / "outputs_test.c", HERE / "coreaudio.c",
-                   HERE / "host_faults_darwin.c"):
+    for source in (SOUND / "output.c", SOUND / "host_output.c", SOUND / "clock_follow.c", SOUND / "outputs_test.c",
+                   HERE / "coreaudio.c", HERE / "host_faults_darwin.c"):
         flags = list(HOST)
         if source.name == "coreaudio.c":
             flags[flags.index("-std=c99")] = "-std=gnu11"
@@ -254,57 +296,22 @@ def hostwidth_objects():
 
 
 def device():
-    """test.py's C fixtures on the device, built TEST-ONLY with host-width game pointers."""
+    """The sound test's parts on the device, built TEST-ONLY with host-width game pointers."""
     out, objects = hostwidth_objects()
-    T.OUT = out
-    T.LINK = BASE + [NO_GAME]
-    T.STAND_IN_CC = BASE + ["-std=gnu99", "-O1", "-dynamiclib"]
-    real_run = T.run
-    host = HOST + HOSTWIDTH
-
-    def compile_one(command, source, prefix, log):
-        obj = out / (prefix + source.stem + ".o")
-        extra = []
-        if source.name == "observe_test.c":  # GNU ld's --wrap, by name
-            extra = ["-D__wrap_sound_now=sound_now", "-D__real_free=free", "-D__real_dlopen=dlopen",
-                     "-D__wrap_free=port_unused_free", "-D__wrap_dlopen=port_unused_dlopen",
-                     "-Wno-incompatible-library-redeclaration"]
-        real_run(command + extra + ["-c", source, "-o", obj], log)
-        return obj
-
-    T.compile_one = compile_one
-    T.BackgroundRun = OneAtATime
-    T.ThreadPoolExecutor = lambda workers: ThreadPoolExecutor(1)
-    T.link_objects = lambda objs, nm, log: {o: o for o in objs}
-    def checked_run(cmd, log, **kw):
-        cmd = [c for c in cmd if not str(c).startswith("-Wl,--wrap")]
-        if [str(c) for c in cmd[1:]] == ["rooms"]:
-            return ""  # clock_test has that mode on Linux only: its checks then fail, the play runs are judged
-        result = real_run(cmd, log, **kw)
-        if "-o" in cmd and "-c" not in cmd and "-dynamiclib" not in cmd:
-            silent_program(cmd[cmd.index("-o") + 1])
-        return result
-    T.run = checked_run
-    T.windows_device_program = lambda *a, **k: (None, None, "not on a Mac")
-    env = dict(os.environ, HALO2_PORT_SOUND_MUSIC_LIBRARY=str(out / "stand_in_music.dylib"))
-    for name in ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT") + T.OUTPUT_VARIABLES:
-        env.pop(name, None)
-    env["HALO2_PORT_SOUND_MUSIC_LIBRARY"] = str(out / "stand_in_music.dylib")
+    observe = out / "observe_test.o"  # its calls stand in front of others by name, for want of GNU ld's --wrap
+    run(HOST + HOSTWIDTH + ["-D__wrap_sound_now=sound_now", "-D__real_free=free", "-D__real_dlopen=dlopen",
+                            "-D__wrap_free=port_unused_free", "-D__wrap_dlopen=port_unused_dlopen",
+                            "-Wno-incompatible-library-redeclaration", "-c", SOUND / "observe_test.c", "-o", observe])
+    decoder = out / "stand_in_music.dylib"
+    run(STAND_IN + ["-o", decoder, SOUND / "music_test_linux.c"])
+    env = {name: value for name, value in os.environ.items() if not name.startswith(("HALO2_PORT_SOUND", "SOUND_"))}
+    env["HALO2_PORT_SOUND_MUSIC_LIBRARY"] = str(decoder)
     with open(out / "test.log", "w") as log:
-        real_run(T.STAND_IN_CC + ["-o", env["HALO2_PORT_SOUND_MUSIC_LIBRARY"], SOUND / "music_test_library.c"], log)
-        observe = compile_one(host, SOUND / "observe_test.c", "inspect_", log)
-        everything = [*objects, observe]
-        identity = {o: o for o in everything}
-        for name in ("clock", "order", "speaker", "positions", "room_send", "moving", "level", "loud", "echo",
-                     "numbers", "voice"):
-            try:
-                lines, count, ok = getattr(T, name + "_checks")(host, "nm", identity, everything, env, log)
-            except Exception as error:  # a check that died is a result here
-                lines, count, ok = [f"{type(error).__name__}: {error}"], 0, False
-            print(f"device {name}: {'PASS' if ok else 'FAIL'} ({count} passed)")
-            if not ok:
-                for line in [x for x in lines if "FAIL" in x or len(lines) == 1][:8]:
-                    print("    ", line[:700])
+        bench = MacBench(HOST + HOSTWIDTH, None, [*objects, observe], env, log)
+        for check in part_checks([(name, part, "") for name, part in DEVICE_PARTS], bench, None):
+            print(f"device {check.title}: {'FAIL' if check.failed else 'PASS'} ({len(check.passed)} passed)")
+            for line in check.failed[:8]:
+                print("    ", line[:700])
 
 
 def music():
@@ -316,19 +323,19 @@ def music():
 #include <libavcodec/avcodec.h>
 #include "music_linux.c"
 #define SAME(a, x, b, y) _Static_assert(offsetof(a, x) == offsetof(b, y), #b "." #y)
-SAME(struct library_codec, id, AVCodec, id);
-SAME(struct library_codec, type, AVCodec, type);
-SAME(struct library_form, id, AVCodecParameters, codec_id);
-SAME(struct library_form, tag, AVCodecParameters, codec_tag);
-SAME(struct library_form, settings, AVCodecParameters, extradata);
-SAME(struct library_form, settings_bytes, AVCodecParameters, extradata_size);
-SAME(struct library_block, data, AVPacket, data);
-SAME(struct library_block, size, AVPacket, size);
-SAME(struct library_sound, planes, AVFrame, extended_data);
-SAME(struct library_sound, samples, AVFrame, nb_samples);
-SAME(struct library_sound, kind, AVFrame, format);
-_Static_assert(kind_words == AV_SAMPLE_FMT_S16 && kind_floats == AV_SAMPLE_FMT_FLT &&
-               kind_words_apart == AV_SAMPLE_FMT_S16P && kind_floats_apart == AV_SAMPLE_FMT_FLTP, "kinds");
+SAME(struct av_codec, id, AVCodec, id);
+SAME(struct av_codec, type, AVCodec, type);
+SAME(struct av_parameters, id, AVCodecParameters, codec_id);
+SAME(struct av_parameters, tag, AVCodecParameters, codec_tag);
+SAME(struct av_parameters, extradata, AVCodecParameters, extradata);
+SAME(struct av_parameters, extradata_size, AVCodecParameters, extradata_size);
+SAME(struct av_packet, data, AVPacket, data);
+SAME(struct av_packet, size, AVPacket, size);
+SAME(struct av_frame, extended_data, AVFrame, extended_data);
+SAME(struct av_frame, nb_samples, AVFrame, nb_samples);
+SAME(struct av_frame, format, AVFrame, format);
+_Static_assert(format_s16 == AV_SAMPLE_FMT_S16 && format_float == AV_SAMPLE_FMT_FLT &&
+               format_s16_planar == AV_SAMPLE_FMT_S16P && format_float_planar == AV_SAMPLE_FMT_FLTP, "formats");
 ''')
     run(HOST + ["-Wno-unused-function", "-Wno-pedantic", "-I" + str(FFMPEG / "include"), "-fsyntax-only", layout])
     print("music: music_linux.c's records match the installed FFmpeg headers (offsetof)")

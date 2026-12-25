@@ -11,10 +11,11 @@ in the level's "waits":
                                     (or the numbers of its script objects: the nearest of them, where it is by then; and
                                     before the conditions the side to use it from, (x, y) from its middle)
   ("stand", (x, y, z), condition...)  go there and wait there, or go to the enemies near it
-  ("aboard", (n, r), condition...)  keep r from the middle of the object n, which moves, on the side away from the enemies
+  ("aboard", (n, r), condition...)  keep r from the middle of the object n, which moves, away from the enemies
   ("fall", (x, y, z), condition...)   go to the edge of the hole round it (3 wide, or a fourth number) and in
   ("leap", (x, y, z), (x, y, z), condition...)  jump to the first place from the second
-  ("spring", (x, y, z), (x, y, z), (x, y, z), condition...)  the same with a run-up from the second place, off the edge at the third
+  ("spring", (x, y, z), (x, y, z), (x, y, z), condition...)  the same with a run-up from the second place, off the
+                                    edge at the third
   ("take", (n, ...), condition...)    into the seat of the last of these parked vehicles, by their script objects
   ("fly", ((x, y, z), ...), condition...)  in it along these places, and to and fro at their end
   ("land", ((x, y, z), ...), condition...)  along these, down at the last one and out of it
@@ -28,11 +29,13 @@ and a condition is one of
   ("above", z)  the unit stands higher than that      ("lost", z)  it stands lower: from the first step again
   ("presses", n)  the button was held before the control so often: where nothing else tells that it has answered
   ("inside", n)  the unit is in the level's volume n  ("near", (x, y, z), r)  it is so near a place
-"carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as soon as the
-unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y stays, and at what.
-"machines": what is not in a structure's floors and does not move while the unit is on it, by script object, where it was
-placed or so far from there. "switches": the volumes in which the level goes over from a structure to another. "both": those in
-which a script of it waits until every player is inside."""
+"carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as
+soon as the unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y
+stays, and at what. "machines": what is not in a structure's floors and does not move while the unit is on it, by
+script object, where it was placed or so far from there. "switches": the volumes in which the level goes over from a
+structure to another. "both": those in which a script of it waits until every player is inside."""
+
+
 def plug(control, device, hole):
     """The tenth level's way down, over and over: one of the four controls on a piston lets it fall into its shaft,
     where it breaks the plug. The way on is after it, while it is down: it stays there as long as somebody is in the
@@ -73,12 +76,13 @@ LEVELS = {
                       ("hold", ("device", 86, 0.999), ("ticks", 4000))),
             "ride9": (("use", (93,), ("device", 86, -1.0, 0.95)), ("aboard", (86, 1.9), ("device", 86, -1.0, 0.01),
                                                                    ("ticks", 9000))),
-            # (the lift is away and its shaft open: no walk across it)
-            "hall9": (("stand", (153.2, -26.5, 18.6), ("near", (153.2, -26.5, 18.6), 1.2)),
-                      ("hold", ("device", 88, -1.0, 0.01), ("ticks", 9000))),
-            # (the lift goes once the control has been used and the unit stands on its plate, in from the side away from it)
+            # (the lift is away until the waves in its hall are beaten: the next one comes once the last has fallen, or
+            # after some 3,400 ticks, so the unit goes after those that stay out of its sight)
+            "hall9": (("stand", (153.2, -26.5, 18.6), ("device", 88, -1.0, 0.01), ("ticks", 12000)),),
+            # (the lift goes once the control has been used, which takes longer from the hall's far side, and the unit
+            # stands on its plate, in from the side away from it)
             "lift9": (("use", (90,), ("ended", 196), ("structure", 3), ("ticks", 900)),
-                      ("use", (90,), ("ended", 196), ("structure", 3), ("ticks", 6000)),     # (from the hall's far side it takes longer)
+                      ("use", (90,), ("ended", 196), ("structure", 3), ("ticks", 6000)),
                       ("fall", (146.8, -24.4, 19.4, 0.6), ("near", (146.8, -24.4, 19.4), 0.4)),
                       ("fall", (148.7, -24.4, 19.4, 3.0), ("structure", 3))),
             # (and out by the cabin's open end)
@@ -131,17 +135,19 @@ LEVELS = {
                        ("use", (500,), ("device", 402, 0.5)), ("use", (497,), ("device", 399, 0.5)),
                        ("wait", ("device", 391, 0.98), ("global", 72)), ("use", (391,), (-0.85, 0.0), ("global", 72)),
                        ("stand", (-386.6, 143.0, 1.2), ("global", 24))),
-            # (at the far end the doorway's sill is 1.36 above the landing, a little more than a jump: from the car's rim onto the barrier
-            # that stands across it, 0.7 wide and its top at 2.70, along that, and from its other end in over the sill)
+            # (at the far end the doorway's sill is 1.36 above the landing, a little more than a jump: from the rim
+            # round the car, with a stride before it, onto the barrier that stands across, 0.7 wide and its top at 2.70,
+            # along that, and from its other end in over the sill, past the doorway's east side)
             "ride10": (("hold", ("device", 423, 0.9), ("device", 440, 0.98), ("ticks", 14000)),
                        # (across: its gate opens once those there are beaten, and some do not come by themselves)
                        ("wait", ("device", 423, 0.9), ("ticks", 9000)),
                        ("wait", ("device", 440, 0.98), ("ticks", 1800)),
-                       ("fall", (-221.2, 147.4, 1.5, 14.0), ("near", (-221.2, 147.4, 1.5), 0.4), ("inside", 33)),
-                       ("leap", (-221.6, 148.0, 2.7), (-221.2, 147.4, 1.5), ("above", 2.6), ("inside", 33)),
+                       # (2.0: from the raised car, 3.2, and from the landing, 1.2, a height within a fall's 1.5)
+                       ("fall", (-222.9, 149.3, 2.0, 14.0), ("near", (-222.9, 149.3, 1.46), 0.2), ("inside", 33)),
+                       ("leap", (-221.9, 147.8, 2.7), (-222.9, 149.3, 1.46), ("ticks", 45)),
                        ("fall", (-221.2, 148.25, 2.7, 3.0), ("lost", 2.0), ("near", (-221.2, 148.25, 2.7), 0.15)),
-                       ("fall", (-219.6, 149.3, 2.7, 3.0), ("lost", 2.0), ("near", (-219.6, 149.3, 2.7), 0.3)),
-                       ("leap", (-219.0, 153.4, 2.7), (-219.5, 149.4, 2.7), ("inside", 33), ("lost", 2.0))),
+                       ("fall", (-219.7, 149.35, 2.7, 3.0), ("lost", 2.0), ("near", (-219.7, 149.35, 2.7), 0.2)),
+                       ("leap", (-219.9, 153.4, 2.7), (-219.7, 149.35, 2.7), ("inside", 33), ("lost", 2.0))),
             # (over a low plinth that goes from wall to wall, and not beside its pillar, which holds a unit)
             "sill10": (("fall", (-214.8, 149.3, 1.2, 1.5), ("near", (-214.8, 149.3, 1.2), 0.4)),
                        ("leap", (-214.8, 147.0, 1.2), (-214.8, 149.3, 1.2), ("near", (-214.8, 146.8, 1.2), 1.0))),
@@ -153,14 +159,14 @@ LEVELS = {
     },
     79: {
          "name": "eleventh", "thousand": 8000, "friends": (3, 7),
-         "at once": (8017,),                     # (its scene puts the unit on the car some 40 ticks after it has come in)
+         "at once": (8017,),                    # (its scene puts the unit on the car some 40 ticks after it came in)
          "middle": {"car11": (1, -39.3)},
          "goals": (8000, 8005, 8030, 8031, 8032, 8033, 8006, 8029, 8066, 8067, 8034, 8035, 8036, 8072, 8016, 8078, 8071,
                    8007, 8012, 8037, 8038, 8039, 8040, 8013, 8075, 8042, 8045, "back11", "cover11", 8043, 8044, 8046,
                    8014, 8017, "car11", "land11", 8015, "over11"),
          "waits": {
-            # (guns far off fire at whoever stands in volume 42, and the game makes the checkpoint its script asks for there only
-            # once nobody does)
+            # (guns far off fire at whoever stands in volume 42, and the game makes the checkpoint its script asks for
+            # there only once nobody does)
             "back11": (("fall", (287.96, -36.15, -197.47, 14.0), ("near", (287.96, -36.15, -197.47), 1.0),
                         ("ticks", 900)),),
             "cover11": (("stand", (287.96, -36.15, -197.47), ("ticks", 900)),),
@@ -177,7 +183,8 @@ LEVELS = {
     },
     143: {
           "name": "twelfth", "thousand": 9000, "friends": (2,),
-          "edges": ("room12", 9105, 9111, 9115, "tube12b"),                   # (a shaft is beside it: a fight's steps only where the floor goes on)
+          # (a shaft is beside each: a fight's steps only where the floor goes on)
+          "edges": ("room12", 9105, 9111, 9115, "tube12b"),
           # (two columns that carry upwards, from each of the round room's floors to the next)
           "carried": {2: (((-185.1, -142.6, -88.85), (-184.2, -141.6, -85.85)),
                           ((-186.0, -144.1, -85.85), (-185.2, -143.2, -82.85))),
@@ -199,8 +206,8 @@ LEVELS = {
             # (a lid that opens over a shaft, not a floor that goes down)
             "lift12": (("stand", (-179.7, -135.3, 6.2), ("device", 306, 0.98), ("ticks", 1500)),
                        ("fall", (-179.73, -135.27, 6.2, 2.0), ("inside", 90), ("below", 2.0))),
-            # (the round room's two halves, in the order the script draws; each is over once its enemies are beaten and the player
-            # has left its alcove)
+            # (the round room's two halves, in the order the script draws; each is over once its enemies are beaten and
+            # the player has left its alcove)
             "room12": (("wait", ("runs", 353), ("runs", 354), ("global", 14), ("global", 15)),
                        ("fall", (-191.2, -136.4, -85.9, 3.0), ("inside", 57), ("global", 14), ("runs", 354),
                         ("ticks", 9000)),
@@ -246,7 +253,7 @@ LEVELS = {
          "waits": {
             # (the door ahead shuts and is then drawn up with its wall: whoever stands under it is crushed)
             "door14": (("stand", (457.6, -172.1, 98.8), ("device", 163, 0.98)),),
-            # (two carriers over the deep room, each let go once the unit stands on it; their shapes are not in the floors)
+            # (two carriers over the deep room, each let go once the unit stands on it; the floors do not have them)
             "ring14a": (("fall", (452.4, -172.1, 99.8, 7.0), ("near", (452.4, -172.1, 99.8), 0.9)),
                         # (over the middle of the platform, a cross with narrow arms)
                         ("fall", (443.7, -172.0, 99.7, 11.0), ("near", (443.7, -172.0, 99.7), 0.5)),
@@ -255,9 +262,11 @@ LEVELS = {
             "ring14b": (("fall", (421.8, -191.6, 99.7, 14.0), ("inside", 17)),
                         ("hold", ("device", 150, 0.96), ("ticks", 1500)),
                         ("fall", (404.6, -172.0, 99.7, 14.0), ("inside", 25))),
-            # (the control rides on the lift; the door before the shaft waits for the talk after volume 51)
-            "lift14": (("use", (162,), (0.0, -0.75), ("device", 158, -1.0, 0.995)),
+            # (the control rides on the lift: from farther off than its foot the game has it still at the top)
+            "lift14": (("stand", (401.7, -92.6, 97.9), ("near", (401.7, -92.6, 97.9), 1.0)),
+                       ("use", (162,), (0.0, -0.75), ("device", 158, -1.0, 0.995)),
                        ("hold", ("device", 158, -1.0, 0.01), ("ticks", 1800))),
+            # (its door waits for the talk after volume 51)
             "shaft14": (("stand", (409.0, -48.6, 112.7), ("device", 161, 0.9)),
                         ("fall", (416.0, -48.8, 112.2, 9.0), ("structure", 4))),
         },
@@ -266,7 +275,7 @@ LEVELS = {
     },
     81: {
          "name": "fifteenth", "thousand": 12000, "friends": (2, 3, 5),
-         "jump": 1.1,                            # (the ledges of its last hall: elsewhere a way over such a step holds the unit)
+         "jump": 1.1,       # (the ledges of its last hall: elsewhere a way over such a step holds the unit)
          "goals": (12048, 12047, 12049, 12019, 12000, 12017, 12020, 12025, 12027, 12004, 12006, 12033, 12037, 12038,
                    "car15", 12057, 12058, "board15", 12060, 12045, "fly15", 12064, 12039, 12008, "hall15",
                    12055, "last15", "over15"),
@@ -275,19 +284,20 @@ LEVELS = {
             "car15": (("wait", ("runs", 423), ("ticks", 9000)),),
             # (it goes on only once the three crews that hold it up are beaten)
             "board15": (("board", (60, 61, 62), ("runs", 397)),),
-            # (two flying vehicles stand on the platform; the one on a rock is offered only from up there. Volumes 80 and 67 lie on the flight,
-            # and with a player in 67 the great car goes on to the gate and shoots it open, but not while one is in volume 64 before it: from the
-            # air it is waited for)
+            # (two flying vehicles stand on the platform; the one on a rock is offered only from up there. Volumes 80
+            # and 67 lie on the flight, and with a player in 67 the great car goes on to the gate and shoots it open,
+            # but not while one is in volume 64 before it: from the air it is waited for)
             "fly15": (("take", (100, 99), ("seated",)),
                       ("fly", ((134.0, -29.0, 16.0), (138.0, -29.0, 16.0), (162.0, -41.0, 20.0), (170.0, -33.0, 20.0),
                                (170.0, -25.0, 20.0), (154.0, 3.0, 20.0), (77.0, 82.0, 26.0), (60.0, 104.0, 30.0)),
                        ("dropped",), ("global", 32)),
                       ("land", ((60.0, 104.0, 30.0), (24.0, 142.0, 27.0), (20.0, 148.0, 23.1)), ("afoot",))),
-            # (in volume 69, but on its upper floor: from the one under it the floors know no way up. The hall's far door opens for good once
-            # both groups there are beaten, and its script is over then; before that it opens for a comrade who walks by, and shuts again)
+            # (in volume 69, but on its upper floor: from the one under it the floors know no way up. The hall's far
+            # door opens for good once both groups there are beaten, and its script is over then; before that it opens
+            # for a comrade who walks by, and shuts again)
             "hall15": (("stand", (-1.2, 167.4, 23.6), ("ended", 350), ("ticks", 9000)),),
-            # (the last hall's ledge ends 3.8 before the round floor in its middle, 1.7 lower: a jump with a run-up. The one there falls only
-            # after his helpers and his shield, and is gone after)
+            # (the last hall's ledge ends 3.8 before the round floor in its middle, 1.7 lower: a jump with a run-up. The
+            # one there falls only after his helpers and his shield, and is gone after)
             "last15": (("spring", (-21.0, 195.0, 21.0), (-11.5, 195.2, 22.7), (-14.5, 195.1, 22.8), ("at", 21.0),
                         ("global", 20)),
                        ("wait", ("global", 20))),

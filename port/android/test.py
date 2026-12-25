@@ -17,7 +17,7 @@ from link_arm import HERE, IMAGE_PAGES, load
 
 HOST = "port/android/host/"
 # what window.c needs beside it
-WINDOW_PARTS = ("port/window/window_map.c", "port/window/window_script.c")
+WINDOW_PARTS = ["port/window/window_%s.c" % part for part in ("counts", "map", "player", "script", "title")]
 
 
 def headless_driver():
@@ -70,7 +70,7 @@ def main():
     for name, sources in (
         ("sound", [HOST + "sound_test.c", HOST + "audio_test.c", "port/sound/android/aaudio.c",
                    "port/sound/output.c", "port/sound/wave_file.c",
-                   "port/sound/host_output.c"]),
+                   "port/sound/host_output.c", "port/sound/clock_follow.c"]),
         ("preparation", [HOST + "preparation_test.c", "port/graphics/graphics_code.c", "port/graphics/graphics_files.c"]),
         ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c",
                      HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c", "port/window/window.c", *WINDOW_PARTS,

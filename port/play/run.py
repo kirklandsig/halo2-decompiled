@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(HERE)
 from harness import ROOT, arguments, folders, launch, network, outcome, script_copy  # noqa: E402
 from harness.frame_time import frame_time, work_per_frame  # noqa: E402
-from harness.launch import DISPLAY_SETTINGS, STOPPED, XBE_SETTING, XBE_SHOWN, hide_executable  # noqa: E402
+from harness.launch import DISPLAY_SETTINGS, XBE_SETTING, XBE_SHOWN, hide_executable  # noqa: E402
 from harness.launch import link_command, run_environment  # noqa: E402
 from harness.map_letters import MapLetters  # noqa: E402
 from harness.pad_script import SCRIPTS, find_script, read_script, script_steps  # noqa: E402
@@ -50,6 +50,9 @@ FOLLOW = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"
 # link.py's files that a run's folder gets a copy of
 KEPT_FILES = ("run.txt", "progress.tsv", "files.tsv", "run.log", "samples.tsv", "scripts.tsv", "watch.tsv",
               "script-bodies.txt")
+# a stream too long for run.log, which link.py writes whole beside it
+LONG_STREAMS = ("run-stdout.txt", "run-stderr.txt")
+STOPPED = 130               # run.py's answer when it was stopped from outside
 
 
 def drive_module():
@@ -161,6 +164,7 @@ class Plan:
 
 # ---- a run
 
+
 def show(plan, env):
     """--dry-run: the command, the environment and the settings."""
     asked = [e.partition("=")[0] for e in plan.args.env]
@@ -224,8 +228,8 @@ def ready_folder(plan, settings):
 
 
 def play(plan, settings, env):
-    """The run itself: (link.py's status or None, as launch.watch has it, the frames that were kept, when it was
-    started)."""
+    """The run itself: (link.py's status, None where run.py was stopped from outside, the frames that were kept, when it
+    was started)."""
     args, launched = plan.args, time.time()
     keeper = FrameKeeper(os.path.join(plan.link_run, "frame.bmp"), plan.file("frames"), args.frames, args.every,
                          args.at, args.png)
@@ -244,16 +248,18 @@ def play(plan, settings, env):
 
 
 def keep_files(plan, launched):
-    """link.py's files copied to the run's folder, the player's executable taken out of them; none of an earlier
-    run's."""
+    """link.py's files copied to the run's folder; none of an earlier run's. The player's executable is taken out of
+    them, of link.py's own words, and of the long streams, which are not copied."""
+    here = [name for name in KEPT_FILES + LONG_STREAMS if os.path.exists(os.path.join(plan.tag_dir, name)) and
+            os.path.getmtime(os.path.join(plan.tag_dir, name)) >= launched]
+    for name in here:
+        hide_executable(os.path.join(plan.tag_dir, name), plan.args.xbe)
+    hide_executable(plan.file("link.out"), plan.args.xbe)
     for name in KEPT_FILES:
-        source = os.path.join(plan.tag_dir, name)
-        if os.path.exists(source) and os.path.getmtime(source) >= launched:
-            hide_executable(source, plan.args.xbe)
-            shutil.copyfile(source, plan.file(name))
+        if name in here:
+            shutil.copyfile(os.path.join(plan.tag_dir, name), plan.file(name))
         else:
             folders.remove(plan.file(name))
-    hide_executable(plan.file("link.out"), plan.args.xbe)
 
 
 def no_run(plan, status):
@@ -269,6 +275,7 @@ def no_run(plan, status):
 
 
 # ---- the report
+
 
 def frames_kept(plan, kept):
     """The kept frames' counts, and the list of them for a report that is written again later."""

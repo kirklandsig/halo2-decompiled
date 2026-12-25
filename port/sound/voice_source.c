@@ -180,7 +180,7 @@ void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmix
 {
     if (talker >= sound_voice_talkers)
         return;
-    sound_lock();
+    sound_lock_and_mix();
     struct voice_settings *voice = &talkers[talker].voice;
     DSMIXBINVOLUMEPAIR pairs[8];
     DWORD used = 0, at, given = bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs) ? bins->dwMixBinCount : 0;
@@ -212,7 +212,7 @@ void SOUND_VOICE_CALL sound_voice_enable(unsigned talker, int on)
 {
     if (talker >= sound_voice_talkers)
         return;
-    sound_lock();
+    sound_lock_and_mix();
     struct talker *t = &talkers[talker];
     t->on = on != 0;
     if (!t->on) {
@@ -229,7 +229,7 @@ void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, 
         return;
     /* the lock first renders the time already due, so these samples come
        after everything rendered before this moment */
-    sound_lock();
+    sound_lock_and_mix();
     struct talker *t = &talkers[talker];
     if (t->on) {
         if (count > voice_capacity) {
@@ -261,7 +261,7 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
 {
     if (talker >= sound_voice_talkers)
         return 0;
-    sound_lock();
+    sound_lock_and_mix();
     unsigned held = talkers[talker].held;
     sound_unlock();
     return held;
@@ -275,7 +275,7 @@ int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
 {
     if (talker >= sound_voice_talkers)
         return -1;
-    sound_lock();
+    sound_lock_and_mix();
     const struct talker *t = &talkers[talker];
     uint64_t now = sound_device.frame;
     int left = -1;
@@ -309,60 +309,82 @@ static unsigned mix_tail(struct talker *t, struct sound_pair *rendered, unsigned
     return from + count;
 }
 
-/* One talker over the block that starts at the device's present frame. */
+/* The frame of this block in which a talker that waits begins, FRAMES when
+   it goes on waiting: once it holds its lead, or once its first sample has
+   waited that long. */
+static unsigned start_when_ready(struct talker *t, unsigned frames)
+{
+    uint64_t now = sound_device.frame;
+    unsigned from = 0, lead = voice_lead_least + t->waits;
+    if (t->waited_from > now + frames)
+        t->waited_from = now; /* the device's clock started again */
+    if (t->broken && t->waited_from - t->dry_at < voice_apart)
+        lead = voice_again;
+    if (t->held < lead) {
+        uint64_t due = t->waited_from + lead * voice_step;
+        from = due >= now + frames ? frames : due > now ? (unsigned)(due - now) : 0;
+    }
+    if (from < frames) {
+        t->playing = 1;
+        t->phase = 0;
+        t->next_cut = t->window = t->late = 0;
+        t->least = t->held;
+        for (unsigned i = 0; t->broken && i < voice_join && i < t->held; ++i) {
+            int16_t *s = &t->samples[(t->first + i) % voice_capacity];
+            *s = (int16_t)(*s * (int)i / voice_join);
+        }
+    }
+    return from;
+}
+
+/* Adds what a playing talker holds, from frame FROM of the block on, and
+   gives the frame after it. DRY: that was all it held. */
+static unsigned mix_held(struct talker *t, struct sound_pair *rendered, unsigned from, unsigned frames, int *dry)
+{
+    /* frames until every held sample has played, as sound_mix_span counts
+       them; the last sample is held until its end, as a one-shot's is */
+    uint64_t end = (uint64_t)t->held * frame_unit;
+    uint64_t remaining = 1 + (end - t->phase - 1) / step;
+    unsigned count = frames - from;
+    *dry = remaining <= count;
+    if (*dry)
+        count = (unsigned)remaining;
+    for (unsigned i = from; i < from + count; ++i, t->phase += step) {
+        uint64_t index = t->phase / frame_unit;
+        unsigned fraction = (unsigned)(t->phase % frame_unit);
+        int a = sample(t, index), b = index + 1 < t->held ? sample(t, index + 1) : a;
+        double value = a;
+        if (fraction) {
+            double share = (double)fraction / frame_unit;
+            value += (b - a) * share;
+        }
+        rendered[i].left += value;
+        rendered[i].right += value;
+    }
+    return from + count;
+}
+
+/* One talker over the block that starts at the device's present frame. It
+   goes through the device's own routing, as a game voice of one channel
+   with no 3D settings and no input buffer: its bins to the speakers, to the
+   rooms' shared send, or to the input buffers that receive them. Its levels
+   glide as a game voice's do, and a talk that starts has its own from the
+   first frame. */
 static void mix_talker(struct talker *t, struct sound_mix *mix, unsigned frames)
 {
     struct sound_pair rendered[sound_block_frames];
-    uint64_t now = sound_device.frame;
-    unsigned from = 0, used, lead = voice_lead_least + t->waits;
     memset(rendered, 0, frames * sizeof(*rendered));
-    used = mix_tail(t, rendered, 0, frames);
-    if (t->held && !t->playing) {
-        if (t->waited_from > now + frames)
-            t->waited_from = now; /* the device's clock started again */
-        if (t->broken && t->waited_from - t->dry_at < voice_apart)
-            lead = voice_again;
-        if (t->held < lead) {
-            uint64_t due = t->waited_from + lead * voice_step;
-            from = due >= now + frames ? frames : due > now ? (unsigned)(due - now) : 0;
-        }
-        if (from < frames) {
-            t->playing = 1;
-            t->phase = 0;
-            t->next_cut = t->window = t->late = 0;
-            t->least = t->held;
-            for (unsigned i = 0; t->broken && i < voice_join && i < t->held; ++i) {
-                int16_t *s = &t->samples[(t->first + i) % voice_capacity];
-                *s = (int16_t)(*s * (int)i / voice_join);
-            }
-        }
-    }
+    unsigned from = 0, used = mix_tail(t, rendered, 0, frames);
+    if (t->held && !t->playing)
+        from = start_when_ready(t, frames);
     if (t->playing) {
         /* voice mail comes from this PC, so it is never late */
         if (t < &talkers[sound_voice_mail])
             catch_up(t, frames);
-        /* frames until every held sample has played, as sound_mix_span counts
-           them; the last sample is held until its end, as a one-shot's is */
-        uint64_t end = (uint64_t)t->held * frame_unit;
-        uint64_t remaining = 1 + (end - t->phase - 1) / step;
-        unsigned count = frames - from;
-        int dry = remaining <= count;
-        if (dry)
-            count = (unsigned)remaining;
-        for (unsigned i = from; i < from + count; ++i, t->phase += step) {
-            uint64_t index = t->phase / frame_unit;
-            unsigned fraction = (unsigned)(t->phase % frame_unit);
-            int a = sample(t, index), b = index + 1 < t->held ? sample(t, index + 1) : a;
-            double value = a;
-            if (fraction) {
-                double share = (double)fraction / frame_unit;
-                value += (b - a) * share;
-            }
-            rendered[i].left += value;
-            rendered[i].right += value;
-        }
-        if (used < from + count)
-            used = from + count;
+        int dry;
+        unsigned end = mix_held(t, rendered, from, frames, &dry);
+        if (used < end)
+            used = end;
         if (dry) {
             run_dry(t);
             used = mix_tail(t, rendered, used, frames);
@@ -370,11 +392,6 @@ static void mix_talker(struct talker *t, struct sound_mix *mix, unsigned frames)
             drop_oldest(t, (unsigned)(t->phase / frame_unit));
         }
     }
-    /* one channel through the device's own routing, as a game voice with no
-       3D settings and no input buffer: its bins to the speakers (fold), to
-       the rooms' shared send, or to the input buffers that receive them.
-       Its levels glide as a game voice's do, and a talk that starts has its
-       own from the first frame */
     if (mix && used)
         sound_talker_route(mix, &t->voice, &t->glide, rendered, used);
 }

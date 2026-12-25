@@ -8,6 +8,7 @@
 
 #include "test.h"
 #include "test_root.h"
+#include "file_search.h"
 #include "files.h"
 #include "file_search.h"
 
@@ -70,12 +71,12 @@ int main()
 	file_ref_create_on_disk(&g_other);
 	file_ref_create(&g_other, true, "z:\\saves\\inner");
 	file_ref_create_on_disk(&g_other);
-	long count = file_search_list_files(0, (s_file_reference *)&g_directory, 8, g_list);
+	long count = file_search_list_files(0, &g_directory, 8, g_list);
 	bool named = false;
 	for (long i = 0; i < count; i++)
 		named = named || test_same(g_list[i].path, "z:\\saves\\data.bin");
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists the folder's two files", count == 2 && named);
-	count = file_search_list_files(4 | 2, (s_file_reference *)&g_directory, 8, g_list);
+	count = file_search_list_files(4 | 2, &g_directory, 8, g_list);
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists files and folders with flags 6", count == 3);
 
 	/* delete (file_ref_delete sets the attributes, then deletes) */

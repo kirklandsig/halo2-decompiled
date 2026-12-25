@@ -1,6 +1,7 @@
 /* port/compat/time.h: the calendar time the game reads (time(NULL), used as
    a random seed), __cdecl (see port_crt.h). time_t is 32 bits, as on the
-   console and in the 32-bit host's C library.
+   console and in the 32-bit host's C library. The game never gives an address
+   for the answer: a 64-bit host's library would write 8 bytes there.
 
    Today's Windows C library (ucrtbase.dll) exports no function named time:
    its 32-bit time is _time32 (the older msvcrt.dll has both). So on a

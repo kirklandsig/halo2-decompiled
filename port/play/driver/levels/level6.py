@@ -86,7 +86,8 @@ WORLD_WAYS = {
     "west6": [(130.3, 1.1, 64.5), LIFT_SIDE, (126.1, -2.1, 64.5), (124.5, -3.1, 64.5), (121.6, -3.1, 64.5),
               (121.0, -1.5, 64.5), LIFT_WEST],
     3016: [LIFT_WEST, LIFT],
-    # (over the south rail to the lower room's floor, and, once its waves are beaten, west through the door 238 under the lift)
+    # (over the south rail to the lower room's floor, and, once its waves are beaten, west through the door 238 under
+    # the lift)
     3025: [(122.95, 0.0, 42.7), (123.7, -1.7, 42.3), (123.5, -2.5, 42.3), (125.3, -3.3, 42.3), (128.3, -2.1, 42.3),
            (129.3, -2.9, 42.35), (129.9, -2.9, 40.0), (131.9, -3.7, 40.0)],
     "panel6": [(131.9, -3.7, 40.0), (129.7, -1.9, 40.0), (130.3, 0.3, 40.2), (142.1, 0.3, 40.8), (145.1, 0.1, 40.8),
@@ -97,7 +98,8 @@ WORLD_WAYS = {
     3049: [(121.1, 0.1, 38.5), (118.5, -0.9, 38.5), (118.4, -3.2, 38.5), (119.1, -3.9, 38.5), (118.9, -4.9, 38.4),
            (119.1, -6.9, 37.4), (119.3, -9.1, 37.0), (119.5, -9.9, 37.0), (124.0, -9.9, 35.7)],
     3051: [(124.0, -9.9, 35.7), (126.5, -9.9, 35.5), (126.9, -8.3, 35.5), (127.3, -5.9, 35.5)],
-    # (the hall of pillars, the ramp hall past door 240, two stairs down round the shaft, and the lowest floor's first door, 241)
+    # (the hall of pillars, the ramp hall past door 240, two stairs down round the shaft, and the lowest floor's first
+    # door, 241)
     3054: [(127.3, -5.9, 35.5), (128.9, -5.3, 35.5), (129.9, -3.9, 35.5), (133.7, -3.5, 35.5), (136.1, -3.3, 35.5),
            (137.5, -1.5, 35.5), (143.7, -0.1, 35.5), (147.1, 0.1, 35.5), (149.1, 0.1, 35.5)],
     3058: [(147.1, 0.1, 35.5), (149.1, 0.1, 35.5), (151.1, 0.5, 35.5), (157.9, 0.1, 34.0), (157.9, 5.9, 34.0),

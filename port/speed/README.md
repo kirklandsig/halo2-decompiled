@@ -36,17 +36,30 @@ In this folder:
 | File | What it is for |
 | --- | --- |
 | `run.py` | plays the game with the sampler loaded and writes a table: frames a second at each screen, processor time by thread, file and function |
-| `turns.py` | compares two or more forms of the drawing under the same load |
-| `few.py` | plays the game, the Linux or the Windows program, on a few processors, as a small PC has: late frames, the longest part of a frame's work, memory |
-| `test.py` | the tests, with no game data; `host/alone.c` stands in for the rest of the port in them |
+| `compare_forms.py` | compares two or more forms of the drawing under the same load |
+| `small_pc.py` | plays the game, the Linux or the Windows program, on a few processors, as a small PC has: late frames, the longest part of a frame's work, memory |
+| `measure/` | the parts of these three, a subject each (below) |
+| `test.py`, `tests/` | the tests, with no game data |
 | `host/sampler.c` | the sampler |
 | `host/quiet_card.c` | a graphics device that takes every call and draws nothing, to measure the main thread alone |
-| `host/*_test.c` | small programs that hold the drawing's shorter ways against the plain ones |
+| `host/*_test.c` | small programs that hold the drawing's shorter ways against the plain ones; what they share is in `host/test_*.h`, and `host/stand_ins.c` stands in for the rest of the port |
+
+In `measure/`:
+
+| File | Its subject |
+| --- | --- |
+| `folders.py`, `builds.py`, `launch.py` | a run's folders, the sampler and the quiet card built, a kept program started and ended |
+| `processors.py`, `processes.py` | which processors a run is held to; a running game read from outside |
+| `run_files.py`, `drawing_log.py` | what a run leaves in its folder; what the drawing says of itself there |
+| `symbols.py`, `stages.py` | names for code addresses; the part of the port, the game or the host that code belongs to |
+| `run_tables.py`, `threads.py` | a run's main table; how busy its threads were |
+| `scenes.py`, `source_lines.py`, `side_by_side.py` | the tables of a scene and of the slowest places, by source line, and of runs compared |
+| `frame_times.py`, `turn_tables.py` | the tables of `small_pc.py` and of `compare_forms.py` |
+| `text_table.py` | how every table is written |
 
 The other files in `port/graphics/` are the device the game talks to, the vertex stage
-(`graphics_program.c`) and the second way of drawing, the *Vulkan path*
-(`graphics_vulkan.c`), which hands the work to the host's graphics device and
-is checked against this one.
+(`graphics_program.c`) and the *Vulkan path* (`graphics_vulkan.c`), which hands
+the work to the host's graphics device and is checked against this one.
 
 One rule holds everywhere below: **a shorter way must give the same bytes as
 the longer one**, to the last bit of every colour, depth and stencil word. So
@@ -147,7 +160,7 @@ and again in each form, on this host, which has AVX2; all threads' work:
 | eight of two multiplayer maps, four players, 100 to 620 draws | 82 ms (19 to 165) | 101 ms (26 to 209) | 177 ms (41 to 346) |
 
 **On a small PC.** The game held to a few processors of this host
-(`few.py`, below), with other programs taking part of them, and a frame late
+(`small_pc.py`, below), with other programs taking part of them, and a frame late
 when it comes past 41.7 ms. Each number is one run (the menus: four), Linux
 then Windows:
 
@@ -600,6 +613,7 @@ the hidden blocks change, so those are off under it.
 ## The tests
 
     python3 port/speed/test.py          # this folder's tests: no game data, no graphics device
+    python3 port/speed/test.py -k reads # those whose name has "reads"
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
     python3 port/graphics/test.py       # the graphics tests: frames against known checksums
 
@@ -620,46 +634,39 @@ it does nothing. This hands it on to the programs the suite runs:
 
     python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check
 
-A test that runs the port's programs writes under `HALO2_PORT_ROOT`: point it
-at a folder of your own under `build/`, and two of them can run side by side
-without touching each other's files or a player's saves.
-
-**The host tests** are small C programs in `host/`, built and run by
-`test.py`. Each takes in whole the drawing's files whose inner parts it needs
-and links the others, with `host/alone.c` in place of the rest of the port. It
-draws random things two ways on the same memory, compares every byte and counts
-how often the way it tests was really taken, and `test.py` asks for those counts
-too, as a test that never meets its case proves nothing.
+**The host tests** are small C programs in `host/`. Each takes in whole the
+drawing's files whose inner parts it needs and links the others. It draws random
+things two ways on the same memory, compares every byte and counts how often the
+way it tests was really taken; `tests/drawing_*.py` ask for those counts too, as
+a test that never meets its case proves nothing.
 
 | Test | What it proves |
 | --- | --- |
-| `host/places_test.c` | the triangles never put together are exactly those the cull or a cut would have dropped, for every kind of primitive |
-| `host/levels_test.c` | where the bound says "level 0 over the whole triangle", every pixel's own level is 0; each case stands at the bound's very edge; flat textures and cube maps |
-| `host/reads_test.c` | eight reads at once give the bits of eight single ones, for every format, address mode and filter; volumes in every address mode, inside and past their borders, against the plain read; a kept level is worked out again when its bytes change and is never stale; a notice that some memory may change marks the kept levels over it and no others |
-| `host/bytes_test.c` | a texture's level straight to bytes for the graphics card, each of the 14 kinds, against the decoded values over their divisors, and four neighbours together; with `time` it says how long a texel takes each way |
-| `host/spread_test.c` | several reads a pixel, and a texel's alpha that leaves the pixel out, against the rule worked out again in double precision |
-| `host/kill_test.c` | random draws that drop pixels by a texel's alpha, eight at once against a pixel at a time: colour, depth and every count |
-| `host/dark_test.c` | random programs, blends and textures with black parts, with and without the groups that add 0 left out: the same colours, depths and counts; and each band against the walk that takes a pixel at a time |
-| `host/program_test.c` | the colour program's machine code in AVX2's steps and in SSE4.1's, and its list of steps, on random programs and registers, against the plan's own steps |
-| `host/steps_test.c` | every SSE step the drawing takes, on random and on awkward numbers: a sum for each, the same as a PC program and as an ARM one |
-| `host/named_test.c` | triangles put together from corners that carry their number against the plain way, over random lists, strips, fans and strips of quads; and the plain way with the triangles before the near plane left out against all of them put together |
+| `host/dropped_triangles_test.c` | the triangles never put together are exactly those the cull or a cut would have dropped, for every kind of primitive |
+| `host/level_bound_test.c` | where the bound says "level 0 over the whole triangle", every pixel's own level is 0; each case stands at the bound's very edge; flat textures and cube maps |
+| `host/wide_reads_test.c` | eight reads at once give the bits of eight single ones, for every format, address mode and filter; volumes in every address mode, inside and past their borders, against the plain read; a kept level is worked out again when its bytes change and is never stale; a notice that some memory may change marks the kept levels over it and no others |
+| `host/card_bytes_test.c` | a texture's level straight to bytes for the graphics card, each of the 14 kinds, against the decoded values over their divisors, and four neighbours together; with `time` it says how long a texel takes each way |
+| `host/several_reads_test.c` | several reads a pixel, and a texel's alpha that leaves the pixel out, against the rule worked out again in double precision |
+| `host/alpha_kill_test.c` | random draws that drop pixels by a texel's alpha, eight at once against a pixel at a time: colour, depth and every count |
+| `host/unchanged_pixels_test.c` | random programs, blends and textures with black parts, with and without the groups that add 0 left out: the same colours, depths and counts; and each band against the walk that takes a pixel at a time |
+| `host/colour_program_test.c` | the colour program's machine code in AVX2's steps and in SSE4.1's, and its list of steps, on random programs and registers, against the plan's own steps |
+| `host/vector_steps_test.c` | every SSE step the drawing takes, on random and on awkward numbers: a sum for each, the same as a PC program and as an ARM one |
+| `host/named_corners_test.c` | triangles put together from corners that carry their number against the plain way, over random lists, strips, fans and strips of quads; and the plain way with the triangles before the near plane left out against all of them put together |
 | `host/water_test.c` | the water's pairs of signed bytes and its moved reads, against the rule in double; a queued draw keeps the numbers it was queued with |
-| `host/shadow_test.c` | the lights' depth maps: every compare, format, address mode and border, places far outside the map and places that are no numbers, and a draw that reads its own depth buffer, against the rule in double |
-| `host/even_test.c` | passes of a texel a pixel, of the other powers of two and of any other step, begun on the grid or off it, over textures whose bytes change between two draws; passes in which one picture moves another, with and without a depth test; textures of one colour; coordinates millions of texels away: against each pixel's own reads |
-| `host/still_test.c` | triangles of one colour under every blend, mask, test and rounding, against each pixel's own colour |
-| `host/hidden_test.c` | scenes with every depth function and stencil, with and without the hidden blocks left out: the same colours, depths and stencils |
-| `host/joined_test.c` | small draws joined against the same draws apart, with one thing after another changed or put between them |
-| `host/list_test.c` | draws, clears and copies over pictures that overlap in one memory, draws whose pixels are asked for there and then, and a second thread that waits: the same memory and pixels counted at once and through the queue, under thirteen settings of the queue |
+| `host/shadow_maps_test.c` | the lights' depth maps: every compare, format, address mode and border, places far outside the map and places that are no numbers, and a draw that reads its own depth buffer, against the rule in double |
+| `host/row_reads_test.c` | passes of a texel a pixel, of the other powers of two and of any other step, begun on the grid or off it, over textures whose bytes change between two draws; passes in which one picture moves another, with and without a depth test; textures of one colour; coordinates millions of texels away: against each pixel's own reads |
+| `host/one_colour_test.c` | triangles of one colour under every blend, mask, test and rounding, against each pixel's own colour |
+| `host/hidden_blocks_test.c` | scenes with every depth function and stencil, with and without the hidden blocks left out: the same colours, depths and stencils |
+| `host/joined_draws_test.c` | small draws joined against the same draws apart, with one thing after another changed or put between them |
+| `host/waiting_bands_test.c` | draws, clears and copies over pictures that overlap in one memory, draws whose pixels are asked for there and then, and a second thread that waits: the same memory and pixels counted at once and through the queue, under thirteen settings of the queue |
 | `host/stipple_test.c` | the stipple pattern's holes keep what was there, on every path, and a queued draw keeps its pattern |
-| `host/half_test.c` | with every second row or column left out, the pixels worked out have their usual bytes and the others copy them; draws the setting must not reach stay whole |
+| `host/half_rows_test.c` | with every second row or column left out, the pixels worked out have their usual bytes and the others copy them; draws the setting must not reach stay whole |
 
 They are kept honest by faults put in on purpose: a new shorter way is not
 finished until its test has caught several wrong forms of it.
 
-**The tools' own checks** are in the same `test.py`: the sampler against a
-program whose work is known (three parts to one between two functions, a
-thread that starts with its signals blocked, a program that restarts itself),
-and every table against made-up run files.
+**The tools' own checks** are in `tests/` too: the sampler against a program
+whose work is known, and every table against made-up run files.
 
 Most of the host tests run in each of the three forms, whatever the processor
 has. Their bands' registers hold no numbers when a draw begins, so a part
@@ -677,10 +684,11 @@ The table then has the check's last counts; what differed has to be 0.
 
 ## How to measure
 
-From the worktree's root, with Python 3, clang, nm and addr2line. The game's
-data folder is `HALO2_PORT_DRIVE_D` (or `--data`) and is only read; the
-campaign also needs `HALO2_PORT_XBE`, the player's own executable, for the
-physics library's start-up values. `port/play/README.md` says more about both.
+The tools need Python 3, clang, nm and addr2line. The game's data folder is
+`HALO2_PORT_DRIVE_D` (or `--data`) and is only read; the campaign also needs
+`HALO2_PORT_XBE`, the player's own executable (`port/play/README.md`). No other
+setting of the caller's reaches a kept program that a tool starts: give it by
+`--env`.
 
 ### One run
 
@@ -723,19 +731,19 @@ frame; the frame's picture is deleted, as nothing of a player's data is kept.
 
 ### On a small PC
 
-`few.py` asks one question: are there 30 frames a second on a PC with few
+`small_pc.py` asks one question: are there 30 frames a second on a PC with few
 processors? It holds a kept program, Linux's or Windows's (a name in `.exe`,
 which Wine runs), to the processors least at work, all beside one memory, and
 has the graphics device write down every frame's time by parts:
 
-    python3 port/speed/few.py --image IMAGE --processors 4 --script campaign --seconds 300 --name four --by 20
-    python3 port/speed/few.py --image IMAGE.exe --processors 2 --graphics quiet --script campaign --name two --by 20
-    python3 port/speed/few.py --analyse four --window opening:100-150 --window steady:=697
+    python3 port/speed/small_pc.py --image IMAGE --processors 4 --script campaign --seconds 300 --name four --by 20
+    python3 port/speed/small_pc.py --image IMAGE.exe --processors 2 --graphics quiet --script campaign --name two --by 20
+    python3 port/speed/small_pc.py --analyse four --window opening:100-150 --window steady:697
 
 For each part of the run the table has the frames a second, the *late* frames
 (those that came a blank or more late, past 41.7 ms), the frame's work without
 its waits for the blank, the longest parts of it, and what other programs took
-of the same processors. `--window NAME:=697` takes the frames with about 697
+of the same processors. `--window NAME:697` takes the frames with about 697
 draws. A run that lost a third of its processors to other programs says little
 about a PC of its own: compare runs begun together, and read the times file's
 `cpu` column where the build has one, the main thread's own processor time.
@@ -746,12 +754,7 @@ begun together never get the same processors.
 Writing those times costs time itself, on Windows most (a look at the clock is a
 call of the system there). `--plain` asks the device for nothing and counts the
 frames in the program's memory instead (a Windows program needs its link map,
-`--map`): the frames a second and the processor time a frame alone, and the
-table to trust for Windows.
-
-A Windows program is told how many threads may draw
-(`HALO2_PORT_RASTER_THREADS`), as Wine names every processor of the host
-whatever the run is held to. It ends by itself at its time.
+`--map`): fewer columns, and the table to trust for Windows.
 
 ### A walk through the levels
 
@@ -765,7 +768,7 @@ feels, which the mean hides.
     python3 port/speed/run.py --analyse walk --slowest 10
 
 The player's way and pace depend on the frames it gets, so two walks are never
-the same frames: compare forms with `turns.py`, and use a walk to find where
+the same frames: compare forms with `compare_forms.py`, and use a walk to find where
 the time goes.
 
 ### Two forms of the drawing
@@ -773,18 +776,17 @@ the time goes.
 **Compare only what ran at the same moment.** The same work can take half as
 much processor time again when other programs share the processors' caches and
 memory, so a number from this morning and one from tonight say nothing about
-each other. `turns.py` compares forms under the same load and gives each
+each other. `compare_forms.py` compares forms under the same load and gives each
 difference its standard error:
 
-    python3 port/speed/turns.py --image IMAGE --script campaign --scene 721 --turns 14 \
+    python3 port/speed/compare_forms.py --image IMAGE --script campaign --scene 721 --turns 14 \
         --form every: --form rows:port_raster_half_value=1 --form both:port_raster_half_value=2
 
 runs one game and changes the settings in its memory every few seconds. Each
-round has every form once, every second round in the opposite order, and a
-form is compared with the first form of its own round. This is for a scene
-that stands still.
+round has every form once, and a form is compared with the first one of its own
+round. This is for a scene that stands still.
 
-    python3 port/speed/turns.py --beside --image NEW --script campaign --from 40 --turns 40 \
+    python3 port/speed/compare_forms.py --beside --image NEW --script campaign --from 40 --turns 40 \
         --form start@OLD: --form end: --window "choose profile:35-54"
 
 runs one game a form at the same time and compares the same seconds. This is
@@ -807,8 +809,7 @@ come at less than 30 a second, or read the main thread's functions.
 - A small loop over the stage shows what a change can give; only the game
   shows what it does give, and that is usually less, since a frame has
   everything else in it too.
-- A run with a frame file, notes or a check is slower than a player's. Runs
-  for comparison have none.
+- A run with a frame file, notes or a check is slower than a player's.
 - Give the machine at least a minute in the scene. The menus begin about 8 s
   into a run and the first level's steady scene after about 200 s.
 
@@ -846,9 +847,8 @@ addresses into functions and lines.
 - The timers are per thread because the host graphics device's threads block
   every signal, and a timer for the whole process would give their ticks to
   some thread asleep.
-- The link keeps a program's source lines in a file of their own beside it
-  (`image-run.elf.debug`). Copy the two together, or the tables cannot say
-  which file a function comes from; `run.py` and `few.py` do.
+- The link keeps a program's source lines in a file beside it
+  (`image-run.elf.debug`): copy the two together, as the tools do.
 - A library names only the functions others may call. Its other code shows as
   `(no name in libc.so.6)`: for the C library that is nearly always a copy, a
   fill or a comparison of memory.

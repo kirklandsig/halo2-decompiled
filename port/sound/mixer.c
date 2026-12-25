@@ -20,21 +20,17 @@ static unsigned session;
 static uint64_t last_ns, clock_fraction;
 
 /* The device's clock. The console's sound hardware plays between the
-   game's calls; here the device renders only when it is called, and the
-   game updates its sound once a frame, so a frame longer than a host
-   output's lead left the host dry. While a host output plays, a thread of
-   the device's own therefore takes the device's lock every tick (10 ms,
-   or HALO2_PORT_SOUND_TICK_MS from 1 to 1000; 0 leaves the rendering to
-   the game's calls), which renders the time since the last call, as any
-   of the game's calls does first. It delivers no completion callbacks:
-   those stay on the game's own thread, at its work call, which delivers
-   every completion seen since its last call (but where that thread waits
-   for the graphics driver: waits.h). A wave file or no output
-   has no clock thread, so the mixer's pace there is the game's. The
-   thread starts with the first host output and stays for the rest of the
-   process, waiting while none plays (under Wine a process that ends while
-   one of its threads is starting or ending is now and then ended with a
-   fault of Wine's own; a thread that waits does not cause it). */
+   game's calls. Here the device renders when it is called, and the game
+   calls once a frame, so a long frame would leave the sound card dry.
+   While a host output plays, a thread of the device's own therefore takes
+   the device's lock every tick (HALO2_PORT_SOUND_TICK_MS; 0: never), which
+   renders the time since the last call, as each of the game's calls does.
+   It calls none of the game's completion callbacks: those wait for the
+   game's own thread, at its work call (but where that thread waits for the
+   graphics driver: waits.h). With a wave file or no output there is no such
+   thread, and the mixer's pace is the game's. The thread stays for the rest
+   of the process, waiting while no output plays: under Wine a process that
+   ends just as one of its threads starts or ends can fault. */
 enum { default_tick_ms = 10, most_tick_ms = 1000 };
 static pthread_mutex_t tick_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t tick_wake = PTHREAD_COND_INITIALIZER;
@@ -62,7 +58,7 @@ static void *tick_thread(void *unused)
 			port_app_wait();
 #endif
             /* Taking the sound lock mixes all frames due since the last tick. */
-            sound_lock();
+            sound_lock_and_mix();
             sound_unlock();
             sound_waits_tick((unsigned)pause.tv_sec * 1000 + (unsigned)(pause.tv_nsec / 1000000));
             pthread_mutex_lock(&tick_lock);
@@ -133,9 +129,10 @@ void sound_mix_stop(void)
     sound_output_close();
 }
 
-/* Pitch counts from the mix's 48,000 frames a second, 4096 to an octave, whatever the sound's own
-   rate is: sound_driver_channel_update starts from -4597, -501 and -2396 for sounds of 22,050, 44,100 and
-   32,000 samples a second, and sound_driver_channel_playback_rate takes the same numbers off again. */
+/* Pitch counts from the mix's 48,000 frames a second, 4096 to an octave,
+   whatever the sound's own rate is: sound_driver_channel_update starts from
+   -4597, -501 and -2396 for sounds of 22,050, 44,100 and 32,000 samples a
+   second, and sound_driver_channel_playback_rate takes them off again. */
 double sound_format_pitch(const struct sound_format *format)
 {
     return 4096 * log2((double)format->wave.nSamplesPerSec / sound_output_rate);
@@ -215,12 +212,11 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
         /* Every source frame the output frames read (each one's own and
            the one after it) is read first, all together, so the loop
            below takes its two frames with no test or call: whether the
-           source frame moves on is a test the processor cannot guess, and
-           this form takes 30 to 45% less time. The phase's frame (as K
-           frames from BASE) and its fraction are carried from one output
-           frame to the next with no 64-bit division (a library call on a
-           32-bit host). A frame with no fraction adds its difference times
-           zero, which leaves its sample as it is. */
+           source frame moves on is a test the processor cannot guess. The
+           phase's frame (as K frames from BASE) and its fraction are
+           carried from one output frame to the next with no 64-bit division
+           (a library call on a 32-bit host). A frame with no fraction adds
+           its difference times zero, which leaves its sample as it is. */
         uint64_t base = player->phase / frame_unit;
         uint64_t last = (player->phase + (uint64_t)(frames - 1) * player->step) / frame_unit + 1;
         unsigned whole = (unsigned)(player->step / frame_unit);
@@ -284,9 +280,9 @@ static void render(unsigned count)
         memset(mix->dry, 0, count * sizeof(*mix->dry));
         for (unsigned i = 0; i < sound_rooms; ++i)
             memset(mix->send[i], 0, count * sizeof(*mix->send[i]));
-        mix->centre = mix->rear = NULL;
+        mix->centre_low = mix->rear = NULL;
         if (sound_output_channels() == 6) {
-            mix->centre = centre_low;
+            mix->centre_low = centre_low;
             mix->rear = rear;
             memset(centre_low, 0, count * sizeof(*centre_low));
             memset(rear, 0, count * sizeof(*rear));
@@ -299,13 +295,13 @@ static void render(unsigned count)
     sound_voice_mix(mix, count);
     if (mix) {
         sound_bus_mix(mix, count);
-        if (mix->centre) {
+        if (mix->centre_low) {
             for (unsigned i = 0; i < count; ++i) {
                 int16_t *frame = speakers + sound_output_most * i;
                 frame[speaker_front_left] = quantize(mix->dry[i].left);
                 frame[speaker_front_right] = quantize(mix->dry[i].right);
-                frame[speaker_centre] = quantize(mix->centre[i].left);
-                frame[speaker_low] = quantize(mix->centre[i].right);
+                frame[speaker_centre] = quantize(mix->centre_low[i].left);
+                frame[speaker_low] = quantize(mix->centre_low[i].right);
                 frame[speaker_rear_left] = quantize(mix->rear[i].left);
                 frame[speaker_rear_right] = quantize(mix->rear[i].right);
             }
@@ -324,15 +320,12 @@ static void render(unsigned count)
 
 /* The most time one call renders, in seconds. Only a program that was
    stopped, or a machine that slept (Windows' clock counts the sleep), comes
-   back to more. Rendering a minute with 24 voices takes over a second, all
-   of it under the device's lock, so a night's sleep would hold the game up
-   for many minutes for sound nobody hears; the time beyond this is left
-   out, and every sound goes on from where it is.
+   back to more, and rendering a night would hold the game up for many
+   minutes for sound nobody hears. What is beyond this is left out, and every
+   sound goes on from where it is.
    While the clock thread runs, the device looks at the time every 10 ms,
    so more than asleep_s between two looks is such a stop: none of it is
-   rendered. (A minute of it was: every sound jumped that far ahead, so a
-   line being spoken was lost and the music was elsewhere, and the game was
-   held up for over half a second with 24 voices.) */
+   rendered, and a line being spoken goes on at the word it had reached. */
 enum { most_elapsed_s = 60, asleep_s = 2 };
 
 void sound_mix_update(int callbacks)

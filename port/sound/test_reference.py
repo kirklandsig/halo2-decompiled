@@ -1,0 +1,432 @@
+"""The device's sound worked out a second time in Python, and the mixer's and the processing's captures held against it."""
+import math
+import operator
+from pathlib import Path
+import re
+import struct
+import tempfile
+
+from test_bench import capture, wave_samples
+from test_build import OUT
+
+# what the player can do, which each line about a sound that is missing ends with
+PLUG_IN = ". Plug in or switch on speakers or headphones: the sound comes by itself"
+INSTALL = ". Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: check-pc.sh names the package"
+
+
+def single(value):
+    """VALUE as single precision holds it"""
+    return struct.unpack("<f", struct.pack("<f", value))[0]
+
+
+def stereo(values):
+    return [(v, v) for v in values]
+
+
+def mix_reference():
+    """Independent frame sequences for the short voices and their control changes."""
+    expected = {}
+    signals = {"mono8": stereo([-32768, 32512, 0]),
+               "stereo8": [(-32768, 32512), (0, -256), (-32512, 32256)],
+               "mono16": stereo([-256, 32640, -511]),
+               "stereo16": [(-256, 32640), (-511, -32757), (32767, 0)]}
+    for channels in (1, 2):
+        values = [start + i for start in (1000, 200) for i in range(64)]
+        signals[f"block{channels}"] = [(v, v if channels == 1 else -v) for v in values]
+    for name, values in signals.items():
+        for voice in ("buffer", "stream"):
+            expected[name + "_" + voice] = values
+
+    expected.update(loop=stereo([0, 500, 1000, 2000, 3000, 1500, 0]),
+                    pause=stereo([0] * 3), resume=stereo([500, 1000, 2000]),
+                    stopped=stereo([0, 0]), one_shot=stereo([1000, 2000, 3000, 3000, 0, 0]),
+                    rate44100=stereo([round(min(i * 147 / 160, 146) * 128) for i in range(160)]))
+    for name, level, count in (("tone", -600, 8), ("quiet", -6399, 2)):
+        peak = 20000 * 10 ** (level / 2000) / 2
+        expected[name] = [(round(sign * peak), round(sign * peak / 4)) for sign in [1, -1] * (count // 2)]
+    surround = round(10000 / math.sqrt(2))
+    for name, value in (("left", (10000, 0)), ("right", (0, 10000)), ("centre", (surround, surround)),
+                        ("lfe", (5000, 5000)), ("rear_l", (surround, 0)), ("rear_r", (0, surround)),
+                        ("alt_l", (10000, 0)), ("alt_r", (0, 10000)), ("alt_rear_l", (surround, 0)),
+                        ("alt_rear_r", (0, surround)), ("bass_send", (0, 0)),
+                        ("impulse_send", (5000, 5000)), ("wet_only", (0, 0)),
+                        # one sound at -6 and -3 dB on the left, front and rear, and at -12 on the right alone:
+                        # the left is the root of the two squares
+                        ("all_four", (round(10000 * math.hypot(10 ** -.3, 10 ** -.15)), round(10000 * 10 ** -.6))),
+                        # another player's voice: the rear left alone keeps its level, the centre is added to both
+                        ("behind_right", tuple(
+                            round(10000 * (side + 10 ** (-711 / 2000) * math.sqrt(.5)))
+                            for side in (10 ** (-869 / 2000), math.hypot(10 ** (-514 / 2000), 10 ** (-225 / 2000)))))):
+        expected[name] = [value]
+    for name in ("floor", "mute", "return_stop", "empty_routes", "release"):
+        expected[name] = stereo([0, 0])
+    expected["return"] = [(501, 0)] * 2
+    expected.update(short_refills=stereo([1000, 4000, -500, -1500]), starved=stereo([0, 0]),
+                    after_starvation=stereo([2000, 6000]), flush_deadline=stereo([200] * 512 + [0] * 4))
+    for name, value in (("coincident", (surround, surround)), ("staged_position", (surround, surround)),
+                        ("right_distance", (0, 2500)), ("staged_axes", (0, 2500)),
+                        ("rotated_axes", (1768, 1768)), ("far_clamp", (0, 0)),
+                        ("source_rolloff", (1667, 0)),
+                        ("diagonal", (round(10000 * math.sqrt(.2)), round(10000 * math.sqrt(.8)))),
+                        ("voice_input", (1000, 0)), ("voice_send_and_dry", (100, 1000)),
+                        ("voice_input_paused", (0, 1000)), ("voice_input_cleared", (0, 1000))):
+        expected[name] = [value] * 2
+    expected.update(ordered=[(3000, 400)] * 2, ordered_levels=[(300, 400)] * 2,
+                    packet_start=stereo([0, 1000, 2000]), packet_edge=stereo([4000]),
+                    pitch_and_refill=stereo([6000, 8000, -4000, -2000, 1000, 0]),
+                    # two voices that add up to 60,000, which is cut flat, then to 30,000
+                    sum=stereo([32767, -32768, 30000, -30000]))
+    return expected
+
+
+def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
+    """What the caller's quantized parameters make of SIGNAL: a peaking section by its difference equation, or the
+    low-pass as the loop of two integrators its two numbers belong to."""
+    word = -32768 if hz < 30 else 0 if hz > 8000 else int(math.log(2 * math.sin(math.pi * hz / 48000)) * 5909.2788)
+    out = []
+    if not peak:
+        inverse = min(65535, int(math.exp(-min(22.5, db) * .115129255) * 32768)) / 32768
+        low = band = 0
+        for i, x in enumerate(signal):
+            step = 2 ** max(-8, min(0, word / 4096 + (shifts[i] if shifts else 0)))
+            band += step * (x - low - max(10 ** (-22.5 / 20), min(2 - step, inverse)) * band)
+            low += step * band
+            out.append(low)
+        return out
+    w = 2 * max(math.pi * 30 / 48000, min(math.pi / 6, math.asin(2 ** (word / 4096) / 2)))
+    delta = int(math.expm1(db * .115129255) * 8192)
+    a = math.sqrt(1 + max(-8191, min(32767, delta)) / 8192)
+    alpha = math.sin(w) / (2 * (1 + quality))
+    x1 = x2 = y1 = y2 = 0
+    for x in signal:
+        y = ((1 + alpha * a) * x - 2 * math.cos(w) * x1 + (1 - alpha * a) * x2 +
+             2 * math.cos(w) * y1 - (1 - alpha / a) * y2) / (1 + alpha / a)
+        out.append(y)
+        x2, x1, y2, y1 = x1, x, y1, y
+    return out
+
+
+def filter_cases():
+    left = [12000] + [0] * 95
+    right = [0] * 4 + [-8000] + [0] * 91
+    def filtered(left_samples, right_samples):
+        return list(zip(map(round, left_samples), map(round, right_samples)))
+
+    low = filter_reference(left, 1200, 0)
+    peak = filter_reference(left, 1200, 7.5, True)
+    shared = filter_reference([9000] + [0] * 95, 1200, 0)
+    ring = stereo(map(round, filter_reference([12000] + [0] * 126, 1200, 0)))
+    return {
+        "bypass": list(zip(left, right)), "lowpass": filtered(low, filter_reference(right, 6000, 3.5)),
+        "equalizer": filtered(peak, filter_reference(right, 6000, -7.5, True)),
+        "combined": stereo(map(round, filter_reference(low, 6000, -7.5, True))),
+        "filter_limits": filtered(filter_reference(left, 10, 36), filter_reference(right, 10000, 3.5)),
+        "buffer_filter": stereo(map(round, low[:17])), "switch_bypass": stereo([0] * 11),
+        "shared_filter": stereo(map(round, shared[:1])), "shared_filter_tail": stereo(map(round, shared[1:])),
+        "buffer_ring": ring, "stream_ring": ring,
+    }
+
+
+def tone(i):
+    phase = i % 64
+    return (phase - 16 if phase < 32 else 48 - phase) * 512
+
+
+def modulation_cases():
+    def lfo(age, delay):
+        return math.sin(2 * math.pi * max(0, age // 32 - delay) / 128)
+
+    phase = 0
+    unit = 48000 * 4096
+    pitched = []
+    for i in range(4224):
+        frame, frac = divmod(phase, unit)
+        pitched.append(tone(frame) + (tone(frame + 1) - tone(frame)) * frac / unit)
+        ratio = 2 ** (.5 * lfo(i, 3)) if i < 4160 else 1
+        phase += int(unit * ratio + .5)
+    shifts = [1.5 * lfo(i, 0) for i in range(4096)]
+    modulated = filter_reference(pitched[:4096], 1200, 0, shifts=shifts)
+    swept = filter_reference([tone(i) for i in range(2048)], 1200, 0, shifts=shifts)
+    equalized = filter_reference(swept, 6000, -7.5, True)
+    attack = [12000 * i / 512 for i in range(512)]
+    release = [(512 - i) / 512 for i in range(512)]
+    spans = {
+        "pitch_on": pitched[:2109], "osc_pause": [0] * 47, "pitch_resume": pitched[2109:4160],
+        "pitch_reset": pitched[4160:],
+        "combined_oscillators": [v * 10 ** (-3 * lfo(i, 0) / 20) for i, v in enumerate(modulated)],
+        "moving_lowpass_fixed_peak": [v * 10 ** (-3 * lfo(i, 0) / 20) for i, v in enumerate(equalized)],
+        "attack": attack, "sustain": [12000] * 53, "release_gain": [12000 * x for x in release] + [0] * 3,
+        "new_attack": attack[:197], "release_during_attack": [attack[197] * x for x in release] + [0] * 2,
+    }
+    return {name: stereo(map(round, values)) for name, values in spans.items()}
+
+
+def dulled(signal, levels):
+    """SIGNAL with its lows at one level and its highs, at 5,000 Hz, at another. LEVELS has the two for each sample, as
+    parts: a one-pole low-pass with a zero at half the rate, or, for two equal ones, no filter (its state follows)."""
+    previous = low = 0
+    for x, (bass, treble) in zip(signal, levels):
+        part = max(.001, treble / bass)
+        split = 7 if part == 1 else math.tan(math.pi * 5000 / 48000) * part / math.sqrt(1 - part * part)
+        low = (split * (x + previous) + (1 - split) * low) / (1 + split)
+        previous = x
+        yield bass * (x if part == 1 else low)
+
+
+def environment_cases():
+    signals = {}
+    # DC plus a tone at Nyquist. The low-pass keeps its history through the
+    # committed setting changes.
+    cases = [("open_direct", 64, 1, 0, 0), ("obstructed_direct", 97, 10 ** (-600 / 2000), 0, -2000),
+             ("occluded_direct", 95, 10 ** (-600 / 2000), -600, -4700), ("muted_direct", 16, 0, -600, -4700)]
+    levels = [(10 ** (low / 2000), 10 ** (high / 2000)) for _, count, _, low, high in cases for _ in range(count)]
+    direct = dulled([12000, 0] * 136, levels)
+    for name, count, base, _, _ in cases:
+        signals[name] = stereo([round(base * next(direct)) for _ in range(count)])
+    wet = dulled(([12000, 0] * 64)[:127], [(10 ** (-1100 / 2000), 10 ** (-2800 / 2000))] * 127)
+    signals["occluded_wet"] = stereo(map(round, dulled(wet, [(1, 10 ** (-600 / 2000))] * 127)))
+    source = filter_reference([12000] + [0] * 191, 2400, 6)
+    direct = dulled(source, [(10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))] * 192)
+    room = dulled(source, [(10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))] * 192)
+    # Bin 0 takes the direct path to the left; bin 10 feeds only the room.
+    signals["game_environment"] = [(round((d + r) / math.sqrt(2)), round(r / math.sqrt(2)))
+                                   for d, r in zip(direct, room)]
+    return signals
+
+
+# The rooms' late field, as reverb.c has it: eight lines, where along them the
+# two ears in front listen, the line each ear turns over, and which mix of the
+# lines' ends feeds each line.
+LINES = (1429, 1723, 1877, 2137, 1493, 1747, 1933, 2203)
+LINE_PLACES = (0, .26, .47, .61, .03, .22, .43, .65)
+LINE_SIGNS = (1, 1, -1, 1, 1, -1, 1, 1)
+LINE_MIX = (2, 4, 7, 6, 1, 0, 3, 5)
+
+
+def late_level(lengths, decay):
+    """What an ear's four lines are turned down by: the late level names the whole field's loudness, whatever the DECAY
+    time (in seconds) is. Every line has the click's power once, and an eighth of what all the ends give back."""
+    kept = sum(.001 ** (2 * length / (48000 * decay)) for length in lengths) / 8
+    return (4 * (1 + kept / (1 - kept))) ** -.5
+
+
+def late_field(click, start, decay, frames):
+    """What the two ears in front get of a CLICK whose late field begins at frame START, with no diffusion, no density
+    and a DECAY time (in seconds) that is the same for all tones, worked out frame by frame. A mix takes the same part
+    of every end, turned over where the two numbers have an odd count of ones in common."""
+    gains = [.001 ** (length / (48000 * decay)) / math.sqrt(8) for length in LINES]
+    turned = [[-1 if bin(row & end).count("1") % 2 else 1 for end in range(8)] for row in LINE_MIX]
+    lines = [[0.] * frames for _ in LINES]
+    for i in range(start, frames):
+        ends = [g * line[i - length] if i >= length else 0 for g, line, length in zip(gains, lines, LINES)]
+        for line, signs in zip(lines, turned):
+            line[i] = sum(map(operator.mul, signs, ends)) + (click if i == start else 0)
+    level = late_level(LINES, decay)
+    places = [round(length * place) for length, place in zip(LINES, LINE_PLACES)]
+    return [[level * sum(LINE_SIGNS[k] * lines[k][i - places[k]] for k in ear if i >= places[k]) for i in range(frames)]
+            for ear in (range(4), range(4, 8))]
+
+
+def room_cases():
+    impulse = [0] * 96
+    impulse[48] = 12000
+    signals = {"early_wet": stereo(impulse)}
+    signals["late_tail"] = list(zip(*(map(round, ear) for ear in late_field(12000, 96, .2, 24576))))
+    signals["diffuse_tail"] = lambda heard: diffusion_problems(heard, 24000)
+    signals["before_reload"] = lambda heard: diffusion_problems(heard, 192)
+    for name, count in (("room_floor", 5000), ("cleared_tail", 2300), ("reloaded_tail", 2300)):
+        signals[name] = stereo([0] * count)
+    for name in ("two_returns", "stopped_return"):
+        values = stereo([0] * 128)
+        if name == "two_returns":
+            values[48] = (round(12000 * 10 ** -.3), 0)
+        values[96] = (0, 1200)
+        signals[name] = values
+    signals["room_distance"] = stereo([round(12000 / math.sqrt(2) / 6), 0])
+    return signals
+
+
+def diffusion_problems(heard, count):
+    """A tail behind the four all-passes: silent until the late field, its first arrival and, where it is long, a decay"""
+    if len(heard) != count or any(frame != (0, 0) for frame in heard[:96]):
+        return ["the late field begins elsewhere"]
+    # the first arrival is the left ear's first line, listened to at its start (at density .4 the lines are shorter by
+    # .45 * .4 of their length)
+    first = round(12000 * (.8 * .7) ** 4 * late_level([round(.82 * length) for length in LINES], .6))
+    if abs(heard[96][0] - first) > 1 or heard[96][1]:
+        return [f"{heard[96]} at the first arrival, not {(first, 0)}"]
+    if count == 24000:
+        energy = [sum(l * l + r * r for l, r in heard[i:i + 4000]) for i in (2000, 10000, 18000)]
+        different = sum(l != r for l, r in heard[2000:12000])
+        if not energy[0] > energy[1] > energy[2] > 0 or different < 500:
+            return [f"the tail's energy is {energy}, {different} frames differ between the sides"]
+    return []
+
+
+def velocity_cases():
+    signals = {}
+    unit = 48000 * 4096
+    speed = single(111.548553)
+    for name, source, listener, scale in (
+        ("stationary", 0, 0, 1), ("approaching", -32, 10, 1), ("receding", 65, -8, .5),
+        ("zero_scale", 65, -8, 0), ("upper_doppler", -200, 0, 1), ("lower_doppler", 100, -110, 1),
+    ):
+        ratio = single(single(speed + listener) / max(.001, single(speed + source)))
+        cents = single(single(math.log(max(.125, min(4, ratio)))) * single(1731.234))
+        pitch = int(single(single(scale * cents * single(4096 / 1200)) - 501))
+        step = round(unit * 2 ** (pitch / 4096))
+        values = []
+        for i in range(257):
+            frame, fraction = divmod(i * step, unit)
+            values.append(round(tone(frame) + (tone(frame + 1) - tone(frame)) * fraction / unit))
+        signals[name] = stereo(values)
+    return signals
+
+
+def check_impulse(samples, markers):
+    start, stop = map(int, markers)
+    if not 0 <= start <= stop <= len(samples) or stop - start < 48000:
+        raise RuntimeError("game capture lacks a full second of the impulse")
+    # The 255-to-0 wrap spans 48 output frames. Its final step is unique in the ramp.
+    cycle = next((i for i in range(start + 1, stop) if samples[i] == (-16384, -16384) and
+                  samples[i - 1][0] == round(-16384 + 255 * 128 / 48)), None)
+    if cycle is None:
+        raise RuntimeError("game impulse wrap or gain differs")
+    curve = [round(single(single(i * single(0.001)) * 255)) for i in range(1000)]
+    for i in range(start, stop):
+        index, sub = divmod((i - cycle) % 48000, 48)
+        sample = round(128 * (curve[index] - 128 + (curve[(index + 1) % 1000] - curve[index]) * sub / 48))
+        if samples[i] != (sample, sample):
+            raise RuntimeError(f"game impulse frame {i - start}: got {samples[i]}, expected {(sample, sample)}")
+    return stop - start
+
+
+def check_cached_packet(samples, output, channels):
+    markers = re.search(rf"^CACHED {channels} (\d+) (\d+)$", output, re.M)
+    if not markers:
+        raise RuntimeError(f"missing game cache interval for {channels} channels")
+    start, stop = map(int, markers.groups())
+    if not 0 <= start <= stop <= len(samples) or stop - start != 215 * 48:
+        raise RuntimeError(f"game cache interval differs for {channels} channels")
+
+    first, second = (4096, 4096), (-8192, -8192)
+    if channels == 2:
+        first, second = (4096, -2048), (-8192, 1024)
+    boundary, frames = 72 * 64, 144 * 64
+    for i, actual in enumerate(samples[start:stop]):
+        source, fraction = divmod(i * 44100, 48000)
+        if source == boundary - 1:
+            expected = tuple(a + round((b - a) * fraction / 48000) for a, b in zip(first, second))
+        elif source < boundary:
+            expected = first
+        elif source < frames:
+            expected = second
+        else:
+            expected = (0, 0)
+        if actual != expected:
+            raise RuntimeError(f"game cache frame {i} ({channels} channels): got {actual}, expected {expected}")
+
+
+def check_spans(check, lines, samples, expected, tolerance=0, exact=()):
+    """The spans of a capture, which the program names one after another, each against the frames EXPECTED of it, or judged
+    by the function there. A sample may be TOLERANCE off, but in the EXACT spans"""
+    spans = [line.split()[1:] for line in lines if line.startswith("SPAN ")]
+    if sorted(name for name, _, _ in spans) != sorted(expected):
+        raise RuntimeError("the program's spans are not the reference's")
+    end = 0
+    for name, start, count in spans:
+        start, count, wanted = int(start), int(count), expected[name]
+        heard = samples[start:start + count]
+        if start != end or len(heard) != count:
+            problems = [f"frames {start} to {start + count} of {len(samples)}, behind {end}"]
+        elif callable(wanted):
+            problems = wanted(heard)
+        elif len(wanted) != count:
+            problems = [f"{count} frames, not {len(wanted)}"]
+        else:
+            most = 0 if name in exact else tolerance
+            wrong = [i for i, (a, b) in enumerate(zip(heard, wanted)) if any(abs(x - y) > most for x, y in zip(a, b))]
+            problems = [f"frame {wrong[0]} is {heard[wrong[0]]}, not {wanted[wrong[0]]}"] if wrong else []
+        check(name, problems)
+        end = start + count
+    if end != len(samples):
+        raise RuntimeError(f"{len(samples)} frames, the last span ends at {end}")
+
+
+def mixer_part(bench, check):
+    """The mixer's own program: every span of its capture, and which output the device takes by its settings"""
+    with tempfile.TemporaryDirectory(dir=OUT) as folder:
+        folder = Path(folder)
+
+        def captured(program, arguments, **settings):
+            result = capture(program, arguments, folder, bench.settings(**settings), bench.log)
+            return result.stdout.splitlines(), result.stderr.splitlines()
+
+        lines, said = captured("mixer_test", [])
+        check("with no settings nothing is written or said", [] if "OUTPUT 0 0" in lines and not said and
+              not list(folder.iterdir()) else [str(said)])
+        wave = folder / "mix.wav"
+        recording = {"HALO2_PORT_SOUND_WAV": str(wave), "HALO2_PORT_SOUND_OUTPUT": "pulse"}
+        lines, _ = captured("mixer_test", [], **recording)
+        check("a wave file is taken before a host's output", [] if "OUTPUT 0 1" in lines else ["a host was opened"])
+        expected, samples = mix_reference(), wave_samples(wave)
+        check(f"the mixer's wave file is whole ({len(samples)} frames)")
+        check_spans(check, lines, samples, expected)
+        wave.replace(OUT / "mix-check.wav")
+        lines, _ = captured("game_test", ["capture"], **recording)
+        samples = wave_samples(wave)
+        check(f"the game driver's wave file is whole ({len(samples)} frames)")
+        check_game_capture(check, "\n".join(lines), samples)
+        wave.replace(OUT / "game-impulse.wav")
+        for arguments, frames in (([], []), (["samples"], expected["sum"] + stereo([0] * 257))):
+            bench.run([OUT / "mixer_test", "cut", *arguments], env=bench.settings(**recording))
+            check(f"a run that is cut off {'with sound' if frames else 'at once'} leaves a whole file",
+                  [] if wave_samples(wave) == frames else ["other frames"])
+        # the PC's own sound server, but with none started for this and with its settings kept in this folder
+        config = folder / "client.conf"
+        config.write_text("autospawn = no\n")
+        server = dict(HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_SOUND_PULSE_LIBRARY=None, PULSE_COOKIE=str(folder / "cookie"),
+                      XDG_CONFIG_HOME=str(folder / "config"), PULSE_CLIENTCONFIG=str(config))
+        silence = "sound: PulseAudio unavailable, using silence" + INSTALL
+        lines, said = captured("mixer_test", ["host"], SOUND_TEST_HIDE_PULSE="1", **server)
+        check("without the server's library: silence, said once", [] if said == [silence] and "HOST 1 0" in lines else [str(said)])
+        lines, said = captured("mixer_test", ["host"], **server)
+        waits = "sound: pulse output: no sound device now, silence until one opens" + PLUG_IN
+        check("the PC's own library opens and closes, or waits for a server", [] if "HOST 1 1" in lines and said in ([], [waits]) or
+              "HOST 1 0" in lines and said == [silence] else [str(said)])
+
+
+def check_game_capture(check, text, samples):
+    """What the game's own driver plays: its impulse and its cached packets"""
+    markers = re.search(r"^IMPULSE (\d+) (\d+)$", text, re.M)
+    try:
+        if not markers:
+            raise RuntimeError("no impulse interval")
+        check(f"the game's impulse ({check_impulse(samples, markers.groups())} frames)")
+    except RuntimeError as error:
+        check("the game's impulse", [str(error)])
+    for channels, name in ((1, "mono"), (2, "stereo")):
+        try:
+            check_cached_packet(samples, text, channels)
+            check(f"the game's cached packet, {name}")
+        except RuntimeError as error:
+            check(f"the game's cached packet, {name}", [str(error)])
+
+
+def processing_part(bench, check):
+    """Filters, oscillators, envelopes, sources and rooms, and that nothing depends on how often the device is called"""
+    expected = {**filter_cases(), **modulation_cases(), **environment_cases(), **room_cases(), **velocity_cases()}
+    with tempfile.TemporaryDirectory(dir=OUT) as folder:
+        folder = Path(folder)
+        result = capture("processing_test", [], folder, bench.settings(), bench.log)
+        check("with no settings nothing is written or said",
+              [] if not list(folder.iterdir()) and not result.stderr and "OUTPUT 0 0" in result.stdout.splitlines()
+              else [result.stderr.strip()])
+        wave, split = folder / "processing.wav", folder / "split.wav"
+        result = capture("processing_test", [], folder, bench.settings(HALO2_PORT_SOUND_WAV=str(wave)), bench.log)
+        check_spans(check, result.stdout.splitlines(), wave_samples(wave), expected, tolerance=1,
+                    exact=("room_floor", "cleared_tail", "reloaded_tail", "muted_direct", "osc_pause"))
+        capture("processing_test", ["split"], folder, bench.settings(HALO2_PORT_SOUND_WAV=str(split)), bench.log)
+        check("called at odd times the device gives the same bytes",
+              [] if split.read_bytes() == wave.read_bytes() else ["they differ"])
+        wave.replace(OUT / "processing-check.wav")

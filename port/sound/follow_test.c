@@ -151,7 +151,7 @@ int main(int argc, char **argv)
     frame_us = 1e6 / (sound_output_rate * (1 + atof(argv[1]) * 1e-6));
     setenv("HALO2_PORT_SOUND_FOLLOW", argc > 3 && !strcmp(argv[3], "off") ? "0" : "1", 1);
     unsetenv("HALO2_PORT_SOUND_QUEUE_MS");
-    const struct sound_sink *sink = sound_host_start(&device);
+    const struct sound_sink *sink = sound_host_start(&device, NULL);
     if (!sink) {
         printf("NO QUEUE\n");
         return 2;
@@ -186,7 +186,7 @@ int main(int argc, char **argv)
     }
     pthread_mutex_lock(&lock);
     printf("BEHIND %.0f %.0f %.0f\n", furthest, least, most);
-    printf("FOLLOW %lu %lu %lu %lu %lu %lu\nDONE\n", passes * sound_host_period, taken, left_out, repeated, dropped,
+    printf("FOLLOW %lu %lu %lu %lu %lu %lu\nDONE\n", passes * sound_host_period, taken, drift_left_out, drift_repeated, dropped,
            dry);
     pthread_mutex_unlock(&lock);
     fflush(stdout);

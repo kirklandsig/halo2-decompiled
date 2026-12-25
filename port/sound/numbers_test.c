@@ -52,16 +52,6 @@ ENTRY(IDirectSoundStream_SetOutputBuffer, 8);
 ENTRY(IDirectSoundStream_SetPitch, 8);
 ENTRY(IDirectSoundStream_SetVolume, 8);
 ENTRY(IDirectSound_Release, 4);
-ENTRY(XAudioDownloadEffectsImage, 16);
-ENTRY(XAudioSetEffectData, 12);
-
-struct stream_calls {
-    void *unused0;
-    void (METHOD *release)(LPDIRECTSOUNDSTREAM);
-    void *unused2;
-    HRESULT (METHOD *status)(LPDIRECTSOUNDSTREAM, DWORD *);
-    HRESULT (METHOD *submit)(LPDIRECTSOUNDSTREAM, XMEDIAPACKET *, XMEDIAPACKET *);
-};
 
 enum { step_ms = 10, loud = 8000, most_numbers = 11, room_effect = 9 };
 
@@ -99,25 +89,14 @@ static LPDIRECTSOUNDBUFFER input(DWORD flags, DWORD bin, DWORD out)
 
 static int room_on(void)
 {
-    DSEFFECTIMAGELOC location = {room_effect, 10};
-    LPDSEFFECTIMAGEDESC image = NULL;
-    if (XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) != S_OK || !image)
+    if (!test_load_effects(room_effect))
         return 0;
-    DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION room;
-    memset(&room, 0, sizeof(room));
-    room.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
-    room.I3DL2Reverb.lRoom = number[0];
-    room.I3DL2Reverb.lRoomHF = number[1];
-    room.I3DL2Reverb.flDecayTime = (float)number[2] / 1000;
-    room.I3DL2Reverb.flDecayHFRatio = (float)number[3] / 1000;
-    room.I3DL2Reverb.lReflections = number[4];
-    room.I3DL2Reverb.flReflectionsDelay = (float)number[5] / 1000;
-    room.I3DL2Reverb.lReverb = number[6];
-    room.I3DL2Reverb.flReverbDelay = (float)number[7] / 1000;
-    room.I3DL2Reverb.flDiffusion = (float)number[8];
-    room.I3DL2Reverb.flDensity = (float)number[9];
-    room.I3DL2Reverb.flHFReference = (float)number[10];
-    XAudioSetEffectData(room_effect, &room, NULL);
+    test_set_room(room_effect, &(const port_dsi3dl2reverb){
+        .lRoom = number[0], .lRoomHF = number[1],
+        .flDecayTime = (float)number[2] / 1000, .flDecayHFRatio = (float)number[3] / 1000,
+        .lReflections = number[4], .flReflectionsDelay = (float)number[5] / 1000,
+        .lReverb = number[6], .flReverbDelay = (float)number[7] / 1000,
+        .flDiffusion = (float)number[8], .flDensity = (float)number[9], .flHFReference = (float)number[10]});
     return 1;
 }
 
@@ -224,7 +203,7 @@ int main(int argc, char **argv)
     /* alone it plays to the front left; into a buffer, the buffer does */
     if (strncmp(argv[1], "bus", 3) && strcmp(argv[1], "headroom") && strcmp(argv[1], "source"))
         IDirectSoundStream_SetMixBins(s, &bins);
-    const struct stream_calls *calls = (const void *)s->methods;
+    const struct stream_calls *calls = test_stream_calls(s);
     static DWORD done_bytes, status;
     XMEDIAPACKET packet = {sound, frames * sizeof(*sound), &done_bytes, &status, NULL, NULL};
     if (!ask(argv[1], s) || calls->submit(s, &packet, NULL) != S_OK) {

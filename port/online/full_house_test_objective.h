@@ -25,6 +25,8 @@
    lost points. DIR/NAME-lies has, twice a second, where each ball, flag or
    bomb lies that nobody carries (the clock, the thing, its place, and
    whether there is ground under it). */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_OBJECTIVE_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_OBJECTIVE_H
 
 #include "game_engine_markers.h"
 #include "engine_object_definition.h"
@@ -68,9 +70,10 @@ static const real OBJECTIVE_FAR = 4.0f;		/* a move must be longer than 3 */
 static const real OBJECTIVE_DUEL = 6.0f;	/* an opponent so near is fought */
 static const real OBJECTIVE_AWAY = 1.0f;	/* once the time is up nobody stays so near to where a flag is fought for */
 
-/* where these lie in the engine's globals (g_multiplayer_match_state): the list of things
-   (include/game_engine_shared_rules.h), the state of the kind (+0xfc: hill_and_territories.cpp's
-   s_hill_state and s_territories_state, juggernaut.cpp) and the teams' slots */
+/* where these lie in the engine's globals (g_multiplayer_match_state): the list
+   of things (include/game_engine_shared_rules.h), the state of the kind (+0xfc:
+   hill_and_territories.cpp's s_hill_state and s_territories_state,
+   juggernaut.cpp) and the teams' slots */
 struct s_objective_thing
 {
 	long object;
@@ -190,8 +193,8 @@ static bool objective_waits(const s_objective_thing *things, long count, long wh
 }
 
 /* whether the kind's rules let the player take the thing (the flag game's
-   can_pick_up_objective, 0x241520): any ball, another team's flag, its own team's bomb while
-   it is not planted; the ninth slot's is everybody's */
+   can_pick_up_objective, 0x241520): any ball, another team's flag, its own
+   team's bomb while it is not planted; the ninth slot's is everybody's */
 static bool objective_may_take(long player, const s_objective_thing *thing)
 {
 	if (objective_kind == KIND_BALL || thing->slot == 8)
@@ -222,11 +225,11 @@ static bool objective_goal(long player, real *place, bool another)
 
 /* the game's (or the round's) last seconds. A flag or a bomb that is
    carried, fought over or armed holds the clock at its last five seconds
-   (ctf_update_overtime_eligibility 0x2431a0, get_round_ticks_remaining 0x241320), and it is fought
-   over while a player who could take it is near, at its home too
-   (ctf_has_eligible_player_nearby 0x244300; how near is in the map's own table). So nobody
-   takes one any more, who has one drops it, all stand still, and the host
-   moves away who stands too near */
+   (ctf_update_overtime_eligibility 0x2431a0, get_round_ticks_remaining
+   0x241320), and it is fought over while a player who could take it is near, at
+   its home too (ctf_has_eligible_player_nearby 0x244300; how near is in the
+   map's own table). So nobody takes one any more, who has one drops it, all
+   stand still, and the host moves away who stands too near */
 static bool objective_time_is_up(void)
 {
 	long limit = scene == SCENE_WHOLE ? port_link_test_setting_number("PORT_TEST_TIME_LIMIT", -1) : -1;
@@ -777,3 +780,5 @@ static void objective_ends(const char *directory)
 	path(file, directory, house_file("lies"));
 	check(objective_lie_count > 0 && port_link_test_write(file, text, at) == 0, "and where the things lay");
 }
+
+#endif

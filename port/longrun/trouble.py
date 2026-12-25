@@ -1146,9 +1146,9 @@ def load(name, path):
 
 
 def build_windows(out):
-    """The same two for the Windows program: the card as the wave library of Windows, linked as port/sound/test.py links its own,
+    """The same two for the Windows program: the card as the wave library of Windows, linked as port/sound/test_build.py links its own,
     and the clock for the 64-bit programs of Wine (its server) as well."""
-    probe, sound = load("probe", ROOT / "port" / "probe.py"), load("sound_test", ROOT / "port" / "sound" / "test.py")
+    probe, sound = load("probe", ROOT / "port" / "probe.py"), load("sound_test_build", ROOT / "port" / "sound" / "test_build.py")
     tools, libraries = probe.windows_tools(), probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
     if not tools or not libraries:
         sys.exit("trouble.py: the stand-in card for Windows needs lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit Windows DLLs")

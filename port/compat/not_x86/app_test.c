@@ -14,8 +14,31 @@
 #include <unistd.h>
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); exit(1); } } while (0)
-#define GET(name) __typeof__(&name) name = dlsym(lib, #name); CHECK(name)
 
+/* the library, and its calls as the host finds them */
+static struct
+{
+	void *handle;
+	__typeof__(&port_start) start;
+	__typeof__(&port_status) status;
+	__typeof__(&port_pause) pause;
+	__typeof__(&port_resume) resume;
+	__typeof__(&port_stop) stop;
+	__typeof__(&port_last) last;
+} game;
+
+/* what the test's own words ask for: the game's settings, and a pause after so many frames (0: at the menu's map) */
+static struct
+{
+	struct port_setting_pair *settings;
+	size_t count;
+	const char *frame, *sound; /* the files that the settings name */
+	unsigned frames;
+	int moved;
+} wanted;
+
+static const int signals[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTERM, SIGINT, SIGHUP, SIGPIPE};
+#define SIGNALS (sizeof(signals) / sizeof(*signals))
 static volatile sig_atomic_t calls;
 static void host_signal(int number, siginfo_t *info, void *context)
 {
@@ -87,14 +110,11 @@ static unsigned char *java_range(uintptr_t start)
 
 /* The game starts inside such a range, twice, and leaves it whole and
    empty. It keeps away from pages in use and from the range's beginning. */
-static void check_java_range(void *lib, const struct port_setting_pair *settings, size_t count)
+static void check_java_range(void)
 {
 	static const struct { uintptr_t start, used; int runs; } cases[] = {
 		{0x78000000, 0x81000000, 0}, {0x7e000000, 0, 0}, {0x78000000, 0, 2}
 	};
-	GET(port_start);
-	GET(port_status);
-	GET(port_stop);
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++)
 	{
 		unsigned char *range = java_range(cases[i].start), *used = (unsigned char *)cases[i].used;
@@ -108,12 +128,12 @@ static void check_java_range(void *lib, const struct port_setting_pair *settings
 				CHECK(!munmap(range, PLACE_END - cases[i].start) && !munmap((void *)RANGE_TAIL, 16384));
 				range = java_range(cases[i].start);
 			}
-			CHECK(!port_start(settings, count));
-			while (port_status().state != PORT_ENDED && port_status().frames < 2)
+			CHECK(!game.start(wanted.settings, wanted.count));
+			while (game.status().state != PORT_ENDED && game.status().frames < 2)
 				usleep(20000);
-			CHECK((port_status().state != PORT_ENDED) == (cases[i].runs > 0));
-			CHECK(!port_stop());
-			CHECK(port_status().result == (cases[i].runs ? 0 : 2) && !port_status().mappings);
+			CHECK((game.status().state != PORT_ENDED) == (cases[i].runs > 0));
+			CHECK(!game.stop());
+			CHECK(game.status().result == (cases[i].runs ? 0 : 2) && !game.status().mappings);
 			CHECK(*range == 42 && (!used || *used == 43));
 			for (uintptr_t at = 0x80060000; at < PLACE_END; at += 16384)
 				CHECK(at == cases[i].used || !*(unsigned *)at);
@@ -124,199 +144,308 @@ static void check_java_range(void *lib, const struct port_setting_pair *settings
 	puts("PASS the game's place borrowed from a Java range and given back, twice");
 }
 
-int main(int argc, char **argv)
+/* ---- the host's side: what it holds before the library comes, and must find unchanged ---- */
+
+static struct
 {
-	setvbuf(stdout, NULL, _IONBF, 0);
-	int signals[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTERM, SIGINT, SIGHUP, SIGPIPE};
-	struct sigaction host = {.sa_sigaction = host_signal, .sa_flags = SA_SIGINFO}, now;
-	sigemptyset(&host.sa_mask);
-	for (unsigned i = 0; i < sizeof(signals) / sizeof(*signals); i++)
-		CHECK(!sigaction(signals[i], &host, NULL));
-	CHECK(argc >= 3);
-	void *allocation = dlsym(RTLD_DEFAULT, "malloc"), *release = dlsym(RTLD_DEFAULT, "free");
-	void *creation = dlsym(RTLD_DEFAULT, "pthread_create");
-	CHECK(allocation && release && creation);
+	void *allocation, *release, *creation; /* the C library's calls */
+	char *block;
+	int high;                              /* its blocks lie above 4 GB */
+	unsigned *low, *beside;                /* two pages of its own, with a number in each */
+	uintptr_t heap;
+	unsigned maps;                         /* mappings below 4 GB */
+	int files;
+} host;
+
+#define HEAP_BYTES 0x40000000
+#define CODE_START 0x6f000000
+#define CODE_BYTES 0x6000000
+#define SCATTERED 0x8c000000
+#define FIRST_GAP 0x88000000
+#define LAST_GAP 0xfc000000ul
+#define GAP_STEP 0x4000000
+
+static void *hold(uintptr_t at, size_t bytes, int rights)
+{
+	void *place = mmap((void *)at, bytes, rights, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	CHECK(place == (void *)at);
+	return place;
+}
+
+static void take_signals(void)
+{
+	struct sigaction action = {.sa_sigaction = host_signal, .sa_flags = SA_SIGINFO};
+	sigemptyset(&action.sa_mask);
+	for (unsigned i = 0; i < SIGNALS; i++)
+		CHECK(!sigaction(signals[i], &action, NULL));
+}
+
+static void check_signals(void)
+{
+	struct sigaction now;
+	for (unsigned i = 0; i < SIGNALS; i++)
+	{
+		CHECK(!sigaction(signals[i], NULL, &now));
+		CHECK(now.sa_sigaction == host_signal && (now.sa_flags & SA_SIGINFO));
+		CHECK(!raise(signals[i]));
+	}
+}
+
+static void remember_calls(void)
+{
+	host.allocation = dlsym(RTLD_DEFAULT, "malloc");
+	host.release = dlsym(RTLD_DEFAULT, "free");
+	host.creation = dlsym(RTLD_DEFAULT, "pthread_create");
+	CHECK(host.allocation && host.release && host.creation);
 	CHECK(!setenv("HALO2_PORT_ROOT", "host only", 1));
-	char *before = strdup("host");
 	/* The host's break can itself be low on 16 KB qemu. */
-	CHECK(before);
-	int high = (uintptr_t)before > UINT32_MAX;
+	host.block = strdup("host");
+	CHECK(host.block);
+	host.high = (uintptr_t)host.block > UINT32_MAX;
 	/* A trim of the host heap can remove a mapping of its own
 	   between the counts below. Keep those pages for this test. */
-	if (!high)
+	if (!host.high)
 		CHECK(mallopt(M_TRIM_THRESHOLD, -1));
-	unsigned *held = mmap((void *)0x200000, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	CHECK(held == (void *)0x200000);
-	*held = 0x12345678;
-	/* The two starting addresses seen for a 1 GB Java heap. Hold code
-	   and scattered pages too, including the image's first choice. */
-	int moved = 0;
-	for (int i = 2; i < argc; i++)
-		if (!strcmp(argv[i], "HALO2_PORT_TEST_OCCUPY=1"))
-			moved = 1;
-	uintptr_t heap = moved ? 0x02000000 : 0x12c00000;
-	CHECK(mmap((void *)heap, 0x40000000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == (void *)heap);
-	CHECK(mmap((void *)0x6f000000, 0x6000000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == (void *)0x6f000000);
-	unsigned *other = mmap((void *)0x84000000, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	CHECK(other == (void *)0x84000000);
-	CHECK(mmap((void *)0x8c000000, 16384, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == (void *)0x8c000000);
+}
+
+/* The two starting addresses seen for a 1 GB Java heap. Hold code
+   and scattered pages too, including the image's first choice. */
+static void hold_memory(void)
+{
+	host.low = hold(0x200000, 16384, PROT_READ | PROT_WRITE);
+	*host.low = 0x12345678;
+	host.heap = wanted.moved ? 0x02000000 : 0x12c00000;
+	hold(host.heap, HEAP_BYTES, PROT_NONE);
+	hold(CODE_START, CODE_BYTES, PROT_NONE);
+	host.beside = hold(PLACE_END, 16384, PROT_READ | PROT_WRITE);
+	hold(SCATTERED, 16384, PROT_NONE);
 	/* In one layout no upper gap is wide enough for the image. */
-	if (moved)
-		for (uintptr_t at = 0x88000000; at <= 0xfc000000; at += 0x4000000)
-			if (at != 0x8c000000)
-				CHECK(mmap((void *)at, 16384, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == (void *)at);
-	printf("PASS reserved Java heap at %#lx, code and scattered pages before dlopen\n", heap);
-	*other = 17;
-	unsigned initial = low_maps();
-	int files = descriptors();
-	void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
-	if (!lib)
+	if (wanted.moved)
+		for (uintptr_t at = FIRST_GAP; at <= LAST_GAP; at += GAP_STEP)
+			if (at != SCATTERED)
+				hold(at, 16384, PROT_NONE);
+	printf("PASS reserved Java heap at %#lx, code and scattered pages before dlopen\n", host.heap);
+	*host.beside = 17;
+	host.maps = low_maps();
+	host.files = descriptors();
+}
+
+static void check_host(void)
+{
+	CHECK(calls == 2 * SIGNALS);
+	CHECK(!strcmp(host.block, "host"));
+	free(host.block);
+	CHECK(!strcmp(getenv("HALO2_PORT_ROOT"), "host only"));
+	CHECK(low_maps() == host.maps && *host.low == 0x12345678 && descriptors() == host.files);
+	CHECK(*host.beside == 17);
+}
+
+static void let_memory_go(void)
+{
+	if (wanted.moved)
+		for (uintptr_t at = FIRST_GAP; at <= LAST_GAP; at += GAP_STEP)
+			if (at != SCATTERED)
+				munmap((void *)at, 16384);
+	munmap((void *)host.heap, HEAP_BYTES);
+	munmap((void *)CODE_START, CODE_BYTES);
+	munmap((void *)SCATTERED, 16384);
+	munmap(host.beside, 16384);
+	munmap(host.low, 16384);
+}
+
+/* ---- the game's side ---- */
+
+#define FIND(name) CHECK((game.name = dlsym(game.handle, "port_" #name)))
+
+static void open_library(const char *path)
+{
+	game.handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+	if (!game.handle)
 		fprintf(stderr, "%s\n", dlerror());
-	CHECK(lib);
-	GET(port_start);
-	GET(port_status);
-	GET(port_pause);
-	GET(port_resume);
-	GET(port_stop);
-	GET(port_last);
-	CHECK(port_status().state == PORT_IDLE);
-	struct port_setting_pair settings[argc];
-	const char *frame = NULL, *sound = NULL;
-	int frames = 0;
-	for (int i = 2; i < argc; i++)
+	CHECK(game.handle);
+	FIND(start);
+	FIND(status);
+	FIND(pause);
+	FIND(resume);
+	FIND(stop);
+	FIND(last);
+	CHECK(game.status().state == PORT_IDLE);
+}
+
+/* NAME=value words; room for one more setting is behind them */
+static void read_words(int count, char **words)
+{
+	wanted.settings = calloc(count + 1, sizeof(*wanted.settings));
+	CHECK(wanted.settings);
+	wanted.count = count;
+	for (int i = 0; i < count; i++)
 	{
-		char *eq = strchr(argv[i], '=');
-		CHECK(eq);
-		*eq = 0;
-		settings[i - 2] = (struct port_setting_pair){argv[i], eq + 1};
-		if (!strcmp(argv[i], "HALO2_PORT_FRAME_FILE"))
-			frame = eq + 1;
-		if (!strcmp(argv[i], "HALO2_PORT_SOUND_WAV"))
-			sound = eq + 1;
-		if (!strcmp(argv[i], "TEST_FRAMES"))
-			frames = atoi(eq + 1);
+		char *value = strchr(words[i], '=');
+		CHECK(value);
+		*value++ = 0;
+		wanted.settings[i] = (struct port_setting_pair){words[i], value};
+		if (!strcmp(words[i], "HALO2_PORT_FRAME_FILE"))
+			wanted.frame = value;
+		if (!strcmp(words[i], "HALO2_PORT_SOUND_WAV"))
+			wanted.sound = value;
+		if (!strcmp(words[i], "TEST_FRAMES"))
+			wanted.frames = atoi(value);
+		if (!strcmp(words[i], "HALO2_PORT_TEST_OCCUPY"))
+			wanted.moved = !strcmp(value, "1");
 	}
-	CHECK(!port_start(settings, argc - 2));
+}
+
+static void wait_for_end(void)
+{
+	while (game.status().state != PORT_ENDED)
+		usleep(20000);
+}
+
+static void first_start(void)
+{
 	char log[4096];
 	struct port_progress p;
+	CHECK(!game.start(wanted.settings, wanted.count));
 	do
 	{
 		usleep(50000);
-		p = port_status();
-		port_last(log, sizeof(log));
+		p = game.status();
+		game.last(log, sizeof(log));
 		CHECK(p.state != PORT_ENDED);
-	} while (frames ? p.frames < (unsigned)frames : p.frames < 150 || !strstr(log, "mainmenu.map"));
-	CHECK(low_maps() > initial && p.stacks > 1 && p.mappings > 1);
-	CHECK(allocation == dlsym(RTLD_DEFAULT, "malloc") && release == dlsym(RTLD_DEFAULT, "free"));
-	CHECK(creation == dlsym(RTLD_DEFAULT, "pthread_create"));
+	} while (wanted.frames ? p.frames < wanted.frames : p.frames < 150 || !strstr(log, "mainmenu.map"));
+	CHECK(low_maps() > host.maps && p.stacks > 1 && p.mappings > 1);
+	CHECK(host.allocation == dlsym(RTLD_DEFAULT, "malloc") && host.release == dlsym(RTLD_DEFAULT, "free"));
+	CHECK(host.creation == dlsym(RTLD_DEFAULT, "pthread_create"));
 	CHECK(!strcmp(getenv("HALO2_PORT_ROOT"), "host only"));
-	CHECK(!port_pause());
-	p = port_status();
-	CHECK(p.state == PORT_PAUSED);
+}
+
+/* a paused game writes no picture and no sound, and its clock stands */
+static void check_pause(void)
+{
 	struct stat picture, audio, after;
-	if (frame)
-		CHECK(!stat(frame, &picture) && picture.st_size > 54);
-	if (sound)
-		CHECK(!stat(sound, &audio) && audio.st_size > 44);
+	CHECK(!game.pause());
+	const struct port_progress p = game.status();
+	CHECK(p.state == PORT_PAUSED);
+	if (wanted.frame)
+		CHECK(!stat(wanted.frame, &picture) && picture.st_size > 54);
+	if (wanted.sound)
+		CHECK(!stat(wanted.sound, &audio) && audio.st_size > 44);
 	usleep(400000);
-	if (frame)
-		CHECK(!stat(frame, &after) && !memcmp(&picture.st_mtim, &after.st_mtim, sizeof(after.st_mtim)));
-	if (sound)
+	if (wanted.frame)
+		CHECK(!stat(wanted.frame, &after) && !memcmp(&picture.st_mtim, &after.st_mtim, sizeof(after.st_mtim)));
+	if (wanted.sound)
 	{
-		CHECK(!stat(sound, &after) && audio.st_size == after.st_size);
+		CHECK(!stat(wanted.sound, &after) && audio.st_size == after.st_size);
 		puts("PASS sound output stands still");
 	}
-	CHECK(p.frames == port_status().frames && p.nanoseconds == port_status().nanoseconds);
+	CHECK(p.frames == game.status().frames && p.nanoseconds == game.status().nanoseconds);
 	printf("PASS pause at frame %lu, %lu ns, %u stacks, %u mappings\n", p.frames, p.nanoseconds, p.stacks, p.mappings);
-	CHECK(!port_resume());
-	while (port_status().frames < p.frames + 3)
+	CHECK(!game.resume());
+	while (game.status().frames < p.frames + 3)
 		usleep(10000);
-	CHECK(port_status().nanoseconds > p.nanoseconds);
+	CHECK(game.status().nanoseconds > p.nanoseconds);
 	puts("PASS resume");
+}
+
+static void check_host_thread(void)
+{
 	pthread_t thread;
-	CHECK(!pthread_create(&thread, NULL, host_thread, before));
+	CHECK(!pthread_create(&thread, NULL, host_thread, host.block));
 	CHECK(!pthread_join(thread, NULL));
-	before = strdup("host");
-	CHECK(before && ((uintptr_t)before > UINT32_MAX) == high);
-	for (int pass = 0; pass < 2; pass++)
+	host.block = strdup("host");
+	CHECK(host.block && ((uintptr_t)host.block > UINT32_MAX) == host.high);
+}
+
+static void check_stop(void)
+{
+	char log[4096];
+	CHECK(!game.stop());
+	const struct port_progress p = game.status();
+	game.last(log, sizeof(log));
+	printf("end %d, stacks %u, mappings %u, low maps %u/%u, descriptors %d/%d\n",
+		p.result, p.stacks, p.mappings, low_maps(), host.maps, descriptors(), host.files);
+	CHECK(p.state == PORT_ENDED && !p.result && !p.stacks && !p.mappings);
+	CHECK(strstr(log, "ended with status 0"));
+	CHECK(low_maps() == host.maps && *host.low == 0x12345678);
+	CHECK(descriptors() == host.files);
+	puts("PASS ended, low mappings, stacks and files released");
+	/* Keep the first run's picture and notes. */
+	for (size_t i = 0; i < wanted.count; i++)
+		if (wanted.settings[i].value == wanted.frame || wanted.settings[i].value == wanted.sound)
+			wanted.settings[i].value = "";
+}
+
+static void check_stop_while_paused(void)
+{
+	CHECK(!game.start(wanted.settings, wanted.count));
+	while (game.status().frames < 2)
 	{
-		for (unsigned i = 0; i < sizeof(signals) / sizeof(*signals); i++)
-		{
-			CHECK(!sigaction(signals[i], NULL, &now));
-			CHECK(now.sa_sigaction == host_signal && (now.sa_flags & SA_SIGINFO));
-			CHECK(!raise(signals[i]));
-		}
-		if (!pass)
-		{
-			CHECK(!port_stop());
-			p = port_status();
-			port_last(log, sizeof(log));
-			printf("end %d, stacks %u, mappings %u, low maps %u/%u, descriptors %d/%d\n",
-				p.result, p.stacks, p.mappings, low_maps(), initial, descriptors(), files);
-			CHECK(p.state == PORT_ENDED && !p.result && !p.stacks && !p.mappings);
-			CHECK(strstr(log, "ended with status 0"));
-			CHECK(low_maps() == initial && *held == 0x12345678);
-			CHECK(descriptors() == files);
-			puts("PASS ended, low mappings, stacks and files released");
-			/* Keep the first run's picture and notes. */
-			for (int i = 0; i < argc - 2; i++)
-				if (settings[i].value == frame || settings[i].value == sound)
-					settings[i].value = "";
-			CHECK(!port_start(settings, argc - 2));
-			while (port_status().frames < 2)
-			{
-				CHECK(port_status().state != PORT_ENDED);
-				usleep(20000);
-			}
-			CHECK(!port_pause());
-			CHECK(!port_stop());
-			CHECK(port_status().state == PORT_ENDED && !port_status().result);
-			puts("PASS second start, stop while paused");
-			settings[argc - 2] = (struct port_setting_pair){"HALO2_PORT_DATA_CHECK", "1"};
-			CHECK(!port_start(settings, argc - 1));
-			while (port_status().state != PORT_ENDED)
-				usleep(20000);
-			CHECK(!port_stop());
-			CHECK(!port_status().stacks && !port_status().mappings);
-			if (!frames)
-				CHECK(port_status().result == 1);
-			puts("PASS game ended itself, host alive");
-			int file = memfd_create("occupied-by-host", MFD_CLOEXEC);
-			CHECK(file >= 0 && !ftruncate(file, 16384));
-			unsigned *fixed = mmap((void *)0x83144000, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
-			close(file);
-			CHECK(fixed == (void *)0x83144000);
-			*fixed = 42;
-			CHECK(!port_start(settings, argc - 2));
-			while (port_status().state != PORT_ENDED)
-				usleep(20000);
-			CHECK(!port_stop());
-			port_last(log, sizeof(log));
-			CHECK(port_status().result == 2 && strstr(log, "fixed place") && *fixed == 42);
-			char *map = strstr(log, "low map");
-			CHECK(strstr(log, "occupied-by-host") && map && strstr(map, "83144000+"));
-			CHECK(!strstr(map, "occupied-by-host") && !strstr(map, "rw-"));
-			munmap(fixed, 16384);
-			puts("PASS occupied graphics page preserved, no exec");
-			check_java_range(lib, settings, argc - 2);
-			CHECK(!dlclose(lib));
-		}
+		CHECK(game.status().state != PORT_ENDED);
+		usleep(20000);
 	}
-	CHECK(calls == 2 * sizeof(signals) / sizeof(*signals));
-	CHECK(!strcmp(before, "host"));
-	free(before);
-	CHECK(!strcmp(getenv("HALO2_PORT_ROOT"), "host only"));
-	CHECK(low_maps() == initial && *held == 0x12345678 && descriptors() == files);
-	CHECK(*other == 17);
-	if (moved)
-		for (uintptr_t at = 0x88000000; at <= 0xfc000000; at += 0x4000000)
-			if (at != 0x8c000000)
-				munmap((void *)at, 16384);
-	munmap((void *)heap, 0x40000000);
-	munmap((void *)0x6f000000, 0x6000000);
-	munmap((void *)0x8c000000, 16384);
-	munmap(other, 16384);
-	munmap(held, 16384);
+	CHECK(!game.pause());
+	CHECK(!game.stop());
+	CHECK(game.status().state == PORT_ENDED && !game.status().result);
+	puts("PASS second start, stop while paused");
+}
+
+static void check_end_by_itself(void)
+{
+	wanted.settings[wanted.count] = (struct port_setting_pair){"HALO2_PORT_DATA_CHECK", "1"};
+	CHECK(!game.start(wanted.settings, wanted.count + 1));
+	wait_for_end();
+	CHECK(!game.stop());
+	CHECK(!game.status().stacks && !game.status().mappings);
+	if (!wanted.frames)
+		CHECK(game.status().result == 1);
+	puts("PASS game ended itself, host alive");
+}
+
+/* a page of the host's where the graphics memory has to be */
+static void check_taken_page(void)
+{
+	char log[4096];
+	int file = memfd_create("occupied-by-host", MFD_CLOEXEC);
+	CHECK(file >= 0 && !ftruncate(file, 16384));
+	unsigned *fixed = mmap((void *)0x83144000, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
+	close(file);
+	CHECK(fixed == (void *)0x83144000);
+	*fixed = 42;
+	CHECK(!game.start(wanted.settings, wanted.count));
+	wait_for_end();
+	CHECK(!game.stop());
+	game.last(log, sizeof(log));
+	CHECK(game.status().result == 2 && strstr(log, "fixed place") && *fixed == 42);
+	char *map = strstr(log, "low map");
+	CHECK(strstr(log, "occupied-by-host") && map && strstr(map, "83144000+"));
+	CHECK(!strstr(map, "occupied-by-host") && !strstr(map, "rw-"));
+	munmap(fixed, 16384);
+	puts("PASS occupied graphics page preserved, no exec");
+}
+
+int main(int argc, char **argv)
+{
+	setvbuf(stdout, NULL, _IONBF, 0);
+	CHECK(argc >= 3);
+	take_signals();
+	read_words(argc - 2, argv + 2);
+	remember_calls();
+	hold_memory();
+	open_library(argv[1]);
+	first_start();
+	check_pause();
+	check_host_thread();
+	check_signals();
+	check_stop();
+	check_stop_while_paused();
+	check_end_by_itself();
+	check_taken_page();
+	check_java_range();
+	CHECK(!dlclose(game.handle));
+	check_signals();
+	check_host();
+	let_memory_go();
+	free(wanted.settings);
 	puts("PASS host alive, signals, allocator, host thread, environment and adjacent mapping intact");
 	return 0;
 }

@@ -112,4 +112,4 @@ def find_tool(name):
 LEFT_OUT_STATUS, LEFT_OUT_FLAG = 3, "--allow-left-out"      # a port file does not compile, so the program would lack it
 MISSING_STATUS, MISSING_FLAG = 4, "--allow-missing"         # a name the program can come to is defined nowhere
 APART_STATUS, APART_FLAG = 6, "--allow-apart"               # a global that lies in another's record could not be put there
-NOT_MADE_STATUS = 7                                         # --windows made no program, for a reason that is none of these
+WINDOWS_STATUS = 7                                          # a Windows program was asked for and is not made

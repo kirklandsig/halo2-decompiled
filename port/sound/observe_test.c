@@ -85,7 +85,7 @@ int test_stream_count(void)
         ++count;
     return count;
 }
-int test_light_spatial(void) { return sound_device.light_spatial; }
+int test_places_and_glides(void) { return sound_device.places_and_glides; }
 DWORD test_stream_flags(LPDIRECTSOUNDSTREAM s) { return s->flags; }
 DWORD test_bin_headroom(DWORD bin) { return sound_device.headroom[bin]; }
 const struct listener_settings *test_listener(void) { return &sound_device.listener; }

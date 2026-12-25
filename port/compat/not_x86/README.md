@@ -48,7 +48,7 @@ game data.
 | | Step | What it shows | First look when it fails |
 | --- | --- | --- | --- |
 | 1 | `python3 port/compat/x86_in_c_test.py --arm` | that every number is the PC's: the 19 groups of C bodies that stand for the game's blocks, and 125 comparisons of vector calls, a million inputs each at two optimisation levels, by a sum of all answers | the sums' names: each is one body or one call. A difference in "not a number" alone is ARM's other sign for a result there is none of |
-| 2 | `python3 port/probe.py --compiler clang --target arm --objects` | that all 1,833 game files compile and keep Microsoft's sizes | the first error of the file, by kind |
+| 2 | `python3 port/probe.py --compiler clang --target arm --objects` | that all 1,871 game files compile and keep Microsoft's sizes | the first error of the file, by kind |
 | 3 | `python3 port/compat/not_x86/same_answers.py --kinds arm` | that the game's own functions answer as on a PC, each by itself ([below](#the-games-functions-beside-a-pc)) | `--show NAME TRIAL` for a function in the list `differ-arm.tsv` |
 | 4 | `python3 port/runtime/arm_test.py` | that a game object and the port's C code agree on how to call each other: numbers, 64-bit numbers, structures, text, threads, files | a family at a time, beginning with `clock_threads` and `files` |
 | 5 | `python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag TAG`, then `python3 port/compat/not_x86/link_arm.py --pc TAG` | that nothing is missing | `build/port/arm/link.log`: a name with an x86 convention's letters or `@N` belongs to a port file that does not take its names from `symbol_names.h` |

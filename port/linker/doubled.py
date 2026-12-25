@@ -14,6 +14,8 @@ from .names import bare_name, demangle_all
 from .objects import STRONG_TYPES, UNDEF_TYPES, WEAK_TYPES
 from .run_threads import THREAD_ENTRY
 
+PLAIN_NAME_RE = re.compile(r"\?(\w+)@@")          # a Microsoft name that is in no class, up to its type
+
 
 def whole_known(root=None):
     """(doubled_known.tsv, missing_known.tsv) as {name: (what it says, why)}."""
@@ -125,6 +127,28 @@ def lack_said(lack, dem, file_of):
                           ", by %s" % way[1] if len(way) > 1 else "")
 
 
+def find_unfilled(link):
+    """[(a name one of the port's C files has a placeholder for, the game's name, the port's file)]: a variable the port reads,
+    or a function it calls, that the game has under another type and so another linker's name. The program then has both, and the
+    port its own empty one."""
+    named = lambda name: PLAIN_NAME_RE.match(name)
+    here = dict((named(name).group(1), name) for r in link.built for name, kind, _ in link.tables[r["object"]]
+                if kind in STRONG_TYPES and named(name))
+    return [(name, here[named(name).group(1)], r["file"]) for r in link.port_built if r["file"].endswith(".c")
+            for name, kind, _ in link.tables[r["object"]]
+            if kind in WEAK_TYPES and named(name) and here.get(named(name).group(1), name) != name]
+
+
+def say_unfilled(link, unfilled):
+    """The summary's end for them. The link goes on: the program runs, without what the port meant to do with them."""
+    plain = demangle_all(set(name for pair in unfilled for name in pair[:2]))
+    link.record["unfilled"] = [list(row) for row in unfilled]
+    if unfilled:
+        link.tell("unfilled", "THE PORT READS AN EMPTY PLACEHOLDER: %s" % "; ".join(
+            "%s names %s, and the game has %s now: write %s there" % (file, plain.get(name, name), plain.get(there, there), there)
+            for name, there, file in unfilled))
+
+
 def lacks_line(what, lacks, dem, file_of, most=None):
     """What one program lacks and can come to, each by its name; most: how many are named (all without it)."""
     names = [lack_said(l, dem, file_of) for l in lacks[:most]]
@@ -212,7 +236,10 @@ def find_lacking(link):
 
 def list_doubled_and_missing(link):
     """doubled.tsv and missing.tsv, for the Linux program and the Windows ones, and the summary's lines on both."""
-    gone = sorted(n for n in link.doubled_known if n not in link.doubles) if link.must_be_whole else []
+    unfilled = find_unfilled(link) if link.microsoft else []
+    say_unfilled(link, unfilled)
+    known = set(link.doubled_known) if link.must_be_whole else set()
+    gone = sorted(known - set(link.doubles) - set(name for row in unfilled for name in row[:2]))
     link.doubled_wrong = []
     path = link.out / "doubled.tsv"
     if link.choices or gone:

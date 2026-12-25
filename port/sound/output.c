@@ -40,27 +40,6 @@ unsigned sound_output_channels(void)
     return fixed ? fixed : __atomic_load_n(&detected, __ATOMIC_RELAXED);
 }
 
-void sound_output_open(void)
-{
-    const char *path = port_setting("HALO2_PORT_SOUND_WAV");
-    const char *name = port_setting("HALO2_PORT_SOUND_OUTPUT");
-#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
-    if (!getenv("HALO2_PORT_SOUND_OUTPUT")) /* empty means silence, on a phone too */
-        name = "auto";
-#endif
-    if (name && !strcmp(name, "off"))
-        name = NULL;
-    unsigned asked = channel_setting();
-    if (!asked && (path || !name))
-        asked = 2;
-    __atomic_store_n(&channels, asked, __ATOMIC_RELAXED);
-    __atomic_store_n(&detected, 2, __ATOMIC_RELAXED);
-    if (path)
-        sound_wave_open(path, channels, &sink);
-    else if (name)
-        __atomic_store_n(&sink, sound_host_open(name), __ATOMIC_RELAXED);
-}
-
 /* The host outputs, in the order auto tries them, each with its question
    to the host about its speakers and the line an explicit choice prints
    when its library cannot be used. On ELF hosts each output's file may be left
@@ -119,9 +98,8 @@ static unsigned host_channels(const struct output_entry *output)
     return output->speakers && output->speakers() == 6 ? 6 : 2;
 }
 
-/* Six channels chosen from the host's answer are said once a process (and
-   again only when another output takes them); the pair, the old default,
-   is not said. */
+/* Six channels chosen from the host's answer are said once a process, and
+   again only when another output takes them. The pair is not said. */
 static void tell_speakers(const char *output)
 {
     static const char *told;
@@ -156,6 +134,9 @@ static int open_any(void)
     return 0;
 }
 
+static const struct output_entry *tried; /* the last output tried: the one that opened or waits, if any does */
+static const struct sound_sink *opened;
+
 /* HALO2_PORT_SOUND_OUTPUT names one output, or auto: the first of the
    table that opens. With none open, but a library here (no sound card or
    no sound server yet, or another program has the device), the output
@@ -164,9 +145,6 @@ static int open_any(void)
    is silence for good. When the channel setting asks, each output tried
    asks its host first and opens with what it answers; with no output open
    the device has the pair. Made on the outputs' thread. */
-static const struct output_entry *tried; /* the last output tried: the one that opened or waits, if any does */
-static const struct sound_sink *opened;
-
 static void open_wanted(const char *wanted)
 {
     int automatic = !strcmp(wanted, "auto"), ask = !__atomic_load_n(&channels, __ATOMIC_RELAXED);
@@ -183,7 +161,7 @@ static void open_wanted(const char *wanted)
             __atomic_store_n(&detected, host_channels(tried), __ATOMIC_RELAXED);
         int came = tried->open();
         if (came > 0)
-            opened = sound_host_start_reopening(tried->host, tried->open);
+            opened = sound_host_start(tried->host, tried->open);
         else if (!came && !waits)
             waits = tried;
         if (!opened && ask)
@@ -191,11 +169,12 @@ static void open_wanted(const char *wanted)
     }
     if (!opened && waits) {
         tried = waits;
-        opened = sound_host_start_reopening(waits->host, automatic ? open_any : waits->open);
+        opened = sound_host_start(waits->host, automatic ? open_any : waits->open);
     }
 }
 
-const struct sound_sink *sound_host_open(const char *name)
+/* The output NAME says, or NULL for silence, which is said. */
+static const struct sound_sink *open_host(const char *name)
 {
     const struct sound_sink *later;
     if (!sound_host_call(open_wanted, name, channels ? channels : 2, &later)) {
@@ -216,6 +195,27 @@ const struct sound_sink *sound_host_open(const char *name)
     if (opened && !channels)
         tell_speakers(tried->name);
     return opened;
+}
+
+void sound_output_open(void)
+{
+    const char *path = port_setting("HALO2_PORT_SOUND_WAV");
+    const char *name = port_setting("HALO2_PORT_SOUND_OUTPUT");
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+    if (!getenv("HALO2_PORT_SOUND_OUTPUT")) /* empty means silence, on a phone too */
+        name = "auto";
+#endif
+    if (name && !strcmp(name, "off"))
+        name = NULL;
+    unsigned asked = channel_setting();
+    if (!asked && (path || !name))
+        asked = 2;
+    __atomic_store_n(&channels, asked, __ATOMIC_RELAXED);
+    __atomic_store_n(&detected, 2, __ATOMIC_RELAXED);
+    if (path)
+        sound_wave_open(path, channels, &sink);
+    else if (name)
+        __atomic_store_n(&sink, open_host(name), __ATOMIC_RELAXED);
 }
 
 int sound_output_active(void)

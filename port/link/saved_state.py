@@ -27,7 +27,6 @@ printed. Standard library only.
 """
 
 import argparse
-import bisect
 import collections
 import re
 import struct

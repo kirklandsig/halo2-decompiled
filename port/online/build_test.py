@@ -42,19 +42,9 @@ online_offline.o, and with --native the native files'; native-defined.txt
 lists the native ones' alone). Exit status: 0 when every step succeeds
 and every check passes.
 
-With --windows (and clang) the native families are built as a Windows
-program instead: the game-side files for the probe's msvc target, the host
-files as port/link.py's Windows image builds them (the probe's
-WINDOWS_PORT_CC, and over the runtime's stand-in headers when a C or POSIX
-header is missing), with the runtime's host layer and the port's Windows
-start-up, linked by lld-link against import libraries made from the export
-lists of a folder of 32-bit Windows DLLs (--windows-dlls, by default a Wine
-installation's). The test's stand-in for the sound library is built as a
-DLL beside the programs. The link map must show every name the game side
-shares with a system DLL defined by the port's own object, and none
-imported. With --wine both tests then run under Wine, in a prefix that
-needs no update (the probe's wine_ready(); nothing here starts or stops a
-Wine service). Output: <tag>/windows/.
+With --windows (and clang) the native families and both tests are built as
+Windows programs instead (build_test_windows.py says how), and with --wine
+they then run under Wine. Output: <tag>/windows/.
 
     python3 port/online/build_test.py --windows           # build and link
     python3 port/online/build_test.py --windows --wine    # and run both tests under Wine
@@ -80,6 +70,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.dirname(HERE))
 import test_settings  # noqa: E402  (port/test_settings.py)
+
 SOURCES = ("online_offline.cpp", "online_offline_test.cpp")
 # the native families' game side (online_native.h)
 NATIVE_GAME_SIDE = ("online_native.cpp", "online_machines.cpp", "online_sockets.cpp", "online_probes.cpp",
@@ -92,9 +83,6 @@ NATIVE_SOURCES = ("online_offline.cpp",) + NATIVE_GAME_SIDE + ("online_offline_t
 HOST_SOURCES = ("online_host.c", "online_host_posix.c", "online_host_windows.c", "voice_headset.c", "voice_codec.c",
                 "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c", "voice_speakers_test_stand_in.c", "online_native_test_host.c")
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
-# --windows: what a real Windows PC does and Wine does not show, a program
-# of its own over the host's parts
-WINDOWS_TEST_SOURCE = "online_windows_test.c"
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
 SERVER_LIBRARY = "libpulse-simple.so.0"
@@ -104,7 +92,7 @@ NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
 # aligned SSE moves and port_host_fault_stack; read, not changed), which
 # the native programs link since voice_sound.c's threads call it;
 # it needs the C library and the threads' only. On Windows the call
-# is the host layer's (WINDOWS_HOST_LAYER below).
+# is the host layer's (port/runtime/host_windows.c).
 RUNTIME_FAULTS = "port/runtime/sse_fixup.c"
 # the stand-in sound library's setting that runs a stream's thread's stack
 # out (online_native_test_server.c), its two kinds, and the runtime's line
@@ -117,27 +105,6 @@ OVERFLOW_LINE_RE = re.compile(
     r"^port runtime: stack overflow on thread \d+ \(not the main thread\): at 0x[0-9a-f]{8}, "
     r"address 0x[0-9a-f]{8}, stack pointer 0x[0-9a-f]{8}; the thread's stack 0x[0-9a-f]{8} to 0x[0-9a-f]{8} "
     r"\((\d+) KB\), the address (\d+) bytes below its bottom; callers", re.M)
-
-# --windows: the test's stand-in for the system's multimedia library, a DLL
-# beside the test, and the system's name for each call it exports
-WINDOWS_WAVE_LIBRARY = "port_test_wave.dll"
-WINDOWS_WAVE_EXPORTS = {
-    "waveInOpen": "_port_test_wave_in_open@24", "waveInPrepareHeader": "_port_test_wave_in_prepare@12",
-    "waveInAddBuffer": "_port_test_wave_in_add@12", "waveInStart": "_port_test_wave_in_start@4",
-    "waveInReset": "_port_test_wave_in_reset@4", "waveInUnprepareHeader": "_port_test_wave_in_unprepare@12",
-    "waveInClose": "_port_test_wave_in_close@4", "waveOutOpen": "_port_test_wave_out_open@24",
-    "waveOutPrepareHeader": "_port_test_wave_out_prepare@12", "waveOutWrite": "_port_test_wave_out_write@12",
-    "waveOutReset": "_port_test_wave_out_reset@4", "waveOutUnprepareHeader": "_port_test_wave_out_unprepare@12",
-    "waveOutClose": "_port_test_wave_out_close@4",
-    # the sound device's output's pause and restart (for the game test's
-    # --host-sound, where this library serves the output too)
-    "waveOutPause": "_port_test_wave_out_pause@4", "waveOutRestart": "_port_test_wave_out_restart@4",
-}
-# the runtime's host layer, which gives the host files C's and POSIX's names
-# on Windows (read, not changed)
-WINDOWS_HOST_LAYER = "port/runtime/host_windows.c"
-# how long a test may run under Wine before the port's start-up ends it
-WINDOWS_SECONDS = 600
 
 # The command this folder's host code (the *.c files) is built with: the
 # host's own 32-bit ABI, and the stack realigned on entry, since the game's
@@ -153,8 +120,7 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrea
               "-msse2", "-mfpmath=sse", "-Wall", "-Wextra"]
 GCC_HOST_CC = ["gcc", "-m32"] + RUNTIME_CC[2:]
 
-# The probe's GCC command as the round prompts give it, for a tree without
-# port/probe.py.
+# A GCC command like the probe's, for a tree without port/probe.py.
 FALLBACK_GCC = ["g++", "-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-fms-extensions", "-fshort-wchar", "-malign-double", "-fpermissive",
                 "-w", "-fmax-errors=50", "-include", "port/compat/msvc.h",
@@ -191,230 +157,211 @@ def compile_command(probe, args, src):
     return cmd[:-1] + ["-Wall", "-Wextra", "-O1", "-c", cmd[-1]]
 
 
-def windows(args, tree, probe, out, step, log, env):
-    """--windows: the native families and both tests as Windows programs
-    (the module's text says how). Returns the exit status."""
-    win = os.path.join(out, "windows")
-    os.makedirs(win, exist_ok=True)
-    for name in os.listdir(win):
-        if os.path.isfile(os.path.join(win, name)):
-            os.remove(os.path.join(win, name))
-    needed = ("windows_tools", "windows_dll_dir", "WINDOWS_PORT_CC", "WINDOWS_HOST_HEADERS", "WINDOWS_START",
-              "WINDOWS_START_LIBRARY", "WINDOWS_START_CC", "WINDOWS_ENTRY", "WINDOWS_LINK_FLAGS",
-              "WINDOWS_DECORATED_LIBRARIES", "wine_ready")
-    missing = [n for n in needed if not hasattr(probe, n)] if probe else ["port/probe.py"]
-    if missing:
-        print("windows: this tree's probe lacks %s; no Windows build here" % ", ".join(missing))
-        return 2
-    tools = probe.windows_tools()
-    dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=args.windows_dlls))
-    if not tools or not dll_dir:
-        print("windows: needs lld-link, llvm-readobj, llvm-dlltool, llvm-nm and a folder of 32-bit Windows "
-              "DLLs (--windows-dlls)")
-        return 2
-    library = args.windows_library
-    if library not in probe.WINDOWS_START_LIBRARY:
-        print("windows: no start-up part for %s.dll (%s)" % (library, ", ".join(sorted(probe.WINDOWS_START_LIBRARY))))
-        return 2
+class Build:
+    """One build: its options, the tree's probe, the output folder, and the log
+    of every command."""
 
-    def quiet(cmd):
-        p = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True, errors="replace")
-        log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
+    def __init__(self, args):
+        self.args = args
+        self.tree = os.path.abspath(args.tree)
+        self.probe = load_probe(self.tree)
+        self.out = os.path.join(self.tree, "build", "port", args.tag)
+        os.makedirs(self.out, exist_ok=True)
+        self.shims()
+        test_settings.own(os.path.join(self.out, "root"))
+        self.env = dict(os.environ, LC_ALL="C", LANG="C")
+        self.log = []
+
+    def shims(self):
+        """Empty stand-ins for the platform headers that the tree may lack."""
+        folder = os.path.join(self.tree, "build", "port", "shim")
+        os.makedirs(folder, exist_ok=True)
+        for h in getattr(self.probe, "SHIM_HEADERS", ("xtl.h", "xonline.h", "xhv.h")):
+            if not os.path.exists(os.path.join(folder, h)):
+                open(os.path.join(folder, h), "w").close()
+
+    def quiet(self, cmd, cwd=None, env=None):
+        """Runs a command and logs it."""
+        p = subprocess.run(cmd, cwd=cwd or self.tree, env=env or self.env, capture_output=True, text=True, errors="replace")
+        self.log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
         return p
 
-    built = {}
-    # the game side, as the probe compiles a game file for its msvc target
-    for src in NATIVE_SOURCES:
-        obj = os.path.join(win, src[:-4] + ".obj")
-        cmd = compile_command(probe, args, os.path.join(HERE, src))
-        if step("compile %s (msvc target)" % src, cmd[:-1] + [NATIVE_FLAG, cmd[-1], "-o", obj]).returncode:
-            return 1
-        built[src] = obj
-    # the host side, as the Windows image builds a port C file: the
-    # compiler's own headers first, then over the runtime's stand-in headers
-    host_cc = [c for c in probe.WINDOWS_PORT_CC if c != "-w"] + ["-Wall", "-Wextra", NATIVE_FLAG]
-    for src in HOST_SOURCES + (SERVER_SOURCE, WINDOWS_TEST_SOURCE):
-        obj = os.path.join(win, src[:-2] + ".obj")
-        cmd = host_cc + ["-c", os.path.join(HERE, src), "-o", obj]
-        p = quiet(cmd)
-        how = "the compiler's own headers"
-        if p.returncode and re.search(r"'[\w./]+' file not found", p.stderr):
-            cmd = host_cc + ["-I" + probe.WINDOWS_HOST_HEADERS, "-c", os.path.join(HERE, src), "-o", obj]
-            p = quiet(cmd)
-            how = "over " + probe.WINDOWS_HOST_HEADERS
+    def step(self, name, cmd, cwd=None, env=None):
+        """The same, and says how it ended and what it wrote: true when it succeeded."""
+        p = self.quiet(cmd, cwd, env)
         text = (p.stdout + p.stderr).strip()
-        print("compile %s (Windows host, %s): exit %d" % (src, how, p.returncode))
+        print("%s: exit %d" % (name, p.returncode))
         if text:
             print(text[-4000:])
-        if p.returncode:
-            return 1
-        built[src] = obj
-    # the runtime's host layer and the port's Windows start-up
-    others = [("host layer", WINDOWS_HOST_LAYER), ("start", probe.WINDOWS_START),
-              ("start, " + library, probe.WINDOWS_START_LIBRARY[library])]
-    for key, src in others:
-        obj = os.path.join(win, "runtime_" + os.path.basename(src)[:-2] + ".obj")
-        if step("compile %s (the runtime's %s)" % (src, key), probe.WINDOWS_START_CC + ["-c", src, "-o", obj]).returncode:
-            return 1
-        built[key] = obj
-    start = [built["start"], built["start, " + library]]
-    if library == "ucrtbase":
-        # the host layer's print is made over a call this DLL lacks, which
-        # the compiler layer's runtime defines (port/runtime/test.py)
-        obj = os.path.join(win, "compat_msvc_runtime.obj")
-        cmd = probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), obj)
-        if step("compile the compiler layer's runtime", [str(c) for c in cmd]).returncode:
-            return 1
-        start.append(obj)
+        return p.returncode == 0
 
-    def names(obj, defined):
-        nm = subprocess.run([tools["nm"], obj], capture_output=True, text=True, env=env)
-        found = []
-        for line in nm.stdout.splitlines():
-            parts = line.split()
-            if defined and len(parts) == 3 and parts[1] in "TDBR":
-                found.append(parts[2])
-            elif not defined and len(parts) == 2 and parts[0] == "U":
-                found.append(parts[1])
-        return found
+    def compile_game_side(self, sources, folder, suffix, kind=""):
+        """{source: object} for game files, or None when one does not compile."""
+        built = {}
+        for src in sources:
+            obj = os.path.join(folder, src[:-4] + suffix)
+            cmd = compile_command(self.probe, self.args, os.path.join(HERE, src))
+            if self.args.native:
+                cmd = cmd[:-1] + [NATIVE_FLAG, cmd[-1]]
+            if not self.step("compile " + src + kind, cmd + ["-o", obj]):
+                return None
+            built[src] = obj
+        return built
 
-    game_side = [built[src] for src in ("online_offline.cpp",) + NATIVE_GAME_SIDE]
-    host_side = [built[src] for src in HOST_SOURCES]
-    # the name rule on the objects: no host object refers to a C name the
-    # game side defines, in any form (_Name, _Name@N, __imp__Name@N)
-    own, owner = {}, {}
-    for obj in game_side:
-        for n in names(obj, True):
-            m = re.match(r"^_(\w+)@(\d+)$", n)
-            if m:
-                own[m.group(1)] = int(m.group(2))
-                owner[n] = os.path.basename(obj)
+    def write_log(self, folder):
+        with open(os.path.join(folder, "build.log"), "w") as f:
+            f.write("\n".join(self.log))
 
-    def plain(name):
-        return re.sub(r"@\d+$", "", re.sub(r"^(__imp_)?_?", "", name))
-    clashes, lines, imported = [], [], {}
-    for src in HOST_SOURCES + (SERVER_SOURCE, WINDOWS_TEST_SOURCE):
-        refs = sorted(set(names(built[src], False)))
-        lines.append("%s: %s\n" % (src, " ".join(refs)))
-        clashes += ["%s refers to %s" % (src, r) for r in refs if plain(r) in own]
-    with open(os.path.join(win, "host-names.txt"), "w") as f:
-        f.write("".join(lines))
-    print("name rule: the game side defines %d C names; the Windows host objects refer to %s of them "
-          "(windows/host-names.txt)" % (len(own), len(clashes) if clashes else "none"))
-    status = 0
+
+def without_settings(env):
+    """An environment with none of the port's network settings."""
+    return {k: v for k, v in env.items() if not k.startswith("PORT_")}
+
+
+def plain_name(name):
+    """A C name as the linker has it, in any form (_Name, _Name@N, an import
+    of one __imp__Name@N), without the form."""
+    return re.sub(r"@\d+$", "", re.sub(r"^(__imp_)?_?", "", name))
+
+
+def name_rule(folder, game_side, refers, words):
+    """The name rule between the two sides: whether no host object refers to a C
+    name that the game side defines. GAME_SIDE: those names; REFERS: {source: the
+    names its object refers to}, written to host-names.txt; WORDS: what the
+    host objects and that file are called."""
+    clashes = ["%s refers to %s" % (src, name) for src, names in refers.items() for name in names if plain_name(name) in game_side]
+    with open(os.path.join(folder, "host-names.txt"), "w") as f:
+        f.write("".join("%s: %s\n" % (src, " ".join(names)) for src, names in refers.items()))
+    print("name rule: the game side defines %d C names; the %s refer to %s of them (%s)" % (
+        len(game_side), words[0], len(clashes) if clashes else "none", words[1]))
     if clashes:
         print("\n".join(clashes))
-        status = 1
-    # import libraries from the DLLs' export lists; in the system ones the
-    # standard calls the objects define or import carry their argument
-    # bytes, as a Windows SDK's import library has them
-    for obj in host_side + [built["host layer"], built[SERVER_SOURCE]] + start:
-        for n in names(obj, False):
-            m = re.match(r"^__imp__(\w+)@(\d+)$", n)
-            if m:
-                imported[m.group(1)] = int(m.group(2))
+    return not clashes
 
-    def import_library(name, decorated):
-        dll = os.path.join(dll_dir, name + ".dll")
-        if not os.path.exists(dll):
-            return None, set()
-        listed = subprocess.run([tools["readobj"], "--coff-exports", dll], capture_output=True, text=True, env=env)
-        exports = re.findall(r"^\s*Name: (\S+)$", listed.stdout, re.M)
-        definition = os.path.join(win, name + ".def")
-        with open(definition, "w") as f:
-            f.write("LIBRARY %s.dll\nEXPORTS\n%s\n" % (name, "\n".join(
-                ("%s@%d" % (e, decorated[e])) if e in decorated else e for e in exports)))
-        lib = os.path.join(win, name + ".lib")
-        p = quiet([tools["dlltool"], "-m", "i386", "-k", "-d", definition, "-l", lib, "-D", name + ".dll"])
-        return (lib if p.returncode == 0 else None), set(exports)
 
-    c_import, _ = import_library(library, {})
-    if not c_import:
-        print("windows: no import library for %s.dll" % library)
-        return 1
-    libraries, namesakes = [], {}
-    for name in probe.WINDOWS_DECORATED_LIBRARIES:
-        lib, exports = import_library(name, dict((n, b) for n, b in list(own.items()) + list(imported.items())))
-        if not lib:
-            print("windows: no import library for %s.dll" % name)
-            return 1
-        libraries.append(lib)
-        for n in own:
-            if n in exports:
-                namesakes[n] = name
+# ---------------------------------------------------------------- the programs for this host
 
-    def link(name, objects, extra=()):
-        image = os.path.join(win, name)
-        cmd = [tools["lld"]] + list(probe.WINDOWS_LINK_FLAGS) + ["/MAP:" + image[:-4] + ".map", "/OUT:" + image] + \
-            list(extra) + objects + [c_import] + libraries
-        return step("link " + name, cmd).returncode == 0 and os.path.exists(image)
+def compile_host_side(build, host_cc):
+    """{source: object} for the host files and the runtime's file with the
+    fault calls, or None when one does not compile."""
+    built = {}
+    for src in HOST_SOURCES:
+        obj = os.path.join(build.out, src[:-2] + ".o")
+        if not build.step("compile " + src + " (host)", host_cc + [NATIVE_FLAG, "-c", os.path.join(HERE, src), "-o", obj]):
+            return None
+        built[src] = obj
+    # the runtime's file is not this folder's, so without this folder's warnings
+    obj = os.path.join(build.out, "runtime_" + os.path.basename(RUNTIME_FAULTS)[:-2] + ".o")
+    cmd = [c for c in host_cc if c not in ("-Wall", "-Wextra")] + ["-w", "-c", RUNTIME_FAULTS, "-o", obj]
+    if not build.step("compile %s (the runtime's fault calls)" % RUNTIME_FAULTS, cmd):
+        return None
+    built[RUNTIME_FAULTS] = obj
+    return built
 
-    # the test's sound library: its own copy of the host layer, no entry point
-    exports = ["/EXPORT:%s=%s" % (n, sym) for n, sym in sorted(WINDOWS_WAVE_EXPORTS.items())]
-    if not link(WINDOWS_WAVE_LIBRARY, [built[SERVER_SOURCE], built["host layer"]], ["/DLL", "/NOENTRY"] + exports):
-        status = 1
-    port = host_side[:-1] + [built["host layer"]] + game_side
-    programs = [("online_offline_test.exe", port + [built["online_offline_test.cpp"]] + start),
-                ("online_native_test.exe", port + [host_side[-1], built["online_native_test.cpp"]] + start),
-                ("online_windows_test.exe", port + [built[WINDOWS_TEST_SOURCE]] + start)]
-    linked = []
-    for name, objects in programs:
-        if not link(name, objects, ["/ENTRY:" + probe.WINDOWS_ENTRY]):
-            status = 1
-            continue
-        linked.append(name)
-        # the map: who defines each name the game side shares with a system
-        # DLL, and whether the image imports one of them
-        defined_by, imports = {}, set()
-        with open(os.path.join(win, name[:-4] + ".map"), errors="replace") as f:
-            for line in f:
-                parts = line.split()
-                if len(parts) >= 4 and re.match(r"^[0-9a-f]{4}:[0-9a-f]{8}$", parts[0]):
-                    defined_by.setdefault(parts[1], parts[-1])
-                    if parts[1].startswith("__imp__"):
-                        imports.add(parts[1])
-        symbol = dict((n, "_%s@%d" % (n, own[n])) for n in namesakes)
-        wrong = sorted(n for n in namesakes
-                       if os.path.basename(defined_by.get(symbol[n], "?").split(":")[-1]) != owner[symbol[n]])
-        pulled = sorted(n for n in namesakes if "__imp_" + symbol[n] in imports)
-        print("%s: %d of %d names the game side shares with a system DLL (%s) are defined by the port's own "
-              "object%s; imported: %s" % (name, len(namesakes) - len(wrong), len(namesakes),
-                                         ", ".join(sorted(namesakes)), " (not: %s)" % ", ".join(wrong) if wrong else "",
-                                         ", ".join(pulled) or "none"))
-        if wrong or pulled or not namesakes:
-            status = 1
-    if not args.wine:
-        print("windows: built and linked, not run (give --wine)")
+
+def build_sound_server(build, host_cc):
+    """The stand-in for the sound server's library: the folder it is in, or None."""
+    folder = os.path.join(build.out, "server")
+    os.makedirs(folder, exist_ok=True)
+    cmd = host_cc + [NATIVE_FLAG, "-fPIC", "-shared", os.path.join(HERE, SERVER_SOURCE), "-o", os.path.join(folder, SERVER_LIBRARY)]
+    return folder if build.step("build " + SERVER_LIBRARY + " (the test's sound server)", cmd) else None
+
+
+def link_and_run(build, built, env):
+    """Links the test programs and runs each: true when all of it succeeds."""
+    if build.args.compiler == "gcc":
+        link = ["g++", "-m32", "-pthread"]
     else:
-        wine, why_not = probe.wine_ready()
-        if not wine:
-            print("windows: built and linked, not run under Wine: %s" % why_not)
-            status = status or 3
-        else:
-            # a settings-free environment, the stand-in sound library by its
-            # name, and the start-up's own time limit, so a test that hangs
-            # ends itself and no Wine process is ever stopped from here
-            run_env = {k: v for k, v in env.items() if not k.startswith("PORT_")}
-            run_env.update(WINEDEBUG="-all", PORT_ONLINE_HEADSET_LIBRARY=WINDOWS_WAVE_LIBRARY,
-                           HALO2_PORT_WINDOWS_SECONDS=str(WINDOWS_SECONDS))
-            for name in linked:
-                # output in files, not pipes: Wine's own services may outlive
-                # the program and would keep a pipe open
-                paths = [os.path.join(win, name[:-4] + ".out"), os.path.join(win, name[:-4] + ".err")]
-                with open(paths[0], "wb") as o, open(paths[1], "wb") as e:
-                    code = subprocess.run([wine, os.path.join(win, name)], cwd=win, env=run_env,
-                                          stdin=subprocess.DEVNULL, stdout=o, stderr=e).returncode
-                texts = [open(q, errors="replace").read().replace("\r", "") for q in paths]
-                log.append("$ wine %s\n%s%s" % (name, texts[0], texts[1]))
-                print("run %s under Wine: exit %d" % (name, code))
-                if (texts[0] + texts[1]).strip():
-                    print((texts[0] + texts[1]).strip()[-4000:])
-                if code:
-                    status = 1
-    return status
+        # GNU ld keeps Microsoft's decorated names whole; the msvc targets'
+        # code is not position-independent
+        link = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread"]
+    port, good = [built["online_offline.cpp"]], True
+    if build.args.native:
+        port += [built[src] for src in NATIVE_GAME_SIDE + PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
+    programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
+    if build.args.native:
+        programs.append(("online_native_test", port + [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
+    for name, objects in programs:
+        exe = os.path.join(build.out, name)
+        if not (build.step("link " + name, link + objects + ["-o", exe]) and
+                build.step("run " + name, [exe], cwd=build.out, env=env)):
+            good = False
+    return good
 
 
-def main():
+def overflow_runs(build, env):
+    """A stack overflow on each of the sound headset's threads: the runtime's
+    line (the thread has its alternate signal stack), then the fault's own end
+    of the process."""
+    exe, all_good = os.path.join(build.out, "online_native_test"), True
+    for kind, whose in OVERFLOW_KINDS:
+        p = build.quiet([exe], cwd=build.out, env=dict(env, **{OVERFLOW_SETTING: kind}))
+        for left in OVERFLOW_FILES:
+            if os.path.exists(os.path.join(build.out, left)):
+                os.remove(os.path.join(build.out, left))
+        lines = OVERFLOW_LINE_RE.findall(p.stderr)
+        good = p.returncode == -signal.SIGSEGV and len(lines) == 1 and int(lines[0][1]) < 0x10000
+        print("a stack overflow on %s: %s (exit %d, %d report line%s%s)" % (
+            whose, "reported, then the process ends by the fault" if good else "FAIL", p.returncode,
+            len(lines), "" if len(lines) == 1 else "s",
+            ", a stack of %s KB, the address %s bytes below it" % lines[0] if lines else ""))
+        if not good:
+            print((p.stdout + p.stderr).strip()[-2000:])
+            all_good = False
+    return all_good
+
+
+def names_of(build, option, objects):
+    """The external names that nm lists of objects under one of its options."""
+    names = set()
+    for obj in objects:
+        nm = subprocess.run(["nm"] + option + [obj], capture_output=True, text=True, env=build.env)
+        names.update(line.split()[-1] for line in nm.stdout.splitlines() if line.strip())
+    return sorted(names)
+
+
+def list_names(build, built):
+    """Lists what the game side defines (defined.txt, native-defined.txt), and
+    holds the host side to the name rule: true when it keeps it."""
+    def written(file, sources):
+        names = names_of(build, ["-g", "--defined-only"], [built[src] for src in sources])
+        with open(os.path.join(build.out, file), "w") as f:
+            f.write("".join(n + "\n" for n in names))
+        return names
+
+    native = NATIVE_GAME_SIDE if build.args.native else ()
+    names = written("defined.txt", ("online_offline.cpp",) + native)
+    print("defined: %d external names (defined.txt)" % len(names))
+    if not native:
+        return True
+    print("of them native: %d (native-defined.txt)" % len(written("native-defined.txt", native)))
+    game_side = set(m.group(1) for m in (re.match(r"^_(\w+)@\d+$", n) for n in names) if m)
+    return name_rule(build.out, game_side, {src: names_of(build, ["-u"], [built[src]]) for src in HOST_SOURCES},
+                     ("host objects", "host-names.txt"))
+
+
+def this_host(build):
+    """The programs for this host, built and run: true when all of it succeeds."""
+    native, env = build.args.native, build.env
+    built = build.compile_game_side(NATIVE_SOURCES if native else SOURCES, build.out, ".o")
+    if built is None:
+        return False
+    if native:
+        host_cc = GCC_HOST_CC if build.args.compiler == "gcc" else RUNTIME_CC
+        host = compile_host_side(build, host_cc)
+        server = build_sound_server(build, host_cc) if host else None
+        if server is None:
+            return False
+        built.update(host)
+        env = without_settings(env)
+        env["LD_LIBRARY_PATH"] = server + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    good = link_and_run(build, built, env)
+    if native and good:
+        good = overflow_runs(build, env)
+    return list_names(build, built) and good
+
+
+def options():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tree", default=os.path.normpath(os.path.join(HERE, "..", "..")),
                     help="the checkout whose port/probe.py, port/compat and port/platform "
@@ -450,7 +397,6 @@ def main():
                          "make the import libraries (default: a Wine installation's)")
     args = ap.parse_args()
 
-    tree = os.path.abspath(args.tree)
     if args.windows:
         if args.compiler != "clang":
             sys.exit("--windows needs --compiler clang")
@@ -472,162 +418,22 @@ def main():
             args.tag += "-" + args.compiler
         if args.windows and args.windows_library != "msvcrt":
             args.tag += "-" + args.windows_library
-    probe = load_probe(tree)
-    out = os.path.join(tree, "build", "port", args.tag)
-    os.makedirs(out, exist_ok=True)
-    shim = os.path.join(tree, "build", "port", "shim")
-    os.makedirs(shim, exist_ok=True)
-    for h in getattr(probe, "SHIM_HEADERS", ("xtl.h", "xonline.h", "xhv.h")):
-        if not os.path.exists(os.path.join(shim, h)):
-            open(os.path.join(shim, h), "w").close()
+    return args
 
-    test_settings.own(os.path.join(out, "root"))
-    env = dict(os.environ, LC_ALL="C", LANG="C")
-    log = []
-    objects = []
 
-    def step(name, cmd, cwd=tree, env=env):
-        p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True,
-                           errors="replace")
-        log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
-        text = (p.stdout + p.stderr).strip()
-        print("%s: exit %d" % (name, p.returncode))
-        if text:
-            print(text[-4000:])
-        return p
-
+def main():
+    args = options()
+    build = Build(args)
     if args.windows:
-        status = windows(args, tree, probe, out, step, log, env)
-        with open(os.path.join(out, "windows", "build.log"), "w") as f:
-            f.write("\n".join(log))
-        print("tree %s, clang msvc (a Windows program, %s.dll), %s, %s, native: %s"
-              % (tree, args.windows_library, args.std, args.cc, "pass" if status == 0 else "FAIL"))
-        return status
-
-    status = 0
-    built = {}
-    for src in (NATIVE_SOURCES if args.native else SOURCES):
-        obj = os.path.join(out, src[:-4] + ".o")
-        cmd = compile_command(probe, args, os.path.join(HERE, src))
-        if args.native:
-            cmd = cmd[:-1] + [NATIVE_FLAG, cmd[-1]]
-        if step("compile " + src, cmd + ["-o", obj]).returncode:
-            status = 1
-            break
-        built[src] = obj
-    if args.native and not status:
-        host_cc = GCC_HOST_CC if args.compiler == "gcc" else RUNTIME_CC
-        for src in HOST_SOURCES:
-            obj = os.path.join(out, src[:-2] + ".o")
-            cmd = host_cc + [NATIVE_FLAG, "-c", os.path.join(HERE, src), "-o", obj]
-            if step("compile " + src + " (host)", cmd).returncode:
-                status = 1
-                break
-            built[src] = obj
-        if not status:
-            # the runtime's own file, built as the host files are, without
-            # this folder's warnings (it is not this folder's)
-            obj = os.path.join(out, "runtime_" + os.path.basename(RUNTIME_FAULTS)[:-2] + ".o")
-            cmd = [c for c in host_cc if c not in ("-Wall", "-Wextra")] + ["-w", "-c", RUNTIME_FAULTS, "-o", obj]
-            if step("compile %s (the runtime's fault calls)" % RUNTIME_FAULTS, cmd).returncode:
-                status = 1
-            built[RUNTIME_FAULTS] = obj
-    run_env = env
-    if args.native and not status:
-        # a settings-free environment, and the stand-in sound server
-        folder = os.path.join(out, "server")
-        os.makedirs(folder, exist_ok=True)
-        cmd = host_cc + [NATIVE_FLAG, "-fPIC", "-shared", os.path.join(HERE, SERVER_SOURCE),
-                         "-o", os.path.join(folder, SERVER_LIBRARY)]
-        if step("build " + SERVER_LIBRARY + " (the test's sound server)", cmd).returncode:
-            status = 1
-        run_env = {k: v for k, v in env.items() if not k.startswith("PORT_")}
-        run_env["LD_LIBRARY_PATH"] = folder + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-    if not status:
-        if args.compiler == "gcc":
-            link = ["g++", "-m32", "-pthread"]
-        else:
-            # GNU ld keeps Microsoft's decorated names whole; the msvc
-            # targets' code is not position-independent
-            link = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie",
-                    "-pthread"]
-        port = [built["online_offline.cpp"]]
-        if args.native:
-            port += [built[src] for src in NATIVE_GAME_SIDE + PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
-        programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
-        if args.native:
-            programs.append(("online_native_test", port + [built["online_native_test_host.c"],
-                                                           built["online_native_test.cpp"]]))
-        for name, objs in programs:
-            exe = os.path.join(out, name)
-            if step("link " + name, link + objs + ["-o", exe]).returncode:
-                status = 1
-            elif step("run " + name, [exe], cwd=out, env=run_env).returncode:
-                status = 1
-        if args.native and not status:
-            # a stack overflow on each of the sound headset's threads: the
-            # runtime's line (the thread has its alternate signal stack),
-            # then the fault's own end of the process
-            exe = os.path.join(out, "online_native_test")
-            for kind, whose in OVERFLOW_KINDS:
-                p = subprocess.run([exe], cwd=out, env=dict(run_env, **{OVERFLOW_SETTING: kind}),
-                                   capture_output=True, text=True, errors="replace")
-                log.append("$ %s=%s %s\n%s%s" % (OVERFLOW_SETTING, kind, exe, p.stdout, p.stderr))
-                for left in OVERFLOW_FILES:
-                    if os.path.exists(os.path.join(out, left)):
-                        os.remove(os.path.join(out, left))
-                lines = OVERFLOW_LINE_RE.findall(p.stderr)
-                good = p.returncode == -signal.SIGSEGV and len(lines) == 1 and int(lines[0][1]) < 0x10000
-                print("a stack overflow on %s: %s (exit %d, %d report line%s%s)" % (
-                    whose, "reported, then the process ends by the fault" if good else "FAIL", p.returncode,
-                    len(lines), "" if len(lines) == 1 else "s",
-                    ", a stack of %s KB, the address %s bytes below it" % lines[0] if lines else ""))
-                if not good:
-                    print((p.stdout + p.stderr).strip()[-2000:])
-                    status = 1
-
-        def defined(objs):
-            names = set()
-            for obj in objs:
-                nm = subprocess.run(["nm", "-g", "--defined-only", obj], capture_output=True,
-                                    text=True, env=env)
-                names.update(l.split()[-1] for l in nm.stdout.splitlines() if l.strip())
-            return sorted(names)
-        native_side = [built[src] for src in NATIVE_GAME_SIDE] if args.native else []
-        game_side = [built["online_offline.cpp"]] + native_side
-        names = defined(game_side)
-        with open(os.path.join(out, "defined.txt"), "w") as f:
-            f.write("".join(n + "\n" for n in names))
-        print("defined: %d external names (defined.txt)" % len(names))
-        if args.native:
-            native = defined(native_side)
-            with open(os.path.join(out, "native-defined.txt"), "w") as f:
-                f.write("".join(n + "\n" for n in native))
-            print("of them native: %d (native-defined.txt)" % len(native))
-            # the name rule: the game side's C names (standard calls are
-            # _Name@N to the linker, an import of one __imp__Name@N) against
-            # every name a host object refers to, in any of those forms
-            def plain(name):
-                return re.sub(r"@\d+$", "", re.sub(r"^(__imp_)?_?", "", name))
-            game_c = set(m.group(1) for m in (re.match(r"^_(\w+)@\d+$", n) for n in names) if m)
-            clashes, lines = [], []
-            for src in HOST_SOURCES:
-                nm = subprocess.run(["nm", "-u", built[src]], capture_output=True, text=True, env=env)
-                refs = sorted(set(l.split()[-1] for l in nm.stdout.splitlines() if l.strip()))
-                lines.append("%s: %s\n" % (src, " ".join(refs)))
-                clashes += ["%s refers to %s" % (src, r) for r in refs if plain(r) in game_c]
-            with open(os.path.join(out, "host-names.txt"), "w") as f:
-                f.write("".join(lines))
-            print("name rule: the game side defines %d C names; the host objects refer to %s of them "
-                  "(host-names.txt)" % (len(game_c), len(clashes) if clashes else "none"))
-            if clashes:
-                print("\n".join(clashes))
-                status = 1
-    with open(os.path.join(out, "build.log"), "w") as f:
-        f.write("\n".join(log))
-    print("tree %s, %s%s, %s, %s%s: %s" % (tree, args.compiler,
-          " " + args.target if args.compiler == "clang" else "", args.std or "probe's std",
-          args.cc, ", native" if args.native else "", "pass" if status == 0 else "FAIL"))
+        import build_test_windows
+        status = build_test_windows.windows(build)
+        build.write_log(os.path.join(build.out, "windows"))
+        kind = "clang msvc (a Windows program, %s.dll), %s" % (args.windows_library, args.std)
+    else:
+        status = 0 if this_host(build) else 1
+        build.write_log(build.out)
+        kind = "%s, %s" % ("clang " + args.target if args.compiler == "clang" else args.compiler, args.std or "probe's std")
+    print("tree %s, %s, %s%s: %s" % (build.tree, kind, args.cc, ", native" if args.native else "", "pass" if status == 0 else "FAIL"))
     return status
 
 

@@ -241,7 +241,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | "The game's program ... is not the one of ..." | `play.cmd` or `play.sh` and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
 | black bars beside the picture, and above and below a scene | no fault: a console that was told nothing else shows 4:3, and its scenes have bars. `HALO2_PORT_WIDESCREEN = 1` in `settings.txt` is the console's wide picture, without either |
 | the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
-| a setting does nothing | its line still has a `#` in front, or the log has a line about it, "port runtime: settings: ..." |
+| a setting does nothing | its line still has a `#` in front, or it cannot be used: the log says why, "port runtime: settings: ...", and on Windows the text window after the game |
 | the game is gone | the last line of the log says why, in words. Send `report.txt`, not the log itself: that has names of your folders in it |
 
 The log is `log.txt`: beside the program on Windows, with the saves on Linux; a game started in a
@@ -553,9 +553,8 @@ The program needs only what every Windows has: one C library, `kernel32`, `ntdll
     python3 port/probe.py --compiler clang --target arm     # 32-bit ARM ("Another processor")
     python3 port/probe.py --compiler clang --target msvc-elf --objects
 
-It needs GCC and clang and nothing else, builds no program and takes under a minute on a free PC.
-It prints how many files compile, and the others by the kind of their first error. Each file has a
-log in `build/port/TAG/`, beside `summary.txt` and `results.json`.
+It needs GCC and clang, builds no program and takes under a minute on a free PC. It prints how many files compile,
+and the others by the kind of their first error. Each file has a log in `build/port/TAG/`.
 
 | Option | What it does |
 | --- | --- |
@@ -573,16 +572,16 @@ log in `build/port/TAG/`, beside `summary.txt` and `results.json`.
 
 ### Current numbers
 
-Of the 1,833 game files:
+Of the 1,871 game files:
 
 | Compiler | Files that compile | What stops the others |
 | --- | --- | --- |
-| clang 18, Microsoft's layout, for Windows and for Linux | 1,833, all to objects | |
-| clang 18, the host's layout | 1,828 | five size checks: a pointer to a member function takes 8 bytes |
-| GCC 13, `__asm` blocks taken out | 1,824 | the same five; three explicit constructor calls; one `ui64` number |
-| GCC 13 | 322 | `__asm` blocks |
-| clang 18, 32-bit ARM | 1,833 | with C calls in the place of the `__asm` blocks ("Another processor: ARM"); 1,445 without (`--as-written`) |
-| clang 18, 64-bit ARM with addresses of 4 bytes | 1,833 | `--target arm64-32`, the same C calls |
+| clang 18, Microsoft's layout, for Windows and for Linux | 1,871, all to objects | |
+| clang 18, the host's layout | 1,866 | five size checks: a pointer to a member function takes 8 bytes |
+| GCC 13, `__asm` blocks taken out | 1,862 | the same five; three explicit constructor calls; one `ui64` number |
+| GCC 13 | 353 | `__asm` blocks |
+| clang 18, 32-bit ARM | 1,871 | with C calls in the place of the `__asm` blocks ("Another processor: ARM"); 1,483 without (`--as-written`) |
+| clang 18, 64-bit ARM with addresses of 4 bytes | 1,871 | `--target arm64-32`, the same C calls |
 
 ## What each compiler does with Microsoft's rules
 
@@ -713,7 +712,6 @@ changes. The log names each one that is set. The folder in brackets has a README
 | **Gamepads, sound and network in tests (`runtime/`, `sound/`, `online/`)** | | |
 | `HALO2_PORT_INPUT_DIR`, `HALO2_PORT_GAMEPAD_LIBRARY` | where Linux's devices are looked for; another library in the place of Windows's | `/dev/input`, - |
 | `HALO2_PORT_GAMEPAD_SCRIPT`, `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | a file of timed presses; `1`: lines added to it while the game runs count too | -, `0` |
-| `HALO2_PORT_LINK_PAD` | the presses of `port/link.py --press`, where the program has no such script |  |
 | `HALO2_PORT_SOUND_WAV` | a wave file that gets the sound, in the speakers' place |  |
 | `HALO2_PORT_SOUND_TICK_MS`, `HALO2_PORT_SOUND_FOLLOW` | how often the sound is worked out, 1 to 1,000 ms (`0`: only as the game asks); `0`: the PC's sound clock is not followed | `10`, `1` |
 | `HALO2_PORT_SOUND_MUSIC_LIBRARY`, `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | another file for the music's decoder, or for the system's sound library |  |

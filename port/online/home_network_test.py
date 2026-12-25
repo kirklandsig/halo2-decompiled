@@ -41,9 +41,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import network_away_test as away                  # noqa: E402  (commands in a network, the program)
+import private_network                             # noqa: E402
+import whole_game                                  # noqa: E402
 
-ROOT = away.ROOT
 SECONDS = 100                                     # a layout, at most
 LAN = "203.0.113.%d/26"                           # .0 to .63: the home's network, by cable
 AIR = "203.0.113.%d/26"                           # .64 to .127: another one, wireless
@@ -119,27 +119,23 @@ LAYOUTS = {
 
 def make_network(layout):
     """The layout's switches and a network for each PC; the holder of each."""
-    away.sh("ip link set lo up")
+    private_network.sh("ip link set lo up")
     for switch in ("lan", "air"):
-        away.sh("ip link add %s type bridge; ip link set %s up" % (switch, switch))
+        private_network.sh("ip link add %s type bridge; ip link set %s up" % (switch, switch))
     holders = {}
     for name, cards in layout.cards.items():
         if cards is None:
             holders[name] = holders["host"]
             continue
-        holder = subprocess.Popen(["unshare", "-n", "sh", "-c", "echo; exec cat"], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE)
-        holder.stdout.readline()
-        holders[name] = holder
-        away.sh("ip link set lo up", holder)
+        holder = holders[name] = private_network.start()
         for number, (switch, address, way_out) in enumerate(cards):
             end = "%s-%d" % (name, number)
-            away.sh("ip link add %s type veth peer name card%d netns %d; ip link set %s %s up" % (
+            private_network.sh("ip link add %s type veth peer name card%d netns %d; ip link set %s %s up" % (
                 end, number, holder.pid, end, "master " + switch if switch else ""))
-            away.sh("ip addr add %s brd + dev card%d; ip link set card%d up%s" % (
+            private_network.sh("ip addr add %s brd + dev card%d; ip link set card%d up%s" % (
                 address, number, number, "; ip route add default dev card%d" % number if way_out else ""), holder)
         if name in layout.rules:
-            away.sh("nft -f - <<'END'\n%s\nEND" % layout.rules[name], holder)
+            private_network.sh("nft -f - <<'END'\n%s\nEND" % layout.rules[name], holder)
     # a new card takes a moment until its system sends from it
     time.sleep(0.5)
     return holders
@@ -157,7 +153,7 @@ def tunnel(holders):
             os.setns(network.fileno())
         end = os.open("/dev/net/tun", os.O_RDWR)
         fcntl.ioctl(end, 0x400454ca, struct.pack("16sH22x", b"vpn0", 0x1001))      # TUNSETIFF: IFF_TUN and IFF_NO_PI
-        away.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
+        private_network.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
             TUNNEL[name], TUNNEL_MOST, TUNNEL[other]))
         ends.append(end)
     while True:
@@ -171,42 +167,30 @@ def play(args, programs, name, work):
     os.makedirs(exchange)
     holders = make_network(layout)
     carrier = tunnel(holders) if layout.tunnel else None
-    link_test = away.load("online_system_link_test", "system_link_test.py")
-    wine, no_randomisation = link_test.wine_command()[:2] if args.on_windows else (None, None)
+    wine, no_randomisation = whole_game.wine_command()[:2] if args.on_windows else (None, None)
     copies = []
     try:
         for copy in ("host", "client"):
             folder = os.path.join(work, copy)
             os.makedirs(folder)
-            env = {k: v for k, v in os.environ.items()
-                   if not k.startswith(("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-            env.update(LC_ALL="C", HALO2_PORT_ROOT=os.path.join(folder, "root"), HALO2_PORT_GAMEPADS="0", PORT_ONLINE_TRACE="1")
-            env.update(layout.settings.get(copy, {}))
+            env = dict(whole_game.copy_environment(folder), PORT_ONLINE_TRACE="1", **layout.settings.get(copy, {}))
             if args.trace:
                 env["PORT_ONLINE_TRACE_PACKETS"] = "1"
-            command, more = [programs.get("posix"), copy, exchange, "join"], {}
+            command = [programs.get("posix"), copy, exchange, "join"]
             if copy in args.on_windows:
-                command = [wine, programs["windows"], copy, link_test.windows_path(exchange), "join"]
-                env["HALO2_PORT_ROOT"] = link_test.windows_path(env["HALO2_PORT_ROOT"])
+                command = [wine, programs["windows"], copy, whole_game.windows_path(exchange), "join"]
+                env["HALO2_PORT_ROOT"] = whole_game.windows_path(env["HALO2_PORT_ROOT"])
                 # two copies on one PC are two programs of one Windows
                 env.update(WINEDEBUG="-all", WINEPREFIX=os.path.join(args.wine_folder, "host" if layout.one_pc else copy),
                            HALO2_PORT_WINDOWS_SECONDS=str(SECONDS))
-                more = {"preexec_fn": no_randomisation}
-            with open(os.path.join(folder, "output.txt"), "w") as output:
-                copies.append((copy, folder, subprocess.Popen(
-                    ["nsenter", "--net=/proc/%d/ns/net" % holders[copy].pid, "--"] + command, cwd=folder, env=env,
-                    stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **more)))
+            copies.append((copy, folder, whole_game.start_copy(
+                private_network.enter(holders[copy]) + command, folder, env, no_randomisation if copy in args.on_windows else None)))
         limit = time.monotonic() + SECONDS
         whole, texts = True, {}
         for copy, folder, process in copies:
-            try:
-                code = process.wait(timeout=max(1, limit - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                code = "none in time"
-                if copy not in args.on_windows:       # a Windows copy ends itself
-                    process.terminate()
-                    process.wait()
-            text = texts[copy] = away.text_of(folder)
+            wait = whole_game.wait_windows if copy in args.on_windows else whole_game.end_of
+            code = wait(process, limit - time.monotonic())
+            text = texts[copy] = whole_game.output_of(folder)
             checks = [l for l in text.splitlines() if l.endswith("checks pass")]
             whole = whole and code == 0 and bool(checks)
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)
@@ -223,9 +207,7 @@ def play(args, programs, name, work):
         if carrier:
             os.kill(carrier, signal.SIGTERM)
             os.waitpid(carrier, 0)
-        for holder in set(holders.values()):
-            holder.stdin.close()
-            holder.wait()
+        private_network.end(holders.values())
     found = re.search(r"found the session at index \d+ after (\d+) ms", texts["client"])
     joined = re.search(r"the join ended with (\d+) after (\d+) ms", texts["client"])
     print("  %s%s" % ("found after %s ms" % found.group(1) if found else "not found",
@@ -263,7 +245,7 @@ def copy_wine_folder(folder):
 
 def wine_folders(args):
     """A copy of the Wine prefix for each Windows copy; False with why not."""
-    wine, _, why_not = away.load("online_system_link_test", "system_link_test.py").wine_command()
+    wine, _, why_not = whole_game.wine_command()
     if not wine:
         print("home network test: Wine cannot be used: %s" % why_not)
         return False
@@ -272,25 +254,14 @@ def wine_folders(args):
     return True
 
 
-def build_windows(args, work, source):
-    """A test's program for Windows; None when it is not built."""
-    def step(name, command, **more):
-        p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"), capture_output=True, text=True,
-                           errors="replace", **more)
-        if p.returncode:
-            print("%s: exit %d" % (name, p.returncode))
-        return p
-    return away.load("online_system_link_test", "system_link_test.py").build_windows_program(
-        args.tag, args.jobs, args.reuse, source, work, step)
-
-
 def build(args, work):
     """The programs, by the system; None when one is not built."""
     programs = {}
     if len(args.on_windows) < 2:
-        programs["posix"] = away.build(args, os.path.join(work, "program"), "home network test", "system_link_test.cpp")
+        programs["posix"] = whole_game.build_quietly(args, os.path.join(work, "program"), "home network test", "system_link_test.cpp")
     if args.on_windows:
-        programs["windows"] = build_windows(args, os.path.join(work, "program-windows"), "system_link_test.cpp")
+        programs["windows"] = whole_game.build_quietly(args, os.path.join(work, "program-windows"), "home network test",
+                                                       "system_link_test.cpp", windows=True)
     return None if None in programs.values() else programs
 
 
@@ -307,8 +278,8 @@ def main():
     ap.add_argument("--built", default=None, help=argparse.SUPPRESS)      # inside the network: the programs and the layout
     args = ap.parse_args()
     args.on_windows = {"none": [], "both": ["host", "client"]}.get(args.windows, [args.windows])
-    work = os.path.join(ROOT, "build", "port", args.tag, args.name)
-    args.wine_folder = os.path.join(ROOT, "build", "port", args.tag, "home-network-wine")
+    work = os.path.join(whole_game.ROOT, "build", "port", args.tag, args.name)
+    args.wine_folder = os.path.join(whole_game.ROOT, "build", "port", args.tag, "home-network-wine")
     if args.built:
         programs, name = json.loads(args.built)
         return 0 if play(args, programs, name, os.path.join(work, name)) else 1
@@ -325,8 +296,7 @@ def main():
     for name in names:
         shutil.rmtree(os.path.join(work, name), ignore_errors=True)
         print("%s: %s" % (name, LAYOUTS[name].about), flush=True)
-        good = subprocess.run(["unshare", "-Urnm", sys.executable, os.path.abspath(__file__), "--built",
-                               json.dumps([programs, name])] + sys.argv[1:]).returncode == 0
+        good = private_network.start_again(__file__, ["--built", json.dumps([programs, name])], mounts=True) == 0
         print("%s: %s" % (name, ("they meet: pass" if LAYOUTS[name].meets else "they do not meet: pass") if good else "FAIL"), flush=True)
         if not good:
             failed.append(name)

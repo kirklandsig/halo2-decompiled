@@ -89,13 +89,14 @@ GOOD_LOG = GAME_LOG + "graphics: Vulkan backend on (A Card), depth buffer: 24-bi
     "port window: %d00 frames shown (%s a second over the last 100), 2 events\n" % row for row in enumerate(
         ("29.97", "4.43", "26.86", "30.00", "26.10", "11.45"), 1))
 KEYS_LINE = "port window: map: \"lefttriger:f\" is left out: the part before the colon is no button of the gamepad.\n"
+KEYS_FILE_LINE = "port window: map: the file /made/up/keys.txt cannot be read, so its keys do not count. See whether it is there under that name\n"
 BAD_LOG = GAME_LOG + "graphics: Vulkan backend on (llvmpipe (LLVM 20.1.2, 256 bits)), depth buffer: 24-bit depth\n" \
     "port runtime: the game's window could not be opened, so the game has ended. The reason: no display.\n" \
     "port runtime: drives: the disk of /made/up is full: the game could not write its copy of a map\n" \
     "port runtime: drives: the game may not write in /made/up, so it can keep no profile\n" \
     "port runtime: drives: the folder /made/up is no longer there: its drive was unplugged, or its network is down.\n" \
     "sound: music: the game's music is silent: the 32-bit libavcodec is not installed.\n" \
-    "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n" + 2 * KEYS_LINE
+    "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n" + 2 * KEYS_LINE + KEYS_FILE_LINE
 SOUND_LOST = "sound: pulse output: no sound device now, silence until one opens. Plug in or switch on speakers or headphones: the sound comes by itself\n"
 SOUND_BACK = "sound: pulse output: a sound device opened, playing on it\n"
 
@@ -272,7 +273,8 @@ CASES = [
         ("DID NOT PASS", "In the last game a disk went away or failed"), ("DID NOT PASS", "The last game had no music."),
         ("to know", "The last game took other network ports"),
         ("to know", "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (parts of "
-                    "the line: 2).")], None),
+                    "the line: 2)."),
+        ("to know", "The last game could use nothing of your file of keys")], None),
     ("a game whose sound went and came back", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n" +
                                                SOUND_LOST + SOUND_BACK}, [
         ("passed", "The last game opened its window."),
@@ -285,6 +287,11 @@ CASES = [
                                             "what is missing\n"}, [
         ("passed", "The last game opened its window."),
         ("DID NOT PASS", "The last game had no sound: no way to the speakers opened.")], None),
+    ("a game whose music the decoder refused", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n"
+                                                "sound: music: libavcodec.so.60 does not take the game's music, the music is silent. Install "
+                                                "your system's newest one\n"}, [
+        ("passed", "The last game opened its window."),
+        ("DID NOT PASS", "The last game had no music.")], None),
     ("a game that ended at once", {"log": GAME_LOG}, [("DID NOT PASS", "The last game ended before its window opened")], None),
     ("a program with no mark", {"program": "no mark"}, [("DID NOT PASS", "The game's program is not marked as one")], None),
     ("a disk that runs no programs", {"program": "no programs"}, [("DID NOT PASS", "This folder is on a disk that runs no programs")], None),

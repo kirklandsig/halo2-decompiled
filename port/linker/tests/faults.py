@@ -150,7 +150,8 @@ def check_calls(calls, case):
                       "exit %d" % status)
     if order != CALL_ORDER:
         faults.append("reported %s" % order)
-    return verdict("calls", faults, "the stack pointer is the same across %d kinds of call, each said once, in order" % len(order))
+    return verdict("calls", faults, "the stack pointer is the same across %d kinds of call, each said once, in "
+                                    "order" % len(order))
 
 
 def check_first_missing(calls):

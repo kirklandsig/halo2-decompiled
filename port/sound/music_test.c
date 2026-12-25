@@ -13,7 +13,7 @@
 #include "music.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
+#include "../runtime/monotonic.h"
 
 ENTRY(WmaCreateInMemoryDecoder, 20);
 
@@ -36,9 +36,7 @@ static DWORD WINAPI read_file(void *context, DWORD offset, DWORD count, void **d
 
 static double now_ms(void)
 {
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec * 1e3 + now.tv_nsec / 1e6;
+    return port_monotonic_us() / 1e3;
 }
 
 /* The decoder's table, as the game's calls go through it. */

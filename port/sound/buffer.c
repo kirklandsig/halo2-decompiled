@@ -71,7 +71,7 @@ static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, PORT
     b->samples = sound_span(&b->format, b->allocation, desc->dwBufferBytes);
     b->player.step = sound_rate(sound_format_pitch(&b->format));
     sound_set_bins(&b->voice, PORT_LOAD(DSMIXBINS *, desc->lpMixBins));
-    sound_lock();
+    sound_lock_and_mix();
     sound_mix_start();
     b->next = sound->buffers;
     sound->buffers = b;
@@ -102,7 +102,7 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
 {
     if (!b || (!data && size))
         return;
-    sound_lock();
+    sound_lock_and_mix();
     b->samples = sound_span(&b->format, data, size);
     if (!b->samples.frames && !is_mix_input(b))
         b->playing = 0;
@@ -123,7 +123,7 @@ ENTRY(IDirectSoundBuffer_Lock, 32);
 void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD count,
                                     PORT_ADDRESS(void *) *first, DWORD *first_size, PORT_ADDRESS(void *) *second, DWORD *second_size, DWORD flags)
 {
-    sound_lock();
+    sound_lock_and_mix();
     DWORD size = b ? b->samples.bytes : 0;
     BYTE *data = b ? (BYTE *)b->samples.data : NULL;
     DWORD available = data && offset < size ? size - offset : 0;
@@ -142,7 +142,7 @@ void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD c
 ENTRY(IDirectSoundBuffer_Play, 16);
 void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD a, DWORD c, DWORD flags)
 {
-    sound_lock();
+    sound_lock_and_mix();
     if (b->player.phase >= b->samples.frames * frame_unit)
         b->player.phase = 0;
     if (!b->playing) {
@@ -161,7 +161,7 @@ void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD a, DWORD c, DWO
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD flags)
 {
-    sound_lock();
+    sound_lock_and_mix();
     b->playing = b->paused = 0;
     b->source_tail = b->bus.tail = 0;
     memset(&b->filter, 0, sizeof(b->filter));
@@ -176,7 +176,7 @@ void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD
 ENTRY(IDirectSoundBuffer_Pause, 8);
 void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
 {
-    sound_lock();
+    sound_lock_and_mix();
     b->paused = pause == DSBPAUSE_PAUSE;
     sound_unlock();
 }
@@ -186,7 +186,7 @@ ENTRY(IDirectSoundBuffer_GetStatus, 8);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
 {
     b = PORT_MAC_OBJECT(b);
-    sound_lock();
+    sound_lock_and_mix();
     int playing = b->playing || ((b->flags & DSBCAPS_MIXIN) && sound_stream_feeds_buffer(b));
     *status = playing && !b->paused ? DSBSTATUS_PLAYING : 0;
     sound_unlock();
@@ -198,7 +198,7 @@ void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
 void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD position)
 {
-    sound_lock();
+    sound_lock_and_mix();
     uint64_t end = b->samples.frames * frame_unit;
     uint64_t phase = position < b->samples.bytes ? sound_seek(&b->format, position) : end;
     b->player.phase = phase < end ? phase : end;
@@ -248,7 +248,7 @@ void WINAPI IDirectSoundBuffer_SetMixBinVolumes(LPDIRECTSOUNDBUFFER b, const DSM
 ENTRY(IDirectSoundBuffer_SetFilter, 8);
 void WINAPI IDirectSoundBuffer_SetFilter(LPDIRECTSOUNDBUFFER b, const DSFILTERDESC *filter)
 {
-    sound_lock();
+    sound_lock_and_mix();
     if (filter->dwMode != b->voice.filter.dwMode) {
         memset(&b->filter, 0, sizeof(b->filter));
         memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
@@ -262,7 +262,7 @@ void WINAPI IDirectSoundBuffer_SetFilter(LPDIRECTSOUNDBUFFER b, const DSFILTERDE
 ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3DL2BUFFER *source, DWORD apply)
 {
-    sound_lock();
+    sound_lock_and_mix();
     b->staged.environment = *source;
     b->staged.environment_set = 1;
     sound_room_levels(&b->staged);
@@ -300,7 +300,7 @@ void WINAPI IDirectSoundBuffer_SetMinDistance(LPDIRECTSOUNDBUFFER b, float value
 ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 void WINAPI IDirectSoundBuffer_SetRolloffFactor(LPDIRECTSOUNDBUFFER b, float factor, DWORD apply)
 {
-    sound_lock();
+    sound_lock_and_mix();
     b->staged.rolloff = factor;
     b->staged.own_rolloff = 1;
     if (apply == DS3D_IMMEDIATE) {
@@ -329,7 +329,7 @@ ENTRY(IDirectSoundBuffer_Release, 4);
 void WINAPI IDirectSoundBuffer_Release(LPDIRECTSOUNDBUFFER b)
 {
     b = PORT_MAC_OBJECT(b);
-    sound_lock();
+    sound_lock_and_mix();
     LPDIRECTSOUNDBUFFER *link = &sound_device.buffers;
     while (*link && *link != b)
         link = &(*link)->next;

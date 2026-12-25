@@ -1,0 +1,324 @@
+"""A sound host that does not answer, fails or loses its device: the runs, and what each must give."""
+from functools import partial
+import re
+
+from test_queue import HOST_WRITE_FRAMES, QUEUE_DEFAULT_MS
+from test_reference import PLUG_IN
+from test_runs import hold_up_problems
+
+# Every call into a host's library is made on the outputs' own thread, and the game waits for it only so long:
+# HOST_PATIENCE_MS for the question and the open together, HOST_GRACE_MS and the sound still to play for the close. A busy
+# machine may add HOST_LATE_MS.
+HOST_PATIENCE_MS = 5000
+HOST_GRACE_MS = 3000
+HOST_LATE_MS = 3000
+NAP_MS = 500
+SIX_SPEAKERS = {"alsa": "6-6/3,4,7,8,5,6", "pulse": "1,2,3,7,5,6", "windows": "6:3f"}
+OPENS_LATE = f"open:{HOST_PATIENCE_MS + 2000}"
+ASKED_LATE = f"ask:{HOST_PATIENCE_MS + 2000},open:4000"
+
+UNANSWERED = "sound: no answer from the sound host, using silence. Start the game again; if it stays silent, restart the PC"
+UNANSWERED_YET = "sound: no answer from the sound host yet, silence until it opens"
+
+
+def lost_line(kind):
+    return f"sound: {kind} output: no sound device now, silence until one opens" + PLUG_IN
+
+
+def found_line(kind):
+    return f"sound: {kind} output: a sound device opened, playing on it"
+
+
+def left_behind(kind):
+    return f"sound: {kind} output did not finish, left behind"
+
+
+class Steps:
+    """What came of the steps of outputs_test, and what is wrong with it"""
+
+    def __init__(self, run, kind):
+        lines = [line.split() for line in run.stdout]
+        self.run, self.kind, self.numbers, self.problems = run, kind, run.numbers(), []
+        self.opens = [(line[2] == "1", int(line[3]), line[4]) for line in lines if line[0] == "OPEN"]   # (open, ms, channels)
+        self.closes = [int(line[2]) for line in lines if line[0] == "CLOSE"]
+        self.wrote = [(int(line[2]), int(line[3]), line[4] == "1") for line in lines if line[0] == "WROTE"]
+        self.slept = [line[2] for line in lines if line[0] == "SLEPT"]
+        self.dropped = run.counts(kind)[1]
+        self.said = [line for line in run.stderr
+                     if not re.fullmatch(rf"sound: {kind} output: \d+ underruns, \d+ frames dropped", line)]
+        self.steps = [b - a for a, b in zip(self.numbers, self.numbers[1:])]
+        if any(step <= 0 for step in self.steps):
+            self.problems.append("frames out of order")
+
+    def expect(self, what, found, wanted):
+        if found != wanted:
+            self.problems.append(f"{what}: {str(found)[:200]}, not {str(wanted)[:200]}")
+
+    def expect_opens(self, *wanted):
+        self.expect("opened", [opened for opened, _, _ in self.opens], list(wanted))
+
+    def within(self, what, ms, least, most):
+        if not least <= ms <= most + HOST_LATE_MS:
+            self.problems.append(f"{what} took {ms} ms, not {least} to {most + HOST_LATE_MS}")
+
+    def plays_to(self, last, first=0, whole=False):
+        """The frames taken go to frame LAST and begin at FIRST or later, WHOLE with none left out between"""
+        if self.numbers[-1:] != [last - 1] or self.numbers[0] < first or whole and set(self.steps) != {1}:
+            self.problems.append(f"{len(self.numbers)} frames, from {self.numbers[:1]} to {self.numbers[-1:]} of {last}, "
+                                 f"steps {sorted(set(self.steps))[:4]}")
+
+
+def last_sound_hangs(s):
+    s.expect("said", s.said, [left_behind(s.kind)])
+    s.expect_opens(True)
+    s.within("the close", s.closes[0], HOST_GRACE_MS, HOST_GRACE_MS + 250)
+    return f"the last sound's wait never ends: the close came back after {s.closes[0]} ms"
+
+
+def opens_late(s):
+    """The game has gone by the pair since, though the host had said six before it stalled"""
+    s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind)])
+    s.expect("opened", [(opened, channels) for opened, _, channels in s.opens], [(True, "2")])
+    s.within("the open", s.opens[0][1], HOST_PATIENCE_MS, HOST_PATIENCE_MS)
+    # (the kernel library is told the channels after its open came back)
+    shape = {"alsa": r"shape 2 3 (\d) ", "pulse": r"connect .* 1 3 48000 (\d) ", "windows": r"open \d+ \d+ (\d) "}[s.kind]
+    s.expect("the channels of each open", [m[1] for m in (re.match(shape, call) for call in s.run.calls) if m],
+             ["2" if s.kind == "alsa" else "6", "2"])
+    _, last, active = s.wrote[0]
+    s.plays_to(last, whole=True)
+    if not active or len(s.numbers) < 48000:
+        s.problems.append(f"{len(s.numbers)} frames, output open: {active}")
+    return (f"no answer to the open for a while: silence after {s.opens[0][1]} ms, the sound from {s.numbers[0] // 48} ms "
+            f"later, in the channels the game goes by")
+
+
+def opens_late_and_is_lost(s):
+    s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind), lost_line(s.kind), found_line(s.kind)])
+    s.plays_to(s.wrote[0][1])
+    if not 100 * HOST_WRITE_FRAMES < len(s.numbers) <= 200 * HOST_WRITE_FRAMES:
+        s.problems.append(f"{len(s.numbers)} frames")
+    return "a host that opened late and is lost after a second: said, and opened again"
+
+
+def answers_late_with_nothing(s):
+    s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind)])
+    s.expect("opened, then active", [s.opens[0][0]] + [active for _, _, active in s.wrote], [True, True, True])
+    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000)
+    return "no answer to the open, then that the host has nothing now: waited for, and played on when it has"
+
+
+def nothing_then_a_card(s):
+    s.expect("said", s.said, [UNANSWERED_YET, found_line("alsa")])
+    s.expect("the card's opens", [call for call in s.run.calls if call.startswith("open ")], ["open default 0 1"])
+    s.expect("opened, then active", [s.opens[0][0]] + [active for _, _, active in s.wrote], [True, True, True])
+    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000, whole=True)
+    return "auto, no answer to the server's open, then nothing there, then a card: played on it, no frame left out"
+
+
+def closed_before_it_opened(s):
+    s.expect("said", s.said, [UNANSWERED_YET])
+    s.expect_opens(True, True)
+    s.within("the first open", s.opens[0][1], HOST_PATIENCE_MS, HOST_PATIENCE_MS)
+    s.within("the first close", s.closes[0], 0, 0)
+    s.expect("the second device's frames", s.numbers, list(range(*s.wrote[0][:2])))
+    return (f"closed before the open answered (the close took {s.closes[0]} ms): the next device plays all of its "
+            f"{len(s.numbers)} frames")
+
+
+def question_unanswered(s):
+    s.expect("said", s.said, [UNANSWERED_YET])
+    s.expect_opens(True)
+    s.within("the open", s.opens[0][1], HOST_PATIENCE_MS, HOST_PATIENCE_MS)
+    s.within("the close", s.closes[0], 0, 0)
+    s.expect("the channels at the open and once the answer (six) came", [s.opens[0][2], *s.slept], ["2", "2"])
+    s.expect("frames taken", len(s.numbers), 0)
+    return f"no answer to the question: silence after {s.opens[0][1]} ms, the late answer changes nothing"
+
+
+def replaced_before_the_answer(s):
+    s.expect("said", s.said, [UNANSWERED_YET])
+    s.expect_opens(True, False)
+    s.expect("channels", [channels for _, _, channels in s.opens] + s.slept, ["2", "2", "2"])
+    return "the first device's late answer leaves the next device in stereo"
+
+
+def write_held_up(s, then_plays=True):
+    """The thread is still in the library, so a device made meanwhile is silent, and one made after it came back plays"""
+    s.expect("said", s.said, [left_behind(s.kind), UNANSWERED])
+    s.expect_opens(True, False, *[True] * then_plays)
+    s.within("the first close", s.closes[0], HOST_GRACE_MS, HOST_GRACE_MS + 300)
+    s.within("the second open", s.opens[1][1], 0, 0)
+    label = f"a write held up through the close ({s.closes[0]} ms): a device made then is silent, "
+    if not then_plays:
+        return label + "and the program ends cleanly once the write came back"
+    first, last, _ = s.wrote[1]
+    s.expect("the third device's frames", [n for n in s.numbers if n >= first], list(range(first, last)))
+    return label + f"the one after it plays all of its {last - first} frames"
+
+
+def host_away(s):
+    """What is played before and after is in order, and what was missed is counted, but for the failed write's own frames"""
+    s.expect("said", s.said, [lost_line(s.kind), found_line(s.kind)])
+    sent, tried = s.wrote[-1][1], s.run.calls.count("refused 0")
+    gap = max(s.steps, default=0)
+    after = len(s.steps) - s.steps.index(gap) if s.steps else 0
+    missing = sent - len(s.numbers) - s.dropped
+    s.plays_to(sent)
+    s.expect("the first frame", s.numbers[:1], [0])
+    if not 0 <= missing <= HOST_WRITE_FRAMES:
+        s.problems.append(f"{len(s.numbers)} taken + {s.dropped} dropped of {sent}")
+    if not tried or after < 12000 or gap < 48000:
+        s.problems.append(f"{tried} opens refused, a gap of {gap} frames, {after} after it")
+    s.expect("active", [active for _, _, active in s.wrote], [True] * len(s.wrote))
+    return (f"a failed write, the host away for a while: opened again at try {tried + 1}, {after} frames played after a gap of "
+            f"{gap}")
+
+
+def takes_no_write(s):
+    s.expect("said", [line for line in s.said if "stopped" not in line], [lost_line(s.kind)])
+    times = [int(m[1]) for m in (re.fullmatch(rf"sound: {s.kind} output: the host stopped (\d+) times", line)
+                                 for line in s.said) if m]
+    if len(times) != 1 or times[0] < 2 or s.numbers:
+        s.problems.append(f"the host stopped {times} times, {len(s.numbers)} frames taken")
+    return f"a device that takes no write, opened {times[0] if times else '?'} times: none is said to play"
+
+
+def asleep(s):
+    """A steady clock counts the sleep on some systems: the wait must go on"""
+    s.expect("said", s.said, [])
+    s.expect_opens(True)
+    s.within("the open", s.opens[0][1], 4 * NAP_MS, 4 * NAP_MS)
+    s.within("the close", s.closes[0], 4 * NAP_MS, 4 * NAP_MS)
+    s.expect("the frames", s.numbers, list(range(*s.wrote[0][:2])))
+    return (f"asleep for an hour in the middle of the open and of the close: both waited for ({s.opens[0][1]} and "
+            f"{s.closes[0]} ms), all {len(s.numbers)} frames")
+
+
+def wall_clock_set_back(s):
+    s.expect("said", s.said, [])
+    s.expect("frames taken", len(s.numbers), s.wrote[0][1])
+    s.expect("frames dropped", s.dropped, 0)
+    s.problems += hold_up_problems(s.run.spells(s.kind))
+    return f"the wall clock set back 20 s in the middle: all {len(s.numbers)} frames on time"
+
+
+def judged(judge, run, kind):
+    steps = Steps(run, kind)
+    label = judge(steps)
+    return f"{kind}: {label}", steps.problems
+
+
+def failing_host_runs(kind):
+    """(arguments, settings, judge) of each"""
+    def case(judge, *steps, **settings):
+        settings = {f"SOUND_STAND_IN_{name}": value for name, value in settings.items()}
+        return ["steps", *steps], dict(settings, SOUND_STAND_IN_APPEND="1"), partial(judged, judge)
+    if kind == "windows":       # its steps have no "set"
+        return [case(partial(write_held_up, then_plays=False), "open", "write:1000", "close", "open", "close", "sleep:7000",
+                     HOLD="20:9000"),
+                case(opens_late, "open", "write:16000", "close", STALL=f"open:{HOST_PATIENCE_MS + 1000}",
+                     SPEAKERS=SIX_SPEAKERS[kind])]
+    answers = "set:SOUND_STAND_IN_STALL="
+    return [
+        case(last_sound_hangs, "open", "write:500", "close", STALL="drain:30000"),
+        case(opens_late, "open", answers, "write:5500", "close", STALL=OPENS_LATE, SPEAKERS=SIX_SPEAKERS[kind]),
+        case(opens_late_and_is_lost, "open", answers, "write:5500", "close", STALL=OPENS_LATE, FAIL_AFTER="100"),
+        case(answers_late_with_nothing, "open", answers, "write:3500", "set:SOUND_STAND_IN_REFUSE=", "write:2500", "close",
+             STALL=OPENS_LATE, REFUSE=kind),
+        case(closed_before_it_opened, "open", "close", answers, "sleep:4500", "open", "write:500", "close", STALL=OPENS_LATE),
+        case(question_unanswered, "open", "sleep:4500", "close", STALL=ASKED_LATE, SPEAKERS=SIX_SPEAKERS[kind]),
+        case(replaced_before_the_answer, "open", "close", "set:HALO2_PORT_SOUND_OUTPUT=", "open", "sleep:4500", "close",
+             STALL=ASKED_LATE, SPEAKERS=SIX_SPEAKERS[kind]),
+        case(write_held_up, "open", "write:1000", "close", "set:SOUND_STAND_IN_HOLD=", "open", "sleep:7000", "open",
+             "write:500", "close", HOLD="20:9000"),
+        case(host_away, "open", "set:SOUND_STAND_IN_FAIL_AFTER=", f"set:SOUND_STAND_IN_REFUSE={kind}", "write:2500",
+             "set:SOUND_STAND_IN_REFUSE=", "write:2500", "close", FAIL_AFTER="20"),
+        case(takes_no_write, "open", "write:4500", "close", FAIL_AFTER="all"),
+        case(asleep, f"nap:{NAP_MS}", "open", "write:1000", f"nap:{NAP_MS}", "close",
+             STALL=f"open:{4 * NAP_MS},drain:{4 * NAP_MS}"),
+        case(wall_clock_set_back, "wall:20", "open", "write:1000", "close")]
+
+
+def late_card_run(settings):
+    """auto opened late, with a server that has nothing and no card's library yet, and then the card. SETTINGS: a run's"""
+    card = settings["HALO2_PORT_SOUND_ALSA_LIBRARY"]
+    return (["steps", "open", "set:SOUND_STAND_IN_STALL=", "write:3500", f"set:HALO2_PORT_SOUND_ALSA_LIBRARY={card}",
+             "write:3000", "close"],
+            {"SOUND_STAND_IN_APPEND": "1", "SOUND_STAND_IN_STALL": OPENS_LATE, "SOUND_STAND_IN_REFUSE": "pulse",
+             "HALO2_PORT_SOUND_ALSA_LIBRARY": f"{card}.not-yet"}, partial(judged, nothing_then_a_card))
+
+
+# A device that goes away (a headset pulled out) or is not there at the start, for LOST_MS while numbered frames come every
+# 20 ms. The output asks for one every second, so one plays again about a second after it can: the frames taken are in
+# order, with one gap: what came meanwhile, but for the newest that the queue kept, and for a device that only stopped, the
+# output's patience of two seconds with it. LOST_SLACK_MS is a busy machine's.
+LOST_FRAMES = 336000
+LOST_AFTER = 100
+LOST_MS = 1500
+LOST_SLACK_MS = 1200
+STUCK_PATIENCE_MS = 2000
+LOST_HOW = {"write": "the next write refused", "stuck": "nothing given back, the reset and the close failing",
+            "shape": "the next write refused, then its format", "absent": "none from the start",
+            "taken": "another program's from the start", "halfway": "one that opens and then refuses, from the start"}
+FROM_THE_START = ("absent", "taken", "halfway")
+LOST_BY = {"windows": ("write", "stuck", "absent", "taken", "halfway"), "alsa": ("write", "shape", "absent"),
+           "pulse": ("write", "absent")}
+# A Windows PC's timer ticks every 15.6 ms unless a program asks for finer ticks, and a sleep lasts to the end of a tick. The
+# output looks for a stuck device's blocks between sleeps of 1 ms: a patience counted in sleeps would last 31 s, not 2.
+COARSE_TICK_US = "15625"
+
+
+def lost_device(run, kind, how, auto=None):
+    """AUTO: the output that auto named first, where that was another"""
+    said = [line for line in run.stderr if not re.fullmatch(
+        rf"sound: {kind} output: (\d+ underruns, \d+ frames dropped|followed the device's clock: .*)", line)]
+    problems = run.write_problems()
+    if said != ([f"sound: auto output: {auto}"] if auto else []) + [lost_line(auto or kind), found_line(kind)] or \
+            "STOPPED" in run.stdout or run.value("ACTIVE") != ["1"]:
+        problems.append("said " + " | ".join(run.stderr))
+    taken = run.numbers()
+    gaps = [(at + 1, b - a - 1) for at, (a, b) in enumerate(zip(taken, taken[1:])) if b != a + 1]
+    if how in FROM_THE_START:
+        gaps.insert(0, (0, taken[0] if taken else -1))
+    else:       # the device's own count of what it had taken when it went
+        gone = [int(line.split()[1]) for line in run.calls if line.startswith("gone ")]
+        if gone != [at for at, _ in gaps[:1]] or taken[:1] != [0]:
+            problems.append(f"the device went after {gone} frames, the first gap is {gaps[:1]}")
+    if any(line.startswith("kept ") for line in run.calls):
+        problems.append("blocks that the device still had were touched")
+    least = 0 if how == "stuck" else LOST_MS - QUEUE_DEFAULT_MS
+    most = LOST_MS + 1000 + LOST_SLACK_MS + (STUCK_PATIENCE_MS if how == "stuck" else 0)
+    if len(gaps) != 1 or not least * 48 <= gaps[0][1] <= most * 48:
+        problems.append(f"{len(taken)} frames taken, gaps {gaps[:4]}")
+    if taken[-1:] != [LOST_FRAMES - 1]:
+        problems.append(f"the last frame taken is {taken[-1:]}, not {LOST_FRAMES - 1}")
+    return (f"{'auto, then ' if auto else ''}{kind}: a device gone for {LOST_MS} ms ({LOST_HOW[how]}): found again, and "
+            f"played to the end (a gap of {gaps[0][1] // 48 if gaps else 0} ms, {run.write_text()})", problems)
+
+
+def lost_device_runs(kind):
+    """(arguments, settings, judge) of each"""
+    runs = [(["passes", LOST_FRAMES, "20"], lost_settings(kind, how), partial(lost_device, how=how))
+            for how in LOST_BY[kind]]
+    if kind == "windows":
+        def coarse(run, kind):
+            label, problems = lost_device(run, kind, "stuck")
+            return label + f", every sleep a whole tick of {int(COARSE_TICK_US) / 1000:.1f} ms", problems
+        runs.append((["passes", LOST_FRAMES, "20"], dict(lost_settings(kind, "stuck"), SOUND_TEST_TICK_US=COARSE_TICK_US),
+                     coarse))
+    return runs
+
+
+def lost_settings(kind, how):
+    settings = {"SOUND_STAND_IN_LOSE": f"{0 if how in FROM_THE_START else LOST_AFTER}:{LOST_MS}:{how}",
+                "SOUND_STAND_IN_APPEND": "1"}
+    if kind != "windows":       # the Linux libraries are loaded again at each look, and keep the time here
+        settings["SOUND_STAND_IN_LOST"] = "0" * 20
+    return settings
+
+
+def auto_waits_runs():
+    """auto with neither a server nor a card at the start: (arguments, settings, judge, the output that comes)"""
+    return [(["passes", LOST_FRAMES, "20"], dict(lost_settings(comes, "absent"), **extra),
+             partial(lost_device, how="absent", auto="pulse"), comes)
+            for comes, extra in (("pulse", {}), ("alsa", {"SOUND_STAND_IN_REFUSE": "pulse"}))]

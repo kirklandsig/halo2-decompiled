@@ -8,7 +8,7 @@
    inside, and the pointer's room. So each of them is the same at every run,
    and can be failed or taken away. What the backend tells the window's
    common part (window.c) is only noted here, and the mouse is captured and
-   let go with the focus as window.c does it. Prints "PASS <part> <what>" or
+   let go with the focus as window_player.c does it. Prints "PASS <part> <what>" or
    "FAIL <part> <what>" (test.py runs it).
 
    The words: "all", "no-placement" (the system does not say a

@@ -15,6 +15,7 @@ from .compiles import kept_or_built
 STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
 WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
 UNDEF_TYPES = set("Uwv")             # nm: undefined (w, v: weak undefined)
+OWN_TYPES = {"W": "t", "V": "d"}     # nm: a weak definition once it is a file's own; a strong one takes the small letter
 
 GROUP_RE = re.compile(r"^COMDAT group section \[\s*\d+\] `[^']*' \[([^\]]+)\]", re.M)
 

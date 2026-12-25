@@ -61,6 +61,7 @@ def frame_of(volumes, reads, asked):
 
 # ---- what is in the level
 
+
 def tell_boxes(memory, reads, frame, asked):
     for n in asked:
         b = box(reads, n)
@@ -92,6 +93,7 @@ def tell_weapons(memory, frame, there):
 
 
 # ---- the ways
+
 
 def tell_way(start, goal, end, way):
     print("%s to %s: %s" % (start, goal, end + ", ".join(shown(p[:3]) + ("" if p[3] == "walk" else " " + p[3])

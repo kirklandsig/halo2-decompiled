@@ -10,7 +10,7 @@ from pathlib import Path
 from .common import ROOT, find_tool, from_root, run, say
 from .compiler_errors import first_error
 from .compiles import kept_or_built
-from .objects import STRONG_TYPES, symbols_of
+from .objects import OWN_TYPES, STRONG_TYPES, WEAK_TYPES, symbols_of
 from .port_files import one_name_in_two
 
 
@@ -22,17 +22,19 @@ class Renames:
     calls   {object: {name: another definition's}}: the game's C library calls (runtime_calls.py)
     counted {object: {name: the counting entry's}}: the game's sound work call; the lists keep the game's own name
     weak    {object: names}: a game file's definitions that a port object takes the place of (replacements.py)
-    local   {object: names}: Microsoft-named definitions that step aside for the Linux name's (linux_names.py)"""
+    local   {object: names}: definitions only their own file sees: a file's own copy of another file's function
+            (own_copies.py), and Microsoft-named ones that step aside for the Linux name's (linux_names.py)
+    own     {object: {name: another}}: the names of those copies, each another than the function's"""
 
     def __init__(self):
         self.data = {}
         self.calls, self.counted = collections.defaultdict(dict), collections.defaultdict(dict)
-        self.weak, self.local = collections.defaultdict(set), {}
+        self.weak, self.local, self.own = collections.defaultdict(set), {}, collections.defaultdict(dict)
 
     def of_one_object(self):
-        """{object: {name: new name}} of the calls and the counted ones together."""
-        return dict((obj, dict(self.calls.get(obj, {}), **self.counted.get(obj, {})))
-                    for obj in set(self.calls) | set(self.counted))
+        """{object: {name: new name}} of calls, counted and own together."""
+        kinds = self.calls, self.counted, self.own
+        return dict((obj, dict(pair for kind in kinds for pair in kind.get(obj, {}).items())) for obj in set().union(*kinds))
 
 
 LINK_NAME_CHARS = ".~#"
@@ -117,10 +119,11 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
     if reuse:
         delete_others(outdir, copied)
     count = lambda sets: sum(len(names) for names in sets.values())
-    failed, calls = sum(1 for _, ok in done if not ok), len(set(name for names in own_maps.values() for name in names))
+    failed = sum(1 for _, ok in done if not ok)
+    calls = len(set(name for key, names in own_maps.items() for name in names if name not in aside.get(key, ())))
     return [path for path, _ in done], "%d names with '@' renamed%s%s%s in %d objects (link-objects/)%s%s" % (
         len(mapping), ", %d definitions a port object replaces made weak" % count(weaken) if count(weaken) else "",
-        ", %d Microsoft-named definitions that step aside made local" % count(aside) if count(aside) else "",
+        ", %d definitions made their file's own" % count(aside) if count(aside) else "",
         ", %d C runtime names renamed in the game's objects (runtime-calls.tsv)" % calls if calls else "", len(copied),
         ", %d of them kept from an earlier build (--reuse)" % len(kept) if kept else "",
         "; %d objects objcopy could not copy, linked as they are" % failed if failed else "")
@@ -186,7 +189,7 @@ def copy_objects(link):
 
     for key in copied & set(renames.local):
         aside = renames.local[key]
-        change(key, lambda n, t, s: (n, t.lower() if n in aside and t in STRONG_TYPES else t, s))
+        change(key, lambda n, t, s: (n, OWN_TYPES.get(t, t.lower()) if n in aside and t in STRONG_TYPES | WEAK_TYPES else t, s))
     for key in [key for key in renames.weak if key not in copied]:
         del renames.weak[key]           # such an object keeps its definition, the first the linker meets
         for row in link.replaced:

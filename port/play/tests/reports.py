@@ -20,8 +20,8 @@ def time_per_frame():
     thread's samples and its milliseconds per frame, the game's call into the port, stale return addresses ('?') left
     out, and the frame loop named once."""
     key = "calls (innermost first; ? a return address that may be stale)"
-    loop = \
-            " <- render_draw_game_views+0x2a3 (src/a.cpp) <- main_loop_run_frame+0x31d (src/b.cpp) <- main+0x28 (port/link/start.cpp)"
+    loop = " <- render_draw_game_views+0x2a3 (src/a.cpp) <- main_loop_run_frame+0x31d (src/b.cpp) <- " \
+           "main+0x28 (port/link/start.cpp)"
     flush = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
     draw = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
             "geometry_part_draw_triangles+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- "
@@ -98,7 +98,8 @@ def sampler_stops():
     settings = {"name": "n", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": "3", "data": False,
                 "stand_ins": [], "defines": [], "trace": False}
     text = report.report_text(settings, summary, [])
-    assert "held still by the sampler: 800 stops, 25.5 s in all, 51.0% of the run, half of them under 31 ms, the longest 3.78 s" in text, text
+    assert "held still by the sampler: 800 stops, 25.5 s in all, 51.0% of the run, half of them under 31 ms, " \
+           "the longest 3.78 s" in text, text
     summary.pop("sampler")
     assert "held still" not in report.report_text(settings, summary, [])
     d = load_drive().Driver([].extend, lambda: "", lambda text: None)

@@ -31,12 +31,10 @@
    the two sounds' status then (1: playing), and how long the call after
    the jump took in microseconds.
    It builds for Linux and, with the port's Windows command, for Windows. */
-#define _GNU_SOURCE
 #include "checks.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #ifdef __linux__
 #include <dirent.h>
 #include <sys/resource.h>
@@ -52,20 +50,11 @@ ENTRY(IDirectSoundBuffer_GetStatus, 8);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
 
-/* The stream's calls, in the slots the game's compiled callers use. */
-struct stream_calls {
-    void *unused0;
-    void (METHOD *release)(LPDIRECTSOUNDSTREAM);
-    void *unused2;
-    HRESULT (METHOD *status)(LPDIRECTSOUNDSTREAM, DWORD *);
-    HRESULT (METHOD *submit)(LPDIRECTSOUNDSTREAM, XMEDIAPACKET *, XMEDIAPACKET *);
-};
-
 enum { rate = sound_output_rate, first_frames = 2 * rate, packet_frames = rate / 2, packets = 4,
        last_frames = rate, most_pauses = 32 };
 
 /* The three sounds: every sample known and none zero, so each can be
-   found in what an output took (test.py's clock_sounds). */
+   found in what an output took (test_clock.py's clock_sounds). */
 static int16_t first_left(unsigned i) { return (int16_t)(1000 + (i * 7919u) % 20000u); }
 static int16_t first_right(unsigned i) { return (int16_t)-(int)(1000 + (i * 104729u) % 16000u); }
 static int16_t stream_left(unsigned i) { return (int16_t)-(int)(2000 + (i * 3571u) % 15000u); }
@@ -74,14 +63,6 @@ static int16_t last_left(unsigned i) { return (int16_t)(3000 + (i * 48611u) % 90
 static int16_t last_right(unsigned i) { return (int16_t)(3000 + (i * 86243u) % 10000u); }
 
 static int16_t first_sound[2 * first_frames], stream_sound[2 * packets * packet_frames], last_sound[2 * last_frames];
-
-static void fill(int16_t *out, unsigned frames, int16_t (*left)(unsigned), int16_t (*right)(unsigned))
-{
-    for (unsigned i = 0; i < frames; ++i) {
-        out[2 * i] = left(i);
-        out[2 * i + 1] = right(i);
-    }
-}
 
 static unsigned delivered, order[packets];
 
@@ -92,20 +73,6 @@ static void WINAPI completed(LPVOID context, LPVOID packet_context, DWORD status
     if (delivered < packets)
         order[delivered] = (unsigned)(uintptr_t)packet_context;
     ++delivered;
-}
-
-static uint64_t monotonic_us(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint64_t)now.tv_sec * 1000000u + (unsigned long)(now.tv_nsec / 1000);
-}
-
-static void pause_ms(unsigned ms)
-{
-    struct timespec wait = {ms / 1000, (long)(ms % 1000) * 1000000};
-    while (nanosleep(&wait, &wait))
-        ;
 }
 
 /* The device's frame, read with no call of the game's (the clock thread
@@ -179,10 +146,10 @@ static int play(const char *list)
         printf("usage: clock_test play PAUSES (at least four)\n");
         return 2;
     }
-    fill(first_sound, first_frames, first_left, first_right);
-    fill(stream_sound, packets * packet_frames, stream_left, stream_right);
-    fill(last_sound, last_frames, last_left, last_right);
-    uint64_t start = monotonic_us();
+    test_fill_pairs(first_sound, first_frames, first_left, first_right);
+    test_fill_pairs(stream_sound, packets * packet_frames, stream_left, stream_right);
+    test_fill_pairs(last_sound, last_frames, last_left, last_right);
+    uint64_t start = port_monotonic_us();
     LPDIRECTSOUND sound = NULL;
     if (DirectSoundCreate(NULL, &sound, NULL) != S_OK || !sound) {
         printf("FAIL no device\n");
@@ -197,7 +164,7 @@ static int play(const char *list)
         printf("FAIL no buffers or stream\n");
         return 1;
     }
-    const struct stream_calls *calls = (const void *)stream->methods;
+    const struct stream_calls *calls = test_stream_calls(stream);
     static XMEDIAPACKET packet[packets];
     static DWORD done_bytes[packets], status[packets];
     DirectSoundDoWork();
@@ -206,7 +173,7 @@ static int play(const char *list)
     uint64_t longest_work = 0;
     for (unsigned i = 0; i < count; ++i) {
         uint64_t frame = device_frame();
-        pause_ms(pauses[i]);
+        test_pause_ms(pauses[i]);
         /* Like a film, collect completions before taking the device lock. */
         if (i >= 2) {
             for (unsigned k = 0; k < packets; ++k) {
@@ -218,10 +185,10 @@ static int play(const char *list)
         moved += device_frame() != frame;
         if (i == 2)
             before = delivered;
-        uint64_t called = monotonic_us();
+        uint64_t called = port_monotonic_us();
         DirectSoundDoWork();
-        if (monotonic_us() - called > longest_work)
-            longest_work = monotonic_us() - called;
+        if (port_monotonic_us() - called > longest_work)
+            longest_work = port_monotonic_us() - called;
         if (i == 1) {
             for (unsigned k = 0; k < packets; ++k) {
                 packet[k] = (XMEDIAPACKET){stream_sound + 2 * k * packet_frames, packet_frames * 4, &done_bytes[k],
@@ -253,7 +220,7 @@ static int play(const char *list)
 #else
     printf("CPU_US none\n");
 #endif
-    printf("WALL_US %llu\n", (unsigned long long)(monotonic_us() - start));
+    printf("WALL_US %llu\n", (unsigned long long)(port_monotonic_us() - start));
     return 0;
 }
 
@@ -264,7 +231,7 @@ enum { room_loud_s = 2, room_quiet_s = 30, room_last_s = 10 };
    never reads it half written. */
 static void advance(DWORD ms)
 {
-    sound_lock();
+    sound_lock_and_mix();
     test_advance(ms);
     sound_unlock();
 }
@@ -278,8 +245,8 @@ static int jump(void)
         printf("FAIL no device\n");
         return 1;
     }
-    fill(first_sound, first_frames, first_left, first_right);
-    fill(last_sound, last_frames, last_left, last_right);
+    test_fill_pairs(first_sound, first_frames, first_left, first_right);
+    test_fill_pairs(last_sound, last_frames, last_left, last_right);
     LPDIRECTSOUNDBUFFER b[voices];
     for (unsigned i = 0; i < voices; ++i) {
         b[i] = i ? buffer(last_sound, last_frames) : buffer(first_sound, first_frames);
@@ -289,10 +256,10 @@ static int jump(void)
     }
     advance(10);
     DirectSoundDoWork();
-    uint64_t before = sound_device.frame, called = monotonic_us();
+    uint64_t before = sound_device.frame, called = port_monotonic_us();
     advance(hours_ms);
     DirectSoundDoWork();
-    uint64_t after = sound_device.frame, took = monotonic_us() - called;
+    uint64_t after = sound_device.frame, took = port_monotonic_us() - called;
     advance(10);
     DirectSoundDoWork();
     DWORD once = 0, round = 0;

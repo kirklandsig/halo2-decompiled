@@ -10,6 +10,7 @@ from driver.watches import middle_specs, triple
 # (control_is_usable_from_direction)
 ANSWERS, REACH = 0.95, 1.35
 SIDES = 45.0                # degrees from one side of a control to the next that is tried
+NO_ANSWER = 24              # presses for nothing after which the unit goes back to the last checkpoint
 SLOW = 0.7                  # the stick for a step that must end at its place, and the way of such a one in a tick
 SLOW_SPEED = 0.046
 HUNT_FOR, LEFT_FOR = 900, 1500              # ticks one enemy is gone to, and those it is then left alone
@@ -56,6 +57,10 @@ class LaterSteps:
             self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place, "near": 0.75})
         elif not self.step_before(tick, pos, fw, place, u) and not self.look_to(place, pos, fw, tick, 5.0) and \
                 not 0 <= tick - s.get("used_at", -1000) < 60:
+            if u["all"] >= NO_ANSWER and \
+                    self.sent_back(seconds, tick, pos, key[0], "%d presses for nothing" % u["all"]):
+                s.pop("later_use")
+                return
             s["used_at"] = tick
             u["presses"] += 1
             u["all"] += 1
@@ -129,10 +134,11 @@ class LaterSteps:
     def over_the_edge(self, tick, pos, fw, key, place):
         """Straight on; where the unit does not get nearer for 60 ticks, aside and on, to the one side and then the
         other, each pair of times for longer; and after a step aside that did not help a hop over what stands in the
-        way, a rim or a wreck that the floors do not have."""
+        way, a rim or a wreck that the floors do not have. A step begun again later starts with none of that."""
         s, d, fall = self.s, flat(pos, place), self.s.get("later_fall")
-        if not fall or fall["key"] != key or d < fall["best"] - 0.2 or fall["tick"] > tick:
+        if not fall or fall["key"] != key or d < fall["best"] - 0.2 or not 0 <= tick - fall["seen"] < 60:
             fall = s["later_fall"] = {"key": key, "best": d, "tick": tick, "hops": 0}
+        fall["seen"] = tick
         since, turn = tick - fall["tick"] - 60, 0
         while since >= 24 * (turn // 2 + 1) + 40:
             since, turn = since - 24 * (turn // 2 + 1) - 40, turn + 1

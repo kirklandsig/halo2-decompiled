@@ -20,6 +20,7 @@ PREFERENCES_SIZE, PREFERENCES_DIFFICULTY = 0x1fc, 0x174
 
 # ---- locks: a folder made by one process at a time, with that one's number in it
 
+
 def lock_holder(lock):
     """The number of the process that holds a lock, if it is alive and not this one; else None."""
     try:
@@ -119,6 +120,7 @@ class Held:
 
 # ---- the cache drives, and the game's preferences
 
+
 def cache_folder(args):
     """--cache NAME's folder, or None."""
     return os.path.join(args.out, "cache", args.cache) if args.cache else None
@@ -179,6 +181,7 @@ def freeze_preferences(folder):
 
 # ---- saved games
 
+
 def saves_folder(args, name):
     """The kept saved games' folder of that name."""
     return os.path.join(args.out, "saves", name)
@@ -198,6 +201,7 @@ def copy_saves(source, target):
 
 
 # ---- the clean-up
+
 
 def clean(out_root=PLAY_OUT):
     """Deletes everything that was made from the user's data: the kept frames, scratch roots, cache drives, saved

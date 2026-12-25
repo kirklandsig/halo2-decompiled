@@ -207,8 +207,8 @@ class FamilyTests:
         return made
 
     def sound_callers(self, test):
-        # Use the same inline definitions and float constants as sound/test.py.
-        sound = load("sound", "port/sound/test.py")
+        # Use the same inline definitions and float constants as sound/test_build.py.
+        sound = load("sound", "port/sound/test_build.py")
         sound.OUT = self.out
         sound.compile_one = lambda command, source, prefix, log: self.build(str(source.relative_to(ROOT)), command)
         names = ["sound_driver_initialization", "sound_driver_voices_and_fades", "sound_effects_image",

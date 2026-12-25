@@ -1,5 +1,6 @@
 """How a program ends: by itself, at its time limit, by a signal, and with link.py gone."""
 
+import collections
 import os
 import re
 import shutil
@@ -10,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from .case import ROOT, failed, fresh, passed, rel, source
+from .case import ROOT, failed, fresh, passed, rel, source, verdict
 
 
 # the end of a run: the game's main (the name port/link/start.cpp calls) registers an exit-time function, as the port's sound
@@ -55,49 +56,29 @@ extern "C" int __cdecl port_test_plain_main(int argc, char **argv)
 EXIT_STATUS = 7
 
 
-def check_exit(link, compile_cmd, out, drv, ms_names):
-    """The end of a run: the game's main exits with EXIT_STATUS after registering an exit-time function; linked with
+def check_exit(case, out):
+    """The end of a run: the game's main exits with EXIT_STATUS after registering an exit-time function. Linked with
     port/link/start.cpp the status stays, that function runs and the static object's destructor does not; linked with a plain
     main the destructor runs (the control)."""
-    cmd = list(compile_cmd) + ["-DPORT_TEST_EXIT_STATUS=%d" % EXIT_STATUS]
-    (out / "exit-game.cpp").write_text(EXIT_SOURCE)
-    (out / "exit-plain-main.cpp").write_text(EXIT_PLAIN_MAIN)
-    sources = (("game", out / "exit-game.cpp"), ("plain", out / "exit-plain-main.cpp"),
-               ("start", ROOT / "port" / "link" / "start.cpp"))
-    objs = {}
-    for key, src in sources:
-        obj = out / ("exit-%s.o" % key)
-        q = link.run(cmd + ["-c", "-o", rel(obj), rel(src)])
-        if q.returncode != 0:
-            return failed("exit: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
-        objs[key] = obj
+    folder = fresh(out / "exit")
+    game = case.compiled(folder, "game.cpp", EXIT_SOURCE, ["-DPORT_TEST_EXIT_STATUS=%d" % EXIT_STATUS])
+    plain = case.for_linker(folder / "plain", [case.compiled(folder, "plain-main.cpp", EXIT_PLAIN_MAIN), game])
     got = {}
-    for mode, parts in (("start", ("start", "game")), ("plain", ("plain", "game"))):
-        objects = [objs[p] for p in parts]
-        if ms_names:
-            keys = [rel(o) for o in objects]
-            tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-            names, _ = link.link_name_map(tables)
-            if names:
-                objects, _ = link.rename_objects(objects, keys, tables, names, out / ("exit-objects-" + mode), 1)
-        image = out / ("exit-%s.elf" % mode)
-        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects])
-        if q.returncode != 0 or not image.exists():
-            return failed("exit: the %s link failed: %s" % (mode, q.stderr[-500:]))
-        r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
-        err = r.stderr.decode("latin-1")
-        got[mode] = (r.returncode, "later ran" in err, "destructor ran" in err)
-    if got["plain"][2] is not True:
-        return failed("exit: the control (a plain main) ran no static destructor %s, so the check shows nothing" % (
-            got["plain"],))
+    for name, objects in (("start", case.with_start(folder, game)), ("plain", plain)):
+        run = subprocess.run([str(case.linked(folder / (name + ".elf"), objects))], capture_output=True, timeout=30,
+                             stdin=subprocess.DEVNULL)
+        got[name] = run.returncode, b"later ran" in run.stderr, b"destructor ran" in run.stderr
+    shutil.rmtree(folder)
+    faults = []
+    if not got["plain"][2]:
+        faults.append("the control (a plain main) ran no static destructor %s, so the check shows nothing" % (got["plain"],))
     if got["start"] != (EXIT_STATUS, True, False):
-        return failed("exit: with port/link/start.cpp: exit %s, the later exit-time function %s, the static "
-                      "destructor %s (expected exit %d, ran, did not run)" % (
-                          got["start"][0], "ran" if got["start"][1] else "did not run",
-                          "ran" if got["start"][2] else "did not run", EXIT_STATUS))
-    return passed("exit: with port/link/start.cpp the run ends with exit %d, the exit-time function registered "
-                  "after main started runs (as the runtime's own, which stops the gamepad's motors, is), and the "
-                  "static object's destructor does not run (a plain main runs it)" % EXIT_STATUS)
+        faults.append("with port/link/start.cpp (the status, whether the exit-time function ran, and the destructor): %s, "
+                      "expected %s" % (
+            got["start"], (EXIT_STATUS, True, False)))
+    return verdict("exit", faults, "with port/link/start.cpp the run ends with status %d, the exit-time function registered "
+                   "after main started runs (as the runtime's own, which stops the gamepad's motors, is), and the static "
+                   "object's destructor does not run (a plain main runs it)" % EXIT_STATUS)
 
 
 def check_link_killed(link, out):
@@ -183,318 +164,208 @@ void port_vulkan_end(void)
 """
 
 
-def check_time_end(link, compile_cmd, out, drv, asm, compiler, ms_names):
+TimeEnd = collections.namedtuple("TimeEnd", "at_limit signal status killed ready later destructor line")
+
+
+def time_end(link, run):
+    """(how a run past its limit ended, as a TimeEnd; what its two late functions said, in their order)"""
+    fault = link.FAULT_RE.search(run.err)
+    return TimeEnd(run.status, int(fault.group(1), 16) if fault else None, run.ended.get("status"), run.ended.get("killed"),
+                   "ready" in run.err, "later ran" in run.err, "destructor ran" in run.err, bool(link.TIME_LINE_RE.search(run.err))), \
+        re.findall(r"port test: (graphics ended|later ran)", run.err)
+
+
+def check_time_end(case, link, out):
     """The end of a run at the time limit (port/link/time_limit.c): a game file whose main registers an exit-time function and
-    then spins, or waits in a system call, linked with port/link/start.cpp, the stand-ins' handler (port/link.py's
-    standins_text) and time_limit.c built as port/link.py builds the port's C files, run through port/link.py's run_image with
-    a 2 s limit: the handler reports the time limit's signal, then the run ends itself through exit with TIME_STATUS within
-    TIME_GRACE seconds, the exit-time function runs and the static object's destructor does not. The control, the same link
-    without time_limit.c, ends at the handler with STOP_EXIT and runs neither. A link with a graphics backend's end
-    (TIMEEND_GRAPHICS) runs that once and before the exit-time function."""
-    tdir = fresh(out / "timeend")
-    game = tdir / "timeend-game.cpp"
-    game.write_text(TIMEEND_SOURCE)
-    objs = {}
-    for key, src in (("game", game), ("start", ROOT / "port" / "link" / "start.cpp")):
-        obj = tdir / ("timeend-%s.o" % key)
-        q = link.run(list(compile_cmd) + ["-c", "-o", rel(obj), rel(src)])
-        if q.returncode != 0:
-            return failed("timeend: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
-        objs[key] = obj
-    pcmd = link.folder_c_command("port/link") or (
-        (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
-    tobj = tdir / "time_limit.o"
-    q = link.run(pcmd + ["-c", "-o", rel(tobj), "port/link/time_limit.c"])
-    if q.returncode != 0:
-        return failed("timeend: port/link/time_limit.c does not compile: %s" % q.stderr[-500:])
-    gfile, gobj = tdir / "graphics-end.c", tdir / "graphics-end.o"
-    gfile.write_text(TIMEEND_GRAPHICS)
-    q = link.run(pcmd + ["-c", "-o", rel(gobj), rel(gfile)])
-    if q.returncode != 0:
-        return failed("timeend: the graphics end's stand-in does not compile: %s" % q.stderr[-500:])
-    sfile, sobj = tdir / "stand-ins.s", tdir / "stand-ins.o"
-    sfile.write_text(link.standins_text([]))
-    q = link.run(asm + ["-c", "-o", rel(sobj), rel(sfile)])
-    if q.returncode != 0:
-        return failed("timeend: the stand-ins do not assemble: %s" % q.stderr[-500:])
-    objects = [objs["start"], objs["game"]]
-    if ms_names:
-        keys = [rel(o) for o in objects]
-        tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-        names, _ = link.link_name_map(tables)
-        if names:
-            objects, _ = link.rename_objects(objects, keys, tables, names, tdir / "objects", 1)
-    got, said_lines = {}, {}
-    for mode, extra in (("end", [tobj]), ("graphics", [tobj, gobj]), ("control", [])):
-        image = tdir / ("timeend-%s.elf" % mode)
-        q = link.run(drv + ["-no-pie", "-o", rel(image), rel(sobj)] + [rel(o) for o in objects] +
-                     [rel(o) for o in extra])
-        if q.returncode != 0 or not image.exists():
-            return failed("timeend: the %s link failed: %s" % (mode, q.stderr[-500:]))
-        hows = (("spin", {}), ("wait", {"PORT_TEST_TIME_WAIT": "1"})) + \
-            ((("interrupt", {}),) if mode == "end" else ())
-        for how, env in hows:
-            if mode != "end" and how == "wait":
-                continue
-            run = link.Run(image, tdir, INTERRUPT_LIMIT if how == "interrupt" else 2, env=env)
-            if how == "interrupt":
-                took = interrupted_run(link, run, INTERRUPT_AFTER)
-                if took is None:
-                    return failed("timeend: Ctrl+C %.1f s into a run went past Run.go (the run is killed)" % INTERRUPT_AFTER)
-                interrupt = (run.ended.get("interrupted"), took)
-            else:
-                run.go()
-            status, err, ended = run.status, run.err, run.ended
-            f = link.FAULT_RE.search(err)
-            said_lines[(mode, how)] = re.findall(r"port test: (graphics ended|later ran)", err)
-            got[(mode, how)] = (status, int(f.group(1), 16) if f else None, ended.get("status"),
-                                ended.get("killed"), "ready" in err, "later ran" in err,
-                                "destructor ran" in err, bool(link.TIME_LINE_RE.search(err)),
-                                ended.get("seconds"), link.time_end_note(ended, err))
-    want_end = (None, link.TIME_SIGNAL, link.TIME_STATUS, False, True, True, False, True)
-    want_control = (None, link.TIME_SIGNAL, link.STOP_EXIT, False, True, False, False, False)
-    fields = ("status at the limit", "signal reported", "exit after it", "killed", "ready", "the exit-time "
-              "function ran", "the destructor ran", "the thread's line")
-    for key, want in ((("end", "spin"), want_end), (("end", "wait"), want_end), (("graphics", "spin"), want_end),
-                      (("control", "spin"), want_control), (("end", "interrupt"), want_end)):
-        if key not in got:
-            continue
-        if got[key][:8] != want:
-            return failed("timeend: %s (%s): %s (expected %s)" % (
-                key[0], key[1], ", ".join("%s %s" % (n, g) for n, g in zip(fields, got[key])),
-                ", ".join("%s %s" % (n, w) for n, w in zip(fields, want))))
-    order = said_lines[("graphics", "spin")]
-    if order != ["graphics ended", "later ran"] or "graphics ended" in said_lines[("end", "spin")]:
-        return failed("timeend: with a graphics backend's end in the link the run said %s, without one %s (expected the "
-                      "graphics' end once and then the exit-time function, and no graphics' end without one)" % (
-                          order, said_lines[("end", "spin")]))
-    said = "; with a graphics backend's end in the link exit calls that once, before the exit-time function"
-    if ("end", "interrupt") in got:
-        at, took = interrupt
-        if at is None or not INTERRUPT_AFTER - 0.5 <= at <= INTERRUPT_AFTER + 5 or took > INTERRUPT_AFTER + 15:
-            return failed("timeend: Ctrl+C %.1f s into a run with a %d s limit: run_image says interrupted at %s, "
-                          "the run took %.1f s (expected the interrupt near %.1f s and the end within seconds)" % (
-                              INTERRUPT_AFTER, INTERRUPT_LIMIT, at, took, INTERRUPT_AFTER))
-        said += "; Ctrl+C %.1f s into a run with a %d s limit (the run ignores it, port/link.py takes it): the " \
-               "same end, %.2f s after the signal, the run %.1f s in all" % (
-                   at, INTERRUPT_LIMIT, got[("end", "interrupt")][8], took)
-    return passed("timeend: at the time limit the handler reports the signal and the run then ends through exit "
-                  "with %d (spinning: %.2f s after the signal; waiting in a system call: %.2f s), the exit-time "
-                  "function registered after main started runs and the static destructor does not; without "
-                  "port/link/time_limit.c it ends at the handler with %d and neither runs; run.txt's words: %s%s" % (
-                      link.TIME_STATUS, got[("end", "spin")][8], got[("end", "wait")][8], link.STOP_EXIT,
-                      got[("end", "spin")][9], said))
+    then spins, or waits in a system call. The handler reports the time limit's signal, then the run ends itself through exit
+    with TIME_STATUS, the exit-time function runs and the static object's destructor does not; a graphics backend's end, where
+    the link has one, runs once and before it. Ctrl+C, which the run ignores and link.py takes, ends it the same way. The
+    control, without time_limit.c, ends at the handler with STOP_EXIT and runs neither."""
+    folder = fresh(out / "time-end")
+    (folder / "graphics-end.c").write_text(TIMEEND_GRAPHICS)
+    objects = [case.handler(folder)] + case.with_start(folder, case.compiled(folder, "game.cpp", TIMEEND_SOURCE))
+    limit, graphics = case.host_built(folder, ROOT / "port/link/time_limit.c"), case.host_built(folder, folder / "graphics-end.c")
+    images = dict((name, case.linked(folder / (name + ".elf"), objects + more)) for name, more in (
+        ("end", [limit]), ("graphics", [limit, graphics]), ("control", [])))
+    ends = TimeEnd(None, link.TIME_SIGNAL, link.TIME_STATUS, False, True, True, False, True)
+    stops = ends._replace(status=link.STOP_EXIT, later=False, line=False)
+    runs, faults = {}, []
+    for what, name, env, want, order in (
+            ("spinning", "end", {}, ends, ["later ran"]), ("waiting", "end", {"PORT_TEST_TIME_WAIT": "1"}, ends, ["later ran"]),
+            ("with a graphics backend's end", "graphics", {}, ends, ["graphics ended", "later ran"]),
+            ("without time_limit.c", "control", {}, stops, [])):
+        runs[what] = run = link.Run(images[name], folder, 2, env=env).go()
+        if time_end(link, run) != (want, order):
+            faults.append("%s: %s, expected %s" % (what, time_end(link, run), (want, order)))
+    run = link.Run(images["end"], folder, INTERRUPT_LIMIT)
+    took = interrupted_run(link, run, INTERRUPT_AFTER)
+    if took is None:
+        return failed("time end: Ctrl+C %.1f s into a run went past Run.go (the run is killed)" % INTERRUPT_AFTER)
+    at = run.ended.get("interrupted")
+    if time_end(link, run) != (ends, ["later ran"]) or at is None or not -0.5 <= at - INTERRUPT_AFTER <= 5 or took > INTERRUPT_AFTER + 15:
+        faults.append("Ctrl+C %.1f s into a run with a %d s limit: interrupted at %s, %.1f s in all, %s" % (
+            INTERRUPT_AFTER, INTERRUPT_LIMIT, at, took, time_end(link, run)))
+    seconds = tuple(r.ended.get("seconds") or 0 for r in (runs["spinning"], runs["waiting"], run))
+    return verdict("time end", faults, "at the time limit the handler reports the signal and the run ends through exit with %d "
+                   "(spinning: %.2f s after the signal; waiting in a system call: %.2f s; at Ctrl+C: %.2f s), the exit-time "
+                   "function runs, after a graphics backend's end where there is one, and the static destructor does not; "
+                   "without port/link/time_limit.c neither runs; the report says: %s" % ((link.TIME_STATUS,) + seconds + (
+                       link.time_end_note(runs["spinning"].ended, runs["spinning"].err),)))
 
 
-THREADSTACK_GAME = source("threadstack_game_test.cpp")
-
-THREADSTACK_HOST = source("threadstack_host_test.c")
-
-THREADSTACK_LIBRARY = source("threadstack_library_test.c")
+THREADSTACK_KB = 256        # the stack of the threads that use theirs up; the thread of an exit at the time limit has 64
 
 
-def check_thread_stack(link, compile_cmd, out, drv, asm, compiler, ms_names):
-    """Alternate signal stacks for host code's threads: a game file (THREADSTACK_GAME) linked with port/link/start.cpp, the
-    stand-ins' handler, port/link/time_limit.c, the port runtime's fix-up (port/runtime/sse_fixup.c, which gives the stacks
-    and writes the stack overflow's line) and host code (THREADSTACK_HOST) that starts a thread of its own with a 256 KB stack
-    and uses it up. Linked as port/link.py links (port/link/thread_start.c and the wrap of the thread start, when the file's
-    entry is in the link): the runtime's line names the thread (not the main thread, its stack kept, 256 KB) and the run
-    image's report follows (STOP_EXIT); the counters say the threads were started through the entry and each given a stack.
-    The control, the same link without the file and the wrap (a thread with no alternate stack), ends by SIGSEGV with nothing
-    written, and so does the wrapped link with HALO2_PORT_FAULT_STACK=0. A host library's thread: a stand-in library
-    (THREADSTACK_LIBRARY) loaded at run time starts a thread inside itself and uses its stack up; in the wrapped link, which
-    is linked with THREAD_EXPORT_FLAG when the file defines the thread start's own name (thread_library_on) and then exports
-    it (image_exports), the runtime's line and the run image's report follow as for the port's own thread, and the library's
-    counters count it (the port's own stay at none, as the library's do in the port's own thread's run); in the link without
-    the file, SIGSEGV with nothing written. The same library thread started with every signal blocked
-    (PORT_TEST_LIBRARY_BLOCKED): the beginning lets the fault signals in, so the runtime's line and the report follow there
-    too; and the census (PORT_TEST_CENSUS, a 3 s run to its time limit): a thread of the port's code, one a library starts
-    with every signal blocked, and the C library's timer helper; thread_census reads the main thread, those two and
-    time_limit.c's thread by their rows (each with the runtime's stack, the library's with its four blocked signals let in)
-    and the helper with no row, blocking the fault signals. Then the exit-time functions, which run on time_limit.c's thread:
-    one that writes through a null pointer, and one that uses that thread's stack up, each after the time limit's signal in
-    the link without the wrap: the run image reports the fault (and the runtime's line the overflow), and time_end_note says
-    so."""
-    tdir = fresh(out / "threadstack")
-    game, host = tdir / "threadstack-game.cpp", tdir / "threadstack-host.c"
-    game.write_text(THREADSTACK_GAME)
-    host.write_text(THREADSTACK_HOST)
-    objs = {}
-    for key, src in (("game", game), ("start", ROOT / "port" / "link" / "start.cpp")):
-        obj = tdir / ("threadstack-%s.o" % key)
-        q = link.run(list(compile_cmd) + ["-c", "-o", rel(obj), rel(src)])
-        if q.returncode != 0:
-            return failed("threadstack: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
-        objs[key] = obj
-    base = (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS
-    for key, src, folder in (("host", host, "port/link"), ("time", ROOT / "port" / "link" / "time_limit.c",
-                                                             "port/link"),
-                             ("wrap", ROOT / "port" / "link" / "thread_start.c", "port/link"),
-                             ("fixup", ROOT / "port" / "runtime" / "sse_fixup.c", "port/runtime")):
-        obj = tdir / ("threadstack-%s.o" % key)
-        q = link.run((link.folder_c_command(folder) or base) + ["-c", "-o", rel(obj), rel(src)])
-        if q.returncode != 0:
-            return failed("threadstack: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
-        objs[key] = obj
-    sfile, sobj = tdir / "stand-ins.s", tdir / "stand-ins.o"
-    sfile.write_text(link.standins_text([]))
-    q = link.run(asm + ["-c", "-o", rel(sobj), rel(sfile)])
-    if q.returncode != 0:
-        return failed("threadstack: the stand-ins do not assemble: %s" % q.stderr[-500:])
-    objects = [objs["start"], objs["game"]]
-    if ms_names:
-        keys = [rel(o) for o in objects]
-        tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-        names, _ = link.link_name_map(tables)
-        if names:
-            objects, _ = link.rename_objects(objects, keys, tables, names, tdir / "objects", 1)
-    # the stand-in for a host library, built as a shared library of the host's
-    lib_src, lib = tdir / "threadstack-library.c", tdir / "libthreadstack.so"
-    lib_src.write_text(THREADSTACK_LIBRARY)
-    q = link.run(asm + ["-shared", "-fPIC", "-pthread", "-o", rel(lib), rel(lib_src)])
-    if q.returncode != 0 or not lib.exists():
-        return failed("threadstack: the stand-in library does not build: %s" % q.stderr[-500:])
-    images, exported = {}, {}
-    for mode in ("wrapped", "plain"):
-        extra = [objs["host"], objs["time"], objs["fixup"]] + ([objs["wrap"]] if mode == "wrapped" else [])
-        tables = dict((rel(o), link.read_symbols(o)) for o in extra)
-        wrap = link.thread_wrap_on(tables)
-        if wrap != (mode == "wrapped"):
-            return failed("threadstack: thread_wrap_on says %s for the %s link" % (wrap, mode))
-        takes = link.thread_library_on(tables)
-        if takes != (mode == "wrapped"):
-            return failed("threadstack: thread_library_on says %s for the %s link" % (takes, mode))
-        image = tdir / ("threadstack-%s.elf" % mode)
-        q = link.run(drv + ["-no-pie", "-pthread", "-o", rel(image), rel(sobj)] + [rel(o) for o in objects] +
-                     [rel(o) for o in extra] + (["-Wl,--wrap=" + link.THREAD_WRAP] if wrap else []) +
-                     ([link.THREAD_EXPORT_FLAG] if takes else []))
-        if q.returncode != 0 or not image.exists():
-            return failed("threadstack: the %s link failed: %s" % (mode, q.stderr[-500:]))
-        images[mode] = image
-        exported[mode] = link.image_exports(image, link.THREAD_WRAP)
-    if not exported["wrapped"] or exported["plain"]:
-        return failed("threadstack: the thread start's own name among the images' exported names: %s (expected in "
-                      "the wrapped link's alone)" % exported)
-    got = {}
-    library_env = {"PORT_TEST_LIBRARY_THREAD": str(lib)}
-    for case, mode, env, limit in (("wrapped", "wrapped", {}, 30), ("plain", "plain", {}, 30),
-                                   ("switched off", "wrapped", {"HALO2_PORT_FAULT_STACK": "0"}, 30),
-                                   ("exit null", "plain", {"PORT_TEST_EXIT_FAULT": "null"}, 2),
-                                   ("exit deep", "plain", {"PORT_TEST_EXIT_FAULT": "deep"}, 2),
-                                   ("library", "wrapped", library_env, 30), ("library plain", "plain", library_env, 30),
-                                   ("library switched off", "wrapped", dict(library_env, HALO2_PORT_FAULT_STACK="0"), 30),
-                                   ("library blocked", "wrapped", dict(library_env, PORT_TEST_LIBRARY_BLOCKED="1"), 30),
-                                   ("library blocked plain", "plain", dict(library_env, PORT_TEST_LIBRARY_BLOCKED="1"), 30),
-                                   ("census", "wrapped", dict(library_env, PORT_TEST_CENSUS="1"), 3)):
-        fields, note = link.progress_fields(images[mode], tdir)
-        run = link.Run(images[mode], tdir, limit, env=env, fields=fields, table=link.thread_table(images[mode])).go()
-        status, err, rows, ended, census = run.status, run.err, run.progress, run.ended, run.census
-        faults = list(link.FAULT_RE.finditer(err))
-        over = link.runtime_overflows(err)
-        counts = dict((f[0], f[2]) for f in link.progress_summary(fields, rows)[1]) if fields else {}
-        line = link.progress_summary(fields, rows)[0] if fields else ""
-        got[case] = dict(status=status, ended=ended.get("status"), signals=[int(f.group(1), 16) for f in faults],
-                         over=over, counts=counts, line=line,
-                         note=link.time_end_note(ended, err) if ended else None, tail=err[-600:], err=err[:2000],
-                         census=census)
-    fails = []
-    w = got["wrapped"]
-    started = w["counts"].get(link.THREAD_LABELS[0])
-    given = w["counts"].get(link.THREAD_LABELS[1])
-    if w["status"] != link.STOP_EXIT or w["signals"] != [11] or len(w["over"]) != 1 or w["over"][0]["main"] or \
-            w["over"][0]["kb"] != 256 or not started or given != started:
-        fails.append("wrapped: %r" % w)
-    for case in ("plain", "switched off"):
-        g = got[case]
-        if g["status"] != -11 or g["signals"] or g["over"]:
-            fails.append("%s: %r" % (case, g))
-    if got["switched off"]["counts"].get(link.THREAD_LABELS[1]) != 0 or \
-            not got["switched off"]["counts"].get(link.THREAD_LABELS[0]):
-        fails.append("switched off counts: %r" % got["switched off"]["counts"])
-    if got["plain"]["counts"]:
-        fails.append("plain counts: %r" % got["plain"]["counts"])
-    own, lib_labels = link.THREAD_LABELS, link.THREAD_LIBRARY_LABELS
-    if w["counts"].get(lib_labels[0]) != 0 or w["counts"].get(lib_labels[1]) != 0:
-        fails.append("the port's own thread counted as a library's: %r" % w["counts"])
-    g = got["library"]
-    lstarted, lgiven = g["counts"].get(lib_labels[0]), g["counts"].get(lib_labels[1])
-    if g["status"] != link.STOP_EXIT or g["signals"] != [11] or len(g["over"]) != 1 or g["over"][0]["main"] or \
-            g["over"][0]["kb"] != 256 or lstarted != 1 or lgiven != 1 or \
-            "port test: library thread ready" not in g["err"]:
-        fails.append("library: %r" % g)
-    p = got["library plain"]
-    if p["status"] != -11 or p["signals"] or p["over"] or p["counts"] or \
-            "port test: library thread ready" not in p["err"]:
-        fails.append("library plain: %r" % p)
-    o = got["library switched off"]
-    if o["status"] != -11 or o["signals"] or o["over"] or o["counts"].get(lib_labels[0]) != 1 or \
-            o["counts"].get(lib_labels[1]) != 0:
-        fails.append("library switched off: %r" % o)
-    library_said = "; a thread a host library starts inside itself (a stand-in library loaded at run time, " \
-        "256 KB): the image exports its own %s, so the library's start comes through it: the runtime's line " \
-        "(%s) and the run image's report, exit %d, and %s; without the file, and with " \
-        "HALO2_PORT_FAULT_STACK=0, SIGSEGV with nothing written" % (
-            link.THREAD_WRAP, link.runtime_overflow_words(g["over"][0]) if g["over"] else "none", g["status"],
-            g["line"])
-    lib_labels = link.THREAD_LIBRARY_LABELS
-    g = got["library blocked"]
-    if g["status"] != link.STOP_EXIT or g["signals"] != [11] or len(g["over"]) != 1 or g["over"][0]["main"] or \
-            g["over"][0]["kb"] != 256 or g["counts"].get(lib_labels[0]) != 1 or \
-            g["counts"].get(lib_labels[1]) != 1:
-        fails.append("library blocked: %r" % g)
-    p = got["library blocked plain"]
-    if p["status"] != -11 or p["signals"] or p["over"]:
-        fails.append("library blocked plain: %r" % p)
-    c = got["census"]
-    threads = (c["census"] or {}).get("threads") or {}
-    kinds = sorted("past" if t["what"] is None else "main" if t["what"] & link.THREAD_MAIN else
-                   "library" if t["what"] & link.THREAD_LIBRARY else "port" for t in threads.values())
-    by = dict(("past" if t["what"] is None else "main" if t["what"] & link.THREAD_MAIN else
-               "library" if t["what"] & link.THREAD_LIBRARY else "port", t) for t in threads.values())
-    # the main thread, the port's waiting thread, the library's, the C library's timer helper, and time_limit.c's thread (the
-    # port's code)
-    if "port test: census ready" not in c["err"] or kinds != ["library", "main", "past", "port", "port"] or \
-            not all(by[k]["what"] & link.THREAD_GIVEN for k in ("main", "port", "library")) or \
-            not by["library"]["what"] & link.THREAD_OPENED or by["library"]["blocked"] or \
-            by["library"]["what"] & 15 * link.THREAD_BLOCKED != 15 * link.THREAD_BLOCKED or \
-            by["port"]["what"] & (link.THREAD_OPENED | 15 * link.THREAD_BLOCKED) or \
-            by["port"]["blocked"] or 11 not in by["past"]["blocked"] or c["census"].get("taken") != 4:
-        fails.append("census: %r" % dict(c, err=c["err"][-300:]))
-    # the words for a mask read while a handler of a fault signal ran (blocked in some reads, not all) and for a thread with
-    # no row
+class ThreadStacks:
+    """A program whose host code, or a library it loads, starts a thread that uses its stack up; linked as port/link.py links
+    (wrapped: with port/link/thread_start.c and the wrap of the thread start) and without that file (plain)."""
+
+    def __init__(self, case):
+        self.link, self.folder = case.link, fresh(case.out / "thread-stacks")
+        link, folder = self.link, self.folder
+        for name, text in (("host.c", "threadstack_host_test.c"), ("library.c", "threadstack_library_test.c")):
+            (folder / name).write_text(source(text))
+        objects = [case.handler(folder)] + case.with_start(folder, case.compiled(folder, "game.cpp", source("threadstack_game_test.cpp")))
+        port = [case.host_built(folder, file, owner) for file, owner in (
+            (folder / "host.c", "port/link"), (ROOT / "port/link/time_limit.c", "port/link"),
+            (ROOT / "port/runtime/sse_fixup.c", "port/runtime"))]
+        self.library = folder / "library.so"
+        p = link.run(case.asm + ["-shared", "-fPIC", "-pthread", "-o", rel(self.library), rel(folder / "library.c")])
+        if p.returncode:
+            raise SystemExit("the stand-in for a host's library does not build: %s" % p.stderr[-500:])
+        self.images, self.faults = {}, []
+        for name, more in (("wrapped", [case.host_built(folder, ROOT / "port/link/thread_start.c")]), ("plain", [])):
+            tables = dict((rel(o), link.read_symbols(o)) for o in port + more)
+            wrap, takes = link.thread_wrap_on(tables), link.thread_library_on(tables)
+            image = self.images[name] = case.linked(folder / (name + ".elf"), objects + port + more, ["-pthread"] + (
+                ["-Wl,--wrap=" + link.THREAD_WRAP] if wrap else []) + ([link.THREAD_EXPORT_FLAG] if takes else []))
+            asked = wrap, takes, bool(link.image_exports(image, link.THREAD_WRAP))
+            if asked != ((True,) * 3 if more else (False,) * 3):
+                self.faults.append("the %s link (the thread start wrapped, libraries' threads taken, the start's name exported): "
+                                   "%s" % (
+                    name, asked))
+
+    def run(self, image, limit=30, library=False, **env):
+        """A Run of one of the two programs, with what its counters and its words say beside: overflows, the runtime's lines; counts;
+        line; signals; note."""
+        link, file = self.link, self.images[image]
+        fields, _ = link.progress_fields(file, self.folder)
+        run = link.Run(file, self.folder, limit, env=dict(env, **{"PORT_TEST_LIBRARY_THREAD": str(self.library)} if library else {}),
+                       fields=fields, table=link.thread_table(file)).go()
+        run.line, counts = link.progress_summary(fields, run.progress)[:2] if fields else ("", [])
+        run.counts = dict((c[0], c[2]) for c in counts)
+        run.overflows, run.signals = link.runtime_overflows(run.err), [int(f.group(1), 16) for f in link.FAULT_RE.finditer(run.err)]
+        run.note = link.time_end_note(run.ended, run.err) if run.ended else ""
+        return run
+
+    def said(self, run):
+        """The runtime's line, the run image's status and the counters, for a check's words."""
+        return "the runtime's line (%s) and the run image's report, status %d, and %s" % (
+            self.link.runtime_overflow_words(run.overflows[0]), run.status, run.line)
+
+    def reported(self, run):
+        """Whether the runtime and the run image name the overflow of a thread's 256 KB, and that it is not the main thread's."""
+        return run.status == self.link.STOP_EXIT and run.signals == [signal.SIGSEGV] and \
+            [(o["main"], o["kb"]) for o in run.overflows] == [(False, THREADSTACK_KB)]
+
+    @staticmethod
+    def silent(run):
+        """Whether the program ended by the fault with nothing written."""
+        return run.status == -signal.SIGSEGV and not run.signals and not run.overflows
+
+    @staticmethod
+    def told(run):
+        return dict(status=run.status, signals=run.signals, overflows=run.overflows, counts=run.counts, err=run.err[-600:])
+
+
+def check_thread_stack(link, thread_stacks):
+    """A thread the port's own code starts and that uses its 256 KB up: the runtime's line names it and the run image's report
+    follows, since every thread gets a stack for signals. Without port/link/thread_start.c, and with
+    HALO2_PORT_FAULT_STACK=0, the program ends by the fault with nothing written."""
+    t, (started, given), theirs = thread_stacks, link.THREAD_LABELS, link.THREAD_LIBRARY_LABELS
+    wrapped, plain, off = t.run("wrapped"), t.run("plain"), t.run("wrapped", HALO2_PORT_FAULT_STACK="0")
+    faults = list(t.faults)
+    for what, run, right in (
+            ("wrapped", wrapped, t.reported(wrapped) and wrapped.counts.get(started) and
+             wrapped.counts.get(given) == wrapped.counts[started] and [wrapped.counts.get(label) for label in theirs[:2]] == [0, 0]),
+            ("without the file", plain, t.silent(plain) and not plain.counts),
+            ("switched off", off, t.silent(off) and off.counts.get(given) == 0 and off.counts.get(started))):
+        if not right:
+            faults.append("%s: %r" % (what, t.told(run)))
+    return verdict("thread stack", faults, faults or "a thread host code starts (256 KB) and uses up: %s; without the file, and "
+                   "with HALO2_PORT_FAULT_STACK=0, the fault with nothing written" % t.said(wrapped))
+
+
+def check_library_thread_stack(link, thread_stacks):
+    """The same for a thread that a host's library starts inside itself: the program exports its own thread start, so the
+    library's comes through it, also with every signal blocked."""
+    t, (started, given) = thread_stacks, link.THREAD_LIBRARY_LABELS[:2]
+    blocked = {"PORT_TEST_LIBRARY_BLOCKED": "1"}
+    runs = dict((what, t.run(image, library=True, **env)) for what, image, env in (
+        ("wrapped", "wrapped", {}), ("without the file", "plain", {}), ("switched off", "wrapped", {"HALO2_PORT_FAULT_STACK": "0"}),
+        ("blocked", "wrapped", blocked), ("blocked, without the file", "plain", blocked)))
+    counted = lambda run: (run.counts.get(started), run.counts.get(given))
+    ready = lambda run: "port test: library thread ready" in run.err
+    right = {"wrapped": lambda r: t.reported(r) and counted(r) == (1, 1) and ready(r),
+             "without the file": lambda r: t.silent(r) and not r.counts and ready(r),
+             "switched off": lambda r: t.silent(r) and counted(r) == (1, 0),
+             "blocked": lambda r: t.reported(r) and counted(r) == (1, 1),
+             "blocked, without the file": t.silent}
+    faults = ["%s: %r" % (what, t.told(run)) for what, run in runs.items() if not right[what](run)]
+    return verdict("library thread stack", faults, faults or "a thread a host's library starts (256 KB), with its signals open "
+                   "or blocked: %s; without the file, and with HALO2_PORT_FAULT_STACK=0, the fault with nothing written" % t.said(runs["wrapped"]))
+
+
+def check_thread_census(link, thread_stacks):
+    """The threads at the time limit, by their rows: the main one, one of the port's code, one a library starts with every signal
+    blocked, time_limit.c's, each with a stack for signals, the library's with its four fault signals let in; and the C
+    library's timer helper, which has no row and blocks them."""
+    run = thread_stacks.run("wrapped", limit=3, library=True, PORT_TEST_CENSUS="1")
+    main, library, given, opened, blocked = (getattr(link, "THREAD_" + word) for word in ("MAIN", "LIBRARY", "GIVEN", "OPENED", "BLOCKED"))
+    threads = [(t["what"], t["blocked"]) for t in ((run.census or {}).get("threads") or {}).values()]
+    kind = lambda what: "past" if what is None else "main" if what & main else "library" if what & library else "port"
+    kinds, by = sorted(kind(what) for what, _ in threads), dict((kind(what), (what, held)) for what, held in threads)
+    right = "port test: census ready" in run.err and kinds == ["library", "main", "past", "port", "port"] and \
+        run.census.get("taken") == 4 and all(by[k][0] & given for k in ("main", "port", "library")) and \
+        by["library"][0] & opened and by["library"][0] & 15 * blocked == 15 * blocked and not by["library"][1] and \
+        not by["port"][0] & (opened | 15 * blocked) and not by["port"][1] and signal.SIGSEGV in by["past"][1]
+    return verdict("thread census", [] if right else ["%s, %r, %s" % (run.status, run.census, run.err[-300:])],
+                   right and link.census_summary(run.census))
+
+
+def check_census_words(link):
+    """The census's words for a mask read while a handler of a fault signal ran (blocked in some reads, not in all) and for a
+    thread with no row."""
     made = {"pid": 10, "taken": 2, "read": 2, "threads": {
         10: {"name": "main", "blocked": [], "passing": [11], "what": link.THREAD_MAIN | link.THREAD_GIVEN},
         11: {"name": "helper", "blocked": [11, 7, 4, 8], "passing": [], "what": None}}}
-    mw, hw, sw = link.census_thread_words(made, 10), link.census_thread_words(made, 11), \
-        link.census_summary(made)
-    if "lets the fault signals in (a bad address blocked in a read of its mask but not in every one" not in mw \
-            or not hw.startswith("started past the image's thread start") or \
-            "blocks a bad address, a bus error, an illegal instruction, an arithmetic fault" not in hw or \
-            "1 with a fault signal blocked in some of %d reads" % link.CENSUS_MASK_READS not in sw or \
-            "1 started past the image's thread start (the C library's own, by its inner name), 1 of them " \
-            "blocking a fault signal" not in sw:
-        fails.append("census words: %r / %r / %r" % (mw, hw, sw))
-    census_said = "; a library's thread started with every signal blocked: %s, exit %d (without the file, " \
-        "SIGSEGV with nothing written); the census at the time limit: " \
-        "%s" % (link.runtime_overflow_words(g["over"][0]) if g["over"] else "none", g["status"],
-                link.census_summary(c["census"]))
-    for case, over_kb in (("exit null", None), ("exit deep", 64)):
-        g = got[case]
-        if g["status"] is not None or g["ended"] != link.STOP_EXIT or g["signals"] != [link.TIME_SIGNAL, 11] or \
-                not (g["note"] or "").startswith("its exit began, then a fault ended it: the run image reported "
-                                                 "signal 11") or \
-                (over_kb is None and g["over"]) or \
-                (over_kb is not None and (len(g["over"]) != 1 or g["over"][0]["main"] or
-                                          g["over"][0]["kb"] != over_kb)):
-            fails.append("%s: %r" % (case, g))
-    if fails:
-        return failed("threadstack: %s" % "; ".join(fails))
-    return passed("threadstack: a thread host code starts (256 KB) and uses up: linked with port/link/thread_start.c "
-                  "and the wrap, the runtime's line (%s) and the run image's report, exit %d, and %s; without them, and "
-                  "with HALO2_PORT_FAULT_STACK=0, SIGSEGV with nothing written%s%s; an exit-time function after the time "
-                  "limit, on time_limit.c's thread: a null write: %s; a stack overflow: %s" % (
-                      link.runtime_overflow_words(w["over"][0]), w["status"], w["line"], library_said, census_said,
-                      got["exit null"]["note"], got["exit deep"]["note"]))
+    faults = []
+    for said, wanted in (
+            (link.census_thread_words(made, 10),
+             ["lets the fault signals in (a bad address blocked in a read of its mask but not in every one"]),
+            (link.census_thread_words(made, 11),
+             ["started past the image's thread start", "blocks a bad address, a bus error, an illegal instruction, an arithmetic "
+                                                       "fault"]),
+            (link.census_summary(made),
+             ["1 with a fault signal blocked in some of %d reads" % link.CENSUS_MASK_READS, "1 started past the image's thread "
+              "start (the C library's own, by its inner name), 1 of them blocking a fault signal"])):
+        faults += ["%r lacks %r" % (said, words) for words in wanted if words not in said]
+    return verdict("census words", faults, "a mask read in a handler, and a thread past the image's thread start, are said")
+
+
+def check_exit_faults(link, thread_stacks):
+    """An exit-time function that faults after the time limit, on time_limit.c's thread, in the program without
+    thread_start.c: a write through a null pointer, and a stack used up. The run image reports the fault, the runtime's line
+    the overflow, and the report's words say so."""
+    faults, notes = [], []
+    for what, overflow in (("null", []), ("deep", [(False, 64)])):
+        run = thread_stacks.run("plain", limit=2, PORT_TEST_EXIT_FAULT=what)
+        notes.append(run.note)
+        if run.status is not None or run.ended.get("status") != link.STOP_EXIT or run.signals != [link.TIME_SIGNAL, signal.SIGSEGV] or \
+                not run.note.startswith("its exit began, then a fault ended it: the run image reported signal 11") or \
+                [(o["main"], o["kb"]) for o in run.overflows] != overflow:
+            faults.append("%s: %r, %s, %s" % (what, thread_stacks.told(run), run.ended, run.note))
+    return verdict("exit faults", faults, "a null write: %s; a stack overflow: %s" % tuple(notes))
 
 
 INTERRUPT_AFTER = 1.5       # seconds into the run the check's Ctrl+C comes
@@ -623,7 +494,7 @@ def signal_end_run(image, cwd, err_path, sends, ignore_interrupt=False, env=None
             proc.wait()
 
 
-def check_signal_end(link, compile_cmd, out, drv, asm, compiler, ms_names):
+def check_signal_end(case, link, out):
     """A signal from outside: the interrupt, a termination request or a hang-up, at its default action when main starts, ends
     a run through exit and then by the same signal (port/link/time_limit.c's handler, port/link/start.cpp's end of a run): a
     game file whose main registers an exit-time function and spins, linked with start.cpp and time_limit.c, run straight from
@@ -633,42 +504,11 @@ def check_signal_end(link, compile_cmd, out, drv, asm, compiler, ms_names):
     where it is ignored at the start (port/link.py's own runs: the run goes on; then the time limit's way). A second Ctrl+C
     while the exit-time function waits ends the process at once by it. The control, the same link without time_limit.c, ends
     at Ctrl+C by it with no exit-time function."""
-    sdir = fresh(out / "signalend")
-    game = sdir / "signalend-game.cpp"
-    game.write_text(SIGNALEND_SOURCE)
-    objs = {}
-    for key, src in (("game", game), ("start", ROOT / "port" / "link" / "start.cpp")):
-        obj = sdir / ("signalend-%s.o" % key)
-        q = link.run(list(compile_cmd) + ["-c", "-o", rel(obj), rel(src)])
-        if q.returncode != 0:
-            return failed("signalend: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
-        objs[key] = obj
-    pcmd = link.folder_c_command("port/link") or (
-        (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
-    tobj = sdir / "time_limit.o"
-    q = link.run(pcmd + ["-c", "-o", rel(tobj), "port/link/time_limit.c"])
-    if q.returncode != 0:
-        return failed("signalend: port/link/time_limit.c does not compile: %s" % q.stderr[-500:])
-    sfile, sobj = sdir / "stand-ins.s", sdir / "stand-ins.o"
-    sfile.write_text(link.standins_text([]))
-    q = link.run(asm + ["-c", "-o", rel(sobj), rel(sfile)])
-    if q.returncode != 0:
-        return failed("signalend: the stand-ins do not assemble: %s" % q.stderr[-500:])
-    objects = [objs["start"], objs["game"]]
-    if ms_names:
-        keys = [rel(o) for o in objects]
-        tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-        names, _ = link.link_name_map(tables)
-        if names:
-            objects, _ = link.rename_objects(objects, keys, tables, names, sdir / "objects", 1)
-    images = {}
-    for mode, extra in (("end", [sobj, tobj]), ("plain", [tobj]), ("control", [sobj])):
-        image = sdir / ("signalend-%s.elf" % mode)
-        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in extra[:1] if o == sobj] +
-                     [rel(o) for o in objects] + [rel(o) for o in extra if o != sobj])
-        if q.returncode != 0 or not image.exists():
-            return failed("signalend: the %s link failed: %s" % (mode, q.stderr[-500:]))
-        images[mode] = image
+    sdir = fresh(out / "signal-end")
+    objects, handler = case.with_start(sdir, case.compiled(sdir, "game.cpp", SIGNALEND_SOURCE)), case.handler(sdir)
+    limit = case.host_built(sdir, ROOT / "port/link/time_limit.c")
+    images = dict((name, case.linked(sdir / (name + ".elf"), parts)) for name, parts in (
+        ("end", [handler] + objects + [limit]), ("plain", objects + [limit]), ("control", [handler] + objects)))
     INT, TERM, HUP = signal.SIGINT, signal.SIGTERM, signal.SIGHUP
     # (case, image, [(signal, wait for)], interrupt ignored, environment,
     #  the status, the signal the thread's line names (None: no such line),

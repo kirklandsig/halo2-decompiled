@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
 """port/online/system_link_game_test.py: a system link game started through
-the game's own code (system_link_game_test.cpp), as far as two copies of
-the port get into loading it.
+the game's own code (system_link_game_test.cpp), from the lobby to its end
+and back.
 
-Steps 1 to 3 are system_link_test.py's (build_program): port/link.py's
-whole-game build with the native networking, the test compiled and renamed
-as link.py's objects are, and the run image's link with the test in place
-of the port's start-up. Then:
+Steps 1 to 3 build the program, the whole game with the test in place of the
+port's start-up (whole_game.py). Then:
 
-4. Three copies at once (--mode all, the default): one that only loads
-   the main menu, as the game does first, and a host and a client on
-   127.0.0.1 that load the main menu too (--way-in direct leaves it out)
-   and start a system link game,
-   each with a port base of its own and the other's in
-   PORT_ONLINE_LINK_BASES, so broadcasts go to 127.255.255.255 and nothing
-   leaves this machine. --mode menu runs the first, --mode game the pair.
+4. Three copies at once (--mode all, the default): one that only loads the
+   main menu, as the game does first, and a host and a client on 127.0.0.1
+   that load it too and start a system link game, each with a port base of
+   its own and the other's in PORT_ONLINE_LINK_BASES, so broadcasts go to
+   127.255.255.255 and nothing leaves this machine. --mode menu runs the
+   first, --mode game the pair.
 
 5. Once the map is loaded, the host and the client run --map-seconds of
    frames in it (10 by default), in which the game time must advance. The
@@ -25,33 +22,33 @@ of the port's start-up. Then:
    (host-samples); the client checks its own against them: every player's
    unit where the host has it, the host's player walking on the ground as
    far as the host has it walk, and the other players standing. The
-   client plugs a gamepad in too and walks its own player; the host must see that player
-   walk, as far as the client has it walk. With --actions 1 both gamepads
-   then press their buttons and triggers in a cycle (a jump, shots with a
-   short step forward and back, a grenade, a melee, a reload, the other
-   weapon, a crouch), and the game must make objects while they do (the
-   step wakes a player the physics put to sleep at the top of the jump,
-   README.md's stop 9); --actions 2 walks both players one
-   way without end instead (off the map, on most maps); --actions 3 is
-   the varied cycle (forty seconds of game time): the gamepads strafe,
-   crouch, turn and fire on foot, then the host puts each living player
-   that has no seat beside a vehicle of its own, if the map has one (one
-   nobody rides, near its first place and low), each gamepad takes a
-   seat with its X button, drives and leaves again; a copy's own player
-   that had a try which met those conditions must then have sat in a
-   vehicle (give it --map-seconds 60 or more). In every cycle a copy
-   presses X only while its own player is alive (a dead player's X asks
-   for the game's betrayal boot: README.md); --actions 4
-   is the vehicle fire (thirty seconds of game time a turn): the players
-   take turns as the shooter, each put beside a vehicle with a weapon
-   until its X button gives it a gunner's seat, the host puts the others
-   8 from that vehicle on a clear line, and the shooter aims at the nearest and holds
-   the right trigger; on a map with vehicles some shooter must hurt
-   another player from its seat, and every client must see each hurt the
-   host saw (give it --map-seconds 100 or more for three turns). With
-   --kill-edge as well the host first moves the fire's first
-   vehicle to the edge of a kill volume, and must refuse the places in it
-   that the first cycle would otherwise give (a check of the place rules).
+   client plugs a gamepad in too and walks its own player; the host must see
+   that player walk, as far as the client has it walk. With --actions 1 both
+   gamepads then press their buttons and triggers in a cycle (a jump, shots
+   with a short step forward and back, a grenade, a melee, a reload, the
+   other weapon, a crouch), and the game must make objects while they do
+   (the step wakes a player the physics put to sleep at the top of the jump,
+   README.md, "What can stop a game or a player"); --actions 2 walks both
+   players one way without end instead (off the map, on most maps);
+   --actions 3 is the varied cycle (forty seconds of game time): the
+   gamepads strafe, crouch, turn and fire on foot, then the host puts each
+   living player that has no seat beside a vehicle of its own, if the map
+   has one (one nobody rides, near its first place and low), each gamepad
+   takes a seat with its X button, drives and leaves again; a copy's own
+   player that had a try which met those conditions must then have sat in a
+   vehicle (give it --map-seconds 60 or more). In every cycle a copy presses
+   X only while its own player is alive (a dead player's X asks for the
+   game's betrayal boot: README.md); --actions 4 is the vehicle fire (thirty
+   seconds of game time a turn): the players take turns as the shooter, each
+   put beside a vehicle with a weapon until its X button gives it a gunner's
+   seat, the host puts the others 8 from that vehicle on a clear line, and
+   the shooter aims at the nearest and holds the right trigger; on a map
+   with vehicles some shooter must hurt another player from its seat, and
+   every client must see each hurt the host saw (give it --map-seconds 100
+   or more for three turns). With --kill-edge as well the host first moves
+   the fire's first vehicle to the edge of a kill volume, and must refuse
+   the places in it that the first cycle would otherwise give (a check of
+   the place rules).
 
    With --voice every copy gets the scripted headset on its first port
    (PORT_ONLINE_HEADSET 0; it carries numbered frames, no sound): once
@@ -160,12 +157,12 @@ of the port's start-up. Then:
    the same map, with steps 5 and 6 once more (--one-game leaves it out).
 
 Every copy reports a fault with the functions on its stack (fault.txt).
-An aligned SSE move whose address is not on a 16-byte boundary does not
-fault: the copy makes the move unaligned and goes on, and reports each
-place it did so once, with its callers (fixups.txt), and the count. That
-is the port's answer to stop 10 (README.md): a stack buffer the console's
-compiler happens to align and the port's compiler does not. With
---no-sse-fixup such a move faults, as it does in the port's own runtime.
+An aligned SSE move whose address is not on a 16-byte boundary (a stack
+buffer the console's compiler happens to align and the port's does not)
+does not fault: the runtime makes the move unaligned
+(port/runtime/sse_fixup.c). The script lists each place where it did, with
+its callers (fixups.txt), and the count. With --no-sse-fixup such a move
+faults.
 
 Every copy reads the game's maps from the folder given by --drive-d (or
 HALO2_PORT_DRIVE_D): the user's own copy, read only. A copy's writable
@@ -173,24 +170,17 @@ drives (its cache partitions, saves, preferences and fonts) are under its
 own folder, and are deleted after the run; only each copy's output.txt is
 kept.
 
-A map's first tick needs the physics library's
-start-up values (README.md, stop 6), which the port's loader reads in place from the player's
-executable: name it in HALO2_PORT_XBE (a Windows copy gets it as Z: and
+A map's first tick needs the physics library's start-up values, which the
+port's loader reads in place from the player's executable: name it in HALO2_PORT_XBE (a Windows copy gets it as Z: and
 the path), or put default.xbe beside maps/ in the --drive-d folder. The
 script notes a copy that had none.
 
-With --windows every copy is a Windows program run under Wine: the test
-is built and linked as system_link_test.py --windows builds its own
-(build_windows_program: link.py's Windows image with the test in place of
-the port's start-up), every path a copy is given is named as the Windows
-program sees it (Z: and the path), and the start-up's time limit
-(HALO2_PORT_WINDOWS_SECONDS, set to the run's seconds) ends a copy that
-is still going: nothing here stops a Wine process. The fault report is
-the test host's Windows part (an unhandled exception filter; the
-addresses are named from the link's map), and the fix-up of aligned
-moves is the runtime's own, whose lines name each place. With --mixed
-host the host and the menu copy are Windows programs and every client a
-POSIX one; --mixed client is the other way round.
+With --windows every copy is a Windows program run under Wine: every path a
+copy is given is named as the Windows program sees it (Z: and the path), and
+the start-up's time limit (HALO2_PORT_WINDOWS_SECONDS, set to the run's
+seconds) ends a copy that is still going: nothing here stops a Wine process.
+With --mixed host the host and the menu copy are Windows programs and every
+client a POSIX one; --mixed client is the other way round.
 
 Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
@@ -212,7 +202,6 @@ check of every copy passes; the copies print each step they reach.
 import argparse
 import array
 import bisect
-import importlib.util
 import os
 import re
 import shutil
@@ -223,40 +212,18 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
+import build_test  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
+import whole_game  # noqa: E402
 RUN_SECONDS = 150
 MAP_SECONDS = 10
-# A map's first tick needs the physics library's start-up values (README.md,
-# "A system link game, as far as it goes": stop 6, which
-# port/link/README.md numbers 9), which the port's loader reads from the player's executable
-# (HALO2_PORT_XBE, or default.xbe beside maps/ on the --drive-d folder);
-# the script only says when a copy had none.
+# what the port's loader says when it finds no executable of the player's to read
+# the physics library's start-up values from; a map's first tick needs them
 NO_START_UP_VALUES = "Physics library start-up values were not found"
 
 
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def multiplayer_maps(folder):
-    """The map files in folder, by name, that are neither one of the maps
-    the game's source names itself (the main menu and the two shared maps)
-    nor a campaign level (their names begin with a digit)."""
-    own = ("mainmenu", "shared", "single_player_shared")
-    names = (os.path.splitext(name) for name in sorted(os.listdir(folder)))
-    return [stem for stem, extension in names if extension.lower() == ".map" and stem.lower() not in own and stem[:1].isalpha()]
-
-
-def first_multiplayer_map(folder):
-    """The first of them, or None."""
-    return next(iter(multiplayer_maps(folder)), None)
-
-
-SPEECH_RATE = 8000
 SPEECH_BLOCK = 160
 SPEECH_ALIKE = 0.85
 SPEECH_BLOCKS_MOST = 15000              # five minutes of 20 ms blocks
@@ -526,23 +493,15 @@ def symbolize(exe, text):
 
 
 def symbolize_fixups(exe, text):
-    """The places where a copy's fix-up of aligned SSE moves made a move
-    unaligned (system_link_test_host.c's on a POSIX host, the runtime's,
-    port/runtime/sse_fixup.c, in a Windows program; README.md's stop 10),
-    each with its callers, named by nm or the Windows link's map, and the
-    copy's count; "" when there were none."""
+    """The places where the runtime's fix-up of aligned SSE moves
+    (port/runtime/sse_fixup.c) made a move unaligned in a copy, each with its
+    callers, named by nm or the Windows link's map, and the copy's count; ""
+    when there were none."""
     out = []
     name = None
     runtime = "port runtime: sse fix-up: 0x"
     for line in text.splitlines():
-        if line.startswith("sse fix-up: place ") or line.startswith("sse fix-up: caller "):
-            name = name or namer(exe, image_base(text))
-            word = line.split()[3].rstrip(",")
-            if line.startswith("sse fix-up: place "):
-                out.append("place %s (%s)" % (name(int(word, 16)), line.split(", ", 1)[1]))
-            else:
-                out.append("    called from %s" % name(int(word, 16)))
-        elif line.startswith(runtime) and "; callers" in line:
+        if line.startswith(runtime) and "; callers" in line:
             name = name or namer(exe, image_base(text))
             head, callers = line[len("port runtime: sse fix-up: "):].split("; callers", 1)
             at, what = head.split(" ", 1)
@@ -563,9 +522,6 @@ def options():
     ap.add_argument("--mode", choices=("all", "game", "menu"), default="all",
                     help="all (the default): the main menu copy and the game pair at once; "
                     "menu: the main menu copy; game: the host and the client")
-    ap.add_argument("--way-in", choices=("menu", "direct"), default="menu",
-                    help="menu (the default): the host and the client load the main menu first, as the "
-                    "game does; direct: they leave it out")
     ap.add_argument("--map-id", type=int, default=0,
                     help="the id of the multiplayer map the host chooses, in the level tables (default: 0)")
     ap.add_argument("--map", default=None,
@@ -637,12 +593,12 @@ def options():
                     "twice with the second game)" % (RUN_SECONDS, MAP_SECONDS))
     ap.add_argument("--no-sse-fixup", action="store_true",
                     help="leave out the fix-up of aligned SSE moves at addresses not on a 16-byte "
-                    "boundary (README.md, stop 10): such a move then faults, as in the port's own runtime")
+                    "boundary: such a move then faults")
     ap.add_argument("--keep-drives", action="store_true",
                     help="keep each copy's writable drives (deleted by default)")
     ap.add_argument("--windows", action="store_true",
                     help="every copy a Windows program, linked from link.py's Windows build (--windows) and "
-                         "run under Wine (system_link_test.py's build_windows_program)")
+                         "run under Wine")
     ap.add_argument("--mixed", choices=("host", "client"), default=None,
                     help="Windows and POSIX copies in one game: 'host' runs the host and the menu copy as "
                          "Windows programs under Wine and every client as a POSIX one, 'client' the other "
@@ -693,14 +649,14 @@ def check_options(args):
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
     if args.map is None:
-        args.map = "tables" if args.radio else first_multiplayer_map(os.path.join(args.drive_d, "maps"))
+        args.map = "tables" if args.radio else whole_game.first_multiplayer_map(os.path.join(args.drive_d, "maps"))
         if args.map is None:
             sys.exit("no multiplayer map in %s/maps; name one with --map" % args.drive_d)
 
 
 # ---------------------------------------------------------------- the programs
 
-def build_programs(args, link_test, work, step):
+def build_programs(args, work, step):
     """{True: the Windows program, False: the Linux one}, as far as the run needs
     them; None when one is not built."""
     source, programs = "system_link_game_test.cpp", {}
@@ -708,13 +664,13 @@ def build_programs(args, link_test, work, step):
         shutil.rmtree(work)
     if args.windows or args.mixed:
         # first: with --mixed its link.py build is the Linux one's too
-        programs[True] = link_test.build_windows_program(
+        programs[True] = whole_game.build_windows_program(
             args.tag, args.jobs, args.reuse, source, os.path.join(work, "windows-build") if args.mixed else work, step,
             args.windows_library, args.link_arg)
         if programs[True] is None:
             return None
     if not args.windows:
-        programs[False] = link_test.build_program(
+        programs[False] = whole_game.build_program(
             args.tag, args.jobs, args.reuse or args.mixed is not None, source,
             os.path.join(work, "posix-build") if args.mixed else work, step, args.link_arg)
         if programs[False] is None:
@@ -733,7 +689,6 @@ def build_sound_library(args, step):
                  [sys.executable, os.path.join(HERE, "build_test.py"), "--windows", "--windows-library",
                   args.windows_library, "--tag", args.tag + "-wave"])
     else:
-        build_test = load("online_build_test", os.path.join(HERE, "build_test.py"))
         library = os.path.join(ROOT, "build", "port", args.tag + "-sound", "port_test_sound.so")
         os.makedirs(os.path.dirname(library), exist_ok=True)
         p = step("build the sound server stand-in", build_test.RUNTIME_CC + [
@@ -758,7 +713,7 @@ class Copy:
         self.on_speakers = args.speakers and name == last           # it has no headset
         # --mixed: the named side on Windows, the menu's copy with the host
         self.on_windows = args.windows or args.mixed is not None and name.startswith("client") == (args.mixed == "client")
-        self.process = self.output = None
+        self.process = None
 
     def file(self, name):
         return os.path.join(self.folder, name)
@@ -768,44 +723,41 @@ def the_copies(args, work, bases):
     """The copy that loads the main menu, the host and its clients, each with
     ports of its own."""
     exchange = os.path.join(work, "exchange")
-    direct = ["direct"] if args.way_in == "direct" else []
     copies = [Copy(args, work, "menu", bases[0], None, ["menu", exchange])] if args.mode != "game" else []
     if args.mode != "menu":
         for k, base in enumerate(bases[1:]):
             others = ",".join(str(b) for b in bases[1:] if b != base)
             name = "host" if k == 0 else "client" if k == 1 else "client%d" % k
             arguments = ["host", exchange, str(args.map_id), args.map] if k == 0 else ["client", exchange]
-            copies.append(Copy(args, work, name, base, others, arguments + direct))
+            copies.append(Copy(args, work, name, base, others, arguments))
     return copies
 
 
-# what a copy never takes over from who runs the test
-NOT_TAKEN_OVER = ("PORT_ONLINE_BROADCAST", "PORT_ONLINE_LINK_BASES", "PORT_ONLINE_LAG", "PORT_ONLINE_HEADSET",
-                  "PORT_ONLINE_HEADSET_TALK", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE",
-                  "PORT_ONLINE_HEADSET_LIBRARY", "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT",
-                  "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_PULSE_LIBRARY", "PORT_TEST_SPEAKERS",
-                  "PORT_TEST_SERVER_SPOKEN", "PORT_TEST_SERVER_HEARD", "PORT_TEST_SERVER_PLAYED", "PORT_TEST_SERVER_LOG",
-                  "ALSA_CONFIG_PATH", "WINEDLLOVERRIDES", "PULSE_SERVER")
+# what else a copy never takes over from who runs the test: where its sound goes
+SOUND_OF_THIS_MACHINE = ("ALSA_CONFIG_PATH", "WINEDLLOVERRIDES", "PULSE_SERVER")
 # the settings that name a file or a folder, which a Windows copy gets as Windows names it
 NAMES_A_FILE = ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE",
                 "HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "PORT_ONLINE_HEADSET_LIBRARY",
                 "PORT_TEST_SERVER_SPOKEN", "PORT_TEST_SERVER_HEARD", "PORT_TEST_SERVER_PLAYED", "PORT_TEST_SERVER_LOG")
 
 
-def settings(args, copy, env):
+def settings(args, copy):
     """The copy's settings, but for its sound. The gamepad is the test's own,
     plugged in once the map is loaded: the runtime searches no input device."""
-    env = {k: v for k, v in env.items() if k not in NOT_TAKEN_OVER}
-    env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(copy.base), HALO2_PORT_ROOT=copy.file("root"),
-               HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), HALO2_PORT_GAMEPADS="0")
+    env = whole_game.copy_environment(copy.folder, "HALO2_PORT_XBE")
+    for name in SOUND_OF_THIS_MACHINE:
+        env.pop(name, None)
+    env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(copy.base), HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d))
     if copy.others:
         env["PORT_ONLINE_LINK_BASES"] = copy.others
     if args.lag:
         env["PORT_ONLINE_LAG"] = args.lag
+    if args.no_sse_fixup:
+        env["HALO2_PORT_SSE_FIXUP"] = "0"
     if args.voice and copy.plays:
         env["PORT_ONLINE_HEADSET"] = "0"
     numbers = {"MAP_SECONDS": args.map_seconds, "VARIANT": args.variant, "ACTIONS": args.actions, "END_GAME": not args.no_end,
-               "SECOND_GAME": not (args.no_end or args.one_game), "SSE_FIXUP": not args.no_sse_fixup, "VOICE": args.voice,
+               "SECOND_GAME": not (args.no_end or args.one_game), "VOICE": args.voice,
                "RADIO": args.radio, "MUTE": args.mute, "VANISH": (None, "client", "host").index(args.vanish), "LATE": args.late,
                "KILL_EDGE": args.kill_edge, "SPEAK": 20 * len(args.spoken) + 100 if args.speak and copy.plays else 0,
                "MEMBERS": 1 + args.clients, "CLIENT": copy.name[6:] or 1 if copy.name.startswith("client") else 0}
@@ -852,41 +804,29 @@ def sound_settings(args, copy, work, library):
     return env
 
 
-def start(args, copy, programs, env, link_test, wine):
+def start(args, copy, programs, env, wine):
     """Starts the copy's program. A Windows one ends by its own time limit: nothing
     here stops a program of Wine's. WINE: its command, and what a child does before it."""
-    command, more = [programs[copy.on_windows]] + copy.arguments, {}
+    command = [programs[copy.on_windows]] + copy.arguments
     if copy.on_windows:
-        command[:3] = [wine[0], command[0], command[1], link_test.windows_path(command[2])]
+        command[:3] = [wine[0], command[0], command[1], whole_game.windows_path(command[2])]
         for key in NAMES_A_FILE:
             if env.get(key, "host") != "host":
-                env[key] = link_test.windows_path(env[key])
+                env[key] = whole_game.windows_path(env[key])
         # the player's executable, when named as this machine names it
         if env.get("HALO2_PORT_XBE", "").startswith("/"):
-            env["HALO2_PORT_XBE"] = link_test.windows_path(env["HALO2_PORT_XBE"])
+            env["HALO2_PORT_XBE"] = whole_game.windows_path(env["HALO2_PORT_XBE"])
         # with the system's own sound Wine tells of each library it loads
         env.update(WINEDEBUG="-all,+loaddll" if args.host_sound == "system" and copy.plays else "-all",
                    HALO2_PORT_WINDOWS_SECONDS=str(args.seconds))
-        more["preexec_fn"] = wine[1]
-    copy.output = open(copy.file("output.txt"), "w")
-    copy.process = subprocess.Popen(command, cwd=copy.folder, env=env, stdout=copy.output, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, **more)
+    copy.process = whole_game.start_copy(command, copy.folder, env, wine[1] if copy.on_windows else None)
 
 
-def end_of(copy, link_test, deadline):
+def end_of(copy, deadline):
     """The copy's exit status, or what became of it, once it has ended."""
     if copy.on_windows:
-        return link_test.wait_windows(copy.process, deadline + link_test.WINDOWS_GRACE_SECONDS - time.time())
-    try:
-        return copy.process.wait(timeout=max(1, deadline - time.time()))
-    except subprocess.TimeoutExpired:
-        copy.process.terminate()
-    try:
-        code = copy.process.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        copy.process.kill()
-        code = copy.process.wait()
-    return "time limit (%s)" % code
+        return whole_game.wait_windows(copy.process, deadline + whole_game.WINDOWS_GRACE_SECONDS - time.time())
+    return whole_game.end_of(copy.process, deadline - time.time())
 
 
 # ---------------------------------------------------------------- what is judged
@@ -1032,12 +972,11 @@ def judge_sound(args, copy, text, library):
     return good
 
 
-def judge(args, copy, code, exe, link_test, library):
+def judge(args, copy, code, exe, library):
     """Tells how the copy ended and what it said: (whether all is right, its text)."""
-    with open(copy.file("output.txt"), errors="replace") as f:
-        text = f.read().replace("\r", "")
+    text = whole_game.output_of(copy.folder)
     print("run %s (base %d%s): exit %s" % (copy.name, copy.base, ", Windows" if copy.on_windows and args.mixed else "",
-                                           link_test.describe_windows_status(code) if copy.on_windows else code))
+                                           whole_game.describe_windows_status(code) if copy.on_windows else code))
     shown = text.strip()[-4000:]
     print(shown)
     # a check that failed is shown wherever it was
@@ -1055,17 +994,9 @@ def judge(args, copy, code, exe, link_test, library):
     return good and code == 0, text
 
 
-def run(args, link_test, work, log):
+def run(args, work, step):
     """Builds, plays and judges; whether all is right."""
-    env = dict(os.environ, LC_ALL="C", LANG="C")
-
-    def step(name, cmd, **kw):
-        p = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace", **kw)
-        log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
-        print("%s: exit %d" % (name, p.returncode))
-        return p
-
-    programs = build_programs(args, link_test, work, step)
+    programs = build_programs(args, work, step)
     if programs is None:
         return False
     library = build_sound_library(args, step) if args.host_sound == "stand-in" else None
@@ -1073,7 +1004,7 @@ def run(args, link_test, work, log):
         return False
     wine = None
     if args.windows or args.mixed:
-        command, no_randomisation, why_not = link_test.wine_command()
+        command, no_randomisation, why_not = whole_game.wine_command()
         if not command:
             print("built, not run under Wine: %s" % why_not)
             return False
@@ -1082,25 +1013,22 @@ def run(args, link_test, work, log):
     # one port base for the menu copy, then the host's, then each client's
     bases = []
     for _ in range(2 + args.clients):
-        bases.append(link_test.free_base(bases))
+        bases.append(whole_game.free_base(bases))
     copies = the_copies(args, work, bases)
     for copy in copies:
         os.makedirs(copy.folder)
-        start(args, copy, programs, dict(settings(args, copy, env), **sound_settings(args, copy, work, library)), link_test, wine)
-        log.append("run %s%s: base %d, link bases %s" % (copy.name, " (Windows, under Wine)" if copy.on_windows else "",
-                                                         copy.base, copy.others or "none"))
+        start(args, copy, programs, dict(settings(args, copy), **sound_settings(args, copy, work, library)), wine)
     good, no_values, deadline = True, [], time.time() + args.seconds
     for copy in copies:
-        code = end_of(copy, link_test, deadline)
-        copy.output.close()
-        right, text = judge(args, copy, code, programs[copy.on_windows], link_test, library)
+        code = end_of(copy, deadline)
+        right, text = judge(args, copy, code, programs[copy.on_windows], library)
         good = good and right
         if NO_START_UP_VALUES in text:
             no_values.append(copy.name)
     # why a copy may have stopped on the map's first tick
     if no_values:
         print("note: %s had no physics start-up values: name the player's executable in HALO2_PORT_XBE (read in "
-              "place); without them the game source as it is stops on the map's first tick (stop 6)"
+              "place); without them the game stops on the map's first tick"
               % ", ".join(no_values))
     return good
 
@@ -1109,14 +1037,11 @@ def main():
     args = options()
     test_settings.own(os.path.join(ROOT, "build", "port", "online-root"), keep=("HALO2_PORT_XBE",))
     check_options(args)
-    link_test = load("online_system_link_test", os.path.join(HERE, "system_link_test.py"))
     work = os.path.join(ROOT, "build", "port", args.tag, "system-link-game" + (
         "-mixed" if args.mixed else "-windows" if args.windows else ""))
-    log = []
-    good = run(args, link_test, work, log)
-    os.makedirs(work, exist_ok=True)
-    with open(os.path.join(work, "build.log"), "w") as f:
-        f.write("\n".join(log))
+    step = whole_game.Steps()
+    good = run(args, work, step)
+    step.write(work)
     print("system link game test: %s" % ("pass" if good else "FAIL"))
     return 0 if good else 1
 

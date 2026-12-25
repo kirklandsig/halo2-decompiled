@@ -7,6 +7,7 @@ calls look() at each sample; the lines it sends go into the run's script."""
 import math
 
 from driver.geometry import bearing, half_turn
+from driver.look import move_stick
 from driver.watches import other_specs, triple
 
 NAMES = {2: "second", 3: "third", 4: "fourth"}          # by the gamepad
@@ -175,7 +176,7 @@ class OtherPlayer:
         """The move stick, sent only when it changes: what the game holds stays until then."""
         if (x, y) != self.stick or more:
             self.stick = x, y
-            self.send("stick left %.2f %.2f" % (x, y), *more)
+            self.send("stick left %.2f %.2f" % move_stick(x, y), *more)
 
     def stop(self):
         self.toward = None

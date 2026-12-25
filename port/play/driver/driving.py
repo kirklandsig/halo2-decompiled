@@ -212,8 +212,8 @@ class Driving:
                 r.update(slow=0, held=r["held"] + 1, held_at=max(r.get("held_at", 0.0), gone))
                 r["back"], stick = tick + 30 + 10 * (r["held"] % 4), -1.0
                 self.bump(r, at, heading((0.0, 0.0), seat["forward"]) - self.s["fa"], road)
-                self.log(
-                    "t%d the vehicle stands at %s, %.1f off the road, %+.0f degrees to turn: back (%d); round it: %s" % (
+                self.log("t%d the vehicle stands at %s, %.1f off the road, %+.0f degrees to turn: back (%d); round "
+                         "it: %s" % (
                     tick, self.where(pos), off, turn, r["held"], self.standing_by(reads, pos, r["handle"])))
             elif r["held"] and gone > r["held_at"] + 10.0:
                 r["held"] = 0               # (well past it on the road)

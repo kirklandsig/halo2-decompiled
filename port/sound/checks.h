@@ -3,6 +3,8 @@
 #define PORT_SOUND_CHECKS_H
 #ifdef __cplusplus
 #include <xtl.h>
+#elif !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* the clocks and the sleep, in strict C */
 #endif
 #include "state.h"
 
@@ -23,7 +25,7 @@ int __cdecl test_device_count(void);
 int __cdecl test_buffer_count(void);
 int __cdecl test_stream_count(void);
 DWORD __cdecl test_stream_flags(LPDIRECTSOUNDSTREAM s);
-int __cdecl test_light_spatial(void);
+int __cdecl test_places_and_glides(void);
 DWORD __cdecl test_bin_headroom(DWORD bin);
 const struct listener_settings *__cdecl test_listener(void);
 const struct source_settings *__cdecl test_source(LPDIRECTSOUNDBUFFER b);
@@ -99,6 +101,65 @@ static DWORD stream_status(LPDIRECTSOUNDSTREAM s)
     HRESULT hr = s->GetStatus(&status);
     CHECK(stream.GetStatus, SUCCEEDED(hr));
     return status;
+}
+#else
+/* The rest is what the tests in C share: they call the device by the game's
+   symbols and write the sounds or numbers test.py judges. */
+#include <string.h>
+#include <time.h>
+#include "../runtime/monotonic.h"
+
+/* The stream's calls, in the slots the game's compiled callers use. */
+struct stream_calls {
+    void *unused0;
+    void (METHOD *release)(LPDIRECTSOUNDSTREAM);
+    void *unused2;
+    HRESULT (METHOD *status)(LPDIRECTSOUNDSTREAM, DWORD *);
+    HRESULT (METHOD *submit)(LPDIRECTSOUNDSTREAM, XMEDIAPACKET *, XMEDIAPACKET *);
+    void (METHOD *discontinuity)(LPDIRECTSOUNDSTREAM);
+    void (METHOD *flush)(LPDIRECTSOUNDSTREAM);
+};
+
+static inline const struct stream_calls *test_stream_calls(LPDIRECTSOUNDSTREAM s)
+{
+    return (const void *)s->methods;
+}
+
+static inline void test_pause_ms(unsigned ms)
+{
+    struct timespec wait = {ms / 1000, (long)(ms % 1000) * 1000000};
+    while (nanosleep(&wait, &wait))
+        ;
+}
+
+/* Two channels, each sample I as its side's function gives it. */
+static inline void test_fill_pairs(int16_t *out, unsigned frames, int16_t (*left)(unsigned), int16_t (*right)(unsigned))
+{
+    for (unsigned i = 0; i < frames; ++i) {
+        out[2 * i] = left(i);
+        out[2 * i + 1] = right(i);
+    }
+}
+
+ENTRY(XAudioDownloadEffectsImage, 16);
+ENTRY(XAudioSetEffectData, 12);
+
+/* A room as the game sets one: the effects image, then the description of
+   its effect. */
+static inline int test_load_effects(unsigned effect)
+{
+    DSEFFECTIMAGELOC location = {effect, 10};
+    LPDSEFFECTIMAGEDESC image = NULL;
+    return XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) == S_OK && image;
+}
+
+static inline void test_set_room(unsigned effect, const port_dsi3dl2reverb *settings)
+{
+    DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION room;
+    memset(&room, 0, sizeof(room));
+    room.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
+    room.I3DL2Reverb = *settings;
+    XAudioSetEffectData(effect, &room, NULL);
 }
 #endif
 #endif

@@ -1,30 +1,32 @@
 /* port: the system link game test: whether the game would offer a player a
-   seat from a place, by its own test. system_link_game_test.cpp includes this
-   file and nothing else does. */
+   seat from a place, by its own test. full_house_test.cpp includes it too.
+   */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEAT_ENTRY_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEAT_ENTRY_H
 
 /* ---- the game's own seat-entry test ----
-   A rule of distances alone leaves misses (a player put in the 2.5 gap
-   between two of map E's three side-by-side vehicles holds X, turns to
-   the nearer one and gets no seat), so the seat tries judge a place by
-   the game's own test. A player's X
+   A rule of distances alone leaves misses (a player put in the gap between
+   two vehicles that stand side by side holds X, turns to the nearer one and
+   gets no seat), so the seat tries judge a place by the game's own test. A
+   player's X
    takes the target the game's own search offers it (player_find_interaction_target
    0x151110, which the player's control calls each tick; the press goes
    to player_interaction_use_target 0x151c90). For a vehicle that is the best seat
-   unit_find_best_seat 0xc8bb0 finds (through unit_get_enterable_seat 0xc8ef0), and a
-   seat is one only when
+   unit_find_best_seat 0xc8bb0 finds (through unit_get_enterable_seat 0xc8ef0),
+   and a seat is one only when
    - the unit may have it at all (unit_find_best_seat): a unit whose +0x13c is
      set (a player's) none of a vehicle whose +0x134 has bit 12, and a
      seat whose flags lack bit 16 (bit 17 for a unit whose +0x13c is
      NONE); a seat with bit 9 only once the vehicle has a driver (+0x248);
    - vehicle_seat_is_in_reach 0xc6fb0 holds: for one of the seat's entry markers (at
      most four, the marker named at the seat's +0xc, object_find_markers
-     0xb8d30, in the world), vehicle_seat_accepts_approach 0xc9040: the marker nearer the
-     unit's eye point (unit_get_eye_position 0xcafc0) than the seat's +0x98, the
-     angle between the unit's facing (its +0x168) and the way to the
-     marker no more than the seat's +0xa0, the marker facing the unit (pi
-     less the angle between its forward and that way no more than the
-     seat's +0x9c), and the unit's and the vehicle's speeds no further
-     apart than the seat's +0xa4;
+     0xb8d30, in the world), vehicle_seat_accepts_approach 0xc9040: the marker
+     nearer the unit's eye point (unit_get_eye_position 0xcafc0) than the seat's
+     +0x98, the angle between the unit's facing (its +0x168) and the way to the
+     marker no more than the seat's +0xa0, the marker facing the unit (pi less
+     the angle between its forward and that way no more than the seat's +0x9c),
+     and the unit's and the vehicle's speeds no further apart than the seat's
+     +0xa4;
    - the unit has an entry animation for it, and vehicle_seat_can_take_unit 0xc92c0
      lets it in: the seat free, the unit's weapons fit it, the riders
      right for it (a grouped seat, flags bit 11, with a partner seat at
@@ -39,12 +41,10 @@
    give it there (both at rest), for the vehicle as a seat try finds it,
    with no rider (seat_vehicles); the copies check what the game's own
    calls say once their players stand there (seat_check_frame). A
-   test by the markers alone refuses nothing: on
-   the low vehicles of maps E and B only one seat (the driver's, seat 0)
-   is open while nobody rides them, its marker is near the middle with a
-   reach of 1.25, and the boarding seats' markers (reach 1.5 to 3) passed
-   in every frame of every try that got no seat, where vehicle_seat_can_take_unit
-   refused them */
+   test by the markers alone would refuse nothing: a low vehicle that nobody
+   rides has one seat open, the driver's, whose marker reaches 1.25 from near
+   its middle, but the markers of its boarding seats reach 1.5 to 3, and only
+   vehicle_seat_can_take_unit refuses those */
 bool __stdcall vehicle_seat_is_in_reach(long unit_index, long a, short seat_index);
 bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *grouped);
 void unit_get_eye_position(long unit_index, point3f *position);
@@ -88,8 +88,8 @@ static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const 
    grouped seat with a partner refused, one without a partner refused
    when its flags have bit 14; a seat with bit 2 refused while a weapon in
    one of the unit's two hands (the slots at its +0x212 and +0x213 of the
-   four at +0x218) is one weapon_prevents_driver_seat 0x101380 holds for, a seat with
-   bit 3 while one is one weapon_prevents_gunner_seat 0x1013e0 holds for */
+   four at +0x218) is one weapon_prevents_driver_seat 0x101380 holds for, a seat
+   with bit 3 while one is one weapon_prevents_gunner_seat 0x1013e0 holds for */
 static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
 {
 	dword flags = *(const dword *)seat;
@@ -459,8 +459,8 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 
 /* the host, once a game: each low seat vehicle's seats as the seat-entry
    test reads them, and where their entry markers are now, in the
-   vehicle's own frame (forward, left, up from object_get_world_position's point) and
-   which way they face */
+   vehicle's own frame (forward, left, up from object_get_world_position's
+   point) and which way they face */
 static void seat_entries_report(void)
 {
 	real lowest = 0.0f;
@@ -504,259 +504,4 @@ static void seat_entries_report(void)
 	}
 }
 
-/* the host, once a cycle, when the shooter sits: every other player whose
-   unit rides in nothing is put FIRE_AHEAD[0] from the shooter's vehicle,
-   FIRE_APART from each other, facing it, with the calls the seat tries
-   use. The way out from the vehicle is the first of its forward and then
-   each eighth of a turn either side of it, then behind it, that has the
-   ground under the place and, for each of the others' places, nothing
-   between FIRE_MUZZLE above the vehicle's origin and FIRE_AIM above the
-   ground there (the point the shooter aims at) for the game's ray with
-   the projectile's flags. A wall or a building on the way stops the
-   shots; so does the edge of the platform a turret
-   stands on (on map E, a line from 1.2 up passed over it, and
-   so did one to the middle between the two places, while the shots at
-   the farther of them hit the edge 3 from the turret). Each way is tried
-   with the others side by side across it, then moved FIRE_APART to its
-   left and then to its right (on map E, the level 6.5 ahead of
-   a vehicle stopped the line to the right-hand place, and the left-hand
-   one was clear). When no way out is clear at that distance, the same ways are
-   tried at each farther one of FIRE_AHEAD; when none is clear at any, the
-   others stand at the first distance in the vehicle's forward.
-   Every place also keeps the place rules (place_refused): a
-   way with a place in a kill volume or within PLACE_APART of a player
-   that stays is passed over like one that is not clear; when no way is
-   clear, the forward is taken only if its places keep the rules, or else
-   the first way with the ground there whose places do, and when none
-   does nobody is put (the cycle's placed is -1) */
-static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, real distance, real x, real y, real across,
-	real ground_z, s_ray_hit *what = NULL)
-{
-	point3f from;
-	vector3f along;
-	real px = centre->x + x * distance - y * across, py = centre->y + y * distance + x * across, z = ground_z;
-	if (!ground_at(px, py, ground_z, &z))
-		z = ground_z;
-	from.x = centre->x;
-	from.y = centre->y;
-	from.z = centre->z + FIRE_MUZZLE;
-	along.i = px - from.x;
-	along.j = py - from.y;
-	along.k = z + FIRE_AIM - from.z;
-	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL, what);
-}
-
-/* the fire's place t of count in front of a vehicle: FIRE_APART apart
-   across the way (x, y) at a distance from the vehicle's origin, moved
-   shift to the side; on the ground under it, or at ground_z when there is
-   none within 4 */
-static void front_place(const point3f *centre, real x, real y, real distance, real shift, long t, long count, real ground_z,
-	real *place)
-{
-	real across = shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
-	place[0] = centre->x + x * distance - y * across;
-	place[1] = centre->y + y * distance + x * across;
-	if (!ground_at(place[0], place[1], ground_z, &place[2]))
-		place[2] = ground_z;
-}
-
-/* whether all of a way's places keep the rules (place_refused; they are
-   FIRE_APART from each other already): PLACE_TAKEN, or why the first that
-   does not is refused, and where it is */
-static int front_way_refused(const point3f *centre, real x, real y, real distance, real shift, long count, real ground_z,
-	const bool *moving, real *where, long *volume)
-{
-	for (long t = 0; t < count; t++)
-	{
-		real place[3];
-		front_place(centre, x, y, distance, shift, t, count, ground_z, place);
-		int reason = place_refused(place, moving, NULL, 0, volume);
-		if (reason != PLACE_TAKEN)
-		{
-			memcpy(where, place, sizeof(place));
-			return reason;
-		}
-	}
-	return PLACE_TAKEN;
-}
-
-static long place_before_vehicle(long shooter, long vehicle)
-{
-	static const int turns[8] = {0, 1, -1, 2, -2, 3, -3, 4};
-	byte *object = object_data(vehicle);
-	if (!object)
-		return 0;
-	point3f centre;
-	object_get_world_position(vehicle, &centre);
-	const real *vehicle_forward = (const real *)(object + 0x70);
-	double heading = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]);
-	static const real shifts[3] = {0.0f, FIRE_APART, -FIRE_APART};
-	real fx = 1.0f, fy = 0.0f, ground_z = centre.z, distance = FIRE_AHEAD[0], shift = 0.0f;
-	int chosen = -1;
-	long others[SAMPLED_PLAYERS], count = 0;
-	bool moving[SAMPLED_PLAYERS] = {false, false, false, false};
-	long refused[PLACE_REASONS] = {0, 0, 0, 0}, first_volume = NONE;
-	real first_killing[3] = {0.0f, 0.0f, 0.0f};
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
-	{
-		long parent = NONE;
-		if (i != shooter && player_unit(i, &parent) != NONE && parent == NONE)
-		{
-			moving[i] = true;
-			others[count++] = i;
-		}
-	}
-	for (int a = 0; a < FIRE_DISTANCES && chosen < 0; a++)
-	{
-		for (int d = 0; d < 8 && chosen < 0; d++)
-		{
-			double angle = heading + (double)turns[d] * 0.7853982;
-			real x = (real)cos(angle), y = (real)sin(angle);
-			for (int m = 0; m < 3 && chosen < 0; m++)
-			{
-				real z = 0.0f;
-				if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z))
-					continue;
-				bool clear = true;
-				for (long t = 0; clear && t < count; t++)
-					clear = shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], x, y,
-						shifts[m] + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART, z);
-				if (!clear)
-					continue;
-				real where[3];
-				long volume = NONE;
-				int reason = front_way_refused(&centre, x, y, FIRE_AHEAD[a], shifts[m], count, z, moving, where, &volume);
-				if (reason != PLACE_TAKEN)
-				{
-					refused[reason]++;
-					note_refused(front_ways_refused, reason, where, volume);
-					if (reason == PLACE_KILL_VOLUME && first_volume == NONE)
-					{
-						memcpy(first_killing, where, sizeof(first_killing));
-						first_volume = volume;
-					}
-					continue;
-				}
-				chosen = d;
-				fx = x;
-				fy = y;
-				ground_z = z;
-				distance = FIRE_AHEAD[a];
-				shift = shifts[m];
-			}
-		}
-	}
-	/* when no way is clear: the vehicle's forward at the first distance as
-	   before, if its places keep the rules, or else the first way (in the
-	   same order) with the ground there whose places do, its lines not
-	   clear; when none does, nobody is put */
-	real hx = (real)cos(heading), hy = (real)sin(heading);
-	bool unclear_turned = false, put = true;
-	if (chosen < 0)
-	{
-		fx = hx;
-		fy = hy;
-		real where[3];
-		long volume = NONE;
-		int reason = front_way_refused(&centre, fx, fy, distance, 0.0f, count, ground_z, moving, where, &volume);
-		if (reason != PLACE_TAKEN)
-		{
-			refused[reason]++;
-			note_refused(front_ways_refused, reason, where, volume);
-			if (reason == PLACE_KILL_VOLUME && first_volume == NONE)
-			{
-				memcpy(first_killing, where, sizeof(first_killing));
-				first_volume = volume;
-			}
-			put = false;
-			for (int a = 0; a < FIRE_DISTANCES && !put; a++)
-				for (int d = 0; d < 8 && !put; d++)
-				{
-					double angle = heading + (double)turns[d] * 0.7853982;
-					real x = (real)cos(angle), y = (real)sin(angle);
-					for (int m = 0; m < 3 && !put; m++)
-					{
-						real z = 0.0f;
-						if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z) ||
-							front_way_refused(&centre, x, y, FIRE_AHEAD[a], shifts[m], count, z, moving, where, &volume) != PLACE_TAKEN)
-							continue;
-						put = unclear_turned = true;
-						fx = x;
-						fy = y;
-						ground_z = z;
-						distance = FIRE_AHEAD[a];
-						shift = shifts[m];
-					}
-				}
-		}
-	}
-	if (refused[PLACE_KILL_VOLUME] + refused[PLACE_NEAR_PLAYER])
-		printf("%sthe ways out from vehicle 0x%lx refused by the place rules: %ld with a place in a kill volume, %ld with one within %.0f of a player that stays\n",
-			who, (unsigned long)vehicle, refused[PLACE_KILL_VOLUME], refused[PLACE_NEAR_PLAYER], PLACE_APART);
-	if (first_volume != NONE)
-		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, first_killing[0],
-			first_killing[1], first_killing[2], first_volume);
-	/* the vehicle's nose up (or down, below 0) in degrees: a weapon its
-	   driver fires points where the vehicle points */
-	double nose = asin(vehicle_forward[2] < -1.0f ? -1.0 : vehicle_forward[2] > 1.0f ? 1.0 : (double)vehicle_forward[2]) * 57.29578;
-	printf("%sthe way out from vehicle 0x%lx: %s, at %.0f, %.0f to the side (its nose %.1f degrees up)\n", who, (unsigned long)vehicle,
-		!put ? "none is clear and none keeps the place rules: nobody is put" :
-		unclear_turned ? "none is clear, and its forward breaks the place rules: the first way that keeps them, not clear" :
-		chosen < 0 ? "none is clear, its forward" : chosen == 0 ? "its forward, clear" : "an eighth of a turn or more off its forward, clear",
-		distance, shift, nose);
-	for (int a = 0; chosen < 0 && a < FIRE_DISTANCES; a++)
-	{
-		/* what stops the forward lines, at each distance: the level, or an
-		   object (a body or a weapon a killed player left there is one) */
-		real z = centre.z;
-		if (!ground_at(centre.x + hx * FIRE_AHEAD[a], centre.y + hy * FIRE_AHEAD[a], centre.z, &z))
-		{
-			printf("%s  at %.0f ahead: no ground\n", who, FIRE_AHEAD[a]);
-			continue;
-		}
-		for (long t = 0; t < count; t++)
-		{
-			s_ray_hit what;
-			memset(&what, 0, sizeof(what));
-			real across = ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
-			if (shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], hx, hy, across, z, &what))
-				printf("%s  at %.0f ahead, %.1f to the side: clear\n", who, FIRE_AHEAD[a], across);
-			else if (what.object_index != NONE)
-			{
-				byte *object = object_data(what.object_index);
-				printf("%s  at %.0f ahead, %.1f to the side: object 0x%lx (type %d) %.0f%% of the way, at %.2f %.2f %.2f\n", who,
-					FIRE_AHEAD[a], across, (unsigned long)what.object_index, object ? (int)object[0xaa] : -1, what.t * 100.0f,
-					what.point[0], what.point[1], what.point[2]);
-			}
-			else
-				printf("%s  at %.0f ahead, %.1f to the side: the level (hit %ld) %.0f%% of the way, at %.2f %.2f %.2f\n", who,
-					FIRE_AHEAD[a], across, what.type, what.t * 100.0f, what.point[0], what.point[1], what.point[2]);
-		}
-	}
-	if (!put)
-	{
-		front_unplaced++;
-		return -1;
-	}
-	for (long t = 0; t < count; t++)
-	{
-		long unit_index = player_unit(others[t], NULL);
-		real across = shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
-		point3f place;
-		vector3f forward;
-		real ground[3];
-		front_place(&centre, fx, fy, distance, shift, t, count, ground_z, ground);
-		place.x = ground[0];
-		place.y = ground[1];
-		place.z = ground[2] + 0.3f;
-		forward.i = -fx;
-		forward.j = -fy;
-		forward.k = 0.0f;
-		object_detach_by_type(unit_index);
-		object_set_position_and_axes(unit_index, &place, &forward, g_real_math_up3d, NULL, false);
-		printf("%splayer %ld is put %.1f from vehicle 0x%lx (at %.3f %.3f %.3f), %.1f to the side, at %.3f %.3f %.3f, at game time %ld\n",
-			who, others[t], distance, (unsigned long)vehicle, centre.x, centre.y, centre.z, across, place.x, place.y,
-			place.z, g_game_time_globals ? g_game_time_globals->game_time : -1L);
-	}
-	return count;
-}
+#endif

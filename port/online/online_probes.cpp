@@ -9,21 +9,22 @@
    The callers (network_qos.cpp, and the users named in xtl_net.h):
    - network_session_set_key 0x5fb00 starts listening under a session's key
      (flag 1) and network_session_release_key 0x5fb60 stops (0x10), reading
-     neither result. session_listing_update_probe_reply 0x731d0 starts (1, and goes on only on
-     0), then hands over the data to answer with (5: up to 0x3fc bytes, its
-     buffer, which is also transport_start_network_libraries's cfgQosDataLimitDiv4 of 0xff
-     times 4) and the rate (9), so 4 marks the data and 8 the rate.
+     neither result. session_listing_update_probe_reply 0x731d0 starts (1, and
+     goes on only on 0), then hands over the data to answer with (5: up to 0x3fc
+     bytes, its buffer, which is also transport_start_network_libraries's
+     cfgQosDataLimitDiv4 of 0xff times 4) and the rate (9), so 4 marks the data
+     and 8 the rate.
    - qos_lookup 0x7b4c0 probes up to 64 machines (console address, key
      identifier, key): 8 probes each for a channel's machine
      (network_observer_channel_probe 0x77480), none for a session's data
-     (session_state_joining_update_lookup 0x6f4b0); it keeps the result only on 0. The game then
-     reads the result itself, with no call: the count still pending
-     (qos_is_complete 0x7b6c0), then each target's flags, probe counts,
-     round trips, rates and data (qos_target_status 0x7b720,
-     qos_target_result 0x7b7b0). It never waits for one without a limit of
-     its own except session_state_joining_update_lookup, which waits for the pending count to
-     reach 0, so every target must complete. qos_release 0x7b650 releases
-     a result and forgets it on 0.
+     (session_state_joining_update_lookup 0x6f4b0); it keeps the result only on
+     0. The game then reads the result itself, with no call: the count still
+     pending (qos_is_complete 0x7b6c0), then each target's flags, probe counts,
+     round trips, rates and data (qos_target_status 0x7b720, qos_target_result
+     0x7b7b0). It never waits for one without a limit of its own except
+     session_state_joining_update_lookup, which waits for the pending count to
+     reach 0, so every target must complete. qos_release 0x7b650 releases a
+     result and forgets it on 0.
    Natively the port answers probes itself: one host socket per process,
    on the game port 1002 (one the game does not use) plus the base, both
    sends the probes and answers them, with the port's header (kinds
@@ -44,12 +45,12 @@
    before that: online_search_update 0xb3200 reads one at the first answer and
    again at the end. A probe's round trip is from its own sending to the
    frame its answer is read in, so it includes up to a frame at each end
-   (the one user of the median, network_session_get_member_latency 0x64480, clamps it to 50 to 2000
-   ms). The port measures no bandwidth: a result gives the
-   lookup's own rate upstream and the rate the target set downstream (the
-   game only shows them, parse_qos 0x22d85f). XNetQosServiceLookup, the
-   online service's probe, reaches no one: its result is complete at once,
-   with its one target not contacted (see the function). */
+   (the one user of the median, network_session_get_member_latency 0x64480,
+   clamps it to 50 to 2000 ms). The port measures no bandwidth: a result gives
+   the lookup's own rate upstream and the rate the target set downstream (the
+   game only shows them, parse_qos 0x22d85f). XNetQosServiceLookup, the online
+   service's probe, reaches no one: its result is complete at once, with its one
+   target not contacted (see the function). */
 
 const unsigned port_qos_game_port = 1002;
 const DWORD port_qos_data_room = 0xff * 4;     /* the most cfgQosDataLimitDiv4 can ask for */
@@ -128,7 +129,7 @@ static bool port_qos_open(void)
 	port_net_address any;
 	memset(&any, 0, sizeof(any));
 	any.family = PORT_NET_FAMILY_IPV4;
-	port_port_set(any.port, port_qos_game_port);
+	port_write_be16(any.port, port_qos_game_port);
 	if (!port_add_base(&any, base))
 		return false;
 	int s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
@@ -208,7 +209,7 @@ static void port_qos_answer(const port_net_frame *probe, const BYTE *body, const
 	memcpy(reply, body, 6);
 	reply[6] = data;
 	reply[7] = 0;
-	port_put32(reply + 8, listener->rate);
+	port_write_le32(reply + 8, listener->rate);
 	DWORD size = data == port_qos_data_here ? listener->size : 0;
 	reply[12] = (BYTE)size;
 	reply[13] = (BYTE)(size >> 8);
@@ -306,7 +307,7 @@ static void port_qos_finish(port_lookup *lookup, int target)
 /* an answer counts only under the key its target was asked under */
 static void port_qos_record(const port_net_frame *frame, const BYTE *body, int size, unsigned now)
 {
-	port_lookup *lookup = port_find_lookup(port_get32(body));
+	port_lookup *lookup = port_find_lookup(port_read_le32(body));
 	int target = body[4], probe = body[5];
 	if (!lookup || target >= lookup->count || probe >= lookup->sent || lookup->done[target] ||
 		lookup->answered[target][probe] || memcmp(&lookup->kids[target], frame->kid, sizeof(XNKID)) != 0)
@@ -318,9 +319,9 @@ static void port_qos_record(const port_net_frame *frame, const BYTE *body, int s
 	info->cProbesRecv++;
 	info->bFlags |= XNET_XNQOSINFO_TARGET_CONTACTED | XNET_XNQOSINFO_PARTIAL_COMPLETE;
 	port_qos_measure(lookup, target);
-	DWORD rate = port_get32(body + 8);
+	DWORD rate = port_read_le32(body + 8);
 	info->dwDnBitsPerSec = rate ? rate : lookup->rate;
-	DWORD data_size = body[12] | (body[13] << 8);
+	DWORD data_size = port_read_le16(body + 12);
 	if (body[6] == port_qos_data_here && data_size <= lookup->limit && (int)(port_reply_size + data_size) <= size &&
 		!(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED))
 	{
@@ -353,7 +354,7 @@ static void port_qos_send(port_lookup *lookup)
 		XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
 		BYTE body[port_probe_size];
 		port_net_frame frame;
-		port_put32(body, lookup->id);
+		port_write_le32(body, lookup->id);
 		body[4] = (BYTE)target;
 		body[5] = (BYTE)probe;
 		body[6] = !(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED);
@@ -568,26 +569,23 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 
 /* The online service's probe. qos_service_lookup 0x7b5e0 is its one
    caller, and online_logon_update_qos_probe 0x2bb04e is that one's: while a Live
-   sign-in task's status is 1 (connected) and the game's handle (g_online_logon_qos_probe)
-   is NONE, it starts the probe, and it reports the task as still running
-   until the probe has no target pending (qos_is_complete 0x7b6c0). The
-   port has no online service, so nothing can answer the probe. A failed
-   call would leave the handle at NONE, and online_logon_update_qos_probe would start
-   the probe again the next frame, every frame: nothing in the game counts
-   the tries or limits their time, so the sign-in screen would wait for
-   good. So the port answers the way a probe that
-   reached no one ends: a result for one target, complete and not
-   contacted, nothing pending. The game then counts the probe as done,
-   finds no measurement in it (qos_target_result 0x7b7b0 needs the
-   contacted flag, so online_logon_finish_qos_probe 0x2bb0e9 passes nothing on and asks
-   for no NAT type) and releases it (XNetQosRelease below); the sign-in
-   task's own status and users decide the rest (player_slot_on_logon_update
-   0x24b869). One call a sign-in. No sign-in in the port reaches status 1
-   today (the sign-in task below ends in status 4; offline none starts),
-   so the game does not call this yet; online_native_test.cpp checks the
-   answer, and a build with a made-up sign-in that reaches status 1 showed
-   the game going on with it.
-   Without a free result slot the call fails (1), as XNetQosLookup's
+   sign-in task's status is 1 (connected) and the game's handle
+   (g_online_logon_qos_probe) is NONE, it starts the probe, and it reports the
+   task as still running until the probe has no target pending (qos_is_complete
+   0x7b6c0). The port has no online service, so nothing can answer the probe. A
+   failed call would leave the handle at NONE, and online_logon_update_qos_probe
+   would start the probe again the next frame, every frame: nothing in the game
+   counts the tries or limits their time, so the sign-in screen would wait for
+   good. So the port answers the way a probe that reached no one ends: a result
+   for one target, complete and not contacted, nothing pending. The game then
+   counts the probe as done, finds no measurement in it (qos_target_result
+   0x7b7b0 needs the contacted flag, so online_logon_finish_qos_probe 0x2bb0e9
+   passes nothing on and asks for no NAT type) and releases it (XNetQosRelease
+   below); the sign-in task's own status and users decide the rest
+   (player_slot_on_logon_update 0x24b869). One call a sign-in. No sign-in in the
+   port reaches status 1 (online_accounts.cpp's ends in status 4; offline none
+   starts), so the game does not call this; online_native_test.cpp checks the
+   answer. Without a free result slot the call fails (1), as XNetQosLookup's
    does. */
 int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
 {

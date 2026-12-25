@@ -70,6 +70,7 @@ def friends_of_the_sixth_level():
 
 # ---- the blade
 
+
 @check
 def blade_is_told_by_its_pulls():
     """The blade the unit begins with is known by four pulls that spend nothing, and changed for the other weapon; one
@@ -111,6 +112,7 @@ def blade_has_no_rounds():
 
 
 # ---- its floors and its waits
+
 
 @check
 def steps_on_narrow_floors():
@@ -195,7 +197,7 @@ def room_below_is_hunted_through():
         assert d.hunt(1.0, 1900, AT_PANEL, AHEAD, 30.0) == gone_to == bool(went), at
     for foe, pos, end in (((136.8, 8.7, 42.3), (136.6, 6.5, 40.0), (138.9, 8.3)),
                           ((131.0, -7.0, 42.3), (140.0, 3.5, 40.0), (131.5, -6.1)),
-                          ((140.0, 4.0, 40.0), (136.6, 6.5, 40.0), None),       # (one below, or from the ring: straight)
+                          ((140.0, 4.0, 40.0), (136.6, 6.5, 40.0), None),       # (one below, or from the ring)
                           ((131.0, -7.0, 42.3), (138.9, -8.3, 42.3), None)):
         way = d.hunt_way(foe, pos)
         assert (way and way[-1][:2]) == end and (way is None or min(q[2] for q in way) < 39.3), (foe, pos, way)
@@ -227,6 +229,7 @@ def gallery_doors_in_turn():
 
 
 # ---- the flight
+
 
 class Flight:
     """The sky for the level's vehicle: it goes where the view points as fast as the stick says, and the view turns by

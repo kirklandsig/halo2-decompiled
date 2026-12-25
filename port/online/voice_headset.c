@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "online_bytes.h"
 #include "online_host.h"
 #include "online_host_system.h"
 #include "voice_codec.h"
@@ -70,19 +71,6 @@ static unsigned int port_voice_check(unsigned int port, unsigned int number)
 {
 	unsigned int value = (number + 1) * 2654435761u ^ (port + 1) * 40503u;
 	return value ^ value >> 15;
-}
-
-static void port_voice_put(unsigned char *out, unsigned int value)
-{
-	out[0] = (unsigned char)value;
-	out[1] = (unsigned char)(value >> 8);
-	out[2] = (unsigned char)(value >> 16);
-	out[3] = (unsigned char)(value >> 24);
-}
-
-static unsigned int port_voice_get(const unsigned char *in)
-{
-	return in[0] | (unsigned int)in[1] << 8 | (unsigned int)in[2] << 16 | (unsigned int)in[3] << 24;
 }
 
 int PORT_NET_CALL port_voice_headset(int port)
@@ -148,8 +136,8 @@ int PORT_NET_CALL port_voice_capture(int port, unsigned char *frame)
 	/* PORT_VOICE_HEADSET_SIZE bytes: the marker with the port, the number,
 	   the check word */
 	frame[0] = (unsigned char)(PORT_VOICE_MARKER | port);
-	port_voice_put(frame + 1, port_voice_number[port]);
-	port_voice_put(frame + 5, port_voice_check((unsigned int)port, port_voice_number[port]));
+	port_write_le32(frame + 1, port_voice_number[port]);
+	port_write_le32(frame + 5, port_voice_check((unsigned int)port, port_voice_number[port]));
 	port_voice_number[port]++;
 	port_voice_given[port]++;
 	port_voice_due[port] += PORT_VOICE_FRAME_MILLISECONDS;
@@ -206,8 +194,8 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 	if (!frame)
 		return;   /* the numbers tell */
 	port = frame[0] & 3;
-	number = port_voice_get(frame + 1);
-	if ((frame[0] & ~3) != PORT_VOICE_MARKER || port_voice_get(frame + 5) != port_voice_check(port, number))
+	number = port_read_le32(frame + 1);
+	if ((frame[0] & ~3) != PORT_VOICE_MARKER || port_read_le32(frame + 5) != port_voice_check(port, number))
 	{
 		ear->unknown++;
 		return;
@@ -273,8 +261,8 @@ static struct
 /* a frame of the scripted headset: its marker and a good check word */
 static int port_voice_scripted(const unsigned char *frame)
 {
-	unsigned int port = frame[0] & 3, number = port_voice_get(frame + 1);
-	return (frame[0] & ~3) == PORT_VOICE_MARKER && port_voice_get(frame + 5) == port_voice_check(port, number);
+	unsigned int port = frame[0] & 3, number = port_read_le32(frame + 1);
+	return (frame[0] & ~3) == PORT_VOICE_MARKER && port_read_le32(frame + 5) == port_voice_check(port, number);
 }
 
 static void port_voice_speak(unsigned int talker, const unsigned char *frame)

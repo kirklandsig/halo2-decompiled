@@ -10,11 +10,13 @@ Every source file here is made up by the test. The checks:
 - choose: the rule for a name both sides define, case by case;
 - aside: a program linked from the objects the rule leaves, with the port's files first and with the game's first:
   it runs the body the rule names (Linux), or its map names that body's file (Windows);
+- own copies: a function one file defines for every file and two others have a copy of for themselves: each calls its own;
 - known: the two lists of known names are readable, each row is about the source as it is, and is found for a link with
   Linux names;
-- link: port/link.py itself on a made-up game of one file, for both systems: a whole one, one with a hole, the hole
-  accepted, and the link told to go on; the network, which is in a program unless it is left out; and a game that asks
-  Linux for one function and Windows for another, or makes two calls the other way round, which the last line must name.
+- link: port/link.py itself on a made-up game of two files, for both systems: a whole one, one with a hole, the hole
+  accepted, and the link told to go on; the network, which is in a program unless it is left out; and what the last line
+  must name: a game that asks Linux for one function and Windows for another, or makes two calls the other way round, a
+  variable of the port's that the game has under another type, and a Windows program that could not be made.
 
     python3 port/link/whole_test.py              # all, about a minute
     python3 port/link/whole_test.py --quick      # without the last one, seconds
@@ -22,9 +24,9 @@ Every source file here is made up by the test. The checks:
 Products go under build/port/whole-test/. Exit status 0 when every check passes, else 1.
 """
 import argparse
+import collections
 import concurrent.futures
 import itertools
-import os
 import shutil
 import subprocess
 import sys
@@ -37,9 +39,14 @@ sys.path.append(str(ROOT / "port"))
 import linker  # noqa: E402,F401  (puts port/link/ in reach)
 import inside  # noqa: E402
 import whole  # noqa: E402
+from linker import link_copies  # noqa: E402
 from linker.commands import ONLINE_NATIVE_DEFINE, base_command, load_probe  # noqa: E402
+from linker.common import from_root  # noqa: E402
 from linker.doubled import doubled_names, known_as_spelled, set_doubles_aside, whole_known  # noqa: E402
 from linker.names import bare_name, demangle_all  # noqa: E402
+from linker.options import read_options  # noqa: E402
+from linker.own_copies import keep_own_copies, keep_windows_copies  # noqa: E402
+from linker.tests.case import fresh, small_link  # noqa: E402
 from linker.windows_objects import windows_coff_name, windows_elf_name, windows_map  # noqa: E402
 
 
@@ -256,6 +263,51 @@ def check_aside():
                         [h.split(".")[0] for h in home] == ["game" if case == "whole" else "port"], home, q.stdout + q.stderr)
 
 
+# three files with one function: the first defines it for every file, the other two have a copy each of their own
+OWN_COPIES = {"first": "long counted(long v) { return v + 1; }\n", "main": """
+long counted(long v); long second(long v); long third(long v);
+extern "C" int __cdecl main(int, char **) __asm__("@MAIN@");
+int __cdecl main(int count, char **) { return (int)(counted(count) + 10 * second(count) + 50 * third(count)); }
+"""}
+OWN_COPIES.update((name, """
+long counted(long v);
+static inline long counted(long v) { return v + %d; }
+long %s(long v) { return counted(v); }
+""" % (more, name)) for name, more in (("second", 2), ("third", 3)))
+
+
+def check_own_copies(system, entry):
+    """A file's own copy of another file's function (port/linker/own_copies.py): the program is linked, and every file calls its
+    own. system: "Linux" or "Windows"; the Windows program is not run, so its map tells."""
+    folder = fresh(OUT / ("own-copies-" + system))
+    target = "msvc-elf" if system == "Linux" else "msvc"
+    objects = compiled(folder, dict(OWN_COPIES, main=OWN_COPIES["main"].replace("@MAIN@", entry)), target, "-O0")
+    file = folder / "program"
+    if system == "Linux":
+        link = small_link(folder, built=[(from_root(path), name + ".cpp") for name, path in objects.items()], args=read_options(
+            ["--compiler", "clang", "--jobs", "1"]))
+        link_copies.read_objects(link)
+        link_copies.name_for_the_linkers(link)
+        keep_own_copies(link)
+        link_copies.copy_objects(link)
+        q = subprocess.run(["clang++", "--target=i686-linux-gnu", "-no-pie", "-fuse-ld=bfd", "-o", str(file)] +
+                           [str(path) for path in link.paths], capture_output=True, text=True)
+        got = subprocess.run([str(file)], timeout=30).returncode if q.returncode == 0 else q.stderr
+        check("own copies (Linux): each file calls its own, and the lists have the two as their files' own",
+              got == 2 + 10 * 3 + 50 * 4 and [kind for key in link.keys() for name, kind, _ in link.tables[key]
+                                              if "counted@" in name and kind != "U"] == ["T", "t", "t"], got, link.tables)
+        return
+    program = program_of(objects)
+    paths, words = keep_windows_copies(program, set(objects), list(objects), list(objects.values()), folder / "own")
+    q = subprocess.run([probe.windows_tools()["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:main", "/NODEFAULTLIB",
+                        "/SAFESEH:NO", "/MAP:%s.map" % file, "/OUT:%s" % file] + [str(path) for path in paths], capture_output=True, text=True)
+    homes = sorted(line.split()[-1].split(".")[0] for line in Path("%s.map" % file).read_text().splitlines()
+                   if "?counted@" in line) if q.returncode == 0 else q.stdout + q.stderr
+    check("own copies (Windows): the program has all three, and no other file sees the two", homes == ["first", "second", "third"] and
+          "in 2 objects" in words and [key for key, _ in program.strong["?counted@@YIJJ@Z"] + program.weak["?counted@@YIJJ@Z"]] == ["first"],
+          homes, words)
+
+
 def has_body(text, name):
     """whether a source text has a function's body: its name, its parameters in brackets, then a brace"""
     at = text.find(name + "(")
@@ -328,7 +380,7 @@ byte made_room[64];
 /* what the port's start asks the game for */
 long g_415440; char *g_415444, *g_415448, *g_415460, *g_4154d8, *g_46fbf0; unsigned long g_445470;
 /* and its sound while the game waits for the driver (port/sound/waits_game.cpp) */
-struct s_game_options *g_game_globals;
+struct s_game_globals *g_game_globals;
 void sound_system_update_while_waiting(void) {}
 bool cutscene_is_playing(void) { return false; }
 /* and for a player who aims with the mouse itself (port/window/mouse_look.cpp) */
@@ -367,60 +419,125 @@ def made_tree(name):
     return tree
 
 
+Made = collections.namedtuple("Made", "name status end game more known flags", defaults=("", "", "", ()))
+
+HOLE = "size += made_unwritten(size);"
+HOLE_ROW = "?made_unwritten@@YIJJ@Z\t%s\tmade up\n"
+# what a compiler does by itself where one system's C library has a function that the other's lacks
+ANOTHER_FUNCTION = """
+#ifdef __ELF__
+    made_number = floor(made_number);
+#else
+    made_number = ceil(made_number);
+#endif
+"""
+# and where it works out the arguments of one call from the other end
+ANOTHER_ORDER = """
+#ifdef __ELF__
+    size += made_first(size), size += made_second(size);
+#else
+    size += made_second(size), size += made_first(size);
+#endif
+"""
+WHOLE_CASE = Made("a whole game", 0, "time: ")
+# name; the status; how the last line begins, and with "..." what is in it; the lines of the game's main; a second game file;
+# missing_known.tsv; options
+LINK_CASES = (
+    Made("a game with a hole", 4, "failed: ...made_unwritten (from program_run", HOLE),
+    Made("a hole that is accepted, and no network", 0, "time: ", HOLE, known=HOLE_ROW % "reached", flags=("--no-online-native",)),
+    Made("a hole, and the link told to go on", 0, "NOT A WHOLE GAME: ...made_unwritten (from program_run", HOLE,
+         flags=("--allow-missing",)),
+    Made("a hole accepted only as long as nothing comes to it", 4, "failed: ...made_unwritten (from program_run", HOLE,
+         known=HOLE_ROW % "not reached"),
+    Made("a variable the port reads, with another type", 0,
+         "THE PORT READS AN EMPTY PLACEHOLDER: port/graphics/graphics_level.c names ...?g_scenario@@3PAUs_made_scenario@@A",
+         more="struct s_made_scenario *g_scenario;"))
+WINDOWS_CASES = (
+    Made("a game that asks each system for another function", 0,
+         "NOT THE SAME GAME ON BOTH SYSTEMS: ...program_run (src/made.cpp) asks for floor on Linux and ceil on Windows", ANOTHER_FUNCTION),
+    Made("a game that makes two calls the other way round on one system", 0,
+         "NOT THE SAME GAME ON BOTH SYSTEMS: ...program_run (src/made.cpp) calls made_first on Linux where it calls made_second on Windows",
+         ANOTHER_ORDER),
+    Made("a file's own copy of another file's function", 0, "time: ", more="long made_first(long value);\n"
+         "static inline long made_first(long value) { return value + 3; }\nlong made_more(long value) { return made_first(value); }"),
+    Made("a function that two files define, for Windows alone", 7, "failed: no Windows program: ..."
+         "made_second is defined by src/made.cpp and by src/more.cpp",
+         more="#ifndef __ELF__\nlong made_second(long value) { return value; }\n#endif"))
+
+
 def check_link(jobs):
-    tree = made_tree("small")
+    """port/link.py on a made-up game, case by case. The first case builds the port's files, and the others begin with a copy of
+    its tree, a few at once."""
     windows = bool(probe.windows_tools() and probe.windows_dll_dir(argparse.Namespace(windows_dlls=None)))
-    row = "?made_unwritten@@YIJJ@Z\treached\tmade up\n"
-    hole = "size += made_unwritten(size);"
-    # what a compiler does by itself where one system's C library has a function that the other's lacks
-    apart = "\n#ifdef __ELF__\n    made_number = floor(made_number);\n#else\n    made_number = ceil(made_number);\n#endif\n"
-    # and where it works out the arguments of one call from the other end
-    order = "\n#ifdef __ELF__\n    size += made_first(size), size += made_second(size);\n#else\n    size += made_second(size), size += made_first(size);\n#endif\n"
-    for case, more, known, flags, want in (
-            ("a whole game", "", "", [], 0), ("a game with a hole", hole, "", [], 4),
-            ("a hole that is accepted, and no network", hole, row, ["--no-online-native"], 0), ("a hole, and the link told to go on", hole, "", ["--allow-missing"], 0),
-            ("a hole accepted only as long as nothing comes to it", hole, row.replace("reached", "not reached"), [], 4),
-            *([("a game that asks each system for another function", apart, "", [], 0),
-               ("a game that makes two calls the other way round on one system", order, "", [], 0)] if windows else [])):
-        (tree / "src" / "made.cpp").write_text(MADE_GAME.replace("@MORE@", more))
-        (tree / "port" / "link" / "missing_known.tsv").write_text(known)
-        for path in (tree / "build/port/small/image-run.elf", tree / "build/port/small/windows/image-msvcrt.exe"):
-            # one an earlier link left must not stay when this one fails
-            if path.parent.is_dir():
-                path.write_bytes(b"an earlier one")
-        q = subprocess.run([sys.executable, "-B", "port/link.py", "--tag", "small", "--compiler", "clang", "--reuse", "--jobs", str(jobs)] +
-                           (["--windows", "--windows-library", "msvcrt"] if windows else []) + flags, cwd=str(tree), capture_output=True, text=True)
-        last = (q.stdout.strip().splitlines() or [""])[-1]
-        made = [p.stat().st_size > 1000 if p.exists() else None for p in (
-            [tree / "build/port/small/image-run.elf"] + ([tree / "build/port/small/windows/image-msvcrt.exe"] if windows else []))]
-        named = "made_unwritten (from program_run" in last and "made_unwritten_too" not in last
-        right = q.returncode == want and made == [True if not want else None] * len(made) and (
-            last.startswith("failed: ") and named if want else
-            last.startswith("NOT A WHOLE GAME: ") and named and (last.count("made_unwritten (") == 1 + windows) if "--allow-missing" in flags else
-            last.startswith("NOT THE SAME GAME ON BOTH SYSTEMS: ") and "program_run (src/made.cpp) asks for floor on Linux and ceil on Windows" in last
-            if more == apart else
-            last.startswith("NOT THE SAME GAME ON BOTH SYSTEMS: ") and
-            "program_run (src/made.cpp) calls made_first on Linux where it calls made_second on Windows" in last if more == order else
-            last.startswith("time: ") and ("all ask the system for the same; all make their calls in the same order" in q.stdout or not windows))
-        check("link: %s: status %d, %s%s" % (case, want, "the last line names the function, no program" if want else
-                                             "programs, and the last line names the function" if more in (apart, order) else "a program", "" if windows else " (Linux alone: no lld-link or no DLLs)"),
-              right, q.returncode, made, last, q.stderr[-500:])
-        commands = [(tree / "build/port/small" / folder / "port" / "port__online__online_native.cmd").read_text()
-                    for folder in ["obj"] + ["windows"] * windows]
-        check("link: %s: the network is %s" % (case, "left out" if "--no-online-native" in flags else "in the program"),
-              all((ONLINE_NATIVE_DEFINE in text) == ("--no-online-native" not in flags) for text in commands), commands)
-        if case == "a whole game":
-            words = (tree / "build/port/small/run-link.log").read_text().splitlines()[1].split()
-            check("link: the program's own link is the second line of its log, for port/online's tests",
-                  words[words.index("-o") + 1] == "build/port/small/image-run.elf" and any(w.startswith("@") for w in words), words)
-            rows = [r.split("\t") for r in (tree / "build/port/small/doubled.tsv").read_text().splitlines()[1:]]
-            check("link: the block writer is the port's in both programs", [(r[2], r[9]) for r in rows if "zlib_pack_buffer" in r[1]] ==
-                  [("port", "port/library/encode.c" if windows else "")] and "WRONG" not in q.stdout, rows)
-            lacks = {(r.split("\t")[0], r.split("\t")[2], r.split("\t")[3]) for r in
-                     (tree / "build/port/small/missing.tsv").read_text().splitlines()[1:]}
-            check("link: what the game never comes to is listed and fails nothing", lacks == {
-                (system, name, "no") for system in ["Linux"] + ["Windows"] * windows
-                for name in ("?made_unwritten@@YIJJ@Z", "?made_unwritten_too@@YIJJ@Z")}, lacks)
+    tree = made_tree("small")
+    check_case(tree, WHOLE_CASE, windows, *link_made_game(tree, WHOLE_CASE, windows, jobs))
+    check_whole_case(tree, windows)
+
+    def link_copy(numbered):
+        number, case = numbered
+        copy = OUT / ("tree-%d" % number)
+        shutil.rmtree(copy, ignore_errors=True)
+        shutil.copytree(tree, copy)
+        return copy, case, windows, *link_made_game(copy, case, windows, 2)
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        for made in pool.map(link_copy, enumerate(LINK_CASES + (WINDOWS_CASES if windows else ()))):
+            check_case(*made)
+            shutil.rmtree(made[0])
+
+
+def link_made_game(tree, case, windows, jobs):
+    """(link.py's status, its output, its errors) for a case's game in a tree"""
+    (tree / "src" / "made.cpp").write_text(MADE_GAME.replace("@MORE@", case.game))
+    (tree / "src" / "more.cpp").write_text(case.more + "\n")
+    (tree / "port" / "link" / "missing_known.tsv").write_text(case.known)
+    for path in made_programs(tree, True):
+        if path.parent.is_dir():
+            path.write_bytes(b"an earlier one")         # one an earlier link left must not stay when this one fails
+    q = subprocess.run([sys.executable, "-B", "port/link.py", "--tag", "small", "--compiler", "clang", "--reuse", "--jobs", str(jobs)] +
+                       ["--windows", "--windows-library", "msvcrt"] * windows + list(case.flags), cwd=str(tree), capture_output=True, text=True)
+    return q.returncode, q.stdout, q.stderr
+
+
+def made_programs(tree, windows):
+    folder = tree / "build" / "port" / "small"
+    return [folder / "image-run.elf"] + [folder / "windows" / "image-msvcrt.exe"] * windows
+
+
+def check_case(tree, case, windows, status, output, errors):
+    """The status, the last line, which programs are there, and whether the network is in them."""
+    begins, _, holds = case.end.partition("...")
+    last = (output.strip().splitlines() or [""])[-1]
+    made = [path.exists() and path.stat().st_size > 1000 for path in made_programs(tree, windows)]
+    left = [path for path, there in zip(made_programs(tree, windows), made) if path.exists() and not there]
+    want = {0: [True] * len(made), 4: [False] * len(made), 7: [True, False]}[case.status]
+    check("link: %s: status %d, %s%s" % (case.name, case.status, "the programs" if case.status == 0 else "no program" if case.status == 4
+                                         else "the Linux program alone", "" if windows else " (Linux alone: no lld-link or no DLLs)"),
+          status == case.status and made == want and not left, status, made, left, last, errors[-500:])
+    check("link: %s: the last line says it" % case.name, last.startswith(begins) and holds in last and
+          "made_unwritten_too" not in last, last)
+    without = "--no-online-native" in case.flags
+    commands = [(tree / "build/port/small" / folder / "port" / "port__online__online_native.cmd").read_text()
+                for folder in ["obj"] + ["windows"] * windows]
+    check("link: %s: the network is %s" % (case.name, "left out" if without else "in the program"),
+          all((ONLINE_NATIVE_DEFINE in text) != without for text in commands), commands)
+
+
+def check_whole_case(tree, windows):
+    """What the lists of the whole game's link say, and the line of its log that port/online's tests read."""
+    folder = tree / "build" / "port" / "small"
+    words = (folder / "run-link.log").read_text().splitlines()[1].split()
+    check("link: the program's own link is the second line of its log, for port/online's tests",
+          words[words.index("-o") + 1] == "build/port/small/image-run.elf" and any(w.startswith("@") for w in words), words)
+    summary = (folder / "summary.txt").read_text()
+    check("link: both programs ask the system for the same, in the same order", not windows or
+          "all ask the system for the same; all make their calls in the same order" in summary, summary[-1500:])
+    rows = [r.split("\t") for r in (folder / "doubled.tsv").read_text().splitlines()[1:]]
+    check("link: the block writer is the port's in both programs", [(r[2], r[9]) for r in rows if "zlib_pack_buffer" in r[1]] ==
+          [("port", "port/library/encode.c" if windows else "")] and "WRONG" not in summary, rows)
+    lacks = {tuple(r.split("\t")[i] for i in (0, 2, 3)) for r in (folder / "missing.tsv").read_text().splitlines()[1:]}
+    check("link: what the game never comes to is listed and fails nothing", lacks == {
+        (system, name, "no") for system in ["Linux"] + ["Windows"] * windows
+        for name in ("?made_unwritten@@YIJJ@Z", "?made_unwritten_too@@YIJJ@Z")}, lacks)
 
 
 def main():
@@ -433,6 +550,9 @@ def main():
     check_reach()
     check_choose()
     check_aside()
+    check_own_copies("Linux", "main")
+    if probe.windows_tools():
+        check_own_copies("Windows", "_main")
     check_known()
     if not args.quick:
         check_link(args.jobs)

@@ -1,0 +1,178 @@
+"""Six speakers, and the question to the host how many it has. surround_test.c plays six known sounds, each on the bin of one
+speaker, and prints what the device answers to the game's question for its speakers."""
+import array
+
+from test_bench import wave_data
+
+SOUND_FRAMES = 24000
+ANSWER = {2: "SPEAKERS 0 0", 6: "SPEAKERS 0 65538"}
+SIX = tuple(range(6))
+# the output's channel at each place of the kernel library's order: front pair, rear pair, centre, low frequency
+KERNEL_ORDER = (0, 1, 4, 5, 2, 3)
+
+
+def answer_problems(lines, channels):
+    """Whether the device told the game of so many speakers"""
+    said = [line for line in lines if line.startswith("SPEAKERS ")]
+    return [] if said == [ANSWER[channels]] else ["the speaker answer was " + " | ".join(said)]
+
+
+def speaker_sound(c):
+    """surround_test.c's sound C"""
+    step, sign = 7919 + 104729 * c, -1 if c % 2 else 1
+    return array.array("h", (sign * (1000 * (c + 1) + (i * step & 0xffffffff) % 3000) for i in range(SOUND_FRAMES)))
+
+
+def speaker_problems(data, order=SIX):
+    """Each of the six channels, at the place ORDER gives it in a frame, has its bin's sound and nothing else"""
+    samples, problems = array.array("h", data), []
+    for place, c in enumerate(order):
+        channel = samples[place::6]
+        start = next((i for i, value in enumerate(channel) if value), len(channel))
+        if channel[start:start + SOUND_FRAMES] != speaker_sound(c) or any(channel[start + SOUND_FRAMES:]):
+            problems.append(f"channel {place} has not the sound of bin {c} alone")
+    return problems
+
+
+def pair_problems(data):
+    """A stereo stream as long as the sound, and not silent"""
+    return [] if len(data) % 4 == 0 and len(data) >= 4 * SOUND_FRAMES and any(data) else [f"no stereo sound ({len(data)} bytes)"]
+
+
+def speakers_part(bench, check):
+    """Six speakers asked for: each bin has a channel of its own, which every output takes in its own order"""
+    bench.program("surround_test")
+    six = {"HALO2_PORT_SOUND_CHANNELS": "6"}
+    going = {kind: bench.start("surround_test", ["speakers"], HALO2_PORT_SOUND_OUTPUT=kind, **six) for kind in bench.outputs}
+    for kind, order, opened, how in (
+            ("alsa", KERNEL_ORDER, ["shape 2 3 6 48000 1 100000"], "in its own order"),
+            ("pulse", SIX, ["connect -|Halo 2|-|Game sound 1 3 48000 6 map6:1,2,3,7,5,6 57600"], "with the map of the six"),
+            ("windows", SIX, ["open 4294967295 65534 6 48000 576000 12 16 22", "extended 16 63 01000000-00001000800000aa00389b71"],
+             "in the extended format, with the mask of the six")):
+        if kind in going:
+            run = going[kind].finish()
+            problems = answer_problems(run.stdout, 6) + speaker_problems(run.data, order) + run.stderr
+            for line in opened:
+                if not any(call.startswith(line) for call in run.calls):
+                    problems.append("opened with " + " | ".join(run.calls[:4]))
+            check(f"{kind} takes six channels {how}, each bin's samples in its channel", problems)
+
+
+def speaker_files_part(bench, check):
+    """The same into wave files: six channels, and the pair for a setting that is neither 2 nor 6"""
+    bench.program("surround_test")
+    for channels, setting, said, label in (
+            (6, "6", [], f"a wave file of the extended format, each bin's {SOUND_FRAMES} samples in its own channel"),
+            (2, "5", ["sound: HALO2_PORT_SOUND_CHANNELS=5 is not 2 or 6, using 2"], "another setting gives the pair, said once")):
+        wave = bench.folder / f"speakers-{channels}.wav"
+        run = bench.start("surround_test", ["speakers"], HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=setting).finish()
+        data = wave_data(wave, channels)
+        wave.unlink()
+        problems = answer_problems(run.stdout, channels) + (speaker_problems(data) if channels == 6 else pair_problems(data))
+        check(label, problems + ([] if run.stderr == said else ["said " + " | ".join(run.stderr)]))
+
+
+# With HALO2_PORT_SOUND_CHANNELS unset or auto an output asks its host for its speakers before it opens: pulse.c the server
+# for its default sink's channel map, alsa.c the device for its channels and its maps, output_windows.c the system for its
+# default device's format. The stand-ins answer by SOUND_STAND_IN_SPEAKERS and list each step.
+HOST_SPEAKERS_SAID = "sound: {} output: the host has six speakers, using 6 channels"
+PULSE_ASKED = ["loop new", "context Halo 2", "connect - 1 -", "sink @DEFAULT_SINK@", "operation unref", "disconnect",
+               "context unref", "loop free"]
+PULSE_UNANSWERED = ["loop new", "context Halo 2", "connect - 1 -", "disconnect", "context unref", "loop free"]
+PULSE_OPENED = "connect -|Halo 2|-|Game sound 1 3 48000 "
+ALSA_OPEN_ASKED = "open default 0 131073"
+
+
+def alsa_asked(fewest, most, maps, looked):
+    """The steps of the question to the kernel library: the device opened without channel conversion, its channels, its maps
+    when the answer needs them, and all given back"""
+    steps = [ALSA_OPEN_ASKED, "shape new", f"channels {fewest}-{most}, {maps} maps"]
+    if looked:
+        steps += [f"maps {maps}"] + (["maps free"] if maps else [])
+    return steps + ["shape free", "close"]
+
+
+# (label, settings, channels taken, the six bins' places in each frame, the question's steps (None: not asked), what is
+# said, the line of the open)
+HOST_SPEAKER_CASES = (
+    ("pulse: a sink of the six speakers", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
+     6, SIX, PULSE_ASKED, [HOST_SPEAKERS_SAID.format("pulse")],
+     PULSE_OPENED + "6 map6:1,2,3,7,5,6 57600"),
+    ("auto (the server first, the setting auto): a sink with a side pair",
+     {"HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_SOUND_CHANNELS": "auto", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,10,11"},
+     6, SIX, PULSE_ASKED, ["sound: auto output: pulse", HOST_SPEAKERS_SAID.format("pulse")],
+     PULSE_OPENED + "6 map6:1,2,3,7,5,6 57600"),
+    ("pulse: a stereo sink", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2"},
+     2, None, PULSE_ASKED, [], PULSE_OPENED + "2 - 19200"),
+    ("pulse: four speakers, no centre or low frequency",
+     {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,5,6"},
+     2, None, PULSE_ASKED, [], PULSE_OPENED + "2 - 19200"),
+    ("pulse: a server that never answers (the question gives up)",
+     {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "never"},
+     2, None, PULSE_UNANSWERED, [], PULSE_OPENED + "2 - 19200"),
+    ("pulse: the setting 2 is not asked",
+     {"HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_CHANNELS": "2", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
+     2, None, None, [], PULSE_OPENED + "2 - 19200"),
+    ("pulse: the setting 6 is not asked",
+     {"HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_CHANNELS": "6", "SOUND_STAND_IN_SPEAKERS": "1,2"},
+     6, SIX, None, [], PULSE_OPENED + "6 map6:1,2,3,7,5,6 57600"),
+    ("alsa: a card that can carry six, with a map of the six",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8/3,4/3,4,5,6,7,8"},
+     6, KERNEL_ORDER, alsa_asked(2, 8, 2, True), [HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 100000"),
+    ("alsa: a surround device in its own order (front pair, centre, low frequency, rear pair)",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "6-6/3,4,7,8,5,6"},
+     6, SIX, alsa_asked(6, 6, 1, False), [HOST_SPEAKERS_SAID.format("alsa")],
+     "shape 2 3 6 48000 1 100000"),
+    ("alsa: a side pair, centre and low frequency first",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8/3,4/7,8,3,4,9,10"},
+     6, (2, 3, 0, 1, 4, 5), alsa_asked(2, 8, 2, True), [HOST_SPEAKERS_SAID.format("alsa")],
+     "shape 2 3 6 48000 1 100000"),
+    ("alsa: a device of two (the mixing device's own channels)",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-2"},
+     2, None, alsa_asked(2, 2, 0, False), [], "shape 2 3 2 48000 1 100000"),
+    ("alsa: can carry six, offers no map",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8"},
+     2, None, alsa_asked(2, 8, 0, True), [], "shape 2 3 2 48000 1 100000"),
+    ("alsa: a busy device gives no answer",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "fail"},
+     2, None, [ALSA_OPEN_ASKED], [], "shape 2 3 2 48000 1 100000"),
+    ("auto: the server refuses, the kernel library is asked next",
+     {"HALO2_PORT_SOUND_OUTPUT": "auto", "SOUND_STAND_IN_REFUSE": "pulse",
+      "SOUND_STAND_IN_SPEAKERS": "2-8/3,4,5,6,7,8"},
+     6, KERNEL_ORDER, PULSE_UNANSWERED + alsa_asked(2, 8, 1, True),
+     ["sound: auto output: alsa", HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 100000"),
+)
+COMPONENT_MAKE = ("make bcde0395-e52f-467c-8e3d-c4579291692e a95664d2-9614-4f35-a746-de8db63617e6 23 -")
+COMPONENT_ASKED = ["setup - 0", COMPONENT_MAKE, "default device 0 0",
+                   "activate 1cb9ad4c-dbfa-4c32-b178-c2f568a703b2 23 -", "mix format", "free format",
+                   "release client 0", "release device 0", "release list 0", "let go: 0 objects, 0 formats left"]
+WINDOWS_SIX_OPENED = "65534 6 48000 576000 12 16 22"
+WINDOWS_PAIR_OPENED = "1 2 48000 192000 4 16 0"
+WINDOWS_SPEAKER_CASES = (
+    ("windows: the six speakers (front, centre, low frequency, rear)", {"SOUND_STAND_IN_SPEAKERS": "6:3f"}, 6, SIX,
+     COMPONENT_ASKED, [HOST_SPEAKERS_SAID.format("windows")], WINDOWS_SIX_OPENED),
+    ("windows: the six with a side pair", {"SOUND_STAND_IN_SPEAKERS": "6:60f"}, 6, SIX, COMPONENT_ASKED,
+     [HOST_SPEAKERS_SAID.format("windows")], WINDOWS_SIX_OPENED),
+    ("windows: the stereo pair", {"SOUND_STAND_IN_SPEAKERS": "2:3"}, 2, None, COMPONENT_ASKED, [], WINDOWS_PAIR_OPENED),
+    ("windows: no default device", {"SOUND_STAND_IN_SPEAKERS": "none"}, 2, None,
+     ["setup - 0", COMPONENT_MAKE, "default device 0 0", "release list 0", "let go: 0 objects, 0 formats left"], [],
+     WINDOWS_PAIR_OPENED),
+)
+
+
+def host_speakers_part(bench, check):
+    """What each answer of a host gives: the channels, what the game is told, and a question that gave everything back"""
+    bench.program("surround_test")
+    cases = [(*case, bench.start("surround_test", ["speakers"], **case[1]))
+             for case in (HOST_SPEAKER_CASES if bench.system == "linux" else WINDOWS_SPEAKER_CASES)]
+    for label, _, channels, order, steps, said, opened, started in cases:
+        run = started.finish()
+        problems = answer_problems(run.stdout, channels)
+        problems += speaker_problems(run.data, order) if channels == 6 else pair_problems(run.data)
+        if run.asked != steps:
+            problems.append("asked " + (" | ".join(run.asked) if run.asked is not None else "nothing"))
+        if not any(opened in call for call in run.calls):
+            problems.append("opened with " + " | ".join(run.calls[:4]))
+        if run.stderr != said:
+            problems.append("said " + " | ".join(run.stderr))
+        check(f"{label}: {'six channels' if channels == 6 else 'the pair'}", problems)

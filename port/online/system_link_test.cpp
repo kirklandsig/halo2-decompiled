@@ -12,34 +12,36 @@
      (program_run 0x12190, second step);
    - then, as program_initialize 0x12000 begins: the utility drive, the
      floating-point control word, the async worker (async_queue_start
-     0x120a90) and the game state (game_state_allocate_storage 0x123b30); the graphics
-     device, the preferences and sound are left out;
-   - then, as game_start_subsystems 0x137c20 walks the subsystem table g_game_subsystem_callback_table,
-     its first 24 entries in order: the transport (transport_layer_create 0x8d690,
-     which starts the native networking when the link is up), the random
-     seeds, the network (network_create_subsystems 0x8d9f0: the link, its endpoints
-     on ports 1000, 1001, 1005 and 1006, the message types, the gateway
-     and its handler, the observer, the sessions and their manager), and
-     the rest up to the simulation world (entry 23), which the network's
-     frame reads.
+     0x120a90) and the game state (game_state_allocate_storage 0x123b30); the
+     graphics device, the preferences and sound are left out;
+   - then, as game_start_subsystems 0x137c20 walks the subsystem table
+     g_game_subsystem_callback_table, its first 24 entries in order: the
+     transport (transport_layer_create 0x8d690, which starts the native
+     networking when the link is up), the random seeds, the network
+     (network_create_subsystems 0x8d9f0: the link, its endpoints on ports 1000,
+     1001, 1005 and 1006, the message types, the gateway and its handler, the
+     observer, the sessions and their manager), and the rest up to the
+     simulation world (entry 23), which the network's frame reads.
    A frame is the network part of the game's frame, main_loop_run_frame
    0x12b450, in its order: the link's receive (network_link_receive
    0x92f80), the network update (network_update_services 0x8df50: the transport,
-   then the system link query, system_link_search_update 0xb2ea0), the simulation and
-   session manager updates (simulation_update 0x680f0, network_session_manager_update
-   0x59940), and the gateway's send (network_send_frame_updates 0x8dfc0).
+   then the system link query, system_link_search_update 0xb2ea0), the
+   simulation and session manager updates (simulation_update 0x680f0,
+   network_session_manager_update 0x59940), and the gateway's send
+   (network_send_frame_updates 0x8dfc0).
 
    The host hosts with network_session_manager_host_system_link 0x591f0 (a
    networked session, type 1), which the game calls to host a system link
-   game; its summary is what network_session_build_browser_summary 0x64d70 makes of the session.
-   The client starts the system link list as the system link screen does
-   (session_search_menu_open 0x199b33 at 0x25329b, with the user interface heap
-   user_interface_memory_pool_create 0x1a474c makes), and reads it as the screen does
-   (session_search_menu_next 0x199b6a, session_search_menu_get_description 0x199bbf). In between, the
-   game's own code sends the query to 255.255.255.255:1001
-   (system_link_search_update), the host's handler answers it by broadcast with its
-   summary (network_message_handler_answer_search 0x93fa0), and the client's handler keeps the
-   answer (network_message_handler_handle_search_reply 0x940b0,
+   game; its summary is what network_session_build_browser_summary 0x64d70 makes
+   of the session. The client starts the system link list as the system link
+   screen does (session_search_menu_open 0x199b33 at 0x25329b, with the user
+   interface heap user_interface_memory_pool_create 0x1a474c makes), and reads
+   it as the screen does (session_search_menu_next 0x199b6a,
+   session_search_menu_get_description 0x199bbf). In between, the game's own
+   code sends the query to 255.255.255.255:1001 (system_link_search_update), the
+   host's handler answers it by broadcast with its summary
+   (network_message_handler_answer_search 0x93fa0), and the client's handler
+   keeps the answer (network_message_handler_handle_search_reply 0x940b0,
    system_link_search_store_reply 0xb2fc0).
 
    With "join" both copies go on: the client joins the session it found
@@ -47,22 +49,14 @@
    0x2530ec), and the game's join runs (network_session_manager_join_description,
    the joining state's update 0x6fd10, the session join network_session_join
    0x59e50, the observer's channel and its link connection, the host's
-   acceptance). A join needs what discovery does not, and the port build
-   lacks one of those pieces; join mode stands in for it, says so, and the
-   stand-in goes when its cause is fixed (three went that way: one for
-   five globals retail keeps inside the network configuration g_network_configuration,
-   when the game source made them the configuration's fields; one for
-   eight do-nothing slots for each connection's own client, when the game
-   source gave its class, c_link_connection_own_client, the eight slots of retail's table
-   at 0x450d40; and one for the streams' message types, when the game
-   source's network_message_stream_allocate 0x82150 began storing the address of
-   g_network_runtime_objects.collection, where it stored retail's own address of that
-   object, 0x528588; join mode now checks each stream it hands out names
-   the object):
-   - the network's memory stage: network_memory_initialize 0x81780, the first entry
-     of the stage table g_game_memory_stage_callback_table (game_memory_switch_stage 0x18ef00 runs the table
-     when a map's stage changes), with stage 1: the link connections and
-     their streams and the network heap.
+   acceptance). A join needs one thing that finding does not and that comes
+   with a map, which this test loads none of. Join mode stands in for it and
+   says so: the network's memory stage, network_memory_initialize 0x81780, the
+   first entry of the stage table g_game_memory_stage_callback_table
+   (game_memory_switch_stage 0x18ef00 runs the table when a map's stage
+   changes), with stage 1: the link connections and their streams and the
+   network heap. It then checks that each stream network_message_stream_allocate
+   0x82150 hands out names the game's own message types.
    The process then ends without the game's exit-time destructors (the
    console never runs them; here they close the joined connection after
    the network is gone).
@@ -79,18 +73,12 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include "base_definitions.h"
-#include "globals.h"
-#include "game_subsystem_callbacks.h"
+#include "system_link_test_network.h"
 #include "session_search_results.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
-#include "link_connection.h"
-#include "network_configuration_records.h"
-#include "network_lifecycle.h"
-#include <xtl.h>
-#include <float.h>
-#include <stdio.h>
+#include "system_link_test_streams.h"
+#include "test_checks.h"
 #include <string.h>
 
 /* the system link globals (src/session_search_lists.cpp's layout) */
@@ -102,19 +90,10 @@ struct s_system_link_globals
 };
 #include "system_link_globals.h"
 
-class c_packet_link;
 class c_network_game_session;
 struct s_session_browser_summary;
 
 /* the game's functions, declared as their files define them */
-void physical_memory_reserve_game_range(void);
-void async_queue_start(void);
-void game_state_allocate_storage(void);
-void network_link_receive(c_packet_link *link);
-void network_update_services(void);
-void simulation_update(void);
-void network_session_manager_update(void);
-void network_send_frame_updates(void);
 bool network_session_manager_host_system_link(void);
 bool network_session_manager_get_hosted_session(c_network_game_session **session);
 bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output);
@@ -125,17 +104,6 @@ long session_search_menu_next(long start);
 byte *session_search_menu_get_description(long index);
 void session_search_menu_join(long index);
 void __stdcall network_memory_initialize(long stage);
-extern c_packet_link *g_network_packet_transport;
-extern bool g_network_subsystems_running;
-
-extern "C" {
-void __attribute__((cdecl)) port_link_test_sleep(int milliseconds);
-unsigned int __attribute__((cdecl)) port_link_test_milliseconds(void);
-int __attribute__((cdecl)) port_link_test_write(const char *path, const void *data, int size);
-int __attribute__((cdecl)) port_link_test_read(const char *path, void *data, int size);
-void __attribute__((cdecl)) port_link_test_exit(int status);
-int __attribute__((cdecl)) port_link_test_setting_number(const char *name, int fallback);
-}
 extern c_network_game_session *g_network_game_sessions;     /* the three sessions (network_session_initialize's) */
 
 /* Join mode's frame time: with PORT_ONLINE_TEST_JOIN_FRAME_MS
@@ -152,8 +120,9 @@ static int join_frame_ms(void)
 	return ms < 1 ? 1 : ms > 10000 ? 10000 : ms;
 }
 
-/* the summary network_session_build_browser_summary fills (src/network_session_browser_summary.cpp's layout, the
-   fields read here); the answer carries its first 0x714 bytes */
+/* the summary network_session_build_browser_summary fills
+   (src/network_session_browser_summary.cpp's layout, the fields read here); the
+   answer carries its first 0x714 bytes */
 const int summary_size = 0x714;
 #pragma pack(push, 1)
 struct test_summary
@@ -185,20 +154,6 @@ struct test_summary
 typedef char test_summary_size[sizeof(test_summary) == 0x718 ? 1 : -1];
 typedef char test_summary_count[offsetof(test_summary, player_count) == 0xbc ? 1 : -1];
 
-static int failures;
-static int checks;
-static const char *who = "";
-
-static void check(bool ok, const char *what)
-{
-	checks++;
-	if (!ok)
-	{
-		failures++;
-		printf("FAIL: %s%s\n", who, what);
-	}
-}
-
 static void path(char *out, const char *directory, const char *name)
 {
 	sprintf(out, "%s/%s", directory, name);
@@ -215,54 +170,9 @@ static void stand_in_memory_stage(void)
 		who, g_link_connection_capacity);
 }
 
-/* the streams' message types: network_message_stream_allocate 0x82150 stores the
-   address of g_network_runtime_objects.collection in each stream it hands out (active).
-   Each frame of join mode looks at the active streams; the most active at
-   once and the frames that found one naming anything else (the first is
-   printed) go to one check at the end of the join */
-static long streams_active_most;
-static long streams_other_frames;
-
-static void look_at_streams(void)
-{
-	long active = 0, other = 0;
-	for (long i = 0; i < g_link_connection_capacity; i++)
-	{
-		s_network_stream_header *stream = network_message_stream_get(i);
-		if (!stream->active)
-			continue;
-		active++;
-		if (stream->codec_table != &g_network_runtime_objects.collection)
-		{
-			if (!other && !streams_other_frames)
-				printf("%sstream %ld names the message types at %p, not g_network_runtime_objects.collection at %p\n",
-					who, i, stream->codec_table, (void *)&g_network_runtime_objects.collection);
-			other++;
-		}
-	}
-	if (active > streams_active_most)
-		streams_active_most = active;
-	if (other)
-		streams_other_frames++;
-}
-
-static void check_streams(void)
-{
-	printf("%sthe join's streams: %ld active at most; %ld frame(s) found one naming other message types\n", who,
-		streams_active_most, streams_other_frames);
-	check(streams_active_most > 0 && streams_other_frames == 0,
-		"each stream network_message_stream_allocate 0x82150 hands out in the join names the message types g_network_runtime_objects.collection by its address");
-}
-
 static void start_up(void)
 {
-	physical_memory_reserve_game_range();
-	XMountSecondaryUtilityDrive();
-	_control87(0x9001f, 0xfffff);
-	async_queue_start();
-	game_state_allocate_storage();
-	for (int i = 0; i < 24; i++)
-		g_game_subsystem_callback_table[i].initialize();
+	start_the_network();
 	check(g_transport_globals.initialized && g_transport_globals.started,
 		"the transport's start-up (transport_layer_create 0x8d690, transport_start_network_libraries 0x8d840) starts the native networking");
 	check(g_network_subsystems_running && g_network_packet_transport != NULL, "the network's start-up (network_create_subsystems 0x8d9f0) completes, with its link");
@@ -278,30 +188,10 @@ static void frame(void)
 {
 	if (join_mode)
 		look_at_streams();
-	if (g_network_subsystems_running)
-	{
-		g_network_time_is_fixed = true;
-		g_network_time_fixed_value = GetTickCount();
-		network_link_receive(g_network_packet_transport);
-		g_network_time_is_fixed = false;
-		g_network_time_fixed_value = GetTickCount();
-	}
-	network_update_services();
-	simulation_update();
-	network_session_manager_update();
-	network_send_frame_updates();
+	network_frame();
 }
 
-/* frames, about 60 a second, for milliseconds */
-static void frames(unsigned int milliseconds)
-{
-	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < milliseconds)
-	{
-		frame();
-		port_link_test_sleep(16);
-	}
-}
+static void frames(unsigned int milliseconds) { network_frames(milliseconds, frame); }
 
 static int host(const char *directory)
 {
@@ -373,9 +263,9 @@ static int host(const char *directory)
 
 /* the client's three sessions as a join sees them: the state, and in the
    joining state (1) its data (s_session_state_joining_data in
-   src/network_session_host_and_peers.cpp, at value7420): the join's start at +0x1e8, the
-   time the channel to the host connected at +0x1ec (0 until then) and the
-   join requests sent at +0x1f0; and whether the host's membership came
+   src/network_session_host_and_peers.cpp, at value7420): the join's start at
+   +0x1e8, the time the channel to the host connected at +0x1ec (0 until then)
+   and the join requests sent at +0x1f0; and whether the host's membership came
    (value4c and update_count set, network_session_update_joining 0x617c0) */
 struct join_view
 {
@@ -503,8 +393,9 @@ static int client(const char *directory, bool alone)
 			check(entry && entry->used && entry->reply_received,
 				"the entry is in use and marked answered (system_link_search_store_reply 0xb2fc0)");
 			check(session_search_menu_next(index) == NONE, "and it is the only session in the list");
-			/* the host answers every query (every 1.5 s, system_link_search_update), and
-			   an entry not heard from for 2 s is dropped: it must stay */
+			/* the host answers every query (every 1.5 s,
+			   system_link_search_update), and an entry not heard from for 2 s
+			   is dropped: it must stay */
 			frames(3500);
 			check(session_search_menu_next(NONE) == index, "the session is still listed 3.5 s later (the host keeps answering)");
 			if (join_mode)

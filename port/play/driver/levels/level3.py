@@ -34,7 +34,8 @@ DWELL = {27: 120, 28: 30, 12: 90, 13: 12, 7: 30, 8: 30, 9: 5, 10: 5, 0: 300, 15:
 WAYS = {
     12: [(12.9, 9.0), (15.8, 9.0), (15.8, 9.85), (19.2, 9.85)],
     13: [(22.4, 4.6), (23.35, 1.5), (23.2, 0.05), (23.86, 0.15), (24.97, 2.33), (26.2, 0.7), (27.25, 0.2)],
-    # (the last places climb a stair: its first flight has an open edge at x 18.0, and its half-way landing is walked by its west side)
+    # (the last places climb a stair: its first flight has an open edge at x 18.0, and its half-way landing is walked by
+    # its west side)
     7: [(26.9, -2.6), (24.0, -2.9), (21.5, -3.4), (19.9, -2.9), (18.4, -2.6), (18.4, 0.1), (17.3, 0.5),
         (17.3, 2.2), (18.5, 3.4), (18.5, 1.4, -3.57), (18.5, -0.85, -3.0), (17.35, -0.82, -3.0),
         (17.2, 0.9, -2.4), (17.0, 2.1, -2.0)],
@@ -44,7 +45,8 @@ WAYS = {
     # (from the ramp's foot, for a wall at y -5.6 shuts the straight way south but for a gap at x 17.2)
     10: [(16.90, -4.36), (17.40, -6.20), (17.10, -7.90), (18.10, -9.00), (17.95, -10.15), (16.80, -10.50),
          (16.80, -12.06), (16.40, -13.30)],
-    # (round the south end, from the low room on, so that a unit driven back there finds the way up; nothing leads north of (23.1, -16.2))
+    # (round the south end, from the low room on, so that a unit driven back there finds the way up; nothing leads north
+    # of (23.1, -16.2))
     0: [(17.10, -7.90), (18.10, -9.00), (17.95, -10.15), (16.80, -10.50), (16.80, -12.06), (16.40, -13.30),
         (16.0, -14.8), (15.97, -16.11), (16.94, -16.33), (17.76, -17.21), (19.28, -17.04), (20.49, -17.40),
         (22.35, -17.40), (23.05, -17.65), (25.00, -17.63), (25.00, -16.26), (25.00, -14.93), (25.00, -13.47)],
@@ -60,8 +62,8 @@ WAYS = {
     46: [(33.6, -28.5), (34.6, -28.4), (35.45, -27.75), (37.25, -27.4), (38.1, -28.35), (38.9, -29.0),
          (39.85, -29.3), (40.3, -30.75), (40.8, -32.0), (41.15, -33.5), (41.25, -35.0), (41.65, -36.4),
          (43.0, -37.6), (43.85, -37.8), (44.15, -39.55), (44.5, -39.9), (44.8, -41.15), (45.05, -42.45)],
-    # (by the sunken walk and the room's east side to the ramp's head, which only y -37.7 leads to; then down through door 416, which script
-    # 344 unlocks after its last wave)
+    # (by the sunken walk and the room's east side to the ramp's head, which only y -37.7 leads to; then down through
+    # door 416, which script 344 unlocks after its last wave)
     2: [(36.9, -42.3), (38.75, -42.1), (41.1, -42.9), (43.4, -42.4), (44.7, -41.3), (44.5, -39.8),
         (43.9, -39.5), (43.8, -37.7), (38.52, -37.73, -4.3), (36.4, -38.0, -4.65),
         (35.2, -38.25, -5.25), (34.3, -38.5, -5.65), (33.06, -38.65, -6.3), (32.45, -38.88, -6.5),
@@ -75,7 +77,8 @@ WAYS = {
     17: [(18.3, -42.6), (18.35, -43.6), (18.4, -44.6), (18.6, -45.9), (18.6, -47.3), (19.6, -48.0), (19.3, -48.8),
          (17.2, -49.3, -4.5), (15.9, -49.4, -4.0), (16.0, -47.7, -4.0), (16.7, -46.95, -4.0), (17.8, -46.6, -4.0),
          (18.9, -46.2, -4.0), (19.8, -45.3, -4.0)],
-    # (the same stair, through volume 17 and out by the east; the volume's own floor is 0.7 higher and has a ledge on this side)
+    # (the same stair, through volume 17 and out by the east; the volume's own floor is 0.7 higher and has a ledge on
+    # this side)
     41: [(18.4, -44.6, -5.4), (18.6, -45.9, -5.4), (18.6, -47.3, -5.5), (19.6, -48.0, -5.5), (19.3, -48.8, -5.5),
          (17.2, -49.3, -4.5), (15.9, -49.4, -4.0), (16.0, -47.7, -4.0), (16.7, -46.95, -4.0), (17.8, -46.6, -4.0),
          (18.9, -46.2, -4.0), (19.8, -45.1, -4.0), (21.1, -44.52, -4.0), (21.9, -44.52, -4.0), (23.5, -45.4, -4.0),
@@ -84,8 +87,9 @@ WAYS = {
          (26.4, -55.8, -4.0)],
     40: [(24.2, -52.3, -4.0), (25.7, -54.2, -4.0), (27.0, -57.1, -4.0), (28.6, -57.6, -4.0), (30.0, -58.1, -4.0),
          (31.0, -58.7, -4.0)],
-    # (the platform is 1.5 over the floor before it. Its stair ends at a landing 1.0 up, whose west part something blocks that the level's
-    # mesh does not have: hence the jump from 1.2 before the landing's middle, and round the north of that place)
+    # (the platform is 1.5 over the floor before it. Its stair ends at a landing 1.0 up, whose west part something
+    # blocks that the level's mesh does not have: hence the jump from 1.2 before the landing's middle, and round the
+    # north of that place)
     39: [(29.8, -57.8, -4.0), (31.9, -58.5, -4.0), (31.9, -60.4, -3.05, "jump"), (31.5, -60.15, -3.0),
          (31.2, -60.8, -2.95), (31.2, -61.2, -2.75),
          (31.3, -61.9, -2.4), (31.4, -62.6, -2.07), (31.0, -63.5, -2.04), (29.4, -63.5, -2.04),
@@ -103,8 +107,8 @@ WAYS = {
          (41.2, -67.0, -2.04), (41.6, -68.4, -2.04), (40.9, -69.4, -2.04), (41.05, -70.7, -2.04)],
     34: [(41.05, -70.7, -2.04), (41.8, -71.5, -1.99), (43.05, -73.4, -1.99), (44.5, -74.45, -1.99),
          (46.25, -75.6, -1.99), (47.95, -76.7, -1.99), (48.8, -78.1, -2.04)],
-    # (out of the lock by the middle of its outer door, off the edge there, and back north under the lock: its own corridor, which the box
-    # covers too, leads nowhere)
+    # (out of the lock by the middle of its outer door, off the edge there, and back north under the lock: its own
+    # corridor, which the box covers too, leads nowhere)
     35: [(48.8, -78.1, -2.04), (49.9, -79.0, -2.04), (50.9, -79.8, -4.04), (50.1, -79.3, -4.1), (49.2, -78.7, -4.2),
          (47.1, -76.0, -4.4), (46.6, -70.7, -4.4), (45.1, -69.5, -4.1), (42.5, -69.85, -4.04), (40.4, -69.85, -4.04)],
     4: [(49.8, -80.5, -4.04), (49.45, -79.5, -4.1), (49.2, -78.7, -4.2), (47.1, -76.0, -4.4), (46.6, -70.7, -4.4),
@@ -123,8 +127,9 @@ WAYS = {
     31: [(-7.7, -67.1, -13.04), (-8.7, -66.6, -13.04), (-9.65, -65.8, -13.04), (-10.6, -65.1, -13.4),
          (-12.7, -65.3, -13.44), (-13.8, -64.25, -13.44), (-15.5, -63.4, -13.44), (-16.7, -63.6),
          (-20.0, -61.7), (-23.5, -59.5), (-27.0, -57.5)],
-    # (over the arm, down to the floor 12.0 below the start, and through the door 427, which opens once a unit has been within 4 of it. The
-    # arm moves, so its places have no heights; x -35.5, under the platform's edge, is too near the wall)
+    # (over the arm, down to the floor 12.0 below the start, and through the door 427, which opens once a unit has been
+    # within 4 of it. The arm moves, so its places have no heights; x -35.5, under the platform's edge, is too near the
+    # wall)
     26: [(-16.7, -63.6), (-20.0, -61.7), (-23.5, -59.5), (-27.0, -57.5),
          (-30.8, -54.6), (-34.4, -52.05, -10.14), (-36.2, -52.25, -12.04), (-38.2, -53.0, -12.04),
          (-41.0, -53.8, -12.04), (-42.6, -56.2, -12.04)],

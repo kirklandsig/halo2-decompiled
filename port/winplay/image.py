@@ -24,8 +24,8 @@ PORT_FILES_NAME, NAMES_MISSING_NAME, SETTINGS_NAME = "port-files.tsv", "undefine
 SCRATCH_SOURCE_TEXT = "in its place (--windows-source)"
 # how the link says that its Windows step failed, for a port file that does not compile, for names an image lacks, or for
 # something that no option lets it go on with, and the options for the first two
-LINK_FAILED = "windows link: failed"
-LINK_NAMES_MISSING, LINK_NOT_MADE = "windows link: failed, names missing", "windows link: failed, not made"
+LINK_NAMES_MISSING, LINK_NOT_MADE = "windows link: failed, names missing", "failed: no Windows program"
+LINK_FAILED = ("windows link: failed", LINK_NOT_MADE)
 LEFT_OUT_FLAG, MISSING_FLAG = "--allow-left-out", "--allow-missing"
 MISSING_LINE_RE = re.compile(r"^\s*missing from (image-\w+\.exe): (\S+) \(([^)]*)\)")
 LINK_NEEDS = ("WindowsSampler", "ScriptBodies", "write_samples", "sleep_words")     # what is used of port/link.py's reader

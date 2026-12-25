@@ -200,14 +200,15 @@ class LaterPlay:
     # ---- the steps of a wait
 
     def step_now(self, goal, tick):
-        """The step a wait is at, as (its index, since when). After a set back the waits begin anew: what a
-        step had done is undone."""
+        """The step a wait is at, as (its index, since when). After a set back the waits begin anew: what a step had
+        done is undone; and so does one whose list has got shorter, by files that were loaded again."""
         s, at = self.s, self.s.setdefault("later_step", {})
         if s.get("step_tick", tick) > tick + 50:
             at.clear()
             self.forget(("stepped_back", "used_at", "leapt_at", "later_hop"))
         s["step_tick"] = tick
-        if at.get(goal, (0, tick + 1))[1] > tick:
+        n, since = at.get(goal, (0, tick + 1))
+        if since > tick or n >= len(self.later_level()["waits"][goal]):
             at[goal] = (0, tick)
         return at[goal]
 

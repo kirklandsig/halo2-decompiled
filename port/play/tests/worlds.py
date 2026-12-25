@@ -1,4 +1,5 @@
 """Made-up worlds for the driver's checks: no game and none of its data."""
+import contextlib
 import math
 import re
 import struct
@@ -6,7 +7,49 @@ import random
 
 from planner.floors import Frame
 from driver import geometry, look, watches
-from driver.levels import level3, level4, level5
+from driver.levels import later, level3, level4, level5
+from tests.common import walk_of
+
+MADE_UP = 4                 # a made-up later level's count of trigger volumes
+
+
+@contextlib.contextmanager
+def made_up_level(level, count=MADE_UP):
+    """A level among the driver's later ones for as long as a check wants it, in place of any that has its count."""
+    before = later.LEVELS.get(count)
+    later.LEVELS[count] = level
+    try:
+        yield level
+    finally:
+        later.LEVELS.pop(count)
+        if before is not None:
+            later.LEVELS[count] = before
+
+
+def one_wait(**steps):
+    """A level of waits only, each with its steps, and its end."""
+    return {"name": "made up", "thousand": 90000, "friends": (), "switches": (), "goals": (*steps, "over"),
+            "waits": steps}
+
+
+class NoPlanner:
+    """A planner that never answers, and keeps what it was asked."""
+
+    def __init__(self, volumes=MADE_UP):
+        self.volumes, self.asked = volumes, []
+
+    def ask(self, **question):
+        self.asked.append(question)
+        return len(self.asked)
+
+    def got(self, number):
+        return None
+
+    def ahead(self, structures):
+        pass
+
+    def close(self):
+        pass
 
 
 class ToyWorld:
@@ -263,7 +306,7 @@ class ToyAim:
             elif w[:2] == ["stick", "right"]:
                 self.stick = (float(w[2]), float(w[3]))
             elif w[:2] == ["stick", "left"]:
-                self.feet = (float(w[2]), float(w[3]))
+                self.feet = walk_of(*w[2:])
             elif w[-1] != "4t" and w[1] == "right-trigger":
                 self.trigger = w[0] in ("down", "press")
                 if w[0] == "press":                 # (its release stays, whatever is dropped)
@@ -272,14 +315,14 @@ class ToyAim:
     def on(self, seconds=6.0):
         d, rnd = self.d, self.rnd
         rule = look.Look(self.CURVE, self.THRESHOLD, self.RAMPS, self.SPEED)
-        far, round_, way, t, tick = rnd.uniform(2.5, 7.0), rnd.uniform(-3, 3), 1, 0.0, 1000.0
+        far, turned, way, t, tick = rnd.uniform(2.5, 7.0), rnd.uniform(-3, 3), 1, 0.0, 1000.0
         sample, read, good, fired, pace = 0.0, 0.0, 0.0, 0.0, []
         while t < seconds:
             dt = rnd.uniform(0.8, 1.25) / self.fps
             t, tick = t + dt, tick + min(1.0, dt * 30.0)
             way = rnd.choice((-1, 0, 1)) if rnd.random() < 0.7 * dt else way
-            round_ += way * 1.2 * min(1.0, self.fps / 30.0) * dt / far      # (the game's ticks, not the clock)
-            target = (far * math.cos(round_), far * math.sin(round_), 0.0)
+            turned += way * 1.2 * min(1.0, self.fps / 30.0) * dt / far      # (the game's ticks, not the clock)
+            target = (far * math.cos(turned), far * math.sin(turned), 0.0)
             if t >= read:
                 read = t + 0.05
                 self.lines(t)
@@ -327,6 +370,7 @@ class ToyRide:
     # the seats, by the game's own test: the marker in the vehicle's frame, its way and side, the unit's side, in
     # degrees
     SEATS = {0: (((0.07, 0.26), 80.0, 70.0, 70.0),), 2: (((0.18, 0.0), 180.0, 110.0, 60.0),)}
+    TICK = 1.0 / 30.0
     # (the fifth level's: two doors)
     SEATS5 = {0: (((-0.03, 0.18), 90.0, 80.0, 70.0), ((-0.03, -0.18), -90.0, 80.0, 70.0))}
 
@@ -343,8 +387,7 @@ class ToyRide:
         dr.memory, dr.s["lvl"], dr.s["play"] = self.memory, 0.5, 1.0
         dr.begin_level(1.0, 4990, self.pos, goal, "a check")
         dr.s["passed"] = [(g, 900) for g, _ in dr.s["passed"]]
-        self.look = look.Look(ToyAim.CURVE, ToyAim.THRESHOLD, ToyAim.RAMPS, ToyAim.SPEED)
-        look.Look.read = classmethod(lambda cls, reads: self.look)
+        self.look = dr.look = look.Look(ToyAim.CURVE, ToyAim.THRESHOLD, ToyAim.RAMPS, ToyAim.SPEED)
         self.fifth = goal >= level5.THOUSAND
         if self.fifth:
             self.KIND = 0
@@ -412,63 +455,26 @@ class ToyRide:
         return r
 
     def run(self, seconds, until=None):
-        d, dt, end, sample, read = self.d, 1.0 / 30.0, self.t + seconds, self.t, self.t
+        """So many seconds of it, a look of the driver every 0.2; True as soon as until(self) says so."""
+        end = sample = read = self.t
+        end += seconds
         while self.t < end:
-            self.t, self.tick = self.t + dt, self.tick + 1.0
+            self.t, self.tick = self.t + self.TICK, self.tick + 1.0
             if self.t >= read:
                 read = self.t + 0.05
                 ToyAim.lines(self, self.t)
             for step in sorted(self.steps):
-                if step[0] > self.t or step not in self.steps:
-                    continue
-                self.steps.remove(step)
-                w = step[2]
-                if w[0] == "drop":
-                    self.steps = [q for q in self.steps if q[1] > step[1]]
-                elif w[:2] == ["stick", "right"]:
-                    self.stick = (float(w[2]), float(w[3]))
-                elif w[:2] == ["stick", "left"]:
-                    self.feet = (float(w[2]), float(w[3]))
-                elif w[1] == "right-trigger":
-                    self.trigger = w[0] == "down"
-                elif w[1] == "x-button":
-                    self.hold = self.tick + int(w[2][:-1])
-            for k, v in enumerate(ToyAim.stretched(d, *self.stick)):
-                turn = self.look.turn(k, v, dt, 0.0) * (1.0 if v > 0 else -1.0) * (self.share if self.seat else 1.0)
-                if k == 0:
-                    self.yaw -= turn
-                else:
-                    self.pitch = max(-85.0, min(85.0, self.pitch + turn))
-            y = math.radians(self.yaw)
+                if step[0] <= self.t and step in self.steps:
+                    self.steps.remove(step)
+                    self.make(step)
+            self.turn_view()
             if self.hold and self.tick >= self.hold - 10:           # (held long enough: into the seat, or out of it)
                 self.hold = None
-                if self.seat:
-                    self.seat, self.pos = None, [self.at[0] + 1.2, self.at[1], self.at[2]]
-                elif self.up < 0.6:                                 # (on its side: turned back up from near by)
-                    self.up = 1.0 if math.dist(self.pos, self.at) < 1.3 else self.up
-                elif self.by_seat() and not self.taken and self.flags == (0, 0):
-                    self.seat = 1
+                self.button_held()
             if self.seat:
-                off = (self.yaw - self.head + 180.0) % 360.0 - 180.0
-                self.head += max(-4.0, min(4.0, off)) * (1.0 if self.spot else min(1.0, abs(self.speed) / 0.1))
-                self.speed += max(-0.01, min(0.01, 0.25 * self.feet[1] - self.speed))
-                h = math.radians(self.head)
-                to = (self.at[0] + self.speed * math.cos(h), self.at[1] + self.speed * math.sin(h))
-                on = self.rock and math.dist(to, self.rock[0]) < self.rock[1] and self.feet[1] > 0.0 and \
-                    math.dist(to, self.rock[0]) < math.dist(self.at[:2], self.rock[0])
-                self.up = max(-1.0, self.up - 0.04) if on else min(1.0, self.up + 0.03)
-                self.least = min(self.least, self.up)
-                if self.up <= 0.0:                                  # (over on its side: the game puts the unit out)
-                    self.seat, self.pos = None, [self.at[0] + 1.2, self.at[1], self.at[2]]
-                if self.wall and self.wall(to) or on:
-                    self.speed = 0.0
-                else:
-                    self.at[:2] = to
-                    q = [a - b for a, b in zip(self.at, level4.START)]
-                    self.at[2] = level4.START[2] + min(level5.ROAD if self.fifth else level4.ROAD,
-                                                   key=lambda r: geometry.flat(r, q) + abs(r[2] - q[2]))[2]
-                self.fired += self.trigger
+                self.drive()
             else:
+                y = math.radians(self.yaw)
                 self.pos[0] += geometry.SPEED * (self.feet[1] * math.cos(y) + self.feet[0] * math.sin(y))
                 self.pos[1] += geometry.SPEED * (self.feet[1] * math.sin(y) - self.feet[0] * math.cos(y))
             if self.t >= sample:
@@ -477,6 +483,61 @@ class ToyRide:
             if until and until(self):
                 return True
         return until is None
+
+    def make(self, step):
+        """One step of the script."""
+        _, line, w = step
+        if w[0] == "drop":
+            self.steps = [q for q in self.steps if q[1] > line]
+        elif w[:2] == ["stick", "right"]:
+            self.stick = (float(w[2]), float(w[3]))
+        elif w[:2] == ["stick", "left"]:
+            self.feet = walk_of(*w[2:])
+        elif w[1] == "right-trigger":
+            self.trigger = w[0] == "down"
+        elif w[1] == "x-button":
+            self.hold = self.tick + int(w[2][:-1])
+
+    def turn_view(self):
+        side, up = (math.copysign(self.look.turn(k, v, self.TICK, 0.0), v) * (self.share if self.seat else 1.0)
+                    for k, v in enumerate(ToyAim.stretched(self.d, *self.stick)))
+        self.yaw, self.pitch = self.yaw - side, max(-85.0, min(85.0, self.pitch + up))
+
+    def out(self):
+        """Out of the seat, to the vehicle's side."""
+        self.seat, self.pos = None, [self.at[0] + 1.2, self.at[1], self.at[2]]
+
+    def button_held(self):
+        """Out of the seat; or one on its side is turned back up from near by; or into the seat."""
+        if self.seat:
+            self.out()
+        elif self.up < 0.6:
+            self.up = 1.0 if math.dist(self.pos, self.at) < 1.3 else self.up
+        elif self.by_seat() and not self.taken and self.flags == (0, 0):
+            self.seat = 1
+
+    def drive(self):
+        """A tick in the seat: the vehicle turns to the view, tips over on the rock (over on its side the game puts the
+        unit out), stands at the wall, and else goes on along the road's height."""
+        off = geometry.half_turn(self.yaw - self.head)
+        self.head += max(-4.0, min(4.0, off)) * (1.0 if self.spot else min(1.0, abs(self.speed) / 0.1))
+        self.speed += max(-0.01, min(0.01, 0.25 * self.feet[1] - self.speed))
+        h = math.radians(self.head)
+        to = (self.at[0] + self.speed * math.cos(h), self.at[1] + self.speed * math.sin(h))
+        on_rock = self.rock and self.feet[1] > 0.0 and math.dist(to, self.rock[0]) < min(
+            self.rock[1], math.dist(self.at[:2], self.rock[0]))
+        self.up = max(-1.0, self.up - 0.04) if on_rock else min(1.0, self.up + 0.03)
+        self.least = min(self.least, self.up)
+        if self.up <= 0.0:
+            self.out()
+        if self.wall and self.wall(to) or on_rock:
+            self.speed = 0.0
+        else:
+            self.at[:2] = to
+            q = [a - b for a, b in zip(self.at, level4.START)]
+            self.at[2] = level4.START[2] + min(level5.ROAD if self.fifth else level4.ROAD,
+                                               key=lambda r: geometry.flat(r, q) + abs(r[2] - q[2]))[2]
+        self.fired += self.trigger
 
 
 class MadeUpMap:

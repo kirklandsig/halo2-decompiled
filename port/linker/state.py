@@ -32,8 +32,8 @@ class Link:
                     symbols, plain, rows and grouping (undefined.py); lacks, lacking, missing_known, must_be_whole and
                     lack_refused (doubled.py); functions and stand_in_globals, what gets a stand-in, and unanswered, what none
     the program     program_file; linked and made, whether the plain link and it went well; the notes on each
-    for Windows     windows_lacks, windows_lacking, windows_missing, windows_holds, needed_left_out, differ; windows_not_made,
-                    the programs --windows was to make and did not
+    for Windows     windows_lacks, windows_lacking, windows_missing, windows_holds, needed_left_out, differ; windows_not_made, why
+                    a program that was asked for is not there
     a player's start    early, the EarlyRun; started, whether a run has begun; start_key; changed, the files that changed meanwhile
     the end         left_out, port-left-out.tsv's rows; interrupted, the runs Ctrl+C ended; compiled_after, seconds; lines, the
                     summary's by their subject; record, for results.json"""
@@ -52,7 +52,7 @@ class Link:
         self.linked, self.made, self.early, self.started = False, False, None, False
         self.link_note, self.host_note, self.groups_note, self.run_note, self.debug_note = "no objects", "", "", "", ""
         self.windows_lacks, self.windows_lacking, self.windows_missing, self.windows_holds, self.differ = [], [], [], None, []
-        self.windows_not_made = []
+        self.windows_not_made = ""
         self.left_out, self.needed_left_out, self.interrupted, self.changed = [], [], [], []
         self.lines = collections.defaultdict(list)
         self.record = {"compiler": args.compiler, "target": args.target if args.compiler == "clang" else None}

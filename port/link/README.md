@@ -146,9 +146,10 @@ what lacks there. The Windows program needs only libraries every Windows has.
 
 - on Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 44, openSUSE Tumbleweed and Leap 15.6 and AlmaLinux 9, with
   the packages that `check-pc.sh` names there. On Arch the start and the graphics are tried, and not the window library;
-- on flatpak's system, which has no packages of its own, started from the menu by the rules of GNOME and of KDE.
-
-Two folders on one PC, the second with a folder `drives` in it, played a System Link match together.
+- on flatpak's system, which has no packages of its own, started from the menu by the rules of GNOME and of KDE;
+- on a desktop of its own (GNOME 46) that no display showed: started by its name as a double click does, asked for the copy
+  in the real windows, then started from the desktop's menu. A campaign was begun, saved, found again and played on;
+- twice on one PC, the second folder with a folder `drives` in it, for a System Link match of the two.
 
 Debian 12's software Vulkan driver (Mesa 22.3) stops at the first picture.
 Use `HALO2_PORT_GRAPHICS=software` on a PC with that driver.
@@ -295,7 +296,6 @@ game defines is taken from there, and only what neither defines is looked for in
 | `thread_start.c` | gives every thread, the port's own and those of the host's libraries, a stack for signals, so a stack overflow there is reported |
 | `data_folder.c` | the look at the game's data at the start, and at each map the game gives up |
 | `game_runtime.c` | the C library calls of the game's code |
-| `pad.c` | a scripted gamepad for a tree whose runtime has none |
 | `member_tables.cpp` | the game's hand-built objects in a Linux-named link |
 | `stand_ins.cpp` | values for globals the source does not set; it offers none now |
 | `inside.py`, `past.py`, `reach.py`, `loops.py`, `whole.py` | the checks of the objects, each described below |
@@ -323,7 +323,7 @@ function of one thing, the `Link` (`state.py`): it reads there what the steps be
 | `commands.py`, `compiles.py`, `reuse.py`, `compiler_errors.py` | how a file is compiled, several at once, when an earlier object is kept, and what a compiler said |
 | `game_files.py`, `port_files.py`, `inline_units.py`, `stand_ins.py` | the objects: the game's, the port's, the units for inline functions, `--stand-in` |
 | `source_index.py`, `names.py`, `objects.py`, `host.py` | what is read: the source's text, the names' spellings, objects and programs, the PC's libraries |
-| `linux_names.py`, `runtime_calls.py`, `replacements.py`, `link_copies.py`, `doubled.py`, `joined_names.py` | what is changed in the copies that the linkers take, a section below for each |
+| `linux_names.py`, `runtime_calls.py`, `replacements.py`, `own_copies.py`, `link_copies.py`, `doubled.py`, `joined_names.py` | what is changed in the copies that the linkers take, a section below for each |
 | `host_link.py`, `missing_code.py` (with `missing_code.s`), `missing_globals.py` | the links of the Linux program, and stand-ins for what it lacks |
 | `undefined.py`, `definitions.py`, `agreement.py`, `type_check.py`, `code_lists.py`, `compare.py` | the lists |
 | `run_program.py` with `run_*.py`, `start_again.py`, `streams.py`, `progress.py`, `fault_report.py` | a run: its settings, its start and end, its report, the start with nothing changed |
@@ -349,8 +349,13 @@ version of `name`: GNU ld takes every class's function `v3` for one symbol, and 
 open at all. So link.py links from copies of the objects (`link-objects/`) in which `@` is `~`, a character no name
 uses, and turns every name it reads back into the real one. The game's objects and every list keep the real names.
 
-Where a strong and a weak definition of one name meet in the game's files, the linkers keep the strong one.
-`duplicates.tsv` lists each such pair with what the program holds.
+**A file's own copy of another file's function.** One file may write `static` before a copy of a function that a header
+declares for every file. The console's compiler kept such a copy to its file. clang lets the others see it: Linux's linkers
+then drop it for the full definition, and Windows' linker stops at the two. So `own_copies.py` makes it its file's own
+again on both systems, and that file calls it, as on the console. The summary names each.
+
+Where a strong and a weak definition of one variable meet, the linkers keep the strong one. `duplicates.tsv` lists each
+such pair with what the program holds.
 
 ### A name the port and the game both have
 
@@ -372,6 +377,10 @@ else of `CHANGED`: read both definitions, then set the row right. There are 15:
 | the network page allocator's table of functions | the port's, on purpose | yes: the game calls through all fourteen entries, and the game's file gives one |
 | `session_lobby_leave_both`, `session_party_machine_count`, `session_party_player_count`, the session's end and its counts | the game's | yes: the port's do nothing and answer 0 |
 | ten globals: `g_window_manager`, `g_render_globals_definition`, `g_level_baked_lighting`, `g_loaded_level_section`, `g_scenario`, `g_tag_instances`, `g_game_globals`, `g_game_time_globals`, `g_session_lifecycle_state`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
+
+**A name the port looks for under an old type.** The linker's name of a variable holds its type. Once the game's source gives
+one another type, a port file that names the old one reads its own empty placeholder. The summary's last line then says
+`THE PORT READS AN EMPTY PLACEHOLDER`, with the file and the name to write there. The link goes on.
 
 ### A program with a function missing
 
@@ -405,7 +414,7 @@ one aligned step that faults on the game's stack. The port's own code keeps the 
 A function that is inline in its own file and called from other files gets no copy a linker could take. For each file
 that defines one, link.py compiles a generated unit (`keep/<file>.cpp`) that includes the game file and uses each
 such function; the unit's object takes the file's place. `keep.tsv` says which form kept each. In the port's link
-these are 72 functions of 50 files, and 109 of 74 with `--game-opt 2`, where more functions are expanded in place
+these are 71 functions of 50 files, and 109 of 75 with `--game-opt 2`, where more functions are expanded in place
 and lose their copy. No compiler flag does the same.
 
 ### An optimised game build
@@ -432,8 +441,6 @@ last column is how many of some 1,830 objects each one changes at `-O2`, beside 
 The console's conversion of a number too large for its type keeps the low bits; with that flag clang gives the type's
 largest number instead.
 
-An optimised GCC build would hang: no flag of GCC's that was tried keeps the read of such a wait.
-
 `loops.tsv` (`loops.py`, made with `--game-opt` unless `--no-loops` is given) shows such a hang without a run: it
 lists each loop with no call in it whose way out never changes inside the loop, as `wait` when the test reads memory
 each time round and `endless` when it reads none. `--compare TAG` names each wait of an earlier build that is now
@@ -445,18 +452,14 @@ clang's 32-bit targets pick a processor without SSE, so a folder's command that 
 arithmetic done by the old floating-point unit. link.py adds `-msse2 -mfpmath=sse` to the commands of the port's C
 files, for Linux and for Windows, unless a command names its own. `--host-fp folder` leaves the commands as they are.
 
-The Linux commands also get `-fno-pic`. The program is linked at a fixed address (the game's objects are not
-position-independent), and clang's Linux target otherwise reads each variable of the port through a table. Each command
-has `-mstackrealign`, since the game's code calls the port's with a stack aligned to 4 bytes.
+The Linux commands also get `-fno-pic`: the program lies at a fixed address, and clang's Linux target otherwise reads each
+variable of the port through a table. Each command has `-mstackrealign`, since the game's stack is aligned to 4 bytes.
 
 ### The program's size and its start
 
-The player's program is 7 MB, 5.6 MB of it code. Its debug information goes to a file beside it, which the program names
-for a debugger. The 60 MB of memory that starts as zero costs nothing until it is used.
-
-The program asks the system for the C library and its mathematical part only. The C++ library and the compiler's
-support library are linked into it, so it runs on a system that has neither in 32 bits. No part of it asks for an
-executable stack.
+The player's program is 8.5 MB, 6.5 MB of it code. Its debug information goes to a file beside it, which the program
+names for a debugger. The 72 MB of memory that starts as zero costs nothing until it is used. The program asks the system
+for the C library and its mathematical part only: the C++ library and the compiler's support library are linked into it.
 
 Everything before the game's main takes about 15 milliseconds. What a player waits for is link.py, before the
 program starts. So link.py keeps, beside the program, what the program was made of (`start.json`): the compile
@@ -481,22 +484,19 @@ A function given the address of a 6-byte variable that writes 8 bytes there chan
 compiler reports it when the function is in another file, and what lies behind a variable is each build's own
 choice. `--reach` (`reach.py`, half a minute, clang only) looks for such places over the whole program: it compiles
 each file to the compiler's text form, follows each address through fixed offsets, calls and pointers nothing
-changes, and compares the last byte reached with the variable's size. It does not follow an offset worked out while
-the game runs, a pointer read back from memory, a call through a pointer, or inline assembly, so an empty list is no
-proof.
+changes, and compares the last byte reached with the variable's size. It does not follow an offset worked out while the
+game runs, a pointer read back from memory, a call through a pointer, or inline assembly: an empty list is no proof.
 
-`reach_known.tsv` holds the 8 variables that are reached past their end and are no fault, each with its reason: the
-next variables are meant and the program keeps them there, or the code that reads further does so only in a case
-its caller never asks for. A variable the list lacks is named by the summary and fails the tests. When the source
-corrects one, the summary says it is gone, and its row is to be deleted.
+`reach_known.tsv` holds the 8 variables that are reached past their end and are no fault, each with its reason: the next
+variables are meant and the program keeps them there, or the code reads further only in a case its caller never asks for.
+A variable the list lacks is named by the summary and fails the tests. One that is gone is named too: delete its row.
 
 ### One name, two meanings
 
 A linker joins two files by a name alone. Two disagreements pass it without a word:
 
 - **An inline function or a class table written differently in two files.** The linker keeps the first copy it
-  meets. `bodies.tsv` lists each name whose copies do not hold the same; every unoptimised link of the port's
-  compiler makes it.
+  meets. `bodies.tsv`, which every unoptimised link of the port's compiler makes, lists each such name.
 - **A structure two files define differently under one name**, or a global one file declares larger than it is. A
   caller may then leave too little room for a result, or look for it in another place. `signatures.tsv` lists them,
   with `--reach`.
@@ -582,6 +582,9 @@ a Windows build of the port needs"). It takes the lists and commands from their 
 - the start is the port's own, and the import libraries are made from the export lists of a folder of 32-bit DLLs;
 - one program is linked for each C library the folder has.
 
+When one cannot be made, link.py ends with status 7, and its last line says why: the linker's first error, or what the PC
+lacks for such a link. The Linux program is there all the same.
+
 A name that one of the port's own files uses and an image lacks fails the step, each on a line of its own (status 4),
 as a function of the game's does ("A program with a function missing"); `--allow-missing` goes on. A port file that
 does not compile, for Linux or for Windows, fails its link too (status 3), named with the compiler's first error;
@@ -629,12 +632,11 @@ static objects, 64-bit division).
 
 Where such a link ends:
 
-- clang's Linux target compiles 1,828 of the 1,833 files. Five compile-time size checks in the source fail (a pointer
-  to a member function is 8 bytes there and 4 in Microsoft's layout), and the names of those five files are missing.
-- Past them, a class with a virtual destructor has one slot more than in Microsoft's layout, and the source has
-  classes that name such slots by number. A build that plays the game would need these declarations changed, class
-  by class.
-- GCC reads 337 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
+- clang's Linux target compiles 1,866 of the 1,871 files. Seven compile-time size checks fail in the other five (a pointer
+  to a member function is 8 bytes there and 4 in Microsoft's layout), and 37 names of those files are missing.
+- Past them, a class with a virtual destructor has one slot more than in Microsoft's layout, and the source has classes
+  that name such slots by number. A build that plays the game would need these declarations changed, class by class.
+- GCC reads 353 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
   -fno-exceptions -fno-stack-protector`.
 
 ## Running it from link.py
@@ -686,6 +688,7 @@ game it started have ended; another `--tag` has a folder of its own.
 | 3 | a port file does not compile and is left out of a link |
 | 4 | a program lacks a function or variable that the game can come to, or that one of the port's files uses |
 | 6 | a name inside a record cannot be joined to it |
+| 7 | a Windows program was asked for and is not made |
 | 130 | ended with Ctrl+C, after the report |
 
 The program itself ends with 5 at a time limit and 99 when a stand-in or a fault stopped it. On Windows a crash ends
@@ -770,11 +773,11 @@ image and every game file in the others is made up by the test itself.
 
 | Test | What it holds | Time |
 | --- | --- | --- |
-| `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks, the scripted gamepad | seconds |
+| `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks | seconds |
 | `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine, there at the system's own windows too | under a minute |
 | `python3 port/link/player_folder_test.py` | the folder a player gets, by parts that can also be named and run side by side: `folders`, what is in it and what must not be; `linux` and `windows`, both start files from the double click to the game (Windows's under Wine; `--no-wine`); `shells`, `play.sh` in each shell with its settings and its log; `pc`, the check on 50 made-up PCs that each lack something; `other`, a click on the menu's entry on a system of another family. The last two need `bwrap`, and `other` flatpak's GNOME or KDE platform with its 32-bit part; without them they are left out and say so | 1 minute |
 | `python3 port/link/player_folder_test.py game --program FILE --data COPY` | the game itself on such PCs, each library missing in its turn, and from the menu on the other system. The one test here that needs the game's files; `--xbe FILE` where the executable is not in COPY, `--only NAME,NAME` for some | 1 minute each |
-| `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game with and without a hole, with and without the network, and two that are another game on each system | 1 minute |
+| `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game: whole, with a hole, without the network, as another game on each system, with a variable the port names wrongly, and with a Windows program that cannot be made | 1 minute |
 | `python3 port/link/same_objects_test.py` | that a change leaves every game object as it was, against the last commit ("A change that must change nothing") | seconds; 2 minutes when a header that every file reads is another one |
 | `python3 port/link/link_test.py` | link.py and every file here, with the port's compiler | 2 to 5 minutes |
 | `python3 port/link/link_test.py --target linux` | the same in a clang link with Linux names | 2 to 3 minutes |
@@ -785,7 +788,7 @@ image and every game file in the others is made up by the test itself.
 
 link_test.py compiles small files as the game's are compiled, links them with the steps of `port/linker/`, runs them and
 looks at what comes out. Its checks lie in `port/linker/tests/`, a file a subject; `--list` names each with what it holds,
-and `--only NAME ...` runs some, by file or by name:
+and `--only NAME ...` runs some, by file or by name. Several may run at once, each with a `--folder` of its own:
 
     python3 port/link/link_test.py --only reuse check_exit
 
@@ -834,8 +837,8 @@ do not fit this program: `-fno-sanitize=function` and `-fno-sanitize-address-glo
    the link can give is in place (the optimised build, SSE2, code at a fixed address).
 3. **`g_light_definition_storage`** (`src/render_lights_shadows_sky.cpp`), the light an object's own shadow is drawn
    with, is declared as 0xb8 bytes and read to 0xe4. The words read there today never matter, so nothing shows.
-4. **Five size checks** in the game's source stop the Linux-named link: `include/session_lobby_screen.h` (two),
-   `include/xbox_live_message_send_screen.h` (two) and `src/window_manager_events.cpp` (one). The player's build does not
-   need them changed.
+4. **Seven size checks** in the game's source stop the Linux-named link: two each in `include/session_lobby_screen.h`,
+   `include/xbox_live_message_send_screen.h` and `src/online_y_menu_selected_player.cpp`, one in
+   `src/window_manager_events.cpp`. The player's build does not need them changed.
 5. **The Windows program's time limit** (`HALO2_PORT_WINDOWS_SECONDS`) ends it without the exit functions, and its crash
    report takes the callers from the stack's words, not from the frames.

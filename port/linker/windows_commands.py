@@ -5,11 +5,12 @@ from .commands import probe_settings, with_host_fp
 
 
 class NotMade(Exception):
-    """A Windows program that cannot be made: the summary's words, and more lines."""
+    """Why a Windows program cannot be made: the summary's words, and more lines. how: what the summary's line begins with
+    (port/winplay/run.py knows a file that does not compile by it)."""
 
-    def __init__(self, words, *lines):
-        super().__init__(words)
-        self.lines = ["windows link: " + words] + ["  " + line for line in lines]
+    def __init__(self, why, *lines, how="not made"):
+        super().__init__(why)
+        self.lines = ["windows link: %s: %s" % (how, why)] + ["  " + line for line in lines]
 
 
 # clang makes pow(2, x) a call of exp2 wherever it can see the 2, and msvcrt.dll has no exp2

@@ -13,28 +13,28 @@
    playback stream is 0, opening without waiting is mode 1, signed 16-bit
    little-endian samples are format 2, interleaved writes are access 3.
    Sizes in frames are the platform's long. */
-enum { kernel_playback = 0, kernel_no_wait = 1, kernel_s16le = 2, kernel_interleaved = 3 };
-struct kernel_stream;
-typedef void (*kernel_message)(const char *file, int line, const char *function, int error, const char *format, ...);
+enum { alsa_playback = 0, alsa_no_wait = 1, alsa_s16le = 2, alsa_interleaved = 3 };
+struct alsa_stream;
+typedef void (*alsa_message)(const char *file, int line, const char *function, int error, const char *format, ...);
 
 /* The device is asked for 100 ms of buffer (sound_host_reserve), so a write
    waits at most that. */
-enum { kernel_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 };
+enum { alsa_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 };
 
 static void *library;
-static struct kernel_stream *stream;
+static struct alsa_stream *stream;
 
 static int kept;
 
-static int (*open_stream)(struct kernel_stream **, const char *, int, int);
-static int (*set_waiting)(struct kernel_stream *, int);
-static int (*set_shape)(struct kernel_stream *, int, int, unsigned, unsigned, int, unsigned);
-static long (*write_frames)(struct kernel_stream *, const void *, unsigned long);
-static int (*recover)(struct kernel_stream *, int, int);
-static int (*drain)(struct kernel_stream *);
-static int (*close_stream)(struct kernel_stream *);
-static int (*set_messages)(kernel_message);
-static int (*delay)(struct kernel_stream *, long *);
+static int (*open_stream)(struct alsa_stream **, const char *, int, int);
+static int (*set_waiting)(struct alsa_stream *, int);
+static int (*set_shape)(struct alsa_stream *, int, int, unsigned, unsigned, int, unsigned);
+static long (*write_frames)(struct alsa_stream *, const void *, unsigned long);
+static int (*recover)(struct alsa_stream *, int, int);
+static int (*drain)(struct alsa_stream *);
+static int (*close_stream)(struct alsa_stream *);
+static int (*set_messages)(alsa_message);
+static int (*delay)(struct alsa_stream *, long *);
 
 /* The library prints its own reasons for a failure; the output gives one
    line of its own instead. */
@@ -53,35 +53,35 @@ static void quiet(const char *file, int line, const char *function, int error, c
    left, front right, rear left, rear right, centre, low frequency. */
 static const unsigned char usual_order[6] = {speaker_front_left, speaker_front_right, speaker_rear_left,
                                              speaker_rear_right, speaker_centre, speaker_low};
-static unsigned char kernel_order[6];
+static unsigned char alsa_order[6];
 
 /* A channel map as the library gives it: how many channels, then each
    one's position (front left 3, front right 4, rear left 5, rear right 6,
    centre 7, low frequency 8, side left 9, side right 10; the bits above
    the low 16 are flags). The list of maps a device offers gives each with
    a word for its kind before it. */
-enum { kernel_front_left = 3, kernel_front_right, kernel_rear_left, kernel_rear_right, kernel_centre, kernel_low,
-       kernel_side_left, kernel_side_right, kernel_position_bits = 0xffff };
-struct kernel_map { unsigned channels; unsigned position[]; };
-struct kernel_offered { int kind; struct kernel_map map; };
+enum { alsa_front_left = 3, alsa_front_right, alsa_rear_left, alsa_rear_right, alsa_centre, alsa_low,
+       alsa_side_left, alsa_side_right, alsa_position_bits = 0xffff };
+struct alsa_map { unsigned channels; unsigned position[]; };
+struct alsa_offered { int kind; struct alsa_map map; };
 
 /* Where each of the six speakers is in a map of six channels, as output.h
    numbers them (a side pair stands for the rear pair): 1 with order[place]
    set for every place, 0 when the map is not the six speakers. */
-static int six_places(const struct kernel_map *map, unsigned char order[6])
+static int six_places(const struct alsa_map *map, unsigned char order[6])
 {
     unsigned found = 0;
     if (!map || map->channels != 6)
         return 0;
     for (unsigned place = 0; place < 6; ++place) {
         int speaker;
-        switch (map->position[place] & kernel_position_bits) {
-        case kernel_front_left: speaker = speaker_front_left; break;
-        case kernel_front_right: speaker = speaker_front_right; break;
-        case kernel_centre: speaker = speaker_centre; break;
-        case kernel_low: speaker = speaker_low; break;
-        case kernel_rear_left: case kernel_side_left: speaker = speaker_rear_left; break;
-        case kernel_rear_right: case kernel_side_right: speaker = speaker_rear_right; break;
+        switch (map->position[place] & alsa_position_bits) {
+        case alsa_front_left: speaker = speaker_front_left; break;
+        case alsa_front_right: speaker = speaker_front_right; break;
+        case alsa_centre: speaker = speaker_centre; break;
+        case alsa_low: speaker = speaker_low; break;
+        case alsa_rear_left: case alsa_side_left: speaker = speaker_rear_left; break;
+        case alsa_rear_right: case alsa_side_right: speaker = speaker_rear_right; break;
         default: return 0;
         }
         if (found & 1u << speaker)
@@ -104,7 +104,7 @@ static int alsa_play(const int16_t *samples, unsigned frames)
     if (width == 6) {
         for (unsigned i = 0; i < frames && i < sound_host_period; ++i)
             for (unsigned c = 0; c < 6; ++c)
-                ordered[6 * i + c] = samples[6 * i + kernel_order[c]];
+                ordered[6 * i + c] = samples[6 * i + alsa_order[c]];
         samples = ordered;
     }
     while (frames) {
@@ -161,10 +161,10 @@ static void alsa_finish(int played)
    when the library can say it (the map is the caller's to free). */
 static void device_order(void)
 {
-    struct kernel_map *(*current)(struct kernel_stream *) = dlsym(library, "snd_pcm_get_chmap");
-    struct kernel_map *map = current ? current(stream) : NULL;
-    if (!six_places(map, kernel_order))
-        memcpy(kernel_order, usual_order, sizeof(kernel_order));
+    struct alsa_map *(*current)(struct alsa_stream *) = dlsym(library, "snd_pcm_get_chmap");
+    struct alsa_map *map = current ? current(stream) : NULL;
+    if (!six_places(map, alsa_order))
+        memcpy(alsa_order, usual_order, sizeof(alsa_order));
     free(map);
 }
 
@@ -176,14 +176,14 @@ static void device_order(void)
    surround device); one that takes six among others (a card that can
    carry six) has them when it offers a channel map of the six speakers;
    one that takes fewer than six, or offers no such map, has the pair. */
-enum { kernel_own_channels = 0x20000 };
-struct kernel_shape;
+enum { alsa_own_channels = 0x20000 };
+struct alsa_shape;
 
-static int offers_six(void *lib, struct kernel_stream *device)
+static int offers_six(void *lib, struct alsa_stream *device)
 {
-    struct kernel_offered **(*offered)(struct kernel_stream *) = dlsym(lib, "snd_pcm_query_chmaps");
-    void (*offered_free)(struct kernel_offered **) = dlsym(lib, "snd_pcm_free_chmaps");
-    struct kernel_offered **maps = offered && offered_free ? offered(device) : NULL;
+    struct alsa_offered **(*offered)(struct alsa_stream *) = dlsym(lib, "snd_pcm_query_chmaps");
+    void (*offered_free)(struct alsa_offered **) = dlsym(lib, "snd_pcm_free_chmaps");
+    struct alsa_offered **maps = offered && offered_free ? offered(device) : NULL;
     unsigned char order[6];
     int six = 0;
     for (unsigned i = 0; maps && maps[i] && !six; ++i)
@@ -200,22 +200,22 @@ unsigned sound_alsa_speakers(void)
     kept = 1;
     if (!lib)
         return 0;
-    int (*open_device)(struct kernel_stream **, const char *, int, int) = dlsym(lib, "snd_pcm_open");
-    int (*close_device)(struct kernel_stream *) = dlsym(lib, "snd_pcm_close");
-    int (*messages)(kernel_message) = dlsym(lib, "snd_lib_error_set_handler");
-    int (*shape_new)(struct kernel_shape **) = dlsym(lib, "snd_pcm_hw_params_malloc");
-    void (*shape_free)(struct kernel_shape *) = dlsym(lib, "snd_pcm_hw_params_free");
-    int (*shape_all)(struct kernel_stream *, struct kernel_shape *) = dlsym(lib, "snd_pcm_hw_params_any");
-    int (*least)(const struct kernel_shape *, unsigned *) = dlsym(lib, "snd_pcm_hw_params_get_channels_min");
-    int (*most)(const struct kernel_shape *, unsigned *) = dlsym(lib, "snd_pcm_hw_params_get_channels_max");
-    struct kernel_stream *device = NULL;
+    int (*open_device)(struct alsa_stream **, const char *, int, int) = dlsym(lib, "snd_pcm_open");
+    int (*close_device)(struct alsa_stream *) = dlsym(lib, "snd_pcm_close");
+    int (*messages)(alsa_message) = dlsym(lib, "snd_lib_error_set_handler");
+    int (*shape_new)(struct alsa_shape **) = dlsym(lib, "snd_pcm_hw_params_malloc");
+    void (*shape_free)(struct alsa_shape *) = dlsym(lib, "snd_pcm_hw_params_free");
+    int (*shape_all)(struct alsa_stream *, struct alsa_shape *) = dlsym(lib, "snd_pcm_hw_params_any");
+    int (*least)(const struct alsa_shape *, unsigned *) = dlsym(lib, "snd_pcm_hw_params_get_channels_min");
+    int (*most)(const struct alsa_shape *, unsigned *) = dlsym(lib, "snd_pcm_hw_params_get_channels_max");
+    struct alsa_stream *device = NULL;
     unsigned answer = 0;
     if (messages)
         messages(quiet);
     if (open_device && close_device && shape_new && shape_free && shape_all && least && most &&
-        open_device(&device, name ? name : "default", kernel_playback, kernel_no_wait | kernel_own_channels)
+        open_device(&device, name ? name : "default", alsa_playback, alsa_no_wait | alsa_own_channels)
             >= 0 && device) {
-        struct kernel_shape *shape = NULL;
+        struct alsa_shape *shape = NULL;
         unsigned fewest = 0, largest = 0;
         if (shape_new(&shape) >= 0 && shape) {
             if (shape_all(device, shape) >= 0 && least(shape, &fewest) >= 0 && most(shape, &largest) >= 0)
@@ -255,11 +255,11 @@ int sound_alsa_open(void)
        switched to writes that wait for room. */
     int usable = open_stream && set_waiting && set_shape && write_frames && recover && drain && close_stream;
     if (usable &&
-        open_stream(&stream, device ? device : "default", kernel_playback, kernel_no_wait) >= 0 &&
+        open_stream(&stream, device ? device : "default", alsa_playback, alsa_no_wait) >= 0 &&
         stream) {
         if (set_waiting(stream, 0) >= 0 &&
-            set_shape(stream, kernel_s16le, kernel_interleaved, sound_output_channels(), sound_output_rate, 1,
-                      kernel_latency_us) >= 0) {
+            set_shape(stream, alsa_s16le, alsa_interleaved, sound_output_channels(), sound_output_rate, 1,
+                      alsa_latency_us) >= 0) {
             if (sound_output_channels() == 6)
                 device_order();
             return 1;

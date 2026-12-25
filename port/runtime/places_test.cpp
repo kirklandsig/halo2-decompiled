@@ -179,25 +179,16 @@ static bool says_who(const char *text)
 	return !end[i];
 }
 
-int main(int count, char **words)
+/* the graphics memory's two places */
+static BYTE *const g_first_view = (BYTE *)0x83145000, *const g_second_view = (BYTE *)0xf3145000;
+static const DWORD g_view_length = 0x4000000 - 0x3145000;
+
+/* LACKING: something sits in the second one, and the program had its last start (test.py) */
+static void check_list(bool lacking)
 {
-	test_own_root();
-	const char *mode = getenv("HALO2_PORT_TEST_MODE"), *wanted = getenv("PORT_TEST_AGAIN"), *there = NULL;
-	char *rest;
 	int places_count, held = 0;
 	const port_host_place *places = port_host_places(&places_count);
-	const int again = port_host_places_again(&there);
-	BYTE *first = (BYTE *)0x83145000, *second = (BYTE *)0xf3145000;
-	const DWORD length = 0x4000000 - 0x3145000;
-	const bool lacking = mode && test_same(mode, "lacking");
-	mode = mode ? mode : "";
-#ifdef __ELF__
-	printf("on Linux, %d more starts\n", again);
-#else
-	printf("on Windows, %d more starts\n", again);
-#endif
-
-	bool whole = places_count == 3 && places[0].start <= (void *)0x80061000 && places[2].start <= second;
+	bool whole = places_count == 3 && places[0].start <= (void *)0x80061000 && places[2].start <= g_second_view;
 	for (int i = 0; i < places_count; i++)
 	{
 		held += places[i].held;
@@ -210,6 +201,13 @@ int main(int count, char **words)
 	TEST_CHECK("port_host_places", "lists the game's memory and the graphics memory's two places", whole);
 	TEST_CHECK("port_host_places", lacking ? "says which one is lacking" : "the program has every one",
 		lacking ? held == 2 && !places[2].held : held == places_count);
+}
+
+/* the program started again until it had its places: AGAIN times */
+static void check_starts(int again, const char *there, int count, char **words)
+{
+	const char *wanted = getenv("PORT_TEST_AGAIN");
+	char *rest;
 	if (wanted)
 	{
 		/* "3", or "3+" where the host's own libraries may be in the way once
@@ -225,7 +223,12 @@ int main(int count, char **words)
 	/* test.py's words (TEST_WORDS) */
 	TEST_CHECK("port_host_places_again", "the program has its words whole", count == 4 && test_same(words[1], "a word") &&
 		test_same(words[2], "a \"quoted\\ one\\") && test_same(words[3], ""));
+}
+
 #ifdef __ELF__
+/* by which kind of start: with a fixed layout first, and laid out anew where that did not help */
+static void check_layout(int again, const char *mode, bool lacking)
+{
 	char name[16] = "";
 	prctl(16 /* PR_GET_NAME */, name);
 	TEST_CHECK("port_host_places_again", "the list of tasks has the program by its own name", test_same(name, "places_test"));
@@ -239,75 +242,121 @@ int main(int count, char **words)
 		TEST_CHECK("port_host_places_again", "by starts laid out anew where one with a fixed layout did not help", randomised());
 	if (getenv("PORT_TEST_NO_PERSONALITY"))
 		TEST_CHECK("port_host_places_again", "without leave to choose the layout, by starts laid out anew", randomised());
-#else
-	if (again && !lacking)
-		TEST_CHECK("port_host_places", "what is put into the program in a start of its own finds them held", g_sits != 1);
+}
 #endif
 
-	int mapped = port_host_map_twin(first, second, length);
-	if (lacking)
+static void check_both_places()
+{
+	const int mapped = port_host_map_twin(g_first_view, g_second_view, g_view_length);
+	TEST_CHECK("port_host_map_twin", "maps the block at both places", mapped == 0);
+	if (mapped == 0)
 	{
-		char words_there[96];
-		/* asked twice, and said once (test.py) */
-		TEST_CHECK("port_host_map_twin", "taken, with nothing mapped", mapped == PORT_HOST_TWIN_TAKEN &&
-			port_host_map_twin(first, second, length) == PORT_HOST_TWIN_TAKEN && port_host_map_twin(first, NULL, length) == 0);
-		port_host_place_holder((void *)sits_at(getenv("PORT_TEST_SITS"), NULL), 0x10000, words_there, sizeof(words_there));
+		g_first_view[0x700000] = 7;
+		TEST_CHECK("port_host_map_twin", "and both show it", g_second_view[0x700000] == 7);
+	}
+}
+
+static void check_lacking_place()
+{
+	const int mapped = port_host_map_twin(g_first_view, g_second_view, g_view_length);
+	char words_there[96];
+	/* asked twice, and said once (test.py) */
+	TEST_CHECK("port_host_map_twin", "taken, with nothing mapped", mapped == PORT_HOST_TWIN_TAKEN &&
+		port_host_map_twin(g_first_view, g_second_view, g_view_length) == PORT_HOST_TWIN_TAKEN && port_host_map_twin(g_first_view, NULL, g_view_length) == 0);
+	port_host_place_holder((void *)sits_at(getenv("PORT_TEST_SITS"), NULL), 0x10000, words_there, sizeof(words_there));
 #ifdef __ELF__
-		TEST_CHECK("port_host_place_holder", "says what sits in a place", test_same(words_there, "places_test sits there"));
+	/* (in some of the layouts a library of the system's lies there already, and the test's own file does not) */
+	TEST_CHECK("port_host_place_holder", "says what sits in a place", g_sits == 1 ?
+		test_same(words_there, "places_test sits there") : !test_same(words_there, "nothing sits there now"));
 #else
-		TEST_CHECK("port_host_place_holder", "says what sits in a place",
-			test_same(words_there, "other memory of the program sits there"));
+	TEST_CHECK("port_host_place_holder", "says what sits in a place",
+		test_same(words_there, "other memory of the program sits there"));
 #endif
-	}
-	else
-	{
-		TEST_CHECK("port_host_map_twin", "maps the block at both places", mapped == 0);
-		if (mapped == 0)
-		{
-			first[0x700000] = 7;
-			TEST_CHECK("port_host_map_twin", "and both show it", second[0x700000] == 7);
-		}
-	}
-	printf("done %s\n", test_failures ? "with failures" : "ok");
-	fflush(NULL);
-#ifndef __ELF__
-	if (test_same(mode, "ended"))
-	{
-		if (!end_the_starter(41))
-			printf("FAIL port_host_places_again the first process could not be ended\n");
-		fflush(NULL);
-		Sleep(2000);
-		/* (whoever started the test may have read its output by now; the
-		   standard error is read later, test.py) */
-		_write(2, "the second process still runs\n", 30);
-	}
-	if (test_same(mode, "closed"))
-	{
-		const int returned = close_the_starter(42);
-		Sleep(500);
-		_write(2, "the second process goes on\n", 27);
-		if (returned != 1)
-			_write(2, returned ? "the event could not be made\n" : "the first process did not answer\n", returned ? 28 : 33);
-	}
-#endif
-	if (test_same(mode, "crash"))
-		*(volatile int *)16 = 1;
-	if (test_same(mode, "interrupt"))
-	{
-		printf("waiting for Ctrl+C\n");
-		fflush(NULL);
-		for (;;)
-			Sleep(1000);
-	}
+}
 
-	/* the game's first call for its memory: the program ends here where the
-	   graphics memory has no place */
+/* ---- the ends a run is asked for ---- */
+
+#ifndef __ELF__
+static void end_first_process()
+{
+	if (!end_the_starter(41))
+		printf("FAIL port_host_places_again the first process could not be ended\n");
+	fflush(NULL);
+	Sleep(2000);
+	/* (whoever started the test may have read its output by now; the
+	   standard error is read later, test.py) */
+	_write(2, "the second process still runs\n", 30);
+}
+
+static void close_first_process()
+{
+	const int returned = close_the_starter(42);
+	Sleep(500);
+	_write(2, "the second process goes on\n", 27);
+	if (returned != 1)
+		_write(2, returned ? "the event could not be made\n" : "the first process did not answer\n", returned ? 28 : 33);
+}
+#endif
+
+static void wait_for_interrupt()
+{
+	printf("waiting for Ctrl+C\n");
+	fflush(NULL);
+	for (;;)
+		Sleep(1000);
+}
+
+/* the game's first call for its memory: the program ends here where the
+   graphics memory has no place */
+static bool game_memory(bool lacking)
+{
 	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
 	if (lacking)
 	{
 		printf("FAIL XPhysicalAlloc ends a program that lacks the graphics memory's place\n");
-		return 1;
+		return false;
 	}
 	((BYTE *)0x80061000)[0] = ((BYTE *)0x83144fff)[0] = 1;
+	return true;
+}
+
+int main(int count, char **words)
+{
+	test_own_root();
+	const char *mode = getenv("HALO2_PORT_TEST_MODE"), *there = NULL;
+	mode = mode ? mode : "";
+	const bool lacking = test_same(mode, "lacking");
+	const int again = port_host_places_again(&there);
+#ifdef __ELF__
+	printf("on Linux, %d more starts\n", again);
+#else
+	printf("on Windows, %d more starts\n", again);
+#endif
+	check_list(lacking);
+	check_starts(again, there, count, words);
+#ifdef __ELF__
+	check_layout(again, mode, lacking);
+#else
+	if (again && !lacking)
+		TEST_CHECK("port_host_places", "what is put into the program in a start of its own finds them held", g_sits != 1);
+#endif
+	if (lacking)
+		check_lacking_place();
+	else
+		check_both_places();
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	fflush(NULL);
+#ifndef __ELF__
+	if (test_same(mode, "ended"))
+		end_first_process();
+	if (test_same(mode, "closed"))
+		close_first_process();
+#endif
+	if (test_same(mode, "crash"))
+		*(volatile int *)16 = 1;
+	if (test_same(mode, "interrupt"))
+		wait_for_interrupt();
+	if (!game_memory(lacking))
+		return 1;
 	return test_same(mode, "status") ? 37 : test_failures != 0;
 }

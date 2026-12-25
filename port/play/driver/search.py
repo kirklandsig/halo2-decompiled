@@ -155,8 +155,8 @@ class Search:
         if not 0.0 <= height <= b[4][2]:
             search["notgoal"].update((g, floor) for g in goals)
             goals.clear()
-            self.log(
-                "t%d under or over volume %s on floor %d (height %.2f of %.2f): its cells here are no place to get to" % (
+            self.log("t%d under or over volume %s on floor %d (height %.2f of %.2f): its cells here are no place to "
+                     "get to" % (
                 tick, goal, floor, height, b[4][2]))
         elif search.get("nudged") != (here, floor):
             search["nudged"] = (here, floor)

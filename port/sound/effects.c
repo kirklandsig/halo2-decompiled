@@ -19,12 +19,13 @@ ENTRY(XAudioDownloadEffectsImage, 16);
 HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGELOC *location,
                                           DWORD flags, PORT_ADDRESS(LPDSEFFECTIMAGEDESC) *out)
 {
+    (void)flags;
     if (!out)
         return E_FAIL;
     *out = PORT_STORE(NULL);
     if (!name || !location)
         return E_FAIL;
-    sound_lock();
+    sound_lock_and_mix();
     struct sound_image *image = sound_device.image;
     if (!image) {
         image = calloc(1, sizeof(*image));
@@ -43,7 +44,6 @@ HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGEL
         memset(image->state, 0, sizeof(image->state));
     }
     image->location = *location;
-    image->flags = flags;
     image->descriptor->dwEffectCount = effect_count;
     for (unsigned i = 0; i < effect_count; ++i) {
         port_dseffectmap *map = &image->descriptor->aEffectMaps[i];
@@ -71,7 +71,7 @@ void WINAPI IDirectSound_GetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
 {
     if (!out)
         return;
-    sound_lock();
+    sound_lock_and_mix();
     if (in_range(sound, effect, offset, size))
         memmove(out, (BYTE *)sound->image->state[effect] + offset, size);
     else
@@ -85,7 +85,7 @@ ENTRY(IDirectSound_SetEffectData, 24);
 void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD offset,
                                        const void *data, DWORD size, DWORD apply)
 {
-    sound_lock();
+    sound_lock_and_mix();
     if (data && in_range(sound, effect, offset, size))
         memmove((BYTE *)sound->image->state[effect] + offset, data, size);
     sound_unlock();
@@ -96,7 +96,7 @@ void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
 ENTRY(XAudioSetEffectData, 12);
 void WINAPI XAudioSetEffectData(DWORD effect, LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION desc, void *reserved)
 {
-    sound_lock();
+    sound_lock_and_mix();
     if (sound_device.image && desc && effect < effect_count) {
         DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *saved = &sound_device.image->settings[effect];
         if (desc->effectType == DSFX_EFFECT_TYPE_I3DL2REVERB)

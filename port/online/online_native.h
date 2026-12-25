@@ -6,8 +6,8 @@
    - online_sockets.cpp: the socket calls, and the header of a datagram;
    - online_probes.cpp: the quality-of-service probes, and the word that a
      copy is here.
-   online_accounts.cpp and voice_engine.cpp need the host's clock and the
-   two number helpers alone.
+   online_accounts.cpp and voice_engine.cpp need the host's part alone, and
+   the engine port_allowed.
 
    They are built as game files, so each definition has the declaration and
    decorated name the game's objects use (port/platform/xtl_net.h, xonline.h,
@@ -19,6 +19,7 @@
 #ifdef PORT_ONLINE_NATIVE
 
 #include "xhv.h"       /* xonline.h, xtl_net.h and xtl.h come with it */
+#include "online_bytes.h"
 #include "online_host.h"
 #include <stdlib.h>
 #include <string.h>
@@ -52,9 +53,7 @@ DWORD port_mark_of(const XNADDR *address);
 DWORD port_loopback(void);
 const int port_address_others = 0x10;      /* abOnline: where a console address names the machine's other cards */
 
-/* a port in network order; and the port base added to an address's port */
-unsigned port_port_get(const unsigned char *bytes);
-void port_port_set(unsigned char *bytes, unsigned port);
+/* the port base added to an address's port */
 bool port_add_base(port_net_address *plain, unsigned base);
 
 /* a peer: a machine that the game sends to by a secure address of the port's */
@@ -98,10 +97,6 @@ int port_everybody(unsigned game_port, port_net_address *ways);
 
 /* ---- the datagrams: online_sockets.cpp ---- */
 
-/* a number of 4 bytes in a datagram or a file, the lowest first */
-void port_put32(BYTE *bytes, DWORD value);
-DWORD port_get32(const BYTE *bytes);
-
 void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const XNADDR *for_whom);
 bool port_frame_ours(const port_net_frame *frame, const port_net_address *from);
 bool port_frame_for_another(const port_net_frame *frame);
@@ -113,7 +108,7 @@ const unsigned port_read_time = 8;
 const unsigned port_read_least = 64;
 void port_read_anew(void);                 /* a new frame: every socket is read again */
 
-/* what a stranger can make this machine send is limited: most at once,
+/* what others can make this machine send or play is limited: most at once,
    and one more for every time milliseconds */
 struct port_allowance
 {

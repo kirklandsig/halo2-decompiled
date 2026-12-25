@@ -819,6 +819,8 @@ class Read:
 def key_rules(folder):
     bad = check(keys.pressed() == keys.default_map(), "every key and button of the default map is pressed in a game",
                 sorted(keys.pressed() ^ keys.default_map()))
+    own = set(re.findall(r":\s*(\w+)", keys.OWN_FILE.decode("utf-8-sig"))) - {"enter", "g"}       # (the menus' key, and the slip)
+    bad += check(own <= {inputs for inputs, _, _ in keys.OWN}, "every key of the player's own file is pressed in a game", sorted(own))
     both = dict(left=1)
     # (the rule, before, meanwhile and after a press that did its work, then after ones that did not)
     for name, rule, before, seen, after, wrong in (

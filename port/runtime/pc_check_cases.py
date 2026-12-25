@@ -67,6 +67,7 @@ LOG_CARD = "graphics: Vulkan backend on (a card of @USER@), depth buffer: 24-bit
 # a line of the player's for the one of the stand-in's pads that the game has no list for
 PAD_MAP = "03000000341200007956000000000000,Pad,a:b1,b:b2,platform:Windows,"
 LOG_KEYS = "port window: map: \"lefttriger:f\" is left out: the part before the colon is no button of the gamepad.\n"
+LOG_KEYS_FILE = "port window: map: the file C:\\Users\\@USER@\\keys.txt cannot be read, so its keys do not count.\n"
 LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\Users\\@USER@\n"
 
 # the cases: name, what is put in (settings, "folder": what is done to the
@@ -127,16 +128,19 @@ CASES = [
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: windows output: no sound device now, silence until one opens\n"
         "sound: windows output: a sound device opened, playing on it\n"},
      ["to know:The last game was without a sound device 1 time and found one again 1 time."], []),
-    ("a last game with no way to the speakers", {
-        "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: Windows wave output unavailable, using silence. Restart the PC\n"},
-     ["The last game had no sound: no way to the speakers opened."], []),
+    ("a last game with no way to the speakers, and a decoder that refused its music", {
+        "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: Windows wave output unavailable, using silence. Restart the PC\n"
+        "sound: music: a decoder does not take the game's music, the music is silent. Install your system's newest one\n"},
+     ["The last game had no sound: no way to the speakers opened.", "The last game had no music"], []),
     ("a last game that the processor drew", {
-        "window": "open: 640 x 480\n", "log": LOG_START + LOG_KEYS + LOG_CARD.replace("a card of @USER@", "llvmpipe (LLVM 20.1.2, 256 bits)") +
+        "window": "open: 640 x 480\n", "log": LOG_START + LOG_KEYS + LOG_KEYS_FILE +
+        LOG_CARD.replace("a card of @USER@", "llvmpipe (LLVM 20.1.2, 256 bits)") +
         "".join("port window: %d00 frames shown (%s a second over the last 100), 2 events\n" % row for row in enumerate(
             ("29.97", "4.43", "26.86", "30.00", "26.10", "11.45"), 1))},
      ["passed:The last game opened its window.", "The processor drew the last game",
       "to know:The last game showed 26 pictures a second as a rule and 4 at the slowest (the menus",
-      "to know:Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (1 part of the line)."], []),
+      "to know:Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (1 part of the line).",
+      "to know:The last game could use nothing of your file of keys"], []),
     ("something in the graphics memory's place as each program starts", {
         "sits": SITS_FILE, "window": "open: 640 x 480\n",
         "log": "port runtime: a fixed place of the program was taken as it started (the library @USER@.dll sits there), so it "

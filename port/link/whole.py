@@ -249,6 +249,15 @@ class Program:
             found = [f for f in found if f[0] == taken[name]] or found
         return None if not found else () if found[0][1] is None else found[0][1]
 
+    def make_own(self, key, name):
+        """An object's definition of a name becomes its own: what asks for the name there comes to it, and nothing else does."""
+        index, piece = self.keys.index(key), next(at for k, at in self.weak[name] if k == key)
+        self.weak[name] = [(k, at) for k, at in self.weak[name] if k != key]
+        for here, asked in self.asks.items():
+            if name in asked and self.where[here] == index:
+                asked.discard(name)
+                self.leads[here].add(piece)
+
     def doubles(self, game, port):
         """{name: (the game object's key, the port object's, whether the port's is a placeholder)} for the names an object
         of game and one of port both define (sets of keys): what choose asks for."""

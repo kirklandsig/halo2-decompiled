@@ -15,7 +15,6 @@
    or FEED_THREAD come with "priority N", the thread's own (urgent.h); the
    program is linked without voice_source.c, so the mixer's call to the
    speakers' voice comes here. */
-#define _GNU_SOURCE
 #include "checks.h"
 #include "host_output.h"
 #include "voice_source.h"
@@ -27,7 +26,6 @@
 #endif
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 ENTRY(DirectSoundCreate, 12);
 ENTRY(IDirectSound_Release, 4);
@@ -110,14 +108,13 @@ static void finish(int played)
    more, 0. */
 static int waited(void)
 {
-    struct timespec pause = {0, 1000000};
     for (unsigned ms = 0; ms < wait_ms && !__atomic_load_n(&seen, __ATOMIC_ACQUIRE); ++ms)
-        nanosleep(&pause, NULL);
+        test_pause_ms(1);
     int came = __atomic_load_n(&seen, __ATOMIC_ACQUIRE);
     if (!came || !overflow)
         return came;
     for (unsigned ms = 0; ms < wait_ms; ++ms)
-        nanosleep(&pause, NULL);
+        test_pause_ms(1);
     printf("FAIL the thread's stack was not used up\n");
     return 0;
 }
@@ -147,7 +144,7 @@ static int feed_thread(void)
 {
     static const struct sound_host host = {"test", play, finish, 0, sound_host_reserve, NULL};
     static int16_t block[2 * sound_host_period];
-    const struct sound_sink *sink = sound_host_start(&host);
+    const struct sound_sink *sink = sound_host_start(&host, NULL);
     if (!sink) {
         printf("FAIL no queue\n");
         return 1;

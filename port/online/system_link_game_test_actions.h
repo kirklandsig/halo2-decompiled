@@ -1,5 +1,7 @@
 /* port: the system link game test: the gamepads' varied actions in the map.
-   system_link_game_test.cpp includes this file and nothing else does. */
+   full_house_test.cpp includes it too. */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_ACTIONS_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_ACTIONS_H
 
 /* ---- the varied actions (PORT_TEST_ACTIONS 3): the gamepads
    strafe, crouch, turn and fire on foot, then each player is put beside a
@@ -46,10 +48,10 @@ static unsigned int varied_phase(void)
 /* a vehicle's seats, the seats whose flags make their rider a gunner,
    its first weapon and its gunner (units.cpp: the unit's tag has its seat
    count at 0x1c8 and its seats, 0xb0 bytes each, at 0x1cc; the unit
-   object holds its weapons' objects at 0x218. vehicle_update_driver_and_gunner, 0xcc810,
-   unit_object_type.cpp: a seat's flags have the driver at bit 2 and the
-   gunner at bit 3, and the vehicle keeps its driver's unit at 0x248 and
-   its gunner's at 0x24c, the one that fires its weapon) */
+   object holds its weapons' objects at 0x218. vehicle_update_driver_and_gunner,
+   0xcc810, unit_object_type.cpp: a seat's flags have the driver at bit 2 and
+   the gunner at bit 3, and the vehicle keeps its driver's unit at 0x248 and its
+   gunner's at 0x24c, the one that fires its weapon) */
 static long vehicle_seats(const byte *object, long *gunner_seats = NULL)
 {
 	long definition_index = *(const long *)object;
@@ -254,9 +256,8 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
 
 /* the kill volume a unit put on the ground at a place would stand in, or
-   NONE (on map B a place the rays took as level ground killed
-   the player put there on the next tick, so its turn's talker had no
-   unit). The game tests a unit's centre against the scenario's list of
+   NONE. Level ground can lie in one, and a player put there dies on the next
+   tick. The game tests a unit's centre against the scenario's list of
    kill volumes (kill_volume_is_object_inside 0x1ec500: the list's count at 0x230 of
    the scenario and its trigger volume indices at 0x234; a volume whose
    bit is set in g_kill_volume_globals is off), one volume a tick; the test asks the
@@ -288,3 +289,5 @@ static long kill_volume_at(const real *ground)
 	}
 	return NONE;
 }
+
+#endif

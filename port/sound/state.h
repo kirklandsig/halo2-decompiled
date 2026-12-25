@@ -98,14 +98,14 @@ struct sound_player {
 };
 struct sound_pair { double left, right; };
 enum { sound_block_frames = 256, sound_rooms = 2 };
-/* With six speakers (HALO2_PORT_SOUND_CHANNELS=6) CENTRE and REAR point
-   at sums the mixer keeps: the centre (left) and low frequency (right),
-   and the rear pair. Each speaker bin then goes to its own channel and DRY
-   is the front pair. With the stereo pair both are NULL. */
+/* With six speakers (HALO2_PORT_SOUND_CHANNELS=6) DRY is the front pair,
+   CENTRE_LOW has the centre on its left and the low frequency on its right,
+   and REAR is the rear pair: each speaker bin goes to its own channel. With
+   the stereo pair the last two are NULL. */
 struct sound_mix {
     struct sound_pair dry[sound_block_frames];
     struct sound_pair send[sound_rooms][sound_block_frames];
-    struct sound_pair *centre, *rear;
+    struct sound_pair *centre_low, *rear;
 };
 struct sound_split { double previous, low; };
 /* Here, and not a call: on the 32-bit host a call returns its double through
@@ -217,7 +217,6 @@ enum { effect_count = 15, state_bytes = 2 * 65536 };
 struct sound_image {
     LPDSEFFECTIMAGEDESC descriptor;
     DSEFFECTIMAGELOC location;
-    DWORD flags;
     DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION settings[effect_count];
     struct sound_reverb *rooms[sound_rooms];
     DWORD state[effect_count][state_bytes / sizeof(DWORD)];
@@ -229,7 +228,7 @@ struct IDirectSound {
        its deferred settings, and the frames between its last two (the
        game commits once a frame of its own; routing.c's glide). */
     uint64_t committed_at, pace;
-    int light_spatial, flush_due;
+    int places_and_glides, flush_due;
     DWORD headroom[32];
     struct listener_settings listener, staged;
     LPDIRECTSOUNDBUFFER buffers;
@@ -239,7 +238,7 @@ struct IDirectSound {
 
 extern struct IDirectSound sound_device;
 /* Take the recursive lock and mix up to the current time before changing a voice. */
-void sound_lock(void);
+void sound_lock_and_mix(void);
 void sound_pump(void);
 void sound_close_at_exit(void);
 void sound_unlock(void);
@@ -274,9 +273,9 @@ void sound_room_shape(const struct source_settings *source, struct sound_split b
 int sound_environment_tail(const struct sound_split bands[2][2]);
 void sound_room_set(struct sound_image *image, DWORD effect);
 void sound_room_reset(struct sound_image *image);
-double sound_room_rolloff(unsigned group);
+double sound_room_rolloff(unsigned room);
 void sound_room_mix(struct sound_mix *mix, unsigned frames);
-void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet,
+void sound_room_return(struct sound_mix *mix, unsigned room, const struct sound_pair *wet,
                        const struct sound_pair *wet_behind, unsigned frames);
 void sound_bus_mix(struct sound_mix *mix, unsigned frames);
 void sound_buffer_mix(LPDIRECTSOUNDBUFFER buffer, struct sound_mix *mix, unsigned frames);
@@ -294,7 +293,7 @@ void sound_image_dispose(void);
 /* An immediate write changes the committed and pending values together.
    A deferred write becomes visible at the driver's next commit. */
 #define SPATIAL_WRITE(object, current, field, value, apply) do { \
-    sound_lock(); \
+    sound_lock_and_mix(); \
     (object)->staged.field = (value); \
     if ((apply) == DS3D_IMMEDIATE) \
         (object)->current.field = (object)->staged.field; \
@@ -302,7 +301,7 @@ void sound_image_dispose(void);
 } while (0)
 
 #define STORE(field, value) do { \
-    sound_lock(); \
+    sound_lock_and_mix(); \
     (field) = (value); \
     sound_unlock(); \
 } while (0)

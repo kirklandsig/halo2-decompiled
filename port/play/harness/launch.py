@@ -21,9 +21,6 @@ DISPLAY_SETTINGS = ("DISPLAY", "WAYLAND_DISPLAY")
 # holds a value taken from it
 XBE_SETTING, XBE_SHOWN = "HALO2_PORT_XBE", "(the player's executable)"
 RAW_WORDS_RE = re.compile(r"^port link: (?:registers|stack) ")
-# the harness's own exit status when it was stopped from outside. link.py's is the same after an interrupt, which ends a
-# run early with its whole report
-STOPPED = 130
 
 
 def link_command(args, tag, script, port_root, use_frame_file, drive=None):
@@ -73,6 +70,7 @@ def run_environment(args):
 
 # ---- the run
 
+
 class Stopped(Exception):
     """The harness was asked to stop (SIGTERM)."""
 
@@ -109,9 +107,10 @@ def stop_group(proc):
 
 
 def watch(cmd, env, log, seconds, run_folder, keeper):
-    """Starts link.py and waits for its end, while the keeper copies frames: (link.py's status, or None where the harness
-    was stopped from outside, the seconds since the game's start). The game has started when link.py has made its folder anew. A fault of the harness's own,
-    or a stop from outside, stops the game's run too."""
+    """Starts link.py and waits for its end, while the keeper copies frames: (link.py's status, or None where the
+    harness was stopped from outside, the seconds since the game's start). The game has started when link.py has made
+    its folder anew. A fault of the harness's own, or a stop from outside, stops the game's run too. link.py that was
+    itself interrupted has a status and has written its files: that run has a report."""
     launched, started = time.time(), None
     limit = launched + seconds + LINK_MOST if seconds else None
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -140,12 +139,13 @@ def watch(cmd, env, log, seconds, run_folder, keeper):
 
 # ---- its logs
 
+
 def hide_executable(path, xbe):
     """Rewrites a log in place: the executable's path becomes XBE_SHOWN, and each stretch of link.py's raw register and
     stack words, which can hold values taken from it, a line that counts them. How many lines went."""
     if not xbe or not os.path.exists(path):
         return 0
-    with open(path, errors="replace") as f:
+    with open(path, errors="surrogateescape") as f:        # (every other byte stays as it was)
         lines = f.read().split("\n")
     out, taken, stretch = [], 0, 0
     for line in lines + [None]:
@@ -159,6 +159,6 @@ def hide_executable(path, xbe):
             taken, stretch = taken + stretch, 0
         if line is not None:
             out.append(line.replace(xbe, XBE_SHOWN))
-    with open(path, "w") as f:
+    with open(path, "w", errors="surrogateescape") as f:
         f.write("\n".join(out))
     return taken

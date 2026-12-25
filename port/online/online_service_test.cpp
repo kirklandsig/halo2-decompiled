@@ -15,12 +15,8 @@
    that reads the answer.
 
    The start-up and the frame are the system link test's
-   (system_link_test.cpp): physical memory (physical_memory_reserve_game_range), the async
-   worker (async_queue_start), the game state (game_state_allocate_storage), then the
-   subsystem table g_game_subsystem_callback_table's first 24 entries (the transport, the
-   network, ..., the simulation world); a frame is the network part of
-   main_loop_run_frame 0x12b450, whose network update (network_update_services 0x8df50)
-   runs the online tasks' update (online_tasks_update 0x6b4a0) every frame.
+   (system_link_test_network.h): a frame's network update (network_update_services
+   0x8df50) runs the online tasks' update (online_tasks_update 0x6b4a0).
 
    Usage (online_service_test.py runs it): online_service_test. It prints
    each step's record and one line per failed check, and ends 0 when all
@@ -29,34 +25,17 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include "base_definitions.h"
-#include "globals.h"
-#include "game_subsystem_callbacks.h"
+#include "system_link_test_network.h"
 #include "online_tasks.h"
 #include "online_message_entries.h"
 #include "window_channels.h"
-#include <xtl.h>
 #include <xonline.h>
-#include <float.h>
-#include <stdio.h>
 #include <string.h>
 #include <wchar.h>
 #include "online_service_calls.h"
-
-class c_packet_link;
+#include "test_checks.h"
 
 /* the game's functions, declared as their files define them */
-void physical_memory_reserve_game_range(void);
-void async_queue_start(void);
-void game_state_allocate_storage(void);
-void network_link_receive(c_packet_link *link);
-void network_update_services(void);
-void simulation_update(void);
-void network_session_manager_update(void);
-void network_send_frame_updates(void);
-extern c_packet_link *g_network_packet_transport;
-extern bool g_network_subsystems_running;
-
 long online_logon_add_user(long controller, XONLINE_USER *user);
 long __stdcall online_logon_remove_user(long controller);
 bool online_get_logon_status(long *status);
@@ -86,24 +65,6 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out);
 void online_connect_to_service_20(void);
 void online_tasks_update(void);
-
-extern "C" {
-void __attribute__((cdecl)) port_link_test_sleep(int milliseconds);
-unsigned int __attribute__((cdecl)) port_link_test_milliseconds(void);
-}
-
-static int failures;
-static int checks;
-
-static void check(bool ok, const char *what)
-{
-	checks++;
-	if (!ok)
-	{
-		failures++;
-		printf("FAIL: %s\n", what);
-	}
-}
 
 /* ---- the record ---- */
 
@@ -167,45 +128,6 @@ static void check_offline(const char *step)
 	check(tasks_in_use() == 0, what);
 	sprintf(what, "%s: the transport is still up", step);
 	check(g_transport_globals.initialized && g_transport_globals.started, what);
-}
-
-/* ---- start-up and frames ---- */
-
-static void start_up(void)
-{
-	physical_memory_reserve_game_range();
-	XMountSecondaryUtilityDrive();
-	_control87(0x9001f, 0xfffff);
-	async_queue_start();
-	game_state_allocate_storage();
-	for (int i = 0; i < 24; i++)
-		g_game_subsystem_callback_table[i].initialize();
-}
-
-static void frame(void)
-{
-	if (g_network_subsystems_running)
-	{
-		g_network_time_is_fixed = true;
-		g_network_time_fixed_value = GetTickCount();
-		network_link_receive(g_network_packet_transport);
-		g_network_time_is_fixed = false;
-		g_network_time_fixed_value = GetTickCount();
-	}
-	network_update_services();
-	simulation_update();
-	network_session_manager_update();
-	network_send_frame_updates();
-}
-
-static void frames(unsigned int milliseconds)
-{
-	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < milliseconds)
-	{
-		frame();
-		port_link_test_sleep(16);
-	}
 }
 
 /* ---- the steps ---- */
@@ -354,7 +276,7 @@ extern "C" int __cdecl online_service_test_main(int argc, char **argv)
 {
 	(void)argc; (void)argv;
 	port_online_offline_calls(NULL, NULL, 0, 1);
-	start_up();
+	start_the_network();
 	check(g_transport_globals.initialized && g_transport_globals.started,
 		"start-up: the transport starts (transport_start_network_libraries 0x8d840: XOnlineStartup succeeds natively)");
 	check(g_network_subsystems_running && g_network_packet_transport != NULL, "start-up: the network starts (network_create_subsystems 0x8d9f0), with its link");
@@ -363,13 +285,13 @@ extern "C" int __cdecl online_service_test_main(int argc, char **argv)
 	check_offline("start-up");
 
 	/* the frame: online_tasks_update updates the online tasks only with a sign-in task */
-	frames(2000);
+	network_frames(2000);
 	NO_CALLS("frames, 2 s");
 	sign_in();
 	accounts();
 	presence();
 	services();
-	frames(1000);
+	network_frames(1000);
 	NO_CALLS("frames, 1 s more");
 	check_offline("the end");
 

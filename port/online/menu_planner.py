@@ -596,110 +596,118 @@ class Planner:
         self.note(t, "%stap %s (%s)" % (which, buttons, why))
 
     def guests_step(self, t, screens, history, settled, make):
-        """("guests",) and ("make-guests",): see the list of steps. A press
-        that nothing follows is made again after CHANGE_WAIT, PRESSES times
-        at most; then the plan stops."""
-        n = self.index + 1
+        """("guests",) and ("make-guests",): see the list of steps. One guest after
+        another goes through the phases below. A press that nothing follows is made
+        again after CHANGE_WAIT, PRESSES times at most; then the plan stops."""
         home = SIGN_IN_SCREEN if make else LOBBY_SCREEN
-        count = self.copy.made_guests if make else self.copy.guests
         if self.guest is None:
             if home not in screens or not settled:
                 return
             self.guest = [0, "next", t, 0]
-        guest, phase, at, presses = self.guest
-        pad = guest + 2
-        house = self.read_house() if self.read_house else None
-        if phase == "next":
-            if guest >= count:
-                if not make:
-                    history.setdefault(self.copy.name, {})[GUESTS_MARK] = t
-                    self.note(t, "the guests: %d of %d are in" % (
-                        sum(1 for _, _, how in self.guests_in if how == "in"), count))
-                self.guest = None
-                self.index += 1
-                return
-            if home not in screens or PROFILE_LIST in screens or not settled:
-                return
+        phase = {"next": self.guest_starts, "asked": self.guest_picks, "taken": self.guest_waits, "named": self.guest_is_named,
+                 "closing": self.guest_closes}[self.guest[1]]
+        phase(t, screens, history, settled, make, home)
+
+    def guest_tap(self, t, button, words, phase, presses=1):
+        """A press on the guest's own gamepad (guest 0 has pad 2), and the phase after it."""
+        guest = self.guest[0]
+        self.tap(t, button, "step %d, guest %d: %s" % (self.index + 1, guest + 1, words), guest + 2)
+        self.guest = [guest, phase, t, presses]
+
+    def guest_done(self, t, how):
+        """The guest is in, or stays out; the next one's turn."""
+        guest = self.guest[0]
+        self.guests_in.append((t, guest + 1, how))
+        self.guest = [guest + 1, "next", t, 0]
+
+    def guest_fails(self, t, how, words):
+        guest = self.guest[0]
+        self.note(t, "guest %d: %s: the plan stops at step %d" % (guest + 1, words, self.index + 1))
+        self.guests_in.append((t, guest + 1, how))
+        self.halt()
+
+    def guest_starts(self, t, screens, history, settled, make, home):
+        """A guest picks up a gamepad and asks for the list of profiles."""
+        guest, count = self.guest[0], self.copy.made_guests if make else self.copy.guests
+        if guest >= count:
+            if not make:
+                history.setdefault(self.copy.name, {})[GUESTS_MARK] = t
+                self.note(t, "the guests: %d of %d are in" % (sum(1 for _, _, how in self.guests_in if how == "in"), count))
+            self.guest = None
+            self.index += 1
+        elif home in screens and PROFILE_LIST not in screens and settled:
             with open(self.pad_file, "a") as f:
-                f.write("pad %d plug\n" % pad)
-            button = "a-button" if make else "start-button"
-            self.tap(t, button, "step %d, %s: guest %d" % (n, home, guest + 1), pad)
+                f.write("pad %d plug\n" % (guest + 2))
+            self.tap(t, "a-button" if make else "start-button", "step %d, %s: guest %d" % (self.index + 1, home, guest + 1), guest + 2)
             self.guest = [guest, "asked", t, 1]
-        elif phase == "asked":
-            if PROFILE_LIST in screens:
-                if t - self.since < END_SETTLE:
-                    return
-                view = self.read_list() if self.read_list else None
-                if view is None:
-                    if t - at >= GUEST_WAIT:
-                        self.give_up(t, "guest %d: the list of profiles was not read" % guest + 1)
-                    return
-                self.list_views.append((t, "guest %d: %s" % (guest + 1, ProfileList.describe(view)
-                                                              if view["items"] else "no profile to take")))
-                self.note(t, "guest %d, the list of profiles (the copy's memory): %s" % (
-                    guest + 1, ProfileList.describe(view) if view["items"] else "no profile to take"))
-                if not view["items"]:
-                    self.tap(t, "b-button", "step %d, guest %d: no profile is left for it (the game offers only "
-                             "saved ones that nobody has): it stays out" % (n, guest + 1), pad)
-                    self.guest = [guest, "closing", t, 1]
-                    return
-                wanted = [i for i, item in enumerate(view["items"]) if item["index"] is None] if make else []
-                if make and wanted and view["focus"] not in (None, wanted[0]):
-                    self.tap(t, "dpad-up", "step %d, guest %d: towards \"create new profile\"" % (n, guest + 1), pad)
-                    self.since = t
-                    return
-                self.tap(t, "a-button", "step %d, guest %d: %s" % (
-                    n, guest + 1, "the item in focus" if view["focus"] is None
-                    else view["items"][view["focus"]]["name"]), pad)
-                self.guest = [guest, "taken", t, 1]
-            elif t - at >= CHANGE_WAIT:
-                if presses >= PRESSES:
-                    self.note(t, "guest %d: no list of profiles after %d presses: the plan stops at step %d" % (
-                        guest + 1, presses, n))
-                    self.guests_in.append((t, guest + 1, "no list of profiles"))
-                    self.halt()
-                    return
-                self.tap(t, "a-button" if make else "start-button", "step %d, guest %d: again" % (n, guest + 1), pad)
-                self.guest = [guest, "asked", t, presses + 1]
-        elif phase == "taken":
-            if make and PROFILE_NAME in screens:
-                if t - self.since < END_SETTLE:
-                    return
-                self.tap(t, "start-button", "step %d, guest %d: the name the game offers" % (n, guest + 1), pad)
-                self.guest = [guest, "named", t, 1]
-            elif not make and house is not None and house["local"][guest + 1] and PROFILE_LIST not in screens:
-                self.note(t, "guest %d is in: %d machine(s) and %d player(s) in the session, %.0f s after its A" % (
-                    guest + 1, house["members"] or 0, house["players"] or 0, t - at))
-                self.guests_in.append((t, guest + 1, "in"))
-                self.guest = [guest + 1, "next", t, 0]
-            elif any(d in screens for d in PROFILE_DIALOGS):
-                self.note(t, "guest %d: a dialog follows its A: the plan stops at step %d" % (guest + 1, n))
-                self.guests_in.append((t, guest + 1, "a dialog"))
-                self.halt()
-            elif t - at >= GUEST_WAIT:
-                self.note(t, "guest %d: not in %d s after its A (%s): the plan stops at step %d" % (
-                    guest + 1, GUEST_WAIT, ", ".join(screens), n))
-                self.guests_in.append((t, guest + 1, "not in after its profile"))
-                self.halt()
-        elif phase == "named":
-            if EDIT_SCREEN in screens:
-                if t - self.since < END_SETTLE:
-                    return
-                self.tap(t, "b-button", "step %d, guest %d: its new profile's edit menu, closed" % (n, guest + 1), pad)
-                self.guest = [guest, "closing", t, 1]
-            elif t - at >= CHANGE_WAIT:
-                if presses >= PRESSES:
-                    self.give_up(t, "guest %d: no edit menu after its name" % guest + 1)
-                    return
-                self.tap(t, "start-button", "step %d, guest %d: the name, again" % (n, guest + 1), pad)
-                self.guest = [guest, "named", t, presses + 1]
-        elif phase == "closing":
-            if home in screens and PROFILE_LIST not in screens and EDIT_SCREEN not in screens and settled:
-                self.guests_in.append((t, guest + 1, "made" if make else "no profile left"))
-                self.guest = [guest + 1, "next", t, 0]
-            elif t - at >= CHANGE_WAIT and presses < PRESSES:
-                self.tap(t, "b-button", "step %d, guest %d: B again" % (n, guest + 1), pad)
-                self.guest = [guest, "closing", t, presses + 1]
+
+    def guest_picks(self, t, screens, history, settled, make, home):
+        """The list is there: a saved profile, or with MAKE a new one."""
+        guest, _, at, presses = self.guest
+        if PROFILE_LIST not in screens:
+            if t - at < CHANGE_WAIT:
+                return
+            if presses >= PRESSES:
+                self.guest_fails(t, "no list of profiles", "no list of profiles after %d presses" % presses)
+            else:
+                self.guest_tap(t, "a-button" if make else "start-button", "again", "asked", presses + 1)
+            return
+        if t - self.since < END_SETTLE:
+            return
+        view = self.read_list() if self.read_list else None
+        if view is None:
+            if t - at >= GUEST_WAIT:
+                self.give_up(t, "guest %d: the list of profiles was not read" % (guest + 1))
+            return
+        items, focus = view["items"], view["focus"]
+        words = ProfileList.describe(view) if items else "no profile to take"
+        self.list_views.append((t, "guest %d: %s" % (guest + 1, words)))
+        self.note(t, "guest %d, the list of profiles (the copy's memory): %s" % (guest + 1, words))
+        wanted = [i for i, item in enumerate(items) if item["index"] is None] if make else []
+        if not items:
+            self.guest_tap(t, "b-button", "no profile is left for it (the game offers only saved ones that nobody has): it stays out",
+                           "closing")
+        elif wanted and focus not in (None, wanted[0]):
+            self.tap(t, "dpad-up", "step %d, guest %d: towards \"create new profile\"" % (self.index + 1, guest + 1), guest + 2)
+            self.since = t
+        else:
+            self.guest_tap(t, "a-button", "the item in focus" if focus is None else items[focus]["name"], "taken")
+
+    def guest_waits(self, t, screens, history, settled, make, home):
+        """Its profile is taken: it comes into the session, or a new one asks for its name."""
+        guest, _, at, _ = self.guest
+        house = self.read_house() if self.read_house else None
+        if make and PROFILE_NAME in screens:
+            if t - self.since >= END_SETTLE:
+                self.guest_tap(t, "start-button", "the name the game offers", "named")
+        elif not make and house is not None and house["local"][guest + 1] and PROFILE_LIST not in screens:
+            self.note(t, "guest %d is in: %d machine(s) and %d player(s) in the session, %.0f s after its A" % (
+                guest + 1, house["members"] or 0, house["players"] or 0, t - at))
+            self.guest_done(t, "in")
+        elif any(d in screens for d in PROFILE_DIALOGS):
+            self.guest_fails(t, "a dialog", "a dialog follows its A")
+        elif t - at >= GUEST_WAIT:
+            self.guest_fails(t, "not in after its profile", "not in %d s after its A (%s)" % (GUEST_WAIT, ", ".join(screens)))
+
+    def guest_is_named(self, t, screens, history, settled, make, home):
+        """The new profile's edit menu comes up, and is closed."""
+        guest, _, at, presses = self.guest
+        if EDIT_SCREEN in screens:
+            if t - self.since >= END_SETTLE:
+                self.guest_tap(t, "b-button", "its new profile's edit menu, closed", "closing")
+        elif t - at >= CHANGE_WAIT:
+            if presses >= PRESSES:
+                self.give_up(t, "guest %d: no edit menu after its name" % (guest + 1))
+            else:
+                self.guest_tap(t, "start-button", "the name, again", "named", presses + 1)
+
+    def guest_closes(self, t, screens, history, settled, make, home):
+        """Back on the screen it came from."""
+        _, _, at, presses = self.guest
+        if home in screens and PROFILE_LIST not in screens and EDIT_SCREEN not in screens and settled:
+            self.guest_done(t, "made" if make else "no profile left")
+        elif t - at >= CHANGE_WAIT and presses < PRESSES:
+            self.guest_tap(t, "b-button", "B again", "closing", presses + 1)
 
     def in_game_step(self, t, screens, history, seconds):
         """("in-game", SECONDS): the copy has been in the game

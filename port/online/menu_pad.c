@@ -45,20 +45,18 @@
                               program under Wine)
 
    A tap is for a list. The game's menus take a held dpad direction again
-   once it has been down 250 ms (controller_button_is_repeating), so on a slow copy a
-   hold of 0.8 s moved two or three items, and a list that wraps round
-   then ends on an item that looks like a lost move. A tap of two
-   buttons is for a move and a choice together: the system link browser
-   takes its focus back to the first item whenever its list of games
-   changes, which at slow frames often came in the three reads between a
-   dpad tap and the A tap of the next line. A tap counts the
-   game's reads through the runtime's before-read call (the hook a
-   backend uses that reads its devices when asked), so it is taken only
-   with HALO2_PORT_GAMEPADS=0, where no device backend needs that call;
-   otherwise, or when the game does not read the gamepad for 30 s, a tap
-   is a 0.1 s press. With HALO2_PORT_GAMEPADS=0 the reads are counted
-   from the start (menu_pad_reads; menu_run.py reads it for the copy's
-   frame times).
+   once it has been down 250 ms (controller_button_is_repeating), so on a slow
+   copy a hold of 0.8 s moved two or three items, and a list that wraps round
+   then ends on an item that looks like a lost move. A tap of two buttons is for
+   a move and a choice together: the system link browser takes its focus back to
+   the first item whenever its list of games changes, which at slow frames often
+   came in the three reads between a dpad tap and the A tap of the next line. A
+   tap counts the game's reads through the runtime's before-read call (the hook
+   a backend uses that reads its devices when asked), so it is taken only with
+   HALO2_PORT_GAMEPADS=0, where no device backend needs that call; otherwise, or
+   when the game does not read the gamepad for 30 s, a tap is a 0.1 s press.
+   With HALO2_PORT_GAMEPADS=0 the reads are counted from the start
+   (menu_pad_reads; menu_run.py reads it for the copy's frame times).
 
    BUTTON is one of the game's own button names (its text parser's list,
    the order the runtime's input follows): a-button, b-button, x-button,
@@ -66,11 +64,11 @@
    (analog, pressed fully), dpad-up, dpad-down, dpad-left, dpad-right,
    start-button, back-button, left-thumb, right-thumb (digital). Presses
    are made one after another, in the file's order, whichever gamepad each
-   is on; a press or a tap ends a steer line that its gamepad still holds. A steer line needs the count of the
-   game's reads, as a tap does (HALO2_PORT_GAMEPADS=0); without it the
-   line is reported once and left out. Each press and
-   release is written to the standard error as "port online: pad: ..."
-   with its time from the start. A line that does not read whole is
+   is on; a press or a tap ends a steer line that its gamepad still holds. A
+   steer line needs the count of the game's reads, as a tap does
+   (HALO2_PORT_GAMEPADS=0); without it the line is reported once and left out.
+   Each press and release is written to the standard error as "port online: pad:
+   ..." with its time from the start. A line that does not read whole is
    reported and left out. Without the variable it does nothing.
 
    Host code, through the runtime's backend calls
@@ -499,8 +497,8 @@ static void menu_pad_line(char *line)
 	if (cut)
 		*cut = 0;
 	snprintf(whole, sizeof(whole), "%s", line);
-	/* "press BUTTON HOLD", "tap BUTTON [BUTTON ...]", "steer READS ..." or "end", the words apart by spaces,
-	   with "pad N" before any but the last */
+	/* "press BUTTON HOLD", "tap BUTTON [BUTTON ...]", "steer READS ..." or
+	   "end", the words apart by spaces, with "pad N" before any but the last */
 	word = strtok_r(line, " \t", &save);
 	if (word && strcmp(word, "pad") == 0)
 	{

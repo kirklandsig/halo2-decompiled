@@ -1,0 +1,181 @@
+/* port: how the full house's copies meet and part: a session found and joined, joined
+   again and again, and left. full_house_test.cpp includes this file and nothing
+   else does. */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_MEET_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_MEET_H
+
+/* the session has so many members with so many players, 15 s at most */
+static bool house_is(long members, long players)
+{
+	unsigned int start = port_link_test_milliseconds();
+	c_network_game_session *s;
+	for (;;)
+	{
+		s = session();
+		if (s && s->member_count == members && s->player_count == players)
+			break;
+		if (port_link_test_milliseconds() - start >= 15000)
+			break;
+		frame();
+		pace();
+	}
+	printf("%sthe session: %ld member(s) of %ld, %ld player(s) of %ld, state %ld, after %u ms\n", who,
+		s ? s->member_count : -1L, members, s ? s->player_count : -1L, players, s ? s->state : -1L,
+		port_link_test_milliseconds() - start);
+	fflush(NULL);
+	return s && s->member_count == members && s->player_count == players;
+}
+
+/* this copy leaves, as the quit of the menus does; true once it is out of
+   the session and at its main menu */
+static bool leave_the_house(void)
+{
+	step("leaves");
+	house_pads_still();
+	/* the main menu takes one signed-in player: the others sign out first
+	   (player_slot_sign_out 0x190d4b). In a game the flag says that the player
+	   meant to leave: without it the game would show that the connection
+	   was lost, and wait for a press */
+	for (long i = 1; i < locals; i++)
+		player_slot_sign_out(i);
+	session_lobby_begin_leave(0);
+	if (g_session_lifecycle_state.state == 3)
+		g_session_lobby_state.leave_was_chosen = true;
+	unsigned int start = port_link_test_milliseconds();
+	while (port_link_test_milliseconds() - start < 60000 && !(session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded()))
+	{
+		frame();
+		pace();
+	}
+	session_status("after leaving");
+	status("after leaving");
+	printf("%sout of the session and at the main menu after %u ms\n", who, port_link_test_milliseconds() - start);
+	return session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded();
+}
+
+/* With PORT_TEST_HOUSES 2 or more there are so many sessions on the
+   network: each host writes its session's identifier into DIR/hosting, and
+   its clients pick that one from their list (at 0x58 of the description,
+   s_session_browser_summary's id, network_session_browser_summary.cpp) */
+static s_session_id house_id;
+static bool house_id_known;
+
+static long find_the_house(void)
+{
+	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
+	{
+		const byte *description = session_search_menu_get_description(i);
+		if (!house_id_known || (description && memcmp(description + 0x58, &house_id, sizeof(house_id)) == 0))
+			return i;
+	}
+	return NONE;
+}
+
+static long houses_listed(void)
+{
+	long count = 0;
+	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
+		count++;
+	return count;
+}
+
+/* finds the session and asks to join it with every local user: how the
+   join ended (2 when it held), or NONE when the session was not on the
+   list within 15 s; found and took are the milliseconds of the two steps */
+static long try_to_join(unsigned int *found, unsigned int *took)
+{
+	*took = 0;
+	session_search_menu_open(false);
+	long index = NONE, houses = port_link_test_setting_number("PORT_TEST_HOUSES", 1), listed = 0;
+	unsigned int start = port_link_test_milliseconds();
+	while ((index == NONE || listed < houses) && port_link_test_milliseconds() - start < 15000)
+	{
+		frame();
+		pace();
+		index = find_the_house();
+		listed = houses_listed();
+	}
+	if (houses > 1)
+	{
+		printf("%sthe list has %ld session(s) of %ld, this one's own in place %ld\n", who, listed, houses, index);
+		check(listed == houses, "every session on the network is on the list");
+	}
+	*found = port_link_test_milliseconds() - start;
+	if (index == NONE)
+		return NONE;
+	start = port_link_test_milliseconds();
+	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
+	session_search_menu_join(index);
+	while (joining->join_result == 0 && port_link_test_milliseconds() - start < 20000)
+	{
+		frame();
+		pace();
+	}
+	*took = port_link_test_milliseconds() - start;
+	return joining->join_result;
+}
+
+static bool join_the_house(void)
+{
+	unsigned int found, took;
+	long end = try_to_join(&found, &took);
+	printf("%sfound the session after %u ms; the join ended with %ld after %u ms\n", who, found, end, took);
+	check(end != NONE, "the session is on the system link list within 15 s");
+	check(end == 2, "the join succeeds (2)");
+	return end == 2;
+}
+
+/* this copy is in no session: the state a join starts from */
+static bool on_its_own(unsigned int limit)
+{
+	unsigned int start = port_link_test_milliseconds();
+	while (port_link_test_milliseconds() - start < limit && !(session()->state == 0 && g_session_lifecycle_state.state == 0))
+	{
+		frame();
+		pace();
+	}
+	return session()->state == 0 && g_session_lifecycle_state.state == 0;
+}
+
+/* scene 4, a client: joins and leaves until the time is over */
+static void join_again_and_again(unsigned int milliseconds)
+{
+	unsigned int start = port_link_test_milliseconds(), longest = 0, all = 0;
+	long tries = 0, held = 0, unseen = 0, stuck = 0;
+	/* where datagrams are lost, a leaver's last word can be: the host then
+	   keeps its channel for some seconds, and a join that comes meanwhile
+	   fails */
+	unsigned int rest = (unsigned int)port_link_test_setting_number("PORT_TEST_REST", 12000);
+	while (port_link_test_milliseconds() - start < milliseconds)
+	{
+		unsigned int found, took, now = port_link_test_milliseconds();
+		long end = try_to_join(&found, &took);
+		if (end == NONE)
+		{
+			unseen++;
+			continue;
+		}
+		tries++;
+		printf("%stry %ld at %u ms: found after %u ms, ended with %ld after %u ms; members %ld\n", who, tries, now - start, found, end,
+			took, session()->member_count);
+		fflush(NULL);
+		if (end == 2)
+		{
+			held++;
+			all += took;
+			if (took > longest)
+				longest = took;
+			frames(500, NULL);
+			session_lobby_leave_both(session_party_machine_count() <= 1);
+		}
+		if (!on_its_own(20000))
+			stuck++;
+		frames(rest, NULL);
+	}
+	printf("%sjoins: %ld of %ld held, %u ms each on the average, %u ms at most; %ld time(s) no session on the list for 15 s\n", who,
+		held, tries, held ? all / (unsigned int)held : 0, longest, unseen);
+	check(held > 0, "a join holds");
+	check(stuck == 0, "after every one the copy is on its own again");
+}
+
+#endif

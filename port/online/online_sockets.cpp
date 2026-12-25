@@ -18,13 +18,14 @@ const int port_console_ipv6 = 0x17;
 const int port_console_ipv4_size = 0x10;
 const int port_console_ipv6_size = 0x1c;
 
-static bool port_address_in(const struct sockaddr *address, int length, port_net_address *plain)
+/* the host's form of an address the game gave; false for one that is neither */
+static bool port_address_from_console(const struct sockaddr *address, int length, port_net_address *plain)
 {
 	const BYTE *bytes = (const BYTE *)address;
 	memset(plain, 0, sizeof(*plain));
 	if (!bytes)
 		return false;
-	int family = bytes[0] | (bytes[1] << 8);
+	int family = (int)port_read_le16(bytes);
 	if (family == AF_INET && length >= port_console_ipv4_size)
 	{
 		plain->family = PORT_NET_FAMILY_IPV4;
@@ -44,7 +45,7 @@ static bool port_address_in(const struct sockaddr *address, int length, port_net
 
 /* the console's form of an address the host gave, in room bytes; its
    size, or 0 when it does not fit */
-static int port_address_out(const port_net_address *plain, struct sockaddr *address, int room)
+static int port_address_to_console(const port_net_address *plain, struct sockaddr *address, int room)
 {
 	BYTE *bytes = (BYTE *)address;
 	if (plain->family == PORT_NET_FAMILY_IPV4 && room >= port_console_ipv4_size)
@@ -91,19 +92,6 @@ static int port_option(int level, int name)
 
 const unsigned char port_frame_magic[4] = { PORT_NET_MAGIC[0], PORT_NET_MAGIC[1], PORT_NET_MAGIC[2], PORT_NET_MAGIC[3] };
 
-void port_put32(BYTE *bytes, DWORD value)
-{
-	bytes[0] = (BYTE)value;
-	bytes[1] = (BYTE)(value >> 8);
-	bytes[2] = (BYTE)(value >> 16);
-	bytes[3] = (BYTE)(value >> 24);
-}
-
-DWORD port_get32(const BYTE *bytes)
-{
-	return (DWORD)bytes[0] | ((DWORD)bytes[1] << 8) | ((DWORD)bytes[2] << 16) | ((DWORD)bytes[3] << 24);
-}
-
 /* a header of this machine's, with the next running number; for_whom NULL:
    for everybody */
 void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const XNADDR *for_whom)
@@ -115,9 +103,9 @@ void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const X
 	memset(frame, 0, sizeof(*frame));
 	memcpy(frame->magic, port_frame_magic, sizeof(frame->magic));
 	frame->kind = (unsigned char)kind;
-	port_put32(frame->number, ++number);
+	port_write_le32(frame->number, ++number);
 	if (for_whom)
-		port_put32(frame->for_whom, port_mark_of(for_whom));
+		port_write_le32(frame->for_whom, port_mark_of(for_whom));
 	port_own_address(&own, NULL);
 	memcpy(frame->sender, &own, sizeof(frame->sender));
 	if (kid)
@@ -139,7 +127,7 @@ bool port_frame_ours(const port_net_frame *frame, const port_net_address *from)
 bool port_frame_for_another(const port_net_frame *frame)
 {
 	XNADDR own;
-	DWORD mark = port_get32(frame->for_whom);
+	DWORD mark = port_read_le32(frame->for_whom);
 	return mark && port_own_address(&own, NULL) && mark != port_mark_of(&own);
 }
 
@@ -156,7 +144,7 @@ bool port_came_before(long s, const port_net_frame *frame)
 		return false;
 	XNADDR address;
 	memcpy(&address, frame->sender, sizeof(address));
-	DWORD sender = port_mark_of(&address), number = port_get32(frame->number);
+	DWORD sender = port_mark_of(&address), number = port_read_le32(frame->number);
 	for (int i = 0; i < port_seen_room; i++)
 		if (seen[i].sender == sender && seen[i].number == number && seen[i].s == s)
 			return true;
@@ -209,9 +197,9 @@ int port_send_ways(int s, port_net_frame *frame, const char *buffer, int length,
    the room of the players' own datagrams. Each socket has its own, so one
    that is flooded leaves the others theirs. */
 const unsigned port_read_rest = 40;
-const int port_look_room = 8;              /* the game reads four sockets */
+const int port_read_budget_room = 8;       /* the game reads four sockets */
 
-struct port_look
+struct port_read_budget
 {
 	long s;
 	unsigned start;                        /* the host's clock at the first of the reads, or when it was enough */
@@ -219,46 +207,47 @@ struct port_look
 	bool enough;
 };
 
-static port_look port_looks[port_look_room];
-static int port_look_count;
+static port_read_budget port_read_budgets[port_read_budget_room];
+static int port_read_budget_count;
 
-/* the socket's place, or NULL when it was read enough for now */
-static port_look *port_look_at(long s)
+/* the socket's, or NULL when it was read enough for now */
+static port_read_budget *port_read_budget_of(long s)
 {
 	unsigned now = port_net_milliseconds();
 	int i = 0;
-	while (i < port_look_count && port_looks[i].s != s)
+	while (i < port_read_budget_count && port_read_budgets[i].s != s)
 		i++;
-	if (i == port_look_room)
+	if (i == port_read_budget_room)
 		i--;                               /* the last place is shared */
-	else if (i == port_look_count)
+	else if (i == port_read_budget_count)
 	{
-		memset(&port_looks[i], 0, sizeof(port_looks[i]));
-		port_looks[i].s = s;
-		port_look_count++;
+		memset(&port_read_budgets[i], 0, sizeof(port_read_budgets[i]));
+		port_read_budgets[i].s = s;
+		port_read_budget_count++;
 	}
-	port_look *look = &port_looks[i];
-	if (look->enough && now - look->start < port_read_rest)
+	port_read_budget *budget = &port_read_budgets[i];
+	if (budget->enough && now - budget->start < port_read_rest)
 		return NULL;
-	if (look->enough || !look->reads)
+	if (budget->enough || !budget->reads)
 	{
-		look->enough = false;
-		look->reads = 0;
-		look->start = now;
+		budget->enough = false;
+		budget->reads = 0;
+		budget->start = now;
 	}
-	if (look->reads < port_read_least || now - look->start < port_read_time)
-		return look;
-	look->enough = true;
-	look->start = now;
+	if (budget->reads < port_read_least || now - budget->start < port_read_time)
+		return budget;
+	budget->enough = true;
+	budget->start = now;
 	return NULL;
 }
 
-void port_read_anew(void) { port_look_count = 0; }
+void port_read_anew(void) { port_read_budget_count = 0; }
 
 /* ---- broadcasts ---- */
 
 /* the game's broadcast address, 255.255.255.255: system_link_search_update 0xb2ea0
-   writes 0xffffffff and network_message_handler_answer_search 0x93fa0 NONE, the same bytes */
+   writes 0xffffffff and network_message_handler_answer_search 0x93fa0 NONE, the
+   same bytes */
 static bool port_is_broadcast(const port_net_address *plain)
 {
 	static const unsigned char all[4] = { 0xff, 0xff, 0xff, 0xff };
@@ -285,10 +274,10 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 }
 
 /* The host broadcasts an answer of about 1 KB to every search it reads
-   (network_message_handler_answer_search 0x93fa0), and one datagram has room for 99 searches,
-   so a stranger could fill the whole network with answers. A searching
-   machine asks every 1.5 seconds (system_link_search_update 0xb2ea0): 20 answers a
-   second are enough for twice as many as a session holds. */
+   (network_message_handler_answer_search 0x93fa0), and one datagram has room
+   for 99 searches, so a stranger could fill the whole network with answers. A
+   searching machine asks every 1.5 seconds (system_link_search_update 0xb2ea0):
+   20 answers a second are enough for twice as many as a session holds. */
 static port_allowance port_broadcasts;
 
 /* sends one plain datagram to everybody: the byte count when one is sent,
@@ -296,7 +285,7 @@ static port_allowance port_broadcasts;
 static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer, int length, const port_net_address *to)
 {
 	static port_net_address ways[port_everybody_room];
-	int count = port_everybody(port_port_get(to->port), ways);
+	int count = port_everybody(port_read_be16(to->port), ways);
 	if (count < 0)
 		return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
 	if (!port_allowed(&port_broadcasts, port_broadcast_most, port_broadcast_time))
@@ -306,22 +295,23 @@ static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer,
 
 /* ---- sockets ------------------------------------------------------------
    The callers (network_socket.cpp, transport.cpp, include/network_socket.h):
-   - transport_start_network_libraries 0x8d840 starts the sockets with WSAStartup(2.0) and
-     goes on only on 0; it reads nothing back.
-   - transport_endpoint_open_for_type 0xb53e0 asks for three kinds: datagrams over UDP,
-     datagrams over the console's voice-and-data protocol (plain UDP here),
-     and TCP streams, for IPv4 (AF_INET) or IPv6 (0x17); it keeps -1 as
+   - transport_start_network_libraries 0x8d840 starts the sockets with
+     WSAStartup(2.0) and goes on only on 0; it reads nothing back.
+   - transport_endpoint_open_for_type 0xb53e0 asks for three kinds: datagrams
+     over UDP, datagrams over the console's voice-and-data protocol (plain UDP
+     here), and TCP streams, for IPv4 (AF_INET) or IPv6 (0x17); it keeps -1 as
      "no socket".
    - Every call fails with -1 (send and receive calls too) and the reason
      comes from WSAGetLastError: WSAEWOULDBLOCK means try again
-     (transport_endpoint_receive, transport_endpoint_receive_from: -2), and also a connection still
-     being made (transport_endpoint_begin_connection then waits for it); WSAEHOSTUNREACH means
-     no route (transport_endpoint_send, transport_endpoint_send_to: -1); anything else is -3.
-     The other reasons are the host's own error numbers, which can equal
-     neither.
+     (transport_endpoint_receive, transport_endpoint_receive_from: -2), and also
+     a connection still being made (transport_endpoint_begin_connection then
+     waits for it); WSAEHOSTUNREACH means no route (transport_endpoint_send,
+     transport_endpoint_send_to: -1); anything else is -3. The other reasons are
+     the host's own error numbers, which can equal neither.
    - transport_endpoint_set_nonblocking (include/network_socket.h) passes
      FIONBIO and 1; network_link_open_endpoint 0x92ae0 needs SO_BROADCAST
-     to be set; transport_endpoint_open_for_type reads SO_RCVBUF and only tests it for 0.
+     to be set; transport_endpoint_open_for_type reads SO_RCVBUF and only tests
+     it for 0.
    - The flags of every send and receive are 0, and shutdown's argument is
      2 (both directions); nothing else is asked, so nothing else is taken.
    - transport_endpoint_test_connection 0xb52b0 looks without waiting
@@ -376,16 +366,16 @@ long __stdcall socket(int family, int type, int protocol)
    A port of the game's that the host will not give (another copy with the
    same base has it, or another program): network_link_open 0x92bf0 closes
    the ports it had and leaves the link closed until the transport starts
-   anew (network_link_on_transport_startup 0x8e090), and the game shows nothing but an empty
-   list. So the link reads as down while the port is taken, as with no
-   cable: the game says so in its menus, and starts its transport, and
-   with it the link, once the port is free. The port is tried again every
-   port_taken_again milliseconds. The first look after the failure still
-   says up: the game may have started its transport before its first look
-   (transport_layer_create 0x8d690), and it stops only what it has seen up.
-   When the port chooses its base and none is free, the link is down from the
-   first look on and never up for a moment: a player who chose System Link in
-   such a moment got into its screens and had a lobby that nobody finds. */
+   anew (network_link_on_transport_startup 0x8e090), and the game shows nothing
+   but an empty list. So the link reads as down while the port is taken, as with
+   no cable: the game says so in its menus, and starts its transport, and with
+   it the link, once the port is free. The port is tried again every
+   port_taken_again milliseconds. The first look after the failure still says
+   up: the game may have started its transport before its first look
+   (transport_layer_create 0x8d690), and it stops only what it has seen up. When
+   the port chooses its base and none is free, the link is down from the first
+   look on and never up for a moment: a player who chose System Link in such a
+   moment got into its screens and had a lobby that nobody finds. */
 const unsigned port_taken_again = 1000;
 static port_net_address port_taken;               /* family 0: none is */
 static bool port_taken_shown;
@@ -438,15 +428,15 @@ bool port_is_taken(void)
    (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
    the host port is the game's plus the base. A port the host will not
    give fails as the host says, and the port says so once
-   (port_net_report_bind): the game reads no reason (transport_endpoint_open_at_local_address
-   0xb4ed0). */
+   (port_net_report_bind): the game reads no reason
+   (transport_endpoint_open_at_local_address 0xb4ed0). */
 int __stdcall bind(long s, const struct sockaddr *address, int length)
 {
 	port_net_address plain;
 	unsigned base = 0;
-	if (!port_address_in(address, length, &plain))
+	if (!port_address_from_console(address, length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	unsigned game_port = (unsigned)plain.port[0] << 8 | plain.port[1];
+	unsigned game_port = port_read_be16(plain.port);
 	port_net_title(NULL, &base);
 	if (!port_add_base(&plain, base))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
@@ -459,13 +449,13 @@ int __stdcall bind(long s, const struct sockaddr *address, int length)
 	return -1;
 }
 
-/* streams (transport_endpoint_begin_connection 0xb51b0) carry no header and take the port as
-   it is; a peer's secure address goes to the peer's host address, and an
-   unknown one has no route */
+/* streams (transport_endpoint_begin_connection 0xb51b0) carry no header and
+   take the port as it is; a peer's secure address goes to the peer's host
+   address, and an unknown one has no route */
 int __stdcall connect(long s, const struct sockaddr *address, int length)
 {
 	port_net_address plain;
-	if (!port_address_in(address, length, &plain))
+	if (!port_address_from_console(address, length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
 	{
@@ -516,7 +506,7 @@ static int port_send_to_peer(int s, const char *buffer, int length, const port_n
 		entry->used_time = port_net_milliseconds();
 	const XNADDR *address = entry ? &entry->address : &parting->address;
 	port_net_address ways[port_way_room];
-	int count = port_ways(address, port_port_get(to->port), ways);
+	int count = port_ways(address, port_read_be16(to->port), ways);
 	port_frame_start(&frame, PORT_NET_FRAME_SECURE, entry ? &entry->kid : &parting->kid, address);
 	int sent = port_send_ways(s, &frame, buffer, length, ways, count);
 	bool lost = sent < 0 && port_net_last_reason() == PORT_NET_ERROR_UNREACHABLE && port_net_title(NULL, NULL) == 0;
@@ -534,7 +524,7 @@ static int port_send_to_peer(int s, const char *buffer, int length, const port_n
 int __stdcall sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length)
 {
 	port_net_address plain;
-	if (flags || !port_address_in(to, to_length, &plain))
+	if (flags || !port_address_from_console(to, to_length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
 		return port_send_to_peer((int)s, buffer, length, &plain);
@@ -569,7 +559,7 @@ static int port_judge_datagram(long s, const port_net_frame *frame, int size, co
 	XNADDR sender, own;
 	memcpy(&sender, frame->sender, sizeof(sender));
 	*shown = *came;
-	port_port_set(shown->port, (port_port_get(came->port) - port_address_base(&sender)) & 0xffff);
+	port_write_be16(shown->port, (port_read_be16(came->port) - port_address_base(&sender)) & 0xffff);
 	if (frame->kind == PORT_NET_FRAME_PLAIN)
 	{
 		port_heard(&sender, came);
@@ -598,10 +588,10 @@ static int port_judge_datagram(long s, const port_net_frame *frame, int size, co
 }
 
 /* The next datagram that is for the game (port_judge_datagram); on the game's
-   non-blocking sockets WSAEWOULDBLOCK when there is none, or when port_look_at
-   says enough was read at once. transport_endpoint_receive_from 0xb5060 passes
-   a 0x1c-byte buffer for the sender and its size, and reads the size back to
-   tell IPv4 (0x10) from IPv6 (0x1c). */
+   non-blocking sockets WSAEWOULDBLOCK when there is none, or when enough was
+   read at once (port_read_budget_of). transport_endpoint_receive_from 0xb5060
+   passes a 0x1c-byte buffer for the sender and its size, and reads the size
+   back to tell IPv4 (0x10) from IPv6 (0x1c). */
 int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length)
 {
 	if (flags || (from && !from_length))
@@ -611,16 +601,16 @@ int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct socka
 	int read, verdict;
 	do
 	{
-		port_look *look = port_look_at(s);
-		if (!look)
+		port_read_budget *budget = port_read_budget_of(s);
+		if (!budget)
 			return port_net_fail(PORT_NET_ERROR_WOULD_BLOCK);
 		read = port_net_receive_frame((int)s, &frame, buffer, length, &came);
 		if (read < 0)
 		{
-			look->reads = 0;
+			budget->reads = 0;
 			return read;
 		}
-		look->reads++;
+		budget->reads++;
 		verdict = port_judge_datagram(s, &frame, read, &came, &sender);
 		if (verdict != PORT_NET_TRACE_RECEIVE)
 			port_net_trace_packet(verdict, (int)s, &frame, buffer, read, &came, read);
@@ -628,7 +618,7 @@ int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct socka
 	while (verdict != PORT_NET_TRACE_RECEIVE);
 	if (!from)
 		return read;
-	int size = port_address_out(&sender, from, *from_length);
+	int size = port_address_to_console(&sender, from, *from_length);
 	if (!size)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	*from_length = size;

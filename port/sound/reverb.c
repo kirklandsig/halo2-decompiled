@@ -142,17 +142,15 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     r->even = 1 / sqrt(lines / 2 * through);
 }
 
-double sound_room_rolloff(unsigned group)
+double sound_room_rolloff(unsigned room)
 {
-    return sound_device.image->rooms[group]->rolloff;
+    return sound_device.image->rooms[room]->rolloff;
 }
 
-/* The lines keep a value that would be subnormal as zero. A tail left to
-   decay goes on into the subnormal range and stays there (each step rounds
-   back to the same tiny value), and the host's floating-point unit takes
-   many times as long over every subnormal operand: two rooms with no input
-   cost 28 times as much as with sound going in. A subnormal
-   float is 40 orders of magnitude below the output's last bit. */
+/* The lines keep a value that would be subnormal as zero. A tail would
+   never leave that range (each step rounds back to the same tiny value),
+   the host's floating-point unit takes many times as long over it, and it
+   is far below anything the output can hold. */
 static float line_value(double value, int *sounding)
 {
     float stored = (float)value;
@@ -260,12 +258,12 @@ static void mix_reflections(struct sound_reverb *r, struct sound_pair *wet, stru
 {
     uint32_t start = r->frame;
     for (unsigned o = 0; o < outputs; ++o) {
-        unsigned row = o / sides, side = o % sides, group = row == behind ? !side : side;
+        unsigned row = o / sides, side = o % sides, bank = row == behind ? !side : side;
         double out[sound_block_frames];
         memset(out, 0, frames * sizeof(*out));
         for (unsigned k = 0; k < taps; ++k)
             add_line(out, r->pre, pre_size, start - r->tap[o][k], r->level * r->early * tap_sign[k], frames);
-        for (unsigned k = group * lines / 2; k < (group + 1) * lines / 2; ++k)
+        for (unsigned k = bank * lines / 2; k < (bank + 1) * lines / 2; ++k)
             add_line(out, r->line[k].past, line_size, start - r->line[k].place[row],
                      r->level * r->late * r->even * line_sign[k], frames);
         struct sound_pair *to = row == behind ? wet_behind : wet;
@@ -327,18 +325,18 @@ void sound_room_mix(struct sound_mix *mix, unsigned frames)
 {
     if (!sound_device.image)
         return;
-    for (unsigned group = 0; group < sound_rooms; ++group) {
-        struct sound_reverb *r = sound_device.image->rooms[group];
+    for (unsigned room = 0; room < sound_rooms; ++room) {
+        struct sound_reverb *r = sound_device.image->rooms[room];
         if (!r)
             continue;
         struct sound_pair wet[sound_block_frames], wet_behind[sound_block_frames];
-        if (room_still(r, mix->send[group], frames)) {
+        if (room_still(r, mix->send[room], frames)) {
             r->frame += frames;
             memset(wet, 0, frames * sizeof(*wet));
             memset(wet_behind, 0, frames * sizeof(*wet_behind));
         } else {
-            room_block(r, mix->send[group], wet, wet_behind, frames);
+            room_block(r, mix->send[room], wet, wet_behind, frames);
         }
-        sound_room_return(mix, group, wet, wet_behind, frames);
+        sound_room_return(mix, room, wet, wet_behind, frames);
     }
 }

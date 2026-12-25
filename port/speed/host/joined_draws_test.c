@@ -1,0 +1,282 @@
+/* port/speed/host/joined_draws_test.c: small draws of one state joined in the
+   drawing queue (graphics_queue.c: a letter of the menus' text is a draw of
+   two triangles), a host C test of port/speed/test.py's. It takes that file in
+   whole.
+
+   Each scene is a row of small draws, most of them the draw before with other
+   triangles, over two targets, two textures and one depth buffer. Between two
+   draws, now and then, one thing changes, each thing a draw is made of in its
+   turn: the target, the rectangle, the mask, a texture or its filter, the
+   blend, the depth test, the fog's colour, the stipple pattern, the numbers of
+   texture mode 6, a constant, the processor's rounding; or something comes
+   between: a clear, a copy, a wait for the texture's memory and new texels in
+   it, a wait for other memory, a large draw, a draw that reads the other
+   target, a wait for everything. A scene is drawn with every draw apart and
+   with small draws joined: both targets, the depth and the copies must be the
+   same to the last bit.
+
+   Prints "joined_draws: <scenes> scenes, <draws> draws, <joined> of them
+   joined, <pixels> pixels drawn, <wrong> wrong". */
+
+#include <fenv.h>
+#include <math.h>
+#include <stdio.h>
+
+#include "../../graphics/graphics_queue.c"
+#include "test_random.h"
+#include "test_target.h"
+
+#define TEST_SIDE 128
+#define TEST_WORDS (TEST_SIDE * TEST_SIDE)
+#define TEST_TEXELS 64
+#define TEST_DRAWS 400
+#define TEST_LARGE 40
+#define TEST_COPIES 8
+#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_pixel.c) */
+
+/* all the memory of a scene: two targets, the depth, two textures, copies */
+struct test_memory
+{
+	DWORD targets[2][TEST_WORDS], depth[TEST_WORDS], texels[2][TEST_TEXELS * TEST_TEXELS], copies[TEST_COPIES][TEST_WORDS];
+};
+static struct test_memory test_before, test_after[2];
+static struct port_pixel_counts test_counts;
+
+static void test_texture(struct port_sampler *s, DWORD *bits, unsigned side)
+{
+	s->bits = (BYTE *)bits;
+	s->width = s->height = side;
+	s->depth = 1;
+	s->bytes = 4;
+	test_levels_in_memory(s, 4);
+}
+
+/* a letter's square of SIZE at a random place, or a leaning one */
+static void test_square(struct port_triangle *t, float size, float far)
+{
+	float x = (TEST_SIDE + 8) * test_part() - 8, y = (TEST_SIDE + 8) * test_part() - 8, u = test_part(), v = test_part();
+	float lean = test_next(4) ? 0 : size * (test_part() - 0.5f), color[4];
+	unsigned k, i, part;
+	for (part = 0; part < 4; part++)
+		color[part] = test_part();
+	for (k = 0; k < 2; k++)
+		for (i = 0; i < 3; i++)
+		{
+			unsigned corner = k ? (i == 0 ? 0 : i + 1) : i, right = corner == 1 || corner == 2, low = corner >= 2;
+			unsigned stage;
+			t[k].x[i] = x + (right ? size : 0) + (low ? lean : 0);
+			t[k].y[i] = y + (low ? size : 0);
+			t[k].w[i] = 1.0f;
+			t[k].z[i] = far;
+			t[k].fog[i] = 0.5f;
+			for (part = 0; part < 4; part++)
+				t[k].color[i][part] = color[part];
+			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			{
+				t[k].texture[i][stage][0] = u + (right ? 0.2f : 0);
+				t[k].texture[i][stage][1] = v + (low ? 0.2f : 0);
+				t[k].texture[i][stage][2] = 0;
+				t[k].texture[i][stage][3] = 1.0f;
+			}
+		}
+}
+
+/* a program: the first colour times stage 0's texel, and a constant; or,
+   with fog, the texel weighed against the fog's colour */
+static void test_program(struct port_pixel_state *p)
+{
+	p->on = p->program = 1;
+	p->definition.PSCombinerCount = 1;
+	p->definition.PSFinalCombinerInputsABCD = p->fog ? 0x13080300 : 0x08040001;
+	p->definition.PSFinalCombinerInputsEFG = 0x00001800;
+}
+
+static void test_begin(struct port_pixel_state *p)
+{
+	memset(p, 0, sizeof(*p));
+	test_program(p);
+	p->counts = &test_counts;
+	test_blend_by_alpha(p);
+	p->texture_modes[0] = 1;
+	test_near_and_far(p);
+	p->samplers[0].on = 1;
+	p->samplers[0].kind = TEST_KIND;
+	p->samplers[0].format = 0x12;
+	p->samplers[0].linear = 1;
+	p->samplers[0].address_u = p->samplers[0].address_v = 1;
+	p->samplers[0].mag_filter = p->samplers[0].min_filter = 2;
+	p->samplers[0].mip_levels = 1;
+}
+
+/* what the draws have in common, which one thing after another changes */
+struct test_common
+{
+	struct port_pixel_state pixel;
+	unsigned at, texture, copies;        /* the target and the texture drawn with; the copies made */
+	DWORD box[4], mask;
+	int rounding;
+};
+static DWORD test_stipple[32];
+
+/* something come between two draws that the queue must see: a clear, a copy, new
+   texels, a wait */
+static void test_between(struct test_common *c, struct test_memory *m, unsigned what, DWORD number)
+{
+	DWORD *words = m->targets[c->at];
+	struct port_target target = test_target_of(words, TEST_SIDE, TEST_SIDE);
+	unsigned const x = number & 63, y = number >> 6 & 63;
+	unsigned long ticket = 0;
+	unsigned k;
+	switch (what)
+	{
+	case 16:   /* a clear of a part */
+	case 17:
+		if (!port_raster_clear(&target, x, y, 20, 30, 0xffffffffu, number))
+		{
+			port_raster_finish();
+			for (k = 0; k < 600; k++)
+				words[(y + k / 20) * TEST_SIDE + x + k % 20] = number;
+		}
+		port_memory_epoch++;
+		break;
+	case 18:   /* a copy out */
+		if (c->copies == TEST_COPIES)
+			break;
+		if (!port_raster_copy(&target, m->copies[c->copies], &ticket))
+		{
+			port_raster_finish();
+			memcpy(m->copies[c->copies], words, sizeof(m->copies[0]));
+		}
+		else if (number & 1)
+			port_raster_copy_wait(ticket);
+		c->copies++;
+		break;
+	case 19:   /* new texels, as the game writes them: it asks for the memory first */
+	case 20:
+		port_raster_wait_memory(m->texels[c->texture], sizeof(m->texels[0]));
+		for (k = 0; k < 200; k++)
+			m->texels[c->texture][(number + k * 7) % (TEST_TEXELS * TEST_TEXELS)] = number * (k + 1);
+		port_memory_epoch++;
+		break;
+	case 21:   /* a wait for other memory, which nothing draws with */
+		port_raster_wait_memory(m->texels[!c->texture], sizeof(m->texels[0]));
+		break;
+	case 23: port_raster_finish(); break;
+	case 24:   /* the memory of the target set by hand after a wait for it */
+		port_raster_wait_memory(words, sizeof(m->targets[0]));
+		words[number % TEST_WORDS] = number;
+		port_memory_epoch++;
+		break;
+	default: break;
+	}
+}
+
+/* one thing of the draws' state changed, by NUMBER */
+static void test_change(struct test_common *c, unsigned what, DWORD number)
+{
+	struct port_pixel_state *p = &c->pixel;
+	unsigned k;
+	switch (what)
+	{
+	case 0: c->at ^= 1; break;
+	case 1: c->texture ^= 1; break;
+	case 2:
+		for (k = 0; k < 2; k++)
+		{
+			c->box[k] = number >> k * 5 & 31;
+			c->box[2 + k] = TEST_SIDE - (number >> (10 + k * 5) & 31);
+		}
+		break;
+	case 3: c->mask = number & 1 ? 0xffffffffu : 0x00ffffffu; break;
+	case 4: p->samplers[0].mag_filter = p->samplers[0].min_filter = 1 + (number & 1); break;
+	case 5: p->destination_factor = number & 1 ? 0x303 : 1; break;
+	case 6: p->blend = !p->blend; break;
+	case 7: p->depth = p->depth ? 0 : 2; p->depth_function = 0x203; p->writes_depth = number & 1; break;
+	case 8: p->fog = number & 1; test_program(p); break;
+	case 9: D3D__RenderState[D3DRS_FOGCOLOR] = number; break;
+	case 10: D3D__RenderState[D3DRS_STIPPLEENABLE] = number & 1; port_graphics.stipple = test_stipple; break;
+	case 11: test_stipple[number & 31] = number * 5; break;
+	case 12: p->alpha_test = number & 1; p->alpha_function = 0x204; p->alpha_reference = number >> 8 & 127; break;
+	case 13: p->final_constants[0] = number & 0x3f3f3f; break;
+	case 14: c->rounding = number & 1 ? FE_TOWARDZERO : FE_TONEAREST; break;
+	case 15: p->kill = number & 1; break;
+	default: break;
+	}
+}
+
+/* the scene: every random number is drawn whatever way the draws go */
+static void test_scene(int joins, struct test_memory *m, unsigned long long state)
+{
+	static struct port_triangle list[TEST_LARGE];
+	struct test_common c = { .box = { 0, 0, TEST_SIDE, TEST_SIDE }, .mask = 0xffffffffu, .rounding = FE_TONEAREST };
+	unsigned n, k, i;
+	test_state = state;
+	port_raster_finish();
+	port_raster_join_value = joins;
+	memset(test_stipple, 0x5a, sizeof(test_stipple));
+	*m = test_before;
+	test_begin(&c.pixel);
+	D3D__RenderState[D3DRS_FOGCOLOR] = 0;
+	D3D__RenderState[D3DRS_STIPPLEENABLE] = 0;
+	port_graphics.stipple = NULL;
+	for (n = 0; n < TEST_DRAWS; n++)
+	{
+		unsigned count = 2 * (1 + test_next(3)), what = test_next(64);
+		float size = 4.0f + 12.0f * test_part();
+		DWORD number = test_next(1u << 30);
+		struct port_pixel_state drawn;
+		struct port_target target;
+		if (what == 22)
+			count = TEST_LARGE;
+		else if (what < 16)
+			test_change(&c, what, number);
+		else
+			test_between(&c, m, what, number);
+		for (k = 0; k < count; k += 2)
+			test_square(list + k, size, 1000.0f + (float)(number >> 8 & 0xffff));
+		drawn = c.pixel;
+		if (what == 25)   /* a draw that reads the other target */
+			test_texture(&drawn.samplers[0], m->targets[!c.at], TEST_SIDE);
+		else if (what == 26)   /* or the one it draws on */
+			test_texture(&drawn.samplers[0], m->targets[c.at], TEST_SIDE);
+		else
+			test_texture(&drawn.samplers[0], m->texels[c.texture], TEST_TEXELS);
+		for (k = 0; k < count; k++)
+			for (i = 0; i < 3; i++)
+			{
+				list[k].texture[i][0][0] *= (float)drawn.samplers[0].width;
+				list[k].texture[i][0][1] *= (float)drawn.samplers[0].width;
+			}
+		test_depth_in(&drawn, m->depth, TEST_SIDE, TEST_SIDE);
+		target = test_target_of(m->targets[c.at], TEST_SIDE, TEST_SIDE);
+		fesetround(c.rounding);
+		port_raster(&target, list, count, c.box[0], c.box[1], c.box[2], c.box[3], c.mask, &drawn);
+		fesetround(FE_TONEAREST);
+		port_memory_epoch++;
+	}
+	port_raster_finish();
+}
+
+int main(int argc, char **argv)
+{
+	unsigned scenes = test_count_of(argc, argv, 100), s, k;
+	unsigned long long wrong = 0, state, changed = 0;
+	for (s = 0; s < scenes; s++)
+	{
+		DWORD *words = (DWORD *)&test_before;
+		for (k = 0; k < sizeof(test_before) / 4; k++)
+			words[k] = (k + s) * 2654435761u;
+		for (k = 0; k < TEST_WORDS; k++)
+			test_before.depth[k] = 0xffffff00u;
+		state = test_state;
+		test_scene(0, &test_after[0], state);
+		test_scene(1, &test_after[1], state);
+		for (k = 0; k < 2 * TEST_WORDS; k++)
+			changed += test_after[0].targets[0][k] != test_before.targets[0][k];
+		if (memcmp(&test_after[0], &test_after[1], sizeof(test_after[0])) != 0 && wrong++ < 5)
+			fprintf(stderr, "joined_draws: scene %u differs with the small draws joined\n", s);
+	}
+	printf("joined_draws: %u scenes, %u draws, %lu of them joined, %llu pixels changed, %llu wrong\n", scenes, scenes * TEST_DRAWS,
+		port_raster_joined, changed, wrong);
+	return wrong != 0;
+}

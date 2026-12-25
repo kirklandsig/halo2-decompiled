@@ -405,6 +405,7 @@ class Beside:
         self.only = set()        # the variables that nothing but the float unit uses beside them
 
     def once(self, i):
+        """an inner result of an expression"""
         reads, f = self.f.reads(i), self.f
         return len(reads) == 1 and f.here(i, reads[0]) and f.steps[i][1].group(1) not in f.divisors and \
             not self.put_away(i, reads[0])
@@ -485,28 +486,30 @@ class Beside:
                             all(u in lines for u in f.uses[x]) and not self.put_away(d, i):
                         lines.add(d)
                         more = True
-        starts = set()
-        for i in lines:
-            for x in f.operands(i):
-                d = f.defined.get(x)
-                if d is None or d in lines:
-                    continue
-                if d in self.unit and f.stretch[d] == f.stretch[root]:
-                    starts.add("fresh" if d in self.sources and self.once(d) and reaches(f, d, i) else "float unit")
-                elif f.stretch[d] != f.stretch[root] and self.with_field(i):
-                    # (a field that the function has stored ahead of a branch: the float unit reads it from memory)
-                    continue
-                elif (self.arithmetic(d) or self.joined(d)) and d not in self.on or (
-                        self.arithmetic(d) or d in self.sources or d in self.shared) and (
-                        f.stretch[d] == f.stretch[root] or f.stretch[root] in f.loops(f.stretch[d], False)):
-                    # (what the float unit made or what lay in memory another stretch reads from there, as it does a parameter,
-                    # but for a loop)
-                    starts.add("sse")
-        return lines, starts
+        return lines, {self.start(d, i, root) for i in lines for d in map(f.defined.get, f.operands(i))
+                       if d is not None and d not in lines}
 
-    def with_field(self, i):
-        """whether line i is a step of what the float unit has at hand with a field (float_order.py marks those)"""
-        f, (kind, m) = self.f, self.f.steps[i]
+    def start(self, d, i, root):
+        """what kind of value line d gives to line i of the expression that ends at root, or None where that decides nothing"""
+        f, here = self.f, self.f.stretch[d] == self.f.stretch[root]
+        if d in self.unit and here:
+            return "fresh" if d in self.sources and self.once(d) and reaches(f, d, i) else "float unit"
+        if not here and self.reads_stored_field(i):
+            return None
+        if (self.arithmetic(d) or self.joined(d)) and d not in self.on:
+            return "sse"
+        # (what the float unit made or what lay in memory another stretch reads from there, as it does a parameter, but for a
+        # loop)
+        if (self.arithmetic(d) or d in self.sources or d in self.shared) and (
+                here or f.stretch[root] in f.loops(f.stretch[d], False)):
+            return "sse"
+        return None
+
+    def reads_stored_field(self, i):
+        """whether line i works with a value of the float unit and a field that the function has stored: behind a branch the float
+        unit reads that from memory"""
+        f = self.f
+        kind, m = f.steps.get(i, ("", None))
         return kind == "binary" and float_order.READS_FIELD in m.group(3) and any(
             f.defined.get(x) in self.unit for x in f.operands(i))
 
@@ -1406,23 +1409,72 @@ def rewritten(path, change):
         file.write(text)
 
 
+def code_writer(command):
+    """The command without what only the reading of C++ needs, for a run that starts from the intermediate form."""
+    words, skip = [command[0]], False
+    for word, after in zip(command[1:], command[2:] + [""]):
+        if skip:
+            skip = False
+        elif word in ("-include", "-o", "-I", "-D", "-isystem", "-idirafter", "-x") or \
+                word == "-Xclang" and after.startswith(("-fno-wchar", "-fdefault-calling-conv")):
+            skip = True
+        elif not word.startswith(("-I", "-D", "-std=", "-include")) and not (
+                word.endswith((".cpp", ".c", ".cc", ".ii")) and not word.startswith("-") and os.path.exists(word)):
+            words.append(word)
+    return words
+
+
+def compile_rounded(command, whole):
+    """Compiles as command says, by way of the intermediate form. Returns clang's exit status.
+
+    The first run stops short of three things, which the last does when the roundings are settled. The optimiser's own
+    vectors would hide which steps are whose. A function it takes into its caller by itself would hand its result over
+    unrounded where the console's compiler made a call and a store: only what the source marks inline or defines in a
+    class is taken in. And a loop written out would show the same division several times.
+    Where the file may use SSE, sums are put in the console's order between clang's reading and its optimiser."""
+    target = command[command.index("-o") + 1]
+    handle, middle = tempfile.mkstemp(suffix=".ll", prefix=".float-unit-", dir=os.path.dirname(target) or ".")
+    os.close(handle)
+    to_text = ["-S", "-emit-llvm", "-fno-discard-value-names"]
+    optimise = ["-fno-vectorize", "-fno-slp-vectorize", "-fno-unroll-loops"] + [
+        w for option in FIRST_RUN for w in ("-mllvm", option)]
+    first, last = [w for w in command if w != "-c"], code_writer(command)
+    first[first.index("-o") + 1] = middle
+    first += to_text + ["-finline-hint-functions", AS_CALLS] + optimise
+    try:
+        done = subprocess.run(first + ([] if whole else ["-Xclang", "-disable-llvm-passes"]))
+        if done.returncode == 0 and not whole:
+            rewritten(middle, float_order.before)
+            done = subprocess.run([w for w in last if w != "-c"] + to_text + optimise + ["-x", "ir", middle, "-o", middle])
+            if done.returncode == 0:
+                rewritten(middle, float_order.after)
+        if done.returncode == 0:
+            rewritten(middle, lambda text: float_order.without_marks(free_to_inline(convert(text, whole)[0])))
+            done = subprocess.run(last + ["-x", "ir", middle, "-o", target])
+        return done.returncode
+    finally:
+        if os.path.exists(middle):      # clang takes it away itself when the file does not compile
+            os.unlink(middle)
+
+
+def list_one(words):
+    """--list: prints what the program makes of a file of the intermediate form."""
+    path = [w for w in words if w != "--whole"][0]
+    with open(path, errors="surrogateescape") as file:
+        text, count = convert(file.read(), "--whole" in words)
+    sys.stdout.write(text)
+    print("%s: %d results" % (path, count), file=sys.stderr)
+    return 0
+
+
 def main():
-    words = sys.argv[1:]
-    if words[:1] == ["--list"]:
-        whole = "--whole" in words
-        path = [w for w in words[1:] if w != "--whole"][0]
-        with open(path, errors="surrogateescape") as file:
-            text, count = convert(file.read(), whole)
-        sys.stdout.write(text)
-        print("%s: %d results" % (path, count), file=sys.stderr)
-        return 0
-    if words and words[0].startswith("-print-"):
-        os.execvp("clang++", ["clang++"] + words)       # a question to clang, asked of the command's first word
-    whole = None
-    while words and words[0].startswith("--"):
-        whole = True if words[0] == "--whole" else False if words[0] == "--sse" else whole
-        words = words[1:]
-    command = words
+    command, whole = sys.argv[1:], None
+    if command[:1] == ["--list"]:
+        return list_one(command[1:])
+    if command and command[0].startswith("-print-"):
+        os.execvp("clang++", ["clang++"] + command)     # a question to clang, asked of the command's first word
+    while command and command[0].startswith("--"):
+        whole = {"--whole": True, "--sse": False}.get(command.pop(0), whole)
     if any(w.startswith("-fmacro-prefix-map") for w in command) and "-fno-file-reproducible" not in command:
         command.insert(1, "-fno-file-reproducible")     # (port/link.py asks for it where it sees clang's own name)
     source = game_file(command) if whole is None else command[-1]
@@ -1430,51 +1482,7 @@ def main():
     if source is None or "-c" not in command or "-o" not in command or not levels or levels[-1] in ("-O0", "-O") or \
             "-emit-llvm" in command or PLAIN_FLOATS in command or any(CHECKED.match(w) for w in command + OVERRIDES):
         os.execvp(command[0], command)
-    if whole is None:
-        whole = without_sse(source)
-    target = command[command.index("-o") + 1]
-    folder = os.path.dirname(target) or "."
-    handle, middle = tempfile.mkstemp(suffix=".ll", prefix=".float-unit-", dir=folder)
-    os.close(handle)
-    try:
-        # The first run stops short of three things, which the second does when the roundings are settled. The optimiser's
-        # own vectors would hide which steps are whose. A function it takes into its caller by itself would hand its result
-        # over unrounded where the console's compiler made a call and a store: only what the source marks inline or defines
-        # in a class is taken in. And a loop written out would show the same division several times.
-        # Where the file may use SSE, sums are put in the console's order between clang's reading and its optimiser.
-        first = [w for w in command if w != "-c"]
-        first[first.index("-o") + 1] = middle
-        first += ["-S", "-emit-llvm", "-finline-hint-functions", "-fno-discard-value-names", AS_CALLS]
-        optimise = ["-fno-vectorize", "-fno-slp-vectorize", "-fno-unroll-loops"] + [
-            w for option in FIRST_RUN for w in ("-mllvm", option)]
-        done = subprocess.run(first + optimise + (["-Xclang", "-disable-llvm-passes"] if not whole else []))
-        if done.returncode:
-            return done.returncode
-        second, skip = [command[0]], False
-        for word, after in zip(command[1:], command[2:] + [""]):
-            if skip:
-                skip = False
-            elif word in ("-include", "-o", "-I", "-D", "-isystem", "-idirafter", "-x"):
-                skip = True
-            elif word == "-Xclang" and after.startswith(("-fno-wchar", "-fdefault-calling-conv")):
-                skip = True
-            elif word.startswith(("-I", "-D", "-std=", "-include")) or (not word.startswith("-") and os.path.exists(word) and
-                                                                      word.endswith((".cpp", ".c", ".cc", ".ii"))):
-                pass
-            else:
-                second.append(word)
-        if not whole:
-            rewritten(middle, float_order.before)
-            done = subprocess.run([w for w in second if w != "-c"] + ["-S", "-emit-llvm", "-fno-discard-value-names"] + optimise +
-                                  ["-x", "ir", middle, "-o", middle])
-            if done.returncode:
-                return done.returncode
-            rewritten(middle, float_order.after)
-        rewritten(middle, lambda text: float_order.without_marks(free_to_inline(convert(text, whole)[0])))
-        return subprocess.run(second + ["-x", "ir", middle, "-o", target]).returncode
-    finally:
-        if os.path.exists(middle):      # clang takes it away itself when the file does not compile
-            os.unlink(middle)
+    return compile_rounded(command, without_sse(source) if whole is None else whole)
 
 
 if __name__ == "__main__":

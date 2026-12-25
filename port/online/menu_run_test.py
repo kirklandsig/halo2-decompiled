@@ -20,8 +20,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
+sys.path.append(os.path.dirname(HERE))
+import link                                       # noqa: E402  (port/link.py)
 import menu_copies                                # noqa: E402
-import menu_run                                   # noqa: E402
 
 FAKE_WINE = r'''#!%s
 import os, re, subprocess, sys
@@ -119,7 +120,6 @@ def the_option_is_refused_where_it_means_nothing(link, d):
 
 
 def main():
-    link = menu_run.load("port_link", menu_copies.LINK)
     link.child_subreaper(True)      # (as menu_run.py does, so a program's memory can be read)
     failed = 0
     with tempfile.TemporaryDirectory() as d:

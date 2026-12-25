@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "online_service_calls.h"
+#include "test_checks.h"
 
 /* how often the record says the function was called (0: not in it) */
 static unsigned long recorded(const void *function)
@@ -26,19 +27,6 @@ static unsigned long recorded(const void *function)
 		if (functions[i] == function)
 			return counts[i];
 	return 0;
-}
-
-static int failures;
-static int checks;
-
-static void check(bool ok, const char *what)
-{
-	checks++;
-	if (!ok)
-	{
-		failures++;
-		printf("FAIL: %s\n", what);
-	}
 }
 
 #if defined(__ELF__) && !defined(PORT_ONLINE_NATIVE)

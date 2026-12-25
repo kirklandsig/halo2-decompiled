@@ -3,7 +3,8 @@
 The rule is the game's (src/input_gamepads.cpp, player_control_read_gamepad): each axis of the stick loses a dead zone;
 the two together are stretched from the stick's round to a square; what is left goes through a curve to a share of the
 player's look speed; and an axis held past a threshold speeds up over some time. Near a target its aim help slows the
-view. The curve, the speeds and the times are read from the running game; none is written down here."""
+view. The curve, the speeds and the times are read from the running game; none is written down here. The move stick's
+rule is the dead zone alone (move_stick)."""
 import math
 import struct
 
@@ -20,6 +21,18 @@ HELP = SETTINGS + "0x0:float2"
 READS = [VIEW, HELP, COUNT] + list(RAMPS) + CURVE + [SPEED, HELD]
 DEAD = 9000.0 / 32767.0                                 # the dead zone (src/input_gamepads.cpp)
 
+
+def move_stick(right, ahead):
+    """Where the move stick is pushed for a walk so far to the right of the view and ahead. Each axis loses its dead
+    zone before the two make a direction, which would bend a push toward the nearer axis, by 16 degrees at the most:
+    both go as far past theirs as keeps the direction. A push along one axis is as strong as it is asked for."""
+    pace = math.hypot(right, ahead)
+    if pace <= DEAD:
+        return 0.0, 0.0
+    past = (pace - DEAD) / pace
+    return tuple(math.copysign(DEAD + past * abs(v), v) if abs(v) > 0.005 else 0.0 for v in (right, ahead))
+
+
 def floats(v, n):
     """n floats of a read (its bytes, or the numbers), or None."""
     if isinstance(v, (bytes, bytearray)) and len(v) == 4 * n:
@@ -32,9 +45,9 @@ def floats(v, n):
 class Look:
     """The game's own rule for the look stick, from its settings as they are read (None where they are not)."""
 
-    def __init__(self, curve, threshold, ramps, speed, help_=(0.0, 0.0)):
+    def __init__(self, curve, threshold, ramps, speed, aim_help=(0.0, 0.0)):
         self.curve, self.threshold, self.ramps, self.speed = curve, threshold, ramps, speed
-        self.near = 1.0 - min(0.9, max(0.0, help_[0]))      # what is left of the speed right at a target
+        self.near = 1.0 - min(0.9, max(0.0, aim_help[0]))      # what is left of the speed right at a target
 
     @classmethod
     def read(cls, reads):

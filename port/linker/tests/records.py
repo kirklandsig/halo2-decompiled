@@ -8,7 +8,7 @@ import struct
 
 import inside
 
-from .case import ROOT, failed, fresh, options_with, passed, rel, source
+from .case import ROOT, failed, fresh, options_with, passed, rel, source, verdict
 
 
 # Names inside another object (port/link/inside.py): a file that defines and writes records, a file that defines names at
@@ -189,245 +189,279 @@ def check_past(link, compile_cmd, out):
                   "value; places in their variables, in one no object defines and in an optimised file's code are not")
 
 
-def check_inside(link, probe, compile_cmd, out, drv, ms_names):
-    """The names inside another object (port/link/inside.py): the made-up program linked with the names apart reads zeros
-    through them (the fault), and with the names joined what the records' file wrote; each name's verdict; what cannot be
-    joined, in words; the known list's part; and with the port's compiler the same in a Windows image, by its map and its
-    bytes; both once more with a file that gives one of the names a weak definition of its own."""
-    idir = fresh(out / "inside")
-    bad = []
+class InsideCase:
+    """The made-up program of the names inside another object, built, joined and linked in each way its parts look at. faults:
+    what they found; before and after: what the program says with the names apart and joined."""
 
-    texts = {"records": INSIDE_RECORDS, "names": INSIDE_NAMES, "main": INSIDE_MAIN}
-    for name, text in texts.items():
-        (idir / (name + ".cpp")).write_text(text)
-    (idir / "weak.cpp").write_text(INSIDE_WEAK)
-    (idir / "port_test_fields.h").write_text(INSIDE_FIELDS)
-    index = link.SourceIndex()
-    for name, text in texts.items():
-        index.scan_file(rel(idir / (name + ".cpp")), text)
+    def __init__(self, case):
+        self.case, self.link, self.folder, self.faults = case, case.link, fresh(case.out / "inside"), []
+        self.texts = {"records": INSIDE_RECORDS, "names": INSIDE_NAMES, "main": INSIDE_MAIN}
+        for name, text in dict(self.texts, weak=INSIDE_WEAK).items():
+            (self.folder / (name + ".cpp")).write_text(text)
+        self.header = self.folder / "port_test_fields.h"
+        self.header.write_text(INSIDE_FIELDS)
+        self.index = self.link.SourceIndex()
+        for name, text in self.texts.items():
+            self.index.scan_file(rel(self.folder / (name + ".cpp")), text)
+        self.objects = self.build()
+        self.tables, self.rows = self.planned(self.objects)
 
-    def build(cmd, suffix, defines=(), more=()):
-        """{the object's name in the lists: its path}, in the link's order"""
+    def expect(self, good, words):
+        if not good:
+            self.faults.append(words)
+
+    # ---- the program's steps
+
+    def build(self, *defines, suffix=".o", more=(), cmd=None):
+        """{an object's name in the lists: its path}, in the link's order."""
         made = collections.OrderedDict()
         for name in ("records", "names", "main") + tuple(more):
-            o = idir / (name + suffix)
-            q = link.run(list(cmd) + list(defines) + ["-c", "-o", rel(o), rel(idir / (name + ".cpp"))])
-            if q.returncode != 0:
-                raise RuntimeError("%s does not compile: %s" % (name, q.stderr[-500:]))
-            made[rel(o)] = o
+            obj = self.folder / (name + suffix)
+            p = self.link.run((cmd or self.case.compile_cmd) + ["-D" + d for d in defines] + [
+                "-c", "-o", rel(obj), rel(self.folder / (name + ".cpp"))])
+            if p.returncode:
+                raise RuntimeError("%s does not compile: %s" % (name, p.stderr[-500:]))
+            made[rel(obj)] = obj
         return made
 
-    def planned(objects, known=False):
-        tables = dict((k, link.read_symbols(p)) for k, p in objects.items())
-        return tables, link.inside_plan(tables, index, False, known, fields()[0])[0]
+    def read(self, objects):
+        return dict((key, self.link.read_symbols(path)) for key, path in objects.items())
 
-    def fields(defines=(), reuse=False):
-        """The made-up header's record, by its fields' names."""
-        return link.inside_fields([rel(idir / "port_test_fields.h")] + [rel(idir / (n + ".cpp")) for n in texts],
-                                  list(compile_cmd) + list(defines), idir / "fields", 1, reuse)
+    def fields(self, defines=(), reuse=False):
+        """What the made-up header says of the record with no address, by its fields' names."""
+        return self.link.inside_fields([rel(self.header)] + [rel(self.folder / (n + ".cpp")) for n in self.texts],
+                                       self.case.compile_cmd + list(defines), self.folder / "fields", 1, reuse)
 
-    def answer(objects, tables, rows, name):
-        """What the program says, linked with the rows joined (None: apart)."""
-        names, unlink = link.link_name_map(tables) if ms_names else ({}, {})
-        keys = list(objects)
-        copies = link.rename_objects(list(objects.values()), keys, tables, names, idir / "link-objects", 1)[0] \
-            if names else list(objects.values())
+    def planned(self, objects, known=False):
+        """(the objects' symbols, a row for each name inside another object)"""
+        tables = self.read(objects)
+        return tables, self.link.inside_plan(tables, self.index, False, known, self.fields()[0])[0]
+
+    def rows_with(self, *defines, known=False):
+        """The rows of the program built with these macros, which make one of its names another."""
+        return self.planned(self.build(*defines, suffix="-other.o"), known)[1]
+
+    def answer(self, objects, tables, rows, name):
+        """What the program says, linked with the rows joined (None: with the names apart), and the names off their places."""
+        link, keys, paths = self.link, list(objects), list(objects.values())
+        names, unlink = link.link_name_map(tables) if self.case.ms_names else ({}, {})
+        if names:
+            paths = link.rename_objects(paths, keys, tables, names, self.folder / "link-objects", 1)[0]
         if rows is not None:
-            copies = link.inside_join(rows, keys, copies, idir / "joined", lambda n: names.get(n, n))
-        image = idir / name
-        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(c) for c in copies] + [
+            paths = link.inside_join(rows, keys, paths, self.folder / "joined", lambda n: names.get(n, n))
+        image = self.folder / name
+        p = link.run(self.case.drv + ["-no-pie", "-o", rel(image)] + [rel(path) for path in paths] + [
             "-Wl,--unresolved-symbols=ignore-all"])
-        if q.returncode != 0 or not image.exists():
-            return "the link failed: " + q.stderr[-400:], []
+        if p.returncode or not image.exists():
+            return "the link failed: " + p.stderr[-400:], []
         at = dict((unlink.get(n, n), a) for a, _, n in link.data_symbols(image))
         return link.run([str(image)]).stdout.strip(), inside.misplaced(rows or [], at)
-    try:
-        objects = build(compile_cmd, ".o")
-        tables, rows = planned(objects)
-        got = dict((r.ident, (r.verdict, r.record, r.at)) for r in rows
+
+    # ---- what is looked at
+
+    def verdicts(self):
+        got = dict((r.ident, (r.verdict, r.record, r.at)) for r in self.rows
                    if not (r.verdict == "joined" and r.record_home is None))
-        if got != INSIDE_WANTED:
-            bad.append("the verdicts: %s" % sorted(set(got.items()) ^ set(INSIDE_WANTED.items())))
-        # before: the name no file defines is read at address 0, so it gets a home for this one link
-        lack = idir / "lacked.cpp"
-        lack.write_text("long g_600018;\n")
-        q = link.run(list(compile_cmd) + ["-c", "-o", rel(idir / "lacked.o"), rel(lack)])
-        apart = dict(objects)
-        apart[rel(idir / "lacked.o")] = idir / "lacked.o"
-        before, _ = answer(apart, dict((k, link.read_symbols(p)) for k, p in apart.items()), None, "before.elf")
-        after, wrong = answer(objects, tables, rows, "after.elf")
-        # (before: only the names' own start values are seen, 2, 11 and 6; the record's sum lacks the two it has not)
-        if before != "seen 0d0 start 15 after 15 apart 0" or after != "seen 7ff start 23 after 114 apart 0" or wrong:
-            bad.append("the program said %r before and %r after, off their places: %s" % (before, after, wrong))
-        # the record with no address: from three of its fields, the header read through the file that includes it (a bit
-        # field has no address, and a value made from one counts); a field at another place than its name says is said
-        bases, elsewhere, asked, unread = fields()
-        if [(inside.plain_of(n), a) for n, a in bases.items()] != [("g_port_test_storage", 0x600c00)] or elsewhere or \
-                asked != [rel(idir / "port_test_fields.h")] or unread:
-            bad.append("the record with no address: %s" % ((bases, elsewhere, asked, unread),))
-        bases, elsewhere, _, _ = fields(["-DPORT_TEST_WRONG_FIELD"])
-        if list(bases.values()) != [0x600c00] or len(elsewhere) != 1 or \
-                not elsewhere[0].startswith("g_600c14 is defined as g_port_test_storage+0x4 "):
-            bad.append("a field elsewhere: %s" % ((bases, elsewhere),))
-        # --reuse: the answers are kept while the command and the files are the same (a file laid into the folder stands
-        # then: it is not made anew), and asked again when the command is another or the header's text is
-        header, made = idir / "port_test_fields.h", idir / "fields" / "answers-kept"
+        self.expect(got == INSIDE_WANTED, "the verdicts: %s" % sorted(set(got.items()) ^ set(INSIDE_WANTED.items())))
+
+    def apart_and_joined(self):
+        """Apart, the program sees the names' own start values alone (2, 11 and 6), and the record's sum lacks the two it has
+        not. The name no file defines would be read at address 0, so it gets a home for that link."""
+        lacked = self.case.compiled(self.folder, "lacked.cpp", "long g_600018;\n")
+        apart = dict(self.objects, **{rel(lacked): lacked})
+        self.before, _ = self.answer(apart, self.read(apart), None, "before.elf")
+        self.after, wrong = self.answer(self.objects, self.tables, self.rows, "after.elf")
+        self.expect(self.before == "seen 0d0 start 15 after 15 apart 0" and
+                    self.after == "seen 7ff start 23 after 114 apart 0" and not wrong,
+                    "the program said %r before and %r after, off their places: %s" % (self.before, self.after, wrong))
+
+    def record_without_address(self):
+        """Found by three of its fields, through the header and the file that includes it (a bit field has no address, and a
+        value made from one counts); a field at another place than its name says is said."""
+        bases, elsewhere, asked, unread = self.fields()
+        self.expect([(inside.plain_of(n), a) for n, a in bases.items()] == [("g_port_test_storage", 0x600c00)] and
+                    not elsewhere and asked == [rel(self.header)] and not unread,
+                    "the record with no address: %s" % ((bases, elsewhere, asked, unread),))
+        bases, elsewhere, _, _ = self.fields(["-DPORT_TEST_WRONG_FIELD"])
+        self.expect(list(bases.values()) == [0x600c00] and len(elsewhere) == 1 and
+                    elsewhere[0].startswith("g_600c14 is defined as g_port_test_storage+0x4 "),
+                    "a field elsewhere: %s" % ((bases, elsewhere),))
+
+    def fields_kept(self):
+        """--reuse: the header's answers are kept while the command and the files are the same, and asked again when the command
+        or the header's text is another. A file laid into their folder tells: it goes when the folder is made anew."""
+        laid = self.folder / "fields" / "answers-kept"
         for what, defines, touched, again in (("the first time", (), False, True), ("again", (), False, False),
                                               ("another command", ["-DPORT_TEST_WRONG_FIELD"], False, True),
                                               ("the first command", (), False, True), ("another header", (), True, True)):
-            link.STATES.clear()
+            self.link.STATES.clear()
             if touched:
-                header.write_text(header.read_text() + "/* another text */\n")
-            made.parent.mkdir(exist_ok=True)
-            made.write_text("")                    # stands while the folder is not made anew
-            bases, elsewhere, _, _ = fields(defines, True)
-            if made.exists() == again or list(bases.values()) != [0x600c00] or len(elsewhere) != len(defines):
-                bad.append("the fields with --reuse, %s: %s, %s" % (what, "kept" if made.exists() else "asked again",
-                                                                   (bases, elsewhere)))
-        # the lists as the joined copies have them
-        inside.joined_tables(rows, tables)
-        defined = collections.Counter(inside.ident_of(n) for syms in tables.values() for n, t, s in syms
-                                      if t not in link.UNDEF_TYPES and inside.ident_of(n))
-        if any(defined[n] != 1 for n, w in INSIDE_WANTED.items() if w[0] == "joined"):
-            bad.append("a joined name is not defined once in the lists: %s" % dict(defined))
-        # a name gone from the objects: no row and no fault, the rest as before
-        gone = planned(build(compile_cmd, "-gone.o", ["-DPORT_TEST_NO_LAST", "-Dg_600308=g_600520[1]"]))[1]
-        if set(r.ident for r in gone) != set(INSIDE_WANTED) - {"g_600308"} or link.inside_failing(gone):
-            bad.append("with one name gone: %s" % sorted(r.ident for r in gone))
-        # what cannot be joined: each said, and failing
+                self.header.write_text(self.header.read_text() + "/* another text */\n")
+            laid.parent.mkdir(exist_ok=True)
+            laid.write_text("")
+            bases, elsewhere, _, _ = self.fields(defines, True)
+            self.expect(laid.exists() != again and list(bases.values()) == [0x600c00] and len(elsewhere) == len(defines),
+                        "the fields with --reuse, %s: %s, %s" % (what, "kept" if laid.exists() else "asked again",
+                                                                 (bases, elsewhere)))
+
+    def lists_after(self):
+        """The link's lists have each joined name once, as the joined copies do."""
+        inside.joined_tables(self.rows, self.tables)
+        defined = collections.Counter(inside.ident_of(n) for symbols in self.tables.values() for n, kind, _ in symbols
+                                      if kind not in self.link.UNDEF_TYPES and inside.ident_of(n))
+        self.expect(all(defined[n] == 1 for n, wanted in INSIDE_WANTED.items() if wanted[0] == "joined"),
+                    "a joined name is not defined once in the lists: %s" % dict(defined))
+
+    def name_gone(self):
+        """A name gone from the objects: no row and no fault, the rest as before."""
+        rows = self.rows_with("PORT_TEST_NO_LAST", "g_600308=g_600520[1]")
+        self.expect(set(r.ident for r in rows) == set(INSIDE_WANTED) - {"g_600308"} and not self.link.inside_failing(rows),
+                    "with one name gone: %s" % sorted(r.ident for r in rows))
+
+    def cannot_be_joined(self):
         for define, name, words in (("PORT_TEST_WRONG_NUMBER", "g_600a0c", "is not the record's there"),
                                     ("PORT_TEST_WRONG_ADDRESS", "g_600a04", "an address"),
                                     ("PORT_TEST_WRONG_OWN", "g_600a08", "a file's own variable"),
                                     ("PORT_TEST_TABLE", "g_600304", "may count on its alignment")):
-            failing = link.inside_failing(planned(build(compile_cmd, "-wrong.o", ["-D" + define]))[1])
-            line = " ".join(link.inside_lines(failing, []))
-            if [r.ident for r in failing] != [name] or words not in line or "CANNOT BE JOINED" not in line:
-                bad.append("%s: %s" % (define, [(r.ident, r.why) for r in failing]))
-        # an alignment nothing can need: a table of less than 16 bytes, and one the list has as joined whose file's code
-        # has no instruction that needs it; one with such an instruction, by its name or through a register, is refused
-        if link.inside_failing(planned(build(compile_cmd, "-wrong.o", ["-DPORT_TEST_WRONG_PLACE"]))[1]):
-            bad.append("a table of 12 bytes is refused for its alignment")
-        list_ = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\njoined\tg_600300\t24\t*\t-\twhy\n")
-        for more, words in (([], None), (["-DPORT_TEST_TABLE_WHOLE"], "needs its alignment (16: movaps %xmm0,"),
-                            (["-DPORT_TEST_TABLE_THROUGH"], "may need its alignment (16: movaps %xmm0,(%eax), through a")):
-            got = planned(build(compile_cmd, "-wrong.o", ["-DPORT_TEST_TABLE"] + more), list_)[1]
-            why = dict((r.ident, r.why) for r in got)["g_600304"]
-            if [r.ident for r in link.inside_failing(got)] != (["g_600304"] if words else []) or \
-                    (words or "no instruction that needs its alignment") not in why:
-                bad.append("a table's alignment, %s: %s" % (more, why))
-        # a constant that says another thing than the object's: not joined, and said
-        other = planned(build(compile_cmd, "-wrong.o", ["-DPORT_TEST_WRONG_CONSTANT"]))[1]
-        if [r.ident for r in other if "DIFFER" in r.why] != ["g_600604"] or \
-                "THAT DIFFER: g_600604 in g_600600" not in link.inside_lines(other, [])[0]:
-            bad.append("a constant of another value: %s" % [r.why for r in other if r.ident == "g_600604"])
-        # the known list: a listed verdict stands, one of another size does not, and what is gone is said
+            failing = self.link.inside_failing(self.rows_with(define))
+            line = " ".join(self.link.inside_lines(failing, []))
+            self.expect([r.ident for r in failing] == [name] and words in line and "CANNOT BE JOINED" in line,
+                        "%s: %s" % (define, [(r.ident, r.why) for r in failing]))
+
+    def needed_alignment(self):
+        """Nothing can need the alignment of a table of less than 16 bytes, nor of one the list has as joined whose file's code
+        has no instruction that needs it. With such an instruction, by its name or through a register, it is refused."""
+        failing = self.link.inside_failing
+        self.expect(not failing(self.rows_with("PORT_TEST_WRONG_PLACE")), "a table of 12 bytes is refused for its alignment")
+        known = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\njoined\tg_600300\t24\t*\t-\twhy\n")
+        for more, words in (([], None), (["PORT_TEST_TABLE_WHOLE"], "needs its alignment (16: movaps %xmm0,"),
+                            (["PORT_TEST_TABLE_THROUGH"], "may need its alignment (16: movaps %xmm0,(%eax), through a")):
+            rows = self.rows_with("PORT_TEST_TABLE", *more, known=known)
+            why = dict((r.ident, r.why) for r in rows)["g_600304"]
+            self.expect([r.ident for r in failing(rows)] == (["g_600304"] if words else []) and
+                        (words or "no instruction that needs its alignment") in why,
+                        "a table's alignment, %s: %s" % (more, why))
+
+    def other_constant(self):
+        """A constant that says another thing than the object's is not joined, and said."""
+        rows = self.rows_with("PORT_TEST_WRONG_CONSTANT")
+        self.expect([r.ident for r in rows if "DIFFER" in r.why] == ["g_600604"] and
+                    "THAT DIFFER: g_600604 in g_600600" in self.link.inside_lines(rows, [])[0],
+                    "a constant of another value: %s" % [r.why for r in rows if r.ident == "g_600604"])
+
+    def known_list(self):
+        """A listed verdict stands, one of another size does not, and what is gone is said. The tree's own list is whole."""
         known = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\n"
                                   "apart\tg_600000\t36\tg_600004\t0x4\twhy\njoined\tg_600100\t99\tg_600103\t0x3\twhy\n"
                                   "apart\tg_600400\t64\t*\t-\twhy\napart\tg_600f00\t64\t*\t-\twhy\n")
-        tables = dict((k, link.read_symbols(p)) for k, p in objects.items())
-        elfs = dict((k, inside.Elf(p.read_bytes())) for k, p in objects.items())
-        held = dict((r.ident, r) for r in inside.plan(
-            tables, elfs.get, lambda keys, names: link.data_offsets([ROOT / k for k in keys], names),
-            lambda n: any("[" in d[2] for d in index.var_decls.get(n, ())), known, fields()[0]))
-        if held["g_600004"].verdict != "apart" or not held["g_600004"].state.startswith("listed as apart") or \
-                held["g_600103"].state != "new" or held["g_600408"].state or held["g_600008"].state != "new" or \
-                inside.gone(held.values(), known) != [("g_600f00", "*")]:
-            bad.append("the known list's part: %s, gone %s" % (
-                [(n, r.verdict, r.state) for n, r in sorted(held.items())][:4], inside.gone(held.values(), known)))
+        elfs = dict((key, inside.Elf(path.read_bytes())) for key, path in self.objects.items())
+        rows = dict((r.ident, r) for r in inside.plan(
+            self.read(self.objects), elfs.get, lambda keys, names: self.link.data_offsets([ROOT / k for k in keys], names),
+            lambda n: any("[" in d[2] for d in self.index.var_decls.get(n, ())), known, self.fields()[0]))
+        gone = inside.gone(rows.values(), known)
+        self.expect(rows["g_600004"].verdict == "apart" and rows["g_600004"].state.startswith("listed as apart") and
+                    rows["g_600103"].state == "new" and not rows["g_600408"].state and rows["g_600008"].state == "new" and
+                    gone == [("g_600f00", "*")],
+                    "the known list's part: %s, gone %s" % ([(n, r.verdict, r.state) for n, r in sorted(rows.items())][:4], gone))
         listed = inside.read_known((ROOT / inside.KNOWN_FILE).read_text())
-        if not listed or not all(v[0] in ("joined", "apart") and v[1] and v[3] for v in listed.values()):
-            bad.append("%s: a row without a verdict, a size or a why" % inside.KNOWN_FILE)
-        # an alignment asked for: given to the record's section, or refused where the record lies between
-        def aligned(kind, rows, made, spell):
-            given = set()
-            for r in rows:
-                obj = kind(made[r.record_home].read_bytes())
-                sec, value = obj.place(spell(r.record_name))
-                try:
-                    copy = link.inside_join([r._replace(align=64)], list(made), list(made.values()),
-                                            idir / "aligned", spell, kind)[list(made).index(r.record_home)]
-                except ValueError as e:
-                    given.add((value % 64 != 0 and "alignment" in str(e), "refused"))
-                    continue
-                obj = kind(copy.read_bytes())
-                given.add(((obj.heads[sec][8] if kind is inside.Elf else 1 << (obj.heads[sec - 1][9] >> 20 & 15) - 1)
-                           == 64 and value % 64 == 0, "given"))
-            return given
-        if aligned(inside.Elf, inside.to_join(rows), objects, str) != {(True, "refused"), (True, "given")}:
-            bad.append("an alignment asked for: %s" % aligned(inside.Elf, inside.to_join(rows), objects, str))
-        # a name with a weak definition in a file of the port's, and no other: the record's place takes it, for that
-        # file's own reads too
-        weak = build(compile_cmd, "-weak.o", ["-DPORT_TEST_WEAK"], ("weak",))
-        weak_key = rel(idir / "weak-weak.o")
-        tables, weak_rows = planned(weak)
-        if [(r.verdict, r.homes) for r in weak_rows if r.ident == "g_600018"] != [("joined", (weak_key,))]:
-            bad.append("a weak definition's row: %s" % [r for r in weak_rows if r.ident == "g_600018"])
-        said, wrong = answer(weak, tables, weak_rows, "weak.elf")
-        if said != after + " weak 43 1" or wrong:
-            bad.append("with a weak definition the program said %r, off their places: %s" % (said, wrong))
-        # the Windows image, from the ELF objects' rows
-        tools = probe.windows_tools() if ms_names else None
-        if tools:
-            wcmd = [c for c in link.game_command(options_with(link, compiler="clang", target="msvc"), probe)[0]
-                    if c != "-fsyntax-only"]
+        self.expect(listed and all(v[0] in ("joined", "apart") and v[1] and v[3] for v in listed.values()),
+                    "%s: a row without a verdict, a size or a why" % inside.KNOWN_FILE)
 
-            def windows_rows(rows, objects, coff):
-                """The rows with the Windows objects in the ELF ones' places."""
-                other = dict(zip(objects, coff))
-                return [r._replace(homes=tuple(other[k] for k in r.homes), record_home=other[r.record_home])
-                        for r in inside.to_join(rows)]
+    def asked_alignment(self, kind, rows, objects, spell):
+        """An alignment asked for is given to the record's section, or refused where the record lies between. kind: inside.py's
+        reader of these objects; spell: a name as they have it."""
+        seen = set()
+        for r in rows:
+            section, value = kind(objects[r.record_home].read_bytes()).place(spell(r.record_name))
+            try:
+                paths = self.link.inside_join([r._replace(align=64)], list(objects), list(objects.values()),
+                                              self.folder / "aligned", spell, kind)
+            except ValueError as e:
+                seen.add((value % 64 != 0 and "alignment" in str(e), "refused"))
+                continue
+            obj = kind(paths[list(objects).index(r.record_home)].read_bytes())
+            given = obj.heads[section][8] if kind is inside.Elf else 1 << (obj.heads[section - 1][9] >> 20 & 15) - 1
+            seen.add((given == 64 and value % 64 == 0, "given"))
+        self.expect(seen == {(True, "refused"), (True, "given")}, "an alignment asked for in %s objects: "
+                                                                  "%s" % (kind.__name__, seen))
 
-            def windows_image(rows, coff, name):
-                """The image linked with the rows joined: (its path, {name: address}, the rows' names off their
-                places, the linker's words)."""
-                paths = link.inside_join(rows, list(coff), list(coff.values()), idir / "windows",
-                                         link.windows_coff_name, inside.Coff)
-                image = idir / name
-                q = link.run([tools["lld"], "/NOLOGO", "/NODEFAULTLIB", "/SUBSYSTEM:CONSOLE", "/ENTRY:main",
-                              "/FORCE:UNRESOLVED", "/SAFESEH:NO", "/OUT:%s" % image,
-                              "/MAP:%s" % image.with_suffix(".map")] + [str(p) for p in paths])
-                at = dict((link.windows_elf_name(n), a) for a, n in link.windows_map(image.with_suffix(".map"))[0])
-                return image, at, q.stderr[-300:]
+    def asked_alignment_here(self):
+        self.asked_alignment(inside.Elf, inside.to_join(self.rows), self.objects, str)
 
-            def start_words(image, at, name, count):
-                """The first numbers of a variable's start value in the image."""
-                data = image.read_bytes()
-                base = struct.unpack_from("<I", data, struct.unpack_from("<I", data, 0x3c)[0] + 52)[0]
-                read = link.pe_reader(image)
-                by = dict((inside.ident_of(n) or inside.plain_of(n), a) for n, a in at.items())
-                return struct.unpack("<%dI" % count, read(by[name] - base, 4 * count)) if read else None
-            coff = build(wcmd, ".obj")
-            wrows = windows_rows(rows, objects, coff)
-            if aligned(inside.Coff, wrows, coff, link.windows_coff_name) != {(True, "refused"), (True, "given")}:
-                bad.append("an alignment asked for in a COFF object: %s" % aligned(
-                    inside.Coff, wrows, coff, link.windows_coff_name))
-            for joined in (False, True):
-                image, at, words = windows_image(wrows if joined else [], coff, "inside.exe")
-                off = inside.misplaced(wrows, at)
-                if len(off) != (0 if joined else len(wrows)):
-                    bad.append("the Windows image, %s: %d of %d names off their places %s %s" % (
-                        "joined" if joined else "apart", len(off), len(wrows), off[:4], words))
-            starts = [start_words(image, at, n, 3) for n in ("g_600200", "g_600900")]
-            if starts != [(1, 2, 3), (0, 6, 0)]:
-                bad.append("the Windows image's start values: %s" % starts)
-            # the weak definition there, an entry of another kind: it stays in its object and gives way in the link
-            coff = build(wcmd, "-weak.obj", ["-DPORT_TEST_WEAK"], ("weak",))
-            wrows = windows_rows(weak_rows, weak, coff)
-            image, at, words = windows_image(wrows, coff, "weak.exe")
-            off = inside.misplaced(wrows, at)
-            kept = start_words(image, at, "port_test_inside_weak_at", 1)
-            place = [a for n, a in at.items() if inside.ident_of(n) == "g_600000"]
-            if off or kept != (place[0] + 0x18,):
-                bad.append("a weak definition in a Windows object: off their places %s; its file keeps the address %s, "
-                           "the record is at %s %s" % (off[:4], kept, place, words))
-    except (RuntimeError, ValueError, KeyError, struct.error) as e:
-        bad.append("%s: %s" % (type(e).__name__, e))
-    if bad:
-        return failed("inside: " + "; ".join(bad)[:1800])
-    return passed("inside: %d names at addresses inside another object: linked apart, the program reads %r; with the %d "
-          "that lie in a record joined, %r; start values carried; a too long array, an overlapped object and a constant "
-          "left apart; four that cannot be joined said; a table's alignment asked for only where its file's code needs it; the known list held to; a record with no address found by three of its "
-          "fields' names, one of them elsewhere said, and the answers kept with --reuse until the command or a file "
-          "is another; a name the port defines weakly takes the record's place%s" % (
-              len(INSIDE_WANTED), before, sum(1 for w in INSIDE_WANTED.values() if w[0] == "joined"), after,
-              "; the same places, start values and weak name in a Windows image" if tools else ""))
+    def weak_definition(self):
+        """A name with a weak definition in a file of the port's, and no other: the record's place takes it, for that file's own
+        reads too."""
+        self.weak = self.build("PORT_TEST_WEAK", suffix="-weak.o", more=("weak",))
+        tables, self.weak_rows = self.planned(self.weak)
+        rows = [r for r in self.weak_rows if r.ident == "g_600018"]
+        self.expect([(r.verdict, r.homes) for r in rows] == [("joined", (rel(self.folder / "weak-weak.o"),))],
+                    "a weak definition's row: %s" % rows)
+        said, wrong = self.answer(self.weak, tables, self.weak_rows, "weak.elf")
+        self.expect(said == self.after + " weak 43 1" and not wrong,
+                    "with a weak definition the program said %r, off their places: %s" % (said, wrong))
+
+    # ---- the same in a Windows program
+
+    def windows_build(self, rows, objects, *defines, **how):
+        """The program's objects for Windows, and the rows with them in the ELF ones' places."""
+        cmd = [c for c in self.link.game_command(options_with(self.link, compiler="clang", target="msvc"), self.case.probe)[0]
+               if c != "-fsyntax-only"]
+        coff = self.build(*defines, cmd=cmd, **how)
+        other = dict(zip(objects, coff))
+        return coff, [r._replace(homes=tuple(other[k] for k in r.homes), record_home=other[r.record_home])
+                      for r in inside.to_join(rows)]
+
+    def windows_image(self, rows, coff, name):
+        """The Windows program linked with the rows joined: (its file, {a name: its address}, the linker's words)."""
+        link, image = self.link, self.folder / name
+        paths = link.inside_join(rows, list(coff), list(coff.values()), self.folder / "windows", link.windows_coff_name, inside.Coff)
+        p = link.run([self.case.probe.windows_tools()["lld"], "/NOLOGO", "/NODEFAULTLIB", "/SUBSYSTEM:CONSOLE", "/ENTRY:main",
+                      "/FORCE:UNRESOLVED", "/SAFESEH:NO", "/OUT:%s" % image, "/MAP:%s" % image.with_suffix(".map")] +
+                     [str(path) for path in paths])
+        places = link.windows_map(image.with_suffix(".map"))[0]
+        return image, dict((link.windows_elf_name(n), a) for a, n in places), p.stderr[-300:]
+
+    def start_words(self, image, at, name, count):
+        """The first numbers of a variable's start value in a Windows program."""
+        data = image.read_bytes()
+        base = struct.unpack_from("<I", data, struct.unpack_from("<I", data, 0x3c)[0] + 52)[0]
+        where = dict((inside.ident_of(n) or inside.plain_of(n), a) for n, a in at.items())[name]
+        return struct.unpack("<%dI" % count, self.link.pe_reader(image)(where - base, 4 * count))
+
+    def windows_places(self):
+        """The names are off their places in the program linked apart, and at them, with their start values, in the joined one."""
+        coff, rows = self.windows_build(self.rows, self.objects, suffix=".obj")
+        self.asked_alignment(inside.Coff, rows, coff, self.link.windows_coff_name)
+        for what, joined, off_place in (("apart", [], len(rows)), ("joined", rows, 0)):
+            image, at, words = self.windows_image(joined, coff, "inside.exe")
+            off = inside.misplaced(rows, at)
+            self.expect(len(off) == off_place, "the Windows program, %s: %d of %d names off their places %s %s" % (
+                what, len(off), len(rows), off[:4], words))
+        starts = [self.start_words(image, at, name, 3) for name in ("g_600200", "g_600900")]
+        self.expect(starts == [(1, 2, 3), (0, 6, 0)], "the Windows program's start values: %s" % starts)
+
+    def windows_weak_definition(self):
+        """The weak definition is an entry of another kind there: it stays in its object and gives way in the link."""
+        coff, rows = self.windows_build(self.weak_rows, self.weak, "PORT_TEST_WEAK", suffix="-weak.obj", more=("weak",))
+        image, at, words = self.windows_image(rows, coff, "weak.exe")
+        off, kept = inside.misplaced(rows, at), self.start_words(image, at, "port_test_inside_weak_at", 1)
+        record = [a for n, a in at.items() if inside.ident_of(n) == "g_600000"]
+        self.expect(not off and kept == (record[0] + 0x18,), "a weak definition in a Windows object: off their places %s; its "
+                    "file keeps the address %s, the record is at %s %s" % (off[:4], kept, record, words))
+
+
+def check_inside(case):
+    """The names inside another object (port/link/inside.py), by a made-up program: linked with the names apart it reads zeros
+    through them (the fault), and with the names joined what the records' file wrote. With the port's compiler the same in a
+    Windows program, by its map and its bytes."""
+    test = InsideCase(case)
+    parts = [test.verdicts, test.apart_and_joined, test.record_without_address, test.fields_kept, test.lists_after, test.name_gone,
+             test.cannot_be_joined, test.needed_alignment, test.other_constant, test.known_list, test.asked_alignment_here,
+             test.weak_definition]
+    windows = case.ms_names and case.probe.windows_tools()
+    for part in parts + ([test.windows_places, test.windows_weak_definition] if windows else []):
+        part()
+    return verdict("inside", test.faults, "%d names at addresses inside another object: linked apart, the program reads %r; with "
+                   "the %d that lie in a record joined, %r%s" % (
+                       len(INSIDE_WANTED), test.before, sum(1 for w in INSIDE_WANTED.values() if w[0] == "joined"), test.after,
+                       "; the same places and start values in a Windows program" if windows else ""))

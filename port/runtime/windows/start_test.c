@@ -634,8 +634,28 @@ static int mode_request(void)
 
 /* The game's place where a player starts it (launch_windows.c, play.cmd). With HALO2_PORT_DATA_CHECK the game's program
    looks at the player's files and ends; so does this one. */
+static void port_play_lines(const char *lines, unsigned int size)
+{
+	if (!getenv("HALO2_PORT_DATA_CHECK"))
+		_write(2, lines, size);
+}
+
+/* a game that lost its sound device for a while */
 static int mode_play_fine(void)
 {
+	static const char lines[] = "sound: windows output: no sound device now, silence until one opens.\n"
+		"sound: windows output: a sound device opened, playing on it\n";
+	port_play_lines(lines, sizeof(lines) - 1);
+	return 0;
+}
+
+/* one that was without sound to its end, and could not use two parts of the player's settings file */
+static int mode_play_advice(void)
+{
+	static const char lines[] = "port runtime: settings: a stand-in's settings.txt, line 3: no setting has this name\n"
+		"port window: map: \"keybord\" is left out: it has no colon.\n"
+		"sound: windows output: no sound device now, silence until one opens.\n";
+	port_play_lines(lines, sizeof(lines) - 1);
 	return 0;
 }
 
@@ -946,6 +966,7 @@ static const struct { const char *name; int (*run)(void); } port_modes[] = {
 	{"abort", mode_abort},
 	{"request", mode_request},
 	{"play-fine", mode_play_fine},
+	{"play-advice", mode_play_advice},
 	{"play-crash", mode_play_crash},
 	{"play-status", mode_play_status},
 	{"play-refused", mode_play_refused},

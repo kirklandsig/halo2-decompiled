@@ -13,37 +13,39 @@
    accounts starts a task that ends as an attempt to reach a service that
    does not answer ends, and nobody is ever signed in.
    - XOnlineGetUsers (online_get_users 0x6c800, from the gamertag select
-     screen 0x24ae45 and online_find_automatic_signin_user 0x24ab0c, each with an array of 16
-     users): S_OK and the accounts, each a user record with its gamertag at
-     +0xc, an id that is not 0 (xuid_valid, src/player_slot_sign_in.cpp: the
-     slot profile signs in to the service only with one), no guest number
-     and no options (no pass code: online_user_requires_passcode 0x6c830)
-     and S_OK at +0x6c. The id is the gamertag's own hash, so an account
-     keeps its id from run to run. With no accounts: S_OK and 0.
+     screen 0x24ae45 and online_find_automatic_signin_user 0x24ab0c, each with
+     an array of 16 users): S_OK and the accounts, each a user record with its
+     gamertag at +0xc, an id that is not 0 (xuid_valid,
+     src/player_slot_sign_in.cpp: the slot profile signs in to the service only
+     with one), no guest number and no options (no pass code:
+     online_user_requires_passcode 0x6c830) and S_OK at +0x6c. The id is the
+     gamertag's own hash, so an account keeps its id from run to run. With no
+     accounts: S_OK and 0.
    - XOnlineLogon (online_logon_add_user 0x6c8b0, from the slot profile's
      sign_in_live 0x24b824, with four users, the signing-in one at its
      controller's place): when one of the four is an account of this
      machine's (its id and gamertag), S_OK and a sign-in task, which
-     online_logon_add_user keeps as g_online_logon_task_index (type 0) and the online task screen
-     (online_task_screen_open 0x1487c3) waits for. Otherwise (no accounts, or a
-     user the machine does not have) the offline answer: a failure and no
-     task, so sign_in_live runs sign_in_failed 0x24ba33 at once.
-   - The task, each frame (online_tasks_update 0x6b4a0 -> online_task_update_by_type ->
-     online_logon_task_update 0x6c2a0): XOnlineTaskContinue (online_task_continue
-     0x6c670; its result is not read for a sign-in task), then
-     XOnlineLogonTaskGetResults (online_task_get_logon_status 0x6cd50).
-     For PORT_LOGON_ATTEMPT_MS after XOnlineLogon the task runs: both give
-     XONLINETASK_S_RUNNING (0, which online_task_get_logon_status maps to
-     status 0: still going, and the screen keeps waiting). The first
-     XOnlineTaskContinue after that ends it with
+     online_logon_add_user keeps as g_online_logon_task_index (type 0) and the
+     online task screen (online_task_screen_open 0x1487c3) waits for. Otherwise
+     (no accounts, or a user the machine does not have) the offline answer: a
+     failure and no task, so sign_in_live runs sign_in_failed 0x24ba33 at once.
+   - The task, each frame (online_tasks_update 0x6b4a0 ->
+     online_task_update_by_type -> online_logon_task_update 0x6c2a0):
+     XOnlineTaskContinue (online_task_continue 0x6c670; its result is not read
+     for a sign-in task), then XOnlineLogonTaskGetResults
+     (online_task_get_logon_status 0x6cd50). For PORT_LOGON_ATTEMPT_MS after
+     XOnlineLogon the task runs: both give XONLINETASK_S_RUNNING (0, which
+     online_task_get_logon_status maps to status 0: still going, and the screen
+     keeps waiting). The first XOnlineTaskContinue after that ends it with
      XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE, which both then give: status 4.
-     online_logon_task_update marks the task finished and failed with that status
-     (online_task_logon_failed), the screen's wait ends
-     (online_logon_update_qos_probe 0x2bb04e: not status 1, so no service lookup), and
-     its callback player_slot_on_logon_update 0x24b869 runs sign_in_failed: the profile
-     stays off the service. A status of 1 (connected) is never given, so
-     the service lookup, XOnlineGetLogonUsers' users and everything behind
-     online_logon_connected() stay as they are offline.
+     online_logon_task_update marks the task finished and failed with that
+     status (online_task_logon_failed), the screen's wait ends
+     (online_logon_update_qos_probe 0x2bb04e: not status 1, so no service
+     lookup), and its callback player_slot_on_logon_update 0x24b869 runs
+     sign_in_failed: the profile stays off the service. A status of 1
+     (connected) is never given, so the service lookup, XOnlineGetLogonUsers'
+     users and everything behind online_logon_connected() stay as they are
+     offline.
    - XOnlineTaskClose (online_task_close 0x6b640, as the game frees the task
      slot): frees the sign-in task. Any other handle (none ever starts)
      gets S_OK and XOnlineTaskContinue's offline failure. */

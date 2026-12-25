@@ -1,5 +1,5 @@
 /* port/window/window_test_library.c: checks of the window's common part
-   (window.c) and of its library backend (window_library.c) on Linux with
+   (window.c and the files of window_parts.h) and of its library backend (window_library.c) on Linux with
    the window library made up here: this program is linked with the port's
    own objects of the two, and the linker hands it their calls of the
    loader and of the clock (test.py). So any call of the library can be

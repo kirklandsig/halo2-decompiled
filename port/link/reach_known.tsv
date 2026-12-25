@@ -9,7 +9,7 @@
 # the same way.
 # When the game's source corrects one, delete its row; add a row only for a variable read through and explained.
 kind	file	function	variable	size	reached	why
-global	port/graphics/graphics_raster.c	-	port_raster_swizzled_sizes	96	108	not a fault: the search leaves its pointer one past the table's eight entries only when none matched, and the next line returns then
+global	port/graphics/graphics_queue.c	-	port_raster_swizzled_sizes	96	108	not a fault: the search leaves its pointer one past the table's eight entries only when none matched, and the next line returns then
 local	src/render_device.cpp	weather_layer_draw	configuration	52	108	not a fault: read past its end only in a mode this caller does not ask for
 local	src/fullscreen_passes.cpp	fog_sheets_depth_begin	configuration	24	108	not a fault: read past its end only in a mode this caller does not ask for
 local	src/player_team_colors.cpp	player_get_appearance_colors	team_index.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part

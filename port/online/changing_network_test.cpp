@@ -5,8 +5,8 @@
    calls in the game's order: a frame reads the four sockets until all are
    empty (network_link_receive 0x92f80), then polls the link
    (transport_update 0x8d7e0), and starts or stops the transport when the
-   link's bit changes (transport_start_network_libraries 0x8d840, transport_shutdown 0x8d970).
-   The addresses are those set aside for documents. */
+   link's bit changes (transport_start_network_libraries 0x8d840,
+   transport_shutdown 0x8d970). The addresses are those set aside for documents. */
 #include "xhv.h"
 #include "online_host.h"
 #include <stdio.h>

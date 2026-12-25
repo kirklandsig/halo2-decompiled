@@ -35,7 +35,7 @@ Three things differ from the Linux build, each for the object format's sake:
 - The page fixture counts the calls of the game's scalar delete:
   port/library/test.py links it with the linker's --wrap of that name, which lld-link has no form of for
   a Microsoft name. So the link's copies of the objects are renamed to the same effect
-  (wrap_copies): each object that calls the name calls the fixture's observer, and the observer's call of
+  (Family.wrap_calls): each object that calls the name calls the fixture's observer, and the observer's call of
   the real one calls the name. LLVM's object copier does it, from the package the Windows link's other
   tools come from, or else the system's: that one reads a Windows object on some systems and not on
   others.
@@ -60,6 +60,7 @@ every family and C library DLL asked for, 1 when a build or a check failed, 2 wh
 folder or Wine are missing (--build-only needs no Wine: it builds and links, and runs nothing).
 """
 import argparse
+import concurrent.futures
 import importlib.util
 import os
 import re
@@ -91,10 +92,10 @@ STARTUP_UNITS = ("havok_solver_operation_writers", "havok_solver_startup_values"
 # a call a fixture watches: port/library/test.py links the page fixture with the linker's --wrap of the
 # game's scalar delete (its MICROSOFT_SCALAR_DELETE), so every call of it reaches the fixture's observer and
 # the observer's own call reaches the real one. lld-link has no wrap for a Microsoft name, so the link's
-# copies of the objects are renamed to the same effect (wrap_copies): (the name, the observer, the
+# copies of the objects are renamed to the same effect (Family.wrap_calls): (the name, the observer, the
 # observer's name for the real one), as a Windows object names them
 WRAPPED = {"pages": (None, "_observe_page_delete", "_real_page_delete")}
-# the object copiers wrap_copies tries, in this order (link.py's find_tool: also by a versioned name)
+# the object copiers Family.copier tries, in this order (link.py's find_tool: also by a versioned name)
 COPIERS = ("llvm-objcopy", "objcopy")
 # the library's files are held to the warnings port/library/test.py holds them to on Linux
 STRICT = ["-Wall", "-Wextra", "-Werror"]
@@ -102,6 +103,7 @@ SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 # the loader fixture's call that ends a failed run, and the older C library DLL's call of the same kind
 FIXTURE_END = ("__Exit", "__exit")
 RUN_SECONDS = 90
+RUNS_AT_ONCE = 4            # programs, each of which waits for Wine most of its time
 # the one setting of the caller's these tests take: a player's executable, named for the loader's last case, which
 # is read there alone
 KEPT_SETTING = "HALO2_PORT_XBE"
@@ -151,19 +153,304 @@ def windows_path(path):
     return "Z:" + str(path).replace("/", "\\")
 
 
+class NotBuilt(Exception):
+    """why a family's program is not built"""
+
+
+class NoCopier(NotBuilt):
+    """a tool is missing, not a check failed: exit status 2"""
+
+
+class Commands:
+    """The compilers' commands, each from the program that owns it, and the log of what was run."""
+
+    def __init__(self, probe, runtime_test, host_fp):
+        self.log = []
+        settings = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target="msvc",
+                                      compat="port/compat", platform="port/platform", host_dirs=[], game_build=True)
+        self.game = [c for c in probe.command(settings, "-", OUT)[:-1] if c != "-fsyntax-only"] + ["-O1", "-Isrc"] + SECTIONS
+        self.library = with_host_fp([c for c in probe.WINDOWS_PORT_CC if c != "-w"], host_fp) + STRICT + SECTIONS
+        self.library_over_stand_ins = self.library + ["-I" + probe.WINDOWS_HOST_HEADERS]
+        self.runtime = with_host_fp(list(runtime_test.WINDOWS_CC), host_fp) + SECTIONS
+        self.layer = lambda obj: with_host_fp(probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), obj), host_fp)
+
+    def run(self, command, **more):
+        p = subprocess.run([str(word) for word in command], cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"),
+                           capture_output=True, text=True, errors="replace", **more)
+        self.log.append("$ " + " ".join(str(word) for word in command) + "\n" + p.stdout + p.stderr)
+        return p
+
+    def compiled(self, file, *commands):
+        """(the object of a file, the command that built it): the first of commands that does."""
+        obj = OUT / (Path(file).stem + ".obj")
+        for command in commands:
+            p = self.run(command + ["-c", file, "-o", obj])
+            if p.returncode == 0:
+                return obj, command
+        raise NotBuilt("%s does not compile for Windows:\n%s" % (file, p.stderr.strip()[-3000:]))
+
+
+class Family:
+    """One family's program: the library's objects (own), the fixture, the game files it calls (callers) and what else its link
+    needs (more). how: the words on how it was built."""
+
+    def __init__(self, tree, name):
+        self.tree, self.name, self.how = tree, name, []
+        self.compile_library()
+        self.compile_callers()
+        self.compile_fixture()
+        # of a name defined twice the link keeps the first definition: the library's
+        self.objects = self.own + [self.fixture] + self.callers + self.more + tree.shared
+        if name in WRAPPED:
+            self.wrap_calls()
+
+    def compile_library(self):
+        commands, self.own = self.tree.commands, []
+        for n in STARTUP_SOURCES if self.name == "startup" else self.tree.library_test.SOURCES[self.name]:
+            obj, used = commands.compiled("%s/%s.c" % (LIBRARY, n), commands.library, commands.library_over_stand_ins)
+            self.own.append(obj)
+            self.how.append("%s.c %s" % (n, "with the compiler's own headers" if used is commands.library else
+                                         "over the runtime's stand-in headers"))
+
+    def compile_callers(self):
+        """The game files that call the library. As port/library/test.py has it, every name the library's files define is one
+        these files name, and they ask for the family's count of them."""
+        tree = self.tree
+        self.callers = [tree.game_object(n) for n in (STARTUP_UNITS if self.name == "startup" else tree.library_test.CALLERS[self.name])]
+        if self.name == "startup":
+            return
+        together = lambda objects, flag: set().union(*(tree.names(obj, flag) for obj in objects))
+        defined = set(n for n in together(self.own, "--defined-only") if not n.startswith(COMPILER_CONSTANTS))
+        asked, count = together(self.callers, "--undefined-only"), tree.library_test.IMPORT_COUNTS[self.name]
+        unknown = defined - asked - together(self.callers, "--defined-only")
+        if unknown or len(defined & asked) != count:
+            raise NotBuilt("the names do not pair: %s defined by the library's files and named by no game file; %d asked for by "
+                           "the game files (expected %d)" % (sorted(unknown) or "none", len(defined & asked), count))
+        self.how.append("%d names the game files ask for" % count)
+
+    def compile_fixture(self):
+        commands = self.tree.commands
+        self.fixture, _ = commands.compiled("%s/%s_test.cpp" % (LIBRARY, self.name), commands.game)
+        self.more = [self.tree.game_object(n) if kind == "game" else commands.compiled("port/runtime/%s.c" % n, commands.runtime)[0]
+                     for kind, n in SUPPORT[self.name]]
+        if self.name in FACTORY:
+            leave, factory = FACTORY[self.name]
+            self.callers = [obj for obj in self.callers if obj.stem != leave]
+            self.more.append(commands.compiled("%s/%s.cpp" % (LIBRARY, factory), commands.game)[0])
+
+    def wrap_calls(self):
+        """The objects with a watched call wrapped (WRAPPED), as the Linux link's --wrap does: in a copy of each object that calls
+        the name and does not define it, the fixture's own apart, the call goes to the fixture's observer; in a copy of the
+        fixture, the observer's call of the real one goes to the name. The fixture's own calls stay the real one's."""
+        tree, (name, observer, real) = self.tree, WRAPPED[self.name]
+        name = name or getattr(tree.library_test, "MICROSOFT_SCALAR_DELETE", None)
+        if not name:
+            raise NotBuilt("port/library/test.py names no scalar delete for the fixture to watch")
+        tool, wrapped, callers = self.copier(name, real), [], []
+        for obj in self.objects:
+            change = (real, name) if obj == self.fixture else (name, observer) if \
+                name in tree.names(obj, "--undefined-only") and name not in tree.names(obj, "--defined-only") else None
+            if change is None:
+                wrapped.append(obj)
+                continue
+            if obj != self.fixture:
+                callers.append(obj.stem)
+            copy = OUT / ("%s_wrapped.obj" % obj.stem)
+            p = tree.commands.run([tool, "--redefine-sym", "%s=%s" % change, obj, copy])
+            if p.returncode or not copy.exists():
+                raise NotBuilt("%s renamed no name in %s: %s" % (tool, obj.name, p.stderr.strip()[-300:]))
+            wrapped.append(copy)
+        if not callers:
+            raise NotBuilt("no object of the family calls %s, which its fixture watches" % name)
+        self.objects, self.own = wrapped, wrapped[:len(self.own)]
+        self.how.append("%s wrapped for the fixture in %d objects (%s) with %s, as the Linux link's --wrap" % (
+            name, len(callers), ", ".join(callers), os.path.basename(tool)))
+
+    def copier(self, name, real):
+        """The first of COPIERS that can rename a name in the fixture's object: some systems' own cannot."""
+        trial, refused = OUT / ("%s_trial.obj" % self.fixture.stem), []
+        for candidate in COPIERS:
+            tool = find_tool(candidate)
+            if not tool:
+                refused.append("%s is not installed" % candidate)
+                continue
+            trial.unlink(missing_ok=True)
+            p = self.tree.commands.run([tool, "--redefine-sym", "%s=%s" % (real, name), self.fixture, trial])
+            asked = self.tree.names(trial, "--undefined-only") if p.returncode == 0 and trial.exists() else set()
+            trial.unlink(missing_ok=True)
+            if name in asked and real not in asked:
+                return tool
+            refused.append("%s: %s" % (tool, p.stderr.strip()[-300:] or "the copy still calls %s" % real))
+        raise NoCopier("no object copier here can rename a name in a Windows object (%s); llvm-objcopy can, from the package the "
+                       "Windows link's other tools come from (llvm on Debian and Ubuntu)" % "; ".join(refused))
+
+    def link(self):
+        """{C library: the program}"""
+        tree = self.tree
+        system = tree.probe.windows_decorated_libraries(tree.tools, tree.dlls, OUT, tree.commands.run,
+                                                        self.objects + list(tree.start.values()))[0]
+        return dict((library, self.link_with(library, system)) for library in tree.libraries)
+
+    def link_with(self, library, system):
+        tree, image = self.tree, OUT / ("%s_test-%s.exe" % (self.name, library))
+        import_library, exported = tree.c_libraries[library][:2]
+        # the loader's fixture ends a failed run with C99's _Exit, which the older C library DLL does not export: there the name
+        # is given that DLL's own call of the same kind
+        flags = ["/OPT:REF", "/FORCE:UNRESOLVED"] + (["/ALTERNATENAME:%s=%s" % FIXTURE_END] if FIXTURE_END[0] not in exported and
+                                                     FIXTURE_END[1] in exported else [])
+
+        def linked(*more):
+            image.unlink(missing_ok=True)
+            p = tree.commands.run([tree.tools["lld"]] + list(tree.probe.WINDOWS_LINK_FLAGS) + flags + list(more) + [
+                "/ENTRY:" + tree.probe.WINDOWS_ENTRY, "/MAP:%s" % image.with_suffix(".map"), "/OUT:%s" % image] + self.objects +
+                [tree.start["start"], tree.start[library], import_library] + system)
+            return p.stdout + p.stderr
+        text = linked()
+        twice = dict((name, set(os.path.basename(path) for path in re.findall(r">>> defined at (\S+)", places)))
+                     for name, places in re.findall(r"duplicate symbol: (\S+)\n((?:>>> .*\n?)*)", text))
+        if twice:
+            own = set(obj.name for obj in self.own)
+            if any(len(files) != 2 or len(files & own) != 1 for files in twice.values()):
+                raise NotBuilt("(%s) names defined twice, and not by one library file and one other: %s" % (
+                    library, "; ".join("%s in %s" % (n, ", ".join(sorted(files))) for n, files in sorted(twice.items()))))
+            text = linked("/FORCE:MULTIPLE")
+        if not image.exists():
+            raise NotBuilt("(%s) the test does not link:\n%s" % (library, text.strip()[-3000:]))
+        words = ["%d names only unreached code uses left missing" % len(set(re.findall(r"undefined symbol: (.*)", text)))] + \
+            ["the library's definition kept of %s" % ", ".join(sorted(twice))] * bool(twice)
+        self.how += [line for line in words if line not in self.how]
+        return image
+
+
+class Tree:
+    """What every family's build takes: the port's programs that own its commands and lists, the tools, the C libraries asked for,
+    and the objects every link has (shared: the compiler layer's runtime and the runtime's host layer; start: the start-up)."""
+
+    def __init__(self, probe, library_test, args, tools, dlls):
+        self.probe, self.library_test, self.tools, self.dlls = probe, library_test, tools, dlls
+        runtime_test = load("port_runtime_test", ROOT / "port" / "runtime" / "test.py")
+        self.commands = commands = Commands(probe, runtime_test, args.host_fp)
+        self.libraries = args.windows_library or list(probe.WINDOWS_C_LIBRARIES)
+        self.c_libraries = probe.windows_import_libraries(tools, dlls, OUT, commands.run)
+        missing = [library for library in self.libraries if library not in self.c_libraries]
+        if missing:
+            raise NoCopier("no %s.dll in %s" % (missing[0], dlls))
+        layer = OUT / "msvc_runtime.obj"
+        p = commands.run(commands.layer(layer))
+        if p.returncode:
+            raise NotBuilt("the compiler layer's msvc_runtime.c does not compile for Windows:\n%s" % p.stderr.strip()[-3000:])
+        self.shared = [layer, commands.compiled("port/runtime/host_windows.c", commands.runtime)[0]]
+        self.start, bad = probe.windows_start_objects(OUT, commands.run)
+        if not self.start:
+            raise NotBuilt("the start-up's %s does not compile" % bad)
+
+    def game_object(self, name):
+        return self.commands.compiled("src/%s.cpp" % name, self.commands.game)[0]
+
+    def names(self, obj, flag):
+        p = self.commands.run([self.tools["nm"], "-g", flag, "-P", obj])
+        return set(line.split()[0] for line in p.stdout.splitlines() if line.split())
+
+
+def run_startup(wine, library, image):
+    """(how many checks passed, words) of port/library/startup_test.py's cases, the program begun through its launcher."""
+    folder = OUT / ("startup-" + library)
+    folder.mkdir(exist_ok=True)
+    launcher = folder / "start.sh"
+    launcher.write_text(LAUNCHER.replace("@WINE@", shlex.quote(wine)).replace("@PROGRAM@", shlex.quote(str(image)))
+                        .replace("@ERRORS@", shlex.quote(str(folder / "errors"))))
+    launcher.chmod(0o755)
+    try:
+        return runpy.run_path(str(ROOT / LIBRARY / "startup_test.py"))["measure"](str(launcher), folder)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        return None, str(error)
+
+
+def run_fixture(wine, library, image, imports):
+    """The same of a fixture that says each of its checks: PASS or FAIL in front of one, and DONE at the end."""
+    env = dict(os.environ, WINEDEBUG="-all", HALO2_PORT_ROOT=windows_path(OUT / ("host-" + image.stem)))
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", KEPT_SETTING):
+        env.pop(name, None)
+    try:
+        p = subprocess.run([wine, str(image)], cwd=OUT, env=env, capture_output=True, text=True, errors="replace",
+                           timeout=RUN_SECONDS, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None, "no end in %d s" % RUN_SECONDS
+    (OUT / (image.stem + ".log")).write_text(p.stdout.replace("\r", "") + p.stderr.replace("\r", ""))
+    lines = p.stdout.replace("\r", "").splitlines()
+    failed, count = [line for line in lines if line.startswith("FAIL ")], sum(line.startswith("PASS ") for line in lines)
+    if p.returncode or lines[-1:] != ["DONE"] or failed or not count:
+        return None, "\n    ".join(["exit %d, %d checks passed, %d failed, the last line %r; %s" % (
+            p.returncode, count, len(failed), lines[-1:], p.stderr.replace("\r", "").strip()[-400:])] + failed[:20])
+    return count, "%d game imports" % imports
+
+
+def run_programs(tree, wine, built):
+    """The report's lines on every program's run, a few at once, and how many checks passed (None when one failed)."""
+    def run(case):
+        family, library, image = case
+        return run_startup(wine, library, image) if family == "startup" else run_fixture(
+            wine, library, image, tree.library_test.IMPORT_COUNTS[family])
+    cases = [(family, library, image) for family, programs in built.items() for library, image in sorted(programs.items())]
+    with concurrent.futures.ThreadPoolExecutor(RUNS_AT_ONCE) as pool:
+        results = list(pool.map(run, cases))
+    lines = ["%s, Windows (%s): %s%s" % (family, library, "FAILED: " if count is None else "%d checks passed, " % count, words)
+             for (family, library, _), (count, words) in zip(cases, results)]
+    counts = [count for count, _ in results]
+    return lines, None if None in counts else sum(counts)
+
+
+def build_and_run(args, families, probe, library_test, report, log):
+    """The test's exit status; its lines go to report, and what was run to log."""
+    tools, dlls = probe.windows_tools(), probe.windows_dll_dir(args)
+    if not tools or not dlls:
+        report.append("the library, Windows: not built: it needs lld-link, llvm-readobj, llvm-dlltool, llvm-nm and a folder of "
+                      "32-bit Windows DLLs (--windows-dlls)")
+        return 2
+    try:
+        tree = Tree(probe, library_test, args, tools, dlls)
+    except NotBuilt as error:
+        report.append("the library, Windows: %s" % error)
+        return 2 if isinstance(error, NoCopier) else 1
+    built, status = {}, 0
+    log.append(tree.commands.log)
+    for name in families:
+        try:
+            family = Family(tree, name)
+            built[name] = family.link()
+        except NotBuilt as error:
+            report.append("%s, Windows: NOT BUILT: %s" % (name, error))
+            status = 2 if isinstance(error, NoCopier) and status == 0 else 1
+            continue
+        report.append("%s, Windows: built with no warnings (%s); linked with %s" % (
+            name, "; ".join(family.how), ", ".join("%s.dll" % library for library in tree.libraries)))
+    if args.build_only:
+        report.append("the library, Windows: built and linked only (--build-only); no check was run")
+        return status
+    wine, why_not = probe.wine_ready()
+    if not wine:
+        report.append("the library, Windows: not run: %s" % why_not)
+        return status or 2
+    lines, total = run_programs(tree, wine, built)
+    report += lines
+    fp = "; the C files with their owners' floating point (--host-fp folder)" if args.host_fp == "folder" else ""
+    status = status or total is None
+    report.append(("the library, Windows: not every family passed" if status else "Total, Windows: %d library checks passed "
+                                                                                  "(%s)" % (
+        total, ", ".join("%s.dll" % library for library in tree.libraries))) + fp)
+    return int(status)
+
+
 def main():
     probe = load("port_probe", ROOT / "port" / "probe.py")
-    runtime_test = load("port_runtime_test", ROOT / "port" / "runtime" / "test.py")
     library_test = load("port_library_test", ROOT / "port" / "library" / "test.py")
-    families = tuple(library_test.FAMILIES)
-
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--family", choices=families, action="append",
+    ap.add_argument("--family", choices=library_test.FAMILIES, action="append",
                     help="a family of port/library/test.py to build and run (default: all of them)")
     ap.add_argument("--windows-dlls", help="the folder of 32-bit Windows DLLs whose export lists make the import "
                                            "libraries (default: a Wine installation's)")
     ap.add_argument("--windows-library", choices=("msvcrt", "ucrtbase"), action="append",
-                    help="the C library DLL to link against and run with (default: both, one after the other)")
+                    help="the C library DLL to link against and run with (default: both)")
     ap.add_argument("--build-only", action="store_true", help="build and link; run nothing (no Wine needed)")
     ap.add_argument("--host-fp", choices=("sse", "folder"), default="sse",
                     help="the port's C files' floating point, as port/link.py's --host-fp: 'sse' (the default) "
@@ -171,300 +458,14 @@ def main():
                          "'folder' keeps each owner's command as it is")
     args = ap.parse_args()
     test_settings.own(OUT / "host", keep=(KEPT_SETTING,))
-    wanted_families = [f for f in families if f in (args.family or families)]
-
     OUT.mkdir(parents=True, exist_ok=True)
-    log = []
-    report = []
-
-    def run(cmd, **kw):
-        p = subprocess.run([str(c) for c in cmd], cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"),
-                           capture_output=True, text=True, errors="replace", **kw)
-        log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + p.stdout + p.stderr)
-        return p
-
-    def done(status):
-        (OUT / "test.log").write_text("\n".join(log) + "\n")
-        (OUT / "summary.txt").write_text("\n".join(report) + "\n")
-        print("\n".join(report))
-        return status
-
-    tools = probe.windows_tools()
-    dll_dir = probe.windows_dll_dir(args)
-    if not tools or not dll_dir:
-        report.append("the library, Windows: not built: it needs lld-link, llvm-readobj, llvm-dlltool, llvm-nm and "
-                      "a folder of 32-bit Windows DLLs (--windows-dlls)")
-        return done(2)
-    c_libraries = probe.windows_import_libraries(tools, dll_dir, OUT, run)
-    wanted = args.windows_library or list(probe.WINDOWS_C_LIBRARIES)
-    for library in wanted:
-        if library not in c_libraries:
-            report.append("the library, Windows: no %s.dll in %s" % (library, dll_dir))
-            return done(2)
-
-    # the commands: a game object, a library file, a file of the runtime's Windows list
-    settings = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target="msvc",
-                                  compat="port/compat", platform="port/platform", host_dirs=[], game_build=True)
-    game = [c for c in probe.command(settings, "-", OUT)[:-1] if c != "-fsyntax-only"] + ["-O1", "-Isrc"] + SECTIONS
-    own_cc = with_host_fp([c for c in probe.WINDOWS_PORT_CC if c != "-w"], args.host_fp) + STRICT + SECTIONS
-    runtime_cc = with_host_fp(list(runtime_test.WINDOWS_CC), args.host_fp) + SECTIONS
-
-    class NotBuilt(Exception):
-        pass
-
-    class NoCopier(NotBuilt):
-        """a tool is missing, not a check failed: exit status 2"""
-
-    def build(what, cmd, source, obj, again=None):
-        """source built to obj with cmd, or with again when cmd fails; the command that worked"""
-        used = cmd
-        p = run(cmd + ["-c", source, "-o", obj])
-        if p.returncode != 0 and again:
-            used = again
-            p = run(again + ["-c", source, "-o", obj])
-        if p.returncode != 0:
-            raise NotBuilt("%s %s does not compile for Windows:\n%s" % (what, source, p.stderr.strip()[-3000:]))
-        return used
-
-    def names(obj, flag):
-        p = run([tools["nm"], "-g", flag, "-P", obj])
-        return set(line.split()[0] for line in p.stdout.splitlines() if line.split())
-
-    def wrap_copies(family, objects, fixture):
-        """The family's objects with a watched call wrapped (WRAPPED), as the Linux link's --wrap does:
-        in a copy of each object that calls the name and does not define it, the fixture's own apart,
-        the call goes to the fixture's observer; in a copy of the fixture, the observer's call of the
-        real one goes to the name. The fixture's own calls of the name stay the real one's. The copies are
-        made with the first of the object copiers here (LLVM's, then the system's) that can rename a name
-        in one of these objects. Returns (the objects, a line on what was done); NoCopier when none can."""
-        name, observer, real = WRAPPED[family]
-        name = name or getattr(library_test, "MICROSOFT_SCALAR_DELETE", None)
-        if not name:
-            raise NotBuilt("port/library/test.py names no scalar delete for the fixture to watch")
-        tool, refused = None, []
-        for candidate in COPIERS:
-            path = find_tool(candidate)
-            trial = OUT / ("%s_trial.obj" % fixture.stem)
-            trial.unlink(missing_ok=True)
-            if not path:
-                refused.append("%s is not installed" % candidate)
-                continue
-            p = run([path, "--redefine-sym", "%s=%s" % (real, name), fixture, trial])
-            if p.returncode == 0 and trial.exists() and name in names(trial, "--undefined-only") \
-                    and real not in names(trial, "--undefined-only"):
-                tool = path
-                break
-            refused.append("%s: %s" % (path, p.stderr.strip()[-300:] or "the copy still calls %s" % real))
-        (OUT / ("%s_trial.obj" % fixture.stem)).unlink(missing_ok=True)
-        if not tool:
-            raise NoCopier("no object copier here can rename a name in a Windows object (%s); llvm-objcopy can, "
-                           "from the package the Windows link's other tools come from (llvm on Debian and Ubuntu)"
-                           % "; ".join(refused))
-        done, callers = [], []
-        for obj in objects:
-            renames = []
-            if obj == fixture:
-                renames = ["--redefine-sym", "%s=%s" % (real, name)]
-            elif name in names(obj, "--undefined-only") and name not in names(obj, "--defined-only"):
-                renames = ["--redefine-sym", "%s=%s" % (name, observer)]
-                callers.append(obj.stem)
-            if not renames:
-                done.append(obj)
-                continue
-            copy = OUT / ("%s_wrapped.obj" % obj.stem)
-            p = run([tool] + renames + [obj, copy])
-            if p.returncode != 0 or not copy.exists():
-                raise NotBuilt("%s renamed no name in %s: %s" % (tool, obj.name, p.stderr.strip()[-300:]))
-            done.append(copy)
-        if not callers:
-            raise NotBuilt("no object of the family calls %s, which its fixture watches" % name)
-        return done, "%s wrapped for the fixture in %d objects (%s) with %s, as the Linux link's --wrap" % (
-            name, len(callers), ", ".join(callers), os.path.basename(tool))
-
-    # the objects every family's link has: the host layer, the compiler layer's runtime, the start-up
-    try:
-        host = OUT / "host_windows.obj"
-        build("the runtime's host layer", runtime_cc, "port/runtime/host_windows.c", host)
-    except NotBuilt as error:
-        report.append("the library, Windows: %s" % error)
-        return done(1)
-    compat = OUT / "msvc_runtime.obj"
-    p = run(with_host_fp(probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), compat),
-                              args.host_fp))
-    if p.returncode != 0:
-        report.append("the library, Windows: the compiler layer's msvc_runtime.c does not compile for Windows:")
-        report.append(p.stderr.strip()[-3000:])
-        return done(1)
-    start_objects, bad = probe.windows_start_objects(OUT, run)
-    if not start_objects:
-        report.append("the library, Windows: the start-up's %s does not compile" % bad)
-        return done(1)
-
-    def build_family(family):
-        """{C library: program} for a family, and a line on how it was built; NotBuilt with the reason"""
-        sources = STARTUP_SOURCES if family == "startup" else library_test.SOURCES[family]
-        callers = list(STARTUP_UNITS if family == "startup" else library_test.CALLERS[family])
-        own, how = [], []
-        for n in sources:
-            obj = OUT / (n + ".obj")
-            used = build("the library's", own_cc, "%s/%s.c" % (LIBRARY, n), obj,
-                         own_cc + ["-I" + probe.WINDOWS_HOST_HEADERS])
-            how.append("%s.c %s" % (n, "over the runtime's stand-in headers" if used is not own_cc
-                                    else "with the compiler's own headers"))
-            own.append(obj)
-        call_objs = []
-        for n in callers:
-            obj = OUT / (n + ".obj")
-            build("the game file", game, "src/%s.cpp" % n, obj)
-            call_objs.append(obj)
-        if family != "startup":
-            # as port/library/test.py: every name the library's files define is one these game files
-            # name, and the family's count of them is asked for by the game files
-            exports = set(n for n in set.union(*(names(o, "--defined-only") for o in own))
-                          if not n.startswith(COMPILER_CONSTANTS))
-            imports = set.union(*(names(o, "--undefined-only") for o in call_objs))
-            game_names = imports | set.union(*(names(o, "--defined-only") for o in call_objs))
-            count = library_test.IMPORT_COUNTS[family]
-            if exports - game_names or len(exports & imports) != count:
-                raise NotBuilt("the names do not pair: %s defined by the library's files and named by no game "
-                               "file; %d asked for by the game files (expected %d)"
-                               % (sorted(exports - game_names) or "none", len(exports & imports), count))
-            how.append("%d names the game files ask for" % count)
-        more = []
-        for kind, n in SUPPORT[family]:
-            obj = OUT / (n + ".obj")
-            if kind == "game":
-                build("the game file", game, "src/%s.cpp" % n, obj)
-            else:
-                build("the runtime's", runtime_cc, "port/runtime/%s.c" % n, obj)
-            more.append(obj)
-        fixture = OUT / (family + "_test.obj")
-        build("the fixture", game, "%s/%s_test.cpp" % (LIBRARY, family), fixture)
-        if family in FACTORY:
-            leave, factory = FACTORY[family]
-            call_objs = [o for o in call_objs if o.stem != leave]
-            obj = OUT / (factory + ".obj")
-            build("the fixture's", game, "%s/%s.cpp" % (LIBRARY, factory), obj)
-            more.append(obj)
-        # the library's objects first: of a name defined twice the link keeps the first
-        objects = own + [fixture] + call_objs + more + [compat, host]
-        if family in WRAPPED:
-            objects, wrapped = wrap_copies(family, objects, fixture)
-            own = objects[:len(own)]         # the library's objects (or their copies) are still the first
-            how.append(wrapped)
-        system, _, _, _ = probe.windows_decorated_libraries(tools, dll_dir, OUT, run,
-                                                            objects + list(start_objects.values()))
-        programs, lacking = {}, 0
-        for library in wanted:
-            image = OUT / ("%s_test-%s.exe" % (family, library))
-            if image.exists():
-                image.unlink()
-            # the loader's fixture ends a failed run with C99's _Exit, which the older C library DLL does
-            # not export: there the name is given that DLL's own call of the same kind
-            exported = c_libraries[library][1]
-            flags = ["/OPT:REF", "/FORCE:UNRESOLVED"]
-            if FIXTURE_END[0] not in exported and FIXTURE_END[1] in exported:
-                flags.append("/ALTERNATENAME:%s=%s" % FIXTURE_END)
-
-            def link():
-                return run([tools["lld"]] + list(probe.WINDOWS_LINK_FLAGS) + flags +
-                           ["/ENTRY:" + probe.WINDOWS_ENTRY, "/MAP:" + str(image.with_suffix(".map")),
-                            "/OUT:" + str(image)] + objects +
-                           [start_objects["start"], start_objects[library], c_libraries[library][0]] + system)
-            p = link()
-            text = p.stdout + p.stderr
-            twice = {}
-            for m in re.finditer(r"duplicate symbol: (.*)\n((?:>>> .*\n?)*)", text):
-                twice.setdefault(m.group(1).strip(), set()).update(
-                    os.path.basename(w) for w in re.findall(r">>> defined at (\S+)", m.group(2)))
-            own_names = set(o.name for o in own)
-            if twice:
-                if any(len(where) != 2 or len(where & own_names) != 1 for where in twice.values()):
-                    raise NotBuilt("(%s) names defined twice, and not by one library file and one other: %s"
-                                   % (library, "; ".join("%s in %s" % (n, ", ".join(sorted(w)))
-                                                         for n, w in sorted(twice.items()))))
-                flags.append("/FORCE:MULTIPLE")
-                p = link()
-                text = p.stdout + p.stderr
-            if not image.exists():
-                raise NotBuilt("(%s) the test does not link:\n%s" % (library, text.strip()[-3000:]))
-            lacking = len(set(re.findall(r"undefined symbol: (.*)", text)))
-            programs[library] = image
-        how.append("%d names only unreached code uses left missing" % lacking)
-        if twice:
-            how.append("the library's definition kept of %s" % ", ".join(sorted(twice)))
-        return programs, "; ".join(how)
-
-    built, status = {}, 0
-    for family in wanted_families:
-        try:
-            built[family], how = build_family(family)
-        except NotBuilt as error:
-            report.append("%s, Windows: NOT BUILT: %s" % (family, error))
-            status = 2 if isinstance(error, NoCopier) and status == 0 else 1
-            continue
-        report.append("%s, Windows: built with no warnings (%s); linked with %s"
-                      % (family, how, ", ".join("%s.dll" % l for l in wanted)))
-    if args.build_only:
-        report.append("the library, Windows: built and linked only (--build-only); no check was run")
-        return done(status)
-
-    wine, why_not = probe.wine_ready()
-    if not wine:
-        report.append("the library, Windows: not run: %s" % why_not)
-        return done(status or 2)
-    tmp = OUT / "tmp"
-    tmp.mkdir(exist_ok=True)
-    total = 0
-    for family in wanted_families:
-        for library, image in sorted(built.get(family, {}).items()):
-            if family == "startup":
-                # the cases of port/library/startup_test.py, the program through its launcher
-                cases = runpy.run_path(str(ROOT / LIBRARY / "startup_test.py"))
-                launcher = OUT / ("startup_test-%s.sh" % library)
-                launcher.write_text(LAUNCHER.replace("@WINE@", shlex.quote(wine))
-                                    .replace("@PROGRAM@", shlex.quote(str(image)))
-                                    .replace("@ERRORS@", shlex.quote(str(tmp / ("errors-" + library)))))
-                launcher.chmod(0o755)
-                try:
-                    count, detail = cases["measure"](str(launcher), OUT)
-                except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-                    report.append("startup, Windows (%s): FAILED: %s" % (library, error))
-                    log.append("%s: %s" % (library, error))
-                    status = 1
-                    continue
-            else:
-                # the fixture's own lines: one for each check, DONE at the end
-                env = dict(os.environ, WINEDEBUG="-all", HALO2_PORT_ROOT=windows_path(OUT / "host"))
-                for name in ("DISPLAY", "WAYLAND_DISPLAY", KEPT_SETTING):
-                    env.pop(name, None)
-                try:
-                    p = subprocess.run([wine, str(image)], cwd=OUT, env=env, capture_output=True, text=True,
-                                       errors="replace", timeout=RUN_SECONDS, stdin=subprocess.DEVNULL)
-                except subprocess.TimeoutExpired:
-                    report.append("%s, Windows (%s): FAILED: no end in %d s" % (family, library, RUN_SECONDS))
-                    status = 1
-                    continue
-                lines = p.stdout.replace("\r", "").splitlines()
-                log.append("$ wine %s\n%s%s" % (image, p.stdout.replace("\r", ""), p.stderr.replace("\r", "")))
-                failed = [l for l in lines if l.startswith("FAIL ")]
-                count = sum(l.startswith("PASS ") for l in lines)
-                if p.returncode != 0 or not lines or lines[-1] != "DONE" or failed or not count:
-                    report.append("%s, Windows (%s): FAILED: exit %d, %d checks passed, %d failed, the last line %r%s"
-                                  % (family, library, p.returncode, count, len(failed), lines[-1:],
-                                     "; " + p.stderr.replace("\r", "").strip()[-400:] if p.stderr.strip() else ""))
-                    report.extend("    " + l for l in failed[:20])
-                    status = 1
-                    continue
-                detail = "%d game imports" % library_test.IMPORT_COUNTS[family]
-            total += count
-            report.append("%s, Windows (%s): %d checks passed, %s" % (family, library, count, detail))
-            log.append("%s, %s: %d checks passed, %s" % (family, library, count, detail))
-    fp = "; the C files with their owners' floating point (--host-fp folder)" if args.host_fp == "folder" else ""
-    report.append("Total, Windows: %d library checks passed (%s%s)" % (total, ", ".join("%s.dll" % l for l in wanted),
-                                                                       fp)
-                  if status == 0 else "the library, Windows: not every family passed" + fp)
-    return done(status)
+    report, log = [], []
+    status = build_and_run(args, [f for f in library_test.FAMILIES if f in (args.family or library_test.FAMILIES)], probe,
+                           library_test, report, log)
+    (OUT / "test.log").write_text("\n".join(line for part in log for line in part) + "\n")
+    (OUT / "summary.txt").write_text("\n".join(report) + "\n")
+    print("\n".join(report))
+    return status
 
 
 if __name__ == "__main__":

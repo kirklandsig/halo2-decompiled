@@ -19,7 +19,7 @@
    eight-pixel reads take theirs (port_wide_block_texels), and nothing is
    rounded. HALO2_PORT_PIXEL_DECODE=0 turns it off (0 is answered, and the
    caller goes the long way); check also decodes each level the long way and
-   compares the two. port/speed/host/bytes_test.c holds every kind against it */
+   compares the two. port/speed/host/card_bytes_test.c holds every kind against it */
 
 /* a word's four bytes in the image's order: red first */
 static inline __attribute__((always_inline)) uint32_t port_bytes_turned(uint32_t word)

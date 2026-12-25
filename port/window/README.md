@@ -238,7 +238,7 @@ between. F throws the grenade then, V is the light and the right mouse button zo
 - All else stays. Spaces and capital letters do not matter.
 - A part that cannot be used is left out, and a line of the log names it and what would be right:
   `map: "white:shift" is left out: ...`, with the names there are. `check-pc` tells the player
-  that the log has such a line.
+  that the log has such a line, or that a file of keys could not be used.
 
 The names are the gamepad's, and there are none for what a button does. A button does several
 things: whoever gave "jump" another key would find that Enter no longer chooses in the menus. And
@@ -307,7 +307,7 @@ the same for a slow and a quick hand and at any number of pictures a second: a t
 of a degree times `HALO2_PORT_WINDOW_MOUSE`, so a full turn is 7,200 pixels. It is off by
 itself, and then nothing of this section happens.
 
-**The way of the motion.** `window.c` adds the motion up. Each of the game's reads of the
+**The way of the motion.** `window_player.c` adds the motion up. Each of the game's reads of the
 window's port takes what came since the read before, and `mouse_look.cpp` adds that,
 once, to the turn the game has made of the sticks for that picture
 (`player_control_build_action`). What no picture took, in a menu or behind a loading
@@ -410,7 +410,7 @@ On Linux a frame reaches the window one of two ways, chosen as it opens:
 - **the library's 2-D renderer** (`auto` where the library makes an accelerated one;
   `accelerated`; `software`): the frame goes into a texture at its own size and the
   graphics card scales it, so the window's work does not grow with its size;
-- **the window's surface** (`surface`, and `auto` otherwise): `window.c` writes each
+- **the window's surface** (`surface`, and `auto` otherwise): `window_draw.c` writes each
   pixel, 8 MB a frame in full screen at 1920 x 1080, 33 MB at 3840 x 2160.
 
 A renderer that fails (a card's device is lost behind a locked screen or in the PC's
@@ -715,11 +715,14 @@ still runs on the kept drives and refuses a new run on them until it has ended.
 | File | What it is |
 | --- | --- |
 | `window.h` | the calls for the graphics device and other host code |
-| `window.c` | the window's life on every system, its frames and the player's input: settings, the opening, taps, the gamepad's state, the title, the close, the counts |
+| `window.c` | the window's life on every system: its settings, the opening, the frames, the events, full screen and the close |
+| `window_player.c` | the player's keyboard and mouse as a gamepad: taps, the wheel, the mouse's speed, the focus, and the state for the game's reads |
 | `window_map.c` | which key drives what on the gamepad: the port's own map, a player's lines and what the log says of them |
 | `window_draw.c` | the picture's place in the window, and its drawing by the processor through each filter |
 | `window_script.c` | keys and the mouse played by a script |
-| `window_parts.h` | what these four share |
+| `window_title.c` | what the title says beside the game's name: that it loads, its frame rate, what a close waits for |
+| `window_counts.c` | what the window did and what that cost, for a status and the log's lines of counts |
+| `window_parts.h` | what these seven share |
 | `window_backend.h` | what they and the backends say to each other |
 | `window_library.c` | Linux: the backend on the SDL library, version 2, loaded at run time (`libSDL2-2.0.so.0`) |
 | `window_system.c` | Windows: the backend on the system's own window calls |
@@ -738,10 +741,6 @@ with the finished picture: its own back buffer on the software path, the copy th
 on the Vulkan path. The first call opens the window and plugs its gamepad in. The backend writes
 the frame into the window once, fitted, with no copy between, or hands it to the renderer's
 texture.
-
-**The gamepad's way.** `port_gamepad_claim` of the runtime takes the port, and
-`port_gamepad_set_state` fills it: after each frame's events, and just before each of the game's
-reads of that port, so that a key pressed since the frame still counts.
 
 **The game's places.** `window_room.c` names what it reads and asks of the game (what is
 played, the request to leave a level, the sessions and the call that leaves them) by the game's

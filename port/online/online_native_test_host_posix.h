@@ -1,0 +1,232 @@
+/* port: the native networking test's host side on a POSIX host
+   (online_native_test_host.c) */
+#ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_POSIX_H
+#define PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_POSIX_H
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+
+static int port_test_bound(int type, unsigned short *port)
+{
+	struct sockaddr_in address;
+	socklen_t length = sizeof(address);
+	int s = socket(AF_INET, type, 0);
+	if (s < 0)
+		return -1;
+	memset(&address, 0, sizeof(address));
+	address.sin_family = AF_INET;
+	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	if (bind(s, (struct sockaddr *)&address, sizeof(address)) ||
+		getsockname(s, (struct sockaddr *)&address, &length))
+	{
+		close(s);
+		return -1;
+	}
+	*port = ntohs(address.sin_port);
+	return s;
+}
+
+/* a UDP port on the loopback interface that nothing holds now */
+int PORT_TEST_CALL port_test_free_udp_port(unsigned short *port)
+{
+	int s = port_test_bound(SOCK_DGRAM, port);
+	if (s < 0)
+		return -1;
+	close(s);
+	return 0;
+}
+
+/* a TCP listener on the loopback interface; its port in host order */
+int PORT_TEST_CALL port_test_listen(unsigned short *port)
+{
+	int s = port_test_bound(SOCK_STREAM, port);
+	if (s >= 0 && listen(s, 4))
+	{
+		close(s);
+		s = -1;
+	}
+	return s;
+}
+
+static int port_test_wait(int s)
+{
+	struct pollfd p;
+	p.fd = s;
+	p.events = POLLIN;
+	p.revents = 0;
+	return poll(&p, 1, PORT_TEST_WAIT) == 1 ? 0 : -1;
+}
+
+int PORT_TEST_CALL port_test_accept(int listener)
+{
+	if (port_test_wait(listener))
+		return -1;
+	return accept(listener, NULL, NULL);
+}
+
+/* reads what has come and sends it back; the count, or -1 */
+int PORT_TEST_CALL port_test_echo(int s)
+{
+	char buffer[256];
+	ssize_t count;
+	if (port_test_wait(s))
+		return -1;
+	count = recv(s, buffer, sizeof(buffer), 0);
+	if (count <= 0)
+		return -1;
+	return send(s, buffer, (size_t)count, MSG_NOSIGNAL) == count ? (int)count : -1;
+}
+
+int PORT_TEST_CALL port_test_close(int s)
+{
+	return close(s);
+}
+
+static int port_test_udp_free(unsigned int port)
+{
+	struct sockaddr_in address;
+	int s = socket(AF_INET, SOCK_DGRAM, 0), result;
+	if (s < 0 || port > 0xffff)
+	{
+		if (s >= 0)
+			close(s);
+		return 0;
+	}
+	memset(&address, 0, sizeof(address));
+	address.sin_family = AF_INET;
+	address.sin_port = htons((unsigned short)port);
+	result = bind(s, (struct sockaddr *)&address, sizeof(address)) == 0;
+	close(s);
+	return result;
+}
+
+/* a UDP datagram of the test's own making to a port on the loopback
+   interface, from a loopback address (any of 127.x.y.z), so many times;
+   0 when all are sent */
+int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, const void *data, int length, int times)
+{
+	struct sockaddr_in address;
+	int s = socket(AF_INET, SOCK_DGRAM, 0);
+	ssize_t sent = -1;
+	if (s < 0)
+		return -1;
+	memset(&address, 0, sizeof(address));
+	address.sin_family = AF_INET;
+	address.sin_addr.s_addr = htonl(host);
+	if (bind(s, (struct sockaddr *)&address, sizeof(address)) == 0)
+	{
+		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		address.sin_port = htons(port);
+		do
+			sent = sendto(s, data, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address));
+		while (sent == length && --times > 0);
+	}
+	close(s);
+	return sent == length ? 0 : -1;
+}
+
+/* how long port_net_wait takes on a socket with nothing to read, in
+   milliseconds, while a signal comes every 20 for a second at most */
+static volatile sig_atomic_t port_test_signals;
+
+static void port_test_signal(int number)
+{
+	(void)number;
+	if (++port_test_signals >= 50)
+	{
+		struct itimerval none;
+		memset(&none, 0, sizeof(none));
+		setitimer(ITIMER_REAL, &none, NULL);
+	}
+}
+
+int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
+{
+	struct itimerval every, none;
+	struct sigaction action, before;
+	unsigned char wanted = PORT_NET_READ, ready = 0;
+	unsigned int start = port_net_milliseconds();
+	memset(&none, 0, sizeof(none));
+	memset(&every, 0, sizeof(every));
+	every.it_interval.tv_usec = every.it_value.tv_usec = 20000;
+	memset(&action, 0, sizeof(action));
+	action.sa_handler = port_test_signal;
+	port_test_signals = 0;
+	if (sigaction(SIGALRM, &action, &before) || setitimer(ITIMER_REAL, &every, NULL))
+		return -1;
+	if (port_net_wait(1, &s, &wanted, &ready, milliseconds) != 0)
+		start = 0;
+	setitimer(ITIMER_REAL, &none, NULL);
+	sigaction(SIGALRM, &before, NULL);
+	return (int)(port_net_milliseconds() - start);
+}
+
+/* sets (or, for NULL, removes) one of the port's settings */
+int PORT_TEST_CALL port_test_setenv(const char *name, const char *value)
+{
+	return value ? setenv(name, value, 1) : unsetenv(name);
+}
+
+/* a second process that goes on from here with all this one has: 0 in
+   it, its id in this one, -1 when none. The state is what a host that
+   cannot do this hands to its second process instead (below) */
+int PORT_TEST_CALL port_test_second(const void *state, int size)
+{
+	(void)state;
+	(void)size;
+	fflush(stdout);
+	return (int)fork();
+}
+
+/* never a process started anew */
+int PORT_TEST_CALL port_test_is_second(void *state, int size)
+{
+	(void)state;
+	(void)size;
+	return 0;
+}
+
+/* waits up to milliseconds for the second process to end: its exit
+   status, -1 when it ended otherwise, -2 while it still runs; with a
+   negative time it is stopped (-1) */
+int PORT_TEST_CALL port_test_wait_child(int child, int milliseconds)
+{
+	int status = 0, waited;
+	if (milliseconds < 0)
+	{
+		kill((pid_t)child, SIGKILL);
+		waitpid((pid_t)child, &status, 0);
+		return -1;
+	}
+	for (waited = 0;; waited += 5)
+	{
+		pid_t done = waitpid((pid_t)child, &status, WNOHANG);
+		if (done == (pid_t)child)
+			return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+		if (done < 0)
+			return -1;
+		if (waited >= milliseconds)
+			return -2;
+		{
+			struct timespec pause = { 0, 5000000 };
+			nanosleep(&pause, NULL);
+		}
+	}
+}
+
+/* ends the second process at once */
+void PORT_TEST_CALL port_test_exit(int code)
+{
+	fflush(stdout);
+	_exit(code);
+}
+
+#endif

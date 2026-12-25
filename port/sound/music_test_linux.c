@@ -1,0 +1,156 @@
+/* The calls of the system's decoding library that music_linux.c finds, for
+   test.py (music_test_decoder.h). */
+#define _GNU_SOURCE /* dladdr */
+#include "music_test_decoder.h"
+#include <dlfcn.h>
+#define EXPORT __attribute__((visibility("default")))
+struct codec { const char *name, *full_name; int type, id; };
+struct form { int type, id; uint32_t tag; uint8_t *settings; int settings_bytes; };
+struct block { void *owner; int64_t shown, decoded; uint8_t *data; int size; };
+struct sound { uint8_t *data[8]; int line[8]; uint8_t **planes; int width, height, samples, kind; };
+struct context { int channels, rate, bits, block, ending, opened; uint8_t settings[settings_bytes]; long held, ready; };
+
+static const struct codec codec = {"wmav2", "stand-in", 1, 86024};
+
+EXPORT const struct codec *avcodec_find_decoder_by_name(const char *name)
+{
+    const char *only = getenv("MUSIC_STAND_IN_ONLY");
+    Dl_info self;
+    if (only && dladdr(&codec, &self)) {
+        size_t all = strlen(self.dli_fname), end = strlen(only);
+        if (all < end || strcmp(self.dli_fname + all - end, only))
+            return NULL;
+    }
+    return strcmp(name, codec.name) ? NULL : &codec;
+}
+
+EXPORT void *avcodec_alloc_context3(const struct codec *of)
+{
+    struct context *c = calloc(1, sizeof(*c));
+    c->held = c->ready = -1;
+    return of == &codec ? c : NULL;
+}
+
+EXPORT void avcodec_free_context(struct context **c)
+{
+    if (*c && (*c)->opened)
+        record_close();
+    free(*c);
+    *c = NULL;
+}
+
+EXPORT struct form *avcodec_parameters_alloc(void) { return calloc(1, 256); }
+EXPORT void avcodec_parameters_free(struct form **f)
+{
+    free((*f)->settings);
+    free(*f);
+    *f = NULL;
+}
+
+EXPORT int avcodec_parameters_to_context(struct context *c, const struct form *f)
+{
+    if (f->type != codec.type || f->id != codec.id || f->tag != 0x161 || f->settings_bytes != settings_bytes)
+        return -22;
+    memcpy(c->settings, f->settings, settings_bytes);
+    return 0;
+}
+
+EXPORT int av_opt_set_int(struct context *c, const char *name, int64_t number, int flags)
+{
+    int *to = !strcmp(name, "ar") ? &c->rate : !strcmp(name, "b") ? &c->bits : !strcmp(name, "block_align") ? &c->block :
+              !strcmp(name, "ac") ? &c->channels : NULL;
+    if (!to || flags)
+        return -1;
+    *to = (int)number;
+    return 0;
+}
+
+EXPORT int av_opt_set(struct context *c, const char *name, const char *text, int flags)
+{
+    if (strcmp(name, "ch_layout") || flags || getenv("MUSIC_STAND_IN_OLDER"))
+        return -1; /* the older versions have no such setting: their channels are a number */
+    c->channels = !strcmp(text, "stereo") ? 2 : 1;
+    return 0;
+}
+
+EXPORT int avcodec_open2(struct context *c, const struct codec *of, void **more)
+{
+    (void)of, (void)more;
+    if (getenv("MUSIC_STAND_IN_REFUSE"))
+        return -1;
+    record_open(c->channels, c->rate, c->bits / 8, c->block, c->settings);
+    c->opened = 1;
+    return 0;
+}
+
+EXPORT struct block *av_packet_alloc(void) { return calloc(1, 256); }
+EXPORT void av_packet_unref(struct block *b)
+{
+    free(b->data);
+    b->data = NULL;
+    b->size = 0;
+}
+EXPORT void av_packet_free(struct block **b)
+{
+    av_packet_unref(*b);
+    free(*b);
+    *b = NULL;
+}
+EXPORT int av_new_packet(struct block *b, int size)
+{
+    b->data = calloc(1, (size_t)size + 64);
+    b->size = size;
+    return b->data ? 0 : -12;
+}
+
+EXPORT int avcodec_send_packet(struct context *c, const struct block *b)
+{
+    if (b && (b->size != c->block || b->data[4] == 255))
+        return -1;
+    c->ready = c->held;
+    c->held = b ? (long)sound_le32(b->data) : -1;
+    return 0;
+}
+
+EXPORT struct sound *av_frame_alloc(void) { return calloc(1, 1024); }
+static void empty(struct sound *s)
+{
+    free(s->data[0]);
+    free(s->data[1]);
+    s->data[0] = s->data[1] = NULL;
+}
+EXPORT void av_frame_free(struct sound **s)
+{
+    empty(*s);
+    free(*s);
+    *s = NULL;
+}
+
+EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
+{
+    const char *kind = getenv("MUSIC_STAND_IN_KIND");
+    empty(s);
+    if (c->ready < 0)
+        return -11;
+    s->kind = kind ? atoi(kind) : 8;
+    s->samples = block_pairs;
+    int apart = s->kind > 4, floats = s->kind == 3 || s->kind == 8;
+    for (int channel = 0; channel < c->channels; ++channel) {
+        uint8_t **data = &s->data[apart ? channel : 0];
+        if (!*data)
+            *data = calloc(block_pairs * 2, sizeof(float));
+        for (unsigned k = 0; k < block_pairs; ++k) {
+            unsigned at = apart ? k : k * (unsigned)c->channels + (unsigned)channel;
+            int sample = value((unsigned)c->ready, k, channel);
+            if (floats)
+                ((float *)*data)[at] = (float)sample / 32768;
+            else
+                ((int16_t *)*data)[at] = (int16_t)sample;
+        }
+    }
+    c->ready = -1;
+    return 0;
+}
+
+EXPORT void *av_mallocz(size_t size) { return calloc(1, size); }
+EXPORT void av_log_set_level(int level) { (void)level; }

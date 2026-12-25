@@ -1827,8 +1827,8 @@ static void mode_late_input()
 }
 
 /* a gamepad script beside the window (HALO2_PORT_GAMEPAD_SCRIPT; test.py
-   writes one that holds start from 0.3 s to 0.9 s after the game's input
-   start). In a whole-game run the first frame opens the window before the
+   writes one that holds start for 60 of the game's reads, from the 30th
+   on). In a whole-game run the first frame opens the window before the
    game's input start plugs the script's gamepad into the first port; the
    window must leave that port to the script and take the next, so the
    script's presses reach the game while the window gives its own state
@@ -1855,12 +1855,11 @@ static void mode_script(bool input_first)
 	TEST_CHECK(part, "the game opens both ports", script_pad != 0 && g_pad != 0);
 	if (!script_pad || !g_pad)
 		return;
-	/* frames every 10 ms for 1.5 s, each port read after each frame's
-	   events: the script's start must show in port 0 and go again, the
-	   window's port must stay at rest */
+	/* 150 frames, 10 ms apart, each port read after each frame's events:
+	   the script's start must show in port 0 and go again, the window's
+	   port must stay at rest */
 	int down = 0, up_after = 0, window_quiet = 1;
-	double began = host_seconds(HOST_CLOCK_STEADY);
-	while (host_seconds(HOST_CLOCK_STEADY) - began < 1.5)
+	for (int frame = 0; frame < 150; frame++)
 	{
 		present_test_frame();
 		if (read_pad(script_pad) && g_state.Gamepad.wButtons == 0x10)

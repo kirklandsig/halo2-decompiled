@@ -52,13 +52,10 @@ int sound_host_call(void (*function)(const char *name), const char *name, unsign
                     const struct sound_sink **later);
 
 /* Starts the queue for an output whose host is open; NULL when it cannot
-   (finish has then been called). */
-const struct sound_sink *sound_host_start(const struct sound_host *host);
-
-/* The same for an output that can be opened again after its host failed:
-   again does it, with the same channels, on the queue's thread, and
-   returns 1 when the host is open. Without it a failure ends the output. */
-const struct sound_sink *sound_host_start_reopening(const struct sound_host *host, int (*again)(void));
+   (finish has then been called). AGAIN opens the host once more after it
+   failed, with the same channels, on the queue's thread, and returns 1 when
+   it is open. With AGAIN NULL a failure ends the output. */
+const struct sound_sink *sound_host_start(const struct sound_host *host, int (*again)(void));
 
 /* From again, on the queue's thread: the host that opened is HOST, not the
    one the queue was started for, and AGAIN opens it from now on (auto,

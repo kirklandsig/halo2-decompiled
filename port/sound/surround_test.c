@@ -11,11 +11,9 @@
    for sample against its bin's sound, and the stereo pair against the
    fold of all six. It builds for Linux and, with the port's Windows
    command, for Windows. */
-#define _GNU_SOURCE
 #include "checks.h"
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 ENTRY(DirectSoundCreate, 12);
 ENTRY(DirectSoundCreateBuffer, 8);
@@ -37,13 +35,6 @@ static int16_t sample(unsigned c, unsigned i)
 }
 
 static int16_t sound[sounds][frames];
-
-static void pause_ms(unsigned ms)
-{
-    struct timespec wait = {ms / 1000, (long)(ms % 1000) * 1000000};
-    while (nanosleep(&wait, &wait))
-        ;
-}
 
 /* A buffer playing sound C from its start on bin C alone, or NULL. */
 static LPDIRECTSOUNDBUFFER play(unsigned c)
@@ -81,7 +72,7 @@ static int speakers(void)
             return 1;
         }
     for (unsigned spent = 0; spent < 800; spent += 50) {
-        pause_ms(50);
+        test_pause_ms(50);
         DirectSoundDoWork();
     }
     for (unsigned c = 0; c < sounds; ++c)

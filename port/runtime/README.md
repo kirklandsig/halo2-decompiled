@@ -1,8 +1,8 @@
 # The port's runtime: system services
 
-`port/runtime/` supplies the game's system calls ("The calls, by family"), Windows start-up,
-the desktop scripts, PC checks, logs and reports. Graphics, sound, networking and the window
-have their own folders. The C library is in `port/compat/`.
+`port/runtime/` supplies the game's system calls ("The calls, by family"), Windows start-up, the desktop scripts, PC
+checks, logs and reports. Graphics, sound, networking and the window have their own folders. The C library is in
+`port/compat/`.
 
 Each call is written from what the game's own callers pass and test (each file's opening comment
 names them).
@@ -26,38 +26,36 @@ names them).
     python3 port/runtime/linux/test.py           # play.sh, check-pc.sh and make-report.sh on made-up PCs
     python3 port/runtime/pc_check_test.py        # check-pc.exe and make-report.cmd with faults put in
 
-They need Python 3 and clang and run from the repository's root; the Windows forms also need
-`lld-link` and Wine. Run `pc_check_test.py` with no other Wine program beside it. Three of its
-cases need the game's own network ports; it waits ten minutes for them. Beside other copies of the
-game it needs a Wine folder of its own (`WINEPREFIX`) and a network of its own: `unshare
---map-current-user --net --keep-caps`, a dummy card with an address and a default route, and then
-`setpriv` to give up all rights, as some cases need a folder that may not be written to.
+They need Python 3 and clang and run from the repository's root; the Windows forms also need `lld-link` and Wine. Run
+`pc_check_test.py` with no other Wine program beside it: three of its cases need the game's own network ports, and it waits
+ten minutes for them. Beside other copies of the game it needs a Wine folder (`WINEPREFIX`) and a network of its own:
+`unshare --map-current-user --net --keep-caps`, a dummy card with an address and a default route, and then `setpriv` to give
+up all rights, as some cases need a folder that may not be written to.
 
 `test.py`:
 
 1. builds the runtime as `port/link.py` does. Linux needs `-mstackrealign` because the game
    aligns the stack to 4 bytes and host code can expect 16. See "The compiler" in [port/README.md](../README.md).
 2. checks each exported `_Name@N` against the source and the game's object references.
-3. builds each family's test (`*_test.cpp`) the way a game object is built, links it with the
-   runtime and runs it with a fresh folder of its own under `build/port/runtime/root/`, eight
-   families at a time;
-4. counts, for each call, the checks that pass (`build/port/runtime/summary.txt`). A run that ends
-   with the wrong status, or before its last line, fails.
+3. builds each family's test (`*_test.cpp`) the way a game object is built, links it with the runtime and runs it with
+   a fresh folder of its own under `build/port/runtime/root/`, eight families at a time;
+4. counts, for each call, the checks that pass (`build/port/runtime/summary.txt`). A run that ends with the wrong
+   status, or before its last line, fails.
 
 `settings_test.py` checks settings throughout `port/` against the table and folder READMEs. Names beginning with
-`HALO2_PORT_TEST_` are exempt. Only names in `PLAYERS` may enter the player's file ("Settings").
+`HALO2_PORT_TEST_` are exempt. The words by which the port's other programs know a line of the game's log
+(`windows/log_words.h`, `linux/check-pc.sh`) are held against the sources.
 
-**No test writes into a folder of the user's.** `test.py` starts each test with none of the port's
-settings and none of the variables that name the user's own folders. The first call of every test
-(`test_root.h`) ends it with status 9 where the root, or a drive that a setting maps, is not the
-test's own. To start a test by hand, put a file named `a test may write here.txt` into its root.
+**No test writes into a folder of the user's.** `test.py` starts each test with none of the port's settings and none
+of the variables that name the user's own folders. The first call of every test (`test_root.h`) ends it with status 9
+where the root, or a drive that a setting maps, is not the test's own. To start a test by hand, put a file named `a
+test may write here.txt` into its root.
 
 **Game code in the tests.** The file, input (with a stand-in pad) and async tests link the game's own layers.
 `port/link.py` leaves every test out of the game.
 
-`test.py` has the families and the runs on Linux, `windows_tests.py` and `windows_start_tests.py` those under Wine.
-`output_checks.py` has the runs of a test that starts several times and what each must say and leave behind,
-`player_checks.py` the ways a desktop starts the program, and `test_tools.py` what they share.
+Beside `test.py`, `windows_tests.py` and `windows_start_tests.py` have the runs under Wine, `output_checks.py` the tests that
+start several times, `player_checks.py` the ways a desktop starts the program, and `test_tools.py` what they share.
 
 ### The tests
 
@@ -107,16 +105,15 @@ is looked for in the folder it is to run in, too:
 
 ## How the game's objects find the runtime
 
-On x86 the game's standard calls use Microsoft's `_Name@N` spelling, with N the argument bytes.
-The runtime takes that assembler name on x86 and plain `Name` on ARM (`compat/symbol_names.h`).
+On x86 the game's standard calls use Microsoft's `_Name@N` spelling, with N the argument bytes. The runtime takes that
+assembler name on x86 and plain `Name` on ARM (`compat/symbol_names.h`).
 
     PORT_EXPORT(GetTickCount, "_GetTickCount@0");
     DWORD WINAPI port_GetTickCount(void) { ... }
 
-`PORT_EXPORT` (`runtime.h`) declares `port_<Name>` with the type of the platform header's
-`<Name>`, so a definition that disagrees with the header does not compile. The calls the game
-declares itself are declared in `runtime.h` as the game writes them. Plain C names keep their
-spelling on both sides.
+`PORT_EXPORT` (`runtime.h`) declares `port_<Name>` with the type of the platform header's `<Name>`, so a definition
+that disagrees with the header does not compile. The calls the game declares itself are declared in `runtime.h` as the
+game writes them. Plain C names keep their spelling on both sides.
 
 ## The calls, by family
 
@@ -146,6 +143,7 @@ Files with no game name of their own:
 | `sse_fixup.c`, `arm_faults.c` | unaligned SSE moves and arithmetic on x86, Linux fault reports and signal stacks on x86 and 32- and 64-bit ARM |
 | `places_linux.c`, `places_windows.c` | restarting to get the fixed places on Linux and Windows |
 | `launch_windows.c`, `launch_windows.h`, `windows/play.cmd`; `start_beside.c` | the game started by a player, on Windows and on Linux |
+| `windows/log_words.h` | the log's lines by which the start and the check on Windows know how a game went |
 | `settings_table.h`, `settings.c`, `settings.py` | every setting of the port; the settings file, for the game and for Python programs |
 | `older_linux.c` | the C library's calls that read numbers, by names an older Linux has |
 | `host_windows.h`, `host_windows.c` | the POSIX and C calls of the port's host code, on Windows |
@@ -157,8 +155,8 @@ Files with no game name of their own:
 
 ## C calls for the port's host code
 
-Plain C with the C calling convention marked on each call, and no platform type, so host code and
-game objects can include the headers alike. Each header's comments have the details.
+Plain C with the C calling convention marked on each call, and no platform type, so host code and game objects can
+include the headers alike. Each header's comments have the details.
 
 | Header | Call | For |
 | --- | --- | --- |
@@ -193,23 +191,22 @@ The game's text mode is binary on both systems: its own reader strips the carria
 
 ## Settings
 
-What each does is in [port/README.md](../README.md): the player's under "Settings", every other
-one under "Variables for work on the port". The game's language, with nothing set, is the
-system's: on Linux `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`; on Windows the language of
-its own windows; else English.
+What each does is in [port/README.md](../README.md): the player's under "Settings", every other one under "Variables
+for work on the port". The game's language, with nothing set, is the system's: on Linux `LANGUAGE`, then `LC_ALL`,
+`LC_MESSAGES`, `LANG`; on Windows the language of its own windows; else English.
 
-**Two kinds.** The player's file holds only what a PC needs and the console did not: where the files
-are, a window or the full screen, which card, sound device, gamepad and network, the keys, the log.
-What a test or a search for a fault needs is a variable of the environment, and no line for the file.
+**Two kinds.** The player's file holds only what a PC needs and the console did not: where the files are, a window or
+the full screen, which card, sound device, gamepad and network, the keys, the log. What a test or a search for a fault
+needs is a variable of the environment, and no line for the file.
 
-**One table.** `settings_table.h` has a line for each: its name, the values it takes and the one it
-has by itself, under words of its own. From it come the player's file, the check of a value there,
-the line that says what is wrong with one, and the two tables in port/README.md. To add one:
+**One table.** `settings_table.h` has a line for each: its name, the values it takes and the one it has by itself,
+under words of its own. From it come the player's file, the check of a value there, the line that says what is wrong
+with one, and the two tables in port/README.md. To add one:
 
-1. write its line, under `GROUP_VARIABLES`, or under `GROUP` for what every PC may need, and then
-   in `PLAYERS` of `settings_test.py` too;
-2. read it with `port_setting` (C) or `settings.get` (Python). `getenv` finds the file's value
-   too, since the start puts it into the environment;
+1. write its line, under `GROUP_VARIABLES`, or under `GROUP` for what every PC may need, and then in `PLAYERS` of
+   `settings_test.py` too;
+2. read it with `port_setting` (C) or `settings.get` (Python). `getenv` finds the file's value too, since the start
+   puts it into the environment;
 3. `python3 port/runtime/settings_test.py --write` puts it into port/README.md.
 
 **One file.** `settings.txt` is in the folder of the saves on both systems: there a player may always write, a
@@ -223,32 +220,30 @@ for those the file goes before the environment, as it does before the bare word 
 player's copy. The program adds the names it took from the file, so that it knows them again when it starts
 itself anew ("The fixed places").
 
-**When.** The file is read before anything else of the program runs, and what is wrong with it is
-said once there is a log. It is written once the folders are the game's own, so a second copy, a
-look at the data or a test of another folder writes none.
+**When.** The file is read before anything else of the program runs, and what is wrong with it is said once there is a
+log. It is written once the folders are the game's own, so a second copy, a look at the data or a test of another
+folder writes none.
 
-**What is written.** A first start writes every setting of the player's behind a `#`. The last line
-has a mark for the list of names; only a file whose mark is another list's gets the names it lacks,
-at its end. So a line the player deleted stays away, and a file written by hand is never touched.
-An empty file, or one of zeros, is what a power cut can leave: it is written anew.
+**What is written.** A first start writes every setting of the player's behind a `#`. The last line has a mark for the
+list of names; only a file whose mark is another list's gets the names it lacks, at its end. So a line the player
+deleted stays away, and a file written by hand is never touched. An empty file, or one of zeros, is what a power cut
+can leave: it is written anew.
 
-**Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c`
-(`check-pc.exe` has it too), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
+**Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c` (`check-pc.exe`
+has it too), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
 
 ## Handles
 
-A handle is an index into one table of 4,096 entries, given as `0x1000 + 4 * index`, so it is
-never one of the two values the game takes for failure. Files, searches, mutexes, semaphores,
-threads, signatures, saved-game searches and input devices share the table, because the game
-closes files and searches alike.
+A handle is an index into one table of 4,096 entries, given as `0x1000 + 4 * index`, so it is never one of the two
+values the game takes for failure. Files, searches, mutexes, semaphores, threads, signatures, saved-game searches and
+input devices share the table, because the game closes files and searches alike.
 
-- Each CreateFileA opens the host's file anew, so two handles on one file have positions of their
-  own, and each sees at once what the other has written.
-- A handle may be closed while another thread is in a call on it. It is no handle from then on,
-  but its object stays until that call ends. A call takes an object with `port_handle_hold` and
-  gives it back with `port_handle_drop`.
-- A closed handle's value comes back only after the rest of the table, so a stale one fails and
-  does not reach what was opened next.
+- Each CreateFileA opens the host's file anew, so two handles on one file have positions of their own, and each sees
+  at once what the other has written.
+- A handle may be closed while another thread is in a call on it. It is no handle from then on, but its object stays
+  until that call ends. A call takes an object with `port_handle_hold` and gives it back with `port_handle_drop`.
+- A closed handle's value comes back only after the rest of the table, so a stale one fails and does not reach what
+  was opened next.
 - With the table full, or no place for another open file, an open fails and changes no file.
 
 ## Console paths
@@ -324,20 +319,18 @@ whose name is spoiled is not listed, and its files stay.
 
 ## The program's end
 
-- **A save under way is waited for** (`port_files_finish` in `files.c`): until no call that writes one is running and
-  none has ended in the last 250 ms. After one second no other thread may begin a new one; after three the program
-  ends whatever is under way, since Windows gives five after its text window was closed, and the save before stays
-  ("Saved games"). That holds for the window's close, Ctrl+C and the game's own end.
+- **A save under way is waited for** (`port_files_finish` in `files.c`), at the window's close, Ctrl+C and the game's
+  own end: until no call that writes one is running and none has ended in the last 250 ms. After one second no other thread
+  may begin one; after three the program ends all the same, since Windows gives five, and the save before stays.
 - **The motors stop**, on every way out ("Rumble").
-- **An end has 15 seconds.** A library that waits for a thread of its own would keep the program, unseen, and with it
-  its folders. So on Windows no library is told of the end (`port_end_process` in `windows/start.c`). On Linux the
-  program's own `exit` (`port/link/time_limit.c`) begins the limit, so each end that goes through it has it, a closed
-  terminal too. Past it the process ends and says so.
-- **The dashboard.** The port has none. When the game asks for it the program ends with status 0, as the game does not
-  go on after that call. One line says which page it wanted, and a second, in a message too, tells the player what for
-  and what to do instead (room for saves: next part).
+- **An end has 15 seconds.** A library that waits for a thread of its own would keep the program,
+  unseen, and with it its folders. So on Windows no library is told of the end (`port_end_process`
+  in `windows/start.c`). On Linux the program's own `exit` (`port/link/time_limit.c`) begins the limit, so
+  each end that goes through it has it, a closed terminal too. Past it the process ends and says so.
+- **The dashboard.** The port has none. Where the game asks for it the program ends with status 0. One line says which
+  page it wanted, and a second, in a message too, what the player can do instead.
 
-Exit statuses are in [port/README.md](../README.md), "When something fails".
+The statuses are in [port/README.md](../README.md), "When something fails".
 
 ## When a drive fails
 
@@ -391,16 +384,15 @@ at most:
   text window's close and whoever started them the two are one program. One line says what sat there.
 
 **When no start helps** the program goes on, since a test may not need the place; the game's first call for its memory
-then says what sits there and ends with status 2. In 5,000 starts on Linux and 1,200 under Wine that never happened. A
-32-bit Windows has no such addresses, and the runtime says so. `check-pc.exe` makes ten of these starts; what else
-only a real Windows PC can show of them is in [port/README.md](../README.md), "What only a Windows PC can show".
+then says what sits there and ends with status 2. In 5,000 starts on Linux and 1,200 under Wine that never happened.
+A 32-bit Windows has no such addresses, and the runtime says so. `check-pc.exe` makes ten of these starts.
 
 ## Memory the game asks for without an address
 
-`VirtualAlloc` with no address gives memory below 0x80000000 while there is room. The game counts on it: the allocator
-of its caches (`src/physical_memory.cpp`) compares an address as a signed number, so with a higher one every request
-of its highest kind was refused, and no animation was loaded ahead. Windows gives low addresses by itself. On Linux
-`port_pages_low` picks the place, from the top down to 0x10000000 and then from the top again.
+`VirtualAlloc` with no address gives memory below 0x80000000 while there is room. The game counts on it: the allocator of
+its caches (`src/physical_memory.cpp`) compares addresses as signed numbers, and with a higher one it loads no animation
+ahead. Windows gives low addresses by itself. On Linux `port_pages_low` picks the place, from the top down to 0x10000000 and
+then from the top again.
 
 ## One block at two addresses (the graphics memory)
 
@@ -463,16 +455,14 @@ the thread, the stack's ends and the callers.
 
 ## On Windows: the runtime's own names
 
-41 of the calls the runtime gives the game, and 5 of `port/online/`'s, are exported by Windows's
-own libraries under the same names, and do something else there: they would open a real drive for
-`d:\`. How the port's own are bound:
+41 of the calls the runtime gives the game, and 5 of `port/online/`'s, are exported by Windows's own libraries under
+the same names, and do something else there: they would open a real drive for `d:\`. How the port's own are bound:
 
-1. **Link order.** The port's objects go on the link line as objects, before any import library. A
-   linker takes an import library's member only for a name still undefined.
-2. **Nothing imports a namesake.** An object that imports one (`__imp__Sleep@4`) makes `lld-link`
-   stop with "duplicate symbol", so a wrong binding cannot pass silently. Host code reaches the
-   system through other names only: Windows calls the game does not use, the wide forms for files,
-   or `GetProcAddress`.
+1. **Link order.** The port's objects go on the link line as objects, before any import library. A linker takes an
+   import library's member only for a name still undefined.
+2. **Nothing imports a namesake.** An object that imports one (`__imp__Sleep@4`) makes `lld-link` stop with "duplicate
+   symbol", so a wrong binding cannot pass silently. Host code reaches the system through other names only: Windows
+   calls the game does not use, the wide forms for files, or `GetProcAddress`.
 3. **The platform headers never mark these calls `dllimport`.**
 
 `test.py --windows` makes import libraries from DLL export lists. It checks the link map for all 46
@@ -481,9 +471,9 @@ the same rule.
 
 ## The program's start on Windows
 
-`windows/start.c` is the image's entry point (`/ENTRY:port_windows_start`). It stands in for the
-static part of Microsoft's C library, so a Windows build needs the C library DLL and the system's
-DLLs alone, through import libraries. In order it:
+`windows/start.c` is the image's entry point (`/ENTRY:port_windows_start`). It stands in for the static part of
+Microsoft's C library, so a Windows build needs the C library DLL and the system's DLLs alone, through import
+libraries. In order it:
 
 1. sets the crash report, and keeps room on the main thread's stack for one after a stack overflow;
 2. gets the program its fixed places, with a new start where one is needed;
@@ -491,17 +481,16 @@ DLLs alone, through import libraries. In order it:
 4. has the C library make the arguments and the environment, and handles the text window's events;
 5. runs the constructors, by their priorities, calls `main`, and `exit` with its result.
 
-- **The manifest** is in `start.c`'s own assembler lines, so no resource compiler is needed: UTF-8
-  for the plain calls, long paths, and the caller's rights. An image has one manifest and
-  `lld-link` takes the resources of one object, so an icon has to go into the same lines.
+- **The manifest** is in `start.c`'s own assembler lines, so no resource compiler is needed: UTF-8 for the plain calls,
+  long paths, and the caller's rights. `lld-link` takes the resources of one object, so the details of a build with a name
+  are there too, and an icon would have to be.
 - **A player's start** goes to `launch_windows.c` as soon as the arguments are there ("Started by a player").
-- **A build with a name** (`demo.py --build-name`) has its details in a second resource there.
 - **`exit` and `on_exit`.** `start.c` defines both: Windows's C libraries have no `on_exit`, and
   `port/link/start.cpp` ends a run with it. Nothing may import the DLL's `exit`. One thread ends
   the program; another that calls `exit` waits, and the graphics backend ends before the exit-time functions.
-- **The link:** `port/probe.py`'s `WINDOWS_LINK_FLAGS`, the port's objects first (with
-  `start_msvcrt.c` or `start_ucrtbase.c`, by the C library), then the C library's import library,
-  then `kernel32`, `ntdll`, `winmm` and `ws2_32`.
+- **The link:** `port/probe.py`'s `WINDOWS_LINK_FLAGS`, the port's objects first (with `start_msvcrt.c` or
+  `start_ucrtbase.c`, by the C library), then the C library's import library, then `kernel32`, `ntdll`, `winmm` and
+  `ws2_32`.
 
 ### Started by a player
 
@@ -520,10 +509,11 @@ say.) The status is 0, or 1 when it has said what went wrong. It also
 - keeps `log.txt`, the last game's `log-before.txt`, `output.txt` and `window.txt` beside the program. It holds the log
   open, so a second start from the folder finds the first one and ends.
 
-**The text window** goes away with the game after a double click, unless the game went wrong or could be better: then it
-stays until Enter is pressed. `play.cmd` keeps it each time. The program is linked as one for a text window, since the
-copy's progress and the faults are read there, Ctrl+C ends a game whose window never came, and the tests, a launcher and
-the command interpreter read its output and wait for its end.
+**The text window** goes away with the game after a double click, unless something went wrong or could be better: the
+processor drew the game, it had no sound or no music, or a line of the player's settings file is of no use. Then the
+window says so and stays until Enter is pressed. `play.cmd` keeps it each time. The program is linked as one for a text
+window, since the copy's progress is read there too, Ctrl+C ends a game whose window never came, and the tests, a
+launcher and the command interpreter wait for its end.
 
 ### Ctrl+C and the console's other events
 
@@ -556,20 +546,19 @@ Host code for graphics, sound, the window and the network is written against C a
 one small header for each such header they include, and each includes `host_windows.h`. A Windows build puts
 `-Iport/runtime/windows` first, compiles the file as it is and links it with `host_windows.c`. It gives them:
 
-- files and folders, with `rename` over an existing file, reads and writes at an offset, and times
-  to 100 ns;
-- threads, mutexes, conditions, sleeps on the steady clock, a thread's processor time, and the
-  number of processors (`sysconf`);
-- prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the
-  ones the 32-bit DLLs lack (`log2`, `exp2`, `lrint` and their like);
-- `dlopen`, `dlsym`, `dlclose` over the system's loader. A Windows library's calls are standard
-  calls, so the pointer's type must say `__stdcall`. There is no `dlerror`, no `openat`, no new
-  process and no `mmap` (use `host_memory.h`).
+- files and folders, with `rename` over an existing file, reads and writes at an offset, and times to 100 ns;
+- threads, mutexes, conditions, sleeps on the steady clock, a thread's processor time, and the number of processors
+  (`sysconf`);
+- prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the ones the 32-bit DLLs
+  lack (`log2`, `exp2`, `lrint` and their like);
+- `dlopen`, `dlsym`, `dlclose` over the system's loader. A Windows library's calls are standard calls, so the
+  pointer's type must say `__stdcall`. There is no `dlerror`, no `openat`, no new process and no `mmap` (use
+  `host_memory.h`).
 
 ### What a Windows PC does and Wine does not show
 
-Windows's documented behaviour, and what `host_windows.c`, the start-up and `memory.c` do about
-it. `windows/strict_system.c` plays such a Windows in the host layer's test:
+`host_windows.c`, the start-up and `memory.c` follow what Windows documents. `windows/strict_system.c` plays such a
+Windows in the host layer's test:
 
 | On a Windows PC | What the port does |
 | --- | --- |
@@ -585,83 +574,67 @@ it. `windows/strict_system.c` plays such a Windows in the host layer's test:
 | an empty drive's top folder lists nothing | it is an empty folder |
 | the C library may end the program for an `fopen` mode it does not know | the mode is read here; an unknown one fails |
 
-It needs a 64-bit Windows, and version 1903 of Windows 10 or later for letters outside the code page.
-An older one has every call the port imports, but nobody has started the game there.
+It needs a 64-bit Windows, and version 1903 of Windows 10 or later for letters outside the code page. An older one has
+every call the port imports, but nobody has started the game there.
 
 ## The checks a player starts first
 
-**`check-pc.exe`** (`windows/pc_check.c`). `pc_check.py FOLDER` builds it into a player's folder,
-with `by-hand.txt`, the list of what a person has to look at. Both lists are in
-[port/README.md](../README.md), "What only a Windows PC can show"; `pc_check.py` reads the second
-one there, so that heading and the form of its lines have to stay.
+**`check-pc.exe`** (`windows/pc_check.c`). `pc_check.py FOLDER` builds it into a player's folder, with `by-hand.txt`, the
+list of what a person has to look at. Both lists are in [port/README.md](../README.md), "What only a Windows PC can show";
+`pc_check.py` reads the second one there, so that heading and the form of its lines have to stay. Each part has a process of
+its own, so a driver that crashes ends its part only. No microphone is opened, no setting changed. `pc-check.txt` holds fixed
+words and numbers, and a card's or a library's name through a filter. What is wrong with the player's copy names folders, so
+it stands at the end of the window alone.
 
-- Each part has a process of its own, so a driver that crashes ends its part only. No microphone is
-  opened, no setting changed. `pc-check.txt` holds fixed words and numbers, and a card's or a
-  library's name through a filter. The game's program looks at the player's copy; what it finds
-  names folders and stands at the end of the window alone.
+**The build's name.** A program that was built with one says it first in its log, `port build: NAME`, and its start file
+has the same (`HALO2_PORT_START_FILE` in `play.cmd`, `build=` in `play.sh`). Where the two differ, one of the files stayed
+from another version: the start file then starts nothing and says so. Both checks and `report.txt` tell it too.
 
-**The build's name.** A program that was built with one says it first in its log, `port build: NAME`
-(`port/link/data_folder.c`). Its start file has the same name, `play.cmd` where it sets `HALO2_PORT_START_FILE`,
-`play.sh` in its line `build=`. Where the two differ, one of the files stayed from another version: the start files
-then start nothing and say so. Both checks and `report.txt` tell it too, from the two files alone, so also for a
-program that does not start.
+**The file for a helper**, `report.txt`. `check-pc.exe --report` (`windows/report.c`) and `check-pc.sh --report`, each
+behind its double click, write the check's text with the build (`version.txt`, the program's size and `cksum` number, its
+name), the settings that are not the game's own, and the last two logs, of a long one the first 96 KB and the last 384 KB.
+Where the folder takes no file it goes to the temporary folder, on Linux to the folder of the saves. All of it goes through
+one filter, whose rules are at the head of `windows/report.c`: below a known folder only the port's own folders and a plain
+file name can stay, and below the home folder nothing. `report_cases.py` lists what the file must never hold, each kind with
+the lines that test it on both systems. A new line of the log that quotes something gets its case there first.
 
-**The file for a helper**, `report.txt`. `check-pc.exe --report` (`windows/report.c`) and
-`check-pc.sh --report`, each behind its double click, write the check's text with the build
-(`version.txt`, the program's size and `cksum` number, its name), the settings that are not the
-game's own, and the last two logs, of a long one the first 96 KB and the last 384 KB. Where the
-folder takes no file it goes to the temporary folder, on Linux to the folder of the saves. All of it
-goes through one filter, whose rules are at the head of `windows/report.c`. `report_cases.py` lists
-what the file must never hold (names, folders, addresses, serial numbers, the game's own files or a
-byte of them), each kind with the lines that test it on both systems. A new line of the log that
-quotes something gets its case there first. Below a known folder only the port's own folders and a
-plain file name can stay, and below the home folder nothing, even when the program is there too.
-
-**`linux/check-pc.sh`** is a script, since a program of the port's own would not start just where it
-is needed. It looks at the C library, 32-bit programs, each library the game needs in its 32-bit
-form, the graphics driver, the sound, the decoders of the music and the films, the gamepads, the
-folder of the saves and its room, how the last game went (a crash, its window, its sound), the
-program, the lines of the settings file that it cannot use, and the player's copy of the game. It
-ends with one command that installs what is missing, for the families of Debian, Fedora, Arch and
-openSUSE (only Ubuntu's names were looked up in its own lists), and leaves the same words in
-`pc-check.txt`. A double click checks the `halo2-port` beside it and the copy of the game it knows.
+**`linux/check-pc.sh`** is a script, since a program of the port's own would not start just where it is needed. It looks
+at 32-bit programs and each 32-bit library the game needs, the graphics driver, the sound, the decoders, the gamepads, the
+folder of the saves and its room, how the last game went, the lines of the settings file that are of no use, and the
+player's copy of the game. It ends with one command that installs what is missing, for the families of Debian, Fedora,
+Arch and openSUSE (only Ubuntu's names were looked up in its own lists), and leaves the same words in `pc-check.txt`.
 
 ## On a Linux desktop
 
 **`linux/play.sh`** passes on its argument, else `HALO2_PORT_DRIVE_D`, else its own folder if it contains `maps`.
 Otherwise the program uses the last copy or asks. The script sets defaults for window, graphics and sound and uses a
-neighbouring `drives` folder when present. `sh play.sh --menu` adds a desktop entry. A start from a new location
-repairs an entry whose file has gone. A failed start, missing window or missing SDL 3 behind SDL 2 can bring up
-`check-pc.sh`. `linux/folder.py FOLDER PROGRAM` makes a test folder. See [the player
-folder](../link/README.md#a-folder-for-a-player-on-windows-and-on-linux) for the distribution. Unless
-`HALO2_PORT_DRIVE_D` is set, a double click on the program runs the neighbouring `play.sh` (`start_beside.c`).
+neighbouring `drives` folder when present. `sh play.sh --menu` adds a desktop entry, and a start from a new location
+repairs one whose file has gone. A start that failed, a missing window or a missing SDL 3 behind SDL 2 brings up
+`check-pc.sh`. A double click on the program itself runs the neighbouring `play.sh` (`start_beside.c`).
+`linux/folder.py FOLDER PROGRAM` makes a test folder; [link/README.md](../link/README.md#a-folder-for-a-player-on-windows-and-on-linux)
+has the one that is handed on.
 
-**The log** (`player.c`). Where nobody reads the standard error (the null device, the system's own log, the file
-in which older desktops collect every program's lines), the lines go to `log.txt` in the folder of the saves.
-The game before is in `log-before.txt`, and a second copy that is refused writes `log-second.txt`. A terminal, a
-pipe or any other file has a reader and is left alone. The log has the names of folders in it. A closed standard
-stream is opened on the null device, and a reader that goes away does not end the game. The distributed
-`play.sh` also keeps a terminal run's log and links the last two logs beside the script when logging is enabled.
+**The log** (`player.c`). Where nobody reads the standard error (the null device, the system's own log, the file in which
+older desktops collect every program's lines), the lines go to `log.txt` in the folder of the saves. The game before is in
+`log-before.txt`, and a second copy that is refused writes `log-second.txt`. A terminal, a pipe or any other file has a
+reader and is left alone; a reader that goes away does not end the game. The `play.sh` of a player's folder keeps a
+terminal run's log too, and links the last two beside itself.
 
-One of its first lines, on both systems, says which settings the game was started with, and which of
-them are from `settings.txt`. Numbers and plain words are shown; of a value that could name a folder,
-a file, a device, an account or an address it says `(given)`.
+One of its first lines, on both systems, says which settings the game was started with, and which of them are from
+`settings.txt`; of a value that could name a folder, a file, a device, an account or an address it says `(given)`.
+Past 8 MB (`HALO2_PORT_LOG_MB`) the middle is taken out in the file, and one line says how much; the first and the last
+256 KB stay. A crash waits for a cut to end, two seconds at most.
 
-**The log's length,** on both systems: past 8 MB (`HALO2_PORT_LOG_MB`) the middle is taken out in the file, and
-one line says how much; the first and the last 256 KB stay. Only the port's own log is cut, on Windows the
-`log.txt` beside the program. A crash waits for a cut to end, two seconds at most.
-
-**The messages** go through the program the desktop has for them (zenity, kdialog, xmessage or a
-notification), on Windows in the system's own message window for a game with a window. The game
-waits for none. Each says in plain words what is wrong and what to do next, and so does each
-failing line of the two checks: their tests refuse one that does not.
+**The messages** go through the program the desktop has for them (zenity, kdialog, xmessage or a notification), on
+Windows in the system's own message window. The game waits for none. Each says what is wrong and what to do next, and so
+does each failing line of the two checks: their tests refuse one that does not.
 
 **No window to open.** Where nobody reads the lines, or with `HALO2_PORT_WINDOW_NEEDED=1`, the player
 gets the reason in a message and the program ends with status 4. Otherwise it goes on without one.
 
-**Older Linux systems.** The headers of glibc 2.38 and later give the calls that read numbers (`strtol`, `sscanf`,
-`fscanf` and their like) names of 2.38. `older_linux.c` supplies all of them but those for wide text. `linux/test.py`
-checks the 2.34 ceiling. The folder maker allows 2.35 and makes no folder above it.
+**Older Linux systems.** The headers of glibc 2.38 and later give the calls that read numbers (`strtol`, `sscanf` and
+their like) names of 2.38. `older_linux.c` supplies all but those for wide text. `linux/test.py` holds the program to 2.34,
+the folder maker to 2.35.
 
 ## Gamepads
 
@@ -834,9 +807,9 @@ port, on both systems; no other pads are looked for. One step a line, `#` starts
     +525t tap a-button             # that level's tick 525
     now   drop                     # at once, when this line is read
 
-Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-button`,
-`left-trigger`, `right-trigger`, `dpad-up`, `dpad-down`, `dpad-left`, `dpad-right`,
-`start-button`, `back-button`, `left-thumb`, `right-thumb`.
+Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-button`, `left-trigger`,
+`right-trigger`, `dpad-up`, `dpad-down`, `dpad-left`, `dpad-right`, `start-button`, `back-button`, `left-thumb`,
+`right-thumb`.
 
 | A time | Counts |
 | --- | --- |
@@ -870,19 +843,19 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 ## Choices where the game's code shows no value
 
 - **Tick count:** milliseconds since the runtime first read the clock, round again after 49.7 days.
-- **Performance counter** and timed waits use a steady nanosecond clock. The game reads the
-  [processor counter](../compat/README.md#the-processors-time-stamp-counter) at the console's rate.
+- **Performance counter** and timed waits use a steady nanosecond clock. The game reads the [processor
+  counter](../compat/README.md#the-processors-time-stamp-counter) at the console's rate.
 - **Threads** get 1 MB of stack at least, and their priority from the host.
 - **Errors the game never compares:** bit 29 set, with the host's `errno` in the low bits.
 - **File sharing modes** are not enforced. A file's attributes are a folder's or a normal file's; setting them changes nothing.
-- **File times:** units of 100 ns from 1601-01-01 UTC, cut and never rounded up, the same on both
-  systems: the game compares its font table's time exactly.
-- **The cluster size** is 0x4000, the unit the game counts saves in. **Free memory** is capped at
-  1 GB. Linux counts free RAM without reclaimable file cache.
-- The default heap aligns to 16 bytes. There are no memory units. Every section name gives the same
-  stand-in address, because the whole image stays in memory.
-- **Floating-point state** is kept for each thread, up to 8 deep. **Launching** a console program
-  returns at once: the port cannot run one.
+- **File times:** units of 100 ns from 1601-01-01 UTC, cut and never rounded up, the same on both systems: the game
+  compares its font table's time exactly.
+- **The cluster size** is 0x4000, the unit the game counts saves in. **Free memory** is capped at 1 GB. Linux counts
+  free RAM without reclaimable file cache.
+- The default heap aligns to 16 bytes. There are no memory units. Every section name gives the same stand-in address,
+  because the whole image stays in memory.
+- **Floating-point state** is kept for each thread, up to 8 deep. **Launching** a console program returns at once: the
+  port cannot run one.
 
 ## What is not done
 

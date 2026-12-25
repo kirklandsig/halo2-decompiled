@@ -6,7 +6,7 @@
    only; plain C over the runtime's host layer (port/runtime/windows). On
    Linux this file is empty.
 
-   The runtime's gamepad slots are stand-ins here: the five calls window.c
+   The runtime's gamepad slots are stand-ins here: the five calls the window
    makes (the script's port, plug a port in, claim a port, give its state,
    the call before a read of its port) are defined below, so the test reads
    the very state the window hands the runtime and needs none of the

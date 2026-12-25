@@ -1,0 +1,252 @@
+"""The device's own clock (mixer.c), and the order in which a device's outputs and threads start and end."""
+import array
+import os
+import re
+
+from test_bench import wave_data
+from test_outputs import ENDED, OPENED
+from test_queue import reported
+from test_runs import LONGEST_HOLD_UP_US, hold_up_problems, hold_up_text
+
+# clock_test.c plays three known sounds and calls the device only after each of these pauses, each longer than the default
+# queue's lead, as a game does whose frames are slow. With the clock every output still gets a whole stream, and the
+# completions come at the game's work call only.
+PAUSES_MS = "1500,3000,2500,1500,500"
+PAUSES = 5
+CALLBACKS = ["0", "4", "1", "2", "3", "4"]
+CLOCK_MOST_CPU = 0.02       # of one CPU: it renders what the game's next call would have, and adds only its wakes
+WHOLE_QUEUE_MS = "8000"     # a queue that keeps everything without the clock
+ROOMS_LAST_S = 10           # the end of the rooms' run, which must be silent and cheap
+JUMP_MOST_FRAMES = 60 * 48000       # what the device renders of a jump of the clock, at most (mixer.c, most_elapsed_s)
+
+
+def stereo_sound(count, left, right):
+    """COUNT frames, by two functions of the frame's number (in 32 bits, as the test programs work them out)"""
+    samples = array.array("h", bytes(4 * count))
+    samples[0::2] = array.array("h", (left(i) for i in range(count)))
+    samples[1::2] = array.array("h", (right(i) for i in range(count)))
+    return samples.tobytes()
+
+
+def part(i, step, count):
+    return (i * step & 0xffffffff) % count
+
+
+def clock_sounds():
+    """The three sounds of clock_test.c"""
+    return {"the 2 s buffer": stereo_sound(96000, lambda i: 1000 + part(i, 7919, 20000), lambda i: -(1000 + part(i, 104729, 16000))),
+            "the stream's four packets": stereo_sound(96000, lambda i: -(2000 + part(i, 3571, 15000)),
+                                                      lambda i: 2000 + part(i, 65537, 12000)),
+            "the 1 s buffer": stereo_sound(48000, lambda i: 3000 + part(i, 48611, 9000), lambda i: 3000 + part(i, 86243, 10000))}
+
+
+def frame_of(data, sound, start=0):
+    """The byte at which SOUND begins on a frame of DATA, or -1"""
+    at = data.find(sound, start)
+    while at >= 0 and at % 4:
+        at = data.find(sound, at + 1)
+    return at
+
+
+def cut_sounds(data):
+    """What is wrong with the three sounds in the frames an output took: each has to be there once, whole and in order"""
+    problems, places = [], []
+    for name, sound in clock_sounds().items():
+        places.append(frame_of(data, sound))
+        if places[-1] < 0:
+            start = data.find(sound[:40])
+            whole = len(os.path.commonprefix([data[start:], sound])) // 4 if start >= 0 else 0
+            problems.append(f"{name} not whole ({whole} of {len(sound) // 4} frames)")
+        elif frame_of(data, sound, places[-1] + 1) >= 0:
+            problems.append(f"{name} twice")
+    if not problems and places != sorted(places):
+        problems.append("the sounds out of order")
+    return problems
+
+
+def clock_part(bench, check):
+    """Each output with the clock, and the first one without it through the default and through a long queue"""
+    bench.program("clock_test")
+    without = {"HALO2_PORT_SOUND_TICK_MS": "0"}
+
+    def play(output, **settings):
+        return bench.start("clock_test", ["play", PAUSES_MS], HALO2_PORT_SOUND_OUTPUT=output, **settings)
+
+    first = bench.outputs[0]
+    going = {kind: play(kind) for kind in bench.outputs}
+    going["dry"], going["whole"] = play(first, **without), play(first, HALO2_PORT_SOUND_QUEUE_MS=WHOLE_QUEUE_MS, **without)
+    runs = {name: started.finish() for name, started in going.items()}
+    beside = runs["whole"]
+    for kind in bench.outputs:
+        run, spells = runs[kind], runs[kind].spells(kind)
+        wall_us, frames = run.number("WALL_US"), len(run.data) // 4
+        problems = pause_problems(run, moved=PAUSES) + cut_sounds(run.data) + hold_up_problems(spells) + \
+            run.pace_problems() + reported(run, kind)
+        if frames < wall_us * 48 // 1000 * 95 // 100:       # all that is rendered from the start to the release
+            problems.append(f"{frames} frames taken in {wall_us // 1000} ms")
+        cost = f"the process {run.cpu_us // 1000} ms of CPU against {beside.cpu_us // 1000} without the clock"
+        if bench.system == "linux":
+            thread = run.value("CLOCK_THREAD")
+            share = int(thread[0]) / wall_us if thread != ["none"] else 1
+            cost += f", its thread {share:.2%} of one CPU"
+            if share >= CLOCK_MOST_CPU:
+                problems.append(f"the clock's thread: {thread}")
+        check(f"{kind} through the default queue, the game's calls {PAUSES_MS} ms apart ({frames} frames, "
+              f"{hold_up_text(spells)}, the three sounds whole, completions at the game's work call only, its longest "
+              f"{run.number('WORK_US')} us against {beside.number('WORK_US')} without the clock; {cost})", problems)
+    run = runs["dry"]
+    long_ones = [spell for spell in run.spells(first) if spell[0] >= LONGEST_HOLD_UP_US]
+    cut, dropped = cut_sounds(run.data), run.counts(first)[1]
+    check(f"{first} without the clock runs dry at the pauses ({len(long_ones)} long dry spells, {dropped} frames dropped, "
+          f"{len(cut)} of 3 sounds cut)", pause_problems(run) +
+          (["it does not"] if len(long_ones) < PAUSES - 2 or not dropped or len(cut) < 2 else []))
+    check(f"{first} without the clock through a {WHOLE_QUEUE_MS} ms queue keeps the sounds whole",
+          pause_problems(beside) + cut_sounds(beside.data))
+
+
+def pause_problems(run, moved=0):
+    """MOVED: the pauses over which the device has to render with no call of the game's"""
+    problems = []
+    if run.value("MOVED") != [str(moved), str(PAUSES)]:
+        problems.append(f"the device rendered with no call over {run.value('MOVED')} pauses")
+    if run.value("CALLBACKS") != CALLBACKS:
+        problems.append(f"completions delivered (before, after the work call, order) {run.value('CALLBACKS')}")
+    return problems
+
+
+def clock_edges_part(bench, check):
+    """A wave file, rooms left to decay, and a clock that jumps"""
+    bench.program("clock_test")
+    wave = bench.folder / "clock.wav"
+    run = bench.start("clock_test", ["play", PAUSES_MS], HALO2_PORT_SOUND_WAV=str(wave)).finish()
+    data = wave_data(wave)
+    wave.unlink()
+    check(f"a wave file keeps the game's pace (no clock thread, the three sounds whole, {len(data) // 4} frames)",
+          pause_problems(run) + cut_sounds(data) + ([] if run.value("CLOCK_THREAD") == ["none"] and run.value("LIVE") == ["0"]
+                                                    else ["there is a clock thread"]))
+    # a tail left to decay goes exactly silent, and then costs no more than with sound going in
+    text = bench.run([bench.programs["clock_test"], "rooms"])
+    loud_ns, last_ns, sounding, silent = map(int, re.search(r"^ROOMS (\d+) (\d+) (\d+) (\d+)$", text, re.M).groups())
+    check(f"the rooms' tails go silent and then cost no more (2 s of sound into both rooms, then 30 s of none: {loud_ns} ns a "
+          f"frame with sound, {last_ns} over the last {ROOMS_LAST_S} s, the last {silent / 48000:.1f} s exactly zero)",
+          ([f"{sounding} frames of the last {ROOMS_LAST_S} s not silent"] if sounding else []) +
+          (["they cost more"] if last_ns > loud_ns else []))
+    # with an output playing, the clock's thread looks every 10 ms, so a long jump is a program that was stopped
+    for label, settings, wanted, text in (
+            ("no output", {}, [JUMP_MOST_FRAMES, 480, 0, 1], f"renders {JUMP_MOST_FRAMES // 48000} s of sound and goes on"),
+            ("an output playing", {"HALO2_PORT_SOUND_OUTPUT": "alsa"}, [0, 480, 1, 1],
+             "renders none of it, and every sound goes on from where it was")):
+        found = [int(word) for word in bench.start("clock_test", ["jump"], **settings).finish().value("JUMP")]
+        check(f"a jump of eight hours, {label}: {text} (24 voices, {found[4]} us)", [] if found[:4] == wanted else
+              [f"frames after the jump, 10 ms later, a 2 s sound's status, a looped one's {found[:4]}"])
+
+
+# order_test.c makes the device three times. The first plays a long sound and is released 0.5 s in, the second plays a short
+# one whole, the third is left to the program's end. The output opens and closes with each device, the threads start with
+# the first and stay, and each device's frames are silence until its sound starts, then the sound sample for sample.
+DEVICES = 3
+LEAST_CUT_S = {1: 0.45, 3: 0.35}    # how much of a sound that is cut must have played
+LEAST_SHARE, SLACK_US = 0.95, 100000        # the frames a device gives for the time from its creation's return to its release
+
+
+def order_sounds():
+    """The three sounds of order_test.c"""
+    return {1: stereo_sound(192000, lambda i: 1500 + part(i, 6007, 18000), lambda i: -(1500 + part(i, 92821, 14000))),
+            2: stereo_sound(24000, lambda i: -(2500 + part(i, 4099, 13000)), lambda i: 2500 + part(i, 77003, 11000)),
+            3: stereo_sound(192000, lambda i: 3500 + part(i, 52361, 8000), lambda i: 3500 + part(i, 81019, 9000))}
+
+
+def silence_end(data, start=0):
+    """The frame's byte at which the silence from START on ends"""
+    end = len(data) - len(data[start:].lstrip(b"\0"))
+    return end - (end - start) % 4
+
+
+def device_problems(data, number, sound):
+    """One device's frames: (problems, frames of its sound). The first and the third sound are cut"""
+    rest = data[silence_end(data):]
+    same = len(os.path.commonprefix([rest, sound])) // 4
+    if number == 2:
+        whole = same == len(sound) // 4 and not rest[len(sound):].strip(b"\0")
+        return [] if whole else [f"device 2: {same} frames of its sound, then others"], same
+    whole = same == len(rest) // 4 and LEAST_CUT_S[number] * 48000 <= same < len(sound) // 4
+    return [] if whole else [f"device {number}: {same} frames of its sound, {len(rest) // 4} behind the silence"], same
+
+
+def split_devices(data):
+    """A wave file's frames as those of the three devices: the first ends with its sound, the second's silence behind its
+    sound runs into the third's before its own"""
+    sounds = order_sounds()
+    start = silence_end(data)
+    first = start + len(os.path.commonprefix([data[start:], sounds[1]])) // 4 * 4
+    second = data.find(sounds[2], first)
+    if second < 0:
+        return [data[:first], data[first:], b""]
+    third = silence_end(data, second + len(sounds[2]))
+    return [data[:first], data[first:third], data[third:]]
+
+
+def order_problems(run, devices, live):
+    """What is wrong with a run of order_test, and its figures in words. DEVICES: each one's frames. LIVE: a host's output"""
+    lines = {tuple(line.split()[:2]): line.split()[2:] for line in run.stdout}
+    opens, releases = ([lines.get((word, str(k)), ["?", "0"]) for k in range(1, DEVICES + 1)] for word in ("OPEN", "RELEASED"))
+    problems = []
+    if any(line[0] != str(int(live)) for line in opens) or run.value("EXTRA") != [str(int(live))]:
+        problems.append(f"output open {opens}, after a second reference {run.value('EXTRA')}")
+    if any(line[0] != "0" for line in releases[:2]):
+        problems.append(f"an output still open after a release: {releases[:2]}")
+    threads = [lines[("THREADS", when)][0] for when in ("before", "first", "third")]
+    if threads[2] != threads[1] or threads != ["none"] * 3 and (int(threads[1]) > int(threads[0])) != live:
+        problems.append(f"threads before the first device, with it and with the third: {threads}")
+    played = []
+    for number, (data, sound) in enumerate(zip(devices, order_sounds().values()), 1):
+        found, count = device_problems(data, number, sound)
+        problems += found
+        played.append(count)
+        us = int(lines.get(("SESSION", str(number)), ["0"])[0])
+        if live and not LEAST_SHARE * us * 48 // 1000 <= len(data) // 4 <= (us + SLACK_US) * 48 // 1000:
+            problems.append(f"device {number}: {len(data) // 4} frames in its {us // 1000} ms")
+    if len(devices) != DEVICES:
+        problems.append(f"{len(devices)} devices")
+    return problems, (f"{' + '.join(map(str, played))} frames of the three sounds (cut, whole, cut) in "
+                      f"{' + '.join(str(len(data) // 4) for data in devices)}, opens "
+                      f"{'/'.join(str(int(line[1]) // 1000) for line in opens)} ms, releases "
+                      f"{' and '.join(str(int(line[1]) // 1000) for line in releases[:2])} ms, threads {'/'.join(threads)}")
+
+
+def order_part(bench, check):
+    """The start and the end of three devices, through auto and, where another output comes behind its first, through that"""
+    bench.program("order_test")
+    auto = "pulse" if bench.system == "linux" else "windows"
+    going = [("auto", auto)] + [(kind, kind) for kind in bench.outputs if kind != auto]
+    going = [(output, kind, bench.start("order_test", ["order"], HALO2_PORT_SOUND_OUTPUT=output, SOUND_STAND_IN_APPEND="1"))
+             for output, kind in going]
+    for output, kind, started in going:
+        run = started.finish()
+        problems = []
+        if output == "auto":
+            said = [line for line in run.stderr if line.startswith("sound: auto output: ")]
+            run.stderr = [line for line in run.stderr if line not in said]
+            problems += [] if said == [f"sound: auto output: {kind}"] else [f"auto said {said}"]
+        close = ENDED[kind][-1].split()[0]
+        totals = [int(call.split()[1]) for call in run.plain_calls() if re.fullmatch(close + r" \d+", call)]
+        if run.plain_calls() != [call.format(n) for n in totals for call in OPENED[kind] + ENDED[kind]]:
+            problems.append(f"calls {run.plain_calls()[:12]}")
+        ends = [4 * sum(totals[:k]) for k in range(len(totals) + 1)]
+        if ends[-1] != len(run.data):
+            problems.append(f"{len(run.data) // 4} frames taken, the close lines give {totals}")
+        found, words = order_problems(run, [run.data[a:b] for a, b in zip(ends, ends[1:])], True)
+        spells = run.spells(kind)
+        check(f"{kind}{' (auto, said once)' if output == 'auto' else ''}, three devices ({words}, {hold_up_text(spells)})",
+              problems + found + run.pace_problems(DEVICES) + hold_up_problems(spells) + reported(run, kind))
+
+
+def order_wave_part(bench, check):
+    """The same three devices into a wave file, which starts no thread"""
+    bench.program("order_test")
+    wave = bench.folder / "order.wav"
+    run = bench.start("order_test", ["order"], HALO2_PORT_SOUND_WAV=str(wave)).finish()
+    problems, words = order_problems(run, split_devices(wave_data(wave)), False)
+    wave.unlink()
+    check(f"a wave file keeps the three devices' frames one after another ({words}, no thread)",
+          problems + [f"said {line}" for line in run.stderr])

@@ -263,13 +263,23 @@ class Coff:
         self.data += more
         return at
 
+    def is_function(self, name):
+        at = self.place(name)
+        return at is not None and bool(self.heads[at[0] - 1][9] & 0x20)
+
     def undefine(self, name):
-        i = self.named[name]
-        sec, _ = self.place(name)
-        # a definition a link keeps one copy of leads its section: with the
-        # name gone the section is an ordinary one that nothing refers to
-        self.heads[sec - 1][9] &= ~0x1000
-        struct.pack_into("<Ih", self.entries[i], 8, 0, 0)
+        self._leave_section(name)
+        struct.pack_into("<Ih", self.entries[self.named[name]], 8, 0, 0)
+
+    def make_own(self, name):
+        """A definition no other object sees any longer (a C file's static)."""
+        self._leave_section(name)
+        self.entries[self.named[name]][16] = 3
+
+    def _leave_section(self, name):
+        """A definition a link keeps one copy of leads its section: without
+        that name the section is an ordinary one."""
+        self.heads[self.place(name)[0] - 1][9] &= ~0x1000
 
     def define(self, name, record, off, size):
         sec, value = self.place(record)
@@ -572,6 +582,145 @@ def things_of(tables, load, bases=None):
     return sorted(out, key=lambda t: (t.address, -t.size, t.name))
 
 
+def pairs_inside(things):
+    """([(a name, an object it lies inside)], {an object: the names that
+    begin inside it and end past its end}), the outermost object of a name
+    first. things: things_of's."""
+    pairs, astride = [], collections.defaultdict(list)
+    for i, r in enumerate(things):
+        for t in things[i + 1:]:
+            if t.address >= r.address + r.size:
+                break
+            if t.address == r.address or not r.homes:
+                continue
+            pairs.append((t, r))
+            if t.address + t.size > r.address + r.size:
+                astride[r].append(t)
+    return pairs, astride
+
+
+def holders(t, taken):
+    """The records a name is joined to, from the innermost out. taken: {a
+    name: the record that takes it}."""
+    while t in taken:
+        t = taken[t]
+        yield t
+
+
+class Planner:
+    """What plan asks of the objects, pair by pair."""
+
+    def __init__(self, load, is_array, known, aligned, reached, astride):
+        self.load, self.is_array, self.known, self.aligned = load, is_array, known, aligned
+        self.reached, self.astride = reached, astride
+
+    def held(self, t):
+        obj = self.load(t.homes[0]) if t.homes else None
+        return obj.held(t.name, t.size) if obj is not None and obj.place(t.name) else (bytes(t.size), {})
+
+    def constant(self, t):
+        obj = self.load(t.homes[0]) if t.homes else None
+        return obj is not None and obj.constant(t.name)
+
+    def rule(self, t, r, off):
+        """(verdict, why) by the objects alone."""
+        if self.constant(r) or self.constant(t):
+            return CONSTANT, self.constant_words(t, r, off)
+        if self.astride[r]:
+            s = self.astride[r][0]
+            return APART, "declared too long: %s begins inside it and ends %d bytes past its end" % (
+                s.ident, s.address + s.size - r.address - r.size)
+        reached, start = self.reached.get(r.name, 0), last_held(self.held(r))
+        if reached > off or reached == off and not self.is_array(r.ident):
+            return JOINED, "the game's code names the record's byte 0x%x" % reached
+        if start > off:
+            return JOINED, "the record's own start value fills it to byte 0x%x" % start
+        return APART, "not used as one record: the game's code names no place in it past byte 0x%x%s" % (
+            reached, ", its start value ends at byte 0x%x" % start if start else "")
+
+    def constant_words(self, t, r, off):
+        which = "the object" if self.constant(r) else "the name"
+        if self.astride[r]:
+            return "%s is read only; declared longer than it is" % which
+        carry, _, faults = compare_starts(self.held(t), self.held(r), off, t.size)
+        if carry or faults:
+            return "%s is read only, and the START VALUES DIFFER: %s" % (which, "; ".join(
+                faults or ["the object's is zero at +0x%x" % carry[0][0]]))
+        return "%s is read only, the start values the same" % which
+
+    def judge(self, t, r):
+        """(verdict, why, state) of a pair, the known list's verdict before
+        the rule's; state: what that list does not say yet."""
+        off = t.address - r.address
+        verdict, why = self.rule(t, r, off)
+        if self.known is None or verdict == CONSTANT:
+            return verdict, why, ""
+        listed = self.known.get((r.ident, t.ident)) or self.known.get((r.ident, "*"))
+        if listed is None or listed[1] != r.size or listed[2] not in (None, off):
+            return verdict, why, "new"
+        if listed[0] != verdict:
+            return listed[0], "listed in %s: %s" % (KNOWN_FILE, listed[3]), "listed as %s, the rule says %s" % (listed[0], verdict)
+        return verdict, why, ""
+
+    def join(self, t, record, off, state):
+        """What it takes to put a name into a record: (why it cannot be,
+        what is worth saying, the start value's bytes to write there, the
+        alignment the record's section needs)."""
+        obj = self.load(record.homes[0])
+        if t.own or record.own:
+            return ["%s is a file's own variable" % (t.ident if t.own else record.ident)], [], [], 1
+        if len(record.homes) != 1 or obj is None or not obj.one_strong(record.name):
+            return ["%s has no one definition to take it (%d)" % (record.ident, len(record.homes))], [], [], 1
+        faults, notes, carry, align = [], [], [], 1
+        for key in t.homes:
+            at = self.load(key)
+            if at is None or not at.place(t.name):
+                faults.append("its definition in %s cannot be read" % key)
+                continue
+            more, said, wrong = compare_starts(at.held(t.name, t.size), obj.held(record.name, record.size), off, t.size)
+            carry += [x for x in more if x not in carry]
+            notes += said
+            faults += wrong
+            align = max(align, at.alignment(t.name))
+        # a file may use a table of its own with instructions that need 16
+        # bytes of alignment (a compiler gives more, but no instruction the
+        # port is built with needs more); none of them fits in less than 16
+        # bytes
+        align = min(align, 16) if t.size >= 16 else 1
+        if align == 16 and off % align:
+            uses = self.alignment_uses(t, state)
+            faults += ["%s, which byte 0x%x of %s has not" % (use, off, record.ident) for use in uses]
+            notes += [] if uses else ["its file's code has no instruction that needs its alignment"]
+            align = 1
+        elif align == 16 and obj.place(record.name)[1] % align:
+            faults.append("%s lies in its object where its alignment (%d) cannot be given" % (record.ident, align))
+        return faults, notes, carry, align
+
+    def alignment_uses(self, t, state):
+        """What in its files' code needs a name's alignment. A pair the known
+        list has is looked at in the code, a new one is said."""
+        if self.aligned is None or self.known is None or state == "new":
+            return ["its file may count on its alignment (16)"]
+        return [use for use in (self.aligned(key, t.name) for key in t.homes) if use]
+
+    def row(self, t, r, verdict, why, state, taken):
+        """The Row of a pair. A name inside a record that is itself inside
+        another goes to the outermost one that takes it, and its other pairs
+        have nothing more to do (no record_home)."""
+        home, carry, align = r.homes[0] if r.homes else None, [], 1
+        if t in taken and taken[t] is not r and (verdict == JOINED or r in holders(t, taken)):
+            words = "with %s, which holds both" if verdict == JOINED else "through %s, which is joined to it"
+            verdict, why, home = JOINED, words % taken[t].ident, None
+        elif verdict == JOINED:
+            *_, r = holders(t, taken)
+            home = r.homes[0]
+            faults, notes, carry, align = self.join(t, r, t.address - r.address, state)
+            verdict, why = (CANNOT, "; ".join(faults)) if faults else (JOINED, "; ".join(
+                [why] + notes + (["its start value written into the record"] if carry else [])))
+        return Row(t.name, t.ident, t.size, r.ident, r.name, t.address - r.address, r.size, verdict, why, tuple(t.homes), home,
+                   tuple(carry), align, state)
+
+
 def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
     """Every pair of a name and an object it lies inside: [Row].
 
@@ -587,136 +736,18 @@ def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
     A row's verdict: joined; apart (the object is no record there, or its
     declared length is wrong); constant (nothing may write one of the two,
     so two copies serve as well as one); cannot be joined (with why)."""
-    things = things_of(tables, load, bases)
-    pairs, astride = [], collections.defaultdict(list)
-    for i, r in enumerate(things):
-        for t in things[i + 1:]:
-            if t.address >= r.address + r.size:
-                break
-            if t.address == r.address or not r.homes:
-                continue
-            pairs.append((t, r))
-            if t.address + t.size > r.address + r.size:
-                astride[r].append(t)
+    pairs, astride = pairs_inside(things_of(tables, load, bases))
     if not pairs:
         return []
-    records = set(r for t, r in pairs)
-    names = set(r.name for r in records)
-    users = [k for k, syms in tables.items() if any(n in names for n, _, _ in syms)]
-    far = offsets(users, sorted(names))
-
-    def held(t):
-        obj = load(t.homes[0]) if t.homes else None
-        return obj.held(t.name, t.size) if obj is not None and obj.place(t.name) else (bytes(t.size), {})
-
-    def constant(t):
-        obj = load(t.homes[0]) if t.homes else None
-        return obj is not None and obj.constant(t.name)
-
-    def rule(t, r, off):
-        """(verdict, why) by the objects alone."""
-        if constant(r) or constant(t):
-            which = "the object" if constant(r) else "the name"
-            if astride[r]:
-                return CONSTANT, "%s is read only; declared longer than it is" % which
-            carry, notes, faults = compare_starts(held(t), held(r), off, t.size)
-            if carry or faults:
-                return CONSTANT, "%s is read only, and the START VALUES DIFFER: %s" % (which, "; ".join(
-                    faults or ["the object's is zero at +0x%x" % carry[0][0]]))
-            return CONSTANT, "%s is read only, the start values the same" % which
-        if astride[r]:
-            s = astride[r][0]
-            return APART, "declared too long: %s begins inside it and ends %d bytes past its end" % (
-                s.ident, s.address + s.size - r.address - r.size)
-        reached, start = far.get(r.name, 0), last_held(held(r))
-        array = is_array(r.ident)
-        if reached > off or reached == off and not array:
-            return JOINED, "the game's code names the record's byte 0x%x" % reached
-        if start > off:
-            return JOINED, "the record's own start value fills it to byte 0x%x" % start
-        return APART, "not used as one record: the game's code names no place in it past byte 0x%x%s" % (
-            reached, ", its start value ends at byte 0x%x" % start if start else "")
-
-    rows = []
-    for t, r in pairs:
-        off = t.address - r.address
-        verdict, why = rule(t, r, off)
-        state = ""
-        if known is not None and verdict != CONSTANT:
-            k = known.get((r.ident, t.ident)) or known.get((r.ident, "*"))
-            if k is None or k[1] != r.size or k[2] not in (None, off):
-                state = "new"
-            elif k[0] != verdict:
-                state = "listed as %s, the rule says %s" % (k[0], verdict)
-                verdict, why = k[0], "listed in %s: %s" % (KNOWN_FILE, k[3])
-        rows.append([t, r, off, verdict, why, state])
-
-    # a name inside a record that is itself inside another goes to the
-    # outermost one that takes it
-    taken = dict()
-    for t, r, off, verdict, why, state in rows:
-        if verdict == JOINED and t not in taken:
-            taken[t] = r                                # rows come outermost first
-
-    def holders(t):
-        while t in taken:
-            t = taken[t]
-            yield t
-    out = []
-    for t, r, off, verdict, why, state in rows:
-        carry, align = [], 1
-        home = r.homes[0] if r.homes else None
-        if t in taken and taken[t] is not r and (verdict == JOINED or r in holders(t)):
-            verdict, why = JOINED, "with %s, which holds both" % taken[t].ident if verdict == JOINED else \
-                "through %s, which is joined to it" % taken[t].ident
-            home = None                                 # nothing more to do for this pair
-        elif verdict == JOINED:
-            top, more = r, off
-            while top in taken:
-                more += top.address - taken[top].address
-                top = taken[top]
-            obj = load(top.homes[0])
-            faults, notes = [], []
-            if t.own or top.own:
-                faults.append("%s is a file's own variable" % (t.ident if t.own else top.ident))
-            elif len(top.homes) != 1 or obj is None or not obj.one_strong(top.name):
-                faults.append("%s has no one definition to take it (%d)" % (top.ident, len(top.homes)))
-            else:
-                for key in t.homes:
-                    at = load(key)
-                    if at is None or not at.place(t.name):
-                        faults.append("its definition in %s cannot be read" % key)
-                        continue
-                    c, n, f = compare_starts(at.held(t.name, t.size), obj.held(top.name, top.size), more, t.size)
-                    carry += [x for x in c if x not in carry]
-                    notes += n
-                    faults += f
-                    align = max(align, at.alignment(t.name))
-                # a file may use a table of its own with instructions that
-                # need 16 bytes of alignment (a compiler gives more, but no
-                # instruction the port is built with needs more); none of
-                # them fits in less than 16 bytes. A pair the known list has
-                # is looked at in the file's code, a new one is said
-                align = min(align, 16) if t.size >= 16 else 1
-                if align == 16 and more % align:
-                    if aligned is None or known is None or state == "new":
-                        uses = ["its file may count on its alignment (16)"]
-                    else:
-                        uses = [u for u in (aligned(key, t.name) for key in t.homes) if u]
-                        if not uses:
-                            notes.append("its file's code has no instruction that needs its alignment")
-                    faults += ["%s, which byte 0x%x of %s has not" % (u, more, top.ident) for u in uses]
-                    align = 1
-                elif align == 16 and obj.place(top.name)[1] % align:
-                    faults.append("%s lies in its object where its alignment (%d) cannot be given" % (top.ident, align))
-            if faults:
-                verdict, why = CANNOT, "; ".join(faults)
-            else:
-                why = "; ".join([why] + notes + (["its start value written into the record"] if carry else []))
-            r, off, home = top, more, top.homes[0]
-        out.append(Row(t.name, t.ident, t.size, r.ident, r.name, off, r.size, verdict, why, tuple(t.homes), home,
-                       tuple(carry), align, state))
-    return out
+    names = set(r.name for _, r in pairs)
+    users = [key for key, symbols in tables.items() if any(name in names for name, _, _ in symbols)]
+    planner = Planner(load, is_array, known, aligned, offsets(users, sorted(names)), astride)
+    judged = [(t, r) + planner.judge(t, r) for t, r in pairs]
+    taken = {}
+    for t, r, verdict, _, _ in judged:
+        if verdict == JOINED:
+            taken.setdefault(t, r)
+    return [planner.row(*pair, taken) for pair in judged]
 
 
 def gone(rows, known):

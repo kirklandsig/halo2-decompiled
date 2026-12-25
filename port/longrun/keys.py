@@ -16,6 +16,8 @@ made-up readings, and that no key of the default map is left out.
     keys-ride       the same on a map with vehicles: the driver's seat and a way ahead, the seat beside it, the gun, and a vehicle that
                     lies on its back
     keys-switch     the same on a map with a switch: E held at it
+    keys-own        the level of keys-campaign with the player's own keys in a file, a mouse that aims by itself and, on Linux, a gamepad
+                    in the same player's other hand, which is pulled out and put back
 """
 
 import importlib.util
@@ -30,10 +32,11 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "online")]
 import evening                                                                                              # noqa: E402
 import menu_fight                                                                                           # noqa: E402
+import pads                                                                                                 # noqa: E402
 import trouble                                                                                              # noqa: E402
 from trouble import GaveUp                                                                                  # noqa: E402
 
-CASES = ("keys-campaign", "keys-shared", "keys-ride", "keys-switch")
+CASES = ("keys-campaign", "keys-shared", "keys-ride", "keys-switch", "keys-own")
 # the keys the player goes through the menus with, by the names evening.py has for the gamepad's buttons
 MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "escape", "dpad-up": "up", "dpad-down": "down",
              "dpad-left": "left", "dpad-right": "right"}
@@ -198,7 +201,8 @@ def throws(before, seen, after):
 
 
 def lights(before, seen, after):
-    return None if after.light != before.light else "the light stays %s" % ("on" if before.light else "off")
+    """(where it is bright the game puts the light out by itself after four seconds)"""
+    return None if any(r.light != before.light for r in seen + [after]) else "the light stays %s" % ("on" if before.light else "off")
 
 
 def scores(before, seen, after):
@@ -338,6 +342,33 @@ EVERY = (MOVES, ARMS, TWO_CARRIED, KINDS, LAMP, PAUSES, GOES_ON, LIST, TAKES, TW
          UPRIGHT, TURNS, LOBBY)
 
 
+# keys-own: the player's settings and the file of keys that they name, as an editor of Windows writes them, with one slip
+OWN_SETTINGS = b"HALO2_PORT_WINDOW_MAP_FILE = my keys.txt\r\nHALO2_PORT_WINDOW_PLAYER = first\r\nHALO2_PORT_WINDOW_MOUSE_AIM = 1\r\n"
+OWN_FILE = b"\xef\xbb\xbf# my keys\r\nlefttrigger:f, White : v, rightstick:mouseright\r\n\r\na:k, a:enter\r\nleftstickup:up, lefttriger:g\r\n"
+AIM = 0.05                      # degrees a pixel of the mouse's motion, where it aims by itself
+
+
+def stands(before, seen, after):
+    far = math.hypot(*ways(before, after))
+    return None if far < 0.1 else "went %.2f, though the key is no button's now" % far
+
+
+OWN = (
+    ("f", ["+0 press f 0.3"], throws), ("mouseright", ["+0 press mouseright 0.3"], zooms), ("mouseright", ["+0 press mouseright 0.3"], zooms),
+    ("v", ["+0 press v 0.3"], lights), ("k", ["+0 press k 0.4"], jumps), ("up", ["+0 press up 45r"], goes(1, 0)), ("w", ["+0 press w 45r"], stands),
+    ("s", ["+0 press s 45r"], goes(-1, 0)), ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), ("r", ["+0 press r 0.3"], loads("right", True)))
+# (the gamepad's lines are pads.py's)
+BY_PAD = (
+    ("left trigger", ["+0 press left-trigger 1"], throws), ("white", ["+0 press white-button 1"], lights), ("a", ["+0 press a-button 1"], jumps),
+    ("left stick", ["+0 stick left 0 -1", "+2 stick left 0 0"], goes(-1, 0)), ("right trigger", ["+0 press right-trigger 1"], loads("right", False)),
+    ("x", ["+0 press x-button 0.9"], loads("right", True)))
+# a key and the gamepad at the same time: a turn while the player walks, and the stick a third of the way while the key pushes to the end
+BOTH_HANDS = (
+    ("up, the right stick", ["+0 press up 60r"], ["+0.3 stick right -1 0", "+0.6 stick right 0 0"], looks(1, 0)),
+    ("s, the left stick", ["+0 press s 60r"], ["+0 stick left 0 0.33", "+3 stick left 0 0"], goes(-1, 0)),
+    ("mouseleft, the left trigger", ["+0 press mouseleft 0.6"], ["+0 press left-trigger 0.8"], throws))
+
+
 def pressed():
     """Every input of the map that is pressed somewhere above."""
     return {word for part in EVERY for inputs, _, _ in part for word in inputs.split()}
@@ -364,18 +395,21 @@ class AtTheKeyboard(trouble.Careful):
         mark = re.compile(r"key script: .*\(line %d,.*%s$" % (self.lines_said, " up" if " press " in last else ""))
         return any(mark.search(line) for line in self.run.lines()[-40:])
 
-    def do(self, inputs, lines, rule):
-        """One press, what the game did meanwhile, and the rule's word on it."""
+    def do(self, inputs, lines, rule, by_pad=()):
+        """One press, by the key script's LINES and the gamepad's, what the game did meanwhile, and the rule's word on it."""
         before, seen = Reading(self.game), []
         if not before.there:
             raise GaveUp("the player has no body as %s is pressed" % inputs)
         if lines == HELD_E:
             yield from self.hold("e")
-        else:
+        elif lines:
             self.say(*lines)
         self.presses += 1
-        while_down = self.now + 40
-        while self.now < while_down and not self.made(lines[-1]):
+        while_down, pad_down = self.now + 40, self.now
+        if by_pad:
+            self.run.pads.do(*by_pad)
+            pad_down += sum(float(line.split()[0]) for line in by_pad) + 1
+        while self.now < pad_down or (self.now < while_down and lines and not self.made(lines[-1])):
             yield
             seen.append(Reading(self.game))
         # (then until the game has gone on: a throw, a weapon that is loaded, and a fall take a second or two of its time)
@@ -666,8 +700,46 @@ class AtTheKeyboard(trouble.Careful):
                 break
         yield from self.one_by_one(UPRIGHT)
 
+    def aims(self, across, down):
+        """The mouse aims by itself: the view must turn by the way it went, which is its speed for the time between the script's two steps."""
+        before = Reading(self.game)
+        self.say("+0 mouse %d %d" % (across, down), "+1.5 mouse 0 0")
+        steps = lambda: re.findall(r"key script: ([\d.]+) s \(line (\d+), read \d+\): the mouse at", "\n".join(self.run.lines()))
+        if not (yield from self.until(lambda: steps() and int(steps()[-1][1]) == self.lines_said, 40)):
+            raise GaveUp("the mouse's steps were not made")
+        yield from self.wait(2)
+        (began, _), (ended, _) = steps()[-2:]
+        way = (float(ended) - float(began)) * AIM
+        left, up = turned(before, Reading(self.game))
+        wrong = None if math.dist((left, up), (-across * way, -down * way)) < 0.7 else \
+            "the view turned %.2f to the left and %.2f up, and the mouse's way is %.2f and %.2f" % (left, up, -across * way, -down * way)
+        self.run.tried.append(("mousex" if across else "mousey", wrong))
+        self.note("KEY the mouse %d %d: %s, %.2f to the left and %.2f up" % (across, down, wrong and "WRONG" or "right", left, up))
+        if wrong:
+            self.fault("the mouse: " + wrong)
+
+    def pad_pulled(self):
+        """The gamepad out: the game asks for it, a key answers, and the keyboard plays on alone; then both hands again."""
+        asks = lambda: 0x1c in self.game.dialogs.values()
+        self.run.pads.do("+0 unplug")
+        if not (yield from self.until(asks, 20)):
+            self.fault("the game did not ask for the gamepad: " + self.state_words())
+        yield from self.wait(3)
+        self.say("+0 press enter 0.4")
+        if not (yield from self.until(lambda: not asks(), 15)):
+            self.fault("Enter did not answer the game: " + self.state_words())
+        yield from self.wait(3)
+        yield from self.both_kinds()
+        yield from self.one_by_one([press for press in OWN if press[0] in ("f", "k", "up")])
+        self.run.pads.do("+0 plug")
+        yield from self.wait(6)
+        for name, lines, rule in BY_PAD[:3]:
+            yield from self.do(name, (), rule, lines)
+        yield from self.one_by_one([press for press in OWN if press[0] == "s"])
+
     # ---- the cases
-    def keys_campaign(self):
+    def to_two_weapons(self):
+        """From the title into the campaign level that begins with two weapons."""
         yield from self.begin({})
         yield from self.wait(1)
         self.poke(self.game.memory.at(evening.SLOTS) + trouble.PROFILE_LEVELS, struct.pack("<4i", *trouble.LAST_LEVELS))
@@ -681,11 +753,30 @@ class AtTheKeyboard(trouble.Careful):
         yield from self.in_level()
         yield from self.played()
         yield from self.wait(3)
+
+    def keys_campaign(self):
+        yield from self.to_two_weapons()
         for presses in (MOVES, ARMS, TWO_CARRIED):
             yield from self.one_by_one(presses)
         yield from self.both_kinds()
         for presses in (KINDS, LAMP, PAUSES, GOES_ON):
             yield from self.one_by_one(presses)
+        self.run.close()
+        yield from self.wait(90)
+
+    def keys_own(self):
+        yield from self.to_two_weapons()
+        yield from self.both_kinds()
+        yield from self.one_by_one(OWN)
+        for across, down in ((-300, 0), (300, 0), (0, -150), (0, 150), (-40, 0)):
+            yield from self.aims(across, down)
+        if self.run.pads:
+            for name, lines, rule in BY_PAD:
+                yield from self.do(name, (), rule, lines)
+            yield from self.both_kinds()
+            for name, lines, by_pad, rule in BOTH_HANDS:
+                yield from self.do(name, lines, rule, by_pad)
+            yield from self.pad_pulled()
         self.run.close()
         yield from self.wait(90)
 
@@ -757,15 +848,24 @@ class Shown:
 
 
 def at_keys(kind):
-    """trouble.py's start of the game, on Linux or under Wine, with no gamepad."""
+    """trouble.py's start of the game, on Linux or under Wine, with no gamepad but the one of keys-own."""
     class Start(kind):
         person = AtTheKeyboard
+        pads = None
 
         def environment(self):
             env = super().environment()
             for name in ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"):
                 env.pop(name, None)
             env["HALO2_PORT_GAMEPADS"] = "0"
+            if self.case == "keys-own":
+                (self.drives / "settings.txt").write_bytes(OWN_SETTINGS)
+                (self.drives / "my keys.txt").write_bytes(OWN_FILE)
+                if not self.args.windows:       # (pads.py has none for Windows)
+                    del env["HALO2_PORT_GAMEPADS"]
+                    self.pads = pads.Pads(str(self.folder / "input"))
+                    self.pads.plug(1)
+                    env.update(HALO2_PORT_INPUT_DIR=self.pads.folder, LD_PRELOAD=pads.build(str(self.args.out)))
             return env
     return Start
 
@@ -780,7 +880,7 @@ def one(args, case):
         args, case, case, top / "run", top / "drives", getattr(AtTheKeyboard, case.replace("-", "_")), {}, 2700)
     run.tried = []
     seconds, status = run.go()
-    run.faults += trouble.judge_close("level" if case == "keys-campaign" else "", seconds, status, run.lines(), run.usual_end) \
+    run.faults += trouble.judge_close("level" if case in ("keys-campaign", "keys-own") else "", seconds, status, run.lines(), run.usual_end) \
         if run.closed_at else ["it did not come to its end"] + trouble.crashes(run.lines())
     told = ["%d presses of %d keys and buttons, %d of them wrong" % (
         len(run.tried), len({word for inputs, _ in run.tried for word in inputs.split()}), sum(1 for _, wrong in run.tried if wrong))]
