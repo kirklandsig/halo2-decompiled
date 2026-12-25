@@ -16,6 +16,7 @@
 #include "data_array.h"
 #include "sound_permutation_choice.h"
 #include "layout_checks.h"
+#include "tag_links.h"
 #include <string.h>
 
 /* The clock of the game. seconds_per_tick gives the tick duration, and scale the speed of the game, where 1 is
@@ -256,6 +257,20 @@ CHECK_SIZE(s_interface_sound_block, 0x8);
 CHECK_OFFSET(s_interface_sound_block, count, 0x0);
 CHECK_OFFSET(s_interface_sound_block, entries, 0x4);
 
+// The two HUD styles each use four textures for the panel behind a hint.
+struct s_hint_panel_bitmaps
+{
+	s_tag_reference diagonal;
+	s_tag_reference edge;
+	s_tag_reference corner;
+	s_tag_reference center;
+};
+CHECK_SIZE(s_hint_panel_bitmaps, 0x20);
+CHECK_OFFSET(s_hint_panel_bitmaps, diagonal, 0);
+CHECK_OFFSET(s_hint_panel_bitmaps, edge, 8);
+CHECK_OFFSET(s_hint_panel_bitmaps, corner, 0x10);
+CHECK_OFFSET(s_hint_panel_bitmaps, center, 0x18);
+
 /* The HUD globals tag of the current map: the timing and the colors of messages, the range of the motion
    sensor, and the tag with the strings of the HUD. */
 struct s_hud_globals_definition
@@ -293,8 +308,9 @@ struct s_hud_globals_definition
 	long boot_betrayer_prompt;
 	long betrayal_message;
 	byte unknown440[4];
-	long hint_color;
-	byte unknown448[0x40];
+	long hint_shader_index;
+	s_hint_panel_bitmaps hint_panel;
+	s_hint_panel_bitmaps alternate_hint_panel;
 };
 CHECK_SIZE(s_hud_globals_definition, 0x488);
 CHECK_OFFSET(s_hud_globals_definition, message_color, 0xa4);
@@ -311,7 +327,9 @@ CHECK_OFFSET(s_hud_globals_definition, prompt_sound, 0x42c);
 CHECK_OFFSET(s_hud_globals_definition, alternate_prompt_sound, 0x434);
 CHECK_OFFSET(s_hud_globals_definition, boot_betrayer_prompt, 0x438);
 CHECK_OFFSET(s_hud_globals_definition, betrayal_message, 0x43c);
-CHECK_OFFSET(s_hud_globals_definition, hint_color, 0x444);
+CHECK_OFFSET(s_hud_globals_definition, hint_shader_index, 0x444);
+CHECK_OFFSET(s_hud_globals_definition, hint_panel, 0x448);
+CHECK_OFFSET(s_hud_globals_definition, alternate_hint_panel, 0x468);
 
 extern s_hud_globals_definition *g_hud_tag_settings;
 
@@ -406,7 +424,7 @@ struct s_statborg_player
 	short betrayals;
 	short assists;
 	short rounds_won;
-	byte unknown10[2];
+	short betrayal_assists;
 	short kill_streak;
 	short kill_chain;
 	byte unknown16[2];
@@ -423,7 +441,7 @@ struct s_statborg_team
 	short betrayals;
 	short assists;
 	short rounds_won;
-	byte unknown10[2];
+	short betrayal_assists;
 };
 
 /* The kill counter steps from the header in strides of 0x1c. Its player starts four bytes later. */
@@ -450,12 +468,14 @@ CHECK_OFFSET(s_statborg_player, suicides, 0x8);
 CHECK_OFFSET(s_statborg_player, betrayals, 0xa);
 CHECK_OFFSET(s_statborg_player, assists, 0xc);
 CHECK_OFFSET(s_statborg_player, rounds_won, 0xe);
+CHECK_OFFSET(s_statborg_player, betrayal_assists, 0x10);
 CHECK_OFFSET(s_statborg_team, kills, 0x4);
 CHECK_OFFSET(s_statborg_team, deaths, 0x6);
 CHECK_OFFSET(s_statborg_team, suicides, 0x8);
 CHECK_OFFSET(s_statborg_team, betrayals, 0xa);
 CHECK_OFFSET(s_statborg_team, assists, 0xc);
 CHECK_OFFSET(s_statborg_team, rounds_won, 0xe);
+CHECK_OFFSET(s_statborg_team, betrayal_assists, 0x10);
 CHECK_OFFSET(s_statborg_player, kill_streak, 0x12);
 CHECK_OFFSET(s_statborg_player, kill_chain, 0x14);
 CHECK_OFFSET(s_statborg_player, last_kill_time, 0x18);

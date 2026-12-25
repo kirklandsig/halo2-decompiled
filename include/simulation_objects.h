@@ -288,7 +288,25 @@ void __fastcall simulation_unit_begin_actor(long index);
    game or has a unit already. */
 bool __fastcall simulation_unit_set_player(long unit_index, long player_index);
 
-/* The unit update groups are described in simulation_unit_entity_update.cpp. */
+// A unit adds fourteen presence bits after the common object fields.
+// The four weapon definitions and four ammunition states can change independently.
+enum
+{
+	k_unit_control_field = k_object_update_field_count,
+	k_unit_vehicle_field = 11,
+	k_unit_aim_field = 12,
+	k_unit_weapon_set_field = 13,
+	k_unit_first_weapon_type_field = 14,
+	k_unit_first_weapon_state_field = 18,
+	k_unit_grenades_field = 22,
+	k_unit_camouflage_field = 23,
+	k_unit_extra_field_count = 14,
+	k_unit_extra_fields_mask = 0xfffc00,
+	k_unit_control_flag = 1 << k_unit_control_field,
+	k_unit_vehicle_flag = 1 << k_unit_vehicle_field,
+	k_unit_aim_flag = 1 << k_unit_aim_field
+};
+
 struct s_unit_entity_update_weapon
 {
 	long definition_index;
@@ -308,40 +326,40 @@ CHECK_OFFSET(s_unit_entity_update_weapon, battery_used_fraction, 0xc);
    changes the code of the unit decoder. */
 struct s_unit_entity_update
 {
-    byte field_0[0xc];
-    vector3f forward;
-    byte field_18[0x90-0x18];
-    short controlling_player_index;
-    short actor_slot_index;
-    long vehicle_entity_index;
-    short seat_index;
-    byte field_9a[2];
-    union
-    {
-        vector3f desired_aim_direction;
-        struct { real desired_aim_x, desired_aim_y, desired_aim_z; };
-    };
-    union
-    {
-        struct
-        {
-            short weapon_set_identifier;
-            char desired_primary_slot;
-            char desired_secondary_slot;
-            s_unit_entity_update_weapon weapons[4];
-            byte grenade_counts[2];
-            byte has_active_camouflage;
-            byte field_ef;
-        };
-        struct
-        {
-            long requested_loadout;
-            byte weapon_data[0x40];
-            short both_grenade_counts;
-        };
-    };
-    real camouflage_strength;
-    real camouflage_fade_rate;
+	byte field_0[0xc];
+	vector3f forward;
+	byte field_18[0x90 - 0x18];
+	short controlling_player_index;
+	short actor_slot_index;
+	long vehicle_entity_index;
+	short seat_index;
+	byte field_9a[2];
+	union
+	{
+		vector3f desired_aim_direction;
+		struct { real desired_aim_x, desired_aim_y, desired_aim_z; };
+	};
+	union
+	{
+		struct
+		{
+			short weapon_set_identifier;
+			char desired_primary_slot;
+			char desired_secondary_slot;
+			s_unit_entity_update_weapon weapons[4];
+			byte grenade_counts[2];
+			byte has_active_camouflage;
+			byte field_ef;
+		};
+		struct
+		{
+			long requested_loadout;
+			byte weapon_data[0x40];
+			short both_grenade_counts;
+		};
+	};
+	real camouflage_strength;
+	real camouflage_fade_rate;
 };
 CHECK_SIZE(s_unit_entity_update, 0xf8);
 CHECK_OFFSET(s_unit_entity_update, controlling_player_index, 0x90);

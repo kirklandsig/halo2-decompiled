@@ -91,31 +91,10 @@ enum
 
 enum
 {
-	_facing_directly = 0,
-	_facing_closely,
-	_facing_toward,
-	_facing_sideways,
-	_facing_away
-};
-
-enum
-{
-	_detection_none = 0,
-	_detection_faint,
-	_detection_clear,
-	_detection_high,
-	k_detection_level_count
-};
-
-enum
-{
 	_posture_0 = 0,
 	_posture_1 = 1,
 	_sound_type_3 = 3,
 	_sound_type_4 = 4,
-	_perception_full = 0,
-	_perception_limited = 1,
-	_activity_low = 1,
 	_activity_intermediate = 3,
 	_activity_alert = 4,
 	k_unrestricted_posture_flag = 1,
@@ -134,7 +113,6 @@ enum
 	k_alert_fast_notice = 3,
 	k_alert_target_bonus = 5,
 	k_fast_notice_tier = 2,
-	k_clump_state_count = 4,
 	k_style_alertness_count = 3,
 	k_notice_table_rows = 4,
 	k_notice_never = 0,

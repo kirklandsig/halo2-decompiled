@@ -69,6 +69,23 @@ struct s_actor_jump_parameters
 };
 CHECK_SIZE(s_actor_jump_parameters, 0x10);
 
+// A higher type takes precedence. For equal types the nearer object wins.
+enum
+{
+	_hazard_none = 0,
+	_hazard_unit = 1,
+	_hazard_projectile = 2,
+	_hazard_moving_vehicle = 3,
+	_hazard_damaged_vehicle = 4
+};
+
+enum
+{
+	_hazard_hostile_or_unassigned = 0,
+	_hazard_friendly = 1,
+	_hazard_own = 2
+};
+
 /* The actor (an element of g_actors, 0x888 bytes), as the behaviors see it. slots holds its running
    behaviors, one for each level, and current is the deepest level in use. memory holds its invitations to
    joint behaviors. times are the game times at which its timers were last set, or NONE; a child of a group
@@ -238,7 +255,7 @@ struct s_actor_view
 	real hazard_midpoint_distance_squared;
 	real hazard_bounds_radius;
 	union { point3f hazard_midpoint; long hazard_midpoint_bits[3]; };
-	union { short hazard_ticks; short hazard_region_index; };
+	short hazard_ticks;
 	byte unknown3ae[2];
 	short surprise_level;
 	byte unknown3b2[0x3b4 - 0x3b2];
@@ -700,7 +717,6 @@ CHECK_OFFSET(s_actor_view, hazard_distance, 0x394);
 CHECK_OFFSET(s_actor_view, hazard_midpoint_distance_squared, 0x398);
 CHECK_OFFSET(s_actor_view, hazard_bounds_radius, 0x39c);
 CHECK_OFFSET(s_actor_view, hazard_midpoint, 0x3a0);
-CHECK_OFFSET(s_actor_view, hazard_region_index, 0x3ac);
 CHECK_OFFSET(s_actor_view, hazard_ticks, 0x3ac);
 CHECK_OFFSET(s_actor_view, felt_threat, 0x3d4);
 CHECK_OFFSET(s_actor_view, smoothed_threat, 0x3d8);

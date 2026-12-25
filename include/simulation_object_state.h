@@ -34,6 +34,18 @@ enum
 	k_weapon_extra_fields_mask = 0x3800
 };
 
+// A carried weapon and a weapon on the ground use the same ammunition and battery encoding.
+enum
+{
+	k_seven_bit_fraction_bits = 7,
+	k_seven_bit_fraction_maximum = 126,
+	k_objective_slot_count = 9,
+	k_loaded_round_bits = 8,
+	k_reserve_round_bits = 11
+};
+#define k_seven_bit_fraction_scale 126.0f
+#define k_battery_fraction_step 0.007936508394777775f
+
 /* The state of an object that all entity types of objects share. An update has a flag for each part of it:
    0x1    dead: whether the object is dead
    0x2    position

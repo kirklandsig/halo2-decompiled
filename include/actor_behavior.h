@@ -13,10 +13,18 @@ enum
 {
 	_behavior_top = 1,
 	_behavior_wait = 7,
+	_behavior_flee_projectile = 12,
 	_behavior_melee = 0x10,
 	_behavior_leap_melee = 0x11,
+	_behavior_threat_aggression = 0x19,
 	_behavior_cover_group = 0x2a,
 	_behavior_retreat_group = 0x38
+};
+
+enum
+{
+	k_flee_request_ticks = 1,
+	k_flee_request_priority = 3
 };
 
 /* Handler masks allow alert states in bits 0 through 9, foot movement in bit 10,

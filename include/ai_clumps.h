@@ -8,6 +8,22 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
+enum e_clump_phase
+{
+	_clump_idle = 0,
+	_clump_postcombat,
+	_clump_alert,
+	_clump_combat,
+	k_clump_state_count
+};
+
+enum e_clump_side_losses
+{
+	_clump_moderate_losses = 0,
+	_clump_light_losses = 1,
+	_clump_heavy_losses = 2
+};
+
 struct s_clump
 {
 	byte unknown0[4];
@@ -32,9 +48,11 @@ struct s_clump
 	byte unknown3d;
 	union { word casualty_count; short signed_casualty_count; };
 	long last_grenade_throw_time;
-	byte unknown44[0xc];
+	byte unknown44[8];
+	long unknown4c;
 };
 CHECK_SIZE(s_clump, 0x50);
+CHECK_OFFSET(s_clump, unknown4c, 0x4c);
 CHECK_OFFSET(s_clump, member_count, 0x10);
 CHECK_OFFSET(s_clump, team, 0x12);
 CHECK_OFFSET(s_clump, first_actor_index, 0x18);
@@ -86,18 +104,6 @@ long clump_find_object_prop(long clump_index, long object_index);
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
-/* The clump tallies each actor's threat level. */
-struct s_clump_actor_view
-{
-	byte unknown0[0x80];
-	long next_index;
-	byte unknown84[0x2a4];
-	short threat_level;
-	byte unknown32a[0x338 - 0x32a];
-	long prop_ref_index;
-	byte unknown33c[0x888 - 0x33c];
-};
-
 /* Active clumps drop invalid props each tick. Once a second all clumps regroup. On other tenth-second
    ticks, the first active clump whose wait count matches the previous maximum updates its props and
    state. */
@@ -128,15 +134,15 @@ bool __fastcall clump_can_announce_reacquisition(long clump_index, long actor_in
    props of the clump. */
 void __fastcall clump_detach_member(long clump_index, long actor_index);
 
-/* available reports hostility. */
+/* Reports hostility and whether the clump can announce this enemy sighting. */
 void __fastcall clump_record_enemy_sighting(
-	long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify);
+	long prop_index, long clump_index, bool immediate, bool *is_enemy, bool *first_enemy, bool *should_announce);
 
 /* Compares the casualties of all clumps on the clump's side with the number of their members. */
 long __fastcall clump_classify_side_losses(long clump_index);
 
 /* Returns the actor's reference to the object or its swarm, or NONE if no reference is available. If the
-   clump lacks the prop, tries to create and share it, setting its priority to type after allocation. */
+   clump lacks the prop, tries to create and share it, using the supplied priority after allocation. */
 long __fastcall clump_ensure_actor_prop_reference(long object_index, long actor_index, short priority);
 
 /* Drops unnoticed references and links the remaining ones to matching props, freeing unmatched references. */

@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "simulation_objects.h"
 #include "event_definitions.h"
+#include "player_team_colors.h"
 
 /* an entity as the player and breakable surface definitions see it. The identifier has a 10-bit index and,
    in its top four bits, a salt. A breakable surface group keeps its number (0 to 7) in slot. */
@@ -51,9 +52,16 @@ struct s_unit_entity_state
 	byte map_item_index;
 	byte unknown09[3];
 	long emblem_settings;
-	s_long4 colors_and_emblem;
+	union
+	{
+		s_long4 colors_and_emblem;
+		s_player_appearance appearance;
+	};
 	short team_index;
 };
+CHECK_SIZE(s_unit_entity_state, 0x24);
+CHECK_OFFSET(s_unit_entity_state, appearance, 0x10);
+CHECK_OFFSET(s_unit_entity_state, team_index, 0x20);
 
 /* What the numbered methods do, in all three classes:
    v0 the number of the entity type; v1 its name; v2 the size of its state; v3 the size of its creation data;
