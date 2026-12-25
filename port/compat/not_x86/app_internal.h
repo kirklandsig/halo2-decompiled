@@ -24,7 +24,7 @@ struct port_session
 	pthread_mutex_t lock;
 	pthread_cond_t changed;
 	struct port_progress progress;
-	int pause, stop;
+	int pause, stop, worker_failed;
 	/* All times are in nanoseconds. A zero pause_start means running. */
 	uint64_t began, pause_start, paused_wall_time, paused_duration;
 	char last[4096];
@@ -50,6 +50,7 @@ extern size_t port_stack_peak;
 extern size_t port_heap_bytes;
 void port_app_no_room(const char *what);
 void *port_app_mmap(void *, size_t, int, int, int, off_t);
+int port_app_munmap(void *, size_t);
 int port_app_mprotect(void *, size_t, int);
 void port_request_end(int status);
 _Noreturn void port_leave(void);

@@ -905,7 +905,14 @@ void WINAPI port_XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection)
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return;
 	}
-	if (port_physical_protect(start, end - start, host_protection) != 0)
+	uintptr_t low = start, high = end;
+	/* A larger host page may also hold a writable neighbour. */
+	if (page > 4096 && (protection & 0xff) == PAGE_READONLY)
+	{
+		low = ((uintptr_t)address + page - 1) & ~(uintptr_t)(page - 1);
+		high = ((uintptr_t)address + size) & ~(uintptr_t)(page - 1);
+	}
+	if (low < high && port_physical_protect(low, high - low, host_protection) != 0)
 		port_set_error(PORT_ERROR_HOST(errno));
 	else
 	{

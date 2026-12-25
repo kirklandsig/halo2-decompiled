@@ -10,15 +10,7 @@
 #include "test_root.h"
 #include "files.h"
 
-/* file_search.cpp's own types and the listing call */
-struct s_file_reference
-{
-	dword signature;
-	word flags;
-	word location;
-	char path[256];
-	byte unknown108[8];
-};
+/* file_search.cpp's listing call */
 long file_search_list_files(dword flags, s_file_reference *directory, long maximum_count, s_file_reference *files);
 
 static s_file_reference g_directory;

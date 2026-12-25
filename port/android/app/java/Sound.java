@@ -2,6 +2,7 @@ package io.github.kirklandsig.halo2port;
 
 import android.content.*;
 import android.media.*;
+import android.os.Build;
 
 // A transient interruption can end by itself. After an unplug or a
 // permanent focus loss only the player can turn sound back on.
@@ -19,8 +20,11 @@ final class Sound extends BroadcastReceiver {
                 .setAudioAttributes(game).setWillPauseWhenDucked(true)
                 .setOnAudioFocusChangeListener(this::focus).build();
         // Remember an unplug even while the game is in the background.
-        activity.registerReceiver(this, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-                Context.RECEIVER_NOT_EXPORTED);
+        IntentFilter noisy = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if (Build.VERSION.SDK_INT >= 33)
+            activity.registerReceiver(this, noisy, Context.RECEIVER_NOT_EXPORTED);
+        else
+            activity.registerReceiver(this, noisy);
     }
 
     void start() {

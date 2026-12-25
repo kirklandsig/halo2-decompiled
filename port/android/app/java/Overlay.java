@@ -123,7 +123,10 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         if (getVisibility() != VISIBLE || !hasWindowFocus() || unit == 0)
             return false;
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_CANCEL || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
+        boolean canceled = false;
+        if (Build.VERSION.SDK_INT >= 33)
+            canceled = (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
+        if (action == MotionEvent.ACTION_CANCEL || (action == MotionEvent.ACTION_UP && canceled)) {
             reset();
             return true;
         }
@@ -144,9 +147,10 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         // The latest position includes the net travel of a batch.
         // An up event can carry the last part of a drag.
         for (int i = 0; i < event.getPointerCount(); i++)
-            touch.move(event.getPointerId(i), event.getX(i), event.getY(i));
+            if (!canceled || i != index)
+                touch.move(event.getPointerId(i), event.getX(i), event.getY(i));
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
-            touch.up(id);
+            touch.up(id, canceled);
         if (touch.places[MOVE].owner >= 0 || touch.places[LOOK].owner >= 0)
             hints = false;
         send(now);

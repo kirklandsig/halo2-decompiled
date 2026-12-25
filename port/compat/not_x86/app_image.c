@@ -118,27 +118,35 @@ int port_app_atexit(void (*function)(void))
 _Noreturn void port_app_exit(int status)
 {
 	port_request_end(status);
-	if (primary)
+	if (!primary)
 	{
-#ifdef __ANDROID__
-		/* The app omits the desktop exit hook. Join the compiler and
-		   save its work before the other workers are told to leave. */
-		port_vulkan_end();
-#endif
+		/* The primary thread may be waiting for work we cannot finish. */
 		pthread_mutex_lock(&session->lock);
+		session->worker_failed = 1;
 		session->progress.state = PORT_STOPPING;
-		pthread_cond_broadcast(&session->changed);
-		while (end_count)
-		{
-			void (*finish)(void) = ends[--end_count];
-			pthread_mutex_unlock(&session->lock);
-			finish();
-			pthread_mutex_lock(&session->lock);
-		}
 		__atomic_store_n(&finishing, 1, __ATOMIC_RELEASE);
 		pthread_cond_broadcast(&session->changed);
 		pthread_mutex_unlock(&session->lock);
+		port_leave();
 	}
+#ifdef __ANDROID__
+	/* The app omits the desktop exit hook. Join the compiler and
+	   save its work before the other workers are told to leave. */
+	port_vulkan_end();
+#endif
+	pthread_mutex_lock(&session->lock);
+	session->progress.state = PORT_STOPPING;
+	pthread_cond_broadcast(&session->changed);
+	while (end_count)
+	{
+		void (*finish)(void) = ends[--end_count];
+		pthread_mutex_unlock(&session->lock);
+		finish();
+		pthread_mutex_lock(&session->lock);
+	}
+	__atomic_store_n(&finishing, 1, __ATOMIC_RELEASE);
+	pthread_cond_broadcast(&session->changed);
+	pthread_mutex_unlock(&session->lock);
 	port_leave();
 }
 

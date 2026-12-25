@@ -116,16 +116,33 @@ def main():
                         sound.startup_constants([], None)]
         return objects
 
+    fixtures = {
+        "files": ("files", "handles", "saves", "errors"),
+        "protect": ("memory", "errors"),
+        "evdev": (),
+        "faults": ("arm_faults",),
+    }
+
     def app_driver(test):
         # One ordinary PIE with no port objects and a small link exercising
         # the image's own callback, stream and pointer checks.
+        if test in fixtures:
+            program = out / ("app-" + test)
+            sources = ["port/runtime/" + name + ".c" for name in fixtures[test]]
+            mode = "-DPORT_LOW_IMAGE" if test == "protect" else "-DPORT_APP"
+            run(["clang", *cc, *flags, IMAGE_PAGES, "-O2", mode, "-DPORT_LOW_LINK", "-Iport/platform",
+                 "-fms-extensions", "-Wno-ignored-attributes", "-ffunction-sections", "-Wl,--gc-sections",
+                 HERE + "/app_" + test + "_test.c", *sources, "-o", program])
+            with tempfile.TemporaryDirectory(dir=out) as folder:
+                return run(start + ["-p", "16384", program], folder)
         if test == "memory":
             program = out / "app-memory"
             run(["clang"] + cc + flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-no-pie", HERE + "/app_memory_test.c",
-                *own("app_image"), *own("app_threads"), *own("low_memory"), "-pthread", "-lgcc_s", "-o", program])
+                *own("app_image"), *own("app_threads"), *own("low_memory"), "-pthread", "-lgcc_s", "-lm", "-o", program])
             log = ""
             for pages in ([], ["-p", "16384"]):
                 log += run(start + pages + [program])
+                log += run(start + pages + [program, "primary"])
             return log
         driver = out / "app-test"
         run(["clang"] + cc + flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie", HERE + "/app_test.c",
@@ -193,7 +210,7 @@ def main():
         if folder == "qos":
             folder = "online"
         if folder == "link":
-            if args.app and test == "memory":
+            if args.app and (test in fixtures or test == "memory"):
                 return app_driver(test)
             return start_game(test)
         binary = out / (folder + "-" + test)
@@ -207,6 +224,12 @@ def main():
         else:
             defines = ["-DPORT_ONLINE_NATIVE"] if folder == "online" else []
             if test == "program":
+                # The draw queue and the waiters use different locks.
+                ir = run(["clang", *cc, "-O2", "-S", "-emit-llvm", "-fms-extensions", "-Iport/platform",
+                          "-I" + HERE, "-include", HERE + "/x86_names.h", "port/graphics/graphics_threads.c", "-o", "-"])
+                for op in ("load", "store"):
+                    if not re.search(op + r" atomic i64.*@port_pipe_device_first", ir):
+                        raise RuntimeError("missing atomic " + op + " of the first device draw")
                 objects = [build("port/graphics/host/program_test.c", ["-Dmain=port_low_main"])]
             elif test == "qos":
                 objects = [build(HERE + "/qos_test.cpp", defines), build(HERE + "/qos_test_host.c", defines)]
@@ -276,7 +299,7 @@ def main():
                 sys.exit("the game's vertex program was not found")
         tests = ["start", "moved"] if args.loader else FAMILIES[folder]
         if args.app:
-            tests = ["memory", "plain", "start", "moved"]
+            tests = [*fixtures, "memory", "plain", "start", "moved"]
         for test in tests:
             if args.no_sockets and test == "online_native":
                 continue

@@ -400,7 +400,10 @@ static int port_pipe_device_waits;
 void port_pipe_device_told(void)
 {
 	unsigned i, found = 0;
-	if (!__atomic_load_n(&port_pipe_device_waits, __ATOMIC_SEQ_CST) || !port_pipe_reached(&port_pipe_device_first))
+	if (!__atomic_load_n(&port_pipe_device_waits, __ATOMIC_SEQ_CST))
+		return;
+	unsigned long first = __atomic_load_n(&port_pipe_device_first, __ATOMIC_RELAXED);
+	if (!port_pipe_reached(&first))
 		return;
 	pthread_mutex_lock(&port_pipe_lock);
 	for (i = 0; i < port_pipe_idle; i++)
@@ -434,7 +437,7 @@ void port_pipe_wait(unsigned long first)
 	fegetenv(&own);
 	own_sse = _mm_getcsr();
 	own_held = port_pixel_fog_holding(&own_fog);
-	port_pipe_device_first = first;
+	__atomic_store_n(&port_pipe_device_first, first, __ATOMIC_RELAXED);
 	__atomic_store_n(&port_pipe_device_waits, 1, __ATOMIC_SEQ_CST);
 	while (!port_pipe_reached(&first))
 		if (!port_pipe_work(from++, port_pipe_take, &first))

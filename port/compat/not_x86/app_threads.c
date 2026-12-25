@@ -5,6 +5,7 @@
 #include "app_internal.h"
 #include "app_calls.h"
 #include <errno.h>
+#include <fenv.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,6 +71,8 @@ _Noreturn void port_leave(void)
 static void *run_worker(void *data)
 {
 	struct worker *worker = data;
+	/* The host may have changed rounding or enabled flush to zero. */
+	fesetenv(FE_DFL_ENV);
 	jmp_buf here;
 	void *answer = NULL;
 	exit_point = &here;

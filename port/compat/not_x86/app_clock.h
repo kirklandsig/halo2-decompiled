@@ -1,7 +1,15 @@
 /* The game's wall and elapsed clocks omit the pause. Absolute waits
    still have to use the system's clock. */
+#include "../../runtime/host_paths.h"
 extern void sound_lock(void), sound_unlock(void);
 static unsigned outputs_in_progress;
+
+struct timespec port_wall_time(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_REALTIME, &now);
+	return now;
+}
 
 int port_app_clock_gettime(clockid_t clock, struct timespec *at)
 {
@@ -92,6 +100,24 @@ void port_app_output_end(void)
 	pthread_mutex_unlock(&session->lock);
 }
 
+/* Allow short gaps between files of one save, as at shutdown. */
+static void wait_for_saves(void)
+{
+	int64_t until = port_monotonic_ms() + 3000;
+	while (port_monotonic_ms() < until)
+	{
+		int rest = port_host_saves_rest();
+		if (rest < 0 || rest >= 250)
+			break;
+		pthread_mutex_lock(&session->lock);
+		int stop = session->stop;
+		pthread_mutex_unlock(&session->lock);
+		if (stop)
+			break;
+		nanosleep(&(struct timespec){0, 5000000}, NULL);
+	}
+}
+
 /* Freeze both clocks after draining the frame. Let outstanding output
    finish before telling the host it can suspend the game. */
 void port_app_frame(void)
@@ -102,6 +128,7 @@ void port_app_frame(void)
 	{
 		pthread_mutex_unlock(&session->lock);
 		port_app_drain();
+		wait_for_saves();
 		sound_lock();
 		pthread_mutex_lock(&session->lock);
 		struct timespec wall;

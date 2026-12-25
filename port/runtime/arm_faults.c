@@ -80,6 +80,15 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	const uintptr_t *stack = (const uintptr_t *)(sp & ~(sizeof(uintptr_t) - 1));
 	struct port_fault_line line = {{0}, 0};
 	int i, said = 0;
+	for (i = 0; i < PORT_FAULT_SIGNALS; i++)
+		if (port_fault_signals[i] == signal)
+			sigaction(signal, &port_fault_before[i], NULL);
+	/* A signal sent by another thread or process has no faulting instruction to retry. */
+	if (signal != SIGABRT && info->si_code <= 0)
+	{
+		raise(signal);
+		return;
+	}
 	port_fault_say(&line, "port runtime: the game crashed: ");
 	port_fault_say(&line, signal == SIGSEGV ? "memory it has no access to" : signal == SIGBUS ? "an address the load cannot take" :
 		signal == SIGILL ? "an instruction the processor does not have" : signal == SIGFPE ? "an arithmetic fault" :
@@ -99,9 +108,6 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)
 			port_fault_hex(&line, " ", stack[i]), said++;
 	port_fault_end_line(&line);
-	for (i = 0; i < PORT_FAULT_SIGNALS; i++)
-		if (port_fault_signals[i] == signal)
-			sigaction(signal, &port_fault_before[i], NULL);
 	/* the instruction runs again and faults again, now without this handler;
 	   an abort goes on by itself */
 }

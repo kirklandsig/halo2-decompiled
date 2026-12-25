@@ -35,18 +35,30 @@ final class Pads implements InputManager.InputDeviceListener {
     void listen() {
         playing = true;
         manager.registerInputDeviceListener(this, null);
+        for (int i = 0; i < devices.length; i++) {
+            if (devices[i] == null)
+                continue;
+            InputDevice current = manager.getInputDevice(devices[i].getId());
+            if (controller(current))
+                devices[i] = current;
+            else
+                disconnect(i);
+        }
         refresh();
     }
 
-    void close() {
+    void pause() {
         if (!playing)
             return;
         playing = false;
         manager.unregisterInputDeviceListener(this);
         overlay.enable(false);
-        for (int i = 0; i < 4; i++)
-            disconnect(i);
-        Bridge.pad(0, null);
+        // A frame can still read the pads before the game acknowledges pause.
+        if (slots.touch())
+            Bridge.pad(0, new Pad().snapshot());
+        for (int i = 0; i < devices.length; i++)
+            if (devices[i] != null)
+                connect(i, devices[i]);
     }
 
     // Slot zero stays connected across a change of hands. Either
@@ -90,6 +102,8 @@ final class Pads implements InputManager.InputDeviceListener {
     // A change of axes or buttons must not move player two into
     // player one's place while the touch controls are in use.
     public void onInputDeviceChanged(int id) {
+        if (!playing)
+            return;
         int i = slots.find(id);
         InputDevice device = manager.getInputDevice(id);
         if (i >= 0 && controller(device))
@@ -99,6 +113,8 @@ final class Pads implements InputManager.InputDeviceListener {
     }
 
     public void onInputDeviceRemoved(int id) {
+        if (!playing)
+            return;
         int i = slots.find(id);
         if (i >= 0)
             disconnect(i);
@@ -114,7 +130,7 @@ final class Pads implements InputManager.InputDeviceListener {
     };
 
     boolean key(KeyEvent event) {
-        int i = slots.find(event.getDeviceId());
+        int i = playing ? slots.find(event.getDeviceId()) : -1;
         if (i < 0)
             return false;
         int code = event.getKeyCode();
@@ -144,7 +160,7 @@ final class Pads implements InputManager.InputDeviceListener {
     }
 
     boolean motion(MotionEvent event) {
-        int i = slots.find(event.getDeviceId());
+        int i = playing ? slots.find(event.getDeviceId()) : -1;
         if (i < 0 || !event.isFromSource(InputDevice.SOURCE_JOYSTICK))
             return false;
         Pad pad = pads[i];

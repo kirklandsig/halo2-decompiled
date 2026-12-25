@@ -158,7 +158,8 @@ Keep the same signing key to update in place.
 
 [app.h](../compat/not_x86/app.h) is the C interface. There is one game
 per process. [Play](app/java/Play.java) owns the surface and serializes
-control calls. [Main](app/java/Main.java) owns file selection and reports.
+control calls in a separate game process. [Main](app/java/Main.java) owns
+file selection and reports in the launcher's process.
 Build the bridge and library together so they agree on the picture
 counters in `port_progress`.
 
@@ -168,6 +169,17 @@ It adds up travel between samples about 33 ms apart. At 80 mm/s the look
 stick reaches its limit. Faster swipes saturate and the game applies its
 own sensitivity, acceleration and zoom. [Pads](app/java/Pads.java) keeps
 slot zero connected through a change of source, starting each with nothing held.
+
+Android reports touch positions, key changes and joystick motion. Pause
+releases the controls and stops vibration while keeping the slots connected.
+On return the app checks which devices are still present. A rejected palm
+releases only that pointer when Android identifies it.
+
+Android grants audio focus and reports interruptions and headphone removal.
+AAudio opens the output stream and accepts the game's mixed samples.
+The native window supplies the size and the surface for Vulkan to present
+the picture. The game surface leaves room for the display cutout. The
+controls use the full screen and keep clear of the system gesture areas.
 
 Link the bridge to the library or open it with `RTLD_NOW | RTLD_LOCAL`.
 Use ordinary absolute UTF-8 file names. Give the game a readable directory
@@ -216,9 +228,11 @@ port_last(tail, sizeof tail);
   zero on success and -1 on failure. A successful start means accepted.
   Poll `port_status()` for state, frame count, elapsed nanoseconds excluding
   pauses, live stacks and mapping count. Read `result` at `PORT_ENDED`.
-  Pause waits for a frame and sound writes. Stop wakes a pause and joins
-  the threads. A stuck frame can delay either call. Stop before every
-  restart or unload. End callbacks from the activity before unloading.
+  Pause waits for a frame and sound writes and allows up to three seconds
+  for saves to finish. Stop wakes a pause and joins the threads. A stuck
+  frame can delay either call. After a fatal worker error, stop can return
+  -1 with threads still running. Keep the library loaded until stop succeeds.
+  End callbacks from the activity before unloading.
 * Call `port_window` after start and on each change of size or surface.
   The port takes a reference. Passing NULL or replacing the window waits
   for presentation and drops the old reference, even while paused. With
@@ -226,7 +240,7 @@ port_last(tail, sizeof tail);
   destruction. Keep late attachments from racing a stop. The frame is
   fitted to the surface with black bars. Even with software drawing,
   Vulkan scales the frame, not the processor. Two uploads can be in flight.
-  Presentation uses FIFO and gives Android a 30 fps hint.
+  Presentation uses FIFO and requests 60 Hz so menus can show every frame.
 * Assign Android device IDs to slots 0 through 3. Send a whole state
   when connected and on changes. Use the bit and byte order in the
   header, 255 for a pressed face button, and up positive for both
@@ -246,6 +260,8 @@ port_last(tail, sizeof tail);
   Java runtime's larger ranges. Long maps can be truncated. The game
   [borrows its place](../compat/not_x86/README.md#a-library-loaded-by-a-running-app-on-64-bit-linux) from
   the Java runtime's range for large objects where that range covers it.
+  The game process still has a Java heap. An allocation there can collide
+  with the borrowed pages.
 
 ## Driver checks
 
@@ -290,6 +306,12 @@ With `JAVA_HOME` set, run the plain Java tests, the bridge against a
 stand-in game and the renderer checks against a simulated driver.
 
     sh port/android/app/test/run.sh
+
+With `ANDROID_HOME` set, the same suite tests pausing with controllers.
+When platform 35 includes `data/api-versions.xml`, it also asks the Java
+compiler to resolve the app's methods and constants. It checks them against
+the manifest minimum and direct SDK version guards, including constants
+that disappear from compiled code.
 
 After the Android build, make the Linux comparisons with the same PC link.
 

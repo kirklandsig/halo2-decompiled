@@ -22,6 +22,7 @@ static void check(const char *what, int good)
 #define HIGH(type, address) ((type *)(uintptr_t)(address))
 
 int game_pointer_size(void);
+int game_compare(const void *, const void *, unsigned long long);
 void game_take(struct test_values *out, TEST_VALUES);
 typedef void take_function(struct test_values *out, TEST_VALUES);
 void game_hand_on(struct test_values *out, take_function *to, const struct test_values *v);
@@ -102,6 +103,7 @@ int main(void)
 	int (*get)(void *, int);
 	setvbuf(stdout, NULL, _IONBF, 0);
 
+	check("the game passes only the low word of a length", !game_compare("ax", "ay", 0x100000001ull));
 	check("a pointer has 8 bytes here and 4 in the game's code, a record 12 on both sides",
 		sizeof(void *) == 8 && sizeof(struct test_record) == 12 && game_pointer_size() == 4 + 16 * 12);
 	check("memory, a variable on the stack and a function lie below 4 GB", (uintptr_t)records >> 32 == 0 &&

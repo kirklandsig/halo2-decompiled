@@ -102,17 +102,23 @@ static void check_java_range(void *lib, const struct port_setting_pair *settings
 			*used = 43;
 		for (int run = 0; run < (cases[i].runs ? cases[i].runs : 1); run++)
 		{
+			/* QEMU cannot restore anonymous mapping names with prctl. */
+			if (run)
+			{
+				CHECK(!munmap(range, PLACE_END - cases[i].start) && !munmap((void *)RANGE_TAIL, 16384));
+				range = java_range(cases[i].start);
+			}
 			CHECK(!port_start(settings, count));
 			while (port_status().state != PORT_ENDED && port_status().frames < 2)
 				usleep(20000);
 			CHECK((port_status().state != PORT_ENDED) == (cases[i].runs > 0));
 			CHECK(!port_stop());
 			CHECK(port_status().result == (cases[i].runs ? 0 : 2) && !port_status().mappings);
+			CHECK(*range == 42 && (!used || *used == 43));
+			for (uintptr_t at = 0x80060000; at < PLACE_END; at += 16384)
+				CHECK(at == cases[i].used || !*(unsigned *)at);
+			*(unsigned *)0x83000000 = 1;
 		}
-		CHECK(*range == 42 && (!used || *used == 43));
-		for (uintptr_t at = 0x80060000; at < PLACE_END; at += 16384)
-			CHECK(at == cases[i].used || !*(unsigned *)at);
-		*(unsigned *)0x83000000 = 1;
 		CHECK(!munmap(range, PLACE_END - cases[i].start) && !munmap((void *)RANGE_TAIL, 16384));
 	}
 	puts("PASS the game's place borrowed from a Java range and given back, twice");

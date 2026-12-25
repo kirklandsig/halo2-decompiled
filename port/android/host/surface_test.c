@@ -26,7 +26,7 @@ int ANativeWindow_getWidth(ANativeWindow *window) { return window->width; }
 int ANativeWindow_getHeight(ANativeWindow *window) { return window->height; }
 int ANativeWindow_setFrameRate(ANativeWindow *window, float rate, int8_t compatibility)
 {
-	assert(window->refs == 1 && rate == 30 && compatibility == ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
+	assert(window->refs == 1 && rate == 60 && compatibility == ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
 	window->hints++;
 	return 0;
 }
@@ -239,6 +239,14 @@ int main(void)
 {
 	setbuf(stdout, NULL);
 	preferred = VK_FORMAT_B8G8R8A8_UNORM;
+	ANativeWindow gone = {-1, 72};
+	port_window(&gone);
+	unsigned char pixels[4] = {0};
+	struct port_window_picture place;
+	assert(!port_window_library_backend.show(pixels, 1, 1, 4, &place));
+	assert(!view.device && gone.refs == 1);
+	port_window(NULL);
+	puts("PASS negative window width during detach");
 	check(96, 72, 32, 24);
 	check(101, 159, 37, 23);
 	preferred = VK_FORMAT_R8G8B8A8_UNORM;

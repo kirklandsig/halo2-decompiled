@@ -116,10 +116,16 @@ final class Touch {
     }
 
     void up(int id) {
+        up(id, false);
+    }
+
+    void up(int id, boolean canceled) {
         fingers &= ~(1 << id);
         for (Place p : places) {
             if (p.owner == id) {
                 p.owner = -1;
+                if (canceled)
+                    p.until = 0;
                 if (p == places[MOVE]) {
                     pad.stick(0, 0, 0);
                     pad.stick(1, 0, 0);

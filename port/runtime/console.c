@@ -47,6 +47,7 @@
 #endif
 
 #include "runtime.h"
+#include "monotonic.h"
 #include "host_settings.h"
 
 #ifdef __linux__
@@ -595,7 +596,7 @@ static int port_save_half_made(const char *folder)
 	for (i = 0; i < PORT_SAVES_MADE; i++)
 		if (strcmp(port_save_made[i], own) == 0)
 			return 0;
-	clock_gettime(CLOCK_REALTIME, &now);
+	now = port_wall_time();
 	return stat(folder, &status) == 0 &&
 		((int64_t)now.tv_sec - status.st_mtim.tv_sec) * 1000 + (now.tv_nsec - status.st_mtim.tv_nsec) / 1000000 >= PORT_SAVE_MAKING_MS &&
 		!port_save_has_files(folder);
@@ -961,7 +962,7 @@ static void port_save_put_right(const char *host_root)
 				*mark = 0; /* this program's own, under way */
 		if (!*mark)
 			continue;
-		if (port_save_folder == -1 && (stat(folder, &status) != 0 || time(NULL) - status.st_mtim.tv_sec < PORT_SAVE_PAIR_SECONDS))
+		if (port_save_folder == -1 && (stat(folder, &status) != 0 || port_wall_time().tv_sec - status.st_mtim.tv_sec < PORT_SAVE_PAIR_SECONDS))
 			all = 0;
 		else
 			port_save_put_right_one(host_root, folder, mark);
@@ -1143,7 +1144,7 @@ static int port_save_is_bare(const char *folder)
 	struct stat status;
 	int bare = 1;
 	if (lstat(folder, &status) != 0 || !S_ISDIR(status.st_mode) ||
-		time(NULL) - status.st_mtim.tv_sec < PORT_SAVE_BARE_SECONDS)
+		port_wall_time().tv_sec - status.st_mtim.tv_sec < PORT_SAVE_BARE_SECONDS)
 		return 0;
 	directory = opendir(folder);
 	if (!directory)

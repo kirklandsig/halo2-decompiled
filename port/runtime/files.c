@@ -123,7 +123,7 @@ int PORT_HOST_CALL port_host_saves_rest(void)
 /* and with so many until the flush is done */
 #define PORT_BEHIND_MOST (32u << 20)
 
-static void port_file_close(void *object)
+void port_file_close(void *object)
 {
 	struct port_file *file = (struct port_file *)object;
 	if (file->beside >= 0 && file->beside != file->descriptor)
@@ -158,6 +158,15 @@ static void port_file_close(void *object)
 	free(file->delete_path);
 	free(file);
 }
+
+#ifdef PORT_APP
+void port_file_abort(void *object)
+{
+	struct port_file *file = object;
+	file->failed = 1;
+	port_file_close(file);
+}
+#endif
 
 /* the file behind a handle, held until port_handle_drop: when another
    thread closes the handle meanwhile, the host's file stays open until the
@@ -269,7 +278,7 @@ static void port_flusher_wait(struct port_file *file, int ms)
 	struct timespec until;
 	if (ms)
 	{
-		clock_gettime(CLOCK_REALTIME, &until);
+		until = port_wall_time();
 		until.tv_nsec += ms * 1000000L;
 		if (until.tv_nsec >= 1000000000L)
 		{

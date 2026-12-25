@@ -209,8 +209,11 @@ void port_app_files_close(void)
 	for (int i = 0; i < PORT_HANDLE_COUNT; i++)
 	{
 		struct port_handle_entry *entry = &port_handles[i];
-		if (entry->kind == PORT_HANDLE_FILE || entry->kind == PORT_HANDLE_FIND ||
-			entry->kind == PORT_HANDLE_SAVE_FIND || entry->kind == PORT_HANDLE_CONTENT_FIND)
+		/* A last holder may have left without dropping a closed handle. */
+		if (entry->close == port_file_close)
+			port_file_abort(entry->object);
+		else if (entry->kind == PORT_HANDLE_FIND || entry->kind == PORT_HANDLE_SAVE_FIND ||
+			entry->kind == PORT_HANDLE_CONTENT_FIND)
 			entry->close(entry->object);
 	}
 }

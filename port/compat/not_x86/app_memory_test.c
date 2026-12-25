@@ -1,9 +1,11 @@
 /* The app's own image objects with a small main in the game's place.
    In particular the thread in foreign comes straight from libc. */
 #define _GNU_SOURCE
+#define PORT_APP 1
 #include "app_internal.h"
 #include "app_calls.h"
 #include <stdio.h>
+#include <fenv.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -17,11 +19,33 @@ uint32_t record[2] __asm__("?g_46fbf0~~3PADA") = {0, 0x12345678};
 void port_app_files_close(void) {}
 void port_app_drives_close(void) {}
 void port_app_drain(void) {}
+static int saving, fail_primary;
+int port_host_saves_rest(void) { return __atomic_load_n(&saving, __ATOMIC_ACQUIRE) ? 0 : -1; }
+
+static void *resume(void *unused)
+{
+	pthread_mutex_lock(&session->lock);
+	while (session->progress.state != PORT_PAUSED)
+		pthread_cond_wait(&session->changed, &session->lock);
+	CHECK(!__atomic_load_n(&saving, __ATOMIC_ACQUIRE));
+	session->pause = 0;
+	pthread_cond_broadcast(&session->changed);
+	pthread_mutex_unlock(&session->lock);
+	return unused;
+}
+
+static void *save(void *unused)
+{
+	usleep(80000);
+	__atomic_store_n(&saving, 0, __ATOMIC_RELEASE);
+	return unused;
+}
 void sound_lock(void) {}
 void sound_unlock(void) {}
 FILE *port_fopen(const char *name, const char *mode) { return fopen(name, mode); }
 
 int port_image_start(struct port_session *, port_init *, size_t);
+int port_app_clock_gettime(clockid_t, struct timespec *);
 int port_app_pthread_join(pthread_t, void **);
 int port_app_pthread_detach(pthread_t);
 int port_app_pthread_cond_wait(pthread_cond_t *, pthread_mutex_t *);
@@ -30,7 +54,6 @@ struct stream;
 struct stream *port_stream_open(const char *, const char *);
 char *port_stream_fgets(char *, int, struct stream *);
 int port_stream_fclose(struct stream *);
-int port_app_clock_gettime(clockid_t, struct timespec *);
 static pthread_t host;
 
 static void check_low(void *data)
@@ -73,10 +96,42 @@ static void *producer(void *unused)
 	return unused;
 }
 
+/* Two pieces with the same name do not own the gap between them. */
+static void check_gap(void)
+{
+	int file = memfd_create("dalvik-free list large object space", MFD_CLOEXEC);
+	int flags = MAP_PRIVATE | MAP_FIXED_NOREPLACE;
+	int rw = PROT_READ | PROT_WRITE;
+	void *first = (void *)0x78000000, *gap = (void *)0x81000000, *last = (void *)0x83000000;
+	CHECK(file >= 0 && !ftruncate(file, 16384));
+	CHECK(mmap(first, 16384, rw, flags, file, 0) == first);
+	CHECK(mmap(last, 16384, rw, flags, file, 0) == last);
+	CHECK(mmap(gap, 16384, rw, flags | MAP_ANONYMOUS, -1, 0) == gap);
+	CHECK(port_app_mmap(gap, 16384, rw, flags | MAP_ANONYMOUS, -1, 0) == MAP_FAILED);
+	CHECK(!munmap(last, 16384) && !munmap(gap, 16384));
+	puts("PASS gap between Java mappings preserved");
+	/* Two pieces side by side, as after an earlier run gave one back. */
+	void *beside = (char *)gap + 16384;
+	CHECK(mmap(gap, 16384, rw, flags, file, 0) == gap && mmap(beside, 16384, rw, flags, file, 0) == beside);
+	CHECK(port_app_mmap(gap, 32768, rw, flags | MAP_ANONYMOUS, -1, 0) == gap);
+	CHECK(!port_app_munmap(gap, 32768) && !munmap(gap, 32768) && !munmap(first, 16384));
+	close(file);
+	puts("PASS Java mappings side by side borrowed as one");
+}
+
+static void *failed_worker(void *unused)
+{
+	port_app_word((uintptr_t)session, "test high return");
+	return unused;
+}
+
 int port_low_main(int argc, uint32_t *argv)
 {
 	pthread_t thread;
 	char line[32];
+	CHECK(fegetround() == FE_TONEAREST);
+	if (fail_primary)
+		port_app_word((uintptr_t)session, "test high return");
 	CHECK(argc == 1 && !strcmp((char *)(uintptr_t)*argv, "game"));
 	CHECK(record[0] == (uintptr_t)sample && record[1] == 0x12345678);
 	puts("PASS native text stored in one game word");
@@ -118,18 +173,42 @@ int port_low_main(int argc, uint32_t *argv)
 	CHECK(first.tv_sec == second.tv_sec && first.tv_nsec == second.tv_nsec);
 	session->pause_start = 0;
 	puts("PASS frozen game clock");
-	port_app_word((uintptr_t)session, "test high return");
-	return 1;
+	session->paused_duration = 5000000000ull;
+	clock_gettime(CLOCK_REALTIME, &first);
+	port_app_clock_gettime(CLOCK_REALTIME, &second);
+	CHECK(second.tv_sec <= first.tv_sec - 4);
+	second = port_wall_time();
+	CHECK(second.tv_sec >= first.tv_sec && second.tv_sec <= first.tv_sec + 1);
+	session->paused_duration = 0;
+	puts("PASS file clock after five seconds paused");
+	check_gap();
+	pthread_t writer;
+	session->pause = saving = 1;
+	CHECK(!pthread_create(&thread, NULL, resume, NULL));
+	CHECK(!pthread_create(&writer, NULL, save, NULL));
+	port_app_frame();
+	CHECK(!pthread_join(thread, NULL) && !pthread_join(writer, NULL));
+	puts("PASS pause waits for the save");
+	CHECK(!port_app_pthread_create(&thread, NULL, failed_worker, NULL));
+	pthread_mutex_lock(&lock);
+	for (;;)
+		CHECK(!port_app_pthread_cond_wait(&wake, &lock));
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+	fail_primary = argc > 1 && !strcmp(argv[1], "primary");
 	char *pairs[] = {"TEST=copy", NULL};
 	struct port_session app = {.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER,
 		.began = port_monotonic_ns(), .settings = pairs};
+	alarm(20);
+	CHECK(!fesetround(FE_DOWNWARD));
 	port_app_text = sample;
 	CHECK(port_image_start(&app, NULL, 0) == 125);
+	CHECK(app.worker_failed == !fail_primary);
+	CHECK(fegetround() == FE_DOWNWARD);
+	puts("PASS game starts in round to nearest and preserves host rounding");
 	CHECK(strstr(app.last, "test high return: address") && !app.progress.stacks && !app.progress.mappings);
-	puts("PASS high pointer named and refused, host alive");
+	puts(fail_primary ? "PASS high primary pointer refused" : "PASS high worker pointer refused and primary woken");
 	return 0;
 }

@@ -3,6 +3,7 @@ package io.github.kirklandsig.halo2port;
 import android.content.ContentResolver;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import java.io.*;
@@ -27,7 +28,10 @@ final class Documents implements GameFiles.Tree {
                 Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED};
         List<GameFiles.Entry> entries = new ArrayList<>();
         try (Cursor cursor = resolver.query(uri, columns, null, null, null)) {
-            if (cursor == null || cursor.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING))
+            if (cursor == null)
+                throw new IOException();
+            Bundle extras = cursor.getExtras();
+            if (extras != null && extras.getBoolean(DocumentsContract.EXTRA_LOADING))
                 throw new IOException();
             while (cursor.moveToNext()) {
                 boolean directory = Document.MIME_TYPE_DIR.equals(cursor.getString(2));
