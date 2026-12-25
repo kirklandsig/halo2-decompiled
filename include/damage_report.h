@@ -19,11 +19,23 @@ CHECK_OFFSET(s_damage_owner, player_index_low, 0);
 CHECK_OFFSET(s_damage_owner, object_index, 4);
 CHECK_OFFSET(s_damage_owner, team, 8);
 
-/* What an object is told about the damage it took; the clients of a network game get it too.
-   flags: 0x1 the body is depleted, 0x2 the shield is depleted, 0x4 a blast, 0x8 positive base damage,
-   0x10 the owner is no enemy, 0x20 no reaction, 0x40 killed outright, 0x80 a hit on a lethal region, 0x100
-   the object was hit itself, 0x200 outside the radius or the cone of the blast, 0x400 the object is to be
-   deleted, 0x800 the death is not scored. */
+// The host sends these flags with the report to clients.
+enum
+{
+	k_damage_report_body_depleted = 0x1,
+	k_damage_report_shield_depleted = 0x2,
+	k_damage_report_blast = 0x4,
+	k_damage_report_positive_base_damage = 0x8,
+	k_damage_report_nonhostile = 0x10,
+	k_damage_report_no_reaction = 0x20,
+	k_damage_report_killed_outright = 0x40,
+	k_damage_report_lethal_region = 0x80,
+	k_damage_report_direct_target = 0x100,
+	k_damage_report_outside_blast = 0x200,
+	k_damage_report_delete_object = 0x400,
+	k_damage_report_unscored = 0x800
+};
+
 struct s_damage_report
 {
 	byte damage_kind;

@@ -20,8 +20,9 @@ struct s_object_type_definition
 	char const *name;                     /* "object", "unit", "biped", ... */
 	long group_tag;                       /* 'obje', 'unit', 'bipd', ... */
 	short datum_size;                     /* bytes: 0x12c for "object", 0x13c for "scenery" */
-	short unknown0a;
-	long unknown0c;
+	short scenario_datums_offset;
+	short scenario_palette_offset;
+	short scenario_datum_size;
 	byte unknown10[0x2c - 0x10];
 
 	/* A false result tells the caller to undo creation. The failed argument points to a flag
@@ -67,6 +68,9 @@ struct s_object_type_definition
 	s_object_type_definition *type_hierarchy[16];
 	byte unknownc4[4];
 };
+CHECK_OFFSET(s_object_type_definition, scenario_datums_offset, 0xa);
+CHECK_OFFSET(s_object_type_definition, scenario_palette_offset, 0xc);
+CHECK_OFFSET(s_object_type_definition, scenario_datum_size, 0xe);
 CHECK_OFFSET(s_object_type_definition, create, 0x2c);
 CHECK_OFFSET(s_object_type_definition, type_hierarchy, 0x84);
 CHECK_SIZE(s_object_type_definition, 0xc8);

@@ -270,9 +270,9 @@ struct s_biped_movement
 	long dead_material_name;                            /* +0x18 */
 	short living_global_material_index;                 /* +0x1c */
 	short dead_global_material_index;                   /* +0x1e */
-	s_tag_array dead_sphere_shapes;                     /* +0x20, 0x70-byte elements */
+	s_tag_array dead_sphere_shapes;                     /* +0x20, 0x80-byte elements */
 	s_tag_array pill_shapes;                            /* +0x28, 0x50-byte elements */
-	s_tag_array sphere_shapes;                          /* +0x30, 0x70-byte elements */
+	s_tag_array sphere_shapes;                          /* +0x30, 0x80-byte elements */
 	s_biped_movement_ground ground_physics;  /* +0x38 */
 	s_biped_movement_flying flying_physics;  /* +0x68 */
 };

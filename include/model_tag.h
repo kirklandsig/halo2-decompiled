@@ -32,12 +32,14 @@ CHECK_OFFSET(s_variant_region_choices, region_value, 0x10);
 
 struct s_model_variant_child
 {
-	long name;
-	byte unknown04[8];
+	long name; // Marker on the parent.
+	long child_marker_name;
+	byte unknown08[4];
 	long child_tag_index;
 };
 CHECK_SIZE(s_model_variant_child, 0x10);
 CHECK_OFFSET(s_model_variant_child, name, 0x0);
+CHECK_OFFSET(s_model_variant_child, child_marker_name, 4);
 CHECK_OFFSET(s_model_variant_child, child_tag_index, 0xc);
 
 /* Each model region maps to one entry in the variant or to NONE. */
@@ -165,7 +167,8 @@ struct s_model_tag_view
 	long animation_graph_index;
 	byte unknown18[0x24 - 0x18];
 	long physics_model_index;
-	byte unknown28[0x50 - 0x28];
+	real visibility_range;
+	byte unknown2c[0x50 - 0x2c];
 	long variant_count;
 	s_model_variant *variants;
 	byte unknown58[4];
@@ -196,6 +199,7 @@ CHECK_OFFSET(s_model_tag_view, render_model_index, 0x4);
 CHECK_OFFSET(s_model_tag_view, collision_model_index, 0xc);
 CHECK_OFFSET(s_model_tag_view, animation_graph_index, 0x14);
 CHECK_OFFSET(s_model_tag_view, physics_model_index, 0x24);
+CHECK_OFFSET(s_model_tag_view, visibility_range, 0x28);
 CHECK_OFFSET(s_model_tag_view, variant_count, 0x50);
 CHECK_OFFSET(s_model_tag_view, variants, 0x54);
 CHECK_OFFSET(s_model_tag_view, materials, 0x5c);

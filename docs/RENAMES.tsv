@@ -20156,6 +20156,10 @@ field	s_message_player.words2	description
 field	s_message_player_add.index2	controller_index
 field	s_message_player_properties.index2	controller_index
 field	s_message_send_screen_view.valuea50	opener
+field	s_object_type_definition.unknown0a	scenario_datums_offset
+field	s_object_type_definition.unknown0c	scenario_palette_offset
+field	s_model_variant_child.unknown04	child_marker_name
+field	s_model_tag_view.unknown28	visibility_range
 field	s_model_block.value04	animation_index
 field	s_model_block.value06	intro_delay
 field	s_model_block.value08	layer
@@ -28349,3 +28353,8 @@ field	s_statborg_player.unknown10	betrayal_assists
 field	s_statborg_team.unknown10	betrayal_assists
 field	s_player_datum.unknown1c4	uncredited_kills
 field	s_hud_globals_definition.hint_color	hint_shader_index
+field	s_physics_rigid_body.unknown02	region
+field	s_damage_object.combat_restrictions	ai_combat_flags
+identifier	model_find_physics_node	damage_find_model_region
+field	s_havok_component_contact.unknown0c	surface_index
+identifier	vehicle_round_ticks	biped_round_ticks
