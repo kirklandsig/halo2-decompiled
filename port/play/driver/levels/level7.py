@@ -42,8 +42,8 @@ ROOMS = {"hall7": (-9.0, 9.0, 97.0, 112.4), "yard7": (-8.0, 8.0, 43.4, 68.9), "c
 FLIGHT = ((7.0, -26.0, 17.0), (14.0, -29.0, 19.0), (37.0, -27.0, 19.0), (61.0, -25.0, 19.0), (73.0, -17.0, 21.0),
           (85.0, -11.0, 27.0), (91.0, -8.0, 27.6), (98.0, -2.0, 28.2), (110.0, 0.0, 27.4))
 # narrow floors, as the sixth level's: the bridge from the lift's foot to the west side hall, the lift's plate, and the
-# gangway to it, over the shaft, on which no fallen weapon is fetched
-GANGWAY = (-1.6, 1.2, 86.5, 90.8, 51.0)
+# gangway to it, with the shaft on both its sides, where no weapon is fetched
+GANGWAY = (-6.0, 6.0, 86.5, 90.8, 51.0)
 NARROW = (((-8.4, -5.0, 79.0, 85.0, 21.0), (-8.4, -5.0, 81.5, 82.7)),
           ((-5.0, 5.6, 77.0, 87.0, 21.0), (-5.0, 3.2, 78.4, 86.0)), (GANGWAY, (-0.7, 0.3, 87.9, 92.0)))
 # The ways to the goals, as the third level's.
@@ -170,7 +170,7 @@ RUN_DRY = ("lift7", 4018, 4019, 4020, "yard7", 4022)
 # Goals gone to past the enemies (see the third level's DASH). Up the core's ramps those that fly over them are out of
 # reach; from there to the core's lift, down the shaft and round under the core a fight's step goes off the floor, and
 # the level waits for none of them; up through the last building more come the longer a fight lasts
-DASH = {4035: (1.2, 0.25), **dict.fromkeys(("ride7", "core8", 4049, "fall7", 4050, 4051) + UP, (-99.0, 0.0))}
+DASH = {4035: (1.2, 0.25), **dict.fromkeys(("ride7", "down7", "core8", 4049, "fall7", 4050, 4051) + UP, (-99.0, 0.0))}
 # and on these nothing is fired: the view would follow the target, the feet follow the view, and there
 # is an edge beside the way
 NO_SHOTS = ("ride7", "cut7", "down7", 4050, 4051)
@@ -180,6 +180,8 @@ HIGH = {"boss7": 5.0}
 ONLY = {"boss7": (135,)}
 # goals at which a long fight in a small place does not mean that the unit is shut in
 NO_PEN = (4035, 4018)
+# goals whose way round the core has a drop beside it, so near that a hop at what holds the unit ends over it
+NO_HOP = (4030, 4031, 4032, "core7")
 FOR_BOTH = (4014, 4017, 4021, 4022, 4119)
 
 

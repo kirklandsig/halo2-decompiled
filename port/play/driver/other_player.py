@@ -26,6 +26,7 @@ INSET = 0.4                                 # so far inside a volume that waits 
 HELD, HOP = 45, 60                          # ticks with no way made before a jump, and from one jump to the next
 # ticks with none before a step aside, those of the first one, and how many before it gives the place up
 ASIDE, TURN, SIDES = 120, 24, 6
+KEPT = 80                                   # so many of the places it has come by are kept
 
 # a seat beside the first one: the sides of the vehicle it tries, in degrees from its front; how far off it walks round
 # it, and how near its middle it goes (a seat is taken from within 1.25 of its marker: vehicle_seat_accepts_approach;
@@ -47,7 +48,8 @@ ACTION = "press x-button 35t"
 
 
 class OtherPlayer:
-    """Its places: "own" where it is, "first" where the first player is, "trail" the places between them. "sits" is its
+    """Its places: "own" where it is, "first" where the first player is, "trail" the places between them, "past" those
+    of the first one's way that it has come by, "back" the place that it went back to one of them for. "sits" is its
     seat as (what it sits in, the seat, what that is on), "car" the vehicle it goes to, "refused" those it got into by
     no side, "air" its flight, "behind" whether the first player has flown off without it."""
 
@@ -62,6 +64,7 @@ class OtherPlayer:
     def forget(self):
         """The level begins anew: whoever had fallen has a unit again, and nobody has walked anywhere."""
         self.trail, self.last, self.first, self.own, self.gone = [], None, None, None, None
+        self.past, self.back = [], None
         self.toward, self.nearest, self.aside, self.hopped = None, (0.0, 0), (0, 0.0), -1000
         self.car, self.refused, self.out_at, self.air, self.behind = None, [], -1000, None, False
 
@@ -113,7 +116,7 @@ class OtherPlayer:
         self.note_trail(first)
         came = [i for i, p in enumerate(self.trail) if math.dist(at[:2], p[:2]) < REACHED and abs(at[2] - p[2]) < LEVEL]
         if came:
-            del self.trail[:came[-1] + 1]
+            self.come_by(came[-1] + 1)
         if not plays or faces is None:
             self.stop()
         elif car and self.goes_for(car, at, first, flight):
@@ -171,7 +174,7 @@ class OtherPlayer:
     def follow_first(self, tick, first):
         """Where the first player is, and since when it stands there."""
         if self.first is not None and math.dist(first, self.first) > PUT:
-            self.trail, self.last = [], None                # (nobody walked between the two places)
+            self.trail, self.past, self.last = [], [], None                 # (nobody walked between the two places)
         self.first = first
         if self.stands is None or tick < self.stands[1] or math.dist(first, self.stands[0]) > 1.0:
             self.stands = first, tick
@@ -180,6 +183,11 @@ class OtherPlayer:
         if self.last is None or math.dist(first, self.last) >= STEP:
             self.trail.append(first)
             self.last = first
+
+    def come_by(self, n):
+        """The trail's next n places are behind it."""
+        self.past = (self.past + self.trail[:n])[-KEPT:]
+        del self.trail[:n]
 
     def goes_for(self, car, at, first, flight):
         """Whether it leaves the trail now for a seat of that vehicle: once it is near the first one by the trail's
@@ -265,16 +273,23 @@ class OtherPlayer:
 
     def held_at(self, seconds, tick, at, to):
         """No nearer to a place of the trail for so long: a step to one side of it, then to the other for longer, SIDES
-        of them; then the trail's next places are taken. Fallen off beside a ramp, say, onto the floor it leads to, it
-        goes on from where the trail comes to that height."""
+        of them; then, once for each such place, back to the nearest it has come by at its own height, and the way from
+        there once more; else the trail's next places are taken. Fallen off beside a ramp, say, onto the floor it leads
+        to, it goes on from where the trail comes to that height."""
         here = next((i for i, p in enumerate(self.trail) if abs(p[2] - at[2]) < LEVEL), None) if self.sides >= 2 and \
                 abs(to[2] - at[2]) > 1.0 else None
+        behind = [(math.dist(p, at), i) for i, p in enumerate(self.past) if abs(p[2] - at[2]) < LEVEL]
         if here:
-            del self.trail[:here]
+            self.come_by(here)
+        elif self.sides >= SIDES and behind and self.back != to:
+            i = min(behind)[1]
+            self.trail, self.past, self.back = self.past[i:] + self.trail, self.past[:i], to
+            self.tell(seconds, tick, "is held at (%.2f %.2f %.2f) before (%.2f %.2f %.2f): back to (%.2f %.2f %.2f), "
+                      "where it came by" % (*at, *to, *self.trail[0]))
         elif self.sides >= SIDES and len(self.trail) > 1:
             self.tell(seconds, tick, "is held at (%.2f %.2f %.2f) before (%.2f %.2f %.2f): on to the trail's next "
                       "places" % (*at, *to))
-            del self.trail[:min(3, len(self.trail) - 1)]
+            self.come_by(min(3, len(self.trail) - 1))
         else:
             self.held_on, self.sides = to, self.sides + 1
             self.aside = tick + TURN * ((self.sides + 1) // 2), 1.0 if self.sides % 2 else -1.0

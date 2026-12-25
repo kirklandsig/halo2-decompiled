@@ -257,15 +257,6 @@ def demo_module():
     return demo
 
 
-# the words of the game's log the start file looks for: (demo.py's name for
-# them, the file that writes them, a file that came with them: a tree without
-# it does not write them yet)
-PLAY_LOG_WORDS = [("DRIVES_LINE", "port/runtime/drives.c", "port/runtime/drives.c"),
-                  ("CANNOT_RUN", "port/runtime/memory.c", "port/runtime/places_windows.c"),
-                  ("CRASH_LINE", "port/runtime/windows/start.c", "port/runtime/finish_test.cpp"),
-                  ("MUSIC_LINE", "port/sound/music.c", "port/sound/music.c")]
-
-
 def environment(mode, extra):
     root = OUT / "root" / mode
     if root.exists():

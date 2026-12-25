@@ -43,6 +43,9 @@
 #define LOG_SOUND_BACK "output: a sound device opened"
 #define LOG_NO_MUSIC "music is silent"
 
+/* the game closed itself, as it had no memory addresses left */
+#define LOG_OUT_OF_ADDRESSES "The game was running out of memory addresses"
+
 /* what cannot be used of the player's settings file, of the keys in it, and a file of keys that cannot be read */
 #define LOG_SETTINGS "port runtime: settings: "
 #define LOG_KEYS "map: \""

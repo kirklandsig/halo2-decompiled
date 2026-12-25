@@ -101,12 +101,19 @@ unsigned int __stdcall stand_in_devices(void **list, unsigned int *count, unsign
 	{
 		if (!pad_has(listed_pads[i].word))
 			continue;
-		if (*count <= have || size != 8)
+		if (size != 8 || (list && *count <= have))
 			return (unsigned int)-1;
-		list[2 * have] = (void *)(i + 1);
-		list[2 * have++ + 1] = (void *)2; /* neither a mouse nor a keyboard */
+		if (list)
+		{
+			list[2 * have] = (void *)(i + 1);
+			list[2 * have + 1] = (void *)2; /* neither a mouse nor a keyboard */
+		}
+		have++;
 	}
-	return have;
+	if (list)
+		return have;
+	*count = have; /* asked only for how many there are */
+	return 0;
 }
 
 unsigned int __stdcall stand_in_device(void *device, unsigned int what, void *data, unsigned int *size)

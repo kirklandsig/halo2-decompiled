@@ -209,9 +209,8 @@ static void open_music(struct sound_music *m)
         static int told;
         m->decoder = sound_music_host.open(&m->form);
         if (!m->decoder && !told++)
-            fprintf(stderr, "sound: music: %s does not take the game's music, the music is silent. Install your "
-                    "system's newest one\n",
-                    sound_music_host.name);
+            fprintf(stderr, "sound: music: %s does not take the game's music, the music is silent. %s\n",
+                    sound_music_host.name, sound_music_host.refused);
     }
     if (!m->decoder && m->lasts >= 1 && m->lasts < longest_quiet)
         m->quiet = (unsigned)m->lasts;

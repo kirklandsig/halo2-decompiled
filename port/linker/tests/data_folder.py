@@ -72,9 +72,6 @@ def data_lines_at_once(link, image, folder, env, ddir):
     return wrong
 
 
-PLAY_PAGE = """for /f "tokens=2 delims=:." %%P in ('chcp') do set "PAGE=%%P\""""
-
-
 def demo_refusals(demo, path, ddir, env):
     """demo.py --data on folders no run starts with, and on one whose maps folder is named in capitals. [what is wrong]."""
     wrong = []
@@ -140,49 +137,19 @@ def check_player_levels(out):
                    "plain one, an option after -- counts" % DEMO)
 
 
-def start_file_faults(demo, start):
-    """What is wrong with the start file of a Windows PC's folder. The program's lines are UTF-8, a folder's name among them with
-    any letters: the console reads them so wherever one is shown, and has its own page again after them. And what is wrong with
-    the data is said before the game starts."""
-    lines, faults = start.replace("\r\n", "\n").split("\n"), []
-
-    def where(true):
-        return [i for i, line in enumerate(lines) if true(line)]
-    shown = where(lambda line: ("find.exe" in line and "> nul" not in line) or " type " in line)
-    page, on = where(lambda line: line == PLAY_PAGE), where(lambda line: line == "chcp 65001 > nul")
-    off = where(lambda line: line == "if defined PAGE chcp %PAGE% > nul")
-    if not shown or not on or len(on) != len(off) or len(page) != 1 or page[0] > on[0] or \
-            any(not any(a < i < b for a, b in zip(on, off)) for i in shown) or off[-1] != lines.index(":done") + 1:
-        faults.append("the start file does not have the console read the program's lines as UTF-8 and take its own page again "
-                      "after them")
-    runs = where(lambda line: line.startswith('"%HERE%\\' + demo.WINDOWS_PROGRAM))
-    look, looked = (where(lambda line: line == words) for words in ('set "HALO2_PORT_DATA_CHECK=1"', 'set "HALO2_PORT_DATA_CHECK="'))
-    says = where(lambda line: line.startswith("echo The game starts;"))
-    if [len(found) for found in (look, looked, says, runs)] != [1, 1, 1, 2] or \
-            not look[0] < runs[0] < looked[0] < shown[0] < says[0] < runs[1]:
-        faults.append("the start file does not say what is wrong with the data before it starts the game")
-    return faults
-
-
 def check_player_command(link, out):
-    """The player's one command, the start file it writes for a Windows PC, link.py and the program have the same words for a
-    line on the game's data; the start file shows such lines as they are written, before the game; and the command refuses a
-    folder that is no copy of the data."""
+    """The player's one command, link.py and the program have the same words for a line on the game's data, and the command
+    refuses a folder that is no copy of the data."""
     folder, demo = fresh(out / "player"), load_file(ROOT / DEMO, "port_link_test_demo")
     (folder / "data" / "maps").mkdir(parents=True)
-    start, guide = demo.windows_texts({})
     words, faults = link.DATA_LINE_START.decode("ascii"), []
     source = (ROOT / "port" / "link" / "data_folder.c").read_text()
-    if demo.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source or \
-            start.count('find.exe" "%s" < "%%HERE%%\\log.txt"' % words.strip()) != 4 or \
-            "@" in start.replace("@echo off", "") or "@" in guide:
+    if demo.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source:
         faults.append("the words of a line on the game's data differ")
-    faults += start_file_faults(demo, start) + demo_refusals(demo, ROOT / DEMO, folder, test_settings.fresh())
+    faults += demo_refusals(demo, ROOT / DEMO, folder, test_settings.fresh())
     shutil.rmtree(folder, ignore_errors=True)
-    return verdict("player", faults, "the four places that name a line on the game's data agree; the start file has the console "
-                   "read the program's lines as UTF-8, then its own page again, and says what is wrong with the data before the "
-                   "game starts; demo.py refuses a folder that is none, a file, shut, the maps folder itself or without one, each "
-                   "with its reason, and takes MAPS")
+    return verdict("player", faults, "the three places that name a line on the game's data agree; demo.py refuses a folder that "
+                   "is none, a file, shut, the maps folder itself or without one, each with its reason, and takes MAPS")
 
 DATA_BUILD = b"02.09.27.09809"       # the build of the game these sources are (g_game_state_build_version)
 
@@ -647,8 +614,8 @@ def windows_data_program(link, probe, tools, dlls, folder):
     def run(command):
         return link.run([str(word) for word in command])
     objects = []
-    for command, file in ((probe.WINDOWS_PORT_CC, "port/link/data_folder.c"), (probe.WINDOWS_PORT_CC, rel(host)),
-                          (runtime.WINDOWS_CC, "port/runtime/host_windows.c")):
+    for command, file in [(probe.WINDOWS_PORT_CC, "port/link/data_folder.c"), (probe.WINDOWS_PORT_CC, rel(host))] + \
+            [(runtime.WINDOWS_CC, "port/runtime/" + name) for name in runtime.WINDOWS_HOST_LAYER]:
         objects.append(folder / (Path(file).stem + ".obj"))
         p = run(list(command) + ["-w", "-I.", "-c", file, "-o", objects[-1]])
         if p.returncode:
@@ -699,43 +666,9 @@ class WindowsDataFolders:
                 ("faulty", w(self.faulty), both, False), ("faulty, the look alone", w(self.faulty), both, True),
                 ("a long name", w(self.long), ["there is no maps folder in %s. %s" % (w(self.long), WINDOWS_FOLDER)], False)]
 
-    def plays(self):
-        """[(name, the start file's argument, the setting, its status, words its output has in this order, words it has not)]"""
-        wrong, starts, ended = "What is wrong with the folder of the game's files:", "The game starts;", "The game ended by itself."
-        return [("faulty", self.faulty, None, 0, [wrong, "is missing from", starts, wrong, ended], []),
-                ("whole", self.whole, None, 0, [starts, ended], [wrong]),
-                ("a setting with marks", None, '"%s"' % windows_path(self.whole), 0, [starts, ended], [wrong]),
-                ("maps itself", self.maps_itself, None, 2, ["is the maps folder itself: give the folder it is in."],
-                 ["The game starts", "There is no maps folder"])]
-
-
-def start_file_folder(ddir, program):
-    """A folder as a Windows PC has it, with the start file demo.py writes and this program in the game's place; the file."""
-    demo = load_file(ROOT / DEMO, "port_link_test_demo_w")
-    folder = ddir / "play (x86)"
-    folder.mkdir()
-    shutil.copyfile(program, folder / demo.WINDOWS_PROGRAM)
-    (folder / demo.WINDOWS_START).write_bytes(demo.windows_texts({})[0].encode("ascii"))
-    return folder / demo.WINDOWS_START
-
-
-def play_faults(play, status, output):
-    """What is wrong with one run of the start file."""
-    name, _, _, want, has, has_not = play
-    said, place = output.decode("utf-8", "replace"), 0
-    for words in has:
-        found = said.find(words, place)
-        if found < 0:
-            return ["the start file, %s: not said in its place: %s, in %r" % (name, words, said[-600:])]
-        place = found + len(words)
-    if status != want or any(words in said for words in has_not):
-        return ["the start file, %s: status %d, %r" % (name, status, said[-600:])]
-    return []
-
 
 def check_data_windows(link, probe, out):
-    """The same lines from a Windows program under Wine with no display; and the start file of a Windows PC's folder, with that
-    program in the game's place: it says what is wrong with the data before the game starts and after it."""
+    """The same lines from a Windows program under Wine with no display."""
     tools, dlls = probe.windows_tools(), probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
     wine, why_not = probe.wine_ready() if tools and dlls else (None, "no tools for a Windows link, or no DLLs")
     if not wine:
@@ -745,23 +678,18 @@ def check_data_windows(link, probe, out):
     (ddir / "build").mkdir(parents=True)
     program = windows_data_program(link, probe, tools, dlls, ddir / "build")
     folders, starts, faults = WindowsDataFolders(ddir), WindowsStarts(ddir), []
-    cases, plays, start_file = folders.cases(), folders.plays(), windows_path(start_file_folder(ddir, program))
+    cases = folders.cases()
     numbers = [starts.add('"%s"' % windows_path(program), setting, look) for _, setting, _, look in cases]
-    played = [starts.add('call "%s"%s' % (start_file, ' "%s"' % windows_path(given) if given else ""), setting)
-              for _, given, setting, *_ in plays]
     starts.run(wine)
-    for number, (name, _, wanted, look) in zip(numbers, cases):
+    for number, (name, setting, wanted, look) in zip(numbers, cases):
         status, output, errors = starts.result(number)
-        if look:                    # main does not run, and the status says whether there was a line
-            if output or status != bool(wanted):
+        if look:                    # main does not run: the program says its folder, and the status whether there was a line
+            if output.decode() != setting + "\n" or status != bool(wanted):
                 faults.append("%s: status %d, %r" % (name, status, output))
             status, output = 0, b"main ran\n"
         wrong = data_line_faults(link, wanted, status, output, errors)
         faults += ["%s: %s" % (name, wrong)] if wrong else []
-    for number, play in zip(played, plays):
-        status, output, errors = starts.result(number)
-        faults += play_faults(play, status, output + errors)
     data_remove(ddir)
     return verdict("data windows", faults, "%d starts of a Windows program, each with its lines (marks and a space at the name's "
                    "end as a command prompt leaves them, a name of 960 characters in a whole line, the look alone with its "
-                   "status), and the start file of a Windows PC's folder %d times" % (len(cases), len(plays)))
+                   "folder and status)" % len(cases))

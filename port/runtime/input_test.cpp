@@ -82,6 +82,11 @@ static const char *walk(void)
 	}
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
 	own = port_gamepad_claim();
+	/* (the first press is the keyboard's, so that everybody keeps their place: gamepad_first_test.cpp has the others) */
+	port_gamepad_lend(own, 16, none, 0, 0, 0, 0);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
+	open[own] = XInputOpen(XDEVICE_TYPE_GAMEPAD, (DWORD)own, XDEVICE_NO_SLOT, NULL);
+	XInputGetState(open[own], &state);
 	port_gamepad_lend(own, 0, none, 0, 0, 0, 0);
 	for (step = 0; step < 20000 && !wrong; step++)
 	{

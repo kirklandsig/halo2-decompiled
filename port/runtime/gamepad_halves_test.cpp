@@ -72,6 +72,16 @@ static void out(stand_in *pad, DWORD left)
 	ports(left);
 }
 
+/* a half out that has no port to lose: until the backend has closed its end */
+static void waiting_one_out(stand_in *pad)
+{
+	char end[40], what[40];
+	snprintf(end, sizeof(end), "/proc/self/fd/%d", pad->device);
+	pull_out(pad);
+	for (int i = 0; i < 1500 && readlink(end, what, sizeof(what)) >= 0; i++)
+		Sleep(2);
+}
+
 static void check_pair(void)
 {
 	int left_count, right_count;
@@ -158,8 +168,8 @@ static void check_two_players(void)
 	out(&g_pads[7], one);
 	out(&g_pads[4], 0);
 	TEST_CHECK(g_call, "what is left of the two is no gamepad", ports_stay(0));
-	pull_out(&g_pads[5]);
-	pull_out(&g_pads[6]);
+	waiting_one_out(&g_pads[5]);
+	waiting_one_out(&g_pads[6]);
 	plug_in(&g_pads[4], &g_left);
 	TEST_CHECK(g_call, "after a break the right half of another waits", plug_in(&g_pads[7], &g_right) == WAITS && ports_stay(0));
 	report(&g_pads[4], EV_KEY, BTN_TL, 1);

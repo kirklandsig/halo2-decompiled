@@ -83,8 +83,10 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
 	return 0;
 }
 
-/* the list of input devices: the parts of it that the test has asked for */
+/* the list of input devices: the parts of it that the test has asked for, and
+   so many keyboards and mice in front of them */
 long port_fake_listed;
+long port_fake_keyboards;
 #define FAKE_REPORT_PADS 4
 #define FAKE_FIRST_REPORT_PAD 8 /* their places in the list */
 #define FAKE_FIRST_SWITCH 12
@@ -98,6 +100,8 @@ void (__cdecl *port_fake_report_motor_hook)(int pad, int strong, int weak);
 void (__cdecl *port_fake_switch_hook)(int pad);
 /* the test's wait of a moment (this library has no calls of its own) */
 void (__cdecl *port_fake_wait_hook)(void);
+/* what the test does while a pad is being opened */
+void (__cdecl *port_fake_open_hook)(void);
 
 struct fake_device
 {
@@ -206,13 +210,18 @@ unsigned int __stdcall port_fake_device_list(fake_listed *list, unsigned int *co
 {
 	const unsigned int all = sizeof(port_fake_devices) / sizeof(port_fake_devices[0]);
 	const long listed = __atomic_load_n(&port_fake_listed, __ATOMIC_SEQ_CST);
-	unsigned int have = 0, put = 0;
+	unsigned int have = (unsigned int)port_fake_keyboards, put = 0;
 	for (unsigned int i = 0; i < all; i++)
 		have += (port_fake_devices[i].part & listed) != 0;
 	if (size != sizeof(fake_listed) || (list && *count < have))
 	{
 		*count = have;
 		return (unsigned int)-1;
+	}
+	while (list && put < (unsigned int)port_fake_keyboards)
+	{
+		list[put].device = 0;
+		list[put++].kind = 1;
 	}
 	for (unsigned int i = 0; list && i < all; i++)
 	{
@@ -723,6 +732,8 @@ unsigned char __stdcall port_fake_forget(void *) { return 1; }
 
 long __stdcall port_fake_sizes(void *told, unsigned short *sizes)
 {
+	if (port_fake_open_hook)
+		port_fake_open_hook();
 	sizes[0] = 5;
 	sizes[1] = 1;
 	if ((unsigned long)told >= FAKE_SWITCH_TOLD)

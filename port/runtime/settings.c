@@ -782,23 +782,20 @@ static void port_setting_take(const struct port_line *line, int number)
 		if (!good)
 			port_complain_of_value(number, name, row, &value);
 	}
-	if (good == 2)
-		port_path_put(&whole, value.data);
-	else
-		port_text_add(&whole, value.data, value.length);
 #ifdef _WIN32
 	/* the program's own letters, which are UTF-8 on every Windows that
-	   can have it so (windows/start.c) */
-	if (good && !whole.failed && !(letters = port_host_from_utf8(whole.data)))
+	   can have it so (windows/start.c), as the settings file's folder has them */
+	if (good && !(letters = port_host_from_utf8(value.data)))
 	{
 		good = 0;
 		port_complain_of(number, name, " has letters that cannot be read: the file has to be saved as UTF-8");
 	}
-#else
-	if (good && !whole.failed)
-		letters = strdup(whole.data);
 #endif
-	entry = port_value_new(name, strlen(name), good ? letters : NULL);
+	if (good == 2)
+		port_path_put(&whole, letters ? letters : value.data);
+	else if (good)
+		port_text_put(&whole, letters ? letters : value.data);
+	entry = port_value_new(name, strlen(name), good && !whole.failed ? whole.data : NULL);
 	if (entry)
 	{
 		entry->next = port_file_values;
@@ -1062,11 +1059,12 @@ static int port_settings_write(int file, const struct port_text *text, off_t bef
 	return e;
 }
 
-/* LOST: the file there is has nothing in it (port_settings_start) */
-static void port_settings_new(int lost)
+/* a file where there is none, or one with nothing in it. It has another name
+   until it is whole: half of one would pass for the player's */
+static void port_settings_new(void)
 {
 	struct port_text text = {NULL, 0, 0, 0};
-	char folder[sizeof(port_settings_path)], *slash = NULL, *at;
+	char folder[sizeof(port_settings_path)], part[sizeof(port_settings_path) + 8], *slash = NULL, *at;
 	size_t i;
 	int file, e = 0;
 	for (i = 0; i < sizeof(port_settings_head) / sizeof(port_settings_head[0]); i++)
@@ -1088,15 +1086,17 @@ static void port_settings_new(int lost)
 		*slash = 0;
 		port_make_folders(folder);
 	}
-	/* never over a file that came in between */
-	file = open(port_settings_path, O_WRONLY | O_CREAT | (lost ? O_TRUNC : O_EXCL) | O_CLOEXEC, 0666);
+	snprintf(part, sizeof(part), "%s.part", port_settings_path);
+	file = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 	if (file < 0)
-		e = errno == EEXIST ? 0 : errno;
+		e = errno;
 	else
 	{
 		e = port_settings_write(file, &text, 0);
+		if (!e && rename(part, port_settings_path) != 0)
+			e = errno;
 		if (e)
-			unlink(port_settings_path); /* half a file would pass for the player's */
+			unlink(part);
 	}
 	free(text.data);
 	if (e)
@@ -1194,7 +1194,7 @@ void port_settings_start(void)
 	if (bytes && zeros < length)
 		port_settings_add(bytes, length);
 	else if (bytes || e == ENOENT || e == ENOTDIR)
-		port_settings_new(bytes != NULL);
+		port_settings_new();
 	free(bytes);
 	errno = saved;
 }

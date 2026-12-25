@@ -92,13 +92,11 @@ join-host join-guest
 join-host-leaves join-guest-stays
 """.strip().splitlines()]
 
-# The places a copy of the game can have, three: each with a link tag for the
-# paths that play alone, one for those whose copies meet on the network (the
-# two are linked apart) and a kept cache.
+# The places a copy of the game can have, three: each with a link tag and a
+# kept cache of its own.
 PLACES = 3
-TAGS = ("menus", "menus-b", "menus-h")
-TAGS_NATIVE = ("menus-c", "menus-d", "menus-e")
-CACHES = ("menus-game", "menus-game-c", "menus-game-d")
+TAGS = ("menus", "menus-b", "menus-c")
+CACHES = ("menus-game", "menus-game-b", "menus-game-c")
 PART = ".part"      # the end of a cache's name while it is copied
 # the path that fills the cache: the shortest that starts a game, on the
 # game's own settings, which the frozen preferences then keep
@@ -129,19 +127,16 @@ def part_of(own):
 
 def all_groups():
     """Every path's group, the ones that need most places first, then the
-    longest: {names, part, game, native, seconds}. A script no line of GROUPS
+    longest: {names, part, game, seconds}. A script no line of GROUPS
     names is a group of its own. One that plays on kept saves "needs" the
     name of what another "makes" (run.py's --saves and --saves-new), and one
-    on saves that no path makes is "given" once they are there. Its "ports"
-    are the bases of the network ports its copies use."""
+    on saves that no path makes is "given" once they are there."""
     paths = dict((os.path.splitext(os.path.basename(p))[0], p) for p in script_paths([]))
     named = [n for g in GROUPS for n in g]
     out = []
     for names in [g for g in GROUPS if all(n in paths for n in g)] + [[n] for n in sorted(paths) if n not in named]:
         own = [script_settings(paths[n])[0] for n in names]
         out.append({"names": names, "part": part_of(own[0]), "game": any("--game-start" in o for o in own),
-                    "native": "--online-loopback" in own[0],
-                    "ports": sorted(set(b for o in own for b in o.get("--online-loopback", [""])[-1].split(",") if b)),
                     "makes": own[0].get("--saves-new", [None])[-1], "needs": own[0].get("--saves", [None])[-1],
                     "given": all("--saves-given" not in o or given_saves(o) for o in own),
                     "seconds": max(float(o.get("--seconds", ["300"])[-1]) for o in own)})
@@ -206,7 +201,7 @@ def run_command(group, places, args):
     if args.windows:
         cmd.append("--windows")
     else:
-        cmd += ["--tags", ",".join((TAGS_NATIVE if group["native"] else TAGS)[p] for p in places)]
+        cmd += ["--tags", ",".join(TAGS[p] for p in places)]
     if len(names) > 1:
         cmd.append("--parallel")
     if args.pictures:
@@ -231,13 +226,10 @@ def next_group(waiting, free, filled, filling, live=()):
     order, a smaller one passing a larger that does not fit, but not one that
     needs every place (it would never get them). A group that keeps the cache
     waits until it is filled, and one that needs kept saves until the group
-    that makes them is over (LIVE: the groups being played). Two that use the
-    same network ports are never played at once: the game that comes second
-    takes the network for unplugged."""
-    taken = set(port for g in live for port in g.get("ports", ()))
+    that makes them is over (LIVE: the groups being played)."""
     making = set(g.get("makes") for g in list(waiting) + list(live)) - {None}
     for g in waiting:
-        if g.get("needs") in making or taken & set(g.get("ports", ())):
+        if g.get("needs") in making:
             continue
         if g["game"] and not filled:
             if filling or g["names"] != [FILLER]:
@@ -436,13 +428,11 @@ class SetRun:
         return not STOPPED
 
     def link_windows(self):
-        """Links the images that these paths need: the runs then find them built."""
-        for native in sorted(set(g["native"] for g in self.waiting)):
-            some = next(g["names"][0] for g in self.waiting if g["native"] == native)
-            say("linking the Windows image%s" % (" for the native network" if native else ""))
-            if subprocess.run([sys.executable, self.args.runner, some, "--windows", "--ready", "90", "--relink"],
-                              env=self.environment).returncode:
-                raise SystemExit("menus/suite.py: no Windows image, so nothing can be played")
+        """Links the image, which every run then finds built."""
+        say("linking the Windows image")
+        if subprocess.run([sys.executable, self.args.runner, self.waiting[0]["names"][0], "--windows", "--ready", "90",
+                           "--relink"], env=self.environment).returncode:
+            raise SystemExit("menus/suite.py: no Windows image, so nothing can be played")
 
     def start_next(self):
         """Starts the next group that can go now; whether there was one."""

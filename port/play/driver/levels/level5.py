@@ -165,6 +165,10 @@ RUSH = {2024: 60.0, 2025: 60.0, 2039: 60.0, 2041: 32.0, 2029: 45.0}
 NO_BACK = (2041, 2029, 2032)                # where nobody turns back to rest: it would be through that hall
 # where the unit stands in cover during a wait: the niche's north end, behind its wall's edge and a crate
 SHELTER = {2032: ((986.9, 713.0, -18.37), (987.45, 714.5, -18.37))}
+# places out of the enemies' sight, as the third level's: by the wall of the passage into the yard before volume 24, for
+# the group at the yard's far end hits the unit from 13 away and more
+COVER = {2024: ((((838.0, 780.5, -21.45), (836.5, 782.6, -21.3), (836.2, 784.6, -21.1)),
+                 (834.0, 853.0, 771.0, 786.0)),)}
 # (the third level's tables have these too: NEAR, EDGES and AMBUSH. The edges are the ledge's and the platform's sides)
 NEAR = {"aboard5": 8.0}
 EDGES = ("aboard5",)

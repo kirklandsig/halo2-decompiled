@@ -79,7 +79,8 @@ def game_over(probe):
         got = read_game(probe.mem, probe.at)
         return got is None or got["finish"]
     yield lambda: over() or probe.now > most
-    yield lambda at=probe.now: probe.now > at + 3        # (its last pictures, with the dialog over them)
+    # (its last pictures, with a dialog over them; no longer, for the dialog goes by itself when the results load)
+    yield lambda at=probe.now: probe.now > at + 1
     probe.said([("the game", "over", "over" if over() else "it goes on", over())])
 
 

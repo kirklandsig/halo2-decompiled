@@ -10,17 +10,18 @@ from runner.screens import MANAGER
 
 
 def symbol_address(image, name=MANAGER):
-    """A global's address in the run image (nm; link.py writes a Microsoft name's '@' as '~~'), or None."""
+    """A variable's or a function's address in the run image (nm; link.py writes a Microsoft name's '@' as '~~'), or
+    None."""
     wanted = re.compile(r"^\??%s(?:$|[^\w])" % re.escape(name))
-    for address, symbol in image_data_symbols(image):
+    for address, symbol in image_symbols(image):
         if wanted.match(symbol):
             return address
     return None
 
 
-def image_data_symbols(image):
-    """The run image's data symbols, [(address, name)], from one nm for every name a run looks up: a busy machine takes
-    half a second for an nm. They are read again when the image is another file or was linked again."""
+def image_symbols(image):
+    """The run image's variables and functions, [(address, name)], from one nm for every name a run looks up: a busy
+    machine takes half a second for an nm. They are read again when the image is another file or was linked again."""
     try:
         now = os.stat(image)
         path, key = os.path.abspath(image), (now.st_mtime_ns, now.st_size, now.st_ino)
@@ -31,14 +32,14 @@ def image_data_symbols(image):
     except OSError:
         return []
     found = [(int(parts[0], 16), parts[2]) for parts in map(str.split, out.splitlines())
-             if len(parts) == 3 and parts[1] in "BbDd"]
+             if len(parts) == 3 and parts[1] in "BbDdTt"]
     if found:
         # one entry an image, set whole: --parallel's threads read several
         IMAGE_SYMBOLS[path] = (key, found)
     return found
 
 
-IMAGE_SYMBOLS = {}    # the image's path -> (its change time, size and file, its data symbols)
+IMAGE_SYMBOLS = {}    # the image's path -> (its change time, size and file, its symbols)
 
 
 def find_game(pid, image):

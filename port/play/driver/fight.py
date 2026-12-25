@@ -19,7 +19,7 @@ NO_USE = 150                # ticks without harm, the shield whole, after which 
 # ticks a target counts as seeing the unit after it last did, and ticks a new one is kept
 KEEP_SIGHT, KEEP_TARGET = 40, 60
 # what one fight leaves for the next
-KEPT = ("target", "picked", "target_at", "on_it", "worked", "place", "sight_at", "burst", "aside", "slow", "left_at",
+KEPT = ("target", "picked", "target_at", "on_it", "worked", "sight_at", "burst", "aside", "slow", "left_at",
         "rest_until", "ended")
 
 
@@ -50,7 +50,6 @@ class Fight:
         if why:
             self.fight_end(tick, why)
             return False
-        self.fallen(f, tick)
         f["none"] = 0 if foes else f["none"] + 1
         if not foes:
             if f["none"] < 3 and not hidden:
@@ -70,7 +69,7 @@ class Fight:
         for k in ("hit_at", "actors_at", "threw", "swapped"):
             if s.get(k, 0) > tick:
                 s.pop(k)
-        for k in ("spent", "fallen", "take", "fresh", "turn"):
+        for k in ("spent", "fallen", "been_to", "take", "fresh", "turn"):
             s.pop(k, None)
         self.send(["+0 stick right 0 0"])
         s["fight"] = {}
@@ -129,7 +128,6 @@ class Fight:
             f["sight_at"] = tick
         if f.get("target") != a[0]:
             f.update(target=a[0], picked=tick, target_at=None, at_it=0, worked=0, dry=0, left=None)
-        f["place"] = a[3]
         left = self.left_of(a)
         if left is not None and f.get("left") is not None and left < f["left"] - 0.004:
             f["dry"], f["harm"], f["harm_at"] = 0, f.get("harm", 0.0) + f["left"] - left, tick

@@ -41,7 +41,7 @@ The parts of `run.py` are in `runner/`, those of a path in this order:
 | `scripts.py`, `script_copies.py` | read a script and hold it to its rules; make the copies with longer or shorter waits |
 | `ready.py`, `step_driver.py` | the steps the runner makes itself, and the copies' common clock; when each one is made |
 | `watch.py` | looks at the running game until it ends, and stops it where it must not go on |
-| `linux_program.py`, `windows_program.py`, `processes.py` | find the game's process and its variables' addresses, and end it |
+| `linux_program.py`, `windows_program.py`, `processes.py`, `port_bases.py` | find the game's process and its variables' addresses, and end it; free network ports for its copies |
 | `memory.py`, `screens.py`, `gamepads.py`, `session.py`, `facts.py` | what is read of the game: the screens and the row in focus, the buttons, the session and its players, the variant and the end of a game |
 | `pictures_drawn.py`, `press_times.py`, `saves_folders.py` | the frames drawn; what the frames after a press went on; the folders of kept saves |
 | `run_report.py`, `presses.py`, `path_faults.py` | the harness's report; each press with what came of it; whether the path went as written |
@@ -61,7 +61,7 @@ the physics library's start-up values are; for the Windows program Wine too. Run
 repository's root, with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
 
 **One path.** The first run builds the program, which takes some minutes; later runs link it again,
-about two.
+about two. It is the program that a player gets (port/link/README.md), with the game's code optimised.
 
     python3 port/menus/run.py settings --ready 90 --draw-frames 1s --pace 0.1
 
@@ -110,7 +110,7 @@ with `# menus:`; the script's value goes before the command line's.
 | `--parallel` | run.py | plays the scripts of each link tag in a thread of its own |
 | `--spread TAG,TAG` | run.py | with `--parallel`: shares the scripts that give no tag among these |
 | `--windows` | run.py, suite.py | plays on the Windows program under Wine (run.py needs `--ready`) |
-| `--relink`, `--no-relink` | run.py, suite.py | run.py: link the Windows images again and end; suite.py: play on the ones that are there |
+| `--relink`, `--no-relink` | run.py, suite.py | run.py: link the Windows image again and end; suite.py: play on the one that is there |
 | `--times` | run.py | counts the frames from each press to its finished screen and what they went on (needs `--ready` and every frame drawn) |
 | `--pictures FOLDER` | run.py, suite.py | keeps one picture of each screen a press came to (run.py needs `--ready`) |
 | `--look`, `--every-frame` | run.py | keeps the run's pictures, as PNG; reads every drawn frame's numbers (pixels lit, a checksum) and keeps no picture |
@@ -256,8 +256,8 @@ test.py holds every script to these rules:
 - **Copies that play together** need a line in `GROUPS` in suite.py, a link tag and a port base each,
   and each names the others' bases, its own first. The bases in use are 51300 for one copy alone (tag
   `menus-online`), and 51500, 51600, 51700, 51800 and 51900 for the tags `menus-c` to `menus-g`. A
-  game whose base another has takes its network for unplugged, so suite.py plays paths that share one
-  apart.
+  game whose ports another program has takes its network for unplugged, so run.py moves all bases of
+  a call up together, by 10 to 90, where their ports are not free: several people can play at once.
 - **A step can ask for a measurement** in braces in its comment: `{probe NAME}` or `{variant ...}`
   (see "A player's settings"), `{game ...}`, `{page N}`, `{session ...}` or `{campaign ...}` (see
   "How a game ends"). `{program stops}` is no measurement: instead of making the step the runner
@@ -374,11 +374,10 @@ always the script's own.
     python3 port/menus/run.py settings --windows --ready 90 --relink   # link the image again after a change, and end
 
 The same scripts are judged by the same rules. port/winplay starts the program under Wine, in a Wine
-folder of its own and with no display. There are two images, one for the paths that play alone, kept
-off the network as on Linux, and one for those whose copies meet on it. A run takes the image that
-is there; it cannot tell that a source file changed, so link again after a change (`suite.py --windows`
-does at its start). A kept map cache is the Linux runs' own: the two programs read each other's
-copies. A run ends as with Ctrl+C, by the program's own handler.
+folder of its own and with no display. A path that plays alone is kept off the network, as on Linux. A
+run takes the image that is there; it cannot tell that a source file changed, so link again after a
+change (`suite.py --windows` does at its start). A kept map cache is the Linux runs' own: the two
+programs read each other's copies. A run ends as with Ctrl+C, by the program's own handler.
 
 ## A picture of each screen
 
@@ -466,6 +465,7 @@ they stay under `build/`; delete them once you have looked.
 | `rules-arming` | a bomb that is armed for a moment and let fall, touched by the other side, brought again, armed to the end and planted; two variants |
 | `rules-extra-time` | a flag and a bomb held past the round's time, with extra time and without |
 | `rules-markers` | one player: whether a ball, a flag and a bomb have a marker over them, with the setting at two values each |
+| `rules-markers-two`, `rules-markers-ball` | two players on two sides: over which flags each of them has a marker, with all at home, one carried and one lying about; the same for a ball that nobody has or one of the two |
 | `rules-types-a`, `rules-types-b` | a game of each of the other six types, held to its variant and ended by its time |
 
 ### The campaign's menus (`--part campaign`)
@@ -717,7 +717,7 @@ for a verdict, given before the press is made:
 | --- | --- |
 | `{game ends WHY}` | on the results: why the game ended (`time`, `score`, `left`: too few players or teams, `menu`: the pause screen's end game), and whether its rounds, its clock, the waits and the lives went by its variant. A guest's copy shows the host's clock and counts ticks of its own, more or fewer of them as the host or it is the slower one, so there the clock is only held to have run down to 0 |
 | `{game holds NAME}` | in the game: whether it shows what its variant sets; with the name of a variant the path made, whether it is that one, value for value |
-| `{game dies N}` | the runner has the step's player end N of its own lives, with grenades at its feet; it is given up once those are gone |
+| `{game dies N}` | the runner has the step's player end N of its own lives, with grenades at its feet; where one rolls away down a slope the player walks on and throws the next, and it is given up once they are gone |
 | `{game kills N}` | the runner walks the step's player and the nearest other to each other, straight on and round what is in the way, and the first ends N lives of others (an open map serves best: row 9 of the maps) |
 | `{game strikes N}`, `{game spites N}` | the same with strikes only, at the leader if one player leads: what the player has for those lives; one of the two players who are no juggernaut takes the other's |
 | `{game spares N}` | the same with friendly fire off: N seconds of fire do a player of its own team no harm |
@@ -731,7 +731,7 @@ for a verdict, given before the press is made:
 | `{game scores N}` | the step's player brings the other side's flag to its own goal: a point, or none in N seconds there |
 | `{game primes N}`, `{game arms N}` | the step's player arms the bomb it carries at the other side's goal: for N seconds, then it lets it fall and walks off, which shows what is left of the charge; or until it is armed, planted and gone off, for N points |
 | `{game extends N}` | the step's player keeps its flag or bomb N seconds past the round's time, lets it fall and walks off: when the round is over |
-| `{game marks N}` | for N seconds, which flags, bombs and balls have a marker for the one player of the screen: the game builds each marker's record on its stack as it draws it, and the runner looks for one with the thing's number. The first game of a path must have one, else "none" proves nothing |
+| `{game marks N}` | for N seconds, which flags, bombs and balls have a marker for the step's player: the game builds each marker's record on its stack as it draws it, and the runner looks for one with the thing's number. The first game of a path must have one, else "none" proves nothing |
 | `{game takes N}` | the step's player goes to the nearest flag, bomb or ball it may take, by a way that led a player of this run there or back if one is known, picks it up and keeps it for N seconds: whether it is hidden as its type's setting says; `{game runs N}` and another player's `{game hits N}` after it are held to the carrier's own settings |
 | `{game near N}`, `{game near over}`, `{game round N}` | nothing: the step waits until the round has N seconds left, until the game is over, or until its round N goes on |
 | `{game places NAME}` | on the results: whether the players' places are those of the game's own order |
@@ -894,8 +894,8 @@ that). Of the rest:
 - No path notices a wrong text or picture: `--look` keeps them, and `pictures.py` says where two runs differ.
 - The voice mask and appearing offline are checked as kept, not by what they change.
 - A full disk has been tried on the Linux program only.
-- Markers have been looked for with one player only: not what a player sees of a flag, a bomb or a ball
-  that somebody of another side carries.
+- The marker over a bomb has been looked for with one player only: not what a player sees of one that
+  somebody of another side carries.
 - The menus do not offer the variants of the engines 5 and 6, which the game's tables have.
 
 ## The checks
@@ -921,5 +921,5 @@ like the game stand in for it. They hold, among other things:
   be caught; every step of a save;
 - **the films**: made-up starts in the console's order and in wrong ones, each of which is named;
 - **the set**: every script in a group with the partners its settings name, never more than three
-  copies, no two runs on one tag, cache or network port, a stopped set that goes on;
+  copies, no two runs on one tag or cache, a stopped set that goes on; free network ports for each call;
 - **the pictures**: a missing, a cut and a moved line are different, a moving backdrop is not.

@@ -73,7 +73,7 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | `settings_file_test.cpp`, `settings_test.py` | the settings file as players and editors write it, for each program that reads it; the file the game writes and adds to |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
-| `input_test.cpp`, `game_input_test.cpp` | the four ports, taps between two reads, rumble; the game's input code |
+| `input_test.cpp`, `game_input_test.cpp`, `gamepad_first_test.cpp` | the four ports, taps between two reads, rumble; the game's input code; who is player one |
 | `gamepad_test.cpp`, `gamepad_map_test.cpp`, `gamepad_twice_test.cpp` | stand-in Linux devices, maps, ports and a pad that a program shows twice |
 | `gamepad_halves_test.cpp` | Linux: a gamepad in two halves: each button and stick, one half alone, one that goes and comes back, two players' halves back in another order |
 | `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of thirteen kinds of pad, most with numbers of their own, some with a line in a made-up window library; a pad that has not spoken yet; a keyboard that claims a pad's button |
@@ -148,7 +148,7 @@ Files with no game name of their own:
 | `windows/log_words.h` | the log's lines by which the start and the check on Windows know how a game went |
 | `settings_table.h`, `settings.c`, `settings.py` | every setting of the port; the settings file, for the game and for Python programs |
 | `older_linux.c` | the C library's calls that read numbers, by names an older Linux has |
-| `host_windows.h`, `host_windows.c` | the POSIX and C calls of the port's host code, on Windows |
+| `host_windows.h`, `host_windows.c`, `host_windows_files.c`, `host_windows_threads.c`; `host_windows_calls.h` | the host layer: the POSIX and C calls of the port's host code, on Windows; what its files share |
 | `windows/start.c`, `windows/start_msvcrt.c`, `windows/start_ucrtbase.c` | the program's start on Windows, and each C library's part of it |
 | `pc_check.py`, `windows/pc_check.c`, `windows/pc_check_*.c` | `check-pc.exe` and its list for a person |
 | `windows/report.c`, `windows/report.h` | `report.txt`, the file for a helper, on Windows |
@@ -228,8 +228,8 @@ folder writes none.
 
 **What is written.** A first start writes every setting of the player's behind a `#`. The last line has a mark for the
 list of names; only a file whose mark is another list's gets the names it lacks, at its end. So a line the player
-deleted stays away, and a file written by hand is never touched. An empty file, or one of zeros, is what a power cut
-can leave: it is written anew.
+deleted stays away, and a file written by hand is never touched. A new file has another name until it is whole. An
+empty one, or one of zeros, as a power cut could leave of an older version's, is written anew.
 
 **Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c` (`check-pc.exe`
 has it too), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
@@ -534,10 +534,10 @@ libraries. In order it:
 through `play.cmd`, which says so in `HALO2_PORT_START_FILE`. Every tool here sets `HALO2_PORT_WINDOW` or gives the
 program no text window of its own, and starts the game itself.
 
-This process is not the game. It starts the program twice more, for the look at the player's copy and then for the game,
-and waits in the text window. So an end that the game cannot report itself, a graphics driver's or Windows's, is still
-told in plain words. (That Windows did not let the program begin, or that it is of another build, only `play.cmd` can
-say.) The status is 0, or 1 when it has said what went wrong. It also
+This process is not the game. It starts the program twice more, for the look at the player's copy, which prints its folder,
+and for the game with that folder, and waits in the text window. So an end that the game cannot report itself, a graphics
+driver's or Windows's, is still told in plain words. (That Windows did not let the program begin, or that it is of another
+build, only `play.cmd` can say.) The status is 0, or 1 when it has said what went wrong. It also
 
 - takes a copy that is dropped on the program (`play.cmd` hands on the whole line it was started with, since the command
   interpreter breaks a name with `&` in it), and chooses the window, the graphics card, the sound and, with a folder
@@ -545,11 +545,11 @@ say.) The status is 0, or 1 when it has said what went wrong. It also
 - keeps `log.txt`, the last game's `log-before.txt`, `output.txt` and `window.txt` beside the program. It holds the log
   open, so a second start from the folder finds the first one and ends.
 
-**The text window** goes away with the game after a double click, unless something went wrong or could be better: the
-processor drew the game, it had no sound or no music, or a line of the player's settings file is of no use. Then the
-window says so and stays until Enter is pressed. `play.cmd` keeps it each time. The program is linked as one for a text
-window, since the copy's progress is read there too, Ctrl+C ends a game whose window never came, and the tests, a
-launcher and the command interpreter wait for its end.
+**The text window** goes away with the game after a double click, unless something went wrong or could be better: a
+damaged file, a full or missing disk, no memory addresses left, the processor in the graphics card's place, no sound, no
+music, a line or a key in the settings file that is of no use. Then it says so and stays until Enter is pressed;
+`play.cmd` keeps it each time. The program is linked as one for a text window, since the copy's progress is read there
+too, Ctrl+C ends a game whose window never came, and the tests, a launcher and the command interpreter wait for its end.
 
 ### Ctrl+C and the console's other events
 
@@ -582,7 +582,8 @@ read the list on the standard error.
 
 Host code for graphics, sound, the window and the network is written against C and POSIX names. `windows/` has one small
 header for each such header they include, and each includes `host_windows.h`. A Windows build puts
-`-Iport/runtime/windows` first, compiles the file as it is and links it with `host_windows.c`. It gives them:
+`-Iport/runtime/windows` first, compiles the file as it is and links it with the host layer's three files
+(`WINDOWS_HOST_LAYER` in `test.py`). It gives them:
 
 - files and folders, with `rename` over an existing file, reads and writes at an offset, and times to 100 ns;
 - threads, mutexes, conditions, sleeps on the steady clock, a thread's processor time, and the number of processors
@@ -595,7 +596,7 @@ header for each such header they include, and each includes `host_windows.h`. A 
 
 ### What a Windows PC does and Wine does not show
 
-`host_windows.c`, the start-up and `memory.c` follow what Windows documents. `windows/strict_system.c` plays such a
+The host layer, the start-up and `memory.c` follow what Windows documents. `windows/strict_system.c` plays such a
 Windows in the host layer's test:
 
 | On a Windows PC | What the port does |
@@ -610,6 +611,7 @@ Windows in the host layer's test:
 | the C library has room for so many open files | an open that finds none changes nothing on the disk |
 | a sleep or a timed wait may end one tick early | it goes on to its end |
 | an empty drive's top folder lists nothing | it is an empty folder |
+| a disk that fills up may take a part of a write, which under Wine the C library calls a failure, for an older call's reason | the part counts as written, and the next write fails for want of room |
 | the C library may end the program for an `fopen` mode it does not know | the mode is read here; an unknown one fails |
 
 It needs a 64-bit Windows, and version 1903 of Windows 10 or later for letters outside the code page. An older one has
@@ -649,8 +651,13 @@ Otherwise the program uses the last copy or asks. The script sets defaults for w
 neighbouring `drives` folder when present. `sh play.sh --menu` adds a desktop entry, and a start from a new location
 repairs one whose file has gone. A start that failed, a missing window or a missing SDL 3 behind SDL 2 brings up
 `check-pc.sh`. A double click on the program itself runs the neighbouring `play.sh` (`start_beside.c`).
-`linux/folder.py FOLDER PROGRAM` makes a test folder; [link/README.md](../link/README.md#a-folder-for-a-player-on-windows-and-on-linux)
-has the one that is handed on.
+`linux/folder.py FOLDER PROGRAM` makes a test folder, not [the one that is handed on](../link/README.md#a-folder-for-a-player-on-windows-and-on-linux).
+
+**After a game** `play.sh` shows one message, in the log's own words, when the next game could be better: no sound, no
+music, a line of the settings file or a key in it that is of no use. A game that the system killed, as when the PC has no
+memory left, gets one too. systemd may then ask all that was started with the game to end, so the script outlasts that
+request and starts the message in a group of its own; `systemd-oomd` ends it at once, and `check-pc.sh` says it later. No
+message comes in a terminal, where the lines are read already, nor where `HALO2_PORT_WINDOW` was set for `play.sh`.
 
 **The log** (`player.c`). Where nobody reads the standard error (the null device, the system's own log, the file in which
 older desktops collect every program's lines), the lines go to `log.txt` in the folder of the saves. The game before is in
@@ -687,6 +694,10 @@ many pads the far left and up: such a pad counts as at rest.
 Linux knows it by its number and socket, then by its number alone, and two pads that report the same of both can trade
 places. Windows tells only which of four places a pad has. One that went alone comes back into its own; of several, the
 first one back may get the lowest free one. If players have changed places, plug all pads in anew in the right order.
+
+**Who is player one.** The game remembers the last profile of each of its ports, and the keyboard and a pad come in either
+order. So whoever first presses start or A at the title gets the game's first place, and the one that was there takes the
+other (`input.c`). A press that ends a film does not count, and a gamepad script has an order of its own.
 
 **A gamepad in two halves.** The kernel shows each half of a pair of Nintendo's Joy-Con as a device of its own. A left
 and a right half play as one gamepad: new ones in the order they come, and two that have played together find each

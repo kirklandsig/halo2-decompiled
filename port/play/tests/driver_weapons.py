@@ -2,7 +2,7 @@
 import math
 import struct
 
-from driver import watches
+from driver import objects, watches, weapons
 from driver.levels import level3
 from tests.common import AHEAD, ORIGIN, check, fighter, framed, in_world, load_drive
 
@@ -54,18 +54,63 @@ def charges_are_read():
     assert watches.rounds(dict(reads, **{CHARGE: 0.25})) == (first, 75)
 
 
+class LyingAbout:
+    """The game's pool with these weapons in it, each (place, spare and loaded rounds, share of its charge spent, kind),
+    and with one that is carried and an object that is no weapon. Kind 0 has a magazine, 1 fires from a charge, 2 is a
+    blade."""
+    TABLE, KINDS, POOL = 0x100000, 0x200000, 0x300000
+
+    def __init__(self, *weapons):
+        self.parts = {self.POOL: bytearray(12 * watches.POOL_SIZE), self.TABLE: bytearray(16 * 3)}
+        for kind, (magazines, most, triggers) in enumerate(((1, 36, 1), (1, 0, 1), (0, 0, 0))):
+            at = self.KINDS + 0x1000 * kind
+            struct.pack_into("<I", self.parts[self.TABLE], 16 * kind + 8, at)
+            self.parts[at] = bytearray(objects.PARTS + 20)
+            struct.pack_into("<iIiIi", self.parts[at], objects.PARTS, magazines, at + 0x800, triggers, 0, triggers)
+            self.parts[at + 0x800] = struct.pack("<10x2h", most, 0)
+        rows = [(w, objects.WEAPON, 0xffffffff) for w in weapons]
+        rows += [(((1.0, 0.0, 0.0), 90, 30, 0.0, 0), sort, held) for sort, held in ((1, 0xffffffff), (2, 0xe1000005))]
+        for i, ((place, spare, loaded, spent, kind), sort, held) in enumerate(rows):
+            raw, at = bytearray(objects.ROUNDS + 4), 0x400000 + 0x1000 * i
+            struct.pack_into("<HBBII", self.parts[self.POOL], 12 * (i + 7), 0xe100 + i, 1, sort, 0, at)
+            struct.pack_into("<I", raw, 0, 0xab0000 + kind)
+            struct.pack_into("<I", raw, objects.PARENT, held)
+            struct.pack_into("<3f", raw, objects.PLACE, *place)
+            struct.pack_into("<f", raw, objects.CHARGE, spent)
+            struct.pack_into("<2h", raw, objects.ROUNDS, spare, loaded)
+            self.parts[at] = raw
+        self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}
+
+    def memory(self, address, size):
+        return next((bytes(raw[address - at:address - at + size]) for at, raw in self.parts.items()
+                     if at <= address and address + size <= at + len(raw)), None)
+
+
 @check
-def weapon_of_a_fallen_enemy():
-    """Both weapons dry: to where the last enemy fell, and the action button held there; taken when the weapon in hand
-    is another, which counts as good for 10 bursts more though it reads no round; else three tries."""
+def weapons_that_lie_about():
+    """What the driver takes for a weapon that lies about, and what is left in it: rounds, or hundredths of a charge.
+    None for a blade or one that somebody carries."""
+    there = LyingAbout(((3.0, 0.0, 0.0), 90, 30, 0.0, 0), ((4.0, 0.0, 0.0), 0, 0, 0.0, 0),
+                       ((5.0, 0.0, 0.0), 7, 7, 0.25, 1), ((2.0, 0.0, 0.0), 0, 0, 0.0, 2))
+    d, _, _ = fighter([])
+    d.memory = there.memory
+    assert d.weapons_lying(there.reads) == [((3.0, 0.0, 0.0), 120), ((4.0, 0.0, 0.0), 0), ((5.0, 0.0, 0.0), 75)]
+    assert not d.weapons_lying({}) and not d.weapons_lying({watches.POOL: there.POOL})
+
+
+@check
+def weapon_gone_to():
+    """Both weapons dry: to the nearest that lies about with something in it, and the action button held there; taken
+    when the weapon in hand is another, which counts as good for 10 bursts more though it reads no round; else three
+    tries, and not to that one again for a while. With rounds left, or on the later levels, nothing is looked for."""
+    there = LyingAbout(((1.5, 0.0, 0.0), 0, 4, 0.0, 0), ((3.0, 0.0, 0.0), 0, 40, 0.0, 0),
+                       ((-6.0, 0.0, 0.0), 0, 0, 0.0, 1))
     for takes in (True, False):
-        d, sent, logs = fighter([(0, 62, 3, (3.0, 0.0, 0.0), 1)])
-        d.s.update({"rounds": (0, 0), "weapon": 5})
-        assert d.fight(1.0, 1000, ORIGIN, AHEAD) and not d.s.get("fallen")
-        d.s["actors"] = []
-        d.fight(1.0, 1030, ORIGIN, AHEAD)
-        assert d.s.get("fallen") == [((3.0, 0.0, 0.0), 1030)], (d.s.get("fallen"), d.s["fight"], logs)
-        assert d.take(1032, ORIGIN, AHEAD) and d.s["pending"]["target"] == (3.0, 0.0), d.s["pending"]
+        d, sent, logs = fighter([])
+        d.memory = there.memory
+        d.s.update(CALM, rounds=(0, 0), hit_at=700)
+        d.look_for_weapons(1000, there.reads)
+        assert d.take(1000, ORIGIN, AHEAD) and d.s["pending"]["target"] == (3.0, 0.0), (d.s["pending"], logs)
         at, now = (2.9, 0.0, 0.0), 1100
         assert d.take(now, at, AHEAD) and sent[-1] == "+0 press x-button 30t", sent[-2:]
         if takes:
@@ -80,16 +125,26 @@ def weapon_of_a_fallen_enemy():
                 now += 50
                 d.take(now, at, AHEAD)
             assert sum("x-button" in l for l in sent) == 3 and "no weapon taken" in logs[-1], (sent, logs[-1])
-            assert not d.take(now + 1, at, AHEAD), "a second place where none fell"
+            for later, places in ((now + 1, [-6.0]), (1001 + weapons.FETCH_AGAIN, [3.0, -6.0])):
+                d.look_for_weapons(later, there.reads)
+                assert [q[0] for q, _ in d.s["fallen"]] == places, (later, d.s["fallen"])
+    for more, looks in (({"rounds": (30, 0)}, True), ({"rounds": (61, 0)}, False), ({"rounds": (0, 9)}, False),
+                        ({"rounds": (0, 0), "later": 112}, False), ({"rounds": (0, 0), "hit_at": 990}, True),
+                        ({"rounds": (30, 0), "hit_at": 990}, False)):
+        d, _, _ = fighter([])
+        d.memory = there.memory
+        d.s.update(dict(CALM, hit_at=700), **more)
+        d.look_for_weapons(1000, there.reads)
+        assert ("fallen" in d.s) == looks, more
 
 
-FALLEN, BESIDE = ((2.9, 0.1, 0.0), 900), (2.9, 0.0, 0.0)            # where an enemy fell and when, and a place there
+LYING, BESIDE = ((2.9, 0.1, 0.0), 900), (2.9, 0.0, 0.0)     # where a weapon was seen and when, and a place there
 
 
-def near_a_fallen(rounds, **more):
-    """A driver with so many rounds beside a fallen enemy, unhurt, what it sends, and its log."""
+def near_a_weapon(rounds, **more):
+    """A driver with so many rounds beside a weapon that lies there, unhurt, what it sends, and its log."""
     d, sent, log = fighter([])
-    d.s.update(dict(CALM, rounds=rounds, fallen=[FALLEN], hit_at=700), **more)
+    d.s.update(dict(CALM, rounds=rounds, fallen=[LYING], hit_at=700), **more)
     return d, sent, log
 
 
@@ -99,7 +154,7 @@ def second_weapon_is_changed():
     button, which changes the weapon in hand. With many rounds left, or a second that has some, nothing; nor with the
     shield down or just hit."""
     for rounds, takes in (((30, 0), True), ((61, 0), False), ((30, 5), False), ((None, None), False)):
-        d, sent, log = near_a_fallen(rounds)
+        d, sent, log = near_a_weapon(rounds)
         assert d.take(1000, BESIDE, AHEAD) == takes, rounds
         if takes:
             assert sent[-1] == "+0 press y-button 4t" and "the second weapon is dry" in log[-1], (sent, log)
@@ -110,30 +165,30 @@ def second_weapon_is_changed():
             assert not d.take(1082, BESIDE, AHEAD) and "a weapon taken" in log[-1], log
             assert sum("y-button" in l for l in sent) == 1, sent
     for hurt in ({"vit_now": (30.0, 70.0, 1.0, 0.4)}, {"hit_at": 900}):
-        assert not near_a_fallen((30, 0), **hurt)[0].take(1000, BESIDE, AHEAD), hurt
+        assert not near_a_weapon((30, 0), **hurt)[0].take(1000, BESIDE, AHEAD), hurt
 
 
 @check
 def weapon_that_bursts_is_changed():
-    """On board of the fifth level's platform the second weapon that bursts is changed for a fallen enemy's, whatever
+    """On board of the fifth level's platform the second weapon that bursts is changed for one that lies about, whatever
     the first one has left, once, and the unit goes back to its stand; elsewhere, or with the other one in hand,
     nothing is."""
     for more, takes in (({}, True), ({"on_deck": None}, False), ({"weapon": 9}, False), ({"blast": -1}, False)):
-        d, sent, log = near_a_fallen((96, 8), **dict({"blast": 9, "on_deck": 500, "fronts": 3, "due": 3}, **more))
+        d, sent, log = near_a_weapon((96, 8), **dict({"blast": 9, "on_deck": 500, "fronts": 3, "due": 3}, **more))
         assert d.take(1000, BESIDE, AHEAD) == takes and d.s["due"] == (4 if takes else 3), more
         if takes:
             assert sent[-1] == "+0 press y-button 4t" and "bursts" in log[-1], (sent, log)
             d.s.update(rounds=(8, 96), weapon=9)
             assert d.take(1041, BESIDE, AHEAD) and sent[-1] == "+0 press x-button 30t", sent
-            d.s.update(rounds=(100, 96), weapon=7, fallen=[FALLEN])
+            d.s.update(rounds=(100, 96), weapon=7, fallen=[LYING])
             assert not d.take(1082, BESIDE, AHEAD) and d.s["blast"] == -1, log
             assert not d.take(1083, BESIDE, AHEAD), "a second one for nothing"
 
 
 @check
 def weapon_beside_an_edge():
-    """None is gone for past an edge of the third level (one whose owner was read as he fell), nor on the gangway to the
-    seventh level's lift, 1.9 wide over the shaft."""
+    """None is gone for past an edge of the third level, nor on the gangway to the seventh level's lift, 1.9 wide,
+    beside it over the shaft, or on the lift from outside it."""
     third = {"goal": level3.GOALS.index(35)}
     for at, place, more, takes in (
             ((48.5, -80.1, -2.0), (50.6, -81.1, -2.2), third, False),
@@ -141,8 +196,11 @@ def weapon_beside_an_edge():
             ((48.5, -80.1, -2.0), (47.5, -78.5, -2.0), third, True),
             ((0.4, 92.6, 52.0), (0.1, 88.8, 52.0), {"level": 7}, False),
             ((0.4, 92.6, 52.0), (-0.4, 90.0, 52.0), {"level": 7}, False),
+            ((1.5, 91.0, 52.0), (-2.0, 87.4, 52.0), {"level": 7}, False),
+            ((1.5, 91.0, 52.0), (-3.0, 85.5, 52.0), {"level": 7}, False),
+            ((0.0, 83.0, 40.0), (-3.0, 80.5, 40.0), {"level": 7}, True),
             ((0.4, 92.6, 52.0), (0.4, 91.6, 52.0), {"level": 7}, True)):
-        d, _, log = near_a_fallen((0, 0), **dict(more, fallen=[(place, 900)]))
+        d, _, log = near_a_weapon((0, 0), **dict(more, fallen=[(place, 900)]))
         assert d.take(1000, at, AHEAD) == takes, (place, more, log)
 
 

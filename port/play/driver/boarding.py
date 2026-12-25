@@ -92,6 +92,8 @@ class Boarding:
             return False
         car = s.get("other_car")            # (the wingman's, on the sixth level)
         if car and self.wingman_still_boards(tick - car.get("since", tick)):
+            if s.get("board"):
+                s["board"]["t0"] = tick     # (its own time begins after the wait)
             return False
         b = s.get("board")
         if b and (b["t0"] > tick or b["handle"] in s.get("refused", ())):

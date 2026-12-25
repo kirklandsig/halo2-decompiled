@@ -311,11 +311,13 @@ def search_jumps_when_blocked():
 
 @check
 def way_jumps_when_blocked():
-    """A known way's push that moved nothing is made again with a jump, before any goal."""
-    d, sent, _ = on_way([(9.0, 0.0), (12.0, 0.0)])
-    for k, x in enumerate((0.0, 1.0, 1.0)):
-        d.approach(9, FAR_BOX, (x, 0.0, 0.0), AHEAD, 1000 + 100 * k, 1.0 * k)
-        assert jumps(sent) == (k == 2), (k, sent)
+    """A known way's push that moved nothing is made again with a jump, before any goal but those beside a drop."""
+    for goal, hops in ((9, True), (levels.NO_HOP[0], False)):
+        d, sent, _ = on_way([(9.0, 0.0), (12.0, 0.0)])
+        d.ways = {goal: [(9.0, 0.0, 0.0), (12.0, 0.0, 0.0)]}
+        for k, x in enumerate((0.0, 1.0, 1.0)):
+            d.approach(goal, FAR_BOX, (x, 0.0, 0.0), AHEAD, 1000 + 100 * k, 1.0 * k)
+            assert jumps(sent) == (k == 2 and hops), (goal, k, sent)
 
 
 @check

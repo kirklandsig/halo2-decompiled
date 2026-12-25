@@ -214,7 +214,8 @@ def room_below_is_hunted_through():
 
 @check
 def gallery_doors_in_turn():
-    """Each door of the last room's gallery is gone to in its turn, and the unit goes through the one that opens."""
+    """Each door of the last room's gallery is gone to in its turn, and the unit goes through the one that opens. It
+    never searches for another way there."""
     w = Waits("halls6", since=5000)
     went, w.d.approach = [], lambda goal, box, *a, **k: went.append(box[3][1] + 0.4)
     for tick, pos, doors, y in ((5010, (127.0, 0.0, 26.5), (0.0, 0.0), 6.4),
@@ -224,7 +225,8 @@ def gallery_doors_in_turn():
                                 (6510, (122.5, -6.4, 28.0), (1.0, 0.0), -8.5),
                                 (7500, (122.5, -6.8, 28.0), (0.0, 0.0), -8.5)):
         w.d.s["dev"].update({215: doors[0], 221: doors[1]})
-        assert w.wait("halls6", pos, tick) and not w.passed
+        w.d.s["search"] = {}
+        assert w.wait("halls6", pos, tick) and not w.passed and "search" not in w.d.s
         assert (round(went.pop(), 2) == y if y else w.rested.pop()) and not went and not w.rested, (tick, pos)
     assert "south" in w.passes("halls6", (122.6, -8.2, 28.0), 7600)
 
@@ -295,7 +297,7 @@ def flight_of_the_sixth_level():
 
 @check
 def vehicles_for_the_flight():
-    """Before the flight the first player and the last one have a vehicle each: the wingman's is the nearer to it of the
+    """Before the flight the first two of three players have a vehicle each: the wingman's is the nearer to it of the
     two that no friend takes, the first waits until it sits there, but not for ever, and takes the other. None between
     two flights, nor for one player."""
     seat = {"seat": 0, "handle": 9, "place": (100.0, 0.0, 30.0)}
@@ -305,7 +307,7 @@ def vehicles_for_the_flight():
     d.vehicles = lambda reads, every=False: parked
     wingman = types.SimpleNamespace(own=at, sits=None, refused=[])
     assert not d.wingman_still_boards(0)
-    d.followers = [types.SimpleNamespace(own=(110.0, 3.0, 26.5), sits=(7, 1, 0xffffffff)), wingman]
+    d.followers = [wingman, types.SimpleNamespace(own=(110.0, 3.0, 26.5), sits=(7, 1, 0xffffffff))]
     for tick in (1000, 1400):
         car = d.s["other_car"] = d.vehicle_for_wingman(tick, {})
         assert car["handle"] == 9 and car["own"] and "seats" not in car and car["since"] == 1000, car

@@ -610,9 +610,7 @@ static void say_what_comes_next(void)
 	char folder[PATH_ROOM], path[PATH_ROOM + 300];
 	printf("What only a person can see is listed in by-hand.txt, a line for each.\n");
 	if (own_folder(folder, sizeof(folder)) == 0 && find_image(path, sizeof(path)) > 0)
-		printf(start_file_makes_drives(folder) ?
-			"\n%s\ndrag the folder that holds the game's own maps folder onto play.cmd, beside this program.\n%s" :
-			"\n%s\ndouble-click halo2-port.exe, beside this program. The first time it asks for your copy of the game.\n%s",
+		printf("\n%s\ndouble-click halo2-port.exe, beside this program. The first time it asks for your copy of the game.\n%s",
 			counts[1] ? "To play, first put right what did not pass, where you can. Then" : "To play,",
 			"At the game's title press Escape (the gamepad's start button). Then the arrow keys move,\n"
 			"Enter chooses (A) and Backspace goes back (B). A new profile's name is picked on the\n"

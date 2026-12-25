@@ -14,7 +14,7 @@ to the same cases on both builds:
   target (the probe's command); the lists of files are port/library/test.py's own (its SOURCES and
   CALLERS tables; the support files and the loader's units are copied below from its two measure
   functions and must follow them);
-- the compiler layer's runtime, the runtime's host layer (host_windows.c) and the port's Windows start-up
+- the compiler layer's runtime, the runtime's host layer (host_windows*.c) and the port's Windows start-up
   with the part for the C library DLL;
 - the library's, the runtime's and the compiler layer's C commands with the port's floating point, as
   port/link.py's Windows step builds them (its with_host_fp: -msse2 -mfpmath=sse unless a
@@ -339,7 +339,8 @@ class Tree:
         p = commands.run(commands.layer(layer))
         if p.returncode:
             raise NotBuilt("the compiler layer's msvc_runtime.c does not compile for Windows:\n%s" % p.stderr.strip()[-3000:])
-        self.shared = [layer, commands.compiled("port/runtime/host_windows.c", commands.runtime)[0]]
+        self.shared = [layer] + [commands.compiled("port/runtime/" + name, commands.runtime)[0]
+                                 for name in runtime_test.WINDOWS_HOST_LAYER]
         self.start, bad = probe.windows_start_objects(OUT, commands.run)
         if not self.start:
             raise NotBuilt("the start-up's %s does not compile" % bad)

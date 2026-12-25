@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 
+import run
 from runner import ROOT
 from runner.facts import (
     BUILTIN_COUNT, BUILTIN_DATA, BUILTIN_FILES, BUILTIN_MAX, BUILTIN_SIZE, EDITED_VARIANT, EDIT_SCREENS,
@@ -151,6 +152,16 @@ def read_buttons_follow_the_games_order():
             assert BUTTON_FRAMES <= off < BUTTON_FRAMES + 8, button
             assert masks[off - BUTTON_FRAMES] == value, button
     assert [dpad_moves(n) for n in range(6)] == [0, 1, 1, 2, 3, 4]
+
+
+@check
+def run_py_has_what_the_windows_games_take_from_it():
+    """port/winplay/games.py reads a lobby's options through run.py, as its "menus" ("m" for short): each name it
+    uses is one of run.py's, and run.py hands on no others."""
+    games = read_file(os.path.join(ROOT, "port", "winplay", "games.py"))
+    uses = set(re.findall(r"\b(?:menus|m)\.([A-Za-z_]+)\b", games))
+    handed_on = re.findall(r"^from runner\.\w+ import (.*?)  # noqa: E402, F401$", read_file(run.__file__), re.M)
+    assert uses == set(", ".join(handed_on).split(", ")) and all(hasattr(run, name) for name in uses), (uses, handed_on)
 
 
 @check

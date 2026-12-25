@@ -377,11 +377,12 @@ def a_kill_that_ends_its_round_is_counted():
 @check
 def a_player_ends_its_own_life_only_straight_down():
     """{game dies N} on a made-up player with two grenades a life: a grenade ends the life when it was thrown with the
-    view straight down, as far as it goes. A player whose grenades do nothing is given up as soon as they are gone, and
-    one look that finds none ends nothing."""
+    view straight down, as far as it goes. On a slope it rolls away, and the next is thrown somewhere else. A player
+    whose grenades do nothing is given up as soon as they are gone, and one look that finds none ends nothing."""
 
-    def dies(harm=True, turn=0.35, blinks=False):
-        game, view, state = PlayedGame(2, {}), [20.0], {"up": 0.0, "left": 2, "down": False, "back": 0, "thrown": 0}
+    def dies(harm=True, turn=0.35, blinks=False, slope=False):
+        game, view = PlayedGame(2, {}), [20.0]
+        state = {"up": 0.0, "left": 2, "back": 0, "thrown": 0, "slope": slope, "walks": 0}
         headers, unit = 0x7c00, 0x7000
         game.names.update({OBJECTS: 0x110})
         game.put(0x110, "<I", 0x120)
@@ -396,34 +397,37 @@ def a_player_ends_its_own_life_only_straight_down():
             elif words[0] == "down" and state["left"] and not state["back"]:
                 state["left"] -= 1
                 state["thrown"] += 1
-                if harm and view[0] < -84:
+                if harm and view[0] < -84 and not state["slope"]:
                     state["back"] = probe.tick + 150
+
+        def walks(probe, done, most):
+            state["walks"], state["slope"] = state["walks"] + 1, False
+            yield probe.ticks(30)
         probe = Probe(None, game.names.get, lambda mem: None)
         probe.mem, probe.tick, probe.now, probe.pad_line = game, 0, 0.0, line
         probe.control = lambda pad=None: (-1 if state["back"] else 0x10, 0.0, math.radians(view[0]), 0.0, 0.0, False)
         probe.rules = type("Rules", (), {"own": [], "suicide": lambda self, player, tick: self.own.append(player)})()
         steps, wait = end_own_lives(probe, 2), lambda: True
-        for tick in range(6000):
-            probe.tick, probe.now = tick, tick / 30.0
-            view[0] = max(-85.0, view[0] + state["up"] * turn)
-            if state["back"] and tick >= state["back"]:
-                state["back"], state["left"], view[0] = 0, 2, 20.0
-            game.put(unit + UNIT_GRENADES, "<BB", 0 if blinks and tick % 4 else state["left"], 0)
-            game.put(game.player(0) + PLAYER_UNIT, "<i", -1 if state["back"] else 0x10)
-            if wait():
-                try:
-                    wait = next(steps)
-                except StopIteration:
-                    break
+        with replaced(explore=walks):
+            for tick in range(6000):
+                probe.tick, probe.now = tick, tick / 30.0
+                view[0] = max(-85.0, view[0] + state["up"] * turn)
+                if state["back"] and tick >= state["back"]:
+                    state["back"], state["left"], view[0] = 0, 2, 20.0
+                game.put(unit + UNIT_GRENADES, "<BB", 0 if blinks and tick % 4 else state["left"], 0)
+                game.put(game.player(0) + PLAYER_UNIT, "<i", -1 if state["back"] else 0x10)
+                if wait():
+                    try:
+                        wait = next(steps)
+                    except StopIteration:
+                        break
         assert state["up"] == 0.0, "the look's stick is still held"
-        return not measurement_faults(probe.results), state["thrown"], len(probe.rules.own), tick
+        return not measurement_faults(probe.results), state["thrown"], len(probe.rules.own), state["walks"], tick
     with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0):
-        right, thrown, own, _ = dies()
-        assert right and thrown == 2 and own == 2, (right, thrown, own)
-        right, thrown, own, _ = dies(blinks=True)
-        assert right and thrown == 2 and own == 2, (right, thrown, own)
-        right, thrown, own, tick = dies(harm=False)
-        assert not right and thrown == 2 and not own and tick < 1500, (right, thrown, own, tick)
+        assert dies()[:4] == (True, 2, 2, 0), dies()
+        assert dies(blinks=True)[:4] == (True, 2, 2, 0), dies(blinks=True)
+        assert dies(slope=True)[:4] == (True, 3, 2, 1), dies(slope=True)
+        assert dies(harm=False)[:4] == (False, 2, 0, 2) and dies(harm=False)[4] < 1500, dies(harm=False)
 
 
 @check

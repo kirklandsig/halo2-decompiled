@@ -193,10 +193,8 @@ class Top:
         self.tell_parts(tick, pos, found)
         left = dict((n, found.get(mark, found[n])["place"]) for n, mark in PARTS.items() if n in found and
                     found[n]["body"] > 0.0)
-        blade, held = reads.get(watches.BLADE_TYPE), reads.get(watches.HELD)
-        slots = [i for i in range(4) if isinstance(blade, int) and reads.get(watches.magazine_specs(i)[0]) == blade]
-        in_hand = isinstance(held, int) and held & 0xff in slots
-        if not slots:
+        has, in_hand = self.has_blade(reads)
+        if not has:
             self.take_blade(seconds, tick, pos, fw)
             return
         if self.strike(tick, pos, fw, in_hand):
@@ -215,7 +213,7 @@ class Top:
         # (the machine swings, and nothing harms its parts)
         if found[n]["proof"] or self.script_global(36) and not self.script_global(30):
             self.rest(fw, tick)
-        elif isinstance(held, int) and not in_hand:
+        elif not in_hand:
             self.blade_in_hand(tick)
         elif not self.look_to(left[n], pos, fw, tick, 10.0) and not 0 <= tick - s.get("cut_at", -1000) < 40:
             s["cut_at"], cuts = tick, s.get("cuts", 0)
@@ -234,6 +232,13 @@ class Top:
                 told[n] = (now["place"], now["body"])
                 self.log("t%d object %d at %s, body %.3f, %.1f from the unit" % (
                     tick, n, self.where(now["place"]), now["body"], math.dist(now["place"], pos)))
+
+    @staticmethod
+    def has_blade(reads):
+        """Whether the unit carries a blade, and whether that is the weapon in its hand."""
+        blade, held = reads.get(watches.BLADE_TYPE), reads.get(watches.HELD)
+        slots = [i for i in range(4) if isinstance(blade, int) and reads.get(watches.magazine_specs(i)[0]) == blade]
+        return bool(slots), isinstance(held, int) and held & 0xff in slots
 
     def blade_in_hand(self, tick):
         if tick - self.s.get("swapped", -1000) >= 60:
@@ -286,7 +291,7 @@ class Top:
 
     def down7(self, seconds, tick, reads, pos, fw):
         """Back to the plate in the middle and down again by its control, which works once the lift hangs on the falling
-        part (device 393 at 1)."""
+        part (device 393 at 1). Who stands beside the unit is struck first: one pushes it off the narrow places."""
         s, (x, y, z) = self.s, level7.CORE_LIFT
         if pos[2] < 50.0:
             self.passed(seconds, tick, pos, "down from the top floor")
@@ -294,6 +299,9 @@ class Top:
         self.named(tick, reads, TOP_OBJECTS)
         if self.swung(pos, True)[2] < 91.5:
             self.rest(fw, tick)             # (on its way down)
+            return
+        has, in_hand = self.has_blade(reads)
+        if has and self.strike(tick, pos, fw, in_hand):
             return
         plate, since = (x, y, self.swung((x, y, TOP_MIDDLE[2]))[2]), tick - s.get("pressed7", -1000)
         if flat(pos, plate) > 0.6 and not (flat(pos, plate) < 1.2 and 0 <= since < 240):

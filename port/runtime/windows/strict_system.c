@@ -1,6 +1,6 @@
 /* port/runtime/windows/strict_system.c: a Windows as strict as its
    documents say, for a test under Wine, which is more lenient. The host
-   layer (host_windows.c), built once more with strict_system.h in front,
+   layer (host_windows*.c), built once more with strict_system.h in front,
    calls these in place of the system's; each checks what Windows would
    refuse and passes the rest on.
 
@@ -17,6 +17,10 @@
    - A disk may fill up between two steps: while port_strict_full is above
      0, each move to a name it is not to take from another file counts it
      down and fails (error 112).
+   - port_strict_room, when it is not below 0, is the room left on the disk,
+     in bytes. A write of more takes that much and fails as in Wine's C
+     library, whose reason is the last error, some earlier call's; one that
+     finds no room fails with the system's own error (112).
    - port_strict_disk set: that is the name of every disk's file system.
    - port_strict_old set: the file system has no delete and no rename by
      POSIX's rule (error 87), as an older Windows or a memory stick has none.
@@ -112,6 +116,8 @@ PORT_IMPORT void *__stdcall GetProcAddress(void *library, const char *name);
 char *__cdecl getenv(const char *name);
 intptr_t __cdecl _wfindfirst64(const unsigned short *pattern, void *data);
 int *__cdecl _errno(void);
+unsigned long *__cdecl __doserrno(void);
+int __cdecl _write(int handle, const void *data, unsigned int size);
 
 /* the test's settings and the count it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
@@ -120,6 +126,7 @@ int port_strict_shared;
 uint64_t port_strict_time;
 int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 int port_strict_stopped, port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
+int port_strict_room = -1;
 volatile int port_strict_selecting;
 volatile int port_strict_box_open, port_strict_boxes, port_strict_boxes_most;
 unsigned short port_strict_box_text[400];
@@ -516,6 +523,25 @@ intptr_t __cdecl port_strict_wfindfirst64(const unsigned short *pattern, void *d
 	if (!port_strict_empty && strict_name(pattern, 260))
 		return _wfindfirst64(pattern, data);
 	*_errno() = 2;
+	return -1;
+}
+
+int __cdecl port_strict_write(int handle, const void *data, unsigned int size)
+{
+	const unsigned int part = (unsigned int)port_strict_room;
+	unsigned long error = 112;
+	if (port_strict_room < 0 || handle == 2)
+		return _write(handle, data, size);
+	port_strict_room = part < size ? 0 : (int)(part - size);
+	if (part >= size)
+		return _write(handle, data, size);
+	if (part)
+	{
+		__asm__ volatile("movl %%fs:0x34, %0" : "=r"(error));
+		_write(handle, data, part);
+	}
+	*__doserrno() = error;
+	*_errno() = error == 112 ? 28 : 22;
 	return -1;
 }
 

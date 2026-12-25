@@ -7,7 +7,7 @@ import struct
 import threading
 import time
 
-from runner.loading import load_linker
+from linker import commands, progress, windows_objects, windows_samples
 from runner.memory import read_block, read_word, signed
 from runner.screens import SCREEN_ID
 
@@ -36,15 +36,14 @@ COLUMNS = ("second", "frame", "clock", "cpu", "run", "queue", "read", "jobs", "t
 def linux_counter(image, folder):
     """(address, struct format) of the frames' count in the Linux IMAGE, or None; FOLDER takes link.py's small program
     that prints the offsets."""
-    fields = load_linker("progress").progress_fields(image, pathlib.Path(folder))[0]
+    fields = progress.progress_fields(image, pathlib.Path(folder))[0]
     return next(((at, kind) for name, at, kind in fields if name == FRAMES_COUNT_NAME), None)
 
 
 def windows_counter(map_file, folder):
     """The same for the Windows program with the map MAP_FILE: the address its link gave it."""
-    rows = load_linker("windows_objects").windows_map(pathlib.Path(map_file))[0]
-    fields = load_linker("windows_samples").windows_progress_fields(
-        load_linker("commands").load_probe(), pathlib.Path(folder), rows)[0]
+    rows = windows_objects.windows_map(pathlib.Path(map_file))[0]
+    fields = windows_samples.windows_progress_fields(commands.load_probe(), pathlib.Path(folder), rows)[0]
     return next(((at, kind) for name, at, kind in fields if name == FRAMES_COUNT_NAME), None)
 
 

@@ -1,0 +1,116 @@
+/* port/checks/marks.h: what the files that mark the game's own memory for the address checker share (checks.c, pools.c,
+   page_caches.c, heaps.c, level_data.c). In a program built without that checker all five are empty: everything stands under
+   the compiler's own word for "the address checker is on", and run.py is what turns that on.
+
+   The game's source is not changed for it. The linker's wrap puts a function of these files in front of one of the game's,
+   for the calls that come from the game's other files: run.py gives it each NAME_ of these files. The game's own function is
+   PORT_CHECKS_REAL of the name there, and the one in front of it PORT_CHECKS_WRAP. The records' layouts and the functions'
+   arguments are the game source's own. */
+
+#ifndef PORT_CHECKS_MARKS_H
+#define PORT_CHECKS_MARKS_H
+
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define PORT_CHECKS_ADDRESS 1
+#endif
+#endif
+
+#ifndef PORT_CHECKS_ADDRESS
+
+/* a program without the address checker: nothing */
+typedef int port_checks_nothing;
+
+#else
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* the checker's own calls for memory a program marks by hand */
+void __asan_poison_memory_region(void const volatile *address, size_t size);
+void __asan_unpoison_memory_region(void const volatile *address, size_t size);
+
+/* the game's functions keep fastcall (the console build's default); the console's calls are stdcall, a few of the game's
+   are members */
+#define PORT_CHECKS_CALL __attribute__((fastcall))
+#define PORT_CHECKS_REAL(name) __asm__("__real_" name)
+#define PORT_CHECKS_WRAP(name) __asm__("__wrap_" name)
+#define PORT_CHECKS_STD __attribute__((stdcall))
+#define PORT_CHECKS_THIS __attribute__((thiscall))
+
+#define PORT_CHECKS_OPEN 8u /* the checker keeps one mark for so many bytes, and a free record's first ones stay open */
+#define PORT_CHECKS_PAGE 0x1000u
+#define PORT_CHECKS_SECTOR 512u /* the game reads a file in whole ones */
+/* the console's memory as the game addresses it: taken whole at the start
+   (src/physical_memory_stages.cpp) and handed out piece by piece from there */
+#define PORT_CHECKS_CONSOLE_START 0x80000000u
+#define PORT_CHECKS_CONSOLE_END 0x84000000u
+
+/* the game's record pool (include/data_array.h, s_record_pool: 0x4c bytes) */
+struct port_checks_pool
+{
+	char name[0x20];
+	int32_t maximum_count;    /* +0x20 */
+	int32_t size;             /* +0x24: of one record */
+	uint8_t alignment_bits;   /* +0x28 */
+	uint8_t valid;            /* +0x29 */
+	uint16_t flags;           /* +0x2a */
+	uint32_t signature;       /* +0x2c */
+	void *allocator;          /* +0x30 */
+	int32_t first_free_index; /* +0x34 */
+	int32_t high_water_index; /* +0x38 */
+	int32_t actual_count;     /* +0x3c */
+	int16_t next_salt;        /* +0x40 */
+	uint16_t unknown42;       /* +0x42 */
+	uint8_t *data;            /* +0x44: the records */
+	uint32_t *bitmap;         /* +0x48: a bit a record in use */
+};
+typedef char port_checks_pool_size[sizeof(struct port_checks_pool) == 0x4c ? 1 : -1];
+
+/* ---- checks.c: the settings, the memory that is followed, the counts ---- */
+
+extern int port_checks_pool_mode;  /* 0 none, 1 the game state's, 2 every pool that can be followed */
+extern int port_checks_cache_mode; /* 0 none, 1 pages no block has, 2 and the bytes behind an entry's last sector */
+extern int port_checks_heap_mode;  /* 0 none, 1 the game's heaps of blocks */
+extern int port_checks_level_mode; /* 0 none, 1 the rooms of a level's own data that hold nothing */
+void port_checks_settings(void);   /* reads them, once */
+
+extern uintptr_t port_checks_state_start, port_checks_state_end; /* the game state's memory */
+int port_checks_in_state(uintptr_t start, uintptr_t end);
+int port_checks_followed(uintptr_t start, uintptr_t end);
+void port_checks_handed(uintptr_t start, size_t size);
+
+void port_checks_take(void); /* the lock on what these files note */
+void port_checks_give(void);
+int port_checks_doubled(unsigned long count);
+void port_checks_say(const char *what);
+
+/* ---- what each kind of memory does when some of it gets a new owner, or the game state is taken, read or written ---- */
+
+extern int port_checks_whole; /* passes over the whole state that are going on */
+extern volatile unsigned long port_checks_pools_marked, port_checks_records_closed, port_checks_records_opened;
+extern volatile unsigned long port_checks_passes, port_checks_pools_outside, port_checks_pools_forgotten;
+void port_checks_pools_handed(uintptr_t start, uintptr_t end);
+void port_checks_pools_new_state(void);
+void port_checks_pools_open(void);
+void port_checks_pools_by_content(void);
+
+extern volatile unsigned long port_checks_blocks_opened, port_checks_blocks_closed, port_checks_caches_marked;
+void port_checks_caches_handed(uintptr_t start, uintptr_t end);
+void port_checks_caches_state_open(void);
+void port_checks_caches_state_close(void);
+
+extern volatile unsigned long port_checks_heap_blocks;
+void port_checks_heaps_handed(uintptr_t start, uintptr_t end);
+void port_checks_heaps_new_state(void);
+void port_checks_heaps_state_open(void);
+void port_checks_heaps_state_close(void);
+void port_checks_heap_released(const struct port_checks_pool *pool);
+
+void port_checks_level_handed(uintptr_t start, uintptr_t end);
+
+#endif
+#endif

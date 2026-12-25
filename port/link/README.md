@@ -634,11 +634,11 @@ static objects, 64-bit division).
 
 Where such a link ends:
 
-- clang's Linux target compiles 1,866 of the 1,871 files. Seven compile-time size checks fail in the other five (a pointer
-  to a member function is 8 bytes there and 4 in Microsoft's layout), and 37 names of those files are missing.
+- clang's Linux target compiles 1,865 of the 1,872 files. Seven compile-time size checks fail in the other seven (a pointer
+  to a member function is 8 bytes there and 4 in Microsoft's layout), whose names are then missing.
 - Past them, a class with a virtual destructor has one slot more than in Microsoft's layout, and the source has classes
   that name such slots by number. A build that plays the game would need these declarations changed, class by class.
-- GCC reads 353 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
+- GCC reads 345 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
   -fno-exceptions -fno-stack-protector`.
 
 ## Running it from link.py

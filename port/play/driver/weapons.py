@@ -1,5 +1,5 @@
-"""The weapons: what is in the unit's hand and what is left in it, and going for another, one that a fallen enemy let go
-of or one that the level keeps."""
+"""The weapons: what is in the unit's hand and what is left in it, and going for another, one that lies about or one
+that the level keeps."""
 import math
 import struct
 
@@ -11,9 +11,12 @@ from driver.watches import number
 OTHER_WEAPON = "press y-button 4t"          # the button that changes the weapon in hand
 # rounds in both weapons at which the unit goes to those the level keeps, where the goal says no more
 ARMS_UNDER = 200
-TAKE_UNDER = 60             # and in one, the other dry, at which it goes to a fallen enemy's
+TAKE_UNDER = 60             # and in one, the other dry, at which it goes to one that lies about
+WORTH = 12                  # so much has to be left in one that is gone to
+LOOK_EVERY = 45             # ticks between two looks at what lies about
+FETCH_AGAIN = 1800          # ticks after which one that was gone to may be gone to again
 ARMS_AGAIN = 3000           # ticks after which a weapon the level keeps may be gone to again
-TAKE_FOR, KEPT_FOR = 500, 900               # ticks a trip to a fallen enemy's weapon and to a kept one may take
+TAKE_FOR, KEPT_FOR = 500, 900               # ticks a trip to a weapon that lies about and to a kept one may take
 # rounds of a weapon that blasts whoever stands near: it is told from the others by how few it holds
 BURSTS_WITH = 8
 
@@ -45,6 +48,7 @@ class Weapons:
         if before and None not in before + s["rounds"] and any(abs(a - b) > 20 for a, b in zip(before, s["rounds"])):
             self.log("t%d the rounds read %d and %d (%d and %d the sample before)" % ((tick,) + s["rounds"] + before))
         self.fires_on(tick, before)
+        self.look_for_weapons(tick, reads)
 
     def fires_on(self, tick, before):
         """The weapon fires on with the trigger let go: its rounds go down in four samples in a row, 60 ticks and more
@@ -113,6 +117,29 @@ class Weapons:
 
     # ---- another one
 
+    def spare(self, tick):
+        """Whether the unit, unhurt, may change its second weapon: the first is low and the second dry, or, on board of
+        the fifth level's platform, it is the one that bursts, which is not fired there."""
+        s, (now, other) = self.s, self.s.get("rounds") or (None, None)
+        return self.calm(tick) and (bool(now) and other == 0 and now <= TAKE_UNDER or now is not None and self.blasts())
+
+    def blasts(self):
+        """Whether the weapon that bursts is the second one, on board of the platform."""
+        s = self.s
+        return s.get("on_deck") is not None and s.get("blast") not in (None, -1, s.get("weapon"))
+
+    def look_for_weapons(self, tick, reads):
+        """In s["fallen"] those that lie about with something in them, as (place, tick of this look), while the unit is
+        in want of one. On the later levels port/winplay's rule for weapons looks for them."""
+        s = self.s
+        if s.get("later") or s.get("take") or not (self.dry() or self.spare(tick)) or \
+                0 <= tick - s.get("looked_at", -LOOK_EVERY) < LOOK_EVERY:
+            return
+        s["looked_at"] = tick
+        been = s["been_to"] = [(q, t) for q, t in s.get("been_to", ()) if 0 <= tick - t < FETCH_AGAIN]
+        s["fallen"] = [(place, tick) for place, left in self.weapons_lying(reads)
+                       if left >= WORTH and all(flat(place, q) > 0.5 for q, _ in been)]
+
     def arms(self, tick, pos, only_ask=False):
         """The way, in the world's places, to the nearest of the goal's known weapons (ARMS) whose box the
         unit is in, or None. Back through a room or two only with next to nothing left. With only_ask it is
@@ -176,8 +203,8 @@ class Weapons:
         return bool(t) and self.go_and_take(t, tick, pos, fw)
 
     def begin_take(self, tick, pos):
-        """A trip to a weapon that the level keeps, or to where an enemy fell within 7 on this floor; None where there
-        is no need or none is near."""
+        """A trip to a weapon that the level keeps, or to one that lies within 7 on this floor; None where there is no
+        need or none is near."""
         s, calm = self.s, self.calm(tick)
         now, other = s.get("rounds") or (None, None)
         if not self.o["take"]:
@@ -192,18 +219,17 @@ class Weapons:
                     tick, now + (other or 0), self.where(way[-1]), flat(way[-1], pos)))
                 return self.new_take(tick, way[-1], via=way[:-1], back=s.pop("arms_back", ()), spare=now > (other or 0),
                                      had=now + (other or 0))
-        # (on board of the platform the one that bursts, in the second place, is as good as dry: it is not fired there)
-        bursts = s.get("on_deck") is not None and s.get("blast") not in (None, -1, s.get("weapon")) and now is not None
-        spare = calm and (bool(now) and other == 0 and now <= TAKE_UNDER or bursts)
+        spare, bursts = self.spare(tick), self.blasts()
         near = [x for x in s.get("fallen", []) if x[1] <= tick and self.can_fetch(x[0], pos)] if spare or \
                 self.dry() else ()
         if not near:
             return None
         x = min(near, key=lambda x: flat(x[0], pos))
         s["fallen"].remove(x)
+        s.setdefault("been_to", []).append((x[0], tick))
         if s.get("on_deck") is not None:
             s["due"] = s.get("fronts", 0) + 1           # (and back to the stand after it)
-        self.log("t%d %s dry: to where an enemy fell, %s, %.1f away" % (
+        self.log("t%d %s dry: to one that lies at %s, %.1f away" % (
             tick, "the second weapon bursts, as good as" if bursts else "the second weapon is"
             if spare else "both weapons are",
             self.where(x[0]), flat(x[0], pos)))
@@ -224,7 +250,13 @@ class Weapons:
                 all(math.dist(place, q) > 2.0 for q in self.s.get("seat_bad", ())) and \
             (self.level > 3 or "origin" not in self.s or all(flat(self.frame(place), q) > r
                                                              for *q, r in levels.NO_FLOOR)) and \
-            not (self.level == 7 and x0 <= x <= x1 and y0 <= y <= y1 and z >= low)
+            not (self.level == 7 and x0 <= x <= x1 and y0 <= y <= y1 and z >= low) and self.floor_to(place, pos)
+
+    def floor_to(self, place, pos):
+        """Whether the straight walk to a place has floor all along, by the towers' narrow places."""
+        steps = max(1, math.ceil(flat(place, pos) / 0.3))
+        return self.level not in (6, 7) or all(self.tower_footing([a + (b - a) * k / steps for a, b in zip(pos, place)])
+                                               for k in range(1, steps + 1))
 
     def go_and_take(self, t, tick, pos, fw):
         """The walk to the weapon, and the action button held 30 ticks there, three tries a little apart.

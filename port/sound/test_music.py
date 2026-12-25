@@ -91,6 +91,7 @@ def music_pairs(numbers, channels=2):
 # Where the host cannot play the music a piece must last as long in silence, or the game's next one would come too soon, and
 # one line names what a player has to install.
 MISSING = {"linux": "libavcodec60:i386 on Ubuntu 24.04", "windows": "add the Media Feature Pack in Settings"}
+REFUSED = {"linux": "the music is silent. Install your system's newest one", "windows": "the music is silent. Let Windows Update"}
 NOT_READ = ("sound: music: a piece in a form the port does not read, left out. Copy the maps folder of your own copy of the game "
             "again")
 
@@ -135,7 +136,7 @@ def music_cases(bench):
                   MUSIC_TEST_NO_OUTPUT="1"),
              Case("no decoder on the host", whole, silent, said=MISSING[bench.system],
                   HALO2_PORT_SOUND_MUSIC_LIBRARY="no_such_music_library"),
-             Case("a decoder that takes no piece", whole, silent, said="does not take the game's music, the music is silent",
+             Case("a decoder that takes no piece", whole, silent, said="does not take the game's music, " + REFUSED[bench.system],
                   MUSIC_STAND_IN_REFUSE="1"),
              Case("another rate", music_file(blocks, rate=32000), b"", said=NOT_READ),
              Case("another kind", music_file(blocks, kind=0x162), b"", said=NOT_READ),

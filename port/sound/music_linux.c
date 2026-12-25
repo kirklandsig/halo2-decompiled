@@ -194,9 +194,9 @@ static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound
 
 const struct sound_music_host sound_music_host = {
 #ifdef __ANDROID__
-    "the app's libavcodec",
+    "the app's libavcodec", "Install the app's newest version",
 #else
-    "libavcodec, the 32-bit one",
+    "libavcodec, the 32-bit one", "Install your system's newest one",
 #endif
     load, open_decoder, decode, close_decoder
 };

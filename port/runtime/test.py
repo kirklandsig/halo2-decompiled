@@ -41,13 +41,15 @@ import windows_tests  # noqa: E402
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
               "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
-# The Windows program's: every file but the gamepads' and the places' Linux ones, over host_windows.c.
+# The Windows program's: the host layer, which gives it and the port's other host code C's and POSIX's calls, and every file
+# but the gamepads' and the places' Linux ones.
+WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
 WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "saves.c", "paths.c", "drives.c", "times.c",
                    "memory.c", "code_memory.c", "console.c", "map_packs.c", "save_folders.c", "save_signatures.c", "input.c",
                    "gamepad_script.c", "gamepad_windows.c",
                    "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_playstation.c", "gamepad_nintendo.c",
-                   "host_windows.c", "places_windows.c",
-                   "player.c", "log_limit.c", "sse_fixup.c", "settings.c", "launch_windows.c"]
+                   "places_windows.c",
+                   "player.c", "log_limit.c", "sse_fixup.c", "settings.c", "launch_windows.c"] + WINDOWS_HOST_LAYER
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 # A library that a Windows test needs beside it: the test's own source, built again with a define, whose calls it exports
@@ -68,6 +70,8 @@ WINDOWS_TEST_LIBRARIES = {
                                   "port_fake_joypads": "port_fake_joypads,DATA",
                                   "port_fake_anew": "port_fake_anew,DATA",
                                   "port_fake_listed": "port_fake_listed,DATA",
+                                  "port_fake_keyboards": "port_fake_keyboards,DATA",
+                                  "port_fake_open_hook": "port_fake_open_hook,DATA",
                                   "port_fake_report_pads": "port_fake_report_pads,DATA",
                                   "port_fake_switch_pads": "port_fake_switch_pads,DATA",
                                   "port_fake_switch_hook": "port_fake_switch_hook,DATA",
@@ -111,6 +115,7 @@ FAMILIES = [
     ("console", "console_test.cpp"),
     ("map packs", "map_packs_test.cpp"),
     ("input", "input_test.cpp"),
+    ("who is player one", "gamepad_first_test.cpp"),
     ("gamepads (Linux event devices)", "gamepad_test.cpp"),
     ("gamepad maps (Linux event devices)", "gamepad_map_test.cpp"),
     ("a gamepad that is there twice (Linux event devices)", "gamepad_twice_test.cpp"),
@@ -159,6 +164,7 @@ LINUX_TEST_RUNS = {
             "HALO2_PORT_GAMEPAD_MAP": "3000000777700000100000000000000,Pad,a:b0,platform:Linux,"}),
         ("lines in a file of 16-bit letters", {"HALO2_PORT_TEST_MODE": "editors-16", "HALO2_PORT_GAMEPAD_MAP": "a:b0"}),
     ],
+    "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
     "drives_test.cpp": output_checks.DRIVES_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "places_test.cpp": output_checks.PLACES_RUNS_LINUX,
@@ -391,21 +397,26 @@ def probe_survey_check():
 
 def log_words_faults():
     """the lines of the game's log by which its other programs know how a game went (windows/log_words.h, and the patterns in
-    linux/check-pc.sh): each has to be in the source of the game's program, which writes it. Returns the faults."""
+    linux/check-pc.sh and linux/play.sh): each has to be in the source of the game's program, which writes it. Returns the
+    faults."""
     folder = tools.ROOT / "port/runtime"
     defines = re.findall(r"^#define LOG_\w+ (.*)", (folder / "windows/log_words.h").read_text(), re.M)
     words = {"windows/log_words.h": [word for line in defines for word in re.findall(r'"((?:[^"\\]|\\.)*)"', line)]}
-    script = (folder / "linux/check-pc.sh").read_text()
-    patterns = [pattern for _, pattern in re.findall(r"""(?:\btold|grep -a -c) (["'])\^?(.*?)\1(?= *(?:\|\||&&|"\$log"|;|\n))""", script)]
-    # (a pattern in its plain parts; the sources write a line's first words, whose they are, apart from the rest)
-    words["linux/check-pc.sh"] = [word for pattern in patterns
-                                  for word in re.split(r"\.\*|\[0-9\]\*|(?<=drives: )|(?<=window: )", pattern)]
+    # what stands behind these words in each script is a pattern
+    for script, before in (("linux/check-pc.sh", r"\btold|grep -a -c"), ("linux/play.sh", r'grep -a -c|\bpart ".*"|\bsilent=')):
+        patterns = [pattern for _, pattern in re.findall(r"""(?:%s) ?(["'])\^?(.*?)\1(?= *(?:\|\||&&|"\$log"|;|\n))""" % before,
+                                                         (folder / script).read_text())]
+        # (a pattern in its plain parts; the sources write a line's first words, whose they are, apart from the rest)
+        words[script] = [word for pattern in patterns
+                         for word in re.split(r"\.\*|\[0-9\]\*|\\+\||\$\w+|(?<=settings: )|(?<=drives: )|(?<=window: )", pattern) if word]
     readers = ("launch_windows.c", "pc_check.c", "report.c")
     # (a long line may be cut into pieces in its source)
-    said = "".join(re.sub(r'"\s*\n\s*"', "", path.read_text()) for path in sorted((tools.ROOT / "port").rglob("*.c"))
-                   if path.name not in readers and "_test" not in path.name).replace('\\"', '"')
-    if min(map(len, words.values())) < 10:
-        return ["windows/log_words.h or linux/check-pc.sh: their words are not found any more"]
+    sources = [path for path in (tools.ROOT / "port").rglob("*.c") if path.name not in readers and "_test" not in path.name]
+    said = "".join(re.sub(r'"\s*\n\s*"', "", path.read_text())
+                   for path in sources + [tools.ROOT / "port/link/start.cpp"]).replace('\\"', '"')
+    lacking = [name for name, looked_for in words.items() if len(looked_for) < 9]
+    if lacking:
+        return ["%s: the words it looks for are not found any more" % name for name in lacking]
     # (llvmpipe is the driver's own name for itself)
     return ["%s: no source writes \"%s\"" % (name, word) for name, looked_for in words.items() for word in looked_for
             if word.replace('\\"', '"').replace("llvmpipe", "") not in said]

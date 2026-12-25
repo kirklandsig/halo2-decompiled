@@ -127,13 +127,6 @@ class Enemies:
         still = tick - since >= 150 and tick - self.s.get("hit_at", -10000) > 150
         return tick - since >= UNSEEN and (d > self.o["step_away"] or still)
 
-    def fallen(self, f, tick):
-        """The fight's target gone from the actors read: where it stood last, for its weapon."""
-        if f.get("place") and f.get("target") is not None and \
-                not any(a[0] == f["target"] for a in self.s.get("actors") or ()):
-            self.s["fallen"] = [x for x in self.s.get("fallen", []) if x[1] <= tick][-7:] + [(f["place"], tick)]
-            f["place"] = None
-
     def calm(self, tick):
         """The shield up and no hit for 150 ticks."""
         return (self.s.get("vit_now") or (0, 0, 1.0, 1.0))[3] >= 0.9 and tick - self.s.get("hit_at", -10000) > 150

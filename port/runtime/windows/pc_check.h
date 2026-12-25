@@ -23,6 +23,8 @@ struct port_version
 PORT_IMPORT int __stdcall PeekNamedPipe(void *pipe, void *data, unsigned long size, unsigned long *got,
 	unsigned long *there, unsigned long *left);
 PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, port_wide *name, unsigned long size);
+PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int letters, unsigned long flags, const char *from, int from_size,
+	port_wide *to, int to_size);
 PORT_IMPORT int __stdcall WideCharToMultiByte(unsigned int letters, unsigned long flags, const port_wide *from,
 	int from_size, char *to, int to_size, const char *instead, int *lost);
 PORT_IMPORT int __stdcall TerminateProcess(void *process, unsigned int status);
@@ -112,7 +114,6 @@ int own_folder(char *folder, size_t size);
 int find_image(char *image, size_t size);
 int is_folder(const char *path);
 int is_file(const char *path);
-int start_file_makes_drives(const char *own);
 unsigned long attributes(const char *path);
 int on_the_net(unsigned long marks);
 

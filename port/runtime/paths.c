@@ -381,6 +381,8 @@ static int port_add_component(char *host_path, size_t length, size_t size, const
 {
 	if (length + 1 + strlen(component) + 1 > size)
 		return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
+	if (length > 1 && host_path[length - 1] == '/')
+		length--; /* (a whole disk's, C:/) */
 	host_path[length] = '/';
 	strcpy(host_path + length + 1, component);
 	if (port_match_case(host_path, host_path + length + 1) != 0)

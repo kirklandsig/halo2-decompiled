@@ -1160,12 +1160,14 @@ def build_windows(out):
         if p.returncode:
             sys.exit("trouble.py: %s\n%s" % (" ".join(map(str, command)), (p.stdout + p.stderr)[-2000:]))
         return p.stdout
-    card, host = out / "card.obj", out / "host.obj"
+    card, layer = out / "card.obj", probe.load_runtime_test().WINDOWS_HOST_LAYER
+    host = [out / name.replace(".c", ".obj") for name in layer]
     quiet(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, "-DSTAND_IN_WAVE", "-c", "port/longrun/host/stand_in_card.c", "-o", card])
-    quiet(probe.WINDOWS_START_CC + ["-c", "port/runtime/host_windows.c", "-o", host])
+    for name, made in zip(layer, host):
+        quiet(probe.WINDOWS_START_CC + ["-c", "port/runtime/" + name, "-o", made])
     wanted, listed = {}, quiet([tools["nm"], card])         # the system's calls, by their argument bytes
     there = set(line.split()[-1] for line in listed.splitlines() if " T " in line)
-    for line in listed.splitlines() + quiet([tools["nm"], host]).splitlines():
+    for line in listed.splitlines() + quiet([tools["nm"], *host]).splitlines():
         found = re.search(r" U __imp__(\w+)@(\d+)$", line)
         if found:
             wanted[found.group(1)] = found.group(2)
@@ -1179,7 +1181,7 @@ def build_windows(out):
         imports.append(library)
     exports = {name: at for name, at in sound.WINDOWS_STAND_IN_EXPORTS.items() if at in there}
     quiet([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO", "/OUT:%s" % (out / "card.dll")] +
-          ["/EXPORT:%s=%s" % pair for pair in sorted(exports.items())] + [card, host] + imports)
+          ["/EXPORT:%s=%s" % pair for pair in sorted(exports.items())] + [card] + host + imports)
 
 
 def main(cases=CASES, one=one, doc=__doc__, places=CLOSES):

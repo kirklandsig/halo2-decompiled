@@ -1,5 +1,5 @@
-"""The objects of the level that the driver looks up in the game's pool of them: vehicles, and what stands round a
-place."""
+"""The objects of the level that the driver looks up in the game's pool of them: vehicles, weapons that lie about, and
+what stands round a place."""
 import collections
 import math
 import struct
@@ -10,10 +10,14 @@ from driver.levels import level4
 from driver.watches import triple
 
 NONE = 0xffff               # the low half of a handle to nothing
-UNIT, VEHICLE = 0, 1        # sorts of an object
+UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
 WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # flags of one that the game lets nobody into (vehicle_seat_can_take_unit)
+# a weapon's: the share of its charge that is spent, and its rounds, two numbers; and in its definition the magazines,
+# the triggers and the barrels, a count and a place each, and the most rounds that a magazine holds loaded
+CHARGE, ROUNDS = 0x184, 0x22a
+PARTS, LOADED = 0x2c0, 0xa
 
 # (up: how much of its upward axis is up, 1 as it stands)
 Vehicle = collections.namedtuple("Vehicle", "handle kind place up speed sitting heading")
@@ -62,6 +66,32 @@ class Objects:
         if not every:
             self.s["barred"] = barred
         return got
+
+    def weapons_lying(self, reads):
+        """The weapons that nobody carries, but for blades, as (place, what is left in it)."""
+        got, table = [], reads.get(watches.DEFINITIONS)
+        for _, listed, sort, at in self.pool(reads) if isinstance(table, int) else ():
+            raw = self.memory(at, ROUNDS + 4) if listed and sort == WEAPON and at else None
+            if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
+                continue
+            place, left = struct.unpack_from("<3f", raw, PLACE), self.left_in(raw, table)
+            if left is not None and all(abs(x) < 1e5 for x in place):
+                got.append((place, left))
+        return got
+
+    def left_in(self, raw, table):
+        """What is left in the weapon with this record, as watches.rounds counts it: rounds, or the hundredths of a
+        charge where its magazines hold none. None for a blade, which has no trigger or no barrel."""
+        entry = self.memory(table + 16 * (struct.unpack_from("<I", raw)[0] & NONE) + 8, 4)
+        parts = self.memory(struct.unpack("<I", entry)[0] + PARTS, 20) if entry else None
+        if parts is None:
+            return None
+        magazines, first, triggers, _, barrels = struct.unpack("<iIiIi", parts)
+        if triggers <= 0 or barrels <= 0:
+            return None
+        if magazines <= 0 or self.memory(first + LOADED, 2) == bytes(2):
+            return int(100 * (1.0 - min(max(struct.unpack_from("<f", raw, CHARGE)[0], 0.0), 1.0)) + 0.5)
+        return sum(max(n, 0) for n in struct.unpack_from("<2h", raw, ROUNDS))
 
     def vehicle_kinds(self, types, every):
         """{an object's own type: the level's number for that kind of vehicle}."""

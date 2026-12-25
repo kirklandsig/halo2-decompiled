@@ -7,9 +7,9 @@
 
    1. the look (HALO2_PORT_DATA_CHECK): the program finds the player's copy of
       the game or asks for it (port/link/first_start.c), looks at it
-      (port/link/data_folder.c) and ends. What is wrong is said before the
-      game starts;
-   2. the game.
+      (port/link/data_folder.c), prints its folder and ends. What is wrong is
+      said before the game starts;
+   2. the game, with that folder.
 
    It is a process beside the game because the game does not always have the
    last word: a graphics driver or Windows can end it in the middle of
@@ -37,6 +37,7 @@ PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, unsigned sh
 PORT_IMPORT void *__stdcall CreateFileW(const unsigned short *name, unsigned long access, unsigned long share, void *rules,
 	unsigned long disposition, unsigned long flags, void *form);
 PORT_IMPORT unsigned long __stdcall RtlGetLastWin32Error(void);
+PORT_IMPORT unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const int64_t *timeout);
 PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT void *__stdcall GetStdHandle(unsigned long which);
@@ -49,6 +50,7 @@ PORT_IMPORT int __stdcall WriteConsoleW(void *console, const unsigned short *tex
 	unsigned long *written, void *reserved);
 PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int letters, unsigned long flags, const char *from, int from_size,
 	unsigned short *to, int to_size);
+void __cdecl port_settings_load(void); /* settings.c */
 intptr_t __cdecl _get_osfhandle(int file);
 int __cdecl _open_osfhandle(intptr_t file, int flags);
 
@@ -68,6 +70,7 @@ int __cdecl _open_osfhandle(intptr_t file, int flags);
 #define ENDED_WITHOUT_COPY 6
 
 #define DATA_SETTING "HALO2_PORT_DRIVE_D"
+#define OUTPUT "output.txt" /* what the program prints */
 #define WRONG_FILES "What is wrong with the folder of the game's files:\n"
 
 #ifdef PORT_BUILD_NAME
@@ -188,6 +191,18 @@ static int log_open(void)
 	return log_file >= 0;
 }
 
+/* why the log could not be opened: 0, for the caller to give */
+static int log_refused(void)
+{
+	if (RtlGetLastWin32Error() == ERROR_HELD_BY_ANOTHER)
+		say("A game started from this folder still runs. Close that one first.\n"
+			"(Two games at once need a folder each: READ ME FIRST.txt says how.)\n");
+	else
+		say("The game cannot write into its own folder, where it keeps its log. Copy the\n"
+			"folder to a place of your own, such as Documents, and start the game there.\n");
+	return 0;
+}
+
 /* Takes the log for this start. The last game's goes to log-before.txt: a
    player whose game crashed starts it again first, and looks for the reason
    afterwards */
@@ -196,16 +211,9 @@ static int log_take(void)
 	char before[NAME], first[sizeof(look_line)];
 	FILE *file;
 	size_t length;
+	int tries;
 	if (!log_open())
-	{
-		if (RtlGetLastWin32Error() == ERROR_HELD_BY_ANOTHER)
-			say("A game started from this folder still runs. Close that one first.\n"
-				"(Two games at once need a folder each: READ ME FIRST.txt says how.)\n");
-		else
-			say("The game cannot write into its own folder, where it keeps its log. Copy the\n"
-				"folder to a place of your own, such as Documents, and start the game there.\n");
-		return 0;
-	}
+		return log_refused();
 	file = fopen(beside("log.txt"), "rb");
 	length = file ? fread(first, 1, sizeof(first) - 1, file) : 0;
 	if (file)
@@ -215,9 +223,12 @@ static int log_take(void)
 	{
 		close(log_file);
 		snprintf(before, sizeof(before), "%s", beside("log-before.txt"));
-		rename(beside("log.txt"), before);
+		/* (a virus scanner or a reader may have one of the two open: that is
+		   waited for, two seconds at most) */
+		for (tries = 0; tries < 20 && rename(beside("log.txt"), before) != 0; tries++)
+			SleepEx(100, 0);
 		if (!log_open())
-			return 0;
+			return log_refused(); /* (by a second start, in this moment) */
 	}
 	return 1;
 }
@@ -430,6 +441,11 @@ static enum told say_end(unsigned long status)
 	const char *limit = port_setting("HALO2_PORT_WINDOWS_SECONDS");
 	char words[NAME + 200];
 	size_t i;
+	if (status == ENDED_BY_CLOSE && log_lines(LOG_OUT_OF_ADDRESSES, 0))
+	{
+		say("The game closed itself: its own words above say why.\n");
+		return TOLD_ADVICE;
+	}
 	if (status == 0 || status == ENDED_BY_CLOSE)
 	{
 		say(status ? "The game was ended by its window's close or by Ctrl+C.\n" : "The game ended by itself.\n");
@@ -488,8 +504,9 @@ static int was_silent(void)
 		log_lines(LOG_LOST_SOUND, 0) > log_lines(LOG_SOUND_BACK, 0);
 }
 
-/* what the game's own lines say of the window, the graphics card, the sound and
-   the settings; a player who could have it better is told so */
+/* what the game's own lines say of the window, the player's files, the graphics
+   card, the disk, the sound and the settings; a player who could have it better
+   is told so */
 static enum told say_game(void)
 {
 	static char line[LINE];
@@ -500,13 +517,21 @@ static enum told say_game(void)
 		fclose(file);
 	say("What the window said when it opened:\n");
 	say(opened ? line : "nothing: the game ended before its first frame.\n");
-	say_lines(WRONG_FILES, LOG_DATA);
+	if (say_lines(WRONG_FILES, LOG_DATA))
+		told = TOLD_ADVICE;
 	if (!say_lines("What drew the game:\n", LOG_DRAWN) && opened)
 		say("The port's own drawing, on the processor, drew the game.\n");
 	if (log_lines(LOG_BY_PROCESSOR, 0))
 	{
 		say("So no graphics card drew it: the processor did, many times slower. The graphics\n"
 			"card's current driver, from the card's maker, brings its 32-bit Vulkan driver.\n");
+		told = TOLD_ADVICE;
+	}
+	if (log_lines(LOG_DRIVES, 0))
+	{
+		/* (the program has said the line itself, in this window) */
+		say("Something was wrong with a disk or a folder: the game's own words above say\n"
+			"what, and what to do.\n");
 		told = TOLD_ADVICE;
 	}
 	if (was_silent())
@@ -516,16 +541,13 @@ static enum told say_game(void)
 			"Windows's sound settings. check-pc.exe in this folder looks for the cause.\n");
 		told = TOLD_ADVICE;
 	}
-	if (log_lines(LOG_NO_MUSIC, 0))
-	{
-		say("The game's music was silent: this Windows has no decoder for it. An edition\n"
-			"sold without the media player, with an N in its name, gets it with the Media\n"
-			"Feature Pack, one of the optional features in Windows's settings.\n");
+	if (say_lines("The game had no music:\n", LOG_NO_MUSIC))
 		told = TOLD_ADVICE;
-	}
 	if (say_lines("What the game could not use of your settings file, settings.txt:\n", LOG_SETTINGS))
 		told = TOLD_ADVICE;
 	if (say_lines("What it could not use of your own keys in that file:\n", LOG_KEYS))
+		told = TOLD_ADVICE;
+	if (say_lines("What was wrong with your file of keys:\n", LOG_KEYS_FILE))
 		told = TOLD_ADVICE;
 	return told;
 }
@@ -540,6 +562,20 @@ static int is_vulkan_here(void)
 	return library != NULL;
 }
 
+/* the folder the look found the copy in, which it prints at its end; empty when
+   it did not come to that */
+static char found[NAME];
+
+static void read_found(void)
+{
+	FILE *file = fopen(beside(OUTPUT), "rb");
+	*found = 0;
+	if (file && fgets(found, sizeof(found), file))
+		found[strcspn(found, "\r\n")] = 0;
+	if (file)
+		fclose(file);
+}
+
 /* the program's look at the player's copy: 1 when the game may start */
 static int look(void)
 {
@@ -551,7 +587,7 @@ static int look(void)
 	log_empty();
 	write(log_file, look_line, sizeof(look_line) - 1);
 	set("HALO2_PORT_DATA_CHECK", "1");
-	if (!run("NUL", "NUL", &status))
+	if (!run("NUL", beside(OUTPUT), &status))
 		return 0;
 	set("HALO2_PORT_DATA_CHECK", "");
 	if (status == ENDED_WITHOUT_COPY)
@@ -561,7 +597,10 @@ static int look(void)
 			"folder that holds the disc's files.\n");
 		return 0;
 	}
-	copying = log_lines(LOG_COPY, 0) && !log_lines(LOG_COPY_WHOLE, 0);
+	/* (where a copy failed and the player chose another one, the look has come to
+	   its end) */
+	read_found();
+	copying = !*found && log_lines(LOG_COPY, 0) && !log_lines(LOG_COPY_WHOLE, 0);
 	if (copying)
 		say("The copy of your disc's files was broken off before its end, so the game did\n"
 			"not start. Start it again and choose the same image: what is there and whole is\n"
@@ -614,6 +653,8 @@ static enum told play(int argc, char **argv)
 	/* the notes are for this process alone */
 	set(PORT_START_FILE_SETTING, "");
 	set(PORT_DROPPED_SETTING, "");
+	/* the player's own come before those chosen here */
+	port_settings_load();
 	graphics = port_setting("HALO2_PORT_GRAPHICS");
 	if (graphics && strcmp(graphics, "vulkan") == 0 && !is_vulkan_here())
 		say("This PC has no Vulkan loader for 32-bit programs, so no graphics card can draw\n"
@@ -621,9 +662,10 @@ static enum told play(int argc, char **argv)
 			"driver, from the card's maker, brings the loader.\n\n");
 	if (!look())
 		return TOLD_WRONG;
-	/* the program has written the copy's place down */
+	/* the copy that was dropped or chosen now, whatever the settings file names,
+	   and also where its place could not be written down for the next start */
 	if (asked)
-		set(DATA_SETTING, "ask");
+		set(DATA_SETTING, *found ? found : "ask");
 	/* what is wrong with the copy has been said, so no message window says it
 	   once more; and a game that nobody can see is of no use */
 	set("HALO2_PORT_DATA_SAID", "1");
@@ -635,12 +677,13 @@ static enum told play(int argc, char **argv)
 		"line in the campaign, by its first in a game of several players.\n"
 		"If no window has opened after a minute, press Ctrl+C here, to read what the\n"
 		"game said.\n"
-		"At the game's title press Escape (start). Then the arrow keys move, Enter\n"
+		"At the game's title press Escape, or start on a gamepad: whichever you press\n"
+		"first is player one's. On the keyboard the arrow keys move then, Enter\n"
 		"chooses, Backspace goes back. A new profile's name is picked on the screen's\n"
 		"own keyboard: Escape there takes the name offered.\n"
 		"READ ME FIRST.txt has all the controls.\n\n");
 	log_empty();
-	if (!run(NULL, beside("output.txt"), &status))
+	if (!run(NULL, beside(OUTPUT), &status))
 	{
 		say_check();
 		return ask_for_help();

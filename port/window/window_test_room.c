@@ -55,7 +55,7 @@ static void check(int good, const char *what)
 
 void port_window_end(void) { closes++; }
 void port_window_note(const char *text) { (void)text; notes++; }
-void PORT_WINDOW_CALL port_host_player_say(const char *prefix, const char *text)
+void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text)
 {
 	(void)prefix;
 	says++;

@@ -135,6 +135,100 @@ static LPDIRECTSOUNDBUFFER buffer(int16_t *samples, unsigned frames)
     return b;
 }
 
+/* The game's three sounds: one from the start, two packets of a stream, and one more. */
+struct sounds {
+    LPDIRECTSOUND device;
+    LPDIRECTSOUNDBUFFER first, last;
+    LPDIRECTSOUNDSTREAM stream;
+    const struct stream_calls *calls;
+};
+static DWORD done_bytes[packets], status[packets];
+
+static const char *make_sounds(struct sounds *s)
+{
+    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 2, rate, 4 * rate, 4, 16, 0};
+    DSSTREAMDESC desc = {0, packets, &format, completed, NULL, 0};
+    test_fill_pairs(first_sound, first_frames, first_left, first_right);
+    test_fill_pairs(stream_sound, packets * packet_frames, stream_left, stream_right);
+    test_fill_pairs(last_sound, last_frames, last_left, last_right);
+    if (DirectSoundCreate(NULL, &s->device, NULL) != S_OK || !s->device)
+        return "no device";
+    s->first = buffer(first_sound, first_frames);
+    s->last = buffer(last_sound, last_frames);
+    if (!s->first || !s->last || IDirectSound_CreateSoundStream(s->device, &desc, &s->stream, NULL) != S_OK || !s->stream)
+        return "no buffers or stream";
+    s->calls = test_stream_calls(s->stream);
+    return NULL;
+}
+
+static void submit_packets(const struct sounds *s)
+{
+    static XMEDIAPACKET packet[packets];
+    for (unsigned k = 0; k < packets; ++k) {
+        packet[k] = (XMEDIAPACKET){stream_sound + 2 * k * packet_frames, packet_frames * 4, &done_bytes[k], &status[k],
+                                   (HANDLE)(uintptr_t)(k + 1), NULL};
+        if (s->calls->submit(s->stream, &packet[k], NULL) != S_OK)
+            printf("FAIL packet %u refused\n", k + 1);
+    }
+}
+
+/* Like a film, look at the packets before taking the device's lock: one that is over has its size. */
+static void check_packets(void)
+{
+    for (unsigned k = 0; k < packets; ++k)
+        if (__atomic_load_n(&status[k], __ATOMIC_ACQUIRE) == XMEDIAPACKET_STATUS_SUCCESS && done_bytes[k] != packet_frames * 4)
+            printf("FAIL packet %u completed without its size\n", k + 1);
+}
+
+/* The program's processor time, and the time since its start. */
+static void print_times(uint64_t start)
+{
+#ifdef __linux__
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    printf("CPU_US %llu\n", (unsigned long long)usage.ru_utime.tv_sec * 1000000u + usage.ru_utime.tv_usec +
+                            (unsigned long long)usage.ru_stime.tv_sec * 1000000u + usage.ru_stime.tv_usec);
+#else
+    printf("CPU_US none\n");
+#endif
+    printf("WALL_US %llu\n", (unsigned long long)(port_monotonic_us() - start));
+}
+
+/* A pause of the game's, then its work call: the packets go out at the second one, the last sound starts at the third. */
+static void play_sounds(const struct sounds *s, const unsigned *pauses, unsigned count)
+{
+    unsigned moved = 0, before = 0, after = 0;
+    uint64_t longest_work = 0;
+    DirectSoundDoWork();
+    IDirectSoundBuffer_Play(s->first, 0, 0, 0);
+    for (unsigned i = 0; i < count; ++i) {
+        uint64_t frame = device_frame();
+        test_pause_ms(pauses[i]);
+        if (i >= 2)
+            check_packets();
+        moved += device_frame() != frame;
+        if (i == 2)
+            before = delivered;
+        uint64_t called = port_monotonic_us();
+        DirectSoundDoWork();
+        uint64_t took = port_monotonic_us() - called;
+        longest_work = took > longest_work ? took : longest_work;
+        if (i == 1) {
+            submit_packets(s);
+        } else if (i == 2) {
+            after = delivered;
+            IDirectSoundBuffer_Play(s->last, 0, 0, 0);
+        }
+    }
+    printf("WORK_US %llu\n", (unsigned long long)longest_work);
+    clock_thread();
+    printf("MOVED %u %u\n", moved, count);
+    printf("CALLBACKS %u %u", before, after);
+    for (unsigned k = 0; k < packets && k < delivered; ++k)
+        printf(" %u", order[k]);
+    printf("\n");
+}
+
 static int play(const char *list)
 {
     unsigned pauses[most_pauses], count = 0;
@@ -147,81 +241,20 @@ static int play(const char *list)
         printf("usage: clock_test play PAUSES (at least four)\n");
         return 2;
     }
-    test_fill_pairs(first_sound, first_frames, first_left, first_right);
-    test_fill_pairs(stream_sound, packets * packet_frames, stream_left, stream_right);
-    test_fill_pairs(last_sound, last_frames, last_left, last_right);
     uint64_t start = port_monotonic_us();
-    LPDIRECTSOUND sound = NULL;
-    if (DirectSoundCreate(NULL, &sound, NULL) != S_OK || !sound) {
-        printf("FAIL no device\n");
+    struct sounds s = {0};
+    const char *missing = make_sounds(&s);
+    if (missing) {
+        printf("FAIL %s\n", missing);
         return 1;
     }
     printf("LIVE %d\n", sound_output_live());
-    LPDIRECTSOUNDBUFFER first = buffer(first_sound, first_frames), last = buffer(last_sound, last_frames);
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 2, rate, 4 * rate, 4, 16, 0};
-    DSSTREAMDESC desc = {0, packets, &format, completed, NULL, 0};
-    LPDIRECTSOUNDSTREAM stream = NULL;
-    if (!first || !last || IDirectSound_CreateSoundStream(sound, &desc, &stream, NULL) != S_OK || !stream) {
-        printf("FAIL no buffers or stream\n");
-        return 1;
-    }
-    const struct stream_calls *calls = test_stream_calls(stream);
-    static XMEDIAPACKET packet[packets];
-    static DWORD done_bytes[packets], status[packets];
-    DirectSoundDoWork();
-    IDirectSoundBuffer_Play(first, 0, 0, 0);
-    unsigned moved = 0, before = 0, after = 0;
-    uint64_t longest_work = 0;
-    for (unsigned i = 0; i < count; ++i) {
-        uint64_t frame = device_frame();
-        test_pause_ms(pauses[i]);
-        /* Like a film, collect completions before taking the device lock. */
-        if (i >= 2) {
-            for (unsigned k = 0; k < packets; ++k) {
-                if (__atomic_load_n(&status[k], __ATOMIC_ACQUIRE) == XMEDIAPACKET_STATUS_SUCCESS &&
-                    done_bytes[k] != packet_frames * 4)
-                    printf("FAIL packet %u completed without its size\n", k + 1);
-            }
-        }
-        moved += device_frame() != frame;
-        if (i == 2)
-            before = delivered;
-        uint64_t called = port_monotonic_us();
-        DirectSoundDoWork();
-        if (port_monotonic_us() - called > longest_work)
-            longest_work = port_monotonic_us() - called;
-        if (i == 1) {
-            for (unsigned k = 0; k < packets; ++k) {
-                packet[k] = (XMEDIAPACKET){stream_sound + 2 * k * packet_frames, packet_frames * 4, &done_bytes[k],
-                                           &status[k], (HANDLE)(uintptr_t)(k + 1), NULL};
-                if (calls->submit(stream, &packet[k], NULL) != S_OK)
-                    printf("FAIL packet %u refused\n", k + 1);
-            }
-        } else if (i == 2) {
-            after = delivered;
-            IDirectSoundBuffer_Play(last, 0, 0, 0);
-        }
-    }
-    printf("WORK_US %llu\n", (unsigned long long)longest_work);
-    clock_thread();
-    printf("MOVED %u %u\n", moved, count);
-    printf("CALLBACKS %u %u", before, after);
-    for (unsigned k = 0; k < packets && k < delivered; ++k)
-        printf(" %u", order[k]);
-    printf("\n");
-    calls->release(stream);
-    IDirectSoundBuffer_Release(first);
-    IDirectSoundBuffer_Release(last);
-    IDirectSound_Release(sound);
-#ifdef __linux__
-    struct rusage usage;
-    getrusage(RUSAGE_SELF, &usage);
-    printf("CPU_US %llu\n", (unsigned long long)usage.ru_utime.tv_sec * 1000000u + usage.ru_utime.tv_usec +
-                            (unsigned long long)usage.ru_stime.tv_sec * 1000000u + usage.ru_stime.tv_usec);
-#else
-    printf("CPU_US none\n");
-#endif
-    printf("WALL_US %llu\n", (unsigned long long)(port_monotonic_us() - start));
+    play_sounds(&s, pauses, count);
+    s.calls->release(s.stream);
+    IDirectSoundBuffer_Release(s.first);
+    IDirectSoundBuffer_Release(s.last);
+    IDirectSound_Release(s.device);
+    print_times(start);
     return 0;
 }
 

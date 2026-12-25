@@ -1,0 +1,114 @@
+"""port/checks/states_windows.py: the Windows program that states.py plays under Wine. The Windows linker cannot put a
+function in front of a C++ one, so the program is linked once more from the objects of port/link.py's link, in which the
+game's own functions get another name and those of host/states.cpp theirs.
+"""
+
+import collections
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "port") not in sys.path:
+    sys.path.append(str(ROOT / "port"))
+from winplay import wine  # noqa: E402
+from winplay.paths import wine_path  # noqa: E402
+
+LIBRARY = "ucrtbase"        # the C library DLL of today's Windows
+START = "port/link/start.cpp"
+
+
+# --------------------------------------------------------------- the program
+
+def llvm(name):
+    """One of LLVM's tools, of the same version as clang where there are several."""
+    path = subprocess.run(["clang++", "-print-prog-name=" + name], capture_output=True, text=True).stdout.strip()
+    found = shutil.which(path) or shutil.which(name)
+    if not found:
+        raise ValueError("--windows needs %s" % name)
+    return found
+
+
+def said(cmd, **options):
+    done = subprocess.run([str(w) for w in cmd], capture_output=True, text=True, cwd=ROOT, **options)
+    if done.returncode:
+        raise ValueError("%s ends with %d: %s" % (Path(str(cmd[0])).name, done.returncode, (done.stdout + done.stderr)[-800:]))
+    return done.stdout
+
+
+def in_front(objects, before, folder, names):
+    """What --wrap does for a Linux link: every call of a game's function in names from another object reaches the one
+    that the object before has as __wrap_NAME, which knows the game's as __real_NAME. {object: its changed copy in folder}"""
+    where = collections.defaultdict(list)
+    for i in range(0, len(objects), 300):
+        for line in said([llvm("llvm-nm"), "-A", "--defined-only"] + objects[i:i + 300]).splitlines():
+            m = re.match(r"(.*?): ?\S+ [Tt] (\S+)$", line)
+            if m and m.group(2) in names:
+                where[m.group(1)].append(m.group(2))
+    lacking = set(names) - {n for found in where.values() for n in found}
+    if lacking:
+        raise ValueError("no object of the Windows program has " + ", ".join(sorted(lacking)))
+    swap = {}
+    for obj, found in where.items():
+        swap[obj] = str(folder / Path(obj).name)
+        said([llvm("llvm-objcopy")] + ["--redefine-sym=%s=__real_%s" % (n, n) for n in found] + [obj, swap[obj]])
+    said([llvm("llvm-objcopy")] + ["--redefine-sym=__wrap_%s=%s" % (n, n) for n in names] + [before])
+    return swap
+
+
+def program(tag, source, names, options, env=None, link_words=()):
+    """The Windows program with a source file in the place of the port's start-up, whose functions stand in front of the
+    game's of these names: linked once more from the objects of port/link.py's link, by the commands in its log and with
+    these words for the linker besides. The program's path; its map lies beside it."""
+    folder = ROOT / "build" / "port" / tag / "windows"
+    said([sys.executable, ROOT / "port" / "link.py", "--compiler", "clang", "--tag", tag, "--reuse", "--port-opt", "3",
+          *options, "--windows", "--windows-library", LIBRARY], env=env)
+    out, image = folder / "states", folder / ("image-%s.exe" % LIBRARY)
+    out.mkdir(exist_ok=True)
+    commands = [line[2:] for line in (folder / "link.log").read_text().splitlines() if line.startswith("$ ")]
+    compiled = shlex.split(next(c for c in commands if " -c %s " % START in c))
+    ours, at = str(out / "states.obj"), compiled.index("-o") + 1
+    theirs, compiled[at], compiled[compiled.index(START)] = compiled[at], ours, source
+    said(compiled, env=env)
+    objects = [line.strip().strip('"') for line in open(image.with_suffix(".rsp")) if line.strip()]
+    swap = dict(in_front(objects, ours, out, names), **{theirs: ours})
+    (out / "image.rsp").write_text("".join('"%s"\n' % swap.get(o, o) for o in objects))
+    changed = {"/MAP:": out / "image.map", "/OUT:": out / "image.exe", "@": out / "image.rsp"}
+    linked = shlex.split(next(c for c in commands if "/OUT:%s" % image in c))
+    said([next((k + str(v) for k, v in changed.items() if w.startswith(k)), w) for w in linked] + list(link_words))
+    return out / "image.exe"
+
+
+# ------------------------------------------------------------------- the play
+
+def settings(script, seconds, drives, data=None, xbe=None):
+    """What the program is told of its folders, its script and its end, each path as it sees it."""
+    got = {"HALO2_PORT_ROOT": drives / "root", "HALO2_PORT_DRIVE_Z": drives / "z", "HALO2_PORT_DRIVE_N": drives / "n",
+           "HALO2_PORT_GAMEPAD_SCRIPT": script, "HALO2_PORT_DRIVE_D": data, "HALO2_PORT_XBE": xbe}
+    return dict({name: wine_path(path) for name, path in got.items() if path}, HALO2_PORT_GAMEPADS="0",
+                HALO2_PORT_WINDOWS_SECONDS=str(seconds), PORT_ONLINE_ADDRESS="off")
+
+
+def play(image, folder, told, log):
+    """The program under Wine, with no display and in port/winplay's own prefix, told these settings; its exit status.
+    (port/winplay's runner goes by seconds, and these scripts by the screens.) The program ends itself, after the last
+    level or at its time limit: nothing of Wine's is ever stopped from here. folder holds its drives and goes at the end."""
+    prefix = wine.default_prefix()
+    problem = wine.prefix_problem(prefix) or wine.ensure_prefix("wine", prefix, str(folder.parent / "prefix.log"))
+    if problem:
+        raise ValueError("--windows: " + problem)
+    shutil.rmtree(folder, ignore_errors=True)
+    for drive in ("root", "z", "n"):
+        (folder / drive).mkdir(parents=True)
+    env = dict(wine.wine_environment(prefix), **told)
+    if "HALO2_PORT_RASTER_THREADS" in os.environ:
+        env["HALO2_PORT_RASTER_THREADS"] = os.environ["HALO2_PORT_RASTER_THREADS"]
+    try:
+        return subprocess.run(["wine", str(image)], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log,
+                              stderr=subprocess.STDOUT, preexec_fn=wine.no_randomisation).returncode
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)       # copies of the player's maps, and saves

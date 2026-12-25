@@ -71,7 +71,7 @@ def charged(reads, i):
 def rounds(reads, blade=None):
     """The rounds of the weapon in the unit's hand and the most of another it carries, as (held, other), each None when
     it is not read. What is left of an energy weapon's charge counts in hundredths. The weapon with the handle blade
-    counts for nothing: it is changed for a fallen enemy's like a dry one."""
+    counts for nothing: it is changed for another like a dry one."""
     held, now, other = reads.get(HELD), None, None
     if not isinstance(held, int):
         return None, None
@@ -194,6 +194,7 @@ def parked_specs(n):
 POOL, POOL_SIZE = "g_object_headers->0x44", 2048
 VEHICLE_TYPES, MACHINE_TYPES = "g_scenario->0x7c", "g_scenario->0xb4"
 BLADE_TYPE = "g_scenario->0x9c->0xa4"                   # the seventh level's blade: its fifth weapon type
+DEFINITIONS = "g_tag_instances"                         # the table of what the game's things are defined by
 
 # ---- the actors (the pool g_actors, 0x888 bytes a record, include/squads.h): so many of its records are read
 ACTORS_WATCHED = 32
@@ -269,7 +270,7 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
            + [box_spec(n, f) for n in range(VOLUME_COUNT_WATCHED) for f in BOX_FIELDS]
            + [kill_spec(n) for n in range(VOLUME_COUNT_WATCHED)] + list(KILL_BITS)
            + [HELD, GRENADES] + [w for i in range(4) for w in weapon_specs(i) + magazine_specs(i)] + RIDE_READS +
-           RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, BLADE_TYPE]
+           RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, BLADE_TYPE, DEFINITIONS]
            + [VITALITY, STRUCTURE] + [global_spec(n) for n in sorted(GLOBALS)]
            + [FLAGS[k] for k in sorted(FLAGS)] + [FLAG_COUNT, SWITCHES]
            + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + look.READS +

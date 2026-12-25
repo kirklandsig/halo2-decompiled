@@ -2,63 +2,81 @@
 import math
 
 from measures.game import (
-    CARRIERS, JUGGERNAUT, SLAYER, Level, carries_something, in_hill, player_at, read_game, settings_of, trait_of)
+    CARRIERS, JUGGERNAUT, SLAYER, Level, carries_something, in_hill, player_at, read_game, settings_of, trait_of,
+    unit_of)
 from measures.layout import PROBE_MOST, TICKS
-from measures.walking import Walker, feet
+from measures.walking import Walker, explore, feet
 from runner.gamepads import BUTTONS
+
+
+# ticks from the press that throws a grenade until it has surely gone off (45 after it left the hand)
+GRENADE_OVER = 75
+# how far a player walks from where its grenade rolled away
+OTHER_GROUND = 4.0
 
 
 def end_own_lives(probe, times):
     """The player at the step's gamepad throws grenades at its own feet until TIMES lives are gone, or its grenades
-    are."""
+    are. One that leaves the player alive rolled away down a slope, so the next is thrown on other ground."""
     rules, done, most = probe.rules, 0, probe.now + PROBE_MOST - 20
 
     def dead():
         return (probe.control() or (-1,))[0] == -1
 
-    def left():
-        got = read_game(probe.mem, probe.at)
-        units = [p["unit"] for i, p in (got or {"players": {}})["players"].items() if i == player_at(probe)]
-        carried = Level(probe).carried(units[0]) if units and units[0] != -1 else None
-        return sum(carried[2]) if carried else 0
+    def carried():
+        """What the player's unit has and where it is (Level.carried), or None."""
+        me = player_at(probe)
+        unit = unit_of(probe, me) if me is not None else -1
+        return Level(probe).carried(unit) if unit != -1 else None
     while done < times and probe.now < most:
         yield probe.until(lambda: not dead(), 1500)
         yield probe.ticks(20)
-        axes, wanted = feet(probe)
-        throw = BUTTONS[wanted["actions"][6]]
         me = player_at(probe)
         if me is None:
             yield probe.ticks(15)
             continue
-        stick, down, lowest = axes["look"][0], 1 if wanted["inverted"] else -1, [0.0, probe.tick]
-
-        def settled():
-            if abs(probe.pitch() - lowest[0]) > 0.5:
-                lowest[:] = probe.pitch(), probe.tick
-            return dead() or lowest[0] < -60 and probe.tick - lowest[1] >= 15
-        # (straight down, as far as the view goes, and held there: one that is thrown ahead rolls away)
-        probe.pad_line("stick %s 0 %d" % (stick, down))
-        yield probe.until(settled, 400)
-        has = [0]
         while not dead() and probe.now < most:
+            yield from look_at_feet(probe, dead)
+            has = [None]
             # (a single look that finds none proves nothing)
-            yield probe.until(lambda: dead() or has.append(left()) or has[-1], 30)
-            if dead() or not has[-1]:
+            yield probe.until(lambda: dead() or has.append(carried()) or has[-1] and sum(has[-1][2]), 30)
+            if dead() or not has[-1] or not sum(has[-1][2]):
                 break
-            probe.pad_line("down %s" % throw)
-            yield probe.ticks(3)
-            probe.pad_line("up %s" % throw)
-            yield probe.until(dead, 40)
-        probe.pad_line("stick %s 0 0" % stick)
-        yield probe.until(dead, 120)
-        if not dead() and not has[-1]:
-            break
+            yield from throw_grenade(probe)
+            yield probe.until(dead, GRENADE_OVER)
+            if not dead():
+                place = has[-1][4]
+                yield from explore(probe, lambda: dead() or math.dist((carried() or has[-1])[4], place) > OTHER_GROUND,
+                                   probe.now + 20)
+        probe.pad_line("stick %s 0 0" % feet(probe)[0]["look"][0])
         if not dead():
-            continue
+            break
         done += 1
         yield probe.ticks(4)
         rules.suicide(me, probe.tick)
     probe.said([("own deaths", "%d" % times, "%d" % done, done == times)])
+
+
+def look_at_feet(probe, dead):
+    """The step's player looks straight down, as far as the view goes, and goes on pushing it there: a grenade that is
+    thrown ahead rolls away."""
+    axes, wanted = feet(probe)
+    lowest = [0.0, probe.tick]
+
+    def settled():
+        if abs(probe.pitch() - lowest[0]) > 0.5:
+            lowest[:] = probe.pitch(), probe.tick
+        return dead() or lowest[0] < -60 and probe.tick - lowest[1] >= 15
+    probe.pad_line("stick %s 0 %d" % (axes["look"][0], 1 if wanted["inverted"] else -1))
+    yield probe.until(settled, 400)
+
+
+def throw_grenade(probe):
+    """The step's player presses the button that throws one."""
+    throw = BUTTONS[feet(probe)[1]["actions"][6]]
+    probe.pad_line("down %s" % throw)
+    yield probe.ticks(3)
+    probe.pad_line("up %s" % throw)
 
 
 def points_of_a_strike(values, engine, points, ones, killer, victim):

@@ -36,6 +36,7 @@ int __stdcall port_start_library_entry(void *library, unsigned long reason, void
 int __cdecl printf(const char *format, ...);
 char *__cdecl getenv(const char *name);
 int __cdecl strcmp(const char *a, const char *b);
+unsigned int __cdecl strlen(const char *text);
 void *__cdecl memcpy(void *to, const void *from, unsigned int size);
 void __cdecl exit(int status);
 void __cdecl _exit(int status);
@@ -632,6 +633,10 @@ static int mode_request(void)
 	return 0;
 }
 
+/* settings.c's: these programs have no settings file */
+void __cdecl port_settings_load(void);
+void __cdecl port_settings_load(void) {}
+
 /* The game's place where a player starts it (launch_windows.c, play.cmd). With HALO2_PORT_DATA_CHECK the game's program
    looks at the player's files and ends; so does this one. */
 static void port_play_lines(const char *lines, unsigned int size)
@@ -649,13 +654,36 @@ static int mode_play_fine(void)
 	return 0;
 }
 
-/* one that was without sound to its end, and could not use two parts of the player's settings file */
+/* one with something to say on each thing that a player can have better */
 static int mode_play_advice(void)
 {
-	static const char lines[] = "port runtime: settings: a stand-in's settings.txt, line 3: no setting has this name\n"
+	static const char lines[] = "port link: game data: a stand-in's shared.map is cut short\n"
+		"port runtime: drives: the disk of a stand-in's folder is full: the profile could not be written.\n"
+		"port runtime: settings: a stand-in's settings.txt, line 3: no setting has this name\n"
 		"port window: map: \"keybord\" is left out: it has no colon.\n"
+		"port window: map: no key is left for white, since other buttons were given theirs\n"
+		"port window: map: the file a stand-in's keys.txt cannot be read, so its keys do not count.\n"
 		"sound: windows output: no sound device now, silence until one opens.\n";
 	port_play_lines(lines, sizeof(lines) - 1);
+	return 0;
+}
+
+/* one that says the line it is given, and no more */
+static int mode_play_line(void)
+{
+	const char *line = getenv("HALO2_PORT_TEST_LINE");
+	port_play_lines(line, (unsigned int)strlen(line));
+	port_play_lines("\n", 1);
+	return 0;
+}
+
+/* one that had no memory addresses left and closed itself, by the way of its window's close */
+static int mode_play_addresses(void)
+{
+	static const char line[] = "port window: room: The game was running out of memory addresses, says a stand-in, and has closed.\n";
+	port_play_lines(line, sizeof(line) - 1);
+	if (!getenv("HALO2_PORT_DATA_CHECK"))
+		TerminateProcess((void *)-1, 0xc000013aul);
 	return 0;
 }
 
@@ -967,6 +995,8 @@ static const struct { const char *name; int (*run)(void); } port_modes[] = {
 	{"request", mode_request},
 	{"play-fine", mode_play_fine},
 	{"play-advice", mode_play_advice},
+	{"play-line", mode_play_line},
+	{"play-addresses", mode_play_addresses},
 	{"play-crash", mode_play_crash},
 	{"play-status", mode_play_status},
 	{"play-refused", mode_play_refused},

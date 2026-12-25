@@ -92,6 +92,19 @@ static inline size_t port_map_plain(char *text, size_t length)
 	return i - 1;
 }
 
+/* the same of a file of lines, up to 16 MB, which it closes: its text with a
+   zero behind it, to be freed, or NULL for one that is empty or not read */
+static inline char *port_map_file_text(FILE *file)
+{
+	char *text = NULL;
+	long length;
+	if (fseek(file, 0, SEEK_END) == 0 && (length = ftell(file)) > 0 && length <= 16 * 1024 * 1024 &&
+		fseek(file, 0, SEEK_SET) == 0 && (text = (char *)malloc((size_t)length + 1)) != NULL)
+		text[port_map_plain(text, fread(text, 1, (size_t)length, file))] = 0;
+	fclose(file);
+	return text;
+}
+
 /* what a line is to this system's program */
 enum port_map_kind
 {

@@ -76,6 +76,7 @@ PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
 WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
 WINDOWS_PROGRAM, LINUX_PROGRAM = "halo2-port.exe", "halo2-port"
 WINDOWS_START = "play.cmd"
+LAUNCHER = ROOT / "recomplauncher.json"    # the folder as RecompLauncher installs it (port/window/README.md, "On a Windows PC")
 WINDOWS_CHECK, BY_HAND = "check-pc.exe", "by-hand.txt"
 # what a Linux program may be linked with: both are of the C library's package, whose version is 2.35 on Ubuntu 22.04 and
 # 2.36 on Debian 12
@@ -275,8 +276,9 @@ version of the port. The firewall has to let the UDP ports 31000 to 31006 throug
 @FIREWALL@
 The controls
 
-The keyboard and the mouse are player one, the first gamepad is player two. A
-fourth gamepad is player one's too.
+Whoever presses first at the title is player one: with the keyboard and the mouse,
+or with a gamepad, on which start opens the game. The others can join on the split
+screen. A fourth gamepad plays for the player at the keyboard.
 
 @CONTROLS@
 
@@ -693,19 +695,16 @@ def named(text, build):
 
 def windows_files(program, check, listed, commit, command, films=None, build=None, report=None):
     """{name: (bytes, whether it is a program)} of a Windows PC's folder"""
-    demo = demo_module()
     programs = [(WINDOWS_PROGRAM, stamped(program, commit.time)), (WINDOWS_CHECK, stamped(check, commit.time))]
     music = WINDOWS_PAGE["MUSIC"].replace("@FILMS@", FILMS[bool(films)])
     texts = {WINDOWS_START: windows_start(build),
-             PAGE: named(page(dict(WINDOWS_PAGE, MUSIC=music), demo), build),
+             PAGE: named(page(dict(WINDOWS_PAGE, MUSIC=music), demo_module()), build),
              LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"), BUILT_FROM: named(built_from(commit, command, programs), build)}
     texts.update([version_file(commit)])
     files = {name: (text.replace("\n", "\r\n").encode("utf-8"), False) for name, text in texts.items()}
     files[BY_HAND] = (listed, False)
     files.update((file, (data, False)) for file, data in (report or {}).items())
-    launcher = getattr(demo, "WINDOWS_LAUNCHER", None)           # the folder as RecompLauncher installs it (port/window/README.md)
-    if launcher is not None and launcher.is_file():
-        files[launcher.name] = (launcher.read_bytes(), False)
+    files[LAUNCHER.name] = (LAUNCHER.read_bytes(), False)
     files.update((name, (data, True)) for name, data in programs)
     files.update(films or {})
     return files

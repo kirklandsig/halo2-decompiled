@@ -109,10 +109,10 @@ void __attribute__((fastcall)) port_room_leave(_Bool at_once)
 #define PORT_ROOM_SESSION_B 0x3c
 #define PORT_ROOM_SESSION_STATE 0x741c /* in a session */
 
-/* the runtime's line for the player (port/runtime/host_player.h), where it
-   has one; this one until then */
-void PORT_WINDOW_CALL port_host_player_say(const char *prefix, const char *text) __attribute__((weak));
-void PORT_WINDOW_CALL port_host_player_say(const char *prefix, const char *text)
+/* the runtime's line for the player as the game ends (port/runtime/runtime.h),
+   where it has one; this one until then */
+void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text) __attribute__((weak));
+void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text)
 {
 	fprintf(stderr, "%s%s\n", prefix, text);
 	fflush(stderr);
@@ -323,7 +323,7 @@ static void port_room_end(double now)
 	if (port_others_wait(now))
 		return;
 	port_room.step = PORT_WINDOW_ROOM_ENDED;
-	port_host_player_say("port window: room: ", port_room.campaign ?
+	port_player_say_end("port window: room: ", port_room.campaign ?
 		"The game was running out of memory addresses, of which a 32-bit program has 4 GB. It has saved your campaign at "
 		"its last checkpoint and closed. Start it again and choose the saved game to go on." :
 		"The game was running out of memory addresses, of which a 32-bit program has 4 GB, and has closed before it could "

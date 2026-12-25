@@ -170,10 +170,9 @@ The Windows program. With the link's --windows --windows-run N
 after --, the Windows program runs under Wine for N seconds, and the Linux
 one, built all the same, runs after it only when --seconds is given
 (README.md, "The Windows program under Wine"). --windows-folder DIR runs
-nothing: it builds the Windows program and puts it in DIR with a start file
-(play.cmd) that sets what demo.py would, and a guide, to copy to a Windows
-PC, where the data's folder is dragged onto the start file (README.md, "On
-a Windows PC").
+nothing: it builds the Windows program and has port/link/player_folder.py
+make a player's folder of it in DIR, with the options given here as the
+game's settings, to copy to a Windows PC (README.md, "On a Windows PC").
 
 What draws the game (README.md, "Which graphics card draws").
 The game is a 32-bit x86 program, so it can draw on a graphics card only
@@ -199,10 +198,7 @@ game looks at the folder as it starts and writes a line for each thing
 that is wrong with it (port/link/data_folder.c: a map file missing or cut
 short, no fonts), "port link: game data: ...". The link prints them in
 this terminal as they come, so a player with a black picture sees why, and
-demo.py says them again after the run. On a Windows PC the start file has
-the program look at the folder and end (HALO2_PORT_DATA_CHECK), and prints
-its lines before it starts the game; it prints them again after
-the game, with the graphics device's line. A folder that is none, may not
+demo.py says them again after the run. A folder that is none, may not
 be opened, is the maps folder itself or has no maps folder in it is refused
 here, before anything is built, with the reason.
 """
@@ -220,7 +216,6 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-OUT = ROOT / "build" / "port" / "window"
 TAG = "window-demo"
 # how the link builds the program: the game's files and the port's own
 # optimised, unless --unoptimised (the game's own code
@@ -323,429 +318,33 @@ WINDOWS_DESKTOP_OPTION = "--windows-desktop"
 KEPT_DRIVES = ROOT / "build" / "port" / "window-drives"
 ROOT_SETTING = "HALO2_PORT_ROOT"
 GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
-# README.md, "On a Windows PC": demo.py --windows-folder DIR
-# builds the port's Windows program and puts it in DIR with a start file,
-# which a player copies to a Windows PC and starts there with the folder of
-# their data. The start file (a batch file: nothing to install) sets what
-# demo.py sets for a run here, leaves a setting the PC's own environment
-# has as it is, keeps the console's drives beside it, and says before the
-# game when the PC lacks the 32-bit form of the graphics cards' Vulkan
-# loader, and after it what the window and the graphics device said and how
-# the game ended. Its lines set no value inside parentheses, so a folder's
-# name with parentheses in it does not end a block early
+# README.md, "On a Windows PC": --windows-folder DIR. The C library the
+# program there is linked with
 WINDOWS_LIBRARY = "msvcrt"
 WINDOWS_IMAGE = "image-%s.exe" % WINDOWS_LIBRARY    # as the link names it
-WINDOWS_PROGRAM = "halo2-port.exe"                   # as the player's folder does
-WINDOWS_START, WINDOWS_GUIDE = "play.cmd", "how-to-play.txt"
-# the check a player starts first on the PC, put into the folder,
-# with the list of what to look at by eye, by the program that makes it
-WINDOWS_CHECK = ROOT / "port" / "runtime" / "pc_check.py"
-WINDOWS_CHECK_PROGRAM = "check-pc.exe"
 # the maker of the folder a player gets, from the programs that were built
 PLAYER_FOLDER = ROOT / "port" / "link" / "player_folder.py"
-# RecompLauncher's file about the port (where the player's copy goes, what to
-# start, which folders are saves): it reads the one beside the start file, and
-# starts that with RECOMPLAUNCHER set, where nobody can press a key
-WINDOWS_LAUNCHER = ROOT / "recomplauncher.json"
 # the films' decoder for Windows, as port/library/film_decoder_build.sh leaves
 # it: the two libraries, each under the one name the program looks for, and
 # the licence text and the note that have to go wherever the two go
 FILM_DECODER_LIBRARIES = ("avcodec-*.dll", "avutil-*.dll")
 FILM_DECODER_TEXTS = ("film-decoder-licence.txt", "film-decoder.txt")
-WINDOWS_START_TEXT = '''@echo off
-rem The game in its window on this PC: made by port/window/demo.py --windows-folder.
-rem Drag the folder that holds the game's own maps folder (your copy of the game's
-rem files, with default.xbe and the folder bink beside maps) onto this file, or in a
-rem command prompt: play.cmd C:\\path\\to\\copy
-rem Without one it takes HALO2_PORT_DRIVE_D's folder, else the folder this file is
-rem in, when the maps folder is there. A setting made before this file is started
-rem is left as it is.
-setlocal DisableDelayedExpansion
-set "PAGE="
-for /f "delims=" %%I in ("%~dp0.") do set "HERE=%%~fI"
-@BUILD_SAID@
-if not exist "%HERE%\\@IMAGE@" goto noimage
-set "DATA=%~1"
-rem A folder dropped on this file comes without quotation marks when its name has no
-rem space, and the command interpreter then reads the signs ^& ^^ %% , ; = in the name
-rem itself. The line it was started with, CMDCMDLINE, has the name whole: what stands
-rem there behind this file's own name, without the quotation mark at the end; ? stands
-rem for a quotation mark here (no name has one)
-set "DROPPED="
-setlocal EnableDelayedExpansion
-set "LINE=!CMDCMDLINE!"
-set "REST="
-if defined LINE set "REST=!LINE:*%~nx0" =!"
-if "!REST!"=="!LINE!" set "REST="
-if defined REST set "REST=!REST:~0,-1!"
-if defined REST set "REST=!REST:"=?!"
-if not defined REST goto typed
-if "!REST:~0,1!"=="?" goto quoted
-for /f "tokens=1" %%A in ("!REST!") do endlocal & set "DATA=%%A" & set "DROPPED=1"
-goto given
-:quoted
-for /f "tokens=1 delims=?" %%A in ("!REST!") do endlocal & set "DATA=%%A" & set "DROPPED=1"
-goto given
-:typed
-endlocal
-:given
-if not defined DATA set "DATA=%HALO2_PORT_DRIVE_D%"
-if not defined DATA if exist "%HERE%\\maps" set "DATA=%HERE%"
-if not defined DATA goto nodata
-rem a setting typed with quotation marks has them in it
-set "DATA=%DATA:"=%"
-if not defined DATA goto nodata
-rem the command interpreter's own calls end at about 250 letters and the game's do
-rem not: a longer name goes to the game as it is, whose look at the folder comes below
-if not "%DATA:~0,240%"=="%DATA%" goto folder
-for /f "delims=" %%I in ("%DATA%") do set "DATA=%%~fI"
-if not exist "%DATA%\\*" goto nofolder
-if not exist "%DATA%\\maps" if exist "%DATA%\\*.map" goto itself
-if not exist "%DATA%\\maps" goto nomaps
-:folder
-set "HALO2_PORT_DRIVE_D=%DATA%"
-set "HALO2_PORT_WINDOW=1"
-set "HALO2_PORT_WINDOW_STATE_FILE=%HERE%\\window.txt"
-if not defined HALO2_PORT_ROOT set "HALO2_PORT_ROOT=%HERE%\\drives"
-@SETTINGS@
-rem the log of a game that still runs from this folder cannot be opened again;
-rem that game's own window.txt stays
-2>nul (>>"%HERE%\\log.txt" echo off) || goto busy
-if exist "%HERE%\\window.txt" del "%HERE%\\window.txt"
-rem the last game's log is kept beside the new one: a player whose game crashed
-rem starts it again first and looks for the reason afterwards. A log of a start
-rem that ended before the game (nothing in it, or the look at the folder alone)
-rem does not take its place
-set "KEEP="
-for %%I in ("%HERE%\\log.txt") do if not "%%~zI"=="0" set "KEEP=1"
-if exist "%HERE%\\log-look.txt" set "KEEP="
-if defined KEEP move /y "%HERE%\\log.txt" "%HERE%\\log-before.txt" > nul
-if exist "%HERE%\\log-look.txt" del "%HERE%\\log-look.txt"
-set "SYSTEM32=%SystemRoot%\\SysWOW64"
-if not exist "%SYSTEM32%" set "SYSTEM32=%SystemRoot%\\System32"
-if /i not "%HALO2_PORT_GRAPHICS%"=="vulkan" goto start
-if exist "%SYSTEM32%\\vulkan-1.dll" goto start
-echo This PC has no Vulkan loader for 32-bit programs, so no graphics card can draw
-echo the game: the processor will, many times slower. The graphics card's current
-echo driver, from the card's maker, brings the loader.
-echo.
-:start
-rem What is wrong with the folder of the game's files is said before the game
-rem starts: with this setting the program looks at the folder and ends. Its
-rem lines are UTF-8 (a folder's name may have any letters), so the console reads
-rem them so; the page it had is put back after them
-echo Looking at your copy of the game's files; this takes a few seconds.
-for /f "tokens=2 delims=:." %%P in ('chcp') do set "PAGE=%%P"
-set "HALO2_PORT_DATA_CHECK=1"
-echo log.txt holds the look at the folder, not a game> "%HERE%\\log-look.txt"
-"%HERE%\\@IMAGE@" > nul 2> "%HERE%\\log.txt" < nul
-set "HALO2_PORT_DATA_CHECK="
-@BUILD_LOOK@
-"%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt" > nul
-if errorlevel 1 goto drives
-chcp 65001 > nul
-echo What is wrong with the folder of the game's files:
-"%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt"
-if defined PAGE chcp %PAGE% > nul
-echo.
-echo The game starts all the same when you press a key, but it stays black or stops
-echo where it needs what is missing. To put it right first, close this window.
-if not defined RECOMPLAUNCHER pause
-echo.
-goto play
-:drives
-rem What is wrong with the folders the game writes in (no room, no right to write,
-rem another copy of the game that has them) the program has said in this window
-"%SystemRoot%\\System32\\find.exe" "@DRIVES_LINE@" < "%HERE%\\log.txt" > nul
-if errorlevel 1 goto play
-echo.
-echo Read the line above first. To put that right before the game starts, close this
-echo window.
-if not defined RECOMPLAUNCHER pause
-echo.
-:play
-if exist "%HERE%\\log-look.txt" del "%HERE%\\log-look.txt"
-rem What is wrong with the folder has been said above, so the program shows no message
-rem window for it; and with no window to open it says why and ends, with status 4
-set "HALO2_PORT_DATA_SAID=1"
-if not defined HALO2_PORT_WINDOW_NEEDED set "HALO2_PORT_WINDOW_NEEDED=1"
-echo The game starts; its window opens in a moment. Close the game's window to end
-echo it, not this text window, which belongs to the game and would end it at once.
-echo In a game, press Escape first and leave by the last line of the menu that opens.
-echo If no window has opened after a minute, press Ctrl+C here; if Windows then asks
-echo whether to end the batch job, answer N, to read here what the game said.
-echo At the game's title press Escape (start). Then the arrow keys move, Enter chooses,
-echo Backspace goes back. A new profile's name is picked on the screen's own keyboard:
-echo Escape there takes the name offered. @GUIDE@ has all the controls.
-echo.
-"%HERE%\\@IMAGE@" > "%HERE%\\output.txt" 2> "%HERE%\\log.txt"
-set "STATUS=%errorlevel%"
-chcp 65001 > nul
-echo What the window said when it opened:
-if exist "%HERE%\\window.txt" type "%HERE%\\window.txt"
-if not exist "%HERE%\\window.txt" echo nothing: the game ended before its first frame.
-"%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt" > nul
-if errorlevel 1 goto drew
-echo What is wrong with the folder of the game's files:
-"%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt"
-:drew
-echo What drew the game:
-"%SystemRoot%\\System32\\find.exe" "graphics: Vulkan backend" < "%HERE%\\log.txt"
-if errorlevel 1 echo the port's own drawing, on the processor.
-"%SystemRoot%\\System32\\find.exe" "graphics: Vulkan backend off" < "%HERE%\\log.txt" > nul
-if not errorlevel 1 echo So no graphics card drew it: the processor did, many times slower. The graphics card's current driver, from the card's maker, brings its 32-bit Vulkan driver.
-"%SystemRoot%\\System32\\find.exe" "@MUSIC_LINE@" < "%HERE%\\log.txt" > nul
-if not errorlevel 1 echo The game's music was silent: this Windows has no decoder for it. An edition sold without the media player, with an N in its name, gets it with the Media Feature Pack, one of the optional features in Windows's settings.
-if "%STATUS%"=="0" echo The game ended by itself.
-if "%STATUS%"=="@CLOSED@" echo The game was ended by its window's close or by Ctrl+C.
-set "WHY="
-if "%STATUS%"=="2" "%SystemRoot%\\System32\\find.exe" "@CANNOT_RUN@" < "%HERE%\\log.txt" > nul
-if "%STATUS%"=="2" if not errorlevel 1 set "WHY=1"
-if defined WHY echo The game cannot run on this PC as it is now:
-if defined WHY "%SystemRoot%\\System32\\find.exe" "@CANNOT_RUN@" < "%HERE%\\log.txt"
-if "%STATUS%"=="2" if not defined WHY echo The game did not start: another copy of it runs with the same folder. Close that one first.
-if "%STATUS%"=="2" if not defined WHY goto done
-if "%STATUS%"=="4" echo The game's window could not be opened, so the game ended. The reason stands above.
-if "%STATUS%"=="3" echo The game stopped at a fault: the end of "%HERE%\\log.txt" says where.
-if "%STATUS%"=="3" "%SystemRoot%\\System32\\find.exe" "@CRASH_LINE@" < "%HERE%\\log.txt"
-set "WORDS="
-if "%STATUS%"=="-1073741515" set "WORDS=a library of Windows that it needs is missing"
-if "%STATUS%"=="-1073741511" set "WORDS=this Windows is older than the game's program needs"
-if "%STATUS%"=="-1073741502" set "WORDS=a library it needs could not start"
-if "%STATUS%"=="-1073741790" set "WORDS=Windows or a virus scanner did not let it run"
-if "%STATUS%"=="-1073741819" set "WORDS=it stopped at a fault that its own report did not catch"
-if "%STATUS%"=="-1073740940" set "WORDS=its memory was damaged, by itself or by a program that puts parts of its own into others"
-if "%STATUS%"=="-1073740791" set "WORDS=a library it uses, often the graphics card's driver, found a fault and stopped it"
-rem 5 is Windows's word for access denied, and the program's own when the time that
-rem HALO2_PORT_WINDOWS_SECONDS gives it is up
-if "%STATUS%"=="5" if defined HALO2_PORT_WINDOWS_SECONDS goto timeup
-if "%STATUS%"=="5" if not exist "%HERE%\\window.txt" set "WORDS=Windows or a virus scanner did not let it run"
-if defined WORDS echo Windows ended the game with status %STATUS%: %WORDS%.
-set "HELD="
-if "%STATUS%"=="-1073741790" set "HELD=1"
-if "%STATUS%"=="5" if defined WORDS set "HELD=1"
-if defined HELD echo Nothing is broken. Look at the list of what the scanner held back, allow @IMAGE@
-if defined HELD echo there, and start this file again. Windows's own scanner has that list in Windows
-if defined HELD echo Security, Virus and threat protection, Protection history.
-if defined WORDS echo Double-click check-pc.exe in this folder: it looks for the cause and says what to do.
-if not defined WORDS if not defined WHY if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" if not "%STATUS%"=="4" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
-if not "%STATUS%"=="3" goto help
-"%SystemRoot%\\System32\\find.exe" "@NOT_FOUND@" < "%HERE%\\log.txt" > nul
-if errorlevel 1 goto help
-echo The physics library's start-up values were not found, which every game needs:
-echo put your copy of the game's executable, named @XBE@, beside the maps folder.
-:help
-if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo To ask for help, double-click make-report.cmd in this folder and send report.txt,
-if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo which it makes. Do it before you play twice more; you can read the file first.
-if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo Where to send it: @HELP_PAGE@
-goto done
-:timeup
-echo The game ended because its time was up. Nothing is broken: the setting
-echo HALO2_PORT_WINDOWS_SECONDS on this PC ends every game after that many seconds, here
-echo %HALO2_PORT_WINDOWS_SECONDS%. Take the setting away to play without an end.
-goto done
-:nodata
-echo Drag the folder that holds the game's own maps folder (your copy of the game's
-echo files) onto this file, or start it in a command prompt with that folder:
-echo     play.cmd C:\\path\\to\\copy
-set "STATUS=2"
-goto done
-:noimage
-echo The game's program, @IMAGE@, is not beside this file.
-echo If you opened this file inside a ZIP file, unpack the whole ZIP file into a folder
-echo first, and start it there. If the program was here before, a virus scanner may have
-echo taken it away: leave the scanner on, and look at 31 in by-hand.txt, which says what
-echo to compare before you take the file back.
-set "STATUS=2"
-goto done
-:nofolder
-echo "%DATA%" is no folder: give the folder that holds the game's own maps folder.
-echo A disc image has to be unpacked into a folder first. In a command prompt a name with
-echo a space or one of the signs ^& ^^ , ; = stands in quotation marks.
-set "STATUS=2"
-goto done
-:nomaps
-echo There is no maps folder in "%DATA%": give the folder that holds it.
-set "STATUS=2"
-goto done
-:itself
-echo "%DATA%" is the maps folder itself: give the folder it is in.
-set "STATUS=2"
-goto done
-:busy
-echo "%HERE%\\log.txt" cannot be written: a game started from this folder still runs,
-echo or the folder cannot be written to (copy it to a place of your own).
-set "STATUS=2"
-:done
-if defined PAGE chcp %PAGE% > nul
-echo.
-if not defined RECOMPLAUNCHER pause
-rem what stands behind a sign ^& in a dropped folder's name would be started as a
-rem command after this file; this ends the command interpreter with it
-if defined DROPPED exit %STATUS%
-exit /b %STATUS%
-'''
-# what the start file does when the program beside it does not say the build's
-# name (port/link/data_folder.c, PORT_BUILD_NAME)
-WINDOWS_BUILD_LOOK = '''"%SystemRoot%\\System32\\find.exe" "port build: @BUILD@" < "%HERE%\\log.txt" > nul
-if not errorlevel 1 goto samebuild
-echo The game's program in this folder, @IMAGE@, is not the one of @BUILD@.
-echo An older one may have stayed here: a virus scanner may have taken the new one away
-echo while the files were unpacked (31 in by-hand.txt says what to do then). Unpack the
-echo ZIP file into a new folder, and see that @IMAGE@ is in it. Your
-echo profile and saves are in the folder "drives": move it there.
-echo The game was not started.
-set "STATUS=2"
-goto done
-:samebuild
-'''
-# the status of a Windows program ended by its window's close or Ctrl+C
-# (0xC000013A, the system's own for Ctrl+C) as a batch file reads it
-WINDOWS_CLOSED = 0xC000013A - (1 << 32)
-# where a player's report goes (port/README.md links the same page)
-HELP_PAGE = "https://github.com/kirklandsig/halo2-decompiled/issues/2316"
 # what a player must know of a level's opening scene (the times are measured):
-# it is in the Windows guide, and a run prints it under the controls
+# it is in the player's page (port/link/player_folder.py), and a run prints it
+# under the controls
 OPENING_SCENE = [
     "A level of the campaign begins with an opening scene. The space bar or Enter (A)",
     "skips it, Escape (start) does not, and only once the game has copied the next level",
     "into its cache: that takes from under a minute to three and a half minutes at the",
     "first start. Later starts have the copy already."]
 # the first steps in the game and the way out of it, printed above that (the
-# Windows guide has its own, longer)
+# player's page has its own, longer)
 FIRST_STEPS = [
     "At the game's title press Escape (start). Then the arrow keys move, Enter chooses and",
     "Backspace goes back. A new profile's name is picked on the screen's own keyboard, not",
     "typed; Escape there takes the name offered. To leave a game press Escape and take the",
     "last line of the menu that opens. The main menu has no line that ends the program:",
     "close the window there."]
-WINDOWS_GUIDE_TEXT = '''The game in a window on this PC
-==============================
-
-This folder was made by the port's port/window/demo.py. It holds none of the
-game's data: you need your own copy of the game's files, one folder with these
-three from your disc side by side:
-
-    maps          the folder with the game's maps and its fonts, whole
-    @XBE@   the game's executable
-    bink          the folder with the game's films
-
-The game only reads them.
-
-1. Start check-pc.exe first, with a double click. It says in about half a minute
-what this PC lacks for the game and what to do about it, and leaves the same in
-pc-check.txt beside it, the one file it leaves. It begins no game: it starts the
-game's program only to see that this PC lets it start. Drag the folder of your
-copy (the one the maps folder is in) onto it, and it looks at that too.
-
-If this folder came as a ZIP file, unpack the whole file into a folder of your
-own before that; nothing here runs from inside it. A folder that is not synced to
-the net is best (the game writes up to 1.5 GB beside play.cmd). If Windows asks
-before a first start, "More info" and "Run anyway" start the program.
-
-If a virus scanner takes the program away: this is a new program that few PCs
-have, so a scanner may guess. Leave the scanner on. Before you take anything back
-from its list, compare the ZIP file with the release page. In a command prompt
-
-    certutil -hashfile "%USERPROFILE%\\Downloads\\NAME.zip" SHA256
-
-shows its checksum (give the file's own name and place). If the release page has
-another one, or none, delete the ZIP file and this folder. If it is the same, the
-file is the one that was put there; that is no promise that it is safe, and the
-choice is yours. The list is in Windows Security, under Protection history.
-
-2. To play: drag the folder of your copy onto play.cmd. (Or put these files
-beside the maps folder and start play.cmd with a double click; or, in a command
-prompt, play.cmd C:\\path\\to\\copy.) A text window opens first and looks at your
-copy for a few seconds, then the game's. At the game's title press Escape
-(start); then the arrow keys move, Enter chooses and Backspace goes back. A new
-profile's name is picked on the screen's own keyboard, not typed; Escape there
-takes the name offered.
-
-@OPENING@
-
-3. To leave: in a game press Escape, go down to the last line of the menu that
-opens and press Enter. The game asks once more, with the way back chosen: up,
-then Enter. After a game on a split screen its results come first, then its
-lobby: Backspace goes back from each until the main menu is there. That menu has
-no line that ends the program: close the game's own window there. Do not close
-the text window while the game runs: it belongs to the game, which would end at
-once, wherever it is.
-
-Without @XBE@ the menus work, and the game stops as a level begins, in the
-campaign and on a split screen.
-
-@FILMS@
-
-The game's profile, settings, saved games and its cache of the maps are kept
-in the folder "drives" beside play.cmd (up to about 1.5 GB). Delete that
-folder to start from nothing. You can move this whole folder elsewhere, and the
-game goes on as it was. If you unpack a newer version of the port into another
-folder, move "drives" from here beside the new play.cmd first: without it the
-new one has no profile and no saved games.
-
-The picture: the port is a 32-bit program and draws with the graphics card
-through its Vulkan driver, which the card's current driver from its maker
-brings. play.cmd says before the game when there is none, and after it which
-card drew. Without one the processor draws, many times slower.
-
-@SOUND@
-
-The game's music needs a decoder that comes with Windows. The editions sold
-without the media player (an N in their name) lack it, and the music is silent
-there, the other sounds are not: add the Media Feature Pack, one of the optional
-features in Windows's settings. play.cmd says so after the game.
-
-The controls (the keyboard and mouse stand for player one's gamepad; the first
-gamepad plugged into the PC is player two's, and a fourth gamepad is player
-one's, with the keyboard):
-
-@CONTROLS@
-
-play.cmd looks at your copy of the game's files first and says in the text
-window what is wrong with it, when something is (a file missing, one a copy
-left half done, the files of another build of the game). It says so again
-when the game has ended. It also says when the game cannot write beside
-play.cmd, or when the disk has too little room.
-
-After the game the text window says how it ended, and what to do when something
-went wrong. "Status 5" means that the game was not allowed to start: Windows or a
-virus scanner held it back. Nothing is broken. Look at the list of what the
-scanner held back (Windows's own has it in Windows Security, Virus and threat
-protection, Protection history), allow @IMAGE@ there, and start play.cmd
-again. (Only on a PC where HALO2_PORT_WINDOWS_SECONDS is set does it mean
-something else: the time that setting gives the game was up.)
-
-Settings: this is the original game as it was, so its own settings are in its own
-menus, as on the console. What only a PC needs is in settings.txt, which the
-first game makes in the folder "drives" beside play.cmd: a window or the full
-screen, which graphics card draws, which sound device plays, the headset, the
-gamepads and keys, and the log. Open it in a text editor; it says what each line
-does. It counts from the next start. The game speaks the language Windows does,
-where it has it.
-
-If something goes wrong, double-click make-report.cmd. In about half a minute it
-makes report.txt beside play.cmd, the one file to send when you ask for help:
-which build this is, the settings you changed, what the last two games said and
-what check-pc.exe finds. Your name, the PC's name, your own folders, network
-addresses and serial numbers are taken out of it, and nothing in it comes from
-the game's files. Open it and read it before you send it.
-
-To send it, open the testers' page,
-
-    @HELP_PAGE@
-
-write in a few words what you did and what happened, and drop report.txt onto the
-box you write in. You need an account there, which is free, and everybody can
-read what you send. Make the report before you play twice more: it holds what the
-last two games said.
-
-What the game said is in log.txt beside play.cmd, and what the game before it
-said in log-before.txt. Those two can hold the names of folders on this PC. One
-line there looks like a fault and is none: "a fixed place of the program was
-taken as it started". Something else had put itself where the game needs its
-memory, so the game started again by itself and got it.
-'''
 # README.md, "Which graphics card draws": the program that
 # lists the graphics devices a 32-bit program gets, how it is built (the
 # port's clang command for the 32-bit Linux host), where, how long it may
@@ -794,19 +393,8 @@ CARD_ADVICE = {
 # the graphics device's own line on it, in a run's log
 CARD_LINE_RE = re.compile(r"^graphics: Vulkan backend (on|off)\b.*$", re.M)
 # the game's own lines on what is wrong with the data's folder, in a run's
-# log (port/link/data_folder.c); the start file of a Windows PC looks for
-# the same words
+# log (port/link/data_folder.c)
 DATA_LINE = "port link: game data: "
-# the last line of a crash's report, its reason in words
-# (port/runtime/windows/start.c), and the words of each line that says the
-# game's fixed places in memory cannot be had on this PC
-# (port/runtime/memory.c; exit status 2)
-CRASH_LINE = "port windows: the program crashed"
-CANNOT_RUN = "the game cannot run"
-# the game's own lines on its music when this PC has no decoder for it, or
-# one that does not take it (port/sound/music.c: "the game's music is
-# silent: ..." and "..., the music is silent")
-MUSIC_LINE = "music is silent"
 # the game's own lines on what is wrong with the folders it writes in, or
 # with a disk that fails while it runs (port/runtime/drives.c)
 DRIVES_LINE = "port runtime: drives: "
@@ -815,7 +403,7 @@ DRIVES_LINE = "port runtime: drives: "
 # Windows image
 SOUND_OUTPUTS = ("auto", "pulse", "alsa", "windows")
 # the word for no sound in HALO2_PORT_SOUND_OUTPUT, where unset would not do: a
-# Windows PC's start file, which turns the sound on where the setting is unset
+# player's folder, whose start turns the sound on where the setting is unset
 SOUND_OFF = "off"
 # the sound's queue in milliseconds when the tree's own limits cannot be
 # read (port/sound/host_output.c), and the most demo.py asks for by default
@@ -1357,42 +945,6 @@ def build_said(args):
         ("; %s given after -- counts" % ", ".join(given) if given else "")
 
 
-def windows_texts(settings, build=None, films=False):
-    """the start file's and the guide's text for a Windows PC, with the
-    settings given (each set only where the PC's environment has none), the
-    lines' ends as Windows writes them; BUILD is the build's name, which the
-    start file says and looks for in the program's first lines. films: the
-    films' decoder is in the folder"""
-    # a name this file chose, and not the player, goes behind the player's
-    # settings file (port/runtime/settings.c reads the list)
-    lines = ["if not defined %s set \"HALO2_PORT_FILE_FIRST=%%HALO2_PORT_FILE_FIRST%% %s\"\n"
-             "if not defined %s set \"%s=%s\"" % (name, name, name, name, settings[name].replace("%", "%%"))
-             for name in sorted(settings)]
-    start = WINDOWS_START_TEXT.replace("@SETTINGS@", "\n".join(lines)).replace("@IMAGE@", WINDOWS_PROGRAM)
-    start = start.replace("@BUILD_SAID@\n", "echo Halo 2, the native port: %s.\n" % build if build else "")
-    start = start.replace("@BUILD_LOOK@\n", WINDOWS_BUILD_LOOK.replace("@BUILD@", build).replace("@IMAGE@", WINDOWS_PROGRAM)
-                          if build else "")
-    start = start.replace("@GUIDE@", WINDOWS_GUIDE)
-    start = start.replace("@CLOSED@", str(WINDOWS_CLOSED)).replace("@NOT_FOUND@", VALUES_NOT_FOUND)
-    start = start.replace("@DATA_LINE@", DATA_LINE.strip())
-    start = start.replace("@CRASH_LINE@", CRASH_LINE).replace("@CANNOT_RUN@", CANNOT_RUN)
-    start = start.replace("@DRIVES_LINE@", DRIVES_LINE.strip()).replace("@MUSIC_LINE@", MUSIC_LINE)
-    sound = "The sound is on, as on the console, and plays on the device Windows plays on. To\nplay without it, " \
-        "type set HALO2_PORT_SOUND_OUTPUT=off in a command prompt and start\nplay.cmd there." \
-        if settings.get("HALO2_PORT_SOUND_OUTPUT", SOUND_OFF) != SOUND_OFF else \
-        "This folder was made without the sound. To turn it on, type\nset HALO2_PORT_SOUND_OUTPUT=auto in a command " \
-        "prompt and start play.cmd there."
-    films = "The films play from the folder bink, with their sound. The game begins with one, about\n19 seconds long; " \
-        "a press ends it. Without bink the game plays and leaves them out." if films else \
-        "This folder has no decoder for the game's films, so the game leaves them out and\nplays on."
-    guide = WINDOWS_GUIDE_TEXT.replace("@SOUND@", sound).replace("@FILMS@", films).replace("@IMAGE@", WINDOWS_PROGRAM)
-    guide = guide.replace("@OPENING@", "\n".join(OPENING_SCENE))
-    guide = guide.replace("@CONTROLS@", "\n".join("    " + line for line in controls_table()).replace(
-        "(--walk for", "(HALO2_PORT_WINDOW_WALK for"))
-    return tuple(text.replace("@XBE@", XBE_NAME).replace("@HELP_PAGE@", HELP_PAGE).replace("\n", "\r\n")
-                 for text in (start, guide))
-
-
 def data_refused(data):
     """why no run starts with this folder of the game's data (a line for the
     player), or None when it has a maps folder; letters' case does not
@@ -1444,8 +996,8 @@ def film_decoder_files(folder):
 
 
 def make_windows_folder(args, sound):
-    """demo.py --windows-folder: the Windows program built by the link and
-    put in the folder with its start file and guide. sound: the sound's
+    """demo.py --windows-folder: the Windows program built by the link, and the
+    folder made of it by port/link/player_folder.py. sound: the sound's
     settings. The exit status"""
     folder = pathlib.Path(os.path.abspath(args.windows_folder))
     if folder.exists() and not folder.is_dir():
@@ -1458,8 +1010,7 @@ def make_windows_folder(args, sound):
         settings[CARD_SETTING] = args.card
     wrong = [name for name, value in settings.items() if '"' in value or not value.isascii() or not value.isprintable()]
     if wrong:
-        print("demo.py: %s for the Windows PC's start file is plain text without a quotation mark" % ", ".join(wrong),
-              file=sys.stderr)
+        print("demo.py: %s for the Windows PC is plain text without a quotation mark" % ", ".join(wrong), file=sys.stderr)
         return 2
     films = []
     if args.film_decoder is not None:
@@ -1472,17 +1023,14 @@ def make_windows_folder(args, sound):
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
         print("demo.py: --build-name is up to 40 letters, digits, spaces, points and hyphens", file=sys.stderr)
         return 2
-    maker = PLAYER_FOLDER.is_file()
-    if not maker:
-        start, guide = windows_texts(settings, name, bool(films))
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"] + \
-        build_options(args) + players_options(args) + (["--online-native"] if PLAYER_FOLDER.is_file() else []) + \
-        ["--windows", "--windows-library", WINDOWS_LIBRARY] + \
+        build_options(args) + players_options(args) + \
+        ["--online-native", "--windows", "--windows-library", WINDOWS_LIBRARY] + \
         (['--define', 'PORT_BUILD_NAME="%s"' % name] if name else []) + args.link
     print("port window demo: the game in a folder for a Windows PC, %s" % folder)
-    print("  its start file sets, where the PC's environment does not: " + ", ".join(
+    print("  its start sets, where the player does not: " + ", ".join(
         "%s=%s" % (name, settings[name]) for name in sorted(settings)))
     print("  the build: " + build_said(args))
     print("  the game's films: " + ("their decoder goes beside the program (%s)" % ", ".join(f.name for f in films)
@@ -1501,39 +1049,10 @@ def make_windows_folder(args, sound):
         print("demo.py: the link made no Windows program (%s), so nothing was put in %s" % (image, folder),
               file=sys.stderr)
         return 1
-    if maker:
-        # the folder to hand on: it asks for the player's copy of the game by
-        # itself, and has its page, the licence, the commit and a ZIP file
-        return subprocess.run([sys.executable, str(PLAYER_FOLDER), "--built", args.tag, "--windows", str(folder)] + [
-            word for name in sorted(settings) for word in ("--set", "%s=%s" % (name, settings[name]))] + (
-                ["--film-decoder", os.path.abspath(args.film_decoder)] if films else []) + (
-                ["--build-name", name] if name else []), cwd=str(ROOT)).returncode
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(str(image), str(folder / WINDOWS_PROGRAM))
-        (folder / WINDOWS_START).write_bytes(start.encode("ascii"))
-        (folder / WINDOWS_GUIDE).write_bytes(guide.encode("ascii"))
-        shutil.copyfile(str(WINDOWS_LAUNCHER), str(folder / WINDOWS_LAUNCHER.name))
-        for file in films:
-            shutil.copyfile(str(file), str(folder / file.name))
-    except OSError as e:
-        print("demo.py: %s could not be written: %s" % (folder, e), file=sys.stderr)
-        return 1
-    print("demo.py: %s is ready: %s (%s), %s and %s" % (folder, WINDOWS_PROGRAM, size_text(image.stat().st_size),
-                                                       WINDOWS_START, WINDOWS_GUIDE))
-    # the check of the PC, which the guide names first, and the list for the
-    # eye: always beside the start file, or this step has failed
-    sys.stdout.flush()
-    status = subprocess.run([sys.executable, str(WINDOWS_CHECK), str(folder)], cwd=str(ROOT)).returncode
-    if status:
-        print("demo.py: the check of the PC was not put in %s (%s ended with status %d); the game's own files are "
-              "there" % (folder, WINDOWS_CHECK.name, status), file=sys.stderr)
-        return 1
-    print("  copy the folder to the PC; there start %s first, then drag the folder that holds the game's own maps "
-          "folder (your copy of the game's files, with default.xbe and bink beside maps) onto %s. %s has the controls "
-          "and the rest" % (
-              WINDOWS_CHECK_PROGRAM, WINDOWS_START, WINDOWS_GUIDE))
-    return 0
+    return subprocess.run([sys.executable, str(PLAYER_FOLDER), "--built", args.tag, "--windows", str(folder)] + [
+        word for name in sorted(settings) for word in ("--set", "%s=%s" % (name, settings[name]))] + (
+            ["--film-decoder", os.path.abspath(args.film_decoder)] if films else []) + (
+            ["--build-name", name] if name else []), cwd=str(ROOT)).returncode
 
 
 def loader_in_tree(root):
@@ -2334,11 +1853,11 @@ def command_line():
     ap.add_argument("--fresh", action="store_true", help="a blank console: the drives in a fresh folder of the link's, "
                                                          "emptied after the run (no profile, settings or saved games "
                                                          "kept; the game fills its cache again)")
-    ap.add_argument("--windows-folder", metavar="DIR", help="build the port's Windows program and put it in DIR with a "
-                    "start file and a guide, to copy to a Windows PC, and stop (the other options here go into the "
-                    "start file; README.md, \"On a Windows PC\")")
+    ap.add_argument("--windows-folder", metavar="DIR", help="build the port's Windows program and make a player's "
+                    "folder of it in DIR, to copy to a Windows PC, and stop (the other options here become the game's "
+                    "settings there; README.md, \"On a Windows PC\")")
     ap.add_argument("--build-name", metavar="TEXT", help="with --windows-folder: this build's name (such as \"test "
-                    "build 5\"): the window's title and the log's first line say it, and the start file says when the "
+                    "build 5\"): the window's title and the log's first line say it, and play.cmd says when the "
                     "program beside it is another build's")
     ap.add_argument("--film-decoder", metavar="DIR", help="with --windows-folder: the folder that "
                     "port/library/film_decoder_build.sh made for Windows; its two libraries, their licence text and "
@@ -2369,7 +1888,7 @@ def check_options(args):
             or args.sound in ("pulse", "alsa") or windows_run_asked(args.link) is not None):
         raise Refused("--windows-folder names a folder to make for a Windows PC, and goes with the picture's, the "
                       "controls' and the sound's options alone (not --data, --driver, --map-file, --root, --fresh, "
-                      "--xbe, a Linux sound output or a run): the start file there is given the data's folder")
+                      "--xbe, a Linux sound output or a run): the game there asks for the player's copy")
 
 
 def check_values(args, output):

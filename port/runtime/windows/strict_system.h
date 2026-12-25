@@ -1,5 +1,5 @@
-/* port/runtime/windows/strict_system.h: put in front of host_windows.c
-   (and places_windows.c, for places_test.cpp)
+/* port/runtime/windows/strict_system.h: put in front of the host layer's
+   files (and of places_windows.c, for places_test.cpp)
    (clang's -include) for one more build of the host layer's test, it sends
    the layer's calls on files, its calls that ask for memory at an address
    or let a new process go,
@@ -33,5 +33,6 @@
 #define GetUserDefaultUILanguage port_strict_GetUserDefaultUILanguage
 #define GetProcAddress port_strict_GetProcAddress
 #define _wfindfirst64 port_strict_wfindfirst64
+#define _write port_strict_write
 
 #endif

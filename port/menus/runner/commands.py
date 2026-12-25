@@ -3,11 +3,11 @@ Windows one."""
 import os
 import sys
 
-from runner import PLAY_OUT
+from runner import PLAYERS_GAME, PLAY_OUT
 from runner.pictures_drawn import EVERY_FRAME_ENV, draw_frames_env
 from runner.saves_folders import saves_env, saves_folder
 from runner.scripts import DEFAULTS, GAME_START, PREFERENCES
-from runner.windows_program import WINDOWS_TAG, WINDOWS_TAG_NATIVE, winplay_command
+from runner.windows_program import WINDOWS_TAG, winplay_command
 from winplay.paths import wine_path
 
 # the runtime goes on reading the script while the run goes: the runner adds the steps it makes itself to its end
@@ -53,6 +53,7 @@ def linux_command(args, play, path, name, own, follow, common):
             cmd += [option, own[option][-1]]
     if PREFERENCES_OPTIONS.get(preferences_mode(args, own)):
         cmd.append(PREFERENCES_OPTIONS[preferences_mode(args, own)])
+    cmd += ["--link-arg=" + word for word in PLAYERS_GAME]
     cmd += ["%s=%s" % (option, value) for option in ("--env", "--link-arg") for value in own.get(option, [])]
     saves = saves_folder(own, out=args.menus_out)
     env = list(EVERY_FRAME_ENV) if args.every_frame else []
@@ -74,7 +75,7 @@ def windows_command(args, play, path, name, own, follow, common):
     """port/winplay/run.py's command for the same path, and the table's settings."""
     bases = play.online_loopback(own["--online-loopback"][-1]) if "--online-loopback" in own else []
     saves = saves_folder(own, "-windows", args.menus_out)
-    tag = common["tag"] if args.tags else WINDOWS_TAG_NATIVE if bases else WINDOWS_TAG
+    tag = common["tag"] if args.tags else WINDOWS_TAG
     settings = {"seconds": common["seconds"], "every": common["every"], "windows": True, "saves": saves, "tag": tag,
                 "every frame": False, "own": dict(own)}
     env = list(own.get("--env", [])) + (saves_env(saves, wine_path) if saves else []) + [FOLLOW_ENV]

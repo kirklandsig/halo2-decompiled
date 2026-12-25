@@ -107,8 +107,7 @@ the report says that the run failed, and `run.py` exits with 1.
 | 47300, 47400 | port/play: the two copies in "System link with two copies" |
 | 47500, 47600 and 48720, 48820 | port/play: a second and a third pair beside them |
 | 51300 | port/menus: its scripts for one copy |
-| 51500, 51600 | port/menus: its pairs, and two of its three copies |
-| 51700 | port/menus: its third copy |
+| 51500, 51600, 51700, 51800, 51900 | port/menus: its copies that play together. Where the ports of a call's bases are taken, it moves them up by 10 to 90 |
 | 52100, 52200 | port/menus: the two copies that play a map pack |
 
 ### Settings
@@ -263,10 +262,8 @@ player as in the campaign for one. The second (`driver/other_player.py`) walks a
 it, takes a seat beside it where the game offers one, flies a vehicle of its own, and
 never shoots, so a run shows what the game does with somebody who is only there. So do a
 third and a fourth (`--drive-opt players=4`). Where the first one flies there is one more
-vehicle; it is the last player's, and the others stay behind. The scripts know two
-players, and the game lists the last one first: with three on the sixth level its landing
-begins once the second or the third flies, never by the first one's flight. The log tells
-each time one falls or a script puts it somewhere.
+vehicle. It is the second player's, for the scripts ask after the first two alone; the
+others stay behind. The log tells each time one falls or a script puts it somewhere.
 
 A player who falls comes back beside another after some seconds, once no enemy is near
 that one. When all have fallen, on legendary one, the level goes back to its last
@@ -430,11 +427,13 @@ fires while it walks (`moving`). The move stick has the same dead zone on each a
 `move_stick` allows for it, or a walk would go up to 16 degrees beside its way.
 
 **Rounds and weapons.** The driver reads the rounds of both weapons, or the charge of an
-energy weapon. A dry one is changed for the other. With one dry and nobody near it takes
-a weapon that an enemy dropped, or one that the level keeps (`ARMS`, with the way to
-each). A weapon that bursts is not fired within 2 of the target, nor before the view is
-on it: its blast kills the one who fires it. A blade counts as no rounds; it is told by
-four pulls that spend nothing. With nothing left the unit runs on or goes in for blows.
+energy weapon. A dry one is changed for the other. With one dry and nobody near it
+looks, on the first seven levels, through the game's objects for a weapon that lies
+within 7 with something left in it, or goes to one that the level keeps (`ARMS`, with
+the way to each). A weapon that bursts is not fired within 2 of the target, nor before
+the view is on it: its blast kills the one who fires it. A blade counts as no rounds; it
+is told by four pulls that spend nothing. With nothing left the unit runs on or goes in
+for blows.
 
 **Vehicles.** From the fourth level on the driver looks through the game's objects for
 an empty, upright, still vehicle of a known kind near the way. It stands beside the
@@ -650,7 +649,7 @@ The same tower, from the landing's door in.
   unit has a blade and one gun.
 - **The passage** to the shaft: of its three aisles the middle one is half shut. A
   gangway 1.9 wide goes on from it over the shaft to the lift: a fight's steps stay in
-  its middle, and no fallen weapon is fetched there.
+  its middle, and no weapon is fetched there or beyond it.
 - **The lift** (385), 11 by 9.5 with no rail, goes down by itself in six steps once the
   unit has been on it, with or without it. So the unit first beats from the passage
   those it can see on the plate, then steps on, and a step of a fight there has to end
@@ -764,10 +763,10 @@ the next structures are laid out ahead. By hand, from a place to a trigger volum
     python3 port/play/ways.py --data FOLDER --volumes 107 -- -441.8,31.1,15.7 5
 
 What is not among the floors has to be told: a bridge, a car or a ship that
-comes to rest (`machines`: where it was placed, or so far from there), a column
-that carries whoever stands in it upwards (`carried`), and carriers, ramps,
-gangways that move and tubes that carry along them (a `fall` step straight
-over or through them).
+comes to rest (`machines`: where it was placed, or so far from there; before one
+that still moves a goal of its own waits), a column that carries whoever stands
+in it upwards (`carried`), and carriers, ramps, gangways that move and tubes that
+carry along them (a `fall` step straight over or through them).
 
 **Beside a shaft** the walk is careful: it stands still while the view makes a
 wide turn, and a unit pushed off its line goes back onto it before it goes on.
@@ -794,9 +793,9 @@ at a pad goes the same way.
 | first, second | their ends | every run |
 | third | its end | most lives go at volumes 31 and 26, and at the group round the last lift's foot |
 | fourth | its end | some four lives, most in the vehicle or on the way to it |
-| fifth | its end | several tries at the walking platform |
+| fifth | its end | at its best in 27 minutes; several tries at the walking platform |
 | sixth | its end | without a life lost, at its best in 27 minutes |
-| seventh | its end | in parts, each from the save the one before it made: 51 minutes to the top floor of its core, 15 from there to the end of the flight, 10 more to the end. Most lives go on that floor and on the ramp before volume 67 |
+| seventh | its end | in parts, each from the save the one before it made. In one piece from its start to volume 74, in 44 minutes and with fourteen lives lost: 25 minutes to the top floor of its core, 12 from there to the end of the flight. Most lives go on that floor and on the ramp before volume 67 |
 
 **Every level of the campaign has been played.** The eighth to the fifteenth were gone
 through goal by goal from their starts, with test settings that are not part of the
@@ -819,9 +818,10 @@ gives the room back.
 Without any aid a pair has played the third level to its end. With the test settings
 above pairs have played all the others: the sixth and twelfth in good part, the tenth to
 its last fight, the other nine from start to end, in the Linux or the Windows program;
-the end of a level led into the next one with both there. Two copies on one computer
-play the first ticks of a match over the system link; split screen starts a match on one
-copy.
+the end of a level led into the next one with both there. Three, with the same settings,
+have gone through the sixth and the seventh level from start to end. Two copies on one
+computer play the first ticks of a match over the system link; split screen starts a
+match on one copy.
 
 **No run stops at a fault of the game.** What ends a try is a life lost, a fall or a
 wait the driver does not understand.
@@ -835,7 +835,7 @@ wait the driver does not understand.
   against one unit, and after volume 85 a second crew of five.
 - **Bad saves on the seventh level.** The game makes checkpoints in the middle of two
   fights there, with few rounds or a low shield left: at *the lift* and in *the hall
-  under the ledge*. One run of four loses some fourteen lives there.
+  under the ledge*. A run loses no life there, or up to fourteen.
 - **Somebody on the plate of the core's lift.** The driver fights nobody on its way
   there, and two of squads 60 to 63 on the plate ended a unit in 150 ticks.
 - **The top floor of the seventh level's core** (`cut7`) has no cover to wait for the
@@ -845,7 +845,10 @@ wait the driver does not understand.
 - **The eighth to the fifteenth level by an ordinary unit**, without `port/winplay`'s
   rules: the driver knows no cover and no weapons there.
 - **Harder settings.** The driver's rules were made on easy. On normal it came to the
-  third level's volume 39 in 90 minutes, 29 lives lost; heroic: not tried.
+  third level's volume 39 in 90 minutes, 29 lives lost. On heroic it has played with the
+  test settings above alone: the first two levels, the eighth, thirteenth and fourteenth
+  whole, most of the ninth, part of the third, the twelfth to its last fight and the
+  fifteenth to its flight.
 - **Two copies past the first seconds of a match**: no driver plays it.
 - **A busy machine.** Under some 10 frames a second a push of the look stick is rough
   and fights go worse ("held still by the sampler" in the report).

@@ -97,7 +97,7 @@
    the fault goes on as any other (above): to the run image's report, or
    the default action, so the process ends as it did. On Windows the
    start-up keeps room on each stack for its crash report
-   (windows/start.c) and the call, host_windows.c's there, does nothing.
+   (windows/start.c) and the call, host_windows_threads.c's there, does nothing.
 
    A crash on Linux. With the default action the kernel ends
    the process and writes nothing: the shell of a terminal says one word,
@@ -839,7 +839,7 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 	return port_sse_handle != NULL;
 }
 
-/* port_host_fault_stack on Windows is host_windows.c's, beside its weak
+/* port_host_fault_stack on Windows is host_windows_threads.c's, beside its weak
    name for the start-up's room (a second weak name for it here made a
    duplicate symbol for the Windows linker) */
 

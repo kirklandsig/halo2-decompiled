@@ -147,7 +147,6 @@ static inline __m128 _mm_set_ps(float e3, float e2, float e1, float e0) { __m128
 /* Loads and stores. _mm_load_ps and _mm_store_ps need 16-byte aligned
    addresses, as the instructions do. */
 static inline __m128 _mm_load_ps(float const *p) { return port_m128(*(port_v4sf const *)p); }
-static inline __m128 _mm_load1_ps(float const *p) { return _mm_set1_ps(*p); }
 static inline void _mm_store_ps(float *p, __m128 a) { *(port_v4sf *)p = a.v; }
 static inline void _mm_store_ss(float *p, __m128 a) { *p = a.m128_f32[0]; }
 

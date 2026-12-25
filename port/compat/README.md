@@ -138,8 +138,8 @@ the call of the body in the block's place, which it knows by its instructions an
 the source's file (clang's `-ivfsoverlay`); the probe does this by itself for its ARM
 targets. The repository's source does not change. A block that the program has no call
 for stops the build with the file and the line, so a new one is never missed.
-`--as-written` leaves the copies out and shows what the source alone does: 1,483 of the
-1,871 files compile, the others stop at a block.
+`--as-written` leaves the copies out and shows what the source alone does: 1,486 of the
+1,872 files compile, the others stop at a block.
 
 The bodies round as the console does, and an answer out of range is the PC's
 (0x80000000), not ARM's nearest number. `x86_in_c_test.py` runs each block beside the

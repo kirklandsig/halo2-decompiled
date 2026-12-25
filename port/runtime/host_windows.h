@@ -4,7 +4,9 @@
    (open, read, stat, opendir, the pthread mutexes and conditions,
    clock_gettime and the rest) over the C library (msvcrt.dll's
    underscore calls) and over Windows calls whose names the game does not
-   use. host_windows.c holds the parts that are more than a rename.
+   use. The host layer holds the parts that are more than a rename:
+   host_windows_files.c the files and folders, host_windows_threads.c the
+   clocks and threads, host_windows.c all else.
 
    Why the second rule matters. 41 calls the runtime gives the game
    (CreateFileA, ReadFile, CloseHandle, Sleep, GetTickCount,
@@ -41,7 +43,7 @@
    errno.h, time.h, pthread.h, unistd.h, fcntl.h, dlfcn.h, malloc.h,
    fenv.h, sys/stat.h, sys/types.h), each of which includes this one: with
    that folder first on the include path of a Windows build, such a file
-   compiles as it is, and links with host_windows.c. For them this header
+   compiles as it is, and links with the host layer. For them this header
    also gives joined and detached threads, a mutex taken without waiting,
    a sleep until a given time, a write at an offset, the float forms of
    the math calls, the floating-point environment and a library loaded
@@ -114,7 +116,7 @@ char *port_host_strtok_r(char *text, const char *separators, char **next);
 typedef struct port_host_stream FILE;
 #define EOF (-1)
 /* the C library's stream on a file opened as open does (below), so it may
-   be deleted or replaced while the stream is open (host_windows.c,
+   be deleted or replaced while the stream is open (host_windows_files.c,
    "names") */
 FILE *port_host_fopen(const char *path, const char *mode);
 #define fopen port_host_fopen
@@ -276,6 +278,8 @@ int port_host_own_log(const char *name, int *writes, int *reads);
 int port_host_unlink(const char *path);
 int port_host_mkdir(const char *path);
 int port_host_rmdir(const char *path);
+/* how much was written, less than SIZE where the disk filled up, or -1 */
+ssize_t port_host_write(int handle, const void *data, size_t size);
 /* a write or a read at an offset: the file's position is moved and put
    back, one such call at a time, so the file must have no other user of
    its position meanwhile */
@@ -295,11 +299,7 @@ static inline ssize_t read(int handle, void *data, size_t size)
 	int got = _read(handle, data, (unsigned int)size);
 	return got < 0 ? port_host_io_failed(0) : got;
 }
-static inline ssize_t write(int handle, const void *data, size_t size)
-{
-	int written = _write(handle, data, (unsigned int)size);
-	return written < 0 ? port_host_io_failed(0) : written;
-}
+static inline ssize_t write(int handle, const void *data, size_t size) { return port_host_write(handle, data, size); }
 static inline ssize_t pwrite(int handle, const void *data, size_t size, off_t offset)
 {
 	return port_host_pwrite(handle, data, size, offset);

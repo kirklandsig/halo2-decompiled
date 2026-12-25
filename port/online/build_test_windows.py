@@ -37,9 +37,6 @@ WINDOWS_WAVE_EXPORTS = {
     # --host-sound, where this library serves the output too)
     "waveOutPause": "_port_test_wave_out_pause@4", "waveOutRestart": "_port_test_wave_out_restart@4",
 }
-# the runtime's host layer, which gives the host files C's and POSIX's names
-# on Windows (read, not changed)
-WINDOWS_HOST_LAYER = "port/runtime/host_windows.c"
 # how long a test may run under Wine before the port's start-up ends it
 WINDOWS_SECONDS = 600
 
@@ -94,13 +91,15 @@ class WindowsBuild:
         return p.returncode == 0
 
     def compile_runtime(self):
-        """The runtime's host layer and the port's Windows start-up."""
-        for key, src in (("host layer", WINDOWS_HOST_LAYER), ("start", self.probe.WINDOWS_START),
-                         ("start, " + self.library, self.probe.WINDOWS_START_LIBRARY[self.library])):
+        """The runtime's host layer, which gives the host files C's and POSIX's names, and the port's Windows start-up."""
+        layer = [("host layer, " + name, "port/runtime/" + name) for name in self.probe.load_runtime_test().WINDOWS_HOST_LAYER]
+        for key, src in layer + [("start", self.probe.WINDOWS_START),
+                                 ("start, " + self.library, self.probe.WINDOWS_START_LIBRARY[self.library])]:
             self.built[key] = os.path.join(self.folder, "runtime_" + os.path.basename(src)[:-2] + ".obj")
             if not self.build.step("compile %s (the runtime's %s)" % (src, key),
                                    self.probe.WINDOWS_START_CC + ["-c", src, "-o", self.built[key]]):
                 return False
+        self.host_layer = [self.built[key] for key, _ in layer]
         self.start = [self.built["start"], self.built["start, " + self.library]]
         if self.library == "ucrtbase":
             # the host layer's print is made over a call this DLL lacks, which
@@ -168,7 +167,7 @@ class WindowsBuild:
         define or import carry their argument bytes, as a Windows SDK's import library
         has them. Keeps the names the game side shares with a system DLL."""
         decorated = dict(self.own)
-        for obj in self.host_side + [self.built["host layer"], self.built[SERVER_SOURCE]] + self.start:
+        for obj in self.host_side + self.host_layer + [self.built[SERVER_SOURCE]] + self.start:
             for name in self.names(obj, False):
                 m = re.match(r"^__imp__(\w+)@(\d+)$", name)
                 if m:
@@ -219,8 +218,8 @@ class WindowsBuild:
         built = self.built
         # the test's sound library: its own copy of the host layer, no entry point
         exports = ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_WAVE_EXPORTS.items())]
-        good = self.link(WINDOWS_WAVE_LIBRARY, [built[SERVER_SOURCE], built["host layer"]], ["/DLL", "/NOENTRY"] + exports)
-        port = self.host_side[:-1] + [built["host layer"]] + self.game_side
+        good = self.link(WINDOWS_WAVE_LIBRARY, [built[SERVER_SOURCE]] + self.host_layer, ["/DLL", "/NOENTRY"] + exports)
+        port = self.host_side[:-1] + self.host_layer + self.game_side
         linked = []
         for name, objects in (("online_offline_test.exe", [built["online_offline_test.cpp"]]),
                               ("online_native_test.exe", [self.host_side[-1], built["online_native_test.cpp"]]),
