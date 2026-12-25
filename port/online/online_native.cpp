@@ -975,7 +975,10 @@ namespace
    with it the link, once the port is free. The port is tried again every
    port_taken_again milliseconds. The first look after the failure still
    says up: the game may have started its transport before its first look
-   (transport_layer_create 0x8d690), and it stops only what it has seen up. */
+   (transport_layer_create 0x8d690), and it stops only what it has seen up.
+   When the port chooses its base and none is free, the link is down from the
+   first look on and never up for a moment: a player who chose System Link in
+   such a moment got into its screens and had a lobby that nobody finds. */
 const unsigned port_taken_again = 1000;
 port_net_address port_taken;               /* family 0: none is */
 bool port_taken_shown;
@@ -983,6 +986,17 @@ unsigned port_taken_time;                  /* the host's clock when it was tried
 
 bool port_is_taken(void)
 {
+	unsigned now = port_net_milliseconds();
+	if (port_net_base_refused())
+	{
+		if (now - port_taken_time >= port_taken_again)
+		{
+			port_taken_time = now;
+			port_net_reload();
+			port_net_title(NULL, NULL);        /* it tries the bases */
+		}
+		return port_net_base_refused() != 0;
+	}
 	if (!port_taken.family)
 		return false;
 	if (!port_taken_shown)
@@ -990,11 +1004,10 @@ bool port_is_taken(void)
 		port_taken_shown = true;
 		return false;
 	}
-	unsigned now = port_net_milliseconds();
 	if (now - port_taken_time >= port_taken_again && port_net_base_chosen())
 	{
-		/* With all bases taken the next look tries them again. A copy
-		   that already has a base keeps it for the next start. */
+		/* another program took a port of this copy's set after the choice:
+		   the game asks again, with the same base */
 		port_net_reload();
 		port_taken.family = 0;
 	}
@@ -1016,7 +1029,7 @@ bool port_is_taken(void)
 /* the game binds its datagram ports on any address
    (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
    the host port is the game's plus the base. A port the host will not
-   give fails as the host says, and the port prints it
+   give fails as the host says, and the port says so once
    (port_net_report_bind): the game reads no reason (transport_endpoint_open_at_local_address
    0xb4ed0). */
 int __stdcall bind(long s, const struct sockaddr *address, int length)
@@ -1621,7 +1634,6 @@ port_lookup *port_lookups[port_qos_lookup_room];
 DWORD port_last_lookup;                    /* for a host without a random source */
 int port_qos_socket = -1;
 unsigned long port_service_probes;   /* XNetQosServiceLookup's calls, for the trace */
-bool port_qos_bind_reported;      /* its port's bind failure printed, since start-up */
 
 /* a probe: the lookup (4 bytes), the target, the probe, and whether it
    asks for the data; an answer has the first six again, then what it says
@@ -1663,12 +1675,7 @@ bool port_qos_open(void)
 			port_qos_socket = s;
 			return true;
 		}
-		if (!port_qos_bind_reported)
-		{
-			/* printed once; the next probe or listen tries the port again */
-			port_net_report_bind(port_qos_game_port, &any);
-			port_qos_bind_reported = true;
-		}
+		port_net_report_bind(port_qos_game_port, &any);        /* the next probe or listen tries the port again */
 	}
 	port_net_close(s);
 	return false;
@@ -2213,7 +2220,6 @@ int __stdcall XNetCleanup(void)
 	if (port_qos_socket >= 0)
 		port_net_close(port_qos_socket);
 	port_qos_socket = -1;
-	port_qos_bind_reported = false;
 	return 0;
 }
 
@@ -2584,7 +2590,10 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
      engine passes both to the host side (port_voice_speakers_enable,
      port_voice_speakers_route), which feeds every frame of speech it is
      handed (port_voice_play) to the sound device's voice source; that
-     plays a talker only while it is on.
+     plays a talker only while it is on. The headsets are ports 0 to 3,
+     turned on and off in the same way (voice_talker_set_headset_listeners
+     0x583c0, port_voice_headset_enable): in a map a talker near by comes from
+     the speakers alone, and one by radio from the headset alone.
    - The processing modes are the game's own table (g_voice_processing_mode_table), four
      pointers the engine only gets back. The console's library has an
      object of its own behind each; a build from source fills the table
@@ -3079,6 +3088,7 @@ HRESULT __stdcall XHVEngine::RegisterRemoteTalker(XUID xuid)
 	free_entry->xuid = xuid;
 	free_entry->credit = port_voice_burst;
 	free_entry->credit_time = port_net_milliseconds();
+	port_voice_headset_anew((unsigned int)xuid.qwUserID);
 	return S_OK;
 }
 
@@ -3120,12 +3130,15 @@ HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void 
 
 /* the game turns a talker on with priority 0 and off with -1, on a
    headset's port or on the speakers (port 4); the speakers' word goes to
-   the sound device's voice source, which plays the talker only while it
-   is on */
+   the sound device's voice source, and a headset's to the earpiece: each
+   plays the talker only while it is on there */
 HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
 {
+	bool on = priority != (XHV_PLAYBACK_PRIORITY)-1;
 	if (port == PORT_VOICE_SPEAKERS)
-		port_voice_speakers_enable((unsigned int)xuid.qwUserID, priority != (XHV_PLAYBACK_PRIORITY)-1);
+		port_voice_speakers_enable((unsigned int)xuid.qwUserID, on);
+	else
+		port_voice_headset_enable((unsigned int)xuid.qwUserID, (int)port, on);
 	return S_OK;
 }
 

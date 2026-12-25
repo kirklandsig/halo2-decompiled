@@ -81,23 +81,58 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail)
 	port_net_host_set_last(reason, detail);
 }
 
-/* a port that could not be bound (online_host.h) */
+/* A port that could not be bound (online_host.h). The game tries again about
+   once a second for as long as it runs, so what was said is kept, and is said
+   again only when it is something else: another set of ports, or another
+   reason. One try can be refused two ports of a set, which is one thing. */
 static unsigned long port_net_bind_failures;
+static struct
+{
+	int said;
+	unsigned int port;                    /* the host's port that was named */
+	unsigned int set;                     /* and the base it belongs to */
+	int detail;
+} port_net_refused;
+static unsigned int port_net_base;        /* the settings', below */
+static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
 
 unsigned long PORT_NET_CALL port_net_bind_reports(void) { return __atomic_load_n(&port_net_bind_failures, __ATOMIC_RELAXED); }
 
 void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address)
 {
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
-	__atomic_fetch_add(&port_net_bind_failures, 1, __ATOMIC_RELAXED);
 	unsigned host_port = address ? ((unsigned)address->port[0] << 8 | address->port[1]) : 0;
 	char text[96];
+	if (port_net_refused.said && port_net_refused.set == port_net_base && port_net_refused.detail == detail)
+		return;
+	port_net_refused.said = 1;
+	port_net_refused.port = host_port;
+	port_net_refused.set = port_net_base;
+	port_net_refused.detail = detail;
+	__atomic_fetch_add(&port_net_bind_failures, 1, __ATOMIC_RELAXED);
 	port_net_host_error_text(detail, text, (int)sizeof(text));
-	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s. System link stays closed: "
-		"end the other program, or the other copy of the game, that has the port, and choose System Link again\n",
-		game_port, host_port, text);
+	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s. ", game_port, host_port, text);
+	if (port_net_base_error)
+		fprintf(stderr, "Other copies of the game, or other programs, have all %d sets of ports that one can take on this PC (%u to %u, "
+			"and so on up to %u). System Link stays closed until this copy gets one", PORT_NET_PORT_BASES, PORT_NET_PORT_BASE_DEFAULT + 1000,
+			PORT_NET_PORT_BASE_DEFAULT + 1006, PORT_NET_PORT_BASE_DEFAULT + (PORT_NET_PORT_BASES - 1) * PORT_NET_PORT_BASE_STEP + 1006);
+	else
+		fprintf(stderr, "Another program, or another copy of the game, may have it. System Link stays closed until this copy gets it");
+	fprintf(stderr, "; it tries again every second\n");
 	fflush(stderr);
 	port_net_host_set_last(reason, detail);
+}
+
+/* the port that was refused, or a whole set, is this copy's now */
+static void port_net_bind_again(const char *what, unsigned int first, unsigned int last)
+{
+	port_net_refused.said = 0;
+	fprintf(stderr, "port online: %s came free: this copy takes ", what);
+	if (last > first)
+		fprintf(stderr, "%u to %u, and System Link is open\n", first, last);
+	else
+		fprintf(stderr, "%u\n", first);
+	fflush(stderr);
 }
 
 #ifndef _WIN32
@@ -544,6 +579,10 @@ void port_net_host_pause(void)
 
 int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 {
+#ifdef __ANDROID__
+	arc4random_buf(buffer, count);
+	return 0;
+#else
 	unsigned char *bytes = (unsigned char *)buffer;
 	int source;
 	if (!count)
@@ -566,6 +605,7 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 	}
 	close(source);
 	return 0;
+#endif
 }
 
 #endif /* not _WIN32: the POSIX host's part */
@@ -1038,19 +1078,19 @@ static void port_net_take_address(void)
 
 /* ---- the port base ---- */
 
-/* With every base taken, report the default one's failure as before,
-   without binding a port its owner may still be on the way to. */
-static int port_net_base_error;
-
+/* With every base taken, a bind of the default one's ports fails as the
+   default base did, without trying a port its owner may still be on the
+   way to. */
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
 {
-	if (port_net_base_error && address && address->family == PORT_NET_FAMILY_IPV4)
-	{
-		unsigned int port = (unsigned int)address->port[0] << 8 | address->port[1];
-		if (port >= PORT_NET_PORT_BASE_DEFAULT + 1000 && port <= PORT_NET_PORT_BASE_DEFAULT + 1006)
-			return port_net_record(PORT_NET_ERROR_OTHER, port_net_base_error);
-	}
-	return port_net_host_bind(s, address, 0);
+	unsigned int port = address && address->family == PORT_NET_FAMILY_IPV4 ? (unsigned int)address->port[0] << 8 | address->port[1] : 0;
+	if (port_net_base_error && port >= PORT_NET_PORT_BASE_DEFAULT + 1000 && port <= PORT_NET_PORT_BASE_DEFAULT + 1006)
+		return port_net_record(PORT_NET_ERROR_OTHER, port_net_base_error);
+	if (port_net_host_bind(s, address, 0))
+		return -1;
+	if (port_net_refused.said && port && port == port_net_refused.port)
+		port_net_bind_again("the port", port, port);
+	return 0;
 }
 
 /* Neither the game nor the probes use 1003. Take it first, before
@@ -1128,6 +1168,11 @@ static void port_net_choose_base(void)
 		break;
 	}
 	port_net_base_error = claim < 0 ? first_error : 0;
+	if (claim >= 0 && port_net_refused.said)
+	{
+		told = port_net_base;
+		port_net_bind_again("a set of ports", port_net_base + 1000, port_net_base + 1006);
+	}
 	if (port_net_base != PORT_NET_PORT_BASE_DEFAULT && port_net_base != told)
 	{
 		told = port_net_base;
@@ -1138,6 +1183,22 @@ static void port_net_choose_base(void)
 }
 
 int PORT_NET_CALL port_net_base_chosen(void) { return port_net_base_own_choice; }
+
+int PORT_NET_CALL port_net_base_refused(void)
+{
+	struct port_net_address first;
+	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
+	if (!port_net_base_error)
+		return 0;
+	memset(&first, 0, sizeof(first));
+	first.family = PORT_NET_FAMILY_IPV4;
+	first.port[0] = (unsigned char)((PORT_NET_PORT_BASE_DEFAULT + 1000) >> 8);
+	first.port[1] = (unsigned char)(PORT_NET_PORT_BASE_DEFAULT + 1000);
+	port_net_host_set_last(PORT_NET_ERROR_OTHER, port_net_base_error);
+	port_net_report_bind(1000, &first);
+	port_net_host_set_last(reason, detail);
+	return 1;
+}
 
 /* ---- the headset (online_host.h): the scripted one is here, the one with
    sound is voice_sound.c ---- */
@@ -1287,14 +1348,42 @@ unsigned int PORT_NET_CALL port_voice_captured(int port)
 	return port >= 0 && port < PORT_VOICE_PORTS ? port_voice_given[port] : 0;
 }
 
+/* the headsets the game has a talker off (online_host.h), a bit for each port;
+   a port's own voice mail is never off */
+static unsigned char port_voice_headset_off[PORT_VOICE_TALKERS];
+
+void PORT_NET_CALL port_voice_headset_enable(unsigned int talker, int port, int on)
+{
+	if (talker >= PORT_VOICE_MAIL_EAR || port < 0 || port >= PORT_VOICE_PORTS)
+		return;
+	if (on)
+		port_voice_headset_off[talker] &= (unsigned char)~(1 << port);
+	else
+		port_voice_headset_off[talker] |= (unsigned char)(1 << port);
+}
+
+int PORT_NET_CALL port_voice_headset_on(unsigned int talker, int port)
+{
+	return talker < PORT_VOICE_TALKERS && port >= 0 && port < PORT_VOICE_PORTS && !(port_voice_headset_off[talker] >> port & 1);
+}
+
+void PORT_NET_CALL port_voice_headset_anew(unsigned int talker)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+		port_voice_headset_off[talker] = 0;
+}
+
 /* a frame heard: counted on the talker's ear */
 static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 {
 	struct port_voice_heard *ear = &port_voice_ears[talker];
 	unsigned int port, number;
+	for (port = 0; frame && port < PORT_VOICE_PORTS; port++)
+		ear->off[port] += port_voice_headset_off[talker] >> port & 1;
 	if (port_voice_sounds)
 	{
-		port_voice_sound_play(talker, frame);
+		if (port_voice_headset_on(talker, port_voice_sound_port))
+			port_voice_sound_play(talker, frame);
 		if (frame)
 			ear->frames++;
 		else
@@ -1458,7 +1547,8 @@ void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *fra
 
 int PORT_NET_CALL port_voice_left(unsigned int talker)
 {
-	return port_voice_sounds && talker < PORT_VOICE_MAIL_EAR ? port_voice_sound_left(talker) : -1;
+	return port_voice_sounds && talker < PORT_VOICE_MAIL_EAR && port_voice_headset_on(talker, port_voice_sound_port) ?
+		port_voice_sound_left(talker) : -1;
 }
 
 void PORT_NET_CALL port_voice_play_mail(int port, int speakers, const unsigned char *frame)
@@ -1491,8 +1581,15 @@ static void port_net_read_settings(void)
 {
 	static int said; /* the setting is read at each start of the network, and told of once */
 	const char *text = getenv("PORT_ONLINE_ADDRESS");
+#ifdef __ANDROID__
+	if (!text)
+		text = "off";
+#endif
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
-	port_net_choose_base();
+#ifdef __ANDROID__
+	if (strcmp(text, "off"))
+#endif
+		port_net_choose_base();
 	port_net_host_set_last(reason, detail);
 	port_net_read_broadcast_settings();
 	port_net_read_lag_settings();

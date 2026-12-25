@@ -3,7 +3,7 @@
 #include "state.h"
 #include "waits.h"
 #include <pthread.h>
-#include <time.h>
+#include "../runtime/monotonic.h"
 
 /* A completion can immediately submit another packet through the game. */
 static pthread_mutex_t mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
@@ -38,9 +38,7 @@ void sound_close_at_exit(void)
 
 uint64_t sound_now(void)
 {
-    struct timespec time;
-    clock_gettime(CLOCK_MONOTONIC, &time);
-    return (uint64_t)time.tv_sec * 1000000000 + time.tv_nsec;
+    return port_monotonic_ns();
 }
 
 /* sound_driver_get_stream_format places the extra word only after a compressed format. */
@@ -60,7 +58,7 @@ static void set_levels(struct voice_settings *voice)
         voice->levels[i] = sound_level(voice->pairs[i].lVolume);
 }
 
-/* function_2216f0 compares the order and all eight possible pairs. */
+/* The game compares the order and all eight possible pairs. */
 void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
 {
     sound_lock();
@@ -75,7 +73,7 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
     sound_unlock();
 }
 
-/* function_2215d0 sends one volume per distinct bin, including repeats in
+/* The game sends one volume per distinct bin, including repeats in
    the original routing. The identity and order of the routes stay intact. */
 void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
 {

@@ -479,7 +479,7 @@ static int mixed_centre(void)
 
     /* A stereo voice assigns one input channel to each successive send. */
     memset(middle, 0, sizeof middle);
-    sound_route(&mix, &sends, 2, NULL, NULL, samples, 4);
+    sound_route(&mix, &sends, 2, NULL, samples, 4);
     for (unsigned i = 0; i < 4; ++i)
         failures += middle[i].left != samples[i].left || middle[i].right != samples[i].right;
     if (failures)

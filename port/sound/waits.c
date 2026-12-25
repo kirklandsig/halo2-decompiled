@@ -1,12 +1,13 @@
 /* What waits.h describes: whether the game's thread is in a long call of
    the graphics driver, and the game's own routine for its waits called
-   meanwhile. */
+   meanwhile.
+
+   The clock's thread, which mixes, can make that call: the routine asks
+   for the next piece of a sound and never waits until it is read. 1,000
+   calls in a row, a map being loaded among them, took 5 ms at most. */
 #define _GNU_SOURCE
 #include "waits.h"
 #include <pthread.h>
-#ifdef _WIN32
-#include <dlfcn.h> /* the runtime's host layer: port_host_thread_id */
-#endif
 
 /* waits_game.cpp, in a program that holds the game */
 extern void sound_game_update_waiting(void) __attribute__((weak));

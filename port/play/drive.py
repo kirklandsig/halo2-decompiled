@@ -7485,7 +7485,9 @@ class Driver(later.Later):
         if "goal" in s and self.goals[s["goal"]] in NO_BACK or s.get("on_deck") is not None:
             low = 0.0           # (on board the way it came leads down among them: a run went back there at 0.37)
         if vit[3] < low and not s.get("retreat") and trail:
-            far = [i for i, p in enumerate(trail) if dxy(pos, p) >= self.o["retreat_min"]]
+            # (on the later levels farther where there is such a place: four back were still in plain sight)
+            far = [i for i, p in enumerate(trail) if dxy(pos, p) >= (9.0 if s.get("later") else self.o["retreat_min"])] or [
+                i for i, p in enumerate(trail) if dxy(pos, p) >= self.o["retreat_min"]]
             safe = [i for i in far if full[i]]
             # (of those the latest that is farther from every enemy read near than the unit is, where there is one:
             # after an earlier retreat and its way forward again the trail doubles back, and a run went

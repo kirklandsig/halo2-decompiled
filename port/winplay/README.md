@@ -22,6 +22,7 @@ which door is shut) it reads from the running process.
 | `driven.py` | the same image played by port/play's driver, and what the program holds of memory and handles written down as it goes |
 | `flight.py` | the last level's flight over its shore, its last hall and its last fight, for that driver, whose ways go over floors only |
 | `arms.py` | for that driver on the later levels: which loaded weapons lie near, which enemies are armoured, and how to stand on what moves |
+| `boarding.py` | for that driver at the ninth level's last fight, which is won by boarding the opponent's car: the car before its guards, and blows alone once on it; and where on the levels after it the unit runs, and where it waits |
 | `plan.py` | plans ways through a level over its collision mesh, in a process beside the harness; checks a way file with no game running (`--check`) |
 | `test.py` | the checks: no game data, no Windows image and no Wine needed |
 | `starts/resume.txt` | the menus' presses from start-up into the campaign's saved game |
@@ -137,17 +138,40 @@ that fight there do most of the harm.
 levels there is often nothing there to fire. `arms.py` reads the game's own list of objects instead: every weapon that
 nobody carries, how far it is, and what is left in it. With 24 rounds or fewer the unit gets the nearest one within 12 that
 has more in it than it has left. It walks straight only where the floor is known to go on, else over a planned way, and never
-to one more than 0.9 below, for there may be no way back up. One within 4 is fetched before the fight goes on, and one gone
-to is left alone for a minute. A weapon that ten pulls of the trigger cost nothing is a blade, and counts as empty. The same
-readings tell a spent weapon from a loaded one, where the driver alone went on firing a dead one it had just picked up.
+to one more than 0.9 below, for there may be no way back up. One within 4 is fetched before the fight goes on, one gone to
+is left alone for a minute, and a straight walk that comes no nearer for 90 ticks is given up: there is a rim between. After
+four in a minute that left it with nothing in hand the unit goes on without. A weapon that fires from a charge is counted by its charge alone: the game keeps a count of
+rounds for it too, which can hold any number, and the driver read that as rounds that never got fewer. A weapon that forty
+readings with the trigger pulled cost nothing is a blade, and counts as empty, until one of its kind loses rounds after all
+with nobody near: a blade spends some of its charge too, at each stroke that meets an enemy.
 
 **Armoured enemies.** Some enemies come in pairs and take no harm from blows, and one of their own ends the unit in two or
 three. After five blows at arm's length that took nothing the squad counts as armoured for the rest of the level: the unit
-steps back from it, farther than from others, and fires, and with nothing in hand it runs on past. A squad of more than two,
-or one that comes to harm, loses the mark again.
+steps back from it, farther than from others, and fires, and with nothing in hand it runs on past. Shots from the front take
+next to nothing, some 0.003 of its strength each. A grenade takes 0.15 to 0.35. So the unit throws one every 60 ticks from 3
+to 8 away, and with no more than one left it first fetches those that lie about: it takes them up as it walks over them. A
+squad of more than two, or one that comes to harm from blows, loses the mark again.
 
 **On what moves.** Where a level holds the unit still, on a ship or a lift, it fires as far as 14, for it cannot go to cover.
+There an enemy is where its body is, and not where the game last noted it, as the driver has it elsewhere: on a car that
+climbs six a second the note lies two behind, and a unit emptied two weapons under one enemy's feet.
 It never goes back along its own trail there: by then those places lie over the water.
+
+**The ninth level's last fight** is won on the opponent's car, which floats round the hall. The level's script looks for
+150 ticks after a player has boarded it: if the opponent has no strength left by then but what it cannot lose, the fight is
+over; if not, the player is thrown off and a new opponent comes, whole again. Its guards come without an end. So
+`boarding.py` puts the car first. As long as it is within 9 and no more than 2.4 above the unit, the unit goes to it with a
+falling shield and past its guards, and strikes only at one at arm's length; on the car it strikes every 14 ticks and does
+nothing else. A car it has not come upon in 400 ticks it leaves alone for 200. While the car is away it fights as elsewhere,
+and with both weapons dry it fetches one that lies about. On the way there it beats everybody near it twice, at the foot of
+the ramp and before the volume from which on the guards have no end, for the level makes a checkpoint once nobody is left;
+the rest of the way it runs, and fights only what holds it up and a pair with blades that no run gets past.
+
+**Where it runs, and where it waits.** The same file has a few places of the later levels. On the eleventh guns that are far
+out of reach fire at whoever stands in volume 42: the unit runs in and back, and the game makes the checkpoint its script asks
+for once the unit has been in cover for a while. On the thirteenth it runs the yard before volume 33. In the
+twelfth's last hall each volume brings the next group, so there it waits for the one before it a step back, 1,800 ticks at
+the most. Most units get past the first group so, few past the second; one that did got a checkpoint at the last fight.
 
 `held.tsv` gets a row every ten minutes (`--record`): the program's memory, resident and its own; the addresses taken below
 4 GB and the largest free piece; the host's open files, threads and mapped pieces; and the open files of Wine's server, which
@@ -527,12 +551,12 @@ and none of these runs ended in a crash or a hang.
 | Sixth level (123) | whole, by saved games, in eight pieces | whole, by saved games, in five pieces |
 | Seventh level (130) | by saved games: its start to the core's top; by the driver: its start to volume 21, in one piece | by the driver, from a save at volume 21: the core's fight, the machine at its top cut down, the flight, the last building and the last fight, to its end |
 | Eighth level (121) | whole, by the driver, from the level's own start in 51 minutes, seven lives lost; the ninth began by itself | by the driver, after the seventh's end: its start to volume 53 |
-| Ninth level (112) | by the driver, from the level's own start: to its last fight, reached after 137 minutes and not won; 42 lives lost in all. Whole with help, the last fight too; the tenth began by itself | not played |
+| Ninth level (112) | by the driver: from the level's own start to its last hall, 42 lives lost; the last hall and the last fight, by a unit helped to the ramp before them; the tenth began by itself | whole, by the driver, from the level's own start in 72 minutes, eight lives lost; the tenth began by itself |
 | Tenth level (107) | only begun, after the ninth's end | whole, by the driver, from the level's own start in 77 minutes, twelve lives lost; the eleventh began by itself |
-| Eleventh level (79) | whole, with help but for one step set by hand; the twelfth began by itself | by the driver, after the tenth's end: its start to volume 6, on the way to 29 |
-| Twelfth level (143) | by the driver, from the level's own start: to volume 14, reached after 112 minutes; fifteen lives lost in all | with help: its start to volume 77 |
-| Thirteenth level (75) | not played | whole, with help; the fourteenth began by itself |
-| Fourteenth level (74) | not played | whole, with help, after the thirteenth's end; the last level began by itself |
+| Eleventh level (79) | whole, by the driver, from the level's own start in 64 minutes, thirteen lives lost; the twelfth began by itself | by the driver, after the tenth's end: its start to volume 6, on the way to 29 |
+| Twelfth level (143) | by the driver, from the level's own start: to volume 14, reached after 112 minutes; fifteen lives lost in all; from a save before its last hall into its last fight, not won | by the driver, helped to volume 14: from there into its last fight without help, one life lost on the way, the fight not won; with help through its last hall, to its end; the thirteenth began by itself |
+| Thirteenth level (75) | not played | whole, with help; the fourteenth began by itself. By the driver, from the level's own start: into the yard before volume 33, seventeen lives lost |
+| Fourteenth level (74) | by the driver, from the level's own start: through its first door and to the second control on the ring behind it, after ten minutes; six lives lost there | whole, with help, after the thirteenth's end; the last level began by itself |
 | Last level (81) | whole, by the driver, from the level's own start in 114 minutes; the title screen came back by itself | by saved games: its start to volume 38, and the ledge over the shore held; by the driver, from a save in the hall of guards and with help through that hall: the last fight and the end |
 
 **One sitting from start-up**, one harness from beginning to end. With `msvcrt`'s image, 9,000 s: the third level's end at
@@ -554,8 +578,10 @@ floor, and off the two platforms a vehicle lands on. The `edges` and `hole` line
 of volume 17 has no rail, and squads board it; most lives go over the gaps at the core's top. On the last level the room
 at volume 53, two squads and more that come in by its doors, to be met one after the other on the way through and not
 waited for; the ledge behind it; the hall with seven guards, where rounds run out; and most of all the last fight: 24 lives
-of an ordinary unit that fought the last opponent all the time. On the ninth volume 82 took 13 of 42, the first
-ship's ride and landing 13 more; on the tenth volume 35's checkpoint 7 of 12; on the twelfth its round room 6 of 15.
+of an ordinary unit that fought the last opponent all the time. On the ninth 42 went in one sitting before `arms.py` threw
+grenades at the armoured pairs and `boarding.py` boarded the car, most of them at volume 82 and on the first ship, and eight
+with them; on the tenth volume 35's checkpoint 7 of 12; on the eleventh volume 42 took 7 of 13; on the twelfth its round room 6 of 15, and its last hall one
+after the other.
 
 **Games of two people.** With one screen split for two and with two programs over the network, host and guest: a game ended
 by its score, one by its time limit and one from the pause screen, in one sitting. Each time the results screen came up
@@ -568,8 +594,9 @@ addresses was never under 1,777 MB, after 9,000 s either.
 
 **The Vulkan renderer** (`--graphics vulkan`, on a software Vulkan driver): the fourth level whole, by the driver, with
 `ucrtbase`'s image in 61 minutes with one life lost, and the fifth begun by itself; the pictures are right. It holds far more
-than the software renderer does: 1,541 to 1,783 MB of memory, 3,079 to 3,290 MB of the addresses, in 5,700 to 6,070 pieces,
-and the largest free piece was 357 MB from the first ten minutes to the last.
+than the software renderer does: 1,541 to 1,783 MB of memory, 3,079 to 3,290 MB of the addresses, in 5,000 to 6,070 pieces,
+and the largest free piece was 357 MB from the first ten minutes to the last. The thirteenth level, played for 105 minutes,
+gave the same numbers.
 
 **Above easy.** On heroic, by the driver from start-up, the first two levels are done without a life lost, and the third is
 played to its volume 16. On the way from there to volume 46 three to five enemies behind a corner took every life of 21; on
@@ -608,14 +635,19 @@ straight from the link's folder.
    and what comes after it.
 9. **The last level's hall of guards, for the driver.** Seven guards behind a shut door, and rounds for half of them. The
    unit wins there by blows and by what the beaten ones drop, about one life in eight.
-10. **The ninth level's worst places.** Volume 82, the ride on the first ship, the place where that ship comes
-   down, which kills whoever stands on it, and the last fight, which an ordinary unit has lost each time.
-11. **The eleventh level's rail before volume 29** has been passed only by a unit that nothing harms. The ride there is begun by
-   a scene of the game's own, which puts the unit on its car before the driver has met the volume it was walking to.
-12. **The twelfth level between volumes 14 and 15, and past 77.** Two of its bridges are narrow, without a rail and over a
-   great depth, and the unit falls off them, five times one after the other at the second. An ordinary unit was held before
-   volume 15. With help it stood on the way to volume 78, among enemies, until the time limit; why is not settled.
-13. **The driver's ways for the levels from the ninth on** are in no `port/play` that is beside this folder: with that one the
+10. **The ninth level's worst places.** The first ship before it leaves, where three of eight lives went, the pairs with
+   blades on the way to the last hall, and the hall itself: one unit won the fight there with its first life in it, another
+   needed some twenty lives for the last stretch.
+11. **The eleventh level's volume 42**, where guns far out of reach took seven of thirteen lives before the unit ran in and back
+   and waited in cover, and the ride over the gap, which took two, one of them with both weapons dry just before the landing.
+12. **The twelfth level's last hall.** The groups before volume 18 stop most units. Then the last fight: ten enemies in
+   two groups; the best try of an ordinary unit had four of them left when its time ran out. The weapons it comes with
+   are mostly spent, and what lies there is on two floors. Before that two bridges of the level are narrow, without a
+   rail and over a great depth; the unit walks them now, not safely.
+13. **The thirteenth level's volume 20** took seven of seventeen lives, the hall at volume 27 and the way behind it the others: the
+   script asks for a checkpoint only once in that hall, and gets none with an enemy near, so every life there begins before it.
+14. **The fourteenth level's ring**, behind its first door: two controls with a dozen enemies round them and no checkpoint between.
+15. **The driver's ways for the levels from the ninth on** are in no `port/play` that is beside this folder: with that one the
    runs of those levels cannot be repeated.
 
 ## Never tried
@@ -633,7 +665,7 @@ straight from the link's folder.
     python3 port/winplay/test.py
 
 Standard library only; no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of the caller's
-is cleared first. A check whose file of another folder is not there is skipped with a word about it. There are 115 checks.
+is cleared first. A check whose file of another folder is not there is skipped with a word about it. There are 116 checks.
 They keep real time, since the harness does, so one after the other they take about seven minutes; each is a function of its
 own in the list `CHECKS`, and twelve processes that share the list out are through in two.
 
@@ -656,7 +688,8 @@ own in the list `CHECKS`, and twelve processes that share the list out are throu
 - **port/play's driver on the Windows program**: the driver still has what `driven.py` uses of it, the press for the sign-in
   question reaches the copy of it that plays, and the rows of what a program holds; the flight over a made-up shore, past
   the vehicles that cannot be taken, by a vehicle that climbs, and from half way after a fall; and the last fight on a
-  made-up round floor, against one that runs after the unit; and the look for weapons in a made-up list of objects.
+  made-up round floor, against one that runs after the unit; the look for weapons in a made-up list of objects; and
+  the car that is boarded before its guards are fought.
 - **The planner**: ways over a small mesh written byte for byte as the game keeps one, on a level and on an object that
   moves; the check of a way file.
 

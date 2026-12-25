@@ -279,8 +279,8 @@ In a cutscene the sounds stop with the picture instead, so that the words stay w
 lips. A sound that was asked for just before the driver held the game up begins when it
 is back.
 
-This needs the two calls in the graphics folder (`port_stop_begin`, `port_stop_end`);
-without them the sounds stop with the game. Measured on two processors that had other
+The graphics folder makes the two calls round every wait for the driver
+(`port_stop_begin`, `port_stop_end`). Measured on two processors that had other
 work, with no shader kept from an earlier start and one picture in 30 drawn, from the
 title to the first level (3 minutes):
 
@@ -289,6 +289,14 @@ title to the first level (3 minutes):
 | without, on a very busy machine | 18, 51.5 s in all | 23 s |
 | without, on a quieter one | 4, 7.5 s | 6.5 s |
 | with, on the quieter one, Linux; the Windows program under Wine | none; none | 0.15 s; 0.13 s |
+
+In a split screen match for two under the same conditions, both forms run at the same
+time, all sound stopped three times in the first 15 seconds without it, for 5.9 s at the
+longest, and not once with it. With it the sound also went on through one stop of 15.7 s
+in a match for four (18.7 s in the Windows program under Wine) and one of 24.7 s in a late
+campaign level. What stays silent is a stop before the game has begun its first sounds:
+the first 11 seconds or so of a system link match on the PC that hosts it, a match's first
+frames.
 
 ## Six speakers
 
@@ -440,16 +448,17 @@ the port's own.
 
 ## The game's music
 
-The menus' music, and some of the levels', is packed in a form that needs a decoder.
-`music.c` reads the container, and the system's own decoder makes the sound, so the
-port carries none:
+The menus and some levels use WMA v2 (format tag `0x161`).
+`music.c` reads the ASF container and hands blocks to the decoder.
 
+- Android uses the [app's optional libavcodec](../android/README.md#music-and-films)
+  through `music_linux.c`. The films use the same library.
 - Linux: the 32-bit libavcodec, versions 58 to 63 (`music_linux.c`).
 - Windows: `wmadmod.dll`, which every Windows since Vista has but the N editions
   (`music_windows.c`). There it comes with the Media Feature Pack (Settings,
   Optional features).
 
-Without one, a line says what to install, and each piece lasts its own length in
+Without a decoder, the port reports it and each piece lasts its own length in
 silence. The Linux packages, by the distributions' lists of December 2026:
 
 | System | Package |
@@ -615,6 +624,7 @@ device are given back only by the game's own shutdown.
 | `waits.c`, `waits_game.cpp` | the sounds kept going while the graphics driver holds the game's thread |
 | `samples.c`, `modulation.c`, `filter.c`, `environment.c`, `routing.c` | a voice: its samples, oscillators and envelope, filters, place, and way to the speakers |
 | `reverb.c` | the rooms |
+| `wave_file.c` | recording the mix to a wave file |
 | `output.c`, `host_output.c`, `pulse.c`, `alsa.c`, `output_windows.c` | the outputs and their queue |
 | `urgent.h` | the priority of the sound's two threads |
 | `music.c`, `music_linux.c`, `music_windows.c` | the music |

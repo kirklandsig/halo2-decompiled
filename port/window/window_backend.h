@@ -159,6 +159,8 @@ int port_window_close_waits(double now);
 /* 0 no such close; asked for; what the game has been asked to leave */
 enum { PORT_WINDOW_CLOSING_ASKED = 1, PORT_WINDOW_CLOSING_LEVEL, PORT_WINDOW_CLOSING_SESSION };
 int port_window_closing(void);
+/* what the title says meanwhile; NULL with no close on its way */
+const char *port_window_closing_words(void);
 void port_window_on_resize(void);                     /* the inside changed size, or a part of it was uncovered */
 void port_window_on_refit(void);                      /* full screen put over its display again (counted) */
 void port_window_on_event(void);                      /* counts every event handled */

@@ -1,200 +1,7 @@
-/* port/runtime/gamepad_script.c: scripted gamepads for runs with no input
-   device (a headless run, a test). With HALO2_PORT_GAMEPAD_SCRIPT naming a
-   plain-text file, the game's XInitDevices starts the script in place of
-   the event-device search (gamepad_evdev.c): a gamepad is plugged into the
-   first port at once, and its buttons and sticks change at the times the
-   file gives, through the same slot calls a host backend uses (input.c).
-   The file may drive the other three ports too (pad N, below).
-
-   The file: one step per line; a '#' starts a comment; blank lines are
-   skipped. Each step is a time, an optional pad, and an action:
-
-       TIME [pad N] ACTION
-
-       press BUTTON [HOLD]     down at TIME, up HOLD later (default 0.5 s)
-       down BUTTON [AMOUNT]    held from TIME; AMOUNT 0 to 1 for an analog
-                               button (default 1, fully down)
-       up BUTTON
-       tap BUTTON              down at TIME for exactly one of the game's
-                               reads of the gamepad (its next XInputGetState
-                               of the port), then up
-       stick left|right X Y    a stick's position, X and Y from -1 to 1,
-                               right and up positive; it stays there until
-                               the next stick step
-       release                 every button up, both sticks centred
-       unplug                  the gamepad taken out of the port
-       plug                    and put back (with its last state)
-       mark                    nothing changes: a time the next line's
-                               +TIME counts from
-       focus ROW               the direction pad tapped, up or down, until
-                               the focus is on this row of the list in
-                               front (1 the first), and again when the
-                               game moves it back, until the pad's next
-                               step or another screen
-       drop                    the pad's steps from the lines before this
-                               one that are not made yet are dropped, never
-                               to be made (a press made already keeps its
-                               release); nothing else changes
-
-   pad N (1 to 4) gives the step to the gamepad in port N; without it a
-   step is the first pad's. A pad other than the first is out until its
-   first step, which plugs it in (the game sees an insertion at its next
-   XGetDeviceChanges) unless that step is plug or unplug itself. So a
-   second player's presses are "300 pad 2 tap a-button".
-
-   TIME and HOLD count seconds, the game's reads of the gamepad with an 'r'
-   after a whole number, or the game's ticks with a 't':
-
-       SECONDS      after the script starts (the game's XInitDevices, early
-                    in its start-up)
-       +SECONDS     after the time of the line before
-       now          the moment the script read this line, whatever the
-                    lines before it wait for: in the file as it was at the
-                    script's start that start, in a line added to a
-                    followed file (below) the read that found it
-       now+SECONDS  after that moment
-       READSr       after the game has read the first pad READS times
-                    since the script started: the step is made just before
-                    the next read, so that read is the first to see it
-       +READSr      READS reads after the line before was made (or after
-                    its time, when that is in reads too)
-       now+READSr   READS reads after the script read this line
-       TICKSt       after the game has run TICKS ticks since the script
-                    started (its game time, counted level by level)
-       +TICKSt      TICKS ticks after the line before was made (or after
-                    its time, when that is in ticks too)
-       now+TICKSt   TICKS ticks after the script read this line
-       level        the start of the next level after the line before was
-                    made: the moment the game sets up its tick count for a
-                    new level, at the level's tick 0, or begins a level
-                    again from the state it saved at the level's start
-       levelN       the start of the Nth level since the script started
-                    (1 is the first level the script sees begin; one the
-                    script starts in counts as 1 too; a level with an
-                    opening scene counts twice, its play's start as the
-                    next level)
-
-       screen:ID    the line before made, and the game's screen ID in
-                    front (its number, 0x9 or 9) and taking buttons, by
-                    the game's own rule: not while it opens or closes,
-                    and not while a film plays
-       screen:ID:ROW   the same, and the focus on this row of its list
-       maybe:ID, maybe:ID:ROW   the same for a screen that not every build
-                    of the game has: the line is passed over once the
-                    screen of the next screen: line is there instead
-       players:N    the line before made, and N players in the game's
-                    session (a lobby another copy has joined)
-
-   A hold in reads ("press a-button 3r") keeps the button down for exactly
-   that many reads; a hold in ticks for that many of the game's ticks. The
-   game reads the gamepad once a frame or so, so read counts follow the
-   game however slow its frames are; a time in reads is made by the game's
-   own read (the runtime's call before each read, port_gamepad_port_calls),
-   never early or late by one. The reads counted are the first pad's (the
-   game reads every port it has a gamepad in, in one pass a frame). The
-   game does not read an empty port, so the first pad's plug takes a time
-   that is not in reads.
-
-   The game's ticks are its own clock (include/globals.h: the game time
-   globals, g_game_time_globals, whose game_time counts a level's ticks from 0; the
-   game runs 30 a second on the console and slower on a slow host). A step
-   after a level ("level mark", then "+525t tap a-button") so comes at the
-   level's tick 525 whatever the frame rate. The script counts a level when
-   the game's time globals are set up again after the last level ended (the
-   game clears them at each level's end and sets them up, tick 0, at the
-   next one's start, the main menu's among them), and ticks as the game
-   counts them. The end and the next start can both come between two looks
-   (on a fast load the globals are clear for well under 50 ms), so a level
-   also begins when the tick count goes back to no more than the ticks the
-   game can have run since the last look (its pace, the ticks a second
-   times its speed scale, over that time, and one frame's most). And a
-   level begins when the tick count goes back into a level's first 30
-   ticks (its first second at the game's own pace; to no more than those
-   30 and what the game can have run since the last look): the game has
-   restored a state it saved at the level's start, which is how a level
-   with an opening scene begins its play (the game's state is saved at
-   the level's first ticks, the opening plays, and the save is restored
-   when the opening ends: the time globals are part of the saved state),
-   so that level counts twice, once at its opening and once at its play,
-   and "level mark" then "+525t" after the second comes at the play's
-   tick 525. A tick count that goes back further (a later saved state
-   restored, a checkpoint) is not a new level: its replayed ticks count
-   again, and the log says the count went back. A checkpoint made within
-   a level's first second and restored later counts as a level too. The
-   script reads the game's tick every 10 ms while a step waits on it, and
-   at each of the game's reads of a pad, so a step is made at the first
-   look at or past its tick (a slow frame runs several ticks at once; the
-   log gives the tick it was made at); it counts the levels from its
-   start (every 50 ms) when the file has a step timed on the game or is
-   followed. Each level start is written to the log. In a program without
-   the game (the runtime's tests) such steps never come.
-
-   The screens are looked at just before each of the game's reads of the
-   first pad, on the game's thread, which is the one that changes them: so
-   the read a step is made for is the first that finds the screen ready,
-   and a tap there is one press, however slow the game is. A step that has
-   waited for half a minute says so in the log, with the screen that is in
-   front instead. The screens' numbers are in port/menus/README.md.
-
-   Steps run in the order of their times (a press's release is a step of
-   its own, so presses may overlap); steps at one time reach the game
-   together, as one state; the file's order breaks ties. Seconds, reads,
-   ticks and levels are four clocks: each runs its own steps in its own
-   order, and a line timed after a line of another clock (+2 after 120r,
-   +525t after level) counts from the moment that line was made (a level
-   step's ticks from its level's tick 0). Taps come one at a time on each
-   pad: the steps at a time that has a tap wait, while an earlier tap's
-   button on that tap's pad is still down or its release has not been read
-   yet, so two taps never merge into one press (a tap one read after
-   another comes two reads after it: the release needs a read of its own).
-   Other steps do not wait; a later step's time stays the file's. BUTTON
-   is one of the game's own button names, the text parser's list
-   (user_interface_text_parser.cpp), in the order the game numbers them:
-   a-button, b-button, x-button, y-button, black-button, white-button,
-   left-trigger, right-trigger (analog), dpad-up, dpad-down, dpad-left,
-   dpad-right, start-button, back-button, left-thumb, right-thumb
-   (digital). The state is in the game's terms (host_input.h): analog
-   buttons 0 to 255 by index, digital buttons by bit (dpad up 0x01 ...
-   right thumb 0x80), sticks -32767 to 32767 with y up.
-
-   With HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1 the script follows its file:
-   lines added to it while the program runs become steps (every 50 ms the
-   file is read again from the end of its last whole line; a line without
-   its end of line waits for it). A new line's +TIME counts from the moment
-   it was read (the first of the lines read together; the others count from
-   the line before, as in the file), and a time that has passed is made at
-   once. So a program outside the game can append "+0 tap a-button" when it
-   sees the screen it waits for. A program that appends again and again
-   cannot know which of its lines are read together, and a +TIME at the
-   start of one lot then counts from the last line of the lot before, late
-   by all the times in it: "now" and "now+TIME" count from the read itself,
-   so each lot begins with one and goes on
-   with +TIME. "now mark" makes the same of a level: "level" on the next
-   line is the next one to begin after the read. An added line is made at
-   its own time, whatever the lines before it still wait for, but those
-   lines are made at theirs too, on top of the added ones; "now drop"
-   first drops them, so the program takes the pad over from that moment.
-   The followed script never ends.
-
-   A line the script cannot read is reported on the standard error with
-   its number and left out; the rest still runs. Each step is written to
-   the standard error as it is made ("port runtime: gamepad script: ..."),
-   with its time and line, the read count for a step timed in reads, the
-   level and its tick for a step timed on the game, and its pad when not
-   the first, so a run's log shows what the game was given and when (a
-   tap's release as "BUTTON up (read by the game)"). After the last step,
-   and the last tap's release, each gamepad stays as its last step left it.
-
-   The script owns its ports from the start of the program: while
-   HALO2_PORT_GAMEPAD_SCRIPT names a file that can be opened,
-   port_gamepad_claim never hands the first port, or the port of any pad
-   the file names, to another source (the window's keyboard and mouse,
-   which claims a port at the game's first frame, before XInitDevices),
-   which gets the next free one; port_gamepad_script_port (host_input.h)
-   gives the first port, or -1, and port_gamepad_script_ports (runtime.h)
-   every port the script owns. A file that cannot be read is reported, and
-   no gamepad is plugged in (the event devices are not searched either);
-   its ports are free for a claim. */
+/* Read a gamepad script and publish its pads through input.c. A press
+   becomes two steps. Steps can wait on other steps, clocks, a menu or
+   the players in a session. The worker resolves those waits, applies
+   actions and follows appended lines. See README.md for the grammar. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -209,6 +16,7 @@
 #endif
 
 #include "runtime.h"
+#include "monotonic.h"
 #include "host_settings.h"
 #include "game_screens.h"
 #include "host_faults.h" /* port_host_fault_stack */
@@ -293,7 +101,7 @@ struct port_script_time
 	double value;
 	enum port_script_wait wait;
 	unsigned wanted; /* the screen's number, or how many players */
-	int row;         /* the row that has the focus, from 1; 0 for any */
+	int wait_row;    /* required focus row, from 1, or 0 for any */
 	int maybe;       /* passed over when the next screen comes instead */
 };
 
@@ -303,7 +111,11 @@ struct port_script_step
 	enum port_script_action action;
 	int pad;         /* its port, 0-3 */
 	int button;      /* index into port_script_buttons */
-	int stick;       /* 0 left, 1 right; a focus: the row, from 1 */
+	union
+	{
+		int stick;     /* 0 left, 1 right */
+		int focus_row; /* target row of a focus command, from 1 */
+	} target;
 	double x, y;     /* a stick's position, or a button's amount in x */
 	int clock;       /* the clock its time counts on */
 	int resolved;    /* its time is known: at */
@@ -316,7 +128,7 @@ struct port_script_step
 	   game's read that finds them, known only then */
 	enum port_script_wait wait;
 	unsigned wanted;
-	int row, maybe;
+	int wait_row, maybe;
 	double waits_since; /* the first look at it, in seconds; 0 before */
 	int told;           /* how often the log has said what it waits for */
 	int made;
@@ -436,7 +248,7 @@ static int port_script_waiting(const char *word, struct port_script_time *time)
 	else if (*end)
 		return 0;
 	time->wanted = (unsigned)wanted;
-	time->row = (int)row;
+	time->wait_row = (int)row;
 	return errno == 0 && wanted <= 0xffff && (time->wait != PORT_SCRIPT_WAIT_PLAYERS || wanted >= 1);
 }
 
@@ -477,6 +289,116 @@ static int port_script_button(const char *word)
 		if (strcmp(word, port_script_buttons[i].name) == 0)
 			return i;
 	return -1;
+}
+
+static int port_script_parse_button(char **action, int extra, struct port_script_step *steps,
+	struct port_script_time *hold, const char **problem, const char **word_at)
+{
+	struct port_script_step *step = &steps[0];
+	int press = action[0][0] == 'p', down = action[0][0] == 'd', tap = action[0][0] == 't';
+	double value = 1.0;
+	if (press || down)
+	{
+		if (extra < 1 || extra > 2)
+		{
+			*problem = press ? "press takes a button and a hold time" : "down takes a button and an amount";
+			return 0;
+		}
+	}
+	else if (extra != 1)
+	{
+		*problem = tap ? "tap takes a button" : "up takes a button";
+		return 0;
+	}
+	step->button = port_script_button(action[1]);
+	if (step->button < 0)
+	{
+		*problem = "not one of the game's button names";
+		*word_at = action[1];
+		return 0;
+	}
+	if (!press && !down)
+	{
+		step->action = tap ? PORT_SCRIPT_TAP : PORT_SCRIPT_UP;
+		step->x = tap ? 1.0 : 0.0;
+		return 1;
+	}
+	memset(hold, 0, sizeof(*hold));
+	hold->from = PORT_SCRIPT_FROM_LINE;
+	hold->clock = PORT_SCRIPT_SECONDS;
+	hold->value = PORT_SCRIPT_DEFAULT_HOLD;
+	if (extra == 2 && (press ? !port_script_amount(action[2], hold) || hold->value <= 0 :
+		!port_script_number(action[2], &value) || value < 0 || value > 1))
+	{
+		*problem = press ? "the hold time is not a number above 0 (seconds, or reads or ticks with an r or a t)" :
+			"the amount is not a number from 0 to 1";
+		*word_at = action[2];
+		return 0;
+	}
+	step->action = PORT_SCRIPT_DOWN;
+	step->x = press ? 1.0 : value;
+	if (!press)
+		return 1;
+	steps[1] = *step;
+	steps[1].action = PORT_SCRIPT_UP;
+	return 2;
+}
+
+static int port_script_parse_stick(char **action, int extra, struct port_script_step *step, const char **problem)
+{
+	if (extra != 3 || (strcmp(action[1], "left") != 0 && strcmp(action[1], "right") != 0))
+	{
+		*problem = "stick takes left or right and two numbers";
+		return 0;
+	}
+	if (!port_script_number(action[2], &step->x) || !port_script_number(action[3], &step->y) ||
+		step->x < -1 || step->x > 1 || step->y < -1 || step->y > 1)
+	{
+		*problem = "a stick's position is two numbers from -1 to 1";
+		return 0;
+	}
+	step->action = PORT_SCRIPT_STICK;
+	step->target.stick = action[1][0] == 'r';
+	return 1;
+}
+
+static int port_script_parse_control(char **action, int extra, struct port_script_step *step,
+	const char *time_word, int clock, const char **problem, const char **word_at)
+{
+	if (strcmp(action[0], "focus") == 0)
+	{
+		double row;
+		if (extra != 1 || !port_script_whole(action[1], strlen(action[1]), &row) || row < 1 || row > PORT_SCRIPT_ROWS)
+		{
+			*problem = "focus takes the number of a row, from 1";
+			return 0;
+		}
+		step->action = PORT_SCRIPT_FOCUS;
+		step->target.focus_row = (int)row;
+		return 1;
+	}
+	if (strcmp(action[0], "release") == 0 || strcmp(action[0], "unplug") == 0 || strcmp(action[0], "plug") == 0 ||
+		strcmp(action[0], "mark") == 0 || strcmp(action[0], "drop") == 0)
+	{
+		if (extra != 0)
+		{
+			*problem = "this action takes nothing more";
+			return 0;
+		}
+		step->action = action[0][0] == 'r' ? PORT_SCRIPT_RELEASE : action[0][0] == 'u' ? PORT_SCRIPT_UNPLUG :
+			action[0][0] == 'm' ? PORT_SCRIPT_MARK : action[0][0] == 'd' ? PORT_SCRIPT_DROP : PORT_SCRIPT_PLUG;
+		if (step->action == PORT_SCRIPT_PLUG && step->pad == PORT_SCRIPT_PORT && clock == PORT_SCRIPT_READS)
+		{
+			*problem = "the first pad's plug takes a time not in reads (the reads counted are its own, and the "
+				"game does not read an empty port)";
+			*word_at = time_word;
+			return 0;
+		}
+		return 1;
+	}
+	*problem = "not an action (press, down, up, tap, stick, focus, release, unplug, plug, mark, drop)";
+	*word_at = action[0];
+	return 0;
 }
 
 /* reads one line's words into a step (two for a press: its release's time
@@ -533,112 +455,12 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 	}
 	memset(step, 0, sizeof(*step));
 	step->pad = pad;
-	if (strcmp(action[0], "press") == 0 || strcmp(action[0], "down") == 0)
-	{
-		int press = action[0][0] == 'p';
-		double value = 1.0;
-		if (extra < 1 || extra > 2)
-		{
-			*problem = press ? "press takes a button and a hold time" : "down takes a button and an amount";
-			return 0;
-		}
-		step->button = port_script_button(action[1]);
-		if (step->button < 0)
-		{
-			*problem = "not one of the game's button names";
-			*word_at = action[1];
-			return 0;
-		}
-		memset(hold, 0, sizeof(*hold));
-		hold->from = PORT_SCRIPT_FROM_LINE;
-		hold->clock = PORT_SCRIPT_SECONDS;
-		hold->value = PORT_SCRIPT_DEFAULT_HOLD;
-		if (extra == 2 && (press ? !port_script_amount(action[2], hold) || hold->value <= 0 :
-			!port_script_number(action[2], &value) || value < 0 || value > 1))
-		{
-			*problem = press ? "the hold time is not a number above 0 (seconds, or reads or ticks with an r or a t)" :
-				"the amount is not a number from 0 to 1";
-			*word_at = action[2];
-			return 0;
-		}
-		step->action = PORT_SCRIPT_DOWN;
-		step->x = press ? 1.0 : value;
-		if (!press)
-			return 1;
-		steps[1] = *step;
-		steps[1].action = PORT_SCRIPT_UP;
-		return 2;
-	}
-	if (strcmp(action[0], "tap") == 0 || strcmp(action[0], "up") == 0)
-	{
-		int tap = action[0][0] == 't';
-		if (extra != 1)
-		{
-			*problem = tap ? "tap takes a button" : "up takes a button";
-			return 0;
-		}
-		step->button = port_script_button(action[1]);
-		if (step->button < 0)
-		{
-			*problem = "not one of the game's button names";
-			*word_at = action[1];
-			return 0;
-		}
-		step->action = tap ? PORT_SCRIPT_TAP : PORT_SCRIPT_UP;
-		step->x = tap ? 1.0 : 0.0;
-		return 1;
-	}
+	if (strcmp(action[0], "press") == 0 || strcmp(action[0], "down") == 0 ||
+		strcmp(action[0], "tap") == 0 || strcmp(action[0], "up") == 0)
+		return port_script_parse_button(action, extra, steps, hold, problem, word_at);
 	if (strcmp(action[0], "stick") == 0)
-	{
-		if (extra != 3 || (strcmp(action[1], "left") != 0 && strcmp(action[1], "right") != 0))
-		{
-			*problem = "stick takes left or right and two numbers";
-			return 0;
-		}
-		if (!port_script_number(action[2], &step->x) || !port_script_number(action[3], &step->y) ||
-			step->x < -1 || step->x > 1 || step->y < -1 || step->y > 1)
-		{
-			*problem = "a stick's position is two numbers from -1 to 1";
-			return 0;
-		}
-		step->action = PORT_SCRIPT_STICK;
-		step->stick = action[1][0] == 'r';
-		return 1;
-	}
-	if (strcmp(action[0], "focus") == 0)
-	{
-		double row;
-		if (extra != 1 || !port_script_whole(action[1], strlen(action[1]), &row) || row < 1 || row > PORT_SCRIPT_ROWS)
-		{
-			*problem = "focus takes the number of a row, from 1";
-			return 0;
-		}
-		step->action = PORT_SCRIPT_FOCUS;
-		step->stick = (int)row;
-		return 1;
-	}
-	if (strcmp(action[0], "release") == 0 || strcmp(action[0], "unplug") == 0 || strcmp(action[0], "plug") == 0 ||
-		strcmp(action[0], "mark") == 0 || strcmp(action[0], "drop") == 0)
-	{
-		if (extra != 0)
-		{
-			*problem = "this action takes nothing more";
-			return 0;
-		}
-		step->action = action[0][0] == 'r' ? PORT_SCRIPT_RELEASE : action[0][0] == 'u' ? PORT_SCRIPT_UNPLUG :
-			action[0][0] == 'm' ? PORT_SCRIPT_MARK : action[0][0] == 'd' ? PORT_SCRIPT_DROP : PORT_SCRIPT_PLUG;
-		if (step->action == PORT_SCRIPT_PLUG && pad == PORT_SCRIPT_PORT && when->clock == PORT_SCRIPT_READS)
-		{
-			*problem = "the first pad's plug takes a time not in reads (the reads counted are its own, and the "
-				"game does not read an empty port)";
-			*word_at = words[0];
-			return 0;
-		}
-		return 1;
-	}
-	*problem = "not an action (press, down, up, tap, stick, focus, release, unplug, plug, mark, drop)";
-	*word_at = action[0];
-	return 0;
+		return port_script_parse_stick(action, extra, step, problem);
+	return port_script_parse_control(action, extra, step, words[0], when->clock, problem, word_at);
 }
 
 /* a step's time from the file's: an absolute time is known at once, and so
@@ -657,7 +479,7 @@ static void port_script_place(struct port_script *script, struct port_script_ste
 	step->offset = 0;
 	step->wait = time->wait;
 	step->wanted = time->wanted;
-	step->row = time->row;
+	step->wait_row = time->wait_row;
 	step->maybe = time->maybe;
 	if (time->wait)
 	{
@@ -1026,8 +848,7 @@ static struct
 
 static double port_script_now(void)
 {
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
+	struct timespec now = port_monotonic_time();
 	return (double)(now.tv_sec - port_script_start_time.tv_sec) +
 		(double)(now.tv_nsec - port_script_start_time.tv_nsec) / 1e9;
 }
@@ -1193,8 +1014,8 @@ static void port_script_apply(struct port_script_state *state, const struct port
 			state->buttons &= (unsigned short)~bit;
 		break;
 	case PORT_SCRIPT_STICK:
-		state->sticks[step->stick * 2] = port_script_axis(step->x);
-		state->sticks[step->stick * 2 + 1] = port_script_axis(step->y);
+		state->sticks[step->target.stick * 2] = port_script_axis(step->x);
+		state->sticks[step->target.stick * 2 + 1] = port_script_axis(step->y);
 		break;
 	case PORT_SCRIPT_RELEASE:
 		state->buttons = 0;
@@ -1238,7 +1059,7 @@ static void port_script_describe(const struct port_script_step *step, char *text
 		snprintf(text, size, "%s%s tap (down for one read of the game)", pad, port_script_buttons[step->button].name);
 		break;
 	case PORT_SCRIPT_STICK:
-		snprintf(text, size, "%s%s stick %.2f %.2f", pad, step->stick ? "right" : "left", step->x, step->y);
+		snprintf(text, size, "%s%s stick %.2f %.2f", pad, step->target.stick ? "right" : "left", step->x, step->y);
 		break;
 	case PORT_SCRIPT_RELEASE:
 		snprintf(text, size, "%srelease", pad);
@@ -1256,7 +1077,7 @@ static void port_script_describe(const struct port_script_step *step, char *text
 		snprintf(text, size, "%sdrop", pad);
 		break;
 	case PORT_SCRIPT_FOCUS:
-		snprintf(text, size, "%sfocus to row %d", pad, step->stick);
+		snprintf(text, size, "%sfocus to row %d", pad, step->target.focus_row);
 		break;
 	}
 }
@@ -1402,7 +1223,7 @@ static int port_script_is_there(const struct port_script_step *step, const struc
 {
 	if (step->wait == PORT_SCRIPT_WAIT_PLAYERS)
 		return players >= (long)step->wanted;
-	return front->ready && front->screen == (int)step->wanted && (!step->row || front->row == step->row);
+	return front->ready && front->screen == (int)step->wanted && (!step->wait_row || front->row == step->wait_row);
 }
 
 static void port_script_say_front(const struct port_script_front *front, char *text, size_t size)
@@ -1484,9 +1305,9 @@ static void port_script_look_waiting(struct port_script *script)
 		if (step->wait == PORT_SCRIPT_WAIT_PLAYERS)
 			fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): still waits for %u players (%ld are there; %s)\n",
 				now, step->line, step->wanted, players, text);
-		else if (step->row)
+		else if (step->wait_row)
 			fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): still waits for row %d of screen 0x%x (%s)\n", now,
-				step->line, step->row, step->wanted, text);
+				step->line, step->wait_row, step->wanted, text);
 		else
 			fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): still waits for screen 0x%x (%s)\n", now,
 				step->line, step->wanted, text);
@@ -1562,7 +1383,7 @@ static void port_script_make_due(struct port_script *script, int clock, int befo
 			{
 				port_script_focus.line = step->line;
 				port_script_focus.pad = pad;
-				port_script_focus.row = step->stick;
+				port_script_focus.row = step->target.focus_row;
 				port_script_focus.screen = -1; /* the one in front at the next look */
 			}
 			if (step->wait == PORT_SCRIPT_WAIT_SCREEN)
@@ -1825,7 +1646,7 @@ static void port_script_start_once(void)
 	/* a copy of the file's name: the thread reads the file again by it,
 	   and host code may change the environment while the game runs (on
 	   Windows that frees the old value) */
-	const char *asked = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	const char *asked = port_setting("HALO2_PORT_GAMEPAD_SCRIPT");
 	size_t length = asked ? strlen(asked) + 1 : 0;
 	char *copy = length ? (char *)malloc(length) : NULL;
 	if (!copy)
@@ -1835,8 +1656,8 @@ static void port_script_start_once(void)
 	}
 	memcpy(copy, asked, length);
 	port_script_path = copy;
-	clock_gettime(CLOCK_MONOTONIC, &port_script_start_time);
-	port_script_follow = follow && *follow && strcmp(follow, "0") != 0;
+	port_script_start_time = port_monotonic_time();
+	port_script_follow = follow && strcmp(follow, "0") != 0;
 	pthread_mutex_lock(&port_script_lock);
 	/* a followed file's last line without its end of line waits for it */
 	lines = port_script_read(port_script_path, &port_script_running, port_script_follow, &port_script_offset,
@@ -1880,7 +1701,7 @@ int PORT_HOST_CALL port_gamepad_script_port(void)
 		return started;
 	/* before the start: the file tested as the script's read opens it */
 	path = port_setting("HALO2_PORT_GAMEPAD_SCRIPT");
-	file = path && *path ? fopen(path, "rb") : NULL;
+	file = path ? fopen(path, "rb") : NULL;
 	if (!file)
 		return -1;
 	fclose(file);
@@ -1901,7 +1722,7 @@ unsigned port_gamepad_script_ports(void)
 	   port_gamepad_script_port), and each pad its lines name, read
 	   quietly (the start reports the lines it cannot read) */
 	path = port_setting("HALO2_PORT_GAMEPAD_SCRIPT");
-	if (!path || !*path || port_script_read(path, &script, 0, &used, &line, 1) < 0)
+	if (!path || port_script_read(path, &script, 0, &used, &line, 1) < 0)
 		return 0;
 	ports = 1u << PORT_SCRIPT_PORT | script.pads;
 	free(script.steps);
@@ -1911,7 +1732,7 @@ unsigned port_gamepad_script_ports(void)
 int port_gamepad_script_start(void)
 {
 	const char *path = port_setting("HALO2_PORT_GAMEPAD_SCRIPT");
-	if (!path || !*path)
+	if (!path)
 		return 0;
 	pthread_once(&port_script_once, port_script_start_once);
 	return 1;

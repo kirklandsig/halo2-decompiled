@@ -46,7 +46,7 @@ void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned fra
         }
         unsigned channels = b->format.wave.nChannels;
         sound_filter_apply(&b->filter, &b->voice.filter, channels, 0, samples, count);
-        sound_route(mix, &b->voice, channels, b, NULL, samples, count);
+        sound_route(mix, &b->voice, channels, b, samples, count);
         b->source_tail = !b->playing && (sound_filter_tail(&b->filter) || sound_environment_tail(b->bands));
     }
 }
@@ -235,14 +235,14 @@ void WINAPI IDirectSoundBuffer_SetHeadroom(LPDIRECTSOUNDBUFFER b, DWORD headroom
     STORE(b->voice.headroom, headroom);
 }
 
-/* function_2216f0 replaces the full list from temporary pairs on the stack. */
+/* The game replaces the full list from temporary pairs on the stack. */
 ENTRY(IDirectSoundBuffer_SetMixBins, 8);
 void WINAPI IDirectSoundBuffer_SetMixBins(LPDIRECTSOUNDBUFFER b, const DSMIXBINS *bins)
 {
     sound_set_bins(&b->voice, bins);
 }
 
-/* function_2216f0 can change just the levels of the existing routes. */
+/* The game can change just the levels of the existing routes. */
 ENTRY(IDirectSoundBuffer_SetMixBinVolumes, 8);
 void WINAPI IDirectSoundBuffer_SetMixBinVolumes(LPDIRECTSOUNDBUFFER b, const DSMIXBINS *bins)
 {

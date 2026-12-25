@@ -1,19 +1,6 @@
-/* port/runtime/arm_faults.c: a crash's report on ARM Linux, 32-bit and
-   64-bit, and the calls of host_faults.h there. On an x86 sse_fixup.c has them, and this file
-   is empty.
-
-   There is nothing to mend on ARM: the moves that sse_fixup.c makes good are
-   the PC's vector unit's. What stays is the report, without which the kernel
-   ends the process and nobody knows where: one line with the signal, the
-   address and the instruction, one with the registers, and the words on the
-   stack that lie in the program's own code (the callers are among them:
-   llvm-symbolizer or addr2line names them). Then the action that was there
-   before takes the signal, or the default one ends the process as it would
-   have.
-
-   An address that is no multiple of 4 under a load or a store of a float or
-   of several words comes as a bus error: such a place is one that the
-   compiler was let take for an aligned one (port/compat/not_x86/README.md). */
+/* ARM Linux crash reports and interrupts. Run on an alternate stack,
+   write the signal, registers and potential callers, then pass the signal
+   to the previous handler. On x86 sse_fixup.c handles faults. */
 
 #define _GNU_SOURCE
 
@@ -30,6 +17,7 @@
 #include <unistd.h>
 
 #include "host_faults.h"
+#include "host_settings.h"
 
 #define PORT_FAULT_STACK 65536u
 
@@ -149,9 +137,8 @@ static void port_fault_make_key(void)
 
 int PORT_HOST_CALL port_host_fault_stack(void)
 {
-	const char *setting = getenv("HALO2_PORT_FAULT_STACK");
 	stack_t stack;
-	if (setting && strcmp(setting, "0") == 0)
+	if (port_setting_off("HALO2_PORT_FAULT_STACK"))
 		return 0;
 	if (sigaltstack(NULL, &stack) != 0)
 		return 0;

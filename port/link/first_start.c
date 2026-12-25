@@ -213,6 +213,13 @@ static int remembered(char *folder, size_t size)
 	return *folder != 0;
 }
 
+/* A power cut must not leave a file's name without its bytes. A disk that
+   has no such call (some network folders) keeps them in its own time. */
+static int on_the_disk(int fd)
+{
+	return fsync(fd) == 0 || errno == EINVAL || errno == EBADF;
+}
+
 /* a new file in the old one's place, so a full disk leaves the old one */
 static void remember(const char *folder)
 {
@@ -225,7 +232,7 @@ static void remember(const char *folder)
 	fd = open(part, O_WRONLY | O_CREAT | O_TRUNC, 0666);
 	if (fd < 0)
 		return;
-	good = write(fd, folder, length) == (long)length && write(fd, "\n", 1) == 1;
+	good = write(fd, folder, length) == (long)length && write(fd, "\n", 1) == 1 && on_the_disk(fd);
 	if (close(fd) != 0 || !good || rename(part, path) != 0)
 		unlink(part);
 }
@@ -652,6 +659,8 @@ static int copy_tree(const char *from, const char *to)
 	while (out >= 0 && !failed && (got = (long)read(in, block, sizeof(block))) != 0)
 		failed = got < 0 || write(out, block, (size_t)got) != got;
 	close(in);
+	/* (on the disk before the folder has its name: that says it is whole) */
+	failed = failed || (out >= 0 && !on_the_disk(out));
 	if (out < 0 || close(out) != 0 || failed)
 		return -1;
 	return 0;

@@ -177,7 +177,7 @@ ROW("`1`: with no window to open the game says why and ends (status 4); `0`: it 
 SETTING("HALO2_PORT_WINDOW_NEEDED", "0|1", "")
 ROW("the game has 4 GB of addresses, as every 32-bit program, and leaves the level in good order before they run out: the MB that must still fit in one piece, and after a comma the MB held back for the way out (`0`: no such watch)")
 SETTING("HALO2_PORT_WINDOW_ROOM", "0..4096,0..4096", "48,48")
-ROW("how the window draws; another file for the window library (on Windows `system`: Windows's own calls); that library's video driver")
+ROW("how the window draws; on Linux another file for the window library, and that library's video driver")
 SETTING("HALO2_PORT_WINDOW_RENDERER", "auto|accelerated|software|surface", "auto")
 SETTING("HALO2_PORT_WINDOW_LIBRARY", "*", "")
 SETTING("HALO2_PORT_WINDOW_DRIVER", "*", "")

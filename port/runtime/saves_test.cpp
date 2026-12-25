@@ -31,6 +31,12 @@
    - kill: looks at the save there is, then makes one after another and ends
      at a moment that HALO2_PORT_TEST_STEP (a seed) chooses;
    - pair: makes saves for a while beside another program that does the same;
+   - record: makes, changes, renames and deletes a save and writes down what
+     the disk is told on the way (the file HALO2_PORT_TEST_RECORD), for
+     power_cut.py; with the host "refused" no file takes the name of the one
+     there, with "held" the new one gets no second name either;
+   - after: starts on a disk that power_cut.py made of such a record, says
+     what it finds, and makes the next save;
    - broken: what an end, a disk or a player's own copying can leave in the
      folder of the saves, and that a new profile can still be made there.
 
@@ -46,6 +52,7 @@ extern "C" int __cdecl atoi(const char *text);
 extern "C" int __cdecl fflush(void *stream);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
 extern "C" char *__cdecl strstr(const char *text, const char *part);
+extern "C" int __cdecl sprintf(char *text, const char *format, ...);
 extern "C" void __cdecl port_saves_start(void); /* console.c: the game's start */
 
 /* longer than a save without files counts as one that is being made (console.c, PORT_SAVE_MAKING_MS) */
@@ -77,7 +84,7 @@ struct s_host_disk { unsigned long block_size, unit; unsigned long long blocks, 
 extern "C" long long __cdecl lseek64(int file, long long offset, int origin);
 extern "C" int __cdecl read(int file, void *bytes, unsigned int size);
 #define HOST_READ read
-enum { HOST_NEW_FILE = 0x241, HOST_MAKE = 0x40, HOST_WRITE_ONLY = 1 }; /* write only, make, empty */
+enum { HOST_NEW_FILE = 0x241, HOST_MAKE = 0x40, HOST_WRITE_ONLY = 1, HOST_EMPTY = 0x200 }; /* write only, make, empty */
 extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl kill(int process, int signal);
 extern "C" int __cdecl getpid(void);
@@ -110,7 +117,7 @@ struct s_host_disk { unsigned long long available, blocks, free_blocks; unsigned
 extern "C" long long __cdecl _lseeki64(int file, long long offset, int origin);
 extern "C" int __cdecl _read(int file, void *bytes, unsigned int size);
 #define HOST_READ _read
-enum { HOST_NEW_FILE = 0x301, HOST_MAKE = 0x100, HOST_WRITE_ONLY = 1 };
+enum { HOST_NEW_FILE = 0x301, HOST_MAKE = 0x100, HOST_WRITE_ONLY = 1, HOST_EMPTY = 0x200 };
 extern "C" int *__cdecl _errno(void);
 extern "C" unsigned long *__cdecl __doserrno(void);
 extern "C" int __cdecl _access(const char *path, int mode);
@@ -265,6 +272,22 @@ static bool takes_room(int file, long end)
 
 /* a file that goes gives its room back */
 static void gives_room(const char *path);
+
+/* what the disk is told, one line each: the call, the file's number, two
+   numbers, and one or two paths below u:. The bytes of a write follow its line */
+static int g_record = -1;
+static char g_record_root[1100];
+static bool g_recorded[4096];
+
+static const char *below_root(const char *path)
+{
+	unsigned long i = 0;
+	while (g_record_root[i] && path[i] == g_record_root[i])
+		i++;
+	return g_record < 0 || g_record_root[i] || (path[i] && path[i] != '/') ? NULL : path[i] ? path + i + 1 : path + i;
+}
+
+static void recorded(const char *call, int file, long long first, long long second, const char *path = "", const char *to = "");
 static bool ends_so(const char *path, const char *end)
 {
 	const unsigned long a = test_length(path), b = test_length(end);
@@ -320,7 +343,16 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 		host_error(HOST_NO_ROOM); /* (the room kept for a full disk, made again) */
 		return -1;
 	}
-	return HOST_WRITE(__real_)(file, bytes, size);
+	if (file < 0 || file >= 4096 || !g_recorded[file])
+		return HOST_WRITE(__real_)(file, bytes, size);
+	const long long place = HOST_PLACE(file, 0, 1);
+	const host_write_result done = HOST_WRITE(__real_)(file, bytes, size);
+	if (done > 0)
+	{
+		recorded("write", file, place, done);
+		HOST_WRITE(__real_)(g_record, bytes, (unsigned int)done);
+	}
+	return done;
 }
 
 int __cdecl HOST_FLUSH(__real_)(int file);
@@ -341,7 +373,10 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 	}
 	if (g_folder_file == file + 1)
 		g_name_count = 0;
-	return HOST_FLUSH(__real_)(file);
+	const int result = HOST_FLUSH(__real_)(file);
+	if (result == 0 && file >= 0 && file < 4096 && g_recorded[file])
+		recorded("flush", file, 0, 0);
+	return result;
 }
 
 int __cdecl HOST_RENAME(__real_)(const char *from, const char *to);
@@ -370,7 +405,10 @@ int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 			behind(from, false);
 		}
 	}
-	return HOST_RENAME(__real_)(from, to);
+	const int result = HOST_RENAME(__real_)(from, to);
+	if (result == 0)
+		recorded("rename", -1, 0, 0, from, to);
+	return result;
 }
 
 int __cdecl HOST_UNLINK(__real_)(const char *path);
@@ -392,7 +430,10 @@ int __cdecl HOST_UNLINK(__wrap_)(const char *path)
 		if (g_room >= 0)
 			g_room += 0x3ff000;
 	}
-	return HOST_UNLINK(__real_)(path);
+	const int result = HOST_UNLINK(__real_)(path);
+	if (result == 0)
+		recorded("unlink", -1, 0, 0, path);
+	return result;
 }
 
 int __cdecl HOST_MAKE_FOLDER(__real_)(const char *path, unsigned int mode);
@@ -407,7 +448,10 @@ int __cdecl HOST_MAKE_FOLDER(__wrap_)(const char *path, unsigned int mode)
 			return -1;
 		}
 	}
-	return HOST_MAKE_FOLDER(__real_)(path, mode);
+	const int result = HOST_MAKE_FOLDER(__real_)(path, mode);
+	if (result == 0)
+		recorded("mkdir", -1, 0, 0, path);
+	return result;
 }
 
 int __cdecl HOST_REMOVE_FOLDER(__real_)(const char *path);
@@ -415,7 +459,10 @@ int __cdecl HOST_REMOVE_FOLDER(__wrap_)(const char *path)
 {
 	if (in_save(path))
 		counted();
-	return HOST_REMOVE_FOLDER(__real_)(path);
+	const int result = HOST_REMOVE_FOLDER(__real_)(path);
+	if (result == 0)
+		recorded("rmdir", -1, 0, 0, path);
+	return result;
 }
 
 /* the disk's free room, where the test names it */
@@ -469,6 +516,9 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 			g_has[file] = (long)HOST_PLACE(file, 0, 2);
 			HOST_PLACE(file, 0, 0);
 		}
+		g_recorded[file] = below_root(path) != NULL;
+		if (g_recorded[file])
+			recorded("open", file, flags & HOST_MAKE ? 1 : 0, flags & HOST_EMPTY ? 1 : 0, path);
 	}
 	return file;
 }
@@ -486,6 +536,11 @@ int __cdecl HOST_CLOSE(__wrap_)(int file)
 			g_open_file[i] = 0;
 	if (g_folder_file == file + 1)
 		g_folder_file = 0;
+	if (file >= 0 && file < 4096 && g_recorded[file])
+	{
+		g_recorded[file] = false;
+		recorded("close", file, 0, 0);
+	}
 	return HOST_CLOSE(__real_)(file);
 }
 
@@ -502,7 +557,10 @@ int __cdecl HOST_CUT(__wrap_)(int file, long long size)
 			return -1;
 #endif
 	}
-	return HOST_CUT(__real_)(file, size);
+	const int result = HOST_CUT(__real_)(file, size);
+	if (result == 0 && file >= 0 && file < 4096 && g_recorded[file])
+		recorded("length", file, size, 0);
+	return result;
 }
 
 #ifdef __ELF__
@@ -516,9 +574,22 @@ int __cdecl __wrap_fallocate64(int file, int mode, long long offset, long long s
 			return -1;
 		g_reserved++;
 	}
-	return __real_fallocate64(file, mode, offset, size);
+	const int result = __real_fallocate64(file, mode, offset, size);
+	if (result == 0 && file >= 0 && file < 4096 && g_recorded[file])
+		recorded("room", file, offset + size, 0);
+	return result;
 }
 #endif
+}
+
+static void recorded(const char *call, int file, long long first, long long second, const char *path, const char *to)
+{
+	static char line[2600];
+	if (g_record < 0 || (*path && !below_root(path)))
+		return;
+	const int length = sprintf(line, "%s|%d|%lld|%lld|%s|%s\n", call, file, first, second, *path ? below_root(path) : "",
+		*to ? below_root(to) : "");
+	HOST_WRITE(__real_)(g_record, line, (unsigned int)length);
 }
 
 static void gives_room(const char *path)
@@ -588,9 +659,10 @@ static void power_goes()
 
 /* ---- the game's saves ---- */
 
-enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY, PROFILE = 0x1e0 };
+enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY, PROFILE = 0x1e0, SMALL_BODY = 0x10000 };
 
 static BYTE g_data[CAMPAIGN], g_back[CAMPAIGN + MARK + 1];
+static DWORD g_body = BODY; /* (a small one where hundreds of disks are made of it) */
 static const wchar_t g_name[] = L"Player", g_other_name[] = L"Second";
 static char g_campaign[300], g_profile[300], g_campaign_host[1100], g_profile_host[1100];
 
@@ -621,15 +693,16 @@ static bool save_campaign(DWORD number)
 	static const BYTE empty[HEADER] = {0};
 	BYTE mark[MARK];
 	HANDLE file;
-	fill(number, CAMPAIGN);
+	const DWORD size = HEADER + g_body;
+	fill(number, size);
 	file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
 	bool good = put(file, 0, empty, HEADER);
-	good = good && put(file, HEADER, g_data + HEADER, BODY);
+	good = good && put(file, HEADER, g_data + HEADER, g_body);
 	good = good && put(file, 0, g_data, HEADER);
-	sign(g_data, CAMPAIGN, mark);
-	good = good && put(file, CAMPAIGN, mark, MARK);
+	sign(g_data, size, mark);
+	good = good && put(file, size, mark, MARK);
 	CloseHandle(file); /* the game does not ask what it says */
 	return good;
 }
@@ -665,7 +738,7 @@ static DWORD read_back(const char *path, DWORD size)
 	return memcmp(mark, g_back + size, MARK) == 0 ? *(DWORD *)g_back : 0;
 }
 
-static bool campaign_is(DWORD number) { return read_back(g_campaign, CAMPAIGN) == number; }
+static bool campaign_is(DWORD number) { return read_back(g_campaign, HEADER + g_body) == number; }
 
 /* the saves listed, as the game does it first of all: how many */
 static int list()
@@ -736,7 +809,10 @@ static HANDLE g_told_file;
 static void tell(int which, DWORD number)
 {
 	g_told[which] = number;
-	put(g_told_file, 0, g_told, sizeof(g_told));
+	if (g_record < 0)
+		put(g_told_file, 0, g_told, sizeof(g_told));
+	else
+		recorded(which < 2 ? "campaign" : "profile", -1, g_told[which & 2], g_told[(which & 2) + 1]);
 }
 
 static void told_open()
@@ -1299,6 +1375,79 @@ static int new_name(const char *host, int step)
 	return 0;
 }
 
+/* ---- the power cut ---- */
+
+/* a save made as the game does it: the profile's file empty, then the
+   profile, then a campaign */
+static bool record(const char *path, bool refused, bool held)
+{
+	g_body = SMALL_BODY;
+	port_host_path("u:\\", g_record_root, sizeof(g_record_root));
+	for (unsigned long end = test_length(g_record_root); end && g_record_root[end - 1] == '/';)
+		g_record_root[--end] = 0;
+	g_record = HOST_OPEN(__real_)(path, HOST_NEW_FILE, 0644);
+	if (g_record < 0)
+		return false;
+	tell(2, 1);
+	bool good = open_save(CREATE_NEW);
+	CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	good = good && save_profile(1);
+	tell(3, 1);
+	for (DWORD number = 1; number <= 3; number++)
+	{
+		if ((refused || held) && number > 1)
+			g_refuse_name = -1;
+		g_refuse_whole = held && number > 1 ? -1 : 0;
+		tell(0, number);
+		good = good && save_campaign(number);
+		tell(1, number);
+	}
+	tell(2, 2);
+	good = good && save_profile(2);
+	tell(3, 2);
+	g_refuse_name = g_refuse_whole = 0;
+	tell(2, 3);
+	good = good && rename_save(g_name, g_other_name, 3);
+	tell(3, 3);
+	tell(0, 4);
+	good = good && open_save(OPEN_EXISTING, g_other_name) && save_campaign(4);
+	tell(1, 4);
+	/* from here on nothing is promised: whole, or not there */
+	tell(1, 0);
+	tell(3, 0);
+	XDeleteSaveGame("u:\\", g_other_name);
+	HOST_CLOSE(__real_)(g_record);
+	g_record = -1;
+	return good;
+}
+
+static void found(const char *what, const char *path, DWORD size)
+{
+	const DWORD number = read_back(path, size);
+	printf("FOUND %s %s %lu\n", what, GetFileAttributesA(path) == 0xFFFFFFFF ? "none" : number ? "whole" : "broken", number);
+}
+
+/* a start on a disk after the power was cut; HALO2_PORT_TEST_STEP: the
+   number of the saves made here */
+static void after(DWORD number)
+{
+	g_body = SMALL_BODY;
+	g_disk_named = true; /* (none to spare: no room is kept, which would be written at each start) */
+	port_saves_start();
+	const int saves = list();
+	const bool there = open_save(OPEN_EXISTING) || open_save(OPEN_EXISTING, g_other_name);
+	printf("SAVES %d%s\n", saves, there == (saves > 0) ? "" : ", and none by its name");
+	if (there)
+	{
+		found("campaign", g_campaign, HEADER + g_body);
+		found("profile", g_profile, PROFILE);
+	}
+	else if (open_save(CREATE_NEW))
+		CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	const bool good = save_profile(number) && save_campaign(number) && campaign_is(number) && read_back(g_profile, PROFILE) == number;
+	printf("NEXT %s, %d saves, %d files left\n", good ? "whole" : "broken", list(), left_over());
+}
+
 extern "C" int __stdcall QueryPerformanceCounter(unsigned __int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(unsigned __int64 *rate);
 
@@ -1345,6 +1494,20 @@ int main()
 	}
 	if (test_same(mode, "rename"))
 		return new_name(host, step ? atoi(step) : 0);
+	if (test_same(mode, "record"))
+	{
+		const char *path = getenv("HALO2_PORT_TEST_RECORD");
+		const bool good = path && record(path, host && test_same(host, "refused"), host && test_same(host, "held"));
+		printf("done %s\n", good ? "ok" : "with failures");
+		return good ? 0 : 1;
+	}
+	if (test_same(mode, "after"))
+	{
+		after(step ? (DWORD)atoi(step) : 1);
+		printf("done ok\n");
+		fflush(NULL);
+		host_end(); /* (an end by itself waits a moment for the saves) */
+	}
 	/* as the game starts: the room kept, the saves listed first */
 	if (host && test_same(host, "full"))
 		port_saves_start();

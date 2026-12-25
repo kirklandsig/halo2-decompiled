@@ -113,6 +113,8 @@ def environment(args, folder, windows, base=None):
     env = {k: v for k, v in (base if base is not None else os.environ).items()
            if not k.startswith("HALO2_PORT_") and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env.update({"HALO2_PORT_ROOT": host_path(args.root or os.path.join(folder, "root"), windows), "HALO2_PORT_GAMEPADS": "0"})
+    if args.root:
+        env["HALO2_PORT_KEEP_COPIES"] = "1"     # (a start else takes the copy of the menu's map away)
     if not getattr(args, "plain", False):
         env["HALO2_PORT_GRAPHICS_TIMES"] = host_path(os.path.join(folder, "times.tsv"), windows)
     if args.data:

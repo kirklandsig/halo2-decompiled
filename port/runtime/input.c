@@ -37,6 +37,7 @@
 #endif
 
 #include "runtime.h"
+#include "monotonic.h"
 
 #ifdef __APPLE__
 /* port/macos/host/gamepad_mac.c: looks at the gamepads, once a frame, with
@@ -244,14 +245,6 @@ void PORT_HOST_CALL port_gamepad_device(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-/* nanoseconds, for the times above */
-static uint64_t port_input_now(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
-}
-
 /* whether an analog button's new value has it down, by the game's own rule
    (input_read_gamepads, input_gamepads.cpp): it is up again 0x20 below its
    highest and down 0x40 above its lowest, so a trigger that is pulled again
@@ -348,7 +341,7 @@ static void port_input_change(struct port_input_presses *presses, int device, ui
 static struct port_input_gamepad port_input_taken(struct port_input_presses *presses, int device, const struct port_input_gamepad *pad)
 {
 	struct port_input_gamepad taken = *pad;
-	const uint64_t now = port_input_now();
+	const uint64_t now = port_monotonic_ns();
 	const int away = presses->read && now - presses->read > PORT_INPUT_AWAY;
 	int i;
 	if (device && !away)
@@ -435,10 +428,14 @@ void PORT_HOST_CALL port_gamepad_film(int shown)
 {
 	pthread_mutex_lock(&port_input_lock);
 	port_input_film = shown;
-	port_input_film_from = port_input_now();
+	port_input_film_from = port_monotonic_ns();
 	if (shown)
 		port_input_forget();
 	pthread_mutex_unlock(&port_input_lock);
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	extern void port_android_film(int shown);
+	port_android_film(shown);
+#endif
 }
 
 int port_gamepad_film_shown(void)
@@ -468,7 +465,7 @@ static void port_input_film_read(int port)
 		last = port_gamepad_second[port].presses.read;
 	if (port_input_film_from > last)
 		last = port_input_film_from;
-	if (port_input_film && port_input_now() - last > PORT_INPUT_AWAY)
+	if (port_input_film && port_monotonic_ns() - last > PORT_INPUT_AWAY)
 		port_input_forget();
 }
 
@@ -507,7 +504,7 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE an
 /* a gamepad's new state; lock held */
 static void port_gamepad_change(int port, uint64_t when, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
 {
-	port_input_change(&port_gamepads[port].presses, port_gamepads[port].device, when ? when : port_input_now(),
+	port_input_change(&port_gamepads[port].presses, port_gamepads[port].device, when ? when : port_monotonic_ns(),
 		&port_gamepads[port].state.Gamepad, buttons, analog, left_x, left_y, right_x, right_y);
 	/* the first word counts the changes (the port's choice; the game does
 	   not read it) */
@@ -764,7 +761,10 @@ void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 	pthread_once(&port_input_exit_once, port_input_register_exit);
 	if (port_gamepad_script_start())
 		return;
-#ifdef _WIN32
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	extern void port_android_pads(void);
+	port_android_pads();
+#elif defined(_WIN32)
 	port_windows_gamepads_start();
 #else
 	port_evdev_start();
@@ -781,6 +781,10 @@ BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insert
 		return FALSE;
 #ifdef __APPLE__
 	port_mac_gamepads_poll();
+#endif
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	extern void port_android_changes(void);
+	port_android_changes();
 #endif
 	pthread_mutex_lock(&port_input_lock);
 	*insertions = port_gamepad_insertions;
@@ -902,6 +906,13 @@ void WINAPI port_XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback)
 		port_gamepads[port].rumble_left = feedback->Rumble.wLeftMotorSpeed;
 		port_gamepads[port].rumble_right = feedback->Rumble.wRightMotorSpeed;
 	}
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	void (PORT_HOST_CALL *send)(void) = port_gamepad_send_rumble;
 	pthread_mutex_unlock(&port_input_lock);
+	if (send)
+		send();
+#else
+	pthread_mutex_unlock(&port_input_lock);
+#endif
 	feedback->Header.dwStatus = ERROR_SUCCESS;
 }

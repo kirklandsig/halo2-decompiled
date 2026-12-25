@@ -1,23 +1,7 @@
-/* port/compat/not_x86/emmintrin.h: the four-wide vector calls that the port's
-   own C files make, in plain C, for a processor that is not an x86.
-
-   A folder of its own, so that only such a build has it on its include path: on
-   a PC the compiler's header of this name is the one to take. It has the calls
-   the port uses and no others, on the vector types of clang and GCC, so the
-   compiler makes the processor's own vector instructions of them where it has
-   any. The eight-wide calls are not here: the files that use them ask for an x86
-   first.
-
-   Each call answers as the PC's instruction does, for every operand:
-   - min and max give the second operand when the two do not compare;
-   - a float out of an integer's range becomes 0x80000000;
-   - the conversions that round do so in the way the control word names.
-   port/compat/vectors_test.c compares them with the instructions. It includes
-   this file with PORT_VECTOR_NAME set, which gives the calls other names; on a
-   PC the types are then the compiler's own.
-
-   Not the same: an operation without a result gives a "not a number" with its
-   sign set on x86 and clear on ARM. */
+/* SSE calls for the port's own C files on other processors. Use
+   native vectors where their results agree with x86. vectors_test.c
+   sets PORT_VECTOR_NAME to compare these calls with the instructions
+   on the same inputs. */
 
 #ifndef PORT_NOT_X86_EMMINTRIN_H
 #define PORT_NOT_X86_EMMINTRIN_H
@@ -93,29 +77,27 @@ PORT_VECTOR(__m128i, setr_epi8)(char a, char b, char c, char d, char e, char f, 
 		(uint8_t)h, (uint8_t)i, (uint8_t)j, (uint8_t)k, (uint8_t)l, (uint8_t)m, (uint8_t)n, (uint8_t)o, (uint8_t)p};
 }
 
-/* From or to any address. The pointers of these calls have aligned types, by
-   which a compiler would take the address for an aligned one; here it is an
-   address alone. The other loads and stores are given 16 bytes' alignment. */
-static __inline__ __attribute__((__always_inline__, __unused__)) void port_loose_copy(void *to, void const *from,
+/* Copy through void pointers so unaligned loads and stores need no alignment. */
+static __inline__ __attribute__((__always_inline__, __unused__)) void port_unaligned_copy(void *to, void const *from,
 	unsigned int bytes)
 {
 	__builtin_memcpy(to, from, bytes);
 }
-PORT_VECTOR(__m128, loadu_ps)(float const *from) { __m128 r; port_loose_copy(&r, from, 16); return r; }
+PORT_VECTOR(__m128, loadu_ps)(float const *from) { __m128 r; port_unaligned_copy(&r, from, 16); return r; }
 PORT_VECTOR(__m128, load_ss)(float const *from) { return (__m128){*from, 0.0f, 0.0f, 0.0f}; }
 PORT_VECTOR(void, store_ps)(float *to, __m128 a) { *(__m128 *)(void *)to = a; }
-PORT_VECTOR(void, storeu_ps)(float *to, __m128 a) { port_loose_copy(to, &a, 16); }
+PORT_VECTOR(void, storeu_ps)(float *to, __m128 a) { port_unaligned_copy(to, &a, 16); }
 PORT_VECTOR(void, stream_ps)(float *to, __m128 a) { *(__m128 *)(void *)to = a; }
-PORT_VECTOR(__m128, loadl_pi)(__m128 a, __m64 const *from) { port_loose_copy(&a, from, 8); return a; }
-PORT_VECTOR(void, storel_pi)(__m64 *to, __m128 a) { port_loose_copy(to, &a, 8); }
-PORT_VECTOR(__m128, loadh_pi)(__m128 a, __m64 const *from) { port_loose_copy((char *)&a + 8, from, 8); return a; }
-PORT_VECTOR(__m128d, load_sd)(double const *from) { __m128d r = {0.0, 0.0}; port_loose_copy(&r, from, 8); return r; }
-PORT_VECTOR(void, store_sd)(double *to, __m128d a) { port_loose_copy(to, &a, 8); }
+PORT_VECTOR(__m128, loadl_pi)(__m128 a, __m64 const *from) { port_unaligned_copy(&a, from, 8); return a; }
+PORT_VECTOR(void, storel_pi)(__m64 *to, __m128 a) { port_unaligned_copy(to, &a, 8); }
+PORT_VECTOR(__m128, loadh_pi)(__m128 a, __m64 const *from) { port_unaligned_copy((char *)&a + 8, from, 8); return a; }
+PORT_VECTOR(__m128d, load_sd)(double const *from) { __m128d r = {0.0, 0.0}; port_unaligned_copy(&r, from, 8); return r; }
+PORT_VECTOR(void, store_sd)(double *to, __m128d a) { port_unaligned_copy(to, &a, 8); }
 PORT_VECTOR(__m128i, load_si128)(__m128i const *from) { return *from; }
-PORT_VECTOR(__m128i, loadu_si128)(__m128i const *from) { __m128i r; port_loose_copy(&r, from, 16); return r; }
-PORT_VECTOR(__m128i, loadl_epi64)(__m128i const *from) { __m128i r = {0, 0}; port_loose_copy(&r, from, 8); return r; }
+PORT_VECTOR(__m128i, loadu_si128)(__m128i const *from) { __m128i r; port_unaligned_copy(&r, from, 16); return r; }
+PORT_VECTOR(__m128i, loadl_epi64)(__m128i const *from) { __m128i r = {0, 0}; port_unaligned_copy(&r, from, 8); return r; }
 PORT_VECTOR(void, store_si128)(__m128i *to, __m128i a) { *to = a; }
-PORT_VECTOR(void, storeu_si128)(__m128i *to, __m128i a) { port_loose_copy(to, &a, 16); }
+PORT_VECTOR(void, storeu_si128)(__m128i *to, __m128i a) { port_unaligned_copy(to, &a, 16); }
 PORT_VECTOR(void, stream_si128)(__m128i *to, __m128i a) { *to = a; }
 
 /* ---- the same bits as another type, and single parts ---- */
@@ -167,7 +149,7 @@ PORT_VECTOR(__m128i, madd_epi16)(__m128i a, __m128i b)
 		sum[i / 2] += (uint32_t)((int32_t)x[i] * y[i]);
 	return (__m128i)sum;
 }
-/* the distances of eight bytes and eight, added */
+/* Sum absolute byte differences separately for each half. */
 PORT_VECTOR(__m128i, sad_epu8)(__m128i a, __m128i b)
 {
 	port_v16u x = (port_v16u)a, y = (port_v16u)b;
@@ -252,6 +234,7 @@ PORT_VECTOR(__m128i, cmpgt_epi8)(__m128i a, __m128i b) { return (__m128i)((port_
 PORT_VECTOR(int, comige_ss)(__m128 a, __m128 b) { return a[0] >= b[0]; }
 PORT_VECTOR(int, comineq_ss)(__m128 a, __m128 b) { return a[0] != b[0]; }
 PORT_VECTOR(int, comilt_sd)(__m128d a, __m128d b) { return a[0] < b[0]; }
+/* Min and max select the second operand on a tie or unordered comparison. */
 PORT_VECTOR(__m128, min_ps)(__m128 a, __m128 b)
 {
 	port_v4i first = a < b;
@@ -264,7 +247,7 @@ PORT_VECTOR(__m128, max_ps)(__m128 a, __m128 b)
 }
 PORT_VECTOR(__m128, max_ss)(__m128 a, __m128 b) { a[0] = a[0] > b[0] ? a[0] : b[0]; return a; }
 
-/* ---- parts put elsewhere ---- */
+/* ---- shuffle, interleave and pack lanes ---- */
 
 PORT_VECTOR(__m128, movelh_ps)(__m128 a, __m128 b) { return __builtin_shufflevector(a, b, 0, 1, 4, 5); }
 PORT_VECTOR(__m128, movehl_ps)(__m128 a, __m128 b) { return __builtin_shufflevector(a, b, 6, 7, 2, 3); }
@@ -320,7 +303,7 @@ PORT_VECTOR(__m128i, shuffle_epi8)(__m128i a, __m128i order)
 	return (__m128i)r;
 }
 
-/* ---- numbers to other kinds of numbers ---- */
+/* ---- conversions ---- */
 
 static __inline__ __attribute__((__always_inline__, __unused__)) int port_float_rounded(float value)
 {
@@ -337,7 +320,7 @@ static __inline__ __attribute__((__always_inline__, __unused__)) int port_float_
 	return (int)__builtin_rintf(value);
 #endif
 }
-static __inline__ __attribute__((__always_inline__, __unused__)) int port_float_cut(float value)
+static __inline__ __attribute__((__always_inline__, __unused__)) int port_float_truncated(float value)
 {
 	return value >= -2147483648.0f && value < 2147483648.0f ? (int)value : -2147483647 - 1;
 }
@@ -357,19 +340,14 @@ PORT_VECTOR(__m128i, cvtps_epi32)(__m128 a)
 }
 PORT_VECTOR(__m128i, cvttps_epi32)(__m128 a)
 {
-	return (__m128i)(port_v4i){port_float_cut(a[0]), port_float_cut(a[1]), port_float_cut(a[2]), port_float_cut(a[3])};
+	return (__m128i)(port_v4i){port_float_truncated(a[0]), port_float_truncated(a[1]), port_float_truncated(a[2]), port_float_truncated(a[3])};
 }
 
 /* ---- steps that keep their order ---- */
 
-/* What mulss and addss do in the port's own code where it writes them as
-   instructions, because a compiler may turn a product or a sum round: of two
-   operands that are not numbers the first one comes through, and of two numbers
-   without a result (nothing times infinity) one with its sign set. ARM's own
-   answers to both are others, so the rare case is worked out here. The
-   four-wide ones take the parts one after another: ARM's own four-wide
-   instructions know neither very small numbers nor more than one "not a
-   number". */
+/* Preserve operand order for NaNs. Return the first NaN, made quiet,
+   or the negative x86 NaN for an invalid operation on two numbers.
+   Work lane by lane to preserve subnormal inputs on ARM. */
 static __inline__ __attribute__((__always_inline__, __unused__)) float port_not_a_number(float a, float b)
 {
 	uint32_t bits;
@@ -432,10 +410,7 @@ PORT_VECTOR(unsigned int, getcsr)(void) { return port_control_word(); }
 PORT_VECTOR(void, setcsr)(unsigned int word) { port_control_word_set(word); }
 #endif
 
-/* The control word of the PC's older float unit, as fnstcw stores it. No other
-   processor has that unit: the numbers it would have rounded are rounded as all
-   others, so the word is the one a program starts with and the rounding in bits
-   10 and 11 is the control word's above. */
+/* Use the initial x87 word with the current rounding mode. */
 #if !defined(__i386__) && !defined(__x86_64__)
 static __inline__ __attribute__((__always_inline__, __unused__)) unsigned short port_x87_control_word(void)
 {

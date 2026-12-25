@@ -8,10 +8,9 @@
    (port_host_other_gamepads, host_windows.h). The path opens like a file,
    and each read of it waits for the pad's next report. The system's
    library for such devices (hid.dll) finds a value in a report by the use
-   the pad itself gives it, so nothing here depends on where a value lies,
-   and a pad on a cable and one without are read the same way. A thread for
-   each pad waits in the read, so a change is in the pad's port the moment
-   the pad has told of it.
+   the pad itself gives it, so nothing there depends on where a value lies.
+   A thread for each pad waits in the read, so a change is in the pad's port
+   the moment the pad has told of it.
 
    What these pads say, by the general uses (page 1) and by the buttons'
    numbers (page 9):
@@ -34,6 +33,25 @@
    256 steps the number the kernel's way gives.
    HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps X and Y here too.
 
+   The maker's own form. A pad without a cable begins with short reports
+   that it describes, and goes over to longer ones, which it does not
+   describe, once a program sends it a report for its motors or its light:
+   Steam does so, and so does the game with its first rumble. The pad stays
+   that way until it is switched off. The longer ones have their number
+   first (0x11 for a PlayStation 4 pad, 0x31 for a PlayStation 5 pad), one
+   or two bytes on the way they came, and then the same values in the order
+   they have on a cable (port_pspad_read_own).
+
+   The motors. They have no general use, so they take a report of the
+   maker's own form too: its number, a mark that only the motors are meant,
+   the weak motor (on the right) and the strong one, 0 to 255 each. The
+   lights, the sound and the rest of the pad stay as they are. Without a
+   cable the report is longer and ends in a checksum, without which the pad
+   does nothing. A pad gets none before the game first asks for a rumble. It
+   goes through a second opening of the pad, for writing: a write through
+   the one that waits in a read would wait for the read. Speeds that are held
+   are sent again every two seconds, since some pads stop by themselves.
+
    The same pad twice. A program that shows such a pad to Windows as an Xbox
    pad leaves the pad itself in the list, unless it hides it. One pad would
    then play for two players. The two are told apart by their presses: an
@@ -53,17 +71,19 @@
      are even; their sticks rest.)
 
    A pad takes a port at its first report that can be read, not when it is
-   found: a program may have put it into a mode in which it reports in the
-   maker's own form, and a pad that says nothing must not be a player.
+   found: a program may have put it into a mode in which it reports in a
+   form that cannot be read, and a pad that says nothing must not be a player.
 
-   Not done: the motors, which have no general use and take a report of the
-   maker's own form. No real pad was tried on Windows. */
+   The forms are the ones open drivers for these pads use. No real pad was
+   tried on Windows. */
 
 #ifdef _WIN32
 
 #include "host_windows.h"
 
 #include "runtime.h"
+#include "gamepad_windows.h"
+#include "host_settings.h"
 
 #define PORT_PSPAD_COUNT 4
 #define PORT_PSPAD_REPORT 2048      /* no report of these pads is longer */
@@ -75,11 +95,16 @@
 #define PORT_PSPAD_SHARED_MOST 12   /* so many shared presses in a row, */
 #define PORT_PSPAD_PUSHED_MOST 4    /* and so many of them with a stick pushed: the same pad */
 #define PORT_PSPAD_PUSHED 12000     /* pushed: past the quarter by which the two may differ */
+#define PORT_PSPAD_CABLE 64         /* the length of a report on a cable; without one it is longer */
+#define PORT_PSPAD_WIRELESS 78      /* the maker's longer report, its checksum in the last four bytes */
+#define PORT_PSPAD_HELD_MS 2000     /* held speeds are sent again */
+#define PORT_PSPAD_REFUSED_MOST 3   /* so many motor reports refused in a row: none any more */
 
 /* ---- the system's calls, found by name ---- */
 
 /* what the library says of a device's reports: 32 numbers, of which the
-   third is an input report's length in bytes */
+   third is the longest input report's length in bytes and the fourth the
+   longest output report's */
 typedef unsigned short port_pspad_sizes[32];
 
 static struct
@@ -96,6 +121,7 @@ static struct
 	void *(__stdcall *open)(const unsigned short *path, unsigned long access, unsigned long share, void *security,
 		unsigned long disposition, unsigned long flags, void *template_file);
 	int (__stdcall *read)(void *file, void *data, unsigned long size, unsigned long *got, void *overlapped);
+	int (__stdcall *write)(void *file, const void *data, unsigned long size, unsigned long *put, void *overlapped); /* or NULL */
 	int (__stdcall *close)(void *file);
 } port_pspad_calls;
 
@@ -121,6 +147,7 @@ static int port_pspad_load(void *library)
 	*(void **)&port_pspad_calls.buttons = port_pspad_call(library, reports, "HidP_GetUsages");
 	*(void **)&port_pspad_calls.open = port_pspad_call(library, kernel, "CreateFileW");
 	*(void **)&port_pspad_calls.read = port_pspad_call(library, kernel, "ReadFile");
+	*(void **)&port_pspad_calls.write = port_pspad_call(library, kernel, "WriteFile");
 	*(void **)&port_pspad_calls.close = port_pspad_call(library, kernel, "CloseHandle");
 	port_pspad_calls.ready = port_pspad_calls.describe && port_pspad_calls.forget && port_pspad_calls.sizes &&
 		port_pspad_calls.value && port_pspad_calls.buttons && port_pspad_calls.open && port_pspad_calls.read &&
@@ -162,6 +189,13 @@ struct port_pspad
 	void *file, *told;
 	unsigned long length;
 	struct port_pspad_state last;
+	/* the motors' side: the sending lock's, but for the length */
+	unsigned long out_length; /* the longest output report's */
+	void *out;                /* the pad opened for writing, or NULL */
+	unsigned sent;            /* the speeds last sent, the strong motor's in the second byte */
+	long long sent_at;
+	int refused;              /* so many reports in a row, or that many at once where it does not open */
+	unsigned char turn;       /* a PlayStation 5 pad without a cable wants its reports numbered */
 	char name[PORT_HOST_PAD_NAME]; /* kept when it goes: the same path again is the same pad in the same socket */
 };
 
@@ -170,6 +204,13 @@ static struct port_pspad port_pspads[PORT_PSPAD_COUNT] = {
 static int port_pspad_beside; /* a gamepad of the library plays */
 /* taken before the runtime's own locks, and never with gamepad_windows.c's */
 static pthread_mutex_t port_pspad_lock = PTHREAD_MUTEX_INITIALIZER;
+/* one sender of motor speeds at a time; taken before the lock above */
+static pthread_mutex_t port_pspad_send_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int port_pspad_is_five(const struct port_pspad *pad)
+{
+	return pad->model == 0x054c0ce6ul || pad->model == 0x054c0df2ul;
+}
 
 /* ---- a report in the game's terms ---- */
 
@@ -179,24 +220,58 @@ static short port_pspad_stick(unsigned long value, int turned)
 	return (short)(turned ? -1 - scaled : scaled);
 }
 
-/* 0 when the report has not all of it */
-static int port_pspad_read_report(const struct port_pspad *pad, const char *report, struct port_pspad_state *state)
+/* a report in the maker's own form: the seven values, as they are read by
+   their uses, and the buttons, the first in the lowest bit; 0 when it is
+   none, or GOT bytes are not all of it */
+static int port_pspad_read_own(const struct port_pspad *pad, const char *report, unsigned long got, unsigned long values[7],
+	unsigned long *buttons)
+{
+	const int five = port_pspad_is_five(pad);
+	const unsigned char *at = (const unsigned char *)report + (five ? 2 : 3);
+	const unsigned char *keys = at + (five ? 7 : 4);
+	int i;
+	if ((unsigned char)report[0] != (five ? 0x31 : 0x11) || got < 13)
+		return 0;
+	/* (a report that has only sound in it: the first bit of its second byte
+	   is clear) */
+	if (!five && !(report[1] & 0x80))
+		return 0;
+	for (i = 0; i < 4; i++)
+		values[i] = at[i];
+	values[4] = at[five ? 4 : 7];
+	values[5] = at[five ? 5 : 8];
+	values[6] = keys[0] & 15;
+	*buttons = (unsigned long)keys[0] >> 4 | (unsigned long)keys[1] << 4 | (unsigned long)(keys[2] & 3) << 12;
+	return 1;
+}
+
+/* 0 when the report, of GOT bytes, has not all of it */
+static int port_pspad_read_report(const struct port_pspad *pad, const char *report, unsigned long got, struct port_pspad_state *state)
 {
 	const unsigned long length = pad->length;
 	static const unsigned short uses[7] = {0x30, 0x31, 0x32, 0x35, 0x33, 0x34, 0x39};
 	static const unsigned char ways[8] = {PORT_PAD_UP, PORT_PAD_UP | PORT_PAD_RIGHT, PORT_PAD_RIGHT, PORT_PAD_DOWN | PORT_PAD_RIGHT,
 		PORT_PAD_DOWN, PORT_PAD_DOWN | PORT_PAD_LEFT, PORT_PAD_LEFT, PORT_PAD_UP | PORT_PAD_LEFT};
-	unsigned long values[7], count, i;
+	unsigned long values[7], count, own, i;
 	unsigned short pressed[32];
-	for (i = 0; i < 7; i++)
+	if (port_pspad_read_own(pad, report, got, values, &own))
 	{
-		values[i] = 0;
-		if (port_pspad_calls.value(0, 1, 0, uses[i], &values[i], pad->told, report, length) != PORT_PSPAD_FINE)
+		for (count = i = 0; i < 14; i++)
+			if (own >> i & 1)
+				pressed[count++] = (unsigned short)(i + 1);
+	}
+	else
+	{
+		for (i = 0; i < 7; i++)
+		{
+			values[i] = 0;
+			if (port_pspad_calls.value(0, 1, 0, uses[i], &values[i], pad->told, report, length) != PORT_PSPAD_FINE)
+				return 0;
+		}
+		count = sizeof(pressed) / sizeof(pressed[0]);
+		if (port_pspad_calls.buttons(0, 9, 0, pressed, &count, pad->told, report, length) != PORT_PSPAD_FINE)
 			return 0;
 	}
-	count = sizeof(pressed) / sizeof(pressed[0]);
-	if (port_pspad_calls.buttons(0, 9, 0, pressed, &count, pad->told, report, length) != PORT_PSPAD_FINE)
-		return 0;
 	memset(state, 0, sizeof(*state));
 	for (i = 0; i < 4; i++)
 		state->stick[i] = port_pspad_stick(values[i], (int)(i & 1));
@@ -344,14 +419,159 @@ static void port_pspad_publish(struct port_pspad *pad, const struct port_pspad_s
 			state->stick[3]);
 	}
 	if (came)
-		fprintf(stderr, "port runtime: gamepads: a PlayStation gamepad (%04lx:%04lx) plays in port %d; its motors stay still on "
-			"Windows\n", pad->model >> 16, pad->model & 0xffff, pad->port + 1);
+		fprintf(stderr, "port runtime: gamepads: a PlayStation gamepad (%04lx:%04lx) plays in port %d\n", pad->model >> 16,
+			pad->model & 0xffff, pad->port + 1);
 	pthread_mutex_unlock(&port_pspad_lock);
 	if (out)
 		fprintf(stderr, "port runtime: gamepads: a PlayStation gamepad (%04lx:%04lx) is there beside an Xbox pad. It may be the same "
 			"one, shown to Windows twice. If it is another, press a button on it, and it plays.\n", pad->model >> 16,
 			pad->model & 0xffff);
 }
+
+/* ---- the motors ---- */
+
+/* the checksum a report without a cable ends in: that of a byte 0xa2 and the
+   report before it */
+static unsigned long port_pspad_sum(const unsigned char *report, int length)
+{
+	unsigned long sum = 0xfffffffful;
+	int i, bit;
+	for (i = -1; i < length; i++)
+	{
+		sum ^= i < 0 ? 0xa2 : report[i];
+		for (bit = 0; bit < 8; bit++)
+			sum = sum >> 1 ^ (sum & 1 ? 0xedb88320ul : 0);
+	}
+	return ~sum & 0xfffffffful;
+}
+
+/* the report for two speeds, SPEEDS as they are kept in the pad's record;
+   the bytes to send, or 0 for a pad that takes none of that length */
+static unsigned long port_pspad_motors(struct port_pspad *pad, unsigned speeds, unsigned char *report)
+{
+	const int five = port_pspad_is_five(pad), wireless = pad->length > PORT_PSPAD_CABLE;
+	const unsigned long least = wireless ? PORT_PSPAD_WIRELESS : 32;
+	unsigned long length = pad->out_length, sum;
+	unsigned char *at;
+	int i;
+	if (length > PORT_PSPAD_REPORT || length < least)
+		return 0;
+	/* (the system wants the longest report's length, whichever it is) */
+	memset(report, 0, length);
+	if (five)
+	{
+		report[0] = wireless ? 0x31 : 0x02;
+		if (wireless)
+		{
+			report[1] = (unsigned char)(pad->turn++ << 4);
+			report[2] = 0x10;
+		}
+		at = report + (wireless ? 3 : 1);
+		at[0] = 3; /* the motors as such, and not as part of the sound */
+		at += 2;
+	}
+	else
+	{
+		report[0] = wireless ? 0x11 : 0x05;
+		if (wireless)
+			report[1] = 0xc4; /* a checksum follows; the pad reports every 4 ms */
+		at = report + (wireless ? 3 : 1);
+		at[0] = 1;
+		at += 3;
+	}
+	at[0] = (unsigned char)speeds;
+	at[1] = (unsigned char)(speeds >> 8);
+	if (wireless)
+	{
+		sum = port_pspad_sum(report, PORT_PSPAD_WIRELESS - 4);
+		for (i = 0; i < 4; i++)
+			report[PORT_PSPAD_WIRELESS - 4 + i] = (unsigned char)(sum >> 8 * i);
+	}
+	return length;
+}
+
+/* opens the pad a second time, for writing (above); the sending lock held */
+static void port_pspad_open_out(struct port_pspad *pad)
+{
+	unsigned short path[PORT_HOST_PAD_NAME];
+	void *file;
+	int i;
+	for (i = 0; i < PORT_HOST_PAD_NAME - 1 && pad->name[i]; i++)
+		path[i] = (unsigned char)pad->name[i];
+	path[i] = 0;
+	file = port_pspad_calls.write ? port_pspad_calls.open(path, 0x40000000ul, 3, NULL, 3, 0, NULL) : NULL;
+	pad->out = file == (void *)-1 ? NULL : file;
+	if (pad->out)
+		return;
+	pad->refused = PORT_PSPAD_REFUSED_MOST;
+	fprintf(stderr, "port runtime: gamepads: the PlayStation gamepad (%04lx:%04lx) takes nothing for its motors, since another program "
+		"keeps them; it does not rumble\n", pad->model >> 16, pad->model & 0xffff);
+}
+
+void port_playstation_send_rumble(void)
+{
+	static unsigned char report[PORT_PSPAD_REPORT];
+	struct timespec clock;
+	long long now;
+	int i;
+	clock_gettime(CLOCK_MONOTONIC, &clock);
+	now = (long long)clock.tv_sec * 1000 + clock.tv_nsec / 1000000;
+	pthread_mutex_lock(&port_pspad_send_lock);
+	for (i = 0; i < PORT_PSPAD_COUNT; i++)
+	{
+		struct port_pspad *pad = &port_pspads[i];
+		unsigned short strong = 0, weak = 0;
+		unsigned speeds;
+		unsigned long length, put = 0;
+		int port, open;
+		pthread_mutex_lock(&port_pspad_lock);
+		open = pad->open;
+		port = pad->port;
+		pthread_mutex_unlock(&port_pspad_lock);
+		if (!open || pad->refused >= PORT_PSPAD_REFUSED_MOST)
+			continue;
+		/* (one whose port another has now: its motors stop) */
+		if (port >= 0)
+			port_gamepad_rumble(port, &strong, &weak);
+		speeds = (unsigned)(strong >> 8) << 8 | weak >> 8;
+		if (speeds == pad->sent && (!speeds || now - pad->sent_at < PORT_PSPAD_HELD_MS))
+			continue;
+		if (!pad->out)
+			port_pspad_open_out(pad);
+		if (!pad->out)
+			continue;
+		length = port_pspad_motors(pad, speeds, report);
+		if (length && port_pspad_calls.write(pad->out, report, length, &put, NULL))
+		{
+			pad->refused = 0;
+			pad->sent_at = now;
+			__atomic_store_n(&pad->sent, speeds, __ATOMIC_RELAXED);
+		}
+		else if (++pad->refused == PORT_PSPAD_REFUSED_MOST)
+			fprintf(stderr, "port runtime: gamepads: the PlayStation gamepad (%04lx:%04lx) refuses what its motors are sent; it does "
+				"not rumble\n", pad->model >> 16, pad->model & 0xffff);
+	}
+	pthread_mutex_unlock(&port_pspad_send_lock);
+}
+
+void port_playstation_motors_off(void)
+{
+	static unsigned char report[PORT_PSPAD_REPORT];
+	int i;
+	for (i = 0; i < PORT_PSPAD_COUNT; i++)
+	{
+		struct port_pspad *pad = &port_pspads[i];
+		void *out = __atomic_load_n(&pad->out, __ATOMIC_ACQUIRE);
+		unsigned long length, put;
+		if (!out || !__atomic_load_n(&pad->sent, __ATOMIC_RELAXED))
+			continue;
+		length = port_pspad_motors(pad, 0, report);
+		if (length)
+			port_pspad_calls.write(out, report, length, &put, NULL);
+	}
+}
+
+/* ---- the pad's thread, its loop ---- */
 
 static void *port_pspad_thread(void *argument)
 {
@@ -369,7 +589,7 @@ static void *port_pspad_thread(void *argument)
 		memset(report, 0, pad->length);
 		if (!port_pspad_calls.read(pad->file, report, pad->length, &got, NULL))
 			break;
-		if (got && port_pspad_read_report(pad, report, &state))
+		if (got && port_pspad_read_report(pad, report, got, &state))
 		{
 			unread = 0;
 			if (port_pspad_compare(pad, &state))
@@ -382,6 +602,12 @@ static void *port_pspad_thread(void *argument)
 				pad->model >> 16, pad->model & 0xffff);
 	}
 	/* pulled out, or switched off */
+	pthread_mutex_lock(&port_pspad_send_lock);
+	if (pad->out)
+		port_pspad_calls.close(pad->out);
+	pad->out = NULL;
+	pad->sent = 0;
+	pthread_mutex_unlock(&port_pspad_send_lock);
 	port_pspad_calls.close(pad->file);
 	port_pspad_calls.forget(pad->told);
 	pthread_mutex_lock(&port_pspad_lock);
@@ -418,6 +644,7 @@ static int port_pspad_open(struct port_pspad *pad)
 		if (port_pspad_calls.sizes(pad->told, sizes) == PORT_PSPAD_FINE && sizes[2] && sizes[2] <= PORT_PSPAD_REPORT)
 		{
 			pad->length = sizes[2];
+			pad->out_length = sizes[3];
 			if (pthread_attr_init(&attributes) == 0)
 			{
 				started = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0 &&
@@ -437,13 +664,13 @@ void port_playstation_search(void *library)
 {
 	static char refused[PORT_PSPAD_COUNT][PORT_HOST_PAD_NAME]; /* those already named */
 	static int refused_count;
-	const char *swap = getenv("HALO2_PORT_GAMEPAD_SWAP_XY");
+	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
 	struct port_host_pad pads[8];
 	int count = port_host_other_gamepads(library, pads, 8), i, k, opened;
 	for (i = 0; i < count && i < 8; i++)
 	{
 		struct port_pspad *pad = NULL;
-		if (!port_host_playstation_pad(pads[i].model) || !port_pspad_load(library))
+		if (!port_host_playstation_pad(pads[i].model) || port_joypad_chosen(pads[i].model) || !port_pspad_load(library))
 			continue;
 		/* read already, or its own place in the table, or one nobody had,
 		   or one whose pad is out */
@@ -475,6 +702,9 @@ void port_playstation_search(void *library)
 			pad->swap_xy = swap && swap[0] == '1';
 			pad->port = -1;
 			pad->told_out = 0;
+			/* (no thread sends to a pad that is not open) */
+			pad->refused = 0;
+			pad->sent = 0;
 			pad->open = 1;
 		}
 		pthread_mutex_unlock(&port_pspad_lock);

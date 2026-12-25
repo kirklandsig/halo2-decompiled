@@ -1,6 +1,7 @@
 /* Calls from the native files of the low image. */
 #ifndef PORT_APP_CALLS_H
 #define PORT_APP_CALLS_H
+void port_app_no_room(const char *what);
 int port_app_finishing(void);
 void port_app_frame(void);
 void port_app_wait(void);

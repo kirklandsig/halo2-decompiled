@@ -2445,7 +2445,11 @@ static void port_window_ask(void)
 	port_window.asked = 1;
 	port_window.port = port_window.script_port = -1;
 	value = port_window_setting("HALO2_PORT_WINDOW");
+#ifdef __ANDROID__
+	port_window.wanted = !value || strcmp(value, "0") != 0;
+#else
 	port_window.wanted = value && strcmp(value, "1") == 0;
+#endif
 	port_window.scale = 1;
 	value = port_window_setting("HALO2_PORT_WINDOW_SCALE");
 	if (value && strcmp(value, "auto") == 0)
@@ -2484,7 +2488,11 @@ static void port_window_ask(void)
 			port_window.walk = part;
 	}
 	value = port_window_setting("HALO2_PORT_WINDOW_CAPTURE");
+#ifdef __ANDROID__
+	port_window.capture_on = 0;
+#else
 	port_window.capture_on = !(value && strcmp(value, "0") == 0);
+#endif
 	/* the picture: full screen at the start, the key for it, the fit, the
 	   shape */
 	value = port_window_setting("HALO2_PORT_WINDOW_FULLSCREEN");
@@ -2507,6 +2515,11 @@ static void port_window_ask(void)
 	if (value && !port_window.fit_whole && strcmp(value, "any") != 0)
 		port_window_note("HALO2_PORT_WINDOW_FIT is not any or whole; the picture is as large as the window holds");
 	value = port_window_setting("HALO2_PORT_WINDOW_FILTER");
+#ifdef __ANDROID__
+	/* A phone's display is hardly ever a whole multiple of the frame. */
+	if (!value)
+		value = "sharp";
+#endif
 	port_window.filter = PORT_WINDOW_NEAREST;
 	if (value && strcmp(value, "linear") == 0)
 		port_window.filter = PORT_WINDOW_LINEAR;
@@ -2681,6 +2694,7 @@ static int port_window_open(unsigned width, unsigned height)
 	port_window_fit(width, height, window_width, window_height, &port_window.picture);
 	port_window.thread = port_window_this_thread();
 	port_window.backend->describe(port_window.describe, sizeof(port_window.describe));
+#ifndef __ANDROID__
 	port_window_read_map();
 	port_window_key_script_read();
 	/* the keyboard and mouse as a gamepad in the lowest free port; with a
@@ -2712,6 +2726,7 @@ static int port_window_open(unsigned width, unsigned height)
 	port_window.hook = port_window.port >= 0;
 	if (port_window.hook)
 		port_gamepad_port_calls(port_window.port, port_window_before_read);
+#endif
 	port_window.sampled = port_window_now();
 	pthread_mutex_unlock(&port_window_lock);
 	room[0] = 0;
@@ -2727,6 +2742,9 @@ static int port_window_open(unsigned width, unsigned height)
 		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh (%d Hz)", port_window.refresh_hertz);
 	else if (port_window.refresh_wait)
 		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh");
+#ifdef __ANDROID__
+	snprintf(text, sizeof(text), "%u x %u, %s", width, height, port_window.describe);
+#else
 	snprintf(text, sizeof(text), "%u x %u (scale %u%s%s), %s%s%s%s%s; keyboard and mouse map \"%s\" (%d bindings) %s",
 		window_width, window_height, port_window.scale, room,
 		port_window.fullscreen_at_start ? ", full screen next" : "", port_window.describe,
@@ -2739,6 +2757,7 @@ static int port_window_open(unsigned width, unsigned height)
 	if (port_window.script_port >= 0)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text), " (port %d left to the gamepad script)",
 			port_window.script_port);
+#endif
 	port_window_note(strdup(text));
 	if (seen)
 		port_window_state_write("open", text);
@@ -3007,6 +3026,21 @@ static void port_window_title_loading(int source)
 	port_window.title_frames_at = port_window.frames + port_window.undrawn;
 }
 
+/* the title says that the level is saved, or the other players' game left,
+   before the program ends: at once, also while the game stands in a call of
+   the driver, where the picture says nothing. On the presenting thread */
+static void port_window_title_closing(void)
+{
+	static int given;
+	const char *words = port_window_closing_words();
+	char text[sizeof(port_window.title)];
+	if (!words || given)
+		return;
+	given = 1;
+	snprintf(text, sizeof(text), "%s: %s", PORT_WINDOW_TITLE, words);
+	port_window.backend->title(text);
+}
+
 /* whether a frame has anything in it: every pixel of every eighth row, which
    no picture of the game's slips through (its smallest letters are higher) */
 static int port_window_frame_lit(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch)
@@ -3149,13 +3183,8 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	pthread_mutex_unlock(&port_window_lock);
 	if (!closed)
 	{
-		const int closing = port_window_closing();
-		int leaves;
+		port_window_title_closing();
 		port_window_room_step(after_events);
-		leaves = port_window_closing();
-		if (closing == PORT_WINDOW_CLOSING_ASKED && leaves != closing)
-			port_window.backend->title(leaves == PORT_WINDOW_CLOSING_LEVEL ? PORT_WINDOW_TITLE
-				": saving your campaign, then closing" : PORT_WINDOW_TITLE ": leaving the other players' game, then closing");
 	}
 	return shown;
 }
@@ -3184,7 +3213,10 @@ int PORT_WINDOW_CALL port_window_answer(void)
 	closed = port_window.state == PORT_WINDOW_CLOSED;
 	pthread_mutex_unlock(&port_window_lock);
 	if (!closed)
+	{
+		port_window_title_closing();
 		port_window_title_loading(PORT_WINDOW_AT_ANSWER);
+	}
 	if (port_window.title_wanted && !closed)
 		port_window_title_rate(PORT_WINDOW_AT_ANSWER);
 	ended = port_window_now();

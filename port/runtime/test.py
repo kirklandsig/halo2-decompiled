@@ -400,7 +400,7 @@ def screen_exports(objs, log):
     # the game's declarations
     refs = OUT / "symbol_check.cpp"
     lines = ['#include <xtl.h>',
-             '/* the game declares these itself (havok_processor_clock.cpp, c_havok_debug_writer.cpp) */',
+             '/* the game declares these itself (havok_processor_clock.cpp, havok_debug_writer.cpp) */',
              'extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);',
              'extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);',
              'extern "C" void __stdcall OutputDebugStringA(char const *text);',
@@ -925,12 +925,16 @@ def gamepad_line_checks(output, errors, mode):
     does not know: one for each model, once, and none while a gamepad plays"""
     if (mode or "").startswith("playstation"):
         said = [(name, len(re.findall(words, errors.replace("\r", "")))) for name, words in (
-            ("it plays", r"a PlayStation gamepad \(054c:0ce6\) plays in port \d;"),
+            ("it plays", r"a PlayStation gamepad \(054c:0(?:ce6|9cc)\) plays in port \d"),
             ("it is there beside an Xbox pad", r"a PlayStation gamepad \(054c:0ce6\) is there beside an Xbox pad"),
             ("it is that one", r"the PlayStation gamepad \(054c:0ce6\) in port 1 is shown to Windows as an Xbox pad too"),
             ("its form is its own", r"a PlayStation gamepad \(054c:0ce6\) reports in a form of its own"),
-            ("nobody knows it", r"gamepad library does not know"))]
-        wanted = {"playstation": [4, 0, 0, 0, 0], "playstation-beside": [3, 2, 1, 0, 0], "playstation-form": [1, 0, 0, 1, 0]}[mode]
+            ("nobody knows it", r"gamepad library does not know"),
+            ("its motors are kept", r"the PlayStation gamepad \(054c:09cc\) takes nothing for its motors"),
+            ("it refuses them", r"the PlayStation gamepad \(054c:09cc\) refuses what its motors are sent"))]
+        wanted = {"playstation": [6, 0, 0, 0, 0, 1, 1], "playstation-beside": [3, 2, 1, 0, 0, 0, 0],
+                  "playstation-form": [1, 0, 0, 1, 0, 0, 0], "playstation-wireless": [3, 0, 0, 0, 0, 0, 0],
+                  "playstation-crash": [1, 0, 0, 0, 0, 0, 0], "playstation-kept": [1, 0, 0, 0, 0, 0, 0]}[mode]
         return [("PASS" if [n for _, n in said] == wanted else "FAIL", "port_playstation_search",
                  "what is said of the pads (%s)" % ", ".join("%s: %d" % one for one in said))]
     if mode == "others":
@@ -1313,6 +1317,7 @@ LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["get
                     "log_test.cpp": ["ftruncate64"], "files_test.cpp": ["fsync"],
                     "saves_test.cpp": saves_test.LINUX_WRAPS}
 SAVE_KILLS = None   # --kills
+EVERY_CUT = False   # --every-cut
 
 
 def stack_limit(room):
@@ -1849,10 +1854,10 @@ def run_family(name, test, objs, log):
 # arithmetic in the SSE unit (-msse2 -mfpmath=sse), as on Linux (RUNTIME_CC)
 # and in the Windows build of the port's other C files (clang's
 # i686-pc-windows-msvc picks a processor with no SSE).
-WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "drives.c", "times.c", "memory.c",
-                   "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "gamepad_windows_maps.c",
-                   "gamepad_playstation.c", "host_windows.c", "places_windows.c",
-                   "player.c", "sse_fixup.c", "settings.c"]
+WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "saves.c", "paths.c", "drives.c", "times.c",
+                   "memory.c", "code_memory.c", "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c",
+                   "gamepad_windows_maps.c", "gamepad_playstation.c", "host_windows.c", "places_windows.c",
+                   "player.c", "log_limit.c", "sse_fixup.c", "settings.c"]
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 WINDOWS_TEST = "namesakes_test.cpp"
@@ -1896,6 +1901,8 @@ WINDOWS_TEST_LIBRARIES = {
                                   "CreateFileW": "_port_fake_open@28",
                                   "CloseHandle": "_port_fake_close@4",
                                   "ReadFile": "_port_fake_read@20",
+                                  "WriteFile": "_port_fake_write@20",
+                                  "port_fake_report_motor_hook": "port_fake_report_motor_hook,DATA",
                                   "HidD_GetPreparsedData": "_port_fake_describe@8",
                                   "HidD_FreePreparsedData": "_port_fake_forget@4",
                                   "HidP_GetCaps": "_port_fake_sizes@8",
@@ -1914,6 +1921,9 @@ JOYPAD_MAPS = "\n".join([
     "0300000034120000030000000000680c,Pad,a:b2,b:b2,platform:Windows,",
     "03000000341200000300000000000000,Pad,a:b2,b:b2,platform:Windows,hint:!PORT_TEST_NO_SUCH_HINT:=1,",
     "030000004c050000e60c000000000000,DualSense,a:b2,b:b1,platform:Windows,"])
+DUALSENSE_MAP = ("030000004c050000e60c000000000000,DualSense,a:b1,b:b2,x:b0,y:b3,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,"
+                 "back:b8,start:b9,leftstick:b10,rightstick:b11,leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1,rightx:a2,"
+                 "righty:a5,lefttrigger:a3,righttrigger:a4,platform:Windows,")
 # a Windows test that runs more than once: (what the run shows, its extra
 # environment). SCRIPT stands for a script file test.py writes into the
 # run's root. Every other test runs once with HALO2_PORT_GAMEPADS=0, so no
@@ -1942,12 +1952,10 @@ WINDOWS_TEST_RUNS = {
             "HALO2_PORT_GAMEPAD_MAP": "03000000341200000300000000006800,Pad,a:b1,platform:Windows,", "HALO2_PORT_GAMEPAD_MAP_FILE": "LINES"}),
         ("such pads beside one that plays", {"HALO2_PORT_TEST_MODE": "others-playing",
                                              "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
-        # A launcher with an ignore list selects the joystick reader for these pads too.
-        ("pads read by a list of their buttons", {"HALO2_PORT_TEST_MODE": "joypads",
-                                                  "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff",
+        # (a line of the player's takes a PlayStation pad to the joystick reader)
+        ("pads read by a list of their buttons", {"HALO2_PORT_TEST_MODE": "joypads", "HALO2_PORT_GAMEPAD_MAP": DUALSENSE_MAP,
                                                   "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
-        ("one pad that Windows shows twice", {"HALO2_PORT_TEST_MODE": "joypads-twin",
-                                              "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff",
+        ("one pad that Windows shows twice", {"HALO2_PORT_TEST_MODE": "joypads-twin", "HALO2_PORT_GAMEPAD_MAP": DUALSENSE_MAP,
                                               "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the player's own lists of buttons", {"HALO2_PORT_TEST_MODE": "joypads-map", "HALO2_PORT_GAMEPAD_MAP": JOYPAD_MAPS,
                                                "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff,0x057e/0x2009",
@@ -1957,6 +1965,15 @@ WINDOWS_TEST_RUNS = {
         ("PlayStation pads beside an Xbox pad", {"HALO2_PORT_TEST_MODE": "playstation-beside",
                                                  "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("a PlayStation pad in the maker's own form", {"HALO2_PORT_TEST_MODE": "playstation-form",
+                                                       "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        # (a launcher's list that names other pads changes nothing for these)
+        ("PlayStation pads without a cable", {"HALO2_PORT_TEST_MODE": "playstation-wireless",
+                                              "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff,0x057e/0x2009",
+                                              "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("a PlayStation pad that a launcher keeps", {"HALO2_PORT_TEST_MODE": "playstation-kept",
+                                                     "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff,0x054c/0x0ce6",
+                                                     "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("a PlayStation pad's motor stop at a crash", {"HALO2_PORT_TEST_MODE": "playstation-crash",
                                                        "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the crash report's motor stop", {"HALO2_PORT_TEST_MODE": "crash",
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
@@ -2018,8 +2035,8 @@ WINDOWS_LETTERS_LOCALE = "C.UTF-8"
 # start-up's crash report ends a program with 3 (a stack overflow's too),
 # its time limit with 5, a console event with the system's 0xc000013a (the
 # host sees its lowest byte)
-WINDOWS_TEST_STATUS = {"low": 2, "endless": 3, "interrupt": 0xC000013A, "crash": 3, "timed": 5, "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A,
-                       "close": 0xC000013A, **DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS}
+WINDOWS_TEST_STATUS = {"low": 2, "endless": 3, "interrupt": 0xC000013A, "crash": 3, "playstation-crash": 3, "timed": 5, "overflow": 3,
+                       "overflow-thread": 3, "interrupt-twice": 0xC000013A, "close": 0xC000013A, **DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS}
 # the Windows test runs test.py types Ctrl+C in, by mode, as
 # WINDOWS_START_PRESSES: the line it waits for and how many times
 WINDOWS_TEST_PRESSES = {"interrupt-twice": ("waiting for Ctrl+C", 2), "interrupt": ("waiting for Ctrl+C", 1)}
@@ -3249,7 +3266,7 @@ def run_windows(args):
         tally = {"wrong": 0, "good": set(), "bad": set(), "checks": 0, "passed": 0, "runs": 0}
         refusals = refused(exe, stem, log)
         if test == "saves_test.cpp":
-            found, output = saves_test.checks([wine, str(exe)], env, out, mark_test_root, "Z:", SAVE_KILLS)
+            found, output = saves_test.checks([wine, str(exe)], env, out, mark_test_root, "Z:", SAVE_KILLS, EVERY_CUT)
             (out / (stem + ".out")).write_text("".join("%s %s %s\n" % check for check in found) + output)
             found = refusals + found
             bad = ["  FAIL %s: %s" % (call, what) for state, call, what in found if state == "FAIL"]
@@ -3878,9 +3895,11 @@ def main():
                          "msvcrt; the start-up's own test runs with both either way)")
     ap.add_argument("--kills", type=int, help="how many times the test of a save cut off ends the program at any moment "
                                               "(default %d)" % saves_test.KILLS)
+    ap.add_argument("--every-cut", action="store_true", help="with --windows: start on every disk a power cut can leave of a "
+                                                             "save, and not on one in four")
     args = ap.parse_args()
-    global COMPAT, SAVE_KILLS
-    COMPAT, SAVE_KILLS = args.compat.rstrip("/"), args.kills
+    global COMPAT, SAVE_KILLS, EVERY_CUT
+    COMPAT, SAVE_KILLS, EVERY_CUT = args.compat.rstrip("/"), args.kills, args.every_cut
     OUT.mkdir(parents=True, exist_ok=True)
     stand_ins = StandIns("Z:" if args.windows else "")
     try:

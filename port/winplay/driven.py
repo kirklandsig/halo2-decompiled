@@ -180,11 +180,11 @@ def followed_text(play, driver, script, opts, difficulty):
 
 def with_presses(driver):
     """The presses of ONLINE_MENUS added to the driver's table, and to its
-    later levels the flight of flight.py and the look for weapons of arms.py: to
-    those of the copy of its file that plays, which it loads again when it
-    changes."""
+    later levels the flight of flight.py, the look for weapons of arms.py and
+    the last fight of boarding.py: to those of the copy of its file that plays,
+    which it loads again when it changes."""
     get = driver.Beside.get
-    flight, arms = (load("driven_" + n, os.path.join(HERE, n + ".py")) for n in ("flight", "arms"))
+    flight, arms, boarding = (load("driven_" + n, os.path.join(HERE, n + ".py")) for n in ("flight", "arms", "boarding"))
 
     def got(self):
         made = get(self)
@@ -195,6 +195,7 @@ def with_presses(driver):
             if names.get("later"):
                 flight.add(type(made), names["later"])
                 arms.add(type(made), names)
+                boarding.add(type(made), names)
         return made
     driver.Beside.get = got
 

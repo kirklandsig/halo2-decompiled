@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LLVM = "/opt/homebrew/opt/llvm@22/bin/"
 # port/runtime/memory.c, player.c and the files for other systems are not built (host/ has what is needed of them);
 # the library's blocks, checksum, encode and pages are part of the image
-LEFT_OUT = re.compile(r"windows|alsa\.c|pulse\.c|evdev|older_linux|arm_faults|sse_fixup|window_system|runtime/memory|"
+LEFT_OUT = re.compile(r"windows|alsa\.c|pulse\.c|evdev|older_linux|arm_faults|sse_fixup|window_system|runtime/memory|runtime/code_memory|runtime/places_linux|sound/android|"
                       r"runtime/player|"
                       r"library/(blocks|checksum|encode|pages)|online/(online_host|voice_)")
 # libm: the same rules on both sides, and no addresses

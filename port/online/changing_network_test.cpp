@@ -649,12 +649,51 @@ static void doubles(void)
 	cn_socket_close(s);
 }
 
+/* ---- taken: every set of ports is somebody else's (a fifth copy on one PC), until one comes free ---- */
+
+static void taken(void)
+{
+	int others[4];
+	unsigned before = port_net_milliseconds();
+	cn_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
+	for (int i = 0; i < 4; i++)
+		others[i] = cn_socket("0.0.0.0", 31001 + i * 100);
+	while (port_net_milliseconds() - before < 3500)
+	{
+		transport_frame();
+		cn_sleep(5);
+	}
+	check(starts == 0 && stops == 0, "with every set of ports taken the link is never up, not for one frame, and the game starts nothing");
+	check(port_net_bind_reports() == 1, "and the port says so once");
+	cn_socket_close(others[2]);
+	before = port_net_milliseconds();
+	while (!starts && port_net_milliseconds() - before < 5000)
+	{
+		transport_frame();
+		cn_sleep(5);
+	}
+	unsigned base = 0;
+	port_net_title(NULL, &base);
+	printf("  %u ms after a set came free the link is up, with the base %u\n", port_net_milliseconds() - before, base);
+	check(starts == 1 && base == 30200 && endpoints[0] != -1 && endpoints[3] != -1, "once one is free the copy takes it, and the game has its ports");
+	before = port_net_milliseconds();
+	while (port_net_milliseconds() - before < 1500)
+	{
+		transport_frame();
+		cn_sleep(5);
+	}
+	check(starts == 1 && stops == 0 && port_net_bind_reports() == 1, "and keeps it");
+	for (int i = 0; i < 4; i++)
+		if (i != 2)
+			cn_socket_close(others[i]);
+}
+
 int __cdecl main(int argc, char **argv)
 {
 	const char *part = argc > 1 ? argv[1] : "";
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "cards", cards }, { "tunnel", tunnel }, { "cable", cable }, { "late", late }, { "moved", moved }, { "gap", gap }, { "long-gap", long_gap },
-		{ "gap-after-a-wait", gap_after_a_wait }, { "gone", gone }, { "none", none }, { "doubles", doubles },
+		{ "gap-after-a-wait", gap_after_a_wait }, { "gone", gone }, { "none", none }, { "taken", taken }, { "doubles", doubles },
 		{ "flood", flood }, { "drown", drown }, { "probes", probes } };
 	for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); i++)
 	{

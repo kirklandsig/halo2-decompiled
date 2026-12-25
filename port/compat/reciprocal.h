@@ -1,17 +1,7 @@
-/* port/compat/reciprocal.h: the processor's two approximate instructions, the
-   reciprocal of a real and the reciprocal of its root, worked out from tables,
-   so that every processor gives the same word. The instructions promise only
-   an error below 1.5 in 4096 and the makers' processors differ in the bits
-   they give. The tables hold what the instructions of an Intel processor give
-   (the console's maker's): they were measured on one, and the two functions
-   below then gave the instruction's word for every one of the 2^32 arguments
-   (reciprocal_test.py repeats that where the processor is that maker's).
-
-   A result has 12 bits of fraction. The root's depends on the top 10 bits of
-   the argument's fraction and on whether its exponent is odd; the
-   reciprocal's on the top 11 bits. The game reaches these through
-   compat/xmmintrin.h when HALO2_PORT_RECIPROCAL=table is set; without it the
-   processor's own instruction runs, as on the console. */
+/* Reproduce one Intel processor's approximate reciprocals and
+   reciprocal square roots. The tables give the high 12 fraction bits
+   of the result. The code below handles signs, exponents and special
+   values without relying on the host's estimate. */
 
 #ifndef PORT_RECIPROCAL_H
 #define PORT_RECIPROCAL_H
@@ -287,39 +277,57 @@ static const unsigned short port_reciprocal_table[2048] =
 	  16,   15,   14,   13,   12,   11,   10,    9,    8,    7,    6,    5,    4,    3,    2,    1
 };
 
-static inline unsigned int port_reciprocal_bits(float x) { union { float f; unsigned int u; } v; v.f = x; return v.u; }
-static inline float port_reciprocal_real(unsigned int u) { union { float f; unsigned int u; } v; v.u = u; return v.f; }
-
-/* 1 / sqrt(x), approximately: the word the instruction gives */
-static inline float port_reciprocal_root(float x)
+static inline unsigned int port_reciprocal_bits(float value)
 {
-	unsigned int b = port_reciprocal_bits(x), e = (b >> 23) & 0xff, m = b & 0x7fffff;
-
-	if (e == 255)
-	{
-		if (m)
-			return port_reciprocal_real(b | 0x400000); /* not a number: the same, made quiet */
-		return port_reciprocal_real(b >> 31 ? 0xffc00000 : 0); /* infinite: nought, or not a number below nought */
-	}
-	if (e == 0)
-		return port_reciprocal_real((b & 0x80000000) | 0x7f800000); /* nought and the tiny numbers: infinite, with their sign */
-	if (b >> 31)
-		return port_reciprocal_real(0xffc00000); /* below nought: not a number */
-	return port_reciprocal_real(((380 - e) >> 1) << 23 | (unsigned int)port_reciprocal_root_table[!(e & 1)][m >> 13] << 11);
+	union { float real; unsigned int bits; } word;
+	word.real = value;
+	return word.bits;
 }
 
-/* 1 / x, approximately: the word the instruction gives */
+static inline float port_reciprocal_real(unsigned int bits)
+{
+	union { float real; unsigned int bits; } word;
+	word.bits = bits;
+	return word.real;
+}
+
+/* Both instructions quiet NaNs and treat subnormal inputs as signed
+   zeros. A negative nonzero input has no real reciprocal root. */
+static inline float port_reciprocal_root(float x)
+{
+	unsigned int bits = port_reciprocal_bits(x);
+	unsigned int exponent = (bits >> 23) & 0xff, fraction = bits & 0x7fffff;
+
+	if (exponent == 255)
+	{
+		if (fraction)
+			return port_reciprocal_real(bits | 0x400000);
+		return port_reciprocal_real(bits >> 31 ? 0xffc00000 : 0);
+	}
+	if (exponent == 0)
+		return port_reciprocal_real((bits & 0x80000000) | 0x7f800000);
+	if (bits >> 31)
+		return port_reciprocal_real(0xffc00000);
+
+	return port_reciprocal_real(((380 - exponent) >> 1) << 23 |
+		(unsigned int)port_reciprocal_root_table[!(exponent & 1)][fraction >> 13] << 11);
+}
+
 static inline float port_reciprocal(float x)
 {
-	unsigned int b = port_reciprocal_bits(x), e = (b >> 23) & 0xff, m = b & 0x7fffff, sign = b & 0x80000000;
+	unsigned int bits = port_reciprocal_bits(x);
+	unsigned int exponent = (bits >> 23) & 0xff, fraction = bits & 0x7fffff;
+	unsigned int sign = bits & 0x80000000;
 
-	if (e == 255)
-		return port_reciprocal_real(m ? b | 0x400000 : sign); /* not a number made quiet; infinite: nought */
-	if (e == 0)
-		return port_reciprocal_real(sign | 0x7f800000); /* nought and the tiny numbers: infinite */
-	if (e >= 253)
-		return port_reciprocal_real(sign); /* too small for an ordinary real: nought */
-	return port_reciprocal_real(sign | (253 - e) << 23 | (unsigned int)port_reciprocal_table[m >> 12] << 11);
+	if (exponent == 255)
+		return port_reciprocal_real(fraction ? bits | 0x400000 : sign);
+	if (exponent == 0)
+		return port_reciprocal_real(sign | 0x7f800000);
+	if (exponent >= 253)
+		return port_reciprocal_real(sign); /* flush a subnormal result to zero */
+
+	return port_reciprocal_real(sign | (253 - exponent) << 23 |
+		(unsigned int)port_reciprocal_table[fraction >> 12] << 11);
 }
 
 #endif /* PORT_RECIPROCAL_H */

@@ -43,16 +43,10 @@
 #endif
 
 #include "runtime.h"
+#include "monotonic.h"
 #include "host_faults.h" /* port_host_fault_stack */
 
 /* ---- the clock ---- */
-
-static uint64_t port_monotonic_ns(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
-}
 
 static uint64_t port_tick_base;
 static pthread_once_t port_tick_once = PTHREAD_ONCE_INIT;
@@ -292,7 +286,7 @@ unsigned long long port_time_stamp(void)
 }
 #endif
 
-/* debug output (c_havok_debug_writer.cpp passes whole lines): the host's
+/* debug output (havok_debug_writer.cpp passes whole lines): the host's
    standard error (the port's choice) */
 void __stdcall port_OutputDebugStringA(char const *text) PORT_SYMBOL(OutputDebugStringA, "_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)

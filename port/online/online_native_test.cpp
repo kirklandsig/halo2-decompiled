@@ -930,6 +930,7 @@ static void peers(void)
 	check(taken != -1 && bind(taken, (const sockaddr *)&any, 0x10) == -1 && (reason = WSAGetLastError()) != 0 &&
 		reason != WSAEWOULDBLOCK && reason != WSAEHOSTUNREACH, "port 1000 again: the bind fails, with the host's reason");
 	check(port_net_bind_reports() == reports + 1, "and one error line is printed for it");
+	check(bind(taken, (const sockaddr *)&any, 0x10) == -1 && port_net_bind_reports() == reports + 1, "and none when it fails again");
 	closesocket(taken);
 
 	/* while a port is taken the link reads as down, so that the game tells
@@ -947,6 +948,7 @@ static void peers(void)
 		port_test_sleep(100);
 	}
 	check(seen_up && stayed_down, "the link is up for one look, then down while the port is taken");
+	check(port_net_bind_reports() == reports + 1, "another port of the same set, refused for the same reason, is no new line");
 	closesocket(taken);
 	bool up_again = false;
 	for (int i = 0; i < 20 && !up_again; i++)
@@ -2395,6 +2397,29 @@ static void voice_sound(void)
 	check(run.given >= 35 && test_voice.frames[1] - second_port == run.given && test_voice.frames[0] == first_port,
 		"sound: its microphone's frames are the second controller's");
 	sound_word(spoken, heard, 44, 0, 80, "sound: and its earpiece plays the far talker");
+
+	/* a talker that the game has off this headset, which the speakers play
+	   or nobody here is to hear: the frames come and the earpiece is silent.
+	   Off another port's headset alone it is heard */
+	for (DWORD off_port = 0; off_port < 2; off_port++)
+	{
+		sound_settings(engine, spoken, heard);
+		engine->UnregisterRemoteTalker(five);
+		engine->RegisterRemoteTalker(five);
+		port_voice_heard before = test_ear(5);
+		check(port_voice_headset_on(5, 0) && port_voice_headset_on(5, 1) &&
+			SUCCEEDED(engine->SetPlaybackPriority(five, off_port, (XHV_PLAYBACK_PRIORITY)-1)) && !port_voice_headset_on(5, (int)off_port) &&
+			port_voice_headset_on(5, 1 - (int)off_port), "sound: a talker begins on every headset, and priority -1 turns it off one");
+		run = sound_run(engine, five, 2200, 1700, 0, 0, 1);
+		check(test_ear(5).frames - before.frames >= 35 && test_ear(5).off[off_port] - before.off[off_port] == test_ear(5).frames - before.frames &&
+			test_ear(5).off[1 - off_port] == before.off[1 - off_port], "sound: its frames come, and are counted as off that one");
+		sound_settings(engine, spoken, NULL);
+		port_test_sound_size(heard, 44, &sounding);
+		check(off_port ? sounding == 0 : sounding >= 800 * 8,
+			off_port ? "sound: a talker off the earpiece's port is not heard there" : "sound: one off another port's headset is");
+		SUCCEEDED(engine->SetPlaybackPriority(five, off_port, 0));
+	}
+	check(port_voice_headset_on(5, 0) && port_voice_headset_on(5, 1), "sound: and priority 0 turns it on again");
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
 
 	/* voice mail with the sound headset */

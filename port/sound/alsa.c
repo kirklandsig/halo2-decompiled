@@ -4,7 +4,7 @@
    only. */
 #ifndef _WIN32
 #include "host_output.h"
-#include <dlfcn.h>
+#include "output_linux.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,22 +24,8 @@ enum { kernel_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 100
 static void *library;
 static struct kernel_stream *stream;
 
-/* The library is loaded once a device: the question to the device, asked
-   just before the open (output.c), keeps what it loaded, or that it could
-   not load it, for the open. HALO2_PORT_SOUND_ALSA_LIBRARY names another
-   library with the same calls to load in its place (the sound test's
-   stand-in). */
 static int kept;
 
-static void *load(void)
-{
-    const char *path = getenv("HALO2_PORT_SOUND_ALSA_LIBRARY");
-    if (kept) {
-        kept = 0;
-        return library;
-    }
-    return dlopen(path && *path ? path : "libasound.so.2", RTLD_NOW | RTLD_LOCAL);
-}
 static int (*open_stream)(struct kernel_stream **, const char *, int, int);
 static int (*set_waiting)(struct kernel_stream *, int);
 static int (*set_shape)(struct kernel_stream *, int, int, unsigned, unsigned, int, unsigned);
@@ -209,8 +195,8 @@ static int offers_six(void *lib, struct kernel_stream *device)
 
 unsigned sound_alsa_speakers(void)
 {
-    const char *name = getenv("HALO2_PORT_SOUND_ALSA_DEVICE");
-    void *lib = library = load();
+    const char *name = port_setting("HALO2_PORT_SOUND_ALSA_DEVICE");
+    void *lib = library = sound_load_library("HALO2_PORT_SOUND_ALSA_LIBRARY", "libasound.so.2", library, &kept);
     kept = 1;
     if (!lib)
         return 0;
@@ -227,7 +213,7 @@ unsigned sound_alsa_speakers(void)
     if (messages)
         messages(quiet);
     if (open_device && close_device && shape_new && shape_free && shape_all && least && most &&
-        open_device(&device, name && *name ? name : "default", kernel_playback, kernel_no_wait | kernel_own_channels)
+        open_device(&device, name ? name : "default", kernel_playback, kernel_no_wait | kernel_own_channels)
             >= 0 && device) {
         struct kernel_shape *shape = NULL;
         unsigned fewest = 0, largest = 0;
@@ -249,8 +235,8 @@ const struct sound_host sound_alsa_host = {"alsa", alsa_play, alsa_finish, 0, so
    default. */
 int sound_alsa_open(void)
 {
-    const char *device = getenv("HALO2_PORT_SOUND_ALSA_DEVICE");
-    library = load();
+    const char *device = port_setting("HALO2_PORT_SOUND_ALSA_DEVICE");
+    library = sound_load_library("HALO2_PORT_SOUND_ALSA_LIBRARY", "libasound.so.2", library, &kept);
     if (!library)
         return -1;
     open_stream = dlsym(library, "snd_pcm_open");
@@ -269,7 +255,7 @@ int sound_alsa_open(void)
        switched to writes that wait for room. */
     int usable = open_stream && set_waiting && set_shape && write_frames && recover && drain && close_stream;
     if (usable &&
-        open_stream(&stream, device && *device ? device : "default", kernel_playback, kernel_no_wait) >= 0 &&
+        open_stream(&stream, device ? device : "default", kernel_playback, kernel_no_wait) >= 0 &&
         stream) {
         if (set_waiting(stream, 0) >= 0 &&
             set_shape(stream, kernel_s16le, kernel_interleaved, sound_output_channels(), sound_output_rate, 1,

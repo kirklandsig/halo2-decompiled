@@ -56,8 +56,9 @@
    such as the one on two displays: a part that sees so names the item
    (needless), and the text ends with their numbers.
 
-   Settings for the test (pc_check.py): HALO2_PORT_SOUND_WINDOWS_LIBRARY and
-   HALO2_PORT_GAMEPAD_LIBRARY name other libraries, as for the game;
+   Settings for the test (pc_check.py): HALO2_PORT_SOUND_WINDOWS_LIBRARY,
+   HALO2_PORT_SOUND_MUSIC_LIBRARY and HALO2_PORT_GAMEPAD_LIBRARY name other
+   libraries, as for the game;
    PORT_PC_CHECK_GRAPHICS names another graphics loader;
    PORT_PC_CHECK_NETWORK is "none" (no network), "refused" (no socket),
    "two" (two networks) or "tunnel" (the one that leads out is a tunnel);
@@ -2127,6 +2128,19 @@ static void part_sound(void)
 	calls->out_close(device);
 }
 
+/* windows/pc_check_music.c */
+const char *port_pc_check_music(void);
+
+static void part_music(void)
+{
+	if (port_pc_check_music())
+		result(FAILED, "The game's music will be silent: this Windows has no decoder for it, or the decoder does not start. On an "
+			"edition with an N in its name, install the Media Feature Pack from the optional features in Windows's settings, on "
+			"another one Windows's updates. Then restart the PC.");
+	else
+		result(PASSED, "Windows has its decoder for the game's music, and it starts.");
+}
+
 static void part_microphone(void)
 {
 	const char *set = port_setting("HALO2_PORT_SOUND_WINDOWS_LIBRARY");
@@ -2230,7 +2244,7 @@ static void part_gamepads(void)
 		result(TO_KNOW, "A PlayStation gamepad is plugged in too. It may be the same one as the Xbox pad, shown to Windows twice. If it "
 			"is another, it plays from the first button that you press on it.");
 	else if (playstation)
-		result(PASSED, "PlayStation gamepads found: %d. The game reads them; their motors stay still.", playstation);
+		result(PASSED, "PlayStation gamepads found: %d. The game reads them and drives their motors.", playstation);
 	if (mapped)
 		result(PASSED, "Windows%s has a gamepad that its gamepad library does not know (%04lx:%04lx), and the game has a list of its "
 			"buttons: it plays, and does not rumble.%s", found ? " also" : "", mapped >> 16, mapped & 0xffff, found ? " If a program "
@@ -2778,6 +2792,7 @@ static const struct part parts[] = {
 	{"break", "The text window", "8", 40, part_break},
 	{"graphics", "The graphics card", "", 60, part_graphics},
 	{"sound", "Sound", "11, 12, 13", 40, part_sound},
+	{"music", NULL, "", 30, part_music},
 	{"microphone", NULL, "", 30, part_microphone},
 	{"gamepads", "Gamepads and keyboards", "9, 22", 30, part_gamepads},
 	{"keyboards", NULL, "", 30, part_keyboards},
@@ -3155,7 +3170,7 @@ static void wait_for_enter(void)
 
 int __cdecl main(int count, char **words)
 {
-	static const char *const stand_ins[] = {"HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_GAMEPAD_LIBRARY",
+	static const char *const stand_ins[] = {"HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_MUSIC_LIBRARY", "HALO2_PORT_GAMEPAD_LIBRARY",
 		"PORT_PC_CHECK_GRAPHICS", "PORT_PC_CHECK_NETWORK", "PORT_PC_CHECK_SECONDS", "PORT_PC_CHECK_REGISTRY",
 		"PORT_PC_CHECK_PC"};
 	static char text[16384];

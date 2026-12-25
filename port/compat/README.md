@@ -12,7 +12,11 @@ and its pace ([below](#the-consoles-picture-and-its-clock-in-the-games-source)).
 | File | What it gives |
 | --- | --- |
 | `msvc.h` | Microsoft's keywords for GCC, the meaning of `__assume(0)`, the time stamp counter's rate, the memory barrier for ARM, `PORT_ROUNDED` |
-| `msvc_runtime.c` | the functions the compiled code calls by itself, printing by Microsoft's rules, sorting, the float unit's control word |
+| `msvc_runtime.c` | host C calls, compiler helpers and the private headers in `runtime/`, built as one object |
+| `runtime/text.h`, `runtime/sort.h` | 16-bit strings, case comparisons and the game's sorting order |
+| `runtime/print.h`, `runtime/print_float.h` | narrow and wide printing, including Microsoft's two rounding steps for floats |
+| `runtime/control_word.h`, `runtime/reciprocal_blocks.h` | the float unit's control word and the reciprocal instructions in assembly blocks |
+| `runtime/checks.h`, `runtime/operators.h` | reports from compiler checks and ownership of C++ allocations |
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
 | `float_unit.py` | the step between clang's optimiser and its code writer that rounds a float where the console does ([below](#where-a-float-is-rounded)) |
 | `reciprocal.h` | the console's approximate reciprocals from a table |
@@ -68,19 +72,28 @@ double, and from there to the object. The game's source stays as it is.
 | --- | --- |
 | may not use SSE in a file (its line of flags has no `/arch:SSE`) | every step of float arithmetic is on the float unit, over branches and loops |
 | may | only this is: a root, a sine and their like, a function's float, a double or an unsigned number made a float; an expression that starts from one; what a root, a sine or a return is made of |
-| uses such a value beside one of SSE, or in another stretch of code | it is stored, so rounded, where it is made |
-| calls a function while a value waits | it is stored too, and other stretches read it rounded |
-| adds a number to a field through another pointer (`x += *step`) and reads the field again | the next step still has the sum, the later ones the rounded field |
-| divides by a constant, or several numbers by one | a product with the inverse; one division of 1 and products. Whole numbers divided by a whole number stand alone |
+| has a variable that nothing but the float unit reads where it is made (`real m = a * b; ... sin(x) * m ... cos(x) * m`) | it is on the float unit too |
+| reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded |
+| comes to a choice between two floats, or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a stretch of code ends there |
+| has a variable that the arms of a branch set, in a file with SSE | it is in memory where they meet, each arm rounds what it sets |
+| works on a variable in place in an arm (`if (t > limit) t *= x`), in a file without SSE | it stays on the unit on every way |
+| returns a float at several places | each return has its own value on the float unit; a variable that is returned has one place in memory |
+| has more of them than its stack can hold in this order | of three that take turns the third is stored; over a branch, one that lies above another which has to go first, used up or thrown away |
+| has one that is wanted only two branches on, each with an arm that does without it | it is stored |
+| takes the root, the sine or the like of one number twice | it is worked out once; so is a sum that a root and another line of the same stretch need. The number counts as a variable |
+| adds a number to a field through another pointer (`x += *step`) and reads the field again | the next step still has the sum, the later ones the rounded field; a field that a loop adds up is rounded in each turn, a variable is not |
+| divides by a constant, or several numbers by one | a product with the inverse; one division of 1 and products, also under a root. A product that is divided begins with what has to be worked out, then takes the inverse, then parameters and constants. Whole numbers divided by a whole number stand alone, and so does `(b - c) / (a * 2)` beside others by `a * 2` where that has no name of its own |
 
-Three things these rules do not tell, so the game's source has them under `GAME_BUILD`: a value
-that the console's compiler stored although they would keep it (its float unit is a stack, and three
-or more values that wait there at once do not always all stay; `PORT_ROUNDED(x)` rounds one), a
-number that an assembly block reads from memory, and the order in which the compiler adds three
-products or more, which is its own choice and can be another than the source line's.
+Three things these rules do not tell. For the first two the game's source has a line under
+`GAME_BUILD` where it was found to matter: a value that the console's compiler stored although they
+would keep it (`PORT_ROUNDED(x)` rounds one), and a number that an assembly block reads from memory.
+The third is the order in which the compiler takes the parts of a sum or a product of three or more
+in plain SSE arithmetic. It sorts them, and takes a common factor out, so it can be another than the
+source line's; clang keeps the source's. Most of the functions that still differ from the console's
+in a last digit do so for this reason.
 
-- **To see what it does** with a file: clang's `-S -emit-llvm -fno-discard-value-names` output through
-  `python3 port/compat/float_unit.py --list FILE.ll` (`--whole` for a file without SSE).
+- **To see what it does** with a file: clang's `-S -emit-llvm -fno-discard-value-names -fno-builtin-fabs`
+  output through `python3 port/compat/float_unit.py --list FILE.ll` (`--whole` for a file without SSE).
 - **To leave it out**: `port/probe.py --plain-floats`, or an unoptimised build. A build with clang's checks of memory
   (`port/checks`) goes without it by itself.
 - **Cost**: a build of the whole game takes about as long as without it, and the program is no larger.
@@ -394,7 +407,7 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/game_build_blocks_test.py`, `console_data_test.py`, `two_forms_test.py` | places where a newer compiler would do something else with the game's source than the console's did |
 | `python3 port/compat/evaluation_order_test.py` | every expression of the game's source whose parts C++ leaves unordered, each part followed through the functions it calls: that no part writes what another one reads. It builds nothing and takes about a minute. A place it names needs the console's order written out under `GAME_BUILD`, or a row in its `KNOWN` with the reason why the order does not matter |
 | `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over (`docs/RENAMES.tsv`). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |
-| `python3 port/compat/float_unit_test.py` | 57 patterns compiled with and without SSE, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged |
+| `python3 port/compat/float_unit_test.py` | 141 patterns compiled with and without SSE, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged |
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/console_results_test.py` | 34 cases at both optimisation levels. Pass part numbers to select cases |

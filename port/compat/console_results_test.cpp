@@ -1088,6 +1088,19 @@ static unsigned long const port_roots[][21] =
 	  0x3f37e256, 0x3fdafadb, 0x3f865e29, 0x3f51473e, 0x3f7468d8 }
 };
 
+/* A sum that PORT_ROUNDED stores ahead of its root is rounded, and so is each
+   of its steps (0x12ad30 has the console's one such root of a length). It has
+   a function of its own: beside the roots above its products would be theirs. */
+static __declspec(noinline) bool port_stored_sum_differs(real const *in)
+{
+	real volatile first = in[0] * in[0], second = in[1] * in[1], third = in[2] * in[2];
+	real volatile both = first + second;
+	real volatile all = both + third;
+	real sum = PORT_ROUNDED(length_sq3f((vector3f const *)in));
+	real root = (real)sqrt(sum), plain = (real)(sqrt)((double)all);
+	return memcmp(&root, &plain, 4) != 0;
+}
+
 static void port_test(void)
 {
 	int wrong = 0, rounded_wrong = 0;
@@ -1104,15 +1117,7 @@ static void port_test(void)
 		out[4] = 1.0f / sqrtf(in[12] * in[12] + in[13] * in[13]);
 		wrong += memcmp(out, &port_roots[i][16], sizeof(out)) != 0;
 
-		/* a sum that PORT_ROUNDED stores ahead of its root is rounded, and so
-		   is each of its steps (0x12ad30 has the console's one such root of a
-		   length) */
-		real volatile first = in[0] * in[0], second = in[1] * in[1], third = in[2] * in[2];
-		real volatile both = first + second;
-		real volatile all = both + third;
-		real sum = PORT_ROUNDED(length_sq3f((vector3f const *)in));
-		real root = (real)sqrt(sum), plain = (real)(sqrt)((double)all);
-		rounded_wrong += memcmp(&root, &plain, 4) != 0;
+		rounded_wrong += port_stored_sum_differs(in);
 	}
 	printf("%d of 8 rows of roots otherwise than the console's\n", wrong);
 	port_check(!wrong, "the root of a sum of products");

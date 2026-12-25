@@ -623,7 +623,8 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # the runtime's own command (port/runtime/test.py's RUNTIME_CC, read as
 # port/link.py reads a folder's) and linked into every test program, as
 # the whole game's link has them; they are no part of the name screens
-RUNTIME_FILES = ["port/runtime/memory.c", "port/runtime/errors.c"]
+RUNTIME_FILES = ["port/runtime/memory.c", "port/runtime/code_memory.c", "port/runtime/places_linux.c",
+                 "port/runtime/errors.c"]
 
 # round 350: the window (port/window), which the device hands each
 # presented frame (graphics_target.c, port_window_frame). Its C files,

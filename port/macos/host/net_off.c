@@ -76,3 +76,8 @@ int port_online_account(int index, char *name)
     (void)index, (void)name;
     return 0;
 }
+
+/* newer calls of port/online/online_host.h: no network and no headsets here */
+int port_net_base_refused(void) { return 0; }
+void port_voice_headset_enable(unsigned int talker, int port, int on) { (void)talker, (void)port, (void)on; }
+void port_voice_headset_anew(unsigned int talker) { (void)talker; }

@@ -295,6 +295,22 @@ int main(int count, char **words)
 		frames(3);
 		check(closes >= 1 && !says, "then the game ends, with nothing more to say");
 	}
+	else if (!strcmp(mode, "close-hung"))
+	{
+		/* the game stands in a call of the driver: no frame comes, and the player closes the window again and again */
+		check(port_window_close_waits(now) == 1, "closed while no frame comes: the close waits");
+		check(port_window_closing_words() && strstr(port_window_closing_words(), "saving your campaign"), "the title has its words before the next frame");
+		check(port_window_close_waits(now + 3) == 1 && port_window_close_waits(now + 25) == 1, "closed again before a frame has come: the same close, the save is not lost");
+		now += 25;
+		frames(0.1);
+		check(QUIT == 1 && !closes, "with the next frame the level is left, which saves it");
+		check(port_window_close_waits(now + 1) == 0, "closed again after it the game ends at once");
+	}
+	else if (!strcmp(mode, "close-hung-long"))
+	{
+		port_window_close_waits(now);
+		check(port_window_close_waits(now + 31) == 0, "no frame for longer than a level is given to end: a close ends the game at once");
+	}
 	else if (!strcmp(mode, "close-again"))
 	{
 		check(port_window_close_waits(now) == 1, "the first close waits");

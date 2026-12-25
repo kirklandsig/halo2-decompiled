@@ -1,0 +1,31 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fitsSystemWindows="true" android:fillViewport="true" android:background="#142934">
+    <LinearLayout android:orientation="vertical" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="28dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textSize="26sp" android:textColor="#7DE0CE"
+            android:drawableStart="@drawable/icon" android:drawablePadding="12dp" android:gravity="center_vertical" />
+        <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingVertical="16dp" android:textSize="17sp" android:accessibilityLiveRegion="polite" />
+        <ProgressBar android:id="@+id/progress" android:layout_width="match_parent" android:layout_height="wrap_content"
+            style="?android:attr/progressBarStyleHorizontal" android:max="1000"
+            android:keepScreenOn="true" />
+        <Button android:id="@+id/stop" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/stop" />
+        <Button android:id="@+id/play" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/play" android:backgroundTint="#7DE0CE" android:textColor="#142934" />
+        <Button android:id="@+id/resume" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/continue_copy" />
+        <Button android:id="@+id/choose" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <Button android:id="@+id/delete" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/delete" />
+        <Button android:id="@+id/share" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/share" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingTop="12dp" android:text="@string/privacy" />
+        <Button android:id="@+id/licences" style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/licences" />
+    </LinearLayout>
+</ScrollView>

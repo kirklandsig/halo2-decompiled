@@ -17,6 +17,8 @@ enum port_app_state
 	PORT_IDLE, PORT_STARTING, PORT_RUNNING, PORT_PAUSED, PORT_STOPPING, PORT_ENDED
 };
 
+/* Elapsed time excludes pauses. Stacks and mappings are live counts
+   owned by the game, excluding the image and host thread stacks. */
 struct port_progress
 {
 	enum port_app_state state;
@@ -29,12 +31,60 @@ struct port_progress
 extern "C" {
 #endif
 #pragma GCC visibility push(default)
+/* Settings are copied before return. On Android give absolute UTF-8
+   paths HALO2_PORT_DRIVE_D (readable folder containing maps) and
+   HALO2_PORT_ROOT (private writable folder for saves, cache and settings).
+   HALO2_PORT_XBE passes through verbatim. No content URIs or chdir.
+   Start returns 0 when accepted, -1 on immediate failure. Poll status
+   until PORT_ENDED for the final result (zero for a normal stop,
+   2 for a fixed address in use, 125 for a loader or address failure).
+   Pause, resume and stop return 0 on success, -1 on failure.
+   Pause, resume and stop can wait for a frame or join. Run these on a
+   control thread. Stop wakes a paused game. Stop before restarting.
+   Status and last are safe throughout. last writes a terminated tail
+   when size > 0 (4096 including the zero gets all of it). Save the
+   tail before another start. The Android log tag is halo2-port. */
 int port_start(const struct port_setting_pair *settings, size_t count);
 struct port_progress port_status(void);
 int port_pause(void);
 int port_resume(void);
 int port_stop(void);
 void port_last(char *text, size_t size);
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+struct ANativeWindow;
+/* Give the window after start, again when changed and NULL before
+   surfaceDestroyed returns. The port takes its own reference. Release
+   the caller's reference after the call. Replacement and removal wait
+   for all use of the previous window, even while paused. With no window
+   the game runs unseen. Pause on background, resume on return. Stop
+   also detaches. Finish sending windows and input before stopping.
+   Typical order is start, window, pause, window(NULL), window, resume,
+   stop. Vulkan and AAudio are automatic. HALO2_PORT_WINDOW=0 disables
+   presentation and an empty HALO2_PORT_SOUND_OUTPUT disables sound. */
+void port_window(struct ANativeWindow *window);
+
+/* Send whole snapshots, including a first one on connection and NULL
+   on removal. Slots 0..3, independent of Android device IDs. Digital
+   bits 0..7 are up, down, left, right, start, back, left and right stick
+   clicks. Analog bytes 0..255 are A B X Y right bumper left bumper LT RT.
+   Use 255 for pressed. Stick axes -32768..32767, right and up positive.
+   Apply device dead zones in the app. HALO2_PORT_GAMEPAD_SWAP_XY=1
+   swaps X and Y in the port. HALO2_PORT_GAMEPADS=0 disables pads. */
+struct port_pad_state
+{
+	uint16_t buttons;
+	uint8_t analog[8];
+	int16_t left_x, left_y, right_x, right_y;
+};
+struct port_motors { uint16_t left, right; };
+/* Any thread between start and stop. State is copied. Invalid slots
+   are ignored. Poll motors (0..65535, zero when absent or paused).
+   Cancel vibration on disconnect, pause and stop. */
+void port_pad(unsigned slot, const struct port_pad_state *state);
+struct port_motors port_rumble(unsigned slot);
+/* Return whether a film is open. A tap during a film presses A for one read. */
+int port_film(int tap);
+#endif
 #pragma GCC visibility pop
 #ifdef __cplusplus
 }

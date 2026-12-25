@@ -59,6 +59,9 @@ REPORT_SOURCE = "port/runtime/windows/report.c"
 # the network's host part, the port's own (its shared part needs the voice's
 # files too, and pc_check.c has the few calls this check needs of it)
 NETWORK = "port/online/online_host_windows.c"
+# the search for the music's decoder, by the game's own code
+MUSIC = ("port/runtime/windows/pc_check_music.c", "port/sound/music_windows.c")
+MUSIC_FLAGS = ["-Iport/runtime/windows", "-fms-extensions"]
 FLAGS = ["-DPORT_ONLINE_NATIVE", "-Iport/runtime/windows"]
 LIBRARIES = ("msvcrt", "ucrtbase")
 README, README_HEADING = "port/README.md", "### What a person looks at"
@@ -167,7 +170,7 @@ class Builder:
         """check-pc.exe: the check, the whole runtime (so the game's memory is
         reserved before main as in the game), the network's host part and the
         start-up"""
-        files = [(SOURCE, FLAGS), (REPORT_SOURCE, FLAGS), (NETWORK, FLAGS)] + [("port/runtime/" + n, ()) for n in self.runtime.WINDOWS_RUNTIME]
+        files = [(SOURCE, FLAGS), (REPORT_SOURCE, FLAGS), (NETWORK, FLAGS)] + [(n, MUSIC_FLAGS) for n in MUSIC] + [("port/runtime/" + n, ()) for n in self.runtime.WINDOWS_RUNTIME]
         files += [("port/runtime/" + n, ()) for n in (self.runtime.WINDOWS_START,
                                                       self.runtime.WINDOWS_START_LIBRARY[self.library])]
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -180,7 +183,7 @@ class Builder:
         self.host_layer = self.out / "host_windows.obj"
         self.libraries = self.import_libraries(objects)
         self.objects = objects
-        self.runtime_objects = [obj for obj in objects if obj.stem not in [pathlib.Path(source).stem for source in (SOURCE, REPORT_SOURCE, NETWORK)]]
+        self.runtime_objects = [obj for obj in objects if obj.stem not in [pathlib.Path(source).stem for source in (SOURCE, REPORT_SOURCE, NETWORK) + MUSIC]]
         return self.link(PROGRAM, objects)
 
     def link(self, name, objects):
@@ -280,6 +283,7 @@ GOOD = {
     "lock": "Two copies on one folder take turns",
     "card": "A graphics card can draw the game.",
     "sound": "The sound device opened in",
+    "music": "Windows has its decoder for the game's music, and it starts.",
     "ports": "A second copy of the game on this PC is told when the port is taken.",
     "packets": "Packets arrive inside this PC, also after another copy has gone.",
     "free": "The game's ports (%d to %d) are free.",
@@ -433,6 +437,10 @@ CASES = [
      ["Something is wrong with your copy of the game's files. What it is stands at the end of this window",
       "(default.xbe) is not one that the game can use"], ["executable"]),
     ("a copy without films", {"folder": "no films"}, ["to know:Your copy has no films"], ["films"]),
+    ("no decoder of the music", {"HALO2_PORT_SOUND_MUSIC_LIBRARY": "port_no_such_library.dll"},
+     ["The game's music will be silent: this Windows has no decoder for it"], ["music"]),
+    ("a file of the music's decoder that makes none", {"HALO2_PORT_SOUND_MUSIC_LIBRARY": PAD_LIBRARY},
+     ["The game's music will be silent: this Windows has no decoder for it"], ["music"]),
     ("no decoder of the films", {"decoder": ()}, ["to know:Your copy has the game's films, and the game's folder has no decoder"],
      ["films"]),
     ("half a decoder of the films", {"decoder": DECODER[:1]},
@@ -539,7 +547,7 @@ CASES = [
      ["passed:Windows also has a gamepad that its gamepad library does not know (057e:2009)",
       "to know:Windows also has 1 gamepad or joystick that neither its gamepad library nor the game knows (1234:5678)."], []),
     ("a PlayStation gamepad", {"PORT_PC_CHECK_PC": "pad-none pad-playstation"},
-     ["passed:PlayStation gamepads found: 1. The game reads them; their motors stay still."], ["pad"]),
+     ["passed:PlayStation gamepads found: 1. The game reads them and drives their motors."], ["pad"]),
     ("a PlayStation gamepad beside an Xbox pad", {"PORT_PC_CHECK_PC": "pad-playstation"},
      ["to know:A PlayStation gamepad is plugged in too. It may be the same one as the Xbox pad"], []),
     ("a PlayStation gamepad and one the library does not know", {"PORT_PC_CHECK_PC": "pad-none pad-other pad-playstation"},
@@ -710,6 +718,8 @@ def still_running(word):
 # the first of the seven ports the game uses, and how far it lies above the
 # setting that moves them
 FIRST_PORT, PORT_STEP = 31000, 1000
+# how long the cases that need the game's own ports wait for another program that has them
+PORTS_SECONDS = 600
 
 
 def ports_free(first):
@@ -724,15 +734,15 @@ def ports_free(first):
     return True
 
 
-def wait_for_ports(seconds=600):
+def wait_for_ports(end):
     """waits until no other game or test on this host holds the game's own
-    ports: a run that needs them would tell of that one, not of its case"""
-    end = time.time() + seconds
+    ports: a run that needs them would tell of that one, not of its case.
+    Whether they are free before the time END"""
     while not ports_free(FIRST_PORT):
         if time.time() > end:
-            sys.exit("another program on this PC, a game most likely, has held the game's own ports, %d to %d, for %d s: "
-                     "end it, and start this test again" % (FIRST_PORT, FIRST_PORT + 6, seconds))
+            return False
         time.sleep(0.5)
+    return True
 
 
 def run_case(case, images, wine, out, before_start, starts, first_port=FIRST_PORT):
@@ -758,8 +768,8 @@ def run_case(case, images, wine, out, before_start, starts, first_port=FIRST_POR
     env.update(WINEDEBUG="-all", LC_ALL=LETTERS_LOCALE, HALO2_PORT_GAMEPAD_LIBRARY=PAD_LIBRARY,
                PORT_PC_CHECK_MARK=windows_path(folder / "mark"), WINEDLLOVERRIDES="winepulse.drv,winealsa.drv,wineoss.drv,"
                "winecoreaudio.drv=d", PULSE_SERVER="unix:/nonexistent/port-pc-check",
-               HALO2_PORT_SOUND_WINDOWS_LIBRARY="port_test_sound_wave.dll", PORT_PC_CHECK_GRAPHICS=CARD_LIBRARY,
-               PORT_PC_CHECK_CARD="Test Card (one) 3060", SOUND_STAND_IN_RECORD=windows_path(folder / "sound.pcm"))
+               HALO2_PORT_SOUND_WINDOWS_LIBRARY="port_test_sound_wave.dll", HALO2_PORT_SOUND_MUSIC_LIBRARY="port_test_sound_wave.dll",
+               PORT_PC_CHECK_GRAPHICS=CARD_LIBRARY, PORT_PC_CHECK_CARD="Test Card (one) 3060", SOUND_STAND_IN_RECORD=windows_path(folder / "sound.pcm"))
     if first_port != FIRST_PORT:
         env["PORT_ONLINE_PORT_BASE"] = str(first_port - PORT_STEP)
     for key, value in changes.items():
@@ -1078,13 +1088,17 @@ def test(args):
         with taking:
             return next(free)
 
+    began, unchecked = time.time(), []
+
     def one(run, first_port=FIRST_PORT):
         library, case = run
-        taken = False
+        taken, made = False, ([], 0.0, "")
         for _ in range(4):
             if first_port == FIRST_PORT:
                 taken = taken or not ports_free(first_port)
-                wait_for_ports()
+                # (one time for all of these cases together)
+                if not wait_for_ports(began + PORTS_SECONDS):
+                    break
             made = run_case(case, built[library][1], wine, OUT / library, builder.runtime.no_randomisation, starts, first_port)
             # a game that somebody starts on this PC meanwhile takes these ports too: such a run says nothing, and the case
             # is run again
@@ -1093,7 +1107,7 @@ def test(args):
             taken = taken or not ports_free(first_port)
         if not taken:
             return made         # nobody else had them: the check's own fault
-        print("%s, %s: NOT CHECKED: another program on this PC takes the game's own ports again and again" % (library, case[0]))
+        unchecked.append("%s, %s" % (library, case[0]))
         return [], made[1], made[2]
 
     # the game's own ports are the whole host's: the run with no fault and
@@ -1118,12 +1132,16 @@ def test(args):
         status = 1
     good = 0
     for (library, case), (problems, seconds, _) in ran:
+        if "%s, %s" % (library, case[0]) in unchecked:
+            print("%s, %s: NOT CHECKED: another program on this PC, a game most likely, has the game's own ports, %d to %d. End it, "
+                  "and start this case again (--case)" % (library, case[0], FIRST_PORT, FIRST_PORT + 6))
+            continue
         good += not problems
         print("%s, %s: %s (%.0f s)" % (library, case[0], "passes" if not problems else "FAILS", seconds))
         for problem in problems:
             print("    " + problem)
-    print("%d of %d runs pass, %d cases with %s (load %.0f)" % (good, len(ran), len(ran) // len(libraries),
-                                                              " and ".join(libraries), os.getloadavg()[0]))
+    print("%d of %d runs pass, %d not checked, %d cases with %s (load %.0f)" % (
+        good, len(ran), len(unchecked), len(ran) // len(libraries), " and ".join(libraries), os.getloadavg()[0]))
     return status or (0 if good == len(ran) else 1)
 
 

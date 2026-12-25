@@ -169,6 +169,7 @@ static struct
 	int asked;         /* set on any thread; once the game was asked to leave, PORT_WINDOW_CLOSING_... */
 	double at;         /* the first close, by the caller's clock */
 	double since, menu_since;
+	const char *words; /* for the title */
 } port_close;
 
 static void *port_room_take(unsigned megabytes)
@@ -335,11 +336,20 @@ int port_window_closing(void)
 	return __atomic_load_n(&port_close.asked, __ATOMIC_ACQUIRE);
 }
 
+const char *port_window_closing_words(void)
+{
+	return port_window_closing() ? port_close.words : NULL;
+}
+
 int port_window_close_waits(double now)
 {
 	const char *setting = getenv("HALO2_PORT_WINDOW_CLOSE"), *said;
+	/* No frame of the game's since the first close: it stands in a call of the
+	   driver, for seconds on a slow PC's first start, and the player closes the
+	   window again because nothing happens. That is the same close, or the
+	   level's save would be lost, for as long as a level is given to end */
 	if (port_window_closing())
-		return now - port_close.at < PORT_CLOSE_AGAIN;
+		return now - port_close.at < (port_window_closing() == PORT_WINDOW_CLOSING_ASKED ? PORT_CLOSE_LEAVE : PORT_CLOSE_AGAIN);
 	if (setting && strcmp(setting, "now") == 0)
 		return 0;
 	if (port_room_state() == PORT_ROOM_CAMPAIGN)
@@ -351,6 +361,8 @@ int port_window_close_waits(double now)
 	else
 		return 0;
 	port_close.at = now;
+	port_close.words = port_room_state() == PORT_ROOM_CAMPAIGN ? "saving your campaign, then closing" :
+		"leaving the other players' game, then closing";
 	__atomic_store_n(&port_close.asked, PORT_WINDOW_CLOSING_ASKED, __ATOMIC_RELEASE);
 	fputs(said, stderr);
 	fflush(stderr);

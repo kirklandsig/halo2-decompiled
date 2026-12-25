@@ -35,7 +35,7 @@
 
 /* calls the game declares itself (with its own types), not the platform
    headers: havok_processor_clock.cpp (the performance counter) and
-   c_havok_debug_writer.cpp (debug output) */
+   havok_debug_writer.cpp (debug output) */
 int __stdcall QueryPerformanceCounter(long long *count);
 int __stdcall QueryPerformanceFrequency(long long *frequency);
 void __stdcall OutputDebugStringA(char const *text);
@@ -217,7 +217,7 @@ void port_host_folder_unlock(intptr_t lock);
    until the player has closed it, ten minutes at most */
 void port_player_say_end(const char *prefix, const char *text);
 /* the log kept below its limit from the game's start on, where the lines go
-   to a log of the port's own (player.c, HALO2_PORT_LOG_MB); a file somebody
+   to a log of the port's own (log_limit.c, HALO2_PORT_LOG_MB); a file somebody
    else sends them to is left alone */
 void port_log_watch(void);
 /* one line with the settings this start was given, for whoever reads the log
@@ -252,7 +252,7 @@ void port_player_crashed(void);
 int port_player_has_report(void);
 #endif
 
-/* ---- the fixed places (memory.c, places_windows.c; host_memory.h) ---- */
+/* ---- the fixed places (memory.c, places_linux.c, places_windows.c; host_memory.h) ---- */
 
 /* room for the words on what sits in a place */
 #define PORT_PLACE_HOLDER 96
@@ -275,6 +275,8 @@ int port_host_pages_given(const void *start, size_t length);
 /* the start-up's step (windows/start.c): the places held, by a new start
    of the program where that is what it takes */
 void __cdecl port_windows_places(void);
+#else
+void port_linux_places(char **argv, char *holder);
 #endif
 
 /* ---- files being written when the program ends (files.c) ---- */
@@ -294,7 +296,7 @@ void port_writing_end(int save);
    (console.c) ---- */
 
 /* a save's folder on the host: the whole files a program that ended has left
-   beside the save's own put in their places (files.c, "a save's files") */
+   beside the save's own put in their places (saves.c) */
 void port_save_settle(const char *folder);
 /* whether a file of a save is one the game would take: it ends in the
    signature of the rest of it (console.c) */
@@ -303,7 +305,7 @@ int port_save_file_whole(const char *host_path);
    for this one goes (console.c) */
 void port_save_file_done(const char *host_path);
 /* room for one more campaign on the disk of the saves, kept for the day the
-   disk is full (files.c) */
+   disk is full (saves.c) */
 void port_save_room_keep(const char *host_root);
 
 /* a search of a console pattern ("u:\\*" and the like), with its first
@@ -325,12 +327,16 @@ void port_find_free(void *find);
 void port_evdev_start(void);
 void port_windows_gamepads_start(void);
 /* PlayStation gamepads on Windows, which that library does not present
-   (gamepad_playstation.c); gamepad_windows.c's searching thread calls the
-   two. A search for new ones, with LIBRARY as in port_host_other_gamepads
-   (host_windows.h); and whether gamepads of the library play, one of which
-   may be such a gamepad, shown to Windows twice */
+   (gamepad_playstation.c); gamepad_windows.c calls these four. A search
+   for new ones, with LIBRARY as in port_host_other_gamepads
+   (host_windows.h); whether gamepads of the library play, one of which may
+   be such a gamepad, shown to Windows twice; the motor speeds the game has
+   asked for sent to each, where they changed (a write may take a while);
+   and every motor off with no lock taken, for a crash */
 void port_playstation_search(void *library);
 void port_playstation_beside(int others_play);
+void port_playstation_send_rumble(void);
+void port_playstation_motors_off(void);
 /* and what that file asks gamepad_windows.c: which gamepad of the library in
    a port has had a press since a moment (the steady clock, in milliseconds)
    and has its sticks where these four are, or -1, with the moment of its

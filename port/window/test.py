@@ -402,7 +402,7 @@ ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("sha
               ("menu", ""), ("refused", ""), ("driver", ""), ("driver-room", ""), ("driver-gone", ""), ("sleep", ""),
               # the player's close: in a campaign level it waits for the save
               ("close", ""), ("close-again", ""), ("close-menu", ""), ("close-stuck", ""), ("close-now", ""),
-              ("close-off", "0"),
+              ("close-off", "0"), ("close-hung", ""), ("close-hung-long", ""),
               # and with other machines in the session until they are told
               ("close-others", ""), ("close-lobby", ""), ("close-alone", ""), ("close-deaf", ""), ("others-room", ""),
               # and the level's time, which taps wait for

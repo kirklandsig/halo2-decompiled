@@ -30,6 +30,7 @@ import collections
 import concurrent.futures
 import importlib.util
 import os
+import random
 import re
 import struct
 import subprocess
@@ -62,6 +63,14 @@ KINDS = {
     "arm64-32": ("arm64-32", ["--target=aarch64-linux-gnu", "-fsigned-char", "-isystem", ARM64_ROOT + "/include"],
                  cross("aarch64-linux-gnu"), ["qemu-aarch64", "-L", ARM64_ROOT]),
 }
+
+
+def one_processor():
+    """in front of an emulator that runs several threads: QEMU 8.2 lets a read pass the strict write before it, which ARM
+    forbids. A thread then misses its call, and one start of the game in five stands still. One processor keeps the order"""
+    return ["taskset", "-c", str(random.choice(sorted(os.sched_getaffinity(0))))]
+
+
 # the C functions that a call may reach: they work on their values alone. Every other one is missing in these programs
 C_LIBRARY = set("""acos asin atan atan2 atoi calloc ceil ceilf cos exp exp2 fabs fabsf floor floorf fmod free log log10
 malloc memchr memcmp memcpy memmove memset bcmp pow realloc sin sqrt strcat strchr strcmp strcpy strlen strncat strncmp

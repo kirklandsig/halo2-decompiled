@@ -1,0 +1,58 @@
+<resources>
+    <string name="app_name">Halo 2 (native port)</string>
+    <string name="choose">Choose game folder</string>
+    <string name="instructions">Choose the folder containing default.xbe and maps. The files stay on this phone.</string>
+    <string name="films">Films play if you include the optional bink folder. Tap anywhere to skip a film.</string>
+    <string name="no_decoder">This build leaves out music and films.</string>
+    <string name="licences">Licences</string>
+    <string name="port_licence">Halo 2 (native port) · GPL-3.0-or-later\nhttps://github.com/kirklandsig/halo2-decompiled</string>
+    <string name="missing">This copy is missing %1$s or the file is empty. Choose the folder that contains default.xbe and the whole maps folder.</string>
+    <string name="level">The maps folder has no levels. Copy the whole maps folder from your disc.</string>
+    <string name="ready">Your copy is ready. Use touch or a gamepad. At the title, press Start. In menus, use the arrows, A to choose and B to go back.</string>
+    <string name="move">Drag to move</string>
+    <string name="look">Drag to look</string>
+    <!-- In Pad key order. The letters also appear in menu prompts. -->
+    <string-array name="controls">
+        <item>▲</item>
+        <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
+        <item>Start</item>
+        <item>Back</item>
+        <item>Crouch</item>
+        <item>Zoom</item>
+        <item>A\nJump</item>
+        <item>B\nMelee</item>
+        <item>X\nUse/reload</item>
+        <item>Y\nWeapon</item>
+        <item>Next\ngrenade</item>
+        <item>Light</item>
+        <item>LT\nGrenade</item>
+        <item>RT\nFire</item>
+    </string-array>
+    <string name="play">Play</string>
+    <string name="replace">Replace game files</string>
+    <string name="delete">Delete game files</string>
+    <string name="confirm">Delete this app’s game files, including any files copied by cable and any unfinished copy? Your saves will stay.</string>
+    <string name="cancel">Cancel</string>
+    <string name="checking">Checking the game files…</string>
+    <string name="copying">Copying · %1$s left</string>
+    <string name="stop">Stop copying</string>
+    <string name="stopped">Copy stopped. You can continue later.</string>
+    <string name="continue_copy">Continue copying</string>
+    <string name="space">Free another %1$s on this phone to finish copying and leave room for the game.</string>
+    <string name="unavailable">Storage is unavailable. Check that the phone has free space, then reopen the app.</string>
+    <string name="failed">Could not read or finish the copy. Check free space and choose the folder again. Use local files that show their sizes.</string>
+    <string name="share">Share report</string>
+    <string name="privacy">The report includes the app build, phone model, Android version, graphics details and recent diagnostics. You choose where to send it.</string>
+    <string name="paused">Sound was interrupted. Check your headphones and volume before continuing.</string>
+    <string name="leave">The game is paused. Ending it goes back to the last save.</string>
+    <string name="resume">Resume</string>
+    <string name="exit">End game</string>
+    <string name="ended">The game ended.</string>
+    <string name="address">The game needs a memory address already in use. Close the app and try again.</string>
+    <string name="loader">The phone could not load the game into memory. Restart the app and try again.</string>
+    <string name="display">The graphics driver could not show the game on this screen.</string>
+    <string name="error">The game stopped unexpectedly (code %1$d). Check the game files or share a report.</string>
+    <string name="native_error">Android could not open the game library. Reinstall the app for 64-bit ARM.</string>
+</resources>

@@ -111,6 +111,13 @@ typedef uint32_t VkBool32;
 #define VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT 0x2
 #define VK_MEMORY_PROPERTY_HOST_COHERENT_BIT 0x4
 #define VK_MEMORY_PROPERTY_HOST_CACHED_BIT 0x8
+#ifdef __ANDROID__
+#define VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT 0x10
+#define VK_MEMORY_PROPERTY_PROTECTED_BIT 0x20
+#define VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT 0x40
+#define VK_ERROR_FORMAT_NOT_SUPPORTED (-11)
+#define PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS 0
+#endif
 
 /* command pools and buffers */
 #define VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT 0x2
@@ -194,6 +201,8 @@ typedef uint32_t VkBool32;
 #define VK_PIPELINE_STAGE_TRANSFER_BIT 0x1000
 
 /* what a format can do (with optimal tiling) */
+#define VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT 0x80
+#define VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT 0x100
 #define VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT 0x200
 
 /* ---- small shapes ---- */
@@ -316,6 +325,14 @@ typedef struct port_vk_limits_start
 	uint32_t subPixelInterpolationOffsetBits;
 	uint32_t maxFramebufferWidth;
 	uint32_t maxFramebufferHeight;
+#ifdef __ANDROID__
+	uint32_t maxFramebufferLayers;
+	VkFlags framebufferColorSampleCounts;
+	VkFlags framebufferDepthSampleCounts;
+	VkFlags framebufferStencilSampleCounts;
+	VkFlags framebufferNoAttachmentsSampleCounts;
+	uint32_t maxColorAttachments;
+#endif
 } port_vk_limits_start;
 
 /* the start of the physical device's properties: the backend reads the

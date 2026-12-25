@@ -35,6 +35,7 @@ FAMILIES = {
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tag")
+    ap.add_argument("--no-sockets", action="store_true", help="omit the native online fixture that needs loopback")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--app", action="store_true", help="compare a dlopen start on both page sizes with the fixed link")
     mode.add_argument("--loader", action="store_true", help="start the PIE at both addresses")
@@ -54,7 +55,9 @@ def main():
     linked = [Path(line) for line in (base / "objects.rsp").read_text().splitlines()]
     out.mkdir(exist_ok=True)
     probe = load("probe", "port/probe.py")
-    target, cc, flags, start = load("answers", HERE + "/same_answers.py").KINDS["arm64-32"]
+    answers = load("answers", HERE + "/same_answers.py")
+    target, cc, flags, start = answers.KINDS["arm64-32"]
+    start = answers.one_processor() + start
     settings = argparse.Namespace(compiler="clang", target=target, std="gnu++11", cc="cdecl", compat="port/compat",
                                   platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
     library = load("library", "port/library/test.py")
@@ -270,6 +273,8 @@ def main():
         if args.app:
             tests = ["memory", "plain", "start", "moved"]
         for test in tests:
+            if args.no_sockets and test == "online_native":
+                continue
             name = folder + "-" + test
             try:
                 text = check(folder, test)

@@ -32,8 +32,10 @@
    otherwise and is left out, and so is one for another system. The player's
    lines go first (HALO2_PORT_GAMEPAD_MAP, then the file of
    HALO2_PORT_GAMEPAD_MAP_FILE, then SDL's own two variables; of one text the
-   last that fits), then the port's own, below: the DualShock 4, the DualSense
-   and the Switch Pro Controller. They follow what the pads say of
+   last that fits), then the port's own, below: the DualShock 4's wireless
+   adapter and the Switch Pro Controller. The PlayStation pads themselves are
+   read by their own reports (gamepad_playstation.c), and come here only with
+   a line in the port's two settings. The port's own maps follow what the pads say of
    themselves in public descriptions; no such pad has been tried on a real
    Windows yet. A pad with no map is left alone, since a guess would put the
    buttons in the wrong places. */
@@ -155,11 +157,7 @@ static const struct
 	unsigned long model;
 	const char *fields;
 } port_joy_own_maps[] = {
-	{0x054c05c4, PORT_JOY_PLAYSTATION}, /* the DualShock 4 */
-	{0x054c09cc, PORT_JOY_PLAYSTATION}, /* its second form */
-	{0x054c0ba0, PORT_JOY_PLAYSTATION}, /* its wireless adapter */
-	{0x054c0ce6, PORT_JOY_PLAYSTATION}, /* the DualSense */
-	{0x054c0df2, PORT_JOY_PLAYSTATION}, /* the DualSense Edge */
+	{0x054c0ba0, PORT_JOY_PLAYSTATION}, /* the DualShock 4's wireless adapter */
 	{0x057e2009, PORT_JOY_SWITCH},      /* the Switch Pro Controller */
 };
 
@@ -227,12 +225,14 @@ static int port_joy_kept_elsewhere(unsigned long model)
 	return 1;
 }
 
-/* the map of a model: its fields, or NULL with none */
-static const char *port_joy_map(unsigned long model, size_t *length)
+/* the map of a model: its fields, or NULL with none. *CHOSEN: a line in the
+   port's own settings gives it (a launcher sets SDL's two for pads that need
+   none), or a launcher's list keeps the pad from the game */
+static const char *port_joy_map(unsigned long model, size_t *length, int *chosen)
 {
 	/* what was found for the last few models, since the search asks for the
 	   same ones every second */
-	static struct { unsigned long model; const char *fields; size_t length; } kept[8];
+	static struct { unsigned long model; const char *fields; size_t length; int chosen; } kept[8];
 	static int count, next;
 	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 	static const char *file, *other_file;
@@ -245,6 +245,7 @@ static const char *port_joy_map(unsigned long model, size_t *length)
 	if (k == count)
 	{
 		*length = 0;
+		*chosen = 1;
 		if (!file)
 		{
 			file = port_joy_file_text("HALO2_PORT_GAMEPAD_MAP_FILE");
@@ -260,6 +261,7 @@ static const char *port_joy_map(unsigned long model, size_t *length)
 			fields = port_joy_text_map(port_setting("HALO2_PORT_GAMEPAD_MAP"), model, length);
 			if (!fields)
 				fields = port_joy_text_map(file, model, length);
+			*chosen = fields != NULL;
 			if (!fields)
 				fields = port_joy_text_map(port_setting("SDL_GAMECONTROLLERCONFIG"), model, length);
 			if (!fields)
@@ -277,9 +279,11 @@ static const char *port_joy_map(unsigned long model, size_t *length)
 		kept[k].model = model;
 		kept[k].fields = fields;
 		kept[k].length = *length;
+		kept[k].chosen = *chosen;
 	}
 	fields = kept[k].fields;
 	*length = kept[k].length;
+	*chosen = kept[k].chosen;
 	pthread_mutex_unlock(&lock);
 	return fields;
 }
@@ -287,7 +291,16 @@ static const char *port_joy_map(unsigned long model, size_t *length)
 int port_joypad_mapped(unsigned long model)
 {
 	size_t length;
-	return port_joy_map(model, &length) != NULL;
+	int chosen;
+	return port_joy_map(model, &length, &chosen) != NULL;
+}
+
+int port_joypad_chosen(unsigned long model)
+{
+	size_t length;
+	int chosen;
+	port_joy_map(model, &length, &chosen);
+	return chosen;
 }
 
 /* a number from the text, up to 99; its end, or NULL with none */
@@ -402,7 +415,7 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 	struct port_joy_caps caps;
 	const char *fields, *end;
 	size_t length;
-	int i;
+	int i, chosen;
 	memset(&caps, 0, sizeof(caps));
 	if (!port_joy_calls(library) || port_joy_caps_of(id, &caps, sizeof(caps)) != 0)
 		return 0;
@@ -411,7 +424,7 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 	pad->model = (unsigned long)caps.maker << 16 | caps.model;
 	for (i = 0; i < count && models[i] != pad->model; i++)
 		;
-	if (i == count || (fields = port_joy_map(pad->model, &length)) == NULL)
+	if (i == count || (fields = port_joy_map(pad->model, &length, &chosen)) == NULL)
 		return 0;
 	{
 		/* (their places in the state: X, Y, Z, R, U, V) */

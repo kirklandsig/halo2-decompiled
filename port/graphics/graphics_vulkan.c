@@ -452,6 +452,10 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
    one index held in a float stays exact: a triangle's first float is a multiple of 4, turned into an integer before
    anything is added. Each of the PORT_VULKAN_SUBMITS parts has this size */
 #define PORT_VULKAN_VERTEX_BYTES (256u << 20)
+#elif defined(__ANDROID__)
+/* Each part is permanently mapped. Turn the ring more often on phones
+   instead of asking a shared heap for a single 64 MB buffer. */
+#define PORT_VULKAN_VERTEX_BYTES (8u << 20)
 #else
 #define PORT_VULKAN_VERTEX_BYTES (32u << 20)
 #endif
@@ -485,10 +489,14 @@ static int port_vulkan_fail(char const *what)
 {
 	port_vk_shapes_no_more();
 	if (!port_vk_lost && !port_vk_trying)
+#ifdef __ANDROID__
+		fprintf(stderr, "graphics: drawing in software: %s\n", what);
+#else
 		fprintf(stderr, "graphics: Vulkan backend off, the processor draws from here on, which is slow: %s. %s\n", what,
 			strstr(what, "HALO2_PORT_VULKAN_DEVICE") ? "Take that setting out, and the game chooses a card" :
 			"Install the graphics card's current driver (on Linux its 32-bit part too); check-pc, beside the program, says "
 			"what is missing");
+#endif
 	port_vk_why = what;
 	port_vulkan_state = -1;
 	return 0;
@@ -512,6 +520,8 @@ static int port_vk_carry_access(DWORD physical, DWORD bytes);
    Windows the loader's own library, found where the system looks for one) */
 #if defined(_WIN32)
 #define PORT_VULKAN_LOADER "vulkan-1.dll"
+#elif defined(__ANDROID__)
+#define PORT_VULKAN_LOADER "libvulkan.so"
 #else
 #define PORT_VULKAN_LOADER "libvulkan.so.1"
 #endif
@@ -907,6 +917,12 @@ static int port_vulkan_start(void)
 	}
 }
 
+#ifdef __ANDROID__
+#include "../android/host/drawing.h"
+#else
+#define port_vk_create_image vkCreateImage
+#endif
+
 static int port_vulkan_start_one(void)
 {
 	static float const priority = 1.0f;
@@ -963,6 +979,10 @@ static int port_vulkan_start_one(void)
 	}
 	if (!port_vulkan_pick())
 		return 0;
+#ifdef __ANDROID__
+	if (!android_drawing())
+		return 0;
+#endif
 	memset(&queue_info, 0, sizeof(queue_info));
 	queue_info.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
 	queue_info.queueFamilyIndex = port_vk_queue_family;
@@ -976,6 +996,9 @@ static int port_vulkan_start_one(void)
 	   (the visibility tests' pixel count, graphics_visibility.c) */
 	memset(&features, 0, sizeof(features));
 	vkGetPhysicalDeviceFeatures(port_vk_physical, &features);
+#ifdef __ANDROID__
+	VkBool32 robust = features.words[PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS];
+#endif
 	port_vk_query_precise = features.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] != 0;
 	/* the pixel stage's shaders weigh a pixel's colours and coordinates
 	   themselves (graphics_shader.c), with no feature asked of the host */
@@ -995,11 +1018,16 @@ static int port_vulkan_start_one(void)
 		features.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = 1;
 	if (port_vk_wide_integers)
 		features.words[PORT_VK_FEATURE_SHADER_INT64] = 1;
+#ifdef __ANDROID__
+	features.words[PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS] = robust;
+	device_info.pEnabledFeatures = &features;
+#else
 	/* no robust buffer access is asked for: every place that hands the
 	   host device a buffer's range bounds it first (the ring's, the
 	   uniforms', the copies'), so no read can pass a buffer's end */
 	if (port_vk_query_precise || port_vk_wide_integers)
 		device_info.pEnabledFeatures = &features;
+#endif
 	/* with the colour attachment read in the order the pixels are drawn
 	   where the host device names it (the pixel stage's blend in its
 	   shaders); without it when the host refuses */
@@ -1013,6 +1041,9 @@ static int port_vulkan_start_one(void)
 		   refuses it or HALO2_PORT_VULKAN_DEPTH_READ is 0 */
 		char const *depth_read = getenv("HALO2_PORT_VULKAN_DEPTH_READ");
 		int depth = !(depth_read && !strcmp(depth_read, "0"));
+#ifdef __ANDROID__
+		depth = ordered_attachments(depth);
+#endif
 		for (; depth >= 0 && !port_vk_blend_reads; depth--)
 		{
 			memset(&order_features, 0, sizeof(order_features));
@@ -1123,6 +1154,12 @@ static int port_vulkan_start_one(void)
 			uint32_t const format = turn == 1 ? VK_FORMAT_D32_SFLOAT_S8_UINT : VK_FORMAT_D24_UNORM_S8_UINT;
 			memset(&properties, 0, sizeof(properties));
 			vkGetPhysicalDeviceFormatProperties(port_vk_physical, format, &properties);
+#ifdef __ANDROID__
+			if (!image_fits(format, PORT_DEPTH_USAGE, 2048, 2048, 1, 1))
+				continue;
+			if (!image_fits(format, PORT_DEPTH_USAGE | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, 2048, 2048, 1, 1))
+				port_vk_depth_reads = 0;
+#endif
 			if (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
 			{
 				port_vk_depth_format = format;
@@ -1166,6 +1203,10 @@ int port_vulkan_on(void)
 	if (!port_vulkan_state)
 	{
 		char const *wanted = getenv("HALO2_PORT_GRAPHICS");
+#ifdef __ANDROID__
+		if (!wanted)
+			wanted = "vulkan";
+#endif
 		char const *check = getenv("HALO2_PORT_GRAPHICS_CHECK");
 		/* lane 2's round 250: the device hears when the game hands memory
 		   on whether the backend is on or not: the software path's queued
@@ -2236,6 +2277,15 @@ static int port_vk_reached(VkDeviceMemory memory, VkDeviceSize size, VkFlags kin
 /* a piece of a kind, with its addresses */
 static int port_vk_piece(VkMemoryAllocateInfo const *info, VkDeviceMemory *memory)
 {
+#ifdef __ANDROID__
+	/* Both ordinary and pooled textures have to accept copies. */
+	VkFlags excluded = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT;
+	if (port_vk_memory.memoryTypes[info->memoryTypeIndex].propertyFlags & excluded)
+	{
+		*memory = VK_NULL_HANDLE;
+		return 0;
+	}
+#endif
 	if (vkAllocateMemory(port_vk_device, info, NULL, memory) == VK_SUCCESS)
 	{
 		if (port_vk_reached(*memory, info->allocationSize, port_vk_memory.memoryTypes[info->memoryTypeIndex].propertyFlags))
@@ -2465,7 +2515,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 			(port_vk_blend_reads ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0));
 	image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	if (vkCreateImage(port_vk_device, &image_info, NULL, &image->image) != VK_SUCCESS)
+	if (port_vk_create_image(port_vk_device, &image_info, NULL, &image->image) != VK_SUCCESS)
 		return 0;
 	vkGetImageMemoryRequirements(port_vk_device, image->image, &requirements);
 	if (!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &image->image_memory) ||
@@ -5624,7 +5674,7 @@ static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler c
 		view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		view_info.subresourceRange.levelCount = 1;
 		view_info.subresourceRange.layerCount = 1;
-		if (vkCreateImage(port_vk_device, &image_info, NULL, &texture->image) != VK_SUCCESS)
+		if (port_vk_create_image(port_vk_device, &image_info, NULL, &texture->image) != VK_SUCCESS)
 		{
 			memset(texture, 0, sizeof(*texture));
 			return NULL;
@@ -5944,6 +5994,11 @@ static int port_vk_dc_room(VkDeviceSize bytes)
 	VkMemoryRequirements requirements;
 	VkDescriptorBufferInfo described;
 	VkWriteDescriptorSet write;
+#ifdef __ANDROID__
+	/* The two compute paths use at least 64 pairs of words per group. */
+	if (bytes > draw_limits.maxStorageBufferRange || bytes / (64 * 8) > draw_limits.maxComputeWorkGroupCount[0])
+		return 0;
+#endif
 	if (port_vk_dc_buffer && port_vk_dc_size >= bytes)
 		return 1;
 	if (port_vk_dc_buffer)
@@ -6066,7 +6121,7 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 		view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		view_info.subresourceRange.levelCount = 1;
 		view_info.subresourceRange.layerCount = 1;
-		if (vkCreateImage(port_vk_device, &image_info, NULL, &texture->image) != VK_SUCCESS)
+		if (port_vk_create_image(port_vk_device, &image_info, NULL, &texture->image) != VK_SUCCESS)
 		{
 			memset(texture, 0, sizeof(*texture));
 			return NULL;
@@ -6955,7 +7010,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 			"software path's");
 		return 0;
 	}
-	if (vkCreateImage(port_vk_device, &image_info, NULL, &texture->image) != VK_SUCCESS)
+	if (port_vk_create_image(port_vk_device, &image_info, NULL, &texture->image) != VK_SUCCESS)
 		return 0;
 	vkGetImageMemoryRequirements(port_vk_device, texture->image, &requirements);
 	if (!port_vk_block_take(texture, &requirements) &&

@@ -67,6 +67,10 @@ struct port_joypad
    (SDL_GAMECONTROLLER_IGNORE_DEVICES, which a launcher that shows the pad a
    second time sets) */
 int port_joypad_mapped(unsigned long model);
+/* whether a PlayStation pad of a model is not to be read by its own reports
+   (gamepad_playstation.c): a line in HALO2_PORT_GAMEPAD_MAP or its file says
+   how it is read, or another program keeps it for itself */
+int port_joypad_chosen(unsigned long model);
 /* the joystick calls' pad ID, when there is one of the COUNT MODELS with a
    map: 1, *PAD filled and its state in *STATE. LIBRARY: where the calls are
    looked for first, for a test's stand-in; NULL: only in the system */

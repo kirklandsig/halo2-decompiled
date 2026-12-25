@@ -27,7 +27,7 @@ struct sound_music {
     void *context;
     DWORD offset;            /* the next packet */
     int known;               /* the header has been looked at */
-    int plain;               /* not the container: its bytes counted as silence, as before there was a decoder */
+    int plain;               /* unrecognized container, count its bytes as silence */
     int ended;
     struct sound_music_form form;
     unsigned stream, packet; /* the stream's number and the packets' size */
@@ -369,8 +369,7 @@ struct sound_music *sound_music_start(port_wma_read_callback read, void *context
     return m;
 }
 
-/* As the stand-in gave it before there was a decoder: a byte of silence
-   for each byte there is, the last read filled up. */
+/* Keep the stream moving with one silent byte per input byte. Pad the last read. */
 static unsigned read_plain(struct sound_music *m, BYTE *out, unsigned bytes)
 {
     PORT_ADDRESS(void *) source = 0;

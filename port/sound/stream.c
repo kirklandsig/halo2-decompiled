@@ -419,14 +419,14 @@ void WINAPI IDirectSoundStream_SetHeadroom(LPDIRECTSOUNDSTREAM s, DWORD value)
         STORE(s->voice.headroom, value);
 }
 
-/* function_2215d0 replaces this list when a bin or its position changes. */
+/* The game replaces this list when a bin or its position changes. */
 ENTRY(IDirectSoundStream_SetMixBins, 8);
 void WINAPI IDirectSoundStream_SetMixBins(LPDIRECTSOUNDSTREAM s, const DSMIXBINS *bins)
 {
     sound_set_bins(&s->voice, bins);
 }
 
-/* function_2215d0 can update levels while preserving repeated bins. */
+/* The game can update levels while preserving repeated bins. */
 ENTRY(IDirectSoundStream_SetMixBinVolumes, 8);
 void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSMIXBINS *bins)
 {

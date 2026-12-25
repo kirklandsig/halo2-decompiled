@@ -141,17 +141,19 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail);
 int PORT_NET_CALL port_net_socket(int family, int kind);
 int PORT_NET_CALL port_net_close(int s);
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address);
-/* Prints one line to the standard error: the port could not bind the
-   game's port game_port (address: the host's port, the base added), with
-   the host's reason, read from the calling thread's last failure, which
-   it leaves as it was. The game reads no reason from a failed bind
+/* Says on the standard error that the port could not bind the game's port
+   game_port (address: the host's port, the base added), with the host's
+   reason, read from the calling thread's last failure, which it leaves as
+   it was. The game reads no reason from a failed bind
    (transport_endpoint_open_at_local_address 0xb4ed0), and network_link_open 0x92bf0 then closes
    the link's other ports and keeps the link closed, with nothing on the
    screen; so a copy whose ports another program holds would otherwise
    say nothing (online_native.cpp calls it for the game's ports and the
-   port's own probe port). */
+   port's own probe port). It is one line for as long as the same set of
+   ports is refused for the same reason, however often they are tried, and
+   one more once the port, or a whole set, is this copy's after all. */
 void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address);
-/* how many such lines this process has printed (for the tests) */
+/* how many such refusals this process has told of (for the tests) */
 unsigned long PORT_NET_CALL port_net_bind_reports(void);
 int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address);
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length);
@@ -238,6 +240,10 @@ int PORT_NET_CALL port_net_place(const unsigned char *address);
 
 /* 1 while the base is the port's own choice, not PORT_ONLINE_PORT_BASE's */
 int PORT_NET_CALL port_net_base_chosen(void);
+/* 1 while the port chooses its base and every one is taken; it says so as
+   port_net_report_bind does, once. The bases are tried again when the
+   settings are read again (port_net_reload) */
+int PORT_NET_CALL port_net_base_refused(void);
 
 /* Lines on the standard error for the player, or for who helps the player,
    when the others' games do not show: a copy heard for the first time,
@@ -436,6 +442,7 @@ struct port_voice_heard
 	unsigned int behind;       /* the most numbers a frame out of order came below the last one */
 	unsigned int late;         /* the most milliseconds a frame out of order came after the last one */
 	unsigned int speakers;     /* voice mail: frames played on the speakers, not a headset */
+	unsigned int off[PORT_VOICE_PORTS]; /* frames that came while the game had the talker off that port's headset */
 };
 
 /* 1 when the settings give the port a headset, 0 when not */
@@ -460,7 +467,7 @@ unsigned int PORT_NET_CALL port_voice_captured(int port);
 void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame);
 /* the milliseconds of sound the headset still has to play in a remote
    talker's talk; -1 when nothing of it is playing (or it plays no sound,
-   as the scripted headset) */
+   as the scripted headset, or the game has the talker off it) */
 int PORT_NET_CALL port_voice_left(unsigned int talker);
 /* a frame of the port's own voice mail, to be played on the port's
    headset, or on the speakers when speakers is 1 */
@@ -473,6 +480,17 @@ int PORT_NET_CALL port_voice_heard_from(unsigned int talker, struct port_voice_h
    listener only the frames meant for it, and none while it is out of
    reach), and "first" is that frame's number */
 void PORT_NET_CALL port_voice_heard_anew(unsigned int talker);
+
+/* whether a talker plays on a port's headset, by the game's last word: it
+   turns a talker on there with playback priority 0 and off with -1
+   (voice_talker_set_headset_listeners 0x583c0), before every frame it hands
+   over. In a map a talker near by is for the speakers and off the headset, and
+   so is one that is heard by another player of this PC alone, or that the
+   headset's player has muted. The earpiece plays nothing of a talker that is
+   off its port. A talker begins on, and _anew says that it does */
+void PORT_NET_CALL port_voice_headset_enable(unsigned int talker, int port, int on);
+int PORT_NET_CALL port_voice_headset_on(unsigned int talker, int port);
+void PORT_NET_CALL port_voice_headset_anew(unsigned int talker);
 
 /* the speakers: the engine's port 4, which the game turns on
    for a talker with playback priority 0 and off with -1, and gives the

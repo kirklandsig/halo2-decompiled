@@ -1,0 +1,477 @@
+/* Presentation owns a device so that losing a window leaves the
+   renderer's off-screen images alone. screen.c holds the window lock
+   during presentation and teardown. */
+#define VK_USE_PLATFORM_ANDROID_KHR
+#include <vulkan/vulkan.h>
+#include <android/native_window.h>
+#include <android/log.h>
+#include <stdlib.h>
+#include <string.h>
+#include "screen.h"
+#include "../../window/window_backend.h"
+
+struct image
+{
+	VkExtent2D size;
+	VkImage handle;
+	VkDeviceMemory memory;
+};
+
+/* A frame on its way: packed by the processor, then on the graphics chip,
+   then for the sharp filter again at a whole multiple of its size. */
+struct upload
+{
+	VkBuffer buffer;
+	VkDeviceMemory memory;
+	void *pixels;
+	int coherent;
+	struct image frame, enlarged;
+};
+
+struct frame_slot
+{
+	VkFence done;
+	VkSemaphore acquired;
+	VkCommandBuffer commands;
+	struct upload upload;
+};
+
+static struct surface
+{
+	VkInstance instance;
+	VkSurfaceKHR surface;
+	VkPhysicalDevice gpu;
+	VkDevice device;
+	VkQueue queue;
+	VkCommandPool pool;
+	VkSwapchainKHR chain;
+	VkExtent2D extent;
+	uint32_t count;
+	VkImage *images;
+	VkSemaphore *ready;
+	struct frame_slot slots[2];
+	unsigned next;
+} view;
+
+static int failed(const char *call, VkResult code)
+{
+	/* Rotation and detach can invalidate a usable swapchain at any call. */
+	if (code != VK_ERROR_OUT_OF_DATE_KHR && code != VK_ERROR_SURFACE_LOST_KHR)
+	{
+		__android_log_print(ANDROID_LOG_WARN, "halo2-port", "window: %s (%d)", call, code);
+		port_surface_error(call, code);
+	}
+	return 0;
+}
+#define TRY(call) do { VkResult result = (call); if (result != VK_SUCCESS) return failed(#call, result); } while (0)
+
+static int open_device(VkPhysicalDevice gpu, uint32_t family)
+{
+	float priority = 1;
+	VkDeviceQueueCreateInfo queue = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+		.queueFamilyIndex = family, .queueCount = 1, .pQueuePriorities = &priority};
+	const char *extension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+	VkDeviceCreateInfo device = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+		.queueCreateInfoCount = 1, .pQueueCreateInfos = &queue,
+		.enabledExtensionCount = 1, .ppEnabledExtensionNames = &extension};
+	if (vkCreateDevice(gpu, &device, NULL, &view.device) != VK_SUCCESS)
+		return 0;
+	view.gpu = gpu;
+	vkGetDeviceQueue(view.device, family, 0, &view.queue);
+	return 1;
+}
+
+static int device_for_window(void)
+{
+	uint32_t count = 0;
+	TRY(vkEnumeratePhysicalDevices(view.instance, &count, NULL));
+	if (!count)
+		return failed("no Vulkan device", 0);
+	VkPhysicalDevice devices[count];
+	TRY(vkEnumeratePhysicalDevices(view.instance, &count, devices));
+	for (uint32_t i = 0; i < count; i++)
+	{
+		uint32_t n;
+		vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &n, NULL);
+		VkQueueFamilyProperties properties[n];
+		vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &n, properties);
+		for (uint32_t j = 0; j < n; j++)
+		{
+			VkBool32 can_show;
+			if (!(properties[j].queueFlags & VK_QUEUE_GRAPHICS_BIT) || !properties[j].queueCount)
+				continue;
+			TRY(vkGetPhysicalDeviceSurfaceSupportKHR(devices[i], j, view.surface, &can_show));
+			if (!can_show || !open_device(devices[i], j))
+				continue;
+			VkCommandPoolCreateInfo pool = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+				.queueFamilyIndex = j, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT};
+			TRY(vkCreateCommandPool(view.device, &pool, NULL, &view.pool));
+			return 1;
+		}
+	}
+	return failed("no graphics queue with VK_KHR_swapchain for this surface", 0);
+}
+
+static int surface_format(VkSurfaceFormatKHR *chosen)
+{
+	VkFormatProperties properties;
+	VkFormatFeatureFlags source = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+	vkGetPhysicalDeviceFormatProperties(view.gpu, VK_FORMAT_B8G8R8A8_UNORM, &properties);
+	if ((properties.optimalTilingFeatures & source) != source)
+		return failed("no filtered BGRA blit source", 0);
+
+	uint32_t count = 0;
+	TRY(vkGetPhysicalDeviceSurfaceFormatsKHR(view.gpu, view.surface, &count, NULL));
+	if (!count)
+		return failed("no surface formats", 0);
+	VkSurfaceFormatKHR formats[count];
+	TRY(vkGetPhysicalDeviceSurfaceFormatsKHR(view.gpu, view.surface, &count, formats));
+	for (uint32_t i = 0; i < count; i++)
+	{
+		VkFormat format = formats[i].format;
+		if (format == VK_FORMAT_UNDEFINED)
+			format = VK_FORMAT_R8G8B8A8_UNORM;
+		if (format != VK_FORMAT_B8G8R8A8_UNORM && format != VK_FORMAT_R8G8B8A8_UNORM)
+			continue;
+		vkGetPhysicalDeviceFormatProperties(view.gpu, format, &properties);
+		if (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT)
+		{
+			*chosen = (VkSurfaceFormatKHR){format, formats[i].colorSpace};
+			return 1;
+		}
+	}
+	return failed("no RGBA or BGRA blit destination", 0);
+}
+
+static int open_swapchain(ANativeWindow *window)
+{
+	VkSurfaceCapabilitiesKHR caps;
+	TRY(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(view.gpu, view.surface, &caps));
+	if (!caps.supportedCompositeAlpha || !caps.maxImageArrayLayers)
+		return failed("no opaque or composited surface layer", 0);
+	if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+		return failed("surface does not accept transfers", 0);
+	view.extent = caps.currentExtent;
+	if (view.extent.width == UINT32_MAX)
+		view.extent = (VkExtent2D){ANativeWindow_getWidth(window), ANativeWindow_getHeight(window)};
+	if (!view.extent.width || !view.extent.height)
+		return 0;
+	if (view.extent.width > 16384 || view.extent.height > 16384 ||
+		view.extent.width < caps.minImageExtent.width || view.extent.height < caps.minImageExtent.height ||
+		view.extent.width > caps.maxImageExtent.width || view.extent.height > caps.maxImageExtent.height)
+		return failed("unsupported surface size", 0);
+
+	VkSurfaceFormatKHR chosen;
+	if (!surface_format(&chosen))
+		return 0;
+	/* Leave room to acquire while the previous frame waits for refresh. */
+	uint32_t count = caps.minImageCount;
+	if (!caps.maxImageCount || count < caps.maxImageCount)
+		count++;
+	VkSwapchainCreateInfoKHR chain = {.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+		.surface = view.surface, .minImageCount = count,
+		.imageFormat = chosen.format, .imageColorSpace = chosen.colorSpace,
+		.imageExtent = view.extent, .imageArrayLayers = 1, .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+		.preTransform = caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ?
+			VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : caps.currentTransform,
+		.compositeAlpha = caps.supportedCompositeAlpha & -caps.supportedCompositeAlpha,
+		.presentMode = VK_PRESENT_MODE_FIFO_KHR, .clipped = VK_TRUE};
+	TRY(vkCreateSwapchainKHR(view.device, &chain, NULL, &view.chain));
+	TRY(vkGetSwapchainImagesKHR(view.device, view.chain, &view.count, NULL));
+	view.images = calloc(view.count, sizeof(*view.images));
+	view.ready = calloc(view.count, sizeof(*view.ready));
+	if (!view.count || !view.images || !view.ready)
+		return failed("no swapchain images", 0);
+	TRY(vkGetSwapchainImagesKHR(view.device, view.chain, &view.count, view.images));
+	return 1;
+}
+
+static int open_frames(void)
+{
+	VkSemaphoreCreateInfo semaphore = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+	/* A submission fence covers the upload. Only reacquiring an image
+	   tells us that presentation has consumed its semaphore. */
+	for (uint32_t i = 0; i < view.count; i++)
+		TRY(vkCreateSemaphore(view.device, &semaphore, NULL, &view.ready[i]));
+
+	VkFenceCreateInfo fence = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+	VkCommandBufferAllocateInfo commands = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+		.commandPool = view.pool, .commandBufferCount = 1};
+	for (unsigned i = 0; i < 2; i++)
+	{
+		struct frame_slot *slot = &view.slots[i];
+		TRY(vkCreateFence(view.device, &fence, NULL, &slot->done));
+		TRY(vkCreateSemaphore(view.device, &semaphore, NULL, &slot->acquired));
+		TRY(vkAllocateCommandBuffers(view.device, &commands, &slot->commands));
+	}
+	return 1;
+}
+
+static int open_surface(ANativeWindow *window)
+{
+	const char *extensions[] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
+	VkInstanceCreateInfo instance = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+		.enabledExtensionCount = 2, .ppEnabledExtensionNames = extensions};
+	TRY(vkCreateInstance(&instance, NULL, &view.instance));
+	VkAndroidSurfaceCreateInfoKHR android = {.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR,
+		.window = window};
+	TRY(vkCreateAndroidSurfaceKHR(view.instance, &android, NULL, &view.surface));
+	if (!device_for_window() || !open_swapchain(window) || !open_frames())
+		return 0;
+	/* Android may choose a matching refresh rate. The game keeps time. */
+	ANativeWindow_setFrameRate(window, 30.0f, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
+	return 1;
+}
+
+static int allocate(VkMemoryRequirements need, VkMemoryPropertyFlags wanted, VkDeviceMemory *out, int *coherent)
+{
+	VkPhysicalDeviceMemoryProperties memory;
+	vkGetPhysicalDeviceMemoryProperties(view.gpu, &memory);
+	for (uint32_t i = 0; i < memory.memoryTypeCount; i++)
+	{
+		VkMemoryPropertyFlags flags = memory.memoryTypes[i].propertyFlags;
+		if (!(need.memoryTypeBits & (1u << i)) || (flags & wanted) != wanted)
+			continue;
+		VkMemoryAllocateInfo info = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+			.allocationSize = need.size, .memoryTypeIndex = i};
+		if (vkAllocateMemory(view.device, &info, NULL, out) != VK_SUCCESS)
+			continue;
+		if (coherent)
+			*coherent = flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+		return 1;
+	}
+	return failed("no memory for frame upload", 0);
+}
+
+static void free_image(struct image *i)
+{
+	vkDestroyImage(view.device, i->handle, NULL);
+	vkFreeMemory(view.device, i->memory, NULL);
+	*i = (struct image){0};
+}
+
+static int size_image(struct image *i, unsigned width, unsigned height)
+{
+	if (i->size.width == width && i->size.height == height)
+		return 1;
+	free_image(i);
+	VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	VkImageFormatProperties limits;
+	TRY(vkGetPhysicalDeviceImageFormatProperties(view.gpu, VK_FORMAT_B8G8R8A8_UNORM,
+		VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage, 0, &limits));
+	if (width > limits.maxExtent.width || height > limits.maxExtent.height)
+		return failed("frame exceeds the BGRA image limit", 0);
+
+	VkImageCreateInfo image = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+		.imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_B8G8R8A8_UNORM, .extent = {width, height, 1},
+		.mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
+		.usage = usage};
+	VkMemoryRequirements need;
+	TRY(vkCreateImage(view.device, &image, NULL, &i->handle));
+	vkGetImageMemoryRequirements(view.device, i->handle, &need);
+	if (!allocate(need, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &i->memory, NULL))
+		return 0;
+	TRY(vkBindImageMemory(view.device, i->handle, i->memory, 0));
+	i->size = (VkExtent2D){width, height};
+	return 1;
+}
+
+static void free_upload(struct upload *u)
+{
+	if (u->pixels)
+		vkUnmapMemory(view.device, u->memory);
+	vkDestroyBuffer(view.device, u->buffer, NULL);
+	vkFreeMemory(view.device, u->memory, NULL);
+	free_image(&u->frame);
+	free_image(&u->enlarged);
+	*u = (struct upload){0};
+}
+
+/* A change of frame size only replaces the upload whose fence we hold. */
+static int size_upload(struct upload *u, unsigned width, unsigned height)
+{
+	if (u->frame.size.width == width && u->frame.size.height == height)
+		return 1;
+	free_upload(u);
+	VkMemoryRequirements need;
+	VkBufferCreateInfo buffer = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+		.size = width * height * 4, .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
+	TRY(vkCreateBuffer(view.device, &buffer, NULL, &u->buffer));
+	vkGetBufferMemoryRequirements(view.device, u->buffer, &need);
+	if (!allocate(need, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, &u->memory, &u->coherent))
+		return 0;
+	TRY(vkBindBufferMemory(view.device, u->buffer, u->memory, 0));
+	TRY(vkMapMemory(view.device, u->memory, 0, VK_WHOLE_SIZE, 0, &u->pixels));
+	return size_image(&u->frame, width, height);
+}
+
+static int upload_frame(struct upload *u, const struct port_frame *frame)
+{
+	/* The game's fourth byte can contain anything. Make the picture
+	   opaque as we pack the rows, without reading mapped memory. */
+	uint32_t *restrict out = u->pixels;
+	size_t width = frame->width;
+	for (unsigned y = 0; y < frame->height; y++)
+	{
+		const unsigned char *row = frame->pixels + (size_t)y * frame->pitch;
+		for (size_t x = 0; x < width; x++)
+		{
+			uint32_t pixel;
+			memcpy(&pixel, row + x * 4, 4);
+			out[x] = pixel | 0xff000000u;
+		}
+		out += width;
+	}
+	if (!u->coherent)
+	{
+		VkMappedMemoryRange range = {.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
+			.memory = u->memory, .size = VK_WHOLE_SIZE};
+		TRY(vkFlushMappedMemoryRanges(view.device, 1, &range));
+	}
+	return 1;
+}
+
+static const VkImageSubresourceRange colour = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+static void transition(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImageLayout to)
+{
+	VkImageMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+		.srcAccessMask = from == VK_IMAGE_LAYOUT_UNDEFINED ? 0 : VK_ACCESS_TRANSFER_WRITE_BIT,
+		.dstAccessMask = to == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ? VK_ACCESS_TRANSFER_WRITE_BIT :
+			to == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL ? VK_ACCESS_TRANSFER_READ_BIT : 0,
+		.oldLayout = from, .newLayout = to, .image = image, .subresourceRange = colour,
+		.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED};
+	vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
+		to == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
+		0, 0, NULL, 0, NULL, 1, &barrier);
+}
+
+static void blit(VkCommandBuffer commands, const struct image *from, VkImage to, VkOffset3D start, VkOffset3D end,
+	VkFilter filter)
+{
+	VkImageSubresourceLayers layer = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+	VkImageBlit picture = {.srcSubresource = layer, .dstSubresource = layer,
+		.srcOffsets = {{0, 0, 0}, {from->size.width, from->size.height, 1}}, .dstOffsets = {start, end}};
+	vkCmdBlitImage(commands, from->handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &picture, filter);
+}
+
+static int record(struct frame_slot *slot, VkImage target, const struct port_window_picture *p, int smoothing)
+{
+	VkCommandBuffer commands = slot->commands;
+	struct upload *u = &slot->upload;
+	const struct image *source = &u->frame;
+	VkImageLayout dst = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, src = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+	VkCommandBufferBeginInfo begin = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+		.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+	TRY(vkBeginCommandBuffer(commands, &begin));
+	transition(commands, u->frame.handle, VK_IMAGE_LAYOUT_UNDEFINED, dst);
+	VkBufferImageCopy copy = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+		.imageExtent = {u->frame.size.width, u->frame.size.height, 1}};
+	vkCmdCopyBufferToImage(commands, u->buffer, u->frame.handle, dst, 1, &copy);
+	transition(commands, u->frame.handle, dst, src);
+
+	/* Repeat whole pixels first. The blend to size then only softens
+	   their seams. */
+	if (smoothing == PORT_WINDOW_SHARP)
+	{
+		source = &u->enlarged;
+		transition(commands, source->handle, VK_IMAGE_LAYOUT_UNDEFINED, dst);
+		blit(commands, &u->frame, source->handle, (VkOffset3D){0, 0, 0},
+			(VkOffset3D){source->size.width, source->size.height, 1}, VK_FILTER_NEAREST);
+		transition(commands, source->handle, dst, src);
+	}
+
+	transition(commands, target, VK_IMAGE_LAYOUT_UNDEFINED, dst);
+	if (p->width != p->area_width || p->height != p->area_height)
+	{
+		VkClearColorValue black = {.float32 = {0, 0, 0, 1}};
+		vkCmdClearColorImage(commands, target, dst, &black, 1, &colour);
+		/* The blit writes over the middle of the clear. */
+		transition(commands, target, dst, dst);
+	}
+	blit(commands, source, target, (VkOffset3D){p->x, p->y, 0}, (VkOffset3D){p->x + p->width, p->y + p->height, 1},
+		smoothing == PORT_WINDOW_NEAREST ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+	transition(commands, target, dst, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+	TRY(vkEndCommandBuffer(commands));
+	return 1;
+}
+
+static int present(ANativeWindow *window, const struct port_frame *frame)
+{
+	if (!view.chain && !open_surface(window))
+		return 0;
+	struct frame_slot *slot = &view.slots[view.next];
+	TRY(vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, UINT64_MAX));
+	if (!size_upload(&slot->upload, frame->width, frame->height))
+		return 0;
+
+	uint32_t index;
+	VkResult acquired = vkAcquireNextImageKHR(view.device, view.chain, 50000000, slot->acquired, VK_NULL_HANDLE, &index);
+	if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY)
+		return -1;
+	if (acquired != VK_SUBOPTIMAL_KHR && acquired != VK_SUCCESS)
+		return failed("acquire", acquired);
+	unsigned across, down;
+	int smoothing = frame->fit(frame, view.extent.width, view.extent.height, &across, &down);
+	if (smoothing == PORT_WINDOW_SHARP &&
+		!size_image(&slot->upload.enlarged, frame->width * across, frame->height * down))
+		return 0;
+	if (!upload_frame(&slot->upload, frame) || !record(slot, view.images[index], frame->picture, smoothing))
+		return 0;
+
+	VkPipelineStageFlags stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+	VkSubmitInfo submit = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+		.waitSemaphoreCount = 1, .pWaitSemaphores = &slot->acquired, .pWaitDstStageMask = &stage,
+		.commandBufferCount = 1, .pCommandBuffers = &slot->commands,
+		.signalSemaphoreCount = 1, .pSignalSemaphores = &view.ready[index]};
+	TRY(vkResetFences(view.device, 1, &slot->done));
+	TRY(vkQueueSubmit(view.queue, 1, &submit, slot->done));
+	view.next ^= 1;
+	VkPresentInfoKHR show = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+		.waitSemaphoreCount = 1, .pWaitSemaphores = &view.ready[index],
+		.swapchainCount = 1, .pSwapchains = &view.chain, .pImageIndices = &index};
+	/* A sideways phone can report suboptimal on every frame. Android
+	   supplies a new window when the size changes. */
+	VkResult shown = vkQueuePresentKHR(view.queue, &show);
+	return shown == VK_SUCCESS || shown == VK_SUBOPTIMAL_KHR ? 1 : failed("present", shown);
+}
+
+int port_surface_present(ANativeWindow *window, const struct port_frame *frame)
+{
+	int result = present(window, frame);
+	if (!result)
+		port_surface_close();
+	return result > 0;
+}
+
+/* Also closes a partial open. Nothing may outlive the window reference. */
+void port_surface_close(void)
+{
+	VkDevice device = view.device;
+	if (device)
+	{
+		vkDeviceWaitIdle(device);
+		for (unsigned i = 0; i < 2; i++)
+		{
+			struct frame_slot *slot = &view.slots[i];
+			free_upload(&slot->upload);
+			vkDestroySemaphore(device, slot->acquired, NULL);
+			vkDestroyFence(device, slot->done, NULL);
+		}
+		if (view.ready)
+			for (uint32_t i = 0; i < view.count; i++)
+				vkDestroySemaphore(device, view.ready[i], NULL);
+		vkDestroyCommandPool(device, view.pool, NULL);
+		vkDestroySwapchainKHR(device, view.chain, NULL);
+		vkDestroyDevice(device, NULL);
+	}
+	if (view.instance)
+	{
+		vkDestroySurfaceKHR(view.instance, view.surface, NULL);
+		vkDestroyInstance(view.instance, NULL);
+	}
+	free(view.ready);
+	free(view.images);
+	view = (struct surface){0};
+}

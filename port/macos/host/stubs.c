@@ -11,7 +11,6 @@ int port_host_fault_stack(void) { return 0; }
 void port_host_player_say(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
 void port_host_player_note(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
 void port_player_say_end(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
-void port_log_watch(void) {}
 void port_player_settings(void) {}
 void port_player_keep(void) {}
 const char *port_settings_place(void) { return 0; }
@@ -59,3 +58,7 @@ long port_no_deflate_initialize(void) __asm__("?zlib_deflate_stream_initialize@@
 long port_no_deflate_initialize(void) { return -2; }
 long port_no_deflate_compress(void) __asm__("?zlib_deflate_stream_compress@@YAJPAUs_deflate_stream@@J@Z");
 long port_no_deflate_compress(void) { return -2; }
+
+/* player.c (not built here) says whether the log is the port's own file, which log_limit.c may then cut: on the Mac
+   it is the shell's redirection, left whole */
+int port_log_own(void) { return 0; }

@@ -1,23 +1,7 @@
-/* port/compat/math.h: the math calls the game makes, each __cdecl (see
-   port_crt.h). The host's C library provides them.
-
-   In C++ the game also relies on the float, long double and integer-power
-   forms that the C++ standard (1998) adds to these functions: abs(x) of a
-   float is not abs(int), and a long double argument has a form of its own.
-   They are written here for the functions the game uses, and compute in
-   double (long double is double there), one C library call per function.
-
-   The standard's float forms return a float; these return the double. The
-   console's compiler leaves the result on the x87 unit, so in
-   (float)(cos(yaw) * cos(pitch)) only the product is rounded, and a float
-   form that returned a float would round three times and give another last
-   bit for about one such product in three. The source says (float) where the
-   console rounds. In the same way the console computes what stands under a
-   root on the x87 unit: with clang, sqrt and sqrtf below are macros that
-   evaluate their argument in double (port/README.md, "Host differences").
-   The shared header's two sums of products, dot3f and length_sq3f, return a
-   float; directly under a root the console adds their products unrounded
-   all the same, so the macro gives the two names a double form there. */
+/* The game calls the host math library with __cdecl. Keep the C++
+   float overloads in double where the console keeps results on the
+   x87 stack. For example, a product of two cosines rounds only once
+   when the game stores the product. */
 
 #ifndef PORT_MATH_H
 #define PORT_MATH_H
@@ -43,17 +27,9 @@ double __cdecl floor(double x);
 double __cdecl ceil(double x);
 double __cdecl fabs(double x);
 
-/* the float functions the game calls by name, defined here on every host:
-   in double, rounded to float, as the C++ float forms below compute.
-   Windows's 32-bit C libraries do not export them (msvcrt.dll and
-   ucrtbase.dll have none of these but powf, in ucrtbase only), so a Windows
-   build would otherwise leave them unresolved (port/README.md, "Linking");
-   and an ELF host's own float functions are other algorithms, whose result
-   differs from the double function's rounded to float in about one call in
-   70 for sinf, cosf and tanf on this host (probe.py --host-differences), so
-   Linux and Windows builds would not compute the same. The console's code
-   for them is not read; its library has no float sine or cosine of its own
-   (port/README.md, "Host differences"). */
+/* The named float functions round the double result on both hosts.
+   Some Windows libraries lack these calls and native float algorithms
+   can give different last bits. */
 #ifdef __cplusplus
 #define PORT_MATH_INLINE inline
 #else
@@ -125,10 +101,8 @@ inline long double __cdecl abs(long double x) { return fabs((double)x); }
 
 #ifdef __clang__
 #ifdef __cplusplus
-/* the two sums of include/real_math_types.h as the console adds them under a
-   root: each product and the sum in double. They are templates so that this
-   header needs no type of the game; a file that never calls them pays
-   nothing. */
+/* Under a square root the console keeps both products and sums in
+   double. Templates let this header precede the game types. */
 struct port_root_dot3f
 {
 	template <class A, class B> double operator()(A const *a, B const *b) const
@@ -143,11 +117,8 @@ struct port_root_length_sq3f
 		return (double)v->i * v->i + (double)v->j * v->j + (double)v->k * v->k;
 	}
 };
-/* the argument evaluated in double, whatever its operands are (see above).
-   Inside it the names dot3f and length_sq3f mean the double forms: a local
-   object hides the function of the same name for the length of the
-   argument. Where the console does round such a sum before its root, the
-   source keeps it in a named real ahead of the root. */
+/* Hide the two float functions only inside the root argument.
+   A named real stored before the call still rounds as usual. */
 #define sqrt(x) __extension__({ _Pragma("clang fp eval_method(double)") \
 	port_root_dot3f dot3f; \
 	port_root_length_sq3f length_sq3f; \
@@ -155,9 +126,7 @@ struct port_root_length_sq3f
 #else
 #define sqrt(x) __extension__({ _Pragma("clang fp eval_method(double)") (sqrt)(x); })
 #endif
-/* the console's float root is the same instruction as its double one: its
-   argument is not rounded first, and its result only where the source
-   stores it */
+/* The console uses the same instruction for both roots. */
 #define sqrtf(x) sqrt(x)
 #endif
 

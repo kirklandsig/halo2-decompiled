@@ -14,6 +14,17 @@ dword __stdcall zlib_output_checksum_update(dword, const byte *, dword) __asm__(
 long __stdcall zlib_pack_buffer(byte *, long *, const byte *, long, long, block_allocate, block_free, void *)
     __asm__("?zlib_pack_buffer@@Y" PORT_CC("G") "JPAEPAJPBEJJP6" PORT_CC("G") "PAXPAXJJ@ZP6" PORT_CC("G") "X33@Z3@Z");
 
+/* Game stream results. A short input or output buffer can resume. */
+enum {
+    block_ok = 0, stream_end = 1, invalid_stream = -2, invalid_block = -3,
+    no_memory = -4, short_buffer = -5
+};
+
+/* The literal alphabet starts with the 256 byte values. A length
+   symbol and a distance symbol together describe a match. */
+enum { end_symbol = 256, first_length = 257, last_length = 285, distance_codes = 30 };
+
+/* Add the following EXTRA bits to FIRST to get the length or distance. */
 struct code_range {
     unsigned short first;
     byte extra;

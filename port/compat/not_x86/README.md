@@ -117,8 +117,8 @@ ARM takes them from the port's tables, and a PC only with `HALO2_PORT_RECIPROCAL
 In the emulator the game starts, draws its title, takes a new profile through the
 name keyboard, shows the main menu, plays the opening of the campaign's first level
 to its end, and goes on into the room where the player is asked to look up. Nobody
-has played it from there. The main menu's picture is the PC's. Films are left out, since a program for ARM
-finds no libavcodec there.
+has played it from there. The main menu's picture is the PC's. That run had no ARM libavcodec for
+films. The [Android build](../../android/README.md#music-and-films) can include one.
 
 | | In `qemu-arm` on a busy x86 PC with 56 processors (load 110 to 200) |
 | --- | --- |
@@ -204,6 +204,9 @@ of their own), and everything that takes more than one thread.
 
 ## 64-bit ARM with addresses of 4 bytes
 
+For the shared library on Android 11 and later see [the Android build,
+app calls and tests](../../android/README.md).
+
 The game keeps four-byte addresses in its records and maps. It runs as 64-bit
 code with everything it can point to below 4 GB. As in alosec's Apple Silicon
 port, the C that talks to the system still uses native addresses.
@@ -243,7 +246,10 @@ passes on, including the environment. `low_memory.c` serves the tests and the fu
 **Volatile values** keep their order by a plain access and a fence. The processor's own
 instructions for that stop at an address that is not a multiple of the value's size, and
 the game has such ones. The emulator shows nothing of the order of memory, on either kind
-of ARM.
+of ARM, and QEMU 8.2 breaks one rule: a read can pass the strict write before it
+(`stlr`, then `ldar`). A thread can then miss its call, and one start of the game in five
+stood still. A real processor keeps that order. The tests give each emulator that runs the
+game's threads one processor of the PC, where the order holds.
 
 ### Where the two meet
 
@@ -288,7 +294,8 @@ alone. Rebuild the game after a change to a shared header. `--no-small-disk` ski
 three cases that use a separate file system. The last command uses the link's
 own objects, with logs in `build/port/arm64/tests`. It returns failure if a
 fixture fails. The native online fixture needs permission to open and bind
-loopback sockets. Offline checks run in the same family. The graphics tests
+loopback sockets. Use `family_test.py --no-sockets` to skip it and keep
+the offline checks. The graphics tests
 use four raster threads as in `port/graphics/test.py`. One repeat with the
 host's full processor count stalled while another emulator was running.
 The `link` check starts the game for a minute on a fresh empty drive and saves the frame
@@ -370,13 +377,17 @@ return zero on success and -1 on failure. Status and text can be read at any tim
   a terminating zero if size permits. Use 4096 bytes to get all that is kept.
 
 Only calls inside the embedded link get private allocation and thread functions.
-The app holds space for the heap and stacks together, moving both if necessary.
+The app searches for the image, heap blocks and individual stacks below
+4 GB. Only the game's virtual pages need the lower 2 GB. The heap grows as
+needed. The sizes and search ranges are in `app_space.h`.
 It joins even detached threads before reusing their stacks. A driver callback
 borrows a low stack on its own thread through `port_app_callback`. The process
 keeps its signal handlers. A high address at a game handoff ends that run with
 status 125 and names the place. A busy fixed graphics range fails the start.
 
-The test's ordinary PIE (`app_test.c`) holds pages in the way before loading.
+The test's ordinary PIE (`app_test.c`) holds a gigabyte for a Java heap at
+two different addresses, code and scattered pages before loading. One
+layout leaves no place for the whole image above 2 GB.
 See `build/port/arm64-app/tests` for logs and the plain, 4 KB and 16 KB pictures.
 The test compares all bytes and checks pause, restart and the host after stop.
 The driver takes the library path then one `NAME=value` argument per setting.
@@ -410,6 +421,5 @@ picture and no sound. The scene looks as on a PC; no frame was compared yet.
    and the availability of its fixed graphics ranges on real devices.
 3. Exercise a window, audio, graphics hardware and memory ordering on a real
    processor. Try the library with a player's data and compare with the programs.
-4. Build both parts against Bionic. Check the loader and executable mappings
-   on phones with both page sizes. Bring in the app's folders, window, input,
-   sound and lifetime.
+4. Package the Android library and try the loader and executable mappings
+   on phones with both page sizes.
