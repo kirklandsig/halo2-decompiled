@@ -6,6 +6,7 @@
 
 #include "object_placement_data.h"
 #include "base_definitions.h"
+#include "weapon_definition.h"
 #include "player_datum.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -477,7 +478,7 @@ void unit_action_on_animation_end(long unit_index, long name, long *state_name, 
 		long weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), 0);
 
 		if (weapon_index != NONE &&
-			*(short *)(g_tag_instances[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes + 0x292) == 3)
+			((s_weapon_definition const *)g_tag_instances[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes)->reload_style == 3)
 		{
 			unit_request_by_type(unit_index, 0x37);
 		}
@@ -488,7 +489,7 @@ void unit_action_on_animation_end(long unit_index, long name, long *state_name, 
 		long weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), 1);
 
 		if (weapon_index != NONE &&
-			*(short *)(g_tag_instances[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes + 0x292) == 3)
+			((s_weapon_definition const *)g_tag_instances[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes)->reload_style == 3)
 		{
 			unit_request_by_type(unit_index, 0x3a);
 		}
@@ -858,11 +859,11 @@ struct s_unit_action_grenade_throw
 };
 
 /* the definition of the seat a unit sits in (0xb0 bytes); it must sit in one */
-PRIVATE __forceinline byte *unit_action_seat_get(s_unit_action_unit *unit)
+PRIVATE __forceinline s_unit_seat_definition *unit_action_seat_get(s_unit_action_unit *unit)
 {
 	byte *parent_definition = g_tag_instances[UNIT_ACTION_UNIT_GET(unit->parent_object_index)->definition_index & 0xffff].bytes;
 
-	return *(byte **)(parent_definition + 0x1cc) + unit->seat_index * 0xb0;
+	return (s_unit_seat_definition *)(*(byte **)(parent_definition + 0x1cc) + unit->seat_index * 0xb0);
 }
 
 /* Releases the grenade or attaches it to a boarding seat's marker (seat flag 11). A local unit on a client
@@ -900,12 +901,12 @@ void __stdcall unit_action_release_grenade(long unit_index, bool spread, point3f
 
 	if (unit->parent_object_index != NONE && unit->seat_index != NONE)
 	{
-		byte *seat = unit_action_seat_get(unit);
+		s_unit_seat_definition *seat = unit_action_seat_get(unit);
 
-		if (TEST_FIELD_BIT((*(dword *)seat >> 11) & 1))
+		if (TEST_FIELD_BIT((seat->flag_bits >> 11) & 1))
 		{
 			attach = true;
-			marker_name = *(long *)(seat + 0x10);
+			marker_name = seat->grenade_marker_name;
 		}
 	}
 
@@ -1088,14 +1089,14 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 
 		if (unit->parent_object_index != NONE && unit->seat_index != NONE)
 		{
-			byte *seat = unit_action_seat_get(unit);
-			dword seat_flags = *(dword *)seat;
+			s_unit_seat_definition *seat = unit_action_seat_get(unit);
+			dword seat_flags = seat->flag_bits;
 
 			if (!(TEST_FIELD_BIT((seat_flags >> 5) & 1)))
 				animate = false;
 			if (TEST_FIELD_BIT((seat_flags >> 11) & 1))
 			{
-				long marker_name = *(long *)(seat + 0x10);
+				long marker_name = seat->grenade_marker_name;
 				s_object_marker marker;
 
 				if (!marker_name || object_find_markers(unit->parent_object_index, marker_name, &marker, 1, false) != 1)
@@ -1286,15 +1287,15 @@ void __stdcall unit_action_reset_weapon_animations(long unit_index, bool flag)
 
 	if (unit->parent_object_index != NONE && unit->seat_index != NONE)
 	{
-		s_unit_seat_definition *seat = (s_unit_seat_definition *)unit_action_seat_get(unit);
+		s_unit_seat_definition *seat = unit_action_seat_get(unit);
 		long weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit->parent_object_index), 0);
 
 		if (TEST_FIELD_BIT(seat->flags.controls_weapon) && !TEST_FIELD_BIT(seat->flags.can_steer) && weapon_index != NONE)
 		{
-			byte *weapon_definition = g_tag_instances[UNIT_ACTION_UNIT_GET(weapon_index)->definition_index & 0xffff].bytes;
+			s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[UNIT_ACTION_UNIT_GET(weapon_index)->definition_index & 0xffff].bytes;
 
-			state_name = *(long *)(weapon_definition + 0x288);
-			action_name = *(long *)(weapon_definition + 0x28c);
+			state_name = weapon_definition->animation_weapon_class;
+			action_name = weapon_definition->animation_weapon_type;
 		}
 	}
 	unit_animation_set_weapon(unit_index, action_name, state_name, flag);
@@ -1338,14 +1339,14 @@ void __stdcall unit_action_draw_weapon(long unit_index, long unknown, bool immed
 
 		if (weapon_index != NONE)
 		{
-			byte *weapon_definition = g_tag_instances[UNIT_ACTION_UNIT_GET(weapon_index)->definition_index & 0xffff].bytes;
-			long state_name = *(long *)(weapon_definition + 0x288);
+			s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[UNIT_ACTION_UNIT_GET(weapon_index)->definition_index & 0xffff].bytes;
+			long state_name = weapon_definition->animation_weapon_class;
 
 			if (has_other)
 				state_name = 0x400054b;
-			if (unit_animation_supports_weapon(unit_index, unknown, state_name, *(long *)(weapon_definition + 0x28c)) || is_vehicle)
+			if (unit_animation_supports_weapon(unit_index, unknown, state_name, weapon_definition->animation_weapon_type) || is_vehicle)
 			{
-				unit_animation_set_weapon(unit_index, *(long *)(weapon_definition + 0x28c), state_name, primary);
+				unit_animation_set_weapon(unit_index, weapon_definition->animation_weapon_type, state_name, primary);
 			}
 			else if (unit->seat_index == NONE)
 			{
@@ -1895,7 +1896,7 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 
 		if (!TEST_FIELD_BIT((unit->state_flags >> 25) & 1))
 		{
-			byte *definition = g_tag_instances[unit->definition_index & 0xffff].bytes;
+			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 			s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
 			long state_name = unit_animation_get_name(unit_index);
 			long name = NONE;
@@ -1932,7 +1933,7 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 
 			if (unit_action_play_facing_animation(unit_index, name, true, melee->face ? &melee->facing : NULL, NULL))
 			{
-				if (TEST_FIELD_BIT((*(dword *)(definition + 0xbc) >> 8) & 1))
+				if (TEST_FIELD_BIT((definition->unit.flags >> 8) & 1))
 					unit_animation_base_change(unit_index, 0x7000101, 0x7000101, 0x7000101, 0xc000043, 0.0f, 0, 2);
 				actions->active[0] |= 0x4000000;
 				result = true;
@@ -2220,9 +2221,9 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	if (weapon_index != NONE)
 	{
 		s_unit_action_unit *weapon = ((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit;
-		byte *weapon_definition = g_tag_instances[weapon->definition_index & 0xffff].bytes;
+		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 
-		if ((TEST_FIELD_BIT((*(dword *)(weapon_definition + 0x12c) >> 9) & 1)) ||
+		if ((TEST_FIELD_BIT((weapon_definition->flags >> 9) & 1)) ||
 			*((byte *)weapon + 0x20c) == 1 || *((byte *)weapon + 0x20c) == 2)
 			can_melee = false;
 	}
@@ -2344,7 +2345,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 
 			bool is_vehicle = TEST_FIELD_BIT(((1u << UNIT_ACTION_HEADER_GET(unit_index)->type) >> 1) & 1);
 			s_unit_action_unit *vehicle = UNIT_ACTION_UNIT_GET(vehicle_index);
-			byte *seat = *(byte **)(g_tag_instances[vehicle->definition_index & 0xffff].bytes + 0x1cc) + seat_index * 0xb0;
+			s_unit_seat_definition *seat = (s_unit_seat_definition *)(*(byte **)(g_tag_instances[vehicle->definition_index & 0xffff].bytes + 0x1cc) + seat_index * 0xb0);
 
 			if (unit->player_index != NONE)
 				object_definition_request_with_bitmaps(unit->definition_index);
@@ -2356,14 +2357,14 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			s_object_marker marker;
 			transform4x3f relative;
 
-			object_find_markers(vehicle_index, *(long *)(seat + 8), &marker, 1, false);
+			object_find_markers(vehicle_index, seat->marker_name, &marker, 1, false);
 			{
 				transform4x3f inverse;
 
 				matrix4x3_invert(&marker.matrix, &inverse);
 				matrix4x3_concatenate(&inverse, field_50, &relative);
 			}
-			object_attach_by_markers(vehicle_index, *(long *)(seat + 8), unit_index, 0);
+			object_attach_by_markers(vehicle_index, seat->marker_name, unit_index, 0);
 			unit->seat_index = seat_index;
 			current = UNIT_ACTION_UNIT_GET(unit_index);
 			if (current->replication_entity_index != NONE)
@@ -2398,7 +2399,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 					}
 					unit_action_reset_weapon_animations(unit_index, true);
 				}
-				long seat_name = *(long *)(seat + 4);
+				long seat_name = seat->label;
 
 				unit_animation_base_change(unit_index, seat_name, 0x7000101, 0x7000101,
 					state_name == NONE ? 0x400000c : state_name, 0.0f, 0, 2);
@@ -2433,7 +2434,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				ai_actor_vehicle_entered(unit->parent_object_index, unit->actor_index);
 			if (unit->player_index != NONE)
 				ai_player_vehicle_entered(unit->player_index, unit->parent_object_index);
-			if (unit->player_index != NONE && (TEST_FIELD_BIT((*(dword *)seat >> 2) & 1)))
+			if (unit->player_index != NONE && (TEST_FIELD_BIT((seat->flag_bits >> 2) & 1)))
 			{
 				s_player_datum *player = PLAYER_DATUM_AT(unit->player_index);
 
@@ -2472,10 +2473,10 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long type)
 
 	if (unit->parent_object_index != NONE && unit->seat_index != NONE)
 	{
-		byte *seat = unit_action_seat_get(unit);
+		s_unit_seat_definition *seat = unit_action_seat_get(unit);
 
-		object_hide_or_show(unit_index, (bool)(*seat & 1));
-		if ((TEST_FIELD_BIT((*(dword *)seat >> 19) & 1)) && *(long *)(seat + 0xac) != NONE)
+		object_hide_or_show(unit_index, (bool)(seat->flags_low & 1));
+		if ((TEST_FIELD_BIT((seat->flag_bits >> 19) & 1)) && seat->affected_part_index != NONE)
 		{
 			unsigned char *states;
 			long state_count;
@@ -2483,8 +2484,8 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long type)
 			bool hidden = false;
 
 			object_get_region_arrays(unit->parent_object_index, &state_count, &states, NULL, &choices);
-			if (*(long *)(seat + 0xac) < state_count)
-				hidden = ((char *)choices)[*(long *)(seat + 0xac) * 8 + 1] < 3;
+			if (seat->affected_part_index < state_count)
+				hidden = ((char *)choices)[seat->affected_part_index * 8 + 1] < 3;
 			object_hide_or_show(unit_index, hidden);
 		}
 		vehicle_seat_request_closing(unit->parent_object_index, unit->seat_index, 0, 0);
@@ -2796,9 +2797,9 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 			}
 			else if (iterator.seat_index != NONE)
 			{
-				byte *seat = *(byte **)(parent_unit_tag + 0x1cc) + iterator.seat_index * 0xb0;
+				s_unit_seat_definition *seat = (s_unit_seat_definition *)(*(byte **)(parent_unit_tag + 0x1cc) + iterator.seat_index * 0xb0);
 
-				if (TEST_FIELD_BIT((*(dword *)seat >> 11) & 1) && *(short *)(seat + 0x3e) == seat_index &&
+				if (TEST_FIELD_BIT((seat->flag_bits >> 11) & 1) && seat->boarding_target_seat == seat_index &&
 					(*(long *)(occupant + 0x13c) != NONE || unit_action_active(iterator.unit_index, 0x1f)))
 				{
 					result = false;
@@ -2810,7 +2811,7 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 	return result;
 }
 
-/* Boards the seat of the vehicle that the unit's boarding seat is for (type 31; +0x3e of the seat names it).
+/* Boards the seat of the vehicle that the unit's boarding seat is for (type 31).
    If the unit will take that seat (flag 13) and can steer from it (flag 2), the vehicle opens and the
    player's view turns to the direction the vehicle is meant to face. */
 // @retail 0xeb090
@@ -2829,11 +2830,11 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 		if ((1 << vehicle->object_type) & 3)
 		{
 			byte *parent_unit_tag = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
-			byte *seat = *(byte **)(parent_unit_tag + 0x1cc) + unit->seat_index * 0xb0;
+			s_unit_seat_definition *seat = (s_unit_seat_definition *)(*(byte **)(parent_unit_tag + 0x1cc) + unit->seat_index * 0xb0);
 
-			if (!TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(actions, 0x1f)) && TEST_FIELD_BIT((*(dword *)seat >> 11) & 1))
+			if (!TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(actions, 0x1f)) && TEST_FIELD_BIT((seat->flag_bits >> 11) & 1))
 			{
-				short board_seat_index = *(short *)(seat + 0x3e);
+				short board_seat_index = seat->boarding_target_seat;
 
 				if (board_seat_index != NONE)
 				{
@@ -2848,10 +2849,10 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 							actions->active[0] |= 0x80000000;
 							*((byte *)unit + 0x258) = 0;
 							simulation_event_send_vehicle_board(unit_index);
-							if ((TEST_FIELD_BIT((*(dword *)seat >> 13) & 1)) &&
-								(TEST_FIELD_BIT((*(dword *)(*(byte **)(parent_unit_tag + 0x1cc) + *(short *)(seat + 0x3e) * 0xb0) >> 2) & 1)))
+							if ((TEST_FIELD_BIT((seat->flag_bits >> 13) & 1)) &&
+								(TEST_FIELD_BIT(((*(s_unit_seat_definition **)(parent_unit_tag + 0x1cc))[seat->boarding_target_seat].flag_bits >> 2) & 1)))
 							{
-								vehicle_seat_request_opening(vehicle_index, *(short *)(seat + 0x3e), 0, 0);
+								vehicle_seat_request_opening(vehicle_index, seat->boarding_target_seat, 0, 0);
 								if (unit->player_index != NONE)
 								{
 									s_event_player *player = event_player_get(unit->player_index);
@@ -2882,15 +2883,15 @@ void __stdcall unit_action_complete_boarding_transfer(long unit_index, long type
 		return;
 
 	long vehicle_index = unit->parent_object_index;
-	byte *seat = unit_action_seat_get(unit);
+	s_unit_seat_definition *seat = unit_action_seat_get(unit);
 
-	if (*(short *)(seat + 0x3e) == NONE)
+	if (seat->boarding_target_seat == NONE)
 		return;
-	if (TEST_FIELD_BIT((*(dword *)seat >> 13) & 1))
+	if (TEST_FIELD_BIT((seat->flag_bits >> 13) & 1))
 	{
 		unit_eject_boarded_occupant(unit_index, 0, 1);
 		unit_action_leave_vehicle_seat(unit_index, true);
-		unit_action_attach_to_seat(unit_index, vehicle_index, *(short *)(seat + 0x3e), true, type, NULL, false);
+		unit_action_attach_to_seat(unit_index, vehicle_index, seat->boarding_target_seat, true, type, NULL, false);
 		unit_action_finalize_seat_occupancy(unit_index, type);
 	}
 	else
@@ -4259,9 +4260,9 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 
 	if (weapon_index != NONE)
 	{
-		byte *weapon_definition = g_tag_instances[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes;
+		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes;
 
-		if (*(long *)(weapon_definition + 0x2f4) != NONE)
+		if (weapon_definition->deployed_definition_index != NONE)
 		{
 			s_object_marker marker;
 			point3f position;
@@ -4318,7 +4319,7 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 				s_unit_action_unit *current = UNIT_ACTION_UNIT_GET(unit_index);
 				s_object_placement_data data;
 
-				object_placement_set_defaults(&data, *(long *)(weapon_definition + 0x2f4), NONE, NULL);
+				object_placement_set_defaults(&data, weapon_definition->deployed_definition_index, NONE, NULL);
 				data.position = position;
 				data.forward = forward;
 				data.up = up;

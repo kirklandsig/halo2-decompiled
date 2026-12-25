@@ -3,6 +3,8 @@
    Each local view draws its own prompts, messages and markers. */
 
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
+#include "units.h"
 #include "player_datum.h"
 #include "unit_record.h"
 #include "camera_storage.h"
@@ -197,18 +199,19 @@ void hud_update_action_prompt(long user_index)
             bool allow_weapons = true;
             if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
             {
-                byte *seat = *(byte **)(hud_prompt_get_object_definition(unit->parent_index) + 0x1cc) + unit->parent_seat_index * 0xb0;
-                dword flags = *(dword *)seat;
+                s_unit_definition *parent = (s_unit_definition *)hud_prompt_get_object_definition(unit->parent_index);
+                s_unit_seat_definition *seat = (s_unit_seat_definition *)parent->unit.seats.address + unit->parent_seat_index;
+                dword flags = seat->flag_bits;
                 allow_weapons = !((bool)((flags >> 3) & 1) || (bool)((flags >> 2) & 1));
                 if ((bool)((flags >> 11) & 1))
                 {
-                    if (unit_grenades_left_of_type(unit_index, unit_get_selected_grenade_type(unit_index)) > 0 && *(long *)(seat + 0x10))
+                    if (unit_grenades_left_of_type(unit_index, unit_get_selected_grenade_type(unit_index)) > 0 && seat->grenade_marker_name)
                     {
                         s_object_marker marker;
-                        if (object_find_markers(unit->parent_index, *(long *)(seat + 0x10), &marker, 1, false) == 1)
-                            message = *(long *)(seat + 0x14);
+                        if (object_find_markers(unit->parent_index, seat->grenade_marker_name, &marker, 1, false) == 1)
+                            message = seat->grenade_message;
                     }
-                    long seat_message = *(long *)(seat + 0x18);
+                    long seat_message = seat->boarding_message;
                     if (message)
                     {
                         hud_prompt_set_from_string(user_index, message, (unit->parent_index & 0xffff) + 0x10000, g_hud_tag_settings->unknown434);
@@ -272,11 +275,11 @@ void hud_update_action_prompt(long user_index)
         if (player_interaction_target_has_type(candidate, 3))
         {
             long object_index = candidate->object_index;
-            byte *definition = hud_prompt_get_object_definition(object_index);
+            s_unit_definition *definition = (s_unit_definition *)hud_prompt_get_object_definition(object_index);
             long seat = *(short *)((byte *)candidate + 2);
             long message = 0;
-            if (seat >= 0 && seat < *(long *)(definition + 0x1c8))
-                message = *(long *)(*(byte **)(definition + 0x1cc) + seat * 0xb0 + 0x84);
+            if (seat >= 0 && seat < definition->unit.seats.count)
+                message = ((s_unit_seat_definition *)definition->unit.seats.address)[seat].entry_message;
             hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x800, g_hud_tag_settings->unknown42c);
         }
         break;

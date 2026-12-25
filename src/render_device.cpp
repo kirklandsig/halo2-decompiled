@@ -3815,24 +3815,26 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
     bool visible = false;
     if (definition)
     {
-        byte *record = *(byte **)(definition + 4) + part * 0x48;
+        s_geometry_part_range *record = (s_geometry_part_range *)(*(byte **)(definition + 4) + part * 0x48);
         visible = true;
         context->sort_depth_bias = 0.0f;
-        context->priority = *(real *)(record + 0x2c) > 0.0f ? *(real *)(record + 0x2c) : 1.0f;
-        byte *material;
+        context->priority = record->sort_priority > 0.0f ? record->sort_priority : 1.0f;
+        s_material_shader_reference *material;
         if (entry->tag != NONE)
-            material = *(byte **)(g_tag_instances[entry->tag & 0xffff].bytes + 0x64) + *(short *)(record + 4) * 32;
+            material = (s_material_shader_reference *)(
+                *(byte **)(g_tag_instances[entry->tag & 0xffff].bytes + 0x64) + record->material_index * 0x20);
         else
         {
-            material = *(byte **)((byte *)g_loaded_level_section + 0xa8) + *(short *)(record + 4) * 32;
+            material = (s_material_shader_reference *)(
+                *(byte **)((byte *)g_loaded_level_section + 0xa8) + record->material_index * 0x20);
             long instance = (entry->flags >> 18) & 0x7ff;
             long selected_instance = instance == 0x7ff ? NONE : instance;
-            long bit = material[0x1c] == 0xff ? NONE : material[0x1c];
+            long bit = material->breakable_surface_bit == 0xff ? NONE : material->breakable_surface_bit;
             union { long value; bool enabled; } test;
             test.value = breakable_surface_is_intact(selected_instance, bit);
             visible = test.enabled;
         }
-        context->material = *(long *)(material + 0xc);
+        context->material = material->shader_tag_index;
         context->active = false;
         if (visible)
         {
@@ -3897,7 +3899,7 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
                 void *plane = transparent_plane_find((short)((entry->flags >> 9) & 0x1ff), false, part);
                 context->active = plane != NULL;
                 if (context->active) context->plane = *(plane3f const *)plane;
-                context->position = *(point3f *)(record + 0x10);
+                context->position = record->position;
             }
         }
     }
@@ -5682,14 +5684,15 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                 else vertex_constants_set_current_nodes(index);
                 for (long part_index = 0; part_index < *(long *)geometry; ++part_index)
                 {
-                    byte *part = *(byte **)(geometry + 4) + part_index * 0x48;
-                    short material_index = *(short *)(part + 4);
+                    s_geometry_part_range *part = (s_geometry_part_range *)(*(byte **)(geometry + 4) + part_index * 0x48);
+                    short material_index = part->material_index;
                     if (material_index == NONE) continue;
-                    byte *material = *(byte **)(definition + 0x64) + material_index * 0x20;
-                    long part_type = *(word *)part;
+                    s_material_shader_reference *material = (s_material_shader_reference *)(
+                        *(byte **)(definition + 0x64) + material_index * 0x20);
+                    long part_type = part->type;
                     if (part_type == 0 || part_type == 5 || part_type == 1) continue;
-                    if (*(long *)(material + 0xc) == NONE) continue;
-                    byte *shader = g_tag_instances[*(long *)(material + 0xc) & 0xffff].bytes;
+                    if (material->shader_tag_index == NONE) continue;
+                    byte *shader = g_tag_instances[material->shader_tag_index & 0xffff].bytes;
                     byte *shader_definition = g_tag_instances[*(long *)(shader + 4) & 0xffff].bytes;
                     byte *tables = *(byte **)(shader_definition + 0x5c);
                     byte *stage = *(byte **)(tables + 4);
@@ -5698,7 +5701,7 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                     for (long pass = 0; pass < (*passes >> 9); ++pass)
                     {
                         bool prepared = false;
-                        if (geometry_part_skips_lightmap(*(word *)part))
+                        if (geometry_part_skips_lightmap(part->type))
                         {
                             byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
                             byte *pass_definition = g_tag_instances[*(long *)(entry + 4) & 0xffff].bytes;
@@ -5711,10 +5714,10 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                             if (*(long *)(definition + 0x14) > 0)
                                 vertex_compression_set_constants(*(real **)(definition + 0x18), *(word *)(section + 0x1a));
                             else vertex_compression_set_constants(0, 0);
-                            shader_pass_set(*(long *)(material + 0xc), 0, 15, pass, 0, 1024.0f);
+                            shader_pass_set(material->shader_tag_index, 0, 15, pass, 0, 1024.0f);
                             D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-                            long count = *(word *)(part + 8);
-                            word const *vertices = *(word **)(geometry + 0x24) + *(word *)(part + 6);
+                            long count = part->count;
+                            word const *vertices = *(word **)(geometry + 0x24) + part->first;
                             texture_stages_apply();
                             D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLESTRIP, count, vertices);
                         }

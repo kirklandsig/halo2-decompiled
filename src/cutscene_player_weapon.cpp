@@ -3,6 +3,7 @@
    the player had. A script command calls it (hs_object_attach_player_weapon). */
 
 #include "base_definitions.h"
+#include "weapon_definition.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
@@ -143,7 +144,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
         {
             long candidate_tag = candidates.tags[index];
             long rank;
-            switch (*(long *)((byte *)g_tag_instances[candidate_tag & 0xffff].bytes + 0x288))
+            switch (((s_weapon_definition const *)g_tag_instances[candidate_tag & 0xffff].bytes)->animation_weapon_class)
             {
             case 0x500000a:
             case 0x5000722:

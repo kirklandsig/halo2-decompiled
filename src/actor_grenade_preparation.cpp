@@ -18,7 +18,7 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_po
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
-    byte *grenade_settings = (byte *)actor_get_current_grenade_settings(actor_index);
+    s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
     point3f target_position;
     if (target_point->output_index != NONE)
     {
@@ -35,7 +35,7 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_po
         real flight_time;
         vector3f velocity;
         real gravity;
-        if (actor_solve_grenade_trajectory(*(short *)(grenade_settings + 4), &origin, *(real *)(grenade_settings + 0x14),
+        if (actor_solve_grenade_trajectory(grenade_settings->grenade_type, &origin, grenade_settings->throw_speed,
             &target_position, NULL, false, &direction, &speed, &flight_time, &velocity, &gravity) &&
             ai_projectile_path_is_clear(actor_index, &origin, &velocity, flight_time, gravity, target_vehicle, actor->vehicle_index != NONE))
         {

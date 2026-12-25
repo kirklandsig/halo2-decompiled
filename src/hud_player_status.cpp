@@ -4,6 +4,7 @@
 
 #include "hud_status.h"
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
 #include "player_datum.h"
 #include "unit_record.h"
 #include "real_math_types.h"
@@ -144,7 +145,7 @@ void hud_player_status_build(byte *status_data, long local_player_index)
                             s_unit_record const *child = (s_unit_record const *)OBJECT_DATUM_AT(child_index);
                             if ((bool)((child->object_flags >> 26) & 1)
                                 && ((1 << child->object_type) & 3)
-                                && (bool)((*(dword *)(g_tag_instances[child->definition_index & 0xffff].bytes + 0xbc) >> 26) & 1))
+                                && (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)->unit.flags >> 26) & 1))
                             {
                                 mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[0]);
                                 if (mounted_weapon != NONE) break;

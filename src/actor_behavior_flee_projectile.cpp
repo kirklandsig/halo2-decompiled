@@ -448,11 +448,11 @@ bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *targ
 		if (normalize2d(&direction) > 0.f &&
 			actor->forward.i * direction.x + actor->forward.j * direction.y >= 0.f)
 		{
-			byte *grenade_settings = (byte *)actor_get_current_grenade_settings(actor_index);
+			s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 			if (grenade_settings && actor_is_grenade_target_valid(actor_index, prop_ref_index, &world_point, &target_vehicle))
 			{
 				short enemy_count;
-				if (!actor_has_friend_near_point(actor_index, &world_point, *(real *)(grenade_settings + 0xc), *(real *)(grenade_settings + 0x20), &enemy_count) &&
+				if (!actor_has_friend_near_point(actor_index, &world_point, grenade_settings->enemy_radius, grenade_settings->friend_radius, &enemy_count) &&
 					actor_prepare_grenade_throw(target_point, actor_index, prop_ref_index, target_vehicle, tracks_target))
 				{
 					result = true;

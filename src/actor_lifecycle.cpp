@@ -5,6 +5,8 @@
 
 #include "scenario_squads.h"
 #include "base_definitions.h"
+#include "weapon_definition.h"
+#include "scenario_object_placement.h"
 #include "vehicle_tag_definition.h"
 #include "player_datum.h"
 #include "actor_datum.h"
@@ -699,7 +701,7 @@ void actor_refresh_movement_state(long actor_index)
 				if (!actor->is_gunner && !actor->is_driver && object->parent_seat_index != NONE)
 				{
 					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
-					motion->is_in_boarding_seat = (byte)((*(dword *)((byte *)definition->unit.seats.address + object->parent_seat_index * 0xb0) >> 11) & 1);
+					motion->is_in_boarding_seat = (byte)((((s_unit_seat_definition *)definition->unit.seats.address)[object->parent_seat_index].flag_bits >> 11) & 1);
 				}
 			}
 		}
@@ -898,12 +900,12 @@ void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long pl
  if (old_weapon != NONE)
  {
   byte *object = (byte *)OBJECT_DATUM_AT(old_weapon);
-  old_value = *(real *)(g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes + 0x238);
+  old_value = ((s_weapon_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes)->combat_strength;
  }
  if (*weapon_reference != NONE)
  {
   byte *object = *(byte **)(g_object_headers->data + (*weapon_reference & 0xffff) * 12 + 8);
-  new_value = *(real *)(g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes + 0x238);
+  new_value = ((s_weapon_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes)->combat_strength;
  }
  if (new_value > old_value)
  {
@@ -929,14 +931,14 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 {
 	long actor_index = NONE;
 	{
-		byte *definition = g_tag_instances[character_index & 0xffff].bytes;
+		s_character_definition *definition = (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
 		long unit_index = NONE, swarm_index = NONE;
 		byte *flags = (byte *)character_general_settings_get(character_index);
 		s_squad_placement_definition *squad = squad_index == NONE ? NULL : (s_squad_placement_definition *)(g_scenario->squad_data + ((squad_index & 0xffff)) * 0x74);
 		if (substitute && squad && squad_index != NONE)
 		{
 			bool replace = true;
-			while (replace && *(long *)(definition + 0x28) != NONE)
+			while (replace && definition->substitute_character_index != NONE)
 			{
 				bool enabled = false;
 				real probability = 0.0f;
@@ -945,8 +947,8 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				replace = enabled ? squad_roll_character_substitution((short)squad_index, probability) : forced;
 				if (replace)
 				{
-					character_index = *(long *)(definition + 0x28);
-					definition = g_tag_instances[character_index & 0xffff].bytes;
+					character_index = definition->substitute_character_index;
+					definition = (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
 					flags = (byte *)character_general_settings_get(character_index);
 				}
 			}
@@ -963,7 +965,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			else
 			{
 				byte creation[0xc4];
-				object_placement_set_defaults(creation, *(long *)(definition + 0x10), NONE, 0);
+				object_placement_set_defaults(creation, definition->unit_definition_index, NONE, 0);
 				path_point_get_world_position(&placement->position, (point3f *)(creation + 0x1c));
 				long variant = placement->variant;
 				if (!variant) variant = actor_choose_character_variant(character_index);
@@ -978,11 +980,11 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					long primary_index = NONE;
 					if (placement->primary_weapon_index != NONE) primary_index = placement->primary_weapon_index;
 					else if (squad && squad->primary_weapon_index != NONE) primary_index = squad->primary_weapon_index;
-					if (primary_index >= 0 && primary_index < scenario->weapon_palette_count) primary = *(long *)(scenario->weapon_palette + primary_index * 0x28 + 4);
+					if (primary_index >= 0 && primary_index < scenario->weapon_palette_count) primary = ((s_scenario_palette_entry *)scenario->weapon_palette)[primary_index].tag_index;
 					long secondary_index = NONE;
 					if (placement->secondary_weapon_index != NONE) secondary_index = placement->secondary_weapon_index;
 					else if (squad && squad->secondary_weapon_index != NONE) secondary_index = squad->secondary_weapon_index;
-					if (secondary_index >= 0 && secondary_index < scenario->weapon_palette_count) secondary = *(long *)(scenario->weapon_palette + secondary_index * 0x28 + 4);
+					if (secondary_index >= 0 && secondary_index < scenario->weapon_palette_count) secondary = ((s_scenario_palette_entry *)scenario->weapon_palette)[secondary_index].tag_index;
 					short grenade_index = placement->grenade_type;
 					if (grenade_index - 1 != NONE) grenade = grenade_index - 1;
 					else if (squad && *(short *)((byte *)squad + 0x40) - 1 != NONE) grenade = *(short *)((byte *)squad + 0x40) - 1;
@@ -1047,7 +1049,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				{
 					long weapon = unit_inventory_weapon_index(actor->unit_index, ai_object_get(actor->unit_index)->current_weapon);
 					if (weapon != NONE &&
-						*(long *)(g_tag_instances[ai_object_get(weapon)->definition_index & 0xffff].bytes + 0x2f4) != NONE)
+						((s_weapon_definition const *)g_tag_instances[ai_object_get(weapon)->definition_index & 0xffff].bytes)->deployed_definition_index != NONE)
 						actor->has_deployable_weapon = true;
 				}
 				if (actor->unit_index != NONE && (placement->flags & 0x10))
@@ -1134,11 +1136,11 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 	}
 	if (grenade_type != NONE)
 	{
-		byte *settings = (byte *)character_grenade_settings_get(character_index, grenade_type);
+		s_character_grenade_settings *settings = (s_character_grenade_settings *)character_grenade_settings_get(character_index, grenade_type);
 		if (settings)
 		{
-			short lower = *(short *)(settings + 0x34);
-			short upper = (short)(*(short *)(settings + 0x36) + 1);
+			short lower = settings->minimum_count;
+			short upper = (short)(settings->maximum_count + 1);
 			long count = ((random_next(&g_random_seeds->deterministic_seed) * (upper - lower)) >> 16) + lower;
 			unit_give_grenades(unit_index, grenade_type, count);
 		}
@@ -1428,7 +1430,7 @@ void c_actor_removal::actor_remove_with_objects(bool free_immediately)
 void actor_remove_and_adjust_drops(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	byte *weapon_options = (byte *)actor_get_current_weapon_settings(actor_index);
+	s_character_weapon_settings *weapon_options = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 	if (actor->activity_mode == 4 && actor->alert_state >= 3 && actor->unit_index != NONE)
 	{
 		s_ai_object *unit = ai_object_get(actor->unit_index);
@@ -1440,8 +1442,8 @@ void actor_remove_and_adjust_drops(long actor_index)
 			real probability;
 			if (weapon_options)
 			{
-				probability = *(real *)(weapon_options + 0x58) < 0.1f ? 0.1f :
-					(*(real *)(weapon_options + 0x58) > 0.6f ? 0.6f : *(real *)(weapon_options + 0x58));
+				probability = weapon_options->death_fire_chance < 0.1f ? 0.1f :
+					(weapon_options->death_fire_chance > 0.6f ? 0.6f : weapon_options->death_fire_chance);
 			}
 			else
 				probability = 0.1f;
@@ -1458,10 +1460,10 @@ void actor_remove_and_adjust_drops(long actor_index)
 			if (probability > random_draw_fraction(&g_random_seeds->deterministic_seed))
 			{
 				real delay;
-				if (weapon_options && *(real *)(weapon_options + 0x5c) != 0.0f)
+				if (weapon_options && weapon_options->death_fire_duration != 0.0f)
 				{
-					delay = *(real *)(weapon_options + 0x5c) < 0.8f ? 0.8f :
-						(*(real *)(weapon_options + 0x5c) > 1.3f ? 1.3f : *(real *)(weapon_options + 0x5c));
+					delay = weapon_options->death_fire_duration < 0.8f ? 0.8f :
+						(weapon_options->death_fire_duration > 1.3f ? 1.3f : weapon_options->death_fire_duration);
 				}
 				else
 					delay = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, 0.8f, 1.3f);
@@ -1474,7 +1476,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 	if (actor->unit_index != NONE)
 	{
 		s_ai_object *unit = ai_object_get(actor->unit_index);
-		byte *grenade_options = (byte *)character_grenade_settings_get(actor->character_index,
+		s_character_grenade_settings *grenade_options = (s_character_grenade_settings *)character_grenade_settings_get(actor->character_index,
 			unit->selected_grenade_type);
 		long weapons[2];
 		for (long s = 0; s < 2; s++)
@@ -1490,7 +1492,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 		/* Campaign modifier 9 preserves grenades even when grenades are disabled. */
 		if (!campaign_modifier_is_active(9) &&
 			(!g_ai_shared_state->grenades_enabled || (grenade_options &&
-			*(real *)(grenade_options + 0x38) > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
+			grenade_options->discard_chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;
 		/* Campaign modifier 4 halves both the random ammunition fraction and the random
 		   round count when the weapon settings specify those ranges. */
@@ -1500,18 +1502,18 @@ void actor_remove_and_adjust_drops(long actor_index)
 			{
 				if (weapons[i] != NONE)
 				{
-					if (*(real *)(weapon_options + 0x8c) > 0.0f || *(real *)(weapon_options + 0x90) > 0.0f)
+					if (weapon_options->minimum_ammunition_fraction > 0.0f || weapon_options->maximum_ammunition_fraction > 0.0f)
 					{
 						real fraction = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
-							*(real *)(weapon_options + 0x8c), *(real *)(weapon_options + 0x90));
+							weapon_options->minimum_ammunition_fraction, weapon_options->maximum_ammunition_fraction);
 						if (g_game_globals->game_type == 1 && g_campaign_modifiers_active[4])
 							fraction *= 0.5f;
 						weapon_set_ammunition_fraction(weapons[i], fraction);
 					}
-					short minimum = *(short *)(weapon_options + 0x94);
-					if (minimum > 0 || *(short *)(weapon_options + 0x96) > 0)
+					short minimum = weapon_options->minimum_rounds;
+					if (minimum > 0 || weapon_options->maximum_rounds > 0)
 					{
-						short upper = (short)(*(short *)(weapon_options + 0x96) + 1);
+						short upper = (short)(weapon_options->maximum_rounds + 1);
 						short rounds[2];
 						memset(rounds, 0, sizeof(rounds));
 						rounds[0] = (short)((((upper - minimum) * random_next(&g_random_seeds->deterministic_seed)) >> 16) + minimum);

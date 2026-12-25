@@ -399,7 +399,7 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 			s_actor_looking_object *object = actor_looking_object_get(actor->vehicle_index);
 			s_tag_element *element = actor_get_character_vehicle_entry(actor_index, object->definition_index);
 			if (element)
-				*aiming_cosine = (real)cos(*(real *)((byte *)element + 0x70));
+				*aiming_cosine = (real)cos(element->aiming_angle);
 		}
 		else if (actor->is_passenger)
 		{

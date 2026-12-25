@@ -305,7 +305,7 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	byte *ranges = (byte *)actor_get_current_grenade_settings(actor_index);
+	s_character_grenade_settings *ranges = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	point3f point;
 	if (target->output_index != NONE)
 	{
@@ -316,7 +316,7 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	{
 		point = target->point;
 	}
-	if (ranges && actor_is_blast_area_safe(actor_index, &point, *(real *)(ranges + 0xc), *(real *)(ranges + 0x20), NULL))
+	if (ranges && actor_is_blast_area_safe(actor_index, &point, ranges->enemy_radius, ranges->friend_radius, NULL))
 	{
 		actor->planned_destination = *target;
 		result = true;

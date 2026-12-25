@@ -5,6 +5,9 @@
 
 #include "simulation_aim_target.h"
 #include "base_definitions.h"
+#include "damage_report.h"
+#include "object_tag_definitions.h"
+#include "damage.h"
 #include "unit_record.h"
 #include "network_configuration_records.h"
 #include "globals.h"
@@ -728,7 +731,6 @@ void simulation_event_send_surface_damage(long first, long second, long third, b
     }
 }
 
-struct s_damage_report;
 struct s_damage_event_data
 {
     long definition;
@@ -772,10 +774,9 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
     {
         s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & 0xffff];
         s_unit_record *object = (s_unit_record *)header->object;
-        byte const *input = (byte const *)report;
-        long definition_index = *(long const *)(input + 8);
-        byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-        byte *damage_effect_tag = g_tag_instances[definition_index & 0xffff].bytes;
+        long definition_index = report->definition_index;
+        s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+        s_damage_definition *damage_effect_tag = (s_damage_definition *)g_tag_instances[definition_index & 0xffff].bytes;
         long type = header->type;
         long mask = 1 << type;
         long player = NONE;
@@ -783,34 +784,34 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
             player = object->controlling_player;
         if ((mask & 3) || ((1u << type) & 0x800))
         {
-            real strength = *(real *)(damage_effect_tag + 0x40) * *(real *)(definition + 0x14);
+            real strength = damage_effect_tag->impulse * definition->acceleration_scale;
             bool send = strength > 0.0001f;
             if (!send && (mask & 3) && !TEST_FIELD_BIT(((s_unit_state_bit_view *)object)->body_depleted))
-                send = *(real const *)(input + 0x44) > 0.0f || *(real const *)(input + 0x48) > 0.0f;
+                send = report->body_damage > 0.0f || report->shield_damage > 0.0f;
             if (!send)
-                send = player != NONE && *(long const *)(input + 0xc) != NONE && *(long const *)(input + 0xc) != player;
+                send = player != NONE && report->owner.player_index != NONE && report->owner.player_index != player;
             if (send && simulation_object_get_owned_entity(index) != NONE)
             {
                 long objects[2];
                 objects[0] = index;
-                long other = *(long const *)(input + 0x10);
+                long other = report->owner.object_index;
                 objects[1] = other != NONE && object_try_get(other, (dword)NONE) ? other : NONE;
                 s_damage_event_data data;
                 memset(&data, 0, sizeof(data));
                 data.definition = definition_index;
-                data.player = *(short const *)(input + 0xc);
-                data.direction = *(vector3f const *)(input + 0x18);
+                data.player = report->owner.player_index_low;
+                data.direction = report->direction;
                 if (vector3f_normalize_get_length(&data.direction) > 0.0001f)
                     data.has_direction = true;
-                data.scale = PIN(*(real const *)(input + 0x34), 0.0f, 2.0f);
-                data.feedback_scale = PIN(*(real const *)(input + 0x38), 0.0f, 2.0f);
-                data.flags = *(dword const *)(input + 4);
-                data.reaction_type = *(long const *)(input + 0x50);
-                data.body_damage = PIN(*(real const *)(input + 0x44), 0.0f, 9.0f);
-                data.shield_damage = PIN(*(real const *)(input + 0x48), 0.0f, 3.0f);
-                data.reaction_animation_index = *(short const *)(input + 0x3c);
-                data.hit_node_index = *(short const *)(input + 0x40);
-                data.damage_kind = input[0];
+                data.scale = PIN(report->scale, 0.0f, 2.0f);
+                data.feedback_scale = PIN(report->feedback_scale, 0.0f, 2.0f);
+                data.flags = report->flags;
+                data.reaction_type = report->reaction_type;
+                data.body_damage = PIN(report->body_damage, 0.0f, 9.0f);
+                data.shield_damage = PIN(report->shield_damage, 0.0f, 3.0f);
+                data.reaction_animation_index = report->reaction_animation_index_low;
+                data.hit_node_index = report->hit_node_index;
+                data.damage_kind = report->damage_kind;
                 simulation_event_send_excluding_player(NONE, _simulation_event_damage_aftermath, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_damage_aftermath].send_timeout);
             }
         }

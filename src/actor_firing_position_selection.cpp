@@ -112,18 +112,18 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
         if (weapon_index != NONE)
         {
             bool is_unreachable = true;
-            byte *weapon_settings = (byte *)actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
+            s_character_weapon_settings *weapon_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
             if (weapon_settings)
             {
                 /* The target is reachable if the actor or a retained candidate is closer than the
-                   weapon distance at offset 0xc. */
-                if (*(real *)(weapon_settings + 0xc) > prop->distance)
+                   maximum firing range. */
+                if (weapon_settings->maximum_firing_range > prop->distance)
                     is_unreachable = false;
                 else if (!REFERENCE_EQUAL(chosen_position, g_firing_position_none))
                 {
                     vector3f to_target;
                     vector3d_from_points3d(&candidate.point, &prop_state_get_from_ref((s_prop_datum *)prop)->position, &to_target);
-                    if (length_sq3f(&to_target) < *(real *)(weapon_settings + 0xc) * *(real *)(weapon_settings + 0xc))
+                    if (length_sq3f(&to_target) < weapon_settings->maximum_firing_range * weapon_settings->maximum_firing_range)
                         is_unreachable = false;
                 }
                 prop_mark_unreachable(actor->prop_ref_index, actor_index, is_unreachable);

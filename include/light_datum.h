@@ -139,7 +139,7 @@ struct s_light_definition
     real minimum_radius;
     byte unknown9c[4];
 	long beam_index;
-	short unknowna4;
+	short game_type_restriction;
 	byte unknowna6[0xb0 - 0xa6];
 	real duration;
 	byte unknownb4[2];
@@ -208,7 +208,7 @@ CHECK_OFFSET(s_light_definition, first_intensity, 0x70);
 CHECK_OFFSET(s_light_definition, second_intensity, 0x74);
 CHECK_OFFSET(s_light_definition, lens_flare_index, 0x94);
 CHECK_OFFSET(s_light_definition, beam_index, 0xa0);
-CHECK_OFFSET(s_light_definition, unknowna4, 0xa4);
+CHECK_OFFSET(s_light_definition, game_type_restriction, 0xa4);
 CHECK_OFFSET(s_light_definition, duration, 0xb0);
 CHECK_OFFSET(s_light_definition, transition, 0xb6);
 CHECK_OFFSET(s_light_definition, animation, 0xc0);

@@ -3,6 +3,19 @@
 #ifndef SCENARIO_OBJECT_PLACEMENT_H
 #define SCENARIO_OBJECT_PLACEMENT_H
 
+#include "base_definitions.h"
+#include "layout_checks.h"
+
+/* Each 0x28-byte palette entry identifies a tag. */
+struct s_scenario_palette_entry
+{
+	byte unknown00[4];
+	long tag_index;
+	byte unknown08[0x28 - 0x8];
+};
+CHECK_OFFSET(s_scenario_palette_entry, tag_index, 0x4);
+CHECK_SIZE(s_scenario_palette_entry, 0x28);
+
 struct s_scenario_object_placement;
 struct s_scenario_block;
 struct s_object_placement_data;

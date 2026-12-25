@@ -9,6 +9,7 @@
 #include "unit_record.h"
 
 #include "base_definitions.h"
+#include "units.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -732,11 +733,11 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 					if (biped->seat_index != NONE)
 					{
 						s_unit_definition *parent_unit_tag = UNIT_DEFINITION(BIPED_GET(biped->parent_object_index));
-						byte *seat = (byte *)parent_unit_tag->unit.seats.address + biped->seat_index * 0xb0;
+						s_unit_seat_definition *seat = (s_unit_seat_definition *)parent_unit_tag->unit.seats.address + biped->seat_index;
 
-						if (*(real *)(seat + 0x20) > 0.0f)
+						if (seat->inverted_exit_delay > 0.0f)
 						{
-							delay = game_time_seconds_to_ticks(*(real *)(seat + 0x20));
+							delay = game_time_seconds_to_ticks(seat->inverted_exit_delay);
 						}
 					}
 					if (vehicle->inverted_contact_ticks > delay)

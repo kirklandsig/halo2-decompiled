@@ -28,14 +28,6 @@
 #include "actor_path_maneuvers.h"
 #include "actor_path_settings.h"
 
-/* These character settings determine the turning radius and when to use a quarter turn. */
-struct s_actor_vehicle_turn_settings
-{
-	byte field_0[0x20];
-	real turn_radius;
-	real minimum_tangent_distance;
-};
-
 /* arc_angle is in radians and is negative in reverse. exit_direction is the facing at the end.
    For tangent turns, ends_moving_away compares the final travel direction with the direction
    to the waypoint from the start of the turn. Quarter turns always leave it false. */
@@ -56,7 +48,7 @@ struct s_actor_vehicle_turn
 // the waypoint lose more as forward speed and the distance from the circle center to the waypoint grow.
 // Facing along the next path segment preserves the score. Facing against it halves the score.
 // @retail 0x298c30
-void actor_vehicle_score_turn(long object_index, s_actor_vehicle_turn_settings const *settings, real center_distance,
+void actor_vehicle_score_turn(long object_index, s_tag_element const *settings, real center_distance,
 	real forward_speed, s_actor_vehicle_turn *turn, point2f const *next_direction)
 {
 	s_slot_object_view *object = object_get(object_index);
@@ -120,7 +112,7 @@ static __forceinline void rot2d_sc(point2f const *in, real s, real c, point2f *o
 // Adds a turn to the candidates and rates it. tangent_direction is the facing at the end of the arc; in
 // reverse the vehicle travels the opposite way there.
 __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle, point2f const *tangent_direction,
-	point2f const *target_direction, long object_index, s_actor_vehicle_turn_settings const *settings, real center_distance, real forward_speed, point2f const *next_direction, point2f *travel_direction_out)
+	point2f const *target_direction, long object_index, s_tag_element const *settings, real center_distance, real forward_speed, point2f const *next_direction, point2f *travel_direction_out)
 {
 	point2f &travel_direction = *travel_direction_out;
 	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = *angle;
@@ -143,7 +135,7 @@ __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle
 // each is reached both forward and in reverse. A waypoint too near to the circle's center gets a quarter turn
 // forward and one in reverse instead, both with a score of 1.
 // @retail 0x298d90
-void actor_vehicle_generate_turns(long actor_index, long object_index, s_actor_vehicle_turn_settings const *settings, point2f const *facing,
+void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_element const *settings, point2f const *facing,
 	point2f const *left, point2f const *next_direction, real turn_radius, point2f const *position, point2f const *waypoint_offset)
 {
 	long const *const actor_index_reference = &actor_index;
@@ -320,7 +312,7 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 // Each blocked side costs a fifth of the score. A blocked center or two blocked sides stop the trace
 // at that step and scale the score by the fraction of steps completed before it.
 // @retail 0x299460
-bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_actor_vehicle_turn_settings const *settings,
+bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_tag_element const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
 	real turn_radius, s_vehicle_turn_obstacles const *obstacle_list)
 {
@@ -335,7 +327,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	{
 		point2f_offset_along_vector((point2f const *)position, -turn_radius, (point2f const *)left, &circle_center);
 	}
-	real clearance = *(real *)((byte const *)settings + 0x14);
+	real clearance = settings->clearance_radius;
 	short node_index = path_get_sector_node_index(*(long *)((byte *)actor + 0x28c));
 	point3f *path_position = (point3f *)((byte *)actor + 0x27c);
 	vector3f trace_direction;
@@ -548,7 +540,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
-	s_actor_vehicle_turn_settings const *settings = (s_actor_vehicle_turn_settings const *)actor_get_character_vehicle_entry(actor_index, ((s_object_common_datum *)object)->definition_index);
+	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, ((s_object_common_datum *)object)->definition_index);
 	bool has_next_direction = false;
 	bool is_last_waypoint = false;
 	if (pass == 0)
@@ -603,7 +595,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				obstacle_list.flag3_count = 0;
 				*(short *)obstacle_list.unknown08 = 0;
 				obstacle_list_collect_nearby(actor_index, true, &path_settings, &obstacle_list, 0, &position, circle_radius * 3.0f, waypoint_offset, 0, object_index, NONE);
-				obstacle_list_group(&obstacle_list, *(real *)((byte const *)settings + 0x14));
+				obstacle_list_group(&obstacle_list, settings->clearance_radius);
 			}
 			s_actor_vehicle_turn *turn = (s_actor_vehicle_turn *)((byte *)actor + 0x654);
 			bool needs_new_turn = true;
@@ -689,8 +681,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 						(point2f const *)((byte *)actor + 0x548 + path_offset),
 						(point2f const *)&position, (point2f const *)&next_direction, obstacles);
 				}
-				real maximum_steering = *(real *)((byte const *)settings + 0x30) * 0.01745329238474369f;
-				real steering_scale = *(real *)((byte const *)settings + 0x38);
+				real maximum_steering = settings->maximum_yaw * 0.01745329238474369f;
+				real steering_scale = settings->yaw_scale;
 				real steering_angle;
 				if (turn->uses_left_circle)
 				{
@@ -729,29 +721,29 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				real heading_speed = velocity->j * heading.j;
 				heading_speed += velocity->k * heading.k;
 				heading_speed += velocity->i * heading.i;
-				real full_throttle_speed = *(real *)((byte const *)settings + 0x68);
+				real full_throttle_speed = settings->full_throttle_speed;
 				real correction_gain;
 				if (full_throttle_speed > 0.0f)
-					correction_gain = *(real *)((byte const *)settings + 0x6c);
+					correction_gain = settings->correction_gain;
 				else
 				{
 					correction_gain = 4.019999980926514f;
 					full_throttle_speed = 6.0f;
 				}
 				real throttle = (speed_scale - heading_speed / full_throttle_speed) * correction_gain + speed_scale;
-				if (throttle > 0.0f && *(real *)((byte const *)settings + 0x60) > 0.0f)
+				if (throttle > 0.0f && settings->maximum_throttle_increase > 0.0f)
 				{
 					real throttle_change = throttle - actor->previous_arc_throttle;
-					if (throttle_change > *(real *)((byte const *)settings + 0x60))
-						throttle_change = *(real *)((byte const *)settings + 0x60);
+					if (throttle_change > settings->maximum_throttle_increase)
+						throttle_change = settings->maximum_throttle_increase;
 					throttle = actor->previous_arc_throttle + throttle_change;
 				}
 				actor->arc_throttle = 0.0f > throttle ? 0.0f : throttle;
 				*throttle_out = throttle;
-				*throttle_out = *throttle_out > *(real *)((byte const *)settings + 0x50) ?
-					*(real *)((byte const *)settings + 0x50) :
-					(-*(real *)((byte const *)settings + 0x50) > *throttle_out ?
-						-*(real *)((byte const *)settings + 0x50) : *throttle_out);
+				*throttle_out = *throttle_out > settings->maximum_throttle ?
+					settings->maximum_throttle :
+					(-settings->maximum_throttle > *throttle_out ?
+						-settings->maximum_throttle : *throttle_out);
 				*throttle_out = *throttle_out > 1.0f ? 1.0f : (-1.0f > *throttle_out ? -1.0f : *throttle_out);
 				*is_blocked_out = false;
 			}

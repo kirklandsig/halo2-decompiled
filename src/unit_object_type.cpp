@@ -8,6 +8,8 @@
 #include "havok_component_main_body.h"
 #include "unit_control_input.h"
 #include "base_definitions.h"
+#include "weapon_definition.h"
+#include "damage_report.h"
 #include "player_datum.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -259,15 +261,6 @@ bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short se
 	vector3f const *forward);
 void unit_camouflage_switch(long unit_index, bool start);
 
-/* who is responsible for damage */
-struct s_damage_owner
-{
-	long player_index;
-	long object_index;
-	short team;
-	short unknown0a;
-};
-
 /* one hit or one blast; damage.cpp explains the fields and flags */
 struct s_damage_event
 {
@@ -305,28 +298,6 @@ struct s_damage_event
 	bool attack_category;
 #endif
 	byte unknown85[3];
-};
-
-/* what an object is told about the damage it took; damage.cpp explains the flags */
-struct s_damage_report
-{
-	byte damage_kind;
-	byte unknown01[3];
-	dword flags;
-	long definition_index;
-	s_damage_owner owner;
-	vector3f direction;
-	point3f origin;
-	byte unknown30[4];
-	real scale;
-	real feedback_scale;
-	long reaction_animation_index;
-	short hit_node_index;
-	byte unknown42[2];
-	real body_damage;
-	real shield_damage;
-	real distance;
-	long reaction_type;
 };
 
 void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const *hit_direction, bool knocked, bool force);
@@ -900,7 +871,7 @@ short unit_find_unstowable_weapon_slot(long unit_index)
 	{
 		long weapon_index = unit->weapon_object_indices[i];
 
-		if (weapon_index != NONE && TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(UNIT_GET(weapon_index)) + 0x12c) >> 3) & 1))
+		if (weapon_index != NONE && TEST_FIELD_BIT((((s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index)))->flags >> 3) & 1))
 		{
 			result = (short)i;
 			break;
@@ -1187,7 +1158,7 @@ long unit_create_profile_weapon(s_unit_starting_weapon const *weapon, long unit_
 		{
 			s_unit_record *object = UNIT_GET(object_index);
 
-			if (*(long *)(UNIT_DEFINITION_GET(object) + 0x2c0) > 0)
+			if (((s_weapon_definition const *)UNIT_DEFINITION_GET(object))->magazine_count > 0)
 			{
 				weapon_magazine_set_rounds(object_index, weapon->rounds_loaded, 0, weapon->rounds_total);
 			}
@@ -1411,7 +1382,7 @@ void unit_die_when_timer_expires(long unit_index)
 // @retail 0xc6fb0
 bool __stdcall vehicle_seat_is_in_reach(long unit_index, long a, short seat_index)
 {
-	long marker_name = *(long *)((byte *)&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(unit_index)))[seat_index] + 0xc);
+	long marker_name = UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(unit_index)))[seat_index].entry_marker_name;
 	bool found = false;
 	s_object_marker markers[4];
 	long count = object_find_markers(unit_index, marker_name, markers, 4, false);
@@ -1522,24 +1493,24 @@ void __stdcall unit_set_slot_weapon(short slot_index, long weapon_index, long mo
 // @retail 0xd0870
 void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, long secondary)
 {
-	byte *unit_definition = UNIT_DEFINITION_GET(UNIT_GET(unit_index));
-	byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+	s_unit_definition *unit_definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit_index));
+	s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 	long parent_marker_name;
 
 	if (!secondary)
 	{
-		parent_marker_name = *(long *)(unit_definition + 0x158);
+		parent_marker_name = unit_definition->unit.right_hand_node;
 	}
 	else
 	{
-		parent_marker_name = *(long *)(unit_definition + 0x15c);
+		parent_marker_name = unit_definition->unit.left_hand_node;
 	}
 	s_object_marker marker;
-	long marker_name = *(long *)(unit_definition + 0x160);
+	long marker_name = unit_definition->unit.preferred_gun_node;
 	if (marker_name == NONE || marker_name == 0 ||
 		!object_find_markers(weapon_index, marker_name, &marker, 1, true))
 	{
-		marker_name = *(long *)(weapon_tag_bytes + 0x284);
+		marker_name = weapon_definition->hand_marker_name;
 	}
 	item_attach_to_unit_marker(weapon_index, unit_index, parent_marker_name, marker_name);
 }
@@ -1751,8 +1722,8 @@ bool __stdcall unit_eject_boarded_occupant(long unit_index, bool request_death, 
 		return false;
 	s_unit_seat_definition *seat = &UNIT_SEATS(UNIT_DEFINITION_GET(parent))[seat_index];
 	long occupant_index = NONE;
-	if (*(short *)((byte *)seat + 0x3e) != NONE)
-		occupant_index = unit_seat_find_seated_child(parent_index, *(short *)((byte *)seat + 0x3e));
+	if (seat->boarding_target_seat != NONE)
+		occupant_index = unit_seat_find_seated_child(parent_index, seat->boarding_target_seat);
 	if (occupant_index != NONE && occupant_index != unit_index)
 	{
 		s_unit_request request;
@@ -1817,7 +1788,7 @@ long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 		{
 			s_unit_record *child = UNIT_GET(child_index);
 
-			if ((1 << child->object_type) & 3 && TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(child) + 0xbc) >> 27) & 1))
+			if ((1 << child->object_type) & 3 && TEST_FIELD_BIT((((s_unit_definition *)UNIT_DEFINITION_GET(child))->unit.flags >> 27) & 1))
 			{
 				weapon_index = unit_find_usable_weapon(child_index, holder_index);
 				if (weapon_index != NONE)
@@ -1935,7 +1906,7 @@ long unit_get_aiming_object(long unit_index)
 				{
 					s_unit_record *child = (s_unit_record *)object_try_get(child_index, 3);
 
-					if (child && TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(child) + 0xbc) >> 27) & 1) &&
+					if (child && TEST_FIELD_BIT((((s_unit_definition *)UNIT_DEFINITION_GET(child))->unit.flags >> 27) & 1) &&
 						TEST_FIELD_BIT((child->object_flags >> 26) & 1))
 					{
 						unit_index = child_index;
@@ -2025,7 +1996,7 @@ void unit_follow_network_seat(long unit_index)
 bool __stdcall unit_can_ready_weapon(long unit_index, long unknown, long weapon_index)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
-	byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+	s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 	long seat_state_name;
 	bool seat_blocks;
 	bool result;
@@ -2057,12 +2028,12 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long unknown, long weapon_
 	}
 	else
 	{
-		byte available = unit_animation_supports_weapon(unit_index, unknown, *(long *)(weapon_tag_bytes + 0x288),
-			*(long *)(weapon_tag_bytes + 0x28c));
+		byte available = unit_animation_supports_weapon(unit_index, unknown, weapon_definition->animation_weapon_class,
+			weapon_definition->animation_weapon_type);
 
 		result = *(bool *)&available;
 	}
-	if (unit->controlling_player != NONE && TEST_FIELD_BIT((*(dword *)(weapon_tag_bytes + 0x12c) >> 29) & 1))
+	if (unit->controlling_player != NONE && TEST_FIELD_BIT((weapon_definition->flags >> 29) & 1))
 	{
 		result = false;
 	}
@@ -2290,7 +2261,7 @@ short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, sho
 		{
 			long weapon_index = unit->weapon_object_indices[i];
 			long time = unit->last_weapon_ready_time[i];
-			bool flag = (*(dword *)(UNIT_DEFINITION_GET(UNIT_GET(weapon_index)) + 0x12c) >> 3) & 1;
+			bool flag = (((s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index)))->flags >> 3) & 1;
 			bool better;
 
 			if (result == NONE)
@@ -2402,11 +2373,11 @@ void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_in
 	}
 	if (definition_index != NONE)
 	{
-		byte const *damage_tag = g_tag_instances[definition_index & 0xffff].bytes;
+		s_damage_definition const *damage_tag = (s_damage_definition const *)g_tag_instances[definition_index & 0xffff].bytes;
 
-		if (*(long *)(damage_tag + 0xac) != NONE)
+		if (damage_tag->impact_sound_index != NONE)
 		{
-			sound_play_on_node(unit_index, NONE, g_real_math_origin3d, g_real_math_forward3d, 1.0f, *(long *)(damage_tag + 0xac));
+			sound_play_on_node(unit_index, NONE, g_real_math_origin3d, g_real_math_forward3d, 1.0f, damage_tag->impact_sound_index);
 		}
 	}
 }
@@ -3550,29 +3521,30 @@ bool unit_seat_transform_look_vector(long unit_index, vector3f *vector)
 // @retail 0xc9e70
 void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *data, s_damage_report const *report)
 {
-	byte *bytes = (byte *)report;
+	s_damage_report *result = (s_damage_report *)report;
 	s_unit_record *unit = UNIT_GET(unit_index);
 	byte *header = (byte *)g_object_headers->data + (unit_index & 0xffff) * 0xc;
-	byte *unit_definition = UNIT_DEFINITION_GET(unit);
+	s_unit_definition *unit_definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool is_biped = (1 << header[3]) & 1;
-	byte *damage = g_tag_instances[*(long *)(bytes + 8) & 0xffff].bytes + 0x10;
-	bool hard = bytes[4] & 1;
+	s_damage_effect_definition *damage =
+		(s_damage_effect_definition *)(g_tag_instances[result->definition_index & 0xffff].bytes + 0x10);
+	bool hard = result->flags_low & 1;
 	bool knocked_down = false;
-	bool strong = hard && *(real *)(damage + 0x30) >= 10.0f;
+	bool strong = hard && damage->impulse >= 10.0f;
 
 	if (hard)
 	{
 		knocked_down = unit_animation_has_action(unit_index, 0x7000101, 0xd000042) && is_biped && biped_is_airborne(unit_index);
 	}
-	if (*(short *)damage == 3 && is_biped && TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(unit) + 0x1f0) >> 10) & 1))
+	if (damage->side_effect == 3 && is_biped && TEST_FIELD_BIT((((s_biped_definition *)UNIT_DEFINITION_GET(unit))->biped.flags >> 10) & 1))
 	{
 		biped_start_stun(unit_index);
 	}
 	bool ignore = false;
 	bool held = false;
 	bool force = false;
-	*(long *)(bytes + 0x50) = 0;
-	if ((data->flags & 0x10) || TEST_FIELD_BIT((damage[4] >> 4) & 1) || TEST_FIELD_BIT((unit->state_flags >> 19) & 1))
+	result->reaction_type = 0;
+	if ((data->flags & 0x10) || TEST_FIELD_BIT((damage->flags_low >> 4) & 1) || TEST_FIELD_BIT((unit->state_flags >> 19) & 1))
 	{
 		ignore = true;
 	}
@@ -3592,7 +3564,7 @@ void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event co
 		{
 			held = true;
 		}
-		if (TEST_FIELD_BIT((*(dword *)(unit_definition + 0xbc) >> 7) & 1) && !TEST_FIELD_BIT((damage[4] >> 2) & 1))
+		if (TEST_FIELD_BIT((unit_definition->unit.flags >> 7) & 1) && !TEST_FIELD_BIT((damage->flags_low >> 2) & 1))
 		{
 			held = true;
 		}
@@ -3605,14 +3577,14 @@ void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event co
 			held = true;
 		}
 	}
-	if (*(dword *)(damage + 4) & 0x4000)
+	if (damage->flags & 0x4000)
 	{
 		force = true;
 	}
 	if (!ignore)
 	{
-		*(long *)(bytes + 0x50) = unit_choose_damage_reaction(unit_index, hard, strong, knocked_down, held, force,
-			unit->recent_shield_damage + *(real *)(bytes + 0x48), unit->recent_body_damage + *(real *)(bytes + 0x44));
+		result->reaction_type = unit_choose_damage_reaction(unit_index, hard, strong, knocked_down, held, force,
+			unit->recent_shield_damage + result->shield_damage, unit->recent_body_damage + result->body_damage);
 	}
 }
 
@@ -4776,11 +4748,11 @@ void unit_cause_area_damage(long unit_index, short type)
 
 			if (weapon_index != NONE)
 			{
-				byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 
-				if (TEST_FIELD_BIT((*(dword *)(weapon_tag_bytes + 0x12c) >> 15) & 1))
+				if (TEST_FIELD_BIT((weapon_definition->flags >> 15) & 1))
 				{
-					damage_definition_index = *(long *)(weapon_tag_bytes + 0x190);
+					damage_definition_index = weapon_definition->melee_damage_index;
 				}
 			}
 		}
@@ -5593,8 +5565,8 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		s_unit_record *unit = UNIT_GET(unit_index);
 		s_unit_record *weapon = UNIT_GET(weapon_index);
 		long definition_index = UNIT_GET(weapon_index)->definition_index;
-		byte *weapon_tag_bytes = g_tag_instances[definition_index & 0xffff].bytes;
-		long magazine_count = *(long *)(weapon_tag_bytes + 0x2c0);
+		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[definition_index & 0xffff].bytes;
+		long magazine_count = weapon_definition->magazine_count;
 		long first_slot = NONE;
 		bool weapon_empty = false;
 		bool second_hand_only;
@@ -5608,7 +5580,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 
 		while (i < magazine_count)
 		{
-			short rounds_total_maximum = *(short *)(*(byte **)(weapon_tag_bytes + 0x2c4) + i * 0x5c + 8);
+			short rounds_total_maximum = *(short *)((byte *)weapon_definition->magazines + i * 0x5c + 8);
 
 			if (rounds_total_maximum > 0)
 			{
@@ -5637,7 +5609,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			if (unit->weapon_object_indices[i] != NONE)
 			{
 				bool matches = weapon->definition_index == UNIT_GET(unit->weapon_object_indices[i])->definition_index ||
-					*(long *)(weapon_tag_bytes + 0x304) == UNIT_GET(unit->weapon_object_indices[i])->definition_index;
+					weapon_definition->depleted_definition_index == UNIT_GET(unit->weapon_object_indices[i])->definition_index;
 
 				if (matches)
 				{
@@ -5645,7 +5617,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 					{
 						first_slot = i;
 					}
-					for (long m = 0; m < *(long *)(weapon_tag_bytes + 0x2c0); m++)
+					for (long m = 0; m < weapon_definition->magazine_count; m++)
 					{
 						long rounds = weapon_get_reserve_rounds(m, unit->weapon_object_indices[i], true);
 
@@ -5670,8 +5642,8 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			{
 				s_unit_record *held_weapon = UNIT_GET(held[hand]);
 
-				byte *held_definition = UNIT_DEFINITION_GET(UNIT_GET(held[hand]));
-				bool held_flag = bit_vector_test((dword const *)(held_definition + 0x12c), 3);
+				s_weapon_definition const *held_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(held[hand]));
+				bool held_flag = bit_vector_test(&held_definition->flags, 3);
 
 				if (held_flag || *((char *)held_weapon + 0x20c) == 1 || *((char *)held_weapon + 0x20c) == 2)
 				{
@@ -5692,10 +5664,10 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			if (held[0] != NONE)
 			{
 				s_unit_record *first_weapon = UNIT_GET(held[0]);
-				byte *held_definition = UNIT_DEFINITION_GET(first_weapon);
+				s_weapon_definition const *held_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(first_weapon);
 
-				first_dual_wieldable = bit_vector_test((dword const *)(held_definition + 0x12c), 22) ||
-					bit_vector_test((dword const *)(held_definition + 0x12c), 23);
+				first_dual_wieldable = bit_vector_test(&held_definition->flags, 22) ||
+					bit_vector_test(&held_definition->flags, 23);
 			}
 			if (!first_dual_wieldable)
 			{
@@ -5730,13 +5702,13 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 				if (modes[hand + 2])
 				{
 					if ((weapon->definition_index == UNIT_GET(held[hand])->definition_index ||
-						*(long *)(weapon_tag_bytes + 0x304) == UNIT_GET(held[hand])->definition_index) &&
+						weapon_definition->depleted_definition_index == UNIT_GET(held[hand])->definition_index) &&
 						*(real *)((byte *)UNIT_GET(held[hand]) + 0x184) > *(real *)((byte *)weapon + 0x184))
 					{
 						continue;
 					}
 					if (weapon->definition_index == UNIT_GET(held[hand])->definition_index ||
-						*(long *)(weapon_tag_bytes + 0x304) == UNIT_GET(held[hand])->definition_index || !hand_dual)
+						weapon_definition->depleted_definition_index == UNIT_GET(held[hand])->definition_index || !hand_dual)
 					{
 						modes[hand + 2] = false;
 						modes[hand] = false;
@@ -5757,13 +5729,13 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 				{
 					long held_index = held[hand];
 					s_unit_record *held_weapon = UNIT_GET(held_index);
-					byte *held_definition = UNIT_DEFINITION_GET(held_weapon);
+					s_weapon_definition const *held_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(held_weapon);
 
 					if (held_weapon->definition_index == weapon->definition_index)
 					{
 						long held_total = 0;
 
-						for (long m = 0; m < *(long *)(held_definition + 0x2c0); m++)
+						for (long m = 0; m < held_definition->magazine_count; m++)
 						{
 							long rounds = weapon_get_reserve_rounds(m, held[hand], true);
 
@@ -5938,18 +5910,18 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			real scale = 1.0f;
 			long sound;
 
-			if (weapon_index != NONE && *(short *)(UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & 0xffff].unit) + 0x1fe) > 0)
+			if (weapon_index != NONE && ((s_weapon_definition const *)UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & 0xffff].unit))->zoom_level_count > 0)
 			{
-				byte *weapon_tag_bytes = UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & 0xffff].unit);
+				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & 0xffff].unit);
 
 				if (unit->current_zoom_level == NONE)
 				{
-					sound = *(long *)(weapon_tag_bytes + 0x278);
+					sound = weapon_definition->zoom_out_sound;
 				}
 				else
 				{
-					sound = *(long *)(weapon_tag_bytes + 0x270);
-					short levels = *(short *)(weapon_tag_bytes + 0x1fe);
+					sound = weapon_definition->zoom_in_sound;
+					short levels = weapon_definition->zoom_level_count;
 
 					if (levels > 1)
 					{
@@ -6445,7 +6417,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
-	byte *definition = g_tag_instances[report->definition_index & 0xffff].bytes;
+	s_damage_definition *definition = (s_damage_definition *)g_tag_instances[report->definition_index & 0xffff].bytes;
 	bool hard = report->flags & 1;
 	real total = report->shield_damage;
 
@@ -6502,7 +6474,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	real shield = unit->lingering_body_damage + unit->lingering_shield_damage;
 	if (shield > 0.0f)
 	{
-		unit->pending_damage_category = *(word *)(definition + 0x12);
+		unit->pending_damage_category = definition->unsigned_category;
 		unit->damage_report_delay_ticks = (short)unit_round(g_game_time_globals->ticks_per_second * 1.5f);
 		if (shield < unit->peak_recent_damage)
 		{
@@ -6516,7 +6488,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	}
 	if (report->body_damage > 0.0f || report->shield_damage > 0.0f)
 	{
-		unit_camouflage_weaken(unit_index, *(real *)(definition + 0x30), 0.0f);
+		unit_camouflage_weaken(unit_index, definition->camouflage_weakening, 0.0f);
 	}
 	if (report->reaction_type > 0)
 	{
@@ -6530,7 +6502,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	}
 	if (report->owner.player_index != NONE || report->owner.object_index != NONE)
 	{
-		unit_remember_attacker(unit_index, total, *(short *)(definition + 0x12), hard, report->owner.player_index,
+		unit_remember_attacker(unit_index, total, definition->category, hard, report->owner.player_index,
 			report->owner.team, report->owner.object_index, report->damage_kind);
 	}
 	dword flags = report->flags;
@@ -6546,7 +6518,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	s_unit_record *attacker = (s_unit_record *)object_try_get(attacker_index, 3);
 	if (unit->actor_index != NONE || (attacker && attacker->actor_index != NONE))
 	{
-		short type = *(short *)(definition + 0x12);
+		short type = definition->category;
 
 		switch ((report->damage_kind & 0x3f) - 0x1d)
 		{
@@ -6575,19 +6547,19 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	}
 	if (g_game_globals->simulation_mode != 4 && unit->actor_index != NONE && report->flags & 4)
 	{
-		if (*(real *)(definition + 0x58) > report->distance)
+		if (definition->ai_impulse_radius > report->distance)
 		{
-			real shake = (*(real *)(definition + 0x58) - report->distance) / *(real *)(definition + 0x58) *
-				(*(real *)(definition + 0x60) - *(real *)(definition + 0x5c)) + *(real *)(definition + 0x5c);
+			real shake = (definition->ai_impulse_radius - report->distance) / definition->ai_impulse_radius *
+				(definition->ai_impulse_at_center - definition->ai_impulse_at_radius) + definition->ai_impulse_at_radius;
 
 			ai_on_unit_damage_impulse(unit_index, shake, &report->direction);
 		}
 	}
-	if (unit->controlling_player != NONE && *(real *)(definition + 0x34) > 0.0f && g_game_globals->game_type == 2)
+	if (unit->controlling_player != NONE && definition->stun_increment > 0.0f && g_game_globals->game_type == 2)
 	{
 		byte *globals = g_globals_tag->player_information;
-		real add = *(real *)(definition + 0x34) * report->scale;
-		real cap = *(real *)(definition + 0x38) * report->scale;
+		real add = definition->stun_increment * report->scale;
+		real cap = definition->maximum_stun * report->scale;
 
 		if (0.0f > add)
 		{
@@ -6609,7 +6581,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 				unit->stun_strength = cap;
 			}
 		}
-		short ticks = (short)unit_round(g_game_time_globals->ticks_per_second * *(real *)(definition + 0x3c));
+		short ticks = (short)unit_round(g_game_time_globals->ticks_per_second * definition->stun_time);
 		short minimum = (short)unit_round(g_game_time_globals->ticks_per_second * *(real *)(globals + 0x84));
 		short maximum = (short)unit_round(g_game_time_globals->ticks_per_second * *(real *)(globals + 0x88));
 		if (unit->stun_ticks < minimum)
@@ -6930,8 +6902,8 @@ void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real sc
 
 	if (weapon_index != NONE)
 	{
-		byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
-		s_unit_melee_box const *melee_box = (s_unit_melee_box const *)(weapon_tag_bytes + 0x1b0);
+		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		s_unit_melee_box const *melee_box = (s_unit_melee_box const *)((byte const *)weapon_definition + 0x1b0);
 		short hit_type = NONE;
 		real hit_t;
 		point3f center;
@@ -7031,11 +7003,11 @@ void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real sc
 		}
 		if (damage_index == NONE)
 		{
-			damage_index = *(long *)(weapon_tag_bytes + 0x190);
+			damage_index = weapon_definition->melee_damage_index;
 		}
 		if (self_damage_index == NONE)
 		{
-			self_damage_index = *(long *)(weapon_tag_bytes + 0x198);
+			self_damage_index = weapon_definition->melee_self_damage_index;
 		}
 		if (damage_index == NONE)
 		{

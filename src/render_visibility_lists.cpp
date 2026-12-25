@@ -810,8 +810,8 @@ void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibil
 
 PRIVATE __forceinline void mark_visible_part(byte *geometry, long index, dword *mask)
 {
-	byte *part = *(byte **)(geometry + 4) + index * 0x48;
-	for (long bit = *(short *)(part + 0xa); bit < *(short *)(part + 0xa) + *(short *)(part + 0xc); ++bit)
+	s_geometry_part_range *part = (s_geometry_part_range *)(*(byte **)(geometry + 4) + index * 0x48);
+	for (long bit = part->first_subpart; bit < part->first_subpart + part->subpart_count; ++bit)
 		mask[bit >> 5] |= 1 << (bit & 31);
 }
 
@@ -958,9 +958,9 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 				data = (byte *)*(dword const *)(*(byte **)(structure + 0x13c) + definition_index * 0xc8 + 0x50);
 			}
 		}
-		byte *part = *(byte **)(data + 4) + part_index * 0x48;
-		long first = *(short *)(part + 0xa);
-		long count = *(short *)(part + 0xc);
+		s_geometry_part_range *part = (s_geometry_part_range *)(*(byte **)(data + 4) + part_index * 0x48);
+		long first = part->first_subpart;
+		long count = part->subpart_count;
 		for (long i = first; i < first + count && !result; ++i)
 			result = (mask[i >> 5] & (1 << (i & 31))) != 0;
 	}

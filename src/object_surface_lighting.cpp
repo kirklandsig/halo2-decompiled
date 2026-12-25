@@ -1553,7 +1553,6 @@ struct s_sample_point
     real weight[4];
 };
 struct s_light_transfer_definition;
-struct s_material_shader_reference;
 
 PRIVATE __forceinline void surface_pin_color(color3f *color)
 {
@@ -1585,8 +1584,8 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
         s_mesh *mesh = NULL;
         if (lightmap_get_triangle_mesh(triangle, &mesh))
         {
-            byte *part = *(byte **)((byte *)mesh + 4) + triangle->part_index * 0x48;
-            if (geometry_part_skips_lightmap(*(word *)part))
+            s_geometry_part_range *part = (s_geometry_part_range *)(*(byte **)((byte *)mesh + 4) + triangle->part_index * 0x48);
+            if (geometry_part_skips_lightmap(part->type))
             {
                 // Skipping the lightmap counts as success. Only value requests a gray sample.
                 if ((byte)value)
@@ -1616,8 +1615,9 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
                 bitmap_index = *(short *)entry;
                 per_vertex = false;
             }
-            long material = geometry_material_get_bitmap((s_material_shader_reference const *)(
-                *(byte **)((byte *)g_loaded_level_section + 0xa8) + *(short *)(part + 4) * 0x20));
+            long material = geometry_material_get_bitmap(
+                (s_material_shader_reference *)(
+                    *(byte **)((byte *)g_loaded_level_section + 0xa8) + part->material_index * 0x20));
             vector3f normal = *g_real_math_up3d;
             color3f base = *g_color_rgb_pink;
             color3f lightmap = *g_color_rgb_yellow;
@@ -1775,9 +1775,10 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
             }
             real u, v;
             surface_interpolate_base_uv(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
-            byte *part = *(byte **)((byte *)mesh + 4) + triangle->part_index * 0x48;
-            long material = geometry_material_get_bitmap((s_material_shader_reference const *)(
-                *(byte **)(definition + 0x64) + *(short *)(part + 4) * 0x20));
+            s_geometry_part_range *part = (s_geometry_part_range *)(*(byte **)((byte *)mesh + 4) + triangle->part_index * 0x48);
+            long material = geometry_material_get_bitmap(
+                (s_material_shader_reference *)(
+                    *(byte **)(definition + 0x64) + part->material_index * 0x20));
             color3f sampled;
             if (surface_sample_base_texture(material, 0, u, v, &sampled))
             {

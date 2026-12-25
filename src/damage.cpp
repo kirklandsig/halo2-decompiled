@@ -3,6 +3,8 @@
    It also covers recharge, damage to riders, death effects and how model regions break apart. */
 
 #include "base_definitions.h"
+#include "damage_report.h"
+#include "damage.h"
 #include "creature_datum.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -170,15 +172,6 @@ struct s_damage_object_header
 
 #define DAMAGE_OBJECT(index) (((s_damage_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
-/* Damage credit follows the responsible player, object and team. */
-struct s_damage_owner
-{
-	long player_index;
-	long object_index;
-	short team;
-	short unknown0a;
-};
-
 /* One hit or blast occupies 0x88 bytes. damage_event_initialize supplies defaults.
    Event flags 0x1 and 0x4 mark a blast and a request to kill outright. Flag 0x8 enables actor scaling,
    0x10 suppresses the reaction and 0x20 skips shield damage. Flag 0x40 records a creature hit under
@@ -263,19 +256,6 @@ struct s_damage_region_accumulator
 	short constraints_to_break;
 	short constraints_to_loosen;
 	dword flags;
-};
-
-/* The damage tag starts this block at +0x10. Side effect 2 can kill an enemy biped from behind.
-   Side effect 3 drains shields within shield_bypass_radius. Category 1 skips difficulty scaling of
-   body and shield capacity. The flags here are the hit_rules of s_damage_definition. */
-struct s_damage_effect_definition
-{
-	short side_effect;
-	short category;
-	dword flags;
-	byte unknown08[0x40 - 0x8];
-	string_handle damage_group;
-	string_handle damage_group_b;
 };
 
 struct s_damage_effect_tag
@@ -438,37 +418,6 @@ struct s_damage_object_definition
 	} flags;
 };
 
-/* Blast distances use world units and angles use radians. A positive player_radius sets the range
-   of screen feedback and can extend the search. In area_flags, 0x1 preserves the incoming scale
-   and 0x2 selects only player units.
-   In hit_rules, 0x1 excludes the owner, 0x2 enables lethal region hits and 0x8 excludes nonhostile units.
-   Rule 0x20 gets through damage info flag 0x20. Rules 0x40 and 0x200 skip body and shield damage.
-   Rule 0x1000 restricts blasts to eligible creatures. With 0x400, a recorded creature hit blocks further
-   hits on the same event copy. Rule 0x2000 skips the direct rider multiplier. Rule 0x8000 excludes
-   campaign player units from the ordinary blast test. */
-struct s_damage_definition
-{
-	real minimum_radius;
-	real maximum_radius;
-	byte unknown08[4];
-	dword area_flags;
-	byte unknown10[4];
-	dword hit_rules;
-	real ray_spread;
-	byte unknown1c[0x28 - 0x1c];
-	real cone_inner_angle;
-	real cone_outer_angle;
-	byte unknown30[0x44 - 0x30];
-	real direct_rider_multiplier;
-	real inner_rider_multiplier;
-	real outer_rider_multiplier;
-	byte unknown50[0x58 - 0x50];
-	real ai_impulse_radius;
-	byte unknown5c[0x64 - 0x5c];
-	real player_radius;
-	real shield_bypass_radius;
-};
-
 /* Each record in g_player_records occupies 0x21c bytes. */
 struct s_damage_player
 {
@@ -519,7 +468,6 @@ void object_get_region_arrays(long object_index, long *state_count, byte **state
 void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only);
 void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
 	vector3f const *impact_normal);
-struct s_damage_report;
 void damage_apply_aftermath(s_damage_report const *report, long object_index);
 void __stdcall biped_spawn_characters_on_death(long object_index);
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *origin, vector3f const *direction);
@@ -1464,14 +1412,14 @@ real damage_get_rider_multiplier(long rider_index, long vehicle_index, s_damage_
 	if (field_4_2 && ((1 << rider->type) & 3) && ((1 << vehicle->type) & 3) && !(definition->hit_rules & 0x2000) &&
 		(seat_index = rider->parent_seat_index) != NONE)
 	{
-		byte *seat = seat_index * 0xb0 + *(byte **)(g_tag_instances[vehicle->tag_index & 0xffff].bytes + 0x1cc);
+		s_unit_seat_definition *seat = (s_unit_seat_definition *)(seat_index * 0xb0 + *(byte **)(g_tag_instances[vehicle->tag_index & 0xffff].bytes + 0x1cc));
 		long count = *(long *)(field_4_2 + 0xd8);
 
 		for (long i = 0; i < count; i++)
 		{
 			byte *entry = *(byte **)(field_4_2 + 0xdc) + i * 0x14;
 
-			if (*(long *)entry == *(long *)(seat + 4))
+			if (*(long *)entry == seat->label)
 			{
 				result = *(real *)(entry + 4) * definition->direct_rider_multiplier;
 				break;
@@ -2266,12 +2214,12 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			{
 				if (iterator.seat_index != NONE)
 				{
-					byte *seat = (byte *)definition->unit.seats.address + iterator.seat_index * 0xb0;
+					s_unit_seat_definition *seat = (s_unit_seat_definition *)definition->unit.seats.address + iterator.seat_index;
 
-					bool seat_ejects = bit_vector_test((dword *)seat, 19);
+					bool seat_ejects = bit_vector_test(&seat->flag_bits, 19);
 
 					// Seat flag 19 reveals the occupant when this part reaches damage state 3 or higher.
-					if (seat_ejects && *(long *)(seat + 0xac) == permutation->affected_part_index)
+					if (seat_ejects && seat->affected_part_index == permutation->affected_part_index)
 						object_hide_or_show(iterator.unit_index, false);
 				}
 			}
@@ -2545,35 +2493,36 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
    In campaign, *is_campaign_enemy_attacker marks damage from a team hostile to team 1 that receives the difficulty factor.
    The definition pointer starts at +0x10 in the damage tag. */
 // @retail 0xd9b60
-real damage_calculate_base_amount(s_damage_event *data, byte const *definition, long object_index, bool *is_campaign_enemy_attacker)
+real damage_calculate_base_amount(s_damage_event *data, byte const *definition_bytes, long object_index, bool *is_campaign_enemy_attacker)
 {
-	real amount = *(real const *)(definition + 0x10);
+	s_damage_effect_definition const *definition = (s_damage_effect_definition const *)definition_bytes;
+	real amount = definition->damage_lower;
 
-	if (amount == *(real const *)(definition + 0x14))
-		amount = *(real const *)(definition + 0x10);
+	if (amount == definition->damage_upper)
+		amount = definition->damage_lower;
 	else
-		amount = damage_random_range(*(real const *)(definition + 0x10), *(real const *)(definition + 0x14));
+		amount = damage_random_range(definition->damage_lower, definition->damage_upper);
 
-	real damage = ((1.0f - data->scale) * *(real const *)(definition + 0xc) + amount * data->scale) *
+	real damage = ((1.0f - data->scale) * definition->minimum_damage + amount * data->scale) *
 		data->damage_multiplier;
 
 	if (data->owner.object_index != NONE)
 	{
-		byte *owner = (byte *)object_try_get(data->owner.object_index, 3);
+		s_unit_record *owner = (s_unit_record *)object_try_get(data->owner.object_index, 3);
 
 		if (owner)
 		{
-			if (*(long *)(owner + 0x24c) != NONE)
-				owner = (byte *)DAMAGE_OBJECT(*(long *)(owner + 0x24c));
-			if (*(long *)(owner + 0x12c) != NONE)
-				ai_scale_outgoing_damage(*(long *)(owner + 0x12c), &damage, (s_ai_scale_source const *)data);
+			if (owner->gunner_index != NONE)
+				owner = (s_unit_record *)DAMAGE_OBJECT(owner->gunner_index);
+			if (owner->actor_index != NONE)
+				ai_scale_outgoing_damage(owner->actor_index, &damage, (s_ai_scale_source const *)data);
 			// In campaign, unit flag 31 blocks damage from unit owners outside team 1.
 			if (g_game_globals->game_type == 1)
 			{
 				s_damage_object *object = DAMAGE_OBJECT(object_index);
 
 				if (((1 << object->type) & 3) && (bool)((((s_unit_record *)object)->state_flags >> 31) & 1) &&
-					*(short *)(owner + 0x138) != 1)
+					owner->team != 1)
 				{
 					damage = 0.0f;
 				}
@@ -2601,32 +2550,6 @@ real damage_calculate_base_amount(s_damage_event *data, byte const *definition, 
 	}
 	return damage;
 }
-
-/* What an object is told about the damage it took; the clients of a network game get it too.
-   flags: 0x1 the body is depleted, 0x2 the shield is depleted, 0x4 a blast, 0x8 positive base damage,
-   0x10 the owner is no enemy, 0x20 no reaction, 0x40 killed outright, 0x80 a hit on a lethal region, 0x100
-   the object was hit itself, 0x200 outside the radius or the cone of the blast, 0x400 the object is to be
-   deleted, 0x800 the death is not scored. */
-struct s_damage_report
-{
-	byte damage_kind;
-	byte unknown01[3];
-	dword flags;
-	long definition_index;
-	s_damage_owner owner;
-	vector3f direction;
-	point3f origin;
-	byte unknown30[4];
-	real scale;
-	real feedback_scale;
-	long reaction_animation_index;
-	short hit_node_index;
-	byte unknown42[2];
-	real body_damage;
-	real shield_damage;
-	real distance;
-	long reaction_type;
-};
 
 void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *data, s_damage_report const *report);
 void creature_controller_on_death(long object_index, word damage_type, long attacker_index);
@@ -2659,8 +2582,8 @@ void creature_on_lethal_damage(long object_index, dword flags, s_damage_report c
 		}
 		if (creature->controller_type != NONE)
 		{
-			byte *damage_effect_tag = g_tag_instances[report->definition_index & 0xffff].bytes;
-			creature_controller_on_death(object_index, *(word *)(damage_effect_tag + 0x12), report->owner.object_index);
+			s_damage_definition *damage_effect_tag = (s_damage_definition *)g_tag_instances[report->definition_index & 0xffff].bytes;
+			creature_controller_on_death(object_index, damage_effect_tag->unsigned_category, report->owner.object_index);
 		}
 	}
 }
@@ -2748,7 +2671,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_object_definition *object_definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
-	byte *definition = g_tag_instances[report->definition_index & 0xffff].bytes;
+	s_damage_definition *definition = (s_damage_definition *)g_tag_instances[report->definition_index & 0xffff].bytes;
 	real body_damage = report->body_damage;
 
 	if ((report->flags & 1) && !(body_damage > 1.0f))
@@ -2804,7 +2727,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 	if (object_definition->acceleration_scale > 0.001f && (report->flags & 0x100))
 	{
 		vector3f direction = report->direction;
-		real scale = *(real *)(definition + 0x40) * object_definition->acceleration_scale;
+		real scale = definition->impulse * object_definition->acceleration_scale;
 
 		if (!(report->flags & 0x200) && scale > 0.001f)
 		{
@@ -2823,7 +2746,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				pushable = !((((s_unit_record *)object)->state_flags >> 19) & 1);
 			if (pushable)
 			{
-				bool large = report->scale > 0.5f && (*(dword *)(definition + 0x14) & 0x20);
+				bool large = report->scale > 0.5f && (definition->hit_rules & 0x20);
 				vector3f impulse;
 				vector3f lifted_impulse;
 				vector3f thrown_impulse;
@@ -3276,13 +3199,13 @@ void __stdcall damage_propagate_to_riders(s_damage_event const *data, long vehic
 		if ((definition->hit_rules & 8) && !game_is_team_hostile(unit->team, data->owner.team))
 			continue;
 
-		byte *seat = *(byte **)(parent_unit_tag + 0x1cc) + unit->parent_seat_index * 0xb0;
+		s_unit_seat_definition *seat = (s_unit_seat_definition *)(*(byte **)(parent_unit_tag + 0x1cc) + unit->parent_seat_index * 0xb0);
 
 		for (long i = 0; i < info->seat_count; i++)
 		{
 			byte *entry = info->seats + i * 0x14;
 
-			if (*(long *)entry == *(long *)(seat + 4))
+			if (*(long *)entry == seat->label)
 			{
 				real radius = *(real *)(entry + 8);
 				real scale;

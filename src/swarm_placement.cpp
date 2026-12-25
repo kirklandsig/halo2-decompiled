@@ -9,12 +9,6 @@
 #include "swarm_creature_spawn.h"
 #include "record_pool.h"
 
-struct s_swarm_character_definition
-{
-	byte field_0[0x18];
-	long creature_definition_index;
-};
-
 struct s_swarm_placement
 {
 	byte field_0[0x2e];
@@ -28,7 +22,7 @@ struct s_swarm_placement
 long __stdcall swarm_create_from_placement(long character_index, s_swarm_placement const *placement)
 {
 	long swarm_handle = NONE;
-	s_swarm_character_definition *character = (s_swarm_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
+	s_character_definition *character = character_definition_get(character_index);
 	if ((*(byte *)character_general_settings_get(character_index) & 1) && character->creature_definition_index != NONE)
 	{
 		swarm_handle = record_pool_allocate(g_swarms);

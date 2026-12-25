@@ -75,9 +75,9 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
 		s_prop_datum *target = prop_ref_get(actor->prop_ref_index);
 		s_actor_object_observation *target_state = prop_state_get_from_ref(target);
-		byte *first_settings = NULL;
-		byte *third_settings = NULL;
-		byte *second_settings = NULL;
+		s_character_weapon_settings *first_settings = NULL;
+		s_character_weapon_settings *third_settings = NULL;
+		s_character_weapon_settings *second_settings = NULL;
 		short current_slot = unit->current_weapon_index;
 		bool is_strong_target = target_state->vehicle_index != NONE || prop_has_strong_actor(actor->prop_ref_index);
 		point3f const *target_position = &target_state->position;
@@ -87,21 +87,21 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 		s_object_marker marker;
 		long weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[0];
 		if (weapon_index != NONE && object_find_markers(actor->unit_index, 0xb000683, &marker, 1, false) > 0)
-			first_settings = (byte *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
+			first_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
 		long third_weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[1];
 		if (third_weapon_index != NONE && object_find_markers(actor->unit_index, 0xf000684, &marker, 1, false) > 0)
-			third_settings = (byte *)actor_get_character_weapon_settings(actor_index, object_get(third_weapon_index)->tag_index);
+			third_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, object_get(third_weapon_index)->tag_index);
 		weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[1];
 		if (weapon_index != NONE && object_find_markers(actor->unit_index, 0xe000685, &marker, 1, false) > 0)
-			second_settings = (byte *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
+			second_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
 		long chosen_slot;
-		if (first_settings && ((is_strong_target && (!second_settings || *(real *)(second_settings + 0x10) > horizontal_distance ||
-			(current_slot == 0 && *(real *)(second_settings + 0x10) * 1.5f > horizontal_distance))) ||
-			(!third_settings && (!second_settings || *(real *)(second_settings + 0x10) > target->distance))))
+		if (first_settings && ((is_strong_target && (!second_settings || second_settings->minimum_range > horizontal_distance ||
+			(current_slot == 0 && second_settings->minimum_range * 1.5f > horizontal_distance))) ||
+			(!third_settings && (!second_settings || second_settings->minimum_range > target->distance))))
 		{
 			chosen_slot = 0;
 		}
-		else if (second_settings && (horizontal_distance >= *(real *)(second_settings + 0x10) &&
+		else if (second_settings && (horizontal_distance >= second_settings->minimum_range &&
 			(actor_behavior_find_level(actor_index, 0x1e) != NONE || is_strong_target) || !third_settings))
 		{
 			chosen_slot = 1;

@@ -4,6 +4,8 @@
 
 #include "scenario_squads.h"
 #include "base_definitions.h"
+#include "weapon_definition.h"
+#include "object_tag_definitions.h"
 #include "vehicle_tag_definition.h"
 #include "squads.h"
 #include "actor_datum.h"
@@ -871,15 +873,15 @@ real unit_get_combat_strength(long object_index)
 				s_slot_object_view *parent = object_get(object->parent_index);
 				if (parent->type == 1 && object->seat_index != NONE)
 				{
-					byte *tag = g_tag_instances[parent->tag_index & 0xffff].bytes;
-					byte *seats = *(byte **)(tag + 0x1cc);
-					result = *(real *)(seats + object->seat_index * 0xb0 + 0x38) + result;
+					s_unit_definition *tag = (s_unit_definition *)g_tag_instances[parent->tag_index & 0xffff].bytes;
+					s_unit_seat_definition *seats = (s_unit_seat_definition *)tag->unit.seats.address;
+					result = seats[object->seat_index].combat_strength + result;
 				}
 			}
 			if (first != NONE)
-				result = *(real *)(g_tag_instances[object_get(first)->tag_index & 0xffff].bytes + 0x238) + result;
+				result = ((s_weapon_definition const *)g_tag_instances[object_get(first)->tag_index & 0xffff].bytes)->combat_strength + result;
 			if (second != NONE)
-				result = *(real *)(g_tag_instances[object_get(second)->tag_index & 0xffff].bytes + 0x238) + result;
+				result = ((s_weapon_definition const *)g_tag_instances[object_get(second)->tag_index & 0xffff].bytes)->combat_strength + result;
 			if (actor && actor->is_pursuing_aggressively && settings)
 				result = *(real *)(settings + 0x164) + result;
 		}
@@ -1068,7 +1070,7 @@ bool unit_weapon_is_high_threat(long object_index)
 	if (held_index != NONE && ((s_prop_threshold_table *)g_globals_tag)->count > 0)
 	{
 		s_prop_thresholds *thresholds = ((s_prop_threshold_table *)g_globals_tag)->entries;
-		real held_value = *(real *)(g_tag_instances[((s_equipped_object_view *)((s_object_header_view *)((s_record_pool volatile *)g_object_headers)->data)[held_index & 0xffff].object)->tag_index & 0xffff].bytes + 0x238);
+		real held_value = ((s_weapon_definition const *)g_tag_instances[((s_equipped_object_view *)((s_object_header_view *)((s_record_pool volatile *)g_object_headers)->data)[held_index & 0xffff].object)->tag_index & 0xffff].bytes)->combat_strength;
 		result = thresholds->object_threshold <= held_value;
 	}
 	return result;

@@ -181,14 +181,6 @@ bool actor_solve_grenade_trajectory(short type, point3f const *origin, real spee
 	return result;
 }
 
-/* the throwing distances in the character's grenade settings */
-struct s_character_grenade_ranges
-{
-	byte unknown00[0x18];
-	real minimum_distance;
-	real maximum_distance;
-};
-
 /* the part of a prop's state that the test of a grenade target reads */
 struct s_grenade_target_state
 {
@@ -235,7 +227,7 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 	};
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	s_character_grenade_ranges *ranges = (s_character_grenade_ranges *)actor_get_current_grenade_settings(actor_index);
+	s_character_grenade_settings *ranges = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 
 	if (ranges)
 	{
@@ -378,7 +370,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
     s_slot_object_view *object = object_get(object_index);
     s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
     bool result = false;
-    byte *weapon_settings = (byte *)actor_get_current_weapon_settings(actor_index);
+    s_character_weapon_settings *weapon_settings = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
     real best_score = 0.0f;
     long best = NONE;
     if (object->type != 0 || object->player_index == NONE)
@@ -390,7 +382,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
             real x = center.x - actor->position.x;
             real y = center.y - actor->position.y;
             real z = center.z - actor->position.z;
-            real range = *(real *)(weapon_settings + 0x20);
+            real range = weapon_settings->target_marker_range;
             real distance_squared = z * z;
             distance_squared += x * x;
             distance_squared += y * y;
@@ -464,14 +456,14 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
-    byte *settings = (byte *)actor_get_current_grenade_settings(actor_index);
+    s_character_grenade_settings *settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
     /* An actor without grenade settings keeps the prepared throw. */
     if (!settings)
         goto done;
     {
         point3f target_point;
         path_point_get_world_position((s_path_node_position const *)((byte *)actor + 0x7d0), &target_point);
-        s_projectile_choice *choice = projectile_choice_get(*(short *)(settings + 4));
+        s_projectile_choice *choice = projectile_choice_get(settings->grenade_type);
         long definition_index = projectile_choice_definition(choice);
         vector3f direction;
         real speed;
