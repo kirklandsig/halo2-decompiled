@@ -166,12 +166,14 @@ def ring_way_round():
 @check
 def ring_shots():
     """A shot goes through an opening, not over the wall, past a pillar or through a block on the ring; the unit waits for a
-    window at the nearest opening that is not near the opponent."""
+    window at the nearest opening that is not near the opponent, but at one farther off when only that has a clear shot."""
     ring, gate, shut = last_fight.ring_place, last_fight.ring_place(31.0), last_fight.ring_place(0.0)
     for start, to, reaches in ((gate, (-25.5, 199.5, 21.0), True), (shut, (-24.0, 198.0, 21.0), False), (ring(50.0), gate, False),
                                (ring(60.0), ring(80.0), True)):
         assert last_fight.clear(start, to) == reaches, (start, to)
     assert last_fight.post(shut, (-26.0, 205.0, 21.0)) == ring(301.0) and last_fight.post(shut, (-29.0, 190.0, 21.0)) == gate
+    near, behind = ring(211.0), (-28.2, 195.7, 21.0)        # (a pillar stands between these two)
+    assert not last_fight.clear(near, behind) and last_fight.post(near, behind) == gate
 
 
 def walker(at):

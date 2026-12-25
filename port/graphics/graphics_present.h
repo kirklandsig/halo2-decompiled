@@ -1,0 +1,56 @@
+/* port/graphics/graphics_present.h: a presented frame's way out of the device, shared by graphics_present.c (the
+   present, the gamma ramp, the window), graphics_frame_file.c (the frame file) and graphics_frame_notes.c (the notes
+   beside it). */
+#ifndef PORT_GRAPHICS_PRESENT_H
+#define PORT_GRAPHICS_PRESENT_H
+
+#include "graphics_target.h"
+
+/* ---- the gamma ramp (graphics_present.c) ---- */
+
+/* the ramp the frame of that number was presented with. NULL: no ramp was sent, or it leaves every colour as it is;
+   and for the number 0, a picture that has been through its ramp already */
+D3DGAMMARAMP const *port_gamma_of(unsigned long frame);
+/* a row of 32-bit pixels (blue first) through a ramp */
+void port_gamma_row(D3DGAMMARAMP const *ramp, unsigned char *to, unsigned char const *from, DWORD width);
+
+/* ---- the frame file (graphics_frame_file.c) ---- */
+
+/* whether the frame about to be presented is one for the file, asked before the present so that the drawing
+   backend's commands can carry its copy */
+enum port_frame_due
+{
+	PORT_FRAME_NOT_DUE,      /* no file asked, the one numbered frame, the first frame, a frame within the interval, a
+	                            copy still awaited, the writer still busy */
+	PORT_FRAME_FOR_WRITER,   /* the writer thread's */
+	PORT_FRAME_AT_ONCE       /* the presenting thread's: there is no writer, or the notes alone are asked for */
+};
+enum port_frame_due port_frame_due(void);
+/* the frame to the file, at each present after the backend's; copied: whether the present's commands carry a copy of
+   it, which comes with a later port_frame_copy */
+void port_frame_file(struct port_target const *target, enum port_frame_due due, int copied);
+/* whether the file awaits such a copy */
+int port_frame_file_awaits(void);
+/* a frame's copy from the drawing backend: rows of width * 4 bytes, valid during the call */
+void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, unsigned long frame);
+/* the frame the software path's queue copied goes to the writer, waited for if need be */
+void port_frame_queued_hand(void);
+/* whether the notes are written with no picture (HALO2_PORT_FRAME_NOTES=1) */
+int port_frame_notes_alone(void);
+/* the frame the writer has is finished, for a program about to end */
+void port_frame_file_finish(void);
+/* the frame the window was handed, written to a file of its own (HALO2_PORT_WINDOW_FRAME_FILE, the frame numbered
+   HALO2_PORT_FRAME_NUMBER alone), so a test can compare it with the frame file's */
+void port_window_frame_file(unsigned char const *pixels, DWORD width, DWORD height, DWORD pitch, unsigned long number);
+
+/* ---- the notes (graphics_frame_notes.c) ---- */
+
+/* the notes of the frame being presented, a text of so many bytes; NULL with no memory for it */
+struct port_notes
+{
+	char *text;
+	size_t used, room;
+};
+void port_frame_notes(struct port_notes *notes, struct port_target const *target);
+
+#endif

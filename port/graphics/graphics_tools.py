@@ -32,7 +32,7 @@ SOFTWARE_VULKAN_DEVICE = "llvmpipe"
 RUNTIME_FILES = ["port/runtime/memory.c", "port/runtime/code_memory.c", "port/runtime/places_linux.c",
                  "port/runtime/errors.c"]
 
-# the window (port/window), which the device hands each presented frame (graphics_target.c, port_window_frame). Its C
+# the window (port/window), which the device hands each presented frame (graphics_present.c, port_window_frame). Its C
 # files, built with the window's own command (the RUNTIME_CC list in port/window/test.py, read as port/link.py reads a
 # folder's), and the runtime's other files (the gamepad the window plugs in, and what that calls), built with the
 # runtime's, go into one archive linked after the device, so each test program takes only the files its calls need
@@ -81,12 +81,14 @@ def game_cxx():
                                       compat=COMPAT, platform="port/platform", host_dirs=[],
                                       game_build=True)
         cmd = probe.command(settings, "-", OUT)
-        _GAME_CXX.extend([c for c in cmd[:-1] if c != "-fsyntax-only"] + [GAME_OPT])
+        cmd = [c for c in cmd[:-1] if c != "-fsyntax-only"] + [GAME_OPT]
         if not (ROOT / COMPAT / "string.h").exists():
             stand_in = OUT / "stand-in"
             stand_in.mkdir(parents=True, exist_ok=True)
             (stand_in / "string.h").write_text("/* empty stand-in: the compiler layer has no string.h yet */\n")
-            _GAME_CXX.append("-I" + str(stand_in.relative_to(ROOT)))
+            cmd.append("-I" + str(stand_in.relative_to(ROOT)))
+        # (at once: two parts may ask side by side)
+        _GAME_CXX[:] = cmd
     return list(_GAME_CXX)
 
 

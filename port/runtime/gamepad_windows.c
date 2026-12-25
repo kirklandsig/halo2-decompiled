@@ -232,6 +232,18 @@ static int port_winpad_other_plays(int number, long long since)
 	return 0;
 }
 
+/* says that a pad of another kind plays, and what the player can do where the
+   port had to guess the order of its buttons */
+static void port_winpad_tell_joypad(unsigned long model, int port)
+{
+	fprintf(stderr, "port runtime: gamepads: a gamepad that Windows's gamepad library does not know (%04lx:%04lx) is in port %d "
+		"all the same, by a list of its buttons. It does not rumble.\n", model >> 16, model & 0xffff, port + 1);
+	if (port_joypad_guessed(model))
+		fprintf(stderr, "port runtime: gamepads: the list is that of PlayStation pads, since this one has as many buttons and sticks. "
+			"If its buttons are in the wrong places, give the game a line for it in HALO2_PORT_GAMEPAD_MAP, the one with "
+			PORT_MAP_DIGITS " in its first word.\n", PORT_MAP_DIGITS_OF(model >> 16, model & 0xffff));
+}
+
 /* a gamepad into a port: its own when that is free, so two gamepads that
    went together do not change places when they come back one by one; lock
    held */
@@ -252,9 +264,7 @@ static void port_winpad_claim(int number)
 	pad->swap_xy = swap && swap[0] == '1';
 	port_winpad_publish(pad, &pad->last);
 	if (number >= PORT_WINPAD_COUNT)
-		fprintf(stderr, "port runtime: gamepads: a gamepad that Windows's gamepad library does not know (%04lx:%04lx) is in port %d "
-			"all the same, by a list of its buttons. It does not rumble.\n", pad->joypad.model >> 16,
-			pad->joypad.model & 0xffff, port + 1);
+		port_winpad_tell_joypad(pad->joypad.model, port);
 }
 
 /* a gamepad found, with its state: into a port, or one that waits for its

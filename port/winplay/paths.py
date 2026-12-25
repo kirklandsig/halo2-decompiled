@@ -14,7 +14,6 @@ PLAY = os.path.join(ROOT, "port", "play")
 PLAY_RUN = os.path.join(PLAY, "run.py")
 PLAY_LETTERS = os.path.join(BUILD, "play", "map-letters.tsv")
 SCRIPTS = os.path.join(HERE, "scripts")     # the harness's own gamepad scripts (--then)
-RESUME_SCRIPT = os.path.join(HERE, "starts", "resume.txt")     # the menus to a kept save (--saves-from)
 
 
 def refuse(text):

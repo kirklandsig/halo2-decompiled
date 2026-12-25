@@ -142,6 +142,26 @@ static void made_device(const char *root, const char *names, const char *target,
 	made_file(path, "/abs", axes);
 }
 
+/* forty devices that this user may not read and that are no gamepads, ahead of
+   the others: a PC's keys, lids and sockets for sound are such devices */
+static void made_other_devices(const char *input)
+{
+	char path[1024], target[] = "/dev/tty00";
+	test_copy(path, input);
+	char *name = path + test_length(path);
+	test_copy(name, "/event000");
+	for (int i = 10; i < 50; i++)
+	{
+		name[7] = target[8] = (char)('0' + i / 10);
+		name[8] = target[9] = (char)('0' + i % 10);
+#ifdef PORT_ARM64_32
+		close(creat(path, 0));
+#else
+		symlink(target, path);
+#endif
+	}
+}
+
 static int run_unreadable()
 {
 #ifdef PORT_ARM64_32
@@ -164,6 +184,7 @@ static int run_unreadable()
 		made_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "event7", pad, "3003f\n");
 		made_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "event8", keyboard, "0\n");
 		made_folders(input, root, "dev/input");
+		made_other_devices(input);
 		setenv("HALO2_PORT_INPUT_DIR", input, 1);
 		XInitDevices(1, device_types);
 		Sleep(6500);

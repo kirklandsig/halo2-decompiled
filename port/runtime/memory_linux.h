@@ -1,0 +1,237 @@
+/* port/runtime/memory_linux.h: the host's pages on Linux, for memory.c
+   alone, which says what each function here has to do. A mapping goes to any
+   page and can replace a part of another in one step. */
+#ifndef PORT_MEMORY_LINUX_H
+#define PORT_MEMORY_LINUX_H
+
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+
+/* the host protection for the game's PAGE_ word (write-combining dropped) */
+static int port_protection(DWORD protection)
+{
+	switch (protection & 0xff)
+	{
+	case PAGE_READONLY: return PROT_READ;
+	case PAGE_READWRITE: return PROT_READ | PROT_WRITE;
+	default: return -1;
+	}
+}
+
+/* pages the caller has no address for, below 0x80000000: right under the
+   last such pages, at a multiple of 64 KB as on the console, or 1 MB
+   further down each time something is there; once more from the top when
+   the bottom is reached, so freed places come back into use. The program's
+   own image and the C library's heap after it lie below the range. NULL
+   when it has no room: the caller then takes what the host gives */
+#ifdef PORT_APP
+#define PORT_VIRTUAL_START 0x10000u
+#define PORT_VIRTUAL_STEP 0x10000u
+#else
+#define PORT_VIRTUAL_START 0x10000000u
+#define PORT_VIRTUAL_STEP 0x100000u
+#endif
+#define PORT_VIRTUAL_END 0x80000000u
+
+static void *port_pages_in(size_t length, int protection, uintptr_t bottom, uintptr_t top, uintptr_t *last)
+{
+	uintptr_t from = __atomic_load_n(last, __ATOMIC_RELAXED);
+	int turn;
+#ifdef PORT_APP
+	if (length <= top - bottom)
+#else
+	if (length < top - bottom)
+#endif
+	{
+		for (turn = 0; turn < 2; turn++, from = top)
+		{
+			uintptr_t at = (from - length) & ~(uintptr_t)0xffff;
+			/* (at < from: the length may be more than is left below) */
+			for (; at >= bottom && at < from; at -= PORT_VIRTUAL_STEP)
+			{
+				void *result = mmap((void *)at, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+				if (result == (void *)at)
+				{
+					__atomic_store_n(last, at, __ATOMIC_RELAXED);
+					return result;
+				}
+				if (result != MAP_FAILED)
+					munmap(result, length); /* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+				else if (errno != EEXIST)
+					return NULL;
+			}
+		}
+	}
+	return NULL;
+}
+
+static void *port_pages_low(size_t length, int protection)
+{
+	static uintptr_t last = PORT_VIRTUAL_END;
+	return port_pages_in(length, protection, PORT_VIRTUAL_START, PORT_VIRTUAL_END, &last);
+}
+
+static void *port_pages_new(void *address, size_t length, int protection)
+{
+	void *result = address ? NULL : port_pages_low(length, protection);
+#ifdef PORT_APP
+	if (!address && !result)
+	{
+		port_app_no_room("virtual pages below 2 GB");
+		errno = ENOMEM;
+		return NULL;
+	}
+#elif defined(__aarch64__)
+	/* A free choice by the kernel would usually be above 4 GB. Leave
+	   the fixed places to their owners on either side. */
+	if (!address && !result)
+	{
+		static uintptr_t high = 0xf0000000u;
+		return port_pages_in(length, protection, 0x84000000u, 0xf0000000u, &high);
+	}
+#endif
+	if (result)
+		return result;
+	result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
+	if (result == MAP_FAILED)
+		return NULL;
+#if defined(__aarch64__)
+	if ((uintptr_t)result > UINT32_MAX || length - 1 > UINT32_MAX - (uintptr_t)result || (address && result != address))
+#else
+	if (address && result != address)
+#endif
+	{
+		/* The game's last byte must fit too. A kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+		munmap(result, length);
+		errno = ENOMEM;
+		return NULL;
+	}
+	return result;
+}
+
+static int port_pages_free(void *address, size_t length)
+{
+	return munmap(address, length);
+}
+
+static void *port_reserve(void *address, size_t length, int flags)
+{
+	return mmap(address, length, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | flags, -1, 0);
+}
+
+static int port_pages_reserve(void *address, size_t length)
+{
+	void *result = port_reserve(address, length, MAP_FIXED_NOREPLACE);
+	if (result == address)
+		return 1;
+	if (result != MAP_FAILED)
+		munmap(result, length); /* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+	return 0;
+}
+
+/* the block replaces the reservation in place (MAP_FIXED), so no other
+   mapping can come between */
+static void *port_pages_in_reservation(void *address, size_t length, int protection)
+{
+	void *result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+	return result == MAP_FAILED ? NULL : result;
+}
+
+static int port_pages_to_reservation(void *address, size_t length)
+{
+	return port_reserve(address, length, MAP_FIXED) == address;
+}
+
+static int port_pages_protect(void *start, size_t length, int protection)
+{
+#ifdef PORT_LOW_IMAGE
+	/* The last 4 KB share a host page with live graphics memory.
+	   They cannot be protected separately on a 16 KB kernel. */
+	const uintptr_t tail = (PORT_PHYSICAL_BASE | PORT_PHYSICAL_END) & ~(uintptr_t)0x3fff;
+	if ((uintptr_t)start == tail && sysconf(_SC_PAGESIZE) == 0x4000 && length <= 0x4000)
+		return 0;
+#endif
+	return mprotect(start, length, protection);
+}
+
+static uint64_t port_free_memory(void)
+{
+	struct sysinfo info;
+	return sysinfo(&info) == 0 ? (uint64_t)info.freeram * info.mem_unit : 0;
+}
+
+static void *port_heap_alloc(size_t size, size_t alignment)
+{
+	void *block = NULL;
+	return posix_memalign(&block, alignment, size) == 0 ? block : NULL;
+}
+
+static void port_heap_free(void *block)
+{
+	free(block);
+}
+
+/* a new mapping starts on a page boundary; protections for the twin
+   block's pages */
+#ifdef PORT_LOW_IMAGE
+/* On a phone's 16 KB pages the two views start 4 KB into a
+   page. Share that page with the game's tail as on Windows. */
+#define PORT_HOST_UNIT 0x4000u
+#else
+#define PORT_HOST_UNIT 0x1000u
+#endif
+#define PORT_HOST_READ_WRITE (PROT_READ | PROT_WRITE)
+#define PORT_HOST_NO_ACCESS PROT_NONE
+
+/* one view of the twin block's file at an address: 0,
+   PORT_HOST_TWIN_TAKEN when something sits in the range, or -1. In a held
+   place it takes the reservation's room in one step, so nothing can come
+   between */
+static int port_twin_view(int fd, uintptr_t address, size_t size, int held)
+{
+	void *wanted = (void *)address;
+	void *result = mmap(wanted, size, PROT_READ | PROT_WRITE, MAP_SHARED | (held ? MAP_FIXED : MAP_FIXED_NOREPLACE), fd, 0);
+	if (result == MAP_FAILED)
+		return errno == EEXIST ? PORT_HOST_TWIN_TAKEN : -1;
+	if (result != wanted)
+	{
+		/* a kernel without MAP_FIXED_NOREPLACE took it as a hint: the
+		   address is in use */
+		munmap(result, size);
+		return PORT_HOST_TWIN_TAKEN;
+	}
+	return 0;
+}
+
+/* a view taken away; in a held place the reservation replaces it in one
+   step (port_twin_place_close) */
+static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
+{
+	return held ? 0 : munmap((void *)address, size);
+}
+
+/* the twin block: an in-memory file mapped at each address; 0,
+   PORT_HOST_TWIN_TAKEN or -1 */
+static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, int first_held, int second_held)
+{
+	int fd = memfd_create("halo2-port-twin", MFD_CLOEXEC), result;
+	if (fd < 0)
+		return -1;
+	if (ftruncate(fd, (off_t)size) != 0)
+		result = -1;
+	else
+	{
+		result = port_twin_view(fd, first, size, first_held);
+		if (result == 0 && second)
+		{
+			result = port_twin_view(fd, second, size, second_held);
+			if (result != 0)
+				port_twin_unmap_view(first, size, first_held);
+		}
+	}
+	close(fd); /* the views keep the memory */
+	return result;
+}
+
+#endif

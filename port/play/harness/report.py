@@ -62,7 +62,6 @@ def settings_words(settings):
     yield "graphics %s" % settings["graphics"]
     yield "port C files -O%s" % settings["port_opt"]
     yield "data on d: %s" % ("yes" if settings["data"] else "no")
-    yield "stand-ins %s" % some(settings["stand_ins"])
     yield "defines %s" % some(settings["defines"])
     yield "file trace %s" % ("on" if settings["trace"] else "off")
     if settings.get("env") or settings.get("link_args"):

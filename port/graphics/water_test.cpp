@@ -421,14 +421,136 @@ static void shared_draw(int k, int first, int frame)
 	D3DDevice_SetTexture(0, NULL);
 }
 
+static D3DSurface *g_back, *g_depth;
+static D3DVIEWPORT8 const g_view = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
+static unsigned long g_brought;   /* copies from the backend's images to the memory while targets were read as textures */
+
+/* the frame's back buffer, black, as the target of the whole view */
+static void begin_picture(void)
+{
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	D3DDevice_SetViewport(&g_view);
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+}
+
+/* each stage's read against the rule, under every way the four parts can be signed: of the pair, of a compressed
+   texture and of one of whole colours */
+static void reads_by_rule(void)
+{
+	int right[3] = { 0, 0, 0 }, others[2] = { 0, 0 };
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	D3DDevice_SetViewport(&g_view);
+	for (DWORD is_signed = 0; is_signed < 16; is_signed++)
+		for (DWORD stage = 1; stage < 4; stage++)
+		{
+			right[stage - 1] += by_rule(g_back, is_signed, stage, is_signed, PAIR);
+			others[0] += by_rule(g_back, is_signed, stage, is_signed, BLOCKS);
+			others[1] += by_rule(g_back, is_signed, stage, is_signed, WORDS);
+		}
+	D3DDevice_Swap(0);
+	D3DResource_Release(g_back);
+	for (int stage = 0; stage < 3; stage++)
+		TEST_CHECK("water", stage == 0 ? "stage 1 reads its texture at the place the rule gives, for each of the 16 ways the "
+			"pair's four parts can be signed" : stage == 1 ? "stage 2 likewise" : "stage 3 likewise", right[stage] == 16);
+	TEST_CHECK("water", "the same on the three stages with a compressed texture in the pair's place: the colour sign holds "
+		"for it too", others[0] == 48);
+	TEST_CHECK("water", "and with a texture of whole colours", others[1] == 48);
+}
+
+/* frames of random draws, whose sums test.py compares across the runs */
+static void random_frames(void)
+{
+	for (int frame = 0; frame < FRAMES; frame++)
+	{
+		DWORD sum;
+		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
+		D3DDevice_SetRenderTarget(g_back, g_depth);
+		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+		seed = 0x9e3779b9u + frame * 7919u;
+		for (int i = 0; i < DRAWS; i++)
+			random_draw();
+		sum = checksum(g_back, WIDTH, HEIGHT);
+		printf("water %d %08lx\n", frame, (unsigned long)sum);
+		D3DDevice_Swap(0);
+		D3DResource_Release(g_back);
+	}
+}
+
+/* textures drawn into, then read, against the same words written into the memory */
+static void reads_what_was_drawn(void)
+{
+	DWORD sums[2] = { 0, 0 };
+	unsigned long before[8], after[8];
+	bool same = true;
+	drawn_fill();
+	/* (twice: the second time each is drawn into again after it was
+	   read) */
+	for (int frame = 0; frame < 4; frame++)
+	{
+		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
+		port_backend_counts(before);
+		if (!(frame & 1))
+			drawn_make();
+		begin_picture();
+		drawn_read(frame & 1 ? written : drawn_into);
+		port_backend_counts(after);
+		g_brought += after[4] - before[4];
+		sums[frame & 1] = checksum(g_back, WIDTH, HEIGHT);
+		if (frame & 1)
+			same = same && sums[0] == sums[1];
+		D3DDevice_Swap(0);
+		D3DResource_Release(g_back);
+	}
+	printf("water %d %08lx\n", FRAMES, (unsigned long)sums[0]);
+	TEST_CHECK("water", "a texture that was drawn into gives, under each of the 16 colour signs, in rows and "
+		"swizzled, with and without its alpha, what the same words in the memory give", same);
+}
+
+/* the same where the texture shares its memory with a target in rows */
+static void reads_in_shared_memory(void)
+{
+	DWORD sum = 2166136261u, words = 2166136261u;
+	unsigned long before[8], after[8];
+	shared_make();
+	for (int frame = 0; frame < 3; frame++)
+	{
+		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
+		port_backend_counts(before);
+		for (int k = 0; k < SHAPES; k++)
+			shared_draw(k, frame == 0, frame);
+		begin_picture();
+		for (int k = 0; k < SHAPES; k++)
+		{
+			D3DDevice_SetTexture(0, shared[k]);
+			sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, 3, 3);
+			use_pixel_program(0, 0, 0, 0);
+			plain_quad(k * 140.0f, 0.0f, 128.0f, 1.0f);
+		}
+		D3DDevice_SetTexture(0, NULL);
+		port_backend_counts(after);
+		g_brought += after[4] - before[4];
+		sum = (sum ^ checksum(g_back, WIDTH, HEIGHT)) * 16777619u;
+		D3DDevice_Swap(0);
+		D3DResource_Release(g_back);
+	}
+	for (int k = 0; k < SHAPES; k++)
+	{
+		D3DLOCKED_RECT locked;
+		D3DTexture_LockRect(shared[k], 0, &locked, NULL, 0);
+		for (int i = 0; i < shared_sizes[k][0] * shared_sizes[k][1]; i++)
+			words = (words ^ ((DWORD const *)locked.pBits)[i]) * 16777619u;
+		D3DTexture_UnlockRect(shared[k], 0);
+	}
+	printf("water %d %08lx\nwater %d %08lx\nbrought back %lu\n", FRAMES + 1, (unsigned long)sum, FRAMES + 2,
+		(unsigned long)words, g_brought);
+}
+
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
-	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	void *device = NULL;
-	D3DSurface *back = NULL, *depth = NULL;
-	int right[3] = { 0, 0, 0 }, others[2] = { 0, 0 };
-	unsigned long brought = 0;
+	unsigned long counts[8];
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
 	if (!device)
@@ -437,7 +559,7 @@ int main()
 		return 1;
 	}
 	printf("backend %s\n", port_backend_name());
-	D3DDevice_GetDepthStencilSurface(&depth);
+	D3DDevice_GetDepthStencilSurface(&g_depth);
 	fill_textures();
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -446,111 +568,13 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 	load_own_program(textures_program, 4);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
-	D3DDevice_SetRenderTarget(back, depth);
-	D3DDevice_SetViewport(&viewport);
-	for (DWORD is_signed = 0; is_signed < 16; is_signed++)
-		for (DWORD stage = 1; stage < 4; stage++)
-		{
-			right[stage - 1] += by_rule(back, is_signed, stage, is_signed, PAIR);
-			others[0] += by_rule(back, is_signed, stage, is_signed, BLOCKS);
-			others[1] += by_rule(back, is_signed, stage, is_signed, WORDS);
-		}
-	D3DDevice_Swap(0);
-	D3DResource_Release(back);
-	for (int stage = 0; stage < 3; stage++)
-		TEST_CHECK("water", stage == 0 ? "stage 1 reads its texture at the place the rule gives, for each of the 16 ways the "
-			"pair's four parts can be signed" : stage == 1 ? "stage 2 likewise" : "stage 3 likewise", right[stage] == 16);
-	TEST_CHECK("water", "the same on the three stages with a compressed texture in the pair's place: the colour sign holds "
-		"for it too", others[0] == 48);
-	TEST_CHECK("water", "and with a texture of whole colours", others[1] == 48);
-	for (int frame = 0; frame < FRAMES; frame++)
-	{
-		DWORD sum;
-		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
-		D3DDevice_SetRenderTarget(back, depth);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
-		seed = 0x9e3779b9u + frame * 7919u;
-		for (int i = 0; i < DRAWS; i++)
-			random_draw();
-		sum = checksum(back, WIDTH, HEIGHT);
-		printf("water %d %08lx\n", frame, (unsigned long)sum);
-		D3DDevice_Swap(0);
-		D3DResource_Release(back);
-	}
-	drawn_fill();
-	{
-		DWORD sums[2] = { 0, 0 };
-		unsigned long before[8], after[8];
-		bool same = true;
-		/* (twice: the second time each is drawn into again after it was
-		   read) */
-		for (int frame = 0; frame < 4; frame++)
-		{
-			D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
-			port_backend_counts(before);
-			if (!(frame & 1))
-				drawn_make();
-			D3DDevice_SetRenderTarget(back, depth);
-			D3DDevice_SetViewport(&viewport);
-			D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
-			drawn_read(frame & 1 ? written : drawn_into);
-			port_backend_counts(after);
-			brought += after[4] - before[4];
-			sums[frame & 1] = checksum(back, WIDTH, HEIGHT);
-			if (frame & 1)
-				same = same && sums[0] == sums[1];
-			D3DDevice_Swap(0);
-			D3DResource_Release(back);
-		}
-		printf("water %d %08lx\n", FRAMES, (unsigned long)sums[0]);
-		TEST_CHECK("water", "a texture that was drawn into gives, under each of the 16 colour signs, in rows and "
-			"swizzled, with and without its alpha, what the same words in the memory give", same);
-	}
-	shared_make();
-	{
-		DWORD sum = 2166136261u, words = 2166136261u;
-		unsigned long before[8], after[8];
-		for (int frame = 0; frame < 3; frame++)
-		{
-			D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
-			port_backend_counts(before);
-			for (int k = 0; k < SHAPES; k++)
-				shared_draw(k, frame == 0, frame);
-			D3DDevice_SetRenderTarget(back, depth);
-			D3DDevice_SetViewport(&viewport);
-			D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
-			for (int k = 0; k < SHAPES; k++)
-			{
-				D3DDevice_SetTexture(0, shared[k]);
-				sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, 3, 3);
-				use_pixel_program(0, 0, 0, 0);
-				plain_quad(k * 140.0f, 0.0f, 128.0f, 1.0f);
-			}
-			D3DDevice_SetTexture(0, NULL);
-			port_backend_counts(after);
-			brought += after[4] - before[4];
-			sum = (sum ^ checksum(back, WIDTH, HEIGHT)) * 16777619u;
-			D3DDevice_Swap(0);
-			D3DResource_Release(back);
-		}
-		for (int k = 0; k < SHAPES; k++)
-		{
-			D3DLOCKED_RECT locked;
-			D3DTexture_LockRect(shared[k], 0, &locked, NULL, 0);
-			for (int i = 0; i < shared_sizes[k][0] * shared_sizes[k][1]; i++)
-				words = (words ^ ((DWORD const *)locked.pBits)[i]) * 16777619u;
-			D3DTexture_UnlockRect(shared[k], 0);
-		}
-		printf("water %d %08lx\nwater %d %08lx\nbrought back %lu\n", FRAMES + 1, (unsigned long)sum, FRAMES + 2,
-			(unsigned long)words, brought);
-	}
-	{
-		unsigned long counts[8];
-		port_backend_counts(counts);
-		printf("frames checked %lu, different %lu, draws on the backend %lu\n", counts[6], counts[7], counts[0]);
-	}
-	D3DResource_Release(depth);
+	reads_by_rule();
+	random_frames();
+	reads_what_was_drawn();
+	reads_in_shared_memory();
+	port_backend_counts(counts);
+	printf("frames checked %lu, different %lu, draws on the backend %lu\n", counts[6], counts[7], counts[0]);
+	D3DResource_Release(g_depth);
 	printf("done %d failures\n", test_failures);
 	return test_end();
 }

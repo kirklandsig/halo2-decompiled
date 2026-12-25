@@ -49,8 +49,8 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 void port_voice_decoder_start(struct port_voice_decoder *decoder);
 /* The game's voice mask, which a player picks in the profile's settings so
    that nobody knows the voice: a block of speech as another throat would
-   have said it. pitch: what the voice's pitch is multiplied by (the game's
-   mask has a half); whisper: how much of the voice is breath, from 0 to 1.
+   have said it. pitch: what the voice's pitch is multiplied by, 0.25 to 1
+   (the game's mask has a half); whisper: how much of the voice is breath, from 0 to 1.
    Less than 0 leaves either as it is (the game's word for "off"). Starts
    from zeroes */
 #define PORT_VOICE_MASK_LINE 640

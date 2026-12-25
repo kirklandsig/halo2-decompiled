@@ -115,7 +115,7 @@ def demo_end_notes(demo):
 
 
 def demo_end_words(demo):
-    """what demo.py adds to the link's note from the run's log: stop 9's hint, the window's close, the time limit"""
+    """what demo.py adds to the link's note from the run's log: the word on --xbe, the window's close, the time limit"""
     checks = []
     closed = "port window: the window was closed; the program ends as at Ctrl+C (the interrupt signal)"
     with_loader = demo.run_end_lines(DEMO_END_FAULT, "port link: x\n%s\nport window: y\n" % DEMO_END_LOADER)
@@ -129,14 +129,14 @@ def demo_end_words(demo):
     limit = demo.run_end_lines("the run was still going after 5 s", closed + "\n" + DEMO_END_LOADER)
     interrupt = demo.run_end_lines("the run was interrupted (Ctrl+C) after 91 s", DEMO_END_LOADER)
     checks.append(("PASS" if len(with_loader) == 2 and with_loader[0] == DEMO_END_FAULT and
-                   "stop 9" in with_loader[1] and "--xbe" in with_loader[1] and
+                   "--xbe" in with_loader[1] and
                    alone == [DEMO_END_FAULT] and len(abort) == 1 and len(missing) == 1 and
                    len(by_close) == 2 and "the window was closed" in by_close[1] and len(by_signal) == 1 and
                    len(other_signal) == 1 and len(limit) == 2 and "--seconds" in limit[1] and
                    interrupt == ["the run was interrupted (Ctrl+C) after 91 s"] and
                    demo.run_end_lines(None, DEMO_END_LOADER) == [] else "FAIL", "demo",
                    "what demo.py adds to the link's note: after a memory fault in a run whose loader found no "
-                   "start-up values, stop 9 and --xbe (not without the loader's line, not after an abort or a "
+                   "start-up values, --xbe (not without the loader's line, not after an abort or a "
                    "missing function); after the interrupt signal in a run whose window was closed, the close (not "
                    "without the window's line, not after another signal); at the time limit, --seconds; nothing "
                    "after Ctrl+C, and nothing where the report does not say how the run ended"))
@@ -170,11 +170,9 @@ def demo_end_run(log, env, data, fake):
     """end to end: the made-up tree's device calls the window, its link is the stand-in; first a run that ends in a
     fault with no start-up values, then a link that fails before any run (the first run's files are then old ones)"""
     checks = []
-    (fake / "port" / "graphics" / "graphics_target.c").write_text(
+    (fake / "port" / "graphics" / "graphics_present.c").write_text(
         "void port_target_present(void)\n{\n\tport_window_present(0, 0, 0, 0, 0);\n}\n")
-    stand = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics solver's " \
-            "scratch block)"
-    run_log = "\n".join(["port window: 640 x 480 (scale 1), video driver dummy", stand, DEMO_END_LOADER,
+    run_log = "\n".join(["port window: 640 x 480 (scale 1), video driver dummy", DEMO_END_LOADER,
                          "port window: 100 frames shown"]) + "\n"
     (fake / "port" / "link.py").write_text(DEMO_END_LINK % (run_log, DEMO_END_HEAD + DEMO_END_FAULT + DEMO_END_TAIL + "\n"))
     command = [sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds", "1",
@@ -193,12 +191,12 @@ def demo_end_run(log, env, data, fake):
         "the first level's lines in the run's log:" in lines else -1
     status_none, lines_none = said["none"]
     checks.append(("PASS" if status == 0 and 0 <= level < at == len(lines) - 3 and
-                   lines[at + 1] == "  " + DEMO_END_FAULT and "stop 9" in lines[at + 2] and "--xbe" in lines[at + 2] and
+                   lines[at + 1] == "  " + DEMO_END_FAULT and "--xbe" in lines[at + 2] and
                    lines[at + 2].startswith("  ") and
                    status_none == 3 and not any("how the run ended" in line or "the window's own lines" in line
                                                 for line in lines_none) else "FAIL", "demo",
                    "after a run that stops in a fault with no start-up values (a stand-in link in a made-up tree) "
-                   "demo.py's last three lines say how it ended: the link's note, then stop 9 and --xbe; after a "
+                   "demo.py's last three lines say how it ended: the link's note, then --xbe; after a "
                    "link that fails before any run (status %d passed on) it says nothing of an older run's end" %
                    status_none))
     return checks

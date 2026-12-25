@@ -36,6 +36,15 @@ class LaterPlay:
     def later_level(self):
         return later.LEVELS.get(self.s.get("later"))
 
+    def middle_line(self):
+        """Which of x and y stays along the middle of the car that the goal is a stand on, and at what; else None."""
+        return self.later_level().get("middle", {}).get(self.goal) if self.s.get("later") else None
+
+    def back_to_middle(self, pos):
+        """The place beside the unit on that line."""
+        axis, line = self.middle_line()
+        return (line, *pos[1:]) if axis == 0 else (pos[0], line, pos[2])
+
     def later_begin(self, seconds, tick, count, pos, goal=None):
         """The play of one of these levels from a goal on (its first, or the one the resume option names)."""
         s, level = self.s, later.LEVELS[count]
@@ -243,7 +252,7 @@ class LaterPlay:
             if s.get("seat"):
                 self.later_fly(seconds, tick, pos, about, what == "land")
         elif what == "hold":
-            self.hold_still(tick, pos, fw, level.get("middle", {}).get(goal))
+            self.hold_still(tick, pos, fw)
         elif not self.later_hunt(seconds, tick, reads, pos, fw):
             self.later_stop()
 
@@ -258,7 +267,7 @@ class LaterPlay:
         self.later_stop()
         s.pop("later_way", None)
         if name == "afoot":
-            s["other_car"] = None           # (the second player's vehicle is done with too, once that one is out of it)
+            s["other_car"] = None           # (the wingman's vehicle is done with too, once that one is out of it)
         if name in BEGINS_ANEW:
             s["later_step"][goal] = (0, tick)
         elif n + 1 < len(steps):

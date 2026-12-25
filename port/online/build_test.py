@@ -80,8 +80,9 @@ NATIVE_SOURCES = ("online_offline.cpp",) + NATIVE_GAME_SIDE + ("online_offline_t
 # host's is an empty object
 # (voice_speakers_test_stand_in.c stands in for the sound device's voice
 # source, which these programs do not link; port/link.py leaves it out)
-HOST_SOURCES = ("online_host.c", "online_host_posix.c", "online_host_windows.c", "voice_headset.c", "voice_codec.c",
-                "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c", "voice_speakers_test_stand_in.c", "online_native_test_host.c")
+HOST_SOURCES = ("online_host.c", "online_host_lag.c", "online_host_trace.c", "online_host_posix.c", "online_host_windows.c",
+                "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c",
+                "voice_speakers_test_stand_in.c", "online_native_test_host.c")
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
@@ -289,6 +290,14 @@ def link_and_run(build, built, env):
     return good
 
 
+def pad_test(build, host_cc, env):
+    """The scripted gamepads' own test: true when it passes. It has the runtime's
+    input calls in itself, so it stands alone."""
+    exe = os.path.join(build.out, "menu_pad_test")
+    cmd = host_cc + [NATIVE_FLAG, "-pthread", os.path.join(HERE, "menu_pad_test.c"), "-lm", "-o", exe]
+    return build.step("build menu_pad_test", cmd) and build.step("run menu_pad_test", [exe], cwd=build.out, env=env)
+
+
 def overflow_runs(build, env):
     """A stack overflow on each of the sound headset's threads: the runtime's
     line (the thread has its alternate signal stack), then the fault's own end
@@ -357,7 +366,7 @@ def this_host(build):
         env["LD_LIBRARY_PATH"] = server + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     good = link_and_run(build, built, env)
     if native and good:
-        good = overflow_runs(build, env)
+        good = pad_test(build, host_cc, env) and overflow_runs(build, env)
     return list_names(build, built) and good
 
 

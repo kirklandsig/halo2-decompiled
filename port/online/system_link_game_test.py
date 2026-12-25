@@ -516,6 +516,8 @@ def options():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tag", default="online-system-link",
                     help="link.py's output folder under build/port (default: online-system-link)")
+    ap.add_argument("--name", default="system-link-game", help="the run's folder under the tag's (default: system-link-game); "
+                    "runs side by side need one each")
     ap.add_argument("--jobs", default="8", help="link.py's --jobs (default: 8)")
     ap.add_argument("--reuse", action="store_true",
                     help="use an earlier link.py build of the same tag when it has a run image")
@@ -1037,7 +1039,7 @@ def main():
     args = options()
     test_settings.own(os.path.join(ROOT, "build", "port", "online-root"), keep=("HALO2_PORT_XBE",))
     check_options(args)
-    work = os.path.join(ROOT, "build", "port", args.tag, "system-link-game" + (
+    work = os.path.join(ROOT, "build", "port", args.tag, args.name + (
         "-mixed" if args.mixed else "-windows" if args.windows else ""))
     step = whole_game.Steps()
     good = run(args, work, step)

@@ -11,14 +11,14 @@ from graphics_tools import (
     OUT, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, checksum, drawn_lines,
     frame_file_known, picture_rows, run_built)
 
-# the frame's pixels (graphics_target.c and the Vulkan drawing backend, graphics_vulkan.c): run on the headless device
+# the frame's pixels (graphics_present.c and the Vulkan drawing backend, graphics_vulkan.c): run on the headless device
 # and with the backend on. Each run writes the frame with this number (the fourth the test presents: every byte value in
 # every channel, and the game's pixels)
 FRAME_TESTS = ["frame_test.cpp", "draw_test.cpp", "pixel_test.cpp"]
 FRAME_FILE_NUMBER = 4
 FRAME_RUNS_AT_ONCE = 3  # runs of a frame test side by side
 WINDOW_MODES = ("headless-window", "vulkan-window")
-# The frame file off the frame's path (graphics_target.c): frame_test.cpp with no frame number and no time between two
+# The frame file off the frame's path (graphics_frame_file.c): frame_test.cpp with no frame number and no time between two
 # files, so that every frame the writer's thread can take is written. The file left at the end is the frame its notes
 # name, byte for byte, and a later one than the first. The headless run takes its frames from copies made in the
 # software path's queue; a third run compares each such copy with the target's memory after a wait.

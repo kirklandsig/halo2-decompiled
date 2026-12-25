@@ -74,6 +74,7 @@ CLANG_COMMON = [
     "-fno-finite-loops",                                       # a loop waits for another thread
     "-fmax-type-align=4",                                      # a vector lies at any address
     "-fno-builtin-exp2",                                       # pow(2, x) stays pow, on Linux and on Windows
+    "-fno-builtin-wcslen",                                     # Linux's own counts characters of 4 bytes
     "-w", "-ferror-limit=50", "-fno-color-diagnostics"]
 
 CLANG_TARGETS = {

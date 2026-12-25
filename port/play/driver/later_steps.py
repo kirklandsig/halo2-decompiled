@@ -10,10 +10,12 @@ from driver.watches import middle_specs, triple
 # (control_is_usable_from_direction)
 ANSWERS, REACH = 0.95, 1.35
 SIDES = 45.0                # degrees from one side of a control to the next that is tried
+SIDE_WAY = 50.0             # so much longer than straight a way to one may be: most lie in a wall, where none leads
 NO_ANSWER = 24              # presses for nothing after which the unit goes back to the last checkpoint
 SLOW = 0.7                  # the stick for a step that must end at its place, and the way of such a one in a tick
 SLOW_SPEED = 0.046
 HUNT_FOR, LEFT_FOR = 900, 1500              # ticks one enemy is gone to, and those it is then left alone
+HUNT_DROP = 1.5             # and the way to it drops no deeper than that at once: a ledge below is easily missed
 # ticks the others are waited for at a hole's edge: what let the first one down may shut again
 WAITS_FOR_OTHER = 300
 
@@ -52,7 +54,8 @@ class LaterSteps:
             # (the floors do not have the plate: straight there)
             self.step_to(pos, fw, side, max(3, min(12, int(flat(pos, side) / SPEED))), tick, pace=SLOW)
         elif side and flat(pos, side) > ARRIVED + 0.2 and flat(pos, place) > 0.3:
-            self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": side, "near": 0.15})
+            self.later_go(seconds, tick, reads, pos, fw, key[0],
+                          {"point": side, "near": 0.15, "longest": flat(pos, place) + SIDE_WAY})
         elif flat(pos, place) > REACH:
             self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place, "near": 0.75})
         elif not self.step_before(tick, pos, fw, place, u) and not self.look_to(place, pos, fw, tick, 5.0) and \
@@ -158,8 +161,8 @@ class LaterSteps:
     def waits_at_edge(self, tick, pos, key):
         """In a campaign for two or more, whether another player is still on its way to the edge of a hole: near enough
         to be meant, and not down already."""
-        w, coming = self.s.get("later_edge"), any(
-            o.own is not None and 3.0 < math.dist(o.own, pos) < 25.0 and o.own[2] >= pos[2] - 1.5 for o in self.followers)
+        w, places = self.s.get("later_edge"), [other.own for other in self.followers if other.own is not None]
+        coming = any(3.0 < math.dist(at, pos) < 25.0 and at[2] >= pos[2] - 1.5 for at in places)
         if not coming or not self.o["menus"].startswith("shared"):
             return False
         if not w or w[0] != key or w[1] > tick:
@@ -195,16 +198,15 @@ class LaterSteps:
         else:
             self.later_stop()
 
-    def hold_still(self, tick, pos, fw, middle):
-        """A stand on something that moves; with middle, the line a car goes along, a step back toward it after a push
-        by those who ride along."""
-        s = self.s
-        if not middle or abs(pos[middle[0]] - middle[1]) <= 0.5:
+    def hold_still(self, tick, pos, fw):
+        """A stand on something that moves; on a car a step back to its middle line after a push by those who ride
+        along."""
+        s, back = self.s, self.back_to_middle(pos) if self.middle_line() else pos
+        if flat(pos, back) <= 0.5:
             self.later_stop()
         elif not 0 <= tick - s.get("middle_at", -1000) < 14:
-            back = list(pos)
-            back[middle[0]], s["middle_at"] = middle[1], tick
-            self.step_to(pos, fw, tuple(back), max(3, min(12, int(flat(pos, back) / 0.05))), tick, pace=0.6)
+            s["middle_at"] = tick
+            self.step_to(pos, fw, back, max(3, min(12, int(flat(pos, back) / 0.05))), tick, pace=0.6)
 
     def keep_aboard(self, tick, reads, pos, fw, ship, far):
         """On a ship's sunken ring: round its tower, not through it, to where that is between the unit and the
@@ -224,14 +226,19 @@ class LaterSteps:
     # ---- whoever is left
 
     def later_hunt(self, seconds, tick, reads, pos, fw, reach=60.0):
-        """To the nearest enemy within reach, over a planned way; the fight takes over once it is
-        near. False with none."""
+        """To the nearest enemy within reach, over a planned way; the fight takes over once it is near. One that the
+        fight has left alone, since bursts do it no harm from there, is gone right up to, and is an enemy again then.
+        False with none."""
         s = self.s
         foe = self.hunted(tick, pos, reach)
         if foe is None:
             return False
-        if math.dist(foe[3], pos) > 5.0 or not self.look_at(foe[3], pos, fw, tick, 12.0):
-            self.later_go(seconds, tick, reads, pos, fw, ("foe", foe[0]), {"point": s["later_foe"][2], "near": 1.2})
+        far = math.dist(foe[3], pos)
+        if self.left_alone(foe) and far <= self.o["step_away"]:
+            s["spent"].pop(foe[0])
+        if far > 5.0 or self.left_alone(foe) or not self.look_at(foe[3], pos, fw, tick, 12.0):
+            self.later_go(seconds, tick, reads, pos, fw, ("foe", foe[0]),
+                          {"point": s["later_foe"][2], "near": 1.2, "most_drop": HUNT_DROP})
         return True
 
     def hunted(self, tick, pos, reach):

@@ -1,8 +1,9 @@
 """The sixth level: its play begun, the blade it begins with, its waits, and the flight at its end."""
 import math
 import struct
+import types
 
-from driver import geometry, levels, watches
+from driver import geometry, levels, objects, shared_campaign, watches
 from driver.levels import level3, level4, level5, level6
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
@@ -290,6 +291,49 @@ def flight_of_the_sixth_level():
             d.s["globals"][27] = 1
     d.s["seat"] = None
     assert not d.fly(1.0, sky.tick + 4, out) and "fly" not in d.s
+
+
+@check
+def vehicles_for_the_flight():
+    """Before the flight the first player and the last one have a vehicle each: the wingman's is the nearer to it of the
+    two that no friend takes, the first waits until it sits there, but not for ever, and takes the other. None between
+    two flights, nor for one player."""
+    seat = {"seat": 0, "handle": 9, "place": (100.0, 0.0, 30.0)}
+    parked = [objects.Vehicle(n, 0, (115.5, y, 26.5), 1.0, 0.0, 0, 0.0) for n, y in ((7, 3.0), (8, 0.0), (9, -3.0))]
+    w = Waits("board6", globals={27: 0}, seat=None, pool_seen=(3, 3))
+    d, at = w.d, (116.0, -1.0, 26.5)
+    d.vehicles = lambda reads, every=False: parked
+    wingman = types.SimpleNamespace(own=at, sits=None, refused=[])
+    assert not d.wingman_still_boards(0)
+    d.followers = [types.SimpleNamespace(own=(110.0, 3.0, 26.5), sits=(7, 1, 0xffffffff)), wingman]
+    for tick in (1000, 1400):
+        car = d.s["other_car"] = d.vehicle_for_wingman(tick, {})
+        assert car["handle"] == 9 and car["own"] and "seats" not in car and car["since"] == 1000, car
+    assert not d.board(1410, {}, at, AHEAD) and "board" not in d.s
+    assert not d.wingman_still_boards(shared_campaign.VEHICLE_WAIT)
+    wingman.sits = (9, 0, 0xffffffff)
+    d.s["other_car"] = d.vehicle_for_wingman(1100, {})
+    assert d.s["other_car"]["handle"] == 9 and not d.wingman_still_boards(0)
+    wingman.sits, wingman.refused = None, [9]
+    assert d.vehicle_for_wingman(1200, {})["handle"] == 7
+    wingman.refused, d.s["board"] = [], {"handle": 9}
+    assert d.vehicle_for_wingman(1200, {})["handle"] == 7
+    d.s.update(board=None, peek6=1210, prev_tick=1300)
+    assert not d.goes_to_fly() and d.vehicle_for_wingman(1300, {}) is None
+    d.s["seat"] = seat
+    assert d.vehicle_for_wingman(1300, {}) and not d.friends_take(parked[1])
+
+
+@check
+def landing_is_run_over():
+    """Off the flight's end nobody is fought and nothing turns the unit back; in the room before it both go on."""
+    at = level6.LANDING
+    for goal, runs in (("board6", False), ("fly6", True), ("siege6", True), (3121, True)):
+        d = Waits(goal, view=(0.0, 0.0), rounds=(60, 60), energy=False,
+                  actors=[(3, 125, 6, (at[0] + 2.5, at[1], at[2]), 3, 1.0)]).d
+        d.o["fight"] = 1
+        assert d.fight(1.0, 200, at, AHEAD) != runs, goal
+        assert (d.turn_back_at(200) == 0.0) == runs, goal
 
 
 @check

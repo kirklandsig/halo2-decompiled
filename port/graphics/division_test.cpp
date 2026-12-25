@@ -308,173 +308,207 @@ static float line_of(DWORD side)
 	return (float)(1 + next() % (side - 1)) / (float)side;
 }
 
-static void random_draw(DWORD kind)
+/* what a draw has in common at its four corners */
+struct draw_numbers
+{
+	DWORD kind, mapping, turned, flip;   /* the mapping of a dot product's bytes; which coordinate stays on its line */
+	float wide, high, x0, y0;
+	float lines[3];                      /* lines between texels */
+	float w, depth, rate;                /* rate: texels a pixel */
+};
+
+/* the coordinates of a draw whose level of detail lies half-way between two, or far out: in the default's place */
+static void level_corner(draw_numbers const &d, int i, corner_of &c)
+{
+	bool const right = i == 1 || i == 2, low = i >= 2;
+	float *s = c.sets[0];
+	/* w's that are not all the same, so that the level is worked out
+	   at each pixel, but nearly: so many texels a pixel both ways as x
+	   (or y) grows, whose level is half-way between two everywhere.
+	   Or the level changes over the rectangle, and the texture is
+	   repeated thousands of times before it: the change is then the
+	   small difference of two large numbers */
+	float const x = (d.turned ? c.y - d.y0 : c.x - d.x0) * d.rate, y = (d.turned ? c.x - d.x0 : c.y - d.y0) * 0.125f;
+	float const u = (x + y) / SIDE, v = (x - y) / SIDE;
+	c.w = d.kind == FAR_LEVEL ? d.w * (right ? 2.0f : 1.0f) * (low ? 1.5f : 1.0f) : i == 1 ? d.w * 1.0000005f : d.w;
+	if (d.kind < CUBE_LEVEL)
+	{
+		float const away = d.kind == FAR_LEVEL ? 8000.0f : 0.0f;
+		s[0] = u + away;
+		s[1] = v + away;
+	}
+	else
+	{
+		/* (a face goes from -1 to 1 of its largest part) */
+		float part[3];
+		part[(d.turned + 2) % 3] = d.flip ? -4.0f : 4.0f;
+		part[d.turned] = (u * 2.0f - 0.9f) * 4.0f;
+		part[(d.turned + 1) % 3] = (v * 2.0f - 0.7f) * 4.0f;
+		if (d.kind == CUBE_LEVEL)
+			for (int k = 0; k < 3; k++)
+				s[k] = part[k];
+		else
+		{
+			/* the same direction as an eye's reflection about a
+			   vector of another length at each corner (REFLECTED) */
+			s[0] = s[1] = 0.5f;
+			c.sets[1][3] = -part[0];
+			c.sets[2][3] = -part[1];
+			c.sets[3][3] = part[2];
+			c.sets[3][2] = between(0.4f, 2.5f);
+		}
+	}
+}
+
+/* a corner's coordinates by the draw's kind. Q: its fourth coordinate; ALONG: a coordinate that crosses the texels while
+   the other one stays on its line */
+static void corner_sets(draw_numbers const &d, int i, float q, float along, corner_of &c)
 {
 	/* what a byte, or a pair of them, is over, by the mapping */
 	static float const overs[6] = { 1.0f, 127.0f, 127.5f, 127.0f, 65535.0f, 32767.0f };
-	DWORD const mapping = 1 + next() % 5, turned = next() % 2, flip = next() % 2;
+	bool const right = i == 1 || i == 2, low = i >= 2;
+	float *s = c.sets[0];
+	switch (d.kind)
+	{
+	case FLAT:
+		s[d.turned] = d.lines[0] * q;
+		s[1 - d.turned] = (d.flip ? d.lines[1] : along) * q;
+		s[3] = q;
+		break;
+	case VOLUME:
+		s[0] = (d.flip ? d.lines[0] : along) * q;
+		s[1] = d.lines[1] * q;
+		s[2] = d.lines[2] * q;
+		s[3] = q;
+		break;
+	case CUBE:
+		/* a face, the largest part its own at each corner, and a place on
+		   it: 0 to 1 is -1 to 1 of that part */
+		s[(d.turned + 2) % 3] = d.flip ? -q : q;
+		s[d.turned] = (d.lines[0] * 2.0f - 1.0f) * q;
+		s[(d.turned + 1) % 3] = (d.lines[1] * 2.0f - 1.0f) * q;
+		break;
+	case SHADOW:
+		/* in texels, and the depth that every second texel holds */
+		s[0] = (d.flip ? d.lines[0] * MAP : 20.0f + along * 40.0f) * q;
+		s[1] = d.lines[1] * MAP * q;
+		s[2] = d.depth * q;
+		s[3] = q;
+		break;
+	case PRODUCTS:
+	{
+		/* a byte k is k / 127 and so on: times 127 / 64 it is a line of
+		   the texture stage 2 reads. A pair of bytes has 1024 to a line
+		   (65535 / 1024: every sixteenth lies on one) */
+		float const over = overs[d.mapping] / (d.mapping > 3 ? 1024.0f : d.mapping == 2 ? SIDE / 2.0f : (float)SIDE);
+		s[0] = right ? 1.0f : 0.0f;
+		s[1] = low ? 1.0f : 0.0f;
+		c.sets[1][0] = c.sets[2][1] = over;
+		/* (two pairs: the third part is a square root, and thousands of
+		   times it make a step of it a good part of a texel) */
+		if (d.mapping == 5)
+			c.sets[1][2] = 4000.0f;
+		break;
+	}
+	case REFLECTED:
+		/* the vector is 0, 0 and a length of its own at each corner; the
+		   eye's reflection about it is the eye, its first two parts
+		   turned: a place on the line of the face its third part has */
+		s[0] = s[1] = 0.5f;
+		c.sets[1][3] = (d.lines[0] * 2.0f - 1.0f) * q;
+		c.sets[2][3] = (d.lines[1] * 2.0f - 1.0f) * q;
+		c.sets[3][2] = between(0.4f, 2.5f);
+		c.sets[3][3] = q;
+		break;
+	case PUSHED:
+		s[0] = right ? (float)SIDE : 0.0f;
+		s[1] = low ? (float)SIDE : 0.0f;
+		c.sets[1][0] = d.lines[0] * q;
+		c.sets[1][1] = d.lines[1] * q;
+		c.sets[1][3] = q;
+		break;
+	case ONE_W:
+		/* so many texels a pixel that a step of the change across one
+		   is a good part of a texel at the rectangle's other end */
+		c.w = d.w;
+		s[0] = (c.x - d.x0) * d.rate * 5.0f;
+		s[1] = (c.y - d.y0) * d.rate * 5.0f;
+		if (d.turned)
+		{
+			float const other = s[0];
+			s[0] = s[1];
+			s[1] = other;
+		}
+		break;
+	case BLENDED: case COMBINED:
+		c.x = d.x0 * 0.5f + (right ? d.wide * 3.0f : 0.0f);
+		c.y = d.y0 * 0.5f + (low ? d.high * 3.0f : 0.0f);
+		s[0] = (right ? 1.7f : 0.1f) * q;
+		s[1] = (low ? 1.4f : 0.2f) * q;
+		s[3] = q;
+		for (int k = 0; k < 4; k++)
+			c.sets[1][k] = s[k == 3 ? 3 : 1 - (k & 1)] * (k == 3 ? 1.0f : 0.7f);
+		break;
+	default:
+		level_corner(d, i, c);
+	}
+}
+
+/* depths to compare with: every second texel has the draw's own, the others up to two steps more */
+static void fill_shadow_map(float depth)
+{
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(map_memory, 0, &locked, NULL, 0);
+	for (DWORD y = 0; y < MAP; y++)
+		for (DWORD x = 0; x < MAP; x++)
+			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = ((DWORD)depth + (((x ^ y) & 1) ? 0 : next() % 3)) << 8;
+	D3DTexture_UnlockRect(map_memory, 0);
+}
+
+static void random_draw(DWORD kind)
+{
+	draw_numbers d;
+	corner_of corners[4];
+	d.kind = kind;
+	d.mapping = 1 + next() % 5;
+	d.turned = next() % 2;
+	d.flip = next() % 2;
 	/* (a cube map's face is 64 texels and is drawn a texel to a pixel; with
 	   one w the area is no whole number) */
-	float const wide = kind >= CUBE_LEVEL ? 60.0f : (float)(30 + next() % 200) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
-	float const high = kind >= CUBE_LEVEL ? 60.0f : (float)(20 + next() % 160) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
-	float const x0 = (float)(next() % 520), y0 = (float)(next() % 400);
-	float const lines[3] = { line_of(kind == VOLUME ? SOLID : SIDE), line_of(kind == VOLUME ? SOLID : SIDE), line_of(SOLID) };
-	float const w = between(100.0f, 2000.0f), depth = (float)(1000 + next() % 16000000), rate = between(0.6f, 1.6f);
-	corner_of corners[4];
-	use_kind(kind, mapping);
+	d.wide = kind >= CUBE_LEVEL ? 60.0f : (float)(30 + next() % 200) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
+	d.high = kind >= CUBE_LEVEL ? 60.0f : (float)(20 + next() % 160) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
+	d.x0 = (float)(next() % 520);
+	d.y0 = (float)(next() % 400);
+	d.lines[0] = line_of(kind == VOLUME ? SOLID : SIDE);
+	d.lines[1] = line_of(kind == VOLUME ? SOLID : SIDE);
+	d.lines[2] = line_of(SOLID);
+	d.w = between(100.0f, 2000.0f);
+	d.depth = (float)(1000 + next() % 16000000);
+	d.rate = between(0.6f, 1.6f);
+	use_kind(kind, d.mapping);
 	if (kind >= LEVEL && kind <= MIRROR_LEVEL)
 	{
 		/* the bias that puts the level of so many texels a pixel half-way
 		   between two */
-		float const bias = -log2_of(rate) + (float)(next() % 3);
+		float const bias = -log2_of(d.rate) + (float)(next() % 3);
 		D3DDevice_SetTextureStageState(kind == MIRROR_LEVEL ? 3 : 0, D3DTSS_MIPMAPLODBIAS, *(DWORD const *)&bias);
 	}
 	for (int i = 0; i < 4; i++)
 	{
 		corner_of &c = corners[i];
 		bool const right = i == 1 || i == 2, low = i >= 2;
-		/* the fourth coordinate, and a coordinate that crosses the texels
-		   while the other one stays on its line */
 		float const q = between(0.6f, 1.8f), along = between(-0.3f, 0.3f) + (low ? 1.5f : 0.0f);
-		float *s = c.sets[0];
-		c.x = x0 + (right ? wide : 0.0f);
-		c.y = y0 + (low ? high : 0.0f);
-		c.w = w * between(0.5f, 3.0f);
+		c.x = d.x0 + (right ? d.wide : 0.0f);
+		c.y = d.y0 + (low ? d.high : 0.0f);
+		c.w = d.w * between(0.5f, 3.0f);
 		c.colour = kind == COMBINED ? next() : 0xff0055aau;
 		for (int set = 0; set < 4; set++)
 			for (int k = 0; k < 4; k++)
 				c.sets[set][k] = k == 3 ? 1.0f : 0.0f;
-		switch (kind)
-		{
-		case FLAT:
-			s[turned] = lines[0] * q;
-			s[1 - turned] = (flip ? lines[1] : along) * q;
-			s[3] = q;
-			break;
-		case VOLUME:
-			s[0] = (flip ? lines[0] : along) * q;
-			s[1] = lines[1] * q;
-			s[2] = lines[2] * q;
-			s[3] = q;
-			break;
-		case CUBE:
-			/* a face, the largest part its own at each corner, and a place on
-			   it: 0 to 1 is -1 to 1 of that part */
-			s[(turned + 2) % 3] = flip ? -q : q;
-			s[turned] = (lines[0] * 2.0f - 1.0f) * q;
-			s[(turned + 1) % 3] = (lines[1] * 2.0f - 1.0f) * q;
-			break;
-		case SHADOW:
-			/* in texels, and the depth that every second texel holds */
-			s[0] = (flip ? lines[0] * MAP : 20.0f + along * 40.0f) * q;
-			s[1] = lines[1] * MAP * q;
-			s[2] = depth * q;
-			s[3] = q;
-			break;
-		case PRODUCTS:
-		{
-			/* a byte k is k / 127 and so on: times 127 / 64 it is a line of
-			   the texture stage 2 reads. A pair of bytes has 1024 to a line
-			   (65535 / 1024: every sixteenth lies on one) */
-			float const over = overs[mapping] / (mapping > 3 ? 1024.0f : mapping == 2 ? SIDE / 2.0f : (float)SIDE);
-			s[0] = right ? 1.0f : 0.0f;
-			s[1] = low ? 1.0f : 0.0f;
-			c.sets[1][0] = c.sets[2][1] = over;
-			/* (two pairs: the third part is a square root, and thousands of
-			   times it make a step of it a good part of a texel) */
-			if (mapping == 5)
-				c.sets[1][2] = 4000.0f;
-			break;
-		}
-		case REFLECTED:
-			/* the vector is 0, 0 and a length of its own at each corner; the
-			   eye's reflection about it is the eye, its first two parts
-			   turned: a place on the line of the face its third part has */
-			s[0] = s[1] = 0.5f;
-			c.sets[1][3] = (lines[0] * 2.0f - 1.0f) * q;
-			c.sets[2][3] = (lines[1] * 2.0f - 1.0f) * q;
-			c.sets[3][2] = between(0.4f, 2.5f);
-			c.sets[3][3] = q;
-			break;
-		case PUSHED:
-			s[0] = right ? (float)SIDE : 0.0f;
-			s[1] = low ? (float)SIDE : 0.0f;
-			c.sets[1][0] = lines[0] * q;
-			c.sets[1][1] = lines[1] * q;
-			c.sets[1][3] = q;
-			break;
-		case ONE_W:
-			/* so many texels a pixel that a step of the change across one
-			   is a good part of a texel at the rectangle's other end */
-			c.w = w;
-			s[0] = (c.x - x0) * rate * 5.0f;
-			s[1] = (c.y - y0) * rate * 5.0f;
-			if (turned)
-			{
-				float const other = s[0];
-				s[0] = s[1];
-				s[1] = other;
-			}
-			break;
-		case BLENDED: case COMBINED:
-			c.x = x0 * 0.5f + (right ? wide * 3.0f : 0.0f);
-			c.y = y0 * 0.5f + (low ? high * 3.0f : 0.0f);
-			s[0] = (right ? 1.7f : 0.1f) * q;
-			s[1] = (low ? 1.4f : 0.2f) * q;
-			s[3] = q;
-			for (int k = 0; k < 4; k++)
-				c.sets[1][k] = s[k == 3 ? 3 : 1 - (k & 1)] * (k == 3 ? 1.0f : 0.7f);
-			break;
-		default:
-		{
-			/* w's that are not all the same, so that the level is worked out
-			   at each pixel, but nearly: so many texels a pixel both ways as x
-			   (or y) grows, whose level is half-way between two everywhere.
-			   Or the level changes over the rectangle, and the texture is
-			   repeated thousands of times before it: the change is then the
-			   small difference of two large numbers */
-			float const x = (turned ? c.y - y0 : c.x - x0) * rate, y = (turned ? c.x - x0 : c.y - y0) * 0.125f;
-			float const u = (x + y) / SIDE, v = (x - y) / SIDE;
-			c.w = kind == FAR_LEVEL ? w * (right ? 2.0f : 1.0f) * (low ? 1.5f : 1.0f) : i == 1 ? w * 1.0000005f : w;
-			if (kind < CUBE_LEVEL)
-			{
-				float const away = kind == FAR_LEVEL ? 8000.0f : 0.0f;
-				s[0] = u + away;
-				s[1] = v + away;
-			}
-			else
-			{
-				/* (a face goes from -1 to 1 of its largest part) */
-				float part[3];
-				part[(turned + 2) % 3] = flip ? -4.0f : 4.0f;
-				part[turned] = (u * 2.0f - 0.9f) * 4.0f;
-				part[(turned + 1) % 3] = (v * 2.0f - 0.7f) * 4.0f;
-				if (kind == CUBE_LEVEL)
-					for (int k = 0; k < 3; k++)
-						s[k] = part[k];
-				else
-				{
-					/* the same direction as an eye's reflection about a
-					   vector of another length at each corner (REFLECTED) */
-					s[0] = s[1] = 0.5f;
-					c.sets[1][3] = -part[0];
-					c.sets[2][3] = -part[1];
-					c.sets[3][3] = part[2];
-					c.sets[3][2] = between(0.4f, 2.5f);
-				}
-			}
-		}
-		}
+		corner_sets(d, i, q, along, c);
 	}
 	if (kind == SHADOW)
-	{
-		D3DLOCKED_RECT locked;
-		D3DTexture_LockRect(map_memory, 0, &locked, NULL, 0);
-		for (DWORD y = 0; y < MAP; y++)
-			for (DWORD x = 0; x < MAP; x++)
-				((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = ((DWORD)depth + (((x ^ y) & 1) ? 0 : next() % 3)) << 8;
-		D3DTexture_UnlockRect(map_memory, 0);
-	}
+		fill_shadow_map(d.depth);
 	quad(corners);
 }
 

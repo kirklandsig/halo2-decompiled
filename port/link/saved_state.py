@@ -35,7 +35,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KNOWN = HERE / "saved_known.tsv"
-FILE = "auxilary.bin"               # a campaign's file in its save's folder (port/runtime/console.c)
+FILE = "auxilary.bin"               # a campaign's file in its save's folder (port/runtime/save_folders.c)
 STATE = 0x3fe000                    # the state's bytes (src/game_state_profile_file.cpp); the signature comes after them
 POOL_MARK, POOL_HEAD = 0x64407440, 0x4c     # include/data_array.h, s_record_pool
 # the state's first object, behind its header (game_state_allocate_storage), and its class table

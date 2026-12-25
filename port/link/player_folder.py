@@ -305,6 +305,7 @@ F throws the grenade now, V is the light and the right mouse button zooms. A but
 you name has just the keys you give it, a key you give away is taken from the button
 that had it, and all else stays as it is. Buttons work in the menus too, where A
 chooses and B goes back. One that needs two keys is named twice: a:f, a:enter
+One that is to be out of reach gets the word none: back:none
 
     The buttons    a, b, x, y, black, white, lefttrigger, righttrigger, start, back,
                    leftstick and rightstick (the sticks pressed), leftstickup,
@@ -313,7 +314,8 @@ chooses and B goes back. One that needs two keys is named twice: a:f, a:enter
                    directions), walk
     The keys       a to z, 0 to 9, f1 to f12, space, enter, tab, lshift, rshift,
                    lctrl, rctrl, lalt, ralt, up, down, left, right, mouseleft,
-                   mousemiddle, mouseright, mouse4, mouse5, wheelup, wheeldown
+                   mousemiddle, mouseright, mouse4, mouse5, wheelup, wheeldown,
+                   none (no key)
 
 When a key does not do what you wrote, log.txt says which part of the line the game
 could not use, and names all the keys there are.

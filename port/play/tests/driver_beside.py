@@ -145,6 +145,16 @@ def beside_a_sample():
 
 
 @check
+def beside_tells_what_was_left_out():
+    """A line that the runtime could not read is told in the driver's log, with its number and why."""
+    r = BesideRun("beside-left-out")
+    why = "line 7: a stick's position is two numbers from -1 to 1"
+    r.errors = ["port runtime: gamepad script: /a/followed.txt, %s; left out\n" % why]
+    r.sample()
+    assert "the runtime left out %s (1 so far)" % why in r.log(), r.log()
+
+
+@check
 def beside_loaded_again():
     """A driver whose file changes is loaded again, keeps what it knows, of the second player too, and adds its
     watches once."""

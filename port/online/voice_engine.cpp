@@ -220,35 +220,45 @@ static void port_voice_out(port_voice_remote *entry, const unsigned char *frame)
 		port_voice_play((unsigned int)entry->xuid.qwUserID, frame);
 }
 
+/* whether the frame of the next number is there, and waits */
+static bool port_voice_next_waits(const port_voice_remote *entry)
+{
+	int slot = entry->next % port_voice_hold;
+	return entry->waiting[slot] && entry->number[slot] == entry->next;
+}
+
+/* the next number has its turn: its frame goes out, or it is given up */
+static void port_voice_next(port_voice_remote *entry)
+{
+	if (port_voice_next_waits(entry))
+	{
+		int slot = entry->next % port_voice_hold;
+		entry->waiting[slot] = false;
+		entry->held--;
+		port_voice_out(entry, entry->frame[slot]);
+	}
+	else
+	{
+		entry->order.given_up++;
+		port_voice_out(entry, NULL);
+	}
+	entry->next++;
+}
+
 /* the frames that wait from the next number on go out while they follow
    each other */
 static void port_voice_follow(port_voice_remote *entry)
 {
-	for (;;)
-	{
-		int slot = entry->next % port_voice_hold;
-		if (!entry->waiting[slot] || entry->number[slot] != entry->next)
-			return;
-		entry->waiting[slot] = false;
-		entry->held--;
-		port_voice_out(entry, entry->frame[slot]);
-		entry->next++;
-	}
+	while (port_voice_next_waits(entry))
+		port_voice_next(entry);
 }
 
 /* the numbers missing before the first frame that waits are given up, and
    the frames from there go out while they follow each other */
 static void port_voice_skip(port_voice_remote *entry)
 {
-	for (int i = 0; entry->held > 0 && i < port_voice_hold; i++)
-	{
-		int slot = entry->next % port_voice_hold;
-		if (entry->waiting[slot] && entry->number[slot] == entry->next)
-			break;
-		entry->order.given_up++;
-		port_voice_out(entry, NULL);
-		entry->next++;
-	}
+	for (int i = 0; entry->held > 0 && i < port_voice_hold && !port_voice_next_waits(entry); i++)
+		port_voice_next(entry);
 	port_voice_follow(entry);
 }
 
@@ -302,24 +312,8 @@ static void port_voice_take(port_voice_remote *entry, unsigned char number, cons
 		entry->order.late++;
 		return;
 	}
-	while (distance >= port_voice_hold)
-	{
-		/* too early to wait: the oldest place goes, played or given up */
-		int slot = entry->next % port_voice_hold;
-		if (entry->waiting[slot] && entry->number[slot] == entry->next)
-		{
-			entry->waiting[slot] = false;
-			entry->held--;
-			port_voice_out(entry, entry->frame[slot]);
-		}
-		else
-		{
-			entry->order.given_up++;
-			port_voice_out(entry, NULL);
-		}
-		entry->next++;
-		distance--;
-	}
+	for (; distance >= port_voice_hold; distance--)
+		port_voice_next(entry);         /* too early to wait: the oldest place goes */
 	if (distance == 0)
 	{
 		port_voice_out(entry, frame);

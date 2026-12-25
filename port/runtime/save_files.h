@@ -39,7 +39,7 @@ static inline void port_writing_pause(int milliseconds)
 
 /* a file on the disk. Not every file system has the call (EINVAL), and
    EBADF is all the Windows C library says of a failure it has no word for
-   (console.c) */
+   (save_folders.c) */
 static inline int port_file_flush(int descriptor)
 {
 	return fsync(descriptor) != 0 && errno != EINVAL && errno != EBADF ? errno : 0;

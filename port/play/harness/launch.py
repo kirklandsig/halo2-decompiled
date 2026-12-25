@@ -35,8 +35,8 @@ def link_command(args, tag, script, port_root, use_frame_file, drive=None):
         cmd += ["--pad-script", script]
     if use_frame_file:
         cmd += ["--frame"] + ([str(args.frames[0])] if args.exact_frame else [])
-    for option, values in (("--stand-in", args.stand_in), ("--define", args.define),
-                           ("--sample", [str(args.sample)] if args.sample else ()), ("--watch", args.watch)):
+    for option, values in (("--define", args.define), ("--sample", [str(args.sample)] if args.sample else ()),
+                           ("--watch", args.watch)):
         for value in values:
             cmd += [option, value]
     if drive:

@@ -65,10 +65,10 @@ def settings_text(s):
     elif s.get("xbe"):
         data += "; the player's executable named for the physics library's start-up values"
     lines = ["settings: the %s image (%s bytes; %s); Wine %s; script %s%s; time limit %g s; graphics %s; port C files -O%s; data "
-             "on d: %s; stand-ins %s; defines %s; file trace %s; Wine channels %s" % (
+             "on d: %s; defines %s; file trace %s; Wine channels %s" % (
                  s["library"], s.get("image_bytes", "?"), s.get("image_note", ""), s.get("wine", "?"), "".join(script),
                  then_text(s.get("then"), s.get("script_delay") or 0), s["seconds"], s["graphics"], s["port_opt"], data,
-                 ", ".join(s["stand_ins"]) or "none", ", ".join(s["defines"]) or "none", "on" if s["trace"] else "off",
+                 ", ".join(s["defines"]) or "none", "on" if s["trace"] else "off",
                  s["wine_debug"])]
     if s.get("left_out"):
         lines.append("a scratch image: port files left out of it or built from a scratch form: %s" % "; ".join(

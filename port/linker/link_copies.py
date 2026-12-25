@@ -50,20 +50,44 @@ def link_name_map(tables):
     return fwd, dict((v, k) for k, v in fwd.items())
 
 
-Copy = collections.namedtuple("Copy", "path renames weak local made_by")
+class Copy(collections.namedtuple("Copy", "source path record renames weak local made_by")):
+    """The copy of one object that the linkers take: the object; the copy's path, None where nothing in it changes; its record,
+    a file whose text (made_by) tells --reuse what the copy was made of; the renames for objcopy; and the names made weak and
+    those made local."""
+
+    def kept(self):
+        """Whether an earlier link's copy is of the same object with the same names."""
+        try:
+            return self.path.exists() and self.record.read_text() == self.made_by
+        except OSError:
+            return False
+
+    def make(self, tool):
+        """Has objcopy make it; returns whether it is there."""
+        self.record.unlink(missing_ok=True)
+        self.path.unlink(missing_ok=True)
+        words = ["--weaken-symbol=" + name for name in self.weak] + ["--localize-symbol=" + name for name in self.local]
+        if self.renames:
+            renames = self.record.with_suffix(".map")
+            renames.write_text(self.renames)
+            words.insert(0, "--redefine-syms=" + from_root(renames))
+        p = run([tool] + words + [from_root(self.source), from_root(self.path)])
+        if p.returncode or not self.path.exists():
+            return False
+        self.record.write_text(self.made_by)
+        return True
 
 
 def plan_copy(number, source, change, weak, local, outdir):
-    """The Copy of one object: its path, None where nothing in it changes; the renames for objcopy; the names made weak and those
-    made local; and its record, by which --reuse knows it. GNU's objcopy renames before it weakens and LLVM's after, so such a
-    name is given in both forms, and the one that is not found is ignored."""
+    """The Copy of an object whose names change as {name: new name} says. GNU's objcopy renames before it weakens and LLVM's
+    after, so such a name is given in both forms, and the one that is not found is ignored."""
     both = lambda chosen: sorted(set(form for name in chosen for form in (name, change.get(name, name))))
     weak, local = both(weak), both(local)
-    if not change and not weak and not local:
-        return Copy(None, "", weak, local, "")
     renames = "".join("%s %s\n" % (name, change[name]) for name in sorted(change))
-    return Copy(outdir / ("%05d_%s" % (number, Path(source).name)), renames, weak, local,
-                json.dumps([str(source), Path(source).stat().st_mtime_ns, renames, weak, local]))
+    changes = change or weak or local
+    made_by = json.dumps([str(source), Path(source).stat().st_mtime_ns, renames, weak, local]) if changes else ""
+    return Copy(source, outdir / ("%05d_%s" % (number, Path(source).name)) if changes else None, outdir / ("%05d.cmd" % number),
+                renames, weak, local, made_by)
 
 
 def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_maps=None, aside=None, reuse=False):
@@ -77,54 +101,38 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
         shutil.rmtree(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
 
-    def plan(k):
-        names, key = set(name for name, _, _ in tables.get(keys[k], ())), keys[k]
+    def plan(number, source, key):
+        names = set(name for name, _, _ in tables.get(key, ()))
         change = dict((name, mapping[name]) for name in names if name in mapping)
         change.update((name, new) for name, new in own_maps.get(key, {}).items() if name in names)
-        return plan_copy(k, objs[k], change, weaken.get(key, ()), aside.get(key, ()), outdir)
+        return plan_copy(number, source, change, weaken.get(key, ()), aside.get(key, ()), outdir)
 
-    plans = [plan(k) for k in range(len(objs))]
-    record_of = lambda k: outdir / ("%05d.cmd" % k)
-
-    def keep(k):
-        copy = plans[k]
+    def keep(copy):
         if copy.path is None:
-            return objs[k], True
-        try:
-            if reuse and copy.path.exists() and record_of(k).read_text() == copy.made_by:
-                kept.append(k)
-                return copy.path, True
-        except OSError:
-            pass
+            return copy.source
+        if reuse and copy.kept():
+            kept.append(copy)
+            return copy.path
         return None
 
-    def make(k):
-        copy, record, words = plans[k], record_of(k), []
-        for old in (record, copy.path):
-            old.unlink(missing_ok=True)
-        if copy.renames:
-            renames = outdir / ("%05d.map" % k)
-            renames.write_text(copy.renames)
-            words.append("--redefine-syms=" + from_root(renames))
-        words += ["--weaken-symbol=" + name for name in copy.weak] + ["--localize-symbol=" + name for name in copy.local]
-        p = run([tool] + words + [from_root(objs[k]), from_root(copy.path)])
-        if p.returncode == 0 and copy.path.exists():
-            record.write_text(copy.made_by)
-            return copy.path, True
-        return objs[k], False
-
-    done = list(kept_or_built(range(len(objs)), keep, make, jobs))
-    copied = [k for k, (path, ok) in enumerate(done) if ok and path != objs[k]]
+    plans = [plan(number, source, key) for number, (source, key) in enumerate(zip(objs, keys))]
+    paths = list(kept_or_built(plans, keep, lambda copy: copy.path if copy.make(tool) else copy.source, jobs))
+    copied = dict((number, copy.path.name) for number, (copy, path) in enumerate(zip(plans, paths)) if path == copy.path)
     if reuse:
-        delete_others(outdir, dict((k, done[k][0].name) for k in copied))
+        delete_others(outdir, copied)
+    failed = sum(1 for copy in plans if copy.path is not None) - len(copied)
+    return paths, copies_note(mapping, weaken, own_maps, aside, len(copied), len(kept), failed)
+
+
+def copies_note(mapping, weaken, own_maps, aside, copied, kept, failed):
+    """What rename_objects did, in a line."""
     count = lambda sets: sum(len(names) for names in sets.values())
-    failed = sum(1 for _, ok in done if not ok)
     calls = len(set(name for key, names in own_maps.items() for name in names if name not in aside.get(key, ())))
-    return [path for path, _ in done], "%d names with '@' renamed%s%s%s in %d objects (link-objects/)%s%s" % (
+    return "%d names with '@' renamed%s%s%s in %d objects (link-objects/)%s%s" % (
         len(mapping), ", %d definitions a port object replaces made weak" % count(weaken) if count(weaken) else "",
         ", %d definitions made their file's own" % count(aside) if count(aside) else "",
-        ", %d C runtime names renamed in the game's objects (runtime-calls.tsv)" % calls if calls else "", len(copied),
-        ", %d of them kept from an earlier build (--reuse)" % len(kept) if kept else "",
+        ", %d C runtime names renamed in the game's objects (runtime-calls.tsv)" % calls if calls else "", copied,
+        ", %d of them kept from an earlier build (--reuse)" % kept if kept else "",
         "; %d objects objcopy could not copy, linked as they are" % failed if failed else "")
 
 

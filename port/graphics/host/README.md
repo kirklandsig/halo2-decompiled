@@ -70,7 +70,7 @@ Each is the public specification's, and each is reported once a kind:
 - **counts**: samplers, allocations, sets, push constants, bindings, a compute group, a pool's room;
 - **command buffers**: given while their last commands are out, or never ended.
 
-Three rules are the port's own:
+Four rules are the port's own:
 
 - a shader's sum, product or quotient of floats must be marked as a step of its own, or a driver may
   join it with the next (a shader of the lighter way, with marks of half precision, leaves that to it);

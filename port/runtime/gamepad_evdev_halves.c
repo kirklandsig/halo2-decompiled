@@ -2,9 +2,15 @@
    Nintendo's Joy-Con are. The kernel shows each half as a device of its own:
    the left one with a stick and the direction pad, the right one with a stick
    and the four buttons. The game needs both sticks, so the two play as one
-   gamepad in one port. A half alone waits, in no port. */
+   gamepad in one port. A half alone waits, in no port.
 
+   New halves go together in the order they come. Two that have played together
+   find each other again: after a break, two players' four halves come back in
+   any order, and nobody is to hold a half of the other's gamepad. */
+
+#include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "gamepad_evdev.h"
 
@@ -64,28 +70,111 @@ void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *butt
 		sticks[i] |= its_sticks[i]; /* (the stick that a half has not is 0) */
 }
 
-/* the first half that waits for one like PAD, or NULL */
-static struct port_evdev_pad *port_evdev_match(const struct port_evdev_pad *pad)
+/* ---- which two go together ---- */
+
+/* the halves that played together last, the newest last. A half is in one
+   couple at most */
+#define PORT_EVDEV_COUPLES 8
+static struct port_evdev_couple
 {
-	struct port_evdev_pad *other;
+	struct port_evdev_identity left, right;
+} port_evdev_couples[PORT_EVDEV_COUPLES];
+static int port_evdev_couple_count;
+
+/* by its own number, which a half by radio has; else by where it is */
+static int port_evdev_same(const struct port_evdev_identity *one, const struct port_evdev_identity *other)
+{
+	return memcmp(one, other, one->number[0] ? offsetof(struct port_evdev_identity, where) : sizeof(*one)) == 0;
+}
+
+/* the couple a half is in, or -1 */
+static int port_evdev_couple_of(const struct port_evdev_pad *pad)
+{
+	int i;
+	for (i = 0; i < port_evdev_couple_count; i++)
+		if (port_evdev_same(pad->half == PORT_EVDEV_LEFT_HALF ? &port_evdev_couples[i].left : &port_evdev_couples[i].right, &pad->who))
+			return i;
+	return -1;
+}
+
+static void port_evdev_forget_couple(int couple)
+{
+	if (couple < 0)
+		return;
+	port_evdev_couple_count--;
+	memmove(&port_evdev_couples[couple], &port_evdev_couples[couple + 1],
+		(size_t)(port_evdev_couple_count - couple) * sizeof(port_evdev_couples[0]));
+}
+
+static void port_evdev_remember_couple(const struct port_evdev_pad *pad)
+{
+	const struct port_evdev_pad *left = pad->half == PORT_EVDEV_LEFT_HALF ? pad : pad->other_half;
+	port_evdev_forget_couple(port_evdev_couple_of(pad));
+	port_evdev_forget_couple(port_evdev_couple_of(pad->other_half));
+	if (port_evdev_couple_count == PORT_EVDEV_COUPLES)
+		port_evdev_forget_couple(0);
+	port_evdev_couples[port_evdev_couple_count].left = left->who;
+	port_evdev_couples[port_evdev_couple_count++].right = left->other_half->who;
+}
+
+/* whether the bumper on top of a half is held: L on the left one, R on the right */
+static int port_evdev_bumper(const struct port_evdev_pad *pad)
+{
+	return pad->analog[pad->half == PORT_EVDEV_LEFT_HALF ? PORT_ANALOG_WHITE : PORT_ANALOG_BLACK] != 0;
+}
+
+/* how well two halves that wait go together, or 0: each has another one that
+   it played with and that is away. Those two still make one gamepad when the
+   player holds the bumpers of both */
+static int port_evdev_fit(const struct port_evdev_pad *pad, const struct port_evdev_pad *other)
+{
+	const int couple = port_evdev_couple_of(pad), others = port_evdev_couple_of(other);
+	if (couple >= 0 && others == couple)
+		return 3; /* they played together last */
+	if (others < 0)
+		return 2; /* a new one */
+	return couple < 0 || (port_evdev_bumper(pad) && port_evdev_bumper(other));
+}
+
+/* the half that goes best with PAD, the first of equals, or NULL. NOT_ITS: one
+   waits, but not for PAD */
+static struct port_evdev_pad *port_evdev_match(const struct port_evdev_pad *pad, int *not_its)
+{
+	struct port_evdev_pad *other, *best = NULL;
+	int best_fit = 0;
+	*not_its = 0;
 	for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
-		if (other->fd >= 0 && port_evdev_lone_half(other) && other->half != pad->half)
-			return other;
-	return NULL;
+	{
+		int fit;
+		if (other->fd < 0 || !port_evdev_lone_half(other) || other->half == pad->half)
+			continue;
+		fit = port_evdev_fit(pad, other);
+		if (!fit)
+			*not_its = 1;
+		if (fit > best_fit)
+		{
+			best = other;
+			best_fit = fit;
+		}
+	}
+	return best;
 }
 
 int port_evdev_join(struct port_evdev_pad *pad)
 {
 	const int is_left = pad->half == PORT_EVDEV_LEFT_HALF;
-	struct port_evdev_pad *other = port_evdev_match(pad);
+	int not_its;
+	struct port_evdev_pad *other = port_evdev_match(pad, &not_its);
 	if (!other)
 	{
-		fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04x:%04x). It plays once the %s one is there too.\n",
-			is_left ? "left" : "right", pad->who.id.vendor, pad->who.id.product, is_left ? "right" : "left");
+		fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04x:%04x). It plays once the %s one is there too.%s\n",
+			is_left ? "left" : "right", pad->who.id.vendor, pad->who.id.product, is_left ? "right" : "left",
+			not_its ? " (The one that waits played with another. To make one gamepad of the two, hold L and R on them at once.)" : "");
 		return PORT_EVDEV_WAITS;
 	}
 	pad->other_half = other;
 	other->other_half = pad;
+	port_evdev_remember_couple(pad);
 	port_evdev_put(pad, port_evdev_choose_port(0, port_evdev_who(pad)));
 	if (pad->port < 0)
 		return PORT_EVDEV_WAITS; /* four play already; a press looks for a port again (port_evdev_look) */
@@ -94,6 +183,13 @@ int port_evdev_join(struct port_evdev_pad *pad)
 	fprintf(stderr, "port runtime: gamepads: the two halves of a gamepad (%04x:%04x and %04x:%04x) play in port %d\n", other->who.id.vendor,
 		other->who.id.product, pad->who.id.vendor, pad->who.id.product, pad->port + 1);
 	return pad->port;
+}
+
+void port_evdev_half_pressed(struct port_evdev_pad *pad)
+{
+	int not_its;
+	if (port_evdev_bumper(pad) && port_evdev_match(pad, &not_its))
+		port_evdev_join(pad);
 }
 
 void port_evdev_part(struct port_evdev_pad *pad)

@@ -103,6 +103,7 @@ RUNS = {
         pads("pads read by a list of their buttons", "joypads", HALO2_PORT_GAMEPAD_MAP=DUALSENSE_MAP + "\n" + SWITCH_MAP),
         pads("one pad that Windows shows twice", "joypads-twin", HALO2_PORT_GAMEPAD_MAP=DUALSENSE_MAP),
         pads("pads of other makers with a PlayStation pad's form", "joypads-form"),
+        pads("pads whose triggers are buttons", "joypads-sticks"),
         # (a launcher's list of pads to leave out: one that names others changes nothing)
         pads("the player's own lists of buttons", "joypads-map", HALO2_PORT_GAMEPAD_MAP=JOYPAD_MAPS,
              SDL_GAMECONTROLLER_IGNORE_DEVICES="0x28de/0x11ff,0x057e/0x2009"),

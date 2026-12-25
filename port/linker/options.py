@@ -12,7 +12,6 @@ from .run_image import STACK_LIMIT_LEAST
 from .run_settings import ONLINE_ADDRESS_SETTING, ONLINE_SETTINGS
 from .samples import SAMPLE_MODULE_LOG, WATCH_ADDED_FILE, load_sample_module
 from .scripts import script_body_list
-from .stand_ins import STAND_INS_FILE, stand_in_elsewhere, stand_ins_offered
 from .watches import WatchError, WatchFile, watch_parse
 from .windows_places import WINDOWS_PLACES_FILE_SETTING
 from .wine import WINDOWS_DESKTOP_SIZE, WINDOWS_DESKTOP_SIZE_RE
@@ -61,10 +60,6 @@ def add_build_options(ap):
     add("--source", action="append", default=[], metavar="PORTFILE=FILE",
         help="build FILE in the place of a port file in the Linux program: a scratch form, tried without changing the "
              "tree (repeatable; PORTFILE from the tree's root)")
-    add("--stand-in", action="append", default=[], metavar="NAME",
-        help="give a game global that nothing in the source sets a value before the game's main runs (%s offers: %s). Where "
-             "the game's source fills the global itself, the stand-in is left out, and link.py says so"
-             % (STAND_INS_FILE, ", ".join(stand_ins_offered()) or "none"))
     add("--no-join", help="leave a global that lies inside another object's record with memory of its own (to compare: "
         "the game reads zeros there)", **ON)
     add("--no-host-link", help="skip the link with the PC's libraries, and so the program that runs", **ON)
@@ -162,18 +157,6 @@ def stop_unless(good, message):
         sys.exit(message)
 
 
-def check_stand_ins(args):
-    """--stand-in: each name once. One the file does not offer is refused here, unless the game's source fills its global in
-    some build: that is decided once this link's build is known (stand_ins.py's choose)."""
-    offered = stand_ins_offered()
-    args.stand_in = list(dict.fromkeys(args.stand_in))
-    unknown = [name for name in args.stand_in if name not in offered]
-    answered = stand_in_elsewhere(unknown, True) if unknown else {}
-    unknown = [name for name in unknown if name not in answered]
-    stop_unless(not unknown, "--stand-in: %s not offered by %s (it offers: %s)" % (
-        ", ".join(unknown), STAND_INS_FILE, ", ".join(offered) or "none"))
-
-
 def check_watches(args):
     """--watch and --watch-file: a line that cannot be read is refused. One whose global the program lacks is listed after
     the run, and a line added to the file later is answered in WATCH_ADDED_FILE."""
@@ -237,7 +220,6 @@ def read_options(words=None):
         add(ap.add_argument_group(title))
     args = ap.parse_args(words)
     args.defaults = dict((action.dest, action.default) for action in ap._actions)
-    check_stand_ins(args)
     args.scratch_sources, wrong = scratch_sources(args.source)
     stop_unless(not wrong, wrong)
     check_watches(args)

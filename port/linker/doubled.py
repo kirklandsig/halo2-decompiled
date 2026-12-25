@@ -9,7 +9,8 @@ from pathlib import Path
 import inside
 import whole
 
-from .common import MISSING_FLAG, MISSING_STATUS, ROOT
+from .commands import compiler_version
+from .common import MISSING_FLAG, MISSING_STATUS, ROOT, plural
 from .names import bare_name, demangle_all
 from .objects import STRONG_TYPES, UNDEF_TYPES, WEAK_TYPES
 from .run_threads import THREAD_ENTRY
@@ -149,11 +150,11 @@ def say_unfilled(link, unfilled):
             for name, there, file in unfilled))
 
 
-def lacks_line(what, lacks, dem, file_of, most=None):
+def lacks_line(what, lacks, dem, file_of, most=None, why="nobody has written"):
     """What one program lacks and can come to, each by its name; most: how many are named (all without it)."""
     names = [lack_said(l, dem, file_of) for l in lacks[:most]]
-    return "%s can come to %d function%s or variable%s nobody has written: %s%s" % (
-        what, len(lacks), "" if len(lacks) == 1 else "s", "" if len(lacks) == 1 else "s", "; ".join(names),
+    return "%s can come to %d function%s or variable%s %s: %s%s" % (
+        what, len(lacks), plural(len(lacks)), plural(len(lacks)), why, "; ".join(names),
         "; and %d more" % (len(lacks) - len(names)) if len(lacks) > len(names) else "")
 
 
@@ -258,6 +259,18 @@ def list_doubled_and_missing(link):
     link.record["doubled"] = [[r.name, r.kept, r.state] for r in link.choices]
 
 
+def uncompiled_words(link):
+    """The game files that do not compile, with the compiler and its first errors: without them a whole game lacks their
+    functions. "" where there is none."""
+    files = [r for r in link.results if r["status"] != "built"]
+    if not files or not link.must_be_whole:
+        return ""
+    return "%d game file%s not compile with %s: %s%s. So " % (
+        len(files), plural(len(files), " does", "s do"), compiler_version(link.args.compiler),
+        "; ".join("%s: %s" % (r.get("where") or r["file"], r["error"]) for r in files[:3]),
+        " and %d more (codegen-fail.txt, obj/*.log)" % (len(files) - 3) if len(files) > 3 else "")
+
+
 def say_not_whole(link, plain):
     """The summary's last line, where a program lacks what it can come to."""
     link.windows_lacking = [("the %s program" % what, found) for what, lacks in link.windows_lacks
@@ -267,9 +280,12 @@ def say_not_whole(link, plain):
     if not programs or not link.whole_game:
         return
     refused = link.must_be_whole and not link.args.allow_missing
-    link.tell("not whole", "%s: %s. %s" % (
-        "failed" if refused else "NOT A WHOLE GAME",
-        "; ".join(lacks_line(what, lacks, plain, link.file_of, None if link.must_be_whole else 12) for what, lacks in programs),
-        "No such program is made and link.py exits with %d: write the function, or if the game may lack it add a row to "
-        "port/link/missing_known.tsv (%s goes on with a stand-in for each)" % (MISSING_STATUS, MISSING_FLAG)
+    uncompiled = uncompiled_words(link)
+    link.tell("not whole", "%s: %s%s. %s" % (
+        "failed" if refused else "NOT A WHOLE GAME", uncompiled,
+        "; ".join(lacks_line(what, lacks, plain, link.file_of, None if link.must_be_whole else 12,
+                             "that no object has" if uncompiled else "nobody has written") for what, lacks in programs),
+        "No such program is made and link.py exits with %d: %s (%s goes on with a stand-in for each)" % (
+            MISSING_STATUS, "port/README.md, \"On Linux\", says which compilers build the port" if uncompiled else
+            "write the function, or if the game may lack it add a row to port/link/missing_known.tsv", MISSING_FLAG)
         if refused else "It ends when it comes to a function it lacks (missing.tsv)"))

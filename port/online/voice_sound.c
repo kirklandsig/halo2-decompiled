@@ -50,6 +50,7 @@
 #include <string.h>
 
 #include "../runtime/host_faults.h"
+#include "../runtime/host_settings.h"
 #include "online_bytes.h"
 #include "online_host.h"
 #include "voice_codec.h"
@@ -532,14 +533,42 @@ static char *copy_name(const char *name)
 	return name ? strdup(name) : NULL;
 }
 
+/* the microphone, and the earpiece, that the setting names, called with the lock
+   held; each says why it is silent when there is none */
+static void microphone_open(const char *name)
+{
+	int host = !strcmp(name, "host");
+	if (host && device_start(&port_voice_recording, 1, "Voice microphone", device_record_thread))
+		port_voice_in_kind = port_voice_sound_device;
+	else if (host)
+		fputs("voice: the system's sound library is not there, the microphone is silent. See whether other programs can record "
+			"here, and start the game again\n", stderr);
+	else if (file_microphone_open(name))
+		port_voice_in_kind = port_voice_sound_file;
+	else
+		fprintf(stderr, "voice: %s is not a 16-bit sound file of one channel at 8,000 samples a second, the microphone is silent. "
+			"Name such a file in PORT_ONLINE_HEADSET_MICROPHONE, or host for the PC's own\n", name);
+}
+
+static void earpiece_open(const char *name)
+{
+	int host = !strcmp(name, "host");
+	if (host && device_start(&port_voice_playing, 0, "Voice", device_play_thread))
+		port_voice_out_kind = port_voice_sound_device;
+	else if (host)
+		fputs("voice: the system's sound library is not there, the earpiece is silent. See whether other programs play sound "
+			"here, and start the game again\n", stderr);
+	else if (file_earpiece_open(name))
+		port_voice_out_kind = port_voice_sound_file;
+	else
+		fprintf(stderr, "voice: %s cannot be written, the earpiece is silent. Name another file in PORT_ONLINE_HEADSET_EARPIECE, "
+			"or host for the PC's own sound\n", name);
+}
+
 int port_voice_sound_settings(void)
 {
 	static int ending;
-	const char *in = getenv("PORT_ONLINE_HEADSET_MICROPHONE"), *out = getenv("PORT_ONLINE_HEADSET_EARPIECE");
-	if (in && !*in)
-		in = NULL;
-	if (out && !*out)
-		out = NULL;
+	const char *in = port_setting("PORT_ONLINE_HEADSET_MICROPHONE"), *out = port_setting("PORT_ONLINE_HEADSET_EARPIECE");
 	if (same_name(in, port_voice_names[0]) && same_name(out, port_voice_names[1]))
 		return port_voice_sound_on;
 	device_stop(&port_voice_recording);
@@ -555,38 +584,10 @@ int port_voice_sound_settings(void)
 	memset(port_voice_sound_ears, 0, sizeof(port_voice_sound_ears));
 	port_voice_in_kind = port_voice_sound_none;
 	port_voice_out_kind = port_voice_sound_none;
-	if (in && !strcmp(in, "host"))
-	{
-		if (device_start(&port_voice_recording, 1, "Voice microphone", device_record_thread))
-			port_voice_in_kind = port_voice_sound_device;
-		else
-			fputs("voice: the system's sound library is not there, the microphone is silent. See whether other programs can record "
-				"here, and start the game again\n", stderr);
-	}
-	else if (in)
-	{
-		if (file_microphone_open(in))
-			port_voice_in_kind = port_voice_sound_file;
-		else
-			fprintf(stderr, "voice: %s is not a 16-bit sound file of one channel at 8,000 samples a second, the microphone is silent. Name such a file "
-				"in PORT_ONLINE_HEADSET_MICROPHONE, or host for the PC's own\n", in);
-	}
-	if (out && !strcmp(out, "host"))
-	{
-		if (device_start(&port_voice_playing, 0, "Voice", device_play_thread))
-			port_voice_out_kind = port_voice_sound_device;
-		else
-			fputs("voice: the system's sound library is not there, the earpiece is silent. See whether other programs play sound "
-				"here, and start the game again\n", stderr);
-	}
-	else if (out)
-	{
-		if (file_earpiece_open(out))
-			port_voice_out_kind = port_voice_sound_file;
-		else
-			fprintf(stderr, "voice: %s cannot be written, the earpiece is silent. Name another file in PORT_ONLINE_HEADSET_EARPIECE, "
-				"or host for the PC's own sound\n", out);
-	}
+	if (in)
+		microphone_open(in);
+	if (out)
+		earpiece_open(out);
 #ifdef PORT_APP
 	if ((in || out) && !ending)
 #else

@@ -1,30 +1,29 @@
 /* port: the host side of the port's native networking (online_host.h), the
    part that every host shares: the port's network settings (the host
-   address, the machine's name, the port base, and where a broadcast goes), a
-   worse link than the host's own, for tests (PORT_ONLINE_LAG), what the port
-   says on the standard error, and the two traces. It is written against C's
-   library and POSIX's threads and clock alone, which a Windows build gets from
-   the runtime's host layer (port/runtime/windows).
+   address, the machine's name, the port base, and where a broadcast goes)
+   and what the port says of them on the standard error. It is written
+   against C's library and POSIX's clock alone, which a Windows build gets
+   from the runtime's host layer (port/runtime/windows).
 
    What differs between the hosts, their sockets above all, is in
    online_host_posix.c and online_host_windows.c, behind online_host_system.h;
-   the headset is in voice_headset.c. Host code, built for the host's own
-   32-bit ABI; the game's side (online_native.h; online_offline.cpp for the
-   trace) and the tests call it. Built only when PORT_ONLINE_NATIVE is
-   defined: otherwise the object is empty and the offline stand-ins answer
-   every call. */
+   the headset is in voice_headset.c, and what only tests ask for in
+   online_host_lag.c and online_host_trace.c. Host code, built for the host's
+   own 32-bit ABI; the game's side (online_native.h) and the tests call it.
+   Built only when PORT_ONLINE_NATIVE is defined: otherwise the object is
+   empty and the offline stand-ins answer every call. */
 
 #ifdef PORT_ONLINE_NATIVE
 
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+#include "../runtime/host_settings.h"
 #include "online_bytes.h"
 #include "online_host.h"
 #include "online_host_system.h"
@@ -116,8 +115,6 @@ static void port_net_bind_again(const char *what, unsigned int first, unsigned i
 	fflush(stderr);
 }
 
-static void port_net_lag_forget(int s);
-
 int PORT_NET_CALL port_net_close(int s)
 {
 	port_net_lag_forget(s);
@@ -135,252 +132,24 @@ int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame,
 	return result;
 }
 
-/* ---- a worse link than the host's own, for tests (PORT_ONLINE_LAG, online_host.h) ----
-
-   Every datagram is taken from the host's socket as soon as the game
-   looks, and kept until its time has come: the delay and a random part of
-   the jitter, so a datagram can overtake an earlier one. Some are dropped.
-   The far end's copy does the same with what this one sends, so the way
-   there and back takes twice the delay. With PORT_NET_LAG_ROOM datagrams
-   kept, what comes stays in the host's buffer, and is lost when that is
-   full, as on a real link. */
-
-#define PORT_NET_LAG_ROOM 4096
-
-struct port_net_lag_item
-{
-	struct port_net_lag_item *next;   /* the one due after it */
-	int s;
-	int length;
-	unsigned int due;
-	struct port_net_frame frame;
-	struct port_net_address from;
-	unsigned char data[1];
-};
-
-static pthread_mutex_t port_net_lag_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct port_net_lag_item *port_net_lag_first;
-static int port_net_lag_kept;                 /* the items in the list */
-static unsigned int port_net_lag_delay, port_net_lag_jitter, port_net_lag_loss;
-static unsigned int port_net_lag_seed;
-static struct port_net_lag port_net_lag_seen;
-static int port_net_lag_active;
-
-/* A reader on the ordinary link needs no lock and never inspects the queue. */
-static void port_net_lag_unlock(void)
-{
-	int active = port_net_lag_delay || port_net_lag_jitter || port_net_lag_loss || port_net_lag_first;
-	__atomic_store_n(&port_net_lag_active, active, __ATOMIC_RELEASE);
-	pthread_mutex_unlock(&port_net_lag_lock);
-}
-
-/* "DELAY,JITTER,LOSS"; a value that does not read whole leaves the link as it is */
-static void port_net_read_lag_settings(void)
-{
-	static const unsigned int most[3] = { 10000, 10000, 1000 };
-	const char *text = getenv("PORT_ONLINE_LAG");
-	unsigned int value[3] = { 0, 0, 0 };
-	int i = 0;
-	while (text && *text)
-	{
-		char *end;
-		unsigned long number = strtoul(text, &end, 10);
-		if (i == 3 || end == text || number > most[i] || (*end && *end != ',') || (*end == ',' && !end[1]))
-		{
-			memset(value, 0, sizeof(value));
-			break;
-		}
-		value[i++] = (unsigned int)number;
-		text = *end ? end + 1 : end;
-	}
-	pthread_mutex_lock(&port_net_lag_lock);
-	port_net_lag_delay = value[0];
-	port_net_lag_jitter = value[1];
-	port_net_lag_loss = value[2];
-	if (!port_net_lag_seed)
-		port_net_lag_seed = (port_net_host_process() * 2654435761u ^ port_net_milliseconds()) | 1;
-	port_net_lag_unlock();
-}
-
-/* also while something kept under an earlier setting still waits */
-static int port_net_lag_on(void)
-{
-	return __atomic_load_n(&port_net_lag_active, __ATOMIC_ACQUIRE);
-}
-
-static unsigned int port_net_lag_random(unsigned int range)
-{
-	port_net_lag_seed ^= port_net_lag_seed << 13;
-	port_net_lag_seed ^= port_net_lag_seed >> 17;
-	port_net_lag_seed ^= port_net_lag_seed << 5;
-	return port_net_lag_seed % range;
-}
-
-/* everything the host has for a socket is kept, or dropped */
-static void port_net_lag_take(int s, unsigned int now)
-{
-	static unsigned char data[0x10000];
-	struct port_net_frame frame;
-	struct port_net_address from;
-	for (;;)
-	{
-		struct port_net_lag_item *item, **at;
-		int length;
-		if (port_net_lag_kept >= PORT_NET_LAG_ROOM)
-		{
-			port_net_record(PORT_NET_ERROR_WOULD_BLOCK, port_net_host_would_wait());
-			return;
-		}
-		length = port_net_host_read_frame(s, &frame, data, sizeof(data), &from, 1);
-		if (length < 0)
-			return;
-		port_net_lag_seen.read++;
-		if (port_net_lag_loss && port_net_lag_random(1000) < port_net_lag_loss)
-		{
-			port_net_lag_seen.dropped++;
-			continue;
-		}
-		item = (struct port_net_lag_item *)malloc(sizeof(*item) + (size_t)length);
-		if (!item)
-		{
-			port_net_lag_seen.dropped++;
-			continue;
-		}
-		item->s = s;
-		item->length = length;
-		item->due = now + port_net_lag_delay + port_net_lag_random(port_net_lag_jitter + 1);
-		item->frame = frame;
-		item->from = from;
-		memcpy(item->data, data, (size_t)length);
-		for (at = &port_net_lag_first; *at && (int)((*at)->due - item->due) <= 0; at = &(*at)->next)
-			;
-		item->next = *at;
-		*at = item;
-		port_net_lag_kept++;
-		for (item = item->next; item && item->s != s; item = item->next)
-			;
-		if (item)
-			port_net_lag_seen.overtaken++;
-	}
-}
-
-/* the place in the list of a socket's first datagram, if its time has come */
-static struct port_net_lag_item **port_net_lag_due(int s, unsigned int now)
-{
-	struct port_net_lag_item **at;
-	for (at = &port_net_lag_first; *at && (int)(now - (*at)->due) >= 0; at = &(*at)->next)
-	{
-		if ((*at)->s == s)
-			return at;
-	}
-	return NULL;
-}
-
-static void port_net_lag_forget(int s)
-{
-	struct port_net_lag_item **at = &port_net_lag_first;
-	pthread_mutex_lock(&port_net_lag_lock);
-	while (*at)
-	{
-		struct port_net_lag_item *item = *at;
-		if (item->s == s)
-		{
-			*at = item->next;
-			free(item);
-			port_net_lag_kept--;
-		}
-		else
-			at = &item->next;
-	}
-	port_net_lag_unlock();
-}
-
-void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts)
-{
-	pthread_mutex_lock(&port_net_lag_lock);
-	*counts = port_net_lag_seen;
-	pthread_mutex_unlock(&port_net_lag_lock);
-}
-
 int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, void *buffer,
 	int length, struct port_net_address *from)
 {
+	int read;
 	if (!frame || length < 0 || (length && !buffer))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	if (!port_net_lag_on())
-	{
-		int read = port_net_host_read_frame(s, frame, buffer, length, from, 0);
-		if (read >= 0)
-			port_net_trace_packet(PORT_NET_TRACE_RECEIVE, s, frame, buffer, read, from, read);
-		return read;
-	}
-	for (;;)
-	{
-		struct port_net_lag_item **at, *item = NULL;
-		pthread_mutex_lock(&port_net_lag_lock);
-		port_net_lag_take(s, port_net_milliseconds());
-		at = port_net_lag_due(s, port_net_milliseconds());
-		if (at)
-		{
-			item = *at;
-			*at = item->next;
-			port_net_lag_kept--;
-		}
-		port_net_lag_unlock();
-		if (item)
-		{
-			int read = item->length > length ? length : item->length;
-			*frame = item->frame;
-			if (read)
-				memcpy(buffer, item->data, (size_t)read);
-			if (from)
-				*from = item->from;
-			free(item);
-			port_net_trace_packet(PORT_NET_TRACE_RECEIVE, s, frame, buffer, read, from, read);
-			return read;
-		}
-		/* what the last look at the host's socket found: nothing more, or
-		   the socket's own failure */
-		if (port_net_host_last_reason() != PORT_NET_ERROR_WOULD_BLOCK)
-			return -1;
-		if (port_net_host_is_nonblocking(s))
-			return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, port_net_host_would_wait());
-		port_net_host_pause();
-	}
+	read = port_net_lag_on() ? port_net_lag_read_frame(s, frame, buffer, length, from) :
+		port_net_host_read_frame(s, frame, buffer, length, from, 0);
+	if (read >= 0)
+		port_net_trace_packet(PORT_NET_TRACE_RECEIVE, s, frame, buffer, read, from, read);
+	return read;
 }
 
 int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned char *wanted,
 	unsigned char *ready, int milliseconds)
 {
-	unsigned int start;
-	if (!port_net_lag_on())
-		return port_net_host_wait(count, sockets, wanted, ready, milliseconds);
-	start = port_net_milliseconds();
-	/* on the worse link a datagram socket is readable when one of the
-	   datagrams kept for it has waited its time */
-	for (;;)
-	{
-		unsigned int now = port_net_milliseconds();
-		int i, found = port_net_host_wait(count, sockets, wanted, ready, 0);
-		if (found < 0)
-			return found;
-		for (i = 0, found = 0; i < count; i++)
-		{
-			if ((wanted[i] & PORT_NET_READ) && port_net_host_is_datagram(sockets[i]))
-			{
-				pthread_mutex_lock(&port_net_lag_lock);
-				port_net_lag_take(sockets[i], now);
-				ready[i] &= (unsigned char)~PORT_NET_READ;
-				if (port_net_lag_due(sockets[i], now))
-					ready[i] |= PORT_NET_READ;
-				port_net_lag_unlock();
-			}
-			found += ready[i] != 0;
-		}
-		if (found || (milliseconds >= 0 && now - start >= (unsigned int)milliseconds))
-			return found;
-		port_net_host_pause();
-	}
+	return port_net_lag_on() ? port_net_lag_wait(count, sockets, wanted, ready, milliseconds) :
+		port_net_host_wait(count, sockets, wanted, ready, milliseconds);
 }
 
 /* ---- the settings for broadcasts ---- */
@@ -389,8 +158,8 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
    value that does not read whole is left out */
 static void port_net_read_broadcast_settings(void)
 {
-	const char *names = getenv("PORT_ONLINE_BROADCAST");
-	const char *list = getenv("PORT_ONLINE_LINK_BASES");
+	const char *names = port_setting("PORT_ONLINE_BROADCAST");
+	const char *list = port_setting("PORT_ONLINE_LINK_BASES");
 	port_net_named_count = 0;
 	while (names && *names && port_net_named_count < PORT_NET_NAMED_MAX)
 	{
@@ -645,10 +414,10 @@ static void port_net_give_up_claim(void)
 static int port_net_take_given_base(void)
 {
 	static int said;
-	const char *text = getenv("PORT_ONLINE_PORT_BASE");
+	const char *text = port_setting("PORT_ONLINE_PORT_BASE");
 	char *end;
 	unsigned long value;
-	if (!text || !*text)
+	if (!text)
 		return -1;
 	value = strtoul(text, &end, 10);
 	if (*end || value > PORT_NET_PORT_BASE_MOST)
@@ -732,7 +501,7 @@ int PORT_NET_CALL port_net_base_refused(void)
 /* PORT_ONLINE_ADDRESS; on a phone the network is off unless it is asked for */
 static const char *port_net_address_setting(void)
 {
-	const char *text = getenv("PORT_ONLINE_ADDRESS");
+	const char *text = port_setting("PORT_ONLINE_ADDRESS");
 #ifdef __ANDROID__
 	if (!text)
 		return "off";
@@ -777,9 +546,9 @@ void port_net_know_settings(void)
 		port_net_choose_base();
 	port_net_host_set_last(reason, detail);
 	port_net_read_broadcast_settings();
-	port_net_read_lag_settings();
+	port_net_lag_read_settings();
 	port_voice_read_settings();
-	port_net_address_given = text && *text;
+	port_net_address_given = text != NULL;
 	port_net_address_found = 0;
 	if (port_net_address_given)
 		port_net_take_given(text);
@@ -953,7 +722,7 @@ void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
    whole, among the first PORT_ONLINE_ACCOUNTS_MAX */
 int PORT_NET_CALL port_online_account(int index, char *name)
 {
-	const char *text = getenv("PORT_ONLINE_ACCOUNTS");
+	const char *text = port_setting("PORT_ONLINE_ACCOUNTS");
 	int found = 0;
 	if (!text || index < 0)
 		return 0;
@@ -1047,93 +816,6 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void)
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (unsigned int)now.tv_sec * 1000u + (unsigned int)(now.tv_nsec / 1000000);
-}
-
-/* ---- the online service trace (PORT_ONLINE_TRACE, online_host.h) ---- */
-
-static pthread_once_t port_net_trace_once = PTHREAD_ONCE_INIT;
-static int port_net_trace_state, port_net_packets_state;
-static unsigned int port_net_trace_start;
-
-static void port_net_trace_setup(void)
-{
-	const char *text = getenv("PORT_ONLINE_TRACE");
-	port_net_trace_state = text && *text && strcmp(text, "0") != 0;
-	text = getenv("PORT_ONLINE_TRACE_PACKETS");
-	port_net_packets_state = text && *text && strcmp(text, "0") != 0;
-	port_net_trace_start = port_net_milliseconds();
-}
-
-#define PORT_NET_TRACE_DEPTH 4
-#define PORT_NET_TRACE_SPAN 0x10000u   /* how far above a frame the next one may lie */
-
-void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count)
-{
-	const unsigned char *link = (const unsigned char *)frame;
-	char chain[PORT_NET_TRACE_DEPTH * 16 + 1];
-	size_t used = 0;
-	int depth;
-	pthread_once(&port_net_trace_once, port_net_trace_setup);
-	if (!port_net_trace_state || (count > 16 && (count & (count - 1)) != 0))
-		return;
-	chain[0] = 0;
-	/* each frame: the caller's frame pointer, then the return address */
-	for (depth = 0; link && depth < PORT_NET_TRACE_DEPTH; depth++)
-	{
-		const unsigned char *next = *(const unsigned char *const *)link;
-		const void *back = *(const void *const *)(link + sizeof(void *));
-		used += (size_t)snprintf(chain + used, sizeof(chain) - used, "%s0x%08lx", depth ? " <- " : "",
-			(unsigned long)(size_t)back);
-		if (used >= sizeof(chain) || next <= link || (size_t)(next - link) >= PORT_NET_TRACE_SPAN)
-			break;
-		link = next;
-	}
-	fprintf(stderr, "port online: call %s from %s, call %lu, at %u ms\n", name ? name : "?",
-		chain[0] ? chain : "?", count, port_net_milliseconds() - port_net_trace_start);
-	fflush(stderr);
-}
-
-/* ---- the datagram trace (PORT_ONLINE_TRACE_PACKETS, online_host.h) ---- */
-
-/* how many of a datagram's first bytes the trace shows: 16, so a short
-   message shows whole (a channel's close, 12 bytes, ends with its reason) */
-#define PORT_NET_TRACE_BYTES 16
-
-void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
-	const void *buffer, int length, const struct port_net_address *peer, int result)
-{
-	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply", "hello" };
-	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
-		"drop (no room for the sender)", "drop (unknown kind)", "drop (nothing after the header)",
-		"drop (not from its sender)", "not sent (no such peer)", "drop (for another machine)", "drop (came before)" };
-	char kind[16], head[PORT_NET_TRACE_BYTES * 2 + 1], where[32], failed[24];
-	const unsigned char *bytes = (const unsigned char *)buffer;
-	int i, shown;
-	pthread_once(&port_net_trace_once, port_net_trace_setup);
-	if (!port_net_packets_state)
-		return;
-	if (frame && frame->kind >= 1 && frame->kind <= PORT_NET_FRAME_HELLO)
-		snprintf(kind, sizeof(kind), "%s", kinds[frame->kind]);
-	else
-		snprintf(kind, sizeof(kind), "kind %d", frame ? frame->kind : -1);
-	shown = length > PORT_NET_TRACE_BYTES ? PORT_NET_TRACE_BYTES : length;
-	for (i = 0; i < shown && bytes; i++)
-		snprintf(head + i * 2, sizeof(head) - (size_t)i * 2, "%02x", bytes[i]);
-	head[bytes && shown > 0 ? shown * 2 : 0] = 0;
-	if (peer && peer->family == PORT_NET_FAMILY_IPV4)
-		snprintf(where, sizeof(where), "%u.%u.%u.%u:%u", peer->address[0], peer->address[1], peer->address[2],
-			peer->address[3], port_read_be16(peer->port));
-	else
-		snprintf(where, sizeof(where), "%s:%u", peer ? "ipv6" : "?",
-			peer ? port_read_be16(peer->port) : 0u);
-	failed[0] = 0;
-	if (result < 0)
-		snprintf(failed, sizeof(failed), " (failed, %d)", port_net_host_last_reason());
-	fprintf(stderr, "port online: packet %s s=%d %s %d bytes%s %s %s [%s] at %u ms\n",
-		what >= 0 && what <= PORT_NET_TRACE_DROP_AGAIN ? whats[what] : "?", s, kind, length, failed,
-		what == PORT_NET_TRACE_SEND || what == PORT_NET_TRACE_NO_PEER ? "to" : "from", where, head,
-		port_net_milliseconds() - port_net_trace_start);
-	fflush(stderr);
 }
 
 #else

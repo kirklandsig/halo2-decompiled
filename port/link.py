@@ -39,7 +39,6 @@ from linker.scripts import (
     HS_THREAD_KINDS, HS_THREAD_SIZE, HS_THREAD_STACK, POOL_DATA, POOL_HIGH_WATER, POOL_SIZE, SCENARIO_GLOBAL, SCRIPT_GLOBALS,
     ScriptBodies, sleep_words
 )
-from linker.stand_ins import stand_ins_offered
 from linker.windows_objects import windows_map
 from linker.windows_places import WINDOWS_PLACES_FILE_SETTING, WindowsPlaceRequests
 from linker.windows_samples import WindowsSampler, windows_progress_fields

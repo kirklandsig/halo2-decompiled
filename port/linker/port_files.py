@@ -13,7 +13,6 @@ from .compiler_errors import first_error
 from .compiles import kept_or_built
 from .objects import STRONG_TYPES
 from .reuse import headers_state, made_of, reusable, reuse_record, tools_state, write_record
-from .stand_ins import stand_in_defines
 
 
 # Every C and C++ file directly in a folder of port/ is part of the program, so a new folder joins without a change here.
@@ -119,7 +118,7 @@ def port_command(args, compile_cmd, src):
         cmd += linux_name_defines(args, src) + list(getattr(args, "port_flag", None) or ()) + \
             ["-D" + d for d in getattr(args, "define", ())]
     else:
-        cmd = list(compile_cmd) + stand_in_defines(args, src) + linux_name_defines(args, src)
+        cmd = list(compile_cmd) + linux_name_defines(args, src)
     if getattr(args, "online_native", False) and src.startswith("port/online/"):
         cmd.append(ONLINE_NATIVE_DEFINE)
     return cmd

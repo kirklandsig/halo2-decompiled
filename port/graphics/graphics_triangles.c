@@ -6,7 +6,7 @@
    draw's kind of primitive, a line or a point two of them (port_assemble);
    what reaches behind the eye, out of the depth range or far past the window
    is cut (the port_clip functions); and what faces away is dropped
-   (port_cull). The device's file graphics_target.c calls these one after the
+   (port_cull). The device's file graphics_target_draw.c calls these one after the
    other, and gives the list to the software drawing (graphics_queue.c) or
    to the graphics card (graphics_vulkan.c).
 
@@ -65,7 +65,7 @@ static inline __attribute__((always_inline)) int port_cull_no_area(float x0, flo
    it is never written, and the kept ones are never moved down over it. The
    test is the cull's own (port_cull_drops, on the vertices' places, which
    are the triangle's corners bit for bit). Between the assembly and the
-   cull the device may cut the list (graphics_target.c: at the near plane
+   cull the device may cut the list (graphics_target_draw.c: at the near plane
    with the depth test on w, at the depth range on z with
    D3DRS_DEPTHCLIPCONTROL's bit 0, at the eye's plane with no depth test)
    and counts the triangles on z with a corner at or behind the eye. Each
@@ -797,7 +797,7 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive)
    read them: graphics_pixel.c's port_pixel_clip_planes) */
 
 /* the near plane the device cuts at with the depth test on w
-   (graphics_target.c): the pixel state's when it is above 0, else 1 */
+   (graphics_target_draw.c): the pixel state's when it is above 0, else 1 */
 static float port_early_near(void)
 {
 	float near_plane, far_plane;
@@ -1259,7 +1259,7 @@ struct port_corner_draw
 	unsigned kept, culled, none, left, past, later;
 };
 
-/* the places at their step (graphics_target.c's port_target_step_corners,
+/* the places at their step (graphics_target_draw.c's port_target_step_corners,
    on a place no further out than the guard lines) and the sides past */
 static inline __attribute__((always_inline)) __m128 port_corner_stepped(__m128 at)
 {

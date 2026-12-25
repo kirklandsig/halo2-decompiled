@@ -63,8 +63,8 @@ class Steps:
 
     def step_back(self, f, place, pos, tick):
         """A step away from an enemy at place, or to one side where the last one met a wall; none where no way
-        of three has a footing."""
-        away = heading(place, pos)
+        of three has a footing. On a car the step back to its middle line, wherever the enemy is: they push."""
+        away = heading(pos, self.back_to_middle(pos)) if self.middle_line() else heading(place, pos)
         turn = (0.0, 90.0, -90.0, 0.0)[f.get("blocked", 0)]
         for t in (turn, 0.0, 90.0, -90.0):
             if self.footing(pos, away + math.radians(t)):
@@ -81,11 +81,15 @@ class Steps:
                 tick, a[0], int(f.get("worked", 0)), ", both weapons dry" if self.dry() else ""))
 
     def step_past(self, f, tick, pos, yaw):
-        """A step to one side, out of the line behind a friend."""
-        side = f.get("aside", 1)
-        self.begin_step(f, tick, pos, math.radians(yaw - 90.0 * side), aside=side)
-        f["held"] = tick - 15
-        f["steps"] += 1
+        """A step to one side, out of the line behind a friend; to the other where that one has no footing, and none
+        where neither has."""
+        f["held"], side = tick - 15, f.get("aside", 1)
+        for aside in (side, -side):
+            way = math.radians(yaw - 90.0 * aside)
+            if self.footing(pos, way):
+                self.begin_step(f, tick, pos, way, aside=aside)
+                f["steps"] += 1
+                return
 
     def dodge(self, f, tick, pos, d, a):
         """Under fire from an enemy that is not close, a step to the side, square to the way to it, and the next one

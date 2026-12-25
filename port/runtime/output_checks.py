@@ -223,7 +223,7 @@ def make_drives_folders(root, stem):
     (root / "held" / "cache003.map").chmod(0)
     (root / "failing" / "a.map").symlink_to("/proc/self/mem")
     (root / "forbidden").chmod(0o555)
-    # saved games as an earlier program left them (console.c,
+    # saved games as an earlier program left them (save_folders.c,
     # port_saves_start): two it was ended in the middle of making, a whole
     # one, one that another program may be making just now, two that a folder
     # kept the same on two PCs has not whole yet, two with empty files, one of
@@ -393,6 +393,11 @@ def joypad_line_checks(errors):
 def gamepad_line_checks(output, errors, mode):
     """the backend's line about a pad that Windows has and its gamepad library
     does not know: one for each model, once, and none while a gamepad plays"""
+    if mode == "joypads-sticks":
+        plays = re.findall(r"port runtime: gamepads: a gamepad that .* \((\w+:\w+)\) is in port 1 all the same", errors)
+        guessed = re.findall(r"port runtime: gamepads: the list is that of PlayStation pads, .* the one with (\w+) in its first word", errors)
+        return [("PASS" if len(plays) == 8 and plays[-1] == "1234:0006" and guessed == ["341200000600"] else "FAIL", "XGetDeviceChanges",
+                 "says of the pad that nobody knows, and of no other, that its order is guessed (%d play, guessed: %s)" % (len(plays), guessed))]
     if (mode or "").startswith("switch"):
         said = [len(re.findall(r"port runtime: gamepads: (?:a|the) Switch Pro Controller \(057e:2009\) " + words, errors)) for words in (
             r"plays in port \d", "is plugged in and does not answer", "takes nothing for its motors", "")]

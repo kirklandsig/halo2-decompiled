@@ -231,7 +231,7 @@ def link_program(link):
     image = link.program_file = link.out / "image-run.elf"
     refused = program_refused(link)
     if refused:
-        delete(image, link.out / (image.name + DEBUG_FILE_SUFFIX), link.out / "run.txt", link.out / "run.log")
+        delete(image, link.out / (image.name + DEBUG_FILE_SUFFIX))
         link.run_note = "not linked%s: %s" % (" and not run" if link.args.run is not None else "", refused)
         return
     if link.early is not None:

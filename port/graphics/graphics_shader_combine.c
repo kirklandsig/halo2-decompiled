@@ -256,6 +256,55 @@ static uint32_t port_fragment_over_q(struct port_spirv *s, uint32_t q)
 		port_const_f(s, 1.0f)));
 }
 
+/* the modes of a dot product (17, 9, 11 and 12): the product of the stage's coordinates and the vector an earlier stage
+   read, then a texture read by the products so far: a flat one at the last two (9), a cube map along the three (11), or
+   along the eye's reflection about them (12) */
+static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int reads, uint32_t dots[PORT_TEXTURE_STAGES],
+	uint32_t vectors[PORT_TEXTURE_STAGES][3])
+{
+	struct port_shader_key const *key = f->key;
+	struct port_spirv *s = &f->s;
+	uint32_t const zero = port_const_f(s, 0.0f);
+	uint32_t *t = f->regs[8 + stage], normal[3];
+	DWORD const mode = key->modes[stage];
+	int c;
+	port_shader_dot_vector(s, f->regs[8 + key->input_textures[stage]], key->dot_mappings[stage], vectors[stage]);
+	dots[stage] = port_shader_dot3(s, f->loaded[2 + stage], vectors[stage]);
+	if (!reads || mode == 17)
+		return;
+	if (mode == 9)
+	{
+		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
+		port_shader_sample_flat(f, stage, dots[1], dots[2], t);
+		return;
+	}
+	normal[0] = dots[1];
+	normal[1] = dots[2];
+	if (mode == 11)
+	{
+		port_shader_dot_vector(s, f->regs[8 + key->input_textures[3]], key->dot_mappings[3], vectors[3]);
+		normal[2] = port_shader_dot3(s, f->loaded[5], vectors[3]);
+		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
+		port_shader_sample_cube(f, stage, normal, t);
+	}
+	else
+	{
+		uint32_t eye[3], reflection[3], length, along;
+		normal[2] = dots[3];
+		eye[0] = f->loaded[3][3];
+		eye[1] = f->loaded[4][3];
+		eye[2] = f->loaded[5][3];
+		length = port_shader_dot3(s, normal, normal);
+		along = port_shader_dot3(s, normal, eye);
+		along = port_select(s, port_relation(s, OP_FGREATER, length, zero),
+			port_mul(s, port_mul(s, port_const_f(s, 2.0f), along), port_inverse(s, length)), zero);
+		for (c = 0; c < 3; c++)
+			reflection[c] = port_sub(s, port_mul(s, normal[c], along), eye[c]);
+		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
+		port_shader_sample_cube(f, stage, reflection, t);
+	}
+}
+
 /* a texture stage (port_pixel_shade): its texel into its register. dots and
    vectors: the dot products and the vectors of the stages so far */
 static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t dots[PORT_TEXTURE_STAGES],
@@ -263,25 +312,23 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 {
 	struct port_shader_key const *key = f->key;
 	struct port_spirv *s = &f->s;
-	uint32_t const zero = port_const_f(s, 0.0f);
-	int c;
 	uint32_t *t = f->regs[8 + stage], *coord = f->loaded[2 + stage];
 	DWORD const mode = key->modes[stage];
 	int const reads = (key->reads & (1u << stage)) != 0;
+	int c;
 	switch (mode)
 	{
 	case 1:
-		if (!reads)
-			break;
-	{
-		/* a depth texture: the shadow compare */
-		uint32_t over = port_fragment_over_q(s, coord[3]);
-		if (key->shadow_functions[stage])
-			port_shader_sample_shadow(f, stage, coord, over, t);
-		else
-			port_shader_sample_flat(f, stage, port_mul(s, coord[0], over), port_mul(s, coord[1], over), t);
+		if (reads)
+		{
+			/* a depth texture: the shadow compare */
+			uint32_t over = port_fragment_over_q(s, coord[3]);
+			if (key->shadow_functions[stage])
+				port_shader_sample_shadow(f, stage, coord, over, t);
+			else
+				port_shader_sample_flat(f, stage, port_mul(s, coord[0], over), port_mul(s, coord[1], over), t);
+		}
 		break;
-	}
 	case 2:
 		if (reads)
 		{
@@ -334,48 +381,8 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 		}
 		break;
 	case 17: case 9: case 11: case 12:
-	{
-		uint32_t *vector = vectors[stage];
-		port_shader_dot_vector(s, f->regs[8 + key->input_textures[stage]], key->dot_mappings[stage], vector);
-		dots[stage] = port_shader_dot3(s, coord, vector);
-		if (!reads || mode == 17)
-			break;
-		if (mode == 9)
-		{
-			f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
-			port_shader_sample_flat(f, stage, dots[1], dots[2], t);
-		}
-		else if (mode == 11)
-		{
-			uint32_t normal[3];
-			vector = vectors[3];
-			port_shader_dot_vector(s, f->regs[8 + key->input_textures[3]], key->dot_mappings[3], vector);
-			normal[0] = dots[1];
-			normal[1] = dots[2];
-			normal[2] = port_shader_dot3(s, f->loaded[5], vector);
-			f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
-			port_shader_sample_cube(f, stage, normal, t);
-		}
-		else if (mode == 12)
-		{
-			uint32_t normal[3], eye[3], reflection[3], length, along;
-			normal[0] = dots[1];
-			normal[1] = dots[2];
-			normal[2] = dots[3];
-			eye[0] = f->loaded[3][3];
-			eye[1] = f->loaded[4][3];
-			eye[2] = f->loaded[5][3];
-			length = port_shader_dot3(s, normal, normal);
-			along = port_shader_dot3(s, normal, eye);
-			along = port_select(s, port_relation(s, OP_FGREATER, length, zero),
-				port_mul(s, port_mul(s, port_const_f(s, 2.0f), along), port_inverse(s, length)), zero);
-			for (c = 0; c < 3; c++)
-				reflection[c] = port_sub(s, port_mul(s, normal[c], along), eye[c]);
-			f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
-			port_shader_sample_cube(f, stage, reflection, t);
-		}
+		port_fragment_dot_stage(f, stage, reads, dots, vectors);
 		break;
-	}
 	default:
 		break;
 	}

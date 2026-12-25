@@ -280,7 +280,7 @@ void port_visibility_software(unsigned long pixels, int answer)
 		return;
 	}
 	/* while a test counts, a draw's count is its whole count (the queue hands
-	   it over at its finish: graphics_target.c's port_target_drawn) */
+	   it over at its finish: graphics_target_draw.c's port_target_drawn) */
 	port_raster_wait(PORT_STEP_VISIBILITY);
 	if (answer)
 		port_visibility_now.pixels += pixels;

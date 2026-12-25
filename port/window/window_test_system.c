@@ -13,10 +13,10 @@
 
    The words: "all", "no-placement" (the system does not say a
    window's placement) or "refused" (it refuses to set one), then how the
-   window takes its messages, as HALO2_PORT_WINDOW_THREAD says it (0, 1,
-   wait): with a thread of its own the
-   made-up system has a queue, from which that thread alone is served, and
-   an answer waited for that never comes fails the check. "busy" instead of
+   window takes its messages, as HALO2_PORT_WINDOW_THREAD says it (0, 1):
+   with a thread of its own the made-up system has a queue, from which that
+   thread alone is served, and an answer waited for that never comes fails
+   the check. "busy" instead of
    the first word: frames, titles and switches on this thread while the
    window's own takes the player's messages, for the compiler's race
    detector. */
@@ -790,7 +790,7 @@ static void later(void)
 {
 	const struct port_window_backend *window = &port_window_system_backend;
 	window->pump();
-	if (port_system_threaded == 1)
+	if (port_system_threaded)
 	{
 		my_post(THE_WINDOW, PORT_SYSTEM_TIMER, 1, 0);
 		pthread_mutex_lock(&queue.lock);
@@ -1072,7 +1072,6 @@ static void end_checks(void)
 		"which may end the program with its answer", made_up.hidden_in_time);
 
 	my_post(THE_WINDOW, STUCK, 0, 0);
-	my_post(THE_WINDOW, PORT_SYSTEM_DO_MARK, 0, 0); /* with "wait" the thread takes the queue at a mark alone */
 	pthread_mutex_lock(&queue.lock);
 	while (!queue.stuck)
 		pthread_cond_wait(&queue.told, &queue.lock);

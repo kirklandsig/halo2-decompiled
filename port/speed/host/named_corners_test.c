@@ -67,7 +67,7 @@ static void test_spoil(struct port_vertex_out *v, float near)
 	}
 }
 
-/* the device's step of a place (graphics_target.c) */
+/* the device's step of a place (graphics_target_draw.c) */
 static float test_step(float at)
 {
 	float const steps = (at - 0.5f) * 256.0f;

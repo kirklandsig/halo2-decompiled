@@ -4,7 +4,7 @@ Windows PC.
 
     python3 port/runtime/pc_check.py FOLDER
 
-builds port/runtime/windows/pc_check.c as check-pc.exe and puts it into
+builds port/runtime/windows/pc_check.c with its parts (pc_check_*.c) as check-pc.exe and puts it into
 FOLDER with by-hand.txt, the list of what only a person can see (the items
 under "What a person looks at" in port/README.md), make-report.cmd, which
 starts it to make the one file to send to a helper (windows/report.c), and
@@ -33,10 +33,11 @@ import build_version
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "pc-check"
 PROGRAM, REPORT, LIST = "check-pc.exe", "pc-check.txt", "by-hand.txt"
-SOURCE = "port/runtime/windows/pc_check.c"
+# the program, what all its parts need, and the parts
+SOURCES = ["port/runtime/windows/pc_check%s.c" % part for part in ("", "_base", "_pc", "_devices", "_network")]
 REPORT_SOURCE = "port/runtime/windows/report.c"
 # the network's host part, the port's own (its shared part needs the voice's
-# files too, and pc_check.c has the few calls this check needs of it)
+# files too, and pc_check_network.c has the few calls this check needs of it)
 NETWORK = "port/online/online_host_windows.c"
 # the search for the music's decoder, by the game's own code
 MUSIC = ("port/runtime/windows/pc_check_music.c", "port/sound/music_windows.c")
@@ -131,7 +132,9 @@ class Builder:
         """check-pc.exe: the check, the whole runtime (so the game's memory is
         reserved before main as in the game), the network's host part and the
         start-up"""
-        files = [(SOURCE, FLAGS), (REPORT_SOURCE, FLAGS), (NETWORK, FLAGS)] + [(n, MUSIC_FLAGS) for n in MUSIC] + [("port/runtime/" + n, ()) for n in self.runtime.WINDOWS_RUNTIME]
+        own = SOURCES + [REPORT_SOURCE, NETWORK]
+        files = [(n, FLAGS) for n in own] + [(n, MUSIC_FLAGS) for n in MUSIC]
+        files += [("port/runtime/" + n, ()) for n in self.runtime.WINDOWS_RUNTIME]
         files += [("port/runtime/" + n, ()) for n in (self.runtime.WINDOWS_START,
                                                       self.runtime.WINDOWS_START_LIBRARY[self.library])]
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -144,7 +147,8 @@ class Builder:
         self.host_layer = self.out / "host_windows.obj"
         self.libraries = self.import_libraries(objects)
         self.objects = objects
-        self.runtime_objects = [obj for obj in objects if obj.stem not in [pathlib.Path(source).stem for source in (SOURCE, REPORT_SOURCE, NETWORK) + MUSIC]]
+        beside = [pathlib.Path(source).stem for source in (*own, *MUSIC)]
+        self.runtime_objects = [obj for obj in objects if obj.stem not in beside]
         return self.link(PROGRAM, objects)
 
     def link(self, name, objects):

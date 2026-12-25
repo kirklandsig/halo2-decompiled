@@ -53,8 +53,7 @@ def image_files(port_out, tag, library):
 
 def build_settings(args):
     """What decides the image's bytes."""
-    got = {"port_opt": args.port_opt, "stand_ins": sorted(args.stand_in), "defines": sorted(args.define),
-           "link_args": list(args.link_arg)}
+    got = {"port_opt": args.port_opt, "defines": sorted(args.define), "link_args": list(args.link_arg)}
     got.update((name, True) for name in ("allow_left_out", "allow_missing") if getattr(args, name, False))
     return got
 
@@ -78,7 +77,7 @@ def link_command(args, tag):
     """port/link.py's link for the Windows images."""
     cmd = [sys.executable, args.link, *AS_PLAYERS_GET_IT, "--tag", tag, "--jobs", str(args.jobs), "--port-opt", args.port_opt,
            "--windows"]
-    cmd += [word for s in args.stand_in for word in ("--stand-in", s)] + [word for d in args.define for word in ("--define", d)]
+    cmd += [word for d in args.define for word in ("--define", d)]
     cmd += [flag for name, flag in (("allow_left_out", LEFT_OUT_FLAG), ("allow_missing", MISSING_FLAG))
             if getattr(args, name, False)]
     return cmd + args.link_arg

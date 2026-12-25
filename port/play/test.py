@@ -4,12 +4,15 @@
     python3 port/play/test.py            # every check
     python3 port/play/test.py -k frames  # the checks whose name has 'frames'
 
-Every HALO2_PORT_DRIVE_* setting is cleared first. Python 3, standard library only; scratch files go to a folder of
-their own under build/play, which is deleted at the end."""
+Every HALO2_PORT_DRIVE_* setting is cleared first. Each check has a process of its own, and some of them run side by
+side. Python 3, standard library only; a check's scratch files go to a folder of its own under build/play, which is
+deleted at its end."""
 import argparse
+import multiprocessing
 import os
 import shutil
 import sys
+from multiprocessing import connection
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -25,32 +28,52 @@ from tests import driver_level4, driver_level5, driver_level6, driver_level7, dr
 from tests import driver_retreat, driver_second, driver_vehicles, driver_view  # noqa: E402, F401
 from tests import driver_walk, driver_weapons  # noqa: E402, F401
 
+OUTCOMES = ("pass", "FAIL", "skip")         # what a check's process answers with, by its exit code
+
+
+def one_check(name):
+    """In a process of its own: the check, its line, and the outcome as the process's answer."""
+    how, why = "pass", ""
+    try:
+        next(fn for fn in common.CHECKS if fn.__name__ == name)()
+    except common.Skip as e:
+        how, why = "skip", ": %s" % e
+    except (Exception, SystemExit) as e:    # (every check is reported)
+        how, why = "FAIL", ": %s: %s" % (type(e).__name__, e)
+    finally:
+        for folder in common.SCRATCH:
+            shutil.rmtree(folder, ignore_errors=True)
+    print("%s  %s%s" % (how, name, why), flush=True)
+    sys.exit(OUTCOMES.index(how))
+
+
+def side_by_side(names, most):
+    """The outcomes of these checks, so many at a time. (No Pool: that forks from a thread, and a process begun so may
+    wait for good for a lock that another thread held.)"""
+    fork, waiting, going, outcomes = multiprocessing.get_context("fork"), list(names), [], []
+    while waiting or going:
+        while waiting and len(going) < most:
+            going.append(fork.Process(target=one_check, args=(waiting[0],), name=waiting.pop(0)))
+            going[-1].start()
+        connection.wait([p.sentinel for p in going])
+        for p in [p for p in going if p.exitcode is not None]:
+            going.remove(p)
+            how = OUTCOMES[p.exitcode] if p.exitcode in range(len(OUTCOMES)) else None
+            if how is None:
+                print("FAIL  %s: its process ended with %d" % (p.name, p.exitcode), flush=True)
+            outcomes.append(how or "FAIL")
+    return outcomes
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("-k", default="", help="only the checks whose name has this")
+    ap.add_argument("-j", type=int, default=4, help="how many checks run side by side (4)")
     args = ap.parse_args()
     test_settings.own(os.path.join(common.ROOT, "build", "play", "test-root"))
-    count = {"pass": 0, "FAIL": 0, "skip": 0}
-    try:
-        for fn in common.CHECKS:
-            if args.k not in fn.__name__:
-                continue
-            how, why, modules = "pass", "", dict(sys.modules)
-            try:
-                fn()
-            except common.Skip as e:
-                how, why = "skip", ": %s" % e
-            except Exception as e:          # (every check is reported)
-                how, why = "FAIL", ": %s: %s" % (type(e).__name__, e)
-            sys.modules.update(modules)     # (the driver's loader drops its files, to have them loaded again)
-            count[how] += 1
-            print("%s  %s%s" % (how, fn.__name__, why))
-    finally:
-        for folder in common.SCRATCH:
-            shutil.rmtree(folder, ignore_errors=True)
-    print("port/play test: %d passed, %d failed, %d skipped" % (count["pass"], count["FAIL"], count["skip"]))
-    return 1 if count["FAIL"] else 0
+    outcomes = side_by_side([fn.__name__ for fn in common.CHECKS if args.k in fn.__name__], max(1, args.j))
+    print("port/play test: %d passed, %d failed, %d skipped" % tuple(map(outcomes.count, OUTCOMES)))
+    return 1 if "FAIL" in outcomes or not outcomes else 0
 
 
 if __name__ == "__main__":

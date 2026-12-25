@@ -107,7 +107,7 @@ namespace D3D
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
 /* the window (port/window), which the device hands each presented frame
-   (graphics_target.c, port_window_frame). A frame test prints its state at the
+   (graphics_present.c, port_window_frame). A frame test prints its state at the
    end, before its "done" line: "window <state> <frames shown> <width> <height>
    <scale> <loaded>" (state 0 off, 1 open, 2 failed, 3 closed; loaded 1 when the
    window library's file is in the process's memory map); test.py checks that it

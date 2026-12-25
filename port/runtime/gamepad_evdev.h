@@ -264,10 +264,12 @@ void port_evdev_put(struct port_evdev_pad *pad, int port);
 const struct port_evdev_identity *port_evdev_who(const struct port_evdev_pad *pad);
 /* the state of the other HALF put to a half's */
 void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4]);
-/* a half that waits put together with the first of the other kind that does:
-   their port, or PORT_EVDEV_WAITS; and a half that has gone taken from its
+/* a half that waits put together with one of the other kind that does: their
+   port, or PORT_EVDEV_WAITS; the same after a press on one that waits, as the
+   bumpers of two bring them together; and a half that has gone taken from its
    other one, which then waits again */
 int port_evdev_join(struct port_evdev_pad *pad);
+void port_evdev_half_pressed(struct port_evdev_pad *pad);
 void port_evdev_part(struct port_evdev_pad *pad);
 
 /* gamepad_evdev_rumble.c: whether a stream takes motor speeds; and every pad

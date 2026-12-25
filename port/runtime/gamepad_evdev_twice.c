@@ -117,6 +117,8 @@ void port_evdev_look(struct port_evdev_pad *pad)
 	struct port_evdev_pad *other;
 	int i;
 	pad->down = down;
+	if (fresh && port_evdev_lone_half(pad))
+		port_evdev_half_pressed(pad);
 	if (!fresh || pad->apart || port_evdev_lone_half(pad))
 		return;
 	if (!when)

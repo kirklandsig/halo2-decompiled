@@ -1,13 +1,16 @@
-/* Reproduce the same player order on every host. Up to eight
-   entries use the selection sort from src/array_sort.cpp. Longer
-   lists use a stable merge sort. Some game comparisons disagree with
-   themselves, so element counts bound every loop. */
+/* The game's qsort, the same on every host. Equal entries end in the order
+   that the game's own quicksort gives them (array_quicksort in
+   src/array_sort.cpp): the console library's is not decompiled, and this is
+   the nearest to it. Some game comparisons disagree with themselves, so the
+   ends of a part bound every loop. */
 
 #define PORT_SORT_FEW 8
-#define PORT_SORT_RUN 8
-#define PORT_SORT_STACK 2048
+#define PORT_SORT_PARTS 30 /* the smaller part goes first, so this many wait at most */
 
 typedef int (*port_compare)(const void *, const void *);
+
+/* the entries from the one at LOW to the one at HIGH */
+struct port_sort_part { char *low, *high; };
 
 static void port_sort_swap(char *a, char *b, size_t size)
 {
@@ -19,82 +22,71 @@ static void port_sort_swap(char *a, char *b, size_t size)
 }
 
 /* The first maximum wins a tie and moves to the end. */
-static void port_sort_selection(char *base, size_t count, size_t size, port_compare compare)
+static void port_sort_selection(struct port_sort_part part, size_t size, port_compare compare)
 {
-	size_t i, last;
-	for (; count > 1; count--) {
-		last = 0;
-		for (i = 1; i < count; i++)
-			if (compare(base + i * size, base + last * size) > 0)
-				last = i;
-		if (last != count - 1)
-			port_sort_swap(base + last * size, base + (count - 1) * size, size);
+	char *last, *entry;
+	for (; part.high > part.low; part.high -= size) {
+		last = part.low;
+		for (entry = part.low + size; entry <= part.high; entry += size)
+			if (compare(entry, last) > 0)
+				last = entry;
+		port_sort_swap(last, part.high, size);
 	}
 }
 
-static void port_sort_insertion(char *base, size_t count, size_t size, port_compare compare)
+/* The middle entry divides the others: it comes to its place, the smaller
+   ones below it and the larger above. */
+static void port_sort_divide(struct port_sort_part part, size_t size, port_compare compare,
+                             struct port_sort_part *lower, struct port_sort_part *upper)
 {
-	size_t i, j;
-	for (i = 1; i < count; i++)
-		for (j = i; j > 0 && compare(base + (j - 1) * size, base + j * size) > 0; j--)
-			port_sort_swap(base + (j - 1) * size, base + j * size, size);
-}
-
-/* Save the left half in scratch space. Compare the earlier entry
-   first, even when the comparison never returns zero for ties. */
-static void port_sort_merge(char *base, size_t count, size_t size, port_compare compare,
-                            char *scratch)
-{
-	size_t half, left, right, out;
-	if (count <= PORT_SORT_RUN) {
-		port_sort_insertion(base, count, size, compare);
-		return;
+	const size_t count = (size_t)(part.high - part.low) / size + 1;
+	char *up = part.low, *down = part.high + size;
+	port_sort_swap(part.low + count / 2 * size, part.low, size);
+	for (;;) {
+		do
+			up += size;
+		while (up <= part.high && compare(up, part.low) <= 0);
+		do
+			down -= size;
+		while (down > part.low && compare(part.low, down) <= 0);
+		if (down < up)
+			break;
+		port_sort_swap(up, down, size);
 	}
-	half = count / 2;
-	port_sort_merge(base, half, size, compare, scratch);
-	port_sort_merge(base + half * size, count - half, size, compare, scratch);
-	memcpy(scratch, base, half * size);
-	left = 0;
-	right = half;
-	/* While any left entries remain, output trails the unread right entries. */
-	for (out = 0; left < half && right < count; out++) {
-		if (compare(scratch + left * size, base + right * size) > 0)
-			memcpy(base + out * size, base + right++ * size, size);
-		else
-			memcpy(base + out * size, scratch + left++ * size, size);
-	}
-	/* The remaining right entries are already in place. */
-	memcpy(base + out * size, scratch + left * size, (half - left) * size);
+	port_sort_swap(part.low, down, size);
+	lower->low = part.low;
+	lower->high = down - size;
+	upper->low = up;
+	upper->high = part.high;
 }
 
 void port_qsort(void *base, size_t count, size_t size, port_compare compare)
 {
-	char stack_scratch[PORT_SORT_STACK] __attribute__((aligned(16)));
-	char *scratch = stack_scratch;
-	char *block = NULL;
+	struct port_sort_part waiting[PORT_SORT_PARTS], part, lower, upper;
+	int parts = 0, lower_waits;
 	if (count < 2 || !size)
 		return;
+	part.low = (char *)base;
+	part.high = part.low + (count - 1) * size;
 #ifdef PORT_APP
-	/* The comparator receives interior addresses from these two ranges. */
+	/* The comparator receives addresses between these two. */
 	PORT_APP_WORD(base);
 	PORT_APP_WORD((size_t)base + count * size - 1);
 #endif
-	if (count <= PORT_SORT_FEW) {
-		port_sort_selection((char *)base, count, size, compare);
-		return;
-	}
-	if ((count / 2) * size > sizeof(stack_scratch)) {
-		block = (char *)malloc((count / 2) * size + 16);
-		if (!block) {
-			port_sort_insertion((char *)base, count, size, compare);
-			return;
+	for (;;) {
+		if ((size_t)(part.high - part.low) / size < PORT_SORT_FEW)
+			port_sort_selection(part, size, compare);
+		else {
+			port_sort_divide(part, size, compare, &lower, &upper);
+			lower_waits = lower.high + size - 1 - lower.low >= upper.high - upper.low;
+			waiting[parts] = lower_waits ? lower : upper;
+			parts += waiting[parts].low < waiting[parts].high; /* (one entry alone is in its place) */
+			part = lower_waits ? upper : lower;
+			if (part.low < part.high)
+				continue;
 		}
-		scratch = (char *)(((size_t)block + 15) & ~(size_t)15);
+		if (!parts)
+			return;
+		part = waiting[--parts];
 	}
-#ifdef PORT_APP
-	PORT_APP_WORD(scratch);
-	PORT_APP_WORD((size_t)scratch + (count / 2) * size - 1);
-#endif
-	port_sort_merge((char *)base, count, size, compare, scratch);
-	free(block);
 }

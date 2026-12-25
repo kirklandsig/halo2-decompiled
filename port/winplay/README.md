@@ -32,7 +32,6 @@ others are parts of these, each with a first line that says what it is for.
 | `games.py` | games of two people, one screen split for two or two programs over a network, each played to its own end: from the pause screen, by the score, by the time |
 | `driven.py`, `driver_rules/` | the same image played by port/play's driver, and what the program holds of memory and handles written down as it goes; the rules that the driver gets here on top of its own |
 | `test.py`, `tests/` | the checks: no game data, no Windows image and no Wine needed |
-| `starts/resume.txt` | the menus' presses from start-up into the campaign's saved game |
 | `scripts/walk.txt`, `scripts/look-walk.txt` | a second gamepad script for `--then`: sticks only, a round of 60 s and one of 20 s |
 | `ways/level-way.txt`, `-2`, `-3`, `-4`, `-5`, `-12` | the ways the player is led by on the campaign's third to seventh level and on its last. A level is known by its count of trigger volumes: 52, 132, 117, 123, 130 and 81 |
 
@@ -139,8 +138,9 @@ before the driver's own. One is left out where the driver lacks what it goes by;
 - `arms.py`, **on what moves**: where a level holds the unit still, on a ship or a lift, it fires as far as 14 and never goes
   back along its own trail. An enemy there is where its body is, and not where the game last noted it.
 - `last_fight.py`: the last opponent can be hurt only while one of the level's numbers counts down, two to three seconds in
-  every seven or so. Between these times the unit walks round the floor's outer ring, away from blows it does not survive.
-  And the way out of the spaces under the walkway of the hall before, which the planner does not know.
+  every seven or so. Between these times the unit walks round the floor's outer ring, away from blows it does not survive,
+  to an opening from which its next shots will reach. On the ledge before that floor it does not fight: a step to the side
+  there is a fall. And the way out of the spaces under the walkway of the hall before, which the planner does not know.
 - `boarding.py`: the ninth level's last fight, which is won on the opponent's car. The level's script looks for 150 ticks
   after a player has boarded it; if the opponent has any strength left by then, the player is thrown off and the next one comes
   whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but strike. The file also has
@@ -451,7 +451,7 @@ level. Neither stops the process.
 | `--image FILE` | | run this image, build nothing |
 | `--rebuild` | | build anew |
 | `--port-opt N` | 3 | the link's own option of that name |
-| `--stand-in`, `--define`, `--link-arg` | | passed on to the link (`--link-arg=--game-opt --link-arg=1` for a game that is optimised less) |
+| `--define`, `--link-arg` | | passed on to the link (`--link-arg=--game-opt --link-arg=1` for a game that is optimised less) |
 | `--allow-left-out`, `--allow-missing` | | an image for a scratch run although files or names are lacking |
 | `--jobs N` | | compilers at once |
 | `--data FOLDER` | `$HALO2_PORT_DRIVE_D` | the folder that holds `maps` |
@@ -532,7 +532,7 @@ ended in a crash or a hang.
 | Twelfth level (143) | by the driver, from the level's own start: to volume 14, reached after 112 minutes; fifteen lives lost in all; from saves before its last hall, once into its last fight, not won | by the driver, helped to volume 14: from there into its last fight without help, one life lost on the way, the fight not won; with help through its last hall, to its end; the thirteenth began by itself |
 | Thirteenth level (75) | by the driver, from the level's own start: to volume 33 in 22 minutes with no life lost; 23 lives lost on the slope behind it; helped up that slope, from volume 34 to its end without help, one life lost; the fourteenth began by itself | whole, with help; the fourteenth began by itself. By the driver, from the level's own start: into the yard before volume 33, seventeen lives lost |
 | Fourteenth level (74) | by the driver, from the level's own start: through its first door and to the second control on the ring behind it, after ten minutes; six lives lost there | whole, by the driver, from the level's own start in 43 minutes, eight lives lost; the last level began by itself |
-| Last level (81) | whole, by the driver, from the level's own start in 114 minutes; the title screen came back by itself | whole, by the driver, from the level's own start in 64 minutes, eight lives lost; its last scenes and then the title came by themselves, and in another run the film between them too |
+| Last level (81) | whole, by the driver, from the level's own start in 66 minutes, nine lives lost; its last scenes and then the title came by themselves in a run from its last checkpoint | whole, by the driver, from the level's own start in 64 minutes, eight lives lost; its last scenes and then the title came by themselves, and in another run the film between them too |
 
 **One sitting from start-up**, one harness from beginning to end. With `msvcrt`'s image, 9,000 s: the third level's end at
 4,070 s, the fourth's at 7,781 s, and the fifth as far as volume 17, where the time limit ended it in play; six lives lost on

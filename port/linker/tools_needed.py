@@ -38,68 +38,87 @@ def port_c_compilers(args):
     return seen
 
 
-def link_tools(args, probe):
-    """[(name, its path or None, what it does here, whether the link needs it)] of the tools this link uses. LLVM's own are
-    found by their versioned names too; the compilers and GNU's by their plain names, by which they are run."""
-    rows = []
+class Tools:
+    """The tools a link uses, each once, in rows: (its name, its path or None, what it does here, whether the link needs it).
+    LLVM's own are found by their versioned names too; the compilers and GNU's by their plain names, by which they are run."""
 
-    def add(name, what, needed=True, path=None):
-        if all(r[0] != name for r in rows):
-            if path is None:
-                path = find_tool(name) if name.startswith(("llvm-", "lld-link")) else shutil.which(name)
-            rows.append((name, path, what, needed))
+    def __init__(self):
+        self.rows = []
 
-    game = "clang++" if args.compiler == "clang" else "g++"
-    add(game, "compiles the game's files" + (" (the port's compiler)" if microsoft_names(args) else ""))
-    add("g++", "finds the host's 32-bit libraries (g++ -m32)")
+    def add(self, name, what, needed=True, path=None):
+        if any(row[0] == name for row in self.rows):
+            return
+        if path is None:
+            path = find_tool(name) if name.startswith(("llvm-", "lld-link")) else shutil.which(name)
+        self.rows.append((name, path, what, needed))
+
+
+def add_linux_tools(tools, args, game):
+    """What every link uses; game: the compiler of the game's files."""
+    tools.add(game, "compiles the game's files" + (" (the port's compiler)" if microsoft_names(args) else ""))
+    tools.add("g++", "finds the host's 32-bit libraries (g++ -m32)")
     for cc, folders in sorted(port_c_compilers(args).items()):
-        add(cc, "compiles the port's C files (%s)" % ", ".join(folders[:4] + (["..."] if len(folders) > 4 else [])))
-    add("gcc" if args.compiler == "gcc" else "clang", "assembles the run image's stand-ins")
+        tools.add(cc, "compiles the port's C files (%s)" % ", ".join(folders[:4] + (["..."] if len(folders) > 4 else [])))
+    tools.add("gcc" if args.compiler == "gcc" else "clang", "assembles the run image's stand-ins")
     if microsoft_names(args):
-        add("ld.bfd", "links the objects: GNU ld (ld itself when it is GNU ld), as the objects carry "
-            "Microsoft names, which ld.lld cannot link", path=gnu_ld() or "")
+        tools.add("ld.bfd", "links the objects: GNU ld (ld itself when it is GNU ld), as the objects carry "
+                  "Microsoft names, which ld.lld cannot link", path=gnu_ld() or "")
     else:
-        add("ld.lld", "links the objects (ld.lld, or ld)", path=shutil.which("ld.lld") or shutil.which("ld") or "")
-    add("nm", "reads the objects' names")
-    add("readelf", "reads the objects' groups and the image")
-    add("objcopy", "makes the link's copies of the objects (names renamed)")
-    add("c++filt", "writes the names in the lists readably")
+        tools.add("ld.lld", "links the objects (ld.lld, or ld)", path=shutil.which("ld.lld") or shutil.which("ld") or "")
+    tools.add("nm", "reads the objects' names")
+    tools.add("readelf", "reads the objects' groups and the image")
+    tools.add("objcopy", "makes the link's copies of the objects (names renamed)")
+    tools.add("c++filt", "writes the names in the lists readably")
+
+
+def add_list_tools(tools, args, game):
+    """What the lists of the game's code are read with."""
     loops = bool(getattr(args, "loops", False) or getattr(args, "game_opt", None))
-    add("objdump", "reads the objects' loops (--loops, --game-opt)" if loops else
-        "names the instruction a run stopped at", needed=loops)
+    tools.add("objdump", "reads the objects' loops (--loops, --game-opt)" if loops else
+              "names the instruction a run stopped at", needed=loops)
     if getattr(args, "reach", False):
         opt = ""
         if shutil.which(game):
             p = subprocess.run([game, "-print-prog-name=opt"], capture_output=True, text=True, env=environment())
             opt = p.stdout.strip()
-        add("opt", "LLVM's optimiser: --reach reads the objects' text form with it",
-            path=(opt if os.path.isabs(opt) and os.path.exists(opt) else find_tool(opt or "opt")) or "")
-    if getattr(args, "windows", False) or getattr(args, "windows_run", None) is not None:
-        for name in ("lld-link", "llvm-readobj", "llvm-dlltool"):
-            add(name, "the Windows link (--windows)")
-        # the probe's own choice of the tool that reads COFF objects' names
-        nm = probe.nm_tool()
-        add("llvm-nm", "the Windows link (--windows): reads the COFF objects' names (llvm-nm, or nm)",
-            path=(shutil.which(nm) or nm if nm else "") or "")
-        add("llvm-objcopy", "the Windows link (--windows): copies the game objects that call the sound work call, "
-            "with the call pointed at its counting entry (without it the work call is not counted)", needed=False)
-        folder = probe.windows_dll_dir(args)
-        rows.append(("Windows DLLs", folder or "", "a folder of 32-bit Windows DLLs, whose export lists make the "
-                     "Windows link's import libraries (--windows-dlls DIR; the default is Wine's, which on "
-                     "Debian and Ubuntu the package libwine:i386 has)", True))
-    if getattr(args, "windows_run", None) is not None:
-        add("wine", "runs the Windows image (--windows-run%s)" % (
+        tools.add("opt", "LLVM's optimiser: --reach reads the objects' text form with it",
+                  path=(opt if os.path.isabs(opt) and os.path.exists(opt) else find_tool(opt or "opt")) or "")
+
+
+def add_windows_tools(tools, args, probe):
+    """What the Windows link uses."""
+    for name in ("lld-link", "llvm-readobj", "llvm-dlltool"):
+        tools.add(name, "the Windows link (--windows)")
+    nm = probe.nm_tool()                # the probe's own choice of the tool that reads COFF objects' names
+    tools.add("llvm-nm", "the Windows link (--windows): reads the COFF objects' names (llvm-nm, or nm)",
+              path=(shutil.which(nm) or nm if nm else "") or "")
+    tools.add("llvm-objcopy", "the Windows link (--windows): copies the game objects that call the sound work call, "
+              "with the call pointed at its counting entry (without it the work call is not counted)", needed=False)
+    tools.add("Windows DLLs", "a folder of 32-bit Windows DLLs, whose export lists make the Windows link's import libraries "
+              "(--windows-dlls DIR; the default is Wine's, which on Debian and Ubuntu the package libwine:i386 has)",
+              path=probe.windows_dll_dir(args) or "")
+
+
+def link_tools(args, probe):
+    """The rows of the Tools this link uses."""
+    tools, game = Tools(), "clang++" if args.compiler == "clang" else "g++"
+    windows_run = getattr(args, "windows_run", None) is not None
+    add_linux_tools(tools, args, game)
+    add_list_tools(tools, args, game)
+    if getattr(args, "windows", False) or windows_run:
+        add_windows_tools(tools, args, probe)
+    if windows_run:
+        tools.add("wine", "runs the Windows image (--windows-run%s)" % (
             "; with --windows-desktop on a desktop of its own, through its explorer and cmd"
             if getattr(args, "windows_desktop", None) else ""))
     if getattr(args, "trace_files", False):
-        add("strace", "records the files a run opens (--trace-files; without it the run goes untraced)",
-            needed=False)
+        tools.add("strace", "records the files a run opens (--trace-files; without it the run goes untraced)", needed=False)
     if microsoft_names(args):
         # not for the lists alone: the inline functions that other files call are found by their demangled names, and a run
         # without them stops at the first
-        add("llvm-undname", "reads the Microsoft names: the keep units of inline-only functions are found by "
-            "them, and the lists write them readably")
-    return rows
+        tools.add("llvm-undname", "reads the Microsoft names: the keep units of inline-only functions are found by "
+                  "them, and the lists write them readably")
+    return tools.rows
 
 
 def tool_report(args, probe):

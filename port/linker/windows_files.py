@@ -19,7 +19,6 @@ from .port_files import (
     port_object_stem
 )
 from .reuse import command_key, headers_state, made_of, reusable, reuse_record, tools_state, write_record
-from .stand_ins import stand_in_defines
 from .windows_commands import NotMade, windows_port_c_commands
 from .windows_objects import coff_symbols_of
 
@@ -211,7 +210,7 @@ class WindowsFiles:
             elif file.startswith("port/runtime/"):
                 self.not_built[file] = "a Linux backend (not in the runtime's Windows list)"
             elif file.endswith(".cpp"):
-                jobs.append((file, obj, self.command + self.online(file) + stand_in_defines(self.args, file) + made, CPP))
+                jobs.append((file, obj, self.command + self.online(file) + made, CPP))
             else:
                 jobs.append((file, obj, self.c_command("port", file) + made, PORT))
         return jobs

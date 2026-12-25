@@ -11,7 +11,7 @@
 
    Only one thread is measured: the first to enter a part (the game's main
    thread, which creates the device and draws every frame); another thread's
-   parts are counted, not timed. The notes (graphics_target.c) give the totals;
+   parts are counted, not timed. The notes (graphics_frame_notes.c) give the totals;
    with HALO2_PORT_GRAPHICS_TIMES naming a file, a row per presented frame is
    written to it (a header line first, then each frame's number, its time and
    each part's, in microseconds, its waits for the host device, its draws and

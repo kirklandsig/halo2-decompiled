@@ -13,7 +13,7 @@ user's or computer's name, no address, no folder and no word of the made
 files, that the screen said the same, that nothing of the check is left in the
 folder and that no process of it still runs. No sound device of the host is
 opened (a stand-in library answers, port/sound/outputs_test_wave.c) and no
-graphics driver of the host is loaded (pc_check.c's own stand-in).
+graphics driver of the host is loaded (pc_check_stand_ins.c).
 
 It needs what pc_check.py needs, and Wine. No other Wine program should run
 beside it. Output: build/port/pc-check/.
@@ -37,11 +37,12 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent), str(pathlib.Path(_
 import pc_check
 import report_cases
 import test_settings
-from pc_check import FLAGS, LIBRARIES, MAKE_REPORT, OUT, PROGRAM, REPORT, REPORT_WHOLE, ROOT, SOURCE
+from pc_check import FLAGS, LIBRARIES, MAKE_REPORT, OUT, PROGRAM, REPORT, REPORT_WHOLE, ROOT, SOURCES
 from pc_check_cases import CASES, DECODER, GOOD, HOST_LINES, ONLY_WHEN_ASKED, PAD_LIBRARY
 from test_tools import windows_path
 
-# the test's own libraries and programs: pc_check.c built again, each time with another define
+# the test's own libraries and programs: one source, built each time with another define
+STAND_INS = "port/runtime/windows/pc_check_stand_ins.c"
 PAD_EXPORTS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8",
                "XInputGetBatteryInformation": "_stand_in_battery@12",
                "GetRawInputDeviceList": "_stand_in_devices@12", "GetRawInputDeviceInfoA": "_stand_in_device@16"}
@@ -579,13 +580,18 @@ class ReportRun:
 
 # ---- the checks of the texts, which run nothing ----
 
+def own_text():
+    """the check's own sources, one after another"""
+    return "\n".join((ROOT / source).read_text() for source in SOURCES)
+
+
 def text_problems():
     """what is wrong with by-hand.txt and the check's failing lines"""
     items = pc_check.by_hand_items()
     found = []
     if len(items) < 20 or any(len(text) < 40 for _, _, text in items) or not pc_check.by_hand_text().isascii():
         found.append("by-hand.txt: the README's list reads as %d items" % len(items))
-    failing = re.findall(r'result\(FAILED,\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)', (ROOT / SOURCE).read_text())
+    failing = re.findall(r'result\(FAILED,\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)', own_text())
     texts = ["".join(re.findall(r'"((?:[^"\\]|\\.)*)"', text)) for text in failing]
     if len(texts) < 60:
         found.append("only %d failing lines were found" % len(texts))
@@ -633,7 +639,7 @@ def build(library, windows_dlls):
     # (the sound's table of names has the music decoder's one call too)
     wave = builder.compile("port/sound/outputs_test_wave.c", sound_flags, "stand_in_wave")
     music = builder.compile("port/sound/music_test_windows.c", sound_flags, "stand_in_music")
-    card, pad, game, sits = (builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_" + define], name) for define, name in (
+    card, pad, game, sits = (builder.compile(STAND_INS, FLAGS + ["-DPORT_PC_CHECK_" + define], name) for define, name in (
         ("STAND_IN", "stand_in_card"), ("PAD", "stand_in_pad"), ("GAME", "stand_in_game"), ("SITS", "stand_in_sits")))
     shared = [builder.host_layer] + ([out / "compat_msvc_runtime.obj"] if library == "ucrtbase" else [])
     # (the programs first: a library's import lists take the programs' place)

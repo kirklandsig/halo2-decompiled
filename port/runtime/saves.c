@@ -2,7 +2,7 @@
    file, flush, then rename to .port-whole and finally to the target.
    If a rename fails, the next start can still install what is left there.
    On a full disk release the campaign reserve or gather the replacement
-   in memory for one in-place write at close. console.c owns save folders. */
+   in memory for one in-place write at close. save_folders.c has the saves' folders. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -48,7 +48,7 @@ static pthread_mutex_t port_save_files_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct port_file *port_save_files; /* under the lock */
 
 /* whether a host path is a file in a save's folder: 8 hex digits, with the
-   save's name in it (console.c) */
+   save's name in it (save_folders.c) */
 int port_file_of_save(const char *host_path)
 {
 	char path[PORT_SAVE_PATH_SIZE];
@@ -592,7 +592,7 @@ static int port_side_commit(const char *side, const char *host_path)
 void port_save_file_end(struct port_file *file, int e)
 {
 	if (!e && !file->failed)
-		port_save_file_done(file->save_target); /* console.c */
+		port_save_file_done(file->save_target); /* save_folders.c */
 	else if (!file->side_target && file->before == PORT_WAS_ABSENT)
 		unlink(file->save_target); /* no part of a save that could not be written */
 	if (__atomic_load_n(&port_save_room_given, __ATOMIC_RELAXED))

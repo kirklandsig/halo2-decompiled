@@ -14,7 +14,6 @@ SIDES = (180, 140, -140, 110, -110)         # the sides a parked flying vehicle 
 SEAT_BEHIND = 0.34          # where its seat's marker is, behind its middle
 # ticks of the way round it to a side, and of the stand there, before the next side
 ROUND_FOR, BESIDE_FOR = 400, 120
-WAIT_FOR_OTHER = 1500       # ticks the first player waits until the second one has a vehicle too
 # what the game offers the first player to use (other_specs in watches.py has the others'), and its kinds
 # that are a seat in a vehicle
 OFFER, OFFERED = "g_player_control_globals->0x80", (4, 5, 6)
@@ -69,17 +68,16 @@ class LaterRides:
 
     def later_take(self, seconds, tick, reads, pos, fw, goal, objects):
         """Into the seat of the last of these parked vehicles: from one side after the other, the view on it, and the
-        action button held once the game offers the seat. With more players the first of them is the second one's
-        (shared_campaign.py hands it on); a level parks none for a third."""
-        s, t, second = self.s, self.s.get("later_take"), self.second
+        action button held once the game offers the seat. With more players the first of them is the wingman's
+        (shared_campaign.py hands it on); a level parks none for any other."""
+        s, t = self.s, self.s.get("later_take")
         if not t or t["t"] > tick + 2 or tick - t["t"] > 300:
             t = s["later_take"] = {"since": tick, "side": 0, "at": tick, "held": -1000, "beside": False}
         t["t"] = tick
         cars = self.parked(reads, objects)
-        two = second is not None and self.o["menus"].startswith("shared") and len(cars) > 1
+        two = self.wingman is not None and self.o["menus"].startswith("shared") and len(cars) > 1
         s["other_car"] = cars[0] if two else None
-        if two and tick - t["since"] < WAIT_FOR_OTHER and second.sits is None and \
-                cars[0]["handle"] not in second.refused:
+        if two and self.wingman_still_boards(tick - t["since"]):
             if flat(pos, cars[0]["place"]) > 5.0:
                 self.later_go(seconds, tick, reads, pos, fw, goal, {"point": cars[0]["place"], "near": 4.0})
             else:
@@ -140,7 +138,7 @@ class LaterRides:
     def later_fly(self, seconds, tick, pos, line, down):
         """Along a line of places in the air: at its end to and fro over the last stretch until the step's condition
         holds, or, with down, out of the vehicle."""
-        s, second, r = self.s, self.second, self.s.get("later_flight")
+        s, r = self.s, self.s.get("later_flight")
         if not self.flight_goes_on(r, line, tick):
             r = s["later_flight"] = self.begin_flight(seconds, tick, pos, line, min(
                 range(1, len(line)), key=lambda k: math.dist(pos, self.along(line, k, pos, 0.0))))
@@ -148,10 +146,8 @@ class LaterRides:
         if not ticks:
             return
         r["tick"], r["last"] = tick, pos
-        car = s.get("other_car")
-        if car and tick - r["t0"] < 1500 and second is not None and second.own is not None and second.sits is None and \
-                car["handle"] not in second.refused:
-            return                          # (the second player is still on its way to its own)
+        if self.wingman_still_boards(tick - r["t0"]):
+            return
         last, end = len(line) - 1, line[-1]
         while r["i"] < last and (math.dist(pos, line[r["i"]]) < 5.0 or self.is_past(line, r["i"], pos)):
             r["i"] += 1

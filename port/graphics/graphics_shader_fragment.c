@@ -116,7 +116,7 @@ void port_shader_depth_float(int on)
    pixel's column and row, summed as the software rasteriser sums it, then
    held at 0 and the largest and made the 24 bits as on w; no clip planes
    (the light passes' cut at the depth range was made on the triangles,
-   graphics_target.c). These are the shader's first steps (the depth needs no
+   graphics_target_draw.c). These are the shader's first steps (the depth needs no
    colour), so that the early depth test can come before the colours. *block:
    the label of the block the code goes on in (after the clip planes' test on
    w) */

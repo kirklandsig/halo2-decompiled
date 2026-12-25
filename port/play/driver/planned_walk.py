@@ -57,7 +57,7 @@ class PlannedWalk:
     def ask_way(self, seconds, tick, reads, pos, key, to, structure):
         """The question to the planner. Whoever stands near stands in the way as a rock does; but every third plan for a
         goal that held the unit is made without people, and without jumps: a comrade before a control shuts the way to
-        it, and overhead there may be what the floors do not tell of."""
+        it, and overhead there may be what the floors do not tell of. That one may drop as deep as the floors let it."""
         s, third = self.s, self.s.get("later_blocks", {}).get(key, 0) % 3 == 2
         people = [] if third else [list(a[3]) for a in s.get("actors") or () if 0.8 < math.dist(a[3], pos) < 15.0 and
                                    key != ("foe", a[0])]
@@ -68,6 +68,8 @@ class PlannedWalk:
                         kill=[n for n, b in s.get("kill") or () if not inside(pos, b)],
                         switches=self.later_switches(structure, reads, pos, aim, key),
                         **({"no_jumps": True} if third else {}))
+        if third:
+            question.pop("most_drop", None)
         s["later_way"] = {"aim": aim, "key": key, "st": structure, "t": tick, "ask": s["planner"].ask(**question),
                           "asked": seconds, "asked_at": tick, "way": None}
         self.later_stop()
@@ -362,7 +364,11 @@ class PlannedWalk:
     def later_footing(self, pos, way, reach):
         """Whether a step along way ends well: no fall within 0.4 of its line up to 0.5 past its end, or a wall before
         it. Where the floor round the unit is not known (in the air, on a lift) any will do, but before a goal of
-        "edges" only one toward where it has stood."""
+        "edges" only one toward where it has stood; and on a car, whose ends no floor tells, only one straight back to
+        its middle line."""
+        if self.middle_line():
+            back = self.back_to_middle(pos)
+            return flat(pos, back) >= reach / 2 and math.cos(way - heading(pos, back)) > 0.95
         g = self.s.get("ground")
         if g is None or flat(g["at"], pos) > 3.0 or abs(g["at"][2] - pos[2]) > 0.7:
             if self.goal not in self.later_level().get("edges", ()):

@@ -12,7 +12,7 @@ import subprocess
 import threading
 import time
 
-from .case import ROOT, build_these, failed, fresh, passed, rel, verdict
+from .case import build_these, fresh, passed, rel, verdict
 from .endings import press_ctrl_c
 
 
@@ -256,61 +256,70 @@ def check_windows_wait(link, out):
                                            "in" % (status, seconds or 0))
 
 
+REFUSED_FILES = {
+    "wrong.cpp": "int port_test_wrong(void) { return port_test_no_such_name; }\n",
+    "header.cpp": '#include "port_test_no_such_header.h"\nint port_test_header(void) { return 1; }\n',
+    "right.cpp": "int port_test_right_one(void) { return 1; }\nint port_test_number = 5;\n"}
+
+
+class RefusedLink:
+    """Links of REFUSED_FILES, of which the compiler refuses two: build gives game_compile's rows and the files it tried."""
+
+    def __init__(self, link, compile_cmd, folder):
+        self.link, self.command, self.folder = link, list(compile_cmd), folder
+        (folder / "obj").mkdir()
+        for name, text in REFUSED_FILES.items():
+            (folder / name).write_text(text)
+
+    def build(self, reuse=True, extra=(), header="headers"):
+        self.link.STATES.clear()
+        ran, real, names = [], self.link.run, [rel(self.folder / name) for name in REFUSED_FILES]
+
+        def counted(cmd, **kw):
+            ran.append(cmd[-1])
+            return real(cmd, **kw)
+        try:
+            with self.link.replaced(run=counted, headers_state=lambda root=None: header):
+                keep, one = self.link.game_compile(self.folder / "obj", self.command + ["-fsyntax-only"], self.command + list(extra), reuse)
+                rows = list(self.link.kept_or_built(names, keep, one, 2))
+        finally:
+            self.link.STATES.clear()
+        return rows, [name for name in REFUSED_FILES if any(file.endswith(name) for file in ran)]
+
+
 def check_refused(link, compile_cmd, out):
     """game_compile: a file its compiler refuses is not tried again with --reuse until its source, a header or the command
-    changes, unless the failure was not the source's."""
-    rdir = out / "refused"
-    if rdir.exists():
-        shutil.rmtree(rdir)
-    (rdir / "obj").mkdir(parents=True)
-    bad = []
-    files = {"wrong.cpp": "int port_test_wrong(void) { return port_test_no_such_name; }\n",
-             "header.cpp": '#include "port_test_no_such_header.h"\nint port_test_header(void) { return 1; }\n',
-             "right.cpp": "int port_test_right_one(void) { return 1; }\nint port_test_number = 5;\n"}
-    for name, text in files.items():
-        (rdir / name).write_text(text)
-    names = [os.path.relpath(rdir / n, ROOT) for n in files]
-    syntax = [c for c in compile_cmd] + ["-fsyntax-only"]
-    ran = []
-    real = link.run
+    changes; one that lacks a header always is."""
+    folder, every, faults = fresh(out / "refused"), list(REFUSED_FILES), []
+    made = RefusedLink(link, compile_cmd, folder)
+    first, tried = made.build()
+    if [r["status"] for r in first] != ["probe", "probe", "built"] or tried != every:
+        faults.append("the first link: %s, tried %s" % ([r["status"] for r in first], tried))
+    again, tried = made.build()
+    if tried != ["header.cpp"] or [r["status"] for r in again] != ["probe", "probe", "built"] or \
+            again[0].get("log") != first[0].get("log") or "port_test_no_such_name" not in again[0].get("log", "") or \
+            not again[0].get("reused") or again[1].get("reused"):
+        faults.append("a relink tried %s (expected header.cpp alone): %s" % (tried, again))
+    for what, options in (("without --reuse", {"reuse": False}), ("with another flag", {"extra": ["-DPORT_TEST_REFUSED=1"]}),
+                          ("with the first command", {}), ("with another header", {"header": "other headers"}),
+                          ("with the first headers", {})):
+        tried = made.build(**options)[1]
+        if tried != every:
+            faults.append("%s: tried %s, expected %s" % (what, tried, every))
+    (folder / "wrong.cpp").write_text("int port_test_wrong(void) { return 0; }\n")
+    os.utime(folder / "wrong.cpp", (10 ** 9, 10 ** 9))      # an old date: its text counts
+    rows, tried = made.build()
+    if tried != ["wrong.cpp", "header.cpp"] or rows[0]["status"] != "built":
+        faults.append("once its source is mended: tried %s, %s" % (tried, rows[0]))
+    shutil.rmtree(folder)
+    return verdict("refused", faults, "a file the compiler refuses is not tried again until its source, a header or the command "
+                   "changes, its errors the first try's; one that lacks a header always is")
 
-    def counted(cmd, **kw):
-        ran.append(cmd[-1])
-        return real(cmd, **kw)
 
-    def build(reuse=True, extra=(), header="headers"):
-        link.STATES.clear()
-        del ran[:]
-        with link.replaced(run=counted, headers_state=lambda root=None: header):
-            keep, one = link.game_compile(rdir / "obj", syntax, list(compile_cmd) + list(extra), reuse)
-            rows = list(link.kept_or_built(names, keep, one, 2))
-        return rows, [n for n in files if any(r.endswith(n) for r in ran)]
-    try:
-        first, tried = build()
-        if [r["status"] for r in first] != ["probe", "probe", "built"] or tried != list(files):
-            bad.append("the first link: %s, tried %s" % ([r["status"] for r in first], tried))
-        again, tried = build()
-        if tried != ["header.cpp"] or [r["status"] for r in again] != ["probe", "probe", "built"] or \
-                again[0].get("log") != first[0].get("log") or "port_test_no_such_name" not in again[0].get("log", "") or \
-                not again[0].get("reused") or again[1].get("reused"):
-            bad.append("a relink tried %s (expected header.cpp alone): %s" % (tried, again))
-        for what, kw, want in (("without --reuse", {"reuse": False}, list(files)),
-                               ("with another flag", {"extra": ["-DPORT_TEST_REFUSED=1"]}, list(files)),
-                               ("with the first command", {}, list(files)),
-                               ("with another header", {"header": "other headers"}, list(files)),
-                               ("with the first headers", {}, list(files))):
-            rows, tried = build(**kw)
-            if tried != want:
-                bad.append("%s: tried %s, expected %s" % (what, tried, want))
-        (rdir / "wrong.cpp").write_text("int port_test_wrong(void) { return 0; }\n")
-        os.utime(rdir / "wrong.cpp", (10 ** 9, 10 ** 9))      # an old date: its text counts
-        rows, tried = build()
-        if tried != ["wrong.cpp", "header.cpp"] or rows[0]["status"] != "built":
-            bad.append("once its source is mended: tried %s, %s" % (tried, rows[0]))
-    finally:
-        link.STATES.clear()
-    # what is not the source's: never taken as the answer
-    place = "%s:1:5: error: port_test\n" % names[0]
+def check_refused_for_source(link):
+    """A compiler's answer is one on the source only where it names a place in the tree, and not where the compiler was killed,
+    found no room, failed itself or lacked a header."""
+    faults, place = [], "%s:1:5: error: port_test\n" % rel(__file__)
     for code, log, want in ((1, place, True), (4, place, False), (-9, place, False), (1, "no place\n", False),
                             (1, "gone.cpp:1:5: error: port_test\n", False),
                             (1, place + "g++: fatal error: Killed signal terminated program cc1plus\n", False),
@@ -320,15 +329,11 @@ def check_refused(link, compile_cmd, out):
                             (1, place + "x.cpp:2:10: fatal error: a.h: No such file or directory\n", False)):
         for codes, logs in (((code, 1), (log, place)), ((1, code), (place, log))):
             if link.refused_for_source(codes, logs) != want:
-                bad.append("refused_for_source(%s, %r) is not %s" % (codes, logs, want))
+                faults.append("(%s, %r) is not %s" % (codes, logs, want))
     if link.refused_before("cmd\n" + place + link.PROBE_LINE + "cmd\n" + place) is not None:
-        bad.append("a log with no word that the source was refused is taken as the answer")
-    shutil.rmtree(rdir)
-    if bad:
-        return failed("refused: " + "; ".join(bad))
-    return passed("refused: a file the compiler refuses is not tried again until its source, a header or the command "
-                  "changes, its errors the first try's; one that lacks a header, or whose compiler was killed, found no room "
-                  "or failed itself, always is")
+        faults.append("a log with no word that the source was refused is taken as the answer")
+    return verdict("refused for its source", faults, "a compiler that was killed, found no room, failed itself or lacked a header "
+                   "has not answered")
 
 
 # an object with a symbol of each kind read_symbols tells apart
@@ -357,82 +362,91 @@ int port_test_use(void) { s_port_test<4> t; return t.get(); }
 """
 
 
+SYMBOL_BUILDS = [compiler + options for compiler in (["gcc", "-m32"], ["clang", "--target=i686-linux-gnu"])
+                 for options in (["-O0"], ["-O2", "-ffunction-sections", "-g"])]
+COFF_BUILD = ["clang", "--target=i686-pc-windows-msvc"]
+
+
+def symbol_objects(link, folder, builds):
+    """The objects of SYMBOLS_SOURCE, one a compile command."""
+    source = folder / "kinds.cpp"
+    source.write_text(SYMBOLS_SOURCE)
+    objects = [folder / ("kinds%d.o" % i) for i in range(len(builds))]
+    for command, obj in zip(builds, objects):
+        p = link.run(command + ["-c", "-o", rel(obj), rel(source)])
+        if p.returncode:
+            raise SystemExit("symbols: %s does not build the test object: %s" % (command[0], p.stderr[-300:]))
+    return objects
+
+
 def check_symbols(link, out):
-    """read_symbols' own reader: elf_symbols gives the names,
-    types and sizes nm and readelf give (tool_symbols) for an object of
-    each compiler with a symbol of every kind a link tells apart, at -O0
-    and -O2, with a section a function; what it does not read (a COFF
-    object, a cut-off file) it leaves to the tools. And a renamed copy --reuse keeps is made again when its object
-    or its names change, and deleted with its object."""
-    d = fresh(out / "symbols")
-    rel = lambda f: os.path.relpath(f, ROOT)
-    (d / "kinds.cpp").write_text(SYMBOLS_SOURCE)
-    fails, count, letters = [], 0, set()
-    builds = [(cc, opts) for cc in (["gcc", "-m32"], ["clang", "--target=i686-linux-gnu"])
-              for opts in (["-O0"], ["-O2", "-ffunction-sections", "-g"])]
-    for i, (cc, opts) in enumerate(builds):
-        obj = d / ("kinds%d.o" % i)
-        p = link.run(cc + opts + ["-c", "-o", rel(obj), rel(d / "kinds.cpp")])
-        if p.returncode != 0:
-            fails.append("%s: the test object does not build: %s" % (cc[0], p.stderr[-200:]))
-            continue
+    """read_symbols' own reader (elf_symbols) gives the names, types and sizes that nm and readelf give (tool_symbols), for an
+    object of each compiler with a symbol of every kind a link tells apart. It leaves a COFF object to them, and does not read
+    one that is cut off."""
+    folder, faults, letters, count = fresh(out / "symbols"), [], set(), 0
+    *objects, coff = symbol_objects(link, folder, SYMBOL_BUILDS + [COFF_BUILD])
+    for command, obj in zip(SYMBOL_BUILDS, objects):
         own, tools = link.elf_symbols(obj.read_bytes()), link.tool_symbols(obj)
         if own != tools:
-            fails.append("%s %s: %s" % (cc[0], opts[0], "left to the tools" if own is None else
-                                        [(a, b) for a, b in zip(own, tools) if a != b][:3] or "another count"))
+            faults.append("%s: %s" % (" ".join(command), "left to the tools" if own is None else
+                                      [pair for pair in zip(own, tools) if pair[0] != pair[1]][:3] or "another count"))
         count += len(tools)
-        letters.update(t for n, t, size in tools)
+        letters.update(kind for _, kind, _ in tools)
     if not set("UwWVTtDdbB") <= letters:
-        fails.append("the kinds in the test objects: %s" % "".join(sorted(letters)))
-    left = [("a COFF object", ["clang", "--target=i686-pc-windows-msvc"], "kinds.cpp")]
-    for what, cc, src in left:
-        obj = d / "left.o"
-        p = link.run(cc + ["-c", "-o", rel(obj), rel(d / src)])
-        if p.returncode != 0 or link.elf_symbols(obj.read_bytes()) is not None or \
-                link.read_symbols(obj) != link.tool_symbols(obj) or not link.read_symbols(obj):
-            fails.append("%s: not left to the tools" % what)
-    # many objects at once: each one's own symbols in their order, one written again since read again
-    many = [d / "kinds0.o", d / "left.o", d / "kinds2.o"]
-    want = [link.tool_symbols(o) for o in many]
-    got = link.symbols_of(many, 2)
-    got[0].clear()                                       # a caller's list is its own
-    if link.symbols_of(many, 2) != want or link.symbols_of(many[::-1], 1) != want[::-1]:
-        fails.append("symbols_of: not each object's own symbols in their order")
-    shutil.copyfile(d / "kinds1.o", d / "again.o")
-    before = link.symbols_of([d / "again.o"], 1)[0]
-    shutil.copyfile(d / "kinds0.o", d / "again.o")
-    if link.symbols_of([d / "again.o"], 1)[0] != want[0] or before == want[0]:
-        fails.append("symbols_of: an object written again was not read again")
-    whole = (d / "kinds0.o").read_bytes()
-    if any(link.elf_symbols(whole[:n]) not in (None,) for n in (0, 20, 60, len(whole) // 2, len(whole) - 30)):
-        fails.append("a cut-off object was read")
-    # the renamed copies kept by --reuse
-    objs = [d / "kinds0.o", d / "kinds2.o"]
-    keys = [rel(o) for o in objs]
-    tables = dict((k, link.read_symbols(o)) for k, o in zip(keys, objs))
+        faults.append("the kinds in the test objects: %s" % "".join(sorted(letters)))
+    if link.elf_symbols(coff.read_bytes()) is not None or not link.read_symbols(coff) or \
+            link.read_symbols(coff) != link.tool_symbols(coff):
+        faults.append("a COFF object: not left to the tools")
+    whole = objects[0].read_bytes()
+    if any(link.elf_symbols(whole[:n]) is not None for n in (0, 20, 60, len(whole) // 2, len(whole) - 30)):
+        faults.append("a cut-off object was read")
+    return verdict("symbols", faults, "%d symbols of %d test objects (types %s) read as nm and readelf read them; a COFF object "
+                   "left to the tools" % (count, len(objects), "".join(sorted(letters))))
 
-    def renamed(objs, names):
-        got = link.rename_objects(objs, keys[:len(objs)], tables, names, d / "renamed", 1, reuse=True)[0]
-        return got, [f.stat().st_mtime_ns for f in got]
-    names = {"port_test_function": "port_test_renamed"}
-    first, second = renamed(objs, names), renamed(objs, names)
-    if first != second or any(o == g for o, g in zip(objs, first[0])):
-        fails.append("the renamed copies were made again with nothing changed")
-    os.utime(objs[0], (time.time() + 5, time.time() + 5))
-    third = renamed(objs, names)
-    fourth = renamed(objs, {"port_test_function": "port_test_other"})
-    if third[1][0] == first[1][0] or third[1][1] != first[1][1] or set(fourth[1]) & set(third[1]) or \
-            "port_test_other" not in [n for n, t, size in link.read_symbols(fourth[0][1])]:
-        fails.append("a renamed copy was kept though its object or its names changed, or made again though not")
-    renamed(objs[:1], names)
-    if [f.name for f in (d / "renamed").iterdir() if f.name.startswith("00001")]:
-        fails.append("the copy of an object no longer linked was left")
-    if fails:
-        return failed("symbols: " + "; ".join(fails)[:900])
-    return passed("symbols: %d symbols of %d test objects (types %s) read as nm and readelf read them; a COFF object left "
-                  "to the tools; many read at once, one written again read again; a renamed copy kept while its object and "
-                  "names are the same"
-                  % (count, len(builds), "".join(sorted(letters))))
+
+def check_many_symbols(link, out):
+    """symbols_of: many objects read at once, each one's own symbols in their order; one written again is read again."""
+    folder, faults = fresh(out / "many-symbols"), []
+    objects = symbol_objects(link, folder, SYMBOL_BUILDS[:3] + [COFF_BUILD])
+    many = [objects[0], objects[3], objects[2]]
+    want = [link.tool_symbols(obj) for obj in many]
+    link.symbols_of(many, 2)[0].clear()                  # a caller's list is its own
+    if link.symbols_of(many, 2) != want or link.symbols_of(many[::-1], 1) != want[::-1]:
+        faults.append("not each object's own symbols in their order")
+    again = folder / "again.o"
+    shutil.copyfile(objects[1], again)
+    before = link.symbols_of([again], 1)[0]
+    shutil.copyfile(objects[0], again)
+    if link.symbols_of([again], 1)[0] != want[0] or before == want[0]:
+        faults.append("an object written again was not read again")
+    return verdict("many symbols", faults, "each object's own, in their order; one written again is read again")
+
+
+def check_kept_copies(link, out):
+    """A renamed copy that --reuse keeps is made again when its object or its names change, and deleted with its object."""
+    folder, faults = fresh(out / "kept-copies"), []
+    objects = symbol_objects(link, folder, [SYMBOL_BUILDS[0], SYMBOL_BUILDS[2]])
+    keys = [rel(obj) for obj in objects]
+    tables = dict((key, link.read_symbols(obj)) for key, obj in zip(keys, objects))
+
+    def renamed(objs, new):
+        """(the copies, when each was made)"""
+        got = link.rename_objects(objs, keys[:len(objs)], tables, {"port_test_function": new}, folder / "renamed", 1, reuse=True)[0]
+        return got, [file.stat().st_mtime_ns for file in got]
+    first = renamed(objects, "port_test_renamed")
+    if renamed(objects, "port_test_renamed") != first or any(obj == copy for obj, copy in zip(objects, first[0])):
+        faults.append("made again with nothing changed")
+    os.utime(objects[0], (time.time() + 5, time.time() + 5))
+    later, other = renamed(objects, "port_test_renamed"), renamed(objects, "port_test_other")
+    if later[1][0] == first[1][0] or later[1][1] != first[1][1]:
+        faults.append("another object: its copy was kept, or the other one's was not")
+    if set(other[1]) & set(later[1]) or "port_test_other" not in [name for name, _, _ in link.read_symbols(other[0][1])]:
+        faults.append("another name: a copy was kept")
+    renamed(objects[:1], "port_test_renamed")
+    if [file.name for file in (folder / "renamed").iterdir() if file.name.startswith("00001")]:
+        faults.append("the copy of an object no longer linked was left")
+    return verdict("kept copies", faults, "a renamed copy is kept while its object and its names are the same, and goes with its "
+                   "object")
 
 
 INDEX_TREE = {

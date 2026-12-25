@@ -6,6 +6,7 @@ from driver import levels
 from driver.fight import AMBUSH_REACH, FAR
 from driver.geometry import bearing, flat, half_turn, heading
 from driver.levels import level3
+from driver.look import move_stick
 from driver.weapons import OTHER_WEAPON
 
 PULL, PULL_ON = 12, 5       # ticks from pull to pull of the trigger of a weapon that fires once a pull, and of each
@@ -336,4 +337,4 @@ class Shooting:
         if over <= 0:
             return [(0, "stick left 0 0")]
         way = heading(pos, pend["target"]) - math.radians(yaw)
-        return [(0, "stick left %.3f %.3f" % (-math.sin(way), math.cos(way))), (over, "stick left 0 0")]
+        return [(0, "stick left %.3f %.3f" % move_stick(-math.sin(way), math.cos(way))), (over, "stick left 0 0")]

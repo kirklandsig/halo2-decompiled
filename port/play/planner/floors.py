@@ -245,7 +245,8 @@ class Floors:
         """The search for a question: what is shut, what held the unit, and the columns that carry upwards."""
         st = q["structure"]
         search = Search(grid, [b for b, where in self.doors if where >> st & 1],
-                        [self.boxes[n] for n in q.get("kill", ()) if self.boxes.get(n)], bool(q.get("no_jumps")))
+                        [self.boxes[n] for n in q.get("kill", ()) if self.boxes.get(n)], bool(q.get("no_jumps")),
+                        q.get("most_drop", math.inf), q.get("longest", math.inf))
         for point in q.get("held", ()):
             search.held_at(point)
         for foot, top in self.level.get("carried", {}).get(st, ()):

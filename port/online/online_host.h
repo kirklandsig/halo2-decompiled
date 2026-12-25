@@ -328,10 +328,10 @@ void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts);
 unsigned int PORT_NET_CALL port_net_milliseconds(void);
 
 /* The online service trace, for a run of the whole game through its menus.
-   With PORT_ONLINE_TRACE set (to anything but empty or "0"),
-   each online service call the stand-ins record (online_offline.cpp's
-   PORT_CALLED) and the native start-up and clean-up of the online service
-   (online_native.cpp) write one line on the standard error:
+   With PORT_ONLINE_TRACE set to 1, each online service call the stand-ins
+   record (online_offline.cpp's PORT_CALLED) and the native start-up and
+   clean-up of the online service (online_native.cpp) write one line on the
+   standard error:
 
        port online: call NAME from 0xA <- 0xB <- 0xC <- 0xD, call COUNT, at MS ms
 
@@ -350,15 +350,14 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
 void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count);
 
 /* The datagram trace, for finding where a join or a session's traffic
-   stops. With PORT_ONLINE_TRACE_PACKETS set (to anything but
-   empty or "0"), every datagram the port sends or reads through
-   port_net_send_frame and port_net_receive_frame writes one line on the
-   standard error, and so does every one the native layer then drops
-   (online_sockets.cpp's recvfrom: no port header, a key not registered
-   here, no room for the sender, an unknown kind, nothing after the
-   header, a sender it cannot come from, one for another machine, one that
-   came before), and every one the game sends to
-   a secure address that is no peer's any more:
+   stops. With PORT_ONLINE_TRACE_PACKETS set to 1, every datagram the port
+   sends or reads through port_net_send_frame and port_net_receive_frame
+   writes one line on the standard error, and so does every one the native
+   layer then drops (online_sockets.cpp's recvfrom: no port header, a key not
+   registered here, no room for the sender, an unknown kind, nothing after the
+   header, a sender it cannot come from, one for another machine, one that came
+   before), and every one the game sends to a secure address that is no peer's
+   any more:
 
        port online: packet WHAT s=S KIND LENGTH bytes to|from A.B.C.D:PORT [HEAD] at MS ms
 
@@ -417,8 +416,8 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
      POSIX host, the wave devices on Windows. The microphone is listened
      to only with this setting. Anything else is a file's name, 16-bit
      samples, one channel, 8,000 a second: the microphone's is spoken, the
-     earpiece's is written. The one that is not set is silent. There is
-     one microphone and one earpiece: the first port's in
+     earpiece's is written. The one that is not set is silent, and the
+     copy says so once. There is one microphone and one earpiece: the first port's in
      PORT_ONLINE_HEADSET, or port 0 without that setting.
    - PORT_ONLINE_HEADSET_TALK: "on" makes every headset talk all the
      time. Without it the scripted headset talks, and a microphone that is

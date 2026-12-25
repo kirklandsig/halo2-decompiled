@@ -29,13 +29,13 @@ def link_patterns():
     for name, value in (("WINDOWS_TIME_STATUS", faults.TIME_STATUS), ("WINDOWS_BASE", image.IMAGE_BASE)):
         m = re.search(r"^%s = (\w+)" % name, text, re.M)
         assert m and int(m.group(1), 0) == value, "port/link.py's %s is not %s" % (name, value)
-    for option in ("--windows", "--stand-in", "--define", "--port-opt", "--reuse", "--tag", "--jobs", "--compiler"):
+    for option in ("--windows", "--define", "--port-opt", "--reuse", "--tag", "--jobs", "--compiler"):
         assert '"%s"' % option in text, "port/link.py has no %s" % option
     folder = load_script("winplay_player_folder", os.path.join(ROOT, "port", "link", "player_folder.py"))
     assert set(image.AS_PLAYERS_GET_IT) <= set(folder.LINK), "a player's program is built otherwise: %s" % (folder.LINK,)
     probe = load_script("winplay_probe", os.path.join(ROOT, "port", "probe.py"))
     assert image.LIBRARIES == probe.WINDOWS_C_LIBRARIES, "the link makes a program for each of %s" % (probe.WINDOWS_C_LIBRARIES,)
-    return "2 patterns, 2 numbers and 8 options"
+    return "2 patterns, 2 numbers and 7 options"
 
 
 @check

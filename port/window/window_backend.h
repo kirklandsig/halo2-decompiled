@@ -126,7 +126,8 @@ extern const struct port_window_backend port_window_system_backend;
    stand-in of the test's from now on and at a later opening; NULL gives
    the system's own back. 1 when the name is one of the table's
    (window_system.c, port_system_display_calls: also the calls through
-   which a real PC does what Wine does not) */
+   which a real PC does what Wine does not, and the one the window's thread
+   waits for its messages in) */
 int port_window_system_stand_in(const char *name, void *call);
 /* a stand-in that says the system has no such call (the optional ones) */
 #define PORT_WINDOW_SYSTEM_LACKS ((void *)(uintptr_t)1)

@@ -334,16 +334,15 @@ static void late_comer_arrives(const char *directory)
 	samples_by_clock = false;
 }
 
-/* the late client itself, from its join to its walk: true when it is in
-   the game */
-static bool arrive_late(const char *directory)
+/* the late client itself, from its join until its player has a unit in the map:
+   the player, or NONE. in_map: whether the map was loaded */
+static long late_one_arrives(bool *in_map)
 {
-	unsigned int start = port_link_test_milliseconds(), shown = 0, in_map = 0;
+	unsigned int start = port_link_test_milliseconds(), shown = 0, loaded = 0;
 	long last_state = -1, last_owner = -1, own = NONE;
-	samples_by_clock = true;
-	own_samples.count = 0;
+	bool here = false;
 	step("the late client: frames until it is in the map with a unit");
-	while (port_link_test_milliseconds() - start < LATE_LIMIT - 30000)
+	while (!here && port_link_test_milliseconds() - start < LATE_LIMIT - 30000)
 	{
 		frame();
 		pace();
@@ -360,9 +359,9 @@ static bool arrive_late(const char *directory)
 		}
 		if (g_session_lifecycle_state.state != 3 || !map_is_loaded())
 			continue;
-		if (!in_map)
+		if (!loaded)
 		{
-			in_map = now;
+			loaded = now;
 			step("the map is loaded");
 			/* the gamepad now, as the others' when their map is loaded:
 			   a signed-in player without one gets the game's message,
@@ -371,18 +370,18 @@ static bool arrive_late(const char *directory)
 		}
 		real place[3];
 		own = own_player();
-		if (own != NONE && own < SAMPLED_PLAYERS && player_unit_position(own, place))
-			break;
+		here = own != NONE && own < SAMPLED_PLAYERS && player_unit_position(own, place);
 	}
-	bool here = own != NONE && own < SAMPLED_PLAYERS;
-	printf("%sthe late client: the map after %u ms, its player %ld with a unit after %u ms\n", who, in_map ? in_map - start : 0, own,
+	printf("%sthe late client: the map after %u ms, its player %ld with a unit after %u ms\n", who, loaded ? loaded - start : 0, own,
 		port_link_test_milliseconds() - start);
-	check(in_map != 0, "the late client reaches the game (owner state 3) with the map loaded");
-	check(here, "the late client's own player has a unit");
-	if (!here)
-		return in_map != 0;
+	*in_map = loaded != 0;
+	return here ? own : NONE;
+}
+
+static void late_one_walks(const char *directory)
+{
+	unsigned int start = port_link_test_milliseconds();
 	tell(directory, "late-in-map");
-	start = port_link_test_milliseconds();
 	while (port_link_test_milliseconds() - start < LATE_WALK)
 	{
 		pad_frame(port_link_test_milliseconds() - start, false, 0);
@@ -393,6 +392,11 @@ static bool arrive_late(const char *directory)
 	pad_release();
 	world_status("the late client, after its walk");
 	tell(directory, "late-walked");
+}
+
+/* the host's samples of the walks, once they are there: whether they came whole */
+static bool late_samples_arrive(const char *directory)
+{
 	unsigned int wait = port_link_test_milliseconds();
 	while (!file_there(directory, "late-samples") && port_link_test_milliseconds() - wait < 30000)
 		frames(200, NULL);
@@ -400,9 +404,13 @@ static bool arrive_late(const char *directory)
 	path(file, directory, "late-samples");
 	int size = port_link_test_read(file, &host_samples, sizeof(host_samples));
 	int head = (int)(sizeof(host_samples) - sizeof(host_samples.samples));
-	bool have = size >= head && host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES &&
-		size >= samples_size(&host_samples);
-	check(have, "the host's samples arrive (late-samples)");
+	return size >= head && host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES && size >= samples_size(&host_samples);
+}
+
+/* where the late client had the players, its own among them, beside where the
+   host had them */
+static void late_one_compares(long own, bool have)
+{
 	long all_common = 0, all_near = 0, together = 0;
 	for (long i = 0; have && i < SAMPLED_PLAYERS; i++)
 	{
@@ -431,6 +439,24 @@ static bool arrive_late(const char *directory)
 	}
 	check(have && walked(&own_samples, own, true) > 1.0f && walked(&host_samples, own, true) > 1.0f,
 		"the late client's player walks with its stick, here and on the host (more than 1 across on the ground)");
+}
+
+/* the late client from its join to the end of its walk: true when it is in the
+   game */
+static bool arrive_late(const char *directory)
+{
+	bool in_map = false;
+	samples_by_clock = true;
+	own_samples.count = 0;
+	long own = late_one_arrives(&in_map);
+	check(in_map, "the late client reaches the game (owner state 3) with the map loaded");
+	check(own != NONE, "the late client's own player has a unit");
+	if (own == NONE)
+		return in_map;
+	late_one_walks(directory);
+	bool have = late_samples_arrive(directory);
+	check(have, "the host's samples arrive (late-samples)");
+	late_one_compares(own, have);
 	samples_by_clock = false;
 	return true;
 }

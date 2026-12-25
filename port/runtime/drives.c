@@ -19,7 +19,7 @@
      each other's maps and saved games (the console's game opens those files
      for itself alone, and the runtime does not enforce that), so the second
      one ends. It also has the saves that were ended in the middle of their
-     making taken away (console.c, port_saves_start), and the copy of the
+     making taken away (save_folders.c, port_saves_start), and the copy of the
      menu's map and those of maps the player has no longer emptied
      (port_menu_copy_empty, port_copies_compare);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
@@ -555,7 +555,7 @@ static int port_drives_have(const char *folder)
 	return 0;
 }
 
-/* a save call's lock on its folder (console.c). A second lock on a folder
+/* a save call's lock on its folder (save_folders.c). A second lock on a folder
    this program has already would wait for the program itself */
 #define PORT_LOCK_OWN ((intptr_t)-2)
 
@@ -783,7 +783,7 @@ void port_drives_start(void)
 	port_menu_copy_empty(); /* the folder is this program's by now */
 	port_copies_compare();
 	port_look_at_drives(1);
-	port_saves_start(); /* console.c */
+	port_saves_start(); /* save_folders.c */
 	port_settings_start(); /* settings.c: the player's file, once the folder is this game's own */
 	errno = saved;
 }

@@ -35,10 +35,6 @@
    everyday size alone, which seldom come to one that is none */
 static int test_plain;
 
-/* the blocks the programs' own code was run for and the loops had to run
-   again (graphics_program.c) */
-unsigned long port_program_code_again_count(void);
-
 static float test_value(void)
 {
 	static float const special[] = { 0.0f, -0.0f, 1.0f, -1.0f, 0.5f, 2.0f, 1e-40f, -1e-40f, 1e30f, -1e30f,

@@ -12,6 +12,7 @@ from driver.watches import four, triple
 HUNT_FOR = 900              # ticks one enemy is gone to at the most
 UNSEEN = 45                 # ticks an enemy must not have seen the unit before a fight passes over it
 IDLE = 300                  # ticks with nobody to go to before those left alone are enemies again
+AT_ITS_BACK = 5.0           # one so near that hits the unit is never left alone
 
 
 class Enemies:
@@ -45,8 +46,8 @@ class Enemies:
         return got
 
     def hit(self, tick, pos):
-        """Any loss of shield or body since the last sample is a hit, taken for the nearest enemy's that sees the unit.
-        True for one of more than 0.02 of the shield."""
+        """Any loss of shield or body since the last sample is a hit, taken for the nearest enemy's that sees the unit;
+        one left alone is an enemy again by it, if it is near. True for one of more than 0.02 of the shield."""
         s, vitality = self.s, self.s.get("vit_now")
         was, now = s.get("actors_vit"), vitality and vitality[2:]
         if now is None:
@@ -55,9 +56,11 @@ class Enemies:
         if was is None or not (now[1] < was[1] - 0.002 or now[0] < was[0] - 0.002):
             return False
         s["hit_at"] = tick
-        by = [a[3] for a in self.foes() if self.sees(a)]
+        by = min((a for a in self.foes() if self.sees(a)), key=lambda a: (math.dist(a[3], pos), a[3]), default=None)
         if by:
-            s["hit_by"] = min(by, key=lambda p: (math.dist(p, pos), p))
+            s["hit_by"] = by[3]
+            if math.dist(by[3], pos) <= AT_ITS_BACK:
+                s.get("spent", {}).pop(by[0], None)
         return now[1] < was[1] - 0.02
 
     def tell_actors(self, tick, pos, fw, much):

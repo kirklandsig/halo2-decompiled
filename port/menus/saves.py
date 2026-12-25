@@ -54,7 +54,7 @@ WHOLE = ".port-whole"
 # a save that gets another name keeps its own as this and the number of the
 # folder that is to take its place, until the save there is whole
 OLD_NAME = re.compile(r"savename\.old-([0-9a-f]{8})$", re.I)
-# the runtime's signature (port/runtime/console.c): SHA-1 over its own prefix,
+# the runtime's signature (port/runtime/save_signatures.c): SHA-1 over its own prefix,
 # a byte that is 0 for a save the player may take along, and the file's bytes
 SIGNATURE_PREFIX = b"port save signature\0\0"
 SIGNATURE = 20

@@ -677,7 +677,7 @@ as a real one does, so `--arm` holds each test to one processor.
 **In the whole game** the same checks are switched on for a run, which goes
 through draws no made-up test thinks of:
 
-    python3 port/speed/run.py --script campaign --seconds 620 --graphics software --stand-in g_484b38 \
+    python3 port/speed/run.py --script campaign --seconds 620 --graphics software \
         --name wide --env HALO2_PORT_PIXEL_WIDE=check
 
 The table then has the check's last counts; what differed has to be 0.
@@ -693,7 +693,7 @@ setting of the caller's reaches a kept program that a tool starts: give it by
 ### One run
 
     python3 port/speed/run.py --script title --seconds 150 --graphics software --name title-sw
-    python3 port/speed/run.py --script campaign --seconds 420 --graphics software --stand-in g_484b38 --name camp
+    python3 port/speed/run.py --script campaign --seconds 420 --graphics software --name camp
 
 This builds the port (under the tag `speed-NAME`, or `--tag`; a new tag
 compiles every file, so keep a few and use them again), plays a gamepad
@@ -763,7 +763,7 @@ the campaign let the port's scripted player walk: `--play-option` hands a word
 on to `port/play/run.py`, and `--slowest` then finds the places a player
 feels, which the mean hides.
 
-    python3 port/speed/run.py --script tutorial --seconds 1600 --graphics software --stand-in g_484b38 \
+    python3 port/speed/run.py --script tutorial --seconds 1600 --graphics software \
         --name walk --play-option=--drive --play-option=--difficulty --play-option=easy
     python3 port/speed/run.py --analyse walk --slowest 10
 

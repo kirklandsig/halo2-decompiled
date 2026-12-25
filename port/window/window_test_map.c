@@ -165,6 +165,67 @@ static void changes(void)
 		"the mouse's motion turned round takes the place of the motion");
 }
 
+static void write_file(const char *name, const char *text)
+{
+	FILE *file = fopen(name, "wb");
+	if (file)
+	{
+		fputs(text, file);
+		fclose(file);
+	}
+}
+
+/* the same as an editor saves it that takes 16 bits for a letter, the high half first or last */
+static void write_wide_file(const char *name, const char *text, int high_first)
+{
+	FILE *file = fopen(name, "wb");
+	if (!file)
+		return;
+	fputs(high_first ? "\xfe\xff" : "\xff\xfe", file);
+	for (; *text; text++)
+	{
+		fputc(high_first ? 0 : *text, file);
+		fputc(high_first ? *text : 0, file);
+	}
+	fclose(file);
+}
+
+/* the word none: a button that is to be out of reach */
+static void no_key(const char *name)
+{
+	start(NULL, "back:none");
+	check(!keys(&map, PORT_WINDOW_BACK) && rest(PORT_WINDOW_BACK, -1, -1) && !notes && strcmp(map.name, "default, changed") == 0,
+		"back:none: the button has no key, all others keep theirs, and there is nothing to tell");
+
+	start(NULL, "Back : NONE, walk:none, a:tab");
+	check(!keys(&map, PORT_WINDOW_BACK) && !keys(&map, PORT_WINDOW_WALK) && just(PORT_WINDOW_A, "tab") &&
+		rest(PORT_WINDOW_BACK, PORT_WINDOW_WALK, PORT_WINDOW_A) && !notes,
+		"beside other changes, in capital letters and for the walk key: the key that is free now can be another button's");
+
+	start(NULL, "rightx:none, rightstickup:none");
+	check(!keys(&map, PORT_WINDOW_RIGHT_STICK) && !keys(&map, PORT_WINDOW_HALVES + 7) &&
+		rest(PORT_WINDOW_RIGHT_STICK, PORT_WINDOW_HALVES + 7, -1) && !notes,
+		"the mouse taken off a stick's way across, and the key off one of its sides");
+
+	start(NULL, "back:none, dpup:q, b:up");
+	check(!keys(&map, PORT_WINDOW_BACK) && just(PORT_WINDOW_DPAD_UP, "q") && just(PORT_WINDOW_B, "up") && !notes,
+		"two buttons that change their keys beside it");
+
+	start(NULL, "back:none, x:enter, x:space");
+	check(notes == 1 && strstr(said, "map: no key is left for a, since"),
+		"a button that lost its keys to another is told all the same, and the one with none is not");
+
+	write_file(name, "back:none\nback:t\nstart:none\n");
+	start(name, NULL);
+	check(just(PORT_WINDOW_BACK, "t") && !keys(&map, PORT_WINDOW_START) && rest(PORT_WINDOW_BACK, PORT_WINDOW_START, -1) && !notes,
+		"a later line gives the button a key again");
+	remove(name);
+
+	start(NULL, "keyboard,Mine,a:k,b:none");
+	check(just(PORT_WINDOW_A, "k") && map.count == 1 && strcmp(map.name, "Mine") == 0 && !notes,
+		"in a whole map it says what leaving the button out says");
+}
+
 /* a part that cannot be used: what the line says of it */
 static void slip(const char *part, const char *right)
 {
@@ -183,6 +244,8 @@ static void slips(void)
 	slip("lefttriger:f", "is no button of the gamepad. The buttons are a, b, x, y, black, white, lefttrigger, ");
 	slip("white:mousright", "is no key. The keys are a to z, 0 to 9, f1 to f12, mouseleft, ");
 	slip("white:shift", "lshift, rshift, ");
+	slip("white:nokey", "and none for no key\n");
+	slip("none:v", "is no button of the gamepad. ");
 	slip("white:", "is no key. ");
 	slip("white", "it has no colon. Write button:key, as in a:space");
 	slip(":v", "is no button of the gamepad. ");
@@ -191,16 +254,6 @@ static void slips(void)
 	slip("rightx:l", "A key pushes a stick to one side: ");
 	slip("a:mousex", "the mouse's motion moves a stick alone: ");
 	slip("start:f11", "f11 switches the full screen. HALO2_PORT_WINDOW_FULLSCREEN_KEY gives that another key");
-}
-
-static void write_file(const char *name, const char *text)
-{
-	FILE *file = fopen(name, "wb");
-	if (file)
-	{
-		fputs(text, file);
-		fclose(file);
-	}
 }
 
 static void lines(const char *name)
@@ -227,6 +280,14 @@ static void lines(const char *name)
 	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") && rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, -1),
 		"a file with a change on each line, beside a remark and a gamepad's line");
 	check(notes == 1 && strstr(said, "no key is left for white"), "(between the two, white had none, and that is all that is said)");
+	for (int high_first = 0; high_first < 2; high_first++)
+	{
+		write_wide_file(name, "# my keys\r\nlefttrigger:f, white:v\r\nback:none\r\n", high_first);
+		start(name, NULL);
+		check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") && !keys(&map, PORT_WINDOW_BACK) &&
+			rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_BACK) && !notes,
+			high_first ? "and with the two halves of a letter the other way round" : "a file saved as UTF-16, as some editors of Windows do");
+	}
 	write_file(name, "keyboard,first,a:space,\nkeyboard,Mine,a:k,b:l\n");
 	start(name, "a:j");
 	check(just(PORT_WINDOW_A, "j") && just(PORT_WINDOW_B, "l") && map.count == 2 && strcmp(map.name, "Mine, changed") == 0 && !notes,
@@ -255,10 +316,12 @@ static void full(void)
 
 int main(int argc, char **argv)
 {
+	const char *file = argc > 1 ? argv[1] : "window_test_map.txt";
 	names();
 	changes();
+	no_key(file);
 	slips();
-	lines(argc > 1 ? argv[1] : "window_test_map.txt");
+	lines(file);
 	full();
 	printf("done %d\n", failed);
 	return failed != 0;

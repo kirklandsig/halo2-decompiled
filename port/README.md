@@ -84,7 +84,8 @@ The port only reads these files. Its own copies of the maps and your saves take 
    See [packages for other releases](sound/README.md#the-games-music).
 
    Check `clang --version`. The tested versions are Clang and LLVM 18, GCC 13
-   and Python 3.12. If another Clang fails and your system offers version 18, run
+   and Python 3.12. Clang 21 builds the game too, but at two tested places it rounds
+   a number otherwise than the console. For the exact game, or if another Clang fails, run
 
        sudo apt install clang-18 lld-18 llvm-18
        export PATH=/usr/lib/llvm-18/bin:$PATH
@@ -233,7 +234,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | the game says that the disc is dirty or damaged, that you failed to load the map, or that there are too many profiles | the disk is full, or the saves' folder (`u` for the profiles) cannot be written to. The log says which |
 | the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
 | after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
-| a gamepad does nothing | See [who controls player one](#the-keys). Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense, Switch Pro Controller and Joy-Con (a left and a right one together), by cable or wireless, and, without rumble, other makers' pads made like a DualShock 4; on Linux also the pads that the window library SDL has a line for. For any other put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
+| a gamepad does nothing | See [who controls player one](#the-keys). Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense, Switch Pro Controller and Joy-Con (a left and a right one together), by cable or wireless, and, without rumble, pads made like a PlayStation's: other makers' for the PlayStation 3 and 4, those with a cable for the Switch, Logitech's with their switch at D; on Linux also the pads that the window library SDL has a line for. For any other put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
 | the voices are there and the music is not | the decoder is missing: `check-pc` says so, and what to install |
 | no sound at all | The start files and `demo.py` use `auto`. Check the log and `check-pc` for a missing library or device. In `demo.py`, remove `--no-sound` or a silent `--driver`. For a direct run set `HALO2_PORT_SOUND_OUTPUT=auto` |
 | the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
@@ -303,7 +304,7 @@ the file with any editor, take the `#` away, put your value behind the `=` and s
 | **The sound device and the headset (`sound/`, `online/`)** | | |
 | `HALO2_PORT_SOUND_OUTPUT` | Use `off` for silence. The start files use `auto`. Choose `pulse` or `alsa` on Linux or `windows` on Windows to select a device interface. |  |
 | `HALO2_PORT_SOUND_ALSA_DEVICE` | which device, for `alsa` |  |
-| `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | the gamepads that have a headset, `0` to `3` with commas between them; its two ends, `host` for the PC's own sound, or a file |  |
+| `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | who has a headset, `0` who plays with the keyboard, `1` the first gamepad, to `3`; its two ends, `host` for the PC's own sound, or a file. To talk, set all three |  |
 | **The network (`online/`)** | | |
 | `PORT_ONLINE_ADDRESS` | the one address of this PC that system link uses, such as `192.0.2.7`: for a PC on several networks at once (a VPN, two network cards, a virtual machine) that does not find the others, the one it has on their network; `off`: none; unset: all of its networks |  |
 | `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router or a VPN between two homes keeps back what is sent to everybody (the other PC's address in the VPN; one of the two PCs is enough): only these are asked then; unset: everybody on the network |  |
@@ -376,7 +377,6 @@ The port builds the game from `src/` and `include/`.
 | `probe.py` | compiles each game file with each compiler and groups what fails | "Running the probe", below |
 | `play/`, `winplay/` | programs that play the campaign by themselves, on Linux and under Wine | [play/README.md](play/README.md), [winplay/README.md](winplay/README.md) |
 | `menus/` | a program that goes every way through the menus | [menus/README.md](menus/README.md) |
-| `macos/`, `android/` | the same game for a Mac with Apple Silicon and for a phone | [macos/README.md](macos/README.md), [android/README.md](android/README.md) |
 | `speed/` | where the time of a frame goes | [speed/README.md](speed/README.md) |
 | `longrun/` | what wears out in days of play | [longrun/README.md](longrun/README.md) |
 | `checks/` | the game built and played under the compiler's address checker and its undefined-behaviour checker, and two builds of it compared tick by tick | [checks/README.md](checks/README.md) |
@@ -402,6 +402,7 @@ command shared with `link.py`, including `compat/float_unit.py` for optimised ga
 | `-fno-exceptions -fno-rtti` | the game uses neither |
 | `-fcheck-new` | a new object is made only if there was memory for it, as in the console's code |
 | `-fno-builtin-exp2` | clang writes `pow(2.0, x)` as a call of `exp2` where it takes the target's C library to have one: for the Linux objects it does, for the Windows objects it does not. With the flag both programs call `pow`, and nothing else in an object changes |
+| `-fno-builtin-wcslen` | clang 21 makes a call of `wcslen` out of a loop that looks for the end of a text. The game's characters have 2 bytes and those of Linux's function 4, so it would find another end. Clang 18 writes no such call |
 | `-fno-strict-aliasing -fno-strict-overflow -fno-delete-null-pointer-checks -fno-strict-return -fno-finite-loops` | things clang takes for impossible and the game does: a value read as another type, a sum that wraps, a test of `this` for null, a function that ends with no value |
 | `-fmax-type-align=4` | a vector read through a pointer may lie anywhere. The game builds some in stack buffers that only the console's frames happened to align |
 | `-Wno-error=address-of-temporary`, `-Wno-c++11-narrowing` | two forms Microsoft's compiler takes |
@@ -411,10 +412,6 @@ command shared with `link.py`, including `compat/float_unit.py` for optimised ga
 The port's own C files are code of the host, built for `i686-linux-gnu` or `i686-pc-windows-msvc`
 with `-msse2 -mfpmath=sse`. On Linux they also need `-mstackrealign`: the game keeps its stack
 aligned to 4 bytes, the host's code expects 16.
-
-**GCC cannot be the port's compiler.** It does not read `__asm` blocks (75 source files and
-11 headers have them), has no fastcall default, and takes 8 bytes for a pointer to a member
-function. It stays as a second reader: what both take is plain C++.
 
 ## The C library
 
@@ -453,10 +450,10 @@ them, by a name given in the header; the port's own code keeps the host's.
 
 ### The sort
 
-All 11 files that call `qsort` use `port_qsort` on both systems. It handles inconsistent
-comparisons. For up to eight entries the runtime test compares it with the selection sort in
-`src/array_sort.cpp`. Four equal players appear second, third, fourth, first. Longer lists keep
-equal entries in their original order. The console's lobby order has yet to be checked.
+All 11 files that call `qsort` use `port_qsort` on both systems. It handles inconsistent comparisons,
+and leaves equal entries in the order of the game's own quicksort (`src/array_sort.cpp`), the nearest
+there is to the console library's. Four equal players appear second, third, fourth, first; of nine and
+more the first and the middle one change places. A real console's lobby has yet to be checked.
 
 ### Host differences
 
@@ -585,14 +582,15 @@ Of the 1,871 game files:
 
 ## What each compiler does with Microsoft's rules
 
-The game's source relies on these. clang with Microsoft's layout and the flags above has them all.
+The game's source relies on these. clang with Microsoft's layout and the flags above has them all. GCC cannot
+be the port's compiler for want of the first three; it stays as a second reader: what both take is plain C++.
 
 | Rule | GCC 13 | clang 18, the host's layout |
 | --- | --- | --- |
-| `__asm { }` | cannot read it | reads it |
+| `__asm { }` (75 source files and 11 headers) | cannot read it | reads it |
 | fastcall as the default | has no option; `compat/msvc.h` leaves the word out, so that all functions are alike | has it |
-| `goto` past a variable with a first value (about 20 files) | an error no option turns off. `compat/msvc.h` writes each `goto label;` as `goto *&&label;`, which is not checked and compiles to the same jump | taken |
 | a pointer to a member function in 4 bytes (five classes hold one; every screen has the first) | 8 bytes, so those classes grow and five files' size checks fail | the same |
+| `goto` past a variable with a first value (about 20 files) | an error no option turns off. `compat/msvc.h` writes each `goto label;` as `goto *&&label;`, which is not checked and compiles to the same jump | taken |
 | a byte after `dword` bit fields starts a new `dword` (6 structures) | it shares theirs, and no size check sees it; `-mms-bitfields` gives Microsoft's rule | the same |
 | the padding at a base class's end stays empty (the session states) | the next class's first field goes there; no option changes it | the same |
 | `wchar_t` is `unsigned short` | a type of its own, as large with `-fshort-wchar` | `-fno-wchar` |
@@ -617,7 +615,7 @@ anything else is looked at only in a game that `port/checks` builds: there a bro
 Which case the console runs is a question for the game's source, answered from retail's code. Where runs reach
 such a place the source answers it under `GAME_BUILD`: a light's kind, which is 0 as a level gives way to the
 next (`src/contrail_rendering.cpp`, `src/light_shadow_constants.cpp`), and where every kind but the first runs
-the second's case. In about 70 of the 174 places the port would go on with a number nobody set, so a new line of
+the second's case. In about 70 of the 175 places the port would go on with a number nobody set, so a new line of
 this kind in a log is worth a look.
 
 ## Parameters that carry more than their type
@@ -851,7 +849,7 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 - **5. The download check.** Start halo2-port.exe after bringing the folder to the PC by a download. If Windows asks, "More info" and "Run anyway" start the game, and nothing asks at the next start.
 - **6. The window covered.** Cover the game's window with another one for a minute while it plays (Windows 11 above all). The sound goes on evenly, and the game has not slowed down.
 - **7. A click in the text window.** Click into the text window behind the game, so that words there are selected. The game goes on, and what it says there comes once a key is pressed in that window.
-- **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again. A PlayStation pad and a Switch Pro Controller rumble too, on a cable and without, and so do a left and a right Joy-Con, which play as one gamepad. The lamps of Nintendo's say which player it is: one is lit for the first, two for the second. Carry a pad without a cable out of reach while you walk: after about two seconds the game asks for it, and goes on once it is back. With any of these, check each of its buttons, both sticks to their ends and both triggers, and say which kind it is.
+- **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again. A PlayStation pad and a Switch Pro Controller rumble too, on a cable and without, and so do a left and a right Joy-Con, which play as one gamepad. The lamps of Nintendo's say which player it is: one is lit for the first, two for the second. Carry a pad without a cable out of reach while you walk: after about two seconds the game asks for it, and goes on once it is back. A pad for the PlayStation 3, one with a cable for the Switch and one of Logitech's with its switch at D play without rumble. With any of these, check each of its buttons, both sticks to their ends and both triggers, and say which kind it is.
 - **10. A synced folder.** Give the game its files from a synced folder. It plays, with waits the first time a file is needed and none the second time.
 - **11. The headset pulled out.** While the game plays, pull the headset out and put it back, switch a wireless one off and on, change the default device in Windows's sound settings, and once start the game with no device at all. The sound comes back within about two seconds on the new device, without a restart. The music plays from the title screen on, and after the PC slept in the middle of a spoken line the line goes on where it was.
 - **12. A device another program has.** Play music with a program that takes the sound device for itself, then start the game and end the music. The game is silent at first and then sounds.
@@ -882,8 +880,7 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 - **The online service** answers as if there were no way to it. Nothing replaces it.
 - **Films** have program comparisons of picture and sound. No viewing report is on record.
 - **Hardware** still to try includes most gamepads, a headset, sleep and Linux graphics cards.
-- **Saves of an older version** ("Where the saves are"): those of the last releases play on; none older
-  was tried, and only a few from late in a level.
+- **Saves of an older version** play on ("Where the saves are"); few were from late in a level.
 - **The player folders** require 32-bit x86 support ("Another processor: ARM").
 
 ## Rules

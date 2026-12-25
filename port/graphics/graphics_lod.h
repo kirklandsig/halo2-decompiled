@@ -4,8 +4,9 @@
    products, a cube map at a reflection). Written once and compiled
    for each: graphics_plan.h includes it with each step as single-precision
    C arithmetic (the software path; graphics_plan.c once more on four
-   pixels at once), graphics_shader_texture.c with each step as a SPIR-V
-   instruction marked NoContraction (the drawing backend's fragment shader). So both take the same steps in the same order, and
+   pixels at once), graphics_shader_texture.c with each step as
+   a SPIR-V instruction marked NoContraction (the drawing backend's
+   fragment shader). So both take the same steps in the same order, and
    choose the same face, the same filter and the same level.
 
    The includer defines, before the include:

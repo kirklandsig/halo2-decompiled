@@ -1,5 +1,5 @@
 /* ARM64 instructions for a vertex program's plan in rows, by Scarlet-Noble.
-   Included by graphics_program.c in place of its x86 writer.
+   Included by graphics_program_code.c, as vertex_code_x86.h is for 32-bit x86.
 
    The code is straight-line code for one group of four vertices, run for each group of the block in turn. The
    program is first put into a list of values, each made once (a register's part is a name for a value, so moves,
@@ -12,7 +12,7 @@
    compare and select for the minimum and maximum). Where one is, the loops' product of 0 and a NaN or an infinity is 0
    and their NaNs keep x86's bits, so the block must be run again by the loops: every product or sum that anything but
    another product or sum reads is taken into a running maximum (a NaN stays in it), and the code ends with a signalling
-   compare of it, which sets the processor's invalid-operation flag; port_row_code_run_whole asks that flag, as on x86.
+   compare of it, which sets the processor's invalid-operation flag; port_row_code_run asks that flag, as on x86.
 
    Included after the kept-program table and PORT_ROW_* and before port_row_code_find. */
 
@@ -140,7 +140,7 @@ struct port_state
 	int address;
 };
 
-static int port_state_row(int row) { return row >= 48 && row < 52 ? PORT_ROW_OUTPUT + row - 48 : row; }
+static int port_state_row(int row) { return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row; }
 
 static int port_state_read(struct port_state const *s, int row)
 {
@@ -277,7 +277,7 @@ static void port_values_from_plan(struct port_state *s, int count)
 					r = port_v2(PORT_V_DIV, one, c[0]);
 				else if (step->scalar_op == 3)
 				{
-					/* port_rows_steps' clamped reciprocal */
+					/* port_row_rcc's clamped reciprocal */
 					float const least_f = 5.42101e-20f, most_f = 1.884467e19f;
 					DWORD bits;
 					int least, most, size, negative;
@@ -457,7 +457,7 @@ static void port_a64_bases(void)
 }
 
 /* a scalar operation that calls the C library (5 to 7): the group's scratch rows hold C's parts, and take the
-   result's, each lane by port_four_scalar, as the loops have it */
+   result's, each lane by port_program_scalar, as the loops have it */
 static void port_row_code_library(float *group, unsigned op)
 {
 	float *const scratch = group + PORT_ROW_SCRATCH * (PORT_ROW_PLACE(1) / 4);
@@ -468,7 +468,7 @@ static void port_row_code_library(float *group, unsigned op)
 		float lane[4];
 		for (i = 0; i < 4; i++)
 			lane[i] = scratch[i * (PORT_ROW_PLACE(1) / 4) + l];
-		port_four_scalar(op, lane, result[l]);
+		port_program_scalar(op, lane, result[l]);
 	}
 	for (l = 0; l < 4; l++)
 		for (i = 0; i < 4; i++)

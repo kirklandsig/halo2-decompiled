@@ -79,9 +79,6 @@ What it sets for the run, and nothing else of the port's switches:
     a scripted gamepad and the frame file taken out of the environment:
         nothing presses buttons
 
-and to the link, --stand-in g_484b38 (below; --no-stand-ins leaves it out;
-left out too where the game source fills it itself).
-
 A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
 (HALO2_PORT_WINDOW_MOUSE, --mouse), how far the walk key lets the left
@@ -101,19 +98,8 @@ the display it finds. --driver dummy (or offscreen) is for a check with no
 display: the window library then shows nothing anywhere, and the display's
 variables are taken out of the run's environment.
 
-The first campaign level needs two things the game source does not give
-yet (port/link/README.md, "Where the run stops"): stop 8, the physics
-solver's scratch block, which nothing in the source sets, is passed with
-the link's stand-in for it (--stand-in g_484b38, added while the tree's
-port/link/stand_ins.cpp offers it; --no-stand-ins leaves it out). Where
-the tree's game source fills the block itself (a start-up registration
-whose record holds the global's address: the address taken in a game
-file), the stand-in is left out and the dry run names the place: the
-registration makes the block only into an empty global, and the
-stand-in, set before the game's main runs, would take its place; one
-given after -- is passed as given, with a note saying so. And
-stop 9, the physics library's start-up values, which port/library's
-loader reads from your own copy of the game's executable: --xbe FILE
+The first campaign level needs the physics library's start-up values, which
+port/library's loader reads from your own copy of the game's executable: --xbe FILE
 names it (HALO2_PORT_XBE), or the loader finds it as default.xbe at the
 root of the data folder. Without them the menus play and the first
 level's load ends at its first physics step: the window shows the load's
@@ -129,12 +115,12 @@ stretches by those rows (black, the same picture, changing pictures, each
 with its frames a second: a long level run in a few lines), with the
 whole table written beside the log as frames.tsv (--frames LOG prints a
 kept log's again), the
-first level's (the stand-in, the loader's word), the sound's while it is on,
+first level's (the loader's word), the sound's while it is on,
 and last how the run ended: the link's own note of it (port/link.py's
 run.txt: a fault and where, a signal, the time limit, Ctrl+C, an exit
 status; its "ended" row where the link writes one, else the note in its
 first line; after the time limit or Ctrl+C, its "end" row's words on how
-the game then ended) and what the run's log adds to it (stop 9 and --xbe after a memory
+the game then ended) and what the run's log adds to it (--xbe after a memory
 fault with no start-up values; the window's close; the time limit). The
 link keeps only the last part of a long stream in run.log and the whole
 of it beside it (run-stderr.txt; for the Windows program, its run folder's
@@ -142,7 +128,7 @@ stderr.txt and stdout.txt beside windows/run.log); demo.py reads it whole
 from there.
 
 The graphics device hands each presented frame to the window itself
-(port/graphics/graphics_target.c). In a tree whose device does not (no
+(port/graphics/graphics_present.c). In a tree whose device does not (no
 call of port_window_present in port/graphics), there is nothing to show:
 demo.py then refuses to run, and its dry run says so.
 
@@ -869,24 +855,6 @@ WINDOW_KEYS = [
     ("F11, Alt+Enter", "none", "full screen on and off (drag the window's edges to resize it)"),
 ]
 
-# the link's stand-ins for the game source's open questions on the way into
-# the first campaign level (port/link/stand_ins.cpp, one block a name),
-# passed with --stand-in while the tree's file offers them: the name and
-# what it stands in for
-STAND_INS = [("g_484b38", "stop 8, the physics solver's scratch block")]
-STAND_INS_FILE = "port/link/stand_ins.cpp"
-STAND_IN_RE = re.compile(r"^\s*#\s*if(?:def\s+|\s+defined\s*\(?\s*)PORT_LINK_STAND_IN_(\w+)", re.M)
-# the game source's own answer to a stand-in's question: a start-up
-# registration whose record holds the global's address (the kind
-# src/havok_service_registration.cpp links into the physics library's list of services:
-# a create function, the next record, the global the made object is kept
-# in), found by the global's address taken in a game file (src/*.cpp,
-# include/*.h), comments and strings left out. The registration makes its
-# object only into an empty global, and the link's stand-in fills the
-# global before the game's main runs, so with both the stand-in would take
-# the place of the game's own block: demo.py then leaves the stand-in out.
-GAME_SOURCE = (("src", "*.cpp"), ("include", "*.h"))
-SOURCE_TOKENS_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
 # the physics library's start-up values: the loader in port/library reads
 # them from the player's executable, named by HALO2_PORT_XBE or found at
 # the root of the data folder under this name
@@ -1217,12 +1185,9 @@ def frames_file_text(rows):
 
 
 def level_lines(text):
-    """the first level's lines in a run's log: each stand-in the link gave
-    (port/link/stand_ins.cpp's "port link: stand-in: " lines) and the
-    loader's word on the physics library's start-up values (it says when
-    they were not found)"""
-    return [line for line in text.splitlines()
-            if line.startswith("port link: stand-in: ") or "start-up values" in line.lower()]
+    """the first level's lines in a run's log: the loader's word on the
+    physics library's start-up values (it says when they were not found)"""
+    return [line for line in text.splitlines() if "start-up values" in line.lower()]
 
 
 def run_logs(out, began):
@@ -1273,7 +1238,7 @@ def run_end_lines(end, log):
     """what demo.py says of a run's end: the link's note (run_end), and
     what the run's log adds to it. A memory fault after the loader's word
     that the physics library's start-up values were not found: the first
-    level's first physics step ends a run so (stop 9), and --xbe answers
+    level's first physics step ends a run so, and --xbe answers
     it (said as a condition: the fault's place is the link's to name).
     The interrupt signal after the window's word that it was closed: that
     is the close's own end. The time limit: --seconds sets it"""
@@ -1283,7 +1248,7 @@ def run_end_lines(end, log):
     if RUN_FAULT_RE.match(end) and VALUES_NOT_FOUND in log.lower():
         lines.append("the physics library's start-up values were not found in this run. If the stop came as the "
                      "first level began (a read through a null pointer in the physics solver), it is the level's "
-                     "first physics step, which needs them (stop 9): --xbe FILE names your copy of the game's "
+                     "first physics step, which needs them: --xbe FILE names your copy of the game's "
                      "executable, from which the port reads them")
     elif end.startswith("the run ended by signal %d " % signal.SIGINT) and WINDOW_CLOSED in log:
         lines.append("the window was closed: the close ends the game by the interrupt signal")
@@ -1338,45 +1303,6 @@ def device_hands_frames(root):
     """whether the graphics device in this tree calls the window itself"""
     return any("port_window_present" in p.read_text(errors="replace")
                for p in sorted((root / "port" / "graphics").glob("*.c")))
-
-
-def stand_ins(root):
-    """the stand-ins of STAND_INS that the tree's port/link/stand_ins.cpp
-    offers, [(name, what it stands in for)]; none when the file is not
-    there (the link would refuse a name it does not offer)"""
-    try:
-        offered = STAND_IN_RE.findall((root / STAND_INS_FILE).read_text(errors="replace"))
-    except OSError:
-        return []
-    return [(name, why) for name, why in STAND_INS if name in offered]
-
-
-def code_only(text):
-    """the text with its comments and its string and character literals
-    blanked (each newline kept, so line numbers stay)"""
-    return SOURCE_TOKENS_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
-
-
-def own_answers(root):
-    """the globals of STAND_INS that the tree's game source fills itself,
-    {name: "file:line" of the first place it takes the global's address}:
-    a start-up registration holds the address (&g_name, not &&, nor the
-    address of a field reached through it, &g_name->field)"""
-    names = [name for name, _ in STAND_INS]
-    pattern = re.compile(r"(?<![&\w])&\s*(?:::\s*)?(%s)\b(?!\s*(?:->|\.|\[|\())" % "|".join(map(re.escape, names)))
-    found = {}
-    for folder, glob in GAME_SOURCE:
-        for path in sorted((root / folder).glob(glob)):
-            try:
-                data = path.read_bytes()
-            except OSError:
-                continue
-            if not any(name.encode() in data for name in names):
-                continue
-            text = code_only(data.decode("latin-1"))
-            for m in pattern.finditer(text):
-                found.setdefault(m.group(1), "%s/%s:%d" % (folder, path.name, text.count("\n", 0, m.start()) + 1))
-    return found
 
 
 def window_choices(args, environment):
@@ -1624,15 +1550,14 @@ def start_up_values(xbe, environment, data, loader):
     if xbe and not os.path.isfile(xbe):
         return "--xbe must name your copy of the game's executable (a file), not %s" % xbe
     if not loader:
-        return {}, "this tree has no loader for them (port/library): the first level stops at its first physics " \
-                   "step (stop 9)"
+        return {}, "this tree has no loader for them (port/library): the first level stops at its first physics step"
     if xbe:
         return {XBE_SETTING: os.path.abspath(xbe)}, "from the executable --xbe names"
     if environment.get(XBE_SETTING):
         return {}, "from the executable %s names (from the environment)" % XBE_SETTING
     if os.path.isfile(os.path.join(data, XBE_NAME)):
         return {}, "from %s at the root of the data folder (the loader finds it there)" % XBE_NAME
-    return {}, "none found: the first level stops at its first physics step (stop 9); --xbe FILE names your " \
+    return {}, "none found: the first level stops at its first physics step; --xbe FILE names your " \
                "copy of the game's executable (or put it at the root of the data folder as %s)" % XBE_NAME
 
 
@@ -2275,8 +2200,7 @@ def report_run(out, began, sound):
                             for line in drives))
         level = level_lines(text)
         if level:
-            # the stand-in's line, and the loader's when the start-up values
-            # were not found (the first level then stops at stop 9)
+            # the start-up values were not found: the first level then stops at its first physics step
             print("the first level's lines in the run's log:")
             print("\n".join("  " + line for line in level))
         if sound:
@@ -2402,9 +2326,6 @@ def command_line():
                                                   "physics library's start-up values, which the first level needs "
                                                   "(default: HALO2_PORT_XBE, else %s at the root of the data folder)"
                                                   % XBE_NAME)
-    ap.add_argument("--no-stand-ins", action="store_true", help="leave out the link's stand-in for stop 8 (the "
-                                                                "physics solver's scratch block), which the first "
-                                                                "level needs while the game source does not set it")
     ap.add_argument("--map-file", metavar="FILE", help="a file of your own keys (README.md, \"Your own keys\" and \"The map\")")
     ap.add_argument("--driver", metavar="NAME", help="the window library's video driver; dummy and offscreen show "
                                                      "nothing anywhere (a check with no display)")
@@ -2470,28 +2391,6 @@ def answer(value):
     if isinstance(value, str):
         raise Refused(value)
     return value
-
-
-def level_stand_ins(args):
-    """The link's stand-ins that the first level needs: (those to ask for, the words on them, the notes)."""
-    given = [word.split("=", 1)[1] if word.startswith("--stand-in=") else args.link[i + 1]
-             for i, word in enumerate(args.link)
-             if word.startswith("--stand-in=") or (word == "--stand-in" and i + 1 < len(args.link))]
-    own = own_answers(ROOT)
-    standing = [] if args.no_stand_ins else [(name, why) for name, why in stand_ins(ROOT)
-                                             if name not in given and name not in own]
-    said = ["the link's stand-in for %s (%s)" % (why, name) for name, why in standing]
-    said += ["no stand-in for %s (%s): the game source fills it itself, through a start-up registration (%s)"
-             % (why, name, own[name]) for name, why in STAND_INS if name in own and name not in given]
-    if not said:
-        said = ["no stand-in of demo.py's (%s)" % ("--no-stand-ins" if args.no_stand_ins else
-                                                   "given after --" if given else
-                                                   "the tree's link offers none it adds")]
-    # one given after -- for a global the game source fills itself is passed as given, with a word on what it does
-    notes = ["the stand-in given after -- fills %s before the game's main runs, so the game's own start-up "
-             "registration (%s) finds it filled and makes no block of its own" % (name, own[name])
-             for name in given if name in own]
-    return [name for name, _ in standing], said, notes
 
 
 def run_settings(args, data, sound, values):
@@ -2565,13 +2464,11 @@ def take_drives(drives):
     return held
 
 
-def link_command(args, drives, standing, linux_seconds):
+def link_command(args, drives, linux_seconds):
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"]
     command += build_options(args) + players_options(args)
     if drives is not None:
         command += ["--port-root", str(drives), "--keep-run-files"]
-    for name in standing:
-        command += ["--stand-in", name]
     if linux_seconds is not None:
         command += ["--run", "%g" % linux_seconds]
     return command + args.link
@@ -2667,7 +2564,6 @@ def build_and_run(args):
     # the console's drives: kept between runs, or a blank console
     drives = None if args.fresh else pathlib.Path(os.path.abspath(args.root)) if args.root else KEPT_DRIVES
 
-    standing, level_said, level_notes = level_stand_ins(args)
     env, settings, removed = run_settings(args, data, sound, values)
     check_display(args, env, linux_runs)
     # the window library's 32-bit form (the Windows program uses its system's own calls where it has none)
@@ -2684,7 +2580,7 @@ def build_and_run(args):
     state = out / WINDOW_STATE_FILE
     settings[WINDOW_STATE_SETTING] = str(state)
     env.update(settings)
-    command = link_command(args, drives, standing, linux_seconds)
+    command = link_command(args, drives, linux_seconds)
 
     print("port window demo: the whole game in a window, %s" % (
         "built in this tree" if in_tree else
@@ -2702,9 +2598,6 @@ def build_and_run(args):
     if len(images) > 1 and args.graphics == "vulkan":
         print("  note: that is the Linux program's; the Windows program asks its own system's Vulkan loader, which is "
               "not asked here")
-    print("  the first level: " + "; ".join(level_said))
-    for note in level_notes:
-        print("  note: " + note)
     print("  the physics library's start-up values: " + values_said)
     if windows_seconds is not None:
         print("  what runs: " + programs_said(windows_seconds, linux_seconds))

@@ -22,11 +22,11 @@ def harness_command():
     def command(*words):
         args = run.arguments(["--name", "x", "--seconds", "60", "--data", "/data", *words])
         return " ".join(run.play_command(args, "/s/$LIB/sampler.so", "/r/samples.bin"))
-    said = command("--graphics", "software", "--stand-in", "g_1", "--env", "A=1", "--notes", "--play-option=--drive",
+    said = command("--graphics", "software", "--env", "A=1", "--notes", "--play-option=--drive",
                    "--play-option=--difficulty=easy")
-    check("port/play's command: no file trace, the sampler, the script, stand-ins and settings", all(words in said for words in (
+    check("port/play's command: no file trace, the sampler, the script and settings", all(words in said for words in (
         "--no-trace", "LD_PRELOAD=/s/$LIB/sampler.so", "HALO2_SPEED_SAMPLES=/r/samples.bin", "--script title",
-        "--stand-in g_1", "--graphics software", "--data /data", "--env A=1", "HALO2_PORT_FRAME_FILE=/r/frame.bmp")), said)
+        "--graphics software", "--data /data", "--env A=1", "HALO2_PORT_FRAME_FILE=/r/frame.bmp")), said)
     check("port/play's command: its own words as they are given", said.endswith("--drive --difficulty=easy"), said)
     quiet = command("--graphics", "quiet", "--game-opt", "0")
     check("port/play's command: the game's files optimised as a player's build, or not; the quiet card a Vulkan run",

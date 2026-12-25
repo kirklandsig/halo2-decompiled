@@ -43,7 +43,8 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 # The Windows program's: every file but the gamepads' and the places' Linux ones, over host_windows.c.
 WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "saves.c", "paths.c", "drives.c", "times.c",
-                   "memory.c", "code_memory.c", "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c",
+                   "memory.c", "code_memory.c", "console.c", "save_folders.c", "save_signatures.c", "input.c",
+                   "gamepad_script.c", "gamepad_windows.c",
                    "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_playstation.c", "gamepad_nintendo.c",
                    "host_windows.c", "places_windows.c",
                    "player.c", "log_limit.c", "sse_fixup.c", "settings.c", "launch_windows.c"]

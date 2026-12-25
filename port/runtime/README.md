@@ -52,7 +52,6 @@ where the root, or a drive that a setting maps, is not the test's own. To start 
 test may write here.txt` into its root.
 
 **Game code in the tests.** The file, input (with a stand-in pad) and async tests link the game's own layers.
-`port/link.py` leaves every test out of the game.
 
 Beside `test.py`, `windows_tests.py` and `windows_start_tests.py` have the runs under Wine, `output_checks.py` the tests that
 start several times, `player_checks.py` the ways a desktop starts the program, and `test_tools.py` what they share.
@@ -75,7 +74,7 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
 | `input_test.cpp`, `game_input_test.cpp` | the four ports, taps between two reads, rumble; the game's input code |
 | `gamepad_test.cpp`, `gamepad_map_test.cpp`, `gamepad_twice_test.cpp` | stand-in Linux devices, maps, ports and a pad that a program shows twice |
-| `gamepad_halves_test.cpp` | Linux: a gamepad in two halves: each button and stick, one half alone, one that goes and comes back, two such gamepads |
+| `gamepad_halves_test.cpp` | Linux: a gamepad in two halves: each button and stick, one half alone, one that goes and comes back, two players' halves back in another order |
 | `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of thirteen kinds of pad, most with numbers of their own, some with a line in a made-up window library; a pad that has not spoken yet; a keyboard that claims a pad's button |
 | `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter, the Switch Pro Controller and the Joy-Con: start and lamps, two halves as one gamepad, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. Its parts are the `gamepad_windows_test_*.h` beside it |
 | `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
@@ -123,8 +122,9 @@ game writes them. Plain C names keep their spelling on both sides.
 | errors, handles | `errors.c`, `handles.c` | GetLastError, SetLastError, CloseHandle |
 | files | `files.c`, `paths.c` | CreateFileA, ReadFile, WriteFile, SetFilePointer, SetEndOfFile, GetFileSize, FlushFileBuffers, DeleteFileA, GetFileAttributesA, SetFileAttributesA, GetFileAttributesExA, CreateDirectoryA, RemoveDirectoryA, GetDiskFreeSpaceExA, XGetDiskClusterSize, XMountSecondaryUtilityDrive, FindFirstFileA, FindNextFileA |
 | times | `times.c` | GetSystemTimeAsFileTime, GetLocalTime, CompareFileTime, FileTimeToLocalFileTime, FileTimeToSystemTime |
-| memory | `memory.c` | VirtualAlloc, VirtualFree, XPhysicalAlloc, XPhysicalProtect, MmFreeContiguousMemory, GlobalMemoryStatus, XMemAllocDefault, XMemFreeDefault |
-| console | `console.c` | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc, XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XFindFirstContent, XFindNextContent, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
+| memory | `memory.c`, over `memory_linux.h` or `memory_windows.h` | VirtualAlloc, VirtualFree, XPhysicalAlloc, XPhysicalProtect, MmFreeContiguousMemory, GlobalMemoryStatus, XMemAllocDefault, XMemFreeDefault |
+| console | `console.c` | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc, XFindFirstContent, XFindNextContent |
+| saved games | `save_folders.c`, `save_signatures.c` | XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | `input.c` | the start of the devices; which were plugged in or out since the last question; a gamepad opened and closed, what it can do, its state, its vibration |
 
 Files with no game name of their own:
@@ -148,7 +148,7 @@ Files with no game name of their own:
 | `older_linux.c` | the C library's calls that read numbers, by names an older Linux has |
 | `host_windows.h`, `host_windows.c` | the POSIX and C calls of the port's host code, on Windows |
 | `windows/start.c`, `windows/start_msvcrt.c`, `windows/start_ucrtbase.c` | the program's start on Windows, and each C library's part of it |
-| `pc_check.py`, `windows/pc_check.c`, `windows/pc_check_music.c` | `check-pc.exe` and its list for a person |
+| `pc_check.py`, `windows/pc_check.c`, `windows/pc_check_*.c` | `check-pc.exe` and its list for a person |
 | `windows/report.c`, `windows/report.h` | `report.txt`, the file for a helper, on Windows |
 | `linux/play.sh`, `linux/check-pc.sh`, `linux/make-report.sh`, `linux/by-hand.txt`, `linux/folder.py` | start, check, report, desktop checklist and test folder |
 | `build_version.py` | `version.txt`, which says which build a player's folder holds |
@@ -469,9 +469,8 @@ the same names, and do something else there: they would open a real drive for `d
    calls the game does not use, the wide forms for files, or `GetProcAddress`.
 3. **The platform headers never mark these calls `dllimport`.**
 
-`test.py --windows` makes import libraries from DLL export lists. It checks the link map for all 46
-names and that an object which imports `Sleep` stops the link. Host code outside the runtime follows
-the same rule.
+`test.py --windows` makes import libraries from DLL export lists. It checks the link map for all 46 names and that an
+object which imports `Sleep` stops the link. Host code outside the runtime follows the same rule.
 
 ## The program's start on Windows
 
@@ -534,6 +533,9 @@ callers, then where every thread is, and at the end one line in words, which a p
 
     port windows: the program crashed: WHAT; in WHERE, exception 0x... at 0x... (the line "port windows: crash:" further up has its callers)
 
+For a call to an address that holds no code WHAT names the address, what called it and the library that lies in; the
+callers further up are the program's own alone.
+
 Where `make-report.cmd` is beside the program the line ends with the file to send, as does Linux's crash line with
 `make-report.sh`. The program ends with status 3. The list of threads is written by a thread of the report's own,
 since the one that crashed may hold any lock, and ends after 10 seconds at the latest. After a stack overflow that
@@ -545,8 +547,8 @@ read the list on the standard error.
 
 ## The host layer for the port's other folders
 
-Host code for graphics, sound, the window and the network is written against C and POSIX names. `windows/` has
-one small header for each such header they include, and each includes `host_windows.h`. A Windows build puts
+Host code for graphics, sound, the window and the network is written against C and POSIX names. `windows/` has one small
+header for each such header they include, and each includes `host_windows.h`. A Windows build puts
 `-Iport/runtime/windows` first, compiles the file as it is and links it with `host_windows.c`. It gives them:
 
 - files and folders, with `rename` over an existing file, reads and writes at an offset, and times to 100 ns;
@@ -653,10 +655,10 @@ Linux knows it by its number and socket, then by its number alone, and two pads 
 places. Windows tells only which of four places a pad has. One that went alone comes back into its own; of several, the
 first one back may get the lowest free one. If players have changed places, plug all pads in anew in the right order.
 
-**A gamepad in two halves.** The kernel shows each half of a pair of Nintendo's Joy-Con as a device of its own. The
-port makes one gamepad of a left and a right half, in the order they come. One alone waits without a port, and the log
-says so. When one of the two goes, the game sees its gamepad go, as with a cable pulled out. The two small buttons on
-each half's edge do nothing.
+**A gamepad in two halves.** The kernel shows each half of a pair of Nintendo's Joy-Con as a device of its own. A left
+and a right half play as one gamepad: new ones in the order they come, and two that have played together find each
+other again. One alone waits without a port, and the log says so. To join two that played with others, hold L and R on
+them at once. When one half goes, the gamepad is gone for the game. The small buttons on each half's edge do nothing.
 
 **A pad shown twice.** On Linux a program's pad beside a real one waits for a press that the real one does not share, and
 the log says so. It can take a silent pad's port. With no real pad it plays at once, until one shares twelve presses in
@@ -731,9 +733,8 @@ port on Linux finds out which is which, in this order:
 3. **The window library's list.** SDL, which opens the game's window, has lines for some 250 kinds of pad among the
    constants of its file. The port reads them there, since SDL itself would open every gamepad a second time. Of a pad
    with Nintendo's letters the line that goes by the places counts.
-4. **The likely order:** 13 or 14 buttons from `BTN_A` on and two sticks are read as a PlayStation pad's. In SDL's
-   list all 25 models of that kind with six axes have this order, which the port on Windows knows too, and 22 of the
-   32 with four axes.
+4. **The likely order,** on Windows too: 13 or 14 buttons from `BTN_A` on and two sticks are read as a PlayStation
+   pad's. In SDL's list all 25 models of that kind with six axes have this order, and 22 of the 32 with four axes.
 
 None of these pads was tried: the tests answer as the kernel would. One that is still unknown needs a line in the form
 of SDL's game controller mappings:
@@ -772,24 +773,25 @@ the others; after three that it refuses or keeps for two seconds it is sent no m
 - **PlayStation.** A wireless pad changes to a longer form with the first motor report from any program, and is read
   in both. The game sends none before its first rumble, and repeats held speeds every two seconds. The PlayStation 4
   pad's wireless adapter has no port while no pad is at its other end.
-- **Switch.** On a cable the pad is silent until the runtime has greeted it, however long that takes. Then it is
-  asked for the measures of its sticks and for full reports. A wireless one that does not answer is read by its short
+- **Switch.** On a cable the pad is silent until the runtime has greeted it, however long that takes. Then it is asked
+  for the measures of its sticks and for full reports. A wireless one that does not answer is read by its short
   reports, without measures, and as the program ends each goes back to those. Held speeds are repeated 20 times a
   second. One to four of its lamps show its port, as on a Linux PC; left alone, a wireless one's blink on.
 - **Joy-Con.** A left and a right one play as one gamepad, in the order they come; a half alone waits in no port, which
   the log says. When one goes, the game sees its gamepad go, and a spare half that waits steps in. The left half has the
   strong motor. SL and SR do nothing. Each side of the charging grip is asked which half sits there.
 - **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, unless it had a port before
-  and the Xbox pad stayed while it was away. If the Xbox pad comes later, the reader compares press times and sticks.
-  After twelve matching presses in a row at nearly constant delay, at least four with a stick pushed, the Xbox copy
-  takes over the player's port.
+  and the Xbox pad stayed while it was away. If the Xbox pad comes later, press times and sticks are compared: after
+  twelve matching presses at nearly the same delay, at least four with a stick pushed, the Xbox copy takes the port.
 
 **Other pads and custom maps.** `gamepad_windows_maps.c` reads the others, and one of those above that has a line in the
 port's two settings, by a map. It takes `platform:Windows` lines with a GUID ending in `0000`: from the port's map
-setting first, then its file, then SDL's lines and file. One map is built in: other makers' pads for the PlayStation 4
-have the DualShock 4's numbers, and are known by their buttons and axes. This reader drives no motors. A new mapped pad
-joining library pads, or the reverse, waits for a button press, unless it had a port before. Presses within 150 ms of
-the other kind count as one.
+setting first, then its file, then SDL's lines and file. For a pad with no line the port has maps of its own: 48 models
+in `gamepad_windows_known.h` (for the PlayStation 3, with a cable for the Switch, Logitech's with their switch at D,
+adapters for the PlayStation 2's pads), and the likely order of "Gamepads" once the sticks rest in the middle, which a
+flight stick's throttle and a wheel's pedals do not; the log says that this is a guess. This reader drives no motors. A
+new mapped pad joining library pads, or the reverse, waits for a button press, unless it had a port before. Presses
+within 150 ms of the other kind count as one.
 
 ### A scripted gamepad
 
@@ -868,8 +870,6 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 - **The tests use Linux and Wine,** and stand-ins for pads. Players report games on Windows 10 and 11.
 - A power cut in a save is worked out ("The tests"), not made. A disk that says it has written what it has not was
   not tried. A stick's file system (FAT) and a server's folder were tried as stand-ins, not as the real things.
-- Two pads that report one number and one place are not told apart ("Gamepads").
-- A host that forbids memory which can be written and run at once has no fast code for a picture the processor draws.
 
 ## Rules
 

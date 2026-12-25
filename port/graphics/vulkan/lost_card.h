@@ -25,7 +25,7 @@
 
    What is lost is what only the device's images held. A target drawn in every frame is whole again
    at the next one. One the game drew once and only reads after that has what its memory held before
-   the draw. The frame in which the device was lost is not shown (graphics_target.c).
+   the draw. The frame in which the device was lost is not shown (graphics_present.c).
 
    A call that fails for want of memory is not the end either, as another program may have filled
    the card for a moment: what the images hold goes to the memory where it can, everything on the

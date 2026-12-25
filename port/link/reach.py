@@ -204,6 +204,7 @@ BLOCK = re.compile(r"llvm\.mem(cpy|move|set)\.|\?port_mem(cpy)_forward@@")
 NAMED = re.compile("@(%s)" % NAME)
 READ_POINTER = re.compile("load (?:volatile )?ptr, ptr @(%s)(?:,|$)" % NAME)
 READ_GLOBAL = re.compile("load [^@]*, ptr @(%s)(?:,|$)" % NAME)
+STEP = re.compile(r"getelementptr (?:(?:inbounds|nuw|nusw) )*")       # the words say that the sum does not wrap round
 KIND = re.compile(r"(.*?)\b(global|constant) (.*)$")
 
 
@@ -306,7 +307,7 @@ class File:
         if text.startswith("@"):
             m = re.match("@(%s)$" % NAME, text)
             return ((("g", unquote(m.group(1))), 0),) if m else ()
-        m = re.match(r"getelementptr (?:inbounds )?\((.*)\)$", text)
+        m = re.match(STEP.pattern + r"\((.*)\)$", text)
         return self.step(split_args(m.group(1)), values) if m else ()
 
     def step(self, parts, values):
@@ -375,7 +376,7 @@ class File:
                 for base, off in self.pointer(operand, now.values):
                     now.accesses.append((base, off, off + size, kind, self.where(l)))
         if op.startswith("getelementptr "):
-            now.values[result] = self.step(split_args(re.sub(r"^getelementptr (?:inbounds )?", "", op)), now.values)
+            now.values[result] = self.step(split_args(STEP.sub("", op, count=1)), now.values)
         elif op.startswith("phi ptr "):
             now.values[result] = self.any_of(re.findall(r"\[ (.*?), %%%s \]" % NAME, op), now.values)
         elif op.startswith("select "):

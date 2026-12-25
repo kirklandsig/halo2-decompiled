@@ -115,25 +115,33 @@ static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 		if (sits)
 			cycle->sat_frames++;
 		if (cycle->vehicle != NONE && vehicle_barrel_firing(cycle->vehicle))
+		{
 			cycle->shot_frames++;
+			if (!cycle->shot)
+				cycle->shot = port_link_test_shared_milliseconds();
+		}
 	}
 	if (g_object_headers && g_object_headers->actual_count > cycle->objects_most)
 		cycle->objects_most = g_object_headers->actual_count;
+	bool hurt = false;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
-		if (cycle->units[i] == NONE || cycle->killed[i])
+		if (cycle->units[i] == NONE)
 			continue;
 		real shield = 0.0f, body = 0.0f;
-		if (player_unit(i, NULL) != cycle->units[i] || !unit_vitality(cycle->units[i], &shield, &body))
-		{
+		if (cycle->killed[i] || player_unit(i, NULL) != cycle->units[i] || !unit_vitality(cycle->units[i], &shield, &body))
 			cycle->killed[i] = 1;
-			continue;
+		else
+		{
+			if (shield < cycle->shield_least[i])
+				cycle->shield_least[i] = shield;
+			if (body < cycle->body_least[i])
+				cycle->body_least[i] = body;
 		}
-		if (shield < cycle->shield_least[i])
-			cycle->shield_least[i] = shield;
-		if (body < cycle->body_least[i])
-			cycle->body_least[i] = body;
+		hurt = hurt || fire_hurt(cycle, i);
 	}
+	if (hurt && !cycle->hurt)
+		cycle->hurt = port_link_test_shared_milliseconds();
 }
 
 /* half a second after the trigger is let go (the shots have landed): a gunner

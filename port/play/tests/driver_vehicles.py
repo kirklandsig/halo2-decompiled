@@ -107,6 +107,20 @@ def vehicle_entered_from_every_side():
 
 
 @check
+def vehicle_entered_by_a_wedged_unit():
+    """A unit that cannot move, held beside another vehicle say, but has the seat within reach presses from there."""
+    w = ride((FOUND[0] + 0.95, FOUND[1], FOUND[2]))
+    w.head, w.yaw, stands = 0.0, 0.0, None
+    w.head = geometry.half_turn(math.degrees(math.atan2(w.pos[1] - w.at[1], w.pos[0] - w.at[0])) + 180.0)
+    stands = list(w.pos)
+
+    def held(w):
+        w.pos[:] = stands
+        return w.seat
+    assert w.run(40.0, held), w.logs[-6:]
+
+
+@check
 def vehicle_of_the_fifth_level():
     """The fifth level's big one, from the level's first step to the end of its road, and not into it again there. Its
     gun wants the trigger pulled again and again, and never held."""

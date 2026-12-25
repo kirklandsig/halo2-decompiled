@@ -387,102 +387,111 @@ static int receive_now(int s)
 	return port_net_receive_frame(s, &frame, data, sizeof(data), &from);
 }
 
-static void test_sockets(void)
+/* two datagram sockets, and where the second is reached */
+struct pair
 {
-	struct port_net_address here, there;
+	int a, b;
+	struct port_net_address there;
 	struct port_net_frame frame;
+};
+
+static int send_there(const struct pair *pair, const char *text)
+{
+	return port_net_send_frame(pair->a, &pair->frame, text, (int)strlen(text), &pair->there);
+}
+
+/* the second socket reads that text, whole and once */
+static int arrives(const struct pair *pair, const char *text)
+{
 	char data[64];
-	int a, b, stream, i, result;
+	int length = receive(pair->b, data, sizeof(data));
+	return length == (int)strlen(text) && !memcmp(data, text, (size_t)length);
+}
 
-	asked_off[0] = asked_off[1] = 0;
-	a = bound_socket(&here);
-	b = bound_socket(&there);
-	check(a >= 0 && b >= 0, "two datagram sockets on the loopback interface");
-	check(asked_off[0] == 2 && asked_off[1] == 2,
-		"every datagram socket has both notices turned off: a datagram not delivered, and one passed on too often");
-	stream = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_STREAM);
-	check(stream >= 0 && asked_off[0] == 2 && asked_off[1] == 2, "a stream socket has no such notice");
-	memset(&frame, 0x11, sizeof(frame));
+/* a failure that says to try again later, in this host's number for it */
+static int would_wait(int result)
+{
+	return result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK && port_net_last_detail() == 10035;
+}
 
-	/* a notice in place of a send's own answer */
+/* a notice in place of a send's own answer */
+static void test_notices_at_a_send(const struct pair *pair)
+{
+	int i, result;
 	for (i = 0; i < 2; i++)
 	{
 		fail_with = i ? 10052 : 10054;
 		fail_sends = 3;
 		sends = 0;
-		result = port_net_send_frame(a, &frame, "still sent", 10, &there);
+		result = send_there(pair, "still sent");
 		check(result == 10 && sends == 4, i ? "a send that got the notice of a datagram passed on too often is made again"
 			: "a send that got the notice of a datagram not delivered is made again");
-		result = receive(b, data, sizeof(data));
-		check(result == 10 && !memcmp(data, "still sent", 10), "and its datagram arrives, once");
+		check(arrives(pair, "still sent"), "and its datagram arrives, once");
 	}
 	fail_with = 10054;
 	fail_sends = 1000000;
 	sends = 0;
-	result = port_net_send_frame(a, &frame, "never", 5, &there);
-	check(result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK && port_net_last_detail() == 10035 &&
-		sends > 1 && sends < 200, "a send that gets nothing but notices gives up in the end, as one that would wait");
+	check(would_wait(send_there(pair, "never")) && sends > 1 && sends < 200,
+		"a send that gets nothing but notices gives up in the end, as one that would wait");
 	fail_sends = 0;
+}
 
-	/* the notices at a read */
+static void test_notices_at_a_read(const struct pair *pair)
+{
+	int i;
 	fail_with = 10052;
-	port_net_send_frame(a, &frame, "after notices", 13, &there);
+	send_there(pair, "after notices");
 	fail_reads = 3;
 	reads = 0;
-	result = receive(b, data, sizeof(data));
-	check(result == 13 && reads >= 4 && !memcmp(data, "after notices", 13),
-		"a read passes over the notices of datagrams passed on too often");
+	check(arrives(pair, "after notices") && reads >= 4, "a read passes over the notices of datagrams passed on too often");
 	for (i = 0; i < 2; i++)
 	{
 		/* anyone can cause them, so a flood of them is no failure of the
 		   socket, whose own datagram is still there after it */
 		fail_with = i ? 10052 : 10054;
-		port_net_send_frame(a, &frame, "after a flood", 13, &there);
+		send_there(pair, "after a flood");
 		pause_ms(20);
 		fail_reads = 1000000;
 		reads = 0;
-		result = receive_now(b);
-		check(result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK && port_net_last_detail() == 10035 &&
-			reads > 1 && reads < 200, i ? "a flood of notices of datagrams passed on too often: nothing is there now"
+		check(would_wait(receive_now(pair->b)) && reads > 1 && reads < 200,
+			i ? "a flood of notices of datagrams passed on too often: nothing is there now"
 			: "a flood of notices of datagrams not delivered: nothing is there now");
 		fail_reads = 0;
-		result = receive(b, data, sizeof(data));
-		check(result == 13 && !memcmp(data, "after a flood", 13), "and the datagram behind it is read after it");
+		check(arrives(pair, "after a flood"), "and the datagram behind it is read after it");
 	}
-	port_net_set_nonblocking(b, 0);
-	port_net_send_frame(a, &frame, "waited for", 10, &there);
+	port_net_set_nonblocking(pair->b, 0);
+	send_there(pair, "waited for");
 	fail_reads = 200;
 	reads = 0;
-	result = receive(b, data, sizeof(data));
-	check(result == 10 && reads == 201 && !memcmp(data, "waited for", 10),
-		"a socket that waits reads on through any number of them");
+	check(arrives(pair, "waited for") && reads == 201, "a socket that waits reads on through any number of them");
 	fail_reads = 0;
-	port_net_set_nonblocking(b, 1);
+	port_net_set_nonblocking(pair->b, 1);
+}
 
-	/* the failures of a send */
+static void test_failures_of_a_send(const struct pair *pair, int stream)
+{
+	static const struct
 	{
-		static const struct
-		{
-			int detail, reason;
-			const char *what;
-		} rows[] = {
-			{ 10055, PORT_NET_ERROR_WOULD_BLOCK, "no room for a datagram now: a send that would wait" },
-			{ 10035, PORT_NET_ERROR_WOULD_BLOCK, "a send that would wait" },
-			{ 10050, PORT_NET_ERROR_UNREACHABLE, "the network adapter off (a cable, a sleep): no route" },
-			{ 10064, PORT_NET_ERROR_UNREACHABLE, "the far host known to be down: no route" },
-			{ 10051, PORT_NET_ERROR_UNREACHABLE, "no way to the far network: no route" },
-			{ 10013, PORT_NET_ERROR_OTHER, "a send a firewall refuses: another failure" },
-		};
-		for (i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])); i++)
-		{
-			fail_with = rows[i].detail;
-			fail_sends = 1;
-			sends = 0;
-			result = port_net_send_frame(a, &frame, "x", 1, &there);
-			check(result == -1 && sends == 1 && port_net_last_reason() == rows[i].reason &&
-				port_net_last_detail() == rows[i].detail, rows[i].what);
-			fail_sends = 0;
-		}
+		int detail, reason;
+		const char *what;
+	} rows[] = {
+		{ 10055, PORT_NET_ERROR_WOULD_BLOCK, "no room for a datagram now: a send that would wait" },
+		{ 10035, PORT_NET_ERROR_WOULD_BLOCK, "a send that would wait" },
+		{ 10050, PORT_NET_ERROR_UNREACHABLE, "the network adapter off (a cable, a sleep): no route" },
+		{ 10064, PORT_NET_ERROR_UNREACHABLE, "the far host known to be down: no route" },
+		{ 10051, PORT_NET_ERROR_UNREACHABLE, "no way to the far network: no route" },
+		{ 10013, PORT_NET_ERROR_OTHER, "a send a firewall refuses: another failure" },
+	};
+	int i, result;
+	for (i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])); i++)
+	{
+		fail_with = rows[i].detail;
+		fail_sends = 1;
+		sends = 0;
+		result = send_there(pair, "x");
+		check(result == -1 && sends == 1 && port_net_last_reason() == rows[i].reason &&
+			port_net_last_detail() == rows[i].detail, rows[i].what);
+		fail_sends = 0;
 	}
 	stand_in("send", (void *)fake_send, &real_send);
 	fail_with = 10055;
@@ -490,11 +499,33 @@ static void test_sockets(void)
 	check(result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK, "no room on a stream: a send that would wait");
 	stand_in("send", (void *)real_send, NULL);
 	set_error(0);
-	port_net_set_nonblocking(a, 0);
-	check(port_net_host_is_nonblocking(a) == 0 && port_net_host_is_nonblocking(0x7ffffff0) == 1,
+}
+
+static void test_sockets(void)
+{
+	struct pair pair;
+	struct port_net_address here;
+	int stream;
+
+	asked_off[0] = asked_off[1] = 0;
+	pair.a = bound_socket(&here);
+	pair.b = bound_socket(&pair.there);
+	memset(&pair.frame, 0x11, sizeof(pair.frame));
+	check(pair.a >= 0 && pair.b >= 0, "two datagram sockets on the loopback interface");
+	check(asked_off[0] == 2 && asked_off[1] == 2,
+		"every datagram socket has both notices turned off: a datagram not delivered, and one passed on too often");
+	stream = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_STREAM);
+	check(stream >= 0 && asked_off[0] == 2 && asked_off[1] == 2, "a stream socket has no such notice");
+
+	test_notices_at_a_send(&pair);
+	test_notices_at_a_read(&pair);
+	test_failures_of_a_send(&pair, stream);
+
+	port_net_set_nonblocking(pair.a, 0);
+	check(port_net_host_is_nonblocking(pair.a) == 0 && port_net_host_is_nonblocking(0x7ffffff0) == 1,
 		"a socket that is not known is not waited on, as on a POSIX host");
-	port_net_close(a);
-	port_net_close(b);
+	port_net_close(pair.a);
+	port_net_close(pair.b);
 	port_net_close(stream);
 }
 
@@ -628,73 +659,81 @@ static void test_one_port(void)
 }
 
 /* the adapters of a real PC */
-static void test_adapters(void)
+static const struct adapter pc[] = {
+	{ UP, { 169, 254, 7, 9 }, { 255, 255, 0, 0 } },      /* a cable with nothing at its other end */
+	{ UP, { 172, 20, 16, 1 }, { 255, 255, 240, 0 } },    /* a virtual machine's network */
+	{ UP, { 192, 168, 1, 50 }, { 255, 255, 255, 0 } },   /* the player's */
+	{ UP | 0x4, { 127, 0, 0, 1 }, { 255, 0, 0, 0 } },
+};
+static const unsigned char player[4] = { 192, 168, 1, 50 }, tunnel[4] = { 10, 8, 0, 2 };
+
+static void give_adapters(const struct adapter *list, int count, const unsigned char *way)
 {
-	static const struct adapter pc[] = {
-		{ UP, { 169, 254, 7, 9 }, { 255, 255, 0, 0 } },      /* a cable with nothing at its other end */
-		{ UP, { 172, 20, 16, 1 }, { 255, 255, 240, 0 } },    /* a virtual machine's network */
-		{ UP, { 192, 168, 1, 50 }, { 255, 255, 255, 0 } },   /* the player's */
-		{ UP | 0x4, { 127, 0, 0, 1 }, { 255, 0, 0, 0 } },
-	};
+	adapters = list;
+	adapter_count = count;
+	way_out = way;
+}
+
+/* which address the port takes among them */
+static void test_choice_of_address(void)
+{
 	static const struct adapter off[] = {
 		{ 0, { 192, 168, 1, 50 }, { 255, 255, 255, 0 } },
 		{ UP | 0x4, { 127, 0, 0, 1 }, { 255, 0, 0, 0 } },
 	};
-	static const struct adapter private_network[] = {
-		{ UP_TUNNEL, { 203, 0, 113, 130 }, { 255, 255, 255, 255 } },
-		{ UP, { 203, 0, 113, 20 }, { 255, 255, 255, 128 } },
-	};
-	static const unsigned char player[4] = { 192, 168, 1, 50 }, everybody[4] = { 192, 168, 1, 255 }, tunnel[4] = { 10, 8, 0, 2 };
-	static const unsigned char loopback[4] = { 127, 0, 0, 1 };
+	static const unsigned char everybody[4] = { 192, 168, 1, 255 }, loopback[4] = { 127, 0, 0, 1 };
 	struct port_net_card cards[PORT_NET_CARDS_MAX];
 	unsigned char address[4];
-	stand_in("connect", (void *)fake_connect, &real_connect);
-	stand_in("getsockname", (void *)fake_own, &real_own);
-	adapters = pc;
-	adapter_count = 4;
-	way_out = player;
+	give_adapters(pc, 4, player);
 	check(!port_net_best_address(address) && !memcmp(address, player, 4),
 		"of a PC's adapters, the one the system sends to far hosts from");
 	check(port_net_host_cards(cards, PORT_NET_CARDS_MAX) == 3 && !memcmp(cards[2].address, player, 4) &&
 		!memcmp(cards[2].broadcast, everybody, 4), "and its broadcast address");
-	way_out = NULL;
+	give_adapters(pc, 4, NULL);
 	check(!port_net_best_address(address) && address[0] == 172, "with no way out, the first that was given its address");
-	way_out = tunnel;
+	give_adapters(pc, 4, tunnel);
 	check(!port_net_best_address(address) && address[0] == 172, "a way out that is not in the list changes nothing");
-	adapter_count = 1;
-	way_out = NULL;
+	give_adapters(pc, 1, NULL);
 	check(!port_net_best_address(address) && address[0] == 169,
 		"an adapter that gave itself its address is taken when there is no other");
-	adapters = off;
-	adapter_count = 2;
-	way_out = player;
+	give_adapters(off, 2, player);
 	check(port_net_best_address(address) == -1, "one that is off, and the loopback one, are not");
 	check(!port_net_holds_address(player) && !port_net_holds_address(loopback), "nor do they hold an address for the port");
-	/* a private network's tunnel, which the system sends everything through */
-	adapters = private_network;
-	way_out = private_network[0].own;
-	check(!port_net_best_address(address) && !memcmp(address, private_network[1].own, 4),
+}
+
+/* a private network's tunnel, which the system sends everything through */
+static void test_tunnel(void)
+{
+	static const struct adapter private_network[] = {
+		{ UP_TUNNEL, { 203, 0, 113, 130 }, { 255, 255, 255, 255 } },
+		{ UP, { 203, 0, 113, 20 }, { 255, 255, 255, 128 } },
+	};
+	const unsigned char *through = private_network[0].own, *own = private_network[1].own;
+	unsigned char address[4];
+	give_adapters(private_network, 2, through);
+	check(!port_net_best_address(address) && !memcmp(address, own, 4),
 		"a tunnel that cannot broadcast is not taken, though it is the way out: no search for games would get through");
-	check(port_net_holds_address(private_network[0].own) && port_net_holds_address(private_network[1].own),
-		"an address is held while an adapter that is up has it");
+	check(port_net_holds_address(through) && port_net_holds_address(own), "an address is held while an adapter that is up has it");
 	check(port_net_place(member) == PORT_NET_PLACE_FAR, "through a way that takes everything, everybody is far");
-	way_out = private_network[1].own;
-	member_way = private_network[0].own;
+	give_adapters(private_network, 2, own);
+	member_way = through;
 	port_net_best_address(address);
 	check(port_net_place(member) == PORT_NET_PLACE_NEAR && port_net_place(tunnel) == PORT_NET_PLACE_FAR,
 		"a PC that the system has a way of its own to is near, and any other far one is not");
 	member_way = NULL;
-	way_out = private_network[0].own;
-	adapter_count = 1;
-	check(!port_net_holds_address(private_network[1].own), "and not once it has gone");
-	check(!port_net_best_address(address) && !memcmp(address, private_network[0].own, 4), "a tunnel is taken when there is no other");
-	adapter_count = -1;
-	check(!port_net_holds_address(private_network[0].own), "nor when the system does not give its list");
-	way_out = player;
-	/* the scan's own calls failing half way: the socket it asks the way
-	   out with, and the list itself */
-	adapters = pc;
-	adapter_count = 4;
+	give_adapters(private_network, 1, through);
+	check(!port_net_holds_address(own), "and not once it has gone");
+	check(!port_net_best_address(address) && !memcmp(address, through, 4), "a tunnel is taken when there is no other");
+	give_adapters(private_network, -1, through);
+	check(!port_net_holds_address(through), "nor when the system does not give its list");
+}
+
+/* the scan's own calls failing half way: the socket it asks the way out with,
+   and the list itself */
+static void test_scan_that_fails(void)
+{
+	unsigned char address[4];
+	give_adapters(pc, 4, player);
 	stand_in("socket", (void *)fake_socket, &real_socket);
 	stand_in("closesocket", (void *)fake_close, &real_close);
 	sockets_left = 1;
@@ -703,11 +742,20 @@ static void test_adapters(void)
 	check(port_net_best_address(address) == -1, "nor for the list: no address");
 	sockets_left = 100;
 	check(!port_net_best_address(address) && !memcmp(address, player, 4), "and with sockets again, as before");
-	adapter_count = -1;
+	give_adapters(pc, -1, player);
 	check(port_net_best_address(address) == -1, "a list the system does not give: no address");
 	check(!sockets_open, "each socket those asked with is closed again");
 	stand_in("socket", (void *)real_socket, NULL);
 	stand_in("closesocket", (void *)real_close, NULL);
+}
+
+static void test_adapters(void)
+{
+	stand_in("connect", (void *)fake_connect, &real_connect);
+	stand_in("getsockname", (void *)fake_own, &real_own);
+	test_choice_of_address();
+	test_tunnel();
+	test_scan_that_fails();
 	adapters = NULL;
 	stand_in("connect", (void *)real_connect, NULL);
 	stand_in("getsockname", (void *)real_own, NULL);

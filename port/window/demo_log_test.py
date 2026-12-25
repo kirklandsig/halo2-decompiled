@@ -218,8 +218,7 @@ def demo_long_log(log, demo, work):
     checks = []
     cut_out = work / "cut"
     cut_out.mkdir(parents=True)
-    stdout = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics " \
-             "solver's scratch block)\n"
+    stdout = "a line of the game's own\n"
     cut_log = "image-run.elf: 30 frames\n# standard output\n%s\n# standard error (its last %d characters; the whole of " \
               "it in run-stderr.txt)\n%s" % (stdout, DEMO_KEPT, DEMO_LONG[-DEMO_KEPT:])
     (cut_out / "run.log").write_text(cut_log, encoding="latin-1")
@@ -245,14 +244,14 @@ def demo_long_log(log, demo, work):
                    len(table.splitlines()) == 31 and
                    "  (its stream read whole from %s: the log keeps only its last part)" % (
                        cut_out / "run-stderr.txt") in said and
-                   "  " + DEMO_OPENING in said and "  " + DEMO_LOADER in said and "  " + stdout.strip() in said and
-                   any("stop 9" in line for line in said[-2:]) and p_cut.returncode == 0 and
+                   "  " + DEMO_OPENING in said and "  " + DEMO_LOADER in said and
+                   any("--xbe" in line for line in said[-2:]) and p_cut.returncode == 0 and
                    sum(1 for line in p_cut.stdout.splitlines()
                        if re.match(r"^  +\d+ +[\d.]+ +[\d.]+ +\d+ of 307200 ", line)) == 30 and
                    "its stream read whole from" in p_cut.stdout else "FAIL", "demo",
                    "a long run's log whose standard error the link cut (its last part in run.log, the whole in "
                    "run-stderr.txt, named in the stream's heading): demo.py reads the stream whole, so the "
-                   "window's DEMO_OPENING line, all 30 frames, the loader's line and the stop-9 hint after the fault "
+                   "window's DEMO_OPENING line, all 30 frames, the loader's line and the word on --xbe after the fault "
                    "are there (after a run and with --frames), and says it did; a whole file older than the run, or one that does not end with the "
                    "part the log kept, is not read"))
     return checks
@@ -316,13 +315,10 @@ def demo_level_lines(demo):
     """the first level's lines of a run's log, and which logs they are read from: the run's, and the Windows
     program's (the link's --windows), each only when written since the run began"""
     checks = []
-    stand = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics solver's " \
-            "scratch block)"
-    level = demo.level_lines("\n".join(["port link: building", stand, "port window: line 1", DEMO_LOADER,
-                                        "  port link: stand-in: not at the start", "sound: auto output: alsa"]))
-    checks.append(("PASS" if level == [stand, DEMO_LOADER] and demo.level_lines(DEMO_LINES) == [] else "FAIL", "demo",
-                   "after a run demo.py prints the first level's lines of the run's log: the link's stand-in and the "
-                   "loader's word on the physics library's start-up values, and nothing else"))
+    level = demo.level_lines("\n".join(["port link: building", "port window: line 1", DEMO_LOADER, "sound: auto output: alsa"]))
+    checks.append(("PASS" if level == [DEMO_LOADER] and demo.level_lines(DEMO_LINES) == [] else "FAIL", "demo",
+                   "after a run demo.py prints the first level's line of the run's log: the loader's word on the "
+                   "physics library's start-up values, and nothing else"))
     out = OUT / "demo-logs"
     shutil.rmtree(out, ignore_errors=True)
     (out / "windows").mkdir(parents=True)

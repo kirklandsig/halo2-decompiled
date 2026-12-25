@@ -709,16 +709,37 @@ static char const *const port_passed_words[4] = {
 	"done", "not read; the value is what the device does anyway", "read, but not with this value", "not read"
 };
 
+/* the rows of both tables, one after another: the render states (stage -1), then each stage's states */
+enum { PASSED_ROWS = PORT_RENDER_STATE_COUNT + PORT_TEXTURE_STAGES * PASSED_STAGE_STATES };
+static struct port_passed_row const *port_passed_row_at(unsigned i, int *stage, unsigned *state)
+{
+	if (i < PORT_RENDER_STATE_COUNT)
+	{
+		*stage = -1;
+		*state = i;
+		return &port_passed.render[i];
+	}
+	i -= PORT_RENDER_STATE_COUNT;
+	*stage = (int)(i / PASSED_STAGE_STATES);
+	*state = i % PASSED_STAGE_STATES;
+	return &port_passed.stage[*stage][*state];
+}
+
+static void port_passed_table_write(FILE *file, int stage)
+{
+	if (stage < 0)
+		fprintf(file, "passed over\trender state");
+	else
+		fprintf(file, "passed over\tstage state %d", stage);
+}
+
 /* one row: its number, name, sets by kind, and the values of the last two
    kinds with their sets and draws */
-static void port_passed_row_write(FILE *file, char const *table, int stage, unsigned state,
-	struct port_passed_row const *row)
+static void port_passed_row_write(FILE *file, int stage, unsigned state, struct port_passed_row const *row)
 {
 	int kind = row->sets_by[PASSED_OVER] ? PASSED_OVER : row->sets_by[PASSED_VALUE] ? PASSED_VALUE :
 		row->sets_by[PASSED_SAME] ? PASSED_SAME : PASSED_DONE, i;
-	fprintf(file, "passed over\t%s", table);
-	if (stage >= 0)
-		fprintf(file, " %d", stage);
+	port_passed_table_write(file, stage);
 	fprintf(file, "\t0x%02x\t%s\t%s\tsets %lu (done %lu, same %lu, value %lu, over %lu)\tdraws %lu", state,
 		row->rule ? row->rule->name : "a state the game's source does not name", port_passed_words[kind], row->sets,
 		row->sets_by[PASSED_DONE], row->sets_by[PASSED_SAME], row->sets_by[PASSED_VALUE], row->sets_by[PASSED_OVER],
@@ -732,24 +753,115 @@ static void port_passed_row_write(FILE *file, char const *table, int stage, unsi
 }
 
 /* a read state that draws read before its first set */
-static void port_passed_unset_write(FILE *file, char const *table, int stage, unsigned state,
-	struct port_passed_row const *row)
+static void port_passed_unset_write(FILE *file, int stage, unsigned state, struct port_passed_row const *row)
 {
-	fprintf(file, "passed over\t%s", table);
-	if (stage >= 0)
-		fprintf(file, " %d", stage);
+	port_passed_table_write(file, stage);
 	fprintf(file, "\t0x%02x\t%s\tread before the game set it (the table's 0, %s)\tdraws %lu\tsets after them %lu\n", state,
 		row->rule->name, port_passed_kind(row->rule, (DWORD)(stage < 0 ? 0 : stage), 0) == PASSED_DONE ?
 		"a value its reader knows" : "no value its reader knows", row->unset_draws, row->sets);
+}
+
+/* the states: the rows with something lost first, then those that lost nothing but were not read, then the read states
+   drawn with before the game set them, then the count of all */
+static void port_passed_states_write(FILE *file)
+{
+	unsigned done = 0, same = 0, over = 0, state, i, pass;
+	unsigned long wrong_draws = 0;
+	int stage;
+	for (pass = 0; pass < 2; pass++)
+		for (i = 0; i < PASSED_ROWS; i++)
+		{
+			struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
+			int const lost = row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER], unread = row->sets_by[PASSED_SAME] != 0;
+			if (!pass)
+				wrong_draws += row->draws;
+			if (!row->sets)
+				continue;
+			if (!pass && lost)
+				over++;
+			else if (!pass && unread)
+				same++;
+			else if (!pass)
+				done++;
+			if (pass ? !lost && unread : lost)
+				port_passed_row_write(file, stage, state, row);
+		}
+	for (i = 0; i < PASSED_ROWS; i++)
+	{
+		struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
+		if (row->unset_draws)
+			port_passed_unset_write(file, stage, state, row);
+	}
+	fprintf(file, "passed over\tstates set: %u carried out whatever was set, %u not read with only values the device "
+		"does anyway, %u with a value not carried out; draws counted under those: %lu\n", done, same, over, wrong_draws);
+}
+
+/* a line of the bytes that were counted, each with its count; none where none was */
+static void port_passed_bytes_write(FILE *file, char const *what, unsigned long const counts[256])
+{
+	unsigned i;
+	int any = 0;
+	for (i = 0; i < 256; i++)
+	{
+		if (!counts[i])
+			continue;
+		if (any++)
+			fprintf(file, "; ");
+		else
+			fprintf(file, "passed over\t%s\t", what);
+		fprintf(file, "0x%02x: %lu", i, counts[i]);
+	}
+	if (any)
+		fprintf(file, "\n");
+}
+
+/* the clears, the draws under something the device reads its own way, and the calls with another argument than the
+   game's */
+static void port_passed_calls_write(FILE *file)
+{
+	port_passed_bytes_write(file, "clears by their flag word", port_passed.clear_flags);
+	fprintf(file, "passed over\tclears with a bit the clear does not know\t%lu\n", port_passed.clears_other_bits);
+	port_passed_bytes_write(file, "draws under a colour sign by the format of the texture read", port_passed.sign_draws);
+	fprintf(file, "passed over\tdraws with the depth offset's slope set while the depth test is on w (the slope is not "
+		"read there)\t%lu\n", port_passed.draws_slope_on_w);
+	fprintf(file, "passed over\tdraws with no pixel program (the vertex colour alone is drawn), of them with a texture "
+		"on stage 0\t%lu, %lu\n", port_passed.draws_no_program, port_passed.draws_no_program_textured);
+	fprintf(file, "passed over\tdraws whose pixel program has a compare word (no texture mode the device runs reads it)"
+		"\t%lu\n", port_passed.draws_compare_word);
+	fprintf(file, "passed over\tdraws with fog on whose pixel program reads the fog register, of them with vertices whose "
+		"program wrote no fog output (the factor is then 1, no fog)\t%lu, %lu\n", port_passed.draws_fog,
+		port_passed.draws_fog_unwritten);
+	fprintf(file, "passed over\tscissor rectangles set, back buffer scales other than 1, constant modes other than the "
+		"game's 0x11\t%lu, %lu, %lu\n", port_passed.scissors, port_passed.scales, port_passed.constant_modes);
+}
+
+/* what the frame file's notes count too: words, primitives, vertex operations and textures not carried out */
+static void port_passed_undrawn_write(FILE *file)
+{
+	unsigned long counts[10], read = 0, passed = 0, drawn = 0, vertices = 0, undrawn = 0;
+	unsigned i;
+	port_push_counts(&read, &passed);
+	port_stream_counts(&drawn, &vertices, &undrawn);
+	port_backend_draw_counts(counts);
+	fprintf(file, "passed over\tpush words the game wrote itself, of them passed over (methods not run)\t%lu, %lu\n",
+		read, passed);
+	fprintf(file, "passed over\tprimitives not drawn (no target the device works on, nothing to draw); stream draws not "
+		"drawn (an attribute type not read)\t%lu; %lu\n", counts[2], undrawn);
+	fprintf(file, "passed over\tvertex program operations not known\t%lu\n", counts[6]);
+	fprintf(file, "passed over\tdraws with a texture of a format not read, with a stage in a texture mode not run"
+		"\t%lu, %lu\n", port_pixel_counts.formats_unknown, port_pixel_counts.texture_modes_unknown);
+	for (i = 0; i < 256; i++)
+		if (port_pixel_unread.formats[i])
+			fprintf(file, "passed over\ttexture format 0x%02x not read\tdraws %lu\n", i, port_pixel_unread.formats[i]);
+	for (i = 0; i < 32; i++)
+		if (port_pixel_unread.modes[i])
+			fprintf(file, "passed over\ttexture mode %u not run\tdraws %lu\n", i, port_pixel_unread.modes[i]);
 }
 
 static void port_passed_write(void)
 {
 	FILE *file = stderr;
 	char part[sizeof port_passed.path + 8];
-	unsigned state, stage, rows[4] = { 0, 0, 0, 0 };
-	unsigned long counts[10], read = 0, passed = 0, drawn = 0, vertices = 0, undrawn = 0, wrong_draws = 0;
-	int all, pass;
 	if (!port_passed.ready)
 		return;
 	/* a file is written under a name beside its own and put in its place
@@ -762,97 +874,11 @@ static void port_passed_write(void)
 		if (!file)
 			return;
 	}
-	/* the rows with something lost first, then the ones that lost nothing
-	   but were not read, then the count of the rest */
-	for (state = 0; state < PORT_RENDER_STATE_COUNT; state++)
-		wrong_draws += port_passed.render[state].draws;
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		for (state = 0; state < PASSED_STAGE_STATES; state++)
-			wrong_draws += port_passed.stage[stage][state].draws;
 	fprintf(file, "passed over\tthe list of what the game set and the device did not carry out "
 		"(HALO2_PORT_PASSED_OVER): %lu draws, %lu clears\n", port_passed.draws, port_passed.clears);
-	for (pass = 0; pass < 2; pass++)
-	{
-		for (state = 0; state < PORT_RENDER_STATE_COUNT; state++)
-		{
-			struct port_passed_row const *row = &port_passed.render[state];
-			int lost = row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER];
-			if (!row->sets)
-				continue;
-			if (!pass)
-				rows[lost ? 3 : row->sets_by[PASSED_SAME] ? 1 : 0]++;
-			if (pass == (lost ? 0 : 1) && (lost || row->sets_by[PASSED_SAME]))
-				port_passed_row_write(file, "render state", -1, state, row);
-		}
-		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-			for (state = 0; state < PASSED_STAGE_STATES; state++)
-			{
-				struct port_passed_row const *row = &port_passed.stage[stage][state];
-				int lost = row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER];
-				if (!row->sets)
-					continue;
-				if (!pass)
-					rows[lost ? 3 : row->sets_by[PASSED_SAME] ? 1 : 0]++;
-				if (pass == (lost ? 0 : 1) && (lost || row->sets_by[PASSED_SAME]))
-					port_passed_row_write(file, "stage state", (int)stage, state, row);
-			}
-	}
-	/* the read states drawn with before the game set them */
-	for (state = 0; state < PORT_RENDER_STATE_COUNT; state++)
-		if (port_passed.render[state].unset_draws)
-			port_passed_unset_write(file, "render state", -1, state, &port_passed.render[state]);
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		for (state = 0; state < PASSED_STAGE_STATES; state++)
-			if (port_passed.stage[stage][state].unset_draws)
-				port_passed_unset_write(file, "stage state", (int)stage, state, &port_passed.stage[stage][state]);
-	fprintf(file, "passed over\tstates set: %u carried out whatever was set, %u not read with only values the device "
-		"does anyway, %u with a value not carried out; draws counted under those: %lu\n", rows[0], rows[1], rows[3],
-		wrong_draws);
-	all = 0;
-	for (state = 0; state < 256; state++)
-		if (port_passed.clear_flags[state])
-		{
-			fprintf(file, "%s0x%02x: %lu", all++ ? "; " : "passed over\tclears by their flag word\t", state,
-				port_passed.clear_flags[state]);
-		}
-	if (all)
-		fprintf(file, "\n");
-	fprintf(file, "passed over\tclears with a bit the clear does not know\t%lu\n", port_passed.clears_other_bits);
-	for (all = 0, state = 0; state < 256; state++)
-		if (port_passed.sign_draws[state])
-			fprintf(file, "%s0x%02x: %lu", all++ ? "; " : "passed over\tdraws under a colour sign by the format of the "
-				"texture read\t", state, port_passed.sign_draws[state]);
-	if (all)
-		fprintf(file, "\n");
-	fprintf(file, "passed over\tdraws with the depth offset's slope set while the depth test is on w (the slope is not "
-		"read there)\t%lu\n", port_passed.draws_slope_on_w);
-	fprintf(file, "passed over\tdraws with no pixel program (the vertex colour alone is drawn), of them with a texture "
-		"on stage 0\t%lu, %lu\n", port_passed.draws_no_program, port_passed.draws_no_program_textured);
-	fprintf(file, "passed over\tdraws whose pixel program has a compare word (no texture mode the device runs reads it)"
-		"\t%lu\n", port_passed.draws_compare_word);
-	fprintf(file, "passed over\tdraws with fog on whose pixel program reads the fog register, of them with vertices whose "
-		"program wrote no fog output (the factor is then 1, no fog)\t%lu, %lu\n", port_passed.draws_fog,
-		port_passed.draws_fog_unwritten);
-	fprintf(file, "passed over\tscissor rectangles set, back buffer scales other than 1, constant modes other than the "
-		"game's 0x11\t%lu, %lu, %lu\n", port_passed.scissors, port_passed.scales, port_passed.constant_modes);
-	/* what the frame file's notes count too */
-	port_push_counts(&read, &passed);
-	port_stream_counts(&drawn, &vertices, &undrawn);
-	port_backend_draw_counts(counts);
-	fprintf(file, "passed over\tpush words the game wrote itself, of them passed over (methods not run)\t%lu, %lu\n",
-		read, passed);
-	fprintf(file, "passed over\tprimitives not drawn (no target the device works on, nothing to draw); stream draws not "
-		"drawn (an attribute type not read)\t%lu; %lu\n", counts[2], undrawn);
-	fprintf(file, "passed over\tvertex program operations not known\t%lu\n", counts[6]);
-	fprintf(file, "passed over\tdraws with a texture of a format not read, with a stage in a texture mode not run"
-		"\t%lu, %lu\n", port_pixel_counts.formats_unknown, port_pixel_counts.texture_modes_unknown);
-	for (state = 0; state < 256; state++)
-		if (port_pixel_unread.formats[state])
-			fprintf(file, "passed over\ttexture format 0x%02x not read\tdraws %lu\n", state,
-				port_pixel_unread.formats[state]);
-	for (state = 0; state < 32; state++)
-		if (port_pixel_unread.modes[state])
-			fprintf(file, "passed over\ttexture mode %u not run\tdraws %lu\n", state, port_pixel_unread.modes[state]);
+	port_passed_states_write(file);
+	port_passed_calls_write(file);
+	port_passed_undrawn_write(file);
 	fprintf(file, "passed over\tend of the list\n");
 	if (file == stderr)
 		fflush(file);

@@ -29,9 +29,9 @@ def dry_run_command():
     """link.py's command for a run, with the kept script, a scratch root of the run's own, and the trace and the frames
     asked for."""
     words, _, settings, text = dry_run("dry", "--script", "campaign", "--seconds", "90", "--every", "5",
-                                       "--stand-in", "g_484b38", "--define", "X=1")
+                                       "--define", "X=1")
     assert os.path.samefile(words[1], os.path.join(ROOT, "port", "link.py"))
-    for a, b in (("--run", "90"), ("--tag", "play-dry"), ("--stand-in", "g_484b38"), ("--define", "X=1"),
+    for a, b in (("--run", "90"), ("--tag", "play-dry"), ("--define", "X=1"),
                  ("--compiler", "clang"), ("--port-opt", "3"),
                  ("--port-root", os.path.join(scratch(), "dry", "dry", "root"))):
         assert words[words.index(a) + 1] == b, (a, words)
@@ -298,7 +298,7 @@ def ended_row():
     s = stop_of("d", [("ended", "time limit")], note)
     assert s["text"] == "time limit" and s["ended"]["words"] == "", s
     text = report.report_text({"name": "e", "script": None, "seconds": 9, "graphics": "software",
-                            "port_opt": "3", "data": False, "stand_ins": [], "defines": [], "trace": False},
+                            "port_opt": "3", "data": False, "defines": [], "trace": False},
                            {"stop": stop_of("e", [("ended", "exit", "the words")], note)}, [])
     assert "stopped: the words" in text and "ended (run.txt's ended row): exit: the words" in text, text
 
