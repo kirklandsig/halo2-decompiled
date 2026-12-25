@@ -1862,7 +1862,8 @@ static inline __attribute__((always_inline)) void port_program_rows_steps(__m128
    32-bit x86 host (the port's Linux image, and since round 369 its
    Windows image): elsewhere, where the host gives no memory to run, or
    for a program with a step the writer does not take, the loops run as
-   before.
+   before. (The Mac on Apple Silicon has a writer of its own,
+   port/macos/graphics/vertex_code_arm64.h, under the same setting.)
 
    HALO2_PORT_VERTEX_CODE: unset or 1, the code runs; 0, the loops; check,
    both from the same rows, every part a vertex's result reads compared bit
@@ -1910,15 +1911,26 @@ static int port_row_steps_planned;
    both levels the port is built at, had every block of its random
    programs the same by the code and by the loops, bit for bit. So the
    test is the processor's alone */
+/* The Mac on Apple Silicon (ARM64) has a writer of its own, port/macos/graphics/vertex_code_arm64.h; the table of
+   the programs kept is the same */
+#if defined(__APPLE__) && defined(__aarch64__)
+#define PORT_ROW_CODE_ARM64 1
+#endif
+#if defined(__i386__) || defined(PORT_ROW_CODE_ARM64)
 #if defined(__i386__)
 #include "../runtime/host_memory.h"
+#endif
 
 #define PORT_ROW_CODE_BYTES (2u << 20)      /* the mapping: each program's words and code in turn */
 #define PORT_ROW_CODE_MOST 512u             /* programs kept */
 #define PORT_ROW_CODE_SLOTS 1024u           /* the table's places, a power of two above it */
 /* the most code one step makes, in bytes (a step's four parts of the
    longest operation are under 400) */
+#ifdef PORT_ROW_CODE_ARM64
+#define PORT_ROW_CODE_STEP 4096u
+#else
 #define PORT_ROW_CODE_STEP 1024u
+#endif
 
 struct port_row_kept
 {
@@ -1932,6 +1944,9 @@ static unsigned short port_row_kept_at[PORT_ROW_CODE_SLOTS];   /* one more than 
 static unsigned port_row_kept_count;
 static unsigned char *port_row_code_memory, *port_row_code_next;
 
+#ifdef PORT_ROW_CODE_ARM64
+#include "../macos/graphics/vertex_code_arm64.h"
+#else
 /* the numbers the code reads, a lane each */
 static union { DWORD words[4]; __m128 v; } const port_row_code_sign = { { 0x80000000u, 0x80000000u, 0x80000000u, 0x80000000u } };
 static union { float f[4]; __m128 v; } const port_row_code_one = { { 1.0f, 1.0f, 1.0f, 1.0f } },
@@ -2541,6 +2556,14 @@ static int port_row_code_write(unsigned char *at, int count, unsigned char **end
 	return !c.refused;
 }
 
+#endif /* PORT_ROW_CODE_ARM64 */
+
+#ifdef PORT_ROW_CODE_ARM64
+#define PORT_ROW_CODE_RUN port_row_code_pages_run
+#else
+#define PORT_ROW_CODE_RUN port_host_code_pages_run
+#endif
+
 /* the selected program's code and shape, kept or made now; 0 where the
    loops must run it (then planned, unless the shape is known) */
 static int port_row_code_find(void)
@@ -2572,7 +2595,11 @@ static int port_row_code_find(void)
 		/* (the name is the mapping's in the Linux process's map, for a
 		   profile; NULL where the host gives no memory that can run: the
 		   loops then run every program) */
+#ifdef PORT_ROW_CODE_ARM64
+		void *mapped = port_row_code_pages(PORT_ROW_CODE_BYTES);
+#else
 		void *mapped = port_host_code_pages(PORT_ROW_CODE_BYTES, "port vertex code");
+#endif
 		if (!mapped)
 		{
 			failed = 1;
@@ -2595,7 +2622,7 @@ static int port_row_code_find(void)
 	   this thread runs the code) */
 	room = 16 * (size_t)count + PORT_ROW_CODE_STEP * ((size_t)count + 1);
 	at = port_row_code_next;
-	if (port_host_code_pages_run(at, room, 0))
+	if (PORT_ROW_CODE_RUN(at, room, 0))
 	{
 		failed = 1;
 		return 0;
@@ -2610,7 +2637,12 @@ static int port_row_code_find(void)
 	port_row_code_next += 16 * (size_t)count;
 	{
 		unsigned char *end;
+#ifdef PORT_ROW_CODE_ARM64
+		if (port_row_count == (int)count && port_row_code_write(port_row_code_next,
+			(size_t)(at + room - port_row_code_next), port_row_count, &end))
+#else
 		if (port_row_count == (int)count && port_row_code_write(port_row_code_next, port_row_count, &end))
+#endif
 		{
 			kept->code = (port_row_code_run *)(void *)port_row_code_next;
 			port_row_code_next = (unsigned char *)(((uintptr_t)end + 63) & ~(uintptr_t)63);
@@ -2622,7 +2654,7 @@ static int port_row_code_find(void)
 			port_row_code_counted[3]++;
 		}
 	}
-	if (port_host_code_pages_run(at, room, 1))
+	if (PORT_ROW_CODE_RUN(at, room, 1))
 	{
 		/* no page of it runs: the loops do, from now on */
 		memset(port_row_kept_at, 0, sizeof(port_row_kept_at));
@@ -2685,12 +2717,24 @@ static int port_program_rows_asked(void)
 static unsigned long port_row_code_again;
 static int port_row_code_run_whole(__m128 rows[PORT_ROWS][PORT_PROGRAM_GROUPS], int groups)
 {
+#ifdef PORT_ROW_CODE_ARM64
+	/* the invalid-operation flag (bit 0 of FPSR) alone, without the control word's translation */
+	unsigned long long flags;
+	__asm__ __volatile__("mrs %0, fpsr" : "=r"(flags));
+	if (flags & 1u)
+		__asm__ __volatile__("msr fpsr, %0" : : "r"(flags & ~1ull));
+	port_row_code(&rows[0][0], groups);
+	__asm__ __volatile__("mrs %0, fpsr" : "=r"(flags));
+	if (!(flags & 1u))
+		return 1;
+#else
 	unsigned const flags = _mm_getcsr();
 	if (flags & _MM_EXCEPT_INVALID)
 		_mm_setcsr(flags & ~(unsigned)_MM_EXCEPT_INVALID);
 	port_row_code(&rows[0][0], groups);
 	if (!(_mm_getcsr() & _MM_EXCEPT_INVALID))
 		return 1;
+#endif
 	port_row_code_again++;
 	if (!port_row_steps_planned)
 	{
