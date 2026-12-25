@@ -49,12 +49,35 @@ enum
 	_prop_distance_distant
 };
 
+// Only a report of sound makes the listener announce what it heard.
+enum
+{
+	_knowledge_silent = 0,
+	_knowledge_heard = 2
+};
+
+enum { _dialogue_projectile_attached = 0xae };
+
+// Bits copied into the prop from object vitality_flags and unit state_flags.
+enum
+{
+	_prop_body_depleted_bit = 2,
+	_unit_target_priority_bonus_bit = 8
+};
+
+enum
+{
+	_search_inactive = 0,
+	_search_investigation_point = 1
+};
+
 enum
 {
 	_perception_full = 0,
 	_perception_limited = 1,
 	_perception_blocked = 4,
-	_activity_low = 1,
+	_posture_2 = 2,
+	k_fast_notice_tier = 2,
 	k_clump_prop_limit = 50,
 	k_actor_tracked_prop_limit = 8
 };

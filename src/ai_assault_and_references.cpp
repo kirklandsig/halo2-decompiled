@@ -185,24 +185,6 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 	return result;
 }
 
-/* Eligible actors share phase 0 while waiting and phase 1 during the assault.
-   unseen_ticks counts ticks without a target in sight. indices holds up to three speakers,
-   and counts holds each speaker's delay in ticks. */
-struct s_ai_assault_state
-{
-	short phase;
-	short phase_ticks;
-	short unseen_ticks;
-	short eligible_actor_count;
-	short casualty_count;
-	short field0a;
-	long last_casualty_time;
-	bool was_target_seen;
-	byte field11;
-	short counts[3];
-	long indices[3];
-};
-
 // Resets the assault at the start of a map.
 // @retail 0x295970
 void ai_assault_reset(void)
@@ -216,11 +198,11 @@ void ai_assault_reset(void)
 	long i = 0;
 	do
 	{
-		state->counts[i] = 0;
-		state->indices[i] = NONE;
+		state->speaker_delay_ticks[i] = 0;
+		state->speaker_actor_indices[i] = NONE;
 		i++;
 	}
-	while (i < 3);
+	while (i < k_assault_speaker_count);
 }
 
 // Creates a pool for reference lists. Each record is a header of 12 bytes (s_reference_list_entry) and size
@@ -317,11 +299,11 @@ void ai_assault_update()
 				((s_ai_assault_state *)g_ai_assault_state)->casualty_count = 0;
 			}
 		}
-		for (short i = 0; i < 3; i++)
+		for (short i = 0; i < k_assault_speaker_count; i++)
 		{
-			if (((s_ai_assault_state *)g_ai_assault_state)->counts[i] > 0 && --((s_ai_assault_state *)g_ai_assault_state)->counts[i] == 0)
+			if (((s_ai_assault_state *)g_ai_assault_state)->speaker_delay_ticks[i] > 0 && --((s_ai_assault_state *)g_ai_assault_state)->speaker_delay_ticks[i] == 0)
 			{
-				s_actor_view *actor = actor_get(((s_ai_assault_state *)g_ai_assault_state)->indices[i]);
+				s_actor_view *actor = actor_get(((s_ai_assault_state *)g_ai_assault_state)->speaker_actor_indices[i]);
 
 				if (actor->unit_index != NONE)
 				{
@@ -450,7 +432,7 @@ __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_inde
 
 __forceinline short ai_assault_find_score(real const *scores, real value)
 {
-	for (short i = 0; i < 3; i++)
+	for (short i = 0; i < k_assault_speaker_count; i++)
 	{
 		if (scores[i] == value)
 			return i;
@@ -466,9 +448,9 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 {
 	short count = 0;
 	real minimum = 0.0f;
-	real scores[3];
+	real scores[k_assault_speaker_count];
 	memset(scores, 0, sizeof(scores));
-	long indices[3];
+	long indices[k_assault_speaker_count];
 	memset(indices, 0xff, sizeof(indices));
 	s_actor_iterator iterator;
 	actor_iterator_initialize(&iterator, true);
@@ -498,7 +480,7 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 			if (score > minimum)
 			{
 				short slot;
-				if (count < 3)
+				if (count < k_assault_speaker_count)
 					slot = count;
 				else
 					slot = ai_assault_find_score(scores, minimum);
@@ -506,13 +488,13 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 				{
 					indices[slot] = iterator.actor_index;
 					scores[slot] = score;
-					if (count < 3)
+					if (count < k_assault_speaker_count)
 						count++;
-					if (count >= 3)
+					if (count >= k_assault_speaker_count)
 					{
 						minimum = FLT_MAX;
 						real const *current = scores;
-						long remaining = 3;
+						long remaining = k_assault_speaker_count;
 						do
 						{
 							if (minimum > *current)
@@ -530,11 +512,11 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 	long i = 0;
 	do
 	{
-		state->counts[i] = 0;
-		state->indices[i] = NONE;
+		state->speaker_delay_ticks[i] = 0;
+		state->speaker_actor_indices[i] = NONE;
 		i++;
 	}
-	while (i < 3);
+	while (i < k_assault_speaker_count);
 	if (count > 0)
 	{
 		s_game_time_globals *clock = g_game_time_globals;
@@ -545,8 +527,8 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 			real time = (real)(*seed >> 16) * (1.f / 65535.f);
 			time *= 1.3f;
 			time += 0.2f;
-			state->counts[i] = (short)real_to_long(time * clock->ticks_per_second);
-			state->indices[i] = indices[i];
+			state->speaker_delay_ticks[i] = (short)real_to_long(time * clock->ticks_per_second);
+			state->speaker_actor_indices[i] = indices[i];
 		}
 	}
 }

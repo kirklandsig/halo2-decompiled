@@ -36,54 +36,54 @@ static s_object_relevance_source port_send_aim(s_aim_target_result const *aim)
 static void port_test(void)
 {
 	static s_record_pool objects;
-	static s_control_unit_header_view headers[3];
-	static s_control_unit_view units[3];
+	static s_object_header_datum headers[3];
+	static s_unit_record units[3];
 	static s_tag_instance tags[2];
-	static s_weapon_definition_view definitions[2];
-	static s_weapon_trigger_view trigger;
-	static byte barrels[2][0xec];
+	static s_weapon_definition definitions[2];
+	static s_weapon_trigger_definition trigger;
+	static s_control_barrel_definition barrels[2];
 	static long world[3];
 	g_simulation_shared_game = (s_simulation_world *)world;
 	g_tag_instances = tags;
 	g_object_headers = &objects;
 	objects.data = (byte *)headers;
 	headers[0].object = units;
-	trigger.mode = 1;
+	trigger.replication_mode = _replicate_fire_request;
 	for (long hand = 0; hand < 2; ++hand)
 	{
 		units[0].weapon_slots[hand] = hand;
-		units[0].weapons[hand] = hand + 1;
+		units[0].weapon_object_indices[hand] = hand + 1;
 		headers[hand + 1].object = &units[hand + 1];
-		*(long *)&units[hand + 1] = hand;
-		((byte *)&units[hand + 1])[0x210] = 0x20;
+		units[hand + 1].definition_index = hand;
+		((s_weapon_firing_view *)&units[hand + 1])->triggers[0].flags_low = k_trigger_requesting_fire;
 		tags[hand].bytes = (byte *)&definitions[hand];
 		definitions[hand].trigger_count = definitions[hand].barrel_count = 1;
 		definitions[hand].triggers = &trigger;
-		definitions[hand].barrels = barrels[hand];
-		*(short *)&barrels[hand][0x34] = 1;
+		definitions[hand].barrels = (s_weapon_barrel_definition *)&barrels[hand];
+		barrels[hand].projectile_mode = _weapon_projectile_local;
 	}
 	s_object_relevance_source aim = {};
 	aim.object_index = 2;
 	aim.identifier = 3;
 	aim.first = aim.second = 1.0f;
-	s_weapon_activity_result packet;
+	s_simulation_control_packet packet;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
-	port_check(!packet.update_relevance, "two straight shots carry no target");
+	port_check(!packet.send_aim_target, "two straight shots carry no target");
 	for (long hand = 0; hand < 2; ++hand)
 	{
-		barrels[hand][0] = 1;
+		barrels[hand].flags_low = 1;
 		simulation_control_read_weapon_triggers(0, &aim, &packet);
-		s_object_relevance_source target = port_send_aim(&packet.relevance);
+		s_object_relevance_source target = port_send_aim(&packet.aim_target);
 		port_check(target.object_index == 2 && target.identifier == 3 && target.first > 0.0f,
 			"either hand can track the same marker");
 		port_check(target.flags & 4, "the other hand gets no help");
-		barrels[hand][0] = 0;
+		barrels[hand].flags_low = 0;
 	}
-	units[0].controller = 1;
+	units[0].controlling_player = 1;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
-	s_object_relevance_source target = port_send_aim(&packet.relevance);
+	s_object_relevance_source target = port_send_aim(&packet.aim_target);
 	port_check(!target.flags && target.first == 1.0f && target.second == 1.0f, "a gamepad keeps both scores");
 	aim.first = aim.second = 0.01f;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
-	port_check(port_send_aim(&packet.relevance).object_index == NONE, "a score that rounds to zero gives no lock");
+	port_check(port_send_aim(&packet.aim_target).object_index == NONE, "a score that rounds to zero gives no lock");
 }

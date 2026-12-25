@@ -17,37 +17,28 @@
 #include "simulation_control_from_actor.h"
 #include "simulation_control_packets.h"
 #include "bitstream_reading_and_writing.h"
-#include "simulation_control_to_action.h"
+#include "simulation_controller_action.h"
+#include "simulation_entity_identifier.h"
+#include "unit_control_input.h"
+#include <limits.h>
 
-/* This is the controller view of s_simulation_world_player. Local players use control_mode 0 except
-   on distributed clients, where they use 1. Remote players use 3 in synchronous games, 4 on a
-   distributed host and 5 on a distributed client. */
-struct s_simulation_controller
+enum
 {
-	long player_index;
-	long game_player_index;
-	long control_mode;
-	t_player_key key;
-	s_machine_address machine;
-	byte field_1e[2];
-	c_simulation_world_state *world;
-	bool has_left_game;
-	bool is_confirmed;
-	byte field_26[2];
-	long state_time;
-	s_player_action action;
+	k_free_event_node = 1,
+	k_machine_mask_bits = 16,
+	_stream_writing = 1,
+	_stream_written = 2
 };
 
-static inline bool controller_world_is_authority(c_simulation_world_state *world)
-{
-	return world->state != 3 && world->state != 5;
-}
+CHECK_OFFSET(c_replication_view_storage, updates, 0x5098);
+CHECK_OFFSET(s_replication_event_queue, senders, 0xc);
+CHECK_OFFSET(s_replication_event_queue, count, 0x48);
 
 // The call is kept out of line to match the original's code.
 #pragma inline_depth(0)
 static __forceinline void simulation_controller_clear_action(s_player_action *action)
 {
- player_action_initialize(action);
+	player_action_initialize(action);
 }
 #pragma inline_depth(8)
 
@@ -68,20 +59,13 @@ void simulation_controller_initialize(s_simulation_controller *controller, c_sim
 	simulation_controller_clear_action(&controller->action);
 }
 
-/* The event queue, with the event channel of each view. */
-struct s_replication_sender_view
-{
-	byte unknown00[0xc];
-	c_replication_event_channel *senders[15];
-};
-
 /* Frees a block. What it asks the allocator about the block first is not used, and is there to match the
    original's code. */
 static __forceinline void release_block(void *block)
 {
-	long info;
-	if (!g_network_heap.allocator->allocator->get_info(block, &info))
-		info = NONE;
+	long allocation_info;
+	if (!g_network_heap.allocator->allocator->get_info(block, &allocation_info))
+		allocation_info = NONE;
 	allocator_globals_release(g_network_heap.allocator, block);
 }
 
@@ -98,7 +82,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 	{
 		if (mask & (1 << i))
 		{
-			c_replication_event_channel *sender = ((s_replication_sender_view *)owner)->senders[i];
+			c_replication_event_channel *sender = owner->senders[i];
 			if (sender)
 			{
 				node->active_mask |= 1 << sender->view_index;
@@ -107,7 +91,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 			}
 		}
 		i++;
-	} while (i < 15);
+	} while (i < k_event_channel_count);
 	if (!sent)
 	{
 		owner->manager->v3(node);
@@ -128,46 +112,33 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 		owner->count--;
 		if (node->data)
 			release_block(node->data);
-		long info;
-		if (!g_network_heap.allocator->allocator->get_info(node, &info))
-			info = NONE;
+		long allocation_info;
+		if (!g_network_heap.allocator->allocator->get_info(node, &allocation_info))
+			allocation_info = NONE;
 		s_allocator_globals *globals = g_network_heap.allocator;
 		globals->allocator->release(node, NONE);
 		globals->count--;
 	}
 }
 
-/* The actors of the world (s_simulation_world_actor): state is the index of the actor and handle its unit. */
-struct s_simulation_actor_slot_view
-{
-	long state;
-	long handle;
-	byte unknown08[0x88];
-};
-struct s_simulation_actor_slots_view
-{
-	byte unknown00[0x8fc];
-	s_simulation_actor_slot_view entries[16];
-};
-
 // Gets the unit of a control index: 0 to 15 for the players, 16 to 31 for the actors; or -1.
 // @retail 0x699a0
-long simulation_world_get_controlled_unit(void *table, long index)
+long simulation_world_get_controlled_unit(void *world, long index)
 {
-	long handle = NONE;
-	if (index < 16)
+	long unit_index = NONE;
+	if (index < k_player_control_count)
 	{
-		byte *record = datum_get_absolute_inlined(g_player_records, index);
-		if (record)
-			handle = *(long *)(record + 0x2c);
+		s_player_datum *player = (s_player_datum *)datum_get_absolute_inlined(g_player_records, index);
+		if (player)
+			unit_index = player->unit_index;
 	}
-	else if (index < 32)
+	else if (index < k_control_count)
 	{
-		long slot = index - 16;
-		if (((s_simulation_actor_slots_view *)table)->entries[slot].state != NONE)
-			handle = ((s_simulation_actor_slots_view *)table)->entries[slot].handle;
+		long slot = index - k_player_control_count;
+		if (((c_simulation_world_state *)world)->actors[slot].actor_index != NONE)
+			unit_index = ((c_simulation_world_state *)world)->actors[slot].unit_index;
 	}
-	return handle;
+	return unit_index;
 }
 
 // Takes an event out of the queue and frees it.
@@ -191,15 +162,15 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 	}
 	owner->count--;
 	if (node != 0)
-		replication_node_free(node, 1);
+		replication_node_free(node, k_free_event_node);
 }
 
 /* Frees a block. What it asks the allocator about the block first is not used, and is there to match the
    original's code. */
 static __forceinline void free_block(void *block)
 {
-	long info;
-	g_network_heap.allocator->allocator->get_info(block, &info);
+	long allocation_info;
+	g_network_heap.allocator->allocator->get_info(block, &allocation_info);
 	allocator_globals_release(g_network_heap.allocator, block);
 }
 
@@ -209,7 +180,7 @@ s_replication_event_node *replication_node_free(s_replication_event_node *node, 
 {
 	if (node->data)
 		free_block(node->data);
-	if (flags & 1)
+	if (flags & k_free_event_node)
 		free_block(node);
 	return node;
 }
@@ -224,7 +195,7 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 		node->has_started = 0;
 		node->definition_index = NONE;
 		node->timeout = NONE;
-		for (long i = 0; i < 2; i++)
+		for (long i = 0; i < k_event_entity_limit; i++)
 			(&node->first_entity_index)[i] = NONE;
 		node->data = 0;
 		node->size = 0;
@@ -278,17 +249,19 @@ struct s_event_distribution
 // type says so (v4), the entities are not deleted on the other machines while the event is in the queue.
 // @retail 0x8b4d0
 void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
-	const long *entities, dword machine_mask, long size, const void *data, long timeout)
+	const long *entities, dword machine_mask, long size, const void *payload, long timeout)
 {
 	dword mask = 0;
 	s_view_iterator iterator = { (dword)NONE, 0 };
 	c_simulation_view *view;
 	while (world_next_view(distribution->world, &iterator, &view))
 	{
-		if (view->established() && view->machine_index >= 0 && view->machine_index < 16 &&
+		if (view->established() && view->machine_index >= 0 && view->machine_index < k_machine_mask_bits &&
 			(machine_mask & (1 << view->machine_index)))
 			mask |= 1 << view->world_index;
 	}
+
+	// Allocate one shared event for all established views.
 	if (mask)
 	{
 		s_replication_event_node *node = replication_node_new(distribution->owner);
@@ -306,7 +279,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 			}
 			bool data_copied = true;
 			if (size > 0)
-				data_copied = replication_node_set_data(node, size, data);
+				data_copied = replication_node_set_data(node, size, payload);
 			if (data_copied)
 			{
 				if (definition->v4())
@@ -315,8 +288,8 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 					{
 						if (entities[i] != NONE)
 						{
-							s_simulation_entity *datum = &distribution->entities->entries[entities[i] & 0x3ff];
-							datum->pending_event_count++;
+							s_simulation_entity *entity = &distribution->entities->entries[entities[i] & k_entity_index_mask];
+							entity->pending_event_count++;
 						}
 					}
 				}
@@ -330,82 +303,82 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 	}
 }
 
-// Hands the controls of the actors in the mask to the views of all clients of a distributed game. input has
-// a control state of 0x7c bytes for each actor. In a view, the actors come after the 16 players.
+// The first control slots belong to players. Actors follow them in each client's view.
+// Keep the destination byte-based in both loops so the compiler copies the packet unaligned.
 // @retail 0x69b50
 void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
- long i = 0;
- const byte *cursor = input;
- s_simulation_world_actor *actor = world->actors;
- for (; i < 16; i++, cursor += 0x7c, actor++)
- {
-  if (actor->actor_index != NONE && (mask & (1 << i)))
-  {
-   s_weapon_activity_result action;
-   simulation_control_from_actor_state(cursor, &action, actor->unit_index);
-   long index = actor->actor_index + 16;
-   s_view_iterator iterator = { 0x10, 0 };
-   c_simulation_view *view;
-   while (world_next_view(world, &iterator, &view))
-   {
-    byte *destination = (byte *)view->data + 0x5098;
-    if (destination)
-    {
-     memcpy(destination + 0x18 + index * 0x34, &action, 0x34);
-     *(dword *)(destination + 0x10) |= 1 << index;
-    }
-   }
-  }
- }
+	long i = 0;
+	const byte *cursor = input;
+	s_simulation_world_actor *actor = world->actors;
+	for (; i < k_actor_control_count; i++, cursor += (long)sizeof(s_unit_control_input), actor++)
+	{
+		if (actor->actor_index != NONE && (mask & (1 << i)))
+		{
+			s_simulation_control_packet packet;
+			simulation_control_from_actor_state(cursor, &packet, actor->unit_index);
+			long index = actor->actor_index + k_player_control_count;
+			s_view_iterator iterator = { k_distributed_client_view_mask, 0 };
+			c_simulation_view *view;
+			while (world_next_view(world, &iterator, &view))
+			{
+				byte *destination = (byte *)view->data + (long)offsetof(c_replication_view_storage, updates);
+				if (destination)
+				{
+					memcpy(destination + (long)offsetof(c_control_replicator, controls) + index * (long)sizeof(packet),
+						&packet, sizeof(packet));
+					((c_control_replicator *)destination)->active_mask |= 1 << index;
+				}
+			}
+		}
+	}
 }
 
-/* Hands the controls of the players in the mask to the views of the clients of a distributed game, except
-   to the player's own machine. input has an action of 0x5c bytes for each player. A player without a unit
-   is left out. */
+// Skip players without units and omit the echo to the player's own machine.
 // @retail 0x69a00
 void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
- for (long i = 0; i < 16; i++)
- {
-  s_simulation_world_player *player = &world->players[i];
-  if (player->player_index != NONE && (mask & (1 << i)))
-  {
-   byte *datum = g_player_records->data + (player->datum_index & 0xffff) * 0x21c;
-   s_weapon_activity_result action;
-   simulation_control_from_player_action(&action, input + i * 0x5c, *(long *)(datum + 0x2c));
-   if (*(long *)(datum + 0x2c) != NONE)
-   {
-    long index = player->player_index;
-    s_machine_address address = *(s_machine_address *)world->players[i].machine;
-    s_view_iterator iterator = { 0x10, 0 };
-    c_simulation_view *view;
-    while (world_next_view(world, &iterator, &view))
-    {
-     s_machine_address other = view->address;
-     if (memcmp(&other, &address, sizeof(address)))
-     {
-      byte *destination = (byte *)view->data + 0x5098;
-      if (destination)
-      {
-       memcpy(destination + 0x18 + index * 0x34, &action, 0x34);
-       *(dword *)(destination + 0x10) |= 1 << index;
-      }
-     }
-    }
-   }
-  }
- }
+	for (long i = 0; i < k_player_control_count; i++)
+	{
+		s_simulation_world_player *player = &world->players[i];
+		if (player->player_index != NONE && (mask & (1 << i)))
+		{
+			s_player_datum *datum = PLAYER_DATUM_AT(player->datum_index);
+			s_simulation_control_packet packet;
+			simulation_control_from_player_action(&packet, input + i * (long)sizeof(s_player_action), datum->unit_index);
+			if (datum->unit_index != NONE)
+			{
+				long index = player->player_index;
+				s_machine_address address = *(s_machine_address *)world->players[i].machine;
+				s_view_iterator iterator = { k_distributed_client_view_mask, 0 };
+				c_simulation_view *view;
+				while (world_next_view(world, &iterator, &view))
+				{
+					s_machine_address other = view->address;
+					if (memcmp(&other, &address, sizeof(address)))
+					{
+						byte *destination = (byte *)view->data + (long)offsetof(c_replication_view_storage, updates);
+						if (destination)
+						{
+							memcpy(destination + (long)offsetof(c_control_replicator, controls) + index * (long)sizeof(packet),
+								&packet, sizeof(packet));
+							((c_control_replicator *)destination)->active_mask |= 1 << index;
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 struct s_player_object_motion
 {
- long object_index;
- point3f position;
- vector3f forward;
- vector3f up;
- vector3f linear;
- vector3f angular;
+	long object_index;
+	point3f position;
+	vector3f forward;
+	vector3f up;
+	vector3f linear;
+	vector3f angular;
 };
 
 // Modes 1 and 2 store the original action and queue its controls if an authority view exists.
@@ -414,51 +387,53 @@ struct s_player_object_motion
 // @retail 0x847d0
 void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input)
 {
- if (controller->control_mode != 1 && controller->control_mode != 2)
- {
-  byte buffer[0x5c];
-  s_bitstream stream;
-  stream.data = buffer;
-  stream.size_in_bytes = sizeof(buffer);
-  stream.byte_alignment = 1;
-  stream.mode = 1;
-  memset(buffer, 0, sizeof(buffer));
-  stream.bit_position = 0;
-  stream.checkpoint_count = 0;
-  stream.error = false;
-  stream.discarded_bit_count = 0;
-  stream.rollback_count = 0;
-  player_action_encode(&stream, input);
-  long size = (stream.bit_position + 7) / 8;
-  stream.size_in_bytes = size;
-  long remainder = stream.size_in_bytes % stream.byte_alignment;
-  if (remainder) stream.size_in_bytes += stream.byte_alignment - remainder;
-  stream.mode = 2;
-  bitstream_begin_reading(&stream);
-  player_action_decode(&stream, &controller->action);
-  controller->state_time = g_game_time_globals->game_time;
- }
- else
- {
-  c_control_replicator *destination = 0;
-  c_simulation_view *view = 0;
-  s_view_iterator iterator = { 0xa, 0 };
-  world_next_view(controller->world, &iterator, &view);
-  if (view) destination = (c_control_replicator *)((byte *)view->data + 0x5098);
-  controller->state_time = g_game_time_globals->game_time;
-  controller->action = *input;
-  s_weapon_activity_result action;
-  simulation_control_from_player_action(&action, (const byte *)&controller->action,
-   PLAYER_DATUM_AT(controller->game_player_index)->unit_index);
-  s_player_object_motion motion;
-  bool valid = simulation_player_get_motion(controller->game_player_index, &motion);
-  if (destination)
-  {
-   long index = controller->player_index;
-   memcpy(&destination->controls[index], &action, sizeof(action));
-   destination->active_mask |= 1 << index;
-   if (controller->control_mode == 1 && valid)
-    destination->set_pending_motion(index, (const s_dword40 *)&motion);
-  }
- }
+	if (controller->control_mode != _control_local_client && controller->control_mode != _control_send_only)
+	{
+		byte buffer[sizeof(s_player_action)];
+		s_bitstream stream;
+		stream.data = buffer;
+		stream.size_in_bytes = sizeof(buffer);
+		stream.byte_alignment = 1;
+		stream.mode = _stream_writing;
+		memset(buffer, 0, sizeof(buffer));
+		stream.bit_position = 0;
+		stream.checkpoint_count = 0;
+		stream.error = false;
+		stream.discarded_bit_count = 0;
+		stream.rollback_count = 0;
+		player_action_encode(&stream, input);
+		long size = (stream.bit_position + (CHAR_BIT - 1)) / CHAR_BIT;
+		stream.size_in_bytes = size;
+		long remainder = stream.size_in_bytes % stream.byte_alignment;
+		if (remainder)
+			stream.size_in_bytes += stream.byte_alignment - remainder;
+		stream.mode = _stream_written;
+		bitstream_begin_reading(&stream);
+		player_action_decode(&stream, &controller->action);
+		controller->state_time = g_game_time_globals->game_time;
+	}
+	else
+	{
+		c_control_replicator *destination = 0;
+		c_simulation_view *view = 0;
+		s_view_iterator iterator = { k_authority_view_mask, 0 };
+		world_next_view(controller->world, &iterator, &view);
+		if (view)
+			destination = &((c_replication_view_storage *)view->data)->updates;
+		controller->state_time = g_game_time_globals->game_time;
+		controller->action = *input;
+		s_simulation_control_packet packet;
+		simulation_control_from_player_action(&packet, (const byte *)&controller->action,
+			PLAYER_DATUM_AT(controller->game_player_index)->unit_index);
+		s_player_object_motion motion;
+		bool valid = simulation_player_get_motion(controller->game_player_index, &motion);
+		if (destination)
+		{
+			long index = controller->player_index;
+			memcpy(&destination->controls[index], &packet, sizeof(packet));
+			destination->active_mask |= 1 << index;
+			if (controller->control_mode == _control_local_client && valid)
+				destination->set_pending_motion(index, (const s_dword40 *)&motion);
+		}
+	}
 }

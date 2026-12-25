@@ -52,9 +52,7 @@ enum
 	k_clump_regular_prop_limit = 20,
 	k_clump_exhausted_priority = 4,
 	k_object_has_prop_flag = 2,
-	_body_depleted_bit = 2,
 	_unit_ignored_by_ai_bit = 7,
-	_unit_target_priority_bonus_bit = 8,
 	_creature_ai_controller = 0,
 	_creature_without_actor = 1,
 	k_cluster_word_shift = 5,
@@ -981,7 +979,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 				}
 			case _object_kind_biped:
 				{
-					bool body_depleted = (bool)((((s_object_common_datum *)object)->vitality_flags >> _body_depleted_bit) & 1);
+					bool body_depleted = (bool)((((s_object_common_datum *)object)->vitality_flags >> _prop_body_depleted_bit) & 1);
 					bool player_controlled = false;
 					short team;
 					if (object->actor_index != NONE)

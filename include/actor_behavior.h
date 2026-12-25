@@ -8,17 +8,52 @@
 #include "slot_handler.h"
 #include "layout_checks.h"
 
-// Indices in g_actor_behavior_handler_table used when an actor assesses danger.
+// Indices in g_actor_behavior_handler_table.
 enum
 {
-	_behavior_top = 1,
-	_behavior_wait = 7,
-	_behavior_flee_projectile = 12,
+	_behavior_top = 0x1,
+	_behavior_command_script = 0x4,
+	_behavior_hold_position = 0x5,
+	_behavior_wait = 0x7,
+	_behavior_cover_wait = 0xa,
+	_behavior_flee_projectile = 0xc,
+	_behavior_combat = 0xe,
 	_behavior_melee = 0x10,
 	_behavior_leap_melee = 0x11,
+	_behavior_lone_aggression = 0x18,
 	_behavior_threat_aggression = 0x19,
+	_behavior_joint_search = 0x1b,
 	_behavior_cover_group = 0x2a,
-	_behavior_retreat_group = 0x38
+	_behavior_take_cover = 0x2b,
+	_behavior_dive_trigger = 0x2f,
+	_behavior_retreat_group = 0x38,
+	_behavior_retreat_leader = 0x3e,
+	_behavior_retreat_casualty = 0x3f,
+	_behavior_retreat_surprise = 0x43,
+	_behavior_vehicle_enter = 0x4c,
+	_behavior_player_vehicle = 0x4d,
+	_behavior_vehicle_reentry = 0x4e,
+	_behavior_vehicle_seek = 0x4f,
+	_behavior_vehicle_combat = 0x51,
+	_behavior_vehicle_flip = 0x5d,
+	_behavior_vehicle_crouch = 0x5e,
+	_behavior_vehicle_patrol = 0x5f,
+	_behavior_vehicle_area = 0x60,
+	_behavior_ally_body = 0x64,
+	_behavior_default = 0x68,
+	_behavior_standby = 0x6a,
+	_behavior_squad_area = 0x6b,
+	_behavior_point_circuit = 0x6c,
+	_behavior_patrol_route = 0x6d,
+	_behavior_swarm_root = 0x72,
+	_behavior_release_creature = 0x77,
+	_behavior_group_assault = 0x78,
+	_behavior_taunt = 0x79,
+	_behavior_choose_weapon = 0x7b,
+	_behavior_vehicle_melee = 0x7c,
+	_behavior_hold_formation = 0x7e,
+	_behavior_provoke_ally = 0x7f,
+	_behavior_deploy_weapon = 0x82
 };
 
 enum
@@ -27,8 +62,6 @@ enum
 	k_flee_request_priority = 3
 };
 
-/* Handler masks allow alert states in bits 0 through 9, foot movement in bit 10,
-   driving in bit 11 and riding as a passenger in bit 12. */
 /* In behavior 4 the actor runs the script named by its active_command_script_index. */
 struct s_command_script_behavior_state
 {

@@ -7,32 +7,10 @@
 #include "replication_entity_channel.h"
 #include "simulation_view_records.h"
 #include "network_message_types.h"
-#include <string.h>
 #include "simulation_controller_action.h"
 #include "simulation_world_and_updates.h"
 #include "simulation_control_to_action.h"
 #include "player_lifecycle.h"
-
-struct s_simulation_controller
-{
-	long player_index;
-	long field_04;
-	long control_mode;
-	t_player_key key;
-	s_machine_address machine;
-	byte field_1e[2];
-	c_simulation_world_state *world;
-	bool field_24;
-	bool field_25;
-	byte field_26[2];
-	long state_time;
-	s_player_action action;
-};
-
-static inline bool controller_world_is_authority(c_simulation_world_state *world)
-{
-	return world->state != 3 && world->state != 5;
-}
 
 // In modes 4 and 5, refreshes the remote player's action from the player's view on the host or the
 // authority's view on a client. Mode 2 always fails. The stored action must be valid, have a timestamp
@@ -40,39 +18,40 @@ static inline bool controller_world_is_authority(c_simulation_world_state *world
 // @retail 0x84990
 bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output)
 {
- bool result = false;
- if (controller->control_mode >= 4 && controller->control_mode <= 5)
- {
-  c_simulation_world_state *world = controller->world;
-  c_simulation_view *view;
-  if (controller_world_is_authority(world))
-   view = simulation_world_find_view_by_address(world, &controller->machine);
-  else
-   view = simulation_world_get_authority_view(world);
-  if (view)
-  {
-   // The view stores its control replicator in c_replication_view_storage::updates.
-   c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
-   if (source)
-   {
-    long control_index = controller->player_index;
-    s_weapon_activity_result activity;
-    if (source->take_received_control(control_index, (s_dword34 *)&activity))
-    {
-     s_player_action action;
-     simulation_control_to_player_action(&activity, &action);
-     controller->action = action;
-     controller->state_time = g_game_time_globals->game_time;
-    }
-   }
-  }
- }
- if (controller->control_mode != 2 && controller->state_time != NONE &&
-  (g_game_time_globals->game_time - controller->state_time) * g_game_time_globals->seconds_per_tick < g_network_configuration.control_expiry_time &&
-  player_action_input_has_valid_values(&controller->action))
- {
-  *output = controller->action;
-  result = true;
- }
- return result;
+	bool result = false;
+	if (controller->control_mode >= _control_remote_on_host && controller->control_mode <= _control_remote_on_client)
+	{
+		c_simulation_world_state *world = controller->world;
+		c_simulation_view *view;
+		if (controller_world_is_authority(world))
+			view = simulation_world_find_view_by_address(world, &controller->machine);
+		else
+			view = simulation_world_get_authority_view(world);
+		if (view)
+		{
+			c_control_replicator *source = &((c_replication_view_storage *)view->data)->updates;
+			if (source)
+			{
+				long control_index = controller->player_index;
+				s_simulation_control_packet packet;
+				if (source->take_received_control(control_index, (s_dword34 *)&packet))
+				{
+					s_player_action action;
+					simulation_control_to_player_action(&packet, &action);
+					controller->action = action;
+					controller->state_time = g_game_time_globals->game_time;
+				}
+			}
+		}
+	}
+
+	// A cached action expires even if the view no longer exists.
+	if (controller->control_mode != _control_send_only && controller->state_time != NONE &&
+		(g_game_time_globals->game_time - controller->state_time) * g_game_time_globals->seconds_per_tick < g_network_configuration.control_expiry_time &&
+		player_action_input_has_valid_values(&controller->action))
+	{
+		*output = controller->action;
+		result = true;
+	}
+	return result;
 }

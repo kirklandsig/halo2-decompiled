@@ -34,8 +34,6 @@ inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_
 	return !shot_tracks_only(player_index, target->flags) || ((*(byte const *)barrel & 1) && target->first > 0.0f);
 }
 
-void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_target_result *result);
-
 inline void send_shot_target(long player_index, s_object_relevance_source *source, s_aim_target_result *result)
 {
 	simulation_aim_target_to_entity(source, result);

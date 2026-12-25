@@ -75,7 +75,8 @@ struct s_weapon_trigger_definition
 	short behavior;
 	short barrel_index;
 	short primary_barrel;
-	byte unknown0c[4];
+	short replication_mode;
+	byte unknown0e[2];
 	real hold_detection_time;
 	real hold_pull_threshold;
 	short hold_action;
@@ -93,6 +94,7 @@ struct s_weapon_trigger_definition
 CHECK_OFFSET(s_weapon_trigger_definition, input_index, 0x4);
 CHECK_OFFSET(s_weapon_trigger_definition, barrel_index, 0x8);
 CHECK_OFFSET(s_weapon_trigger_definition, primary_barrel, 0xa);
+CHECK_OFFSET(s_weapon_trigger_definition, replication_mode, 0xc);
 CHECK_OFFSET(s_weapon_trigger_definition, hold_action, 0x18);
 CHECK_OFFSET(s_weapon_trigger_definition, press_action, 0x1a);
 CHECK_OFFSET(s_weapon_trigger_definition, charge_expired_action, 0x24);
@@ -284,6 +286,8 @@ CHECK_OFFSET(s_weapon_definition, battery_failure_threshold, 0x25c);
 CHECK_OFFSET(s_weapon_definition, battery_failure_probability, 0x260);
 CHECK_OFFSET(s_weapon_definition, camouflage_weakening, 0x27c);
 CHECK_OFFSET(s_weapon_definition, camouflage_limit, 0x280);
+CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
+CHECK_OFFSET(s_weapon_definition, barrels, 0x2d4);
 CHECK_OFFSET(s_weapon_definition, switch_on_rate, 0x2d8);
 CHECK_OFFSET(s_weapon_definition, switch_off_rate, 0x2dc);
 CHECK_SIZE(s_weapon_definition, 0x308);

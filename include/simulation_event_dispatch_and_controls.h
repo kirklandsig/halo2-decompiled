@@ -85,7 +85,17 @@ public:
 	virtual void v1(long control_index, long observers, real *relevance, long *update_interval) {}
 };
 
-/* A control, laid out as s_weapon_activity_result: aim, movement, buttons, weapons and aim target. */
+enum
+{
+	k_player_control_count = 16,
+	k_actor_control_count = 16,
+	k_control_count = k_player_control_count + k_actor_control_count,
+	k_authority_view_mask = 0xa,
+	k_distributed_client_view_mask = 0x10,
+	k_event_channel_count = 15
+};
+
+/* A control, laid out as s_simulation_control_packet: aim, movement, buttons, weapons and aim target. */
 struct s_dword34
 {
 	dword v[13];
@@ -122,12 +132,14 @@ public:
 	c_control_relevance_source *source;
 	dword active_mask;
 	dword received_control_mask;
-	s_dword34 controls[32];
-	dword times[32];
+	s_dword34 controls[k_control_count];
+	dword times[k_control_count];
 	dword pending_motion_mask;
 	dword received_motion_mask;
-	s_dword40 motion_states[32];
+	s_dword40 motion_states[k_control_count];
 };
+
+enum { k_event_entity_limit = 2 };
 
 /* An event as the dispatcher reads it, which is the start of an s_replication_event_node. handles has its
    entities. */
@@ -136,7 +148,7 @@ struct s_simulation_event_header
 	long unknown00;
 	long type;
 	byte unknown08[8];
-	long handles[2];
+	long handles[k_event_entity_limit];
 };
 
 /* An entity as the entity channel of a view keeps it (s_handle_entry). state is 0 for none, 1 to be
@@ -304,19 +316,21 @@ public:
 	virtual void v4(s_replication_event_node *node, long observers, real *priority, long *size) {}
 };
 
+class c_replication_event_channel;
+
 /* The queue of the events that wait to be sent, shared by the views of all machines. */
 struct s_replication_event_queue
 {
 	byte unknown00[4];
 	c_replication_event_dispatch *manager;
-	byte unknown08[0x40];
+	byte unknown08[4];
+	c_replication_event_channel *senders[k_event_channel_count];
 	long count;
 	s_replication_event_node *head;
 };
 
 void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node);
 s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags);
-class c_replication_event_channel;
 
 /* The events that a packet carried. They are kept until the packet is known to have arrived or to be lost. */
 struct s_replication_packet_event_link

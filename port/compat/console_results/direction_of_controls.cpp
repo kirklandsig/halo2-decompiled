@@ -10,7 +10,7 @@ static void port_direct(vector3f *out, real const *given)
 {
 	static byte input[0x100], state[0x100];
 	memcpy(input, given, 8);
-	simulation_control_to_actor_state((s_weapon_activity_result const *)input, (s_unit_control_input *)state);
+	simulation_control_to_actor_state((s_simulation_control_packet const *)input, (s_unit_control_input *)state);
 	memcpy(out, state + 0x34, 12);
 }
 

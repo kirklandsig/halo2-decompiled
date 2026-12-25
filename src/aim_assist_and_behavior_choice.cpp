@@ -90,26 +90,6 @@ enum
 
 enum
 {
-	_behavior_command_script = 0x4,
-	_behavior_hold_position = 0x5,
-	_behavior_cover_wait = 0xa,
-	_behavior_combat_group = 0xe,
-	_behavior_joint_search = 0x1b,
-	_behavior_standby = 0x6a,
-	_behavior_point_circuit = 0x6c,
-	_behavior_swarm_root = 0x72,
-	_behavior_release_creature = 0x77,
-	_behavior_group_assault = 0x78,
-	_behavior_taunt = 0x79,
-	_behavior_choose_weapon = 0x7b,
-	_behavior_vehicle_melee = 0x7c,
-	_behavior_hold_formation = 0x7e,
-	_behavior_provoke_ally = 0x7f,
-	_behavior_deploy_weapon = 0x82
-};
-
-enum
-{
 	_biped_physics_walking = 1,
 	_weapon_tracking_lock_on = 1,
 	_weapon_tracking_homing = 2,
@@ -695,20 +675,20 @@ s_candidate_list g_actor_behavior_elite_override_lists_table[2] = { { _behavior_
 s_candidate_entry g_actor_behavior_grunt_root_overrides_table[1] = { CANDIDATE(_insertion_after, _behavior_cover_group, _behavior_group_assault, NONE, 0.0f) };
 s_candidate_entry g_actor_behavior_grunt_standby_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_provoke_ally, NONE, 0.0f) };
 s_candidate_entry g_actor_behavior_grunt_combat_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_deploy_weapon, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_grunt_override_lists_table[3] = { { _behavior_top, { 0 }, g_actor_behavior_grunt_root_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_grunt_standby_overrides_table, 1 }, { _behavior_combat_group, { 0 }, g_actor_behavior_grunt_combat_overrides_table, 1 } };
+s_candidate_list g_actor_behavior_grunt_override_lists_table[3] = { { _behavior_top, { 0 }, g_actor_behavior_grunt_root_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_grunt_standby_overrides_table, 1 }, { _behavior_combat, { 0 }, g_actor_behavior_grunt_combat_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_jackal_root_overrides_table[1] = { CANDIDATE(_insertion_after, _behavior_command_script, _behavior_hold_formation, NONE, 0.0f) };
 s_candidate_list g_actor_behavior_jackal_override_lists_table[1] = { { _behavior_top, { 0 }, g_actor_behavior_jackal_root_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_bugger_cover_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_cover_wait, _behavior_timer_group_start_tick, -1.0f) };
 s_candidate_entry g_actor_behavior_bugger_standby_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_point_circuit, NONE, 0.0f) };
 s_candidate_list g_actor_behavior_bugger_override_lists_table[2] = { { _behavior_cover_group, { 0 }, g_actor_behavior_bugger_cover_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_bugger_standby_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_marine_combat_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_deploy_weapon, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_marine_override_lists_table[1] = { { _behavior_combat_group, { 0 }, g_actor_behavior_marine_combat_overrides_table, 1 } };
+s_candidate_list g_actor_behavior_marine_override_lists_table[1] = { { _behavior_combat, { 0 }, g_actor_behavior_marine_combat_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_flood_root_overrides_table[2] = { CANDIDATE(_insertion_first, NONE, _behavior_release_creature, NONE, 0.0f), CANDIDATE(_insertion_replace, _behavior_cover_group, _behavior_group_assault, NONE, 0.0f) };
 s_candidate_entry g_actor_behavior_flood_search_overrides_table[1] = { CANDIDATE(_insertion_replace, _behavior_hold_position, NONE, NONE, 0.0f) };
 s_candidate_list g_actor_behavior_flood_override_lists_table[2] = { { _behavior_top, { 0 }, g_actor_behavior_flood_root_overrides_table, 2 }, { _behavior_joint_search, { 0 }, g_actor_behavior_flood_search_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_sentinel_root_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_choose_weapon, NONE, 0.0f) };
 s_candidate_entry g_actor_behavior_sentinel_combat_overrides_table[1] = { CANDIDATE(_insertion_replace, _behavior_melee, _behavior_vehicle_melee, NONE, 0.0f) };
-s_candidate_list g_actor_behavior_sentinel_override_lists_table[2] = { { _behavior_top, { 0 }, g_actor_behavior_sentinel_root_overrides_table, 1 }, { _behavior_combat_group, { 0 }, g_actor_behavior_sentinel_combat_overrides_table, 1 } };
+s_candidate_list g_actor_behavior_sentinel_override_lists_table[2] = { { _behavior_top, { 0 }, g_actor_behavior_sentinel_root_overrides_table, 1 }, { _behavior_combat, { 0 }, g_actor_behavior_sentinel_combat_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_juggernaut_root_overrides_table[1] = { CANDIDATE(_insertion_replace, _behavior_cover_group, _behavior_taunt, NONE, 0.0f) };
 s_candidate_list g_actor_behavior_juggernaut_override_lists_table[1] = { { _behavior_top, { 0 }, g_actor_behavior_juggernaut_root_overrides_table, 1 } };
 

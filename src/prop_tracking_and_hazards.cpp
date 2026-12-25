@@ -51,10 +51,7 @@ enum
 {
 	k_actor_hazard_size = offsetof(s_actor_view, surprise_level) - offsetof(s_actor_view, hazard_type),
 	_vehicle_ai_collision_hazard_bit = 7,
-	_direction_hazard = 5,
-	_dialogue_projectile_attached = 0xae,
 	_dialogue_player_gaze = 0xa3,
-	_knowledge_from_object = 0,
 	_default_insertion_mode = 0,
 	k_hazard_look_priority = 0
 };
@@ -79,10 +76,8 @@ enum
 	k_target_memory_decay_after_search = 2,
 	k_other_memory_decay_after_search = 3,
 	k_squad_blind_flag = 1,
-	_behavior_class_mounted_weapon = 15,
 	_probe_center = 0,
-	_probe_around_target = 2,
-	_posture_2 = 2
+	_probe_around_target = 2
 };
 
 #define k_hazard_prediction_seconds 1.5f
@@ -238,12 +233,12 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 		{
 			actor->override_ticks =
 				(short)real_to_long((real)g_game_time_globals->ticks_per_second * k_hazard_look_seconds);
-			actor->override_direction_type = _direction_hazard;
+			actor->override_direction_type = _actor_direction_hazard;
 			actor->override_priority = k_hazard_look_priority;
 		}
 		// Refresh knowledge of friendly, self-fired or attached hazards even without direct perception.
 		if (actor->hazard_allegiance != _hazard_hostile_or_unassigned || attached)
-			actor_update_object_knowledge(actor_index, actor->hazard_object_index, _knowledge_from_object,
+			actor_update_object_knowledge(actor_index, actor->hazard_object_index, _knowledge_silent,
 				actor->hazard_prop_ref_index, NONE, NONE);
 	}
 finished:

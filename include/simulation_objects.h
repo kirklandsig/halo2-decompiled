@@ -292,6 +292,8 @@ bool __fastcall simulation_unit_set_player(long unit_index, long player_index);
 // The four weapon definitions and four ammunition states can change independently.
 enum
 {
+	k_unit_weapon_set_bits = 5,
+	k_unit_weapon_slot_bits = 3,
 	k_unit_control_field = k_object_update_field_count,
 	k_unit_vehicle_field = 11,
 	k_unit_aim_field = 12,

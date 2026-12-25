@@ -6,6 +6,33 @@
 
 #include "simulation_aim_target.h"
 
+enum
+{
+	k_firing_player_bits = 4,
+	k_projectile_target_node_bits = 5,
+	k_impact_node_bits = 8,
+	k_impact_material_bits = 16,
+	k_impact_position_bits = 12
+};
+
+// A world impact ends after the material. An object impact adds the stop flag and hit node.
+struct s_projectile_impact_payload
+{
+	long definition_index;
+	real first_scale;
+	real second_scale;
+	vector3f direction;
+	vector3f position;
+	vector3f normal;
+	word material_index;
+	byte unknown32[2];
+	bool has_stopped;
+	dword node_index;
+};
+CHECK_OFFSET(s_projectile_impact_payload, has_stopped, 0x34);
+CHECK_OFFSET(s_projectile_impact_payload, node_index, 0x38);
+CHECK_SIZE(s_projectile_impact_payload, 0x3c);
+
 /* slot is one of four inventory slots or NONE for the weapon itself. barrel selects 0 or 1.
    A relative aim point is measured from a node of the second entity. The unit's aim target
    and the weapon's lock on a target entity and marker are sent independently. */

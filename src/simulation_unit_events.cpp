@@ -5,6 +5,11 @@
    simulation_damage_events_apply.cpp handles damage events. */
 
 #include "simulation_types.h"
+#include "simulation_entity_identifier.h"
+#include "object_tag_definitions.h"
+#include "player_datum.h"
+#include "weapons.h"
+#include <limits.h>
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -36,6 +41,160 @@
 #include "bitstream_reading_and_writing.h"
 #include "simulation_position_encoding.h"
 
+// Unit creation sends the first three slots with their ammunition.
+enum
+{
+	k_unit_creation_mask = 0x5dcc3f,
+	k_unit_creation_bits = 0x91,
+	k_unit_weapon_types_mask = 0x3c000,
+	k_unit_weapon_states_mask = 0x3c0000,
+	k_control_update_bits = 0x22,
+	k_vehicle_update_bits = 0x2c,
+	k_aim_update_bits = 0x29,
+	k_weapon_set_update_bits = 0x23,
+	k_weapon_type_update_bits = 0x27,
+	k_weapon_state_update_bits = 0x32,
+	k_grenade_update_bits = 0x28,
+	k_camouflage_update_bits = 0x1f
+};
+
+#define k_fixed_creation_relevance -1.0f
+#define k_melee_scale_factor 255.0f
+#define k_aim_component_tolerance 0.0001f
+
+// The player update has one presence bit per field, in this order.
+enum
+{
+	k_player_death_marker_field,
+	k_player_speed_field,
+	k_player_waypoint_field,
+	k_player_teleporter_field,
+	k_player_statistics_field,
+	k_player_lives_field,
+	k_player_betrayer_field,
+	k_player_respawn_seconds_field,
+	k_player_vehicle_ban_field,
+	k_player_active_field,
+	k_player_sitting_out_field,
+	k_player_update_field_count
+};
+
+enum
+{
+	k_player_slot_bits = 5,
+	k_respawn_ticks_bits = 16,
+	k_death_position_bits = 96,
+	k_speed_multiplier_bits = 16,
+	k_speed_multiplier_maximum = 0xffff,
+	k_waypoint_action_bits = 3,
+	k_connection_sample_bits = 16,
+	k_loss_percent_bits = 7,
+	k_remaining_lives_bits = 7,
+	k_respawn_seconds_bits = 10
+};
+
+#define k_speed_multiplier_step 3.0518044e-5f
+#define k_speed_multiplier_scale 32767.5f
+#define k_maximum_speed_multiplier 2.0f
+
+enum
+{
+	k_surface_group_count = sizeof(g_breakable_surface_slot_tables.slot_identifiers) / sizeof(long),
+	k_surface_group_size = sizeof(dword) * CHAR_BIT,
+	k_surface_slot_count = k_surface_group_count * k_surface_group_size,
+	k_surface_group_index_bits = sizeof(short) * CHAR_BIT,
+	k_surface_group_update_flag = 1,
+	k_surface_mask_word_shift = 5,
+	k_surface_group_byte_shift = 8
+};
+CHECK_SIZE(s_slot_pair, 8);
+
+enum
+{
+	k_melee_action_bits = 2,
+	k_melee_suppress_hit_damage = 1,
+	k_melee_action_limit = 3,
+	k_pickup_type_bits = 3,
+	k_pickup_rounds_bits = 16,
+	k_pickup_base_bits = 12,
+	k_pickup_ammunition_bits = 0x1c,
+	k_grenade_type_bits = 1,
+	k_grenade_release_bits = 0x42,
+	k_grenade_position_bits = 16,
+	k_vehicle_trick_bits = 2,
+	_vehicle_trick_loop = 3,
+	k_vehicle_board_bits = 0x20,
+	k_melee_damage_bits = 0x2a,
+	k_surface_damage_bits = 0xa0,
+	k_section_response_bits = 9,
+	k_section_index_bits = 4,
+	k_section_response_index_bits = 4,
+	k_damage_aftermath_bits = 0x49,
+	k_damage_scale_bits = 5,
+	k_damage_scale_maximum = 31,
+	k_body_damage_bits = 7,
+	k_body_damage_maximum = 127,
+	k_shield_damage_bits = 6,
+	k_shield_damage_maximum = 63,
+	k_reaction_animation_bits = 4,
+	k_hit_node_bits = 8,
+	k_reaction_type_bits = 3,
+	k_damage_kind_bits = 8,
+	k_melee_scale_bits = 8,
+	k_melee_scale_maximum = 255,
+	k_melee_material_bits = 16,
+	k_breakable_index_bits = 8,
+	k_instance_index_bits = 10,
+	k_collision_surface_bits = 17,
+	k_surface_location_bits = 64,
+	k_surface_position_bits = 13
+};
+
+/* Bit 0 covers the death marker position and its lifetime in ticks (respawn_ticks).
+   Bit 1 sets the speed multiplier from 0 to 2. Bit 2 carries the three-bit waypoint action.
+   Bits 3 and 4 cover teleporter blocking and connection statistics. Bit 5 gives the remaining lives
+   or -1. Bit 6 identifies the last betrayer or NONE. Bit 7 gives the displayed respawn time.
+   Bits 8 through 10 say whether the player cannot enter vehicles, is in the game or sits out. */
+struct s_game_engine_player_update
+{
+	byte waypoint_action;
+	byte unknown01[3];
+	long respawn_ticks;
+	byte death_position[12];
+	real speed_multiplier;
+	bool is_blocking_teleporter;
+	byte unknown19;
+	short remaining_life_count;
+	long betrayer_slot_index;
+	short respawn_seconds;
+	bool is_vehicle_entry_banned;
+	bool is_active_in_game;
+	bool is_sitting_out;
+	byte unknown25;
+	struct
+	{
+		bool has_optional_samples;
+		byte unknown01;
+		short optional_samples[3];
+		short delay_milliseconds;
+		short packet_rate_tenths;
+		short received_rate_tenths;
+		short loss_percent;
+	} connection_statistics;
+};
+CHECK_SIZE(s_game_engine_player_update, 0x38);
+CHECK_OFFSET(s_game_engine_player_update, speed_multiplier, 0x14);
+CHECK_OFFSET(s_game_engine_player_update, connection_statistics, 0x26);
+
+/* A grenade release includes the grenade type, position and direction of travel but omits speed. */
+struct s_unit_grenade_release_event_data
+{
+	short type;
+	point3f position;
+	vector3f direction;
+};
+CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
+
 c_breakable_surface_group_entity_definition g_simulation_entity_breakable_surface_group;
 c_breakable_surface_damage_event_definition g_simulation_event_breakable_surface_damage;
 c_damage_section_response_event_definition g_simulation_event_damage_section_response;
@@ -59,43 +218,20 @@ c_unit_pickup_event_definition g_simulation_event_unit_pickup;
 
 #define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
-#define UNIT_OBJECT(index) ((s_unit_object_view *)OBJECT(index))
-
-/* Creation data comes from the unit. The replicated fields identify the vehicle, seat, player and actor
-   from the last update. */
-struct s_unit_object_view
-{
-	long definition_index;
-	byte unknown04[0x16];
-	short scenario_placement_index;
-	byte unknown1c[8];
-	long emblem_settings;
-	byte unknown28[0xaf - 0x28];
-	byte map_item_index;
-	byte unknownb0[0x138 - 0xb0];
-	short team_index;
-	byte unknown13a[2];
-	long controlling_player_index;
-	byte unknown140[0x2a0 - 0x140];
-	long replicated_vehicle_index;
-	short replicated_seat_index;
-	byte unknown2a6[2];
-	long replicated_player_index;
-	long replicated_actor_slot_index;
-};
+#define UNIT_OBJECT(index) ((s_unit_record *)OBJECT(index))
 
 /* Groups 0 to 7 have entity slots. Other group numbers return NONE. */
-static long slot_table_identifier(long slot)
+static long surface_group_identifier(long slot)
 {
 	long id = NONE;
 
-	if (slot >= 0 && slot < 8)
+	if (slot >= 0 && slot < k_surface_group_count)
 		id = g_breakable_surface_slot_tables.slot_identifiers[slot];
 	return id;
 }
 
 /* Players 0 to 15 have entity slots. Without a multiplayer engine the result is NONE. */
-static long slot_identifier(short index)
+static long player_entity_identifier(short index)
 {
 	long id = NONE;
 
@@ -105,46 +241,13 @@ static long slot_identifier(short index)
 }
 
 /* The caller supplies the current engine, which can be absent. */
-static long slot_of(c_game_engine_interface *manager, short index)
+static long player_entity_for_engine(c_game_engine_interface *manager, short index)
 {
 	long id = NONE;
 
 	if (manager)
 		id = g_multiplayer_match_state->slots[index];
 	return id;
-}
-
-/* Only the low ten bits identify the slot. The salt can differ. */
-static bool slot_matches(c_game_engine_interface *manager, short index, s_entity_slot *entity)
-{
-	bool result = false;
-
-	if (manager)
-	{
-		long id = g_multiplayer_match_state->slots[index];
-
-		if (id != NONE && ((entity->id ^ id) & 0x3ff) == 0)
-			result = true;
-	}
-	return result;
-}
-
-static void long4_clear(s_long4 *value)
-{
-	value->a = 0;
-	value->b = 0;
-	value->c = 0;
-	value->d = 0;
-}
-
-static void unit_state_clear(s_unit_entity_state *state)
-{
-	state->scenario_index = 0;
-	state->definition_index = 0;
-	*(long *)&state->map_item_index = 0;
-	state->emblem_settings = 0;
-	long4_clear(&state->colors_and_emblem);
-	*(long *)&state->team_index = 0;
 }
 
 // A unit entity represents a biped.
@@ -164,19 +267,19 @@ const char *c_unit_type::v1()
 // @retail 0x9d220
 long c_unit_type::v2()
 {
-	return 0xf8;
+	return sizeof(s_unit_entity_update);
 }
 
 // @retail 0x9d230
 long c_unit_type::v3()
 {
-	return 0x24;
+	return sizeof(s_unit_entity_state);
 }
 
 // @retail 0x9b940
 long c_unit_type::v4()
 {
-	return 0x18;
+	return k_object_update_field_count + k_unit_extra_field_count;
 }
 
 // Creation includes position, motion, control, vehicle, the first three weapon slots and grenades.
@@ -184,56 +287,56 @@ long c_unit_type::v4()
 // @retail 0x9d240
 long c_unit_type::v5()
 {
-	return 0x5dcc3f;
+	return k_unit_creation_mask;
 }
 
 // @retail 0x9dcf0
-void c_unit_type::v9(long a, long b, long *size)
+void c_unit_type::v9(long entity, long observers, long *bits)
 {
-	*size = 0x91;
+	*bits = k_unit_creation_bits;
 }
 
 // @retail 0x9dd00
-void c_unit_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
+void c_unit_type::v10(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
-	real relevance = -1.0f;
+	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	string_format_bounded(buffer, size, "unit creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
+	string_format_bounded(buffer, buffer_size, "unit creation: relevance=%5.3f", relevance);
 }
 
 // Estimates the smallest update by adding 14 unit presence bits to the shared object estimate, then
 // taking the smaller sizes for selected groups. With no shared fields selected the result stays at 14.
-// The original tests masks 0x16 and 0x17 for grenades and camouflage instead of bits 22 and 23.
 // @retail 0x9df10
-void c_unit_type::v11(long a, long b, long c)
+void c_unit_type::v11(long entity, long pending_update, long bits)
 {
-	s_object_update_flags const *flags = (s_object_update_flags const *)b;
+	s_object_update_flags const *flags = (s_object_update_flags const *)pending_update;
 	dword update_flags = flags->flags;
 	long result;
 	flags->object_minimum_update_bits(&result, this);
-	result += 0xe;
-	if ((update_flags & 0x400) && result > 0x22)
-		result = 0x22;
-	if ((update_flags & 0x800) && result > 0x2c)
-		result = 0x2c;
-	if ((update_flags & 0x1000) && result > 0x29)
-		result = 0x29;
-	if ((update_flags & 0x2000) && result > 0x23)
-		result = 0x23;
-	if ((update_flags & 0x3c000) && result > 0x27)
-		result = 0x27;
-	if ((update_flags & 0x3c0000) && result > 0x32)
-		result = 0x32;
-	if ((update_flags & 0x16) && result > 0x28)
-		result = 0x28;
-	if (update_flags & 0x17)
+	result += k_unit_extra_field_count;
+	if ((update_flags & k_unit_control_flag) && result > k_control_update_bits)
+		result = k_control_update_bits;
+	if ((update_flags & k_unit_vehicle_flag) && result > k_vehicle_update_bits)
+		result = k_vehicle_update_bits;
+	if ((update_flags & k_unit_aim_flag) && result > k_aim_update_bits)
+		result = k_aim_update_bits;
+	if ((update_flags & k_unit_update_weapon_set) && result > k_weapon_set_update_bits)
+		result = k_weapon_set_update_bits;
+	if ((update_flags & k_unit_weapon_types_mask) && result > k_weapon_type_update_bits)
+		result = k_weapon_type_update_bits;
+	if ((update_flags & k_unit_weapon_states_mask) && result > k_weapon_state_update_bits)
+		result = k_weapon_state_update_bits;
+	// These two tests use the unshifted field numbers.
+	if ((update_flags & k_unit_grenades_field) && result > k_grenade_update_bits)
+		result = k_grenade_update_bits;
+	if (update_flags & k_unit_camouflage_field)
 	{
-		if (result > 0x1f)
-			result = 0x1f;
+		if (result > k_camouflage_update_bits)
+			result = k_camouflage_update_bits;
 	}
-	*(long *)c = result;
+	*(long *)bits = result;
 }
 
 // Stores the new identifier in the unit. All entities get the next salt at the same time, so the vehicle in
@@ -241,61 +344,62 @@ void c_unit_type::v11(long a, long b, long c)
 // @retail 0x9dea0
 void c_unit_type::v21(s_simulation_entity *entity)
 {
-	s_simulation_entity *unit = (s_simulation_entity *)entity;
-	s_unit_entity_data *data = unit->unit_state;
+	s_simulation_entity *unit = entity;
+	s_unit_entity_update *update = unit->unit_state;
 
 	if (unit->object_index != NONE)
 		((s_object_common_datum *)OBJECT(unit->object_index))->replication_entity_index = unit->identifier;
-	if (data->identifier != NONE)
+	if (update->vehicle_entity_index != NONE)
 	{
-		long salt = (unsigned long)data->identifier >> 28;
-		salt = (salt + 1) % 16;
-		data->identifier = ((byte)salt << 28) | (data->identifier & 0x3ff);
+		long salt = (unsigned long)update->vehicle_entity_index >> k_entity_salt_shift;
+		salt = (salt + 1) % k_entity_salt_count;
+		update->vehicle_entity_index = ((byte)salt << k_entity_salt_shift) | (update->vehicle_entity_index & k_entity_index_mask);
 	}
 }
 
-// A player supplies the unit's colors and emblem. Units without a player get zeros in colors_and_emblem.
+// A player supplies the unit's colors and emblem. Units without a player get zeros in appearance.
 // @retail 0x9d280
-void c_unit_type::v26(long index, long b, s_entity_state *state)
+void c_unit_type::v26(long object_index, long data_size, s_entity_state *state)
 {
 	s_unit_entity_state *unit_state = (s_unit_entity_state *)state;
-	s_unit_object_view *first = UNIT_OBJECT(index);
-	s_unit_object_view *object;
+	s_unit_record *unit = UNIT_OBJECT(object_index);
+	s_unit_record *object;
 
 	memset(unit_state, 0, sizeof(*unit_state));
 
-	object = UNIT_OBJECT(index);
+	object = UNIT_OBJECT(object_index);
 	unit_state->definition_index = object->definition_index;
 	unit_state->scenario_index = object->scenario_placement_index;
-	unit_state->map_item_index = object->map_item_index;
+	unit_state->map_item_index = object->map_item_code;
 	unit_state->emblem_settings = object->emblem_settings;
 
-	memset(&unit_state->colors_and_emblem, 0, sizeof(unit_state->colors_and_emblem));
-	if (first->controlling_player_index != NONE)
+	memset(&unit_state->appearance, 0, sizeof(unit_state->appearance));
+	if (unit->controlling_player != NONE)
 	{
-		s_long4 *element = (s_long4 *)(g_player_records->data + (first->controlling_player_index & 0xffff) * 0x21c + 0x84);
+		s_player_appearance *appearance = (s_player_appearance *)PLAYER_DATUM_AT(unit->controlling_player)->appearance;
 
-		unit_state->colors_and_emblem = *element;
+		unit_state->appearance = *appearance;
 	}
-	unit_state->team_index = first->team_index;
+	unit_state->team_index = unit->team;
 }
 
 // A unit whose body is depleted is not created on a machine without observers.
 // @retail 0x9d250
-bool c_unit_type::v28(long index)
+bool c_unit_type::v28(long object_index)
 {
-	return !TEST_FIELD_BIT(OBJECT(index)->body_depleted);
+	return !TEST_FIELD_BIT(OBJECT(object_index)->body_depleted);
 }
 
+// Forget replicated control and seating when the object is reused.
 // @retail 0x9dc90
-bool c_unit_type::v32(long index)
+bool c_unit_type::v32(long object_index)
 {
-	s_unit_object_view *object = UNIT_OBJECT(index);
+	s_unit_record *object = UNIT_OBJECT(object_index);
 
-	object->replicated_vehicle_index = NONE;
-	object->replicated_seat_index = -1;
+	object->replicated_parent_index = NONE;
+	object->replicated_seat_index = NONE;
 	object->replicated_player_index = NONE;
-	object->replicated_actor_slot_index = NONE;
+	object->replicated_actor_index = NONE;
 	return true;
 }
 
@@ -316,103 +420,103 @@ const char *c_game_engine_player_entity_definition::v1()
 // @retail 0x9beb0
 long c_game_engine_player_entity_definition::v2()
 {
-	return 0x38;
+	return sizeof(s_game_engine_player_update);
 }
 
 // @retail 0x9bec0
 long c_game_engine_player_entity_definition::v3()
 {
-	return 2;
+	return sizeof(short);
 }
 
 // @retail 0x9ac90
 long c_game_engine_player_entity_definition::v4()
 {
-	return 0xb;
+	return k_player_update_field_count;
 }
 
 // @retail 0x9edd0
-void c_game_engine_player_entity_definition::v9(long a, long b, long *size)
+void c_game_engine_player_entity_definition::v9(long entity, long observers, long *bits)
 {
-	*size = 5;
+	*bits = k_player_slot_bits;
 }
 
 // @retail 0x9aca0
-void c_game_engine_player_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
+void c_game_engine_player_entity_definition::v10(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
-	real relevance = -1.0f;
+	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	string_format_bounded(buffer, size, "player creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
+	string_format_bounded(buffer, buffer_size, "player creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0x9ad20
-void c_game_engine_player_entity_definition::v26(long a, dword *flags, long size, char *buffer)
+void c_game_engine_player_entity_definition::v26(long request, dword *update, long buffer_size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period = 0;
-	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	string_format_bounded(buffer, size, "player update: relevance=%5.3f: period=%d", relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)request, (s_update_state const *)update, &period);
+	string_format_bounded(buffer, buffer_size, "player update: relevance=%5.3f: period=%d", relevance, period);
 }
 
 // @retail 0x9ad10
-void c_game_engine_player_entity_definition::v11(long a, long b, long *size)
+void c_game_engine_player_entity_definition::v11(long entity, long pending_update, long *bits)
 {
-	*size = 0xb;
+	*bits = k_player_update_field_count;
 }
 
 // Compares the speed multiplier alone, at the precision of 16 bits over the range 0 to 2, and clears it.
 // @retail 0x9b8e0
-bool c_game_engine_player_entity_definition::v16(s_float_holder *a, s_float_holder *b, long c)
+bool c_game_engine_player_entity_definition::v16(s_game_engine_player_update *first, s_game_engine_player_update *second, long unused)
 {
 	bool result = false;
 
-	if (fabs(b->value - a->value) < 3.0518044e-5f)
+	if (fabs(second->speed_multiplier - first->speed_multiplier) < k_speed_multiplier_step)
 		result = true;
-	b->value = 0.0f;
-	a->value = 0.0f;
+	second->speed_multiplier = 0.0f;
+	first->speed_multiplier = 0.0f;
 	return result;
 }
 
 // The search returns 16 if no player owns the entity.
 // @retail 0x9ad80
-void c_game_engine_player_entity_definition::v18(s_entity_slot *entity, long b, short *slot)
+void c_game_engine_player_entity_definition::v18(s_entity_slot *entity, long data_size, short *slot)
 {
 	long index;
 
-	for (index = 0; index < 16; index++)
+	for (index = 0; index < k_variant_player_limit; index++)
 	{
-		if (slot_identifier(index) == entity->id)
+		if (player_entity_identifier(index) == entity->id)
 			break;
 	}
 	*slot = (short)index;
 }
 
 // @retail 0x9afb0
-bool c_game_engine_player_entity_definition::v19(long a, short *b, long c, long d)
+bool c_game_engine_player_entity_definition::v19(long data_size, short *creation, long state_size, long state)
 {
-	g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_player_state(*b, c, d);
+	g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_player_state(*creation, state_size, state);
 	return true;
 }
 
 // The engine compares the state with the player and changes it. Returns false if the entity has no player.
 // @retail 0x9aff0
-bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long b, long c, long d)
+bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long flags, long state_size, long state)
 {
 	bool result = false;
 	long const &id = entity->id;
 	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long index;
 
-	for (index = 0; index < 16; index++)
+	for (index = 0; index < k_variant_player_limit; index++)
 	{
-		if (slot_of(manager, index) == id)
+		if (player_entity_for_engine(manager, index) == id)
 			break;
 	}
-	if (index != 16)
+	if (index != k_variant_player_limit)
 	{
-		manager->build_player_update(index, b, c, d);
+		manager->build_player_update(index, flags, state_size, state);
 		result = true;
 	}
 	return result;
@@ -425,14 +529,14 @@ void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 	long index = 0;
 	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
-	for (; index < 16; index++)
+	for (; index < k_variant_player_limit; index++)
 	{
-		long id = slot_of(manager, index);
+		long id = player_entity_for_engine(manager, index);
 
-		if (id != NONE && ((entity->id ^ id) & 0x3ff) == 0)
+		if (id != NONE && ((entity->id ^ id) & k_entity_index_mask) == 0)
 			break;
 	}
-	if (index != 16 && manager)
+	if (index != k_variant_player_limit && manager)
 	{
 		long *slot = &g_multiplayer_match_state->slots[(short)index];
 
@@ -441,7 +545,7 @@ void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 		{
 			long id = entity->id;
 			slot_id ^= id;
-			if ((slot_id & 0x3ff) == 0)
+			if ((slot_id & k_entity_index_mask) == 0)
 				*slot = id;
 		}
 	}
@@ -449,11 +553,11 @@ void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 
 // Replaces the entity identifier in the player slot supplied by the sender.
 // @retail 0x9aeb0
-bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long b, short *slot, long d, long e, long f)
+bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state)
 {
 	short index = *slot;
 
-	if (slot_identifier(index) != NONE)
+	if (player_entity_identifier(index) != NONE)
 		g_multiplayer_match_state->slots[index] = NONE;
 	g_multiplayer_match_state->slots[index] = entity->id;
 	return true;
@@ -461,21 +565,21 @@ bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long b, 
 
 // Lets the engine apply the update to the player of the entity.
 // @retail 0x9b180
-bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long b, long c, long d)
+bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long flags, long state_size, long state)
 {
 	bool result = false;
 	long index = 0;
 	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = entity->id;
 
-	for (; index < 16; index++)
+	for (; index < k_variant_player_limit; index++)
 	{
-		if (slot_of(manager, index) == id)
+		if (player_entity_for_engine(manager, index) == id)
 			break;
 	}
-	if (index >= 0 && index < 16)
+	if (index >= 0 && index < k_variant_player_limit)
 	{
-		if (manager->apply_player_update(index, b, c, d))
+		if (manager->apply_player_update(index, flags, state_size, state))
 			result = true;
 	}
 	return result;
@@ -491,12 +595,12 @@ bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 	c_game_engine_interface *manager = g_game_engine_table[match_state->engine_index];
 	long entity_id = entity->id;
 
-	for (; index < 16; index++)
+	for (; index < k_variant_player_limit; index++)
 	{
-		if (slot_of(manager, index) == entity_id)
+		if (player_entity_for_engine(manager, index) == entity_id)
 			break;
 	}
-	if (index != 16 && entity_id == slot_of(manager, index))
+	if (index != k_variant_player_limit && entity_id == player_entity_for_engine(manager, index))
 	{
 		g_multiplayer_match_state->slots[(short)index] = NONE;
 		result = true;
@@ -521,51 +625,51 @@ const char *c_breakable_surface_group_entity_definition::v1()
 // @retail 0x9cd90
 long c_breakable_surface_group_entity_definition::v2()
 {
-	return 4;
+	return sizeof(dword);
 }
 
 // @retail 0x9cda0
-void c_breakable_surface_group_entity_definition::v9(long a, long b, long *size)
+void c_breakable_surface_group_entity_definition::v9(long entity, long observers, long *bits)
 {
-	*size = 0x10;
+	*bits = k_surface_group_index_bits;
 }
 
 // @retail 0x9cdb0
-void c_breakable_surface_group_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
+void c_breakable_surface_group_entity_definition::v10(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
-	real relevance = -1.0f;
+	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	string_format_bounded(buffer, size, "breakable surface group creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
+	string_format_bounded(buffer, buffer_size, "breakable surface group creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0x9ce30
-void c_breakable_surface_group_entity_definition::v26(long a, dword *flags, long size, char *buffer)
+void c_breakable_surface_group_entity_definition::v26(long request, dword *update, long buffer_size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period = 0;
-	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	string_format_bounded(buffer, size, "breakable surface group update:relevance=%5.3f: period=%d", relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)request, (s_update_state const *)update, &period);
+	string_format_bounded(buffer, buffer_size, "breakable surface group update:relevance=%5.3f: period=%d", relevance, period);
 }
 
 // @retail 0x9ce20
-void c_breakable_surface_group_entity_definition::v11(long a, long b, long *size)
+void c_breakable_surface_group_entity_definition::v11(long entity, long pending_update, long *bits)
 {
-	*size = 0x21;
+	*bits = k_surface_group_size + 1;
 }
 
 // @retail 0x9cfd0
-void c_breakable_surface_group_entity_definition::v18(s_entity_slot *entity, long b, short *slot)
+void c_breakable_surface_group_entity_definition::v18(s_entity_slot *entity, long data_size, short *slot)
 {
 	*slot = (short)entity->slot;
 }
 
 // At first no surface is broken.
 // @retail 0x9cff0
-bool c_breakable_surface_group_entity_definition::v19(long a, long b, long c, long *d)
+bool c_breakable_surface_group_entity_definition::v19(long data_size, long creation, long state_size, long *state)
 {
-	*d = 0;
+	*state = 0;
 	return true;
 }
 
@@ -574,19 +678,19 @@ bool c_breakable_surface_group_entity_definition::v19(long a, long b, long c, lo
 void c_breakable_surface_group_entity_definition::v21(s_entity_slot *entity)
 {
 	long slot = entity->slot;
-	long id = slot_table_identifier(slot);
+	long id = surface_group_identifier(slot);
 
-	if (id != NONE && ((entity->id ^ id) & 0x3ff) == 0)
+	if (id != NONE && ((entity->id ^ id) & k_entity_index_mask) == 0)
 		g_breakable_surface_slot_tables.slot_identifiers[slot] = entity->id;
 }
 
 // Keeps the number of the group in the entity and breaks the surfaces that the first state names.
 // @retail 0x9d0e0
-bool c_breakable_surface_group_entity_definition::v22(s_entity_slot *entity, long b, short *slot, long d, long e, long f)
+bool c_breakable_surface_group_entity_definition::v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state)
 {
 	entity->slot = *slot;
-	if (d)
-		v23(entity, d, e, f);
+	if (flags)
+		v23(entity, flags, state_size, state);
 	return true;
 }
 
@@ -603,9 +707,9 @@ bool c_breakable_surface_group_entity_definition::v25(s_entity_slot *entity)
 {
 	long slot = entity->slot;
 
-	if (slot >= 0 && slot < 8)
+	if (slot >= 0 && slot < k_surface_group_count)
 	{
-		if (slot_table_identifier(slot) != NONE)
+		if (surface_group_identifier(slot) != NONE)
 			g_breakable_surface_slot_tables.slot_identifiers[slot] = NONE;
 		g_breakable_surface_slot_tables.slot_identifiers[slot] = entity->id;
 	}
@@ -619,9 +723,9 @@ const char *c_unit_melee_initiate_event_definition::v1()
 }
 
 // @retail 0x9f9f0
-void c_unit_melee_initiate_event_definition::v6(void *a, long b, long *size)
+void c_unit_melee_initiate_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 2;
+	*bits = k_melee_action_bits;
 }
 
 // @retail 0x9fe20
@@ -632,13 +736,13 @@ const char *c_unit_pickup_event_definition::v1()
 
 // A pickup of ammunition (kind 1) also carries the number of rounds, in 16 bits.
 // @retail 0x9fe40
-void c_unit_pickup_event_definition::v6(void *a, long b, long *size)
+void c_unit_pickup_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	long result = 12;
+	long result = k_pickup_base_bits;
 
-	if (*((s_event_section_data *)a)->kind == 1)
-		result = 0x1c;
-	*size = result;
+	if (*((s_event_section_data *)queued_event)->kind == _unit_pickup_ammunition)
+		result = k_pickup_ammunition_bits;
+	*bits = result;
 }
 
 // @retail 0x9a5e0
@@ -656,13 +760,13 @@ const char *c_unit_grenade_release_event_definition::v1()
 // @retail 0x9f340
 long c_unit_grenade_release_event_definition::v2()
 {
-	return 0x1c;
+	return sizeof(s_unit_grenade_release_event_data);
 }
 
 // @retail 0x9f350
-void c_unit_grenade_release_event_definition::v6(void *a, long b, long *size)
+void c_unit_grenade_release_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0x42;
+	*bits = k_grenade_release_bits;
 }
 
 // @retail 0x9fcf0
@@ -672,9 +776,9 @@ const char *c_vehicle_trick_event_definition::v1()
 }
 
 // @retail 0x9b950
-void c_event_definition::v6(void *a, long b, long *size)
+void c_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0;
+	*bits = 0;
 }
 
 // @retail 0x9fb90
@@ -702,9 +806,9 @@ const char *c_unit_grenade_initiate_event_definition::v1()
 }
 
 // @retail 0x9f1a0
-void c_unit_grenade_initiate_event_definition::v6(void *a, long b, long *size)
+void c_unit_grenade_initiate_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 1;
+	*bits = k_grenade_type_bits;
 }
 
 // @retail 0x9eef0
@@ -714,9 +818,9 @@ const char *c_unit_board_vehicle_event_definition::v1()
 }
 
 // @retail 0x9ef00
-void c_unit_board_vehicle_event_definition::v6(void *a, long b, long *size)
+void c_unit_board_vehicle_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0x20;
+	*bits = k_vehicle_board_bits;
 }
 
 // @retail 0x9edc0
@@ -725,28 +829,9 @@ const char *c_unit_exit_vehicle_event_definition::v1()
 	return "unit-exit-vehicle";
 }
 
-/* The exit event checks the parent and seat together. */
-struct s_vehicle_event_unit_view
-{
-	byte unknown000[0x14];
-	long parent_index;
-	byte unknown018[0x1fc - 0x18];
-	short seat_index;
-};
-
-/* The object type selects the bit to test in the event mask. */
-struct s_typed_object_header
-{
-	byte unknown00[3];
-	byte type;
-	byte unknown04[4];
-	void *object;
-};
-
-// Sends exit request 0x1d only if the unit still occupies the specified seat. It ignores the result.
-// In the event type masks, 1 selects bipeds, 2 selects vehicles and 3 selects both.
+// Request an exit only if the sender still has the right vehicle and seat.
 // @retail 0x9ee20
-bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
+bool c_unit_exit_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
@@ -754,32 +839,18 @@ bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, lon
 	if (unit_index != NONE && vehicle_index != NONE)
 	{
 		s_record_pool *object_headers = g_object_headers;
-		s_typed_object_header *headers = (s_typed_object_header *)object_headers->data;
-		if (((1 << headers[unit_index & 0xffff].type) & k_object_unit_mask) && ((1 << ((s_typed_object_header *)object_headers->data)[vehicle_index & 0xffff].type) & k_object_unit_mask))
+		s_object_header_datum *headers = (s_object_header_datum *)object_headers->data;
+		if (((1 << headers[unit_index & 0xffff].type) & k_object_unit_mask) &&
+			((1 << ((s_object_header_datum *)object_headers->data)[vehicle_index & 0xffff].type) & k_object_unit_mask))
 		{
-			s_vehicle_event_unit_view *unit = (s_vehicle_event_unit_view *)OBJECT(unit_index);
+			s_unit_record *unit = UNIT_OBJECT(unit_index);
 			if (unit->parent_index != NONE && unit->parent_index == vehicle_index &&
-				unit->seat_index != NONE && unit->seat_index == *(long const *)data)
+				unit->parent_seat_index != NONE && unit->parent_seat_index == *(long const *)payload)
 			{
 				unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 				result = true;
 			}
 		}
-	}
-	return result;
-}
-
-/* This unused helper tests against 3 even when hi differs. */
-static inline long pin(long value, long lo, long hi)
-{
-	long result;
-	if (value < lo)
-		result = lo;
-	else
-	{
-		result = hi;
-		if (value <= 3)
-			result = value;
 	}
 	return result;
 }
@@ -796,15 +867,15 @@ static __forceinline void long_clamp_into(long &result, long value, long minimum
 
 // The event accepts tricks 0 through 3. Trick 1 rolls the vehicle left, 2 rolls it right and 3 makes it loop.
 // @retail 0x9fdb0
-bool c_vehicle_trick_event_definition::v11(long a, long const *entities, long c, void const *data)
+bool c_vehicle_trick_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
-	if (unit_index != NONE && ((1 << ((s_typed_object_header *)g_object_headers->data)[unit_index & 0xffff].type) & k_object_vehicle_flag))
+	if (unit_index != NONE && ((1 << ((s_object_header_datum *)g_object_headers->data)[unit_index & 0xffff].type) & k_object_vehicle_flag))
 	{
-		long const &trick = *(long const *)data;
+		long const &trick = *(long const *)payload;
 		long clamped_trick;
-		long_clamp_into(clamped_trick, trick, 0, 3);
+		long_clamp_into(clamped_trick, trick, 0, _vehicle_trick_loop);
 		if (clamped_trick == trick)
 			result = vehicle_start_trick(unit_index, trick);
 	}
@@ -817,141 +888,47 @@ struct s_unit_action_event_data
 	short type;
 };
 
-/* Unit actions use the same fields for bipeds and vehicles. */
-struct s_event_unit_view
-{
-	s_object_view object;
-	byte unknown10c[0x1fc - 0x10c];
-	short seat_index;
-	byte unknown1fe[0x23c - 0x1fe];
-	byte grenade_type;
-	byte current_grenade_type;
-};
-
-/* Each seat occupies 0xb0 bytes. The boarding_seat field identifies the destination of a boarding action. */
-struct s_event_unit_seat
-{
-	union
-	{
-		dword flags;
-		struct
-		{
-			dword flag0 : 1;
-			dword flag1 : 1;
-			dword flag2 : 1;
-			dword flag3 : 1;
-			dword flag4 : 1;
-			dword flag5 : 1;
-			dword flag6 : 1;
-			dword flag7 : 1;
-			dword flag8 : 1;
-			dword flag9 : 1;
-			dword flag10 : 1;
-			dword boardable : 1;
-		};
-	};
-	byte unknown04[0x3e - 4];
-	short boarding_seat;
-	byte unknown40[0xb0 - 0x40];
-};
-
-/* Vehicle events use the seat list in the unit definition. */
-struct s_event_unit_definition
-{
-	byte unknown000[0x1c8];
-	long seat_count;
-	s_event_unit_seat *seats;
-};
-
-#define TYPED_OBJECT_HEADER(index) ((s_typed_object_header *)(((index) & 0xffff) * sizeof(s_typed_object_header) + g_object_headers->data))
-#define EVENT_UNIT_DEFINITION(object) ((s_event_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
-
-/* Request 0x1c asks the unit to enter a specific seat. */
-struct s_unit_enter_seat_request
-{
-	long type;
-	long vehicle_index;
-	short seat_index;
-	bool skips_entry_animation;
-	bool forces_entry;
-	byte unknown0c[0x20 - 0xc];
-};
-
-/* Request 0x16 handles both the start of a grenade throw and the release. */
-struct s_unit_grenade_request
-{
-	long type;
-	bool initiate;
-	bool release;
-	byte unknown06[2];
-	vector3f position;
-	vector3f velocity;
-};
-
-/* Request 0x1b starts a strike. The suppresses_hit_damage flag prevents the strike from dealing damage. */
-struct s_unit_melee_request
-{
-	long type;
-	short melee_type;
-	bool suppresses_hit_damage;
-	byte unknown7;
-	long target_index;
-	byte unknown0c[0x20 - 0xc];
-};
-
-/* Request 0x21 asks a unit to flip a vehicle. */
-struct s_unit_flip_request
-{
-	long type;
-	long unit_index;
-	byte unknown08[0x20 - 8];
-};
-
-/* A grenade release includes the grenade type, position and direction of travel but omits speed. */
-struct s_unit_grenade_release_event_data
-{
-	short type;
-	vector3f position;
-	vector3f velocity;
-};
+#define TYPED_OBJECT_HEADER(index) ((s_object_header_datum *)(((index) & 0xffff) * sizeof(s_object_header_datum) + g_object_headers->data))
+#define EVENT_UNIT_DEFINITION(object) ((s_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
 static inline void unit_set_grenade_type(long unit_index, short grenade_type)
 {
-	s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
+	s_unit_record *unit = UNIT_OBJECT(unit_index);
 
-	unit->current_grenade_type = (byte)grenade_type;
-	unit->grenade_type = (byte)grenade_type;
+	unit->next_grenade_index = (byte)grenade_type;
+	unit->current_grenade_index = (byte)grenade_type;
 }
 
 // Requests entry if the unit has no parent, both objects are alive and the seat accepts the unit.
 // @retail 0x9ec50
-bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
+bool c_unit_enter_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
 	long vehicle_index = simulation_entity_get_object(entities[1]);
 	if (unit_index != NONE && vehicle_index != NONE)
 	{
-		s_typed_object_header *unit_header = TYPED_OBJECT_HEADER(unit_index);
+		s_object_header_datum *unit_header = TYPED_OBJECT_HEADER(unit_index);
 		if (((1 << unit_header->type) & k_object_unit_mask) && ((1 << TYPED_OBJECT_HEADER(vehicle_index)->type) & k_object_unit_mask))
 		{
-			s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
-			s_event_unit_view *vehicle = (s_event_unit_view *)OBJECT(vehicle_index);
-			if (!TEST_FIELD_BIT(unit->object.body_depleted) && unit->object.parent_index == NONE && !TEST_FIELD_BIT(vehicle->object.body_depleted))
+			s_unit_record *unit = UNIT_OBJECT(unit_index);
+			s_unit_record *vehicle = UNIT_OBJECT(vehicle_index);
+			if (!TEST_FIELD_BIT(unit->body_depleted) && unit->parent_index == NONE &&
+				!TEST_FIELD_BIT(vehicle->body_depleted))
 			{
-				long const *seat_index = (long const *)data;
-				if (*seat_index >= 0 && *seat_index < EVENT_UNIT_DEFINITION(&vehicle->object)->seat_count)
+				long const *seat_index = (long const *)payload;
+				if (*seat_index >= 0 && *seat_index < EVENT_UNIT_DEFINITION(vehicle)->unit.seats.count)
 				{
-					long unknown;
-					bool unknown_flag;
-					if (vehicle_seat_can_take_unit(unit_index, vehicle_index, (short)*seat_index, &unknown, &unknown_flag))
+					long blocker_index;
+					bool is_boarding_seat;
+					if (vehicle_seat_can_take_unit(unit_index, vehicle_index, (short)*seat_index, &blocker_index, &is_boarding_seat))
 					{
-						s_unit_enter_seat_request request;
+						s_unit_request request;
 						memset(&request, 0, sizeof(request));
 						request.type = _unit_request_vehicle_entry;
-						request.vehicle_index = vehicle_index;
-						request.seat_index = (short)*seat_index;
-						result = unit_request_dispatch(unit_index, (s_unit_request *)&request);
+						request.vehicle_entry.object_index = vehicle_index;
+						request.vehicle_entry.seat_index = (short)*seat_index;
+						result = unit_request_dispatch(unit_index, &request);
 					}
 				}
 			}
@@ -960,54 +937,52 @@ bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, lo
 	return result;
 }
 
-// Boarding starts from the seat named by the event. If needed, request 0x1e clears the unit's old seat
-// and, on a live vehicle, removes any other occupant before entry. Only a unit now in the named seat
-// gets boarding request 0x1f. The result says whether that request was sent.
+// Move the unit to the boarding seat first. Only a unit already in that seat can start boarding.
 // @retail 0x9efa0
-bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
+bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
 	if (unit_index != NONE)
 	{
-		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
+		s_unit_record *unit = UNIT_OBJECT(unit_index);
 		long vehicle_index = simulation_entity_get_object(entities[1]);
-		if (!TEST_FIELD_BIT(unit->object.body_depleted) && vehicle_index != NONE)
+		if (!TEST_FIELD_BIT(unit->body_depleted) && vehicle_index != NONE)
 		{
-			s_event_unit_view *vehicle = (s_event_unit_view *)OBJECT(vehicle_index);
-			if ((1 << vehicle->object.type) & k_object_vehicle_flag)
+			s_unit_record *vehicle = UNIT_OBJECT(vehicle_index);
+			if ((1 << vehicle->type) & k_object_vehicle_flag)
 			{
-				long const *seat_index = (long const *)data;
+				long const *seat_index = (long const *)payload;
 				if (*seat_index != NONE && !unit_action_active(unit_index, _unit_request_vehicle_board))
 				{
-					s_event_unit_definition *definition = EVENT_UNIT_DEFINITION(&vehicle->object);
-					if (*seat_index < definition->seat_count)
+					s_unit_definition *definition = EVENT_UNIT_DEFINITION(vehicle);
+					if (*seat_index < definition->unit.seats.count)
 					{
-						s_event_unit_seat *seat = &definition->seats[*seat_index];
-						if (TEST_FIELD_BIT(seat->boardable) && seat->boarding_seat != NONE)
+						s_unit_seat_definition *seat = &((s_unit_seat_definition *)definition->unit.seats.address)[*seat_index];
+						if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) && seat->boarding_target_seat != NONE)
 						{
 							bool enter = false;
-							if (unit->object.parent_index == NONE)
+							if (unit->parent_index == NONE)
 								enter = true;
-							else if (unit->object.parent_index != vehicle_index || unit->seat_index != *seat_index)
+							else if (unit->parent_index != vehicle_index || unit->parent_seat_index != *seat_index)
 							{
 								unit_request_by_type(unit_index, _unit_request_vehicle_exit_immediate);
 								enter = true;
 							}
-							if (!TEST_FIELD_BIT(vehicle->object.body_depleted) && enter)
+							if (!TEST_FIELD_BIT(vehicle->body_depleted) && enter)
 							{
 								long occupant = unit_seat_find_seated_child(vehicle_index, (short)*seat_index);
 								if (occupant != NONE && occupant != unit_index)
 									unit_request_by_type(occupant, _unit_request_vehicle_exit_immediate);
-								s_unit_enter_seat_request request = { 0 };
+								s_unit_request request = { 0 };
 								request.type = _unit_request_vehicle_entry;
-								request.vehicle_index = vehicle_index;
-								request.seat_index = (short)*seat_index;
-								request.skips_entry_animation = false;
-								request.forces_entry = false;
-								unit_request_dispatch(unit_index, (s_unit_request *)&request);
+								request.vehicle_entry.object_index = vehicle_index;
+								request.vehicle_entry.seat_index = (short)*seat_index;
+								request.vehicle_entry.skips_entry_animation = false;
+								request.vehicle_entry.forces_seat_entry = false;
+								unit_request_dispatch(unit_index, &request);
 							}
-							if (unit->object.parent_index == vehicle_index && unit->seat_index == *seat_index)
+							if (unit->parent_index == vehicle_index && unit->parent_seat_index == *seat_index)
 							{
 								unit_request_by_type(unit_index, _unit_request_vehicle_board);
 								result = true;
@@ -1023,7 +998,7 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 
 // Lets a biped begin to throw a grenade of the given type. The empty branches match the original's code.
 // @retail 0x9f270
-bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities, long c, void const *data)
+bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
@@ -1032,21 +1007,22 @@ bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities,
 	}
 	else
 	{
-		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
-		if (unit->object.type != 0)
+		s_unit_record *unit = UNIT_OBJECT(unit_index);
+		if (unit->type != _object_kind_biped)
 		{
 		}
-		else if (TEST_FIELD_BIT(unit->object.body_depleted))
+		else if (TEST_FIELD_BIT(unit->body_depleted))
 		{
 		}
 		else
 		{
-			s_unit_grenade_request request;
-			unit_set_grenade_type(unit_index, ((s_unit_action_event_data const *)data)->type);
+			s_unit_request request;
+			unit_set_grenade_type(unit_index, ((s_unit_action_event_data const *)payload)->type);
 			memset(&request, 0, sizeof(request));
 			request.type = _unit_request_throw_grenade;
-			request.initiate = true;
-			unit_request_dispatch(unit_index, (s_unit_request *)&request);
+			// Start the animation but leave the throw to the release event.
+			request.throw_grenade.cancel = true;
+			unit_request_dispatch(unit_index, &request);
 			result = true;
 		}
 	}
@@ -1055,7 +1031,7 @@ bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities,
 
 // Lets a biped release the grenade at the given place. The empty branches match the original's code.
 // @retail 0x9f460
-bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, long c, void const *data)
+bool c_unit_grenade_release_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
@@ -1064,24 +1040,24 @@ bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, 
 	}
 	else
 	{
-		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
-		if (unit->object.type != 0)
+		s_unit_record *unit = UNIT_OBJECT(unit_index);
+		if (unit->type != _object_kind_biped)
 		{
 		}
-		else if (TEST_FIELD_BIT(unit->object.body_depleted))
+		else if (TEST_FIELD_BIT(unit->body_depleted))
 		{
 		}
 		else
 		{
-			s_unit_grenade_release_event_data const *event = (s_unit_grenade_release_event_data const *)data;
-			s_unit_grenade_request request;
+			s_unit_grenade_release_event_data const *event = (s_unit_grenade_release_event_data const *)payload;
+			s_unit_request request;
 			unit_set_grenade_type(unit_index, event->type);
 			memset(&request, 0, sizeof(request));
 			request.type = _unit_request_throw_grenade;
-			request.release = true;
-			request.position = event->position;
-			request.velocity = event->velocity;
-			unit_request_dispatch(unit_index, (s_unit_request *)&request);
+			request.throw_grenade.immediate = true;
+			request.throw_grenade.origin = event->position;
+			request.throw_grenade.direction = event->direction;
+			unit_request_dispatch(unit_index, &request);
 			result = true;
 		}
 	}
@@ -1091,24 +1067,24 @@ bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, 
 // A biped can target another biped or a vehicle. A separate melee damage event deals the damage.
 // The caller ignores the result, which is always false.
 // @retail 0x9fac0
-bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, long c, void const *data)
+bool c_unit_melee_initiate_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	long unit_index = simulation_entity_get_object(entities[0]);
 	long target_index = simulation_entity_get_object(entities[1]);
 	if (unit_index != NONE)
 	{
-		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
-		if (target_index != NONE && !((1 << ((s_typed_object_header *)g_object_headers->data)[target_index & 0xffff].type) & k_object_unit_mask))
+		s_unit_record *unit = UNIT_OBJECT(unit_index);
+		if (target_index != NONE && !((1 << ((s_object_header_datum *)g_object_headers->data)[target_index & 0xffff].type) & k_object_unit_mask))
 			target_index = NONE;
-		if (unit->object.type == 0 && !TEST_FIELD_BIT(unit->object.body_depleted))
+		if (unit->type == _object_kind_biped && !TEST_FIELD_BIT(unit->body_depleted))
 		{
-			s_unit_melee_request request;
+			s_unit_request request;
 			memset(&request, 0, sizeof(request));
 			request.type = _unit_request_melee_attack;
-			request.melee_type = ((s_unit_action_event_data const *)data)->type;
-			request.suppresses_hit_damage = true;
-			request.target_index = target_index;
-			unit_request_dispatch(unit_index, (s_unit_request *)&request);
+			request.melee_attack.mode = ((s_unit_action_event_data const *)payload)->type;
+			request.melee_attack.flags = k_melee_suppress_hit_damage;
+			request.melee_attack.target_index = target_index;
+			unit_request_dispatch(unit_index, &request);
 		}
 	}
 	return false;
@@ -1116,26 +1092,28 @@ bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, l
 
 // Flips a vehicle over for a unit (request 0x21), if both are alive.
 // @retail 0x9fbf0
-bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, void const *data)
+bool c_vehicle_flip_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long vehicle_index = simulation_entity_get_object(entities[0]);
 	long unit_index = simulation_entity_get_object(entities[1]);
 	if (vehicle_index != NONE && unit_index != NONE)
 	{
-		s_typed_object_header *headers = (s_typed_object_header *)g_object_headers->data;
-		if (!((1 << headers[vehicle_index & 0xffff].type) & k_object_vehicle_flag)) goto done;
+		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+		if (!((1 << headers[vehicle_index & 0xffff].type) & k_object_vehicle_flag))
+			goto done;
 		{
-			if (!((1 << headers[unit_index & 0xffff].type) & k_object_unit_mask)) goto done;
+			if (!((1 << headers[unit_index & 0xffff].type) & k_object_unit_mask))
+				goto done;
 			{
-				s_typed_object_header *current_headers = (s_typed_object_header *)g_object_headers->data;
+				s_object_header_datum *current_headers = (s_object_header_datum *)g_object_headers->data;
 				if (!TEST_FIELD_BIT(((s_object_view *)OBJECT(unit_index))->body_depleted) &&
 					!TEST_FIELD_BIT(((s_object_view *)current_headers[vehicle_index & 0xffff].object)->body_depleted))
 				{
-					s_unit_flip_request request;
+					s_unit_request request;
 					request.type = _unit_request_vehicle_flip;
-					request.unit_index = unit_index;
-					result = unit_request_dispatch(vehicle_index, (s_unit_request *)&request);
+					request.vehicle_flip.flipper_index = unit_index;
+					result = unit_request_dispatch(vehicle_index, &request);
 				}
 			}
 		}
@@ -1157,9 +1135,9 @@ const char *c_unit_melee_damage_event_definition::v1()
 }
 
 // @retail 0x9f570
-void c_unit_melee_damage_event_definition::v6(void *a, long b, long *size)
+void c_unit_melee_damage_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0x2a;
+	*bits = k_melee_damage_bits;
 }
 
 // @retail 0x9ebe0
@@ -1177,18 +1155,18 @@ const char *c_breakable_surface_damage_event_definition::v1()
 // @retail 0x9ca50
 long c_breakable_surface_damage_event_definition::v2()
 {
-	return 0x34;
+	return sizeof(s_surface_damage_event_data);
 }
 
 // @retail 0x9ca60
-void c_breakable_surface_damage_event_definition::v6(void *a, long b, long *size)
+void c_breakable_surface_damage_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0xa0;
+	*bits = k_surface_damage_bits;
 }
 
 // A surface damage event always has zero relevance.
 // @retail 0xa51e0
-real c_breakable_surface_damage_event_definition::v7(long a, long b, long c)
+real c_breakable_surface_damage_event_definition::v7(long queued_event, long context, long maximum_distance_bits)
 {
 	return g_math_real_zero;
 }
@@ -1200,9 +1178,9 @@ const char *c_damage_section_response_event_definition::v1()
 }
 
 // @retail 0x9c7e0
-void c_damage_section_response_event_definition::v6(void *a, long b, long *size)
+void c_damage_section_response_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 9;
+	*bits = k_section_response_bits;
 }
 
 // @retail 0x9bea0
@@ -1212,15 +1190,19 @@ const char *c_damage_aftermath_event_definition::v1()
 }
 
 // @retail 0x9bee0
-void c_damage_aftermath_event_definition::v6(void *a, long b, long *size)
+void c_damage_aftermath_event_definition::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0x49;
+	*bits = k_damage_aftermath_bits;
 }
 
 /* Vehicle tricks and boarding events each carry one value. */
-struct s_long_event_data
+struct s_vehicle_event_data
 {
-	long value;
+	union
+	{
+		long trick;
+		long seat_index;
+	};
 };
 
 /* The response selects a model region, a permutation of that region and a kind (0 or 1). */
@@ -1232,200 +1214,169 @@ struct s_damage_section_response_event_data
 };
 
 // @retail 0x9fa00
-void c_unit_melee_initiate_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_unit_melee_initiate_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "unit-melee-initiate: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "unit-melee-initiate: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9fa40
-void c_unit_melee_initiate_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_unit_melee_initiate_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	stream_write_checked(stream, ((s_unit_action_event_data const *)data)->type, 2);
+	stream_write_checked(stream, ((s_unit_action_event_data const *)payload)->type, k_melee_action_bits);
 }
 
 // @retail 0x9fa90
-bool c_unit_melee_initiate_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_unit_melee_initiate_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_unit_action_event_data *event = (s_unit_action_event_data *)data;
-	event->type = (short)bitstream_read_number(stream, 2);
-	if (event->type > 0 && event->type < 3)
+	s_unit_action_event_data *event = (s_unit_action_event_data *)payload;
+	event->type = (short)bitstream_read_number(stream, k_melee_action_bits);
+	if (event->type > 0 && event->type < k_melee_action_limit)
 		return true;
 	return false;
 }
 
 // @retail 0x9fe70
-void c_unit_pickup_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_unit_pickup_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "unit-pickup : relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "unit-pickup : relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9f360
-void c_unit_grenade_release_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_unit_grenade_release_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "unit-grenade-release: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "unit-grenade-release: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9fd00
-void c_vehicle_trick_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_vehicle_trick_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "vehicle-trick: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "vehicle-trick: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9fd40
-void c_vehicle_trick_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_vehicle_trick_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	stream_write_checked(stream, ((s_long_event_data const *)data)->value, 2);
+	stream_write_checked(stream, ((s_vehicle_event_data const *)payload)->trick, k_vehicle_trick_bits);
 }
 
 // @retail 0x9fd90
-bool c_vehicle_trick_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_vehicle_trick_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	((s_long_event_data *)data)->value = bitstream_read_number(stream, 2);
+	((s_vehicle_event_data *)payload)->trick = bitstream_read_number(stream, k_vehicle_trick_bits);
 	return true;
 }
 
 // @retail 0x9fbb0
-void c_vehicle_flip_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_vehicle_flip_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "vehicle-flip relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "vehicle-flip relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9f1b0
-void c_unit_grenade_initiate_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_unit_grenade_initiate_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "unit-grenade-initiate: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "unit-grenade-initiate: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9f1f0
-void c_unit_grenade_initiate_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_unit_grenade_initiate_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	stream_write_checked(stream, ((s_unit_action_event_data const *)data)->type, 1);
+	stream_write_checked(stream, ((s_unit_action_event_data const *)payload)->type, k_grenade_type_bits);
 }
 
 // @retail 0x9f240
-bool c_unit_grenade_initiate_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_unit_grenade_initiate_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_unit_action_event_data *event = (s_unit_action_event_data *)data;
-	event->type = (short)bitstream_read_number(stream, 1);
-	if (event->type >= 0 && event->type < 2)
+	s_unit_action_event_data *event = (s_unit_action_event_data *)payload;
+	event->type = (short)bitstream_read_number(stream, k_grenade_type_bits);
+	if (event->type >= 0 && event->type < k_unit_grenade_type_count)
 		return true;
 	return false;
 }
 
 // @retail 0x9ef10
-void c_unit_board_vehicle_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_unit_board_vehicle_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "unit board vehicle: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "unit board vehicle: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9ef50
-void c_unit_vehicle_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_unit_vehicle_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	stream_write_checked(stream, ((s_long_event_data const *)data)->value, 5);
+	stream_write_checked(stream, ((s_vehicle_event_data const *)payload)->seat_index, k_unit_seat_bits);
 }
 
 // @retail 0x9ec30
-bool c_unit_vehicle_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_unit_vehicle_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	((s_long_event_data *)data)->value = bitstream_read_number(stream, 5);
+	((s_vehicle_event_data *)payload)->seat_index = bitstream_read_number(stream, k_unit_seat_bits);
 	return true;
 }
 
 // @retail 0x9ede0
-void c_unit_exit_vehicle_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_unit_exit_vehicle_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "unit exit vehicle: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "unit exit vehicle: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9f580
-void c_unit_melee_damage_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_unit_melee_damage_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "unit-melee-damage: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "unit-melee-damage: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9ebf0
-void c_unit_enter_vehicle_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_unit_enter_vehicle_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "unit enter vehicle: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "unit enter vehicle: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9ca70
-void c_breakable_surface_damage_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_breakable_surface_damage_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "damage section response");
+	string_format_bounded(buffer, buffer_size, "damage section response");
 }
 
 // @retail 0x9c7f0
-void c_damage_section_response_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_damage_section_response_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "damage section response: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "damage section response: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9c830
-void c_damage_section_response_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_damage_section_response_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_damage_section_response_event_data const *event = (s_damage_section_response_event_data const *)data;
-	stream_write_checked(stream, event->section_index, 4);
-	stream_write_checked(stream, event->response_index, 4);
+	s_damage_section_response_event_data const *event = (s_damage_section_response_event_data const *)payload;
+	stream_write_checked(stream, event->section_index, k_section_index_bits);
+	stream_write_checked(stream, event->response_index, k_section_response_index_bits);
 	stream_write_checked(stream, event->kind, 1);
 }
 
 // @retail 0x9c8e0
-bool c_damage_section_response_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_damage_section_response_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_damage_section_response_event_data *event = (s_damage_section_response_event_data *)data;
-	event->section_index = bitstream_read_number(stream, 4);
-	event->response_index = bitstream_read_number(stream, 4);
+	s_damage_section_response_event_data *event = (s_damage_section_response_event_data *)payload;
+	event->section_index = bitstream_read_number(stream, k_section_index_bits);
+	event->response_index = bitstream_read_number(stream, k_section_response_index_bits);
 	event->kind = bitstream_read_number(stream, 1);
 	return true;
 }
 
 // @retail 0x9ae30
-void c_game_engine_player_entity_definition::v12(long a, void const *data, long c, s_bitstream *stream)
+void c_game_engine_player_entity_definition::v12(long data_size, void const *creation, long observers, s_bitstream *stream)
 {
-	stream_write_checked(stream, *(short const *)data, 5);
+	stream_write_checked(stream, *(short const *)creation, k_player_slot_bits);
 }
 
 // @retail 0x9ae80
-bool c_game_engine_player_entity_definition::v13(long a, void *data, s_bitstream *stream)
+bool c_game_engine_player_entity_definition::v13(long data_size, void *creation, s_bitstream *stream)
 {
-	short *index = (short *)data;
-	*index = (short)bitstream_read_number(stream, 5);
-	if (*index >= 0 && *index < 16)
+	short *index = (short *)creation;
+	*index = (short)bitstream_read_number(stream, k_player_slot_bits);
+	if (*index >= 0 && *index < k_variant_player_limit)
 		return true;
 	return false;
 }
-
-/* Bit 0 covers the death marker position and its lifetime in ticks (respawn_ticks).
-   Bit 1 sets the speed multiplier from 0 to 2. Bit 2 carries the three-bit waypoint action.
-   Bits 3 and 4 cover teleporter blocking and connection statistics. Bit 5 gives the remaining lives
-   or -1. Bit 6 identifies the last betrayer or NONE. Bit 7 gives the displayed respawn time.
-   Bits 8 through 10 say whether the player cannot enter vehicles, is in the game or sits out. */
-struct s_game_engine_player_update
-{
-	byte waypoint_action;
-	byte unknown01[3];
-	long respawn_ticks;
-	byte death_position[12];
-	real speed_multiplier;
-	bool is_blocking_teleporter;
-	byte unknown19;
-	short remaining_life_count;
-	long betrayer_slot_index;
-	short respawn_seconds;
-	bool is_vehicle_entry_banned;
-	bool is_active_in_game;
-	bool is_sitting_out;
-	byte unknown25;
-	struct
-	{
-		bool valid;
-		byte unknown01;
-		short a[3];
-		short b[3];
-		short c;
-	} connection_statistics;
-};
 
 // Writes the requested parts of an update, as far as they fit, and adds the flags of those written.
 // @retail 0x9b240
@@ -1435,57 +1386,62 @@ bool c_game_engine_player_entity_definition::v14(long is_creation, long requeste
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	s_flags_writer writer;
-	flags_writer_initialize(&writer, stream, 0, 0xb, requested_flags, reserved_bits);
+	flags_writer_initialize(&writer, stream, 0, k_player_update_field_count, requested_flags, reserved_bits);
 	if (writer.space)
 	{
-		if (flags_writer_begin(&writer, 0, "respawn-timer-exists"))
+		// The death marker has a position and a lifetime separate from the displayed countdown.
+		if (flags_writer_begin(&writer, k_player_death_marker_field, "respawn-timer-exists"))
 		{
-			stream_write_checked(stream, update->respawn_ticks, 16);
-			bitstream_write_buffer(stream, update->death_position, 96);
+			stream_write_checked(stream, update->respawn_ticks, k_respawn_ticks_bits);
+			bitstream_write_buffer(stream, update->death_position, k_death_position_bits);
 		}
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 1, "speed-multiplier-exists"))
+		if (flags_writer_begin(&writer, k_player_speed_field, "speed-multiplier-exists"))
 		{
-			bitstream_write_number(stream, real_to_long(update->speed_multiplier * 32767.5f), 16);
+			bitstream_write_number(stream, real_to_long(update->speed_multiplier * k_speed_multiplier_scale), k_speed_multiplier_bits);
 		}
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 2, "waypoint-action-exists"))
-			stream_write_checked(stream, (char)update->waypoint_action, 3);
+		if (flags_writer_begin(&writer, k_player_waypoint_field, "waypoint-action-exists"))
+			stream_write_checked(stream, (char)update->waypoint_action, k_waypoint_action_bits);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 3, "blocking-teleporter-exists"))
+		if (flags_writer_begin(&writer, k_player_teleporter_field, "blocking-teleporter-exists"))
 			bitstream_write_flag(stream, update->is_blocking_teleporter);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 4, "netdebug-exists"))
+
+		// Only the first three samples depend on the validity bit.
+		if (flags_writer_begin(&writer, k_player_statistics_field, "netdebug-exists"))
 		{
-			bitstream_write_flag(stream, update->connection_statistics.valid);
-			if (update->connection_statistics.valid)
+			bitstream_write_flag(stream, update->connection_statistics.has_optional_samples);
+			if (update->connection_statistics.has_optional_samples)
 			{
-				stream_write_checked(stream, (word)update->connection_statistics.a[0], 16);
-				stream_write_checked(stream, (word)update->connection_statistics.a[1], 16);
-				stream_write_checked(stream, (word)update->connection_statistics.a[2], 16);
+				stream_write_checked(stream, (word)update->connection_statistics.optional_samples[0], k_connection_sample_bits);
+				stream_write_checked(stream, (word)update->connection_statistics.optional_samples[1], k_connection_sample_bits);
+				stream_write_checked(stream, (word)update->connection_statistics.optional_samples[2], k_connection_sample_bits);
 			}
-			stream_write_checked(stream, (word)update->connection_statistics.b[0], 16);
-			stream_write_checked(stream, (word)update->connection_statistics.b[1], 16);
-			stream_write_checked(stream, (word)update->connection_statistics.b[2], 16);
-			stream_write_checked(stream, (word)update->connection_statistics.c, 7);
+			stream_write_checked(stream, (word)update->connection_statistics.delay_milliseconds, k_connection_sample_bits);
+			stream_write_checked(stream, (word)update->connection_statistics.packet_rate_tenths, k_connection_sample_bits);
+			stream_write_checked(stream, (word)update->connection_statistics.received_rate_tenths, k_connection_sample_bits);
+			stream_write_checked(stream, (word)update->connection_statistics.loss_percent, k_loss_percent_bits);
 		}
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 5, "lives-remaining-exists"))
-			stream_write_checked(stream, update->remaining_life_count + 1, 7);
+
+		// Lives and the betrayer slot reserve zero for NONE.
+		if (flags_writer_begin(&writer, k_player_lives_field, "lives-remaining-exists"))
+			stream_write_checked(stream, update->remaining_life_count + 1, k_remaining_lives_bits);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 6, "last-betrayer-exists"))
-			stream_write_checked(stream, update->betrayer_slot_index + 1, 5);
+		if (flags_writer_begin(&writer, k_player_betrayer_field, "last-betrayer-exists"))
+			stream_write_checked(stream, update->betrayer_slot_index + 1, k_player_slot_bits);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 7, "respawn-timer-exists"))
-			stream_write_checked(stream, (word)update->respawn_seconds, 10);
+		if (flags_writer_begin(&writer, k_player_respawn_seconds_field, "respawn-timer-exists"))
+			stream_write_checked(stream, (word)update->respawn_seconds, k_respawn_seconds_bits);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 8, "vehicle-entrance-ban-exists"))
+		if (flags_writer_begin(&writer, k_player_vehicle_ban_field, "vehicle-entrance-ban-exists"))
 			bitstream_write_flag(stream, update->is_vehicle_entry_banned);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 9, "active-in-game-exists"))
+		if (flags_writer_begin(&writer, k_player_active_field, "active-in-game-exists"))
 			bitstream_write_flag(stream, update->is_active_in_game);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, 10, "sitting-out-exists"))
+		if (flags_writer_begin(&writer, k_player_sitting_out_field, "sitting-out-exists"))
 			bitstream_write_flag(stream, update->is_sitting_out);
 		flags_writer_end(&writer);
 		*(dword *)written_flags |= writer.written;
@@ -1496,93 +1452,93 @@ bool c_game_engine_player_entity_definition::v14(long is_creation, long requeste
 
 // Reads an update and sets the flags of the parts it had. Returns false if it had none.
 // @retail 0x9b710
-bool c_game_engine_player_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
+bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
 {
-	s_game_engine_player_update *update = (s_game_engine_player_update *)data;
+	s_game_engine_player_update *update = (s_game_engine_player_update *)state;
 	dword update_flags = 0;
 	if (bitstream_read_flag(stream))
 	{
-		update->respawn_ticks = bitstream_read_number(stream, 16);
-		bitstream_read_buffer(stream, update->death_position, 96);
-		update_flags = 1;
+		update->respawn_ticks = bitstream_read_number(stream, k_respawn_ticks_bits);
+		bitstream_read_buffer(stream, update->death_position, k_death_position_bits);
+		update_flags = 1 << k_player_death_marker_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->speed_multiplier = event_dequantize_real(bitstream_read_number(stream, 16), 0xffff, 0.0f, 2.0f);
-		update_flags |= 2;
+		update->speed_multiplier = event_dequantize_real(bitstream_read_number(stream, k_speed_multiplier_bits), k_speed_multiplier_maximum, 0.0f, k_maximum_speed_multiplier);
+		update_flags |= 1 << k_player_speed_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->waypoint_action = (byte)bitstream_read_number(stream, 3);
-		update_flags |= 4;
+		update->waypoint_action = (byte)bitstream_read_number(stream, k_waypoint_action_bits);
+		update_flags |= 1 << k_player_waypoint_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		update->is_blocking_teleporter = bitstream_read_flag(stream);
-		update_flags |= 8;
+		update_flags |= 1 << k_player_teleporter_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		memset(&update->connection_statistics, 0, sizeof(update->connection_statistics));
-		update->connection_statistics.valid = bitstream_read_flag(stream);
-		if (update->connection_statistics.valid)
+		update->connection_statistics.has_optional_samples = bitstream_read_flag(stream);
+		if (update->connection_statistics.has_optional_samples)
 		{
-			update->connection_statistics.a[0] = (short)bitstream_read_number(stream, 16);
-			update->connection_statistics.a[1] = (short)bitstream_read_number(stream, 16);
-			update->connection_statistics.a[2] = (short)bitstream_read_number(stream, 16);
+			update->connection_statistics.optional_samples[0] = (short)bitstream_read_number(stream, k_connection_sample_bits);
+			update->connection_statistics.optional_samples[1] = (short)bitstream_read_number(stream, k_connection_sample_bits);
+			update->connection_statistics.optional_samples[2] = (short)bitstream_read_number(stream, k_connection_sample_bits);
 		}
-		update->connection_statistics.b[0] = (short)bitstream_read_number(stream, 16);
-		update->connection_statistics.b[1] = (short)bitstream_read_number(stream, 16);
-		update->connection_statistics.b[2] = (short)bitstream_read_number(stream, 16);
-		update->connection_statistics.c = (short)bitstream_read_number(stream, 7);
-		update_flags |= 0x10;
+		update->connection_statistics.delay_milliseconds = (short)bitstream_read_number(stream, k_connection_sample_bits);
+		update->connection_statistics.packet_rate_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
+		update->connection_statistics.received_rate_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
+		update->connection_statistics.loss_percent = (short)bitstream_read_number(stream, k_loss_percent_bits);
+		update_flags |= 1 << k_player_statistics_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->remaining_life_count = (short)(bitstream_read_number(stream, 7) - 1);
-		update_flags |= 0x20;
+		update->remaining_life_count = (short)(bitstream_read_number(stream, k_remaining_lives_bits) - 1);
+		update_flags |= 1 << k_player_lives_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->betrayer_slot_index = bitstream_read_number(stream, 5) - 1;
-		update_flags |= 0x40;
+		update->betrayer_slot_index = bitstream_read_number(stream, k_player_slot_bits) - 1;
+		update_flags |= 1 << k_player_betrayer_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->respawn_seconds = (short)bitstream_read_number(stream, 10);
-		update_flags |= 0x80;
+		update->respawn_seconds = (short)bitstream_read_number(stream, k_respawn_seconds_bits);
+		update_flags |= 1 << k_player_respawn_seconds_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		update->is_vehicle_entry_banned = bitstream_read_flag(stream);
-		update_flags |= 0x100;
+		update_flags |= 1 << k_player_vehicle_ban_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		update->is_active_in_game = bitstream_read_flag(stream);
-		update_flags |= 0x200;
+		update_flags |= 1 << k_player_active_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		update->is_sitting_out = bitstream_read_flag(stream);
-		update_flags |= 0x400;
+		update_flags |= 1 << k_player_sitting_out_field;
 	}
 	*flags = update_flags;
 	return (bool)update_flags;
 }
 
 // @retail 0x9ce90
-void c_breakable_surface_group_entity_definition::v12(long a, void const *data, long c, s_bitstream *stream)
+void c_breakable_surface_group_entity_definition::v12(long data_size, void const *creation, long observers, s_bitstream *stream)
 {
-	bitstream_write_buffer(stream, data, 16);
+	bitstream_write_buffer(stream, creation, k_surface_group_index_bits);
 }
 
 // The number of the group must not be -1.
 // @retail 0x9ceb0
-bool c_breakable_surface_group_entity_definition::v13(long a, void *data, s_bitstream *stream)
+bool c_breakable_surface_group_entity_definition::v13(long data_size, void *creation, s_bitstream *stream)
 {
-	bitstream_read_buffer(stream, data, 16);
-	if (stream->bit_position <= stream->size_in_bytes * 8 && *(short *)data != -1)
+	bitstream_read_buffer(stream, creation, k_surface_group_index_bits);
+	if (stream->bit_position <= stream->size_in_bytes * CHAR_BIT && *(short *)creation != NONE)
 		return true;
 	return false;
 }
@@ -1598,7 +1554,7 @@ bool c_breakable_surface_group_entity_definition::v14(long is_creation, long req
 	if (writer.space)
 	{
 		if (flags_writer_begin(&writer, 0, "surface-group-update-exists"))
-			bitstream_write_buffer(stream, (void const *)state, 32);
+			bitstream_write_buffer(stream, (void const *)state, k_surface_group_size);
 		flags_writer_end(&writer);
 		*(dword *)written_flags |= writer.written;
 		result = true;
@@ -1607,12 +1563,12 @@ bool c_breakable_surface_group_entity_definition::v14(long is_creation, long req
 }
 
 // @retail 0x9cfa0
-bool c_breakable_surface_group_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
+bool c_breakable_surface_group_entity_definition::v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
 {
 	if (bitstream_read_flag(stream))
 	{
-		bitstream_read_buffer(stream, data, 32);
-		*flags |= 1;
+		bitstream_read_buffer(stream, state, k_surface_group_size);
+		*flags |= k_surface_group_update_flag;
 	}
 	return true;
 }
@@ -1620,21 +1576,24 @@ bool c_breakable_surface_group_entity_definition::v15(long a, dword *flags, long
 // Sets the bits of the surfaces of the group that are broken and clears those of the whole ones. A slot
 // stands for no surface when both its numbers are NONE. The flag stays set even when no bit changed.
 // @retail 0x9d000
-bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dword *flags, long c, dword *mask)
+bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dword *flags, long state_size, dword *mask)
 {
-	if (*flags & 1)
+	if (*flags & k_surface_group_update_flag)
 	{
 		dword old_mask = *mask;
 		long const &group_index = entity->slot;
 		long i = 0;
-		long index = group_index * 32;
-		long *slot_source = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs + (group_index << 8) + 4);
-		for (; i < 32; i++, slot_source += 2, index++)
+		long index = group_index * k_surface_group_size;
+		// Start on the surface number. Its instance is the preceding word of the pair.
+		// Keep the byte stride here so the two group offsets are computed separately.
+		long *surface_bit_index = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs
+			+ (group_index << k_surface_group_byte_shift) + (long)offsetof(s_slot_pair, b));
+		for (; i < k_surface_group_size; i++, surface_bit_index += (long)(sizeof(s_slot_pair) / sizeof(long)), index++)
 		{
-			if (index != NONE && index < 0x100)
+			if (index != NONE && index < k_surface_slot_count)
 			{
-				long instance_index = slot_source[-1];
-				long surface_bit = *slot_source;
+				long instance_index = surface_bit_index[-1];
+				long surface_bit = *surface_bit_index;
 				if (instance_index != NONE || surface_bit != instance_index)
 				{
 					if (!(byte)breakable_surface_is_intact(instance_index, surface_bit))
@@ -1651,31 +1610,31 @@ bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dwo
 			}
 		}
 		if (old_mask != *mask)
-			*flags |= 1;
+			*flags |= k_surface_group_update_flag;
 	}
 	return true;
 }
 
 // Breaks the surfaces that the state names, without effects, unless breakable surfaces are turned off.
 // @retail 0x9d110
-bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, long b, long c, long d)
+bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, long flags, long state_size, long state)
 {
-	dword *mask = (dword *)d;
-	for (long i = 0; i < 32; i++)
+	dword *mask = (dword *)state;
+	for (long i = 0; i < k_surface_group_size; i++)
 	{
 		if (*mask & (1 << i))
 		{
-			long index = entity->slot * 32 + i;
-			if (index != NONE && index < 0x100)
+			long index = entity->slot * k_surface_group_size + i;
+			if (index != NONE && index < k_surface_slot_count)
 			{
-				long bsp = g_breakable_surface_slot_tables.slot_pairs[index].a;
+				long instance_index = g_breakable_surface_slot_tables.slot_pairs[index].a;
 				long bit = g_breakable_surface_slot_tables.slot_pairs[index].b;
-				if (bsp != NONE || bit != bsp)
+				if (instance_index != NONE || bit != instance_index)
 				{
-					if ((byte)breakable_surface_is_intact(bsp, bit) && *g_breakable_surface_state)
+					if ((byte)breakable_surface_is_intact(instance_index, bit) && *g_breakable_surface_state)
 					{
-						dword *bits = (dword *)breakable_surface_intact_mask(bsp);
-						bits[bit >> 5] &= ~(1 << (bit & 31));
+						dword *bits = (dword *)breakable_surface_intact_mask(instance_index);
+						bits[bit >> k_surface_mask_word_shift] &= ~(1 << (bit & (k_surface_group_size - 1)));
 					}
 				}
 			}
@@ -1684,23 +1643,14 @@ bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, lon
 	return true;
 }
 
-/* The object_names array holds tag indices. Events send the position in this list plus one in nine bits.
-   Zero means no definition. */
-struct s_event_scenario_view
-{
-	byte unknown000[0x3d8];
-	long object_name_count;
-	long *object_names;
-};
-
 /* A zero or an index outside the scenario list decodes to NONE. */
 __forceinline long event_read_scenario_object_name(s_bitstream *stream)
 {
 	long result = NONE;
-	long index = bitstream_read_number(stream, 9) - 1;
+	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
 	if (index != NONE)
 	{
-		s_event_scenario_view *scenario = (s_event_scenario_view *)g_scenario;
+		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
 		result = NONE;
 		if (scenario && scenario->object_name_count > 0)
 		{
@@ -1712,87 +1662,82 @@ __forceinline long event_read_scenario_object_name(s_bitstream *stream)
 }
 
 // @retail 0x9feb0
-void c_unit_pickup_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_unit_pickup_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)data;
-	stream_write_checked(stream, event->type, 3);
+	s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)payload;
+	stream_write_checked(stream, event->type, k_pickup_type_bits);
 	scenario_object_name_encode(event->item_definition_index, stream);
-	if (event->type == 1)
-		bitstream_write_buffer(stream, event->extra, 16);
+	if (event->type == _unit_pickup_ammunition)
+		bitstream_write_buffer(stream, event->extra, k_pickup_rounds_bits);
 }
 
 // A hit on a breakable surface always includes the collision surface index. Only a hit on an
 // instance also needs the instance index.
 // @retail 0x9f5c0
-void c_unit_melee_damage_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_unit_melee_damage_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_unit_melee_damage_event_data const *event = (s_unit_melee_damage_event_data const *)data;
+	s_unit_melee_damage_event_data const *event = (s_unit_melee_damage_event_data const *)payload;
 	scenario_object_name_encode(event->damage_definition_index, stream);
 	stream_write_bit(stream, event->breakable_index != NONE);
 	if (event->breakable_index != NONE)
 	{
-		stream_write_checked(stream, event->breakable_index, 8);
+		stream_write_checked(stream, event->breakable_index, k_breakable_index_bits);
 		stream_write_bit(stream, event->instance_index != NONE);
 		if (event->instance_index != NONE)
-			stream_write_checked(stream, event->instance_index, 10);
-		stream_write_checked(stream, event->collision_surface_index, 17);
+			stream_write_checked(stream, event->instance_index, k_instance_index_bits);
+		stream_write_checked(stream, event->collision_surface_index, k_collision_surface_bits);
 	}
-	bitstream_write_buffer(stream, event->location, 16);
-	bitstream_write_number(stream, real_to_long(event->scale * 255.0f), 8);
-	stream_write_checked(stream, event->kind_and_modifier, 8);
-}
-
-static inline void event_write_direction(s_bitstream *stream, vector3f const *direction)
-{
-	bitstream_write_direction(stream, direction);
+	bitstream_write_buffer(stream, event->location, k_melee_material_bits);
+	bitstream_write_number(stream, real_to_long(event->scale * k_melee_scale_factor), k_melee_scale_bits);
+	stream_write_checked(stream, event->kind_and_modifier, k_damage_kind_bits);
 }
 
 // Adding one reserves zero for NONE in each surface index. The pointer to a pointer matches the
 // original's code.
 // @retail 0x9ca90
-void c_breakable_surface_damage_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_breakable_surface_damage_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)data;
-	stream_write_checked(stream, event->instance_index + 1, 10);
-	stream_write_checked(stream, event->intact_bit_index + 1, 8);
-	stream_write_checked(stream, event->collision_surface_index + 1, 17);
-	bitstream_write_buffer(stream, event->payload, 64);
+	s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)payload;
+	stream_write_checked(stream, event->instance_index + 1, k_instance_index_bits);
+	stream_write_checked(stream, event->intact_bit_index + 1, k_breakable_index_bits);
+	stream_write_checked(stream, event->collision_surface_index + 1, k_collision_surface_bits);
+	bitstream_write_buffer(stream, event->payload, k_surface_location_bits);
 	stream_write_bit(stream, event->no_direction);
 	if (!event->no_direction)
 		bitstream_write_direction(stream, &event->direction);
 	real const *components = &event->position.i;
 	real const *const *components_reference = &components;
-	simulation_write_position(stream, *components_reference, 13, false);
+	simulation_write_position(stream, *components_reference, k_surface_position_bits, false);
 	scenario_object_name_encode(event->damage_definition_index, stream);
 }
 
 // @retail 0x9f3a0
-void c_unit_grenade_release_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_unit_grenade_release_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_unit_grenade_release_event_data const *event = (s_unit_grenade_release_event_data const *)data;
-	stream_write_checked(stream, event->type, 1);
-	real const *components = &event->position.i;
+	s_unit_grenade_release_event_data const *event = (s_unit_grenade_release_event_data const *)payload;
+	stream_write_checked(stream, event->type, k_grenade_type_bits);
+	real const *components = &event->position.x;
 	real const *const *components_reference = &components;
-	simulation_write_position(stream, *components_reference, 16, false);
-	bitstream_write_direction(stream, &event->velocity);
+	simulation_write_position(stream, *components_reference, k_grenade_position_bits, false);
+	bitstream_write_direction(stream, &event->direction);
 }
 
 // @retail 0x9f410
-bool c_unit_grenade_release_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_unit_grenade_release_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_unit_grenade_release_event_data *event = (s_unit_grenade_release_event_data *)data;
-	event->type = (short)bitstream_read_number(stream, 1);
-	simulation_read_position(stream, &event->position.i, 16);
-	dword direction = bitstream_read_number(stream, 17);
-	direction_unpack_unit_vector(direction, &event->velocity);
-	if (event->type >= 0 && event->type < 2)
+	s_unit_grenade_release_event_data *event = (s_unit_grenade_release_event_data *)payload;
+	event->type = (short)bitstream_read_number(stream, k_grenade_type_bits);
+	simulation_read_position(stream, &event->position.x, k_grenade_position_bits);
+	dword direction = bitstream_read_number(stream, k_direction_bits);
+	direction_unpack_unit_vector(direction, &event->direction);
+	if (event->type >= 0 && event->type < k_unit_grenade_type_count)
 		return true;
 	return false;
 }
 
 static inline long event_scenario_object_name(long index)
 {
-	s_event_scenario_view *scenario = (s_event_scenario_view *)g_scenario;
+	s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
 	long result = NONE;
 	if (scenario && scenario->object_name_count > 0)
 	{
@@ -1804,40 +1749,59 @@ static inline long event_scenario_object_name(long index)
 
 // Uses the up vector when the sender omits the direction.
 // @retail 0x9cbc0
-bool c_breakable_surface_damage_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_breakable_surface_damage_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_surface_damage_event_data *event = (s_surface_damage_event_data *)data;
-	event->instance_index = bitstream_read_number(stream, 10) - 1;
-	event->intact_bit_index = bitstream_read_number(stream, 8) - 1;
-	event->collision_surface_index = bitstream_read_number(stream, 17) - 1;
-	bitstream_read_buffer(stream, event->payload, 64);
+	s_surface_damage_event_data *event = (s_surface_damage_event_data *)payload;
+	event->instance_index = bitstream_read_number(stream, k_instance_index_bits) - 1;
+	event->intact_bit_index = bitstream_read_number(stream, k_breakable_index_bits) - 1;
+	event->collision_surface_index = bitstream_read_number(stream, k_collision_surface_bits) - 1;
+	bitstream_read_buffer(stream, event->payload, k_surface_location_bits);
 	event->no_direction = bitstream_read_flag(stream);
 	if (!event->no_direction)
 	{
-		dword direction = bitstream_read_number(stream, 17);
+		dword direction = bitstream_read_number(stream, k_direction_bits);
 		direction_unpack_unit_vector(direction, &event->direction);
 	}
 	else
 		event->direction = *g_real_math_up3d;
-	simulation_read_position(stream, &event->position.i, 13);
-	long object_name = NONE;
-	long index = bitstream_read_number(stream, 9) - 1;
+	simulation_read_position(stream, &event->position.i, k_surface_position_bits);
+	long damage_definition_index = NONE;
+	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
 	if (index != NONE)
-		object_name = event_scenario_object_name(index);
-	event->damage_definition_index = object_name;
+		damage_definition_index = event_scenario_object_name(index);
+	event->damage_definition_index = damage_definition_index;
 	return true;
 }
 
+#define k_damage_scale_factor 15.5f
+#define k_damage_scale_limit 2.0f
+#define k_quantized_body_damage_limit 127.0f
+#define k_body_damage_limit 9.0f
+#define k_shield_damage_limit 3.0f
+#define k_shield_damage_factor 21.0f
+
+enum
+{
+	_aftermath_was_shield_depleted_bit = 1,
+	_aftermath_is_area_damage_bit = 2,
+	_aftermath_has_base_damage_bit = 3,
+	_aftermath_is_friendly_fire_bit = 4,
+	_aftermath_suppresses_reactions_bit = 5,
+	_aftermath_is_instant_kill_bit = 6,
+	_aftermath_hit_lethal_region_bit = 7,
+	_aftermath_is_outside_blast_bit = 9
+};
+
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
-/* In the aftermath event, object_name identifies the damage definition and damage_type identifies the
-   attacking player or is -1. The hit_location_index selects the reaction animation.
+/* In the aftermath event, damage_definition_index identifies the damage definition and attacker_slot_index identifies the
+   attacking player or is -1. The reaction_animation_index selects the reaction animation.
    The event omits flag0, flag8 and unknown04. */
 struct s_damage_aftermath_event_data
 {
-	long object_name;
+	long damage_definition_index;
 	long unknown04;
-	short damage_type;
+	short attacker_slot_index;
 	bool has_direction;
 	byte unknown0b;
 	vector3f direction;
@@ -1862,25 +1826,26 @@ struct s_damage_aftermath_event_data
 	};
 	real shield_damage;
 	real body_damage;
-	short hit_location_index;
+	short reaction_animation_index;
 	short hit_node_index;
 	long reaction_type;
 	byte damage_kind_and_modifier;
 };
+CHECK_SIZE(s_damage_aftermath_event_data, 0x38);
 
 // The scales go from 0 to 2 in 5 bits, the body damage from 0 to 9 in 7 bits and the shield
 // damage from 0 to 3 in 6 bits.
 // @retail 0x9bf30
-void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_damage_aftermath_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_damage_aftermath_event_data const *event = (s_damage_aftermath_event_data const *)data;
-	scenario_object_name_encode(event->object_name, stream);
-	stream_write_checked(stream, event->damage_type + 1, 5);
+	s_damage_aftermath_event_data const *event = (s_damage_aftermath_event_data const *)payload;
+	scenario_object_name_encode(event->damage_definition_index, stream);
+	stream_write_checked(stream, event->attacker_slot_index + 1, k_player_slot_bits);
 	stream_write_bit(stream, event->has_direction);
 	if (event->has_direction)
-		event_write_direction(stream, &event->direction);
-	bitstream_write_number(stream, real_to_long(event->damage_scale * 15.5f), 5);
-	bitstream_write_number(stream, real_to_long(event->player_effect_scale * 15.5f), 5);
+		bitstream_write_direction(stream, &event->direction);
+	bitstream_write_number(stream, real_to_long(event->damage_scale * k_damage_scale_factor), k_damage_scale_bits);
+	bitstream_write_number(stream, real_to_long(event->player_effect_scale * k_damage_scale_factor), k_damage_scale_bits);
 	stream_write_bit(stream, TEST_FIELD_BIT(event->was_shield_depleted));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->is_area_damage));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->has_base_damage));
@@ -1889,12 +1854,12 @@ void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstre
 	stream_write_bit(stream, TEST_FIELD_BIT(event->is_instant_kill));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->is_outside_blast));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->hit_lethal_region));
-	bitstream_write_number(stream, real_to_long(event->body_damage * (127.0f / 9.0f)), 7);
-	bitstream_write_number(stream, real_to_long(event->shield_damage * 21.0f), 6);
-	stream_write_checked(stream, event->hit_location_index + 1, 4);
-	stream_write_checked(stream, event->hit_node_index + 1, 8);
-	stream_write_checked(stream, event->reaction_type, 3);
-	stream_write_checked(stream, event->damage_kind_and_modifier, 8);
+	bitstream_write_number(stream, real_to_long(event->body_damage * (k_quantized_body_damage_limit / k_body_damage_limit)), k_body_damage_bits);
+	bitstream_write_number(stream, real_to_long(event->shield_damage * k_shield_damage_factor), k_shield_damage_bits);
+	stream_write_checked(stream, event->reaction_animation_index + 1, k_reaction_animation_bits);
+	stream_write_checked(stream, event->hit_node_index + 1, k_hit_node_bits);
+	stream_write_checked(stream, event->reaction_type, k_reaction_type_bits);
+	stream_write_checked(stream, event->damage_kind_and_modifier, k_damage_kind_bits);
 }
 
 /* This separate copy of event_dequantize_real matches the original's code. */
@@ -1913,70 +1878,70 @@ static __forceinline real damage_event_dequantize_real(long value, long maximum,
 // Reads the event. Damage without a direction gets a zero vector. The flags come in the order they are sent,
 // with bit 9 before bit 7.
 // @retail 0x9c350
-bool c_damage_aftermath_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_damage_aftermath_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_damage_aftermath_event_data *event = (s_damage_aftermath_event_data *)data;
-	event->object_name = event_read_scenario_object_name(stream);
-	event->damage_type = (short)(bitstream_read_number(stream, 5) - 1);
+	s_damage_aftermath_event_data *event = (s_damage_aftermath_event_data *)payload;
+	event->damage_definition_index = event_read_scenario_object_name(stream);
+	event->attacker_slot_index = (short)(bitstream_read_number(stream, k_player_slot_bits) - 1);
 	event->unknown04 = 0;
 	event->has_direction = bitstream_read_flag(stream);
 	if (event->has_direction)
 	{
-		dword direction = bitstream_read_number(stream, 17);
+		dword direction = bitstream_read_number(stream, k_direction_bits);
 		direction_unpack_unit_vector(direction, &event->direction);
 	}
 	else
 		event->direction = *g_real_math_zero_vector3d;
-	event->damage_scale = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
-	event->player_effect_scale = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
+	event->damage_scale = damage_event_dequantize_real(bitstream_read_number(stream, k_damage_scale_bits), k_damage_scale_maximum, 0.0f, k_damage_scale_limit);
+	event->player_effect_scale = damage_event_dequantize_real(bitstream_read_number(stream, k_damage_scale_bits), k_damage_scale_maximum, 0.0f, k_damage_scale_limit);
 	event->flags = 0;
-	SET_FLAG(event->flags, 1, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, 2, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, 3, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, 4, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, 5, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, 6, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, 9, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, 7, bitstream_read_flag(stream));
-	event->body_damage = event_dequantize_real(bitstream_read_number(stream, 7), 127, 0.0f, 9.0f);
-	event->shield_damage = event_dequantize_real(bitstream_read_number(stream, 6), 63, 0.0f, 3.0f);
-	event->hit_location_index = (short)(bitstream_read_number(stream, 4) - 1);
-	event->hit_node_index = (short)(bitstream_read_number(stream, 8) - 1);
-	event->reaction_type = bitstream_read_number(stream, 3);
-	event->damage_kind_and_modifier = (byte)bitstream_read_number(stream, 8);
+	SET_FLAG(event->flags, _aftermath_was_shield_depleted_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _aftermath_is_area_damage_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _aftermath_has_base_damage_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _aftermath_is_friendly_fire_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _aftermath_suppresses_reactions_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _aftermath_is_instant_kill_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _aftermath_is_outside_blast_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _aftermath_hit_lethal_region_bit, bitstream_read_flag(stream));
+	event->body_damage = event_dequantize_real(bitstream_read_number(stream, k_body_damage_bits), k_body_damage_maximum, 0.0f, k_body_damage_limit);
+	event->shield_damage = event_dequantize_real(bitstream_read_number(stream, k_shield_damage_bits), k_shield_damage_maximum, 0.0f, k_shield_damage_limit);
+	event->reaction_animation_index = (short)(bitstream_read_number(stream, k_reaction_animation_bits) - 1);
+	event->hit_node_index = (short)(bitstream_read_number(stream, k_hit_node_bits) - 1);
+	event->reaction_type = bitstream_read_number(stream, k_reaction_type_bits);
+	event->damage_kind_and_modifier = (byte)bitstream_read_number(stream, k_damage_kind_bits);
 	return true;
 }
 
 // @retail 0x9ff20
-bool c_unit_pickup_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_unit_pickup_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_unit_pickup_event_data *event = (s_unit_pickup_event_data *)data;
-	event->type = (short)bitstream_read_number(stream, 3);
+	s_unit_pickup_event_data *event = (s_unit_pickup_event_data *)payload;
+	event->type = (short)bitstream_read_number(stream, k_pickup_type_bits);
 	event->item_definition_index = event_read_scenario_object_name(stream);
-	if (event->type == 1)
-		bitstream_read_buffer(stream, event->extra, 16);
+	if (event->type == _unit_pickup_ammunition)
+		bitstream_read_buffer(stream, event->extra, k_pickup_rounds_bits);
 	return true;
 }
 
 // With no breakable surface, all three surface indices become NONE. A hit on the structure itself
 // leaves only the instance index at NONE. The repeated read matches the original's code.
 // @retail 0x9f780
-bool c_unit_melee_damage_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_unit_melee_damage_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_unit_melee_damage_event_data *event = (s_unit_melee_damage_event_data *)data;
+	s_unit_melee_damage_event_data *event = (s_unit_melee_damage_event_data *)payload;
 	event->damage_definition_index = event_read_scenario_object_name(stream);
 	if (bitstream_read_flag(stream))
 	{
-		event->breakable_index = bitstream_read_number(stream, 8);
+		event->breakable_index = bitstream_read_number(stream, k_breakable_index_bits);
 		if (bitstream_read_flag(stream))
 		{
-			event->instance_index = bitstream_read_number(stream, 10);
-			event->collision_surface_index = bitstream_read_number(stream, 17);
+			event->instance_index = bitstream_read_number(stream, k_instance_index_bits);
+			event->collision_surface_index = bitstream_read_number(stream, k_collision_surface_bits);
 		}
 		else
 		{
 			event->instance_index = NONE;
-			event->collision_surface_index = bitstream_read_number(stream, 17);
+			event->collision_surface_index = bitstream_read_number(stream, k_collision_surface_bits);
 		}
 	}
 	else
@@ -1985,16 +1950,16 @@ bool c_unit_melee_damage_event_definition::v10(long a, void *data, s_bitstream *
 		event->instance_index = NONE;
 		event->collision_surface_index = NONE;
 	}
-	bitstream_read_buffer(stream, event->location, 16);
-	event->scale = event_dequantize_real(bitstream_read_number(stream, 8), 255, 0.0f, 1.0f);
-	event->kind_and_modifier = (byte)bitstream_read_number(stream, 8);
+	bitstream_read_buffer(stream, event->location, k_melee_material_bits);
+	event->scale = event_dequantize_real(bitstream_read_number(stream, k_melee_scale_bits), k_melee_scale_maximum, 0.0f, 1.0f);
+	event->kind_and_modifier = (byte)bitstream_read_number(stream, k_damage_kind_bits);
 	return true;
 }
 
 // @retail 0x9bef0
-void c_damage_aftermath_event_definition::v8(long a, long b, long c, long size, char *buffer)
+void c_damage_aftermath_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "damage aftermath: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "damage aftermath: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -2005,8 +1970,8 @@ static __forceinline long unit_get_weapon_in_slot(long unit_index, short slot_in
 	long weapon_index = NONE;
 	if (slot_index != NONE)
 	{
-		byte *unit = (byte *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-		weapon_index = ((long *)(unit + 0x218))[slot_index];
+		s_unit_record *unit = UNIT_OBJECT(unit_index);
+		weapon_index = unit->weapon_object_indices[slot_index];
 	}
 	return weapon_index;
 }
@@ -2016,11 +1981,12 @@ static __forceinline long unit_get_weapon_in_slot(long unit_index, short slot_in
 long c_unit_type::v27(long object_index, long requested_flags, long state_size, long state)
 {
 	s_unit_entity_update *record = (s_unit_entity_update *)state;
-	long header_offset = (object_index & 0xffff) * 12;
-	s_unit_record *unit = (s_unit_record *)(*(byte **)(header_offset + (long)g_object_headers->data + 8));
+	long header_offset = (object_index & 0xffff) * (long)sizeof(s_object_header);
+	s_unit_record *unit = (s_unit_record *)((s_object_header *)(header_offset + (long)g_object_headers->data))->object;
 	dword flags = (dword)requested_flags;
-	long changed_flags = simulation_object_collect_changes(object_index, flags & 0x3ff, state, this);
-	if (flags & 0x400)
+	long changed_flags = simulation_object_collect_changes(object_index, flags & k_object_update_mask, state, this);
+
+	if (flags & k_unit_control_flag)
 	{
 		// Control stays unchanged when both the player and actor slot are set.
 		long controlling_player = unit->controlling_player;
@@ -2034,11 +2000,12 @@ long c_unit_type::v27(long object_index, long requested_flags, long state_size, 
 			{
 				record->controlling_player_index = player_index;
 				record->actor_slot_index = actor_slot_index;
-				changed_flags |= 0x400;
+				changed_flags |= k_unit_control_flag;
 			}
 		}
 	}
-	if (flags & 0x800)
+
+	if (flags & k_unit_vehicle_flag)
 	{
 		// A seat is sent only if this machine owns the vehicle entity.
 		long vehicle_entity_index = NONE;
@@ -2058,31 +2025,37 @@ long c_unit_type::v27(long object_index, long requested_flags, long state_size, 
 		{
 			record->vehicle_entity_index = vehicle_entity_index;
 			record->seat_index = seat_index;
-			changed_flags |= 0x800;
+			changed_flags |= k_unit_vehicle_flag;
 		}
 	}
-	if (flags & 0x1000)
+
+	// Ignore changes smaller than the tolerance on every aim component.
+	if (flags & k_unit_aim_flag)
 	{
-		if (!(fabs(record->desired_aim_x - unit->aim_goal.i) < 0.0001f &&
-			fabs(record->desired_aim_y - unit->aim_goal.j) < 0.0001f &&
-			fabs(record->desired_aim_z - unit->aim_goal.k) < 0.0001f))
+		if (!(fabs(record->desired_aim_x - unit->aim_goal.i) < k_aim_component_tolerance &&
+			fabs(record->desired_aim_y - unit->aim_goal.j) < k_aim_component_tolerance &&
+			fabs(record->desired_aim_z - unit->aim_goal.k) < k_aim_component_tolerance))
 		{
 			record->desired_aim_x = unit->aim_goal.i;
 			record->desired_aim_y = unit->aim_goal.j;
 			record->desired_aim_z = unit->aim_goal.k;
-			changed_flags |= 0x1000;
+			changed_flags |= k_unit_aim_flag;
 		}
 	}
-	if ((flags & 0x2000) && memcmp(&record->requested_loadout, (byte *)unit + 0x214, sizeof(long)))
+
+	// Compare both hands and the selection revision in one word.
+	if ((flags & k_unit_update_weapon_set) && memcmp(&record->requested_loadout, &unit->desired_weapon_set, sizeof(long)))
 	{
 		record->requested_loadout = unit->desired_weapon_set;
-		changed_flags |= 0x2000;
+		changed_flags |= k_unit_update_weapon_set;
 	}
-	// Bits 14 to 17 carry weapon identity and bits 18 to 21 carry ammunition and battery use.
+
+	// Compare each weapon definition separately from its ammunition and battery.
 	long weapon_slot = 0;
-	for (long remaining_slots = 4; remaining_slots > 0; remaining_slots--)
+	for (long remaining_slots = k_unit_weapon_slot_count; remaining_slots > 0; remaining_slots--)
 	{
-		if ((flags & (1 << (weapon_slot + 14))) || (flags & (1 << (weapon_slot + 18))))
+		if ((flags & (1 << (weapon_slot + k_unit_first_weapon_type_field))) ||
+			(flags & (1 << (weapon_slot + k_unit_first_weapon_state_field))))
 		{
 			long weapon_index = unit_get_weapon_in_slot(object_index, (short)weapon_slot);
 			long definition_index = NONE;
@@ -2092,39 +2065,46 @@ long c_unit_type::v27(long object_index, long requested_flags, long state_size, 
 			real battery_used_fraction = 0.0f;
 			if (weapon_index != NONE)
 			{
-				s_object_common_datum *weapon = (s_object_common_datum *)((s_object_header *)g_object_headers->data)[weapon_index & 0xffff].object;
+				s_weapon_firing_view *weapon = (s_weapon_firing_view *)((s_object_header *)g_object_headers->data)[weapon_index & 0xffff].object;
 				definition_index = weapon->definition_index;
-				objective_index = *(short *)((byte *)weapon + 0x17e);
-				battery_used_fraction = *(real *)((byte *)weapon + 0x184);
+				objective_index = weapon->objective_index;
+				battery_used_fraction = weapon->battery_used_fraction;
 				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[definition_index & 0xffff].bytes;
 				if (weapon_definition->magazine_count > 0)
 				{
-					loaded_rounds = *(short *)((byte *)weapon + 0x22c);
-					reserve_rounds = *(short *)((byte *)weapon + 0x22a);
+					loaded_rounds = weapon->magazines[0].rounds_loaded;
+					reserve_rounds = weapon->magazines[0].rounds_unloaded;
 				}
 			}
-			if ((flags & (1 << (weapon_slot + 14))) && (record->weapons[weapon_slot].definition_index != definition_index || record->weapons[weapon_slot].objective_index != objective_index))
+			if ((flags & (1 << (weapon_slot + k_unit_first_weapon_type_field))) &&
+				(record->weapons[weapon_slot].definition_index != definition_index ||
+				record->weapons[weapon_slot].objective_index != objective_index))
 			{
 				record->weapons[weapon_slot].definition_index = definition_index;
 				record->weapons[weapon_slot].objective_index = objective_index;
-				changed_flags |= 1 << (weapon_slot + 14);
+				changed_flags |= 1 << (weapon_slot + k_unit_first_weapon_type_field);
 			}
-			if ((flags & (1 << (weapon_slot + 18))) && (record->weapons[weapon_slot].loaded_round_count != loaded_rounds || record->weapons[weapon_slot].reserve_round_count != reserve_rounds || record->weapons[weapon_slot].battery_used_fraction != battery_used_fraction))
+			if ((flags & (1 << (weapon_slot + k_unit_first_weapon_state_field))) &&
+				(record->weapons[weapon_slot].loaded_round_count != loaded_rounds ||
+				record->weapons[weapon_slot].reserve_round_count != reserve_rounds ||
+				record->weapons[weapon_slot].battery_used_fraction != battery_used_fraction))
 			{
 				record->weapons[weapon_slot].loaded_round_count = (short)loaded_rounds;
 				record->weapons[weapon_slot].reserve_round_count = (short)reserve_rounds;
 				record->weapons[weapon_slot].battery_used_fraction = battery_used_fraction;
-				changed_flags |= 1 << (weapon_slot + 18);
+				changed_flags |= 1 << (weapon_slot + k_unit_first_weapon_state_field);
 			}
 		}
 		weapon_slot++;
 	}
-	if ((flags & 0x400000) && memcmp(&record->both_grenade_counts, (byte *)unit + 0x23e, sizeof(short)))
+
+	// Both grenade counts travel together.
+	if ((flags & k_unit_update_grenades) && memcmp(&record->both_grenade_counts, &unit->both_grenade_counts, sizeof(short)))
 	{
 		record->both_grenade_counts = unit->both_grenade_counts;
-		changed_flags |= 0x400000;
+		changed_flags |= k_unit_update_grenades;
 	}
-	if (flags & 0x800000)
+	if (flags & k_unit_update_camouflage)
 	{
 		// The three camouflage changes share one update flag.
 		bool activity_changed = false;
@@ -2132,7 +2112,7 @@ long c_unit_type::v27(long object_index, long requested_flags, long state_size, 
 		bool fade_rate_changed = false;
 		real camouflage_strength = PIN(unit->camouflage_strength, 0.0f, 1.0f);
 		real camouflage_fade_rate = PIN(unit->camouflage_fade_rate, 0.0f, 1.0f);
-		byte has_active_camouflage = (byte)((unit->state_flags >> 3) & 1);
+		byte has_active_camouflage = (byte)((unit->state_flags >> _unit_camouflage_active_bit) & 1);
 		if (record->has_active_camouflage != has_active_camouflage)
 		{
 			record->has_active_camouflage = has_active_camouflage;
@@ -2149,7 +2129,7 @@ long c_unit_type::v27(long object_index, long requested_flags, long state_size, 
 			fade_rate_changed = true;
 		}
 		if (activity_changed || strength_changed || fade_rate_changed)
-			changed_flags |= 0x800000;
+			changed_flags |= k_unit_update_camouflage;
 	}
 	return changed_flags;
 }
