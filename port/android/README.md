@@ -181,6 +181,7 @@ releases only that pointer when Android identifies it.
 
 Android grants audio focus and reports interruptions and headphone removal.
 AAudio opens the output stream and accepts the game's mixed samples.
+If the device refuses six channels, the port mixes them to stereo.
 The native window supplies the size and the surface for Vulkan to present
 the picture. The game surface leaves room for the display cutout. The
 controls use the full screen and keep clear of the system gesture areas.

@@ -38,6 +38,7 @@ FILM_DEVICE_CALL(IDirectSoundStream_Pause, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBins, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBinVolumes, 8);
 extern __typeof__(port_host_fault_stack) port_host_fault_stack FILM_OPTIONAL;
+extern __typeof__(sound_output_active) sound_output_active FILM_OPTIONAL;
 extern __typeof__(sound_output_behind) sound_output_behind FILM_OPTIONAL;
 extern __typeof__(port_gamepad_film) port_gamepad_film FILM_OPTIONAL;
 extern __typeof__(port_gamepad_down) port_gamepad_down FILM_OPTIONAL;
@@ -439,6 +440,10 @@ static void film_sound_make(struct film *film, size_t *buffer_bytes)
     DWORD stream = 0;
 #endif
     const char *why = NULL;
+    /* Without an output the mixer counts time asleep. Keep the pictures
+       on the film's clock alone. */
+    if (film_has(sound_output_active) && !sound_output_active())
+        return;
     film->channels = film->file.track_flags & film_track_stereo ? 2 : 1;
 #ifdef __APPLE__
     /* The game hands on its image's stand-in for the call, not the host's own address; it names no other. */

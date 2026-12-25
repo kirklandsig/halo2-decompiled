@@ -15,8 +15,8 @@
 #include "../runtime/host_settings.h"
 #include "../runtime/monotonic.h"
 
-/* Ten blocks of ten milliseconds go round, so the system holds at most
-   100 ms ahead and a write waits at most that long. A block the system has not given
+/* Ten blocks of ten milliseconds go round, so at most 100 ms of blocks
+   wait for the system to give them back. A block the system has not given
    back after two seconds of looking means the device has stopped. A look
    counts for at most wave_look_ms however long it lasted, so a PC that
    slept, or a program that was held, does not use the patience up. */
@@ -44,6 +44,7 @@ static void *device;
 struct wave_set {
     struct port_wave_block blocks[wave_blocks];
     int16_t samples[wave_blocks][sound_output_most * sound_host_period];
+    uint32_t written; /* frames since this device opened */
     int handed[wave_blocks]; /* with the system and not yet taken back */
 };
 static struct wave_set *set;
@@ -142,6 +143,7 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
         wave->out_unprepare(device, block, sizeof(*block));
         return device_lost();
     }
+    set->written += frames;
     set->handed[next] = 1;
     started = 1;
     unsigned written = next;
@@ -174,14 +176,23 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     return 1;
 }
 
-/* The frames handed over and not played yet, a block at a time (the
-   queue follows the device's clock with it). */
+/* A driver can give blocks back before the sound is heard. Count that
+   extra delay when the device reports its position in samples. */
 static unsigned wave_holding(void)
 {
     unsigned frames = 0;
     for (unsigned i = 0; i < wave_blocks; ++i)
         if (set->handed[i] && !finished(&set->blocks[i]))
             frames += set->blocks[i].length / (2 * device_channels);
+    struct port_wave_position position = {PORT_WAVE_SAMPLES, 0, 0};
+    if (wave->out_position && !wave->out_position(device, &position, sizeof(position)) &&
+        position.kind == PORT_WAVE_SAMPLES && position.samples) {
+        /* Both counts wrap together. Ignore a position ahead of the
+           writes or further back than a device can stall. */
+        uint32_t left = set->written - position.samples;
+        if (left > frames && left <= wave_patience_ms * (sound_output_rate / 1000))
+            return left;
+    }
     return frames;
 }
 

@@ -19,7 +19,8 @@
      steps STEP...        a host that fails, step by step: "open" and "close"
                           the output, "write:MS" numbered frames every 10 ms
                           for that long (the numbers go on from step to step
-                          and from device to device), "sleep:MS", and on Linux
+                          and from device to device), "behind" for the delay in
+                          frames, "sleep:MS", and on Linux
                           "set:NAME=VALUE" a setting of the stand-in, read by
                           the calls it gets after that, and "wall:SECONDS" the
                           wall clock that much ahead (so a wait until a time
@@ -341,6 +342,8 @@ static int steps(int count, char **step)
                 sent += 480;
             }
             printf("WROTE %lu %lu %lu %d\n", device, first, sent, sound_output_active());
+        } else if (!strcmp(step[i], "behind")) {
+            printf("BEHIND %u\n", sound_output_behind());
         } else if (!strncmp(step[i], "sleep:", 6)) {
             sleep_us(number * 1000);
             printf("SLEPT %lu %u\n", device, sound_output_channels());

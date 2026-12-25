@@ -16,6 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "../platform/sound_device.h"
+#include "../sound/output.h"
 #include "movie_clock_test.h"
 #include "../runtime/host_input.h"
 
@@ -84,8 +85,8 @@ int port_gamepad_down(char *text, unsigned size)
 /* It takes a stream's packets and finishes them at SPEED times the
    stream's rate by the clock (below 0: at once), stepping only when
    it is called, and keeps what it has played in a file when one is asked
-   for. Of more than two seconds between two steps it plays nothing, as the
-   game's device (port/sound/mixer.c). Every call of the player's is
+   for. Only a running output skips a sleep of more than two seconds,
+   as in port/sound/mixer.c. Every call of the player's is
    counted. */
 enum { most_packets = 512 };
 #define METHOD __attribute__((thiscall))
@@ -109,6 +110,7 @@ struct IDirectSoundStream {
 };
 static struct {
     pthread_mutex_t lock;
+    int output_off;
     double speed;
     unsigned behind; /* frames of 48,000 a second that its host has still to play */
     FILE *played;
@@ -143,7 +145,9 @@ static void step(LPDIRECTSOUNDSTREAM s)
 {
     double now = seconds();
     if (!s->paused && device.speed != 0) {
-        double past = now - s->stepped > 2 ? 0 : now - s->stepped;
+        double past = now - s->stepped;
+        if (sound_output_active() && past > 2)
+            past = 0;
         s->position += device.speed < 0 ? 1e12 : past * device.speed * s->rate;
         while (s->count) {
             double frames = s->queue[s->first].dwMaxSize / (2 * s->channels);
@@ -216,8 +220,12 @@ static void METHOD stream_flush(LPDIRECTSOUNDSTREAM s)
 static const struct stream_calls stream_calls = {NULL, stream_release, NULL, stream_status, stream_submit,
                                                  stream_discontinuity, stream_flush};
 
+int sound_output_active(void)
+{
+    return !device.output_off;
+}
+
 /* how much later than the device takes it a sound is heard */
-unsigned sound_output_behind(void);
 unsigned sound_output_behind(void)
 {
     return device.behind;
@@ -545,6 +553,8 @@ int main(int argc, char **argv)
             options.path = a;
         else if (!strncmp(a, "speed=", 6))
             options.speed = atof(v + 1);
+        else if (!strncmp(a, "output=", 7))
+            device.output_off = !atoi(v + 1);
         else if (!strncmp(a, "device=", 7))
             options.with_device = atoi(v + 1);
         else if (!strncmp(a, "memory=", 7))

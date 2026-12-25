@@ -618,6 +618,8 @@ def run_cases(cases, check, play, films, drive):
                  by_the_clock(play(plain, "device=0", "samples=1")))
     cases.judged("a silent film through a sleep of ten minutes: it goes on where it was",
                  by_the_clock(awake(play(plain, "device=0", "asleep=20:600000", "samples=1"), 20, 600)))
+    cases.judged("a sound device with output off leaves the film on its own clock through a sleep",
+                 by_the_clock(awake(play(plain, "output=0", "asleep=20:600000", "samples=1"), 20, 600)))
     said = play(plain, "nocreate=1", "samples=1")
     cases.judged("a device that takes no stream leaves the film silent, at its rate", by_the_clock(said))
     check("and one line says so", said["errors"].count("the sound device does not take its sound") == 1)

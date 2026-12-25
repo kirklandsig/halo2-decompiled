@@ -1,6 +1,7 @@
 /* The one call that music_windows.c finds in the system's decoder and the two
    objects behind it, for test.py (music_test_decoder.h). */
 #include "music_test_decoder.h"
+#include <dlfcn.h>
 /* The Windows side: a class object, then the decoder, each a pointer to a
    table of calls first. Places no one calls hold nothing. */
 struct object { void *const *calls; long holders; };
@@ -116,8 +117,26 @@ static long __stdcall make(struct object *factory, void *outer, const unsigned c
 
 static void *const factory_calls[5] = {[2] = let_go, [3] = make};
 
+/* Like Wine's decoder, require COM on the caller. A second setup
+   returns 1. Undo our own call in either case. */
+static int thread_ready(void)
+{
+    void *library = dlopen("ole32.dll", RTLD_NOW);
+    if (!library)
+        return 0;
+    long (__stdcall *setup)(void *, unsigned long) = dlsym(library, "CoInitializeEx");
+    void (__stdcall *undo)(void) = dlsym(library, "CoUninitialize");
+    long result = setup && undo ? setup(NULL, 0) : -1;
+    if (result >= 0)
+        undo();
+    dlclose(library);
+    return result == 1;
+}
+
 long __stdcall stand_in_class(const unsigned char *of, const unsigned char *kind, void **out)
 {
+    if (getenv("MUSIC_TEST_OTHER_THREAD") && !thread_ready())
+        return -1;
     struct decoder *factory = calloc(1, sizeof(*factory)); /* as large, so let_go reads its own bytes */
     *out = NULL;
     if (!factory || sound_le32(of) != 0x2eeb4adf || sound_le32(kind) != 1)

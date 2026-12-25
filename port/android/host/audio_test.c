@@ -9,11 +9,18 @@
 #include <unistd.h>
 
 enum { start_us = 300000, headset_frames = 12000 };
-static int token, opens, writes, started;
+static int token, opens, writes, started, channels;
+static enum { headset, refuse_six, wrong_channels, wrong_rate, wrong_format, surround } device;
 static int64_t given;
 atomic_int closed, played;
 #define BUILDER ((AAudioStreamBuilder *)&token)
 #define STREAM ((AAudioStream *)&token)
+
+/* The mixer stays on six channels through each change of device. */
+int next_device(void)
+{
+	return ++device <= surround;
+}
 
 aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **builder)
 {
@@ -29,13 +36,36 @@ OPTION(Direction, aaudio_direction_t, AAUDIO_DIRECTION_OUTPUT)
 OPTION(Usage, aaudio_usage_t, AAUDIO_USAGE_GAME)
 OPTION(Format, aaudio_format_t, AAUDIO_FORMAT_PCM_I16)
 OPTION(SampleRate, int32_t, 48000)
-OPTION(ChannelCount, int32_t, 2)
 OPTION(BufferCapacityInFrames, int32_t, 4800)
+
+void AAudioStreamBuilder_setChannelCount(AAudioStreamBuilder *builder, int32_t value)
+{
+	assert(builder == BUILDER && (value == 2 || value == 6));
+	channels = value;
+}
+
+aaudio_format_t AAudioStream_getFormat(AAudioStream *stream)
+{
+	assert(stream == STREAM);
+	return device == wrong_format && channels == 6 ? AAUDIO_FORMAT_PCM_FLOAT : AAUDIO_FORMAT_PCM_I16;
+}
+
+int32_t AAudioStream_getSampleRate(AAudioStream *stream)
+{
+	assert(stream == STREAM);
+	return device == wrong_rate && channels == 6 ? 44100 : 48000;
+}
+
+int32_t AAudioStream_getChannelCount(AAudioStream *stream)
+{
+	assert(stream == STREAM);
+	return device == wrong_channels ? 2 : channels;
+}
 
 aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder *builder, AAudioStream **stream)
 {
 	assert(builder == BUILDER);
-	if (++opens == 2)
+	if (++opens == 2 || (device == refuse_six && channels == 6))
 		return AAUDIO_ERROR_UNAVAILABLE;
 	*stream = STREAM;
 	return AAUDIO_OK;
@@ -56,6 +86,16 @@ aaudio_result_t AAudioStream_requestStart(AAudioStream *stream)
 aaudio_result_t AAudioStream_write(AAudioStream *stream, const void *data, int32_t frames, int64_t timeout)
 {
 	assert(data && stream == STREAM && frames > 0 && timeout > 0);
+	if (device != headset)
+	{
+		const int16_t *samples = data;
+		if (device == surround)
+			assert(channels == 6 && samples[0] == played && samples[1] == -played && samples[2] == 256);
+		else
+			assert(channels == 2 && samples[0] == 181 + played && samples[1] == 181 - played);
+		played++;
+		return 1;
+	}
 	if (!writes++ && frames > 1)
 		return frames / 2;
 	if (opens == 1)

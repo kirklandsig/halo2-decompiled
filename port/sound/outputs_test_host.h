@@ -13,6 +13,7 @@
        how long since the write before, and the most it held in hand after any
        of the last ten writes. All times are in microseconds.
    SOUND_STAND_IN_APPEND=1      each device opened adds to those files
+   SOUND_STAND_IN_DELAY_MS=N    wave position lags the returned blocks by N ms
    SOUND_STAND_IN_SLOW=N        plays N times slower
    SOUND_STAND_IN_PPM=N         plays N parts in a million fast, below 0 slow
    SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six (alsa and

@@ -18,8 +18,8 @@
    where each field comes from): a sound's form (the plain kind, 1), a
    block of sound as the library takes it (32 bytes), the block's flags
    and the default device. The output's pause and restart (the sound
-   output holds a new device still until its blocks are in) are two more
-   calls, outside the output's set. */
+   output holds a new device still until its blocks are in) and its
+   playback position are outside the output's set. */
 #ifndef PORT_HOST_WAVE_H
 #define PORT_HOST_WAVE_H
 
@@ -56,6 +56,13 @@ struct port_wave_block
 	uintptr_t unused;
 };
 
+/* The playback position. Other units can take both words after kind. */
+struct port_wave_position
+{
+	unsigned long kind, samples, unused;
+};
+
+#define PORT_WAVE_SAMPLES 2                 /* position in sample frames */
 #define PORT_WAVE_PLAIN 1                   /* the plain kind of sound */
 #define PORT_WAVE_DONE 0x1                  /* the system is done with the block */
 #define PORT_WAVE_PREPARED 0x2
@@ -84,12 +91,11 @@ struct port_wave_calls
 	unsigned int (PORT_WAVE_CALL *out_close)(void *device);
 	/* 1 when every call of the set was found */
 	int input, output;
-	/* two more output calls, outside the output's set (a library without
-	   them still has a whole output): the pause and the restart of a
-	   device, with which a caller holds a new device still until it has
-	   handed it its first blocks */
+	/* Outside the output's set. A library without these still has a
+	   whole output. */
 	unsigned int (PORT_WAVE_CALL *out_pause)(void *device);
 	unsigned int (PORT_WAVE_CALL *out_restart)(void *device);
+	unsigned int (PORT_WAVE_CALL *out_position)(void *device, struct port_wave_position *position, unsigned int size);
 };
 
 /* The library's calls: the table, or NULL when the library cannot be
