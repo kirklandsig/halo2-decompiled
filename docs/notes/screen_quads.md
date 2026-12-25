@@ -12,15 +12,20 @@ four vertices. The request occupies `0x98` bytes.
 | `0x84` | Alpha pointers. A missing alpha defaults to 1 |
 | `0x94`, `0x96` | Blend mode and point sampling |
 
-The first word has two readings. The header calls it `flags`. This draw treats it as an optional
-record pointer. With a record the shader takes a colour from offset 4 and packs alpha from the
-reciprocal of the larger of 1 and eight times the value at `0x18` in that record. Without a
-record the first bitmap selects the textured path. With neither, the draw uses four colours.
+The header calls the first word `flags`. The draw reads it as an optional record pointer. The
+record supplies four colours. This path overrides the requested blend mode.
+It reads the blend colour at record offset `0x14`.
 
-The texture cache and texture creation use the same `g_texture_hardware_format_table`. Row 0
-holds tiled formats and row 1 linear formats. Each has 24 entries. A value of -1 marks an
-unsupported format. The values were independently read from the pinned retail
-executable, not from SDK source or external symbol data.
+For the colour at record offset 4, the shader reads `value` at record offset `0x18`. It
+computes alpha as `1 / max(1, 8 * value)`.
+
+Without a record the first bitmap selects the textured path. With neither, the draw uploads
+the existing pixel shader definition.
+
+The texture cache and texture creation share `g_texture_hardware_format_table`. Row 0 holds
+tiled formats and row 1 linear formats. Each has 24 entries. A value of -1 marks an
+unsupported format. With bitmap flag `0x20` the cache maps formats 10 and 11 to `0x33` for
+tiled textures or `0x36` for linear ones.
 
 The draw selects vertex format 36. `screen_quad_fill_vertices` copies four vertices of 20 bytes
 each from its third argument into its first. It ignores the middle argument and returns true.

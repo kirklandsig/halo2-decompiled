@@ -1018,8 +1018,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			break;
 		}
 
-		/* A jump of type 6 ends on a perch: notes the place and the normal of its ground for four seconds,
-		   for actor_approach_perch. */
+		/* For path entry type 6, a grounded actor probes the landing site. A hit saves the perch
+		   position and normal for four seconds for actor_approach_perch. */
 		if (moved && entry->type == 6 && !actor->input.unit.is_airborne)
 		{
 			s_pathfinding_node const *node = &pathfinding->nodes[entry->node_index];

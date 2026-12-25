@@ -31,14 +31,14 @@ The original [design](specs/2026-10-01-project-setup-design.md) and [plan](plans
 
 ## Objects
 
-- [The object tick](notes/object_tick.md) · Why carriers move before riders and some objects wait.
+- [The object tick](notes/object_tick.md) · Why carriers update before riders and some objects wait.
 - [Object storage and debris](notes/object_memory.md) · When objects move in memory and how cleanup decides to continue.
 - [Object positions and parents](notes/object_positions.md) · How to find a world transform, velocity or nearby object.
 - [Crates and equipment](notes/crates_and_pickups.md) · How placement affects motion and pickup sounds.
 - [Switches and light fixtures](notes/devices.md) · What a touch requests and what a fixture copies from the map.
 - [From trigger to projectile](notes/weapons.md) · Why spending ammunition and spawning a shot are separate.
 - [Flags and bombs](notes/flags_and_bombs.md) · When an objective returns and which players see a warning.
-- [Multiplayer results](notes/multiplayer_results.md) · Why the player views start four bytes apart.
+- [Multiplayer results](notes/multiplayer_results.md) · Why player views start four bytes into the entries array.
 
 ## Physics
 
@@ -59,7 +59,7 @@ The original [design](specs/2026-10-01-project-setup-design.md) and [plan](plans
 - [Depth fading](notes/depth_ramp.md) · How sprites, fog and weather map depth to a fade.
 - [Shattering a surface](notes/shattering.md) · How one hit spreads particles across neighbouring faces.
 - [Decal placement](notes/decals.md) · How the game chooses a projection and clips it across faces.
-- [Contrail ribbons](notes/contrails.md) · Which shader fields control sampling and the camera transform.
+- [Contrail ribbons](notes/contrails.md) · How shader fields control sampling and which transform ribbons use.
 
 ## Sound
 

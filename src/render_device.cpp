@@ -6657,7 +6657,7 @@ PRIVATE __forceinline void interface_quad_set_render_states()
     device_state_write_cached(D3DRS_ZBIAS, 0);
 }
 
-// Draws a screen quad with up to three bitmaps blended as the request says, or with a set of four colors.
+// Draws a quad with up to three bitmaps. With no record or first bitmap, the shader definition stays unchanged.
 // @retail 0x52040
 void __stdcall interface_quad_draw(void const *request, void const *vertices)
 {

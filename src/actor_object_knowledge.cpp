@@ -38,7 +38,7 @@ PRIVATE __forceinline real point_distance_squared(point3f const *a, point3f cons
 }
 
 // Outside states 1 and 2, copy a newer shared observation or sample the object if no reference
-// was supplied. Type 2 announces a sound. Only failure to obtain a prop reference returns false.
+// was supplied. A type argument of 2 announces a sound. Only failure to obtain a prop reference returns false.
 // reference_actor_index is unused. Tracked props get a new target score even in states 1 and 2.
 // @retail 0x25d020
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,

@@ -130,6 +130,7 @@ Two statements name calls of the console in words where the record has their nam
 ## [Flags and bombs](flags_and_bombs.md)
 
 - `flag_and_assault_object_tick.md`, first written by mrv777.
+  Objective analysis by @mrv777.
 
   > The function, its caller and the functions cited were disassembled from the retail XBE (the README's SHA-256)
   > with capstone 5.0.7, through `tools/xbe.py` and `tools/disasm.py`.
@@ -139,6 +140,7 @@ Two statements name calls of the console in words where the record has their nam
 ## [Footsteps](footsteps.md)
 
 - `biped_footstep_events.md`, first written by coldspear.
+  Biped code by @Banshee64. Physics mode, airborne and support checks by @BrassMonkey71.
 
   > Every entry was disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
@@ -325,6 +327,7 @@ Two statements name calls of the console in words where the record has their nam
 ## [Rigid bodies and joints](joints.md)
 
 - `havok_component_constraints.md`, first written by coldspear.
+  Review of main body selection and joint overrides by @mrv777.
 
   > @mrv777 mapped the function independently from their own retail copy, and their map agrees wherever the two
   > overlap.

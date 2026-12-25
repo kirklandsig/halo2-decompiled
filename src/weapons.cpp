@@ -4275,7 +4275,7 @@ void __stdcall weapon_fire_pending_barrels(long weapon_index)
 
 #include "object_iterator.h"
 
-// Makes the projectiles of the shots that wait in the active weapons, after the objects have updated.
+// Fires pending shots from awake weapons after object updates.
 // @retail 0xfd910
 void weapons_fire_pending_shots()
 {

@@ -4,9 +4,11 @@
 a unit it finds the eyes or head. For a shot it solves for the active weapon's barrel. An unseen
 target can supply its last known position.
 
-`actor_update_looking` considers cover, firing, an eligible override and the aiming mode in that
-order. An aim outside the cone usually falls back to `reference_vector`. An actor peeking from
-cover can keep the aim in modes 2 through 4 and request a change of pose.
+Without character looking settings, `actor_update_looking` leaves both directions forward. For
+aim it considers cover, firing, an eligible override and the aiming mode in that order. A gaze
+override can still apply while firing or at activity state 4 and above. An aim outside the
+cone usually falls back to `reference_vector`. An actor peeking from cover can keep the aim in
+modes 2 through 4 and request a change of pose.
 
 Idle aim and gaze renew when their timers expire or their directions leave the look limits. When
 the path ahead is blocked within 1.25 units, `actor_find_open_direction` compares eight rays up
@@ -22,8 +24,8 @@ directions to forward with type 4. A driver can take the aiming limit from the c
 vehicle settings. A passenger uses the wider side of the seat's yaw range. Activity state
 4 selects the moving angles for idle aim and gaze.
 
-The three mutable angular limits `g_actor_idle_look_pitch_limit`, `g_actor_idle_look_yaw_range`, and
-`g_actor_idle_look_pitch_range` are 10°, 10°, and 5°. Their values were recovered from retail
-startup initializers and checked byte-for-byte against the built globals.
+The three mutable angular limits `g_actor_idle_look_pitch_limit`,
+`g_actor_idle_look_yaw_range`, and `g_actor_idle_look_pitch_range` start at 10°, 10° and 5°,
+stored in radians.
 
 [actor_aim_and_gaze.cpp](../../src/actor_aim_and_gaze.cpp)

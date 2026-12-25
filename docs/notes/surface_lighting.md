@@ -1,19 +1,24 @@
 # Light and colour at a surface
 
-`object_lighting_sample_environment` checks the loaded section against the baked lighting data.
+`object_lighting_sample_environment` checks the loaded section against the baked lighting
+data. Missing or mismatched data leaves the query untouched and returns 1.
+
 Either the object or its definition can ask for several rays. `surface_lighting_trace_rays`
 normally traces 10 units down. Mask 1 selects five rays and takes priority over mask 4, which
 selects a supplied direction.
 
-| Status | Meaning | Try another ray in this pass |
+| Ray status | Meaning | Try another ray in this pass |
 | --- | --- | --- |
 | 0 | Sample ready | No |
 | 1 | Data unavailable | No |
 | 2 | No usable sample | Yes |
 | 3 | Lower resolution texture sampled | No |
 
-An unsuccessful pass with multiple rays can lead to a separate single direction query. Sky
-sampling combines light directions and weights colours by power. It checks a 100 unit ray and
+After a failed pass with multiple rays the game tries one direction. Even if that retry
+succeeds, `object_lighting_sample_environment` returns 0 unless sky sampling succeeds.
+A final ray status of 3 rules out sky sampling.
+
+Sky sampling combines light directions and weights colours by power. It checks a 100 unit ray and
 can fall back to ambient light.
 
 ## Reading a triangle

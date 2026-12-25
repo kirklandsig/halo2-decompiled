@@ -732,7 +732,7 @@ struct s_looping_spatialization
 
 inline long sound_definition_get_gain(void const *definition, long gain_bits, real scale);
 
-// Voice assignment counts sounds on the track except those fading out.
+// The track callback omits fading sounds from completed_count only when they fade out.
 // @retail 0x21ac30
 void __stdcall looping_sound_track_notify(long looping_sound_index, long definition_index, long sound_index, long source_marker)
 {

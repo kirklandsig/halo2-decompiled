@@ -1,11 +1,11 @@
 # Object positions and parents
 
 `object_compute_world_transform` combines the position and axes with the parent node when
-attached. Scale and mirroring enter in `object_build_root_matrix`. A node matrix, the root
-location and a marker position answer different questions.
+attached. Scale and mirroring enter in `object_build_root_matrix`. Parent scale changes the
+local offset. The child keeps its own scale and mirroring.
 
-- `object_get_root_location` walks to the topmost parent. A hidden parent or one marked for
-  deletion also hides its descendants.
+- `object_get_root_location` copies the location of the topmost parent.
+- `object_or_parent_hidden` tests whether the object or any ancestor is hidden or marked for deletion.
 - `object_root_read_velocities` uses the selected rigid body. A stationary root with a valid
   body gives zero. Without a valid body even a resting root supplies its stored velocities.
   Either output can be null.

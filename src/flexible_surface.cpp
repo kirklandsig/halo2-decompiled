@@ -265,7 +265,7 @@ bool cloth_place_on_object(long object_index, long index)
 	return result;
 }
 
-// Computes the normal of each vertex of a cloth from the triangles around it. The normals of the last tick
+// Computes the normal of each vertex of a cloth from the triangles around it. The normals of the last frame update
 // are not cleared first, so each contributes alongside the new unit normals.
 // @retail 0x117510
 void cloth_update_normals(long index)

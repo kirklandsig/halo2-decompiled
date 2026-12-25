@@ -4,8 +4,17 @@
 the target gets the first chance at flag 2. If the flag stays set, the next test can use it to
 pick up a weapon. Success also sets bit mask `0x10` in the player's `flags_word`.
 
-A seated unit can request an exit through a simulation event in mode 4 or through request `0x1d`
-locally. On foot outside multiplayer the function counts sprint ticks. A tracking weapon can
+A secondary pickup tests `0x20` but clears flag 2. Success clears the weapon view and sets
+`0x20` in `flags_word`.
+
+On later ticks `player_action_update_latches` uses these two bits to suppress the
+corresponding input until release.
+
+If flag 4 remains set and either hand holds a weapon, reload consumes the flag. The seat exit
+check then tests mask 6. The first second of seat entry blocks exit. A network client (mode 4)
+sends a simulation event. Other machines use request `0x1d`.
+
+On foot outside multiplayer the function counts sprint ticks. A tracking weapon can
 retain a lost target until the elapsed time exceeds five seconds.
 
 The similarly named `player_apply_action_to_unit` builds a control record. It converts two
@@ -28,10 +37,5 @@ A false result can therefore coexist with active bits. The scan never visits bit
 The offset field sits at `0x346` in `s_unit_record`. The request table has four callbacks per
 type, named `perform`, `update`, `finished` and `interrupted`. Only the update callback runs in
 this scan.
-
-Two details matter when several requests arrive together. Flag 4 can still request a
-reload if the flip leaves it set and the unit has a weapon. Picking up a secondary weapon
-tests `0x20` but clears flag 2. This path also clears the weapon view and sets `0x20` in
-the player's flags.
 
 [player_lifecycle.cpp](../../src/player_lifecycle.cpp) · [player_interaction.cpp](../../src/player_interaction.cpp) · [unit_request_ticks.cpp](../../src/unit_request_ticks.cpp) · [unit_request_dispatch.cpp](../../src/unit_request_dispatch.cpp) · [unit_record.h](../../include/unit_record.h)

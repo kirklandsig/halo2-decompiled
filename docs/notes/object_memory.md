@@ -15,7 +15,7 @@ forward and up at `0x28` and `0x34`, the two velocities at `0x40` and `0x4c` and
 | `0x114` | `0x34` per node for matrices |
 | `0x118` | 10 per region |
 | `0x11c` | 8 per attachment |
-| `0x120` | 8 per collision entry |
+| `0x120` | 8 per damage region |
 | `0x124` | `0x18` per tint set |
 | `0x110`, `0x10c` | Each takes `0x20` per node when orientations are needed |
 | `0x128` | `0x90` for animation when present |
@@ -42,6 +42,10 @@ it awake. An awake object attached during this tick skips the ordinary work and 
 random sample and schedules `expiration_tick` after `(sample + 1) * 10` seconds. It then sets
 mask `0x10000`. The expiry of one piece of debris and the pressure on the object pool are
 separate tests.
+
+Forced and ordinary script requests select levels 0 and 1 respectively. Otherwise level 3
+starts with at most `0xcccc` bytes left or at most `0x66` free headers, including gaps. If
+neither limit applies, 50 or more garbage objects trigger level 2.
 
 `garbage_collection_must_go_on` always continues at levels below 2. Level 2 checks whether the
 count exceeds 30. Higher levels compare space beyond the last allocation and header capacity

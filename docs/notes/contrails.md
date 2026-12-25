@@ -1,7 +1,8 @@
 # Contrail ribbons
 
 `contrail_set_shader` returns immediately unless the short at `0x24` equals 1. It binds the
-bitmap at stage 0 and reads the blend mode at `0x2a`.
+bitmap at stage 0 and reads the blend mode at `0x2a`. For ribbons `contrail_set_draw_state`
+passes the shader at tag offset `0x3c` with all call flags clear.
 
 Byte `0x2e` controls sampling. Bits 1 and 2 choose addressing independently for U and V. Bit 0
 selects filter value 1 instead of 2 for magnification, minification and mip filtering. Mask 2 at

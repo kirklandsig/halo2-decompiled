@@ -1,9 +1,9 @@
 # From trigger to projectile
 
 A weapon updates triggers, barrels, magazines, heat and animations. The trigger can request a
-barrel while it is still recovering. The barrel decides whether the shot happens. When following
-a draw from the unit code, the arguments to `weapon_begin_draw` are the weapon index, then
-`silent` and `immediate`.
+shot during late recovery (state 3). A reset clears the request unless `keeps_fire_request` is
+set. The barrel decides whether the shot happens. When following a draw from the unit code,
+the arguments to `weapon_begin_draw` are the weapon index, then `silent` and `immediate`.
 
 ## Paying for the shot
 
@@ -19,12 +19,12 @@ waits for the animation event.
 
 ## Firing after movement
 
-`weapons_fire_pending_shots` walks active weapons and tests bit 0 at `0x16c` before calling
-`weapon_fire_pending_barrels`. The [object update](object_tick.md) has already moved the objects
-that supply the shot's position.
+`weapons_fire_pending_shots` walks awake weapons and tests bit 0 at `0x16c` before calling
+`weapon_fire_pending_barrels`. The [object tick](object_tick.md) calls this pass after physics
+and again after deferred updates.
 
 `weapon_barrel_create_projectiles` works through the selected muzzles. It can take aim and
 position from a marker or from the controlling unit. The barrel can also damage objects around
-the origin even when there is no projectile.
+the origin even when there is no projectile. Distributed clients skip this area damage.
 
-[weapons.cpp](../../src/weapons.cpp) · [object_lifecycle.cpp](../../src/object_lifecycle.cpp) · [unit_actions.cpp](../../src/unit_actions.cpp)
+[object_regions.cpp](../../src/object_regions.cpp) · [weapons.cpp](../../src/weapons.cpp) · [object_lifecycle.cpp](../../src/object_lifecycle.cpp) · [unit_actions.cpp](../../src/unit_actions.cpp)

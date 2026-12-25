@@ -22,15 +22,15 @@ long __stdcall antenna_chain_create(long tag_index, long object_index);
 
 void __stdcall antenna_chain_release(long index);
 
-/* Resets the idle counter of a swinging antenna. If more than five ticks have passed since the last reset,
+/* Resets the idle counter of a swinging antenna. If more than five frame updates have passed since the last reset,
    the antenna first catches up with three steps of a twentieth of a second each. */
 void __stdcall antenna_catch_up(long unused, long index);
 
 /* Queues an antenna for sorted drawing at the place where it is attached, in render group 0 only. */
 void __stdcall antenna_queue_draw(short mode, long index);
 
-/* Moves every antenna on by the elapsed time, at most a fifteenth of a second. One that antenna_catch_up
-   has not marked for five ticks stands still. */
+/* Advances a swinging antenna by at most a fifteenth of a second per frame update.
+   The fifth update without antenna_catch_up skips the step. */
 void __stdcall antennas_chains_advance_all(real dt);
 
 #endif

@@ -9,9 +9,9 @@ The component occupies `0xa0` bytes. Its flags start at `0x4`, its object index 
 rigid body array header at `0x70` and its contacts at `0x88`. The rigid body records themselves
 take `0x60` bytes each.
 
-`havok_component_build_constraints` skips broken joints. The first body must exist and be
-movable. The second must differ. A world joint requires both the second node and its body
-mapping to be absent.
+`havok_component_build_constraints` skips broken joints. The first node must map to a body
+that is not fixed. A keyframed body qualifies. If present, the second body must differ. A
+world joint requires both the second node and its body mapping to be absent.
 
 | Kind | Constraint | Treatment of limits |
 | --- | --- | --- |
@@ -31,6 +31,7 @@ Creation stops at the first matching type and index in the joint's list.
 `havok_component_scale_joint_limits` searches groups. A match exits only the inner loop. The
 first match in the last matching group supplies the strength.
 
-The main body selection and the override rule come from @mrv777's review.
+Only limited hinges and ragdolls use strength overrides. Zero selects the joint's own
+strength.
 
 [havok_component_model_bodies.cpp](../../src/havok_component_model_bodies.cpp) · [havok_component_constraints.cpp](../../src/havok_component_constraints.cpp) · [havok_components.cpp](../../src/havok_components.cpp) · [havok_components.h](../../include/havok_components.h)
