@@ -1,0 +1,158 @@
+/* port/graphics/vulkan/counts.h: counts of the backend's work, for the notes beside a frame file and the tests */
+
+void port_vulkan_submit_counts(unsigned long counts[3])
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	counts[0] = port_vk_submits_unwaited;
+	counts[1] = port_vk_fence_waits;
+	counts[2] = port_vk_window_frames;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_forget_all(void)
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0)
+		for (i = 0; i < PORT_VULKAN_IMAGES; i++)
+			port_vk_image_destroy(&port_vulkan_images[i]);
+	port_vk_carried.count = 0;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_texture_compare_counts(unsigned long counts[4])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	counts[0] = port_vk_compare_count[0];
+	counts[1] = port_vk_compare_count[1];
+	counts[2] = port_vk_compare_count[2];
+	counts[3] = 0;
+	for (i = 0; i < port_vk_texture_top; i++)
+		counts[3] += port_vk_textures[i].kept_size;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* a mark sets the texture's epoch to none, so its next draw compares its bytes with the kept copy */
+unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
+{
+	BYTE const *low = (BYTE const *)bits, *high = low + bytes;
+	unsigned marked = 0;
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0)
+		for (i = 0; i < port_vk_texture_top; i++)
+		{
+			struct port_vulkan_texture *texture = &port_vk_textures[i];
+			BYTE const *palette = (BYTE const *)texture->palette;
+			if (!texture->used || !texture->compared_epoch)
+				continue;
+			if ((texture->kept_low < high && low < texture->kept_high) ||
+				(palette && palette < high && low < palette + 256 * sizeof(DWORD)))
+			{
+				texture->compared_epoch = 0;
+				marked++;
+			}
+		}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return marked;
+}
+
+/* the textures' images of bytes (port_vk_texture_divisors): images made of bytes, of four floats
+   (not a render target's own), fillings of bytes, textures made again of floats */
+void port_vulkan_texture_byte_counts(unsigned long long counts[4])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 4; i++)
+		counts[i] = port_vk_byte_counts[i];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* the textures kept: how many the backend has room for, the most
+   kept at one time, the most bytes of their images, those let go to make
+   room for another */
+void port_vulkan_texture_room_counts(unsigned long long counts[4])
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	counts[0] = (unsigned long long)port_vk_texture_rooms();
+	counts[1] = (unsigned long long)port_vk_texture_top;
+	counts[2] = port_vk_room_counts[0];
+	counts[3] = port_vk_room_counts[1];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* the images of fours made, their fillings */
+void port_vulkan_texture_four_counts(unsigned long long counts[2])
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	counts[0] = port_vk_four_counts[0];
+	counts[1] = port_vk_four_counts[1];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_lookup_counts(unsigned long long counts[3])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 3; i++)
+		counts[i] = port_vk_lookups[i];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_memory_compare_counts(unsigned long long counts[6])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 6; i++)
+		counts[i] = port_vk_memory_compares[i];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_depth_colour_counts(unsigned long counts[2])
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	counts[0] = port_vk_depth_reads_of[0].made;
+	counts[1] = port_vk_depth_reads_of[0].left;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* whether the host device's queue runs compute shaders: not every one does */
+int port_vulkan_computes(void)
+{
+	return port_vulkan_state > 0 && port_vk_queue_computes;
+}
+
+/* depth images parked with their words carried on the host
+   device (no copy back) */
+unsigned long port_vulkan_depth_carried(void)
+{
+	unsigned long count;
+	pthread_mutex_lock(&port_vulkan_lock);
+	count = port_vk_depth_carried;
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return count;
+}
+
+/* shadow maps' raw depths made on the host device, such reads
+   left to the way through the memory, reads of raw depths made at an
+   earlier draw (the map unchanged since), and reads of a depth buffer's
+   words made at an earlier draw */
+void port_vulkan_shadow_raw_counts(unsigned long counts[4])
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	counts[0] = port_vk_depth_reads_of[1].made;
+	counts[1] = port_vk_depth_reads_of[1].left;
+	counts[2] = port_vk_depth_reads_of[1].again;
+	counts[3] = port_vk_depth_reads_of[0].again;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_carry_counts(unsigned long counts[7])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < PORT_CARRY_COUNTS; i++)
+		counts[i] = port_vk_carry_count[i];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}

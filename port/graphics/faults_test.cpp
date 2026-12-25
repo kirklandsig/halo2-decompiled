@@ -1,6 +1,5 @@
 /* port/graphics/faults_test.cpp: the eleven faults a review of the software
-   drawing's three files found (lane 1's round 274; mended in round 260 of
-   lane 2), a part for each, one for coordinates that are no numbers (the
+   drawing's three files found, a part for each, one for coordinates that are no numbers (the
    black floor of the campaign's fourth level) and one for memory changed
    while queued draws still use it. The program's one word names the part; test.py runs the
    parts side by side, most on the drawing backend too.

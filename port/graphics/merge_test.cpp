@@ -1,26 +1,21 @@
-/* port/graphics/merge_test.cpp: draws next to each other with the same
-   state made as one (graphics_vulkan.c's port_vk_held_takes, round 371).
-   A scene of many small quads, each blended over what is under it, so the
-   order they are drawn in shows. Between two draws the state stays as it
-   is (two times in three), or one part of it changes: the viewport, the
-   texture, its filter, the pixel program's constant, the blend's factors,
-   its constant colour, the depth test, the stencil test and its
-   reference, the colour write mask; or something else comes between
-   them: a clear of a small rectangle, of all channels or of some, a draw
-   into each of two textures of one size, or a draw a visibility test
-   counts. Each scene is drawn with the merging and again with every draw
-   its own command: the two pictures, the two depth and stencil buffers,
-   the textures' pixels and the tests' counts must be the same, and the
-   draws added to the one before them must be exactly those that follow a
-   draw of the same state (counted here as they are given), none with the
-   switch at 0. Last (round 372), more textures than the backend keeps
-   images for, each read by one draw: the ones let go to make room must
-   still be there for the draws that read them; one picture of 96 squares
-   whose texel reads all differ, for the shaders that hold those as
-   constants; and (round 373) one of small triangles whose texels change
-   with the last bits of their edges. test.py runs it on the Vulkan backend and there with the
-   backend's check, where the memory's twin of each draw is the software
-   path's own and each presented frame is compared. */
+/* port/graphics/merge_test.cpp: draws next to each other with the same state made as one
+   (graphics_vulkan.c's port_vk_held_takes). A scene of many small quads, each blended over
+   what is under it, so the order they are drawn in shows. Between two draws the state stays
+   as it is (two times in three), or one part of it changes: the viewport, the texture, its
+   filter, the pixel program's constant, the blend's factors, its constant colour, the depth
+   test, the stencil test and its reference, the colour write mask; or something else comes
+   between them: a clear of a small rectangle, of all channels or of some, a draw into each of
+   two textures of one size, or a draw a visibility test counts. Each scene is drawn with the
+   merging and again with every draw its own command: the two pictures, the two depth and
+   stencil buffers, the textures' pixels and the tests' counts must be the same, and the draws
+   added to the one before them must be exactly those that follow a draw of the same state
+   (counted here as they are given), none with the merging off. Last, more textures than the
+   backend keeps images for, each read by one draw: the ones let go to make room must still be
+   there for the draws that read them; one picture of 96 squares whose texel reads all differ,
+   for the shaders that hold those as constants; and one of small triangles whose texels
+   change with the last bits of their edges. test.py runs it on the Vulkan backend and there
+   with the backend's check, where the memory's twin of each draw is the software path's own
+   and each presented frame is compared. */
 
 #include "test.h"
 
@@ -488,7 +483,7 @@ static bool sampled_squares(void)
 	return right;
 }
 
-/* round 373: 3,072 triangles of a few pixels, each corner at a w of its
+/* 3,072 triangles of a few pixels, each corner at a w of its
    own, with coordinates that cross a texture of 64 by 64 random texels
    over a hundred times, read unfiltered. A pixel's texel is right only
    where the shader's edges are right to their last bits: on a triangle of

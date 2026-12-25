@@ -244,6 +244,10 @@ long long __cdecl _lseeki64(int handle, long long offset, int origin);
 int __cdecl _commit(int handle);
 unsigned long *__cdecl __doserrno(void); /* the system's error behind the last errno */
 int port_host_ftruncate(int handle, long long size);
+/* whether the open file's disk writes the room of a longer length out, by
+   its file system's name: FAT and FAT32 note no length without its bytes
+   (NTFS and exFAT do) */
+int port_host_disk_fills_room(int handle);
 /* a folder for this program alone, among programs that ask the same, until
    it is let go: 1 with its lock, 0 when another has it now, -1 when it
    cannot be locked. For as long as the lock is held the folder has one more
@@ -589,6 +593,9 @@ static inline int fesetenv(const fenv_t *environment)
 void *port_host_dlopen(const char *name, int flags);
 void *port_host_dlsym(void *library, const char *name);
 int port_host_dlclose(void *library);
+/* the system's error of the calling thread's last call of its own, for a call
+   found by its name */
+unsigned long port_host_last_error(void);
 #define dlopen port_host_dlopen
 #define dlsym port_host_dlsym
 #define dlclose port_host_dlclose
@@ -609,9 +616,11 @@ struct port_host_pad
 	char name[PORT_HOST_PAD_NAME]; /* the path it opens by */
 };
 int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most);
-/* whether a model is a PlayStation 4 or 5 gamepad, which the port reads
-   without that library (gamepad_playstation.c) */
-int port_host_playstation_pad(unsigned long model);
+/* which kind of gamepad a model is that the port reads without that library,
+   by its own reports (gamepad_reports.c); 0: none of them */
+#define PORT_HOST_PAD_PLAYSTATION 1 /* a PlayStation 4 or 5 one, or the wireless adapter for the first */
+#define PORT_HOST_PAD_SWITCH 2      /* a Switch Pro Controller */
+int port_host_report_pad(unsigned long model);
 
 /* ---- math (math.h's names) ---- */
 

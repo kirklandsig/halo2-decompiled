@@ -65,7 +65,7 @@ runtime objects, leaving out the tests.
 | Test | What it tries |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
-| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, two handles on one file, the flushes of a map's copy, times to 100 ns; a user Windows names no folder for; the game's file code |
+| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, two handles on one file, the flushes and the length of a map's copy, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
@@ -78,7 +78,8 @@ runtime objects, leaving out the tests.
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
 | `input_test.cpp`, `game_input_test.cpp` | the four ports, taps between two reads, rumble; the game's input code |
 | `gamepad_test.cpp`, `gamepad_map_test.cpp`, `gamepad_twice_test.cpp` | stand-in Linux devices, maps, ports and a pad that a program shows twice |
-| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps and PlayStation reports, including duplicate pads, stick and trigger ranges and stopping the motors |
+| `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of nine kinds of pad, most with numbers of their own; a pad that has not spoken yet; a keyboard that claims a pad's button |
+| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter and the Switch Pro Controller: its start, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors |
 | `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
 | `gamepad_script_test.cpp` | the scripted gamepad |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads memory with |
@@ -134,7 +135,8 @@ Files with no game name of their own:
 
 | File | What it is |
 | --- | --- |
-| `gamepad_evdev.c`, `gamepad_windows.c`, `gamepad_playstation.c`, `gamepad_windows_maps.c`, `gamepad_maps.h` | the gamepad backends of Linux and Windows, and their maps |
+| `gamepad_evdev.c`, `gamepad_windows.c`, `gamepad_windows_maps.c`, `gamepad_maps.h` | the gamepad backends of Linux and Windows, and their maps |
+| `gamepad_reports.c`, `gamepad_playstation.c`, `gamepad_nintendo.c` | Windows: the pads read by their own reports, and what each kind's say |
 | `gamepad_script.c` | the scripted gamepad |
 | `drives.c` | what is wrong with the drives' folders, in words; the lock against a second copy |
 | `player.c` | Linux: a start with no terminal, the log, the message windows; both: the lines for the player |
@@ -210,16 +212,16 @@ the line that says what is wrong with one, and the two tables in port/README.md.
    too, since the start puts it into the environment;
 3. `python3 port/runtime/settings_test.py --write` puts it into port/README.md.
 
-**One file.** `settings.txt` is in the folder of the saves on both systems: there a player may
-always write, a newer version of the program leaves it alone, and each user of a PC has their own.
-`HALO2_PORT_SETTINGS_FILE`, in the environment alone, names another file or, as `0`, none. A
-`HALO2_PORT_ROOT` in the file moves the saves and not the file.
+**One file.** `settings.txt` is in the folder of the saves on both systems: there a player may always write, a
+newer version of the program leaves it alone, and each user of a PC has their own. `HALO2_PORT_SETTINGS_FILE`,
+in the environment alone, names another file or, as `0`, none. A `HALO2_PORT_ROOT` in the file moves the saves
+and not the file.
 
-**Who goes first.** The environment, then the file, then the built-in value. A start file
-(`play.sh`) also chooses some settings, and those must not hide the file: it writes their names
-into `HALO2_PORT_FILE_FIRST`, and for those the file goes before the environment, as it does before
-the bare word `ask` for the folder of the player's copy. The program adds the names it took from the
-file, so that it knows them again when it starts itself anew ("The fixed places").
+**Who goes first.** The environment, then the file, then the built-in value. A start file (`play.sh`) also
+chooses some settings, and those must not hide the file: it writes their names into `HALO2_PORT_FILE_FIRST`, and
+for those the file goes before the environment, as it does before the bare word `ask` for the folder of the
+player's copy. The program adds the names it took from the file, so that it knows them again when it starts
+itself anew ("The fixed places").
 
 **When.** The file is read before anything else of the program runs, and what is wrong with it is
 said once there is a log. It is written once the folders are the game's own, so a second copy, a
@@ -270,10 +272,14 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 - A drive's folder is made the first time a path on it is used, but for two: one that
   `HALO2_PORT_DRIVE_D` names, which is the player's own copy of the game, and one that was there
   while the program ran and has gone (its disk was pulled out).
-- **Each start begins without the copy of the menu's map** (`n:\cache002.map`, `port_menu_copy_remove`),
-  as a real console's opening shows: with no copy the game copies the map behind the opening film, so menu
-  and music fade in after it (`map_request_and_wait`); with one both run unseen behind it
-  (`main_play_intro_movie`). The levels' copies stay; whether a console's start finds them is not known.
+- **The copies of the maps stay from start to start**, but for two kinds, which lose their header (with another
+  length the game would delete the copies after it too). The menu's (`port_menu_copy_empty`), as a real console's
+  opening shows: with no copy, menu and music fade in after the film; with one, unseen behind it. And one whose
+  header is not that of the player's own map (`port_copies_compare`): the game knows a copy by its path alone, and
+  after a change to another language's files would call the disc dirty. Whether a console keeps any is not known.
+- **The copies' full length**, 1.5 GB in all, is given before the first picture. A FAT stick writes it out as zeros,
+  and Windows takes its room at once. On such a stick, and on Windows with less room than that, the runtime keeps
+  the length itself (`port_copy_promise` in `files.c`): each file is as long as what was written to it.
 - **The copies go to the disk as they are written**, as on the console: a thread of the runtime's
   (`port_flusher` in `files.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The
   game has one thread for files, textures and sounds alike. It waits 0.15 s at most for such a flush, and
@@ -327,8 +333,8 @@ to delete it. One whose name is spoiled is not listed, and its files stay.
 - **The motors stop**, on every way out ("Rumble").
 - **An end has 15 seconds.** A library that waits for a thread of its own would keep the program,
   unseen, and with it its folders. So on Windows no library is told of the end (`port_end_process`
-  in `windows/start.c`). On Linux the limit is for the window's close and the dashboard's call
-  (`port_host_end_limit` in `sse_fixup.c`). Past it the process ends and says so.
+  in `windows/start.c`). On Linux the program's own `exit` (`port/link/time_limit.c`) begins the limit, so
+  each end that goes through it has it, a closed terminal too. Past it the process ends and says so.
 - **The dashboard.** The port has none. When the game asks for it the program ends with status 0,
   as the game does not go on after that call. One line says which page it wanted, and a second,
   in a message too, tells the player what for and what to do instead (room for saves: next part).
@@ -536,10 +542,9 @@ read the list on the standard error.
 
 ## The host layer for the port's other folders
 
-Host code for graphics, sound, the window and the network is written against C and POSIX names.
-`windows/` has one small header for each such header they include, and each includes
-`host_windows.h`. A Windows build puts `-Iport/runtime/windows` first, compiles the file as it is
-and links it with `host_windows.c`. It gives them:
+Host code for graphics, sound, the window and the network is written against C and POSIX names. `windows/` has
+one small header for each such header they include, and each includes `host_windows.h`. A Windows build puts
+`-Iport/runtime/windows` first, compiles the file as it is and links it with `host_windows.c`. It gives them:
 
 - files and folders, with `rename` over an existing file, reads and writes at an offset, and times
   to 100 ns;
@@ -605,10 +610,11 @@ plain file name can stay, and below the home folder nothing, even when the progr
 **`linux/check-pc.sh`** is a script, since a program of the port's own would not start just where it
 is needed. It looks at the C library, 32-bit programs, each library the game needs in its 32-bit
 form, the graphics driver, the sound, the decoders of the music and the films, the gamepads, the
-folder of the saves and its room, the last game's crash, the program, the lines of the settings file
-that it cannot use, and the player's copy of the game. It ends with one command that installs what is missing, for the families of Debian, Fedora,
-Arch and openSUSE (only Ubuntu's names were looked up in its own lists), and leaves the same words
-in `pc-check.txt`. A double click checks the `halo2-port` beside it and the copy of the game it knows.
+folder of the saves and its room, how the last game went (a crash, its window, its sound), the
+program, the lines of the settings file that it cannot use, and the player's copy of the game. It
+ends with one command that installs what is missing, for the families of Debian, Fedora, Arch and
+openSUSE (only Ubuntu's names were looked up in its own lists), and leaves the same words in
+`pc-check.txt`. A double click checks the `halo2-port` beside it and the copy of the game it knows.
 
 Both decoders are in the 32-bit libavcodec, version 58 to 63, whose package has the version in its
 name. The script has the list by release; on Debian and its like the system's own list goes first.
@@ -627,21 +633,20 @@ folder](../link/README.md#a-folder-for-a-player-on-windows-and-on-linux) for the
 Unless `HALO2_PORT_DRIVE_D` is set, a double click on the program runs the neighbouring `play.sh`
 (`start_beside.c`).
 
-**The log** (`player.c`). Where nobody reads the standard error (the null device, the system's own
-log, the file in which older desktops collect every program's lines), the lines go to `log.txt` in
-the folder of the saves. The game before is in `log-before.txt`, and a second copy that is refused
-writes `log-second.txt`. A terminal, a pipe or any other file has a reader and is left alone. The
-log has the names of folders in it. A closed standard stream is opened on the null device, and a
-reader that goes away does not end the game. The distributed `play.sh` also keeps a terminal
-run's log and links the last two logs beside the script when logging is enabled.
+**The log** (`player.c`). Where nobody reads the standard error (the null device, the system's own log, the file
+in which older desktops collect every program's lines), the lines go to `log.txt` in the folder of the saves.
+The game before is in `log-before.txt`, and a second copy that is refused writes `log-second.txt`. A terminal, a
+pipe or any other file has a reader and is left alone. The log has the names of folders in it. A closed standard
+stream is opened on the null device, and a reader that goes away does not end the game. The distributed
+`play.sh` also keeps a terminal run's log and links the last two logs beside the script when logging is enabled.
 
 One of its first lines, on both systems, says which settings the game was started with, and which of
 them are from `settings.txt`. Numbers and plain words are shown; of a value that could name a folder,
 a file, a device, an account or an address it says `(given)`.
 
-**The log's length,** on both systems: past 8 MB (`HALO2_PORT_LOG_MB`) the middle is taken out in the
-file, and one line says how much; the first and the last 256 KB stay. Only the port's own log is
-cut, on Windows the `log.txt` beside the program. A crash waits for a cut to end, two seconds at most.
+**The log's length,** on both systems: past 8 MB (`HALO2_PORT_LOG_MB`) the middle is taken out in the file, and
+one line says how much; the first and the last 256 KB stay. Only the port's own log is cut, on Windows the
+`log.txt` beside the program. A crash waits for a cut to end, two seconds at most.
 
 **The messages** go through the program the desktop has for them (zenity, kdialog, xmessage or a
 notification), on Windows in the system's own message window for a game with a window. The game
@@ -658,48 +663,46 @@ folder above it.
 
 ## Gamepads
 
-`gamepad_evdev.c` reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default
-`/dev/input`), whichever window has the focus. It starts as the game starts its devices, looks for a
-new pad as soon as the folder changes, and every second in any case. A device that reports `BTN_A`,
-or has a map's line (below), is a gamepad. The user needs the right to read it (the group `input`,
-or the desktop's access list). The log names unreadable pads. `HALO2_PORT_GAMEPADS=0` disables both
-backends.
+`gamepad_evdev.c` reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever window
+has the focus. It starts as the game starts its devices, looks for a new pad as soon as the folder changes, and every
+second in any case. A device that reports `BTN_A` and a stick or a direction pad, or has a map's line (below), is
+a gamepad; some keyboards claim the button alone. The user needs the right to read it (the group `input`, or the
+desktop's access list). The log names unreadable pads. `HALO2_PORT_GAMEPADS=0` disables both backends. Until a device
+first tells of its sticks the kernel says 0 for them, on many pads the far left and up: such a pad counts as at rest.
 
-**Which port a pad gets.** Linux takes pads in connection order, lowest free port first.
-A returning pad gets its old port if free, matched by number and socket, then by number alone.
-Pads with the same or no number and the same reported socket can trade places.
+**Which port a pad gets.** Linux takes pads in connection order, lowest free port first. A returning pad gets its old
+port if free, matched by number and socket, then by number alone. Pads with the same or no number and the same
+reported socket can trade places.
 
-**A pad shown twice.** While a real pad plays, a Linux pad made by a program waits for a press
-no real pad shares. It can take a silent pad's port. With no real pad it plays at once. If a
-real pad then shares twelve presses in a row with nearly constant delay, it takes the copy's
-port. The log explains the wait.
+**A pad shown twice.** While a real pad plays, a Linux pad made by a program waits for a press no real pad shares. It
+can take a silent pad's port. With no real pad it plays at once. If a real pad then shares twelve presses in a row
+with nearly constant delay, it takes the copy's port. The log explains the wait.
 
-On Windows the system's library tells nothing of a pad but its number, 1 to 4, and a pad gets the
-port its number had. One that went alone comes back under its own. Of several that are out the first
-one back may get the lowest free number, and then players have changed places: take all of them out
-and put them back in the players' order.
+On Windows the system's library tells nothing of a pad but its number, 1 to 4, and a pad gets the port its number had.
+One that went alone comes back under its own. Of several that are out the first one back may get the lowest free
+number, and then players have changed places: take all of them out and put them back in the players' order.
 
-When three pads have the other ports, a fourth can share the keyboard's (`port_gamepad_lend`). The
-game reads both and sends rumble to the pad. Losing an active pad brings up the game's reconnect
-dialog when allowed. Campaign play pauses, a shared match continues. The keyboard can answer for its
-player with the next key. After the grace period a device change can end the idle film.
+When three pads have the other ports, a fourth can share the keyboard's (`port_gamepad_lend`). The game reads both and
+sends rumble to the pad. Losing an active pad brings up the game's reconnect dialog when allowed. Campaign play
+pauses, a shared match continues. The keyboard can answer for its player with the next key. After the grace period a
+device change can end the idle film.
 
 | Game button | Where the game reads it | Linux | Windows |
 | --- | --- | --- | --- |
 | A, B | analog 0, 1 | `BTN_A`, `BTN_B` | A, B |
 | X, Y | analog 2, 3 | `BTN_X`, `BTN_Y`; for PlayStation and Nintendo pads, whose drivers name them by place, the other way round | X, Y |
 | black, white | analog 4, 5 | `BTN_TR`, `BTN_TL`, the bumpers; `BTN_C`, `BTN_Z` on a pad with no bumpers, such as the console's own | right, left bumper |
-| left, right trigger | analog 6, 7 | `ABS_Z`, `ABS_RZ`; or `ABS_BRAKE`, `ABS_GAS`; or `BTN_TL2`, `BTN_TR2` where the pad has no axis for it | the triggers |
+| left, right trigger | analog 6, 7 | `ABS_Z`, `ABS_RZ`; or `ABS_BRAKE`, `ABS_GAS`; or `ABS_HAT2Y`, `ABS_HAT2X` where they slide (Steam's own pads); or `BTN_TL2`, `BTN_TR2` where the pad has no axis for it | the triggers |
 | dpad up, down, left, right | bits 0x01, 0x02, 0x04, 0x08 | `ABS_HAT0Y`, `ABS_HAT0X`, or `BTN_DPAD_*` | the same |
-| start, back | bits 0x10, 0x20 | `BTN_START`, `BTN_SELECT` | the same |
+| start, back | bits 0x10, 0x20 | `BTN_START`, `BTN_SELECT` or `KEY_BACK` | the same |
 | left, right thumb | bits 0x40, 0x80 | `BTN_THUMBL`, `BTN_THUMBR` | the stick presses |
-| the sticks | x and y, -32768 to 32767, y up | `ABS_X`, `ABS_Y`, `ABS_RX`, `ABS_RY`; or `ABS_Z`, `ABS_RZ` for the right one, where the triggers are elsewhere | as they are |
+| the sticks | x and y, -32768 to 32767, y up | `ABS_X`, `ABS_Y`, `ABS_RX`, `ABS_RY`; or `ABS_Z`, `ABS_RZ` for the right one, where the triggers are elsewhere or at rest on `ABS_RX`, `ABS_RY` | as they are |
 
 `HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y on every pad, `0` on none.
 
-**What the game gets.** The dead zone (9000 of 32767, so the push begins at 27 % of the way), the
-stick's shaping, the look speeds, the slowing near a target, the shots drawn to it, the climb of the
-look in fire and the trigger limits are the game's own code. The port adds none, takes none away:
+**What the game gets.** The dead zone (9000 of 32767, so the push begins at 27 % of the way), the stick's shaping, the
+look speeds, the slowing near a target, the shots drawn to it, the climb of the look in fire and the trigger limits
+are the game's own code. The port adds none, takes none away:
 
 | On the pad | The number the game gets, against the console's pad at the same place |
 | --- | --- |
@@ -711,19 +714,16 @@ look in fire and the trigger limits are the game's own code. The port adds none,
 
 ### Rumble
 
-The backend sends the game's two motor speeds when they change, and a held one again every 30
-seconds: on Linux as one rumble effect of the device (left is the strong motor), on Windows through
-the gamepad library or a PlayStation pad's own reports. A pad that refuses them three times in a
-row is left without. The motors stop when the program ends: through `exit` by the runtime, on
-Windows at a crash, a time limit and a closed text window by the start-up, on Linux when the kernel
-closes the device file.
+The backend sends the game's two motor speeds when they change: on Linux as one rumble effect of the
+device (left is the strong motor), sent again every 30 seconds, on Windows through the gamepad library or
+a pad's own reports. The motors stop when the program ends: through `exit` by the runtime, on Windows at
+a crash, a time limit and a closed text window by the start-up, on Linux when the kernel closes the device file.
 
 ### A quick tap between two reads
 
-The console's game reads its gamepads once a picture, 33.4 ms (40 with the 50 Hz standard), and
-sees what is down at that moment. A real gamepad is read just so. The read takes what the pad has
-said up to then, and in a picture that takes longer the runtime (`input.c`) looks at the pad where
-the console would have:
+The console's game reads its gamepads once a picture, 33.4 ms (40 with the 50 Hz standard), and sees what is
+down at that moment. A real gamepad is read just so. The read takes what the pad has said up to then, and in a
+picture that takes longer the runtime (`input.c`) looks at the pad where the console would have:
 
 | What the player did | What the game's reads give, as on the console |
 | --- | --- |
@@ -749,7 +749,18 @@ A trigger that reads 30 of 255 or less is let go. After each map's start the gam
 
 ### Maps for pads with another layout
 
-On Linux a pad that does not follow the kernel's layout is read through a line in the form of SDL's game
+The kernel has drivers for a few makers' pads. Of any other it numbers the buttons from `BTN_A` on, whatever
+is written on them, so the codes a pad has tell its order. The port has maps for three:
+
+- **13 or 14 buttons from `BTN_A` on with none left out, and two sticks:** other makers' pads for the PlayStation 3 and
+  4 and the Switch. The order is the PlayStation pads', by place: left, bottom, right, top, the bumpers, the triggers,
+  back, start, the stick presses. With six axes the triggers are on the fourth and fifth, and Windows's reader knows
+  such a pad too. In SDL's list all 25 models of that kind have this order, 22 of 32 with four axes. None was tried.
+- **As many, by Nintendo:** the Switch Pro Controller by radio, on a kernel before 5.16, which has no driver for it.
+- **10 or 11, by Microsoft:** an Xbox One pad by radio with its first program. A, B, X, Y, the bumpers, back, start,
+  the stick presses.
+
+On Linux any other pad that does not follow the kernel's layout is read through a line in the form of SDL's game
 controller mappings, whose community has lines for most pads:
 
     GUID,name,a:b2,b:b1,x:b3,y:b0,leftx:a0,lefty:a1,dpup:h0.1,...,platform:Linux,
@@ -764,37 +775,45 @@ for in the list, and says why the port's own two have none.
 | In a line | On the device |
 | --- | --- |
 | `bN` | the N-th key code it reports, from `BTN_JOYSTICK` up, then from 0 |
-| `aN`, `+aN`, `-aN`, `aN~` | the N-th axis but for the hats; its halves; reversed |
+| `aN`, `+aN`, `-aN`, `aN~` | the N-th axis but for the hats (one that slides, such as a touch pad, counts as two axes); its halves; reversed |
 | `hN.M` | the N-th hat, 1 up, 2 right, 4 down, 8 left |
 | `leftshoulder`, `rightshoulder` | the game's white and black |
 | `guide`, `misc1`, `paddle1` to `paddle4`, `touchpad` | nothing: the console's pad has none |
 
 A line fits by the bus, the vendor and the product, or the name; one with the same version goes
-first, then one with the name's check. The log names the map used. No Linux line ships with the port.
+first, then one with the name's check. The log names the map used.
 
 ### Gamepads on Windows
 
-`gamepad_windows.c` loads the system's gamepad library as it runs (`xinput1_4.dll`, then
-`xinput1_3.dll`, then `xinput9_1_0.dll`; `HALO2_PORT_GAMEPAD_LIBRARY` names another), since its
-two calls bear names of the game's own. One thread polls library and mapped pads every 8 ms.
-The game also polls them at each read. Another thread checks for new pads once a second,
-for returning ones four times a second, and sends motor speeds.
+`gamepad_windows.c` loads the system's gamepad library as it runs (`xinput1_4.dll`, then `xinput1_3.dll`, then
+`xinput9_1_0.dll`; `HALO2_PORT_GAMEPAD_LIBRARY` names another), since its two calls bear names of the game's
+own. One thread polls library and mapped pads every 8 ms. The game also polls them at each read. Another thread
+checks for new pads once a second, for returning ones four times a second, and sends motor speeds.
 
-**PlayStation 4 and 5.** `gamepad_playstation.c` reads the pad's own reports, wired or wireless, and
-sends its motors theirs. A wireless pad changes to a longer form with the first motor report from any
-program, and is read in both. The game sends none before its first rumble, repeats held speeds
-every two seconds, and leaves a pad alone after three refusals. The forms are those of open drivers
-for these pads; no real one was tried on Windows. A pad takes a port with its first readable report.
-If an Xbox pad already plays, it waits for a press of its own. If the Xbox pad comes later, the
-reader compares press times and sticks. After twelve matching presses in a row at nearly constant
-delay, at least four with a stick pushed, the Xbox copy takes over the player's port.
+**Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads and the Switch Pro Controller.
+`gamepad_reports.c` reads them, wired or wireless, and drives their motors, with `gamepad_playstation.c` and
+`gamepad_nintendo.c` for what each kind's reports say. The forms are those of open drivers; no real pad was tried on
+Windows. A pad takes a port with its first readable report. Nothing waits for a pad to take a report, so one out of
+reach does not hold up the others; after three it refuses or keeps for two seconds it is sent no more.
 
-**Other pads and custom maps.** `gamepad_windows_maps.c` reads the others, and a PlayStation pad
-that has a line in the port's two settings. It takes `platform:Windows` lines with a GUID ending in
-`0000`. The port's map setting comes first, then its file, SDL's lines and file, then the built-in
-ones of the Switch Pro Controller and the DualShock 4's wireless adapter. This reader drives no
-motors. A new mapped pad joining library pads, or the reverse, waits for a button press. Presses
-within 150 ms of the other kind count as one. A returning pad with a previous port skips this wait.
+- **PlayStation.** A wireless pad changes to a longer form with the first motor report from any program, and is read
+  in both. The game sends none before its first rumble, and repeats held speeds every two seconds. The PlayStation 4
+  pad's wireless adapter has no port while no pad is at its other end.
+- **Switch.** On a cable the pad is silent until the runtime has greeted it, which it tries for as long as it takes.
+  Then it is asked for the measures of its sticks and for full reports. A wireless one that does not answer is read by
+  its short reports, without measures, and as the program ends each goes back to those. Held speeds are repeated 20
+  times a second, since the pad stops by itself.
+- **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, unless it had a port before
+  and the Xbox pad stayed while it was away. If the Xbox pad comes later, the reader compares press times and sticks.
+  After twelve matching presses in a row at nearly constant delay, at least four with a stick pushed, the Xbox copy
+  takes over the player's port.
+
+**Other pads and custom maps.** `gamepad_windows_maps.c` reads the others, and one of those above that has a line in
+the port's two settings, by a map. It takes `platform:Windows` lines with a GUID ending in `0000`: from the port's map
+setting first, then its file, then SDL's lines and file. One map is built in: other makers' pads for the PlayStation 4
+have the DualShock 4's numbers, and are known by their buttons and axes. This reader drives no motors. A new mapped pad joining
+library pads, or the reverse, waits for a button press. Presses within 150 ms of the other kind count as one. A
+returning pad with a previous port skips this wait.
 
 ### A scripted gamepad
 
@@ -859,7 +878,6 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 - **Its ports** are the script's from the program's start, so the window's keyboard takes the next
   one. With a file that cannot be opened no port is kept.
 
-
 ## Choices where the game's code shows no value
 
 - **Tick count:** milliseconds since the runtime first read the clock, round again after 49.7 days.
@@ -880,9 +898,9 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 ## What is not done
 
 - **The runtime tests use Linux and Wine.** Players report games on Windows 10 and
-  11. The tests of PlayStation reports, controller maps and duplicate pads use stand-ins.
-- A power cut in a save is worked out ("The tests"), not made. A disk that says it has written what it has not, a
-  stick's plain file system and a server's folder were not tried.
+  11. The tests of PlayStation and Switch pads, controller maps and duplicate pads use stand-ins.
+- A power cut in a save is worked out ("The tests"), not made. A disk that says it has written what it has not was
+  not tried. A stick's file system (FAT) and a server's folder were tried as stand-ins, not as the real things.
 - Two pads that report one number and one place are not told apart ("Gamepads").
 - A host that forbids memory which can be written and run at once has no fast code for a picture the processor draws.
 

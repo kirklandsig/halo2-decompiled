@@ -416,7 +416,7 @@ names cannot be whole and only lists.
 ### The game's C runtime calls
 
 The console linked its C library into the game. The port's compiler layer (`port/compat/`) gives the names whose
-host meaning differs in a way the game relies on. The other 45 that the game's objects call (`memset`, `sqrt`,
+host meaning differs in a way the game relies on. The other 36 that the game's objects call (`memset`, `sqrt`,
 `strncpy` and `fgets` among them) have definitions of the port's in `game_runtime.c`, `port_game_<name>`, and the link
 points the game's copies at them. Each hands the call
 to the host's function after it has realigned the stack, since the game's code keeps 4 bytes and the host's library

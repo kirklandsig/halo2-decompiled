@@ -1,0 +1,21 @@
+# port/checks/host/two_players.txt: a gamepad script (port/runtime's format) for states.py --play 2: from start-up through the
+# menus into the campaign for two on one screen, with two new profiles. Each press is made as its screen comes, so a slow
+# start takes it to the same place as a quick one. The first level that two can play is the third of the list.
+screen:0x9     tap start-button       # title screen: start
+screen:0xa     focus 1                # choose profile: to the new profile (the first entry)
+screen:0xa:1   tap a-button           # choose profile: A on it
+screen:0xa7    tap start-button       # profile name keyboard: start (ends it with the offered name)
+maybe:0x14     tap a-button           # online sign-in offer (a build with the network has it): A on the first option (no sign-in)
+screen:0x6     focus 1                # main menu: to its first entry (the campaign)
+screen:0x6:1   tap a-button           # main menu: A on it
+screen:0xda    pad 2 plug             # campaign options: the second gamepad goes in
++1             focus 2                # campaign options: to the second entry (a game for two)
+screen:0xda:2  tap a-button           # campaign options: A on it
+screen:0x1e    pad 2 tap a-button     # sign-in: the second player's A
+screen:0xa     pad 2 focus 1          # choose profile: the second player goes to the new profile
+screen:0xa:1   pad 2 tap a-button     # choose profile: A on it
+screen:0xa7    pad 2 tap start-button # profile name keyboard: the second player's start
+screen:0x26    pad 2 tap b-button     # the new profile: B, back to the sign-in
+screen:0x1e    tap a-button           # sign-in: A (both players go to the lobby)
+screen:0xe     mark                   # the lobby
++3             tap a-button           # the lobby: A on its first entry, the start; the level follows after a count of some seconds

@@ -32,13 +32,21 @@
    "reads: no eight lanes here" on a machine without them. */
 
 #include "../../graphics/graphics_pixel.c"
+#include "../../runtime/host_memory.h"
 
 /* the form of eight lanes under test: AVX2's, or (TEST_HALVES) by halves */
 #ifdef TEST_HALVES
 #define TEST_W(name) port_wideh_##name
-#define TEST_STEPS __attribute__((target("sse4.1")))
+#define TEST_FORM PORT_FORM_HALVES
 #else
 #define TEST_W(name) port_wide8_##name
+#define TEST_FORM PORT_FORM_EIGHT
+#endif
+#if !PORT_WIDE_AVX2
+#define TEST_STEPS
+#elif defined(TEST_HALVES)
+#define TEST_STEPS __attribute__((target("sse4.1")))
+#else
 #define TEST_STEPS __attribute__((target("avx2,fma")))
 #endif
 
@@ -659,12 +667,7 @@ TEST_STEPS static unsigned long test_draws(unsigned long draws)
 
 int main(int argc, char **argv)
 {
-#ifdef TEST_HALVES
-	int const here = port_pixel_wide_halves();
-#else
-	int const here = port_pixel_wide_lanes() == 8 && !port_pixel_wide_halves();
-#endif
-	if (!here)
+	if (port_form() != TEST_FORM)
 	{
 		printf("reads: no eight lanes here\n");
 		return 0;

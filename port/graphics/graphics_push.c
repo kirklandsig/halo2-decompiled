@@ -18,8 +18,8 @@
 
 #include "graphics.h"
 
-/* the device pointer: the game reads the push pointer +0 and the limit +4
-   and the flag word +8 through it (immediate_primitive_end, immediate_draw_line_strip,
+/* the device pointer: the game reads the push pointer +0 and the limit +4 and the flag
+   word +8 through it (immediate_primitive_end, immediate_draw_line_strip,
    push_buffer_reserve, render_filters_and_visibility.cpp's visibility tests); NULL until the
    device is created */
 PORT_ADDRESS(void *) D3D__pDevice;
@@ -109,10 +109,10 @@ void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 		port_push_segment_size = segment_size;
 }
 
-/* D3DDevice_MakeSpace(): immediate_primitive_end and immediate_draw_line_strip call it when
-   the push pointer has reached the limit, write two words at the pointer
-   it returns and store the pointer past them back into the device. So it
-   returns room for at least a segment's words. */
+/* D3DDevice_MakeSpace(): immediate_primitive_end and immediate_draw_line_strip call it
+   when the push pointer has reached the limit, write two words at the pointer it returns
+   and store the pointer past them back into the device. So it returns room for at least a
+   segment's words. */
 PORT_GFX_EXPORT(D3DDevice_MakeSpace, "_D3DDevice_MakeSpace@0");
 DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 {
@@ -205,9 +205,9 @@ void WINAPI port_D3DDevice_KickPushBuffer(void)
 PORT_GFX_EXPORT(D3DDevice_IsBusy, "_D3DDevice_IsBusy@0");
 void WINAPI port_D3DDevice_IsBusy(void)
 {
-	/* round 354: the device has caught up with every queued software draw */
+	/* the device has caught up with every queued software draw */
 	port_raster_wait(PORT_STEP_DEVICE);
-	port_memory_changes();   /* round 357 (graphics.h) */
+	port_memory_changes();
 }
 
 /* D3DDevice_FlushVertexCache(): decal_vertex_cache_get_vertices calls it before it hands
@@ -242,7 +242,7 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 	(void)type;
 	if (callback)
 	{
-		/* round 354: the callback reads what the draws before it drew */
+		/* the callback reads what the draws before it drew */
 		port_raster_wait(PORT_STEP_CALLBACK);
 		port_graphics.callbacks++;
 #ifdef PORT_APP
@@ -251,7 +251,7 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 #else
 		callback(context);
 #endif
-		/* round 357: the callback may have written the memory (graphics.h) */
+		/* the callback may have written the memory (graphics.h) */
 		port_memory_changes();
 	}
 }

@@ -237,7 +237,7 @@ int main()
 		TEST_CHECK("small_render_targets_dispose", "surfaces and textures released, the globals cleared",
 			!g_surface_resource_pairs.pairs[0].texture && !g_surface_resource_pairs.pairs[0].surface && !g_surface_resource_pairs.pairs[1].texture && !g_surface_resource_pairs.pairs[1].surface);
 		TEST_CHECK("placeholder_textures_dispose", "the 4 x 4 resources released", !g_placeholder_flat_texture && !g_placeholder_volume_texture && !g_placeholder_cube_texture);
-		/* round 348 (lane 7): stages 0, 1 and 3 still have the palette
+		/* stages 0, 1 and 3 still have the palette
 		   render_device_initialize sets on all four: its last release leaves it
 		   there, and it goes when no stage has it any more */
 		D3DResource_Release(g_palette_storage.palette);

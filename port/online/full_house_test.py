@@ -17,6 +17,7 @@ players on 2 to 16 copies of the game, and somebody who leaves.
     python3 port/online/full_house_test.py --drive-d DIR --reuse --players 2 --map every --time-limit 75 --type flag --then hill,ball
     python3 port/online/full_house_test.py --drive-d DIR --reuse --players 2 --copies 8 --houses 2 --voice
     python3 port/online/full_house_test.py --drive-d DIR --reuse --players 2 --time-limit 90 --hits --delay 90 --loss 1 --far client3
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --players 2 --time-limit 120 --map NAME --drive
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 3 --players 2 --time-limit 90 --voice --mute
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 3 --players 1 --scene joins \
         --map-seconds 180 --delay 150 --loss 10      # no game: each client joins the lobby and leaves it, again and again
@@ -67,16 +68,27 @@ has to say so on every copy and start nothing, and all play on the next map.
 
 With --switch a player presses the map's switch, on another machine in each
 game, and the gate has to open on every copy (full_house_test_world.h). With
---board players take vehicles from each other, and every copy has to have the
-same player in the same seat (full_house_test_board.h). The map has to have a
-switch, or vehicles with a seat for that.
+--board players take vehicles from each other and turn over those that lie on
+their roofs ("--board roofs": only that), and every copy has to have the
+same player in the same seat (full_house_test_board.h). With --drive they get
+into vehicles and drive at each other at full speed (full_house_test_drive.h).
+The map has to have a switch, or vehicles with a seat for that.
 
 With --delay, --spread, --loss and --swap the network is a worse one, or with
 --far only the ways to and from the copies it names. Each copy writes down who
-jumps on its screen, and with --hits players of two copies meet again and
-again and one fires at the other: when does the hit count, when does who fired
-see it, and do all copies say the same (full_house_test_hits.h). How much
-players jump is told and not judged.
+jumps on its screen, on foot or with a vehicle (full_house_test_jumps.h). How
+much they jump is told and not judged.
+
+With --hits players of two copies meet again and again and one fires at the
+other: when does the hit count, when does who fired see it, and do all copies
+say the same (full_house_test_hits.h). "--hits 8,17,blow,grenade" plays a game
+for each way: the weapons of these numbers in the game's own setting for the
+first weapon (8 the rocket launcher, 17 the sword), blows, grenades. With
+--mouse the first player of the named copies aims with the mouse itself, which
+the game gives no help with the aim (full_house_test_mouse.h): "--hits beside"
+aims a little beside the other, so that only that help makes a hit.
+
+With --slow the named copies take longer for each frame, as a slow PC does.
 
 With --mute the first client's player mutes the host's and then its guest does,
 and what the headsets and the speakers play has to go by it
@@ -97,6 +109,7 @@ Linux with user namespaces, the ip and nsenter commands, and the game's
 maps. HALO2_PORT_XBE names the player's executable, as for the other
 whole-game runs. Output: build/port/TAG/full-house/ (--name)."""
 import argparse
+import collections
 import functools
 import itertools
 import json
@@ -122,8 +135,11 @@ ROUNDS = 4                                        # a ready-made variant is cut 
 PLACE = 0.5                                       # and have a thing that lies still so far from where the host has it, in world units
 SANK = 2.0                                        # what a crate that came before the one below it is off by, at most
 TURNED = 0.05                                     # a machine may be so far from where it has to be, of its whole way
+BENT = 0.2                                        # of the rounds that were aimed beside so many may hit by their own spread
 LATE = 1.5                                        # a client may be so many seconds behind the host with what it says of the game
 WORLD = {1: "vehicle", 2: "weapon", 3: "grenade", 6: "scenery", 7: "machine", 8: "control", 11: "crate"}      # the types of the map's own things
+BOARD = ("all", "roofs")
+WAYS = {"start": 0, "blow": 100, "grenade": 101, "beside": 102}   # what the meetings of --hits are fought with, by full_house_test_hits.h's numbers
 SCENES = ("whole", "client-leaves", "host-leaves", "lobby", "joins", "sleeps")
 START_SECONDS = 300                               # from the start to the map, at most
 END_SECONDS = 420                                 # from the end of the first play in the map to the end
@@ -200,6 +216,20 @@ def wrong_for(host, client, end):
     return wrong / 1000, behind
 
 
+def lay_wrong_for(host, client, end):
+    """For how long, in seconds, a vehicle lay on its roof on the host and not
+    within LATE seconds of then on the client, or the other way round. Only what
+    the host's kept for a second before and after counts: a client's own physics
+    can have a vehicle over before the host's is, whose word then puts it back
+    on its roof until it is over there too."""
+    late, wrong = int(LATE * 1000), 0
+    for (at, value), (until, _) in zip(host, host[1:] + [(end, None)]):
+        for now in range(at + 1000, until - 1000, 250):
+            wrong += not any(said == value and since <= now + late and before >= now - late
+                             for (since, said), (before, _) in zip(client, client[1:] + [(end, None)]))
+    return wrong / 4
+
+
 def same_objective(exchange, names, kind, later="", what="-objective"):
     """Whether the clients' games said of the objective what the host's
     did; says what happened in it. With what "-rides" the same about who sits
@@ -223,7 +253,11 @@ def same_objective(exchange, names, kind, later="", what="-objective"):
                 good = False
                 print("  only %s says anything of %s" % (leader if key in host else name, about(key)))
                 continue
-            wrong, late = wrong_for(host[key], [c for c in lists[name][key] if c[0] < end], end)
+            its = [c for c in lists[name][key] if c[0] < end]
+            if rides and key >= 100:
+                wrong, late = lay_wrong_for(host[key], its, end), []
+            else:
+                wrong, late = wrong_for(host[key], its, end)
             behind += late
             if wrong > 0:
                 good = False
@@ -519,21 +553,32 @@ def same_world(exchange, names, later=""):
     return good
 
 
-JUMPS = (0.25, 0.5, 1.0)                           # what a player who jumps on the screen is counted by, in world units a tick
+JUMPS = (0, 0.5, 1.0, 1e9)                         # what a player who jumps on the screen is counted by, in world units a tick
+Jump = collections.namedtuple("Jump", "clock player step to drives")
 
 
 def jumps_of(path):
-    """Who jumped on a copy's screen: the clock, the player, how far (0: the
-    test moved it) and to where; and the ticks it looked at others' players
-    and at its own."""
+    """Who jumped on a copy's screen: when, who, how far (0: the test moved it),
+    to where, and whether it was a vehicle that the player drove
+    (full_house_test_jumps.h's 3 and 4); and the ticks it looked at others'
+    players and at its own, and at both kinds of drivers."""
     jumps = []
     with open(path) as f:
         for line in f:
-            clock, player, _, step, *places = line.split()
+            clock, player, whose, step, *places = line.split()
             if player == "-1":
-                return jumps, (int(line.split()[2]), int(step))
-            jumps.append((int(clock), int(player), float(step), tuple(map(float, places[3:]))))
+                return jumps, [int(n) for n in (whose, step, *places[:2])]
+            jumps.append(Jump(int(clock), int(player), float(step), tuple(map(float, places[3:])), whose in ("3", "4")))
     raise OSError("%s has no end" % path)
+
+
+def really_moved(jump, lists, others):
+    """Whether a player jumped not on one screen alone: the test had moved it,
+    or one of the others saw it jump there too."""
+    near = 6 if jump.drives else 1.5
+    return any(one.player == jump.player and not one.step and -200 < jump.clock - one.clock < 2000 for jumps, _ in lists.values() for one in jumps) or \
+        any(one.player == jump.player and one.step and one.drives == jump.drives and abs(one.clock - jump.clock) < 1500 and
+            math.dist(one.to, jump.to) < near for name in others for one in lists[name][0])
 
 
 def own_players(exchange, names, later):
@@ -546,38 +591,43 @@ def own_players(exchange, names, later):
 
 
 def same_jumps(exchange, names, later=""):
-    """Who jumps on whose screen. One that also jumps where the player is
-    somebody's own (a teleporter, a push) really moved so, one's own player
-    when it does so on another copy too, and one that the test had moved; the
-    rest is what the
-    distance between the copies does. Told, and wrong only when a copy wrote
-    nothing: how much there may be depends on the network."""
+    """Who jumps on whose screen, on foot or with a vehicle. One that also
+    jumps where the player is somebody's own (a teleporter, a push, a bump)
+    really moved so, one's own player when it does so on another copy too, and
+    one that the test had moved; the rest is what the network between the
+    copies does. Told, and wrong only when a copy wrote nothing: how much there
+    may be depends on the network."""
     lists = lists_of(exchange, names, "-jumps" + later, jumps_of)
     if not lists:
         return False
     own = own_players(exchange, names, later)
     for name in names:
         jumps, ticks = lists[name]
-        for whose in (0, 1):
-            seen = []
-            for clock, player, step, to in jumps:
-                if (own[name] >> player & 1) != whose or not step:
+        for whose, drives in itertools.product((0, 1), (False, True)):
+            seen, last = [], {}
+            for jump in jumps:
+                if (own[name] >> jump.player & 1) != whose or not jump.step or jump.drives != drives:
                     continue
-                others = [n for n in names if n != name and (whose or own[n] >> player & 1)]
-                moved = any(p == player and not s and -200 < clock - at < 2000 for n in names for at, p, s, _ in lists[n][0])
-                if not moved and not any(p == player and s and abs(at - clock) < 1500 and math.dist(there, to) < 1.5
-                                         for n in others for at, p, s, there in lists[n][0]):
-                    seen.append(step)
-            minutes = ticks[whose] / 1800
+                if really_moved(jump, lists, [n for n in names if n != name and (whose or own[n] >> jump.player & 1)]):
+                    continue
+                # one that stops for a tick and then makes up for it is one, and not three
+                at, place = last.get(jump.player, (-1000, 0))
+                if jump.clock - at > 150:
+                    place = len(seen)
+                    seen.append(0)
+                seen[place], last[jump.player] = max(seen[place], jump.step), (jump.clock, place)
+            minutes = ticks[whose + 2 * drives] / 1800
+            if drives and not minutes:
+                continue
             counts = ["%d of %s" % (sum(low <= step < high for step in seen), words) for low, high, words in zip(
-                JUMPS, JUMPS[1:] + (1e9,), ("0.25 to 0.5", "0.5 to 1", "more than 1"))]
-            print("  %s: %s jumped on its screen %d times in %.0f minutes of players: %s%s" % (
-                name, "its own players" if whose else "others' players", len(seen), minutes, ", ".join(counts),
-                "; the farthest %.1f" % max(seen) if seen else ""))
+                JUMPS, JUMPS[1:], ("less than 0.5", "0.5 to 1", "more than 1"))]
+            print("  %s: %s jumped on its screen %d times in %.0f minutes of %s: %s%s" % (
+                name, ("its own %s" if whose else "others' %s") % ("vehicles" if drives else "players"), len(seen), minutes,
+                "driving" if drives else "players", ", ".join(counts), "; the farthest %.1f" % max(seen) if seen else ""))
     return True
 
 
-def same_hits(exchange, names, far, later=""):
+def same_hits(exchange, names, far, later="", way="start"):
     """What became of the meetings (full_house_test_hits.h): whether the
     copies agree about who was hurt and who died, and how long after the
     shot each saw it."""
@@ -589,21 +639,21 @@ def same_hits(exchange, names, far, later=""):
         except OSError:
             print("  %s wrote nothing of the meetings" % name)
             return False
-        lists[name] = {int(row[0]): dict(zip(("shooter", "victim", "runs", "at", "shot", "hurt", "dead", "rounds", "hurts", "apart", "sees"),
+        lists[name] = {int(row[0]): dict(zip(("shooter", "victim", "runs", "at", "shot", "hurt", "dead", "rounds", "hurts", "apart", "sees", "mouse"),
                                              map(float, row[1:]))) for row in rows}
     leader, good, kinds, left_out = leader_of(exchange, names, later), True, {}, 0
 
-    def side(name):
-        return name if name == leader or name in far else "a client"
+    def side(name, mouse=False):
+        return (name if name == leader or name in far else "a client") + (" with the mouse" if mouse else "")
 
     for number, on_leader in sorted(lists[leader].items()):
         shooter, victim = (next((n for n in names if own[n] >> int(on_leader[who]) & 1), None) for who in ("shooter", "victim"))
         mine, theirs = lists.get(shooter, {}).get(number), lists.get(victim, {}).get(number)
         # it heard of it too late, had an empty weapon, or somebody had pushed one of them away or run between them
-        if not mine or not theirs or not mine["shot"] or not 0 <= on_leader["apart"] < 4 or not on_leader["sees"]:
+        if not mine or not theirs or not mine["shot"] or not 0 <= on_leader["apart"] < (10 if way == "beside" else 4) or not on_leader["sees"]:
             left_out += 1
             continue
-        kind = kinds.setdefault((side(shooter), side(victim), on_leader["runs"]), {
+        kind = kinds.setdefault((side(shooter, mine["mouse"]), side(victim), on_leader["runs"]), {
             "meetings": 0, "hit": 0, "killed": 0, "rounds": 0, "hurts": 0, "counts": [], "seen": [], "felt": [], "dies": [], "falls": []})
         kind["meetings"] += 1
         kind["rounds"] += mine["rounds"]
@@ -631,8 +681,18 @@ def same_hits(exchange, names, far, later=""):
               "to the first hit: it counts after %s, who fired sees it after %s, who is hit after %s; the kill counts after %s, who fired sees it after %s" % (
                   shooter, victim, "runs" if runs else "stands", kind["hit"], kind["meetings"], kind["killed"], kind["rounds"], kind["hurts"],
                   middle(kind["counts"]), middle(kind["seen"]), middle(kind["felt"]), middle(kind["dies"]), middle(kind["falls"])))
-    stands = [kind for (_, _, runs), kind in kinds.items() if not runs]
-    enough = sum(kind["hit"] for kind in stands) * 4 >= 3 * sum(kind["meetings"] for kind in stands) > 0
+    # aimed beside, only the game's help brings the shots to the other, and who aims with the mouse has none: a round
+    # or two of theirs hit by the rifle's own spread, and of the bent ones more than half
+    misses = {key: kind for key, kind in kinds.items() if way == "beside" and key[0].endswith("the mouse")}
+    stands = [kind for key, kind in kinds.items() if not key[2] and key not in misses]
+    rounds, hurts = (sum(kind[what] for kind in misses.values()) for what in ("rounds", "hurts"))
+    if hurts > rounds * BENT:
+        good = False
+        print("  the shots beside with the mouse were bent: %d of %d rounds hit" % (hurts, rounds))
+    elif way == "beside" and not misses:
+        print("  nobody aimed beside with the mouse, so this run does not show that such a shot is not bent")
+    # a grenade can roll past
+    enough = sum(kind["hit"] for kind in stands) >= (0.5 if way == "grenade" else 0.75) * sum(kind["meetings"] for kind in stands) > 0
     if left_out:
         print("  and %d meetings that did not come about" % left_out)
     if not enough:
@@ -652,6 +712,14 @@ def windows_names(asked, names):
         else:
             return None
     return [name for name in names if name in chosen]
+
+
+def hide_windows(prefix):
+    """Gives the programs of a copied Wine prefix Wine's driver without a
+    display: they can open a window, and nobody sees it."""
+    with open(os.path.join(prefix, "user.reg"), "r+", encoding="utf-8", errors="surrogateescape", newline="") as f:
+        if '"Graphics"="null"' not in f.read():
+            f.write('\n[Software\\\\Wine\\\\Drivers]\n"Graphics"="null"\n')
 
 
 def wine_layer(base, folder):
@@ -709,10 +777,11 @@ def same_games(args, exchange, names):
             good = same_objective(exchange, names, kind, later) and good
         if kind_of(kind) in WITH_THINGS:
             good = same_places(exchange, names, later) and good
-        if args.board:
+        if args.board or args.drive:
             good = same_objective(exchange, names, "who sits in which vehicle", later, "-rides") and good
         if args.hits:
-            good = same_hits(exchange, names, args.far.split(","), later) and good
+            print("  fought with: %s" % args.ways[number - 1])
+            good = same_hits(exchange, names, args.far.split(","), later, args.ways[number - 1]) and good
         good = same_jumps(exchange, names, later) and good
         good = same_world(exchange, names, later) and good
         good = same_results(exchange, names, len(names) * args.players, later) and good
@@ -753,9 +822,18 @@ def play(args, programs, work, names, holders, between):
         for game, kind in enumerate([args.type] + after, 1):
             env["PORT_TEST_VARIANT%s" % (game if game > 1 else "")] = str(KINDS.index(kind_of(kind)))
             env["PORT_TEST_PRESET%s" % (game if game > 1 else "")] = kind.partition(":")[2] or "0"
+            if args.ways:
+                env["PORT_TEST_WAY%s" % (game if game > 1 else "")] = str(WAYS.get(args.ways[game - 1], args.ways[game - 1]))
         if args.trace:
             env["PORT_ONLINE_TRACE_PACKETS"] = "1"
-        env.update(PORT_TEST_SWITCH=str(int(args.switch)), PORT_TEST_BOARD=str(int(args.board)), PORT_TEST_HITS=str(int(args.hits)))
+        env.update(PORT_TEST_SWITCH=str(int(args.switch)), PORT_TEST_BOARD=str(BOARD.index(args.board) + 1 if args.board else 0),
+                   PORT_TEST_HITS=str(int(args.hits is not None)), PORT_TEST_DRIVE=str(int(args.drive)))
+        if name in args.slow:
+            env["PORT_TEST_SLOW"] = str(args.slow[name])
+        if name in args.mouse:
+            env.update(HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_MOUSE_AIM="1", HALO2_PORT_WINDOW_PLAYER="first")
+            if name not in on_windows:
+                env.update(HALO2_PORT_WINDOW_DRIVER="offscreen", HALO2_PORT_WINDOW_RENDERER="surface")
         if args.lacks:
             env["PORT_TEST_LACKS"] = "1"
             if number % each == each - 1:
@@ -845,8 +923,9 @@ def play(args, programs, work, names, holders, between):
         good = good and (near > 0 or each < 8)
         if kind_of(args.type) in BY_TEAMS:
             radio = sum(int(n) for _, folder, _ in copies for n in re.findall(r"never near was heard in (\d+) turns", text(folder)))
-            print("  voice: %d turns heard by radio alone, from a talker of the team who was never near" % radio)
-            good = good and (radio > 0 or played < 180)     # in a short game, or on a small map, nobody may talk from far away
+            # on a small map nobody may talk from far away; a radio that does not work fails a copy's own check of the turn
+            print("  voice: %d turns heard by radio alone, from a talker of the team who was never near%s" % (
+                radio, "" if radio else ": nobody talked from out of reach, so this run does not show it"))
     for prefix in prefixes:
         # its server outlives the program by some seconds; this waits for its own end and stops nothing
         subprocess.run(["wineserver", "-w"], env=dict(os.environ, WINEPREFIX=prefix), timeout=90)
@@ -900,8 +979,15 @@ def main():
     ap.add_argument("--seed", type=int, default=None, help="the relay's dice (default: other ones each time)")
     ap.add_argument("--far", default="", metavar="COPY,COPY", help="only what goes to or comes from these copies is late or lost, "
                     "the others are near each other (default: everybody's)")
-    ap.add_argument("--hits", action="store_true", help="players of two copies meet again and again, and one fires at the other: how "
-                    "long until a hit counts; slayer, and nobody else shoots")
+    ap.add_argument("--slow", default="", metavar="COPY:MS,COPY:MS", help="each frame of these copies takes so many milliseconds longer, as on "
+                    "a PC that is slow at drawing: 70 leaves about ten a second")
+    ap.add_argument("--hits", nargs="?", const="start", metavar="WAY,WAY", help="players of two copies meet again and again, and one fires at the "
+                    "other: how long until a hit counts; slayer, and nobody else shoots. A game for each way it names: start (the weapon the "
+                    "kind of game gives, the default), blow, grenade, beside (shots that hit only by the game's help with the aim), or the "
+                    "number of a weapon in the game's own setting, 3 to 18")
+    ap.add_argument("--mouse", default="", metavar="COPY,COPY", help="with --hits: the first player of these copies aims with the mouse itself, "
+                    "in a window that nobody sees")
+    ap.add_argument("--drive", action="store_true", help="players take vehicles and drive at each other at full speed, on a map that has some")
     ap.add_argument("--trace", action="store_true", help="a line for each datagram in each copy's output.txt")
     ap.add_argument("--voice", action="store_true", help="the first player of every copy has a headset, and they all talk")
     ap.add_argument("--mute", action="store_true", help="with --voice and two players a copy or more: the first client's player mutes the "
@@ -909,7 +995,8 @@ def main():
     ap.add_argument("--windows", default="", metavar="COPY,COPY|N", help="these copies are Windows programs, under Wine (default: none)")
     ap.add_argument("--lacks", action="store_true", help="the last client's folder lacks the first map of --map: the lobby has "
                     "to say so, and everybody plays on the next one")
-    ap.add_argument("--board", action="store_true", help="players take vehicles from each other, on a map that has some; nobody shoots")
+    ap.add_argument("--board", nargs="?", const="all", choices=BOARD, help="players take vehicles from each other, and turn over those that "
+                    "lie on their roofs (\"roofs\": only that), on a map that has some; nobody shoots")
     ap.add_argument("--switch", action="store_true", help="a player uses the map's switch, on a map that has one: in each game one of "
                     "the next copy's, the first client's in the first")
     ap.add_argument("--one-pc", action="store_true",
@@ -928,10 +1015,22 @@ def main():
         ap.error("--scene sleeps stops the last client's program, and no Windows copy is ever stopped")
     if set(args.far.split(",") if args.far else ()) - set(poor.NAMES[:args.copies]):
         ap.error("--far takes host, client, client2 and so on")
+    slow = [one.partition(":")[::2] for one in args.slow.split(",") if one]
+    if any(name not in poor.NAMES[:args.copies] or not ms.isdigit() or int(ms) > 1000 for name, ms in slow):
+        ap.error("--slow takes host, client, client2 and so on, each with a colon and 1000 milliseconds at most")
+    args.slow = dict(slow)
     if args.mute and (not args.voice or args.players < 2):
         ap.error("--mute goes with --voice and two players a copy")
-    if args.hits and (args.type != "slayer" or args.then or args.board):
+    args.ways = args.hits.split(",") if args.hits else []
+    if args.hits and (args.type != "slayer" or args.then or args.board or args.drive):
         ap.error("--hits goes with games of slayer, and no vehicles")
+    args.mouse = args.mouse.split(",") if args.mouse else []
+    if args.mouse and (not args.hits or set(args.mouse) - set(poor.NAMES[:args.copies])):
+        ap.error("--mouse goes with --hits, and takes host, client, client2 and so on")
+    if any(way not in WAYS and not (way.isdigit() and 3 <= int(way) <= 18) for way in args.ways):
+        ap.error("--hits takes %s, and numbers from 3 to 18" % ", ".join(WAYS))
+    if args.drive and args.board:
+        ap.error("--drive and --board move the same vehicles: one of them")
     if kind_of(args.type) != "slayer" and args.scene not in ("whole", "client-leaves", "host-leaves"):
         ap.error("--type goes with a game that is played, and nobody asleep")
     if args.one_pc and (args.copies > 4 or args.scene == "sleeps"):
@@ -946,8 +1045,9 @@ def main():
     maps, kinds = args.map.split(",") if args.map else [], [args.type] + (args.then.split(",") if args.then else [])
     if args.lacks and (len(maps) < 2 or args.scene != "whole"):
         ap.error("--lacks takes a --map of two maps or more, and a whole game")
-    games = max(len(maps) - args.lacks, len(kinds))
+    games = max(len(maps) - args.lacks, len(kinds), len(args.ways))
     args.kinds = [kinds[i % len(kinds)] for i in range(games)]
+    args.ways = [args.ways[i % len(args.ways)] for i in range(games if args.ways else 0)]
     if any(not re.fullmatch("(%s)(:[1-9][0-9]?)?" % "|".join(KINDS), kind) for kind in kinds) or games > GAMES or games > 1 and args.scene != "whole":
         ap.error("--type takes one of %s, or one of them and :N; --then and --map up to %d games, after a whole one" % (", ".join(KINDS), GAMES))
     if len(maps) > 1 or any(kind_of(kind) in BY_TEAMS or ":" in kind for kind in kinds):
@@ -964,6 +1064,7 @@ def main():
         if not wine:
             sys.exit("full house test: Wine cannot be used: %s" % why_not)
         home.copy_wine_folder(args.wine_base)
+        hide_windows(args.wine_base)
         programs["windows"] = home.build_windows(args, os.path.join(work, "program-windows"), "full_house_test.cpp")
     if len(on_windows) < args.copies:
         programs["posix"] = away.build(args, os.path.join(work, "program"), "full house test", "full_house_test.cpp")

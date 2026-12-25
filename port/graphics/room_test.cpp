@@ -1,6 +1,5 @@
 /* port/graphics/room_test.cpp: the backend when time passes and when the
-   card's memory runs short (round 379). The parts are lane 15's, from its
-   reading of the backend (its round 254), one for each fault it found;
+   card's memory runs short. One part for each fault that was once there;
    test.py runs them under host/vulkan_watch.c with a clock the program can
    move on (host/watch_ask.c). The made-up level, its materials and its
    drawing are levels_test.cpp's.
@@ -20,7 +19,7 @@
              again a little later, with every picture right
      image   the same for a new target's image
      again   a pipeline refused once for want of memory is asked for later
-     hang    (round 380) the device stops answering in the middle of the
+     hang    the device stops answering in the middle of the
              run, with no word: the game goes on after HALO2_PORT_VULKAN_WAIT
              seconds, nothing is let go of a device that may still work, and
              another opening of it draws; "twice" of it, or one of the

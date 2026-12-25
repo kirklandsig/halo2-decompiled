@@ -11,16 +11,39 @@
 PORT_EXTERN_C_BEGIN
 
 double __cdecl sqrt(double x);
-double __cdecl sin(double x);
-double __cdecl cos(double x);
-double __cdecl tan(double x);
-double __cdecl asin(double x);
-double __cdecl acos(double x);
-double __cdecl atan(double x);
-double __cdecl atan2(double y, double x);
+
+/* The console's program has no library function for a sine, a cosine, a
+   tangent, an arc tangent or a logarithm: its compiler wrote the processor's
+   own instructions in their place. A C library's result is another in the last
+   bit of the double, on each system in other calls (Linux's sine once in 650,
+   the arc tangent of two numbers in Wine's Windows library once in 6), and
+   where the game takes two near angles from each other that bit could come up
+   in the float. So on an x86 the game's calls are those instructions, on every
+   system the same. The console's library worked out an arc sine and an arc
+   cosine; its steps are not known, and here they are the arc tangent of what
+   root((1 - x)(1 + x)) and x make. The functions have a name of the port's own
+   in an object, so that the host's stay what they are for its other callers. */
+#if defined(__cplusplus) && defined(__i386__) && defined(PORT_C_LABEL)
+#define PORT_X87(name, arguments, code) \
+	double __cdecl name arguments PORT_C_LABEL("port_x87_" #name); \
+	inline __attribute__((naked)) double __cdecl name arguments { __asm__(code "\n\tret"); }
+#define PORT_X87_ROOT "fldl 4(%esp)\n\tfld1\n\tfadd %st(1), %st\n\tfld1\n\tfsub %st(2), %st\n\tfmulp %st, %st(1)\n\tfsqrt\n\t"
+#else
+#define PORT_X87(name, arguments, code) double __cdecl name arguments;
+#endif
+PORT_X87(sin, (double x), "fldl 4(%esp)\n\tfsin")
+PORT_X87(cos, (double x), "fldl 4(%esp)\n\tfcos")
+PORT_X87(tan, (double x), "fldl 4(%esp)\n\tfptan\n\tfstp %st(0)")
+PORT_X87(asin, (double x), PORT_X87_ROOT "fpatan")
+PORT_X87(acos, (double x), PORT_X87_ROOT "fxch\n\tfpatan")
+PORT_X87(atan, (double x), "fldl 4(%esp)\n\tfld1\n\tfpatan")
+PORT_X87(atan2, (double y, double x), "fldl 4(%esp)\n\tfldl 12(%esp)\n\tfpatan")
+PORT_X87(log, (double x), "fldln2\n\tfldl 4(%esp)\n\tfyl2x")
+PORT_X87(log10, (double x), "fldlg2\n\tfldl 4(%esp)\n\tfyl2x")
+#undef PORT_X87
+#undef PORT_X87_ROOT
+
 double __cdecl exp(double x);
-double __cdecl log(double x);
-double __cdecl log10(double x);
 double __cdecl pow(double x, double y);
 double __cdecl fmod(double x, double y);
 double __cdecl floor(double x);

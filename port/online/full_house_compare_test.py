@@ -193,14 +193,25 @@ def meetings(change=lambda name, number, row: row):
         fires, at = number % 2, 10000 * number
         for name, late in (("host", 0), ("client", 90)):
             shot = at + (90 if fires and name == "host" else 0)
-            row = [fires, 1 - fires, 0, at, shot, at + 150 + late, at + 1900 + late, 20, 12, 2.5, 1]
+            row = [fires, 1 - fires, 0, at, shot, at + 150 + late, at + 1900 + late, 20, 12, 2.5, 1, 0]
             row = change(name, number, row)
             text[name] += " ".join(map(str, [number] + row)) + "\n" if row else ""
     return text
 
 
 def without_a_hit(which):
-    return lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1] if name == which and number == 3 else row
+    return lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1, 0] if name == which and number == 3 else row
+
+
+def aimed_beside(hits):
+    """The client's player aims beside the other with the mouse, and the host's
+    with a gamepad: only the game's help brings the shots to the other. So many
+    of the mouse's 20 rounds hit all the same."""
+    def change(name, number, row):
+        if row[0] == 0:
+            return row
+        return row[:5] + [row[5] if hits else 0, 0, 20, hits, 2.5, 1, int(name == "client")]
+    return meetings(change)
 
 
 MEETINGS = (
@@ -209,11 +220,14 @@ MEETINGS = (
     ("a hit that never counted on the host", False, meetings(without_a_hit("host"))),
     ("a death the client never saw", False, meetings(lambda name, number, row: row[:6] + [0] + row[7:] if name == "client" and number == 2 else row)),
     ("a meeting the client heard of too late", True, meetings(lambda name, number, row: None if name == "client" and number == 4 else row)),
-    ("nobody hit in any", False, meetings(lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1])),
+    ("nobody hit in any", False, meetings(lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1, 0])),
+    ("shots beside that hit by a gamepad and miss by the mouse", True, aimed_beside(0), "beside"),
+    ("one round of the mouse's that hit by the rifle's spread", True, aimed_beside(1), "beside"),
+    ("the mouse's shots beside that were bent", False, aimed_beside(11), "beside"),
 )
 
 
-def meetings_judged_right(good, text):
+def meetings_judged_right(good, text, way="start"):
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
         for member, name in enumerate(("host", "client")):
@@ -222,7 +236,7 @@ def meetings_judged_right(good, text):
             with open(os.path.join(exchange, name + "-samples"), "wb") as f:
                 f.write((0).to_bytes(4, sys.byteorder) + (1 << member).to_bytes(4, sys.byteorder))
         with contextlib.redirect_stdout(said):
-            return house.same_hits(exchange, ["host", "client"], []) == good, said.getvalue()
+            return house.same_hits(exchange, ["host", "client"], [], way=way) == good, said.getvalue()
 
 
 def jumps_counted_right():
@@ -241,6 +255,47 @@ def jumps_counted_right():
     return good and told.count(" jumped on its screen 0 times") == 3 and "client: others' players jumped on its screen 1 times" in told, told
 
 
+def hops_counted_right():
+    """The host's player 0 drives. Its vehicle bumps into something, which
+    both see; and on the client's screen alone it stops for a tick and makes up
+    for it in the next, three lines of one hop. One is to be told."""
+    said, bump = io.StringIO(), "%d 0 %d 0.40 0 0 0 0 0 0\n"
+    slip = "".join("%d 0 3 %s 5 0 0 5 0 0\n" % (50000 + 33 * i, step) for i, step in enumerate(("0.30", "0.60", "0.30")))
+    with tempfile.TemporaryDirectory() as exchange:
+        for name, own, text in (("host", 1, bump % (20000, 4)), ("client", 2, bump % (20100, 3) + slip)):
+            with open(os.path.join(exchange, name + "-samples"), "wb") as f:
+                f.write((0).to_bytes(4, sys.byteorder) + own.to_bytes(4, sys.byteorder))
+            with open(os.path.join(exchange, name + "-jumps"), "w") as f:
+                f.write(text + "0 -1 0 0 %d %d 0 0 0 0\n" % ((0, 3600) if own == 1 else (3600, 0)))
+        with contextlib.redirect_stdout(said):
+            good = house.same_jumps(exchange, ["host", "client"])
+    told = said.getvalue()
+    return good and "host: its own vehicles jumped on its screen 0 times" in told and \
+        "client: others' vehicles jumped on its screen 1 times in 2 minutes of driving: 0 of less than 0.5, 1 of 0.5 to 1" in told, told
+
+
+# a vehicle that lies on its roof on the host for 2.5 seconds, twice: what a client shows of it, and whether that is right
+ROOFS = (
+    ("a vehicle turned over", True, ((0, 0), (10100, 1), (12600, 0), (30100, 1), (32600, 0))),
+    ("one that a client's physics has over early, and the host's word puts back", True,
+     ((0, 0), (10100, 1), (11000, 0), (11700, 1), (12600, 0), (30100, 1), (32600, 0))),
+    ("one that never lay on the client", False, ((0, 0), (30100, 1), (32600, 0))),
+    ("one that the client never sees turned over", False, ((0, 0), (10100, 1))),
+    ("one that lies on the client alone", False, ((0, 0), (10100, 1), (12600, 0), (20000, 1), (24000, 0), (30100, 1), (32600, 0))),
+)
+
+
+def roofs_judged_right(good, client):
+    host = ((0, 0), (10000, 1), (12500, 0), (30000, 1), (32500, 0))
+    said = io.StringIO()
+    with tempfile.TemporaryDirectory() as exchange:
+        for name, notes in (("host", host), ("client", client)):
+            with open(os.path.join(exchange, name + "-rides"), "w") as f:
+                f.write("0 0 0 -1\n" + "".join("%d 0 107 %d\n" % note for note in notes) + "50000 0 -1 0\n")
+        with contextlib.redirect_stdout(said):
+            return house.same_objective(exchange, ["host", "client"], "", "", "-rides") == good, said.getvalue()
+
+
 def main():
     random.seed(5)
     wrong = 0
@@ -256,8 +311,15 @@ def main():
         print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
         if not right:
             print(said)
-    for name, good, text in MEETINGS + (("a player who jumps on one screen alone", True, None),):
-        right, said = meetings_judged_right(good, text) if text else jumps_counted_right()
+    for name, good, text, *way in MEETINGS + (("a player who jumps on one screen alone", True, jumps_counted_right),
+                                             ("a vehicle that slips a tick on one screen alone", True, hops_counted_right)):
+        right, said = text() if callable(text) else meetings_judged_right(good, text, *way)
+        wrong += not right
+        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
+        if not right:
+            print(said)
+    for name, good, client in ROOFS:
+        right, said = roofs_judged_right(good, client)
         wrong += not right
         print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
         if not right:

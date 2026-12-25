@@ -89,18 +89,17 @@ static unsigned long test_levels(struct port_lod_planes const *planes, long cons
 		}
 		with += lods[0] != 0.0f;
 #if PORT_WIDE_EIGHT
-		if (port_pixel_wide_lanes() == 8 && !(n & 7))
+		if (port_form() != PORT_FORM_FOUR && !(n & 7))
 		{
 			int __attribute__((aligned(32))) columns[8], rows[8];
-			port_wide8_vec eight[PORT_TEXTURE_STAGES];   /* (either form's: eight floats) */
+			port_wideh_vec eight[PORT_TEXTURE_STAGES];
 			int lane;
 			for (lane = 0; lane < 8; lane++)
 			{
 				columns[lane] = (int)(column + lane <= box[1] ? column + lane : box[1]);
 				rows[lane] = (int)row;
 			}
-			if (!(port_pixel_wide_halves() ? port_wideh_lods(&test_plan, planes, columns, rows, (port_wideh_vec *)eight) :
-				port_wide8_lods(&test_plan, planes, columns, rows, eight)))
+			if (!PORT_FORM_OF_EIGHT(lods)(&test_plan, planes, columns, rows, (void *)eight))
 				with++;
 			else
 				for (lane = 0; lane < 8; lane++)

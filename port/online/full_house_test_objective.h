@@ -83,6 +83,7 @@ struct s_objective_thing
 static long objective_kind;			/* PORT_TEST_VARIANT */
 static const long objective_engines[KINDS] = {2, 3, 7, 4, 1, 9, 8};	/* and the engine's number for it */
 static bool objective_teams;			/* a kind that is played by teams */
+static bool objective_in_rounds;	/* the variant is played in rounds */
 static bool objective_ready_made;		/* one of the menu's own variants: in slayer too players look for a fight */
 static long objective_was[NOTE_KEYS];
 static bool objective_known[NOTE_KEYS];
@@ -376,7 +377,7 @@ static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 		if (carried == NONE)
 			objective_carries_from[local] = 0;
 		else if (!objective_carries_from[local])
-			objective_carries_from[local] = (now - 1) | 1;
+			objective_carries_from[local] = marked(now);
 		if (carried == NONE)
 		{
 			for (long i = 0; i < count; i++)
@@ -411,7 +412,7 @@ static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 		still = territory >= 0 && territory < objective_territories() && objective_holder(territory) != player;
 	}
 	if (still && !objective_still_from[local])
-		objective_still_from[local] = (now - 1) | 1;
+		objective_still_from[local] = marked(now);
 	unsigned int since = objective_still_from[local] ? now - objective_still_from[local] : 0;
 	if (since >= OBJECTIVE_STILL + OBJECTIVE_RUN || (!still && since < OBJECTIVE_STILL))
 		objective_still_from[local] = 0;
@@ -442,7 +443,7 @@ static bool objective_put(long player, const real *target)
 	forward.k = 0.0f;
 	object_detach_by_type(unit);
 	object_set_position_and_axes(unit, &place, &forward, g_real_math_up3d, NULL, false);
-	objective_put_at[player] = (port_link_test_milliseconds() - 1) | 1;
+	objective_put_at[player] = marked(port_link_test_milliseconds());
 	objective_puts++;
 	return true;
 }
@@ -483,22 +484,27 @@ static bool objective_takes_thing(long player, long what)
 	return what < count && objective_may_take(player, &things[what]);
 }
 
-/* a place on the ground 2.5 or 1.2 from another, in sight of it and not in a place
-   that kills */
-static bool objective_beside(const real *middle, long turn, real *place)
+/* a place on the ground so far from another, and not much higher or lower, in
+   sight of it and not in a place that kills */
+static bool objective_in_sight(const real *middle, long turn, real apart, real height, real *place)
 {
-	for (long k = 0; k < 32; k++)
+	for (long k = 0; k < 16; k++)
 	{
-		real apart = k < 16 ? 2.5f : 1.2f;	/* in a narrow place nearer */
 		double angle = (double)((turn * 5 + k) % 16) * 0.3926991;
 		vector3f along;
 		place[0] = middle[0] + apart * (real)cos(angle);
 		place[1] = middle[1] + apart * (real)sin(angle);
-		if (ground_at(place[0], place[1], middle[2] + 0.5f, &place[2]) && fabsf(place[2] - middle[2]) < 0.6f &&
+		if (ground_at(place[0], place[1], middle[2] + height, &place[2]) && fabsf(place[2] - middle[2]) < height &&
 			kill_volume_at(place) == NONE && objective_sees(place, middle, &along))
 			return true;
 	}
 	return false;
+}
+
+/* a place beside another; where it is narrow, nearer */
+static bool objective_beside(const real *middle, long turn, real *place)
+{
+	return objective_in_sight(middle, turn, 2.5f, 0.6f, place) || objective_in_sight(middle, turn, 1.2f, 0.6f, place);
 }
 
 /* the time is up: who is so near that the flag is fought for goes to one of
@@ -600,7 +606,8 @@ static void objective_note(long key, long value)
 		return;
 	if (key >= NOTE_CARRIER && key < NOTE_THING && value >= 0)
 		objective_taken++;
-	if (key >= NOTE_TEAM_SCORE && key < NOTE_CARRIER && value == 0 && objective_known[key])
+	/* a new round begins at 0; without rounds a team is at 0 again when one of its own kills itself */
+	if (key >= NOTE_TEAM_SCORE && key < NOTE_CARRIER && value == 0 && objective_known[key] && objective_in_rounds)
 		objective_rounds[key - NOTE_TEAM_SCORE] += objective_was[key];
 	objective_known[key] = true;
 	objective_was[key] = value;
@@ -631,7 +638,8 @@ static void objective_frame(void)
 {
 	if (!g_multiplayer_match_state || !g_player_records || g_multiplayer_match_state->engine_index <= 0)
 		return;
-	if (leads())
+	/* a duel would take somebody away from beside a vehicle */
+	if (leads() && !(drive_asked && objective_kind == KIND_SLAYER))
 		objective_host_frame();
 	objective_seen_until = port_link_test_shared_milliseconds();
 	objective_engine = g_multiplayer_match_state->engine_index;

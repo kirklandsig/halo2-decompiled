@@ -17,21 +17,21 @@
 
    Each call says above it what its callers rely on: none reads a result.
 
-   Round 357: a draw from the streams gathers the vertices it runs four
+   A draw from the streams gathers the vertices it runs four
    at a time for the vertex stage (graphics_program.c), and copies its
    reused vertices once all have run.
 
-   Round 358: a draw from the streams works out where each attribute is
+   A draw from the streams works out where each attribute is
    once (port_stream_plan), and each vertex reads only its attributes.
 
-   Round 368: a block's attributes are read four vertices at a time
+   A block's attributes are read four vertices at a time
    straight into the vertex stage's rows (port_stream_rows_fill).
 
-   Lane 7's round 348 (a review): the words the game wrote itself between
-   two vertex data calls are read before the next one
-   (port_push_catch_up); a stream draw that names a vertex past the end of
-   the console's memory is not made (port_stream_plan's last vertex);
-   what is left out for want of room says so (port_draw_room_for). */
+   The words the game wrote itself between two vertex data calls are read
+   before the next one (port_push_catch_up); a stream draw that names a
+   vertex past the end of the console's memory is not made
+   (port_stream_plan's last vertex); what is left out for want of room says
+   so (port_draw_room_for). */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -45,7 +45,7 @@
 /* the vertices of the primitive being given, after the vertex stage */
 static struct port_vertex_out *port_draw_vertices;
 static unsigned port_draw_count, port_draw_room;
-/* round 371: the primitive begun is one of a frame left out
+/* the primitive begun is one of a frame left out
    (graphics_frames.c) and is not drawn: 2 its vertices are not run
    either, 1 they are, as the program writes constants a later draw may
    read */
@@ -148,13 +148,12 @@ static void port_draw_end(void)
    wrap vertex data calls in them (immediate_primitive_begin's lines, the menus'
    quads); begin and end pair up.
 
-   Lane 7's round 348: the game may write words of its own between the
+   The game may write words of its own between the
    two, which the graphics unit takes in their place: immediate_draw_line_strip, the
    outline of a rectangle, begins a strip of lines, writes its colour into
    the push buffer (register 9 as four bytes) and gives the corners by
    vertex data calls. So a vertex data call and the end read what the
-   buffer holds first; before, the corners took the colour the register
-   had from an earlier draw, and the outline's own came after its end. */
+   buffer holds first. */
 static DWORD *port_push_read;                    /* where the reading goes on */
 static inline void port_push_catch_up(void)
 {
@@ -198,7 +197,7 @@ static void port_vertex_end(void)
 			port_draw_held_run();
 		return;
 	}
-	/* round 349: the vertex stage's time */
+	/* the vertex stage's time */
 	port_time_enter(PORT_TIME_VERTEX);
 	if (port_program_run((float const (*)[4])port_graphics.vertex_registers, &port_draw_vertices[port_draw_count]))
 		port_draw_count++;
@@ -422,7 +421,7 @@ static BYTE const *port_stream_base(DWORD buffer)
    vertex), in the types the inline array has (floats, a colour word,
    bytes, shorts, three packed parts), and the others keep the values the
    vertex data calls gave them; then the vertex program */
-/* round 357: a vertex's registers from the streams (the vertex registers
+/* a vertex's registers from the streams (the vertex registers
    where the table reads no stream); 0 where a stream cannot be read */
 static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTERS][4])
 {
@@ -483,7 +482,7 @@ static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTE
 	return 1;
 }
 
-/* round 358: a draw's stream reads, worked out once a draw. Within a draw
+/* a draw's stream reads, worked out once a draw. Within a draw
    the streams, the attribute table and the vertex registers do not
    change (no call of the game's comes between its vertices), so each
    attribute's place in vertex 0 (the stream's base, the stream's offset,
@@ -491,12 +490,12 @@ static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTE
    are the same for every vertex; port_stream_registers above found them
    again at every vertex. port_stream_plan tests the table the same way in
    the same order (a stream that cannot be read, then a type the device
-   does not read, which it notes as before) and gives 0 where
+   does not read, which it notes) and gives 0 where
    port_stream_registers would give 0 for every vertex of the draw. Each
    vertex then reads only its attributes, into registers that hold the
    vertex registers elsewhere, as port_stream_registers fills them.
    HALO2_PORT_STREAM_PLAN: unset or 1 the plan, 0 port_stream_registers at
-   every vertex as before, "check" both at every vertex, the registers
+   every vertex, "check" both at every vertex, the registers
    compared bit for bit (the differences counted and noted). */
 struct port_stream_read
 {
@@ -506,8 +505,7 @@ struct port_stream_read
 };
 static struct port_stream_read port_stream_reads[16];
 static unsigned port_stream_read_count;
-/* lane 7's round 348: the last vertex whose every attribute lies in the
-   console's memory */
+/* the last vertex whose every attribute lies in the console's memory */
 static DWORD port_stream_last;
 static int port_stream_plan_mode = -1;     /* -1 not read yet; 0 off, 1 on, 2 check */
 static unsigned long port_stream_planned_draws, port_stream_plan_checked, port_stream_plan_different;
@@ -574,7 +572,7 @@ static int port_stream_plan(void)
 	return 1;
 }
 
-/* round 364: the first count (1 to 4) of four lanes into a register's
+/* the first count (1 to 4) of four lanes into a register's
    parts, the others left as they are */
 static inline void port_stream_lanes_out(float *value, __m128 lanes, unsigned count)
 {
@@ -612,7 +610,7 @@ static void port_stream_read_vertex(UINT index, float registers[PORT_VERTEX_REGI
 		switch (read->type)
 		{
 		case 2:
-			/* round 361: each float's four bytes copied on their own, in
+			/* each float's four bytes copied on their own, in
 			   line, the last first (count is 1 to 4), where one copy of
 			   count floats was a call of the C library's for every
 			   attribute of every vertex (on map A the main thread's third
@@ -635,13 +633,12 @@ static void port_stream_read_vertex(UINT index, float registers[PORT_VERTEX_REGI
 				break;
 			}
 			break;
-		/* round 364: the bytes, shorts and packed parts below divided four
+		/* the bytes, shorts and packed parts below divided four
 		   at a time, one SSE division where port_stream_registers makes
 		   one a part (each lane of the SSE division rounds as the single
 		   division does, and the parts are whole numbers the conversion
 		   gives exactly, so the same floats); the parts the count does
-		   not name keep 0 and 1 as before. On map C the divisions were
-		   about half of this function's share of the main thread */
+		   not name keep 0 and 1 */
 		case 0:
 			_mm_storeu_ps(value, _mm_div_ps(_mm_cvtepi32_ps(_mm_setr_epi32(p[2], p[1], p[0], p[3])),
 				_mm_set1_ps(255.0f)));
@@ -722,25 +719,17 @@ static int port_stream_vertex(UINT index, struct port_vertex_out *out)
 	return port_program_run((float const (*)[4])registers, out);
 }
 
-/* round 368: a block's attributes straight into the vertex stage's rows.
-   Until now each vertex of a block had its attributes read into registers
-   of its own, a register at a time, and the rows' runner
-   (graphics_program.c, round 366) then turned four vertices' registers
-   into each part's row again. Here each attribute is read for the whole
-   block, four vertices at a time, and its parts written where the runner
-   reads them: the same bytes read, the same conversions and divisions
-   (whole numbers a float holds exactly, then one division a part, a lane
-   each), and floats moved with their bits as they are, so every number is
-   port_stream_read_vertex's, bit for bit. Only the registers the program
-   reads are filled; those no stream gives take the vertex registers in
-   every lane. No byte is read that the attribute does not name (a last
-   vertex may end where the game's memory does).
-   HALO2_PORT_STREAM_ROWS: unset or 1 so; 0 a vertex at a time, as before;
-   check, so, with every register of every vertex also read a vertex at a
-   time and compared bit for bit (a difference counted and noted). Used
-   where the reads are worked out once a draw (HALO2_PORT_STREAM_PLAN
-   unset) and the blocks run in rows with no check of their own
-   (port_program_rows_ready). */
+/* a block's attributes straight into the vertex stage's rows: each is read for the whole block,
+   four vertices at a time, and its parts written where the rows' runner reads them
+   (graphics_program.c). The same bytes, conversions and divisions as port_stream_read_vertex's
+   (whole numbers a float holds exactly, then one division a part, a lane each), and floats moved
+   with their bits as they are, so every number is the same, bit for bit. Only the registers the
+   program reads are filled; those no stream gives take the vertex registers in every lane. No byte
+   is read that the attribute does not name (a last vertex may end where the game's memory does).
+   HALO2_PORT_STREAM_ROWS: unset or 1 so; 0 a vertex at a time; check, so, with every register of
+   every vertex also read a vertex at a time and compared bit for bit (a difference counted and
+   noted). Used where the reads are worked out once a draw (HALO2_PORT_STREAM_PLAN unset) and the
+   blocks run in rows with no check of their own (port_program_rows_ready) */
 static int port_stream_rows_mode = -1;     /* -1 not read yet; 0 off, 1 on, 2 check */
 static unsigned long port_stream_rows_blocks, port_stream_rows_checked, port_stream_rows_different;
 
@@ -989,8 +978,8 @@ static void port_stream_rows_run(UINT const at[PORT_PROGRAM_BLOCK], UINT index[P
 	port_program_run_filled(port_stream_rows_fill, index, outs, n);
 }
 
-/* round 357: n (1 to 4) gathered vertices run at once, into the draw's
-   places at[]; round 365: n up to PORT_PROGRAM_BLOCK, a block of groups
+/* n (1 to 4) gathered vertices run at once, into the draw's
+   places at[]; N up to PORT_PROGRAM_BLOCK, a block of groups
    of four (the lanes past n up to the next multiple of four repeat lane 0
    into a place whose result is not used) */
 static float port_stream_lanes[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
@@ -1093,9 +1082,8 @@ void port_push_run(void)
 	struct port_device_words *device = port_device_words();
 	DWORD *word, *end;
 	static int running;
-	/* round 363 (lane 8's request of its round 340): the window takes its
-	   waiting events within a long frame (port/window/window.h); round
-	   365: only while the window is wanted (graphics_target.c) */
+	/* the window takes its waiting events within a long frame
+	   (graphics_target.c) */
 	port_target_window_answer();
 	if (!device || !port_graphics.push_start || running)
 		return;
@@ -1109,7 +1097,7 @@ void port_push_run(void)
 		return;
 	}
 	running = 1;
-	/* round 349: the push words' own time (their draws take theirs out) */
+	/* the push words' own time (their draws take theirs out) */
 	port_time_enter(PORT_TIME_PUSH);
 	while (word < end)
 	{
@@ -1167,14 +1155,14 @@ void port_push_counts(unsigned long *read, unsigned long *passed)
    primitive is drawn as an immediate one. */
 static unsigned long port_stream_draws, port_stream_vertices, port_stream_undrawn;
 
-/* round 352: a draw through indices runs each index's vertex once. A
+/* a draw through indices runs each index's vertex once. A
    vertex is the same whenever its index is (its streams' bytes, the
    vertex registers, the attribute table, the program and its constants
    do not change within a draw), unless the program writes a constant,
    which the next vertex then reads: such a program runs every vertex.
    The table holds, for each 16-bit index, the draw that ran it last (a
    draw's stamp) and where its result is in the draw's vertices.
-   HALO2_PORT_VERTEX_REUSE=0 runs every vertex as before; with
+   HALO2_PORT_VERTEX_REUSE=0 runs every vertex; with
    HALO2_PORT_VERTEX_PLAN=check each vertex reused is run again too, and
    the two compared bit for bit. */
 #define PORT_STREAM_INDICES 65536
@@ -1191,7 +1179,7 @@ void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, uns
 	*different = port_stream_reuse_different;
 }
 
-/* round 357: the draw's reused vertices, copied once all are run */
+/* the draw's reused vertices, copied once all are run */
 static UINT *port_stream_later;
 static UINT port_stream_later_room;
 static int port_stream_later_room_for(UINT count)
@@ -1207,11 +1195,10 @@ static int port_stream_later_room_for(UINT count)
 	return 1;
 }
 
-/* lane 7's round 348: whether every vertex a draw names lies in the
-   console's memory (port_stream_plan's last vertex). A vertex past it is
-   memory the host does not have, and reading it would end the game. The
-   indices are looked through only where the largest a word can hold would
-   pass the end, which takes vertices near the end of the memory */
+/* whether every vertex a draw names lies in the console's memory (port_stream_plan's last vertex).
+   A vertex past it is memory the host does not have, and reading it would end the game. The indices
+   are looked through only where the largest a word can hold would pass the end, which takes
+   vertices near the end of the memory */
 static int port_stream_all_within(UINT count, UINT start, WORD const *indices)
 {
 	UINT i, most = 0;
@@ -1247,7 +1234,7 @@ static int port_stream_named_for(UINT count)
 		char const *v = getenv("HALO2_PORT_VERTEX_NAMED");
 		port_stream_named_mode = !(v && !strcmp(v, "0"));
 	}
-	if (!port_stream_named_mode || !port_named_on() || !port_vulkan_weighs())
+	if (!port_stream_named_mode || !port_named_on() || !port_vulkan_on())
 		return 0;
 	if (port_stream_order_room < count)
 	{
@@ -1287,16 +1274,156 @@ static UINT port_stream_name(WORD const *indices, UINT count)
 	return used;
 }
 
+/* a vertex of an index that the draw has run already (at *earlier), copied to
+   place I; with the reuse's check run again by itself, and compared. 0 when it
+   cannot be read */
+static int port_stream_again(UINT i, UINT index, struct port_vertex_out const *earlier)
+{
+	port_stream_reused++;
+	if (port_stream_reuse == 2)
+	{
+		if (!port_stream_vertex(index, &port_draw_vertices[i]))
+			return 0;
+		port_stream_reuse_checked++;
+		if (memcmp(earlier, &port_draw_vertices[i], port_vertex_out_bytes()) != 0)
+		{
+			port_stream_reuse_different++;
+			port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "
+				"differed");
+		}
+	}
+	memcpy(&port_draw_vertices[i], earlier, sizeof(*earlier));
+	return 1;
+}
+
+/* each different index run once, a block at a time, straight into the rows;
+   the triangles then name the vertices by their order. How many there are */
+static UINT port_stream_run_named(UINT count, WORD const *indices, int block)
+{
+	UINT const used = port_stream_name(indices, count);
+	UINT at[PORT_PROGRAM_BLOCK], from[PORT_PROGRAM_BLOCK], i, k, n;
+	for (i = 0; i < used; i += n)
+	{
+		n = used - i < (UINT)block ? used - i : (UINT)block;
+		for (k = 0; k < n; k++)
+		{
+			at[k] = i + k;
+			from[k] = port_stream_different[i + k] + port_graphics.index_base;
+		}
+		port_stream_rows_run(at, from, (int)n);
+	}
+	port_stream_reused += count - used;
+	return used;
+}
+
+/* The draw's vertices, four or more at once: those to run are gathered a block
+   at a time in the draw's order; a reused vertex is copied after all are run,
+   as its earlier run may still be gathered. filled: the block's attributes are
+   read into the rows. 0 when one cannot be read */
+static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, int reuse, int filled, int block)
+{
+	UINT at[PORT_PROGRAM_BLOCK], from[PORT_PROGRAM_BLOCK], later = 0, i, k;
+	int pending = 0;
+	if ((UINT)block > count)
+		block = (int)(count & ~3u);
+	/* the lanes' registers the streams do not give, once a
+	   draw (each vertex then reads its attributes over them) */
+	if (port_stream_plan_mode && !filled)
+		for (k = 0; k < (UINT)block; k++)
+			memcpy(port_stream_lanes[k], port_graphics.vertex_registers, sizeof(port_stream_lanes[k]));
+	for (i = 0; i < count; i++)
+	{
+		UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
+		if (reuse && port_stream_stamps[indices[i]] == port_stream_stamp)
+		{
+			port_stream_later[later++] = i;
+			continue;
+		}
+		if (filled)
+			from[pending] = index;
+		else if (port_stream_plan_mode)
+		{
+			port_stream_read_vertex(index, port_stream_lanes[pending]);
+			if (port_stream_plan_mode == 2)
+				port_stream_plan_check(index, (float const (*)[4])port_stream_lanes[pending]);
+		}
+		else if (!port_stream_registers(index, port_stream_lanes[pending]))
+		{
+			if (pending)
+				port_stream_four(at, pending);
+			return 0;
+		}
+		at[pending++] = i;
+		if (reuse)
+		{
+			port_stream_stamps[indices[i]] = port_stream_stamp;
+			port_stream_places[indices[i]] = i;
+		}
+		if (pending == block)
+		{
+			if (filled)
+				port_stream_rows_run(at, from, block);
+			else
+				port_stream_four(at, block);
+			pending = 0;
+		}
+	}
+	if (pending && filled)
+		port_stream_rows_run(at, from, pending);
+	else if (pending)
+		port_stream_four(at, pending);
+	for (k = 0; k < later; k++)
+	{
+		i = port_stream_later[k];
+		if (!port_stream_again(i, (UINT)indices[i] + port_graphics.index_base,
+			&port_draw_vertices[port_stream_places[indices[i]]]))
+			return 0;
+	}
+	return 1;
+}
+
+/* one after the other. 0 when one cannot be read */
+static int port_stream_run_each(UINT count, UINT start, WORD const *indices, int reuse)
+{
+	UINT i;
+	for (i = 0; i < count; i++)
+	{
+		UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
+		if (reuse && port_stream_stamps[indices[i]] == port_stream_stamp)
+		{
+			if (!port_stream_again(i, index, &port_draw_vertices[port_stream_places[indices[i]]]))
+				return 0;
+			continue;
+		}
+		if (!port_stream_vertex(index, &port_draw_vertices[i]))
+			return 0;
+		if (reuse)
+		{
+			port_stream_stamps[indices[i]] = port_stream_stamp;
+			port_stream_places[indices[i]] = i;
+		}
+	}
+	return 1;
+}
+
+static void port_stream_settings_read(void)
+{
+	char const *reuse = getenv("HALO2_PORT_VERTEX_REUSE"), *vertices = getenv("HALO2_PORT_VERTEX_PLAN");
+	char const *streams = getenv("HALO2_PORT_STREAM_PLAN");
+	port_stream_reuse = reuse && !strcmp(reuse, "0") ? 0 : vertices && !strcmp(vertices, "check") ? 2 : 1;
+	port_stream_plan_mode = streams && !strcmp(streams, "0") ? 0 : streams && !strcmp(streams, "check") ? 2 : 1;
+}
+
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
-	UINT i, k;
-	int reuse, passed;
+	UINT used = 0;                       /* the different vertices, where the triangles name them (port_stream_name) */
+	int reuse, passed, blocks, run = 0;
 	port_push_run();
 	port_graphics.draws++;
 	port_graphics.vertices += count;
 	if (!count)
 		return;
-	/* round 371: a draw of a frame left out is passed over here, before
+	/* a draw of a frame left out is passed over here, before
 	   its vertices are read; with a program that writes constants they
 	   are run (a later draw may read those) and only the drawing is
 	   passed over */
@@ -1314,20 +1441,10 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		port_stream_undrawn++;
 		return;
 	}
-	/* round 349: the vertex stage's time */
 	port_time_enter(PORT_TIME_VERTEX);
 	if (port_stream_reuse < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_VERTEX_REUSE");
-		char const *plan = getenv("HALO2_PORT_VERTEX_PLAN");
-		port_stream_reuse = asked && !strcmp(asked, "0") ? 0 : plan && !strcmp(plan, "check") ? 2 : 1;
-	}
-	/* round 358: the draw's stream reads, once */
-	if (port_stream_plan_mode < 0)
-	{
-		char const *plan = getenv("HALO2_PORT_STREAM_PLAN");
-		port_stream_plan_mode = plan && !strcmp(plan, "0") ? 0 : plan && !strcmp(plan, "check") ? 2 : 1;
-	}
+		port_stream_settings_read();
+	/* the draw's stream reads, once */
 	if (!port_stream_plan())
 	{
 		port_time_leave();
@@ -1348,164 +1465,34 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		memset(port_stream_stamps, 0, sizeof(port_stream_stamps));
 		port_stream_stamp = 1;
 	}
-	/* round 357: four vertices at once. The vertices to run are gathered
-	   four at a time in the draw's order; a reused vertex is copied after
-	   all are run (its earlier run may still be gathered), with the
-	   reuse's check run then */
-	if (count >= 4 && port_program_four_ready() && port_stream_later_room_for(count))
+	blocks = count >= 4 && port_program_four_ready() && port_stream_later_room_for(count);
+	if (blocks)
 	{
-		UINT at[PORT_PROGRAM_BLOCK], from[PORT_PROGRAM_BLOCK], later = 0;
-		/* round 365: gathered up to a block of port_program_block_lanes()
-		   (PORT_PROGRAM_BLOCK, HALO2_PORT_VERTEX_BLOCK's number up to it,
-		   four with 0), no more than the draw has */
-		int pending = 0, block = port_program_block_lanes();
-		/* round 368: the block's attributes read into the rows */
+		/* (four, or HALO2_PORT_VERTEX_BLOCK's number) */
+		int const block = port_program_block_lanes();
 		int const filled = port_stream_plan_mode == 1 && port_stream_rows_on() && port_program_rows_ready();
-		if (filled && reuse == 1 && port_stream_reuse == 1 && !passed && port_stream_named_for(count))
-		{
-			UINT const used = port_stream_name(indices, count);
-			for (i = 0; i < used; i += (UINT)pending)
-			{
-				pending = used - i < (UINT)block ? (int)(used - i) : block;
-				for (k = 0; k < (UINT)pending; k++)
-				{
-					at[k] = i + k;
-					from[k] = port_stream_different[i + k] + port_graphics.index_base;
-				}
-				port_stream_rows_run(at, from, pending);
-			}
-			port_time_leave();
-			port_stream_reused += count - used;
-			port_stream_vertices += count;
-			port_stream_draws++;
-			port_target_draw_named(primitive, port_draw_vertices, used, port_draw_room, port_stream_order, count);
-			return;
-		}
-		if ((UINT)block > count)
-			block = (int)(count & ~3u);
-		/* round 358: the lanes' registers the streams do not give, once a
-		   draw (each vertex then reads its attributes over them) */
-		if (port_stream_plan_mode && !filled)
-			for (k = 0; k < (UINT)block; k++)
-				memcpy(port_stream_lanes[k], port_graphics.vertex_registers, sizeof(port_stream_lanes[k]));
-		for (i = 0; i < count; i++)
-		{
-			UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
-			if (reuse && port_stream_stamps[indices[i]] == port_stream_stamp)
-			{
-				port_stream_later[later++] = i;
-				continue;
-			}
-			if (filled)
-				from[pending] = index;
-			else if (port_stream_plan_mode)
-			{
-				port_stream_read_vertex(index, port_stream_lanes[pending]);
-				if (port_stream_plan_mode == 2)
-					port_stream_plan_check(index, (float const (*)[4])port_stream_lanes[pending]);
-			}
-			else if (!port_stream_registers(index, port_stream_lanes[pending]))
-			{
-				if (pending)
-					port_stream_four(at, pending);
-				port_time_leave();
-				port_stream_undrawn++;
-				return;
-			}
-			at[pending++] = i;
-			if (reuse)
-			{
-				port_stream_stamps[indices[i]] = port_stream_stamp;
-				port_stream_places[indices[i]] = i;
-			}
-			if (pending == block)
-			{
-				if (filled)
-					port_stream_rows_run(at, from, block);
-				else
-					port_stream_four(at, block);
-				pending = 0;
-			}
-		}
-		if (pending && filled)
-			port_stream_rows_run(at, from, pending);
-		else if (pending)
-			port_stream_four(at, pending);
-		for (k = 0; k < later; k++)
-		{
-			struct port_vertex_out const *earlier;
-			i = port_stream_later[k];
-			earlier = &port_draw_vertices[port_stream_places[indices[i]]];
-			port_stream_reused++;
-			if (port_stream_reuse == 2)
-			{
-				/* the check: run it again by itself, and compare */
-				if (!port_stream_vertex((UINT)indices[i] + port_graphics.index_base, &port_draw_vertices[i]))
-				{
-					port_time_leave();
-					port_stream_undrawn++;
-					return;
-				}
-				port_stream_reuse_checked++;
-				if (memcmp(earlier, &port_draw_vertices[i], port_vertex_out_bytes()) != 0)
-				{
-					port_stream_reuse_different++;
-					port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "
-						"differed");
-				}
-			}
-			memcpy(&port_draw_vertices[i], earlier, sizeof(*earlier));
-		}
-		port_time_leave();
-		port_stream_vertices += count;
-		port_stream_draws++;
-		if (!passed)
-			port_target_draw_named(primitive, port_draw_vertices, count, port_draw_room, NULL, count);
+		if (filled && reuse && port_stream_reuse == 1 && !passed && port_stream_named_for(count))
+			run = (used = port_stream_run_named(count, indices, block)) != 0;
+		else
+			run = port_stream_run_blocks(count, start, indices, reuse, filled, block);
+	}
+	else
+		run = port_stream_run_each(count, start, indices, reuse);
+	port_time_leave();
+	if (!run)
+	{
+		port_stream_undrawn++;
 		return;
 	}
-	for (i = 0; i < count; i++)
-	{
-		UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
-		if (reuse && port_stream_stamps[indices[i]] == port_stream_stamp)
-		{
-			struct port_vertex_out const *earlier = &port_draw_vertices[port_stream_places[indices[i]]];
-			port_stream_reused++;
-			if (port_stream_reuse == 2)
-			{
-				/* the check: run it again, and compare */
-				if (!port_stream_vertex(index, &port_draw_vertices[i]))
-				{
-					port_time_leave();
-					port_stream_undrawn++;
-					return;
-				}
-				port_stream_reuse_checked++;
-				if (memcmp(earlier, &port_draw_vertices[i], port_vertex_out_bytes()) != 0)
-				{
-					port_stream_reuse_different++;
-					port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "
-						"differed");
-				}
-			}
-			memcpy(&port_draw_vertices[i], earlier, sizeof(*earlier));
-			continue;
-		}
-		if (!port_stream_vertex(index, &port_draw_vertices[i]))
-		{
-			port_time_leave();
-			port_stream_undrawn++;
-			return;
-		}
-		if (reuse)
-		{
-			port_stream_stamps[indices[i]] = port_stream_stamp;
-			port_stream_places[indices[i]] = i;
-		}
-	}
-	port_time_leave();
 	port_stream_vertices += count;
 	port_stream_draws++;
-	if (!passed)
+	if (passed)
+		return;
+	if (used)
+		port_target_draw_named(primitive, port_draw_vertices, used, port_draw_room, port_stream_order, count);
+	else if (blocks)
+		port_target_draw_named(primitive, port_draw_vertices, count, port_draw_room, NULL, count);
+	else
 		port_target_draw(primitive, port_draw_vertices, count);
 }
 

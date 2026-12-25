@@ -61,14 +61,12 @@ static void port_render_state_set(DWORD state, DWORD value)
 		port_graphics.final_constants[0] = value;
 	else if (state == D3DRS_PSFINALCOMBINERCONSTANT1)
 		port_graphics.final_constants[1] = value;
-	/* round 375 (lane 7's find of its round 351): and the general stages'
-	   constants. Where a draw has the pixel program of the draw before it,
-	   shader_submit_changed_pixel_constants sends no program, but each constant that changed as a
-	   state of its own: 10 and the stage for the first (the words at
-	   + 0x144c, the definition's PSConstant0), 18 and the stage for the
-	   second (+ 0x146c, PSConstant1). They go into the program the next
-	   draw takes; left in the table alone, the draw kept the constants of
-	   the draw before it */
+	/* and the general stages' constants. Where a draw has the pixel program of the draw before
+	   it, shader_submit_changed_pixel_constants sends no program, but each constant that changed
+	   as a state of its own: 10 and the stage for the first (the words at + 0x144c, the
+	   definition's PSConstant0), 18 and the stage for the second (+ 0x146c, PSConstant1). They go
+	   into the program the next draw takes; left in the table alone, the draw kept the constants
+	   of the draw before it */
 	else if (state >= PORT_STATE_FIRST_CONSTANT && state < PORT_STATE_FIRST_CONSTANT + 8)
 		port_graphics.pixel_shader_program.PSConstant0[state - PORT_STATE_FIRST_CONSTANT] = value;
 	else if (state >= PORT_STATE_SECOND_CONSTANT && state < PORT_STATE_SECOND_CONSTANT + 8)
@@ -151,12 +149,10 @@ void WINAPI port_D3DDevice_SetShaderConstantMode(DWORD mode)
 		port_passed_other(PORT_PASSED_CONSTANT_MODE);
 }
 
-/* D3DDevice_SetPixelShader(handle): render_device_unbind_resources clears the pixel
-   shader with 0 (the game's shaders go through
-   D3DDevice_SetPixelShaderProgram). Kept; lane 7's round 348: and 0 is no
-   pixel program from here on (before, the last program went on: a draw
-   after it would have read the textures and constants of a program the
-   game had taken away), once the words written so far are read. */
+/* D3DDevice_SetPixelShader(handle): render_device_unbind_resources clears the
+   pixel shader with 0 (the game's shaders go through
+   D3DDevice_SetPixelShaderProgram). Kept, and 0 is no pixel program from here on,
+   once the words written so far are read. */
 PORT_GFX_EXPORT(D3DDevice_SetPixelShader, "_D3DDevice_SetPixelShader@4");
 void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
 {
@@ -294,8 +290,7 @@ void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *
    g_render_near_depth and g_render_far_depth (scaled for the first person view) with the
    vertex program flag. Stored where the game's build stores them, at the
    device's +0x1c10 and +0x1c14 with the flag ORed into +0x1c18
-   (depth_range_apply_parameters's inline form), once the words written before are read
-   (lane 7's round 348: what they draw is cut by the planes before). */
+   (depth_range_apply_parameters's inline form), once the words written before are read. */
 PORT_GFX_EXPORT(D3DDevice_SetDepthClipPlanes, "_D3DDevice_SetDepthClipPlanes@12");
 void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane, DWORD flags)
 {

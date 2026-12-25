@@ -191,6 +191,11 @@ void port_drives_want_room(char drive, unsigned long blocks);
 /* how many saves a drive's folder has, and the bytes their files hold
    (console.c) */
 unsigned long port_saves_count(const char *folder, uint64_t *bytes);
+/* the length the game gives the file of a map's copy, by its console path;
+   0 for any other file */
+unsigned long port_copy_length(const char *path);
+/* whether the disks have the room that all copies of the maps may still take */
+int port_copies_fit(void);
 /* the look at the drives' folders as the game starts; ends the program when
    another copy of the game has them */
 void port_drives_start(void);
@@ -326,17 +331,22 @@ void port_find_free(void *find);
    system's gamepad library on Windows */
 void port_evdev_start(void);
 void port_windows_gamepads_start(void);
-/* PlayStation gamepads on Windows, which that library does not present
-   (gamepad_playstation.c); gamepad_windows.c calls these four. A search
-   for new ones, with LIBRARY as in port_host_other_gamepads
-   (host_windows.h); whether gamepads of the library play, one of which may
-   be such a gamepad, shown to Windows twice; the motor speeds the game has
-   asked for sent to each, where they changed (a write may take a while);
-   and every motor off with no lock taken, for a crash */
-void port_playstation_search(void *library);
-void port_playstation_beside(int others_play);
-void port_playstation_send_rumble(void);
-void port_playstation_motors_off(void);
+/* gamepads on Windows that that library does not present and that the port
+   reads by their own reports (gamepad_reports.c); gamepad_windows.c calls
+   these four. A search for new ones, with LIBRARY as in
+   port_host_other_gamepads (host_windows.h); whether gamepads of the library
+   play, one of which may be such a gamepad, shown to Windows twice, and when
+   the newest of them came (the steady clock, in milliseconds); what
+   each has to be sent: its start-up, and the motor speeds the game has asked
+   for, where they changed; and every motor off for good with no lock waited
+   for, for a crash */
+void port_report_pads_search(void *library);
+void port_report_pads_beside(int others_play, long long newest);
+void port_report_pads_send(void);
+void port_report_pads_off(void);
+/* whether the program is at its end, and the motors stand still for good
+   (input.c) */
+int port_gamepad_ending(void);
 /* and what that file asks gamepad_windows.c: which gamepad of the library in
    a port has had a press since a moment (the steady clock, in milliseconds)
    and has its sticks where these four are, or -1, with the moment of its

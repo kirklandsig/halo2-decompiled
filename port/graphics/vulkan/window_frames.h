@@ -1,0 +1,244 @@
+/* port/graphics/vulkan/window_frames.h: the present, and the frame for the window */
+
+/* ---- the window's frame without a wait ----
+
+   With the window on (port/window), the presented frame's image is copied into a buffer of host
+   memory by the present's own commands, and the frame goes to the window once the card has finished
+   it. At a present the window gets the frame before, if it has not had it yet (its submission
+   waited for if need be), and otherwise this present's own frame if that one was waited for (with
+   the check, or after a copy back the present asked for). So the window is a frame behind while
+   presents go without a wait, at once while they wait, and every presented frame reaches it in
+   order. Each copy keeps the number of the submission that carries it (port_vk_submitted), so it is
+   known finished once port_vk_finished reaches it. */
+#define PORT_VULKAN_WINDOW_COPIES 3
+struct port_vk_window_copy
+{
+	VkBuffer buffer;
+	VkDeviceMemory memory;
+	unsigned char *bytes;
+	VkDeviceSize size;
+	int filled;              /* a frame copied here, not handed on yet */
+	uint64_t number;         /* the submission that carries the copy */
+	unsigned long frame;     /* the frame's number */
+	DWORD width, height, format;
+};
+static struct port_vk_window_copy port_vk_window_copies[PORT_VULKAN_WINDOW_COPIES];
+
+/* waits for the submission numbered NUMBER (and everything before it) if
+   it is not known finished; 1 when finished */
+static int port_vk_wait_number(uint64_t number)
+{
+	int k, wait = -1;
+	if (number <= port_vk_finished)
+		return 1;
+	/* the buffer given with its fence soonest at or after that submission */
+	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
+		if (port_vk_pending[k] && port_vk_numbers[k] >= number &&
+			(wait < 0 || port_vk_numbers[k] < port_vk_numbers[wait]))
+			wait = k;
+	if (wait < 0)
+		return 0;   /* not given yet (still being recorded) */
+	port_slow_waits_for("something in an earlier picture");
+	port_time_enter(PORT_TIME_WAIT);
+	{
+		VkResult waited = port_vk_wait_fence(wait);
+		port_time_leave();
+		if (waited != VK_SUCCESS)
+			return port_vk_broke(waited, "the host device did not finish a frame's commands");
+	}
+	port_vk_pending[wait] = 0;
+	if (port_vk_finished < port_vk_numbers[wait])
+		port_vk_finished = port_vk_numbers[wait];
+	port_vk_fence_waits++;
+	return 1;
+}
+
+/* whether a copy not handed on yet is finished: taking it
+   (port_vulkan_window_frame) then waits for nothing */
+int port_vulkan_window_ready(void)
+{
+	int k, ready = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0)
+	{
+		for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
+			ready |= port_vk_window_copies[k].filled;
+		if (ready)
+		{
+			port_vk_finished_look();
+			for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
+				if (port_vk_window_copies[k].filled && port_vk_window_copies[k].number > port_vk_finished)
+					ready = 0;
+		}
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return ready;
+}
+
+/* the copy of a colour image into a free window buffer (made, or made
+   larger, when first needed), recorded into the current command buffer;
+   1 when recorded */
+static int port_vk_window_record(struct port_vulkan_image *image, struct port_target const *target, unsigned long frame)
+{
+	struct port_vk_window_copy *copy = NULL;
+	VkDeviceSize size = (VkDeviceSize)image->width * image->height * 4;
+	VkBufferImageCopy region;
+	int k;
+	if (image->depth || image->swizzled)
+		return 0;
+	/* a buffer the window has had its frame from, or never used (a copy
+	   handed on or passed over was finished, so nothing still writes it);
+	   with none, the oldest frame not handed on is let go, once finished */
+	for (k = 0; k < PORT_VULKAN_WINDOW_COPIES && !copy; k++)
+		if (!port_vk_window_copies[k].filled)
+			copy = &port_vk_window_copies[k];
+	if (!copy)
+		for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
+			if (!copy || port_vk_window_copies[k].frame < copy->frame)
+				copy = &port_vk_window_copies[k];
+	if (copy->filled && !port_vk_wait_number(copy->number) && !port_vk_flush(PORT_DRAIN_BUFFER))
+		return 0;
+	copy->filled = 0;
+	if (copy->size < size)
+	{
+		if (copy->buffer)
+		{
+			/* the old buffer may still be read by commands given: they
+			   are waited for first, as for every resource let go */
+			if (!port_vk_flush(PORT_DRAIN_BUFFER))
+				return 0;
+			vkDestroyBuffer(port_vk_device, copy->buffer, NULL);
+			vkFreeMemory(port_vk_device, copy->memory, NULL);
+			memset(copy, 0, sizeof(*copy));
+		}
+		if (!port_vk_host_buffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, PORT_VK_FOR_PROCESSOR, &copy->buffer, &copy->memory, &copy->bytes))
+		{
+			port_graphics_note("graphics: no buffer for the window's frames: the window's frame is read back with a "
+				"wait");
+			memset(copy, 0, sizeof(*copy));
+			return 0;
+		}
+		copy->size = size;
+	}
+	if (!port_vk_begin())
+		return 0;
+	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	port_vk_copy_region(image, &region);
+	region.bufferRowLength = image->width;
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
+	vkCmdCopyImageToBuffer(port_vk_commands, image->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, copy->buffer, 1,
+		&region);
+	copy->filled = 1;
+	copy->number = port_vk_submitted + 1;   /* the submission the current commands go in */
+	copy->frame = frame;
+	copy->width = image->width;
+	copy->height = image->height;
+	copy->format = target->format;
+	return 1;
+}
+
+int port_vulkan_present(struct port_target const *target, int window, unsigned long frame, int *copied)
+{
+	struct port_vulkan_image *image;
+	int settled = 0;
+	*copied = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	image = port_vulkan_state > 0 ? port_vk_image_of(target, 0) : NULL;
+	if (image)
+	{
+		settled = port_vk_bring_memory(image);
+		if (settled && window)
+			*copied = port_vk_window_record(image, target, frame);
+		/* without the check nothing reads the image here, so the frame's
+		   commands go to the host device without a wait (a frame file
+		   reads it through port_vulkan_sync, which waits) */
+		settled = settled && (image->shadow ? port_vk_flush(PORT_DRAIN_PRESENT) : port_vk_give(1));
+		if (settled && image->shadow)
+		{
+			port_time_enter(PORT_TIME_CHECK);
+			port_vk_check_frame(image);
+			port_time_leave();
+		}
+		if (settled)
+			port_vk_pipelines_give_back();
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return settled;
+}
+
+/* the present of a frame left out: what the frame drew all the same (graphics_target.c's
+   port_target_passed) goes to the card now, without a wait. Kept until a frame is drawn, the work
+   of hundreds of frames would be waited for at once. 1 when there was something to give */
+static unsigned long port_vk_given_left_out;
+
+int port_vulkan_give(void)
+{
+	int given = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0 && port_vk_recording)
+		given = port_vk_give(1);
+	port_vk_given_left_out += given;
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return given;
+}
+
+unsigned long port_vulkan_given_left_out(void)
+{
+	return port_vk_given_left_out;
+}
+
+int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
+	DWORD *height, DWORD *format, unsigned long *frame)
+{
+	struct port_vk_window_copy *before = NULL, *own = NULL, *best = NULL;
+	int k;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0)
+	{
+		/* the newest frame before this present's that the window has not
+		   had, and this present's own */
+		for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
+		{
+			struct port_vk_window_copy *copy = &port_vk_window_copies[k];
+			if (copy->filled && copy->frame <= after && copy->number <= port_vk_finished)
+				copy->filled = 0;   /* overtaken by a frame read back for the window, and finished */
+			if (!copy->filled || copy->frame <= after)
+				continue;
+			if (copy->frame < now)
+			{
+				if (!before || copy->frame > before->frame)
+					before = copy;
+			}
+			else if (copy->frame == now)
+				own = copy;
+		}
+		if (before)
+		{
+			/* given at least a present ago: waited for if need be */
+			if (port_vk_wait_number(before->number))
+				best = before;
+		}
+		else if (own && own->number <= port_vk_finished)
+			best = own;   /* waited for at its own present */
+		/* else this present's frame is still on the host device: never
+		   waited for here; it goes at the next present */
+		if (best)
+		{
+			port_vk_to_read(best->memory);
+			*pixels = best->bytes;
+			*width = best->width;
+			*height = best->height;
+			*format = best->format;
+			*frame = best->frame;
+			/* it and any older frame are let go (an older one is finished,
+			   being given before it) */
+			for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
+				if (port_vk_window_copies[k].filled && port_vk_window_copies[k].frame <= best->frame)
+					port_vk_window_copies[k].filled = 0;
+			port_vk_window_frames++;
+		}
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return best != NULL;
+}

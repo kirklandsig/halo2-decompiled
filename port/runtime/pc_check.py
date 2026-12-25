@@ -70,6 +70,8 @@ ITEM_RE = re.compile(r"^- \*\*(\d+)\. (.+?)\.\*\* (.+)$")
 # the test's graphics loader: pc_check.c built again with a define
 # (and with two others as the test's gamepad library and as the
 # program that stands in for the game's)
+# (the line for the one of its pads that the game has to be given a list for)
+PAD_MAP = "03000000341200007956000000000000,Pad,a:b1,b:b2,platform:Windows,"
 PAD_LIBRARY = "port_test_gamepad.dll"
 PAD_EXPORTS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8",
                "XInputGetBatteryInformation": "_stand_in_battery@12",
@@ -369,9 +371,16 @@ CASES = [
         "sound: music: the game's music is silent: no decoder\n"},
      ["The game's program is not the one of test build 5, which play.cmd here belongs to. One of the two",
       "The last game could open no window", "The processor drew the last game",
-      "to know:The last game was without a sound device 2 times and found one again 1 time.",
+      "The last game had no sound device at its end (it was without one 2 times, and found one again 1 time).",
       "to know:The last game could not have all of its network ports (it was refused one 3 times)", "to know:The last game took other network ports",
       "The last game had no music"], []),
+    ("a last game whose sound went and came back", {
+        "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: windows output: no sound device now, silence until one opens\n"
+        "sound: windows output: a sound device opened, playing on it\n"},
+     ["to know:The last game was without a sound device 1 time and found one again 1 time."], []),
+    ("a last game with no way to the speakers", {
+        "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: Windows wave output unavailable, using silence. Restart the PC\n"},
+     ["The last game had no sound: no way to the speakers opened."], []),
     ("a last game that the processor drew", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD.replace("a card of @USER@", "llvmpipe (LLVM 20.1.2, 256 bits)") +
         "".join("port window: %d00 frames shown (%s a second over the last 100), 2 events\n" % row for row in enumerate(
@@ -541,10 +550,10 @@ CASES = [
      ["pad"]),
     ("the same beside one that Windows knows", {"PORT_PC_CHECK_PC": "pad-other"},
      ["to know:Windows also has 1 gamepad or joystick that neither its gamepad library nor the game knows (1234:5678)."], []),
-    ("a gamepad the game alone knows", {"PORT_PC_CHECK_PC": "pad-none pad-mapped"},
-     ["passed:Windows has a gamepad that its gamepad library does not know (057e:2009), and the game has a list of its buttons"], ["pad"]),
-    ("the same beside one that Windows knows, and one nobody does", {"PORT_PC_CHECK_PC": "pad-mapped pad-other"},
-     ["passed:Windows also has a gamepad that its gamepad library does not know (057e:2009)",
+    ("a gamepad the player has a list for", {"PORT_PC_CHECK_PC": "pad-none pad-mapped", "HALO2_PORT_GAMEPAD_MAP": PAD_MAP},
+     ["passed:Windows has a gamepad that its gamepad library does not know (1234:5679), and the game was given a list of its buttons"], ["pad"]),
+    ("the same beside one that Windows knows, and one nobody does", {"PORT_PC_CHECK_PC": "pad-mapped pad-other", "HALO2_PORT_GAMEPAD_MAP": PAD_MAP},
+     ["passed:Windows also has a gamepad that its gamepad library does not know (1234:5679)",
       "to know:Windows also has 1 gamepad or joystick that neither its gamepad library nor the game knows (1234:5678)."], []),
     ("a PlayStation gamepad", {"PORT_PC_CHECK_PC": "pad-none pad-playstation"},
      ["passed:PlayStation gamepads found: 1. The game reads them and drives their motors."], ["pad"]),
@@ -552,6 +561,10 @@ CASES = [
      ["to know:A PlayStation gamepad is plugged in too. It may be the same one as the Xbox pad"], []),
     ("a PlayStation gamepad and one the library does not know", {"PORT_PC_CHECK_PC": "pad-none pad-other pad-playstation"},
      ["passed:PlayStation gamepads found: 1.", "to know:Windows also has 1 gamepad or joystick"], ["pad"]),
+    ("a Switch Pro Controller", {"PORT_PC_CHECK_PC": "pad-none pad-switch"},
+     ["passed:Switch Pro Controllers found: 1. The game reads them and drives their motors."], ["pad"]),
+    ("a Switch Pro Controller and a PlayStation gamepad beside an Xbox pad", {"PORT_PC_CHECK_PC": "pad-switch pad-playstation"},
+     ["to know:A PlayStation gamepad is plugged in too.", "to know:A Switch Pro Controller is plugged in too. It may be the same one as the Xbox pad"], []),
 ]
 LABELS = {"passed": "passed", "DID NOT PASS": "failed", "to know": "to know", "not checked": "not checked"}
 

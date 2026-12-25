@@ -106,6 +106,42 @@ extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 	return -1;
 }
 
+/* a disk that writes the room of a longer length out, as a memory stick's
+   file system does (the linker puts these in the runtime's way too), and the
+   longest length a file was given */
+static bool g_fills_room;
+static long long g_longest_length;
+#ifdef __ELF__
+extern "C" int __cdecl fallocate64(int file, int mode, long long offset, long long size);
+extern "C" int __cdecl __real_ftruncate64(int file, long long size);
+extern "C" int __cdecl __wrap_ftruncate64(int file, long long size)
+{
+	const int result = __real_ftruncate64(file, size);
+	if (size > g_longest_length)
+		g_longest_length = size;
+	if (g_fills_room && !result && size)
+		fallocate64(file, 0, 0, size);
+	return result;
+}
+#else
+static bool g_little_room; /* less than all copies of the maps may take */
+extern "C" int __cdecl __wrap_port_host_disk_fills_room(int)
+{
+	return g_fills_room;
+}
+extern "C" int __cdecl __wrap_port_copies_fit(void)
+{
+	return !g_little_room;
+}
+extern "C" int __cdecl __real_port_host_ftruncate(int file, long long size);
+extern "C" int __cdecl __wrap_port_host_ftruncate(int file, long long size)
+{
+	if (size > g_longest_length)
+		g_longest_length = size;
+	return __real_port_host_ftruncate(file, size);
+}
+#endif
+
 /* lets the held flush go on, three tenths of a second later */
 static DWORD WINAPI disk_goes_on(void *)
 {
@@ -170,6 +206,96 @@ static const char *host(const char *relative)
 static HANDLE create(const char *path, DWORD access_mode, DWORD disposition, DWORD flags)
 {
 	return CreateFileA(path, access_mode, 0, NULL, disposition, flags, NULL);
+}
+
+static bool bytes_are(const char *bytes, long count, char value)
+{
+	while (count > 0 && *bytes == value)
+	{
+		bytes++;
+		count--;
+	}
+	return count == 0;
+}
+
+static bool sized(HANDLE file, DWORD length)
+{
+	return SetFilePointer(file, (LONG)length, NULL, FILE_BEGIN) == length && SetEndOfFile(file);
+}
+
+/* the file of a map's copy, as the game opens it (cache_files_open_slots,
+   disc_error_overlay.cpp): its whole length first, then as many bytes as a
+   map has, its header last. On a stick only what was written goes to the disk */
+static void copy_lengths()
+{
+	enum { WHOLE = 0x5000000, MAP = 0x180000 };
+	static char piece[0x80000], back[0x1000];
+	static const char name[] = "n:\\cache003.map";
+	DWORD count = 0;
+	g_fills_room = true;
+	g_longest_length = 0;
+	HANDLE file = create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	bool good = GetFileSize(file, NULL) == 0 && sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE;
+	TEST_CHECK("SetEndOfFile", "a map's copy on a disk that writes empty room out: it has the length, and the disk is not given it",
+		good && g_longest_length <= 0x200000);
+	test_fill(piece, 'm', sizeof(piece));
+	SetFilePointer(file, 0, NULL, FILE_BEGIN);
+	WriteFile(file, piece, 0x800, &count, NULL);
+	test_fill(back, 'k', sizeof(back));
+	good = SetFilePointer(file, 0, NULL, FILE_BEGIN) == 0 && ReadFile(file, back, 0x1000, &count, NULL) && count == 0x1000 &&
+		bytes_are(back, 0x800, 'm') && bytes_are(back + 0x800, 0x800, 0) && SetFilePointer(file, 0, NULL, 1) == 0x1000;
+	TEST_CHECK("ReadFile", "there, across what was written: zeros after it, and the position goes on", good);
+	test_fill(back, 'k', sizeof(back));
+	good = SetFilePointer(file, WHOLE - 0x10, NULL, FILE_BEGIN) == WHOLE - 0x10 && ReadFile(file, back, 0x20, &count, NULL) &&
+		count == 0x10 && bytes_are(back, 0x10, 0) && bytes_are(back + 0x10, 0x10, 'k') &&
+		ReadFile(file, back, 0x20, &count, NULL) && count == 0;
+	TEST_CHECK("ReadFile", "there, across the length the game gave: no more than that", good);
+	SetFilePointer(file, 0x800, NULL, FILE_BEGIN);
+	for (int at = 0; at < MAP; at += sizeof(piece))
+		WriteFile(file, piece, sizeof(piece), &count, NULL);
+	const long header[3] = {0x68656164, 8, 0x800 + MAP};
+	SetFilePointer(file, 0, NULL, FILE_BEGIN);
+	WriteFile(file, header, sizeof(header), &count, NULL);
+	CloseHandle(file);
+
+	g_longest_length = 0;
+	file = create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	good = GetFileSize(file, NULL) == WHOLE && g_longest_length <= 0x800 + MAP + 0x100000 && ReadFile(file, back, 0x800, &count, NULL) &&
+		count == 0x800 && *(long *)back == header[0] && back[0x7ff] == 'm';
+	TEST_CHECK("GetFileSize", "such a copy at the next start: the whole length, and the map is in it", good);
+	CloseHandle(file);
+
+	g_fills_room = false;
+	g_longest_length = 0;
+	file = create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	good = GetFileSize(file, NULL) == WHOLE && !g_longest_length;
+	TEST_CHECK("GetFileSize", "a short copy on any other disk, where a folder was moved to: the whole length too", good);
+	good = sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && g_longest_length == WHOLE;
+	TEST_CHECK("SetEndOfFile", "a map's copy on any other disk: it gets the whole length", good);
+#ifndef __ELF__
+	good = sized(file, 0x800 + MAP);
+	g_little_room = true;
+	g_longest_length = 0;
+	good = good && sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && !g_longest_length;
+	g_little_room = false;
+	TEST_CHECK("SetEndOfFile", "a Windows disk with too little room for all copies: it is not given the length", good);
+#endif
+	sized(file, 0x800);
+	CloseHandle(file);
+
+	file = create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	TEST_CHECK("GetFileSize", "a copy that is shorter than its own map: its length as it is, so the game makes it anew", GetFileSize(file, NULL) == 0x800);
+	CloseHandle(file);
+	DeleteFileA(name);
+
+	g_fills_room = true;
+	file = create("z:\\test\\other.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	g_longest_length = 0;
+	good = sized(file, WHOLE / 16) && GetFileSize(file, NULL) == WHOLE / 16 && g_longest_length == WHOLE / 16;
+	TEST_CHECK("SetEndOfFile", "any other file there has its length on the disk", good);
+	CloseHandle(file);
+	DeleteFileA("z:\\test\\other.bin");
+	g_fills_room = false;
 }
 
 int main()
@@ -391,6 +517,8 @@ int main()
 		CloseHandle(file);
 		DeleteFileA("z:\\test\\copy.bin");
 	}
+
+	copy_lengths();
 
 	/* names that differ only in case */
 	file = create("Z:\\TEST\\A.BIN", GENERIC_READ, OPEN_EXISTING, 0);

@@ -1,0 +1,126 @@
+/* port/graphics/vulkan/draw_states.h: the sampler, and the blend, depth and stencil state of a pipeline */
+
+/* the one sampler every stage has: the nearest texel, the edges clamped. The shaders fetch each
+   texel whole and do the filter, the address modes and the border colour themselves
+   (graphics_shader.c). VK_NULL_HANDLE when the driver made none */
+static VkSampler port_vk_sampler(void)
+{
+	VkSamplerCreateInfo info;
+	if (port_vk_the_sampler)
+		return port_vk_the_sampler;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+	info.magFilter = VK_FILTER_NEAREST;
+	info.minFilter = VK_FILTER_NEAREST;
+	info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+	info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	info.maxAnisotropy = 1.0f;
+	info.minLod = 0.0f;
+	info.maxLod = (float)PORT_SAMPLER_LEVELS;
+	info.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+	if (vkCreateSampler(port_vk_device, &info, NULL, &port_vk_the_sampler) != VK_SUCCESS)
+		return port_vk_the_sampler = VK_NULL_HANDLE;
+	return port_vk_the_sampler;
+}
+
+/* ---- the blend, the depth and the stencil state ---- */
+
+/* a blend factor (the public OpenGL numbers render_state_set_blend_mode's tables hold,
+   as graphics_pixel.c's port_factor reads them; any other is one) */
+static uint32_t port_vk_blend_factor(DWORD factor)
+{
+	switch (factor)
+	{
+	case 0: return VK_BLEND_FACTOR_ZERO;
+	case 0x300: return VK_BLEND_FACTOR_SRC_COLOR;
+	case 0x301: return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+	case 0x302: return VK_BLEND_FACTOR_SRC_ALPHA;
+	case 0x303: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+	case 0x304: return VK_BLEND_FACTOR_DST_ALPHA;
+	case 0x305: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+	case 0x306: return VK_BLEND_FACTOR_DST_COLOR;
+	case 0x307: return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+	case 0x308: return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
+	case 0x8001: return VK_BLEND_FACTOR_CONSTANT_COLOR;
+	case 0x8002: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
+	case 0x8003: return VK_BLEND_FACTOR_CONSTANT_ALPHA;
+	case 0x8004: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA;
+	default: return VK_BLEND_FACTOR_ONE;
+	}
+}
+
+/* a blend operation (min, max, the two subtractions; any other adds) */
+static uint32_t port_vk_blend_operation(DWORD operation)
+{
+	switch (operation)
+	{
+	case 0x8007: return VK_BLEND_OP_MIN;
+	case 0x8008: return VK_BLEND_OP_MAX;
+	case 0x800a: return VK_BLEND_OP_SUBTRACT;
+	case 0x800b: return VK_BLEND_OP_REVERSE_SUBTRACT;
+	default: return VK_BLEND_OP_ADD;
+	}
+}
+
+/* a compare function: the game's 0x200 to 0x207 are Vulkan's 0 to 7 in
+   the same order; any other passes always, as port_compare has it */
+static uint32_t port_vk_compare(DWORD function)
+{
+	return function >= 0x200 && function <= 0x207 ? function - 0x200 : VK_COMPARE_OP_ALWAYS;
+}
+
+/* a stencil operation (port_pixel_stencil_word's: keep, replace, zero,
+   one more or less stopping at the ends or going round, every bit
+   turned; any other keeps) */
+static uint32_t port_vk_stencil_operation(DWORD operation)
+{
+	switch (operation)
+	{
+	case D3DSTENCILOP_REPLACE: return VK_STENCIL_OP_REPLACE;
+	case 0: return VK_STENCIL_OP_ZERO;
+	case 0x1e02: return VK_STENCIL_OP_INCREMENT_AND_CLAMP;
+	case 0x1e03: return VK_STENCIL_OP_DECREMENT_AND_CLAMP;
+	case 0x150a: return VK_STENCIL_OP_INVERT;
+	case 0x8507: return VK_STENCIL_OP_INCREMENT_AND_WRAP;
+	case 0x8508: return VK_STENCIL_OP_DECREMENT_AND_WRAP;
+	default: return VK_STENCIL_OP_KEEP;
+	}
+}
+
+/* a pipeline of a shape's shader and a state (the key's; its shader's entry
+   is not looked at), on any thread: it reads only what the backend's start
+   made (the vertex shader, the layout, the passes). depth_read: the shape
+   has the early depth test */
+static int port_vk_make_key_pipeline(VkShaderModule module, int depth_read, struct port_vulkan_pipeline_key const *key,
+	VkPipeline *out)
+{
+	VkPipelineColorBlendAttachmentState blend_state;
+	VkPipelineDepthStencilStateCreateInfo depth_state;
+	memset(&blend_state, 0, sizeof(blend_state));
+	blend_state.blendEnable = key->blend;
+	blend_state.srcColorBlendFactor = blend_state.srcAlphaBlendFactor = key->source;
+	blend_state.dstColorBlendFactor = blend_state.dstAlphaBlendFactor = key->destination;
+	blend_state.colorBlendOp = blend_state.alphaBlendOp = key->operation;
+	blend_state.colorWriteMask = key->write;
+	memset(&depth_state, 0, sizeof(depth_state));
+	depth_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+	depth_state.depthTestEnable = key->depth_test;
+	depth_state.depthWriteEnable = key->depth_write;
+	depth_state.depthCompareOp = key->depth_compare;
+	depth_state.stencilTestEnable = key->stencil;
+	depth_state.front.failOp = key->stencil_fail;
+	depth_state.front.passOp = key->stencil_pass;
+	depth_state.front.depthFailOp = key->stencil_depth_fail;
+	depth_state.front.compareOp = key->stencil_compare;
+	depth_state.back = depth_state.front;
+	depth_state.maxDepthBounds = 1.0f;
+	/* a shader with the early depth test reads the depth
+	   buffer's input attachment in the order the pixels are drawn */
+	if (key->pass == 1 && depth_read)
+		depth_state.flags = VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT;
+	return port_vk_make_pipeline_with(port_vk_pixel_vertex, module, port_vk_pixel_layout, 0, &blend_state,
+		key->pass ? &depth_state : NULL,
+		key->pass == 2 ? port_vk_depth_pass : key->pass ? port_vk_both_pass : port_vk_render_pass, 1, out);
+}

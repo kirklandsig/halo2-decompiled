@@ -49,8 +49,12 @@ console did store a value early.
 A function that returns a float returns the double instead. On an x86 both come back in the same register of the float
 unit, so callers that know nothing of this, the port's C files among them, read the right float.
 
-Without optimisation (-O0), for another purpose than an object, or with clang's checks of memory, which each of the two runs
-would put in, the command runs as it is."""
+float_order.py puts sums of three products in the console's order, in files that the console builds with SSE. For that
+clang's first run is two: up to its optimiser, and the optimiser.
+
+Without optimisation (-O0), for another purpose than an object, with clang's checks of memory, which each of the two runs
+would put in, or with -DPORT_PLAIN_FLOATS among its words (port/link.py's --flag gives a whole game that), the command runs
+as it is."""
 
 import os
 import re
@@ -58,6 +62,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import float_order
 
 NAME = r'%(?:"[^"]*"|[-\w$.]+)'
 VALUE = r'(?:%s|[-+.\w]+)' % NAME
@@ -88,6 +95,8 @@ ANY_CALL = re.compile(r'^  (?:%s = )?(?:tail |notail |musttail )?(?:call|invoke)
 CALLEE = re.compile(r'@("[^"]*"|[-\w$.]+)\(')
 # these the console's compiler writes in place, or hands values over to on the float unit: nothing is stored for them
 IN_PLACE = {"sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "fabs", "exp", "log", "log10", "pow", "fmod"}
+# (and by the names compat/math.h gives them, which clang writes as they are where it adds no underscore of its own)
+IN_PLACE |= {mark + "port_x87_" + name for name in sorted(IN_PLACE) for mark in ("", "\\01", "\\01_")}
 
 
 def written_in_place(lines):
@@ -756,8 +765,8 @@ PLACE = re.compile(r"^  (%s) = getelementptr [^,]*, ptr (%s)," % (NAME, NAME))
 STORE = re.compile(r'^  store float (%s), ptr ((?:%s|@(?:"[^"]*"|[-\w$.]+))),' % (NAME, NAME))
 WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME))
 RESULT = re.compile(r"^  (%s) = " % NAME)
-MATHS = re.compile(r"^  %s = (?:tail |notail )?call [^@]*\bdouble @(?:llvm\.)?"
-                   r"(?:sqrt|sin|cos|tan|asin|acos|atan|atan2|exp|log|log10|pow|fmod|fabs)(?:\.f64)?\(" % NAME)
+MATHS = re.compile(r"^  %s = (?:tail |notail )?call [^@]*\bdouble @\"?(?:llvm\.|(?:\\01_?)?port_x87_)?"
+                   r"(?:sqrt|sin|cos|tan|asin|acos|atan|atan2|exp|log|log10|pow|fmod|fabs)(?:\.f64)?\"?\(" % NAME)
 PLAIN = re.compile(r"^  %s = (?:fpext|fptrunc|fadd|fsub|fmul|fdiv|fneg|"
                    r"(?:tail )?call [^@]*(?:float|double) @llvm\.fabs\.) ?" % NAME)
 IN_DOUBLE = re.compile(r"^  (%s) = (fadd|fsub|fmul|fdiv|fneg) (%s)double (%s)(?:, (%s))?(.*)$" % (NAME, FLAG, VALUE, VALUE))
@@ -1266,7 +1275,10 @@ FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-fu
              "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine")
 # (clang makes the same of an absolute value and of a sign that the source clears in memory: the first stays a call)
 AS_CALLS = "-fno-builtin-fabs"
-CHECKED = re.compile(r"-fsanitize=.*\b(?:address|memory|thread)\b")
+PLAIN_FLOATS = "-DPORT_PLAIN_FLOATS"
+# (clang takes more words from this setting of its own, each with a + in front: port/checks/run.py asks for its checks so)
+OVERRIDES = os.environ.get("CCC_OVERRIDE_OPTIONS", "").split()
+CHECKED = re.compile(r"\+?-fsanitize=.*\b(?:address|memory|thread)\b")
 CONSOLE_FLAGS = re.compile(r"^\s*//\s*@flags\s+(.+?)\s*$")
 INCLUDED = re.compile(r'^#include "([^"]*/src/[^"/]+\.cpp)"', re.M)
 
@@ -1294,6 +1306,13 @@ def without_sse(source):
     return True
 
 
+def rewritten(path, change):
+    with open(path, errors="surrogateescape") as file:
+        text = change(file.read())
+    with open(path, "w", errors="surrogateescape") as file:
+        file.write(text)
+
+
 def main():
     words = sys.argv[1:]
     if words[:1] == ["--list"]:
@@ -1316,7 +1335,7 @@ def main():
     source = game_file(command) if whole is None else command[-1]
     levels = [w for w in command if re.fullmatch(r"-O[\w]*", w)]
     if source is None or "-c" not in command or "-o" not in command or not levels or levels[-1] in ("-O0", "-O") or \
-            "-emit-llvm" in command or any(CHECKED.match(w) for w in command):
+            "-emit-llvm" in command or PLAIN_FLOATS in command or any(CHECKED.match(w) for w in command + OVERRIDES):
         os.execvp(command[0], command)
     if whole is None:
         whole = without_sse(source)
@@ -1329,19 +1348,15 @@ def main():
         # own vectors would hide which steps are whose. A function it takes into its caller by itself would hand its result
         # over unrounded where the console's compiler made a call and a store: only what the source marks inline or defines
         # in a class is taken in. And a loop written out would show the same division several times.
+        # Where the file may use SSE, sums are put in the console's order between clang's reading and its optimiser.
         first = [w for w in command if w != "-c"]
         first[first.index("-o") + 1] = middle
-        done = subprocess.run(first + ["-S", "-emit-llvm", "-fno-vectorize", "-fno-slp-vectorize", "-fno-unroll-loops",
-                                       "-finline-hint-functions", "-fno-discard-value-names", AS_CALLS] + [
-            w for option in FIRST_RUN for w in ("-mllvm", option)])
+        first += ["-S", "-emit-llvm", "-finline-hint-functions", "-fno-discard-value-names", AS_CALLS]
+        optimise = ["-fno-vectorize", "-fno-slp-vectorize", "-fno-unroll-loops"] + [
+            w for option in FIRST_RUN for w in ("-mllvm", option)]
+        done = subprocess.run(first + optimise + (["-Xclang", "-disable-llvm-passes"] if not whole else []))
         if done.returncode:
             return done.returncode
-        with open(middle, errors="surrogateescape") as file:
-            text = file.read()
-        text, _ = convert(text, whole)
-        text = free_to_inline(text)
-        with open(middle, "w", errors="surrogateescape") as file:
-            file.write(text)
         second, skip = [command[0]], False
         for word, after in zip(command[1:], command[2:] + [""]):
             if skip:
@@ -1355,6 +1370,14 @@ def main():
                 pass
             else:
                 second.append(word)
+        if not whole:
+            rewritten(middle, float_order.before)
+            done = subprocess.run([w for w in second if w != "-c"] + ["-S", "-emit-llvm", "-fno-discard-value-names"] + optimise +
+                                  ["-x", "ir", middle, "-o", middle])
+            if done.returncode:
+                return done.returncode
+            rewritten(middle, float_order.after)
+        rewritten(middle, lambda text: free_to_inline(convert(text, whole)[0]))
         return subprocess.run(second + ["-x", "ir", middle, "-o", target]).returncode
     finally:
         if os.path.exists(middle):      # clang takes it away itself when the file does not compile

@@ -1,23 +1,16 @@
-/* port: native networking for the families done so far: start-up and the
-   link, the title address, the socket calls, the secure network layer's
-   keys, addresses and connections, and the quality-of-service probes
-   between machines, plus the online service's start-up, the accounts
-   and sign-in, and the voice engine with its voice mail (at
-   the end of the file). The game side of
-   the port's own networking: built as a game file is built, so each
-   definition has the declaration and decorated name the game's objects
-   use (port/platform/xtl_net.h, xonline.h); the host's sockets and
-   settings are reached through online_host.h, carried out by
-   online_host.c.
+/* port: the native networking, accounts and voice: the game's side
+   (README.md, "The native families"). In the order of this file: the socket
+   calls, the secure network layer's keys and connections, the
+   quality-of-service probes between machines, start-up and the link, the
+   accounts and sign-in, the addresses, and the voice engine with its voice
+   mail.
 
-   Built only when PORT_ONLINE_NATIVE is defined. online_offline.cpp then
-   leaves these families out and still answers every other call (the
-   online service past its start-up, including its own probe) the
-   offline way. With the switch on, the link is up whenever the host
-   has an address, so the game starts its transport and system link play
-   reaches this code; without it, the port starts offline. The test
-   (online_native_test.cpp) drives these calls the way the game's callers
-   do, on the loopback interface, between two processes.
+   Built as a game file is, so each definition has the declaration and
+   decorated name the game's objects use (port/platform/xtl_net.h, xonline.h,
+   xhv.h). The host's sockets, clock and settings are reached through
+   online_host.h. Built only when PORT_ONLINE_NATIVE is defined:
+   online_offline.cpp then leaves these families out and still answers every
+   other call the offline way.
 
    The secure layer natively. The game registers a key for each session
    (transport_security_create_key 0x7a8a0, transport_security_register_key
@@ -326,6 +319,14 @@ struct port_parting
 };
 
 port_parting port_partings[port_association_room];
+
+/* an IPv4 address as the game stores one */
+DWORD port_stored_address(const port_net_address *plain)
+{
+	DWORD address;
+	memcpy(&address, plain->address, 4);
+	return address;
+}
 
 /* whether an address (as the game stores it) is one of the port's secure
    ones: first byte 0, not all zero (transport_address_to_secure_xnet_ip's and transport_address_is_set
@@ -1061,13 +1062,9 @@ int __stdcall connect(long s, const struct sockaddr *address, int length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
 	{
-		DWORD secure;
-		memcpy(&secure, plain.address, 4);
-		port_association *entry = port_find_secure(secure);
-		if (!entry)
-			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+		port_association *entry = port_find_secure(port_stored_address(&plain));
 		port_net_address ways[port_way_room];
-		if (!port_ways(&entry->address, 0, ways))
+		if (!entry || !port_ways(&entry->address, 0, ways))
 			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
 		memcpy(plain.address, ways[0].address, 4);
 	}
@@ -1088,175 +1085,153 @@ int __stdcall recv(long s, char *buffer, int length, int flags)
 	return port_net_receive((int)s, buffer, length);
 }
 
+namespace
+{
+/* One datagram to a peer's secure address: each of the ways to the peer
+   (port_ways), at the peer's own ports, under the association's key. An
+   address that is no peer's has no route (WSAEHOSTUNREACH:
+   transport_endpoint_send_to 0xb5110 gives -1). A peer's always counts as
+   sent while the port has an address of its own: the game ends the
+   connection at the first "no route" (network_link_update_connections
+   0x93090), but then the way there is only gone for a moment (a cable, a
+   wireless network that changes its station). The datagram is lost, as any
+   may be, and the connection's own time limit decides. */
+int port_send_to_peer(int s, const char *buffer, int length, const port_net_address *to)
+{
+	port_net_frame frame;
+	port_association *entry = port_find_secure(port_stored_address(to));
+	const port_parting *parting = entry ? NULL : port_find_parting(port_stored_address(to));
+	if (!entry && !parting)
+	{
+		port_frame_start(&frame, PORT_NET_FRAME_SECURE, NULL, NULL);
+		port_net_trace_packet(PORT_NET_TRACE_NO_PEER, s, &frame, buffer, length, to, length);
+		return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+	}
+	if (entry)
+		entry->used_time = port_net_milliseconds();
+	const XNADDR *address = entry ? &entry->address : &parting->address;
+	port_net_address ways[port_way_room];
+	int count = port_ways(address, port_port_get(to->port), ways);
+	port_frame_start(&frame, PORT_NET_FRAME_SECURE, entry ? &entry->kid : &parting->kid, address);
+	int sent = port_send_ways(s, &frame, buffer, length, ways, count);
+	bool lost = sent < 0 && port_net_last_reason() == PORT_NET_ERROR_UNREACHABLE && port_net_title(NULL, NULL) == 0;
+	return lost ? length : sent;
+}
+}
+
 /* Every datagram goes with the port's header, which names this machine's
-   console address. To a peer's secure address (first byte 0): the ways to
-   the peer (port_ways) and its ports, the header marked secure with the
-   association's key; an unknown secure address has no route
-   (WSAEHOSTUNREACH: transport_endpoint_send_to 0xb5110 gives -1). To the broadcast
-   address 255.255.255.255 (the system link query of system_link_search_update
-   0xb2ea0 and the answer of network_message_handler_answer_search 0x93fa0, both on the game's
-   port 1001): to everybody (port_everybody), marked plain; it succeeds
-   when one of them is sent. To any other address (a host address
-   or 127.0.0.1): as it is, with this machine's base, marked plain. */
+   console address. To a peer's secure address (first byte 0):
+   port_send_to_peer. To the broadcast address 255.255.255.255 (the system
+   link query of system_link_search_update 0xb2ea0 and the answer of
+   network_message_handler_answer_search 0x93fa0, both on the game's port
+   1001): to everybody (port_everybody), marked plain; it succeeds when one of
+   them is sent. To any other address (a host address or 127.0.0.1): as it is,
+   with this machine's base, marked plain. */
 int __stdcall sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length)
 {
 	port_net_address plain;
 	if (flags || !port_address_in(to, to_length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
+		return port_send_to_peer((int)s, buffer, length, &plain);
 	port_net_frame frame;
-	int sent;
-	bool secure_one = plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0;
-	if (secure_one)
-	{
-		DWORD secure;
-		memcpy(&secure, plain.address, 4);
-		port_association *entry = port_find_secure(secure);
-		const port_parting *parting = entry ? NULL : port_find_parting(secure);
-		if (!entry && !parting)
-		{
-			port_frame_start(&frame, PORT_NET_FRAME_SECURE, NULL, NULL);
-			port_net_trace_packet(PORT_NET_TRACE_NO_PEER, (int)s, &frame, buffer, length, &plain, length);
-			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
-		}
-		if (entry)
-			entry->used_time = port_net_milliseconds();
-		const XNADDR *address = entry ? &entry->address : &parting->address;
-		port_net_address ways[port_way_room];
-		int count = port_ways(address, port_port_get(plain.port), ways);
-		port_frame_start(&frame, PORT_NET_FRAME_SECURE, entry ? &entry->kid : &parting->kid, address);
-		sent = port_send_ways((int)s, &frame, buffer, length, ways, count);
-	}
-	else
-	{
-		unsigned base = 0;
-		port_frame_start(&frame, PORT_NET_FRAME_PLAIN, NULL, NULL);
-		if (port_is_broadcast(&plain))
-			return port_send_broadcast((int)s, &frame, buffer, length, &plain);
-		port_net_title(NULL, &base);
-		if (!port_add_base(&plain, base))
-			return port_net_fail(PORT_NET_ERROR_OTHER);
-		sent = port_net_send_frame((int)s, &frame, buffer, length, &plain);
-	}
-	/* the game ends a peer's connection at the first "no route"
-	   (network_link_update_connections 0x93090). While the port has an
-	   address the way to a peer is only gone for a moment (a cable, a
-	   wireless network that changes its station): the datagram is lost, as
-	   any may be, and the connection's own time limit decides */
-	if (sent < 0 && secure_one && port_net_last_reason() == PORT_NET_ERROR_UNREACHABLE &&
-		port_net_title(NULL, NULL) == 0)
-		return length;
-	return sent;
+	port_frame_start(&frame, PORT_NET_FRAME_PLAIN, NULL, NULL);
+	if (port_is_broadcast(&plain))
+		return port_send_broadcast((int)s, &frame, buffer, length, &plain);
+	unsigned base = 0;
+	port_net_title(NULL, &base);
+	if (!port_add_base(&plain, base))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return port_net_send_frame((int)s, &frame, buffer, length, &plain);
 }
 
-/* transport_endpoint_receive_from 0xb5060 passes a 0x1c-byte buffer and its size, and
-   reads the size back to tell IPv4 (0x10) from IPv6 (0x1c). Dropped are:
-   a datagram without the port's header; one with nothing after it (the
-   game sends none, network_link_send_packet 0x932f0, and one read as 0
-   bytes would end network_link_receive's look at that socket for the
-   frame); one that is for another machine (port_frame_for_another); a
-   secure one whose key is not registered here, whose sender is
-   this machine or no machine (port_is_machine), that does not come from
-   where its sender does (port_source_fits), or for whose sender there is
-   no room; and one that came before another way (port_came_before). The
-   call then goes on to the next datagram (on the game's
-   non-blocking sockets, WSAEWOULDBLOCK when there is none, or when
-   port_look_at says enough was read at once). The sender's port is
-   given less the sender's base. A secure datagram's sender is given as
-   the sender's secure address here, made if there was none
-   (transport_security_resolve_address 0x7ab60 then finds its console address and key); a
-   plain one's as its host address. */
+namespace
+{
+/* Whether a datagram that came is for the game: PORT_NET_TRACE_RECEIVE, with
+   its sender as the game is to see it, or why it is dropped (a
+   PORT_NET_TRACE_DROP_*). The game sends no empty one (network_link_send_packet
+   0x932f0), and one read as 0 bytes would end network_link_receive's look at
+   that socket for the frame. The sender's port is given less the sender's
+   base. A plain one's sender is given by its host address, a secure one's by
+   its secure address here, made if there was none
+   (transport_security_resolve_address 0x7ab60 then finds its console address
+   and key). */
+int port_judge_datagram(long s, const port_net_frame *frame, int size, const port_net_address *came, port_net_address *shown)
+{
+	if (!port_frame_ours(frame, came))
+		return PORT_NET_TRACE_DROP_HEADER;
+	if (size == 0)
+		return PORT_NET_TRACE_DROP_EMPTY;
+	if (port_frame_for_another(frame))
+		return PORT_NET_TRACE_DROP_OTHER;
+	XNADDR sender, own;
+	memcpy(&sender, frame->sender, sizeof(sender));
+	*shown = *came;
+	port_port_set(shown->port, (port_port_get(came->port) - port_address_base(&sender)) & 0xffff);
+	if (frame->kind == PORT_NET_FRAME_PLAIN)
+	{
+		port_heard(&sender, came);
+		return port_came_before(s, frame) ? PORT_NET_TRACE_DROP_AGAIN : PORT_NET_TRACE_RECEIVE;
+	}
+	if (frame->kind != PORT_NET_FRAME_SECURE)
+		return PORT_NET_TRACE_DROP_KIND;
+	XNKID kid;
+	memcpy(&kid, frame->kid, sizeof(kid));
+	const port_key *key = port_find_key(&kid);
+	if (came->family != PORT_NET_FAMILY_IPV4 || !key)
+		return PORT_NET_TRACE_DROP_KEY;
+	if (!port_is_machine(&sender) || (port_own_address(&own, NULL) && port_same_machine(&own, &sender)) ||
+		!port_source_fits(&sender, came->address))
+		return PORT_NET_TRACE_DROP_SENDER;
+	if (port_came_before(s, frame))
+		return PORT_NET_TRACE_DROP_AGAIN;
+	port_association *entry = port_associate(&sender, key);
+	if (!entry)
+		return PORT_NET_TRACE_DROP_ROOM;
+	entry->heard = true;
+	memcpy(entry->source, came->address, 4);
+	entry->heard_time = entry->used_time;
+	memcpy(shown->address, &entry->secure, 4);
+	return PORT_NET_TRACE_RECEIVE;
+}
+}
+
+/* The next datagram that is for the game (port_judge_datagram); on the game's
+   non-blocking sockets WSAEWOULDBLOCK when there is none, or when port_look_at
+   says enough was read at once. transport_endpoint_receive_from 0xb5060 passes
+   a 0x1c-byte buffer for the sender and its size, and reads the size back to
+   tell IPv4 (0x10) from IPv6 (0x1c). */
 int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length)
 {
 	if (flags || (from && !from_length))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	for (;;)
+	port_net_frame frame;
+	port_net_address came, sender;
+	int read, verdict;
+	do
 	{
-		port_net_frame frame;
-		port_net_address plain;
 		port_look *look = port_look_at(s);
 		if (!look)
 			return port_net_fail(PORT_NET_ERROR_WOULD_BLOCK);
-		int read = port_net_receive_frame((int)s, &frame, buffer, length, &plain);
+		read = port_net_receive_frame((int)s, &frame, buffer, length, &came);
 		if (read < 0)
 		{
 			look->reads = 0;
 			return read;
 		}
 		look->reads++;
-		if (!port_frame_ours(&frame, &plain))
-		{
-			port_net_trace_packet(PORT_NET_TRACE_DROP_HEADER, (int)s, &frame, buffer, read, &plain, read);
-			continue;
-		}
-		if (read == 0)
-		{
-			port_net_trace_packet(PORT_NET_TRACE_DROP_EMPTY, (int)s, &frame, buffer, read, &plain, read);
-			continue;
-		}
-		if (port_frame_for_another(&frame))
-		{
-			port_net_trace_packet(PORT_NET_TRACE_DROP_OTHER, (int)s, &frame, buffer, read, &plain, read);
-			continue;
-		}
-		XNADDR sender;
-		memcpy(&sender, frame.sender, sizeof(sender));
-		port_net_address seen = plain;    /* as it came, for the datagram trace */
-		port_port_set(plain.port, (port_port_get(plain.port) - port_address_base(&sender)) & 0xffff);
-		if (frame.kind == PORT_NET_FRAME_SECURE)
-		{
-			XNKID kid;
-			memcpy(&kid, frame.kid, sizeof(kid));
-			const port_key *key = port_find_key(&kid);
-			if (plain.family != PORT_NET_FAMILY_IPV4 || !key)
-			{
-				port_net_trace_packet(PORT_NET_TRACE_DROP_KEY, (int)s, &frame, buffer, read, &seen, read);
-				continue;
-			}
-			XNADDR own;
-			if (!port_is_machine(&sender) || (port_own_address(&own, NULL) && port_same_machine(&own, &sender)) ||
-				!port_source_fits(&sender, seen.address))
-			{
-				port_net_trace_packet(PORT_NET_TRACE_DROP_SENDER, (int)s, &frame, buffer, read, &seen, read);
-				continue;
-			}
-			if (port_came_before(s, &frame))
-			{
-				port_net_trace_packet(PORT_NET_TRACE_DROP_AGAIN, (int)s, &frame, buffer, read, &seen, read);
-				continue;
-			}
-			port_association *entry = port_associate(&sender, key);
-			if (!entry)
-			{
-				port_net_trace_packet(PORT_NET_TRACE_DROP_ROOM, (int)s, &frame, buffer, read, &seen, read);
-				continue;
-			}
-			entry->heard = true;
-			memcpy(entry->source, seen.address, 4);
-			entry->heard_time = entry->used_time;
-			memcpy(plain.address, &entry->secure, 4);
-		}
-		else if (frame.kind != PORT_NET_FRAME_PLAIN)
-		{
-			port_net_trace_packet(PORT_NET_TRACE_DROP_KIND, (int)s, &frame, buffer, read, &seen, read);
-			continue;
-		}
-		else
-		{
-			port_heard(&sender, &seen);
-			if (port_came_before(s, &frame))
-			{
-				port_net_trace_packet(PORT_NET_TRACE_DROP_AGAIN, (int)s, &frame, buffer, read, &seen, read);
-				continue;
-			}
-		}
-		if (!from)
-			return read;
-		int size = port_address_out(&plain, from, *from_length);
-		if (!size)
-			return port_net_fail(PORT_NET_ERROR_OTHER);
-		*from_length = size;
-		return read;
+		verdict = port_judge_datagram(s, &frame, read, &came, &sender);
+		if (verdict != PORT_NET_TRACE_RECEIVE)
+			port_net_trace_packet(verdict, (int)s, &frame, buffer, read, &came, read);
 	}
+	while (verdict != PORT_NET_TRACE_RECEIVE);
+	if (!from)
+		return read;
+	int size = port_address_out(&sender, from, *from_length);
+	if (!size)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	*from_length = size;
+	return read;
 }
 
 int __stdcall setsockopt(long s, int level, int name, const char *value, int length)
@@ -1777,6 +1752,34 @@ DWORD port_new_lookup_id(void)
 	return id;
 }
 
+/* a lookup of so many targets, all pending, with room for limit bytes of data
+   from each behind its result; NULL when there is no place or no memory */
+port_lookup *port_new_lookup(DWORD count, DWORD limit)
+{
+	int slot = 0;
+	while (slot < port_qos_lookup_room && port_lookups[slot])
+		slot++;
+	if (slot == port_qos_lookup_room)
+		return NULL;
+	port_lookup *lookup = (port_lookup *)calloc(1, sizeof(port_lookup));
+	XNQOS *qos = (XNQOS *)calloc(1, sizeof(XNQOS) + (count - 1) * sizeof(XNQOSINFO) + count * limit);
+	if (!lookup || !qos)
+	{
+		free(lookup);
+		free(qos);
+		return NULL;
+	}
+	lookup->id = port_new_lookup_id();
+	lookup->qos = qos;
+	lookup->data = (BYTE *)&qos->axnqosinfo[count];
+	lookup->limit = limit;
+	lookup->count = (int)count;
+	lookup->start = port_net_milliseconds();
+	qos->cxnqos = qos->cxnqosPending = count;
+	port_lookups[slot] = lookup;
+	return lookup;
+}
+
 /* a target's round trips so far: the shortest and the middle one */
 void port_qos_measure(port_lookup *lookup, int target)
 {
@@ -1900,7 +1903,7 @@ void port_hello(void)
 	port_net_frame frame;
 	port_frame_start(&frame, PORT_NET_FRAME_HELLO, NULL, NULL);
 	port_send_ways(port_qos_socket, &frame, (const char *)&port_hello_asks, 1, ways, port_everybody(port_qos_game_port, ways));
-	port_hello_sent = now | 1;
+	port_hello_sent = now ? now : 1;
 }
 
 void port_hello_heard(const port_net_frame *frame, const BYTE *body, int size, const port_net_address *from)
@@ -2027,39 +2030,19 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 		*result = NULL;
 	if (!result || !count || count > (DWORD)port_qos_target_room || !addresses || !kids || !port_qos_open())
 		return 1;
-	int slot = 0;
-	while (slot < port_qos_lookup_room && port_lookups[slot])
-		slot++;
-	if (slot == port_qos_lookup_room)
+	port_lookup *lookup = port_new_lookup(count, port_qos_data_limit);
+	if (!lookup)
 		return 1;
-	port_lookup *lookup = (port_lookup *)calloc(1, sizeof(port_lookup));
-	XNQOS *qos = (XNQOS *)calloc(1, sizeof(XNQOS) + (count - 1) * sizeof(XNQOSINFO) + count * port_qos_data_limit);
-	if (!lookup || !qos)
-	{
-		free(lookup);
-		free(qos);
-		return 1;
-	}
-	lookup->id = port_new_lookup_id();
-	lookup->qos = qos;
-	lookup->data = (BYTE *)&qos->axnqosinfo[count];
-	lookup->limit = port_qos_data_limit;
-	lookup->count = (int)count;
 	lookup->data_only = probes == 0;
 	lookup->sends = lookup->data_only ? (int)(port_qos_wait / port_qos_ask_time) :
 		probes > (DWORD)port_qos_probe_room ? port_qos_probe_room : (int)probes;
 	lookup->gap = lookup->data_only ? port_qos_ask_time : port_qos_send_time / (unsigned)lookup->sends;
 	lookup->rate = bits_per_second;
-	lookup->start = port_net_milliseconds();
-	qos->cxnqos = count;
-	qos->cxnqosPending = count;
-	port_lookups[slot] = lookup;
 	XNADDR own;
 	bool have_own = port_own_address(&own, NULL);
 	for (int target = 0; target < lookup->count; target++)
 	{
-		XNQOSINFO *info = &qos->axnqosinfo[target];
-		info->dwUpBitsPerSec = bits_per_second;
+		lookup->qos->axnqosinfo[target].dwUpBitsPerSec = bits_per_second;
 		const XNADDR *address = addresses[target];
 		bool sendable = address && kids[target] && port_is_machine(address) &&
 			port_qos_game_port + port_address_base(address) <= 0xffff;
@@ -2078,7 +2061,7 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 		else
 			port_qos_finish(lookup, target);
 	}
-	*result = qos;
+	*result = lookup->qos;
 	port_qos_pump();
 	return 0;
 }
@@ -2113,29 +2096,11 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
 	if (!result)
 		return 1;
 	*result = NULL;
-	int slot = 0;
-	while (slot < port_qos_lookup_room && port_lookups[slot])
-		slot++;
-	if (slot == port_qos_lookup_room)
+	port_lookup *lookup = port_new_lookup(1, 0);
+	if (!lookup)
 		return 1;
-	port_lookup *lookup = (port_lookup *)calloc(1, sizeof(port_lookup));
-	XNQOS *qos = (XNQOS *)calloc(1, sizeof(XNQOS));
-	if (!lookup || !qos)
-	{
-		free(lookup);
-		free(qos);
-		return 1;
-	}
-	lookup->id = port_new_lookup_id();
-	lookup->qos = qos;
-	lookup->count = 1;
-	lookup->start = port_net_milliseconds();
-	lookup->done[0] = true;                         /* no probe goes out, and none is waited for */
-	qos->cxnqos = 1;
-	qos->cxnqosPending = 0;
-	qos->axnqosinfo[0].bFlags = XNET_XNQOSINFO_COMPLETE;
-	port_lookups[slot] = lookup;
-	*result = qos;
+	port_qos_finish(lookup, 0);            /* no probe goes out, and none is waited for */
+	*result = lookup->qos;
 	return 0;
 }
 
@@ -2887,20 +2852,9 @@ void port_voice_put16(BYTE *out, unsigned int value)
 	out[1] = (BYTE)(value >> 8);
 }
 
-void port_voice_put32(BYTE *out, unsigned int value)
-{
-	port_voice_put16(out, value);
-	port_voice_put16(out + 2, value >> 16);
-}
-
 unsigned int port_voice_get16(const BYTE *in)
 {
 	return in[0] | (unsigned int)in[1] << 8;
-}
-
-unsigned int port_voice_get32(const BYTE *in)
-{
-	return port_voice_get16(in) | port_voice_get16(in + 2) << 16;
 }
 
 /* the recording ends: the header goes in and the game hears how long and
@@ -2911,18 +2865,18 @@ void port_voice_mail_finish(DWORD port)
 	BYTE *out = mail->buffer;
 	DWORD data = mail->count * PORT_VOICE_HEADSET_SIZE;
 	memcpy(out, "RIFF", 4);
-	port_voice_put32(out + 4, port_voice_mail_header - 8 + data);
+	port_put32(out + 4, port_voice_mail_header - 8 + data);
 	memcpy(out + 8, "WAVE", 4);
 	memcpy(out + 12, "fmt ", 4);
-	port_voice_put32(out + 16, 16);
+	port_put32(out + 16, 16);
 	port_voice_put16(out + 20, port_voice_mail_format);
 	port_voice_put16(out + 22, 1);
-	port_voice_put32(out + 24, 1000 / PORT_VOICE_FRAME_MILLISECONDS);
-	port_voice_put32(out + 28, PORT_VOICE_HEADSET_SIZE * (1000 / PORT_VOICE_FRAME_MILLISECONDS));
+	port_put32(out + 24, 1000 / PORT_VOICE_FRAME_MILLISECONDS);
+	port_put32(out + 28, PORT_VOICE_HEADSET_SIZE * (1000 / PORT_VOICE_FRAME_MILLISECONDS));
 	port_voice_put16(out + 32, PORT_VOICE_HEADSET_SIZE);
 	port_voice_put16(out + 34, 0);
 	memcpy(out + 36, "data", 4);
-	port_voice_put32(out + 40, data);
+	port_put32(out + 40, data);
 	DWORD count = mail->count;
 	memset(mail, 0, sizeof(*mail));
 	if (port_voice.callback)
@@ -2934,14 +2888,14 @@ bool port_voice_mail_read(const BYTE *data, DWORD size, const BYTE **frames, DWO
 {
 	if (size < port_voice_mail_header || memcmp(data, "RIFF", 4) || memcmp(data + 8, "WAVE", 4) || memcmp(data + 12, "fmt ", 4))
 		return false;
-	DWORD format_size = port_voice_get32(data + 16);
+	DWORD format_size = port_get32(data + 16);
 	if (format_size < 16 || format_size > size - 20 ||
 		port_voice_get16(data + 20) != port_voice_mail_format || port_voice_get16(data + 32) != PORT_VOICE_HEADSET_SIZE)
 		return false;
 	DWORD at = 20 + format_size + (format_size & 1);
 	while (at <= size - 8 && size >= 8)
 	{
-		DWORD chunk = port_voice_get32(data + at + 4);
+		DWORD chunk = port_get32(data + at + 4);
 		if (!memcmp(data + at, "data", 4))
 		{
 			if (chunk > size - at - 8)
@@ -2957,8 +2911,15 @@ bool port_voice_mail_read(const BYTE *data, DWORD size, const BYTE **frames, DWO
 	return false;
 }
 
-/* the frames of a playback that are due go out; at the end the game hears
-   that it stopped */
+/* a playback ends, and the game hears so */
+void port_voice_mail_stopped(DWORD port)
+{
+	memset(&port_voice.local[port].mail, 0, sizeof(port_voice.local[port].mail));
+	if (port_voice.callback)
+		port_voice.callback->VoiceMailStopped(port);
+}
+
+/* the frames of a playback that are due go out */
 void port_voice_mail_play(DWORD port, unsigned int now)
 {
 	port_voice_mail *mail = &port_voice.local[port].mail;
@@ -2969,11 +2930,7 @@ void port_voice_mail_play(DWORD port, unsigned int now)
 		mail->played++;
 	}
 	if (mail->played >= mail->count && elapsed >= mail->count * PORT_VOICE_FRAME_MILLISECONDS)
-	{
-		memset(mail, 0, sizeof(*mail));
-		if (port_voice.callback)
-			port_voice.callback->VoiceMailStopped(port);
-	}
+		port_voice_mail_stopped(port);
 }
 
 }
@@ -3169,12 +3126,7 @@ HRESULT __stdcall XHVEngine::VoiceMailPlay(DWORD port, DWORD size, const BYTE *d
 	if (mail->state == port_voice_mail_recording)
 		return E_FAIL;
 	if (mail->state == port_voice_mail_playing)
-	{
-		/* a new playback ends the one under way */
-		memset(mail, 0, sizeof(*mail));
-		if (port_voice.callback)
-			port_voice.callback->VoiceMailStopped(port);
-	}
+		port_voice_mail_stopped(port);     /* a new playback ends the one under way */
 	mail->state = port_voice_mail_playing;
 	mail->frames = frames;
 	mail->count = count;
@@ -3212,11 +3164,7 @@ HRESULT __stdcall XHVEngine::VoiceMailStop(DWORD port)
 	if (mail->state == port_voice_mail_recording)
 		port_voice_mail_finish(port);
 	else if (mail->state == port_voice_mail_playing)
-	{
-		memset(mail, 0, sizeof(*mail));
-		if (port_voice.callback)
-			port_voice.callback->VoiceMailStopped(port);
-	}
+		port_voice_mail_stopped(port);
 	return S_OK;
 }
 

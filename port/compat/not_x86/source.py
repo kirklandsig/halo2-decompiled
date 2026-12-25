@@ -11,12 +11,11 @@ source's own: every #include finds them, and messages and __FILE__ name the sour
 
 port/probe.py does this by itself for its ARM targets, so port/link.py's command has it too.
 
-How a block finds its call:
-- the short forms by their instructions (short_form): rounding, the breakpoint, the lowest set bit, the counter;
-- the others by the function they stand in (CALLS), one line for each;
-- a function or a macro that is all assembly by its own text (WHOLE).
-A block that none of these knows is an error that names its file and line: a new block in the source is never left out
-silently, and a line here that no longer finds its block is an error too.
+CALLS is the first list. A block finds its call by its instructions alone, wherever it stands: the names in it (of
+variables, labels and the source's own macros) are numbered in the order in which they come, and the call takes them by
+their numbers. So a variable, a function or a file can be renamed or moved, and nothing here has to change. A block that
+no line knows is an error that names its file and line: a new block, or one with another instruction, is never left out
+silently. A line that no longer finds a block is an error too.
 
 VOLATILE is the second list: members that another thread writes and that the game reads as plain memory. An x86 shows
 one thread's writes to another in their order. ARM does so for a volatile member alone (with -fms-volatile, which
@@ -29,9 +28,13 @@ x86 function also returns as a number; ARM's does not. A record by value lies on
 has a constructor for copies or not; on ARM the one goes as an address and the other in registers, so a caller and a
 function whose classes differ in that do not understand each other.
 
+These two lists have to name a file, and a pattern of the passage in it, with as few of its names as will do. When a
+passage is not found, the error says what it was and why it matters.
+
 --list prints every place, with what stands there instead. The exit status is 0 when every block has its call."""
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -39,94 +42,82 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 
-# (file, function): the call, for one block. No function: the file's only block that has no short form
-CALLS = {
-    ("include/real_math_types.h", "real_truncate"): "return x86_cvttss2si(x);",
-    ("include/floor_to_long.h", "floor_to_long_inline"): "return x86_floor(value, g_math_real_zero);",
-    ("src/shader_pass_parameters.cpp", "real_floored_to_long"): "return x86_floor(value, g_math_real_zero);",
-    ("src/render_filters_and_visibility.cpp", "texture_floor"): "return x86_floor(value, g_math_real_zero);",
-    ("src/decal_cluster_spread.cpp", None): "return x86_floor(value, g_math_real_zero);",
-    ("src/bitset.cpp", "highest_set_bit"): "result = x86_bsr(value, result);",
-    ("src/render_visibility_lists.cpp", "first_set_bit"): "result = x86_bsf(mask, -1);",
-    ("include/reciprocal_normalize.h", "inverse_sqrt_2b96"): "inverse = x86_rsqrtss(squared);",
-    ("src/view_projection_and_weather.cpp", "particle_inverse_sqrt"): "result = x86_rsqrtss(magnitude);",
-    ("src/particle_spawn_parameters.cpp", "particle_inverse_sqrt"): "inverse = x86_rsqrtss(squared);",
-    ("src/tag_function.cpp", "square_root_ratio_approximate"): "reciprocal = x86_rsqrtss(denominator);",
-    ("src/tag_function.cpp", "pixel32_interpolate"): "return x86_pixel32_interpolate(t, second, first, g_tag_function_color_blend_scale);",
-    ("src/contrail_rendering.cpp", "ribbon_pixel"): "pixel = x86_pack_color4f(&color->alpha, scale);",
-    ("src/color_packing.cpp", "pack_color4f"): "pixel = x86_pack_color4f(&color->alpha, scale);",
-    ("src/color_packing.cpp", "pack_color3f"): "pixel = x86_pack_color3f(&color->red, scale);",
-    ("src/color_packing.cpp", "pack_alpha_and_color3f"):
-        "pixel = x86_pack_color3f(&color->red, scale) | x86_pack_alpha(alpha, scale);",
-    ("src/color_packing.cpp", "pack_alpha"): "pixel = x86_pack_alpha(alpha, scale);",
-    ("src/checksum_mmx.cpp", "checksum_buffer_mmx"): "return x86_checksum(buffer, buffer_size);",
-    ("src/fullscreen_passes.cpp", "block_dot_product9"): "result = x86_dot9(a, b);",
-    ("src/collision_bsp_queries.cpp", "point3f_distance_squared"): "distance_squared = x86_distance_squared(&first_point->x, &second_point->x);",
-    ("src/matrix4x3.cpp", "matrix4x3_to"):
-        "x86_orientation_to_matrix(orientation->rotation.n, epsilon, g_math_real_one, &out->scale);",
-    ("src/animation_channel_decoders.cpp", "animation_codec_blend_screen_rotation_interpolate"):
-        "x86_rotation_between(a->n, b->n, t, result->n);",
-    ("src/animation_graph_lookups.cpp", "first_frame_rotation_unpack"): "x86_rotation_load(a, (real *)transform);",
-    ("src/animation_node_sampling.cpp", "quantized_transform_decompress"): "x86_rotation_load(a, (real *)result);",
-    ("src/animation_node_sampling.cpp", "quaternion_blend"): "x86_rotation_blend_shorter(destination->n, source->n, fraction);",
-    ("src/animation_node_sampling.cpp", "quaternion_multiply"): "x86_rotation_product(a->n, b->n, result->n);",
-    ("src/matrix_products.cpp", "matrix4x3_apply_to_point_array"):
-        "x86_transform_points(&matrix->scale, count, &source->x, &destination->x);"
-        " return (long)((byte *)destination - (byte *)source);",
+# (what it does, the block, the call). In the block and the call $1 is the first name in the block, $2 the second. A
+# long block stands as its number of instructions and a checksum of them, which --list and the errors print.
+# The first word is also the name that port/compat/x86_in_c_test.py knows the line by.
+CALLS = [
+    ("breakpoint", "int 3", "__debugbreak();"),
     # writes the processor's caches back for a graphics chip that reads memory by itself: nothing here to do
-    ("src/render_pass_states.cpp", None): ";",
+    ("write_back", "wbinvd", ";"),
+    ("time_stamp", "rdtsc", "return x86_rdtsc();"),
+    ("time_stamp", "rdtsc ; mov $1, eax", "$1 = (unsigned long)x86_rdtsc();"),
+    ("time_stamp", "push ebx ; pop ebx ; rdtsc ; mov dword ptr $1, eax ; mov dword ptr $1 + 4, edx", "$1 = x86_rdtsc();"),
     # the console build's side of two functions that the port has in C already
-    ("src/sound_dsp_fixed_point.cpp", "sound_dsp_scale_negative_fraction"): "return (double)fraction * g_sound_dsp_fixed24_negative_scale;",
-    ("src/sound_dsp_fixed_point.cpp", "sound_dsp_scale_positive_fraction"): "return (double)fraction * g_sound_dsp_fixed24_positive_scale;",
-    ("include/havok_timer_marks.h", None): "time = (unsigned long)x86_rdtsc();",
-    ("include/texture_cache_allocation_retry.h", None): "return x86_rdtsc();",
-    ("src/pending_message_requests.cpp", None): "return x86_rdtsc();",
-    ("src/timing_counters_and_fixups.cpp", None): "return x86_rdtsc();",
-    ("src/havok_processor_clock.cpp", None): "ticks = x86_rdtsc();",
-}
-
-# (file, how often it is there, a pattern of the whole text, what stands there instead)
-WHOLE = [
-    ("include/animation_channel_decoders.h", 1, r"^#define QUANTIZED_ROTATION_BLEND\(.*(?:\\\n.*)*$",
-     "#define QUANTIZED_ROTATION_BLEND(a, b, t0, t1, result) x86_rotation_blend((a), (b), (t0), (t1), (real *)(result))"),
-    ("include/animation_channel_decoders.h", 1, r"^#define QUANTIZED_ROTATION_LOAD\(.*(?:\\\n.*)*$",
-     "#define QUANTIZED_ROTATION_LOAD(a, result) x86_rotation_load((a), (real *)(result))"),
-    ("include/animation_channel_decoders.h", 2, r"^#define RECIPROCAL\(.*(?:\\\n.*)*$",
-     "#define RECIPROCAL(r, x) (r) = x86_rcpss(x)"),
-    # a function without a frame of its own: its two pointers come in registers
-    ("src/matrix_products.cpp", 1, r"^__declspec\(naked\) int __fastcall matrix4x3_concatenate\([^{]*\{\n(?:[^}\n].*\n|\n)*\}$",
-     "int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result)"
-     " { x86_transform_product(&a->scale, &b->scale, &result->scale); return (long)result; }"),
+    ("scale", "fld $1 ; fmul $2", "return (double)$1 * $2;"),
+    ("round", "fld $1 ; fistp $2", "x87_fistp(&($2), $1);"),
+    ("truncate", "movss xmm0, $1 ; cvttss2si eax, xmm0", "return x86_cvttss2si($1);"),
+    ("floor", "movss xmm0, $1 ; cvttss2si eax, xmm0 ; cvtsi2ss xmm1, eax ; cmpneqss xmm1, xmm0 ; cmpltss xmm0, $2 ; "
+              "andps xmm0, xmm1 ; movmskps ecx, xmm0 ; sub eax, ecx", "return x86_floor($1, $2);"),
+    ("lowest_bit", "bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, 0);"),
+    ("lowest_bit_or_none", "mov ecx, -1 ; bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, -1);"),
+    ("highest_bit", "bsr eax, $1 ; mov $2, eax", "$2 = x86_bsr($1, $2);"),
+    ("inverse_root", "rsqrtss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rsqrtss($1);"),
+    ("inverse_root", "PORT_RSQRTSS_XMM0_FROM($1) ; rsqrtss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rsqrtss($1);"),
+    ("inverse", "rcpss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rcpss($1);"),
+    ("inverse", "PORT_RCPSS_XMM0_FROM($1) ; movss $2, xmm0", "$2 = x86_rcpss($1);"),
+    ("pack_alpha", "fld $1 ; fld $2 ; fmulp st(1), st(0) ; fistp $3 ; shl $3, 24", "$3 = x86_pack_alpha($1, $2);"),
+    ("pack_color3", "20 instructions, 563b6552", "$3 = x86_pack_color3f((float const *)($1), $2);"),
+    ("pack_alpha_and_color3", "25 instructions, becc0f46",
+     "$4 = x86_pack_color3f((float const *)($1), $3) | x86_pack_alpha($2, $3);"),
+    ("pack_color4", "25 instructions, c622f4cc", "$7 = x86_pack_color4f((float const *)($1), $2);"),
+    ("color_between", "17 instructions, 0ced600b", "return x86_pixel32_interpolate($4, $2, $1, $5);"),
+    ("checksum", "30 instructions, c78040df", "return x86_checksum($3, $2);"),
+    ("dot_product9", "21 instructions, bec73846", "$3 = x86_dot9((float const *)($1), (float const *)($2));"),
+    ("distance_squared", "15 instructions, ce349d60",
+     "*($1) = x86_distance_squared((float const *)($2), (float const *)($3));"),
+    ("transform_points", "39 instructions, 4c6d8c79",
+     "x86_transform_points((float const *)($1), $2, (float const *)($4), (float *)($5));"
+     " return (long)((unsigned char *)($5) - (unsigned char *)($4));"),
+    # a function without a frame of its own, whose pointers come in registers: the names are its parameters'
+    ("transform_product", "69 instructions, f1c6965e",
+     "x86_transform_product((float const *)($1), (float const *)($2), (float *)($3)); return (long)($3);"),
+    ("rotation_to_matrix", "75 instructions, 94b06308",
+     "x86_orientation_to_matrix((float const *)($1), $3, $5, (float *)($2));"),
+    ("rotation_between", "22 instructions, 789115c6",
+     "x86_rotation_between((float const *)($1), (float const *)($2), $3, (float *)($4));"),
+    ("rotation_load", "23 instructions, e80a418e", "x86_rotation_load($1, (float *)($2));"),
+    ("rotation_load_macro", "22 instructions, 68238e1f", "x86_rotation_load($1, (float *)($2));"),
+    ("rotation_blend_macro", "39 instructions, ef6af73f", "x86_rotation_blend($1, $2, $4, $5, (float *)($3));"),
+    ("rotation_blend_shorter", "32 instructions, f61d2e75",
+     "x86_rotation_blend_shorter((float *)($1), (float const *)($2), $3);"),
+    ("rotation_product", "25 instructions, 6b541f20",
+     "x86_rotation_product((float const *)($1), (float const *)($2), (float *)($4));"),
 ]
+LONG = 10       # a block of more instructions than this stands as a checksum
 
-# (file, the text as it stands, the same with the member read as volatile)
+# (the file, a pattern of the passage, what stands there instead, what the passage is)
 VOLATILE = [
-    # the copying of a map: the file thread sets it once the size and the bytes are there
-    ("include/cache_copy_globals.h", "\tbool done;\n", "\tvolatile bool done;\n"),
-    # a music decoder's packets: the sound's thread sets each when its bytes are there
-    ("src/sound_stream_codecs.cpp", "if (m_packet_status[index] != XMEDIAPACKET_STATUS_PENDING)",
-     "if (((volatile dword *)m_packet_status)[index] != XMEDIAPACKET_STATUS_PENDING)"),
+    ("include/cache_copy_globals.h", r"^\tbool done;$", r"\tvolatile bool done;",
+     "the member that says that the copy of a map has finished: the file thread sets it once the size and the bytes are there"),
+    ("src/sound_stream_codecs.cpp", r"if \((\w+)\[(\w+)\] != XMEDIAPACKET_STATUS_PENDING\)$",
+     r"if (((volatile dword *)\1)[\2] != XMEDIAPACKET_STATUS_PENDING)",
+     "the look at whether a music decoder's packet is still waiting: the sound's thread sets each when its bytes are there"),
 ]
-
-# (file, the text as it stands, the same as the called function has it)
 KINDS = [
-    # the shape under a placed one: its tolerance is a float in every class that has the function
-    ("src/havok_transform_shape_bounds.cpp",
-     "\tvirtual void slot6(s_extent_transform const *transform, long tolerance, long bounds) = 0;\n",
-     "\tvirtual void slot6(s_extent_transform const *transform, float tolerance, long bounds) = 0;\n"),
-    ("src/havok_transform_shape_bounds.cpp", "\ttarget->slot6(&combined, tolerance, bounds);\n",
-     "\ttarget->slot6(&combined, *(float const *)&tolerance, bounds);\n"),
-    # the collision filter's answer is a small class, which the function writes where the first argument points
-    ("src/havok_tree_overlap.cpp", "if (((s_flag_byte *)((s_havok_penetration_query_input const *)input)->filter->allowed("
-     "&allowed, input, a, b, container, *key))->is_set())",
-     "if (((s_flag_byte *)(((s_havok_penetration_query_input const *)input)->filter->allowed("
-     "&allowed, input, a, b, container, *key), &allowed))->is_set())"),
+    ("src/havok_transform_shape_bounds.cpp", r"^(\tvirtual void \w+\(\w+ const \*\w+, )long( \w+, long \w+\) = 0;)$",
+     r"\1float\2", "the bounds function of the shape under a placed one: its second argument, the tolerance, is a float in "
+     "every class that has the function"),
+    ("src/havok_transform_shape_bounds.cpp", r"^(\t\w+->\w+\(&\w+, )(\w+)(, \w+\);)$", r"\1*(float const *)&\2\3",
+     "the call of that function, which hands the tolerance over as a whole number"),
+    ("src/havok_tree_overlap.cpp", r"if \(\(\((\w+ \*)\)(\(\([^;\n]*->\w+\(&(\w+), \w+, [^;\n]*\))\)->(\w+\(\)\))$",
+     r"if (((\1)(\2, &\3))->\4", "the collision filter's answer: a small class, which the function writes where its first "
+     "argument points, and which the source reads through the number the function returns"),
     # a record of one byte by value: two files give its class a copying constructor, and the compiler then hands over the
     # address of a copy. The files with the functions have none, and take the value itself
-    ("src/havok_world_creation.cpp",
-     " s_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}\n", "\n"),
-    ("src/havok_world_object_dispatch.cpp",
-     "\ts_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}\n", "\n"),
+    ("src/havok_world_creation.cpp", r"^\s*(\w+)\(\1 const &(\w+)\) : (\w+)\(\2\.\3\) \{\}$", "",
+     "the constructor for copies of the one-byte option of a physics world, which the functions that take it do not have"),
+    ("src/havok_world_object_dispatch.cpp", r"^\s*(\w+)\(\1 const &(\w+)\) : (\w+)\(\2\.\3\) \{\}$", "",
+     "the constructor for copies of the one-byte option of a physics world, which the functions that take it do not have"),
 ]
 
 SKIPPED = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
@@ -173,83 +164,96 @@ def function_around(code, at):
     return name
 
 
-def short_form(instructions):
-    """the call for a short run of instructions, or None"""
-    split = [re.match(r"(\w+)\s*(.*)$", line) for line in instructions]
-    if not all(split):
-        return None
-    words = [m.group(1).lower() for m in split]
-    args = [re.sub(r"^[dq]word\s+ptr\s+", "", m.group(2).strip()) for m in split]
-    if words == ["int"] and args == ["3"]:
-        return "__debugbreak();"
-    if words == ["fld", "fistp"]:
-        return "x87_fistp(&(%s), %s);" % (args[1], args[0])
-    if words == ["fld", "fld", "fmulp", "fistp", "shl"] and args[4].replace(" ", "") == args[3] + ",24":
-        return "%s = x86_pack_alpha(%s, %s);" % (args[3], args[0], args[1])
-    if words == ["bsf", "mov"] and args[0].startswith("ecx,") and args[1].endswith(", ecx"):
-        return "%s = x86_bsf(%s, 0);" % (args[1].split(",")[0], args[0].split(",")[1].strip())
-    if words == ["rdtsc", "mov"] and args[1].endswith(", eax"):
-        return "%s = (unsigned long)x86_rdtsc();" % args[1].split(",")[0]
-    return None
+# what in an instruction is no name of the source's
+OF_X86 = re.compile(r"(?:[dq]?word|xmmword|byte|ptr|st|e?[abcd]x|[abcd][lh]|e?[sd]i|e?[sb]p|x?mm\d)$")
+OPERAND = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|\d\w*")
+
+
+def numbered(instructions):
+    """(the block as CALLS has it, its names in their order). A macro of the source's own that stands for an
+    instruction is MACRO; the port's (port/compat/reciprocal.h) keep their names"""
+    names, lines = [], []
+
+    def number(m):
+        word = m.group(0)
+        if OF_X86.match(word):
+            return word
+        if word[0].isdigit():
+            return str(int(word, 0))
+        if word not in names:
+            names.append(word)
+        return "$%d" % (names.index(word) + 1)
+
+    for line in instructions:
+        m = re.match(r"(\w+)(?![\w:])(.*)$", line)
+        first, others = m.groups() if m else ("", line)
+        if first[:1].isupper() and not first.startswith("PORT_"):
+            first = "MACRO"
+        lines.append(re.sub(r"\bst\b(?!\()", "st(0)", first + OPERAND.sub(number, others)))
+    text = " ; ".join(lines)
+    if len(lines) > LONG:
+        text = "%d instructions, %s" % (len(lines), hashlib.sha1(text.encode()).hexdigest()[:8])
+    return text, names
+
+
+def with_names(call, names):
+    """the call of a line of CALLS with the names of a block"""
+    return re.sub(r"\$(\d+)", lambda m: names[int(m.group(1)) - 1], call)
+
+
+def parameters(code, at):
+    """for the block at AT, if it is all of a function without a frame (naked): (where the declaration says so, the names
+    of the function's parameters); otherwise None"""
+    m = re.search(r"(__declspec\(naked\))[^;{}()]*\(([^;{}()]*)\)\s*\{\s*$", code[:at])
+    return m and (m.span(1), [re.findall(r"\w+", one)[-1] for one in m.group(2).split(",")])
 
 
 class Unknown(Exception):
     """what this program has no call for, one line for each place"""
 
 
-def changed(name, text, places=None):
-    """the text of the source file NAME without assembly. places: a list that gets (file, line, function, call)"""
-    left, used, places = [], set(), [] if places is None else places
+def changed(name, text, places=None, used=None):
+    """the text of the source file NAME without assembly. places: a list that gets (file, line, function, call); used:
+    a set that gets the lines of CALLS that found a block"""
+    left, places, used = [], [] if places is None else places, set() if used is None else used
 
-    def note(at, what, function=None):
-        places.append((name, text.count("\n", 0, at) + 1, function, what))
+    def line_of(at):
+        return text.count("\n", 0, at) + 1
 
-    def same_lines(new, old):
-        return new + "\n" * (old.count("\n") - new.count("\n"))
-
-    for file, times, pattern, new in WHOLE:
+    for file, pattern, new, what in VOLATILE + KINDS:
         if file != name:
             continue
         found = list(re.finditer(pattern, text, re.M))
-        if len(found) != times:
-            left.append("%s: found %d times, not %d: %s" % (name, len(found), times, pattern))
+        if len(found) != 1:
+            left.append("%s: %s was not found%s. A processor that is not an x86 needs this passage changed (this program's "
+                        "lists VOLATILE and KINDS say how). If the source has another name or form there now, correct the "
+                        "pattern: %s" % (name, what, " once, but %d times" % len(found) if found else "", pattern))
             continue
-        for m in found:
-            note(m.start(), new)
-        for m in reversed(found):
-            text = text[:m.start()] + same_lines(new, m.group(0)) + text[m.end():]
-    for file, old, new in VOLATILE + KINDS:
-        if file != name:
-            continue
-        if text.count(old) != 1:
-            left.append("%s: found %d times, not once: %s" % (name, text.count(old), old.strip()))
-            continue
-        note(text.index(old), new.strip())
-        text = text.replace(old, new)
-    code, edits = without_comments(text), []
+        new = found[0].expand(new)
+        places.append((name, line_of(found[0].start()), None, new.strip()))
+        text = text[:found[0].start()] + new + text[found[0].end():]
+    code, edits, calls = without_comments(text), [], {block: call for _, block, call in CALLS}
     for start, end, instructions in blocks(code):
+        block, names = numbered(instructions)
         function = function_around(code, start)
-        key = (name, function) if (name, function) in CALLS else (name, None)
-        call = short_form(instructions) or CALLS.get(key)
-        if call is None:
-            left.append("%s:%d: no call for this block, in %s: %s" % (
-                name, text.count("\n", 0, start) + 1, function, " ; ".join(instructions)[:100]))
+        if block not in calls:
+            left.append("%s:%d: no call is known for the assembly block here, in %s. It begins with \"%s\". If it is new, or an "
+                        "instruction of it has changed, it needs a line in CALLS, where it stands as \"%s\"" % (
+                            name, line_of(start), function, " ; ".join(instructions)[:100], block))
             continue
-        if key in CALLS and call == CALLS[key]:
-            if key in used:
-                left.append("%s:%d: a second block for the one line of CALLS, in %s" % (
-                    name, text.count("\n", 0, start) + 1, function))
-                continue
-            used.add(key)
-        note(start, call, function)
+        naked = parameters(code, start)
+        if naked:
+            (a, b), names = naked
+            edits.append((a, b, ""))
+        used.add(block)
+        call = with_names(calls[block], names)
+        places.append((name, line_of(start), function, call))
         # in a macro each line but the last ends with a stroke, and the call stands on the first
         old = text[start:end]
         edits.append((start, end, call + "".join(" \\\n" if line.endswith("\\") else "\n"
                                                  for line in old.split("\n")[:-1])))
     for start, end, new in reversed(edits):
         text = text[:start] + new + text[end:]
-    left += ["%s: no block left in %s for its line in CALLS" % (name, function or "it")
-             for file, function in CALLS if file == name and (file, function) not in used]
     if left:
         raise Unknown("\n".join(left))
     return text
@@ -259,8 +263,8 @@ def write(out, root=ROOT, places=None):
     """the changed files and overlay.yaml in OUT, and the compiler's options that name them. Files that are right
     already are not touched, so that a build that looks at their dates makes nothing again"""
     root, out = Path(root), Path(out)
-    names = {file for file, _ in CALLS} | {row[0] for row in WHOLE + VOLATILE + KINDS}
-    left, roots = [], []
+    names = {row[0]: row[3] for row in VOLATILE + KINDS}
+    left, roots, used = [], [], set()
 
     def put(path, text):
         if not path.exists() or path.read_text(errors="surrogateescape") != text:
@@ -269,16 +273,20 @@ def write(out, root=ROOT, places=None):
 
     for path in sorted([*root.glob("src/**/*.cpp"), *root.glob("src/**/*.h"), *root.glob("include/**/*.h")]):
         name, text = path.relative_to(root).as_posix(), path.read_text(errors="surrogateescape")
-        names.discard(name)
+        names.pop(name, None)
         try:
-            new = changed(name, text, places)
+            new = changed(name, text, places, used)
         except Unknown as unknown:
             left.append(str(unknown))
             continue
         if new != text:
             put(out / name, new)
             roots.append({"type": "file", "name": str(path), "external-contents": str((out / name).resolve())})
-    left += ["%s: this program has a line for it, and it is not there" % name for name in sorted(names)]
+    left += ["%s is not there. It had %s. If the file has another name now (docs/RENAMES.tsv), correct it in VOLATILE or "
+             "KINDS" % row for row in sorted(names.items())]
+    if not left:
+        left = ["the source has no block \"%s\" any more (%s): take its line out of CALLS" % (block, what)
+                for what, block, _ in CALLS if block not in used]
     if left:
         raise Unknown("\n".join(left))
     put(out / "overlay.yaml", json.dumps({"version": 0, "use-external-names": False, "roots": roots}, indent=1) + "\n")

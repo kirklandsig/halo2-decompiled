@@ -164,7 +164,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(6) as pool:
         def compiled(source, target, flags):
             command = [target if target and c.startswith("--target=") else c for c in game.game_command(probe, source, folder)]
-            return subprocess.run(command[:-1] + flags + ["-S", "-masm=intel", "-o", "-", command[-1]], capture_output=True,
+            return subprocess.run(command[:-1] + flags + ["-S", "-mllvm", "-x86-asm-syntax=intel", "-o", "-", command[-1]], capture_output=True,
                                   text=True, errors="replace")
         plant = Path(folder) / "plant.cpp"
         plant.write_text(PLANT)

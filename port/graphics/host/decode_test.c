@@ -1,15 +1,14 @@
 /* port/graphics/host/decode_test.c: a texture's texels as bytes
    (graphics_pixel.c's port_sampler_decode_bytes) against the same texels as values
-   (port_sampler_decode, the software path's reads), a host C test of
-   test.py's (one folder down, so port/link.py, which links every C file one
-   level under port/, never takes it into the game). Random bytes read as
-   every format, swizzled and in rows, as flat textures, cube maps and a
-   volume's first slice, at every level and size, odd ones too: each byte
-   over its format's steps has to be the value, bit for bit. What has no such
-   bytes must say so and write nothing. Compare both ways of filling the
-   staging buffer for images of bytes and fours. Each check prints "PASS decode
-   <what>" or "FAIL decode <what>"; the counts follow on a line of their
-   own, with the time a texel took each way. */
+   (port_sampler_decode, the software path's reads), a host C test of test.py's
+   (one folder down, so port/link.py, which links every C file one level under
+   port/, never takes it into the game). Random bytes read as every format,
+   swizzled and in rows, as flat textures, cube maps and a volume's first slice, at
+   every level and size, odd ones too: each byte over its format's steps has to be
+   the value, bit for bit. What has no such bytes must say so and write nothing.
+   The images of bytes and of fours are made from the same texels. Each check
+   prints "PASS decode <what>" or "FAIL decode <what>"; the counts follow on a line
+   of their own, with the time a texel took each way. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -80,25 +79,37 @@ static DWORD test_level(struct test_format const *f, struct port_sampler_level *
 	return level->size;
 }
 
-/* The staging buffer need not start with the same bytes either time.
+/* The four texels a filtered read weighs, side by side: each with the one
+   after it and the two below, the texture taken to repeat. */
+static void test_fours(uint32_t const *bytes, DWORD width, DWORD height, uint32_t *out)
+{
+	DWORD x, y;
+	for (y = 0; y < height; y++)
+		for (x = 0; x < width; x++)
+		{
+			DWORD const after = (x + 1) % width, below = (y + 1) % height;
+			*out++ = bytes[y * width + x];
+			*out++ = bytes[y * width + after];
+			*out++ = bytes[below * width + x];
+			*out++ = bytes[below * width + after];
+		}
+}
+
+/* A level's image as the staging buffer gets it, against its texels BYTES.
    Keep a word past the face, where the next face or level may start. */
 static int test_image(struct port_sampler const *s, DWORD level, DWORD face, float const over[4], uint32_t const *bytes)
 {
-	static uint32_t before[4 * TEST_SIDE * TEST_SIDE + 1], after[4 * TEST_SIDE * TEST_SIDE + 1];
-	DWORD count = s->mips[level].width * s->mips[level].height;
-	int fours;
-	for (fours = 0; fours <= 1; fours++)
-	{
-		size_t words = count * (fours ? 4 : 1);
-		memset(before, 0x5a, (words + 1) * sizeof(*before));
-		memset(after, 0xa5, (words + 1) * sizeof(*after));
-		if (!port_vulkan_texture_level(s, level, face, over, fours, 0, (BYTE *)before) ||
-			!port_vulkan_texture_level(s, level, face, over, fours, 1, (BYTE *)after) ||
-			before[words] != 0x5a5a5a5au || after[words] != 0xa5a5a5a5u ||
-			memcmp(before, after, words * sizeof(*before)) || (!fours && memcmp(after, bytes, words * sizeof(*bytes))))
-			return 0;
-	}
-	return 1;
+	static uint32_t wanted[4 * TEST_SIDE * TEST_SIDE], made[4 * TEST_SIDE * TEST_SIDE + 1];
+	DWORD const width = s->mips[level].width, height = s->mips[level].height;
+	size_t const count = (size_t)width * height;
+	memset(made, 0xa5, (count + 1) * sizeof(*made));
+	if (!port_vulkan_texture_level(s, level, face, over, 0, (BYTE *)made) || made[count] != 0xa5a5a5a5u ||
+		memcmp(made, bytes, count * sizeof(*made)))
+		return 0;
+	test_fours(bytes, width, height, wanted);
+	memset(made, 0xa5, (4 * count + 1) * sizeof(*made));
+	return port_vulkan_texture_level(s, level, face, over, 1, (BYTE *)made) && made[4 * count] == 0xa5a5a5a5u &&
+		!memcmp(made, wanted, 4 * count * sizeof(*made));
 }
 
 /* Three drawings of the same texture. The first two are still in the
@@ -109,8 +120,8 @@ static int test_rewrite(void)
 	float const over[4] = { 255, 255, 255, 255 };
 	DWORD palette[256] = { 0xff112233, 0xff445566 };
 	BYTE indices[4] = { 0, 1, 1, 0 };
-	uint32_t images[3][16], wanted[3][16];
-	int i;
+	uint32_t images[3][16], wanted[3][16], texels[4];
+	int i, k;
 	memset(&s, 0, sizeof(s));
 	s.bits = indices;
 	s.palette = palette;
@@ -123,8 +134,13 @@ static int test_rewrite(void)
 			palette[0] ^= 0xff;
 		if (i == 2)
 			indices[0] = 1;
-		if (!port_vulkan_texture_level(&s, 0, 0, over, 1, 0, (BYTE *)wanted[i]) ||
-			!port_vulkan_texture_level(&s, 0, 0, over, 1, 1, (BYTE *)images[i]))
+		for (k = 0; k < 4; k++)      /* (red first) */
+		{
+			DWORD const c = palette[indices[k]];
+			texels[k] = (c & 0xff00ff00u) | (c >> 16 & 0xff) | (c & 0xff) << 16;
+		}
+		test_fours(texels, 2, 2, wanted[i]);
+		if (!port_vulkan_texture_level(&s, 0, 0, over, 1, (BYTE *)images[i]))
 			return 0;
 	}
 	return !memcmp(images, wanted, sizeof(images)) && images[0][0] != images[1][0] && images[1][0] != images[2][0];
@@ -254,7 +270,7 @@ int main(void)
 	test_check("every format's texels, at every level, face and first slice, are the values' own steps", n == 0 && texels > 1000000);
 	test_check("depths and signed pairs have none, and say so with nothing written", refused > 0 && refused == untouched);
 	test_check("nothing is written past a level's last texel", past == 0);
-	test_check("the same staging bytes and fours with packing on and off", images == levels - refused && !different);
+	test_check("the images of bytes and of fours hold the same texels", images == levels - refused && !different);
 	test_check("palette and index writes change only the next filling", test_rewrite());
 	{
 		struct port_sampler s;

@@ -1,0 +1,378 @@
+/* port/runtime/gamepad_nintendo.c: the Switch Pro Controller on Windows, by
+   its own reports: what it has to be told before it plays, what its reports
+   say and what its motors want. gamepad_reports.c finds it, reads it and
+   gives it its port. Built only for Windows; on Linux the kernel does this
+   work (gamepad_evdev.c).
+
+   The start. On a cable the pad says nothing until a program has greeted it,
+   so a game that only listens never sees it. Without a cable it begins with
+   short reports, one for each change, whose sticks are not measured; the
+   full ones have the pad's own measure of its sticks to go with them. So
+   the pad is sent, one after another and each until it is answered:
+
+     on a cable   0x80 0x02   a greeting
+                  0x80 0x03   the faster line inside the pad
+                  0x80 0x02   the greeting again, over that line
+                  0x80 0x04   to stay on the cable; it does not answer this
+     then         0x10        reads what the maker measured of the sticks,
+                  0x10        and what the player did, in the console's menu
+                  0x48 1      the motors may run
+                  0x03 0x30   full reports, 60 and more a second
+
+   The last four are orders in a report with the number 0x01: a count, eight
+   bytes for the motors, the order and what belongs to it. The answer is a
+   report with the number 0x21. One that is not answered is sent three times
+   and then passed over, since a copy of the pad may not know it; the
+   greeting is repeated for as long as the pad says nothing at all. A pad
+   that another program has started already needs no greeting.
+
+   A full report (0x30 to 0x33, and the front of 0x21), by its bytes:
+
+     3            Y, X, B, A from the lowest bit; R in the seventh, ZR in the eighth
+     4            minus, plus, the right stick's press, the left one's
+     5            the direction pad: down, up, right, left; L in the seventh, ZL in the eighth
+     6 to 8       the left stick: 12 bits right, then 12 bits up
+     9 to 11      the right stick, the same
+     13 to 14     in 0x21: whether it did it (the highest bit), and the order
+
+   A stick's number becomes the game's as the kernel of a Linux PC works it
+   out from the same measure, so the pad is the same on both systems. The
+   game's four buttons go by their place, as with every pad of the port: B
+   below is the game's A, A on the right its B, Y its X, X above its Y.
+   ZL and ZR are keys, so a trigger is all the way down or up.
+
+   The motors are two that can play any pitch, one in each grip. As on Linux
+   the left one gets the game's strong motor and the right one its weak one,
+   each at 160 and 320 to the second and as strong as the game asks. A
+   strength is one of 101 steps, for which the pad has two numbers. It stops
+   by itself soon after the last report, so a speed that is held is sent 20
+   times a second.
+
+   At the program's end a pad without a cable that began with the short
+   reports is told to go back to them, since other programs may know only
+   those. Its lamps are left alone.
+
+   The forms are the ones the open drivers for this pad use, and the numbers
+   were held against the driver of a Linux PC. No real pad was tried on
+   Windows. */
+
+#ifdef _WIN32
+
+#include "host_windows.h"
+
+#include "runtime.h"
+#include "gamepad_reports.h"
+
+/* the start-up's steps */
+enum
+{
+	PORT_SWITCH_GREET, PORT_SWITCH_LINE, PORT_SWITCH_GREET_AGAIN, PORT_SWITCH_STAY,
+	PORT_SWITCH_MAKERS, PORT_SWITCH_PLAYERS, PORT_SWITCH_MOTORS, PORT_SWITCH_FULL,
+	PORT_SWITCH_OVER
+};
+#define PORT_SWITCH_CABLE 64      /* a report's length on a cable; without one it is 49 */
+#define PORT_SWITCH_ORDER 16      /* and what an order takes at most */
+#define PORT_SWITCH_LISTEN_MS 100 /* a pad that reports by itself has done so by then */
+#define PORT_SWITCH_ANSWER_MS 300 /* so long an answer is waited for, */
+#define PORT_SWITCH_STAY_MS 100   /* so long after the one that has none, */
+#define PORT_SWITCH_GAP_MS 30     /* and so long at least lies between two reports */
+#define PORT_SWITCH_TRIES 3       /* a step is sent so often, */
+#define PORT_SWITCH_SILENT_MS 1000 /* and the greeting of a silent pad once a second from then on */
+
+/* where the sticks' measures are in the pad, and how long each is */
+static const struct { unsigned short at; unsigned char size; } port_switch_measures[2] = {{0x603d, 18}, {0x8010, 22}};
+
+/* ---- the start-up ---- */
+
+static int port_switch_cable(const struct port_report_pad *pad)
+{
+	return pad->out_length >= PORT_SWITCH_CABLE;
+}
+
+/* what the motors want for one side: STRENGTH from 0 to 255 */
+static void port_switch_side(unsigned strength, unsigned char *to)
+{
+	/* each step's strength in thousandths of the strongest that is safe: up to
+	   0.11 four steps double it, up to 0.23 sixteen, from there 32 */
+	double least = 0;
+	int step = 0;
+	while (step < 100 && least * 255 < strength)
+	{
+		step++;
+		least = step < 16 ? 0.112 * exp2((step - 15) / 4.0) : step < 32 ? exp2(step / 16.0) / 17 : exp2(step / 32.0) / 8.7;
+	}
+	to[0] = 0x00;
+	to[1] = (unsigned char)(0x01 + 2 * step);
+	to[2] = (unsigned char)(0x40 | (step & 1) << 7);
+	to[3] = (unsigned char)(0x40 + step / 2);
+}
+
+/* the front of a report that has the motors' bytes: its number, its count
+   and two speeds */
+static void port_switch_front(struct port_report_pad *pad, unsigned char number, unsigned speeds, unsigned char *report)
+{
+	report[0] = number;
+	report[1] = pad->begun.turn++ & 15;
+	port_switch_side(speeds >> 8 & 0xff, report + 2);
+	port_switch_side(speeds & 0xff, report + 6);
+}
+
+/* the report of a step */
+static void port_switch_step(struct port_report_pad *pad, int step, unsigned char *report)
+{
+	if (step < PORT_SWITCH_MAKERS)
+	{
+		report[0] = 0x80;
+		report[1] = step == PORT_SWITCH_LINE ? 0x03 : step == PORT_SWITCH_STAY ? 0x04 : 0x02;
+		return;
+	}
+	port_switch_front(pad, 0x01, 0, report);
+	switch (step)
+	{
+	case PORT_SWITCH_MAKERS:
+	case PORT_SWITCH_PLAYERS:
+		report[10] = 0x10;
+		report[11] = (unsigned char)port_switch_measures[step - PORT_SWITCH_MAKERS].at;
+		report[12] = (unsigned char)(port_switch_measures[step - PORT_SWITCH_MAKERS].at >> 8);
+		report[15] = port_switch_measures[step - PORT_SWITCH_MAKERS].size;
+		break;
+	case PORT_SWITCH_MOTORS:
+		report[10] = 0x48;
+		report[11] = 1;
+		break;
+	default:
+		report[10] = 0x03;
+		report[11] = 0x30;
+		break;
+	}
+}
+
+/* the next step's report. A step is over once it is answered, or was sent
+   often enough; the greeting alone goes on until the pad says something */
+static long port_switch_begin(struct port_report_pad *pad, long long now, unsigned char *report)
+{
+	struct port_switch_pad *begun = &pad->begun;
+	const int step = begun->step, stays = step == PORT_SWITCH_STAY;
+	long long since;
+	int next = step;
+	if (step == PORT_SWITCH_OVER)
+		return -1;
+	if (!begun->sent_at)
+		begun->sent_at = now;
+	since = now - begun->sent_at;
+	if (begun->tries && since < PORT_SWITCH_GAP_MS)
+		return 0;
+	if (pad->out_length < PORT_SWITCH_ORDER)
+		next = PORT_SWITCH_OVER;
+	else if (__atomic_load_n(&begun->answered, __ATOMIC_ACQUIRE) == step + 1)
+		next = step + 1;
+	else if (step == PORT_SWITCH_GREET)
+	{
+		/* (without a cable, or started already, it needs no word for one) */
+		if (!port_switch_cable(pad) || __atomic_load_n(&begun->speaks, __ATOMIC_ACQUIRE))
+			next = PORT_SWITCH_MAKERS;
+		else if (!begun->tries && since < PORT_SWITCH_LISTEN_MS)
+			return 0;
+	}
+	else if (begun->tries >= (stays ? 1 : PORT_SWITCH_TRIES) && since >= (stays ? PORT_SWITCH_STAY_MS : PORT_SWITCH_ANSWER_MS))
+		next = step + 1;
+	if (next != step)
+	{
+		begun->tries = 0;
+		__atomic_store_n(&begun->step, next, __ATOMIC_RELEASE);
+		if (next == PORT_SWITCH_OVER)
+			return -1;
+	}
+	else if (begun->tries && since < (begun->tries < PORT_SWITCH_TRIES ? PORT_SWITCH_ANSWER_MS : PORT_SWITCH_SILENT_MS))
+		return 0;
+	if (next == PORT_SWITCH_GREET && begun->tries == PORT_SWITCH_TRIES)
+		fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) is plugged in and does not answer. Pull its cable out and put "
+			"it in again.\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
+	begun->tries++;
+	begun->sent_at = now;
+	port_switch_step(pad, next, report);
+	return (long)pad->out_length;
+}
+
+/* on the pad's own thread: it has answered WHAT (an order's number, or
+   0x8000 and a word for the cable) */
+static void port_switch_answer(struct port_report_pad *pad, unsigned what, const unsigned char *more, unsigned long size)
+{
+	static const unsigned short wanted[PORT_SWITCH_OVER] = {0x8002, 0x8003, 0x8002, 0x8004, 0x10, 0x10, 0x48, 0x03};
+	struct port_switch_pad *begun = &pad->begun;
+	const int step = __atomic_load_n(&begun->step, __ATOMIC_ACQUIRE);
+	int i;
+	if (step >= PORT_SWITCH_OVER || wanted[step] != what)
+		return;
+	if (what == 0x10)
+	{
+		/* (the pad says again what was asked for: where and how much) */
+		i = step - PORT_SWITCH_MAKERS;
+		if (size < 5u + port_switch_measures[i].size || (more[0] | more[1] << 8) != port_switch_measures[i].at ||
+			more[4] != port_switch_measures[i].size)
+			return;
+		memcpy(begun->measures[i], more + 5, port_switch_measures[i].size);
+		begun->measured[i] = 1;
+	}
+	__atomic_store_n(&begun->answered, step + 1, __ATOMIC_RELEASE);
+}
+
+/* ---- the sticks ---- */
+
+/* two numbers of 12 bits from three bytes */
+static void port_switch_pair(const unsigned char *from, int pair[2])
+{
+	pair[0] = from[0] | (from[1] & 15) << 8;
+	pair[1] = from[1] >> 4 | from[2] << 4;
+}
+
+/* each axis's least, middle and most from what the pad has told. The left
+   stick has them as: how far up, the middle, how far down; the right one the
+   middle first, then down and up */
+static void port_switch_measure(struct port_switch_pad *begun)
+{
+	int stick, axis;
+	for (stick = 0; stick < 2; stick++)
+	{
+		const unsigned char *own = begun->measures[1] + 11 * stick; /* behind a mark of two bytes */
+		const unsigned char *from = begun->measured[1] && own[0] == 0xb2 && own[1] == 0xa1 ? own + 2 :
+			begun->measured[0] ? begun->measures[0] + 9 * stick : NULL;
+		int most[2] = {1500, 1500}, middle[2] = {2000, 2000}, least[2] = {1500, 1500};
+		if (from)
+		{
+			port_switch_pair(from + (stick ? 6 : 0), most);
+			port_switch_pair(from + (stick ? 0 : 3), middle);
+			port_switch_pair(from + (stick ? 3 : 6), least);
+		}
+		for (axis = 0; axis < 2; axis++)
+		{
+			int *ends = begun->ends[2 * stick + axis];
+			ends[0] = middle[axis] - least[axis];
+			ends[1] = middle[axis];
+			ends[2] = middle[axis] + most[axis];
+			/* (never measured, or lost: a common pad's) */
+			if (ends[0] >= ends[1] || ends[1] >= ends[2] || ends[1] <= 0 || ends[1] == 0xfff)
+			{
+				ends[0] = 500;
+				ends[1] = 2000;
+				ends[2] = 3500;
+			}
+		}
+	}
+}
+
+static short port_switch_stick(const int ends[3], int value)
+{
+	const int far = value > ends[1] ? (value - ends[1]) * 32767 / (ends[2] - ends[1]) : (value - ends[1]) * 32767 / (ends[1] - ends[0]);
+	return (short)(far > 32767 ? 32767 : far < -32767 ? -32767 : far);
+}
+
+/* ---- a report ---- */
+
+/* the short report: the buttons by number, the direction pad as a number and
+   the sticks from 0 to 65535, right and down positive */
+static int port_switch_read_short(const struct port_report_pad *pad, const unsigned char *report, struct port_report_state *state)
+{
+	static const unsigned short places[12] = {PORT_PLACE_SOUTH, PORT_PLACE_EAST, PORT_PLACE_WEST, PORT_PLACE_NORTH, PORT_PLACE_LEFT_BUMPER,
+		PORT_PLACE_RIGHT_BUMPER, 0, 0, PORT_PLACE_BACK, PORT_PLACE_START, PORT_PLACE_LEFT_STICK, PORT_PLACE_RIGHT_STICK};
+	const unsigned pressed = report[1] | report[2] << 8;
+	unsigned down = 0;
+	int i;
+	for (i = 0; i < 12; i++)
+		down |= pressed >> i & 1 ? places[i] : 0;
+	port_report_places(pad, down, report[3] & 15, state);
+	state->analog[PORT_ANALOG_LEFT_TRIGGER] = pressed & 0x40 ? 0xff : 0;
+	state->analog[PORT_ANALOG_RIGHT_TRIGGER] = pressed & 0x80 ? 0xff : 0;
+	for (i = 0; i < 4; i++)
+	{
+		const int value = (report[4 + 2 * i] | report[5 + 2 * i] << 8) - 32768;
+		state->stick[i] = (short)(i & 1 ? -1 - value : value);
+	}
+	return PORT_REPORT_READ;
+}
+
+static int port_switch_read(struct port_report_pad *pad, const unsigned char *report, unsigned long got, struct port_report_state *state)
+{
+	/* the direction pad's four keys (down, up, right, left) as a number: two
+	   that face each other are none */
+	static const unsigned char ways[16] = {8, 4, 0, 8, 2, 3, 1, 2, 6, 5, 7, 6, 8, 4, 0, 8};
+	struct port_switch_pad *begun = &pad->begun;
+	unsigned down;
+	int i, pair[2];
+	if (report[0] == 0x81 && got >= 2)
+	{
+		port_switch_answer(pad, 0x8000u | report[1], NULL, 0);
+		return PORT_REPORT_NOTHING;
+	}
+	if (report[0] == 0x3f && got >= 12)
+	{
+		__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
+		return port_switch_read_short(pad, report, state);
+	}
+	if (report[0] != 0x21 && (report[0] < 0x30 || report[0] > 0x33))
+		return PORT_REPORT_UNREADABLE;
+	if (got < 13)
+		return PORT_REPORT_UNREADABLE;
+	if (report[0] == 0x21 && got >= 15)
+		port_switch_answer(pad, report[14], report + 15, got - 15);
+	else if (report[0] != 0x21)
+	{
+		if (__atomic_load_n(&begun->step, __ATOMIC_ACQUIRE) < PORT_SWITCH_FULL)
+			begun->full = 1; /* another program has asked for these */
+		__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
+	}
+	/* (the sticks are not known before the pad has told of them, unless
+	   nobody can ask it) */
+	if (__atomic_load_n(&begun->step, __ATOMIC_ACQUIRE) < PORT_SWITCH_OVER &&
+		__atomic_load_n(&pad->refused, __ATOMIC_RELAXED) < PORT_REPORT_REFUSED_MOST)
+		return PORT_REPORT_NOTHING;
+	if (!begun->ends[0][1])
+		port_switch_measure(begun);
+	down = (report[3] & 0x04 ? PORT_PLACE_SOUTH : 0) | (report[3] & 0x08 ? PORT_PLACE_EAST : 0) |
+		(report[3] & 0x01 ? PORT_PLACE_WEST : 0) | (report[3] & 0x02 ? PORT_PLACE_NORTH : 0) |
+		(report[5] & 0x40 ? PORT_PLACE_LEFT_BUMPER : 0) | (report[3] & 0x40 ? PORT_PLACE_RIGHT_BUMPER : 0) |
+		(report[4] & 0x01 ? PORT_PLACE_BACK : 0) | (report[4] & 0x02 ? PORT_PLACE_START : 0) |
+		(report[4] & 0x08 ? PORT_PLACE_LEFT_STICK : 0) | (report[4] & 0x04 ? PORT_PLACE_RIGHT_STICK : 0);
+	port_report_places(pad, down, ways[report[5] & 15], state);
+	state->analog[PORT_ANALOG_LEFT_TRIGGER] = report[5] & 0x80 ? 0xff : 0;
+	state->analog[PORT_ANALOG_RIGHT_TRIGGER] = report[3] & 0x80 ? 0xff : 0;
+	for (i = 0; i < 2; i++)
+	{
+		port_switch_pair(report + 6 + 3 * i, pair);
+		state->stick[2 * i] = port_switch_stick(begun->ends[2 * i], pair[0]);
+		state->stick[2 * i + 1] = port_switch_stick(begun->ends[2 * i + 1], pair[1]);
+	}
+	return PORT_REPORT_READ;
+}
+
+/* ---- what it is sent later ---- */
+
+static unsigned long port_switch_motors(struct port_report_pad *pad, unsigned speeds, unsigned char *report)
+{
+	if (pad->out_length < 10)
+		return 0;
+	port_switch_front(pad, 0x10, speeds, report);
+	return pad->out_length;
+}
+
+static unsigned long port_switch_leave(struct port_report_pad *pad, unsigned char *report)
+{
+	if (port_switch_cable(pad) || pad->begun.full || pad->begun.step < PORT_SWITCH_FULL || pad->out_length < PORT_SWITCH_ORDER)
+		return 0;
+	port_switch_front(pad, 0x01, 0, report);
+	report[10] = 0x03;
+	report[11] = 0x3f;
+	return pad->out_length;
+}
+
+const struct port_report_kind port_switch_kind = {
+	.name = "Switch Pro Controller",
+	.read = port_switch_read,
+	.motors = port_switch_motors,
+	.held_ms = 50,
+	.stops = 5,
+	.begin = port_switch_begin,
+	.leave = port_switch_leave,
+};
+
+#endif

@@ -75,6 +75,7 @@ static const struct film_pair { const char *codec, *utility; } film_pairs[] = {
     {"libavcodec.so.63", "libavutil.so.61"}, {"libavcodec.so.62", "libavutil.so.60"},
     {"libavcodec.so.61", "libavutil.so.59"}, {"libavcodec.so.60", "libavutil.so.58"},
     {"libavcodec.so.59", "libavutil.so.57"}, {"libavcodec.so.58", "libavutil.so.56"},
+    {"libavcodec.so.58.134", "libavutil.so.56.70"}, /* openSUSE Leap 15.6 */
 #endif
 };
 

@@ -12,10 +12,9 @@ not have. The few settings there are tell it about your PC: where your files are
 full screen, the devices, the keys. Others are welcome to build on it and to add what this port
 leaves out, under the terms of the [LICENSE](../LICENSE).
 
-The game's source is not changed for it. What the console gave the game comes
-from the folders here: Vulkan or the processor for the graphics, the PC's sound,
-files, clock, threads, gamepads and network. Where the port fits in the project
-is in [docs/RECOMPILING.md](../docs/RECOMPILING.md), "Native port".
+The game's source is not changed for it. What the console gave the game comes from the folders here:
+Vulkan or the processor for the graphics, the PC's sound, files, clock, threads, gamepads and network.
+Where the port fits in the project is in [docs/RECOMPILING.md](../docs/RECOMPILING.md), "Native port".
 
 For a player: [What works](#what-works-today), [Getting it and starting
 it](#getting-it-and-starting-it), [Your saves](#where-the-saves-are), [When something
@@ -68,7 +67,7 @@ You need **your own copy of the game**, in one of two forms:
   (without it the menus work and the game stops as a level begins); and beside both the films'
   folder, `bink`, without which the films are passed over.
 
-The port only reads these files. The game's copies of its maps and your saves take about 2 GB more.
+The port only reads these files. Its own copies of the maps and your saves take about 2 GB more.
 
 ### On Linux
 
@@ -225,7 +224,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | the game says that the disc is dirty or damaged, or that there are too many profiles | the disk is full, or the folder for the saves (`u` for the profiles) cannot be written to. The log says which |
 | the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
 | after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
-| a gamepad does nothing | Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense and Switch Pro Controller (this one without rumble). For a different layout put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
+| a gamepad does nothing | Check the log and the PC check. A pad shown through another program may wait for a button press of its own. On Linux check read access (`steam-devices` on many systems). On Windows the game knows Xbox pads and their like, plus the DualShock 4, DualSense and Switch Pro Controller, by cable or wireless, and, without rumble, other makers' pads made like a DualShock 4. For a different layout put the controller line the log calls for in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`, or use a program that presents the pad as an Xbox pad |
 | the voices are there and the music is not | the decoder is missing: `check-pc` says so, and what to install |
 | no sound at all | it is off unless `--sound` was given to `demo.py`; `play.sh` turns it on |
 | the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
@@ -345,7 +344,7 @@ everywhere are at [the end](#rules).
 
 ## The folders
 
-Everything the port adds is in `port/`. `src/` and `include/` hold the game and are only read.
+Everything the port adds is in `port/`. `src/` and `include/`, the game, are only read.
 
 | Folder | What it is | Its README |
 | --- | --- | --- |
@@ -364,6 +363,8 @@ Everything the port adds is in `port/`. `src/` and `include/` hold the game and 
 | `speed/` | where the time of a frame goes | [speed/README.md](speed/README.md) |
 | `longrun/` | what wears out in days of play | [longrun/README.md](longrun/README.md) |
 | `checks/` | the game built and played under the compiler's address checker and its undefined-behaviour checker, and two builds of it compared tick by tick | [checks/README.md](checks/README.md) |
+| `android/` | the app for 64-bit ARM phones around the game's library, built and checked on Linux | [android/README.md](android/README.md) |
+| `macos/` | the whole game on a Mac with Apple Silicon | [macos/README.md](macos/README.md) |
 
 `link.py` takes every C and C++ file that lies directly in one of these folders into the program,
 but for the tests (`*_test.*` and their helpers). What must stay out lies one folder further down.
@@ -400,11 +401,10 @@ function. It stays as a second reader: what both take is plain C++.
 
 ## The C library
 
-The game calls some 70 functions of the C library. `compat/` has its own small headers for them,
-each with only the names the game uses and every function `__cdecl`: with the fastcall default,
-the host's headers would have the game pass its arguments in the wrong places. The functions
-themselves come from the host except for the calls in `compat/msvc_runtime.c` and its
-private headers in `compat/runtime/`.
+The game calls some 70 functions of the C library. `compat/` has its own small headers for them, each
+with only the names the game uses and every function `__cdecl`: with the fastcall default, the host's
+headers would have the game pass its arguments in the wrong places. The functions themselves come from
+the host except for the calls in `compat/msvc_runtime.c` and its private headers in `compat/runtime/`.
 
 - **Microsoft's names**: the prints with a limit, the compares that ignore case, the control word
   of the floating-point unit. `%e`, `%f` and `%g` print as the console's library did: 17 digits
@@ -414,7 +414,6 @@ private headers in `compat/runtime/`.
 - **`new` and `delete`.** `new` gives null when there is no memory. `delete` refuses an address
   that `new` did not give and stops the program with a line that names it: such an object lives in
   one of the game's own pools and would damage the heap.
-- **What clang calls by itself**, next.
 
 ### The 64-bit helpers
 
@@ -446,29 +445,29 @@ equal entries in their original order. The console's lobby order has yet to be c
 
 ### Host differences
 
-`probe.py --host-differences` measures two differences that could matter between Linux and
-Windows. Library functions such as `sin` can differ in the last bit of a double. At the game's
-53-bit precision Linux's `exp` and `pow` can lose more bits. The 2,400,000 samples agreed as floats.
-Both builds call `pow` for powers of two ("The compiler").
+`probe.py --host-differences` measures two differences that could matter between Linux and Windows.
+Library functions can differ in the last bit of a double, and Linux's `exp` and `pow` lose more at the game's
+53-bit precision; 2,400,000 samples agreed as floats. On an x86 the game's sines, arc tangents and logarithms
+are the processor's instructions, as on the console (`compat/math.h`). Both builds call `pow` for powers of two.
 
 Approximate reciprocals and inverse roots can differ between processors. With
 `HALO2_PORT_RECIPROCAL=table`, the intrinsics and the assembly replacements in
 `compat/runtime/reciprocal_blocks.h` use one Intel processor's results (`compat/reciprocal.h`). One block in
 `src/view_projection_and_weather.cpp` still uses the processor. The console's results are unknown.
 
-**Where a float is rounded.** The console's x87 unit keeps double precision until a store. That can change a
-limit test or the next tick. For optimised x86 game objects the clang build [models those
-stores](compat/README.md#where-a-float-is-rounded) throughout files built without SSE and around roots, sines
-and function results elsewhere. The probe's `--plain-floats`, unoptimised builds, memory checks, GCC and ARM
-skip that step. The float forms in `compat/math.h` return doubles. Without the step, some `GAME_BUILD` paths
-also keep named results in double. The source sets the order of some sums of products. The compiler header
-also provides `PORT_ROUNDED` to round a value as a store does, as in `compat/float_unit_test.cpp`.
+**Where a float is rounded.** The console's x87 unit keeps double precision until a store, and
+its compiler adds three products in an order of its own. Either can change a limit test or the
+next tick, so the clang build of optimised x86 game objects [does as the console
+does](compat/README.md#where-a-float-is-rounded). The probe's `--plain-floats`, unoptimised builds,
+memory checks, GCC and ARM skip that step; without it some `GAME_BUILD` paths still keep named
+results in double. `PORT_ROUNDED` in the compiler header rounds a value as a store does.
 
 The game also fixes values that would otherwise depend on earlier uses of the stack.
 
 - `src/hs_evaluation.cpp` zero-extends byte results and sign-extends short results from script functions.
 - `src/render_single_views.cpp` sets the menu model's fog flag so it draws clear of earlier fog.
 - `src/sound_play_requests.cpp` fills the location marks compared byte for byte when sharing a voice.
+- `src/havok_weld_entry_append.cpp` gives a contact without a place the distance 0, by which contacts are sorted.
 
 ## Linking
 
@@ -479,9 +478,8 @@ the port's first keeps those. So the port's code goes in as objects, never as a 
 
 Some names have a body on both sides. The game's is kept, except where it would come to a function
 nobody has written: so it is with the writer of a packed block, whose body in the game's source calls
-two functions of the console's compression library ([link/README.md](link/README.md), "A name the
-port and the game both have"). `compat/msvc.h` declares that one weak besides, for a link by other
-means.
+two functions of the console's compression library ([link/README.md](link/README.md), "A name the port
+and the game both have"). `compat/msvc.h` declares that one weak besides, for a link by other means.
 
 Three things are arranged at run time:
 
@@ -733,7 +731,7 @@ changes. The log names each one that is set. The folder in brackets has a README
 | `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to | `1` |
 | **Finding a fault: the vertices, both ways. All on; none changes a pixel (`graphics/`)** | | |
 | `HALO2_PORT_VERTEX_PLAN`, `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a vertex program decoded once (`check`), run as machine code (`check`), its indexed constants in that code | `1` |
-| `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_WIDE`, `HALO2_PORT_VERTEX_ROWS`, `HALO2_PORT_VERTEX_BLOCK`, `HALO2_PORT_VERTEX_REUSE` | four vertices at once; their single steps too; blocks in rows; a block's size, a multiple of 4 up to 16; an index's vertex run once a draw | `1`, `1`, `1`, `16`, `1` |
+| `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_BLOCK`, `HALO2_PORT_VERTEX_REUSE` | vertices run in blocks; a block's size, a multiple of 4 up to 16; an index's vertex run once a draw | `1`, `16`, `1` |
 | `HALO2_PORT_STREAM_PLAN`, `HALO2_PORT_STREAM_ROWS` | the vertex streams' layout worked out once a draw; read four vertices at a time (`check` for both) | `1` |
 | `HALO2_PORT_OUTSIDE`, `HALO2_PORT_PLACES`, `HALO2_PORT_RESOURCE_WAITS`, `HALO2_PORT_SWIZZLED_QUEUE` | triangles outside the picture left out; uncut draws handed on as vertices and places (`check`); a lock waits only for the draws on its own memory (`check`); copies of swizzled targets queued (`check`; `open`: the copy back is not) | `1` |
 | **Finding a fault: the processor's drawing. All on; none changes a pixel (`graphics/`, `speed/`)** | | |
@@ -750,13 +748,11 @@ changes. The log names each one that is set. The folder in brackets has a README
 | `HALO2_PORT_PIXEL_SPAN_LODS`, `HALO2_PORT_PIXEL_LEVELS`, `HALO2_PORT_PIXEL_LEVEL_SLOTS`, `HALO2_PORT_PIXEL_KEPT` | levels of detail four pixels at once; a texture's levels worked out once (`check`); two levels' blocks kept apart; levels kept unpacked, up to 128 MB (`check`) | `1` |
 | `HALO2_PORT_PIXEL_FLAT`, `HALO2_PORT_PIXEL_WRAP`, `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_BYTES`, `HALO2_PORT_PIXEL_DECODE` | shorter ways for flat textures, wrapped ones, passes that step a texel a pixel, textures of one colour, 32-bit texels, compressed blocks | `1` |
 | **Finding a fault: the Vulkan drawing. On unless said; none changes a pixel (`graphics/`)** | | |
-| `HALO2_PORT_VULKAN_TEXTURE_COMPARE`, `HALO2_PORT_VULKAN_TEXTURE_EPOCH`, `HALO2_PORT_VULKAN_TEXTURE_HINT`, `HALO2_PORT_VULKAN_BUSY_OWN`, `HALO2_PORT_VULKAN_PRESENT_EPOCH` | how a changed texture is found: by a kept copy; only after a wait that may have changed it (`check`); by its place first (`check`); a busy test marks its own memory alone (`2`: a first page too); `1`: also after each present (off) | `1`, `1`, `1`, `1`, `0` |
 | `HALO2_PORT_VULKAN_TEXTURE_FOURS`, `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_BYTES` | a texel kept with its three neighbours; a draw's texture states written into its shader; `1`: textures kept as bytes (off) | `1`, `1`, `0` |
-| `HALO2_PORT_VULKAN_MERGE`, `HALO2_PORT_VULKAN_SETS_KEPT`, `HALO2_PORT_VULKAN_STATE_KEPT`, `HALO2_PORT_VULKAN_RECORD_PLANES`, `HALO2_PORT_VULKAN_RECORD_WIDE` | like draws made one; descriptor sets and states kept from draw to draw; a triangle's record in fewer steps (`check` for the last two) | `1` |
-| `HALO2_PORT_VULKAN_WHOLE_BITS`, `HALO2_PORT_VULKAN_FLAT_LODS`, `HALO2_PORT_VULKAN_FIRST_LANE`, `HALO2_PORT_VULKAN_WIDE_INTEGERS` | the shaders' steps: whole numbers from a float's bits; `1`: levels only where they are needed (off; `check`); a triangle's numbers read once for a group of pixels; 64-bit integers | `1`, `0`, `1`, `1` |
-| `HALO2_PORT_VULKAN_DEPTH_COLOUR`, `HALO2_PORT_VULKAN_DEPTH_CARRY`, `HALO2_PORT_VULKAN_DEPTH_READ`, `HALO2_PORT_VULKAN_SHADOW_RAW`, `HALO2_PORT_VULKAN_CLEAR_SOME` | work done on the card and not through the memory: a depth buffer read as colour, or carried under another target; the early depth test; a shadow map's depths; a clear of some channels | `1` |
-| `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `1`: the card blends, or weighs colours and coordinates, by its own rules (the picture may differ) |  |
-| `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: plainer copies and presents; the parts and the size of the rings | `1`, `0`, `0`, - |
+| `HALO2_PORT_VULKAN_FIRST_LANE`, `HALO2_PORT_VULKAN_WIDE_INTEGERS` | the shaders' steps: a triangle's numbers read once for a group of pixels; 64-bit integers | `1` |
+| `HALO2_PORT_VULKAN_DEPTH_READ` | the shaders test the depth early | `1` |
+| `HALO2_PORT_VULKAN_HOST_BLEND` | `1`: the card blends by its own rules (the picture may differ) |  |
+| `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: the parts and the size of the rings | `0`, - |
 | **The program's own notes, and the tools (`runtime/`, `compat/`, `winplay/`)** | | |
 | `HALO2_PORT_SETTINGS_FILE` | another settings file; `0`: none is read or written |  |
 | `HALO2_PORT_FILE_FIRST` | the start files' own: the names of settings that they chose, and not the player, so that the settings file goes before them |  |
@@ -831,7 +827,7 @@ This writes `check-pc.exe`, `by-hand.txt`, `make-report.cmd` and `version.txt`. 
 | 5. Virus scanners | 200 small files made, renamed and deleted; whether the check runs from inside a ZIP file |
 | 6. Keeping time | 200 waits of a millisecond, also behind a hidden window; the battery and its saver |
 | 8. Ctrl+C | whether it ends a program that puts its things away first |
-| 9. A gamepad | count, motor requests and low batteries for library pads, PlayStation pads and possible duplicates, other pads with or without button maps |
+| 9. A gamepad | count, motor requests and low batteries for library pads, PlayStation and Switch pads and possible duplicates, other pads with or without button maps |
 | 10. A synced folder | whether the files are local and open, the `maps` folder and `default.xbe`, the game's own look at them all (a file cut short, a map of another build), the films and whether their decoder loads |
 | 11, 12. The sound device | whether one opens and plays silence at the right pace; whether Windows's decoder for the music is there and starts |
 | 13. The microphone | whether Windows lets programs use one. It is not opened |
@@ -852,7 +848,7 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 - **5. The download check.** Start play.cmd after bringing the folder to the PC by a download. If Windows asks, "More info" and "Run anyway" start the game, and nothing asks at the next start.
 - **6. The window covered.** Cover the game's window with another one for a minute while it plays (Windows 11 above all). The sound goes on evenly, and the game has not slowed down.
 - **7. A click in the text window.** Click into the text window behind the game, so that words there are selected. The game goes on, and what it says there comes once a key is pressed in that window.
-- **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again. A PlayStation pad rumbles too, on its cable and without; a Nintendo pad does not. With either, check each of its buttons, both sticks and both triggers, and say which kind it is.
+- **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again. A PlayStation pad and a Switch Pro Controller rumble too, on a cable and without. With either, check each of its buttons, both sticks to their ends and both triggers, and say which kind it is.
 - **10. A synced folder.** Give the game its files from a synced folder. It plays, with waits the first time a file is needed and none the second time.
 - **11. The headset pulled out.** While the game plays, pull the headset out and put it back, switch a wireless one off and on, change the default device in Windows's sound settings, and once start the game with no device at all. The sound comes back within about two seconds on the new device, without a restart. The music plays from the title screen on, and after the PC slept in the middle of a spoken line the line goes on where it was.
 - **12. A device another program has.** Play music with a program that takes the sound device for itself, then start the game and end the music. The game is silent at first and then sounds.

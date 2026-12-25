@@ -31,15 +31,18 @@ GOAL = "board9"                 # the driver's name for the ninth level's last f
 BEFORE, FOOT = 6080, "foot9"    # the ramp up to it has rails: from beside its foot the driver's way led against their end
 FOOT_AT = (-9.0, 128.4, 18.4)
 CLEAR = (FOOT, 6082,            # before these the unit beats everybody near first: behind the second one they do not end,
-         9075, 9018, 9047)      # and before these of the twelfth level each step brings more of them
+         9075, 9018, 9047,      # and before these of the twelfth level each step brings more of them
+         10027)                 # and the thirteenth's hall asks for its one checkpoint as the unit comes in
 AWAIT = {9075: (377.3, -172.2, -9.9), 9018: (384.5, -172.9, -9.9), 9047: (393.5, -172.0, -8.7)}     # those of the twelfth are
-AWAIT_MOST = 1800               # waited for here, a step back: a unit that went after them met the next ones with the first
+AWAIT_MOST = 1800               # waited for here, a step back: a unit that went after them met the next ones with the first. Of 18
+                                # lives 14 took the first step so; of 12 that waited twice as long, and for a whole shield, one did
 CLEAR_NEAR, CLEAR_HIGH = 14.0, 4.0
 CLEAR_FOR, CLEAR_MOST = 90, 5400    # nobody for so many ticks is enough, and so many without that too
 ENDLESS = 280                   # the script that sends them from then on: once it runs there is nothing to wait for
-PAST = (8042, 8045, "back11", 10033, 6089)      # to the last of these, the hall, past them all; to those of the eleventh level
+PAST = (8042, 8045, "back11", 10033, 11055, 6089)   # to the last of these, the hall, past them all; to those of the eleventh level
                                 # through the fire of guns that are out of the unit's reach, there and back; and through the
-BELOW = {10033: 40.0}           # thirteenth's yard, which lies below this height, where every unit that stayed to fight was lost
+BELOW = {10033: 40.0}           # thirteenth's yard, which lies below this height, where every unit that stayed to fight was lost. The
+                                # fourteenth's last room is over once a player is through it, whoever is left there
 STEP = "board"                  # and the word of its step in the driver's lists
 FAR, UP, DOWN = 9.0, 2.4, 2.0   # so far off, and so far above or below the unit, the car is in reach
 ARM = 1.6                       # a guard so near is struck at before the way goes on

@@ -727,6 +727,15 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void)
    this stop would be sent by the backend and left running. */
 static int port_input_ending;
 
+int port_gamepad_ending(void)
+{
+	int ending;
+	pthread_mutex_lock(&port_input_lock);
+	ending = port_input_ending;
+	pthread_mutex_unlock(&port_input_lock);
+	return ending;
+}
+
 static void port_input_at_exit(void)
 {
 	pthread_mutex_lock(&port_input_lock);

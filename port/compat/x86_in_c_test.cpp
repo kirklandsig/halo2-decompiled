@@ -22,25 +22,7 @@ typedef unsigned long dword;
 typedef unsigned char byte;
 #define BLOCK __attribute__((noinline)) static
 
-/* ---- what the blocks name ---- */
-
-struct color4f { real alpha, red, green, blue; };
-struct color3f { real red, green, blue; };
-struct quaternionf { real n[4]; };
-struct row_matrix { real n[13]; };
-extern "C" {
-real g_math_real_zero = 0.0f;
-real g_math_real_one = 1.0f;
-real g_tag_function_color_blend_scale = 16384.0f;
-__attribute__((aligned(16))) dword g_matrix4x3_quaternion_sign_mask[4] = {0x80000000, 0, 0, 0x80000000};
-__attribute__((aligned(16))) dword g_animation_quaternion_sign_mask[4] = {0x80000000, 0, 0, 0};
-}
-
 /* ---- the blocks, and the calls that stand for them ---- */
-
-struct point3f { real x, y, z; };
-struct transform4x3f { real scale; real rows[12]; };
-struct rigid_transform_scaled { quaternionf rotation; real place[3]; real scale; };
 
 #define TEXT_OF(x) #x
 #define TEXT(x) TEXT_OF(x)
@@ -61,9 +43,6 @@ namespace block
 #define ON_A_PC 0
 #define BESIDE(what) (void)0
 #endif
-#undef RECIPROCAL
-#undef QUANTIZED_ROTATION_LOAD
-#undef QUANTIZED_ROTATION_BLEND
 namespace call
 {
 #define CALLED 1
@@ -243,9 +222,6 @@ int main(int argc, char **argv)
 	{
 		const real v = number(true);
 		SAME_BITS(floor_to_long, (v));
-		SAME_BITS(floor_016ae0, (v));
-		SAME_BITS(floor_texture, (v));
-		SAME_BITS(floor_180b60, (v));
 	}
 	end(r);
 	r = begin("rsqrtss");
@@ -253,9 +229,7 @@ int main(int argc, char **argv)
 	{
 		const real v = number(true);
 		SAME_REAL(inverse_sqrt, (v));
-		SAME_REAL(inverse_sqrt_02b400, (v));
-		SAME_REAL(inverse_sqrt_249170, (v));
-		SAME_REAL(inverse_sqrt_13b390, (v));
+		SAME_REAL(inverse_sqrt_two_ways, (v));
 	}
 	end(r);
 	r = begin("rcpss");
@@ -269,7 +243,9 @@ int main(int argc, char **argv)
 	for (i = 0; i < inputs; i++)
 	{
 		const dword mask = i ? any() << any() % 32 >> any() % 32 : 0;
-		SAME_BITS(first_bit, (mask));
+		if (mask)
+			SAME_BITS(first_bit, (mask));
+		SAME_BITS(first_bit_or_none, (mask));
 		SAME_BITS(highest_bit, (mask));
 	}
 	end(r);
@@ -277,10 +253,9 @@ int main(int argc, char **argv)
 	for (i = 0; i < inputs; i++)
 	{
 		numbers(a, 4, i % 2);
-		SAME_BITS(pack_color4f, ((color4f *)a));
-		SAME_BITS(ribbon_pixel, ((color4f *)a));
-		SAME_BITS(pack_color3f, ((color3f *)a));
-		SAME_BITS(pack_alpha3f, (a[3], (color3f *)a));
+		SAME_BITS(pack_color4f, (a));
+		SAME_BITS(pack_color3f, (a));
+		SAME_BITS(pack_alpha3f, (a[3], a));
 		SAME_BITS(pack_alpha, (a[0]));
 	}
 	end(r);
@@ -316,7 +291,7 @@ int main(int argc, char **argv)
 	for (i = 0; i < inputs; i++)
 	{
 		numbers(a, 6, i % 8 == 0);
-		SAME_REAL(distance, ((point3f *)a, (point3f *)(a + 3)));
+		SAME_REAL(distance, (a, a + 3));
 	}
 	end(r);
 	r = begin("transform_points");
@@ -326,8 +301,8 @@ int main(int argc, char **argv)
 		numbers(left, 12, i % 8 == 0);
 		memcpy(right, left, sizeof right);
 		const long count = any() % 5;
-		BESIDE(points((transform4x3f *)a, count, (point3f *)left, (point3f *)left));
-		call::points((transform4x3f *)a, count, (point3f *)right, (point3f *)right);
+		BESIDE(points(a, count, left, left));
+		call::points(a, count, right, right);
 		same_reals(r, left, right, 12);
 	}
 	end(r);
@@ -339,9 +314,8 @@ int main(int argc, char **argv)
 		numbers(b, 13, i % 8 == 0);
 		memcpy(left, i % 3 == 1 ? a : b, sizeof left);
 		memcpy(right, left, sizeof right);
-		BESIDE(product((transform4x3f *)(i % 3 == 1 ? left : a), (transform4x3f *)(i % 3 == 2 ? left : b), (transform4x3f *)left));
-		call::product((transform4x3f *)(i % 3 == 1 ? right : a), (transform4x3f *)(i % 3 == 2 ? right : b),
-			(transform4x3f *)right);
+		BESIDE(product(i % 3 == 1 ? left : a, i % 3 == 2 ? left : b, left));
+		call::product(i % 3 == 1 ? right : a, i % 3 == 2 ? right : b, right);
 		same_reals(r, left, right, 13);
 	}
 	end(r);
@@ -352,8 +326,8 @@ int main(int argc, char **argv)
 		if (i % 5 == 0)
 			for (int k = 0; k < 4; k++)
 				a[k] *= 0.01f;
-		BESIDE(to_matrix((transform4x3f *)left, (rigid_transform_scaled *)a));
-		call::to_matrix((transform4x3f *)right, (rigid_transform_scaled *)a);
+		BESIDE(to_matrix(left, a));
+		call::to_matrix(right, a);
 		same_reals(r, left, right, 13);
 	}
 	end(r);
@@ -363,8 +337,8 @@ int main(int argc, char **argv)
 		numbers(a, 4, i % 8 == 0);
 		numbers(b, 4, i % 8 == 0);
 		const real t = number(i % 8 == 0);
-		BESIDE(between((quaternionf *)a, (quaternionf *)b, t, (quaternionf *)left));
-		call::between((quaternionf *)a, (quaternionf *)b, t, (quaternionf *)right);
+		BESIDE(between(a, b, t, left));
+		call::between(a, b, t, right);
 		same_reals(r, left, right, 4);
 	}
 	end(r);
@@ -376,14 +350,11 @@ int main(int argc, char **argv)
 			packed[any() % 2] = 0;
 		if (i % 256 == 0)
 			packed[0] = packed[1] = 0;
-		BESIDE(load_first(packed, (quaternionf *)left));
-		call::load_first(packed, (quaternionf *)right);
+		BESIDE(load(packed, left));
+		call::load(packed, right);
 		same_reals(r, left, right, 4);
-		BESIDE(load_node(packed, (quaternionf *)left));
-		call::load_node(packed, (quaternionf *)right);
-		same_reals(r, left, right, 4);
-		BESIDE(load_macro(packed, (quaternionf *)left));
-		call::load_macro(packed, (quaternionf *)right);
+		BESIDE(load_macro(packed, left));
+		call::load_macro(packed, right);
 		same_reals(r, left, right, 4);
 	}
 	end(r);
@@ -392,8 +363,8 @@ int main(int argc, char **argv)
 	{
 		uint32_t from[2] = {any(), any()}, to[2] = {any(), any()};
 		const real t0 = number(i % 8 == 0), t1 = number(i % 8 == 0);
-		BESIDE(blend_macro(from, to, t0, t1, (quaternionf *)left));
-		call::blend_macro(from, to, t0, t1, (quaternionf *)right);
+		BESIDE(blend_macro(from, to, t0, t1, left));
+		call::blend_macro(from, to, t0, t1, right);
 		same_reals(r, left, right, 4);
 	}
 	end(r);
@@ -404,8 +375,8 @@ int main(int argc, char **argv)
 		numbers(b, 4, i % 8 == 0);
 		memcpy(right, left, sizeof right);
 		const real t = number(i % 8 == 0);
-		BESIDE(shorter((quaternionf *)left, (quaternionf *)b, t));
-		call::shorter((quaternionf *)right, (quaternionf *)b, t);
+		BESIDE(shorter(left, b, t));
+		call::shorter(right, b, t);
 		same_reals(r, left, right, 4);
 	}
 	end(r);
@@ -414,8 +385,8 @@ int main(int argc, char **argv)
 	{
 		numbers(a, 4, i % 8 == 0);
 		numbers(b, 4, i % 8 == 0);
-		BESIDE(multiply((quaternionf *)a, (quaternionf *)b, (quaternionf *)left));
-		call::multiply((quaternionf *)a, (quaternionf *)b, (quaternionf *)right);
+		BESIDE(multiply(a, b, left));
+		call::multiply(a, b, right);
 		same_reals(r, left, right, 4);
 	}
 	end(r);

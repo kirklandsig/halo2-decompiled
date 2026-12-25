@@ -683,6 +683,7 @@ int main()
 	   skipped, then the device's keys and axes are read again */
 	set_bit(plain->held, BTN_THUMB2, true);
 	plain->abs[ABS_X].value = 0;
+	plain->abs[ABS_Z].value = 255; /* (as the last event said) */
 	int asked = plain->asked_keys;
 	send_event(plain_end, EV_SYN, SYN_DROPPED, 0);
 	send_event(plain_end, EV_KEY, BTN_THUMB, 1);

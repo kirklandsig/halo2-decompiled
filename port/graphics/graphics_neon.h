@@ -1,0 +1,141 @@
+/* port/graphics/graphics_neon.h: the four-lane steps of the software drawing
+   on 64-bit ARM, in its own vector instructions (NEON).
+
+   The drawing is written in the names a PC's compiler has for its vector
+   steps. For another processor port/compat/not_x86/emmintrin.h has those the
+   whole port uses, in plain C, and a compiler makes good code of most of them.
+   Here are the others: those that plain C can only say a lane at a time, and
+   those that graphics_halves.h takes from SSE4.1, which that header leaves out.
+   With them the form of eight pixels by halves runs on a phone as it does on a
+   PC without AVX2, from the same source.
+
+   Every step gives the PC's bits for every operand, with one exception that
+   the drawing never sees: the sign of a "not a number" that a step makes
+   itself. port/speed/host/steps_test.c compares the two processors' answers.
+   32-bit ARM does not come here: its vector unit takes very small numbers for
+   0, which no PC does. */
+
+#ifndef PORT_GRAPHICS_NEON_H
+#define PORT_GRAPHICS_NEON_H
+
+#include <arm_neon.h>
+
+typedef float __m256 __attribute__((__vector_size__(32), __aligned__(32), __may_alias__));
+typedef double __m256d __attribute__((__vector_size__(32), __aligned__(32), __may_alias__));
+typedef long long __m256i __attribute__((__vector_size__(32), __aligned__(32), __may_alias__));
+
+#define PORT_NEON static inline __attribute__((always_inline))
+
+/* ---- to whole numbers and back ----
+
+   ARM gives the nearest number it has for a float out of range and 0 for one
+   that is no number; a PC gives the lowest number for all of these. Below the
+   range the two agree. */
+PORT_NEON __m128i port_neon_in_range(int32x4_t whole, float32x4_t v)
+{
+	uint32x4_t const fits = vcltq_f32(v, vdupq_n_f32(2147483648.0f));
+	return (__m128i)vbslq_s32(fits, whole, vdupq_n_s32(-2147483647 - 1));
+}
+PORT_NEON __m128i port_neon_cvttps_epi32(__m128 v)
+{
+	return port_neon_in_range(vcvtq_s32_f32((float32x4_t)v), (float32x4_t)v);
+}
+/* (rounded as the control word says first, which the conversion does not ask) */
+PORT_NEON __m128i port_neon_cvtps_epi32(__m128 v)
+{
+	return port_neon_in_range(vcvtq_s32_f32(vrndiq_f32((float32x4_t)v)), (float32x4_t)v);
+}
+PORT_NEON __m128 port_neon_cvtepi32_ps(__m128i v) { return (__m128)vcvtq_f32_s32((int32x4_t)v); }
+PORT_NEON __m128 port_neon_floor_ps(__m128 v) { return (__m128)vrndmq_f32((float32x4_t)v); }
+PORT_NEON __m128 port_neon_sqrt_ps(__m128 v) { return (__m128)vsqrtq_f32((float32x4_t)v); }
+
+/* ---- whole numbers ---- */
+
+PORT_NEON __m128i port_neon_min_epi32(__m128i a, __m128i b) { return (__m128i)vminq_s32((int32x4_t)a, (int32x4_t)b); }
+PORT_NEON __m128i port_neon_max_epi32(__m128i a, __m128i b) { return (__m128i)vmaxq_s32((int32x4_t)a, (int32x4_t)b); }
+PORT_NEON __m128i port_neon_set1_epi8(int x) { return (__m128i)vdupq_n_u8((unsigned char)x); }
+PORT_NEON __m128i port_neon_add_epi8(__m128i a, __m128i b) { return (__m128i)vaddq_u8((uint8x16_t)a, (uint8x16_t)b); }
+PORT_NEON __m128i port_neon_sub_epi8(__m128i a, __m128i b) { return (__m128i)vsubq_u8((uint8x16_t)a, (uint8x16_t)b); }
+/* the products of two neighbours, added */
+PORT_NEON __m128i port_neon_madd_epi16(__m128i a, __m128i b)
+{
+	return (__m128i)vpaddq_s32(vmull_s16(vget_low_s16((int16x8_t)a), vget_low_s16((int16x8_t)b)),
+		vmull_high_s16((int16x8_t)a, (int16x8_t)b));
+}
+/* the upper halves of the products */
+PORT_NEON __m128i port_neon_mulhi_epu16(__m128i a, __m128i b)
+{
+	return (__m128i)vuzp2q_u16((uint16x8_t)vmull_u16(vget_low_u16((uint16x8_t)a), vget_low_u16((uint16x8_t)b)),
+		(uint16x8_t)vmull_high_u16((uint16x8_t)a, (uint16x8_t)b));
+}
+/* moved up by the number in COUNT, 0 to 31 here */
+PORT_NEON __m128i port_neon_sll_epi32(__m128i v, __m128i count)
+{
+	return (__m128i)vshlq_u32((uint32x4_t)v, vdupq_laneq_s32((int32x4_t)count, 0));
+}
+PORT_NEON __m128i port_neon_packus_epi16(__m128i a, __m128i b)
+{
+	return (__m128i)vqmovun_high_s16(vqmovun_s16((int16x8_t)a), (int16x8_t)b);
+}
+PORT_NEON __m128i port_neon_cvtepu8_epi32(__m128i v)
+{
+	return (__m128i)vmovl_u16(vget_low_u16(vmovl_u8(vget_low_u8((uint8x16_t)v))));
+}
+
+/* ---- choosing ---- */
+
+/* the bytes of V that ORDER names by their low four bits, 0 where its top bit
+   is set (ARM gives 0 for any number past 15) */
+PORT_NEON __m128i port_neon_shuffle_epi8(__m128i v, __m128i order)
+{
+	return (__m128i)vqtbl1q_u8((uint8x16_t)v, vandq_u8((uint8x16_t)order, vdupq_n_u8(0x8f)));
+}
+/* B in the lanes whose top bit is set in TAKE, else A */
+PORT_NEON __m128 port_neon_blendv_ps(__m128 a, __m128 b, __m128 take)
+{
+	return (__m128)vbslq_f32(vcltzq_s32((int32x4_t)take), (float32x4_t)b, (float32x4_t)a);
+}
+/* the lanes' top bits, a bit a lane */
+PORT_NEON int port_neon_movemask_ps(__m128 v)
+{
+	int32x4_t const place = { 0, 1, 2, 3 };
+	return (int)vaddvq_u32(vshlq_u32(vshrq_n_u32((uint32x4_t)v, 31), place));
+}
+PORT_NEON int port_neon_movemask_epi8(__m128i v)
+{
+	int8x16_t const place = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7 };
+	uint8x16_t const bits = vshlq_u8(vshrq_n_u8((uint8x16_t)v, 7), place);
+	return vaddv_u8(vget_low_u8(bits)) | vaddv_u8(vget_high_u8(bits)) << 8;
+}
+/* whether no bit is set in both */
+PORT_NEON int port_neon_testz_si128(__m128i a, __m128i b)
+{
+	return vmaxvq_u32(vandq_u32((uint32x4_t)a, (uint32x4_t)b)) == 0;
+}
+
+#undef PORT_NEON
+
+/* the names the drawing calls them by */
+#define _mm_cvttps_epi32 port_neon_cvttps_epi32
+#define _mm_cvtps_epi32 port_neon_cvtps_epi32
+#define _mm_cvtepi32_ps port_neon_cvtepi32_ps
+#define _mm_floor_ps port_neon_floor_ps
+#define _mm_sqrt_ps port_neon_sqrt_ps
+#define _mm_min_epi32 port_neon_min_epi32
+#define _mm_max_epi32 port_neon_max_epi32
+#define _mm_set1_epi8 port_neon_set1_epi8
+#define _mm_add_epi8 port_neon_add_epi8
+#define _mm_sub_epi8 port_neon_sub_epi8
+#define _mm_madd_epi16 port_neon_madd_epi16
+#define _mm_mulhi_epu16 port_neon_mulhi_epu16
+#define _mm_sll_epi32 port_neon_sll_epi32
+#define _mm_packus_epi16 port_neon_packus_epi16
+#define _mm_cvtepu8_epi32 port_neon_cvtepu8_epi32
+#define _mm_shuffle_epi8 port_neon_shuffle_epi8
+#define _mm_blendv_ps port_neon_blendv_ps
+#define _mm_movemask_ps port_neon_movemask_ps
+#define _mm_movemask_epi8 port_neon_movemask_epi8
+#define _mm_testz_si128 port_neon_testz_si128
+#define _mm_load_ps(from) ((__m128)vld1q_f32(from))
+
+#endif

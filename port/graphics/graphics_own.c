@@ -1,5 +1,5 @@
 /* port/graphics/graphics_own.c: the shapes of pixel stage the game's own
-   passes draw with, those no material of a level names (round 378).
+   passes draw with, those no material of a level names.
 
    A level's materials are gone through in memory before its first frame
    (graphics_level.c). The rest of what the game draws comes from its own
@@ -118,7 +118,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_GATHER_SHIFT_ALPHA] = {0x11004, 0x8421, 0, 0x1c0f000d, 0xc111d00, {0x8200920, 0xa200b20, 0xc200d20, 0xc200140},
 		{0x30c00, 0x30d00, 0x30c00, 0x20d00}, {0x18201920, 0x1a201b20, 0x1c201d20, 0x1c110000},
 		{0x30c00, 0x30d00, 0x30c00, 0x10d00}},
-	/* function_20f30: the blur's four reads, in its four ways: with a
+	/* the blur's four reads (render_filters_and_visibility.cpp), in its four ways: with a
 	   weight for the alpha, plain, and both with a tint */
 	[P_GATHER_HALF] = {0x11003, 0x8421, 0, 0xc, 0x1c00, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30c00},
 		{0x18201920, 0x1a201b20, 0x1c121d12}, {0x30c00, 0x30d00, 0xc00}},

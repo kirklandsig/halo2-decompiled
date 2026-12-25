@@ -9,7 +9,7 @@
    compares the sound headset's files. Host code, built like
    online_host.c.
 
-   Like online_host.c it has a part for each kind of host: a POSIX host's
+   It has a part for each kind of host: a POSIX host's
    first, then a Windows host's, where the socket library is loaded at run
    time (the name rule of online_host_windows.c holds for a test too) and
    the second process is this program started again, since that host

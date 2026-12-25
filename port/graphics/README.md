@@ -26,22 +26,16 @@ reads back, and from public descriptions of the graphics unit where the code
 does not say what a word means; nothing from the console's library. Where
 neither says, the port makes a choice, listed below.
 
-Contents: [the files](#the-files), [how the parts meet](#how-the-parts-meet),
-[a frame's way to the screen](#a-frames-way-to-the-screen),
-[the paths' common rules](#what-both-paths-do-the-same-way),
-[the software path](#the-software-path), [the Vulkan backend](#the-vulkan-backend),
-[the shapes](#the-shapes-shaders-made-before-they-are-needed),
-[a lost card](#a-card-that-is-lost-hangs-or-is-short-of-memory),
-[one frame in N](#one-frame-in-n-drawn),
-[choices](#choices-the-games-code-does-not-settle), [settings](#settings),
-[tests](#building-and-testing), [costs](#what-things-cost),
-[what is not done](#what-is-not-done).
+To begin with: [how the parts meet](#how-the-parts-meet),
+[a frame's way to the screen](#a-frames-way-to-the-screen) and
+[the backend's parts](#the-backends-parts); for a player,
+[settings](#settings); for a change, [tests](#building-and-testing).
 
 ## The files
 
 | File | What it holds |
 | --- | --- |
-| `graphics.h` | what the files share: the export macro, the device's words, resources, a triangle's layout, every call between the files |
+| `graphics.h`, `pixel_counts.h` | what the files share: the export macro, the device's words, resources, a triangle's layout, every call between the files; the backend's counts by name |
 | `graphics_device.c` | creating, resetting and releasing the device, the present, the vertical blank's thread, the frame buffers, the render target, viewport and clear calls |
 | `graphics_push.c` | the push buffer: its size, the space requests, fences, callbacks |
 | `graphics_draw.c` | the immediate primitives, the draws from vertex streams, and the reader of the words the game writes into the push buffer itself |
@@ -54,7 +48,7 @@ Contents: [the files](#the-files), [how the parts meet](#how-the-parts-meet),
 | `graphics_raster.c` | triangles: assembly, cuts, cull, the software rasteriser with its queue and threads |
 | `graphics_pixel.c` | the software pixel stage: texture formats, filters, the pixel programs, tests and blend |
 | `graphics_lod.h` | the level of detail of reads whose place is worked out at the pixel, written once and compiled for both paths |
-| `graphics_vulkan.c` | the Vulkan backend: the host device, images, textures, pipelines, submissions, the shapes made ahead, a lost card |
+| `graphics_vulkan.c`, `vulkan/` | the Vulkan backend: finding and opening a card; the rest by subject in `vulkan/` ([its parts](#the-backends-parts)) |
 | `graphics_shader.c` | the backend's shaders, written as SPIR-V words from a draw's shape |
 | `graphics_shapes.c` | the file of shapes kept from run to run |
 | `graphics_code.c` | the driver's finished code kept from run to run: a file, or a folder of the driver's own |
@@ -260,8 +254,6 @@ How this is known: `stipple_patterns_build` fills 17 patterns, a word a row, and
 ones; so words are rows and a 1 is drawn. Which end of a word is column 0 the
 game does not say; public open drivers for related chips put the leftmost
 column at the highest bit. A wrong end would move the holes by some pixels.
-Neither that nor whether points and lines take the pattern was compared with a
-console.
 
 ### The visibility tests
 
@@ -318,21 +310,52 @@ rules differ there, because such a driver takes its memory and its time from
 the game's own: a 32-bit program has 4 GB of addresses for both.
 
 **What it asks of the card.** Vulkan 1.0 is enough, and of that nothing is
-taken for granted that the specification's tables do not promise. What the
-backend uses beyond them it asks for, and has a second way (a subgroup's first
-lane is used on `llvmpipe` alone):
+taken for granted that the specification's tables do not promise. A call past
+them is asked for by name and may be missing. What the backend uses beyond them
+it asks for, and has a second way (a subgroup's first lane is used on `llvmpipe`
+alone):
 
 | Used | Promised | A card without it |
 | --- | --- | --- |
 | 92 parts from the vertex shader to the pixel shader | 64 | passes 28 and the triangle's number; the pixel shader reads the rest from the corners' buffer. The same pixels |
-| the colour and the depth read in the order pixels are drawn | no (an extension) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke (`llvmpipe`: seven steps under 32) |
+| the colour and the depth read in the order pixels are drawn | no (an extension with two names, one of ARM's; it needs Vulkan 1.1) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke (`llvmpipe`: seven steps under 32) |
 | an exact count in queries | no | the visibility tests' draws are the software path's: the game reads how many pixels passed |
 | 64-bit integers in shaders | no | works in pairs of 32 bits. The same pixels |
 | 24-bit depth with a stencil | that, or floats with a stencil | takes the other. The same depths |
 | the depth buffer read in a shader | no | no early test in the shaders: slower |
 | compute shaders on the drawing queue | by one family of queues at least | another family is taken where one has both; else depth words go through the memory |
-| textures of any side and count of layers | 4,096 and 256 | leaves a larger one to the software path |
+| an image of a format, for its uses and in its size | the driver is asked for each | leaves the texture to the software path; without a format to draw on, the next card |
+| memory the processor reads quickly, for what comes back | no | reads slowly; where that memory is not coherent, it is told by hand what was written and before what is read |
 | places in 256 steps of a pixel | 16 steps | an edge may take or leave a pixel that it only touches |
+
+**Phones** have older drivers (Vulkan 1.0 to 1.3) with limits nearer the least:
+most rows above are for them. They draw a tile at a time in a small memory of its
+own, so a pass that ends costs a store of the whole target and a load when it
+begins again: only a copy, a clear or a change of target ends one, some 30 times
+a frame. Memory that lies in the tiles alone, or is protected, is never taken, as
+every image here outlives its pass. Three phones are among the tests' made-up cards (one with a single
+memory for everything, two whose quick memory is not coherent); no picture from
+a real one is known here.
+
+### The backend's parts
+
+`graphics_vulkan.c` finds the loader and chooses the card; the files in `vulkan/`
+are its body, one subject each, included at its end in an order in which each
+uses what stands before it. Together they are one unit for the compiler: what
+one file says of a name (`static`) holds for all, and a call from a draw into
+another subject costs nothing.
+
+| Subject | Files in `vulkan/` |
+| --- | --- |
+| the open card | `state.h` (what all share), `device.h` (features, queues, passes), `memory.h`, `lost_card.h` |
+| commands | `commands.h` (the buffer being recorded, waits), `submissions.h`, `queries.h` |
+| targets | `target_images.h`, `clears.h`, `channel_clear.h`, `reads.h`, `window_frames.h`, `check.h` |
+| targets over one memory | `carried_ranges.h`, `shared_memory.h`, `memory_access.h`, `handed_on.h` |
+| textures | `texture_memory.h`, `texel_formats.h`, `textures.h`; from targets: `card_words.h`, `target_copies.h`, `pixel_order.h`, `target_textures.h` |
+| shaders and pipelines | `flat_shaders.h`, `shaders.h`, `make_pipeline.h`, `driver_code.h`, `pipelines.h` |
+| made ahead | `shapes_ahead.h`, `level_shapes.h` |
+| a draw | `draw_rings.h`, `draw_states.h`, `draw_sets.h`, `corners.h`, `like_draws.h`, `pixel_draw.h` |
+| for the notes and tests | `counts.h` |
 
 ### Shaders and pipelines
 
@@ -352,20 +375,15 @@ a uniform slot of 1,024 bytes.
 - **A depth word is the same number on every card.** The game draws a surface
   with its depth and lights it again where the depth is *equal*, with another
   pixel program. A card may round a division up to two and a half last steps
-  off, and two programs need not divide alike; the light then misses in stripes.
-  So no depth goes through a division: a floating-point depth buffer holds the
-  word times 2 to the power -24, which is exact; a 24-bit one is given the
-  nearest float to the word over the largest, made of two products and a sum
-  (`PORT_DEPTH_STEP` in `graphics.h`); and the one quotient a depth on w needs
-  is an exact one, as follows.
-- **Nothing hangs on how a card divides.** A texel's place, a cube map's face,
-  which level and how many texels are read, the depth a shadow is compared with
-  and the weighing they come from need the same quotients too: a place on the
-  line between two texels is a last step away from the other one, and a level's
-  pictures now and then have such pixels. So both paths multiply with one over
-  the divisor, worked out once for all that share it: w for the depth and every
-  stage's level, the sum of the weighing, each stage's q. `port_over` puts the
-  card's own quotient right in whole numbers, which every card has, and
+  off, and the light would miss in stripes. So a floating-point depth buffer
+  holds the word times 2 to the power -24, which is exact; a 24-bit one is given
+  the nearest float to the word over the largest, by two products and a sum
+  (`PORT_DEPTH_STEP` in `graphics.h`); a depth on w needs one exact quotient.
+- **Nothing hangs on how a card divides**, as a place on the line between two
+  texels is a last step away from the other one. Both paths multiply with one
+  over the divisor, worked out once for all that share it: w for the depth and
+  every stage's level, the sum of the weighing, each stage's q. `port_over` puts
+  the card's own quotient right in whole numbers, which every card has, and
   `port_root` a square root; `llvmpipe` takes both from the processor and is
   spared that. A whole number over a constant is two products and a sum
   (`port_over_ids`), one over a triangle's plane comes with the triangle, and
@@ -374,24 +392,20 @@ a uniform slot of 1,024 bytes.
   buffer: three corners of 32, then 64 of its own numbers. The vertex shader
   finds its corner by the vertex's number; the pixel shader reads them again.
 - **An early depth test in the shader.** A shader that works out its own depth
-  would run whole before the card tests it, so it reads the stored depth first
-  and ends for a pixel that fails for every value within two steps of it (a
-  driver may give the value back a step off). The card's own test follows
-  unchanged.
+  would run whole before the card's test, so it reads the stored depth first and
+  ends for a pixel that fails within two steps of it. The card's test follows.
 - **A shader must be right:** `llvmpipe` ends the program at a malformed one.
 - **Reads along a slant are branches, not a loop.** As a loop with a number of
   turns of each pixel's own, two such stages in one valid shader now and then
   gave whole blocks of eight pixels a wrong place on `llvmpipe`. Written out,
   one read inside the other, every pixel is right, for twice the compiling.
-- **Texture reads: open and settled shapes.** How each stage's levels are read
-  depends on the bitmap's state: the game draws with a small copy, one level
-  alone, until it has read the whole. A *settled* shape has it written into the
-  shader, which is cheaper to draw with; an *open* one takes it from the
-  uniforms and serves every state of the bitmap.
-  `HALO2_PORT_VULKAN_OPEN_SHAPES` says which are made: on a card both, the open
-  one standing in until the settled one is there; where the processor draws the
-  open ones alone, as each pipeline costs the program megabytes of its own
-  addresses.
+- **Texture reads: open and settled shapes.** How a stage's levels are read
+  hangs on the bitmap's state: the game draws with a small copy, one level alone,
+  until it has read the whole. A *settled* shape has it written into the shader,
+  which is cheaper to draw with; an *open* one takes it from the uniforms and
+  serves every state. A card gets both, the open one standing in until the
+  settled one is there; where the processor draws the open ones alone are made,
+  as each costs megabytes of addresses (`HALO2_PORT_VULKAN_OPEN_SHAPES`).
 
 ### Passes, commands and waits
 
@@ -477,11 +491,12 @@ The textures' images lie in blocks of 32 MB (`HALO2_PORT_VULKAN_TEXTURE_BLOCKS`)
 a driver takes its time over each piece it is asked for, and a view that turns
 may bring ninety new textures at once.
 
-Where the processor draws, the driver looks for a piece's addresses only when
-the piece is first mapped, and with none left hands out the system's word for
-failure as an address. So each piece is asked for its addresses at once, and one
-without them counts as a shortage. The window asks whether a piece still fits
-(`port_vulkan_room`); before the answer is no, unread textures go.
+Where the processor draws, the driver finds a piece's addresses only when it is
+first mapped, and with none left hands out the system's word for failure as an
+address. So each piece is mapped at once, and one without addresses counts as a
+shortage. The window asks whether a piece still fits (`port_vulkan_room`). The driver
+also holds its one lock while it draws, and making an image's view waits for that.
+`port_vk_create_view` makes the wait first, where the window is answered.
 
 ## The shapes: shaders made before they are needed
 
@@ -515,13 +530,11 @@ before, then the passes drawn in another level, then the likeliest (as counted
 over four levels: `port_level_chance`), and last the open forms of what the file
 has settled, which would take a second place each from shapes never drawn yet.
 
-**How many.** On a card all of a level's (800 to 1,110), as long as the program
-has 512 MB of addresses to spare, which the driver's data take too. Where the
-processor draws the 120 likeliest, as each pipeline takes 2.5 MB of them and
-more once it has drawn; what has been drawn before is made beside them, also
-past that number. The menus always draw the same few pictures, so once they were
-on the screen for 20 seconds they get what they drew and 30 more in place of the
-120; a level that is played keeps its 120, and is known again by its passes.
+**How many.** On a card all of a level's (800 to 1,110), while the program has
+512 MB of addresses to spare, which the driver's data take too. Where the
+processor draws the 120 likeliest, as each pipeline takes 2.5 MB of them and more,
+and beside them what was drawn before. The menus always draw the same few
+pictures: once they were there for 20 seconds they get what they drew and 30 more.
 
 **Given back.** With more than the room full (2,048; 240 where the processor
 draws) the pipelines longest unused go, but none used in the last 20 seconds;
@@ -593,13 +606,11 @@ reads ever after has what the memory held before that draw.
 
 **The program's end.** The game's `exit` gives the device back before any exit-time
 function runs (`port/link/time_limit.c`, on Windows `port/runtime/windows/start.c`),
-a test before its `main` returns. The backend registers no such function: a driver,
-a layer or an overlay makes some of its data at the first use and registers then
-what destroys it, which runs before all that was registered earlier. A closed window
-ends the program on its own thread while the game's goes on drawing, so the end
-waits for the backend's lock, two seconds at most, ten where the processor draws
-(that driver may still compile, and always comes back), and for its threads; one
-stuck in its driver is left there.
+a test before its `main` returns: a driver registers what destroys its data at the
+first use, which would run before anything registered here. A closed window ends the
+program on its own thread while the game's goes on drawing, so the end waits for the
+backend's lock and threads, two seconds at most, ten where the processor draws (that
+driver may still compile, and always comes back); one stuck in its driver stays there.
 
 ## One frame in N drawn
 
@@ -697,14 +708,14 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_FRAME_FILE_THREAD`, `HALO2_PORT_FRAME_NOTES` | `0`: written on the presenting thread, so every frame is there; `1`: the notes alone, no picture |
 | `HALO2_PORT_WINDOW_FRAME_FILE` | the frame the window was handed, as a picture (with `HALO2_PORT_FRAME_NUMBER`) |
 | `HALO2_PORT_GRAPHICS_TIMES` | a file with a row for each frame: its time by parts, waits, draws, passes, copies, the presenting thread's own processor time |
-| `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_PASSED_OVER`, `HALO2_PORT_PASSED_OVER_EVERY` | a file each: a line for each visibility test ended and read; a table of the words the game writes into the push buffer itself; the software path's draws by shape, their pixels and time; and (a file, or `1` for the standard error) at the end of a run what the game set and the device did not carry out, each with its sets and the draws made under it: a state nothing reads set to something the device does not do anyway, a value its reader does not know, a state read before the game set it (the tables start at 0), the clears, draws and calls outside what the device knows, the draws under a colour sign by the format of the texture read (it is carried out for all but a depth), those with a depth offset's slope on w, and the draws with fog on whose vertex program wrote no fog output; a list in a file is also written anew every so many draws (unset a million, `0` at the end alone), because a run that is stopped runs no exit-time function |
+| `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_RASTER_CENSUS` | a file each: a line for each visibility test ended and read; a table of the words the game writes into the push buffer itself; the software path's draws by shape, their pixels and time |
+| `HALO2_PORT_PASSED_OVER`, `HALO2_PORT_PASSED_OVER_EVERY` | a file, or `1` for the standard error: what the game set and the device did not carry out, with the draws made under it (`graphics_passed.c`); written at the end and every so many draws (unset a million, `0`: at the end alone) |
 | **Checking one path against the other** | |
 | `HALO2_PORT_GRAPHICS_CHECK` | `1`, with Vulkan: both paths draw everything, and every presented frame, depth buffer and swizzled target is compared |
 | **Finding a fault: vertices and draws, both paths** | |
 | `HALO2_PORT_VERTEX_PLAN` | each instruction decoded once; `0`: the plain interpreter; `check` |
 | `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a program as machine code (`check`); constants read by the address register inside that code |
-| `HALO2_PORT_VERTEX_ROWS`, `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_WIDE` | a block in rows; four vertices at once; their scalar steps at once |
-| `HALO2_PORT_VERTEX_BLOCK` | a block's vertices, a multiple of 4 up to 16 |
+| `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_BLOCK` | vertices run in blocks; a block's vertices, a multiple of 4 up to 16 |
 | `HALO2_PORT_VERTEX_REUSE`, `HALO2_PORT_VERTEX_NAMED` | an index's vertex run once a draw; kept once too, the draw naming it by its number (Vulkan) |
 | `HALO2_PORT_VERTEX_HELD` | vertices given one at a time run a block at a time |
 | `HALO2_PORT_STREAM_PLAN`, `HALO2_PORT_STREAM_ROWS` | the streams' layout worked out once a draw; read four vertices at a time; `check` for both |
@@ -725,21 +736,13 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_PIXEL_WIDE` | pixels side by side; `4`: four on any processor; `check` |
 | `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_SPAN_LODS`, `HALO2_PORT_PIXEL_FLAT`, `HALO2_PORT_PIXEL_LEVEL_SLOTS`, `HALO2_PORT_PIXEL_WRAP`, `HALO2_PORT_PIXEL_BYTES`, `HALO2_PORT_PIXEL_DECODE`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_SPREAD_TOGETHER`, `HALO2_PORT_PIXEL_KILL`, `HALO2_PORT_PIXEL_DARK` | single faster forms of the pixel stage (`port/speed/README.md`) |
 | **Finding a fault: the Vulkan backend** | |
-| `HALO2_PORT_VULKAN_HOST_WEIGHING`, `HALO2_PORT_VULKAN_HOST_BLEND` | set to anything: the card weighs, or blends, in its own way (pixels a step apart) |
+| `HALO2_PORT_VULKAN_HOST_BLEND` | set to anything: the card blends in its own way, as one that does not read the target in the order pixels are drawn (pixels a step apart) |
 | `HALO2_PORT_VULKAN_DEPTH_READ` | the early depth test in the shaders |
 | `HALO2_PORT_VULKAN_DEPTH_FLOAT` | `1`: the floating-point depth buffer also where the card has the 24-bit one (unset: only where it has not) |
 | `HALO2_PORT_VULKAN_DIVISION` | a test: `card`: the exact quotients a card gets, also where the driver needs none; `reciprocal`: and the shaders divide as a card without a divider does, by a reciprocal that is a step off at times, as a square root is; `reciprocal-some`: only those with an alpha test |
 | `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_FOURS` | settled shapes; images of fours (which need them) |
 | `HALO2_PORT_VULKAN_TEXTURE_BYTES` | `1`: images of bytes; `0`: of fours (unset: `1` on a card) |
-| `HALO2_PORT_VULKAN_TEXTURE_PACK` | pack each level as bytes or fours in the pixel stage. Use `0` for the previous reader and packing loop |
-| `HALO2_PORT_VULKAN_WHOLE_BITS`, `HALO2_PORT_VULKAN_WIDE_INTEGERS`, `HALO2_PORT_VULKAN_FIRST_LANE` | whole numbers from a float's bits; 64-bit integers in shaders; a triangle's numbers from the first lane (`llvmpipe` alone) |
-| `HALO2_PORT_VULKAN_FLAT_LODS` | `1`: levels only for the stages that stay flat (unset: every stage); `check` |
-| `HALO2_PORT_VULKAN_TEXTURE_COMPARE`, `HALO2_PORT_VULKAN_TEXTURE_EPOCH`, `HALO2_PORT_VULKAN_TEXTURE_HINT` | bytes compared, not hashed; once in an epoch; a texture found by a hint; `check` for the last two |
-| `HALO2_PORT_VULKAN_BUSY_OWN`, `HALO2_PORT_VULKAN_PRESENT_EPOCH` | a busy test marks its own memory (`2`: vertex memory too; `0`: everything); the second, `1`: a present moves the epoch (unset: not) |
-| `HALO2_PORT_VULKAN_SETS_KEPT`, `HALO2_PORT_VULKAN_STATE_KEPT`, `HALO2_PORT_VULKAN_MERGE` | descriptor sets kept; state not sent twice; like draws made one |
-| `HALO2_PORT_VULKAN_RECORD_PLANES`, `HALO2_PORT_VULKAN_RECORD_WIDE` | a triangle's numbers only for the stages read; written in one pass; `check` for both |
-| `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_DEPTH_COLOUR`, `HALO2_PORT_VULKAN_SHADOW_RAW`, `HALO2_PORT_VULKAN_DEPTH_CARRY`, `HALO2_PORT_VULKAN_SWIZZLED_CARRY`, `HALO2_PORT_VULKAN_CLEAR_SOME` | what is done on the card in place of through the memory |
-| `HALO2_PORT_VULKAN_PRESENT_WAIT` | `1`: the present waits for the card |
+| `HALO2_PORT_VULKAN_WIDE_INTEGERS`, `HALO2_PORT_VULKAN_FIRST_LANE` | 64-bit integers in shaders; a triangle's numbers from the first lane (`llvmpipe` alone) |
 | `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `1`: a part of each ring for each command buffer, `0`: one for both (unset: `1` on a card); its bytes |
 | `HALO2_PORT_SHAPES_WAIT` | `1`: the first draw waits for the whole file of shapes |
 
@@ -767,7 +770,7 @@ pictures and depth words.
 | names | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to |
 | calls | `device_test.cpp` | each of the 89 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
-| host programs | `host/program_test.c`, `lod_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
+| host programs | `host/program_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
 | numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
 | geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives of every kind the game gives, lines (48 anywhere against the console's rule), points, push words, streams, reused vertices |
@@ -777,7 +780,7 @@ pictures and depth words.
 | stipple, outside | `stipple_test.cpp`, `outside_test.cpp` | random patterns, with depth, stencil and counts; triangles left out change no pixel |
 | two sides, brightness | `twosided_test.cpp`, `gamma_test.cpp` | a colour for each side in every vertex form; the curve on the file and the window, once |
 | water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign, and by one the frame has just drawn, also where that shares its memory with a target in rows: nothing comes back from the card for it |
-| cards that are not here | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, thirty-six runs; three of the programs on a card maker's own driver open without its card, eighteen runs, where one is installed | three made-up cards that answer as the three big makers' usual ones do and one whose first memory the processor sees is not coherent, all dividing by a reciprocal, and one with the specification's least limits, no feature and no extension, its queues in one family or two: the same pictures, and nothing asked past what each promises; the driver makes every shader and pipeline for each generation of its cards (no pixel is looked at) |
+| cards that are not here | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, thirty-six runs; three of the programs on a card maker's own driver open without its card, eighteen runs, where one is installed | made-up cards that answer as the three big makers' usual ones and three phones' do, one whose first memory the processor sees is not coherent, all dividing by a reciprocal, one with the specification's least limits, no feature and no extension, its queues in one family or two: the same pictures, and nothing asked past what each promises; the driver makes every shader and pipeline for each generation of its cards (no pixel is looked at) |
 | what a player is told | `draw_test.cpp` under the watch, eight runs | no loader, no driver, no device, a driver that does not start, two cards, a name neither has, a first card that cannot be opened: the log's line for each, and the processor draws wherever no card can |
 | what hangs on a quotient | `division_test.cpp`, seven runs | places on the lines between texels, levels half-way between two, a shadow at its own depth, blends, combiner programs of any kind, fourteen frames in all: the same pictures from a driver that divides exactly and from a card that multiplies by the reciprocal |
 | reads along a slant | `spread_test.cpp`, ten runs | 360 random slanted draws of two stages: the backend's pixels are the software path's, whichever way its settings are turned; in two runs each pixel is also the mean worked out in the test |
@@ -803,8 +806,6 @@ formats, features, memory, counts, a shader's sums, no call once its own data is
 hangs, refuses, gives out less memory, slows a call down, shows several cards,
 writes each shader to a file, or plays a card that is not here: one of the three
 made-up ones, the least the specification allows, or a driver open without its card.
-
-**When you change something**, take it out once and see a test fail.
 
 **On the whole game**, run with the check for some levels
 (`HALO2_PORT_GRAPHICS_CHECK=1`): the notes beside the frame file count the
@@ -847,8 +848,8 @@ keeps its last picture meanwhile. Whole games, with 50 other programs at work
 
 **Little measured on a real graphics card.** Players run the game on recent cards
 under Windows 11, at a steady 30 frames a second; the tests run on `llvmpipe`
-alone, and the watch plays the rest (its three made-up cards answer as public
-lists say the big makers' do). A card's own arithmetic, its driver's time for a
+alone, and the watch plays the rest (its made-up cards answer as public
+lists say the big makers' and three phones' do). A card's own arithmetic, its driver's time for a
 pipeline or a piece of memory and the default numbers for a card (2,048
 pipelines, all of a level's shapes, 32 MB a block, images of bytes, 20 seconds of
 waiting) are judged, not measured.
@@ -877,8 +878,7 @@ screen, the camera straight before the television, each view twice.
   is counted in the notes and not done;
 - the floating-point depth format (0x2b) is counted and not cleared; the game
   asks for it only by a setting of its own;
-- a driver that never returns from a call on the game's own thread cannot be
-  helped from inside the program;
+- a driver that never returns from a call on the game's own thread stops the game;
 - where the processor draws, a shape past a level's likeliest 120 that this
   computer has not drawn before is made at its first draw: some twenty to
   thirty on a map's first visit, most of them an object that fades out or a
@@ -887,10 +887,12 @@ screen, the camera straight before the television, each view twice.
   may still make a shape at its first draw (nine levels, a minute of explosions
   on each: one, which the game's own passes have now);
 - textures are decoded on the game's thread, 10 ms for 60 new ones in one frame;
+- a clear is a pass of its own that loads the target first, which a card with
+  tiles need not do: it could begin the next pass instead;
 - the palette header call gets its address with the top bit cleared, so a map's
   palette above 2 GB in the host's memory would not be found again.
 
-**On Windows** both paths were compared under Wine alone: with both C libraries into a
-level that is played, and in levels played on and on each multiplayer map, with three or
-four players on one screen. Players run the game on real PCs with a card; no comparison of
-the paths from one is known here.
+**On Windows** both paths were compared under Wine alone: with both C libraries in campaign
+levels and on maps with vehicles, driven and flown, and with one of them on each multiplayer
+map, with up to four players on one screen. Players run the game on real PCs with a card; no
+comparison of the paths from one is known here.

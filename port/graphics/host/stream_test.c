@@ -1,6 +1,6 @@
 /* port/graphics/host/stream_test.c: the vertex streams' attributes read
    straight into the vertex stage's rows (graphics_draw.c's
-   port_stream_rows_fill, round 368), a host C test of test.py's (one
+   port_stream_rows_fill), a host C test of test.py's (one
    folder down, so port/link.py, which links every C file one level under
    port/, never takes it into the game). Two parts:
 

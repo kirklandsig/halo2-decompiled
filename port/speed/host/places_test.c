@@ -1,7 +1,7 @@
 /* port/speed/host/places_test.c: the corners' places
-   (graphics_raster.c's port_assemble_places) against the
+   (graphics_triangles.c's port_assemble_places) against the
    assembly, the device's cuts and its cull, a host C test of
-   port/speed/test.py's. It links with graphics_raster.c alone (the parts
+   port/speed/test.py's. It links with the raster stage alone (the parts
    it reaches; the five things of other files they read are here).
 
    Random draws of 0 to 39 vertices of every primitive, some with a corner

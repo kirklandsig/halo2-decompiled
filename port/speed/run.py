@@ -68,7 +68,10 @@ QUIET_WINDOWS_CALLS = {
 # address is in
 FILE_STAGES = [
     ("port/graphics/graphics_pixel.c", "software pixel stage (graphics_pixel.c)"),
+    ("port/graphics/graphics_pixel_lanes.h", "software pixel stage (graphics_pixel.c)"),
+    ("port/graphics/graphics_triangles.c", "software raster stage (graphics_triangles.c)"),
     ("port/graphics/graphics_raster.c", "software raster stage (graphics_raster.c)"),
+    ("port/graphics/graphics_raster_lanes.h", "software raster stage (graphics_raster.c)"),
     ("port/graphics/graphics_lod.h", "software pixel stage (graphics_lod.h)"),
     ("port/graphics/graphics_shader.c", "shader words (graphics_shader.c)"),
     ("port/graphics/graphics_program.c", "vertex stage (graphics_program.c)"),
@@ -922,7 +925,7 @@ CULL_CHECK_LINE = re.compile(r"graphics: raster cull check: (?:at the end, )?(\d
 
 
 def cull_counts(run_dir):
-    """The cull at the assembly (graphics_raster.c,
+    """The cull at the assembly (graphics_triangles.c,
     HALO2_PORT_RASTER_CULL: a triangle the cull would drop, which no cut
     before the cull can touch, is left out as the list is put together),
     one line printed with the queue's notes; and, in a run under the cull's check, the
@@ -976,9 +979,8 @@ ORDER_LINE = re.compile(r"raster visibility: (\d+) tests' draws queued with thei
 ORDER_KEYS = ("visibility tests' draws queued", "waits for their counts", "check: counts compared",
               "check: counts different", "swizzled targets' rows queued")
 PASSES_LINE = re.compile(r"raster passes: (\d+) draws whose bands wait for rows alone, (\d+) times a band was found "
-                         r"waiting(?:; (\d+) of the draws with a triangle weighed through 1/w)?")
-PASSES_KEYS = ("draws whose bands wait for rows alone", "times a band was found waiting",
-               "of those draws, with a triangle weighed through 1/w")
+                         r"waiting")
+PASSES_KEYS = ("draws whose bands wait for rows alone", "times a band was found waiting")
 
 
 def order_counts(run_dir):
@@ -989,10 +991,8 @@ def order_counts(run_dir):
     (HALO2_PORT_RASTER_VISIBILITY=check), and the swizzled targets'
     copies into rows queued; and, from the line after it, the full-screen
     passes that follow the bands of the draw before (left out for a run
-    that printed no such line), with how many of them
-    have a triangle weighed through 1/w (left out for a run whose line
-    has no such count). The last lines' counts, or None for a run that
-    printed none."""
+    that printed no such line). The last lines' counts, or None for a run
+    that printed none."""
     last = passes = None
     for name in ("run.out", "run.txt"):
         path = os.path.join(run_dir, name)
@@ -1010,7 +1010,7 @@ def order_counts(run_dir):
         return None
     counts = dict(zip(ORDER_KEYS, (int(v) for v in last.groups())))
     if passes:
-        counts.update((k, int(v)) for k, v in zip(PASSES_KEYS, passes.groups()) if v is not None)
+        counts.update((k, int(v)) for k, v in zip(PASSES_KEYS, passes.groups()))
     return counts
 
 
@@ -1019,9 +1019,7 @@ def order_lines(order):
     lines = ["## The device's steps in the queue's order", "",
              "What the device's thread once waited for every queued draw to do, queued like a draw instead: a visibility "
              "test's draw, its pixel count given later, and a swizzled target's copy into rows and back. And the "
-             "full-screen passes that go to the bands at once, each band waiting for the rows it reads alone (when "
-             "HALO2_PORT_RASTER_PASSES=w asks for it, also the draws weighed through 1/w that read a "
-             "target at their own place). The last "
+             "full-screen passes that go to the bands at once, each band waiting for the rows it reads alone. The last "
              "counts the run printed:", "",
              "| Count | Value |", "| --- | --- |"]
     for k in order:
@@ -1473,8 +1471,8 @@ def slowest_lines(name, rows):
 # who owns each stage (the port's folders, the game's own code,
 # the host's)
 OWNERS = [
-    ("software pixel stage", "port, the drawing (graphics_pixel.c, graphics_raster.c)"),
-    ("software raster stage", "port, the drawing (graphics_pixel.c, graphics_raster.c)"),
+    ("software pixel stage", "port, the drawing (the raster and the pixel stage)"),
+    ("software raster stage", "port, the drawing (the raster and the pixel stage)"),
     ("vertex stage", "port, the graphics device (port/graphics, other files)"),
     ("Vulkan backend", "port, the graphics device (port/graphics, other files)"),
     ("shader words", "port, the graphics device (port/graphics, other files)"),

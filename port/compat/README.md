@@ -19,11 +19,13 @@ and its pace ([below](#the-consoles-picture-and-its-clock-in-the-games-source)).
 | `runtime/checks.h`, `runtime/operators.h` | reports from compiler checks and ownership of C++ allocations |
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
 | `float_unit.py` | the step between clang's optimiser and its code writer that rounds a float where the console does ([below](#where-a-float-is-rounded)) |
+| `float_order.py` | the part of that step that adds three products in the console's order |
 | `reciprocal.h` | the console's approximate reciprocals from a table |
 | `x86_in_c.h` | the game's assembly in plain C++, for a processor that is not an x86 |
 | `not_x86/` | for the same: the copies of the game's source with those calls in the place of the blocks, and the vector calls of the port's own C files ([not_x86/README.md](not_x86/README.md)) |
 | `symbol_names.h` | how a function of the port's C code has to be called for the game's objects to find it |
-| `stdio.h`, `stdlib.h`, `string.h`, `math.h` and the others | the C library the game sees |
+| `stdio.h`, `stdlib.h`, `string.h` and the others | the C library the game sees |
+| `math.h` | the same for its mathematical functions; on an x86 the sines, the arc tangents and the logarithms are the processor's own instructions, which the console's compiler wrote in their place |
 
 ## The processor's time stamp counter
 
@@ -34,10 +36,10 @@ With the PC's count these would go wrong:
 
 | Reader | What it does with the count |
 | --- | --- |
-| the waits for memory from the texture cache (`include/texture_cache_allocation_retry.h`, `src/texture_cache_bitmaps.cpp`, `src/matchmaking_hopper_list.cpp`, `src/zlib_block_compress.cpp`) | try again for a tenth of a second or a whole one, then give up. On a 3 GHz PC they would give up after a quarter of it |
+| the waits for memory from the texture cache (`include/texture_cache_allocation_retry.h`, which 12 files include) | try again for a tenth of a second or a whole one, then give up. On a 3 GHz PC they would give up after a quarter of it |
 | the game's timing counter (`src/timing_counters_and_fixups.cpp`) | gives seconds |
 | the physics library's clock (`src/havok_processor_clock.cpp`) | measures the counter's rate itself, so it was right with any |
-| the physics library's marks (`include/s_havok_timer_mark.h` and five files with a copy) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |
+| the physics library's marks (`include/havok_timer_marks.h` and five files with a copy) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |
 
 The `rdtsc` macro in `msvc.h` routes the read through `runtime/clock_threads.c`.
 There `port_time_stamp` reads the counter and falls through to `port_time_stamp_scale`,
@@ -65,8 +67,8 @@ has a double's precision there and is rounded only when it is stored. clang roun
 cast and name, as the C++ rules say. In one tick of a level that moves the last digit of some
 number, and two ticks later a body lies elsewhere. `float_unit.py` stands before clang in the
 command of `port/probe.py` and `port/link.py` and gives an optimised game file the console's
-roundings. It runs clang twice: to the optimiser's result, which it rewrites with these values in
-double, and from there to the object. The game's source stays as it is.
+roundings. It runs clang to the optimiser's result, which it rewrites with these values in
+double, and then from there to the object. The game's source stays as it is.
 
 | Where the console's compiler | the value |
 | --- | --- |
@@ -84,13 +86,26 @@ double, and from there to the object. The game's source stays as it is.
 | adds a number to a field through another pointer (`x += *step`) and reads the field again | the next step still has the sum, the later ones the rounded field; a field that a loop adds up is rounded in each turn, a variable is not |
 | divides by a constant, or several numbers by one | a product with the inverse; one division of 1 and products, also under a root. A product that is divided begins with what has to be worked out, then takes the inverse, then parameters and constants. Whole numbers divided by a whole number stand alone, and so does `(b - c) / (a * 2)` beside others by `a * 2` where that has no name of its own |
 
-Three things these rules do not tell. For the first two the game's source has a line under
-`GAME_BUILD` where it was found to matter: a value that the console's compiler stored although they
-would keep it (`PORT_ROUNDED(x)` rounds one), and a number that an assembly block reads from memory.
-The third is the order in which the compiler takes the parts of a sum or a product of three or more
-in plain SSE arithmetic. It sorts them, and takes a common factor out, so it can be another than the
-source line's; clang keeps the source's. Most of the functions that still differ from the console's
-in a last digit do so for this reason.
+**The order of adding.** The console's compiler ranks the products of one expression, and in a file
+with SSE it does not add `x*x' + y*y' + z*z'` from the left: it adds the last two first and `x*x'` last.
+`float_order.py` does the same, ahead of clang's optimiser. A sum stays as the source has it when:
+
+- its last product does not rank highest: `z, y, x` does not change, and `x, z, y` does not. Of two
+  members the one further from the start of its structure ranks higher, of two variables the later one;
+- it is written `y, x, z` and its first factors are read through one pointer, as a matrix's rows are;
+- each product is the square of a number in memory (the length of a vector a function was handed);
+- its first product reads the first number behind a pointer that the function changes;
+- it is put together over several statements, or has a term that is no product.
+
+**To give a sum an order of its own**, write it in two statements. The rule was read off the code that
+the console's compiler makes of the game's source: of 806 sums of three terms or more that could be
+compared, 775 are in the console's order; without it 597 of 811 are. For the others the compiler's
+ranks depend on more: in small functions of their own it gives some of the same lines another order.
+It also orders products of three and takes common factors out, which the port does not do.
+
+Two things these rules do not tell, and the game's source has a line under `GAME_BUILD` where it was
+found to matter: a value that the console's compiler stored although they would keep it
+(`PORT_ROUNDED(x)` rounds one), and a number that an assembly block reads from memory.
 
 - **To see what it does** with a file: clang's `-S -emit-llvm -fno-discard-value-names -fno-builtin-fabs`
   output through `python3 port/compat/float_unit.py --list FILE.ll` (`--whole` for a file without SSE).
@@ -115,7 +130,7 @@ they need and what comes next. Here is what makes it possible.
 | `arm64` | for counting only: with pointers of 8 bytes the game's structures no longer have the sizes that its map files and its own code need |
 
 **The game's assembly.** Its source has x86 instructions at 131 places in 86 files. `x86_in_c.h` has a C body for each kind of block, and `not_x86/source.py` puts
-the call of the body in the block's place, in a copy that the compiler reads instead of
+the call of the body in the block's place, which it knows by its instructions and not by any name, in a copy that the compiler reads instead of
 the source's file (clang's `-ivfsoverlay`); the probe does this by itself for its ARM
 targets. The repository's source does not change. A block that the program has no call
 for stops the build with the file and the line, so a new one is never missed.
@@ -413,7 +428,7 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/game_build_blocks_test.py`, `console_data_test.py`, `two_forms_test.py` | places where a newer compiler would do something else with the game's source than the console's did |
 | `python3 port/compat/evaluation_order_test.py` | every expression of the game's source whose parts C++ leaves unordered, each part followed through the functions it calls: that no part writes what another one reads. It builds nothing and takes about a minute. A place it names needs the console's order written out under `GAME_BUILD`, or a row in its `KNOWN` with the reason why the order does not matter |
 | `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over (`docs/RENAMES.tsv`). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |
-| `python3 port/compat/float_unit_test.py` | 141 patterns compiled with and without SSE, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged |
+| `python3 port/compat/float_unit_test.py` | 155 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged |
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/console_results_test.py` | 34 cases at both optimisation levels. Pass part numbers to select cases |

@@ -1,6 +1,6 @@
 /* port: the sound headset's devices on a Windows host (voice_sound.h's
-   last four calls; voice_sound.c has the headset itself and the device of
-   a POSIX desktop): the system's default microphone and its default
+   last four calls; voice_sound.c has the headset itself, and voice_sound_posix.c is
+   this file's twin): the system's default microphone and its default
    output, through the wave calls of the system's multimedia library.
 
    A device here is a few blocks of 20 ms that go round. To record, every
@@ -16,11 +16,9 @@
    both (a player pulls a headset out and puts it back, or plugs one in
    after the game has started), so a device lost is let go, and the system's
    default one is asked for again every two seconds. Until it opens, a write
-   takes as long as its samples would and drops them, and a read gives
-   blocks as loud as the headset takes a quiet room to be (voice_sound.c),
-   which are never sent: silence itself would teach it a quieter room, and
-   the real one would then count as speech. The blocks of a device that does
-   not give them back stay the system's: they are not freed.
+   takes as long as its samples would and drops them, and a read gives a
+   quiet room (port_voice_quiet_room). The blocks of a device that does not
+   give them back stay the system's: they are not freed.
 
    The library is loaded at run time and its calls found by name by the
    runtime's host layer (port_host_wave_calls in port/runtime/host_wave.h,
@@ -35,7 +33,6 @@
 #if defined(PORT_ONLINE_NATIVE) && defined(_WIN32)
 
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -74,8 +71,6 @@ static int wave_library(void)
 #define WAVE_LOOK 50                   /* the most one look counts for: a PC's sleep is not patience used */
 #define WAVE_AGAIN 2000                /* milliseconds from one try for a device to the next */
 #define WAVE_BLOCK_TIME (BLOCK * 1000 / PORT_VOICE_CODEC_RATE)
-#define WAVE_QUIET 31                  /* about 30 decibels, voice_sound.c's first idea of a room */
-#define WAVE_SAID_MOST 8               /* the lines said of devices that come and go, each kind */
 
 /* what the system works on: the opened device and its blocks */
 struct wave_stream
@@ -92,7 +87,7 @@ struct port_voice_device
 	struct wave_stream *stream;        /* NULL while there is no device */
 	unsigned int asked;                /* when one was last asked for */
 	unsigned int due;                  /* with none: when the next block's time is over */
-	int said;
+	int told;                          /* port_voice_device_tell's */
 };
 
 /* the system sets a block's flags from a thread of its own */
@@ -196,21 +191,13 @@ static struct wave_stream *wave_stream_open(int record)
 	return stream;
 }
 
-static void wave_say(struct port_voice_device *device, const char *what)
-{
-	if (device->said < WAVE_SAID_MOST)
-		fprintf(stderr, "voice: %s%s%s\n", device->record ? "the microphone" : "the earpiece", what,
-			device->said + 1 == WAVE_SAID_MOST ? " (more of this is not said)" : "");
-	device->said++;
-}
-
 /* the device failed: it is let go, and asked for again from time to time */
 static void wave_lost(struct port_voice_device *device)
 {
 	wave_stream_close(device->stream, device->record);
 	device->stream = NULL;
 	device->asked = device->due = port_net_milliseconds();
-	wave_say(device, "'s sound device stopped, looking for one every two seconds");
+	port_voice_device_tell(device->record, port_voice_device_lost, &device->told);
 }
 
 /* the time of one block without a device; 1 when a device is there after
@@ -224,7 +211,7 @@ static int wave_none(struct port_voice_device *device)
 		device->stream = wave_stream_open(device->record);
 		if (device->stream)
 		{
-			wave_say(device, " has a sound device again");
+			port_voice_device_tell(device->record, port_voice_device_back, &device->told);
 			return 1;
 		}
 		now = port_net_milliseconds();
@@ -256,7 +243,7 @@ struct port_voice_device *port_voice_device_open(int record, const char *what)
 	device->stream = wave_stream_open(record);
 	device->asked = device->due = port_net_milliseconds();
 	if (!device->stream)
-		wave_say(device, " has no sound device now, looking for one every two seconds: plug it in, or switch it on");
+		port_voice_device_tell(device->record, port_voice_device_missing, &device->told);
 	return device;
 }
 
@@ -265,7 +252,6 @@ int port_voice_device_read(struct port_voice_device *device, short *samples, int
 	struct wave_stream *stream = device->stream;
 	struct port_wave_block *block;
 	unsigned long recorded;
-	int i;
 	if (!device->record || count != BLOCK)
 		return -1;
 	if (stream || wave_none(device))
@@ -287,8 +273,7 @@ int port_voice_device_read(struct port_voice_device *device, short *samples, int
 		}
 		wave_lost(device);
 	}
-	for (i = 0; i < BLOCK; i++)
-		samples[i] = (short)(i & 1 ? WAVE_QUIET : -WAVE_QUIET);
+	port_voice_quiet_room(samples, BLOCK);
 	return 0;
 }
 

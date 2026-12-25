@@ -2,9 +2,10 @@
 """port/online/online_host_test.py: two to four copies on one PC, each
 stopped between choosing its ports and binding them; and a copy that tries
 for its ports again and again, which has to say so once and not at every
-try. Nothing is sent. For a network with all four ranges free:
+try. Nothing is sent. It runs in a network of its own (user namespaces), where
+no other program of this PC has a port.
 
-    unshare -Urn python3 port/online/online_host_test.py
+    python3 port/online/online_host_test.py
 """
 import contextlib
 import os
@@ -120,6 +121,8 @@ def refused_once():
 
 
 def main():
+    if sys.argv[1:] != ["--alone"]:
+        return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--alone"]).returncode
     test_settings.own(os.path.join(OUT, "root"))
     sources = build_test.PORT_HOST_SOURCES + ("online_host_test.c",)
     subprocess.run(build_test.RUNTIME_CC + [build_test.NATIVE_FLAG, "-pthread"] +

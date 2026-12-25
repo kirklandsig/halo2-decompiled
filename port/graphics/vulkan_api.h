@@ -62,7 +62,7 @@ typedef uint32_t VkBool32;
 #define VK_QUEUE_FAMILY_IGNORED (~0u)
 /* version 1.0.0: major << 22 | minor << 12 | patch */
 #define VK_API_VERSION_1_0 ((uint32_t)1 << 22)
-#define VK_API_VERSION_1_1 ((uint32_t)1 << 22 | (uint32_t)1 << 12)   /* round 360: the subgroup reads */
+#define VK_API_VERSION_1_1 ((uint32_t)1 << 22 | (uint32_t)1 << 12)   /* the subgroup reads */
 
 /* ---- constants (the specification's values) ---- */
 
@@ -111,12 +111,11 @@ typedef uint32_t VkBool32;
 #define VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT 0x2
 #define VK_MEMORY_PROPERTY_HOST_COHERENT_BIT 0x4
 #define VK_MEMORY_PROPERTY_HOST_CACHED_BIT 0x8
-#ifdef __ANDROID__
 #define VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT 0x10
 #define VK_MEMORY_PROPERTY_PROTECTED_BIT 0x20
+#ifdef __ANDROID__   /* for port/android/host/drawing.h */
 #define VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT 0x40
 #define VK_ERROR_FORMAT_NOT_SUPPORTED (-11)
-#define PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS 0
 #endif
 
 /* command pools and buffers */
@@ -169,8 +168,8 @@ typedef uint32_t VkBool32;
 #define VK_SHADER_STAGE_FRAGMENT_BIT 0x10
 #define VK_FORMAT_R32G32B32A32_SINT 108
 #define VK_FORMAT_R32G32B32A32_SFLOAT 109
-#define VK_FORMAT_R32_SFLOAT 100        /* round 353: a shadow map's raw depths */
-#define VK_FORMAT_R8G8B8A8_UNORM 37     /* round 360: a texture's image of bytes, red first */
+#define VK_FORMAT_R32_SFLOAT 100        /* a shadow map's raw depths */
+#define VK_FORMAT_R8G8B8A8_UNORM 37     /* a texture's image of bytes, red first */
 #define VK_VERTEX_INPUT_RATE_VERTEX 0
 #define VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST 3
 #define VK_POLYGON_MODE_FILL 0
@@ -184,7 +183,7 @@ typedef uint32_t VkBool32;
 /* what a barrier waits for and lets through */
 #define VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT 0x4
 #define VK_ACCESS_HOST_WRITE_BIT 0x4000
-#define VK_ACCESS_HOST_READ_BIT 0x2000          /* round 353 */
+#define VK_ACCESS_HOST_READ_BIT 0x2000
 #define VK_ACCESS_INPUT_ATTACHMENT_READ_BIT 0x10
 #define VK_ACCESS_COLOR_ATTACHMENT_READ_BIT 0x80
 #define VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT 0x100
@@ -325,7 +324,7 @@ typedef struct port_vk_limits_start
 	uint32_t subPixelInterpolationOffsetBits;
 	uint32_t maxFramebufferWidth;
 	uint32_t maxFramebufferHeight;
-#ifdef __ANDROID__
+#ifdef __ANDROID__   /* for port/android/host/drawing.h */
 	uint32_t maxFramebufferLayers;
 	VkFlags framebufferColorSampleCounts;
 	VkFlags framebufferDepthSampleCounts;
@@ -356,7 +355,7 @@ typedef struct port_vk_physical_device_properties
 	} rest;
 } port_vk_physical_device_properties;
 
-/* round 361: Vulkan 1.1's second call for the properties, with the
+/* Vulkan 1.1's second call for the properties, with the
    subgroups' properties chained to it: the size of a subgroup, the stages
    and the operations the device's subgroups have (the first lane's
    broadcast is a ballot operation) */
@@ -395,6 +394,28 @@ typedef struct VkFormatProperties
 	VkFlags bufferFeatures;
 } VkFormatProperties;
 
+/* what an image of a format, a kind and certain uses may be at most */
+typedef struct VkImageFormatProperties
+{
+	VkExtent3D maxExtent;
+	uint32_t maxMipLevels;
+	uint32_t maxArrayLayers;
+	VkFlags sampleCounts;
+	VkDeviceSize maxResourceSize;
+} VkImageFormatProperties;
+
+/* a part of mapped memory that is not coherent */
+#define VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE 6
+#define VK_WHOLE_SIZE (~0ull)
+typedef struct VkMappedMemoryRange
+{
+	uint32_t sType;
+	const void *pNext;
+	VkDeviceMemory memory;
+	VkDeviceSize offset;
+	VkDeviceSize size;
+} VkMappedMemoryRange;
+
 typedef struct VkMemoryType { VkFlags propertyFlags; uint32_t heapIndex; } VkMemoryType;
 typedef struct VkMemoryHeap { VkDeviceSize size; VkFlags flags; } VkMemoryHeap;
 typedef struct VkPhysicalDeviceMemoryProperties
@@ -431,7 +452,7 @@ typedef struct VkDeviceCreateInfo
 
 /* ---- commands ---- */
 
-/* round 350: a fence, which a submission signals when the host device
+/* a fence, which a submission signals when the host device
    has finished it (the present's commands are given without a wait) */
 typedef struct VkFenceCreateInfo
 {
@@ -516,7 +537,7 @@ typedef struct VkImageCreateInfo
 
 typedef struct VkComponentMapping { uint32_t r, g, b, a; } VkComponentMapping;   /* 0: each as it is */
 #define VK_COMPONENT_SWIZZLE_ONE 2
-#define VK_COMPONENT_SWIZZLE_R 3        /* round 353 */
+#define VK_COMPONENT_SWIZZLE_R 3
 
 typedef struct VkImageSubresourceRange
 {
@@ -569,7 +590,7 @@ typedef struct VkBufferImageCopy
 	VkExtent3D imageExtent;
 } VkBufferImageCopy;
 
-/* round 353: bytes of one buffer copied into another (a parked depth
+/* bytes of one buffer copied into another (a parked depth
    image's words into the carry buffer) */
 typedef struct VkBufferCopy
 {
@@ -578,7 +599,7 @@ typedef struct VkBufferCopy
 	VkDeviceSize size;
 } VkBufferCopy;
 
-/* an image's pixels copied into another image (round 351: a render target
+/* an image's pixels copied into another image (a render target
    read as a texture by a draw into it) */
 typedef struct VkImageCopy
 {
@@ -965,7 +986,7 @@ typedef uint64_t VkDescriptorSet;
 #define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT 1000342000
 #define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT 0x10
 #define VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT 0x1
-/* round 355: the same extension's depth read in order (the early depth
+/* the same extension's depth read in order (the early depth
    test of the shaders that work out their own depth) */
 #define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x20
 #define VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x1
@@ -1172,8 +1193,16 @@ typedef struct port_vk_physical_device_features
 {
 	VkBool32 words[PORT_VK_FEATURE_WORDS];
 } port_vk_physical_device_features;
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 1000059000
+typedef struct port_vk_physical_device_features2
+{
+	uint32_t sType;
+	void *pNext;
+	port_vk_physical_device_features features;
+} port_vk_physical_device_features2;
+#define PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS 0
 
-/* round 352: a compute pipeline, its dispatch, its push constants and a
+/* a compute pipeline, its dispatch, its push constants and a
    memory barrier (the depth buffer made colour bytes on the host device,
    graphics_vulkan.c's port_vk_depth_colour), from the public
    specification */
@@ -1207,6 +1236,15 @@ typedef struct VkMemoryBarrier
 	VkFlags srcAccessMask;
 	VkFlags dstAccessMask;
 } VkMemoryBarrier;
+
+/* what a card is asked before it is given something (device.h, memory.h).
+   Every loader has these, but not every stand-in for one: without them the
+   card is taken to make every image, and to have no memory to keep in step */
+#define PORT_VULKAN_CALLS_ASKED(ASKED) \
+	ASKED(vkGetPhysicalDeviceImageFormatProperties, VkResult, (VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, \
+		VkFlags, VkImageFormatProperties *)) \
+	ASKED(vkFlushMappedMemoryRanges, VkResult, (VkDevice, uint32_t, const VkMappedMemoryRange *)) \
+	ASKED(vkInvalidateMappedMemoryRanges, VkResult, (VkDevice, uint32_t, const VkMappedMemoryRange *))
 
 #define PORT_VULKAN_CALLS(X) \
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \

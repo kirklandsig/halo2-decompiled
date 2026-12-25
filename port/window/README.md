@@ -616,9 +616,11 @@ every 50 ms, draws nothing, and keeps the title up to date. With no window open 
 flag and returns.
 
 With `HALO2_PORT_WINDOW_COUNTS` a line gives the longest stretch between two takings and the
-stretches of half a second or more. In play the longest here was about 0.4 s. One draw that
-waits long for the host's graphics driver is not answered within: on a first start on Linux,
-with the processor drawing and the game's programs still to be compiled, that was up to 17 s.
+stretches of half a second or more. In play the longest here was about 0.4 s. On a
+first start on Linux, with the processor drawing and the game's programs still to be compiled,
+the host's graphics driver can hold a call for up to 17 s, until it has drawn what it was
+given. The graphics device waits for that itself first, and answers meanwhile. What is left is
+the making of one pipeline, which took up to 1.4 s.
 On Windows the window has a thread of its own and takes its messages meanwhile.
 
 ## Full screen and the display's size

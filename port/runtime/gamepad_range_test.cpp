@@ -83,6 +83,7 @@ enum { KINDS = sizeof(g_kinds) / sizeof(g_kinds[0]) };
 
 static const kind *g_kind;
 static int g_device = -1, g_other = -1;
+static long g_said[64]; /* what the kernel has of each axis: 0 until the device has told of it */
 
 static void set_bit(unsigned char *bits, unsigned long size, int bit)
 {
@@ -142,7 +143,7 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 		test_fill(info, 0, 24);
 		info[1] = trigger ? 0 : k->minimum;
 		info[2] = trigger ? k->trigger : k->maximum;
-		info[0] = trigger ? 0 : (k->minimum + k->maximum + 1) / 2;
+		info[0] = g_said[axis];
 		return 0;
 	}
 	return -1;
@@ -166,6 +167,8 @@ static bool give(int type, int code, long value, XINPUT_STATE *state)
 	events[0].type = (unsigned short)type;
 	events[0].code = (unsigned short)code;
 	events[0].value = value;
+	if (type == EV_ABS)
+		g_said[code] = value;
 	write(g_other, events, sizeof(events));
 	for (long i = 0; i < 2000; i++)
 	{
@@ -266,6 +269,7 @@ static void check_kind(int which)
 	g_kind = k;
 	printf("NOTE %s: %ld steps to an axis, %ld to a trigger\n", k->name, k->maximum - k->minimum + 1, k->trigger ? k->trigger + 1 : 2);
 	socketpair(1, 1, 0, fds);
+	test_fill(g_said, 0, sizeof(g_said));
 	g_other = fds[1];
 	g_device = fds[0];
 	TEST_CHECK("port_evdev_attach", "the pad gets the first port", port_evdev_attach(fds[0]) == 0);
@@ -284,6 +288,11 @@ static void check_kind(int which)
 		pushed(STEP_FRONT) == 0 && pushed(STEP_LEFT) == 0 && pushed(TURN_LEFT) == 0 && pushed(TURN_UP) == 0 &&
 		pushed(LEFT_TRIGGER) == 0 && pushed(RIGHT_TRIGGER) == 0);
 
+	/* a pad's first report has all of its axes */
+	const int sticks[4] = { ABS_X, ABS_Y, k->right_x, k->right_y };
+	for (int i = 0; i < 4; i++)
+		if (k->minimum + k->maximum + 1)
+			give(EV_ABS, sticks[i], (k->minimum + k->maximum + 1) / 2, &state);
 	const sweep right = sweep_axis(ABS_X, 0, 1, STEP_LEFT, -1), front = sweep_axis(ABS_Y, 1, -1, STEP_FRONT, 1);
 	const sweep turn = sweep_axis(k->right_x, 2, 1, TURN_LEFT, -1), up = sweep_axis(k->right_y, 3, -1, TURN_UP, 1);
 	const sweep *all[4] = { &right, &front, &turn, &up };

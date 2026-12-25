@@ -1,24 +1,19 @@
-/* port/graphics/frame_test.cpp: tests of the frame's pixels: the clear
-   within the viewport, the pixels the game writes into the back buffer
-   itself, the depth and stencil buffer's clear, and the frame that is
-   presented. port/graphics/test.py runs it
-   on the headless device, which keeps the pixels in the back buffer's
-   memory, with the Vulkan drawing backend on (HALO2_PORT_GRAPHICS=vulkan),
-   which keeps them in an image of its own, and with the backend's check
-   on as well (HALO2_PORT_GRAPHICS_CHECK=1), which keeps both and compares
-   them at every presented frame.
-   The test makes every frame as the game's own code does (surface_select_with_viewport:
-   the target and the viewport; render_target_clear and render_target_clear_full_screen: the
-   clear; screen_overlay_draw: grey pixels into a rectangle of the back buffer
-   through the 0xf0000000 view; back_buffer_swap: the presentation), keeps
-   its own copy of what the frame must hold, and compares byte for byte:
-   the memory the game locks, and the pixels the backend holds.
-   Since round 349 the device flips as the console does: after the Swap
-   the back buffer is the other memory, which holds the frame before the
-   one presented (black at first), and the front buffer holds the frame
-   presented. The test keeps a copy of each and exchanges them at every
-   Swap; the frame presented is compared through a lock of the front
-   buffer.
+/* port/graphics/frame_test.cpp: tests of the frame's pixels: the clear within the
+   viewport, the pixels the game writes into the back buffer itself, the depth and stencil
+   buffer's clear, and the frame that is presented. port/graphics/test.py runs it on the
+   headless device, which keeps the pixels in the back buffer's memory, with the Vulkan
+   drawing backend on (HALO2_PORT_GRAPHICS=vulkan), which keeps them in an image of its own,
+   and with the backend's check on as well (HALO2_PORT_GRAPHICS_CHECK=1), which keeps both
+   and compares them at every presented frame. The test makes every frame as the game's own
+   code does (surface_select_with_viewport: the target and the viewport; render_target_clear
+   and render_target_clear_full_screen: the clear; screen_overlay_draw: grey pixels into a
+   rectangle of the back buffer through the 0xf0000000 view; back_buffer_swap: the
+   presentation), keeps its own copy of what the frame must hold, and compares byte for
+   byte: the memory the game locks, and the pixels the backend holds. The device flips as
+   the console does: after the Swap the back buffer is the other memory, which holds the
+   frame before the one presented (black at first), and the front buffer holds the frame
+   presented. The test keeps a copy of each and exchanges them at every Swap; the frame
+   presented is compared through a lock of the front buffer.
 
    For each presented frame it prints "frame <number> <width> <height>
    <checksum>" with a checksum of its own copy; test.py compares the
@@ -435,7 +430,7 @@ int main()
 		clear_viewport(320, 60, 320, 180, 0x10, 0x5a000000 | 0x00a50000);
 		clear_viewport(0, 240, 320, 180, 0x60, 0x00123456);
 		counts masked = read_counts();
-		/* round 353: with the drawing backend on, on its image through the
+		/* with the drawing backend on, on its image through the
 		   drawing pipeline of the clear's channels, with no copy back (and
 		   with the check in memory too); on the headless device in memory */
 		TEST_CHECK("frame", "a clear of some channels is drawn on the backend's image with no copy back (in memory too "
@@ -565,14 +560,11 @@ int main()
 		TEST_CHECK("depth", "and a depth clear after it changes the depth part of those words alone",
 			depth_holds_expected() && depth_memory_holds_expected());
 
-		/* a 64 x 64 texture's level as the target (small_render_targets_create's render
-		   textures, surface_select_with_viewport's targets 16, 29 and 17; round 344's
-		   scratch print found the title drawing into one: the format word
-		   0x06610629). Since round 346 the device works on it: swizzled,
-		   in bitmap_get_swizzled_offsets's order (the column's bits on the even bits of
-		   the offset, the row's on the odd ones, for a square level), so
-		   a whole clear fills every word and a clear of the viewport's
-		   rectangle the words the rectangle's pixels have in that order */
+		/* a 64 x 64 texture's level as the target (small_render_targets_create's render textures,
+		   surface_select_with_viewport's targets 16, 29 and 17; the title draws into one: the format word
+		   0x06610629). The device works on it: swizzled, in bitmap_get_swizzled_offsets's order (the column's bits
+		   on the even bits of the offset, the row's on the odd ones, for a square level), so a whole clear fills
+		   every word and a clear of the viewport's rectangle the words the rectangle's pixels have in that order */
 		D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 		D3DSurface *level = texture ? D3DTexture_GetSurfaceLevel2(texture, 0) : NULL;
 		counts before = read_counts();
@@ -599,7 +591,7 @@ int main()
 			D3DTexture_UnlockRect(texture, 0);
 		}
 		counts after = read_counts();
-		/* round 348: with the drawing backend on, the two clears are the
+		/* with the drawing backend on, the two clears are the
 		   backend's, on its image of the level (with the check the memory
 		   gets them too); the lock brings the image's pixels to the memory
 		   in the swizzled order */
@@ -800,8 +792,8 @@ int main()
 		D3DDevice_Release();
 	}
 
-	/* round 363: the frame file's writer thread, where it ran, took the
-	   runtime's alternate signal stack first (lane 12's round 290); test.py
+	/* the frame file's writer thread, where it ran, took the
+	   runtime's alternate signal stack first; test.py
 	   checks that it ran, with the stack, in the plain runs */
 	{
 		int writer = port_frame_writer_fault_stack();

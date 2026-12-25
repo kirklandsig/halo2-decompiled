@@ -1,0 +1,79 @@
+/* port/graphics/vulkan/like_draws.h: whether a draw goes on in the command before it, and the states a draw leaves out */
+
+/* whether a draw can go into the held command (commands.h): its state is the last recorded, its
+   pass the open one, its corners come right after, and its textures and constants
+   (port_vk_uniforms_now's) are the same */
+static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, float const blend[4],
+	uint32_t const stencil[3], VkRenderPassBeginInfo const *pass, struct port_vulkan_texture *const textures[],
+	uint32_t first_vertex)
+{
+	int stage;
+	if (!port_vk_held.count || !port_vk_merging ||
+		port_vk_open_framebuffer != pass->framebuffer || port_vk_open_pass != pass->renderPass ||
+		first_vertex != port_vk_held.first + port_vk_held.count ||
+		!port_vk_kept_state.pipeline_set || port_vk_kept_state.pipeline != pipeline ||
+		!port_vk_kept_state.view_set || memcmp(&port_vk_kept_state.scissor, scissor, sizeof(*scissor)) != 0 ||
+		!port_vk_kept_state.blend_set || memcmp(port_vk_kept_state.blend, blend, 4 * sizeof(float)) != 0 ||
+		memcmp(port_vk_kept_state.stencil, stencil, 3 * sizeof(uint32_t)) != 0)
+		return 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (port_vk_held.views[stage] != (textures[stage] ? textures[stage]->view : VK_NULL_HANDLE))
+			return 0;
+	return memcmp(port_vk_uniforms[0], port_vk_uniforms[1], sizeof(port_vk_uniforms[0])) == 0;
+}
+
+/* a draw that writes no colour and tests the depth or the stencil, for the
+   depth buffer's pass alone (struct port_vk_draw says why) */
+static void port_vk_reduce(struct port_pixel_state const *pixel, struct port_pixel_state *reduced)
+{
+	int stage;
+	*reduced = *pixel;
+	reduced->blend = 0;
+	if (!reduced->alpha_test && !reduced->kill)
+	{
+		reduced->program = 0;
+		reduced->fog = 0;
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			reduced->samplers[stage].on = 0;
+	}
+}
+
+/* the texture modes that read a texel */
+static int port_vk_mode_reads(DWORD mode)
+{
+	return mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12;
+}
+
+/* the pipeline's states of a draw, but for its shader. pass: 0 the colour
+   image's, 1 with the depth buffer, 2 the depth buffer's alone; write: the
+   colour channels written */
+static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, VkFlags write,
+	struct port_vulkan_pipeline_key *key)
+{
+	memset(key, 0, sizeof(*key));
+	key->pass = pass;
+	key->write = write;
+	/* the blend as the pipeline's state, where the shader does not do it
+	   itself (port_vk_blend_reads) */
+	if (pixel->blend && !port_vk_blend_reads)
+	{
+		key->blend = 1;
+		key->source = port_vk_blend_factor(pixel->source_factor);
+		key->destination = port_vk_blend_factor(pixel->destination_factor);
+		key->operation = port_vk_blend_operation(pixel->operation);
+	}
+	if (pixel->depth)
+	{
+		key->depth_test = 1;
+		key->depth_write = pixel->writes_depth != 0;
+		key->depth_compare = port_vk_compare(pixel->depth_function);
+	}
+	if (pixel->stencil)
+	{
+		key->stencil = 1;
+		key->stencil_compare = port_vk_compare(pixel->stencil_function);
+		key->stencil_fail = port_vk_stencil_operation(pixel->stencil_fail);
+		key->stencil_depth_fail = port_vk_stencil_operation(pixel->stencil_depth_fail);
+		key->stencil_pass = port_vk_stencil_operation(pixel->stencil_pass);
+	}
+}

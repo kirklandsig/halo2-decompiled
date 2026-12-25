@@ -1,9 +1,9 @@
-/* port/runtime/gamepad_windows_maps.c: gamepads that Windows has and its
-   gamepad library does not present (PlayStation and Nintendo pads, and any
-   other the player has a map for), read through the system's older joystick
-   calls. gamepad_windows.c gives them their ports and reads them beside the
-   library's own. Built only for Windows; on Linux gamepad_evdev.c reads
-   every kind.
+/* port/runtime/gamepad_windows_maps.c: gamepads that Windows has, that
+   neither its gamepad library presents nor the port reads by their own
+   reports (gamepad_reports.c), and that the player has a map for: read
+   through the system's older joystick calls. gamepad_windows.c gives them
+   their ports and reads them beside the library's own. Built only for
+   Windows; on Linux gamepad_evdev.c reads every kind.
 
    The calls. winmm.dll, which every Windows has, answers for up to 16
    joysticks and gamepads: joyGetDevCapsA gives a pad's maker and model, which
@@ -29,16 +29,18 @@
 
    The GUID's vendor and product have to be the pad's. A line whose GUID has
    a mark of another way to read pads in its last two bytes numbers them
-   otherwise and is left out, and so is one for another system. The player's
-   lines go first (HALO2_PORT_GAMEPAD_MAP, then the file of
-   HALO2_PORT_GAMEPAD_MAP_FILE, then SDL's own two variables; of one text the
-   last that fits), then the port's own, below: the DualShock 4's wireless
-   adapter and the Switch Pro Controller. The PlayStation pads themselves are
-   read by their own reports (gamepad_playstation.c), and come here only with
-   a line in the port's two settings. The port's own maps follow what the pads say of
-   themselves in public descriptions; no such pad has been tried on a real
-   Windows yet. A pad with no map is left alone, since a guess would put the
-   buttons in the wrong places. */
+   otherwise and is left out, and so is one for another system. The lines are
+   looked for in HALO2_PORT_GAMEPAD_MAP, then in the file of
+   HALO2_PORT_GAMEPAD_MAP_FILE, then in SDL's own two variables; of one text
+   the last that fits counts. A pad that the port reads by its own reports
+   comes here only with a line in the port's two settings.
+
+   One map is the port's own: other makers' pads for the PlayStation 4 have
+   the numbers of the DualShock 4. They are known by thirteen or fourteen
+   buttons, six axes, a direction pad, and how they rest
+   (port_joy_like_playstation); every pad of that kind in SDL's own list has
+   that order. Any other pad with no map is left alone, since a guess would
+   put the buttons in the wrong places. */
 
 #ifdef _WIN32
 
@@ -66,6 +68,7 @@ typedef char port_joy_caps_check[sizeof(struct port_joy_caps) == 404 ? 1 : -1];
 #define PORT_JOY_HAS_R 2
 #define PORT_JOY_HAS_U 4
 #define PORT_JOY_HAS_V 8
+#define PORT_JOY_HAS_DIRECTION 16
 
 struct port_joy_state
 {
@@ -144,23 +147,6 @@ static const struct
 
 /* ---- the maps ---- */
 
-#define PORT_JOY_PAD "dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,back:b8,start:b9,leftstick:b10,rightstick:b11," \
-	"leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1,"
-/* the right stick on Z and the turn about it, the triggers on the turns
-   about X and Y */
-#define PORT_JOY_PLAYSTATION PORT_JOY_PAD "a:b1,b:b2,x:b0,y:b3,rightx:a2,righty:a5,lefttrigger:a3,righttrigger:a4"
-/* four axes, and triggers that are buttons */
-#define PORT_JOY_SWITCH PORT_JOY_PAD "a:b0,b:b1,x:b2,y:b3,rightx:a2,righty:a3,lefttrigger:b6,righttrigger:b7"
-
-static const struct
-{
-	unsigned long model;
-	const char *fields;
-} port_joy_own_maps[] = {
-	{0x054c0ba0, PORT_JOY_PLAYSTATION}, /* the DualShock 4's wireless adapter */
-	{0x057e2009, PORT_JOY_SWITCH},      /* the Switch Pro Controller */
-};
-
 /* the fields of a player's line for the model; NULL when the line is for
    another pad, another system or another way to read pads */
 static const char *port_joy_line(const char *line, const char *end, unsigned long model)
@@ -225,6 +211,12 @@ static int port_joy_kept_elsewhere(unsigned long model)
 	return 1;
 }
 
+/* other makers' pads for the PlayStation 4: the right stick on Z and the turn
+   about it, the triggers on the turns about X and Y */
+#define PORT_JOY_PLAYSTATION "dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,back:b8,start:b9,leftstick:b10,rightstick:b11," \
+	"leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1,a:b1,b:b2,x:b0,y:b3,rightx:a2,righty:a5,lefttrigger:a3,righttrigger:a4"
+static int port_joy_like_playstation(unsigned long model);
+
 /* the map of a model: its fields, or NULL with none. *CHOSEN: a line in the
    port's own settings gives it (a launcher sets SDL's two for pads that need
    none), or a launcher's list keeps the pad from the game */
@@ -237,8 +229,7 @@ static const char *port_joy_map(unsigned long model, size_t *length, int *chosen
 	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 	static const char *file, *other_file;
 	const char *fields = NULL;
-	size_t i;
-	int k;
+	int k, known = 1;
 	pthread_mutex_lock(&lock);
 	for (k = 0; k < count && kept[k].model != model; k++)
 		;
@@ -266,14 +257,17 @@ static const char *port_joy_map(unsigned long model, size_t *length, int *chosen
 				fields = port_joy_text_map(port_setting("SDL_GAMECONTROLLERCONFIG"), model, length);
 			if (!fields)
 				fields = port_joy_text_map(other_file, model, length);
-			for (i = 0; !fields && i < sizeof(port_joy_own_maps) / sizeof(port_joy_own_maps[0]); i++)
+			if (!fields && port_joy_like_playstation(model))
 			{
-				if (port_joy_own_maps[i].model == model)
-				{
-					fields = port_joy_own_maps[i].fields;
-					*length = strlen(fields);
-				}
+				fields = PORT_JOY_PLAYSTATION;
+				*length = strlen(fields);
 			}
+			known = fields != NULL; /* (one that rests may still show what it is) */
+		}
+		if (!known)
+		{
+			pthread_mutex_unlock(&lock);
+			return NULL;
 		}
 		k = count < (int)(sizeof(kept) / sizeof(kept[0])) ? count++ : next++ % (int)(sizeof(kept) / sizeof(kept[0]));
 		kept[k].model = model;
@@ -359,22 +353,47 @@ void port_joypads_changed(void *library)
 		port_joy_anew(0);
 }
 
+/* the axes a pad has, in the map's order (their places in the state: X, Y, Z,
+   R, U, V) */
+static void port_joy_axes(struct port_joypad *pad, const struct port_joy_caps *caps)
+{
+	const struct { int there; unsigned char place; unsigned int least, most; } axes[PORT_JOYPAD_AXES] = {
+		{1, 0, caps->x_least, caps->x_most}, {1, 1, caps->y_least, caps->y_most},
+		{(caps->has & PORT_JOY_HAS_Z) != 0, 2, caps->z_least, caps->z_most},
+		{(caps->has & PORT_JOY_HAS_U) != 0, 4, caps->u_least, caps->u_most},
+		{(caps->has & PORT_JOY_HAS_V) != 0, 5, caps->v_least, caps->v_most},
+		{(caps->has & PORT_JOY_HAS_R) != 0, 3, caps->r_least, caps->r_most}};
+	int i;
+	for (i = 0; i < PORT_JOYPAD_AXES; i++)
+	{
+		if (!axes[i].there || axes[i].most <= axes[i].least)
+			continue;
+		pad->axis[pad->axes] = axes[i].place;
+		pad->least[pad->axes] = axes[i].least;
+		pad->most[pad->axes++] = axes[i].most;
+	}
+}
+
+/* whether a pad has the buttons, axes and direction pad of the DualShock 4 */
+static int port_joy_playstation_form(const struct port_joypad *pad, const struct port_joy_caps *caps)
+{
+	return pad->axes == PORT_JOYPAD_AXES && (caps->buttons == 13 || caps->buttons == 14) && (caps->has & PORT_JOY_HAS_DIRECTION);
+}
+
 /* A PlayStation pad has its right stick's up and down on one of the calls' last
    three axes and its triggers on the two others. Let go, the stick rests in
-   the middle and the triggers at 0, so the pad itself says which is which.
+   the middle and the triggers at 0, so the pad itself says which is which: 1.
    Where it does not (a trigger is held) the order stays as it is */
-static void port_joy_look_at_rest(struct port_joypad *pad)
+static int port_joy_look_at_rest(struct port_joypad *pad)
 {
 	struct { int order; unsigned char axis; unsigned long least, most; } last[3], one;
 	struct port_joy_state now;
 	int i, k, middle = 0, low = 0;
-	if (pad->model >> 16 != 0x054c || pad->axes != PORT_JOYPAD_AXES)
-		return;
 	memset(&now, 0, sizeof(now));
 	now.size = sizeof(now);
 	now.asked = PORT_JOY_ALL;
 	if (port_joy_state_of(pad->id, &now) != 0)
-		return;
+		return 0;
 	for (i = 0; i < 3; i++)
 	{
 		unsigned long quarter, raw;
@@ -393,7 +412,7 @@ static void port_joy_look_at_rest(struct port_joypad *pad)
 		}
 	}
 	if (low != 2 || middle != 1)
-		return;
+		return 0;
 	for (i = 1; i < 3; i++)
 		for (k = i; k > 0 && last[k].order < last[k - 1].order; k--)
 		{
@@ -407,6 +426,28 @@ static void port_joy_look_at_rest(struct port_joypad *pad)
 		pad->least[3 + i] = last[i].least;
 		pad->most[3 + i] = last[i].most;
 	}
+	return 1;
+}
+
+/* whether a pad of the model is there that has the DualShock 4's form and
+   rests as one does (a wheel with as many buttons and axes does not) */
+static int port_joy_like_playstation(unsigned long model)
+{
+	unsigned id;
+	for (id = 0; port_joy_calls(NULL) && id < PORT_JOYPAD_IDS; id++)
+	{
+		struct port_joy_caps caps;
+		struct port_joypad pad;
+		memset(&caps, 0, sizeof(caps));
+		if (port_joy_caps_of(id, &caps, sizeof(caps)) != 0 || ((unsigned long)caps.maker << 16 | caps.model) != model)
+			continue;
+		memset(&pad, 0, sizeof(pad));
+		pad.id = id;
+		port_joy_axes(&pad, &caps);
+		if (port_joy_playstation_form(&pad, &caps) && port_joy_look_at_rest(&pad))
+			return 1;
+	}
+	return 0;
 }
 
 int port_joypad_open(void *library, unsigned id, const unsigned long *models, int count, struct port_joypad *pad,
@@ -426,24 +467,9 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 		;
 	if (i == count || (fields = port_joy_map(pad->model, &length, &chosen)) == NULL)
 		return 0;
-	{
-		/* (their places in the state: X, Y, Z, R, U, V) */
-		const struct { int there; unsigned char place; unsigned int least, most; } axes[PORT_JOYPAD_AXES] = {
-			{1, 0, caps.x_least, caps.x_most}, {1, 1, caps.y_least, caps.y_most},
-			{(caps.has & PORT_JOY_HAS_Z) != 0, 2, caps.z_least, caps.z_most},
-			{(caps.has & PORT_JOY_HAS_U) != 0, 4, caps.u_least, caps.u_most},
-			{(caps.has & PORT_JOY_HAS_V) != 0, 5, caps.v_least, caps.v_most},
-			{(caps.has & PORT_JOY_HAS_R) != 0, 3, caps.r_least, caps.r_most}};
-		for (i = 0; i < PORT_JOYPAD_AXES; i++)
-		{
-			if (!axes[i].there || axes[i].most <= axes[i].least)
-				continue;
-			pad->axis[pad->axes] = axes[i].place;
-			pad->least[pad->axes] = axes[i].least;
-			pad->most[pad->axes++] = axes[i].most;
-		}
-	}
-	port_joy_look_at_rest(pad);
+	port_joy_axes(pad, &caps);
+	if (pad->axes == PORT_JOYPAD_AXES && (caps.maker == 0x054c || port_joy_playstation_form(pad, &caps)))
+		port_joy_look_at_rest(pad);
 	for (end = fields + length; fields < end; fields++)
 	{
 		const char *key, *value;

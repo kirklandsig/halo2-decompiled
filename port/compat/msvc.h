@@ -66,7 +66,9 @@ inline unsigned long long operator"" ui64(unsigned long long value) { return val
 
 /* The game reaches some switch defaults marked __assume(0). Report
    the location and continue instead of letting optimization discard
-   the path. Leave nonconstant arguments unevaluated in ordinary builds. */
+   the path. Leave nonconstant arguments unevaluated in ordinary builds.
+   Two places are reached (contrail_rendering.cpp, light_shadow_constants.cpp):
+   there the source has a part for the port that runs the console's case. */
 #ifdef __cplusplus
 #define PORT_ASSUME_TEXT(x) #x
 #define PORT_ASSUME_PREFIX(x) PORT_ASSUME_TEXT(x)

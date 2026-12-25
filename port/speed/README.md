@@ -11,10 +11,16 @@ frames a second at each screen, and where the processor time goes), the tests
 that hold every shorter way of drawing against the plain one, and this
 document. The drawing itself is in `port/graphics/`:
 
-- `graphics_raster.c`, the *raster stage*: a draw's triangles, which pixels
-  they cover, the queue of draws and the threads that work on them;
+- `graphics_triangles.c` and `graphics_raster.c`, the *raster stage*: the
+  first puts a draw's triangles together, cuts them and drops those nobody
+  sees; the second has which pixels they cover, the queue of draws and the
+  threads that work on them;
 - `graphics_pixel.c`, the *pixel stage*: a pixel's texture reads, its colour
-  program, the tests and the blend.
+  program, the tests and the blend;
+- `graphics_raster_lanes.h` and `graphics_pixel_lanes.h`, the parts built once
+  for each form ("the forms", below), with the forms' steps in
+  `graphics_lanes.h`, `graphics_halves.h` and `graphics_neon.h`;
+  `graphics_stages.h`, what the files know of each other.
 
 In this folder:
 
@@ -48,11 +54,11 @@ pixels on purpose (`HALO2_PORT_RASTER_HALF`), which is off unless asked for.
 ## How fast it is today
 
 **In short:** the scene the first level settles in takes 182 ms of processor
-time a frame, so 30 frames a second need about 5.5 free processors like
-this host's (a 2020 server processor at about 3 GHz). Eight free ones should
-hold it in most places of the levels, and the slowest scenes below would need
-8 to 12: that is worked out from the work a frame, not measured on such a PC.
-One with four needs `HALO2_PORT_RASTER_HALF` (below).
+time a frame, so 30 frames a second need about 5.5 free processors like this
+host's (a 2020 server processor at about 3 GHz). Eight should hold it in most
+places of the levels, and the slowest scenes below would need 8 to 12 (worked
+out from the work a frame, not measured on such a PC). One with four needs
+`HALO2_PORT_RASTER_HALF` (below).
 
 **Work a frame at each screen**, 640 by 480, and what a run got beside other
 programs (loads 64 to 133 on 32 processors, so the rates are far below what
@@ -141,32 +147,27 @@ then Windows:
 | Vulkan path, a card that takes no time | 2 | the menus | 31 to 40 / 26 to 35 | 5 to 18 / 17 to 20% | 1.0 to 1.4 |
 | the same | 2 | second level, standing | 28.8 / 27.2 | 7 / 12% | 0.9 / not measured |
 | the same | 2 | first level, opening scenes | 21.0 / 14.6 | 25 / 60% | 1.2 / 1.3 |
-| the same | 2 | a later level's first fight | 15.9 / 23.9 | 38 / 28% | 1.6 / 1.3 |
 | the same | 4 | the menus | 29 to 38 / 28 to 37 | 6 to 22 / 13 to 20% | 2.6 to 2.9 |
 | the same | 4 | second level, standing | 29.4 / 20.0 | 3 / 34% | 2.3 / 3.0 |
 | the same | 4 | first level, opening scenes | 23.6 / 23.8 | 25 / 26% | 2.5 / 2.4 |
-| the same | 4 | a later level's first fight | 29.5 / 25.3 | 4 / 28% | 2.7 / 2.9 |
 | software drawing | 2 | the menus | 6 to 10 / 9 to 17 | 66 to 81 / 43 to 62% | 0.8 to 1.1 / 0.2 to 0.7 |
 | the same | 2 | second level, standing | 8.5 / 7.6 | all | 0.3 / not measured |
 | the same | 2 | first level, opening scenes | 7.7 / 6.0 | 98 / 97% | 0.6 / 0.8 |
-| the same | 2 | a later level's first fight | 3.7 / 8.9 | 98 / 97% | 1.1 / 0.7 |
 | the same | 4 | the menus | 11 to 29 / 18 to 34 | 26 to 62 / 19 to 37% | 0.5 to 2.4 / 0.6 to 2.0 |
 | the same | 4 | second level, standing | 7.6 / 15.2 | 100 / 95% | 2.0 / 0.8 |
 | the same | 4 | first level, opening scenes | 11.6 / 14.8 | 91 / 74% | 1.7 / 1.0 |
-| the same | 4 | a later level's first fight | 19.1 / 26.3 | 51 / 15% | 0.6 / 0.4 |
 
-The menus' rows count their screens that run at 60, and the fight's rows are
-its first 40 s. Read the last column first: a run that lost two of its four
-processors says what two can do, and Linux and Windows lost different shares,
-so the table does not compare them. With a graphics card two processors nearly
-carry a level's standing scene. The opening scenes miss frames: putting
-vertices through the vertex programs takes 10 to 12 ms of a frame there, and 15
-to 18 in the menus, all on the main thread. The software drawing does not reach
-30 in the levels on four. Part of its work there comes from other programs
-sharing the processors: the draws of the first level's steady scene take 107 ms
-when one thread draws the same frame again and again and nothing disturbs it,
-and 142 to 153 under load. The heaviest place found is in the fifth level, 158
-ms counted that way.
+The menus' rows count their screens that run at 60. Read the last column first:
+a run that lost two of its four processors says what two can do, and Linux and
+Windows lost different shares, so the table does not compare them. With a
+graphics card two processors nearly carry a level's standing scene. The opening
+scenes miss frames: putting vertices through the vertex programs takes 10 to 12
+ms of a frame there, and 15 to 18 in the menus, all on the main thread. The
+software drawing does not reach 30 in the levels on four. Part of its work there
+comes from other programs sharing the processors: the draws of the first level's
+steady scene take 107 ms when one thread draws the same frame again and again
+and nothing disturbs it, and 142 to 153 under load. The heaviest place found is
+in the fifth level, 158 ms counted that way.
 
 **Split screen.** One run went through the twelve multiplayer maps, each
 player walking and firing for 40 s a map, on processors that other programs
@@ -193,12 +194,10 @@ frames a second each frame has three steps in it.
 
 **Loading a level** goes by frames: the game reads its map a piece at a time
 and waits for the blank between pieces. From the difficulty screen into the
-first level it is 3.6 s. The first time it is 7 to 10 s, as the game then
-copies the map to its cache folder, a piece of 256 KB or 1 MB for every two
-frames. That is the game's own pace, as on the console. With a graphics card
-such a frame has 1.6 ms of work and 15.5 ms of waiting. In the software drawing
-it takes about 50 ms of all threads, so a PC whose processors cannot do that
-between two blanks shows fewer frames and loads more slowly.
+first level it is 3.6 s, the first time 7 to 10 s, as the game then copies the
+map to its cache folder. That is the game's own pace, as on the console. In the
+software drawing such a frame takes about 50 ms of all threads, so a PC whose
+processors cannot do that between two blanks loads more slowly.
 
 **Memory** does not grow. A wandering player in the third level, for an hour
 on the Vulkan path (88,000 frames, `--graphics quiet`, so a real driver's own
@@ -233,7 +232,7 @@ place, which the game uses to stitch its strips together and which cover
 nothing; and those wholly before the near plane, as a level's large meshes
 have by the thousand behind the player. The tests are the later steps' own,
 asked earlier, and the first two only where no cut could have changed the
-triangle ("the cull at the assembly" in `graphics_raster.c`).
+triangle ("the cull at the assembly" in `graphics_triangles.c`).
 
 A small draw (32 triangles at most) is held back for a moment. If the next one
 is the same in everything but its triangles, they are put behind the first
@@ -311,7 +310,10 @@ most 32. The first 16 are always at work, and the others only while the host
 has processors for them: every quarter of a second or so the time the threads
 were awake is compared with the time they really ran, and more are put to
 work or some parked ("the drawing threads at work follow the free
-processors").
+processors"). On a phone the large processors alone count, those with at
+least half the speed the host names for the fastest: a draw that waits for a
+whole one before it waits for that one's slowest band, and a small processor
+takes three to five times as long over a band.
 
 ### A triangle in a band
 
@@ -337,12 +339,15 @@ pixels", "the band walk four or eight columns at a time"):
 
 *The forms.* The steps of a group are written once and built three times: with
 registers of eight numbers (AVX2 and FMA: most processors since 2013), with
-eight numbers in two registers of four ("eight lanes by halves" in
-`graphics_pixel.c`; SSE4.1, since about 2008), and with four. The second
-decides as seldom as the first what is the same for a group (the level, a
-texture's place in memory, the passes below), has the same machine code for
-the colours, run on one half after the other, and needs about half the work
-of the last.
+eight numbers in two registers of four (`graphics_halves.h`; SSE4.1, since
+about 2008, and 64-bit ARM), and with four. The second decides as seldom as
+the first what is the same for a group (the level, a texture's place in
+memory, the passes below) and needs about half the work of the last.
+
+*On 64-bit ARM* the form by halves is built from the same lines. The SSE steps
+it takes are written for that processor in `graphics_neon.h` and
+`port/compat/not_x86/emmintrin.h`, with the same bits for every number, also for
+those out of range. A picture is therefore the PC's, byte for byte.
 
 ### A pixel's colour
 
@@ -351,10 +356,11 @@ every pixel ("the draw's pixel program, compiled once a draw"). The plain way,
 kept as the reference, interprets the program at each pixel; the plan takes
 the same single-precision steps on the same numbers in the same order.
 
-*Machine code.* The colour program is written as the processor's own
+*Machine code.* The colour program is written as an x86 processor's own
 instructions, once a draw, or found again among those written before ("the
 combiners as machine code for eight pixels"; "the plan's combiners as machine
-code" is the form for four).
+code" is the form for four). Any other processor gets the same program as a
+list of steps, each a few instructions that end with the jump to the next.
 
 *Levels of detail.* The level comes from how far a texture's coordinates move
 from one pixel to the next. It is not worked out where it cannot matter: where
@@ -514,7 +520,7 @@ the run.
 | --- | --- | --- |
 | `HALO2_PORT_RASTER_HALF` | every pixel | `1`: every second row of the scene; `2`: every second column too |
 | `HALO2_PORT_PIXEL_SPREAD` | several reads where a material asks | `0`: one read, blurred at a slant |
-| `HALO2_PORT_RASTER_THREADS` | as many as processors, the count at work follows the free ones | a number: so many, all at work (up to 32); `1`: no thread of its own |
+| `HALO2_PORT_RASTER_THREADS` | as many as processors (a phone's large ones), the count at work follows the free ones | a number: so many, all at work (up to 32); `1`: no thread of its own |
 
 **The queue and the threads** (raster stage)
 
@@ -528,7 +534,7 @@ the run.
 | `HALO2_PORT_RASTER_JOIN` | small draws joined | `0`: each by itself |
 | `HALO2_PORT_RASTER_CLEAR` | clears and copies queued | `0`: the device waits and does them itself |
 | `HALO2_PORT_RASTER_VISIBILITY` | tests' counts come later | `0`: such a draw drawn at once; `check`: both, the counts compared |
-| `HALO2_PORT_RASTER_PASSES` | passes follow the bands before them | `0`: they wait for the whole draw; `w`: meshes seen in depth follow too (no gain, so off) |
+| `HALO2_PORT_RASTER_PASSES` | passes follow the bands before them | `0`: they wait for the whole draw |
 | `HALO2_PORT_RASTER_TESTED` | a depth buffer only tested is read | `0`: counts as written |
 | `HALO2_PORT_RASTER_ROWS` | same rows are laid out alike | `0`: only with the same size and format |
 | `HALO2_PORT_RASTER_KEEP` | only the part of a state a draw reads is copied | `0`: all of it; `check`: the rest filled with a pattern |
@@ -561,7 +567,7 @@ the run.
 | --- | --- | --- |
 | `HALO2_PORT_PIXEL_WIDE` | eight pixels side by side, by halves without AVX2, four without SSE4.1 | `0`: one at a time; `4`: four; `halves`: eight by halves; `check`, `check4`, `checkhalves`: every band both ways |
 | `HALO2_PORT_PIXEL_PLAN` | the plan | `0`: the interpreter; `check`: both, at every pixel |
-| `HALO2_PORT_PIXEL_CODE` | the program as machine code | `0`: in C; `check`: both |
+| `HALO2_PORT_PIXEL_CODE` | the program as machine code; a list of steps where the processor is no x86 | `0`: the list, and in C for four pixels; `check`: both |
 | `HALO2_PORT_PIXEL_KEPT` | levels kept worked out | `0`: read from the memory; `check`: compared before each draw's first use |
 | `HALO2_PORT_PIXEL_EVEN` | passes that are not at a slant go by rows, whatever their step, with or without a moved read | `0`: each pixel's own reads |
 | `HALO2_PORT_PIXEL_SPREAD_TOGETHER` | the several reads of eight pixels share their level | `0`: one read after another |
@@ -588,6 +594,7 @@ the hidden blocks change, so those are off under it.
 ## The tests
 
     python3 port/speed/test.py          # this folder's tests: no game data, no graphics device
+    python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
     python3 port/graphics/test.py       # the graphics tests: frames against known checksums
 
 Both print a line a check and end with the count; both exit with 1 when one
@@ -612,7 +619,7 @@ at a folder of your own under `build/`, and two of them can run side by side
 without touching each other's files or a player's saves.
 
 **The host tests** are small C programs in `host/`, built and run by
-`test.py`. Each takes one of the two stage files in whole, draws random
+`test.py`. Each takes one of the stage files in whole, draws random
 things two ways on the same memory and compares every byte. Each counts how
 often the way it tests was really taken, and `test.py` asks for those counts
 too, as a test that never meets its case proves nothing.
@@ -626,7 +633,8 @@ too, as a test that never meets its case proves nothing.
 | `host/spread_test.c` | several reads a pixel, and a texel's alpha that leaves the pixel out, against the rule worked out again in double precision |
 | `host/kill_test.c` | random draws that drop pixels by a texel's alpha, eight at once against a pixel at a time: colour, depth and every count |
 | `host/dark_test.c` | random programs, blends and textures with black parts, with and without the groups that add 0 left out: the same colours, depths and counts; and each band against the walk that takes a pixel at a time |
-| `host/program_test.c` | the colour program's machine code in AVX2's steps and in SSE4.1's, on random programs and registers, against the plan's own steps |
+| `host/program_test.c` | the colour program's machine code in AVX2's steps and in SSE4.1's, and its list of steps, on random programs and registers, against the plan's own steps |
+| `host/steps_test.c` | every SSE step the drawing takes, on random and on awkward numbers: a sum for each, the same as a PC program and as an ARM one |
 | `host/named_test.c` | triangles put together from corners that carry their number against the plain way, over random lists, strips, fans and strips of quads; and the plain way with the triangles before the near plane left out against all of them put together |
 | `host/water_test.c` | the water's pairs of signed bytes and its moved reads, against the rule in double; a queued draw keeps the numbers it was queued with |
 | `host/shadow_test.c` | the lights' depth maps: every compare, format, address mode and border, places far outside the map and places that are no numbers, and a draw that reads its own depth buffer, against the rule in double |
@@ -648,7 +656,9 @@ and every table against made-up run files.
 
 Most of the host tests run in each of the three forms, whatever the processor
 has. Their bands' registers hold no numbers when a draw begins, so a part
-that is read and was never filled shows in the picture.
+that is read and was never filled shows in the picture. The emulator does not
+keep the order in which one processor's stores and loads are seen by another,
+as a real one does, so `--arm` holds each test to one processor.
 
 **In the whole game** the same checks are switched on for a run, which goes
 through draws no made-up test thinks of:
@@ -656,8 +666,7 @@ through draws no made-up test thinks of:
     python3 port/speed/run.py --script campaign --seconds 620 --graphics software --stand-in g_484b38 \
         --name wide --env HALO2_PORT_PIXEL_WIDE=check
 
-The table then has the check's last counts: how much was compared, and how
-much of it differed (it has to be 0).
+The table then has the check's last counts; what differed has to be 0.
 
 ## How to measure
 
@@ -724,14 +733,14 @@ draws. A run that lost a third of its processors to other programs says little
 about a PC of its own: compare runs begun together, and read the times file's
 `cpu` column where the build has one, the main thread's own processor time.
 `--quiet 0.6` keeps only the seconds in which the others took at most 0.6 of
-the held processors, the nearest a shared machine comes to such a PC.
-Two runs begun together never get the same processors.
+the held processors, the nearest a shared machine comes to such a PC. Two runs
+begun together never get the same processors.
 
-Writing those times costs time itself, on Windows most: a look at the clock is a
-call of the system there, 0.3 to 0.4 us under Wine, and every draw has several. `--plain` asks the device for nothing and counts the
-frames in the program's memory instead (a Windows program needs its link map
-for that, `--map`). Its table has the frames a second and the processor time a
-frame alone, and is the one to trust for Windows.
+Writing those times costs time itself, on Windows most (a look at the clock is a
+call of the system there). `--plain` asks the device for nothing and counts the
+frames in the program's memory instead (a Windows program needs its link map,
+`--map`): the frames a second and the processor time a frame alone, and the
+table to trust for Windows.
 
 A Windows program is told how many threads may draw
 (`HALO2_PORT_RASTER_THREADS`), as Wine names every processor of the host
@@ -800,11 +809,9 @@ come at less than 30 a second, or read the main thread's functions.
 
 ## What the tables show
 
-- **Frames a second at each screen.** A window runs from one press of the
-  script to the next and is named by the press's comment. Besides the frames
-  and draws it has the main thread's busy share and the host graphics
-  device's.
-- **Frames a second by time**, for parts the presses do not mark.
+- **Frames a second at each screen**, from one press of the script to the next,
+  with the main thread's busy share and the host graphics device's; and **by
+  time**, for parts the presses do not mark.
 - **Processor time by thread, stage and function.** A stage is the source file
   a function comes from, or the library, or the kernel. The colour programs'
   machine code is a stage of its own.
@@ -814,17 +821,14 @@ come at less than 30 a second, or read the main thread's functions.
   one can share is holding them up. Threads that wait are short of processors.
 - **The draw queue, the band pipeline, the set-up ahead** (`--env
   HALO2_PORT_RASTER_QUEUE=notes`): draws queued, joined and set up ahead,
-  draws that waited for an earlier one, bands' draws drawn.
-- **The threads at work**: how many the host had room for, over the run.
-- **The bands that wait and the threads that are called**: how often a band
-  was left because its next draw waits for an earlier one, how often that
-  one's end opened it, and how often a drawing thread slept and was called.
+  draws that waited for an earlier one, bands' draws drawn; the threads at work;
+  how often a band was left waiting and opened again, and how often a drawing
+  thread slept and was called.
 - **The waits**: the device's thread's time in waits, by what it waited for.
 - **The cull at the assembly, the device's steps in the queue's order**:
   triangles never put together; clears, copies and visibility tests queued.
 - **Draws by shape** (`--census`), the costliest first, and grouped by the
   length of the program and by whether the triangles are seen in depth.
-- **A check's counts**, one section for each check that was on.
 
 ## How the sampler works
 
@@ -835,13 +839,9 @@ thread of the sampler's puts these into a file every 20 ms, with every thread's
 processor time and its time without a processor every 2 s. `run.py` then turns
 addresses into functions and lines.
 
-- The host's own profiler needs an administrator's rights here, so the port
-  has its own.
 - The timers are per thread because the host graphics device's threads block
   every signal, and a timer for the whole process would give their ticks to
   some thread asleep.
-- The sampler keeps its memory small (1 MB) because the graphics device needs
-  one fixed range of addresses free.
 - The link keeps a program's source lines in a file of their own beside it
   (`image-run.elf.debug`). Copy the two together, or the tables cannot say
   which file a function comes from; `run.py` and `few.py` do.
@@ -866,13 +866,13 @@ addresses into functions and lines.
   walls) are still worked out.
 - *One kind of draw still goes through the interpreter*: one whose last sum
   may pass 1. The levels looked at have none.
-- *The game's main thread.* It puts triangles together and copies draws
-  into the queue, 16 to 20 ms a frame in the levels with the game's own work,
-  and nothing else can share it. The queue keeps whole triangles; keeping
-  vertices, each once, would copy less. A fifth of the vertices that a level
-  runs, and more than a third in some scenes, belong to draws of which nothing
-  reaches the screen: a look at a draw's box first would save them. A second
-  thread could write the corners' record for the card.
+- *The game's main thread.* It puts triangles together and copies draws into the
+  queue, 16 to 20 ms a frame in the levels with the game's own work, and nothing
+  else can share it. The queue keeps whole triangles; keeping vertices, each
+  once, would copy less. A second thread could write the corners' record for the
+  card. An eighth of the vertices that a level runs, and one in thirty with four
+  players, belong to draws that lie past a side of the screen. A look at a
+  draw's box finds them, but costs nearly what it saves.
 - *Waits for a whole draw.* About three draws in a hundred read what an
   earlier one wrote in a way that no table of rows covers, and their bands wait
   for its last band. The threads' looking, sleeping and waking takes about 3 ms
@@ -883,17 +883,17 @@ addresses into functions and lines.
 - *Depth maps the game does not make* (swizzled, mirrored) are read a pixel at
   a time.
 
-**Tried, with no gain, and left out:** meshes that follow the bands of the
-draw before them (`HALO2_PORT_RASTER_PASSES=w`); the processor's own
-instruction for eight reads at once (gather), which was slower than eight
-plain loads on the processor tried; the form by halves in AVX's steps for
-processors that have AVX and not AVX2. A pass that draws the scene's depth alone
-first is not worth building either: the pixels still hidden behind others
-are 4 to 6% of the bands' walk.
+**Tried, with no gain, and left out:** meshes that follow the bands of the draw
+before them; the processor's own instruction for eight reads at once (gather),
+slower than eight plain loads; the form by halves in AVX's steps. A pass that
+draws the scene's depth alone first is not worth building either: the pixels
+still hidden behind others are 4 to 6% of the bands' walk.
 
 **Never tried:** a processor with exactly eight free threads and nothing else
 to do; a real processor without AVX2 (its form was drawn and timed on this
-one, and its tests ran on emulated models of six older ones).
+one, and its tests ran on emulated models of six older ones); a real ARM
+processor (an emulator's time says nothing; its instructions were counted: 330
+to 980 a written pixel in six scenes).
 
 **Not known:** the console's own rules under [Choices](#choices), and how the
 water looks near a shore: its rule is tested against numbers worked out from

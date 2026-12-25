@@ -1,10 +1,8 @@
-/* port/graphics/water_test.cpp: the game's water (round 376): a texture
-   of pairs of bytes (format 0x28, its parts signed where the stage's
-   colour sign says so) on stage 0, and texture mode 6 on stages 1 to 3,
-   each of which reads its own texture at its own place moved by the pair
-   an earlier stage read, turned by the stage's four numbers
-   (graphics_pixel.c's port_pixel_push, lane 2's round 261;
-   graphics_shader.c's case 6).
+/* port/graphics/water_test.cpp: the game's water: a texture of pairs of bytes (format
+   0x28, its parts signed where the stage's colour sign says so) on stage 0, and texture
+   mode 6 on stages 1 to 3, each of which reads its own texture at its own place moved by
+   the pair an earlier stage read, turned by the stage's four numbers (graphics_pixel.c's
+   port_pixel_push; graphics_shader.c's case 6).
 
    Part one: rectangles with one pair all over and one place all over, the
    pixel worked out here by the rule alone: every way the four parts can be

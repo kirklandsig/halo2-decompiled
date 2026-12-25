@@ -1,6 +1,6 @@
 /* port: the host's part of the native networking for a Windows host
-   (online_host_system.h; online_host.c has the shared part and the POSIX
-   host's): the game's socket calls on the system's socket library, its
+   (online_host_system.h; online_host.c has the part that every host shares,
+   online_host_posix.c is this file's twin): the game's socket calls on the system's socket library, its
    error numbers, the host's interfaces and its random source.
 
    Names. The game's objects define five socket calls with C linkage that
@@ -47,7 +47,7 @@
      alone, unless the game asked for the address to be shared: a second
      copy with the same port base is told, as on a POSIX host;
    - a connection attempt that failed shows in a wait's third set and not
-     in its write set, which is what the game wants (online_host.c);
+     in its write set, which is what the game wants (online_host_system.h);
    - a wait on no socket at all is an error; here it is a pause;
    - the interface list has no word for "running", and its first entry is
      often not the network the player means (online_host_system.h says how

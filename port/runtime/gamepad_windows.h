@@ -62,14 +62,13 @@ struct port_joypad
 	struct port_joypad_bind bind[PORT_JOYPAD_BINDS];
 };
 
-/* whether there is a map for a model, the port's own or a line of the
-   player's; not for one that another program keeps for itself
-   (SDL_GAMECONTROLLER_IGNORE_DEVICES, which a launcher that shows the pad a
-   second time sets) */
+/* whether the player has a map for a model; not for one that another program
+   keeps for itself (SDL_GAMECONTROLLER_IGNORE_DEVICES, which a launcher that
+   shows the pad a second time sets) */
 int port_joypad_mapped(unsigned long model);
-/* whether a PlayStation pad of a model is not to be read by its own reports
-   (gamepad_playstation.c): a line in HALO2_PORT_GAMEPAD_MAP or its file says
-   how it is read, or another program keeps it for itself */
+/* whether a pad of a model that the port could read by its own reports
+   (gamepad_reports.c) is not to be read so: a line in HALO2_PORT_GAMEPAD_MAP
+   or its file says how it is read, or another program keeps it for itself */
 int port_joypad_chosen(unsigned long model);
 /* the joystick calls' pad ID, when there is one of the COUNT MODELS with a
    map: 1, *PAD filled and its state in *STATE. LIBRARY: where the calls are

@@ -47,8 +47,14 @@
    the games that follow the first (and_another below), and PORT_TEST_PRESET
    takes one of the ready-made variants of the kind (choose_the_variant below).
 
-   PORT_TEST_SWITCH, PORT_TEST_BOARD, PORT_TEST_HITS and PORT_TEST_MUTE at 1
-   add what full_house_test_world.h, _board.h, _hits.h and _mute.h tell of.
+   PORT_TEST_SWITCH, PORT_TEST_BOARD, PORT_TEST_DRIVE, PORT_TEST_HITS and
+   PORT_TEST_MUTE at 1 add what full_house_test_world.h, _board.h, _drive.h,
+   _hits.h and _mute.h tell of, and the settings of port/window that
+   full_house_test.py --mouse gives a copy what _mouse.h does. In every game a
+   copy writes down who jumps on its screen (_jumps.h).
+
+   With PORT_TEST_SLOW each of this copy's frames in the map takes so many
+   milliseconds longer, as on a PC that is slow at drawing.
 
    After the frames in the map each copy writes where it had every player
    (DIR/NAME-samples: the count, a word with bits for the players of this
@@ -116,6 +122,8 @@ static struct
 static long scene;
 static long locals = 1;
 static long house_frames;
+static long house_plays;		/* the frames of this play */
+static long slow_frames;		/* PORT_TEST_SLOW: each frame in the map takes so many milliseconds more, as on a PC that draws slowly */
 static real house_path[PLAYERS];	/* how far each player went on foot here, in steps of less than 2 */
 static real house_last[PLAYERS][3];
 static long house_seen[PLAYERS];	/* the frames it had a unit */
@@ -166,10 +174,22 @@ static void sign_in_controllers(long first, long last)
 
 static void wait_for_files(const char *directory, const char *what, long from, long to, unsigned int limit);
 
+static bool drive_asked;		/* PORT_TEST_DRIVE (full_house_test_drive.h) */
+
+/* a time kept as "since then": never 0, which says there is none, and never
+   ahead of the clock, or the time since would be endless */
+static unsigned int marked(unsigned int now)
+{
+	return (now - 1) | 1;
+}
+
+#include "full_house_test_mouse.h"
 #include "full_house_test_objective.h"
 #include "full_house_test_world.h"
 #include "full_house_test_board.h"
+#include "full_house_test_jumps.h"
 #include "full_house_test_hits.h"
+#include "full_house_test_drive.h"
 
 /* ---- voice in the full house (PORT_TEST_VOICE 1) ----
 
@@ -496,7 +516,7 @@ static void house_voice_frame(void)
 		if (!sure)
 			house_turn.sure_since[t] = 0;
 		else if (!house_turn.sure_since[t])
-			house_turn.sure_since[t] = (now - 1) | 1;
+			house_turn.sure_since[t] = marked(now);
 		if (maybe)
 			house_turn.maybe_until[t] = (now + HOUSE_MAYBE_AFTER) | 1;
 		if (talking && house_turn.sure_since[t] && now - house_turn.sure_since[t] >= HOUSE_SURE_AFTER)
@@ -554,6 +574,7 @@ static void house_pads(unsigned int now)
 		objective_pad(i, now, &pad);
 		switch_pad(i, &pad);
 		board_pad(i, &pad);
+		drive_pad(i, &pad);
 		hits_pad(i, &pad);
 		if (i == 0 && house_radio_down)
 			pad.analog[5] = 255;				/* white */
@@ -809,16 +830,22 @@ static void play_the_house(unsigned int milliseconds)
 	while (port_link_test_milliseconds() - start < milliseconds && g_session_lifecycle_state.state == 3)
 	{
 		unsigned int before = port_link_test_milliseconds();
+		mouse_frame();
 		house_pads(before - start);
 		frame();
 		house_sample();
 		world_frame();
 		switch_frame();
 		board_frame();
+		drive_frame();
+		jumps_frame();
 		hits_frame();
 		if (objective_looks())
 			objective_frame();
 		house_voice_frame();
+		house_plays++;
+		if (slow_frames)
+			port_link_test_sleep((int)slow_frames);
 		if (port_link_test_milliseconds() - before > longest)
 			longest = port_link_test_milliseconds() - before;
 		pace();
@@ -836,14 +863,16 @@ static void play_the_house(unsigned int milliseconds)
 	}
 	house_pads_still();
 	unsigned int took = port_link_test_milliseconds() - start;
-	printf("%splayed for %u ms: %ld ticks of the game, the longest frame %u ms; owner state %ld\n", who, took,
-		(g_game_time_globals ? g_game_time_globals->game_time : 0) - ticks, longest, g_session_lifecycle_state.state);
+	printf("%splayed for %u ms: %ld ticks of the game in %ld frames, the longest %u ms; owner state %ld\n", who, took,
+		(g_game_time_globals ? g_game_time_globals->game_time : 0) - ticks, house_plays, longest, g_session_lifecycle_state.state);
+	house_plays = 0;
 	fflush(NULL);
 }
 
 static void forget_the_walks(void)
 {
 	world_anew();
+	jumps_anew();
 	hits_anew();
 	house.count = house.own_mask = 0;
 	house_most = 0;
@@ -881,6 +910,8 @@ static void house_walks(const char *directory, long players)
 	world_ends(directory);
 	switch_ends();
 	board_ends(directory);
+	drive_ends();
+	jumps_end(directory);
 	hits_ends(directory);
 	if (leads())
 		tell(directory, house_file("leads"));
@@ -960,7 +991,16 @@ static void choose_the_variant(void)
 	long preset = port_link_test_setting_number(name, 0), count = 0;
 	game_variant_initialize_defaults(&house_variant, objective_kind);
 	objective_teams = objective_kind >= KIND_FLAG;
+	objective_in_rounds = house_variant.round_limit > 0;
 	objective_ready_made = preset > 0;
+	sprintf(name, house_game > 1 ? "PORT_TEST_WAY%ld" : "PORT_TEST_WAY", house_game);
+	hits_way = port_link_test_setting_number(name, 0);
+	long weapon = hits_way == HITS_BESIDE ? HITS_RIFLE : hits_way;
+	if (hits_asked && weapon > 0 && weapon < HITS_BLOW)
+	{
+		house_variant.primary_starting_weapon = (char)weapon;	/* as the menu's "starting weapon" sets it, */
+		house_variant.secondary_starting_weapon = 1;		/* and none beside it */
+	}
 	if (preset <= 0)
 		return;
 	s_game_variant_settings *settings = game_variant_settings_table();
@@ -981,6 +1021,7 @@ static void choose_the_variant(void)
 			printf(" %ld=%ld", one->settings[k].setting_index, one->settings[k].value);
 		printf("\n");
 	}
+	objective_in_rounds = house_variant.round_limit > 0;
 	printf("%s%ld ready-made variants of this kind\n", who, count);
 	check(built, "the ready-made variant is there, and needs no change");
 }
@@ -1435,9 +1476,12 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	locals = port_link_test_setting_number("PORT_TEST_LOCAL", 1);
 	scene = port_link_test_setting_number("PORT_TEST_SCENE", SCENE_WHOLE);
 	board_asked = port_link_test_setting_number("PORT_TEST_BOARD", 0) != 0;
+	board_roofs_only = port_link_test_setting_number("PORT_TEST_BOARD", 0) == 2;
+	drive_asked = port_link_test_setting_number("PORT_TEST_DRIVE", 0) != 0;
 	switch_asked = port_link_test_setting_number("PORT_TEST_SWITCH", 0) != 0;
 	hits_asked = port_link_test_setting_number("PORT_TEST_HITS", 0) != 0;
 	hits_directory = argv[2];
+	slow_frames = port_link_test_setting_number("PORT_TEST_SLOW", 0);
 	house_talks = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
 	house_mutes = house_talks && locals > 1 && port_link_test_setting_number("PORT_TEST_MUTE", 0) != 0;
 	house_frames_lost = (unsigned int)port_link_test_setting_number("PORT_TEST_VOICE_LOST", 0);

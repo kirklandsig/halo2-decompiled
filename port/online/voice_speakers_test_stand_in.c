@@ -2,7 +2,7 @@
    sound device's voice source (port/sound/voice_source.h), for the
    programs that link port/online's host side without the sound device
    (build_test.py's two tests). It records what the host side asks of the
-   speakers (online_host.c) for the native test to check: the
+   speakers (voice_headset.c) for the native test to check: the
    last route, each talker's on or off, and the samples fed to each. It
    has no mixer, so it plays nothing: a talker holds what it was fed while
    on, at most a second's worth as the voice source keeps.
@@ -78,6 +78,12 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
 	if (talker >= sound_voice_talkers)
 		return 0;
 	return port_test_speakers_seen.fed[talker] < sound_voice_rate ? port_test_speakers_seen.fed[talker] : sound_voice_rate;
+}
+
+int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
+{
+	unsigned held = sound_voice_held(talker);
+	return held ? (int)(held / 8) : -1;
 }
 
 #endif /* PORT_ONLINE_NATIVE */

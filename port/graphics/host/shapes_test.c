@@ -1,5 +1,5 @@
 /* port/graphics/host/shapes_test.c: the list of a run's shapes kept for
-   the next run (graphics_shapes.c, round 373), a host C test of test.py's
+   the next run (graphics_shapes.c), a host C test of test.py's
    (one folder down, so port/link.py, which links every C file one level
    under port/, never takes it into the game). Runs one after another on
    one file: what a run adds comes back in the next one's order (the last
@@ -158,6 +158,27 @@ int main(void)
 		count = run(NULL, 0, got, 100);
 		check(good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY,
 			"a changed entry is left out and the file mended");
+	}
+	/* two games that both found no file: a first line from each, the second one
+	   behind the first game's first record */
+	{
+		int const both[] = { 5, 3, 9 };
+		static unsigned char head[TEST_HEAD], entries[3 * TEST_ENTRY];
+		remove(test_file);
+		run(first, 3, got, 100);
+		f = fopen(test_file, "rb");
+		good = f && fread(head, sizeof(head), 1, f) == 1 && fread(entries, sizeof(entries), 1, f) == 1;
+		if (f)
+			fclose(f);
+		f = fopen(test_file, "wb");
+		good = good && f && fwrite(head, sizeof(head), 1, f) == 1 && fwrite(head, sizeof(head), 1, f) == 1 &&
+			fwrite(entries, TEST_ENTRY, 1, f) == 1 && fwrite(head, sizeof(head), 1, f) == 1 &&
+			fwrite(entries + TEST_ENTRY, TEST_ENTRY, 2, f) == 2;
+		if (f)
+			fclose(f);
+		count = run(NULL, 0, got, 100);
+		check(good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY,
+			"a file that games at once have begun two and three times is read whole and mended");
 	}
 	/* a list of other records */
 	count = port_shapes_open(TEST_BYTES + 4, 100);

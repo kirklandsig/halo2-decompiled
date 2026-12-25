@@ -1,4 +1,4 @@
-/* port/graphics/graphics_time.c: where a frame's time goes (round 349).
+/* port/graphics/graphics_time.c: where a frame's time goes.
    The drawing thread's time is split into the device's parts (the
    vertex stage, a draw's triangles, the backend's recording, its texture
    uploads and pipelines, the game's memory to and from the backend's
@@ -49,7 +49,7 @@ static char const *const port_time_names[PORT_TIME_PARTS] = {
 };
 
 /* the measured thread, kept as its host thread id in a plain static
-   (round 351: no thread-local variable, which the port's Windows build
+   (no thread-local variable, which the port's Windows build
    cannot provide). port_time_claimed is 0 until a thread has taken the
    place, 1 while the winner writes its id, 2 once the id can be read. */
 #ifdef _WIN32

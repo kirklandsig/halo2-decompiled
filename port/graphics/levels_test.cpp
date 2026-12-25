@@ -1,7 +1,6 @@
-/* port/graphics/levels_test.cpp: the shapes of a level made before its
-   first frame, and the pipelines given back (round 377: graphics_level.c,
-   graphics_vulkan.c). test.py runs it on both paths and with each part
-   turned off.
+/* port/graphics/levels_test.cpp: the shapes of a level made before its first frame, and the
+   pipelines given back (graphics_level.c, graphics_vulkan.c). test.py runs it on both paths
+   and with each part turned off.
 
    The program stands for the game: it has the game's pointers to its
    loaded tags (graphics_level.c names them weakly, so the ones here take
@@ -23,10 +22,9 @@
              than were made for it: which ones go
      late    a level whose shapes come long after its draws asked for them,
              each just before the pipelines not used for long are given back
-             (round 379; the stand-in loader makes the pipelines slow, or
+             (the stand-in loader makes the pipelines slow, or
              refuses some, in this part and the four after it)
-     left    so many levels, each left as soon as it has come (with the three
-             below from lane 1's review, its round 280)
+     left    so many levels, each left as soon as it has come
      refused a level some of whose pipelines the host device refuses, and the
              same level come again
      place   the same, and then every pipeline given back and another level
@@ -624,7 +622,7 @@ static void levels_part(int levels, int whole, int from)
 
 /* presents with nothing drawn between them, long enough for every pipeline
    to go, the one the last draw was sent with too: the state kept as sent
-   must not name it afterwards (round 378) */
+   must not name it afterwards */
 static void quiet_part(void)
 {
 	enum { QUIET = 80 };
@@ -681,7 +679,7 @@ static void few_part(void)
 	printf("few %lu %lu %d\n", before[4], after[4], port_vulkan_out_of_turn());
 }
 
-/* ---- late, left, refused, place and ends (round 379) ---- */
+/* ---- late, left, refused, place and ends ---- */
 
 /* the program's threads */
 static long threads_now(void)
@@ -719,7 +717,7 @@ static unsigned long frame_drawn(int level)
 	level_draw(level, 0);
 	D3DDevice_Swap(0);
 	port_vulkan_pixel_counts(after);
-	return after[0] - before[0];
+	return after[PORT_VKP_DRAWN] - before[PORT_VKP_DRAWN];
 }
 
 /* every frame has all the level's draws, so none of their shapes is long
@@ -850,7 +848,7 @@ static void stood_part(void)
 		port_vulkan_level_counts(&level);
 	}
 	port_vulkan_pixel_counts(counts);
-	printf("stood %lu %lu\n", least, counts[10]);
+	printf("stood %lu %lu\n", least, counts[PORT_VKP_PIPELINES_REFUSED]);
 	TEST_CHECK("stood", "the draws of refused shapes have the picture they had", frame(0, 0) == hash);
 }
 

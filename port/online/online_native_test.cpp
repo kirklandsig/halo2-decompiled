@@ -2464,7 +2464,7 @@ static void voice_sound(void)
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", spoken);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", played);
 	port_test_setenv("PORT_TEST_SERVER_STACKS", stacks);
-	sound_settings(engine, "pulse", "pulse");
+	sound_settings(engine, "host", "host");
 	engine->UnregisterRemoteTalker(five);
 	engine->RegisterRemoteTalker(five);
 	run = sound_run(engine, five, 4200, 0, 0, 0);
@@ -2492,7 +2492,7 @@ static void voice_sound(void)
 	/* no server */
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", NULL);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", NULL);
-	sound_settings(engine, "pulse", "pulse");
+	sound_settings(engine, "host", "host");
 	run = sound_run(engine, five, 300, 300, 0, 0);
 	check(test_headset(engine, 0) && run.given == 0, "sound: with no server the headset is silent (it says so)");
 	sound_settings(engine, NULL, NULL);
@@ -2657,7 +2657,7 @@ static void voice_overflow(void)
 	port_test_speech(spoken, 8000);
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", spoken);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", played);
-	sound_settings(NULL, "pulse", "pulse");
+	sound_settings(NULL, "host", "host");
 	XHVEngine *engine = test_voice_create(15);
 	if (engine)
 	{

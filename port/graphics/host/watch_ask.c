@@ -1,6 +1,5 @@
 /* port/graphics/host/watch_ask.c: for a test of the backend under
-   vulkan_watch.c (round 379; from lane 15's reading of the backend, its
-   round 254): a steady clock the program can move on (the backend built
+   vulkan_watch.c: a steady clock the program can move on (the backend built
    with PORT_VK_CLOCK=port_test_clock asks it), and the program's questions
    to the stand-in for the loader. No part of the port. */
 #define _POSIX_C_SOURCE 200809L

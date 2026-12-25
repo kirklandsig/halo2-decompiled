@@ -323,6 +323,74 @@ static void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 	}
 }
 
+/* ---- the length of a map's copy ----
+
+   Before its first picture the game gives the six files for its copies of
+   the maps their whole length, 1.5 GB together, and later fills each only
+   as far as its map needs. Most disks keep no bytes for what was never
+   written. Two kinds do:
+
+   - a memory stick's file system (FAT): the whole length goes to it as
+     zeros, and the game stands still before a black picture for as long as
+     a slow stick needs for that;
+   - Windows' own gives a file the room of its length at once. With less
+     free than all six may take, the last ones get no file, and the game
+     calls the disc dirty.
+
+   There the file stays as long as what was written to it, and the runtime
+   keeps the length that the game gave it: as its size, and as zeros for a
+   read behind its end. */
+
+/* longer than a cluster of any stick, which is given to a file whole */
+#define PORT_ROOM_TRIAL 0x100000
+
+/* whether the file should not have a longer length on its disk. On Linux
+   tried on the file, which has its old length again afterwards */
+static int port_length_costs(int descriptor, off_t size)
+{
+#ifdef _WIN32
+	(void)size;
+	return port_host_disk_fills_room(descriptor) || !port_copies_fit();
+#else
+	struct stat before, after;
+	int fills;
+	if (fstat(descriptor, &before) != 0)
+		return 0;
+	if (ftruncate(descriptor, size + PORT_ROOM_TRIAL) != 0)
+		return errno == ENOSPC; /* a length alone never needs room elsewhere */
+	fills = fstat(descriptor, &after) == 0 && (int64_t)(after.st_blocks - before.st_blocks) * 512 >= PORT_ROOM_TRIAL / 2;
+	return ftruncate(descriptor, size) == 0 && fills;
+#endif
+}
+
+/* the length of a map's copy that an earlier start left shorter: the game
+   would take it for a wrong file, and empty it and delete every copy after
+   it. One that is shorter than its own header says was cut short by something
+   else: that one the game is to make anew */
+static void port_copy_promise(struct port_file *file)
+{
+	int32_t header[3]; /* s_cache_header (map_tags_and_load_progress.h): its mark, its version, its map's size */
+	struct stat status;
+	if (fstat(file->descriptor, &status) == 0 && status.st_size < file->copy_length &&
+		pread(file->descriptor, header, sizeof(header), 0) == (ssize_t)sizeof(header) &&
+		(header[0] != 0x68656164 || header[2] <= status.st_size))
+		file->promised = file->copy_length;
+}
+
+/* zeros for a read that goes on behind the file's end: how many */
+static DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size)
+{
+	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
+	if (position < 0 || position >= file->promised)
+		return 0;
+	if ((off_t)size > file->promised - position)
+		size = (DWORD)(file->promised - position);
+	if (lseek(file->descriptor, size, SEEK_CUR) < 0)
+		return 0;
+	memset(buffer, 0, size);
+	return size;
+}
+
 /* the last error for a failed host call on a path */
 static void port_path_error(const char *host_path, int e)
 {
@@ -396,6 +464,8 @@ static int port_open_descriptor(struct port_file *file, const char *host_path, i
 #else
 		file->beside = descriptor;
 #endif
+	if (file->copy_length && (open_flags & O_RDWR))
+		port_copy_promise(file);
 	if (file->save_target && !file->side_target && file->before != PORT_WAS_ABSENT &&
 		!(open_flags & O_TRUNC) && strcmp(newest, host_path) == 0)
 		port_save_gather(file, host_path);
@@ -430,6 +500,7 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 		file->descriptor = file->beside = -1;
 		file->drive = port_path_drive(path);
 		file->unbuffered = (flags & FILE_FLAG_NO_BUFFERING) != 0;
+		file->copy_length = file->unbuffered ? (off_t)port_copy_length(path) : 0;
 	}
 	if (!file || ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path))))
 	{
@@ -480,7 +551,11 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 			break;
 		}
 		if (n == 0)
+		{
+			if (file->promised)
+				total += port_promised_read(file, (char *)buffer + total, size - total);
 			break; /* the end of the file: a short count, and success */
+		}
 		total += (DWORD)n;
 	}
 	port_handle_drop(handle);
@@ -623,6 +698,7 @@ PORT_EXPORT(SetEndOfFile, "_SetEndOfFile@4");
 BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 {
 	struct port_file *file = port_position_hold(handle);
+	struct stat status;
 	off_t position;
 	BOOL result = TRUE;
 	if (!file)
@@ -630,6 +706,14 @@ BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 	position = lseek(file->descriptor, 0, SEEK_CUR);
 	if (file->gathered && position == file->gathered_size)
 	{
+		port_position_drop(handle, file);
+		return TRUE;
+	}
+	file->promised = 0;
+	if (file->copy_length && position == file->copy_length && fstat(file->descriptor, &status) == 0 && status.st_size < position &&
+		port_length_costs(file->descriptor, status.st_size))
+	{
+		file->promised = position;
 		port_position_drop(handle, file);
 		return TRUE;
 	}
@@ -656,6 +740,8 @@ DWORD WINAPI port_GetFileSize(HANDLE handle, DWORD *size_high)
 	failed = fstat(file->descriptor, &status) != 0;
 	if (failed)
 		port_set_error(port_error_from_errno(errno, 1));
+	else if (file->promised > status.st_size)
+		status.st_size = file->promised;
 	port_handle_drop(handle);
 	if (failed)
 		return INVALID_FILE_SIZE;
