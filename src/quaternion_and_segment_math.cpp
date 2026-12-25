@@ -299,11 +299,20 @@ real point_to_segment_distance_squared(
 {
 	real result;
 
+#if GAME_BUILD // The console adds the products in these orders, and the last digits of a sum depend on its order.
+	real length_squared = d->j * d->j + d->k * d->k + d->i * d->i;
+	if (length_squared > 0.0001f)
+#else
 	if (length_sq3f(d) > 0.0001f)
+#endif
 	{
 		vector3f v;
 		vector3d_from_points3d(a, b, &v);
+#if GAME_BUILD
+		real t = (v.i * d->i + v.k * d->k + v.j * d->j) / length_squared;
+#else
 		real t = dot3f(&v, d) / length_sq3f(d);
+#endif
 		vector3f diff;
 		vector3f_add_scaled(&v, d, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &diff);
 		result = length_sq3f(&diff);
